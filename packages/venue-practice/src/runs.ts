@@ -27,6 +27,8 @@ export interface RunSeen {
   /** Dollars are on their way to it or from it. `landing`: when a deposit was first seen that isn't credited yet. */
   readonly moving: boolean;
   readonly landing: Date | null;
+  /** A position is open or an order waits on an account beside it. */
+  readonly openBeside: boolean;
   /** The account that a copy took the place of. Null: this is no copy. */
   readonly before: number | null;
 }
@@ -116,8 +118,8 @@ export class PracticeRuns {
   }
 
   /** Nothing stands still by surprise: what is open is ended by the person, and what is on its way arrives first. */
-  private holds({ state, moving, landing }: RunSeen, coming = false): UserVenuePracticeRuns['holds'] {
-    if (state.positions.size > 0 || state.orders.size > 0) return 'still_open';
+  private holds({ state, moving, landing, openBeside }: RunSeen, coming = false): UserVenuePracticeRuns['holds'] {
+    if (state.positions.size > 0 || state.orders.size > 0 || openBeside) return 'still_open';
     return coming || moving || lands(landing, this.deps.now()) || state.owed.length > 0 || state.liquidating.size > 0
       ? 'money_on_its_way'
       : null;
