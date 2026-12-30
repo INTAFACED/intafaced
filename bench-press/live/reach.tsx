@@ -4167,57 +4167,6 @@ it('the desk: a public account opens by its name or address, and “Leave view�
   for (const says of ['A large account', 'A quiet account', 'Leave view']) await press(button(says, await open()));
   expect(calls).toEqual([typed, '0x' + 'a'.repeat(40), '0x' + 'b'.repeat(40), 'back'].map((x) => `look ${x}`));
 });
-// Catches: a microphone that doesn’t start, doesn’t stop or goes on after something was typed, and a language that stays; no other test here has a browser that hears.
-it.each(SEARCHES)('%s: speaking starts and stops with its button, in the language that stands there', async (name, draw) => {
-  const heard: string[] = [];
-  vi.stubGlobal(
-    'SpeechRecognition',
-    class {
-      static available = async (): Promise<string> => 'available';
-      onstart: (() => void) | null = null;
-      onend: (() => void) | null = null;
-      lang = '';
-      get processLocally(): boolean {
-        return true;
-      }
-      set processLocally(_: boolean) {}
-      start(): void {
-        heard.push(`start ${this.lang}`);
-        this.onstart?.();
-      }
-      stop(): void {
-        heard.push('stop');
-        this.onend?.();
-      }
-      abort(): void {
-        heard.push('stop');
-      }
-    },
-  );
-  wayBack();
-  await show(draw(plugOf()));
-  const field = await ask(name, 'b'),
-    mic = (): HTMLElement => button(/Speak a trade/),
-    on = (): boolean => mic().getAttribute('aria-pressed') === 'true',
-    did: unknown[] = [];
-  for (let i = 0; i < 2; i++) {
-    await press(mic());
-    await settle();
-    did.push(on());
-  }
-  const tongue = (): HTMLElement => button(/^Speech language/),
-    was = wordsOf(tongue());
-  await press(tongue());
-  await settle();
-  did.push(wordsOf(tongue()) !== was);
-  if (!on()) await press(mic());
-  await settle();
-  did.push(on());
-  await typeIn(field, 'btc');
-  await settle();
-  did.push(on());
-  expect([name, did, heard.map((x) => x.split(' ')[0])]).toEqual([name, [true, false, true, true, false], []]);
-});
 // Catches: a box that stopped and can’t be closed or started again; it is seen only when something broke.
 it('the desk: a box that stopped can be started again and closed', async () => {
   boxesFull = true;
@@ -4883,6 +4832,57 @@ it.each(SEARCHES)('%s: the button of an answer does what Enter does', async (nam
       await leaveSearch(name);
     }
   expect(ways).toEqual([]);
+});
+// Catches: a microphone that doesn’t start, doesn’t stop or goes on after something was typed, and a language that stays; no other test here has a browser that hears.
+it.each(SEARCHES)('%s: speaking starts and stops with its button, in the language that stands there', async (name, draw) => {
+  const heard: string[] = [];
+  vi.stubGlobal(
+    'SpeechRecognition',
+    class {
+      static available = async (): Promise<string> => 'available';
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      lang = '';
+      get processLocally(): boolean {
+        return true;
+      }
+      set processLocally(_: boolean) {}
+      start(): void {
+        heard.push(`start ${this.lang}`);
+        this.onstart?.();
+      }
+      stop(): void {
+        heard.push('stop');
+        this.onend?.();
+      }
+      abort(): void {
+        heard.push('stop');
+      }
+    },
+  );
+  wayBack();
+  await show(draw(plugOf()));
+  const field = await ask(name, 'b'),
+    mic = (): HTMLElement => button(/Speak a trade/),
+    on = (): boolean => mic().getAttribute('aria-pressed') === 'true',
+    did: unknown[] = [];
+  for (let i = 0; i < 2; i++) {
+    await press(mic());
+    await settle();
+    did.push(on());
+  }
+  const tongue = (): HTMLElement => button(/^Speech language/),
+    was = wordsOf(tongue());
+  await press(tongue());
+  await settle();
+  did.push(wordsOf(tongue()) !== was);
+  if (!on()) await press(mic());
+  await settle();
+  did.push(on());
+  await typeIn(field, 'btc');
+  await settle();
+  did.push(on());
+  expect([name, did, heard.map((x) => x.split(' ')[0])]).toEqual([name, [true, false, true, true, false], []]);
 });
 // Catches: a “Back” of the search that keeps the question, and a search that stays closed under what is typed after Escape; each search has its own.
 it.each(SEARCHES)('%s: the search goes one step back, and opens again under what is typed', async (name, draw) => {
