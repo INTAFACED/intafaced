@@ -1,8 +1,9 @@
-const G=globalThis,p=G.phone.p;
-G.add = async (pg, who) => { for (const [n,a] of who) { const box=pg.locator('.k-friends').first(); await box.getByRole('textbox',{name:'Their name'}).fill(n); await box.getByRole('textbox',{name:'The address of their wallet'}).fill(a); await box.getByRole('button',{name:'Add',exact:true}).click(); await kit.wait(400);} };
-await p.evaluate(()=>{ window.__log=[]; clearInterval(window.__iv); const t0=Date.now(); let last=''; window.__iv=setInterval(()=>{ const d=document.querySelector('.sh.on'); const s=(d?d.innerText:'(no sheet)').slice(0,90).replace(/\n+/g,' | ')+' rows '+document.querySelectorAll('.k-friends .y-row').length; if(s!==last){window.__log.push((Date.now()-t0)+' '+s); last=s;} },15); });
-const reqs=[]; const t0=Date.now(); const h=r=>{ const u=r.url(); if(/trpc|auth/.test(u)) reqs.push((Date.now()-t0)+' '+r.status()+' '+u.split('/').pop().slice(0,160)); }; p.on('response',h);
-G.f3=[['Ana',G.friends[0].address],['Ben',G.friends[1].address],['Cleo',G.friends[2].address]];
-await G.add(p,G.f3); await kit.wait(1000); 
-await p.getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(5000);  await G.hold(p,'Hold to protect'); await kit.wait(1500); await G.over(p); await kit.wait(40000);
-print((await p.evaluate(()=>window.__log)).join('\n')); p.off('response',h); print(reqs.filter(x=>/protected|auth|embedded/.test(x)||!/ 200 /.test(x)).slice(-25).join('\n')); await G.shot(p,'now'); print((await G.sheet(p)).slice(0,400));
+const G=globalThis,p=G.phone.p; await G.phone.t.ctx.grantPermissions(['clipboard-read','clipboard-write'],{origin:kit.PUBLIC});
+await p.getByRole('button',{name:/^Send in/}).click(); await kit.wait(800); G.safe=/0x[0-9a-fA-F]{40}/.exec(await G.sheet(p))[0]; await G.mint(G.safe, 5000); 
+await p.getByRole('button',{name:/^Friends/}).click(); await kit.wait(800); await G.shot(p,'8-phone-tell'); await p.getByRole('button',{name:'Copy the link for them'}).click(); await kit.wait(600); G.help=await p.evaluate(()=>navigator.clipboard.readText()); print(G.help);
+G.open=async(pg,l)=>{ await pg.goto(l.replace(/^https:\/\/[^/]+/, kit.PUBLIC)); await kit.settlePage(pg); await kit.wait(3500); };
+const f=G.friends[0].t; await G.open(f.page,G.help); print('FRIEND '+await G.sheet(f.page)); await G.shot(f.page,'9-friend-named');
+await f.page.getByRole('textbox',{name:'What you call them'}).fill('Nora'); await f.page.getByRole('button',{name:'I help them'}).click(); await kit.wait(5000); print('FRIEND2 '+await G.sheet(f.page)); await G.shot(f.page,'10-friend-helps');
+await G.at(f.page,''); print('YOU '+(await f.page.evaluate(()=>document.body.innerText)).slice(0,700)); await G.shot(f.page,'11-friend-you');
+// somebody who isn't named
+await G.open(page,G.help.replace(G.safe,G.safe)); print('LAPTOP '+(await page.evaluate(()=>document.body.innerText)).slice(-700)); await G.shot(page,'12-laptop-own-link');
