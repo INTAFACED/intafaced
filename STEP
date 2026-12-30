@@ -1,5 +1,6 @@
-await kit.wait(45000);
-let i = (await page.locator('body').innerText()); print(i.slice(i.indexOf('Your wallet\nOnly'), i.indexOf('Your wallet\nOnly')+200)); print(i.slice(i.indexOf('Month by month'), i.indexOf('What trading costs')).slice(0,900));
-const who = kit.freshTester(); global.__b = who;
-const bt = await kit.openTester({ out: '/tmp/look-b-none', hidden: [who.email, who.password, who.handle], shotName: x => `b-${x}.png` }).catch(e => { print('ERR ' + e.message); return null; });
-print('second ' + !!bt + ' handle-key ' + Object.keys(who).join(','));
+const who = kit.freshTester(); 
+const b = await kit.openTester({ out: '/tmp/look-b', hidden: [who.email, who.password], shotName: x => `b-${x}.png` });
+globalThis.__b = b; globalThis.__bw = who;
+try { await kit.invite(b); } catch (e) { print('invite: ' + e.message.split('\n')[0]); await b.page.goto(page.url().replace('/money','/')); }
+await kit.signUp(b, who); await kit.wait(3000);
+print('b url ' + b.page.url()); print((await b.page.locator('body').innerText()).slice(0,200));
