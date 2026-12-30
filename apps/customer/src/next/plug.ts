@@ -802,6 +802,8 @@ export interface Preview {
   effect?: 'opens' | 'adds' | 'shrinks' | 'closes' | 'turns';
   /** Protection the person loses with it. Say it before they confirm. */
   removes?: readonly ('stop' | 'target')[];
+  /** An exit waiting for entry when cancellation was reviewed needs a new decision once it covers a trade. */
+  waitingExits?: readonly string[];
   /**
    * For `move orders`: each order that moves, from its price to the new one, in the order in which they are sent. What stays where it is,
    * and why, stands in `problems`. `ifStop` is what is lost or made at the stops once all of them fill, and `ifStopNow` is the same where

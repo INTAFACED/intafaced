@@ -256,6 +256,31 @@ test('an account switch retires the review before its next automatic price check
   expect(sent).toEqual([]);
 });
 
+// Catches: a waiting stop becoming a live one under a stale confirmation, even if the next review races the orders feed.
+test.each(['orders', 'renewal'])('a cancel review retires on a newly active stop via %s', async (source) => {
+  const orders = cell<readonly Order[]>({ is: 'known', at: Date.now(), value: [partial<Order>({ id: 'exit', waitsFor: 'entry' })] });
+  const account: Plug = {
+    ...plug,
+    orders,
+    async review(draft) {
+      const answer = await plug.review(draft, 'lasts');
+      if ('refused' in answer || asked > 1) return answer;
+      return { ...answer, preview: { ...answer.preview, waitingExits: ['exit'] } };
+    },
+  };
+  await show({ do: 'cancel', market: 'BTC-PERP', orders: ['exit'] }, account);
+  await pass(1000);
+  expect(go().disabled).toBe(false);
+  if (source === 'orders') {
+    await act(async () => orders.set({ is: 'known', at: Date.now(), value: [partial<Order>({ id: 'exit' })] }));
+  } else await pass(31000);
+  expect(said()).toContain('Nothing was sent');
+  expect(go().textContent).toBe('Go back');
+  await pass(31000);
+  expect(go().textContent).toBe('Go back');
+  expect(sent).toEqual([]);
+});
+
 // Catches: a confirmation that says all markets for one, or just "edit exits" when it will remove protection.
 test.each([
   ['Confirm cancel BTC orders', { do: 'cancel', orders: 'all', market: 'BTC-PERP' }],
