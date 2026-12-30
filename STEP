@@ -1,12 +1,14 @@
-await t.go('/home');
-print(await t.long('ETH', 100));
-await t.go('/home');
+let down = false; const socks = [];
+await page.routeWebSocket(/.*/, (ws) => { if (down) return ws.close(); const s = ws.connectToServer(); socks.push([ws, s]); });
+await page.goto(page.url().replace(/\/[^/]*$/, '/home'));
+await page.waitForTimeout(8000);
 print('fresh:', (await t.ask('eth at 1600')).slice(0,300));
-print(await t.snap('scenario-fresh'));
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.context().setOffline(true);
-await page.waitForTimeout(100_000);
-print('offline 100 s:', (await t.ask('eth at 1600')).slice(0,300));
-print(await t.snap('scenario-offline'));
+const h = [await t.holdBack('tickers', { fail: 503 }), await t.holdBack('market-states', { fail: 503 })];
+down = true; for (const [a, b] of socks) { await a.close().catch(()=>{}); await b.close().catch(()=>{}); }
+print('sockets closed', socks.length);
+await page.waitForTimeout(110_000);
+print('prices away 110 s:', (await t.ask('eth at 1600')).slice(0,300));
+print(await t.snap('scenario-old'));
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.context().setOffline(false);
+down = false; for (const x of h) print(await x.letGo().catch(e => e.message));
