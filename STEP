@@ -1,1 +1,3 @@
-print((await pane()).slice(-200)); await shot('l-8')
+globalThis.where = async () => page.url() + ' | ' + (await page.evaluate(() => [...document.querySelectorAll('.stage')].map((e) => e.className + ':' + (e.getAttribute('aria-label') || '') + ':' + JSON.stringify(e.getBoundingClientRect().toJSON()).slice(0, 60) + e.textContent.slice(-60)).join(' ## ')));
+print(await where()); await b(/^(Back to )?Ethereum$/).click(tm); await S(1200); print(await where()); await shot('l-back');
+await page.getByRole('dialog').getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().click(tm); await S(1500); print(await where()); for (let i = 0; i < 12; i++) { await S(1500); const w = await where(); if (w !== globalThis.w0) print(i, w); globalThis.w0 = w; }
