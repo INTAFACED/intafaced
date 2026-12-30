@@ -1,7 +1,11 @@
 const pg = page;
-await pg.getByRole('button',{name:'Let it trade anyway'}).click(); await pg.waitForTimeout(4000);
+await pg.getByRole('button',{name:'I know it lost money'}).click(); await pg.waitForTimeout(1000);
+for (const [l,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','5'],['Stop after losing in all','20']]) await pg.getByLabel(l).first().fill(v);
+await pg.waitForTimeout(5000);
 const b = (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-print(b.slice(b.search(/Let it trade|luck|lost/i), b.search(/Let it trade|luck|lost/i)+900));
+print(b.match(/What that means.{0,700}/)?.[0]);
+await t.snap('g-amounts');
+await pg.getByRole('button',{name:'Let it trade',exact:true}).click(); await pg.waitForTimeout(12000);
 print('BTN', (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
-print('INPUTS', JSON.stringify(await pg.locator('input').evaluateAll(n=>n.map(x=>[x.getAttribute('aria-label')||x.labels?.[0]?.innerText, x.placeholder]))));
-await t.snap('g-let');
+print((await pg.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+await t.snap('g-started');
