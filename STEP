@@ -1,4 +1,2 @@
 const main = async () => page.locator('main.fo').innerText();
-await page.getByRole('textbox',{name:/public address/}).fill('');
-for (let i=0;i<10;i++){ if(!/Reading their trades|in line|ahead/i.test(await main())) break; await page.waitForTimeout(15000); }
-await t.snap('vault'); print('VAULT:', (await main()).split('As large as theirs')[1].slice(0,900));
+await t.snap('vault'); print('VAULT:', (await main()).split('As large as theirs')[1].slice(0,700));
