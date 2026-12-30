@@ -1,16 +1,1 @@
-delete globalThis.open;
-globalThis.toForm = async (p, amount, how) => {
-  await p.goto(kit.PUBLIC + '/coin/ETH', { waitUntil:'domcontentloaded' });
-  await p.getByRole('button',{name:'Buy',exact:true}).last().click({timeout:20000});
-  await p.getByText('From my wallet',{exact:true}).last().click({timeout:20000});
-  if (how) await p.getByRole('button',{name:how,exact:true}).last().click();
-  await p.locator('input[aria-label="0"]:visible, input[placeholder="0"]:visible').last().fill(amount);
-}
-let held=0; const re=/\/api\/onchain\/v1\/wallets\/0x[0-9a-fA-F]+$/; await page.route(re, async r => { held++; if(held<=1) await kit.wait(6000); await r.continue().catch(()=>{}) })
-await toForm(page,'50','Regularly'); const t0=Date.now();
-const last=(p)=>p.locator('button:visible').last();
-print('key at once:', await last(page).innerText(), 'reads of the wallet so far', held);
-await last(page).click({timeout:9000}).catch(e=>print('no press', String(e).slice(0,200)));
-await kit.wait(500); print('just after the press', Date.now()-t0, await say()); 
-await kit.wait(8000); print('after', Date.now()-t0, await say()); print((await btns()).slice(-8)); await t.snap('w4-first-press');
-await page.unroute(re)
+print(page.url()); await page.getByText('Ethereum',{exact:true}).first().click(); await kit.wait(1500); print(page.url()); print((await btns()).slice(-8))
