@@ -1,5 +1,6 @@
-await t.go('/lab').catch(e=>print('go lab', e.message.slice(0,100)));
-await page.waitForTimeout(3000);
-print(await page.url());
-print((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('lab');
+await page.getByText('Buy the dip', {exact:true}).click();
+await page.waitForTimeout(1500);
+const rb = page.getByRole('button',{name:'Read it back to me'}); if (await rb.isVisible().catch(()=>false)) await rb.click();
+await page.waitForTimeout(5000);
+print((await page.locator('main').innerText()).slice(0,2000));
+print(await page.getByRole('button').allInnerTexts());
