@@ -1,21 +1,28 @@
 const boxes = async () => page.evaluate(() => [...document.querySelectorAll('.summit .chart')].map(c=>{const r=c.querySelector('canvas[tabindex]').getBoundingClientRect(); return {m:c.dataset.market,x:r.x+r.width*0.35,y:r.y+r.height*0.25};}));
 const state = async () => page.evaluate(() => {
-  const d=[...document.querySelectorAll('.summit dialog[open], .summit :popover-open')].map(x=>x.innerText.replace(/\s+/g,' ').slice(0,200));
-  const tk=[...document.querySelectorAll('.summit .ticket')].map(x=>x.dataset.market+': '+x.innerText.replace(/\s+/g,' ').slice(0,110));
+  const d=[...document.querySelectorAll('.summit dialog[open], .summit :popover-open')].map(x=>x.innerText.replace(/\s+/g,' ').slice(0,150));
+  const tk=document.querySelector('.summit .ticket');
+  const picked=tk&&[...tk.querySelectorAll('[aria-pressed=true],[aria-selected=true],[aria-checked=true]')].map(x=>x.textContent.trim()).join('|');
+  const size=tk&&[...tk.querySelectorAll('input:not([type=range]):not([type=checkbox])')].map(i=>(i.getAttribute('aria-label')??'')+'='+i.value).join(',');
+  const last=tk&&[...tk.querySelectorAll('button')].map(x=>x.textContent.trim()).filter(t=>/^(Review|Buy|Sell|Long|Short|Confirm)/.test(t)).slice(-1)[0];
+  const stopLine=document.querySelector('.summit .stopResult')?.innerText.replace(/\s+/g,' ').slice(0,100);
   const a=document.activeElement;
-  return {desk:new URL(location.href).searchParams.get('symbol'), focus: a?.closest('.chart')?.dataset.market ?? (a===document.body?'body':a?.tagName+' '+(a?.getAttribute('aria-label')??a?.textContent??'').slice(0,30)), tickets:tk, dialogs:d, close:document.querySelector('footer .dangerAction')?.textContent};
+  return {desk:new URL(location.href).searchParams.get('symbol'), focus: a?.closest('.chart')?.dataset.market ?? (a===document.body?'body':a?.tagName+' '+(a?.getAttribute('aria-label')??a?.textContent??'').slice(0,30)), ticket:tk&&(tk.dataset.market+' ['+picked+'] '+size+' '+last), ...(stopLine?{stopLine}:{}), dialogs:d};
 });
-const b = await boxes();
 const focus = async m => { await page.locator('.summit .chart[data-market="'+m+'"] canvas[tabindex]').focus(); };
 const blur = async () => page.evaluate(()=>document.activeElement?.blur());
 const run = async (label, key, focusOn, hoverOn) => {
+  const b = await boxes();
   if (focusOn) await focus(focusOn); else await blur();
   const h = b.find(x=>x.m===hoverOn); await page.mouse.move(h.x,h.y); await page.waitForTimeout(300);
-  const before = await state();
-  await page.keyboard.press(key); await page.waitForTimeout(1500);
-  print(label, key, 'focus='+before.focus, 'desk before='+before.desk, 'hover='+hoverOn, JSON.stringify(await state()));
+  await page.keyboard.press(key); await page.waitForTimeout(1300);
+  print(label, key, 'focused='+(focusOn??'none'), 'pointer='+hoverOn, '=>', JSON.stringify(await state()));
 };
-await run('A','s',null,'ETH-PERP');
 await page.keyboard.press('Escape');
-await run('B','s','ETH-PERP','HYPE-PERP');
-await t.snap('sell-focus-eth');
+await run('reset','s','BTC-PERP','BTC-PERP');
+for (const key of ['b','Shift+B','Shift+S','Shift+Q','3']) {
+  await run('A',key,null,'ETH-PERP');
+  await run('B',key,'ETH-PERP','HYPE-PERP');
+  await run('reset','b','BTC-PERP','BTC-PERP');
+}
+await t.snap('after-ticket-keys');
