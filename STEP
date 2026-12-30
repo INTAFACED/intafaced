@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:/^Confirm cancel all orders/}).click(); await kit.wait(4000);
-print(await t.close('NEAR'));
+const p = await home('phone');
+print(await p.close('NEAR'));
