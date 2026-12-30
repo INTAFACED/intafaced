@@ -62,7 +62,7 @@ import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
 import { tokenBalance } from './moves/sending/balance';
-import { nodeFor, pay as payFrom } from './moves/sending/pay';
+import { nodeFor, pay as payFrom, paysItself } from './moves/sending/pay';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { alone } from './moves/sending/alone';
@@ -454,6 +454,7 @@ const fromWallet = fromWalletLater(
           if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
           return nodeFor(address, chainId);
         },
+        quiet: paysItself,
         pay: payFrom,
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
