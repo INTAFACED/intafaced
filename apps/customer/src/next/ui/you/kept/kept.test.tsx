@@ -8,6 +8,7 @@ import type { Plug } from '../../../plug.ts';
 import type { Money, MoneyDraft, MoneyReviewed, Move, Way } from '../../../plug/money.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { KeptRoom, KeptSheet, KeptTrouble, State } from './index.tsx';
+import { Order } from './order.tsx';
 import { SendIn } from './send-in.tsx';
 import { visitAt } from '../../../places.ts';
 import { pageAt } from '../../columns/trail.ts';
@@ -505,6 +506,78 @@ describe('several accounts', () => {
     const said = document.querySelector('.k-order .k-what')?.textContent;
     expect(said).toContain('Nora, 0xbbbb…bbbb');
     expect(said).toContain('No wallet pays every day any more');
+  });
+  // Catches: a thief's change that reads shorter when it is finished than it was when it was asked for: one friend is enough, all of it to one address.
+  it.each([
+    [{ what: 'limit' as const, asset: 'USDC', aDay: '900', perPayee: '800' }, ['900 USDC a day can leave', '800 of it to one address']],
+    [
+      { what: 'guardians' as const, guardians: friends.slice(0, 2), need: 1, overrule: 2 },
+      ['0x1111…1111', '1 bring you back', '2 overrule a stolen key'],
+    ],
+    [{ what: 'heir' as const, heir: friends[0]!, silence: 180 * DAY }, ['0x1111…1111', '180 days']],
+    [{ what: 'pay' as const, asset: 'USDC', amount: '7', to: friends[0]! }, [friends[0]!.address]],
+    [{ what: 'cap' as const, asset: 'USDC', aDay: '7', payee: friends[0]! }, ['7 USDC a day', '0x1111…1111']],
+  ])('says all that is signed when what waited is finished: %o', async (deed, words) => {
+    const review = vi.fn(async (order: ProtectedOrder) =>
+      partial<ProtectedReviewed>({ order, signs: 'main key', fee: { asset: 'ETH', amount: '0.1' }, gift: null, means: null, waits: null }),
+    );
+    await show(
+      { accounts: all({ key: 'main', now: 50, waiting: [{ id: '0x1', deed, from: 9, until: 99 }] }), review },
+      'kept money',
+      vi.fn(),
+      hers,
+    );
+    await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent?.includes('do it now'))!.click());
+    const said = document.querySelector('.k-order .k-what')?.textContent;
+    for (const word of words) expect(said).toContain(word);
+  });
+  // Catches: "it counts after the wait" beside a limit that counts by now.
+  it('says that something was asked for only while it waits', async () => {
+    const id = { id: '0x1', deed: { what: 'unknown' as const }, from: 90, until: 99 },
+      now = { waits: 60 as number | null },
+      review = vi.fn(async (order: ProtectedOrder) =>
+        partial<ProtectedReviewed>({
+          order,
+          signs: 'main key',
+          fee: { asset: 'ETH', amount: '0.1' },
+          gift: null,
+          means: null,
+          waits: now.waits,
+        }),
+      ),
+      send = vi.fn(async () => ({ result: 'done' as const, words: 'Asked for.', tx: '0x1' })),
+      order = { do: 'heir' as const, account: hers, heir: null, silence: 0 },
+      draw = async (waiting: Account['waiting']) => {
+        const plug = partial<Plug>({
+          protected: partial<Protected>({ accounts: all({ waiting }), review, send }),
+        });
+        await act(async () =>
+          root.render(
+            <HouseIs.Provider value={partial<House>({ plug })}>
+              <Order order={order} hold="Hold" phone={false} />
+            </HouseIs.Provider>,
+          ),
+        );
+        return document.body.textContent;
+      },
+      press = () => act(async () => document.querySelector<HTMLButtonElement>('button')!.click()),
+      hold = async (): Promise<void> => {
+        await act(async () =>
+          document.querySelector('button')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+        );
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Asked for.'), 5_000);
+      };
+    await draw([]);
+    await press();
+    await hold();
+    expect(await draw([id])).toContain('Asked for.');
+    expect(await draw([])).not.toContain('Asked for.');
+    // One that counts at once keeps its word, whatever else ends.
+    now.waits = null;
+    await draw([id]);
+    await press();
+    await hold();
+    expect(await draw([])).toContain('Asked for.');
   });
   // Catches: money that has no way out once the stolen wallet is switched off, and a switch for a wallet that isn't there.
   it('asks where it goes while no everyday wallet is named, and never offers one by itself', async () => {
