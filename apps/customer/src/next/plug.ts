@@ -9,6 +9,7 @@
  * or removes one alone: this file is the same in the app and in the design ground.
  */
 import type { CopyPart } from './plug/copy.ts';
+import type { LabPart } from './plug/lab.ts';
 import type { ReplayPart } from './plug/replay.ts';
 import type { Deal } from './plug/deal.ts';
 import type { Done, MarketsPart } from './plug/markets.ts';
@@ -1397,8 +1398,12 @@ export interface Plug {
   walkAway?: Live<import('./plug/waits.ts').Leaving>;
   /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */
   shared?: import('./plug/shared.ts').Shared;
+  /** Orders that leave the money in the person's own wallet until it trades: `plug/from-wallet.ts`. */
+  fromWallet?: import('./plug/from-wallet.ts').FromWallet;
   /** Isolated ten-minute twin-future replay: `plug/replay.ts`. Absent where the exchange does not offer it. */
   replay?: ReplayPart;
+  /** An idea in somebody's own words, tested on the past: `plug/lab.ts`. */
+  lab?: LabPart;
   /** Historical clock for an isolated desk. Quote delivery can be recent while the price is historical. */
   replayAt?: Time;
   /** Until when the minutes after `replayAt` are hidden from whoever looks. With it a chart shows all of that time and keeps the room of what is still to come. */

@@ -166,6 +166,12 @@ importers:
       '@intafaced/money-math':
         specifier: workspace:*
         version: link:../../packages/money-math
+      '@intafaced/onchain-desk-contract':
+        specifier: workspace:*
+        version: link:../../packages/onchain-desk-contract
+      '@intafaced/strategy-lab-contract':
+        specifier: workspace:*
+        version: link:../../packages/strategy-lab-contract
       '@intafaced/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -676,6 +682,8 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/onchain-desk-solidity: {}
+
   packages/partner-desk-contract:
     dependencies:
       '@intafaced/contracts':
@@ -699,6 +707,28 @@ importers:
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/payout-desk-contract:
+    dependencies:
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/personal-pay-contract:
     dependencies:
       '@intafaced/contracts':
         specifier: workspace:*

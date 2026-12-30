@@ -21,6 +21,7 @@
     "@intafaced/onchain-desk-contract": 1,
     "@intafaced/partner-desk-contract": 1,
     "@intafaced/payout-desk-contract": 1,
+    "@intafaced/personal-pay-contract": 1,
     "@intafaced/pretend-chain": 1,
     "@intafaced/pretend-venue": 3,
     "@intafaced/safe-regex": 0,
