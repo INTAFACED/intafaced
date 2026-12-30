@@ -1,11 +1,11 @@
 const p = globalThis.P, q = globalThis.Q;
-// used, then flat, then money out to the wallet, all by the ordinary buttons
-print(await p.long('BTC', 1000, { stop: false }).catch((e) => 'long: ' + e.message.slice(0, 300)));
-print(await p.close('BTC').catch((e) => 'close: ' + e.message.slice(0, 300)));
-print(await p.out(500).catch((e) => 'out: ' + e.message.slice(0, 300)));
-print('free', String(await kit.venueMoney(p.user)));
-for (const at of ['/you/begin', '/you/money', '/money/move?do=begin', '/money/move?do=deposit']) {
-  await q.page.goto(kit.PUBLIC + at); await q.settle();
-  print(at, '->', new URL(q.page.url()).pathname + new URL(q.page.url()).search, (await kit.pressable(q.page)).slice(0, 700));
-}
-await q.snap('begin');
+const chain = await import(process.cwd() + '/apps/customer/tests/real-app/chain-node.mjs');
+print('wallet', String(await chain.chainUsd(p.user)));
+await q.go('/money'); 
+const also = q.page.getByRole('button', { name: /Free in trading|Trading Kept by/ }).first();
+await also.click(); await q.settle();
+print('trading place:', (await kit.pressable(q.page)).slice(600, 1800));
+await q.snap('trading-place');
+await p.page.goto(kit.PUBLIC + '/money/move'); await p.settle();
+print('move:', new URL(p.page.url()).pathname, (await kit.squash(p.page.locator('.m-form'))).slice(0, 500));
+await p.snap('move');
