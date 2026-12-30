@@ -1,4 +1,12 @@
-await page.getByRole('button', { name: /Bring its .* back/ }).first().evaluate(b=>b.click());
-await page.waitForTimeout(10000);
-const x = await page.locator('body').innerText();
-print(x.slice(x.indexOf('Activity\nDesk'), x.indexOf('Activity\nDesk')+500));
+await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(()=>{});
+globalThis.sent = []; globalThis.got = [];
+page.on('response', async (r) => { if (/strategyRuns\.start/.test(r.url())) globalThis.got.push({ s: r.status(), body: (await r.text().catch(()=>'')).slice(0, 700) }); });
+await page.route(/strategyRuns\.start/, async (route) => {
+  const r = route.request(); const j = JSON.parse(r.postData());
+  if (globalThis.change) { j.orderValue = '900'; j.limits.maxOrder = '900'; j.limits.maxOpen = '900'; }
+  globalThis.sent.push({ money: j.money, orderValue: j.orderValue, yesSize: j.yes?.size ?? null, signed: j.signed ? 'yes' : null });
+  return route.continue({ postData: JSON.stringify(j) });
+});
+await page.getByRole('button', { name: 'See its test' }).evaluate(b=>b.click());
+await page.waitForTimeout(3000);
+print((await page.getByRole('button').allInnerTexts()).filter(s=>/trade|another|again/i.test(s)));
