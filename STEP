@@ -1,6 +1,9 @@
-const p = await open('phone'); const pg = p.page;
-await p.go('/lab'); await p.draws(20);
-await pg.getByRole('button',{name:/^Buy ETH when it falls 5%/}).last().click({timeout:8000});
-await pg.locator('.lab-answer').first().waitFor({timeout:20000});
-await pg.getByRole('button',{name:/^Let it trade by itself/}).first().click({timeout:8000}); await p.draws(40);
-print((await pg.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(0,1500));
+const p = await open('phone'); const pg = p.page; const m = pg.locator('main').last();
+await m.getByText('I know that is too little to go by').click({timeout:6000});
+const inputs = m.locator('input:not([type=checkbox]):not([type=radio])'); print('inputs', await inputs.count());
+for (const [i,v] of ['100','100','50','80'].entries()) await inputs.nth(i).fill(v);
+await m.getByText('Every hour is right').click({timeout:6000}).catch(()=>{});
+await p.draws(30);
+const btn = pg.getByRole('button',{name:/^Let it trade/}).last(); print(await btn.innerText(), await btn.isEnabled());
+await btn.click({timeout:8000}); await p.draws(60);
+print((await pg.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(0,900));
