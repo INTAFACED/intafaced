@@ -103,6 +103,22 @@ export class Store {
   // A detached panel stays in this store. A whole desk in another window has its own tickets, even for identical box ids.
   private readonly rooms: { open: Set<Store>; next: number };
   private readonly prefix: string;
+  // Normally the same ticket survives a new arrangement. If two layouts have shown it side by side,
+  // closing the detached one must not silently replace the other draft. Keep the second key until the desk closes.
+  private readonly splitTickets = new Set<string>();
+  panelKey(at: Id, now = this.now): string {
+    const away = at[0] === '@',
+      id = away ? at.slice(1) : at,
+      kind = boxOf(now, at)!.kind,
+      home = this.homes.get(id)?.setUp,
+      desk = now.setUp.research?.from ?? now.setUp.id,
+      key = id + ':' + kind;
+    if (kind === 'ticket' && (away || !now.away[id] || home !== desk)) {
+      const distinct = (away ? (home ?? desk) : desk) + ':' + id;
+      return this.splitTickets.has(distinct) ? '~' + distinct : key;
+    }
+    return !away && now.away[id] ? '~' + key : key;
+  }
   seat(key: string): string {
     return this.prefix + key;
   }
@@ -292,6 +308,16 @@ export class Store {
     if (x.desks?.all.some((s) => s.research && s.id !== x.desks!.on))
       x = { ...x, desks: { ...x.desks, all: x.desks.all.filter((s) => !s.research) } };
     this.now = this.see({ ...before, ...x });
+    for (const [id, home] of this.homes) {
+      const desk = this.now.setUp.research?.from ?? this.now.setUp.id;
+      if (
+        desk !== home.setUp &&
+        this.now.away[id]?.kind === 'ticket' &&
+        this.now.desk.boxes[id]?.kind === 'ticket' &&
+        !this.splitTickets.has(home.setUp + ':' + id)
+      )
+        this.splitTickets.add(desk + ':' + id);
+    }
     // The same desk is the same object, so that a box that didn't change isn't drawn again.
     if (JSON.stringify(before.desk) === JSON.stringify(this.now.desk)) this.now.desk = before.desk;
     for (const f of Array.from(this.on)) f();

@@ -470,11 +470,13 @@ test('a second desk owns different tickets even when both have ticket1', () => {
     second = () => new Store(kinds, kept, undefined, () => [], { on: 'execution', opener: main }),
     a = second(),
     b = second(),
-    key = 'ticket1:ticket';
+    key = a.panelKey('ticket1');
   expect(new Set([main.seat(key), a.seat(key), b.seat(key)]).size).toBe(3);
   const seat = a.seat(key);
   expect(a.leave('ticket1')).toBe(true);
-  expect(a.seat(key)).toBe(seat);
+  expect(a.seat(a.panelKey('@ticket1'))).toBe(seat);
+  a.home('ticket1');
+  expect(a.seat(a.panelKey('ticket1'))).toBe(seat);
 });
 
 // Catches: a BTC ticket on a second desk taking over an ETH group because the first desk is absent from the local layout.
@@ -495,4 +497,27 @@ test('joining a live group in another window keeps its market and stops counting
   close();
   expect(main.joined(2, null, true)).toBe(false);
   stop();
+});
+
+// Catches: closing a detached order after changing desks silently replaces the new size. Each layout has a valid ticket1.
+test('two overlapping tickets stay distinct on return, in either direction', () => {
+  const store = opens(account(null)),
+    first = store.read().setUp.id,
+    key = (id = 'ticket1') => store.seat(store.panelKey(id)),
+    original = key();
+  expect(store.leave('ticket1')).toBe(true);
+  store.open('execution');
+  const second = key();
+  expect(second).not.toBe(original);
+  expect(key('@ticket1')).toBe(original);
+  store.home('ticket1');
+  expect(key()).toBe(second);
+  expect(store.leave('ticket1')).toBe(true);
+  store.open(first);
+  expect(key()).toBe(original);
+  expect(key('@ticket1')).toBe(second);
+  store.home('ticket1');
+  expect(key()).toBe(original);
+  store.open('execution');
+  expect(key()).toBe(second);
 });

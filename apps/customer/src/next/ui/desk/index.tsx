@@ -849,6 +849,8 @@ function WorkspaceApp({
         tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
         return;
       }
+      // The ticket may be on another screen. Ask for the review window while the press still belongs to the user.
+      if (beside.size) window.focus();
       // The desk sleeps under the review and forgets where somebody stood. As in the search, only where the keyboard stood is returned to.
       const on = document.activeElement;
       if (on instanceof HTMLElement && on.closest('.workArea')) stood.current = on.matches(':focus-visible') ? on : null;

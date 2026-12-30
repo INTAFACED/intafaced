@@ -684,8 +684,7 @@ export function Desk() {
   const all = useMemo(() => groups(desk.tree), [desk]);
   const marked = useMemo(() => marks([...Object.values(desk.boxes), ...Object.values(now.away)]), [desk, now.away]);
   // A box out there and one here may have the same name: every desk has a first chart. The one out there keeps its place in React.
-  const keyOf = (id: Id) =>
-    id[0] === '@' ? id.slice(1) + ':' + now.away[id.slice(1)]!.kind : (now.away[id] ? '~' : '') + id + ':' + desk.boxes[id]!.kind;
+  const keyOf = (id: Id) => store.panelKey(id, now);
   const host = (id: Id) => {
     const key = keyOf(id);
     let el = hosts.current.get(key);

@@ -246,11 +246,20 @@ test('after comparison only the unique visible ticket for that exact market can 
   expect(other.submit).not.toHaveBeenCalled();
   expect(eth.submit).toHaveBeenCalledTimes(1);
   // Catches: the two matching tickets live in different documents. Enter must still refuse to choose.
-  const popup = Object.assign(new EventTarget(), { document: document.implementation.createHTMLDocument('Trading') }) as Window;
-  beside.add(popup);
+  const room = () => {
+    const win = Object.assign(new EventTarget(), { document: document.implementation.createHTMLDocument('Trading') }) as Window;
+    win.document.body.className = 'deskWindow';
+    beside.add(win);
+    return win;
+  };
+  const popup = room(),
+    detached = room();
   try {
-    popup.document.body.className = 'deskWindow';
     popup.document.body.append(other.panel);
+    await press('Enter');
+    expect(other.submit).not.toHaveBeenCalled();
+    expect(eth.submit).toHaveBeenCalledTimes(1);
+    detached.document.body.append(eth.panel);
     await press('Enter');
     expect(other.submit).not.toHaveBeenCalled();
     expect(eth.submit).toHaveBeenCalledTimes(1);
@@ -259,6 +268,7 @@ test('after comparison only the unique visible ticket for that exact market can 
     expect(other.submit).toHaveBeenCalledTimes(1);
   } finally {
     beside.delete(popup);
+    beside.delete(detached);
     other.panel.remove();
     eth.panel.remove();
   }
