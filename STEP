@@ -1,9 +1,4 @@
-await t.go('/home'); await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(3000);
+await t.go('/home'); await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(5000);
 const b = await page.locator('body').innerText();
 print(new Date().toISOString(), b.match(/(Your answer about a trader is ready|A trader couldn.t be read)\n[^\n]*/g));
-await t.go('/home'); await page.getByRole('button',{name:/^Follow a trader/}).first().click(); await page.waitForTimeout(2000);
-const f = page.getByLabel(/trader.s public address/i).or(page.getByRole('textbox',{name:/address/i})).first();
-await f.fill('0x31ca8395cf837de08b24da3f660e77761dfb974b');
-await page.getByRole('button',{name:'Look',exact:true}).click(); const at = Date.now();
-while (Date.now()-at < 60000 && /Reading their trades/.test(await page.locator('main').last().innerText()) || Date.now()-at < 3000) await page.waitForTimeout(2000);
-print('stayed', Math.round((Date.now()-at)/1000), 's', /Reading their trades/.test(await page.locator('main').last().innerText()) ? 'still reading' : 'ready');
+print(await t.snap('notices-end'));
