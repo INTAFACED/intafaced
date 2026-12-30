@@ -1,3 +1,11 @@
-await new Promise(r => setTimeout(r, 20000));
-print('kept later', await globalThis.__see());
+globalThis.__open = async (mode) => {
+  await page.evaluate((m) => sessionStorage.setItem('__mode', m), mode);
+  await page.reload(); await new Promise(r => setTimeout(r, 5000));
+  await page.getByRole('button', { name: /^Buy BTC on the 1 hour/ }).or(page.getByRole('link', { name: /^Buy BTC on the 1 hour/ })).first().click({ timeout: 4000 }).catch(() => {});
+  await new Promise(r => setTimeout(r, 1500));
+  await page.getByRole('button', { name: 'See how it does' }).first().click({ timeout: 2000 }).catch(() => {});
+  await new Promise(r => setTimeout(r, 4000));
+};
+await globalThis.__open('kept');
+print('kept', await globalThis.__see());
 await t.snap('s-kept');
