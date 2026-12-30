@@ -215,6 +215,32 @@ describe('a sentence read wrongly is worse than one not read', () => {
       expect(why(say.replace(', stop', ` ${more}, stop`)), more).not.toBe(`it was read as: ${meaning(plainly)}`);
   });
 
+  // `talk/gist.ts` writes its units once, without an "s": `talk/plain-text.ts` has taken the "s" off before.
+  it.each([
+    [
+      'BTC 1h. Buy when it closes above the last 10 candles high, stop 5%',
+      'BTC 1h. Buy when it closes above the last 10 candle high, stop 5%',
+    ],
+    ['BTC 1h. there I buy, a new 7 days low it prints, stop 5%', 'BTC 1h. there I buy, a new 7 day low it prints, stop 5%'],
+    [
+      'BTC 1h. price under its lowest low of 20 candles, long it, stop 5%',
+      'BTC 1h. Buy when the close is below the lowest low of the previous 20 candles, stop 5%',
+    ],
+    ['Short SOL after 3 days higher closes, stop 5%', 'Short SOL after 3 day higher closes, stop 5%'],
+    ['BTC 1h. 3 red candles in a row, there I buy, stop 5%', 'BTC 1h. Buy after 3 red candle in a row, stop 5%'],
+  ])('one or many, it means the same: %s', (many, one) => expect(meaning(many)).toBe(meaning(one)));
+
+  // Catches: "Start with $10,000" as $10,000 in each trade.
+  it.each(['Start with $10,000', 'Start with $10,000 and reinvest profits', 'starting capital $10,000', 'starting balance: 10000 usd'])(
+    '%s is the money in the account, and no size',
+    (start) => {
+      const { strategy } = words(`Buy BTC when RSI is below 30, stop 3%. ${start}.`);
+      expect(strategy.size).toEqual({ percentOfMoney: '100' });
+    },
+  );
+  it('and "with $500" beside a "start" is a size', () =>
+    expect(words('start with BTC, buy when RSI is below 30, with $500, stop 3%').strategy.size).toEqual({ usd: '500' }));
+
   it('the price at the open, the highest low and a closing high are not the usual ones', () => {
     expect(meaning('Buy BTC when the open is above the 6 EMA, stop 5%')).toContain('the opening price is above');
     expect(meaning('Buy BTC when price crosses above the highest low of the last 5 candles, stop 5%')).toContain('the highest low of');

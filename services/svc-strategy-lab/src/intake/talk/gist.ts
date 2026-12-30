@@ -14,6 +14,7 @@ const SIGN = 0xe100;
 const T = '[\\uE100-\\uF8FF]';
 const N = '(\\d+(?:\\.\\d+)?)';
 const LAST = '(?:last|past|previous|prior|preceding|latest|trailing|most recent)';
+/** One and many are the same here: `plain-text.ts` has made "10 candles" and "7 days" into "10 candle" and "7 day" before. */
 const CANDLE = '(candle|day|week|hour|period|session)';
 const SPAN = `(?:of|from|in|over|on|across|for|during|within|among)(?: the)?(?: ${LAST})? ${N}(?: ${LAST})? ${CANDLE}(?: (?:before it|before this one|before that|before|prior|back|window|stretch))?`;
 const TOP = '(?:highest (?:high|price|point|level|wick|value|print)|max(?:imum)? (?:high|price)|high|highs|peak|top|ceiling|highest)';

@@ -551,10 +551,10 @@ class Talk extends Phrases {
     }
     if (
       this.has(
-        '(?:(?:i|we|the|my|test|with|a|initial|of) )*(?:start|starting|begin|beginning|started)(?: (?:with|from|account|money|cash|at|of|out|:|=|is|the|test|a|capital))* <n> usd(?: (?:account|in cash|cash|starting|start|money))*|(?:initial|starting) (?:account|cash|money)(?: :| =| of| is)? <n> usd|(?:with|from|on|i have|have)(?: a| an)? <n> usd (?:account|to start|starting(?: account| cash)?|to play with|to trade)',
+        '(?:(?:i|we|the|my|test|with|a|initial|of) )*(?:start|starting|begin|beginning|started)(?: (?:with|from|account|money|cash|at|of|out|:|=|is|the|test|a|capital))* <n> usd(?: (?:account|in cash|cash|starting|start|money))*(?: ,?(?: ?and)? (?:reinvest|reinvesting|compound|compounding)(?: (?:the|my|all|any|profit|profits|gains|everything|it))*)?|(?:initial|starting) (?:account|cash|money)(?: :| =| of| is)? <n> usd|(?:with|from|on|i have|have)(?: a| an)? <n> usd (?:account|to start|starting(?: account| cash)?|to play with|to trade)',
       )
     ) {
-      this.note('What the test starts with is set beside it, and not in the words.');
+      this.note(MONEY_FIRST);
       return true;
     }
     const usd = this.take(
@@ -2111,6 +2111,7 @@ const NAMED: readonly (readonly [RegExp, RegExp])[] = [
 ];
 const eitherOf = (e: Expr): string[] =>
   'op' in e && e.op === 'or' && 'b' in e ? [...eitherOf(e.a), ...eitherOf(e.b)] : [JSON.stringify(e)];
+const MONEY_FIRST = 'What the test starts with is set beside it, and not in the words.';
 const PERIOD = 'The days it is tested on are chosen beside the test, and not in the words.';
 /** Every number somebody says stands in what was understood, as itself or as what it comes to: "5%" as 0.95, "2 day" as 48 candles of an hour. */
 function numbersHeld(s: string, understood: string): void {
@@ -2122,6 +2123,9 @@ function numbersHeld(s: string, understood: string): void {
     .replace(/\b20[12]\d\b(?:[-/. ]+\d\d?\b(?! ?%)){0,2}(?! usd)/g, '')
     .replace(/\b(?:last|past|previous) \d+ (?:day|week|month|years?)\b/g, (span) => (understood.includes(PERIOD) ? '' : span))
     .replace(/\b\d[\d.]* usd (?=(?:\w+ )?account\b)/g, '')
+    .replace(/\b(?:start|starting|started|begin|beginning|initial)(?: [a-z:=]+){0,3} \d[\d.]* usd\b/g, (start) =>
+      understood.includes(MONEY_FIRST) ? '' : start,
+    )
     .replace(/\bstochastic \( [^)]*\)/g, '');
   for (const [, said = '', unit = ''] of told.matchAll(
     /(?<![\w.:/])(\d+(?:\.\d+)?)(?![\d.:/]*[:/]\d)(?: (minute|hour|day|week|month|am|pm|utc))?/g,
