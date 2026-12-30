@@ -272,6 +272,9 @@ const ACTS: Readonly<Record<string, Act>> = {
 };
 /** The sentence for an address that leads nowhere. */
 export const nowherePage = (x: Nowhere): Page => ({ k: 'told', good: true, ...x });
+/** Where a place opens. Protected money has a page of its own: what leaves it is asked there, and by no other form. */
+export const placePage = (where: Where): Page =>
+  where === 'protected' ? { k: 'account', act: { do: 'kept money' } } : { k: 'place', where };
 export function pageAt(at: Visit | undefined): Page | null {
   const none = at?.room === 'home' ? nowhereOf(at.part) : null;
   if (none) return nowherePage(none);

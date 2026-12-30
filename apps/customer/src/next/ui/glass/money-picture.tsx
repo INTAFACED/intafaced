@@ -29,7 +29,7 @@ import {
   useSize,
 } from '../columns/kit.tsx';
 import { useGap, useWhy } from '../columns/state.tsx';
-import { baseOf, coinOf, known } from '../columns/trail.ts';
+import { baseOf, coinOf, known, placePage } from '../columns/trail.ts';
 import { Offers } from './home.tsx';
 import { Copy, NAME, SIGN, type Plan } from './money-form.tsx';
 import { short } from '../columns/outcome.ts';
@@ -152,6 +152,7 @@ export function Picture({
         <Wallet p={of('wallet')} plan={plan} lit={lit('wallet')} />
         <People lit={lit('somebody')} who={pull?.who ?? null} />
         <Spending p={of('spending')} plan={plan} lit={lit('spending')} pour={pour} />
+        <Protected p={of('protected')} />
       </div>
       <Routes
         plan={plan}
@@ -548,6 +549,26 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
       ) : null}
     </Vessel>
   );
+}
+/** Only for who has some. No line leads to it and nothing is pulled out of it here: that is asked on its own page, which it opens. */
+function Protected({ p }: { p: Place | undefined }): JSX.Element | null {
+  const open = useOpen();
+  return p ? (
+    <Pane className="vessel protected" edge={20} label={NAME.protected}>
+      <div className="v-in">
+        <header className="v-head">
+          <button type="button" onClick={() => open('', placePage('protected'))}>
+            <Sign of={SIGN.protected} />
+            <span>
+              <b>{NAME.protected}</b>
+              <small>{p.keptBy}</small>
+            </span>
+          </button>
+          <strong>{p.read === 'unknown' ? 'Not read' : cash(p.value)}</strong>
+        </header>
+      </div>
+    </Pane>
+  ) : null;
 }
 function Outside({ road, lit }: { road: Road | undefined; lit: string }): JSX.Element {
   const why = useWhy('Your address', usePlug().money?.ways) ?? 'Your address can’t be shown here yet.';

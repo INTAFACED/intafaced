@@ -20,7 +20,7 @@ export function helpedNow({ who, account, heir }: Helped): { readonly head: stri
   if (account.next?.by === 'guardians')
     return {
       head: `A new key was named for ${name}`,
-      words: `On ${at(account.next.from)} the account goes to it, and nothing leaves until then. If ${name} knows nothing of it, they have to stop it before.`,
+      words: `From ${at(account.next.from)} it can take the account over, and nothing leaves until then. If ${name} knows nothing of it, they have to stop it before.`,
       worry: true,
     };
   if (account.heir?.opens)

@@ -1,5 +1,6 @@
 /** The protected money's own pages in the account: on the Mac a picture beside what to do, on the phone one sheet. */
 import { useState, type JSX } from 'react';
+import { protectedWords } from '../../../base/protected-said.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Pane } from '../../glass/pool.tsx';
@@ -11,8 +12,8 @@ import { HandOver } from './hand-over.tsx';
 import { Helping } from './helping.tsx';
 import { Kept, State } from './money.tsx';
 import { DAILY, first, MANY, NotCovered, OnPhone, Setting, Trying } from './protect.tsx';
-import { DAYS, Rescue, Road, type Old } from './rescue.tsx';
-import { alarmed, calledOf, requestFor, usePicked } from './which.tsx';
+import { DAYS, Rescue, Road, sum, type Old } from './rescue.tsx';
+import { alarmed, calledOf, isEmpty, requestFor, usePicked } from './which.tsx';
 import './kept.css';
 
 const OLD: Readonly<Partial<Record<Act['do'], Old>>> = { 'key lost': 'lost', 'key taken': 'taken' };
@@ -40,11 +41,13 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
           <div className="k-try">
             <div className="k-say">
               {all.length > 1 ? <small>{calledOf(account)}</small> : null}
-              <h1>{alarmed(account) ? 'Something waits. Was it you?' : 'Your money is protected'}</h1>
+              <h1>{alarmed(account) ? 'Something waits. Was it you?' : protectedWords(account.inside, sum)}</h1>
               <p>
                 {alarmed(account)
                   ? 'Beside this stands what it is and when it counts. Stop it there if it wasn’t you.'
-                  : 'This is how each bad day ends, with the friends and the limit you have now.'}
+                  : isEmpty(account)
+                    ? 'Send something in first. This is how each bad day ends then, with the friends and the limit you have now.'
+                    : 'This is how each bad day ends, with the friends and the limit you have now.'}
               </p>
             </div>
             <Ends

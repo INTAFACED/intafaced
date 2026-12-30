@@ -26,7 +26,7 @@ import { readNonce } from '../../../features/protocol/embedded-wallet/venue-depo
 import { peopleWalletSchema } from '@intafaced/personal-pay-contract';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { round } from '../../base/dec';
-import type { Dec, Known, Refused } from '../../plug';
+import type { Dec, Known, Live, Refused } from '../../plug';
 import type {
   Account,
   Asked,
@@ -42,7 +42,9 @@ import type {
   Request,
   Settings,
 } from '../../plug/protected';
+import type { Paying } from '../money/protected';
 import type { Node, Pay } from '../moves/sending/send';
+import { cell } from '../cell';
 import type { Reading } from '../services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { problemOf, readAddress } from './check';
@@ -139,11 +141,17 @@ export interface ProtectedDeps {
   readonly chain?: () => Promise<Chain>;
   readonly wait?: (ms: number) => Promise<void>;
 }
+/** `paying`: what is on its way out of an account to the person's own wallet, for whoever counts all their money. */
+export interface ProtectedEngine extends Protected {
+  readonly paying: Live<readonly Paying[]>;
+}
 interface Sealed {
   readonly user: string;
   readonly at: Ready;
   readonly from: string;
   readonly data: `0x${string}`;
+  /** It takes this out for the person's own wallet. */
+  readonly pays: Omit<Paying, 'tx'> | null;
   going: Promise<ProtectedOutcome> | null;
 }
 const refuse = ({ refused, words }: Refused): ProtectedOutcome => ({ result: 'refused', code: refused, words });
@@ -155,12 +163,17 @@ const answer = <T>(one: Reading<T>): Answer<T> =>
       : LOADING;
 const valueOf = <T>(one: Known<T>): T | null => ('value' in one ? one.value : null);
 
-export function createProtected(deps: ProtectedDeps): Protected {
+export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   const { userId, wallet, names, flights } = deps,
     chain = deps.chain ?? (() => import('../../../features/protocol/protected-account/keeper-viem')),
     wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms))),
     api = () => createProtectedAccountApi(deps.api()),
-    sealed = new WeakMap<ProtectedReviewed, Sealed>();
+    sealed = new WeakMap<ProtectedReviewed, Sealed>(),
+    paying = cell<readonly Paying[]>({ is: 'known', value: [], at: 0 }),
+    goesOut = ({ pays }: Sealed, tx: string): void =>
+      pays === null
+        ? undefined
+        : paying.set({ is: 'known', value: [{ ...pays, tx }, ...(valueOf(paying.read()) ?? [])].slice(0, 8), at: 0 });
 
   // ---- what is read
   const whereKey = (user: string) => `next-protected-where:${user}`,
@@ -194,7 +207,10 @@ export function createProtected(deps: ProtectedDeps): Protected {
     const tokens = known(get, chainId)
       .map((one) => low(one.token ?? NATIVE))
       .slice(0, 10);
-    const load = (signal: AbortSignal) => api().look({ chainId, account, tokens }, signal);
+    const load = async (signal: AbortSignal) => {
+      const now = await api().look({ chainId, account, tokens }, signal);
+      return now.ok ? { ...now, data: { ...now.data, asOf: new Date().toISOString() } } : now;
+    };
     return answer(get(deps.read(lookKey(user, tokens, chainId, account), load, LOOK_MS)));
   };
   /** Only one that was made here, at this address: a passkey answers nowhere else. */
@@ -376,6 +392,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
   async function byWallet(
     { chainId, from, to, data, value }: { chainId: number; from: string; to: string; data: `0x${string}`; value: bigint },
     gone: () => boolean,
+    left: (tx: string) => void = () => undefined,
   ): Promise<ProtectedOutcome | null> {
     const node = await deps.reach(from, chainId);
     if (!node) return refuse(UNREAD);
@@ -398,6 +415,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       return refuse(no(paid.refused, paid.words.replace('Nothing left.', 'Nothing was sent.')));
     }
     fly({ ...flight, hash: paid.hash });
+    left(paid.hash);
     return settled(from, await landing(chainId, paid.hash, null, gone));
   }
   /** Null: the network didn't say, and then nobody is told that it is too little. */
@@ -448,6 +466,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
     const { signed, hash } = out.data,
       handIn = () => api().send(chainId, signed);
     fly({ from: s.from, chainId, nonce: good.nonce, hash, data: s.data });
+    goesOut(s, hash);
     step('On its way to the network.');
     const sent = await handIn();
     if (!sent.ok && sent.code === 'protocol.protected_account_call_refused') {
@@ -538,7 +557,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       if (threshold === 0 || signatures.length < threshold) return overruled(account.stand);
       return { call: { do: 'stop', safe, deadline: request.until, signatures }, by, waits: null };
     }
-    if (account.restsUntil !== null) return resting(account.restsUntil / 1000);
+    if (account.restsUntil !== null) return resting(account);
     if (order.do === 'everyday') return { call: { do: 'daily', safe, daily: order.wallet }, by, waits: null };
     if (order.do === 'pay') {
       const slow = order.slowly === true;
@@ -685,7 +704,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       now = await api().check({ chainId: ready.chainId, from, data });
     }
     if (!now.ok) return refusalOf(now);
-    if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units));
+    if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order));
     const gas = nativeCurrency(ready.chainId)?.symbol ?? 'coin',
       { much: gift, first } = told.by === 'main key' ? giftOf(now.data) : { much: 0n, first: false },
       reviewed = Object.assign({} as ProtectedReviewed, {
@@ -702,9 +721,21 @@ export function createProtected(deps: ProtectedDeps): Protected {
         'protected.no_fee',
         `The main key has nothing to pay the network with. Open your everyday wallet here, or send ${ofUnits(gift, 18)} ${gas} to ${from} on ${networkLabel(ready.chainId).name}.`,
       );
-    sealed.set(reviewed, { user, at: ready, from, data, going: null });
+    sealed.set(reviewed, { user, at: ready, from, data, pays: paysOf(order), going: null });
     return reviewed;
   }
+  /** What an order takes out at once for the everyday wallet of whoever is signed in. */
+  function paysOf(order: ProtectedOrder): Sealed['pays'] {
+    const own = mine.read();
+    if (!has(own) || (order.do !== 'finish' && (order.do !== 'pay' || order.slowly))) return null;
+    const waits = order.do === 'finish' && oneOf(own.value, order.account)?.account.waiting.find((one) => one.id === order.id)?.deed,
+      pay = order.do === 'pay' ? order : waits && waits.what === 'pay' ? { ...waits, to: waits.to.address } : null;
+    return pay && same(pay.to, deps.everyday.read()) ? { account: order.account, asset: pay.asset, amount: pay.amount } : null;
+  }
+  const accountIn = (order: ProtectedOrder): Account | null => {
+    const all = every.read();
+    return order.do === 'protect' || !has(all) ? null : (oneOf(all.value, order.account)?.account ?? null);
+  };
   const leftOf = (order: ProtectedOrder, units: string): string => {
     const own = mine.read(),
       at = place.read();
@@ -748,7 +779,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
     // As it is this second: a review can be minutes old.
     const now = await api().check({ chainId, from: s.from, data: s.data });
     if (!now.ok) return refuse(refusalOf(now));
-    if (now.data.is === 'refused') return refuse(whyNot(order, now.data, (units) => leftOf(order, units)));
+    if (now.data.is === 'refused') return refuse(whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order)));
     const good = now.data;
     let out: ProtectedOutcome | null;
     if (reviewed.signs === 'main key') {
@@ -758,7 +789,9 @@ export function createProtected(deps: ProtectedDeps): Protected {
     } else {
       if (!same(wallet.read(), s.from)) return refuse(NO_WALLET);
       step('Your everyday wallet signs it.');
-      const turn = await deps.alone(s.from, () => byWallet({ chainId, from: s.from, to: keeper, data: s.data, value: 0n }, gone));
+      const turn = await deps.alone(s.from, () =>
+        byWallet({ chainId, from: s.from, to: keeper, data: s.data, value: 0n }, gone, (tx) => goesOut(s, tx)),
+      );
       if (!turn) return refuse(BUSY);
       out = turn.done;
     }
@@ -1040,6 +1073,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
     },
     mine: deps.requests,
     draft: deps.draft,
+    paying,
     keep: (draft) => deps.draft.set(draft),
     asked: (request) => asked(textOf(request)),
     async vouch(request) {

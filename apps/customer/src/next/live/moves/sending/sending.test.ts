@@ -726,6 +726,25 @@ it('tells a withdrawal as arrived only once the wallet shows it', async () => {
   expect(told(false)).toMatchObject({ state: 'arrived', now: { where: 'wallet' } });
 });
 
+it('tells what goes to their own protected money as money that changes its place', async () => {
+  const w = world({ wallet: '80' });
+  const tab = w.tab();
+  const made = await tab.review({ do: 'send', asset: 'USDC', amount: '5', from: 'wallet', to: FRIEND });
+  if ('refused' in made) throw new Error(made.words);
+  await tab.send(made, { lastFour: FRIEND.slice(-4), accept: made.must.flatMap((one) => (one.must === 'accept' ? [one.id] : [])) });
+  const entry = { ...w.kept()[0]!, is: 'left' as const, endedAt: Date.now() };
+  expect(rowOf(entry, {}, Date.now()).move).toMatchObject({
+    kind: 'send',
+    words: expect.stringMatching(/^Sent /),
+    to: { where: 'somebody' },
+  });
+  const own = rowOf(entry, { behind: true }, Date.now()).move;
+  expect(own).toMatchObject({ kind: 'move', to: { where: 'protected' }, now: { where: 'protected', words: 'It is in protected money.' } });
+  expect(own.words).toMatch(/^Moved 5 USDC to protected money/);
+  expect(own.to).not.toHaveProperty('address');
+  expect(own.steps.at(-1)!.words).toMatch(/^It arrived in protected money/);
+});
+
 describe('what can’t go this way says so in one sentence', () => {
   it.each([
     [{ do: 'send', asset: 'USDC', amount: '5', from: 'spending', to: FRIEND }, 'Money in Spending can’t be sent to somebody from here.'],

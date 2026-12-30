@@ -76,7 +76,20 @@ import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useListedThen, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, isStanding, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
+import {
+  baseOf,
+  coinOf,
+  idOf,
+  isStanding,
+  known,
+  needs,
+  placePage,
+  pressOf,
+  received,
+  toldLines,
+  type Need,
+  type Page,
+} from '../columns/trail.ts';
 import { hasTrades, told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { usePay } from '../pay/here.ts';
@@ -93,7 +106,12 @@ import { byItsStop } from '../columns/trade-line.ts';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Again, Offer, useTen } from './ten/offer.tsx';
 
-export const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
+export const PLACE = {
+  trading: 'Dollars in trading',
+  wallet: 'Dollars in your wallet',
+  spending: 'Dollars to spend',
+  protected: 'Protected money',
+} as const;
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
 /** The four things done most, the same on Home, in Money and under the line. */
 export const PRESSES: readonly (readonly [string, string, Page])[] = [
@@ -1039,15 +1057,7 @@ export const Tube = memo(function Tube(): JSX.Element {
   );
 });
 
-const Have = memo(function Have({
-  asset,
-  where,
-  name,
-}: {
-  asset: string;
-  where: 'wallet' | 'trading' | 'spending' | null;
-  name: string;
-}): JSX.Element {
+const Have = memo(function Have({ asset, where, name }: { asset: string; where: Holding['where'] | null; name: string }): JSX.Element {
   const reading = useReading();
   const plug = usePlug(),
     lies = (x: Holding): boolean => !x.aside && x.asset === asset && (!where || x.where === where) && !(asset === 'USDC' && x.onItsWay),
@@ -1075,7 +1085,7 @@ const Have = memo(function Have({
     had = !usd && all.length ? all.map((x) => x.amount).reduce((a, b) => add(a, b)) : null;
   const line = (
     <Line
-      to={!usd ? { k: 'coin', id: asset } : reading?.snapshot ? null : { k: 'place', where: where! }}
+      to={!usd ? { k: 'coin', id: asset } : reading?.snapshot ? null : placePage(where!)}
       className={`${usd ? 'thin' : 'have'}${would ? ' would' : ''}`}
       face={<Face of={asset} />}
       name={name}

@@ -458,7 +458,7 @@ export interface Holding {
    */
   cents?: Dec;
   change24h: Dec | null;
-  where: 'wallet' | 'trading' | 'spending';
+  where: 'wallet' | 'trading' | 'spending' | 'protected';
   /** What the coins that are there did in the last 24 hours, fees included, and only since they were bought. Null: not known. */
   day?: Dec | null;
   /** `day` to the last digit, where that one is in the whole cents that come to the sum of the day. Only for a share (`dayGainOf`), never shown as an amount. */

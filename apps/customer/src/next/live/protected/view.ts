@@ -58,12 +58,13 @@ export function coinsBy(view: ProtectedAccountView, { tokens }: Reads): Readonly
   return by;
 }
 
+const isPar = (asset: string, { tokens }: Reads): boolean => isDollar(asset) || tokens.some((one) => one.dollar && one.coin === asset);
 /** In dollars. `up`: what somebody could take is never said smaller than it is. */
-function worthOf(asset: string, amount: Dec, { price, tokens }: Reads, up = false): Dec | null {
+function worthOf(asset: string, amount: Dec, of: Reads, up = false): Dec | null {
   const much = dec(amount);
   if (much === null) return null;
   if (much === ZERO) return '0';
-  const each = isDollar(asset) || tokens.some((one) => one.dollar && one.coin === asset) ? '1' : price(asset);
+  const each = isPar(asset, of) ? '1' : of.price(asset);
   const one = dec(each);
   if (one === null) return null;
   // both have 18 digits behind the point
@@ -198,6 +199,7 @@ function coinOf(one: ProtectedAccountToken, coins: Coins, reads: Reads, who: Who
     asset,
     holds,
     worth: holds === null ? null : worthOf(asset, holds, reads),
+    ...(isPar(asset, reads) ? { dollar: true as const } : {}),
     aDay: of(one.perDay).amount,
     perPayee: of(one.perPayee).amount,
     left: of(one.left).amount,
