@@ -1,9 +1,4 @@
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await follow(60000); await page.waitForTimeout(1500); await t.snap('run-btc', { type: 'png' });
-await page.goto(kit.PUBLIC + '/lab');
-await test('On 1 minute candles, buy ETH with half my money when it falls 0.01% in 3 minutes, sell when it is up 1%, stop at 1%', 150000);
-await page.locator('.alone-offer button').first().click(); await page.waitForTimeout(400);
-await say('It gets', '400'); await say('One trade is worth', '200'); await say('Stop after losing in a day', '20'); await say('Stop after losing in all', '100');
-for (const b of await page.locator('.alone-asks .picks button:first-child').all()) await b.click();
-print(await txt('.alone-again'));
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await follow(60000);
-print(errors.join('; '));
+const s = Date.now(); let ok = false;
+while (Date.now() - s < 265000) { if (/It (holds|has sold short)\b(?! nothing)/.test(await txt('.lab-answer'))) { ok = true; break; } await page.waitForTimeout(500); }
+print(ok ? 'holds: ' + await txt('.lab-answer') : 'not yet'); print((await page.locator('.lab-top button').allInnerTexts()).join(' ; '));
+if (ok) await t.snap('holds', { type: 'png' });
