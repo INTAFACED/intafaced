@@ -125,14 +125,18 @@ function readImports(code: string, walk: ParsedFile['walk'], includeTypes: boole
 /** The files of a folder and of those below it. The app's own are listed once, instead of asked for one by one. */
 let ownFiles: ReadonlySet<string> | undefined;
 const listed = (dir: string) =>
-  readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((one) => one.isFile())
-    .map((one) => join(one.parentPath, one.name));
+  readdirSync(dir, { recursive: true, withFileTypes: true }).flatMap((one) => {
+    const file = join(one.parentPath, one.name);
+    if (one.isFile()) return file;
+    // A folder or a link by such a name would be passed over in silence.
+    if (/\.tsx?$/.test(one.name)) throw new Error('Expected a source file at ' + file);
+    return [];
+  });
 const own = () => (ownFiles ??= new Set(listed(SRC)));
+/** `file` as it is seen from `dir`, which it stands in. */
+const within = (dir: string, file: string) => file.slice(dir.endsWith(sep) ? dir.length : dir.length + 1);
 const filesIn = (dir: string) =>
-  dir.startsWith(SRC)
-    ? [...own()].filter((one) => one.startsWith(dir)).map((one) => one.slice(dir.length))
-    : listed(dir).map((one) => relative(dir, one));
+  (dir.startsWith(SRC) ? [...own()].filter((one) => one.startsWith(dir)) : listed(dir)).map((one) => within(dir, one));
 const isFile = (path: string) => (path.startsWith(SRC) ? own().has(path) : existsSync(path) && statSync(path).isFile());
 const fileOf = (path: string) => ['', '.ts', '.tsx', `${sep}index.ts`, `${sep}index.tsx`].map((end) => path + end).find(isFile);
 
@@ -150,7 +154,7 @@ const exactly = (find: (src: string, reads: Reads) => string[]) => (src: string)
 /** Every way from `src/next/` to something old, as the chain of files that leads to it. */
 const oldBehind = exactly((src, reads) => {
   const next = join(src, 'next') + sep;
-  const name = (file: string) => relative(src, file);
+  const name = (file: string) => (file.startsWith(src) ? within(src, file) : relative(src, file));
   const all = filesIn(next).map((one) => join(next, one));
   // the door runs in the same page, before the new front is fetched
   const start = [...all, join(src, 'app/next-door.ts')].filter((one) => /\.tsx?$/.test(one) && !TEST.test(one) && isFile(one));
@@ -354,10 +358,9 @@ interface Scan {
 }
 
 function sourcesOf(src: string): string[] {
-  const next = join(src, 'next') + sep;
-  const files = (readdirSync(next, { recursive: true }) as string[]).filter((one) => /\.tsx?$/.test(one) && !TEST.test(one)).sort();
-  for (const one of files) if (!isFile(join(next, one))) throw new Error('Expected a source file at ' + join(next, one));
-  return files;
+  return filesIn(join(src, 'next') + sep)
+    .filter((one) => /\.tsx?$/.test(one) && !TEST.test(one))
+    .sort();
 }
 
 function scan(src: string, checks: ReadonlyMap<Rule, May>): Scan['findings'] {
@@ -624,7 +627,7 @@ const freshLiveStandIns = wall(
 
 /** No `JSON.stringify` in `Known` equality modules (`live/cell.ts`, `ui/desk/chart/stage.ts`); must use `sameKnown`. */
 const jsonStringifyInKnownEquality = wall(
-  (_, rel) => rel === 'live/cell.ts' || rel === 'ui/desk/chart/stage.ts',
+  (text, rel) => (rel === 'live/cell.ts' || rel === 'ui/desk/chart/stage.ts') && /\bstringify\b/.test(text),
   ({ rel, walk, lineAt }, found) => {
     if (rel !== 'live/cell.ts' && rel !== 'ui/desk/chart/stage.ts') return;
     walk((one) => {
@@ -764,7 +767,7 @@ const NO_FLOAT_MONEY_UI = new Set(['ui/glass/stage-told.ts', 'ui/columns/coin.ts
 
 /** TRUTH WINS Family #4: no `Number(...).toFixed(...)` on money in audited UI files, and no `Number`/`parseFloat`/`.toFixed` in exact-decimal modules. */
 const floatMoneyMath = wall(
-  (_, rel) => EXACT_DECIMAL_MODULES.has(rel) || NO_FLOAT_MONEY_UI.has(rel),
+  (text, rel) => (EXACT_DECIMAL_MODULES.has(rel) || NO_FLOAT_MONEY_UI.has(rel)) && /\b(?:Number|parseFloat|toFixed)\b/.test(text),
   ({ rel, walk, lineAt }, found) => {
     if (EXACT_DECIMAL_MODULES.has(rel)) {
       walk((one) => {
