@@ -1181,7 +1181,7 @@ function Doors(): JSX.Element | null {
       {all.map((one) => (
         <Line
           key={one.name}
-          className={`also-can${one.on ? ' on' : ''}`}
+          className={`also-can${one.on ? ' goes' : ''}`}
           press={one.go}
           face={<Sign of={one.sign} />}
           name={one.name}

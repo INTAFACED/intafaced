@@ -553,7 +553,7 @@ body {
     font-size: 11px;
     color: var(--w3);
   }
-  & .on .does {
+  & .goes .does {
     color: var(--w1);
   }
 }

@@ -1207,7 +1207,7 @@ body {
     line-height: 16px;
     color: var(--w2);
   }
-  &.on .ln small {
+  &.goes .ln small {
     color: var(--w1);
   }
 }
