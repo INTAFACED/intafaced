@@ -1,10 +1,8 @@
-const p=await open('phone'); const pg=p.page;
-const sheet=pg.getByRole('dialog').last();
-await sheet.getByRole('textbox').first().fill('100'); await pg.waitForTimeout(5000);
-await sheet.getByRole('button',{name:'Review'}).tap(); await pg.waitForTimeout(5000);
-await p.snap('p-review');
-const s=pg.getByRole('dialog').last();
-print(await s.innerText());
-const over=await s.locator('.fct').evaluateAll(els=>els.map(e=>{const b=e.querySelector('b'); if(!b) return null; const r=b.getBoundingClientRect(), r0=e.getBoundingClientRect(); return [e.innerText.replace(/\n/g,' | '), Math.round(r.right), Math.round(r0.right), b.scrollWidth>b.clientWidth+1, innerWidth]}));
-print(JSON.stringify(over));
-print(new Date().toISOString());
+const hits=[];
+const on=async r=>{try{const b=await r.text(); const m=b.match(/"validTo"\s*:\s*"?(\d+)/); if(m) hits.push([r.url().split('/').pop().slice(0,60), +m[1]]); else if(/"ends"/.test(b)) hits.push([r.url().split('/').pop().slice(0,60), 'ends '+b.match(/"ends"\s*:\s*[^,}]+/)[0]]);}catch{}};
+page.on('response',on);
+await page.getByRole('button',{name:/Change it/}).click(); await page.waitForTimeout(1500);
+const d=page.locator('[role=dialog]').filter({hasText:'From my wallet'}).first();
+await d.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(5000);
+page.off('response',on);
+print(JSON.stringify(hits), Math.floor(Date.now()/1000));
