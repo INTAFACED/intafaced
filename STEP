@@ -1,9 +1,0 @@
-await page.getByRole('button', { name: /^Stop it/ }).click(); await page.waitForTimeout(3000);
-const s = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const yes = page.locator('button:visible').filter({ hasText: /^(Stop it|Stop and|Yes, stop|Close and stop|Stop now)/ }).last();
-print((await s()).slice(0,500));
-if (await yes.count()) { await yes.click(); await page.waitForTimeout(45000); }
-print((await s()).slice(0,500));
-await t.go('/'); await page.getByRole('button', { name: /Your account/ }).first().click(); await page.waitForTimeout(8000);
-const a = await s(); print('notices "has stopped trading":', (a.match(/has stopped trading/g) ?? []).length);
-print(a.match(/What happened.{0,900}/)?.[0]);
