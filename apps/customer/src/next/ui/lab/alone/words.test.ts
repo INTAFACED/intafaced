@@ -129,10 +129,20 @@ describe('trades far larger than those of its test', () => {
     expect(at('500', '200', null)).toBe(false);
     expect(at('500', '200', '200/500')).toBe(true);
     expect(at('500', '201', '200/500')).toBe(false);
-    expect(missingIn(form(...RIGHT), TEST, null, true)).toBe('Say that you want trades that large.');
+    expect(missingIn(form(...RIGHT), TEST, null, ROOM, true)).toBe('Say that you want trades that large.');
   });
 });
 describe('its limits', () => {
+  // Catches: a button that can't be pressed, on a phone, with its reason several fields higher and out of sight.
+  it('says beside the button which amount can’t be that, and why', () => {
+    const said = (room: Room, ...typed: Parameters<typeof form>): string | null => missingIn(form(...typed), TEST, null, room);
+    expect(said(ROOM, ...RIGHT)).toBeNull();
+    expect(said({ ...ROOM, leaves: '449.5' }, ...RIGHT)).toBe('Change “It gets” first. You have $449.50 free.');
+    // Of several the first one on the page, and an empty one before any wrong one.
+    expect(said({ ...ROOM, leaves: '449.5' }, '500', '200', '20', '500')).toBe('Change “It gets” first. You have $449.50 free.');
+    expect(said(ROOM, '500', '200', '20', '500')).toBe('Change “Stop after losing in all” first. Less than the $500.00 it gets.');
+    expect(said({ ...ROOM, leaves: '449.5' }, '500', '200', '20', '')).toBe('Still missing: its limit in all.');
+  });
   // Catches: a start with an amount nobody typed, or with a day's limit under which the service would let no trade through.
   it('asks for every amount and takes none that can’t work', () => {
     expect(lossOf('200', TEST)).toBe('8.88');

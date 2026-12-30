@@ -184,7 +184,10 @@ export function draftOrOffers(request: DraftRequest, listed: readonly string[]):
     return draftFrom(request, listed);
   } catch (error) {
     if (request.from === 'words' && error instanceof Refusal && /^lab\.(not_understood|incomplete|format_invalid)$/.test(error.code))
-      throw new Refusal(error.code, error.detail, { ...error.more, offers: withStop(request, listed) ?? offersNear(request, listed) });
+      throw new Refusal(error.code, error.detail, {
+        ...error.more,
+        offers: withCoin(request, listed, error) ?? withStop(request, listed) ?? offersNear(request, listed),
+      });
     throw error;
   }
 }
@@ -196,6 +199,20 @@ const BARE_STOP =
 /** "Risk 2%" with nothing behind it is the stop, or what a trade may cost of the money. */
 const BARE_RISK = /\brisk(?:ing)?(?: (?:is|of|only|max|just))* (\d+(?:\.\d+)?) ?%(?!\s*(?:of\b|per\b|each\b|every\b|a\b|on\b))/i;
 
+/** "Buy near when ..." can be the coin: their own words with it marked as one, where the lab reads the rest. */
+function withCoin(request: DraftRequest, listed: readonly string[], refused: Refusal): Offer[] | null {
+  const [, coin = ''] = /If you mean the coin, write \$(\w+)/.exec(`${refused.message} ${refused.detail ?? ''}`) ?? [];
+  if (coin === '') return null;
+  const text = request.text.replace(new RegExp(`(?<![\\w$])${coin}\\b`, 'i'), () => `$${coin}`);
+  if (text === request.text) return null;
+  try {
+    draftFrom({ ...request, text }, listed);
+    return [near(text, `“${coin.toLowerCase()}” is taken as the coin ${coin}.`)];
+  } catch (error) {
+    if (error instanceof Refusal) return null;
+    throw error;
+  }
+}
 /** Where only the stop is missing or not clear, their own words with one, read again as they stand there. */
 function withStop(request: DraftRequest, listed: readonly string[]): Offer[] | null {
   const form = request.settings ?? {};
@@ -223,9 +240,13 @@ function withStop(request: DraftRequest, listed: readonly string[]): Offer[] | n
   const { lacksFurthest } = got.said;
   const wantsNone = /\b(?:no|without(?: an?| any)?) stop\b/i.test(request.text);
   const theirs = request.text
-    .replace(/[,;(]?\s*\b(?:and |but |with )?(?:no|without(?: an?| any)?) stop(?:[- ]?loss)?\b\)?/gi, '')
+    .replace(
+      /[,;(]?\s*\b(?:and |but |with )?(?:no|without(?: an?| any)?) stop(?:[- ]?loss)?(?:,? (?:or|and|no) (?:no )?(?:take[- ]?profit|target|tp))?\b\)?/gi,
+      '',
+    )
     .trim()
-    .replace(/[\s,;:]+$/, '');
+    .replace(/[\s,;:]+$/, '')
+    .replace(/\s*\.(?:\s*\.)+$/, '.');
   const text = `${theirs}${/[.!?]$/.test(theirs) ? '' : '.'} ${lacksFurthest ? `At most ${FAR}% away.` : `Stop at ${STOP}%.`}`;
   const added = lacksFurthest
     ? FAR_ADDED

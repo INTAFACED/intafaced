@@ -333,23 +333,28 @@ export class StoryNet {
   }
   /** What the contract said right before it: after the block before, and after whatever else came first in its own block. */
   private async justBefore(fact: Fact, functionName: string, args: readonly unknown[]): Promise<unknown> {
-    const first = this.facts.filter((one) => one.block === fact.block);
+    const { transactions } = await this.client.getBlock({ blockNumber: fact.block, includeTransactions: true });
+    const first = transactions.slice(
+      0,
+      transactions.findIndex(({ hash }) => hash === fact.hash),
+    );
     if (first.length === 0) return this.read(functionName, args, fact.block - 1n);
-    const to = this.deps.keeper;
+    // All of them and with their own gas: money may have come in there, and one that ran out of gas changed nothing.
     const [block] = await this.client.simulateBlocks({
       blockNumber: fact.block - 1n,
       blocks: [
         {
           blockOverrides: { number: fact.block, time: BigInt(fact.time) },
           calls: [
-            ...first.map(({ from, data }) => ({ account: from, to, data })),
-            { to, data: encodeFunctionData({ abi, functionName, args }) },
+            ...first.map(({ from, to, input, gas, value }) => ({ account: from, to, data: input, gas, value })),
+            { to: this.deps.keeper, data: encodeFunctionData({ abi, functionName, args }) },
           ],
         },
       ],
     });
     const said = block?.calls ?? [];
-    if (String(said.slice(0, -1).map(({ status }) => status === 'success')) !== String(first.map(({ ok }) => ok)))
+    const went = await Promise.all(first.map(async ({ hash }) => (await this.client.getTransactionReceipt({ hash })).status));
+    if (String(said.slice(0, -1).map(({ status }) => status)) !== String(went.map((status) => (status === 'success' ? status : 'failure'))))
       throw new Error(`block ${fact.block} went another way when it was played again`);
     return decodeFunctionResult({ abi, functionName, data: said.at(-1)?.data ?? '0x' });
   }

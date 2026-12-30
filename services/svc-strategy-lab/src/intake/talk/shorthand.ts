@@ -1,3 +1,5 @@
+import { formatAmount, parseAmount } from '@intafaced/money-math';
+
 /** What people leave out because the words around it say it: the percent behind a number, whose close it is, what "the middle" is the middle of. */
 
 const NUMBER = '\\d+(?:\\.\\d+)?';
@@ -11,13 +13,14 @@ const BARE = new RegExp(`\\b(${STOP}|${TAKE})((?: (?:is|at|of|=|:|by|on|around|a
 const AHEAD = '(?: (?:at|around|about|of|=|:|is))*';
 
 /** Whether a price is named anywhere, so that a number beside a stop could be one too. */
-function namesLevel(s: string): boolean {
+function namesLevel(s: string, isLevel: (price: number) => boolean = () => true): boolean {
   const LEVEL = new RegExp(
     `(?<!(?:${STOP}|${TAKE})${AHEAD} )\\b(?:at|above|below|under|over|beneath|breaks|hits|reaches|touches|crosses|buy|sell|short|long|cover|exit|enter|entry|to|than|>|<|>=|<=)(?: the)? (${NUMBER})( usd)?(?= (?:[.,;|)]|and|or|then|with|stop|take|target|buy|sell|short|long|go|cover|i|we|on|when|if|utc)(?: |$)|$)`,
     'g',
   );
   for (const found of s.matchAll(LEVEL)) {
     if (s.startsWith(' utc', found.index + found[0].length)) continue;
+    if (!isLevel(Number(found[1]))) continue;
     // "RSI below 30" is no price, and neither is "above 70" after it.
     const before = s.slice(0, found.index);
     const line = Math.max(
@@ -34,6 +37,13 @@ function namesLevel(s: string): boolean {
   return /\b(?:stop loss|stop|stops|take profit|target)(?: (?:at|is|=|:|below|under|above))* \d[\d.]* usd\b/.test(s);
 }
 
+/** Beside "closes under 90000" a "stop 3" is no price, but beside "above 3400" a "stop 33" can be a short way to say 3300. */
+const couldBePrices =
+  (numbers: readonly { readonly n: number }[]) =>
+  (price: number): boolean =>
+    !(price >= 1_000) ||
+    numbers.some(({ n }) => n > 20 || n * 100 > price || [100, 1_000].some((k) => n * k > price * 0.8 && n * k < price * 1.25));
+
 /**
  * "Stop at 3 and take 4", "up 3% or down 2": whoever names no price means percent. Every such number is read the same way or
  * none is, wherever it stands, and what is made of it is said.
@@ -45,15 +55,26 @@ export function inPercent(text: string, note: (words: string) => void): string {
   s = s
     .replace(new RegExp(`\\b(${WAY} ${NUMBER} % (?:or|and|/) (?:(?:it is|is|if|when|at) )*${WAY}) (${NUMBER})${ENDS}`, 'g'), '$1 $2 %')
     .replace(new RegExp(`\\b(${WAY}) (${NUMBER}) ((?:or|and|/) (?:(?:it is|is|if|when|at) )*${WAY} ${NUMBER} %)`, 'g'), '$1 $2 % $3');
+  // "Sell when it's up 3, stop 4": beside a stop in percent, or one that becomes it.
+  s = s.replace(
+    new RegExp(
+      `\\b((?:sell|exit|out|cover|get out|close)(?: it)? (?:when|if|once|after|at) (?:(?:it|i|im|we|price|the price|is|am|are|it is) )*(?:up|down)(?: by)?) (${NUMBER})(?= (?:[.,;|)]|or|stop)(?: |$)|$)`,
+      'g',
+    ),
+    '$1 $2 %',
+  );
   const found = [...s.matchAll(BARE)];
   if (found.length === 0) return s;
   const numbers = found.map(([, name = '', , n = '']) => ({ isStop: new RegExp(`^${STOP}$`).test(name), n: Number(n) }));
   const hasPercent = new RegExp(`(?:${STOP}|${TAKE}|up|plus|makes|higher|gains)${AHEAD}(?: (?:it is|by))? ${NUMBER} %`).test(s);
-  if (numbers.some(({ isStop, n }) => n === 0 || n > (isStop ? 50 : 100)) || namesLevel(s)) return s;
+  if (numbers.some(({ isStop, n }) => n === 0 || n > (isStop ? 50 : 100)) || namesLevel(s, couldBePrices(numbers))) return s;
   // "Stop 0.2" alone can be the price of a small coin.
   if (!hasPercent && numbers.every(({ n }) => n < 1)) return s;
+  const isPriced = namesLevel(s);
   return s.replace(BARE, (...[, name = '', mid = '', n = '']: string[]) => {
-    note(`"${name[0]?.toUpperCase() ?? ''}${name.slice(1)}${mid.replace(/ [=:]/g, '')} ${n}" is read as ${n}%, because you name no price.`);
+    note(
+      `"${name[0]?.toUpperCase() ?? ''}${name.slice(1)}${mid.replace(/ [=:]/g, '')} ${n}" is read as ${n}%, because ${isPriced ? 'as a price it would be far away from the one you name' : 'you name no price'}.`,
+    );
     return `${name}${mid} ${n} %`;
   });
 }
@@ -67,9 +88,15 @@ const OPEN = '(?:opening bell|opening|opens|open)';
 const CLOSE = '(?:closing bell|closing|closes|close)';
 const BELL = '(?= (?:[.,;|)]|and|or|then|buy|sell|go|long|short|enter|exit|close|cover|with|stop|on|every|each|take|when|if)(?: |$)|$)';
 
+const ON_DAY = '((?: (?:on|every|each|next|the))* (?:mon|tues|wednes|thurs|fri|satur|sun)days?)?';
+
 /** "At the open of New York", "when the US market opens", and the close that goes with it. */
 export function atTheBell(text: string, note: (words: string) => void): string {
-  let s = text;
+  // "At 9:30 New York time" is when that market opens, summer and winter, and "4pm New York time" is when it closes.
+  const TIME = `${CITY.ny}(?: time)?`;
+  let s = text
+    .replace(new RegExp(`\\b(?:at )?(?:0?9:30)(?: ?am)? ${TIME}${BELL}`, 'g'), 'at ny_open')
+    .replace(new RegExp(`\\b(?:at )?(?:4 ?pm|4:00 ?pm|16:00) ${TIME}${BELL}`, 'g'), 'at ny_close');
   for (const city of ['ny', 'london'] as const)
     for (const [bell, word] of [
       ['open', OPEN],
@@ -85,13 +112,49 @@ export function atTheBell(text: string, note: (words: string) => void): string {
   const [, city] = /\bat (ny|london)_open\b/.exec(s) ?? [];
   if (city !== undefined && !/\b(?:ny|london)_close\b/.test(s))
     s = s.replace(
-      new RegExp(`\\b(sell|exit|out|close|cover|get out|sell it|close it|exit it|flat|be out) (?:at|on|by) (?:the )?${CLOSE}${BELL}`, 'g'),
-      (_, order: string) => {
+      new RegExp(
+        `\\b(sell|exit|out|close|cover|get out|sell it|close it|exit it|flat|be out)${ON_DAY} (?:at|on|by) (?:the )?${CLOSE}${BELL}`,
+        'g',
+      ),
+      (...[, order = '', day = '']: string[]) => {
         note(`"${order[0]?.toUpperCase() ?? ''}${order.slice(1)} at the close" is read as the close of that same stock market.`);
-        return `${order} at ${city}_close`;
+        return `${order}${day} at ${city}_close`;
+      },
+    );
+  // "Short at the New York close, buy back at the open": the next open of that market.
+  const [, late] = /\bat (ny|london)_close\b/.exec(s) ?? [];
+  if (late !== undefined && !/\b(?:ny|london)_open\b/.test(s))
+    s = s.replace(
+      new RegExp(
+        `\\b(sell|exit|out|close|cover|get out|buy back|buy it back|sell it|close it|cover it|exit it)${ON_DAY} (?:at|on) (?:the )?(?:next )?${OPEN}${BELL}`,
+        'g',
+      ),
+      (...[, order = '', day = '']: string[]) => {
+        note(`"${order[0]?.toUpperCase() ?? ''}${order.slice(1)} at the open" is read as the next open of that same stock market.`);
+        return `${order}${day} at ${late}_open`;
       },
     );
   return s;
+}
+
+const PACE = '(fast|quick|short|slow|long)(?:er)?';
+const LINE = '(?:average|ema|sma|ma)';
+
+/** "The fast average crosses the slow one, 20 and 50": the smaller number is the fast one. */
+export function fastAndSlow(s: string): string {
+  return s.replace(
+    new RegExp(
+      `\\b(?:the )?${PACE} (${LINE}) (crosses|cross|goes|moves|is) ((?:above|over|below|under) )?(?:the )?${PACE} (?:one|${LINE}) ?[,(]? ?(?:with )?(\\d{1,3}) ?(?:and|,|/) ?(\\d{1,3})(?: ?\\))?(?= (?:[.,;|]|buy|sell|go|then|and)(?: |$)|$)`,
+      'g',
+    ),
+    (all, ...[first = '', line = '', does = '', side = '', second = '', a = '', b = '']: string[]) => {
+      const isFast = (pace: string): boolean => /^(?:fast|quick|short)$/.test(pace);
+      if (isFast(first) === isFast(second) || Number(a) === Number(b)) return all;
+      const [fast, slow] = Number(a) < Number(b) ? [a, b] : [b, a];
+      const [one, other] = isFast(first) ? [fast, slow] : [slow, fast];
+      return `the ${one} ${line} ${does} ${side}the ${other} ${line}`;
+    },
+  );
 }
 
 /** "Volume is twice the usual and price is going up": on one candle, that is a green one. */
@@ -142,6 +205,97 @@ export function settingFirst(s: string): string {
   const isSetting = words.length >= 2 && words.length <= 14 && words.every((w) => SETTING_WORD.test(w)) && /\d/.test(s.slice(0, colon));
   return isSetting ? `${words.join(' ')} . ${s.slice(colon + 1).trimStart()}` : s;
 }
+
+/** "Above the highest of the last 10 days, out below the lowest of the last 5": days again, and never candles. */
+function unitAgain(s: string): string {
+  const LAST = /\b(?:last|past|previous) \d+ (minute|hour|day|week|month|candle|bar)s?\b/i;
+  return s.replace(
+    /\b((?:highest|lowest|high|low)(?: (?:price|close|high|low|point))? (?:of|in|over) the (?:last|past|previous) \d+)(?=\s*(?:[.,;)\n]|$|and\b|or\b|with\b|stop\b))/gi,
+    (all, words: string, at: number) => {
+      const [, unit] = LAST.exec(s.slice(0, at)) ?? LAST.exec(s.slice(at)) ?? [];
+      return unit === undefined ? all : `${words} ${unit}s`;
+    },
+  );
+}
+/** What is won or how long it is held, said as holding on: "hold it until it's 6% up", "sell the next day". */
+const heldOn = (s: string): string =>
+  s
+    .replace(
+      /\b(?:(?:and|then) )*(?:hold|keep)(?: (?:it|on|onto it))? (?:until|till) (?:(?:it|i|its|it's|im|i'm|is|am|up|price) )*(?:up |plus |\+)?(\d+(?:\.\d+)?) ?%(?: (?:up|higher|in profit|profit|in the green))?(?=\s*(?:[.,;\n]|$|and\b|or\b|with\b))/gi,
+      ', take profit $1%',
+    )
+    .replace(
+      /\b(sell|cover|exit|close|out)(?: it)? (?:(?:on )?the (?:next|following) day|tomorrow|a day later|the day after)\b/gi,
+      '$1 after 1 day',
+    );
+
+/** "Between 9 and 11 in the morning" are hours, and no two prices: "from 09:00 to 11:00". */
+const hoursBetween = (s: string): string =>
+  s
+    .replace(
+      /\bbetween (\d{1,2})(?::(\d\d))?(?: ?am| ?pm)? and (\d{1,2})(?::(\d\d))?(?: ?(am|pm)\b| (?:in the|at) (morning|afternoon|evening|night)\b| (utc)\b|(?<=:\d\d)\b)(?: utc\b)?/gi,
+      (...[all = '', from = '', fromMinute = '00', to = '', toMinute = '00', half = '', part = '']: string[]) => {
+        const isLate = /pm/i.test(half) || /^(?:afternoon|evening|night)$/i.test(part);
+        const hour = (n: string): number => Number(n) + (isLate && Number(n) < 12 ? 12 : 0);
+        // "Between 9am and 5pm" says the half of the day at each end.
+        if (hour(from) > 23 || hour(to) > 23 || hour(from) >= hour(to) || /\d ?[ap]m and/i.test(all)) return all;
+        const clock = (n: number, minute: string): string => `${String(n).padStart(2, '0')}:${minute}`;
+        return `from ${clock(hour(from), fromMinute)} to ${clock(hour(to), toMinute)} UTC`;
+      },
+    )
+    // "Buy ETH from 09:00 to 11:00 UTC if ...": the hours go behind the rule they hold for.
+    .replace(
+      /\b((?:buy|short|long|go long|go short)(?: [\w$\uE000]+)?) (?:only )?(from \d\d:\d\d to \d\d:\d\d UTC) ((?:if|when|whenever|once) [^.;,|\n]+)/g,
+      '$1 $3, only $2',
+    );
+
+/** "At the close on Thursday" is where Thursday ends, and never where it begins. Beside a stock market it is that market's close. */
+function closeOfDay(text: string): string {
+  if (/\b(?:new york|nyc?|wall ?street|nyse|nasdaq|us|u\.s\.|american?|london|lse|uk)\b/i.test(text)) return text;
+  const DAY = '((?:mon|tues|wednes|thurs|fri|satur|sun)day)s?\\b';
+  return text
+    .replace(new RegExp(`\\b(?:at|on) (?:the )?close (?:on|of) (?:the )?${DAY}`, 'gi'), 'at the end of $1')
+    .replace(new RegExp(`\\b(?:(?:on|every|each) )?${DAY} (?:at|on) the close\\b`, 'gi'), 'at the end of $1')
+    .replace(new RegExp(`\\b(?:at|on) (?:the )?open (?:on|of) (?:the )?${DAY}`, 'gi'), 'on $1 at 00:00 UTC');
+}
+
+/** The same thing in words that both readers know. */
+export const sameThing = (text: string): string =>
+  closeOfDay(hoursBetween(heldOn(unitAgain(text))))
+    .replace(/(?<!\$)\bnear protocol\b/gi, '$$NEAR')
+    // "If yesterday was red and today is green": two candles of a day.
+    .replace(
+      /\b(if|when|whenever) yesterday (?:was|closed) (?:a )?(red|green)(?: day)?,? and today (?:is |was |closes )?(?:a )?(red|green)(?: day)?(?=\s*(?:[.,;]|$|then\b|buy\b|sell\b|short\b|go\b))/gi,
+      'on the daily chart $1 the last candle was $2 and this one is $3',
+    )
+    .replace(/\b(?:half a|half of a|a half) ?(?:percent|per cent|pct|%)(?!\w)/gi, '0.5%')
+    .replace(
+      /(%|percent) (higher|lower|above|below) (?:than )?(?:it|the day|the candle|where it) opened\b/gi,
+      (_, unit: string, way: string) => `${unit} ${/higher|above/i.test(way) ? 'above' : 'below'} its open`,
+    )
+    // "Bitcoin closes the day more than 3% above its open" is its candle of a day.
+    .replace(/\b(it|\$?[\w\uE000]+) closes the day (?=(?:more than |over |at least )?\d)/gi, (_, who: string) =>
+      /^it$/i.test(who) ? 'the daily candle closes ' : `${who}'s daily candle closes `,
+    )
+    // "It's been falling for 4 hours straight".
+    .replace(
+      /\b(?:it's|its|it is|it has|it|price|price is|price has)? ?(?:been |keeps |kept )(fall|dropp|go|ris|climb)ing( up| down)? (?:for )?(\d+ (?:candle|hour|day)s?) (?:straight|in a row|running|now)\b/gi,
+      (...[, verb = '', way = '', long = '']: string[]) =>
+        `it ${/^(?:ris|climb)/i.test(verb) || /up/i.test(way) ? 'rises' : 'falls'} ${long} in a row`,
+    )
+    // "Cheaper than 50 cents".
+    .replace(/(?<![\w.$])(\d{1,2}) ?cents?\b/gi, (_, n: string) => `$0.${n.padStart(2, '0')}`)
+    // "10bp stop, 20 bps take": a hundredth of a percent each.
+    .replace(/(?<![\w.])(\d{1,5}(?:\.\d{1,4})?) ?(?:bps?|basis points?)\b/gi, (_, n: string) => `${formatAmount(parseAmount(n) / 100n)}%`)
+    // "4% take" beside a "2% stop".
+    .replace(/(\d ?%) take(?=\s*(?:[.,;)\n]|$|and\b|stop\b|sl\b))/gi, '$1 take profit')
+    // "Target 15% annualized volatility" is no profit to take.
+    .replace(/\btarget(?:ing|s)? (?=\d+(?:\.\d+)? ?% (?:\w+ ){0,2}vol(?:atility)?\b)/gi, 'aim for ')
+    // "Swing trade ATOM daily: buy when ...": the candles, and no heading.
+    .replace(
+      /^(\s*(?!(?:buy|sell|short|long|when|if)\b)[\w$/\uE000-]+(?:[ \t]+(?!(?:buy|sell|short|long|when|if)\b)[\w$/\uE000-]+){0,3})[ \t]+(daily|hourly) ?:(?=\s)/i,
+      '$1 $2 chart:',
+    );
 
 /** "Only trade when the ADX is above 25. Buy ETH when ...": what is said first holds for the way in that follows. */
 export const filterLast = (s: string): string =>

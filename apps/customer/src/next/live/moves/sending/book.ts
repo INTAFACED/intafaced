@@ -72,7 +72,7 @@ const entrySchema = z.object({
   why: z.string().nullable(),
   /** It left and came back, which is another thing than never having left. */
   back: z.boolean(),
-  /** It was given up because the network knew of nothing. The wallet may still be asking about it. */
+  /** It was given up without knowing: the network knew of nothing and the wallet may still be asking, or nobody can be asked. It stays after a sign-out. */
   doubt: z.boolean(),
 });
 export type Entry = z.infer<typeof entrySchema>;
@@ -87,7 +87,7 @@ export const ofAccount = (one: Pick<Entry, 'kind' | 'account'>, stands: string |
 export class BookUnread extends Error {}
 
 export type Box = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
-/** Finished ones stay so long that somebody can look them up; the exchange keeps them for good. */
+/** Finished ones stay so long that somebody can look them up, or until they sign out (`live/left-behind.ts`); the exchange keeps them for good. */
 const KEPT = 60;
 
 export function bookOf(owner: string, box: Box = localStorage) {

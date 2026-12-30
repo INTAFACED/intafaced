@@ -218,12 +218,18 @@ export const bigWords = ({ money, each }: Pick<AloneAsk, 'money' | 'each'>, test
   `One trade would be ${exact(each, false)} of ${exact(money, false)}. ${
     tested.each === null ? 'Its test traded far less' : `In its test it was ${dollars(tested.each)} of ${dollars(tested.money)}`
   }, so the test says little about trades that large.`;
-/** What is still missing before it can be signed, in the order it stands on the page. Null: nothing. */
-export function missingIn(form: Form, test: LabTest, know: Know | null, asksSize = false): string | null {
+/**
+ * What is still missing or wrong before it can be signed, in the order it stands on the page. Null: nothing. A wrong amount is said beside its field too,
+ * and on a phone that is out of sight from the button.
+ */
+export function missingIn(form: Form, test: LabTest, know: Know | null, room: Room, asksSize = false): string | null {
   if (know && !form.knows) return 'Say yes to what its test found first.';
   const left = FIELDS.filter(([what]) => !form.typed[what].trim()).map(([what]) => MISSING[what]);
   if (left.length === FIELDS.length) return 'These four amounts are yours to say. Nothing is filled in for you.';
   if (left.length) return `Still missing: ${left.join(', ')}.`;
+  const wrong = wrongIn(form, test, room),
+    first = FIELDS.find(([what]) => wrong[what]);
+  if (first) return `Change “${first[1]}” first. ${wrong[first[0]]}`;
   if (test.asRun?.open.includes('candle') && !form.candle) return 'Say how often it looks at the price.';
   if (asksSize) return 'Say that you want trades that large.';
   return null;

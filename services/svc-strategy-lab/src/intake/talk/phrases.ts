@@ -2372,7 +2372,16 @@ export class Phrases {
         this.note(
           `The stock market in ${MARKETS[market].name} ${when}s at ${bellHours(market, when)}. Nothing happens on weekends, and the lab does not know its holidays.`,
         );
-        return { is: 'so', e: bellRings(market, when) };
+        // "At the New York open on Mondays".
+        const only = this.take(
+          `(?:(?:,|on|every|each|and|if|when|only|just|it is|its|a|the) )*(${NAMES.join('|')})(?! (?:and|or|,) (?:${NAMES.join('|')}))(?= )`,
+        );
+        const rings = bellRings(market, when);
+        if (only === null) return { is: 'so', e: rings };
+        return {
+          is: 'so',
+          e: line.and({ op: '==', a: { clock: 'weekday' }, b: line.num(NAMES.indexOf(need(only[1])) + 1) }, rings),
+        };
       }
       const clock = (of: 'minute' | 'weekday' | 'date', n: number): Expr => ({ op: '==', a: { clock: of }, b: line.num(n) });
       const at = (minute: number): Expr => {
@@ -2414,6 +2423,12 @@ export class Phrases {
       const isLate = (part: string): boolean => /^(evening|night|close|end|last|afternoon)/.test(part);
       if (day !== null) {
         const part = first === null ? need(day[2]) : need(first[0]);
+        // "On Monday at the New York open".
+        if (first === null && part === '' && this.sees('(?:(?:,|at|on|and|when) )*(?:ny|london)_(?:open|close)(?= )')) {
+          this.lead('(?:(?:,|at|on|and|when) )+(?=ny_|london_)');
+          const rings = this.clock();
+          return rings?.is !== 'so' ? null : { is: 'so', e: line.and(clock('weekday', NAMES.indexOf(need(day[1])) + 1), rings.e) };
+        }
         const hour = time();
         this.has('utc');
         const n = NAMES.indexOf(need(day[1])) + 1;

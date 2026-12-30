@@ -462,6 +462,34 @@ it('keeps no part of a key, a phrase or an address, however the box is left, and
   expect(kept.at(-1)).not.toMatch(/winner|c0de|aBaB/i);
 });
 
+// Catches: a line typed in a tab that lay open, written down as a visitor's or shown again after its person signed out (#20763).
+it('neither writes down nor shows again what was typed before a sign-out, in a box that lay open or was closed', () => {
+  for (const lay of ['open', 'closed'] as const) {
+    let as: 'person' | 'visitor' = 'person';
+    const line = 'long eth $41.25',
+      set = vi.fn(),
+      box = new Command(
+        {
+          ...plug,
+          who: { read: () => ({ is: 'known', value: { as, name: null, blocked: null }, at: 0 }), watch: () => () => undefined },
+          kept: () => ({ ...live({ uses: {}, words: [], recent: [] }), set }) as never,
+        },
+        { here: () => 'ETH-PERP', open: () => undefined },
+      );
+    box.open();
+    box.type(line);
+    if (lay === 'closed') box.close();
+    expect(JSON.stringify(set.mock.calls).includes(line)).toBe(lay === 'closed');
+    set.mockClear();
+    as = 'visitor';
+    box.close();
+    box.open();
+    expect(box.read().text).toBe('');
+    box.close();
+    expect(set).not.toHaveBeenCalled();
+  }
+});
+
 // Catches: on a laptop that two people use, the next one finding whom the one before paid, asked or split a bill with, and how much.
 it('keeps no line about paying somebody, however the box is left, and drops one kept before', () => {
   const lines = [
