@@ -1,8 +1,6 @@
-const SENTENCES=["buy near when rsi is below 30, stop 3%","buy NEAR when RSI is below 30, stop 3%","Buy ETH when price drops to sixty thousand unless RSI is above 70, sell when it is up 3% or down 2%"];
-for (const s of SENTENCES) {
-  const box = page.locator('textarea'); await box.fill(s); await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(3500);
-  let x = (await page.locator('main').last().innerText());
-  x = x.split('Your idea, in your own words or as Pine code')[1]?.split('Bitcoin, day by day')[0] ?? x;
-  print('>> ' + s); print(x.replace(/Or take one of these\.[\s\S]*?(?=Read it back)/,'[offers nearest]\n').replace(/Read it back to me[\s\S]*/,'').replace(/\n+/g,' / ').slice(0,700));
-}
-const b=await page.getByRole('button').allInnerTexts(); print(b.join(' | ').slice(-700)); await t.snap('readback');
+await page.locator('textarea').fill("Dip hunter: BTC 1h, buy on a 5% drop in a day, sell when it is up 3% or down 4%");
+await page.getByRole('button',{name:'Read it back to me'}).click(); await page.getByRole('button',{name:'Yes, test this'}).click({timeout:30000});
+const main = page.locator('main').last();
+await main.getByText(/random moments|luck/i).first().waitFor({timeout:420000});
+await page.waitForTimeout(4000); await t.snap('result');
+const x = await main.innerText(); print(x.slice(x.indexOf('Days'), x.indexOf('Days')+3000).replace(/\n+/g,' / '));
