@@ -156,9 +156,10 @@ export const protocolEmbeddedWalletReadInputSchema = z
     params: z.array(z.union([nodeWord, z.boolean(), nodeCallSchema])).max(3),
   })
   .strict();
-export type NodeJson = string | boolean | null | NodeJson[] | { [key: string]: NodeJson };
+/** Amounts are strings at every node. Some put a plain number beside them, as Anvil does with a receipt's time, and that is no reason to lose the receipt. */
+export type NodeJson = string | number | boolean | null | NodeJson[] | { [key: string]: NodeJson };
 const nodeJsonSchema: z.ZodType<NodeJson> = z.lazy(() =>
-  z.union([z.string(), z.boolean(), z.null(), z.array(nodeJsonSchema), z.record(z.string(), nodeJsonSchema)]),
+  z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(nodeJsonSchema), z.record(z.string(), nodeJsonSchema)]),
 );
 
 export const protocolEmbeddedWalletReadOutputSchema = z.object({
