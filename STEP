@@ -1,0 +1,3 @@
+await t.go('/home'); 
+const links = await page.getByRole('link').allInnerTexts(); const buttons = await page.getByRole('button').allInnerTexts();
+print({links: links.map(s=>s.replace(/\s+/g,' ')), buttons: buttons.map(s=>s.replace(/\s+/g,' '))});
