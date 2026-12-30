@@ -199,7 +199,7 @@ const field = () => document.querySelector<HTMLInputElement>('dialog[open] input
     await stands(() => expect(title()).toBe(BETTER));
   };
 
-// Catches: "No matches" on the desk for what Home and Markets answer (seen on the beta).
+// Catches: "No matches" on the desk for what Home and Markets answer.
 test.each(['compare btc eth', 'btc vs eth', 'Which did better, btc or eth?'])('answers “%s” as Home does', async (words) => {
   await compares(words);
   const said = document.querySelector('.inkAnswer')!.textContent;
