@@ -1401,6 +1401,87 @@ test.each([
   expect(said()).toContain('Auto-close51,000 · Active');
   expect(said()).not.toContain('Auto-sell');
 });
+// Catches: "Auto-close · Unconfirmed" for good, for a short that never opened, after a reversal of which only the close went through (#20614).
+describe('the receipt of a reversal', () => {
+  const HALF = "TEST account unread. The new short wasn't opened.";
+  const reversed = async (whole = false) => {
+    read('old');
+    await show(
+      { do: 'flip', market: 'BTC-PERP' },
+      {
+        ...plug,
+        send: async () => ({
+          result: 'accepted',
+          filled: '0.001',
+          price: '50000',
+          orders: ['a'],
+          protected: false,
+          parts: [
+            { market: 'BTC-PERP', words: 'TEST closed the long.', state: 'done' },
+            whole
+              ? { market: 'BTC-PERP', words: 'TEST opened the short.', state: 'done' }
+              : { market: 'BTC-PERP', words: HALF, state: 'refused' },
+          ],
+        }),
+      },
+    );
+    await pass(1000);
+    await press();
+  };
+  const nothing = (is: 'known' | 'old' = 'known') =>
+    act(async () => {
+      kept = { is, value: [], at: Date.now() };
+      for (const tell of readers) tell();
+    });
+  const short = { side: 'short', guards: [{ ...armed, trigger: '51000' }], guardsRead: 'known' } as const;
+  test('that stopped half way shows no stop once the account says that nothing is open', async () => {
+    await reversed();
+    await pass(6000);
+    expect(said(), 'nothing is read yet').toContain('Auto-closeUnconfirmed');
+    await nothing();
+    await pass(2000);
+    await nothing();
+    expect(said()).toContain('PositionNone open');
+    expect(said()).not.toMatch(/Unconfirmed|Auto-(close|sell)/);
+    expect(said()).toContain(HALF);
+    expect(said()).toContain('Check each result');
+    // The line drops: what is open now isn't known any more.
+    await nothing('old');
+    expect(said()).not.toContain('None open');
+  });
+  test('stays unconfirmed while the position is merely not read yet', async () => {
+    await reversed(true);
+    await pass(6000);
+    await nothing('old');
+    await pass(2000);
+    await nothing('old');
+    expect(said()).toContain('Auto-closeUnconfirmed');
+    expect(said()).not.toContain('None open');
+  });
+  test('takes one look without a position for the moment between its two orders', async () => {
+    await reversed(true);
+    await pass(6000);
+    await nothing();
+    expect(said()).toContain('Auto-closeUnconfirmed');
+    await pass(2000);
+    await act(async () => read('known', short));
+    expect(said()).toContain('Short 0.001 BTC open');
+    expect(said()).not.toMatch(/None open|Closed since/);
+  });
+  test('never takes the old position, read just before it closed, for the new one', async () => {
+    await reversed(true);
+    await act(async () => read('known', { guards: [armed], guardsRead: 'known' }));
+    await pass(1000);
+    await nothing();
+    expect(said()).not.toContain('Closed since');
+    await pass(1000);
+    await act(async () => read('known', short));
+    expect(said()).toContain('Short 0.001 BTC open');
+    // Its own one closes: that is said as before.
+    await nothing();
+    expect(said()).toContain('PositionClosed since this order');
+  });
+});
 // Catches: "Done" pressed with Enter just after the receipt left by itself, and the review of a new order opening instead (met on the beta).
 test.each([
   ['another key', async (key: (name: string) => Promise<void>) => key('b'), [['b'], ['Enter']]],
