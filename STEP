@@ -1,11 +1,4 @@
 page.setDefaultTimeout(5000);
-let desk; const on = async (r) => { if (/\/api\/onchain\/v1\/desk$/.test(r.url())) desk = await r.json().catch(()=>null); };
-page.on('response', on); await page.reload(); await page.waitForTimeout(10000); page.off('response', on);
-const weth = desk.tokens.find(x=>x.symbol==='WETH').address, acc = globalThis.__acc;
-const rpc = async (method, params=[]) => (await (await fetch('http://127.0.0.1:6262',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(5000)})).json());
-const u = user; await rpc('anvil_impersonateAccount',[u]);
-const data = '0xa9059cbb' + acc.slice(2).toLowerCase().padStart(64,'0') + (10n**17n).toString(16).padStart(64,'0');
-const sent = await rpc('eth_sendTransaction',[{from:u,to:weth,data}]); print('sent', !!sent.result, sent.error?.message??'');
-await page.waitForTimeout(20000);
-const d = await page.locator('body').innerText(); let i=d.indexOf('From your wallet'); print(d.slice(i, i+900));
-await t.snap('aside-laptop');
+await page.getByRole('button',{name:/^What it allows/}).first().click(); await page.waitForTimeout(3000);
+const d = await page.locator('body').innerText(); let i=d.indexOf('order account'); print(i, d.slice(Math.max(0,i-700), i+700));
+await t.snap('allows-laptop');
