@@ -72,7 +72,7 @@ export function useWalletAct() {
     [bad, fail] = useState<string | null>(null),
     [ended, end] = useState<{ id: string; state: string; what: WalletAct } | null>(null),
     once = useRef(false);
-  const run = (what: string, work: () => Promise<{ ok: true; words?: string } | Refused>, then?: () => void): void => {
+  const run = (what: string, work: () => Promise<{ ok: true; words?: string } | Refused>, then?: (words?: string) => void): void => {
     if (once.current) return;
     once.current = true;
     wait(what);
@@ -82,8 +82,8 @@ export function useWalletAct() {
       .then((o) => {
         once.current = false;
         wait(null);
-        if ('refused' in o || o.words) fail(o.words!);
-        else then?.();
+        if (o.words) fail(o.words);
+        if (!('refused' in o)) then?.(o.words);
       });
   };
   return {
@@ -95,7 +95,8 @@ export function useWalletAct() {
       run(
         what,
         () => it!.act(x.id, what),
-        () => end({ id: x.id, state: x.state, what }),
+        // After going on, words say that nobody is certain yet. After an end they say what is left of it, and it is over all the same.
+        (words) => (what === 'go on' && words ? undefined : end({ id: x.id, state: x.state, what })),
       ),
     allow: (to: 'needed' | 'nothing') => run(to, () => it!.allow(to)),
     bringBack: () => run('back', () => it!.bringBack()),
@@ -105,6 +106,12 @@ export const useWalletOrder = (id: string): WalletOrder | null | undefined => {
   const all = useKnown(usePlug().fromWallet?.items);
   return all ? (all.find((x) => x.id === id) ?? null) : undefined;
 };
+/** Where nothing of it can be shown. That nobody could read it is said, and never taken for none. */
+export function useNothingThere(): string {
+  const it = usePlug().fromWallet,
+    read = useKnown(it?.permits);
+  return !it || read ? 'Nothing is ordered from your wallet, and it allows nothing.' : 'Not read right now.';
+}
 /** Everything the wallet has allowed or put aside. Null: it isn't here, or nothing of it is theirs. */
 export function useWalletPlace() {
   const plug = usePlug(),

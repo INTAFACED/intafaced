@@ -16,7 +16,7 @@ import { Pane } from '../glass/pool.tsx';
 import { Form, Head, SwapForm, useAsk } from '../glass/stage-forms.tsx';
 import { others, useShown } from '../glass/stage-lines.ts';
 import { Big, Group, Line, Picks, Press, Say, Small, Tell, useAfter, useGoing } from '../glass/stage-parts.tsx';
-import { useFuelPrice, useSureWallet, useWalletAct, useWalletOrder, useWalletPlace } from './acts.ts';
+import { useFuelPrice, useNothingThere, useSureWallet, useWalletAct, useWalletOrder, useWalletPlace } from './acts.ts';
 import { haveWords, useTradesFromWallet, useWalletForm, useWalletOrders } from './form.ts';
 import { Asks, Before } from './parts.tsx';
 import { COSTS, EACH, LASTS, WHY } from './ways.ts';
@@ -483,8 +483,9 @@ export function GlassFromWallet(): JSX.Element | null {
 /** Everything of it on one page: the orders, the permissions and how they end, and money that was put aside. */
 export function GlassWalletPlace(): JSX.Element {
   const p = useWalletPlace(),
-    a = useWalletAct();
-  if (!p) return <Say>Nothing is ordered from your wallet, and it allows nothing.</Say>;
+    a = useWalletAct(),
+    none = useNothingThere();
+  if (!p) return <Say>{none}</Say>;
   const spare = p.permits?.some((x) => x.needed !== null && cmp(x.needed, x.most) < 0);
   return (
     <div className="form fw-place">

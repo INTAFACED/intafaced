@@ -1,4 +1,4 @@
-import { encodeFunctionData, maxUint256, parseAbi, parseUnits, toHex, type Address, type Hex } from 'viem';
+import { encodeFunctionData, formatUnits, maxUint256, parseAbi, parseUnits, toHex, type Address, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES } from '../examples.js';
 import { NETWORK } from '../network.js';
@@ -206,6 +206,11 @@ describe('placing an order', () => {
     expect(wrong([], act, running)).toBe('missing');
     const enough = { ...running, balances: running.balances.map((b) => ({ ...b, allowedForOrders: '1400' })) };
     expect(wrong([], act, enough)).toBeNull();
+    // More than all of them need goes down with it. Only one without a limit stays, which another app gave.
+    const allowed = (allowedForOrders: string) => ({ ...running, balances: running.balances.map((b) => ({ ...b, allowedForOrders })) });
+    expect(wrong([], act, allowed('1500'))).toBe('missing');
+    expect(wrong([allows(USDC.address, vaultRelayer, usdc('1400'), usdc('1500'))], act, allowed('1500'))).toBeNull();
+    expect(wrong([], act, allowed(formatUnits(maxUint256, USDC.decimals)))).toBeNull();
     // 900 are needed already. All of that stays allowed, and 500 more.
     expect(wrong([allows(USDC.address, vaultRelayer, usdc('1400'), usdc('900'))], act, running)).toBeNull();
     for (const units of ['500', '1399', '1401'])
@@ -296,6 +301,29 @@ describe('ending an order', () => {
       [[viaAccount([approve(USDC.address, vaultRelayer, usdc('700'))])], 'other'],
     ];
     for (const [i, [given, how]] of all.entries()) expect(wrong(given, lower, both), `${i}`).toBe(how);
+  });
+
+  // Catches: "stop this" that takes away what another app's order in the same account still needs.
+  it('lowers a permission that another app may need only by what this one took', () => {
+    const shared: WalletView = {
+      ...both,
+      balances: both.balances.map((b) =>
+        b.token === USDC.address
+          ? { ...b, allowedForPlans: '2000', planApproval: 'shared', allowedFromAccount: '2100', accountApproval: 'shared' }
+          : b,
+      ),
+    };
+    const stops = (inAccount: string, fromWallet: string) => [
+      viaAccount([removeCall(plan.id as Hex), revoke, approve(USDC.address, vaultRelayer, usdc(inAccount))]),
+      allows(USDC.address, poller, usdc(fromWallet), usdc('2000')),
+    ];
+    // It took 1,100 of each.
+    expect(wrong(stops('1000', '900'), act, shared)).toBeNull();
+    expect(wrong(stops('999', '900'), act, shared)).toBe('changed');
+    expect(wrong(stops('1000', '899'), act, shared)).toBe('changed');
+    expect(wrong([allows(USDC.address, poller, usdc('899'), usdc('2000'))], { does: 'lower', plans: [plan] }, shared)).toBe('changed');
+    // Where nobody else needs any, it goes down to what our own others need.
+    expect(wrong([allows(USDC.address, poller, usdc('600'), usdc('1700'))], { does: 'lower', plans: [plan] }, both)).toBeNull();
   });
 
   // Catches: "stop this" that ends another order, takes a coin, or allows more than before.
