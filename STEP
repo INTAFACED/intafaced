@@ -1,12 +1,8 @@
 const b = globalThis.b, p = b.page;
-const a = await kit.squash(page.locator('body'));
-globalThis.ah = a.match(/You are (@[\w]+)/)?.[1] ?? '@trader_d1ee371091e4';
-await p.bringToFront().catch(()=>{});
-await p.getByRole('button',{name:/^Back/}).first().click({timeout:3000}).catch(()=>{});
-await b.go('/money'); await p.waitForTimeout(5000);
-await p.getByRole('button',{name:'People',exact:true}).or(p.getByRole('tab',{name:'People'})).first().click();
+await p.getByRole('textbox',{name:/You ask for/}).or(p.getByRole('textbox').first()).first().fill('5.07');
+await p.getByRole('textbox',{name:/^From/}).fill(globalThis.ah);
+await p.getByRole('textbox',{name:/^For/}).fill('coffee');
+await p.waitForTimeout(2000);
+for (const l of await p.getByRole('button',{name:new RegExp(globalThis.ah)}).all()) { const bx = await l.boundingBox(); if (bx && bx.x>1040) { await l.click(); break; } }
 await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'Ask',exact:true}).or(p.getByRole('tab',{name:'Ask',exact:true})).last().click();
-await p.waitForTimeout(1500);
-await b.snap('b-askform');
-print(await p.getByRole('textbox').evaluateAll(x=>x.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder).join(' | ')));
+await b.snap('b-askfilled');
