@@ -1,1 +1,7 @@
-print(await globalThis.__room(page)); await t.snap('three');
+await page.getByRole('button',{name:'Pay again anyway'}).click(); await kit.wait(2500);
+await globalThis.__hold();
+const seen = []; let t0 = Date.now();
+await page.getByRole('button',{name:'Back',exact:true}).first().click({timeout:3000}).catch(()=>{});
+await globalThis.__form();
+for (let i=0;i<14;i++){ const x = await page.locator('body').innerText(); seen.push(`${((Date.now()-t0)/1000).toFixed(1)}s form=${(x.match(/\$[\d,.]+ in your wallet/g)||[]).join(';')} tile=${(x.match(/\nDollars\n(\$[\d,.]+)\nEthereum/)||[])[1]}`); await kit.wait(1000); }
+print(seen.join('\n'));
