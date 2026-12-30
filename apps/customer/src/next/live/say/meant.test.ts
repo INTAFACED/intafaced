@@ -1117,6 +1117,8 @@ it('asks about “post only” and whatever else no order here can hold', () => 
     // Their answer goes behind the sentence, and is an answer.
     expect(hear(answered(text, `without ${word}`), now)).toMatchObject({ is: 'orders', orders: [{ line: 'long ETH-PERP $600 no stop' }] });
   }
+  // The model asked by itself, and they answered: nobody asks a second time.
+  expect(hear('long ether for 600 dollars with a trailing stop, without a stop', now)).toMatchObject({ is: 'orders' });
   // It says which one, and closing makes nothing new.
   expect(hear('close my isolated ether trade please', { do: 'close', markets: ['ETH'], what: 'trade' })).toMatchObject({ is: 'orders' });
 });

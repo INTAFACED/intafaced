@@ -17,11 +17,13 @@ const KINDS = Object.entries(TERMS).map(([is, words]) => ({
   gone: new RegExp(`\\b(?:no|not|without|ohne|nicht|kein\\w*) (?:any |a |the )?(?:${words})\\b`),
 }));
 
+/** "…, fixed stop 2% away", "…, all of it now": the answer to a question about it. */
+const SETTLES = /,[^,]*\b(?:without|ohne|no|kein\w*|fixed|fest\w*|now|jetzt|at once|auf einmal|one|single|yes|ja)\b[^,]*$/i;
 /** Those that somebody said and didn't take back. */
 export function termsOf(text: string): readonly Term[] {
   const said = plain(text);
   return KINDS.flatMap(({ is, said: re, gone }) => {
-    const word = gone.test(said) ? undefined : re.exec(said)?.[0];
+    const word = gone.test(said) || ((is === 'spread' || is === 'follows') && SETTLES.test(text)) ? undefined : re.exec(said)?.[0];
     return word === undefined ? [] : [{ is, said: word }];
   });
 }
