@@ -1,13 +1,7 @@
-const ap = await home('phone'); globalThis.ap=ap; const p=ap.page;
-globalThis.hold = async (p,name)=>{ const bx = await p.getByRole('button',{name}).last().boundingBox(); await p.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await p.mouse.down(); await kit.wait(2000); await p.mouse.up(); };
-globalThis.sheet = async (x)=>{ await x.page.bringToFront(); await x.go('/money'); await kit.wait(1500); await x.page.getByRole('button',{name:/^Pay somebody/}).first().tap(); await kit.wait(1500); };
-await sheet(ap);
+globalThis.sheet = async (x)=>{ await x.page.bringToFront(); await x.go('/money'); await kit.wait(1500); const p=x.page; if (!(await p.getByPlaceholder('0',{exact:true}).filter({visible:true}).count())) { await p.getByRole('button',{name:'Pay',exact:true}).first().tap(); await kit.wait(1500);} };
+await sheet(ap); const p=ap.page;
 await p.getByText('By link',{exact:true}).filter({visible:true}).last().tap(); await kit.wait(500);
 await p.getByPlaceholder('0',{exact:true}).filter({visible:true}).first().fill('1.11');
 await p.getByRole('button',{name:/^Review/}).last().tap(); await kit.wait(1500);
 print((await p.getByRole('dialog').last().innerText()).slice(0,500));
-await hold(p,/^Hold to make the link/); await kit.wait(45000);
-await ap.snap('link-made');
-await p.evaluate(()=>{ window.__c=''; navigator.clipboard.writeText = async (s)=>{window.__c=s}; });
-await p.getByRole('button',{name:/^Copy the link/}).last().tap(); await kit.wait(800);
-globalThis.link2 = await p.evaluate(()=>window.__c); print('link copied: '+(link2.length>30));
+await ap.snap('link-review');
