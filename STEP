@@ -1,7 +1,8 @@
 const read = () => page.evaluate(() => (document.body.innerText.match(/O\s*\n?[\d,.]+\s*\n?H\s*\n?[\d,.]+\s*\n?L\s*\n?[\d,.]+\s*\n?C\s*\n?[\d,.]+/) || ['none'])[0].replace(/\n/g, ' '));
-await page.mouse.move(400, 900); await page.mouse.move(globalThis.__x, 600); await new Promise(r => setTimeout(r, 300));
-print('away and back', await read());
-const n0 = await page.evaluate(() => { window.__bump = { ...window.__bump, high: '48290' }; window.__ws.forEach((w) => w.close()); return window.__newN; });
-for (let i = 0; i < 30 && (await page.evaluate(() => window.__newN)) === n0; i++) await new Promise(r => setTimeout(r, 1000));
+print(await page.evaluate(() => [window.__newN, window.__ws.length, window.__ws.map(w => w.readyState), window.__bump?.high]));
+const n0 = await page.evaluate(() => { window.__ws.filter(w => w.readyState === 1).forEach((w) => w.close()); return window.__newN; });
+await page.context().setOffline(true); await new Promise(r => setTimeout(r, 8000)); await page.context().setOffline(false);
+for (let i = 0; i < 28 && (await page.evaluate(() => window.__newN)) === n0; i++) await new Promise(r => setTimeout(r, 1000));
 await new Promise(r => setTimeout(r, 1000));
-print('down', n0, await page.evaluate(() => window.__newN), await read());
+for (let x = 2085; x < 2150; x += 3) { await page.mouse.move(x, 600); await new Promise(r => setTimeout(r, 80)); const h = await read(); if (h.startsWith('O 48,248 ')) { print('header', x, h); break; } }
+print(await page.evaluate(() => [window.__newN, window.__ws.map(w => w.readyState)]));
