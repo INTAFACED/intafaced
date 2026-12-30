@@ -1,3 +1,4 @@
+-- intafaced:destructive nothing stored is lost: three columns may now be empty, and two checks allow what they refused before
 -- A run that follows a trader (src/quant/live-run/trader-copy.ts): svc-follow says what to hold, in many markets, and the run sends it inside its limits.
 --
 -- follow_id: the follow it carries out. `strategy` keeps the verdict and the terms its person said yes to. per_market: how much it may hold in one market,
