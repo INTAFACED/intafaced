@@ -316,7 +316,7 @@ it('what was asked for stays with the person, and nobody else gets a new one bef
   const share = (await w.ok(ada, call.BILL_READ, { at: { id: ours.id } })).shares[0]?.id ?? '';
   // Ben has only paid Cem so far, and Cem has it. Cem never paid or asked him.
   const paid = await w.send(ben, { to: 'cem', amount: '1' });
-  await w.until('Cem to have it', () => w.payment(ben, paid), 'paid');
+  await w.until('Cem to have it', () => w.payment(ben, paid), 'arrived');
 
   w.rename(ben, 'ben_two');
   const mallory = await w.person('ben', { dollars: 50 });
