@@ -56,7 +56,7 @@ export function scanMatches(p: Plug, scan: Scan, limit = Infinity) {
 }
 
 /** Only read and rank the feed for a chart result actually listed. Search resolves the same row again before acting. */
-export function scanCharts(p: Plug, store: Store, scan: Scan, note: string): Place {
+export function scanCharts(p: Plug, store: Store, scan: Scan, note: string, onOpened?: () => void): Place {
   const charts = scan.charts!;
   const plan = () => {
     const { desk, setUp, width } = store.read(),
@@ -92,6 +92,7 @@ export function scanCharts(p: Plug, store: Store, scan: Scan, note: string): Pla
       if (typeof result === 'string') return store.tell(result);
       if (typeof before === 'string' || result.key !== before.key) return store.tell('Matches or charts changed. Open Search again.');
       store.research(scan.name, result.targets);
+      onOpened?.();
     },
   };
 }

@@ -68,6 +68,9 @@ export interface Place {
   called?: readonly string[];
   /** Typed whole, its title or any of these is this place and nothing else: no answer, trade, form or person stands above it. */
   whole?: readonly string[];
+  /** A whole phrase with a dynamic preview. If the preview changes Enter must wait for another choice. */
+  matches?(whole: string): boolean;
+  notify?: { title: string; run(): void };
   /** Other words that lead here. */
   also?: string;
   /** What it says now, for a setting: "on". */
@@ -448,7 +451,7 @@ function unreadRow(s: Seen, names: Shelf, id = UNREAD): Row {
 const placeRow = (s: Seen, p: Place): Row => {
   const id = `place:${p.id}`,
     note = p.now?.() ?? '';
-  if (p.kind !== 'scan') return row(s, id, p.title, note, { is: 'place', place: p }, id, p.off ?? null);
+  if (p.kind !== 'scan' && !p.matches) return row(s, id, p.title, note, { is: 'place', place: p }, id, p.off ?? null);
   // Under the same id it may have been given another name or other conditions since it was drawn, and then the press doesn't count.
   return { ...row(s, id, p.title, note, { is: 'place', place: p }, `${id}|${p.title}|${note}`, p.off ?? null), exact: true };
 };
@@ -1489,7 +1492,9 @@ const wholly = (text: string): string => {
 };
 /** The place these words are the whole name of, where it may stand above everything else. */
 const wholePlace = (s: Seen, said: string): Place | undefined => {
-  return said ? s.places().find((p) => p.whole && [p.title, ...p.whole].some((name) => wholly(name) === said)) : undefined;
+  return said
+    ? s.places().find((p) => p.matches?.(said) || (p.whole && [p.title, ...p.whole].some((name) => wholly(name) === said)))
+    : undefined;
 };
 /** The words were the whole name of the place this row leads to: a screen puts nothing of its own above it. */
 export const leadsThere = (r: Row | undefined): boolean => r?.named === true && r.thing.is === 'place';
@@ -2083,6 +2088,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         { to: t.place.stays ? 'stay' : 'go', run: () => t.place.go() },
         r.off ? { off: r.off } : {},
       );
+      if (t.place.notify) act('notify', t.place.notify.title, { to: 'go', run: t.place.notify.run });
       break;
     case 'look':
       act('look', 'See this account', seeAccount(s, t.address));

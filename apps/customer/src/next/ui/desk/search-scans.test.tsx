@@ -14,7 +14,8 @@ import { WHY } from './boxes/why';
 import { KINDS } from './boxes/kinds';
 import { searchChart } from './chart-focus';
 import { Commands, useDeskReader } from './Commands';
-import { Engine, Shell } from './core';
+import { Engine, Shell, usePlug, useShell } from './core';
+import { useScanWatch } from './parts/scan-watch';
 import { chartSettings, settingsHere } from './parts/scan-charts';
 import { settled, STARTS, useScans, type Scan, type ScannerChosen } from './parts/scans';
 
@@ -122,10 +123,11 @@ let known: readonly Scan[] = [];
 const Hold = (): null => ((bench = useBench()), (known = useScans().scans), null);
 // As on the desk, the reader belongs to the account and outlives the open window.
 function Search({ text }: { text: string | null }) {
-  const reader = useDeskReader();
-  return text !== null && <Opened initial={text} {...reader} />;
+  const reader = useDeskReader(),
+    alerts = useScanWatch(usePlug(), useShell().tell);
+  return text !== null && <Opened initial={text} alerts={alerts} {...reader} />;
 }
-function Opened(props: { initial: string } & ReturnType<typeof useDeskReader>) {
+function Opened(props: { initial: string; alerts: ReturnType<typeof useScanWatch> } & ReturnType<typeof useDeskReader>) {
   const [chart] = useState(searchChart);
   return <Commands {...props} chart={chart} />;
 }
@@ -578,4 +580,43 @@ it('keeps only the independent chart settings and discards broken setups', async
   expect(chartSettings(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
   expect(chartSettings([{ step: '0h' }])).toBeUndefined();
   expect(chartSettings([{ step: '1h', studies: [{ id: 'ema', key: 'ema', p: [-1] }] }])).toBeUndefined();
+});
+
+// Catches a ranking preview that quietly drops a filter, saves a result instead of a rule or reassigns the order.
+it('previews the full BTC leaders request, saves the rules and can stop the watch after Search closes', async () => {
+  const ids = await prepareCharts();
+  const hour = 3600000,
+    top = Math.floor(Date.now() / hour) * hour;
+  const series = (loss: number) =>
+    Array.from({ length: 25 }, (_, i) => ({ t: top - (24 - i) * hour, o: 200, h: 201, l: 1, c: 200 - i * loss, v: i === 23 ? 20 : 10 }));
+  Object.assign(plug, { lately: live({ 'BTC-PERP': series(6), 'ETH-PERP': series(5), 'SOL-PERP': series(4), 'LINK-PERP': series(3) }) });
+  const original = bench.store.read().desks.links;
+  await asks(
+    'Show me markets outperforming BTC over four hours, with rising volume and RSI below 40. Put the three strongest on my independent charts and notify me when another qualifies.',
+  );
+  expect(rows()[0]?.textContent).toContain('Top 3 charts and notify');
+  expect(rows()[0]?.textContent).toContain('LINK');
+  expect(rows()[0]?.textContent).toContain('RSI 14 below 40');
+  expect(known.find((x) => x.name === 'BTC leaders')).toBeUndefined();
+  await enter();
+  expect(bench.store.read().desk.boxes[ids[0]!]).toMatchObject({ market: 'LINK-PERP', link: 0 });
+  expect(bench.store.read().desks.links).toEqual(original);
+  expect(known.find((x) => x.name === 'BTC leaders')?.set.when).toHaveLength(3);
+  expect(told.join(' ')).toContain('Watching BTC leaders');
+  await asks('stop watching btc leaders');
+  expect(rows()[0]?.textContent).toContain('Stop BTC leaders notifications');
+  await enter();
+  expect(told.join(' ')).toContain('Stopped watching BTC leaders');
+  expect(went).toEqual([]);
+});
+
+// Catches overwriting a trader's own scan under the same name.
+it('leaves a different BTC leaders scan untouched when asking for the preset', async () => {
+  save('ann', scan('mine', 'BTC leaders', breakout));
+  const original = localStorage.getItem(KEY('ann'));
+  await asks('btc leaders charts and notify');
+  expect(rows()[0]?.textContent).toMatch(/another scan|rename it/i);
+  await enter();
+  expect(localStorage.getItem(KEY('ann'))).toBe(original);
+  expect(went).toEqual([]);
 });

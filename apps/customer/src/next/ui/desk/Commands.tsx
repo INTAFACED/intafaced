@@ -48,8 +48,10 @@ import { marketOf, parts, useBench, useDesk } from './boxes/Boxes';
 import { saveAs } from './boxes/keys';
 import { useCharts } from './boxes/DeskBar';
 import { charts, COUNTS } from './boxes/desks';
+import type { useScanWatch } from './parts/scan-watch';
+import { researchPlaces, watchAction } from './parts/research-commands';
 import { scanCharts } from './parts/scan-matches';
-import { scanPlaces, showScan, useScans } from './parts/scans';
+import { scanPlaces, showScan, useScans, type Scan } from './parts/scans';
 import { type ChartChoice, chartPart, Spark, STUDIES, useBars } from './chart';
 import { RowView } from './CommandRow';
 import { useBeside, useDeskWords } from './boxes/words';
@@ -542,10 +544,12 @@ export function Commands({
   pasted,
   opening,
   chart,
+  alerts,
   dismiss,
 }: {
   initial: string;
   chart?: ReturnType<typeof searchChart>;
+  alerts?: ReturnType<typeof useScanWatch>;
   /** The waiting field already opened the window. Route its Escape and outside press through this command. */
   dismiss?: { current: (() => void) | null };
   opening?: { current: { text: string; at: SearchSelection } | null };
@@ -556,7 +560,8 @@ export function Commands({
   const { store, hand } = useBench(),
     now = useDesk(),
     countCharts = useCharts(),
-    { newest, refresh } = useScans();
+    saved = useScans(),
+    { newest, refresh } = saved;
   const says = useDeskWords(),
     beside = useBeside();
   const places: Place[] = useMemo(() => {
@@ -729,6 +734,14 @@ export function Commands({
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
   }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now, countCharts, chart, market]);
+  const openScan = (scan: Scan) => {
+    // It may come from another tab, and the scanner has to know it by its name.
+    refresh();
+    const id = showScan(store, scan);
+    hand.go(id, true);
+    // On the scan's own name, so that a screen reader says which one stands there now.
+    if (id) requestAnimationFrame(() => hand.slots.get(id)?.querySelector<HTMLElement>('.scanFace')?.focus({ preventScroll: true }));
+  };
   const box = useCommand(reader, {
     here: () => chart?.market ?? market,
     open: (id) => go('desk', id),
@@ -738,17 +751,12 @@ export function Commands({
       ...(shell.connected ? labPlaces(p, { here: () => chart?.market ?? market, visit: (to) => go(to.room, to.market, to.part) }) : []),
       ...scanPlaces(
         newest,
-        (scan) => {
-          // It may come from another tab, and the scanner has to know it by its name.
-          refresh();
-          const id = showScan(store, scan);
-          hand.go(id, true);
-          // On the scan's own name, so that a screen reader says which one stands there now.
-          if (id) requestAnimationFrame(() => hand.slots.get(id)?.querySelector<HTMLElement>('.scanFace')?.focus({ preventScroll: true }));
-        },
+        openScan,
         () => shell.tell('That scan isn’t there any more.'),
         (scan, note) => scanCharts(p, store, scan, note),
+        alerts ? (scan) => watchAction(scan, alerts) : undefined,
       ),
+      ...(alerts ? researchPlaces(p, store, saved, alerts, openScan) : []),
     ],
     says,
     beside,
