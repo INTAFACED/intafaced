@@ -1,2 +1,4 @@
-await page.locator('.panel.ticket > .head button[data-rest]').click(); await t.draws(15);
+await page.keyboard.press('Escape'); await t.draws(20); await page.waitForTimeout(1000);
+await page.locator('.panel.ticket > .head button[data-rest]').click(); await page.waitForTimeout(1500); await t.draws(30);
 print(await page.evaluate(()=>[...document.querySelectorAll(':popover-open')].map(p=>p.outerHTML.slice(0,900))));
+await t.snap('menu-again');
