@@ -1,3 +1,5 @@
-const txt = await page.locator('body').innerText();
-print(txt.slice(Math.max(0,txt.indexOf('Test an idea')), Math.max(0,txt.indexOf('Test an idea'))+2500));
-await t.snap('result2');
+await page.getByRole('button', { name: 'Let it trade anyway' }).first().click();
+await page.waitForTimeout(3000);
+const d = page.locator('[aria-label="Let it trade by itself"]').first();
+print((await d.innerText()).slice(0, 3000));
+await t.snap('start-form');
