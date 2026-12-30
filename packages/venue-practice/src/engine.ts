@@ -449,6 +449,10 @@ export class PracticeEngine {
     return [...this.traded.values()].map((m) => m.coin);
   }
 
+  sizeDecimalsOf(coin: string): number {
+    return this.market(symbolOf(coin)).szDecimals;
+  }
+
   protected refuse(code: VenueRefusalCode, detail: string): never {
     throw new VenueRefusalError({ venueId: this.options.id, code, detail });
   }
