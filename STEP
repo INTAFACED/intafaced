@@ -1,6 +1,0 @@
-await kit.clock('2026-12-31T00:05:00Z'); await page.reload(); await page.waitForTimeout(9000);
-let t2 = await home('laptop'); await t2.page.waitForTimeout(3000);
-let s = await t2.page.locator('body').innerText(); print('home:', (s.match(/[^\n]*(limit|No new trades)[^\n]*/gi)||[]));
-print(await t2.long('BTC', 100).catch(e=>'LONG: '+e.message.slice(0,300)));
-await t2.page.waitForTimeout(3000);
-print(await t2.close('BTC').catch(e=>'CLOSE: '+e.message.slice(0,200)));
