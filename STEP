@@ -1,6 +1,2 @@
-const p = await home('phone'); p.page.setDefaultTimeout(5000);
-await p.page.goto(new URL('/follow', p.page.url()).href); await p.page.waitForTimeout(4000);
-await p.page.locator('input:visible').first().fill('0x963fdd080b5ec2db2b966238e67d2fe2f10f33d6');
-await p.page.getByRole('button',{name:'30 days'}).first().click();
-await p.page.getByRole('button',{name:'Look',exact:true}).click(); await p.page.waitForTimeout(40000);
-const d = await p.page.locator('body').innerText(); const i=d.indexOf('Stop 25% away'); print(d.slice(i, i+1100).replace(/\n+/g,' · ')); await p.snap('follow-phone');
+const grab = async (pg) => { const d = await pg.locator('body').innerText(); const i=d.indexOf('Stop 25% away'); return d.slice(i, i+700).replace(/\n+/g,' · '); };
+print('LAPTOP', await grab(t.page)); const p = await open('phone'); print('PHONE', await grab(p.page));
