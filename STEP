@@ -1,0 +1,8 @@
+await t.go('/trade/futures?symbol=ETH-PERP');
+await t.draws?.(10);
+const form = page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
+if (!(await form.isVisible().catch(()=>false))) await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP&layout=pro');
+await form.waitFor({timeout:30000});
+print(await form.innerText());
+print((await form.getByRole('button').allInnerTexts()).join(' | '));
+await t.snap('desk');
