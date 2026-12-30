@@ -1,3 +1,11 @@
+const A = '0x' + '1'.repeat(40);
+const boxes = async () => (await page.getByRole('combobox').filter({ visible: true }).count());
 await t.go('/home');
-print(await t.snap('home'));
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
+for (const w of ['withdraw 100', 'withdraw 100 to my wallet, please!', 'move 50usdc to trading', `withdraw 100 to ${A}`, `withdraw 100 usdc from trading to ${A}`,
+  'withdraw 100 to', 'withdraw 100 0x123', `withdraw 100 ${A}`, `withdraw 100 to my wallet ${A}`, `withdraw 999999 to ${A}`, 'move 999999 to trading',
+  `send 25.5 from spending to ${A}`]) {
+  print(`## ${w.replace(A,'ADDR')}`);
+  print((await t.ask(w)).replaceAll(A,'ADDR').slice(0, 420));
+  if (/999999|0x123|to my wallet, please|usdc from trading/.test(w)) print(await t.snap('home-' + w.replace(A,'addr').replace(/\W+/g,'-')));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
