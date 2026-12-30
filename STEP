@@ -1,2 +1,3 @@
-await b(/Move it to your wallet/).click(tm); await S(2500); print((await say(900)).slice(0, 900)); await t.snap('out'); print(await page.locator('input:visible').evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || '') + '|' + x.placeholder + '|' + x.value)));
-await page.goto(kit.PUBLIC + '/', { waitUntil: 'domcontentloaded' }); await S(3000); await b(/Protect your money/).click(tm); await S(3000); print((await say(1200)).slice(0, 1200)); await t.snap('protect'); print(count());
+await page.goto(kit.PUBLIC + '/money', { waitUntil: 'domcontentloaded' }); await S(3000); await b(/Move it to your wallet/).click(tm); await S(1500); await b('$500').click(tm); await S(1500);
+print(await kit.pressable(page).then((x) => x.slice(-500))); await b(/^(Review|Look|Move)/).click(tm); await S(2500); await t.snap('out-review'); print((await say(1500, 'Withdraw')).slice(0, 700));
+await holdIt().catch((e) => print(kit.why(e))); await S(9000); print((await say(1500, 'Withdraw')).slice(0, 500)); print(count()); await t.snap('out');
