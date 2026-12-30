@@ -27,7 +27,7 @@ import { markAuthOutcome, registerMetrics } from './metrics.js';
 import { decideGateway, parseSandboxHosts, sandboxOf } from './gateway-plane.js';
 import { KeyBuckets, parseRouteCosts } from './rate-bucket.js';
 import { registerRateLimitsDoor } from './rate-limits-door.js';
-import { pageRooms, registerRoomsDoor } from './rooms-door.js';
+import { pageRooms, refusesItself, registerRoomsDoor } from './rooms-door.js';
 import { API_KEY_DENIED, apiKeyRefusalBody } from './api-key-refusal.js';
 import { agentHeldAction, holdAgentKeyAttempt } from './agent-key-hold.js';
 import { EXPLORER_LIVE_WRITE_REFUSED, explorerLiveWrite } from './explorer-guard.js';
@@ -425,9 +425,10 @@ await app.register(async (api) => {
           if (target.upstream.room) return roomFailed(!neverSent(err));
           return reply.code(502).send({ error: userCopy('edge.upstream_unavailable'), code: 'edge.upstream_unavailable' });
         }
-        // What a room refuses has a status of its own and goes through as it is. A 500 is none of them: it is a fault, and may tell of inside.
-        if (target.upstream.room && response.status === 500) {
-          req.log.error({ upstream: target.upstream.prefix }, 'edge: a room failed');
+        // What a room refuses goes through as it is. A 500, and any other fault it doesn't word itself, says nothing of what was done before it,
+        // and may tell of inside.
+        if (target.upstream.room && (response.status === 500 || (response.status > 500 && !refusesItself(payload.toString())))) {
+          req.log.error({ upstream: target.upstream.prefix, status: response.status }, 'edge: a room failed');
           return roomFailed(true);
         }
         const forwarded: Record<string, string | string[]> = {

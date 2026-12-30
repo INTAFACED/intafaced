@@ -27,6 +27,25 @@ export function pageRooms(text: string | undefined): readonly PageRoom[] | null 
   return rooms;
 }
 
+/** A code such as `personal_pay.names_unavailable`. */
+const OWN_CODE = /^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+$/;
+
+/**
+ * Whether a room says no in words of its own: with a code of its own, at the top or as its `error`. A server's or a proxy's own page has none, a
+ * code of this door isn't the room's, and `<name>.internal` is how a room says that something broke, not what happened before it did.
+ */
+export function refusesItself(text: string): boolean {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  if (typeof body !== 'object' || body === null) return false;
+  const code = 'code' in body ? body.code : 'error' in body ? body.error : undefined;
+  return typeof code === 'string' && OWN_CODE.test(code) && !code.startsWith('edge.') && !code.endsWith('.internal');
+}
+
 const ANSWERS_WITHIN_MS = 1500;
 /** However many look, a room is asked this often at most. */
 const KEPT_MS = 10_000;
