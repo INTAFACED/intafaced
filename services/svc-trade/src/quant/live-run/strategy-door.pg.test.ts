@@ -728,6 +728,70 @@ describe('the door to strategies that trade by themselves', () => {
     expect(await program.stop({ runId, positions: 'keep' })).toMatchObject({ state: 'over', ended: { why: 'user_stop' } });
   });
 
+  // Catches: an alert from just before a freeze that says for ever that it has no answer yet.
+  it('answers every signal of a strategy that a freeze ended', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { run } = await begin(w, caller, asked(w));
+    await w.signal({ userId: w.userId, runId: run.runId }, 'long');
+    w.freeze.frozenUsers.add(w.userId);
+    await w.first.runs.tick();
+    expect(await caller.get({ runId: run.runId })).toMatchObject({
+      state: 'over',
+      trades: false,
+      ended: { why: 'account_frozen' },
+      signals: [{ target: 'long', outcome: expect.stringContaining('not opened') }],
+    });
+  });
+
+  // Catches: a strategy that says for ever that it is closing, and money that never comes home, because a freeze took its permission.
+  it.each([{ by: 'before they stop everything' }, { by: 'while it closes' }])(
+    'lets its person close what a strategy without a permission holds: frozen $by',
+    async ({ by }) => {
+      const w = world();
+      const caller = callerOf(w);
+      const { run } = await begin(w, caller, asked(w));
+      const { runId, account } = run;
+      await w.signal({ userId: w.userId, runId }, 'long');
+      await w.first.runs.tick();
+      if (by === 'while it closes') await caller.stop({ runId, positions: 'close' });
+      w.freeze.frozenUsers.add(w.userId);
+      await w.first.runs.applySelfFreeze(w.userId);
+      w.freeze.frozenUsers.clear();
+      w.wait(1_000);
+      await caller.stopEverything({ positions: 'close' });
+      await w.first.runs.tick();
+      const stuck = { isClosing: false, needsThem: true, open: [{ symbol: 'BTC-PERP', side: 'long' }] };
+      expect(await caller.get({ runId })).toMatchObject({ state: 'over', trades: false, ...stuck });
+      expect((await caller.now({})).runs).toMatchObject([{ runId, trades: false, ...stuck }]);
+      await expect(caller.bringBack({ runId })).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('still open') });
+
+      const close = await caller.bringBack({ runId, closes: true });
+      expect(close).toMatchObject({
+        amount: null,
+        closing: { symbol: 'BTC-PERP', side: 'long' },
+        sign: { actionKey: `run-close:${runId}:1` },
+      });
+      const mine = { runId, closes: true, signed: await signed(w, close.sign!) };
+      // Its answer is lost and it hasn't arrived: until that is known, nothing else is offered for this account and no strategy gets it.
+      let arrive: (() => Promise<unknown>) | null = null;
+      w.wire.submit = async (prepared, forward) => {
+        if (prepared.intent.kind !== 'place_order' || arrive) return forward();
+        arrive = forward;
+        return { definite: false, reason: 'timeout' };
+      };
+      await expect(caller.bringBack(mine)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+      expect(await w.first.store.uses({ venueId: 'practice', subAccount: account }, w.now())).toMatchObject([
+        { is: 'move', who: `run-close:${runId}:1` },
+      ]);
+      const home = await caller.bringBack(mine);
+      expect((await w.look(account)).positions).toEqual([]);
+      expect(Number(home.amount)).toBeGreaterThan(900);
+      expect(await caller.bringBack({ runId, signed: await signed(w, home.sign!) })).toEqual({ amount: null, sign: null });
+      expect(await caller.get({ runId })).toMatchObject({ needsThem: false, open: [], worth: '0' });
+    },
+  );
+
   // Catches: money that stays behind on an account nobody can reach, or that comes back twice.
   it('brings the money of a run back once it is over, and only once', async () => {
     const w = world();

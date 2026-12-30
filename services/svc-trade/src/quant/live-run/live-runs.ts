@@ -190,6 +190,8 @@ export interface RunNow {
   readonly isClosing: boolean;
   /** Null: could not be read, which doesn't mean that nothing is open. */
   readonly open: readonly Held[] | null;
+  /** It is over, and only its person can close what it holds: its permission is gone. */
+  readonly needsThem: boolean;
 }
 
 export interface LiveRunFunding {
@@ -1228,7 +1230,8 @@ export class LiveRuns {
       this.unsaid(runId, error);
     }
     const isClosing = wantsFlat && (isOnItsWay || open === null || open.length > 0);
-    return { runId, name: r.strategyName, state: now.state, trades: !isOver || isOnItsWay, isOnItsWay, isCertain, isClosing, open };
+    const [trades, needsThem] = [!isOver || isOnItsWay, isOver && now.permission === 'revoked' && (open?.length ?? 0) > 0];
+    return { runId, name: r.strategyName, state: now.state, trades, isOnItsWay, isCertain, isClosing, open, needsThem };
   }
 
   /** Whether an opening of a run that is over had left before that, and may still fill. What can't be read may. */
@@ -1520,11 +1523,7 @@ export class LiveRuns {
       return;
     }
     this.heldFor.delete(this.id(r));
-    const moved = await this.deps.store.move(r.userId, r.runId, STOPPABLE, {
-      state: 'stopped',
-      endReason: 'account_frozen',
-      stoppedAt: this.deps.now(),
-    });
+    const moved = await this.frozenOver(r);
     if (moved.moved)
       await this.log(
         moved.run,
@@ -1532,6 +1531,16 @@ export class LiveRuns {
         `Stopped by the account freeze: ${n} open order${n === 1 ? '' : 's'} cancelled; the position is kept.`,
       );
     await this.revokePermission(moved.run);
+  }
+
+  /** One that trades on signals ends as every other stop of it does: what has not left is turned away, and every signal is answered. */
+  private async frozenOver(r: LiveRunRecord): Promise<{ readonly moved: boolean; readonly run: LiveRunRecord }> {
+    const [stoppedAt, reason] = [this.deps.now(), 'account_frozen' as const];
+    const { signals, store } = this.deps;
+    if (!signals || !(await signals.store.terms(r)))
+      return store.move(r.userId, r.runId, STOPPABLE, { state: 'stopped', endReason: reason, stoppedAt });
+    const moved = await signals.store.stop(r, { reason, at: stoppedAt, wantsFlat: false });
+    return { moved, run: await this.run(r.userId, r.runId) };
   }
 
   async applySelfFreeze(userId: string): Promise<{ readonly runs: number }> {

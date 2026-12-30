@@ -337,11 +337,12 @@ export class SignalStore {
     });
   }
 
-  /** Once its account went to a later run, whatever is open there is that one's, and this one has nothing left to close. */
+  /** Once its account went to a later run, whatever is open there is that one's. And one whose permission is gone can close nothing. */
   async wantFlat({ userId, runId }: RunKey, wants: boolean): Promise<void> {
     await this.sql`
       UPDATE trade.quant_signal_runs SET wants_flat = ${wants}
-      WHERE user_id = ${userId} AND run_id = ${runId} AND (NOT ${wants} OR holds_account IS NOT NULL)`;
+      WHERE user_id = ${userId} AND run_id = ${runId} AND (NOT ${wants} OR (holds_account IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM trade.quant_live_runs r WHERE r.user_id = ${userId} AND r.run_id = ${runId} AND r.permission = 'revoked')))`;
   }
 
   /** Stopped runs with something left to do: a position to close, or an order whose end nobody has read. */

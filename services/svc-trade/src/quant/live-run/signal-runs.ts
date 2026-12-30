@@ -735,13 +735,7 @@ export class SignalRuns {
     if (last && last.settledAt === null) return;
     const now = this.deps.now();
     if (last && now.getTime() - last.createdAt.getTime() < Math.min(FIRST_PAUSE_MS * 2 ** (tries.length - 1), LONGEST_PAUSE_MS)) return;
-    const [market, mid] = [await this.marketOf(venue, position.symbol, accountOf(r)), await this.midOf(venue, position.symbol)];
-    const bound = this.deps.worstPriceBps;
-    if (mid === null || bound === null) throw new Unreadable(`${position.symbol} has no price to close at right now`);
-    const side = position.side === 'long' ? 'sell' : 'buy';
-    // A little inside of the bound, which is checked against a price read a moment later.
-    const away = div(mul(bound, parseAmount('9')), parseAmount('10'), 'floor');
-    const price = venueBoundPrice(side, { moved: movedAgainst(side, mid, away), reference: mid, tick: market.tickSize });
+    const { side, price } = await this.wayOut(venue, r, position);
     const actionKey = tries.length === 0 ? key : `${key}:${tries.length + 1}`;
     const admitted = await this.store.admitClosing(
       {
@@ -768,9 +762,30 @@ export class SignalRuns {
     }
   }
 
+  private async wayOut(venue: UserVenue, r: LiveRunRecord, { symbol, side: held }: UserVenuePosition) {
+    const [market, mid] = [await this.marketOf(venue, symbol, accountOf(r)), await this.midOf(venue, symbol)];
+    const bound = this.deps.worstPriceBps;
+    if (mid === null || bound === null) throw new Unreadable(`${symbol} has no price to close at right now`);
+    const side = held === 'long' ? ('sell' as const) : ('buy' as const);
+    // A little inside of the bound, which is checked against a price read a moment later.
+    const away = div(mul(bound, parseAmount('9')), parseAmount('10'), 'floor');
+    return { side, price: venueBoundPrice(side, { moved: movedAgainst(side, mid, away), reference: mid, tick: market.tickSize }) };
+  }
+
+  /** The order that closes a position of a run that is over, for its person to sign. It can only ever make that position smaller. */
+  async closedByThem(r: LiveRunRecord, position: UserVenuePosition, actionKey: string): Promise<PlaceUserOrderIntent> {
+    const way = await this.wayOut(await this.deps.door.venue(), r, position);
+    return closingOrder({ ...way, actionKey, symbol: position.symbol, size: position.size });
+  }
+
   /** A stopped run goes on until nothing of it is open or unanswered. So an order that fills while it is being stopped is closed too. */
   private async finish(r: LiveRunRecord, terms: SignalTerms, hands: RunHands): Promise<void> {
     try {
+      if (terms.wantsFlat && r.permission === 'revoked') {
+        await this.store.wantFlat(r, false);
+        await this.log(r, 'needs_you', 'It can’t close what is open, because its permission is gone. Close it with your own wallet.');
+        return;
+      }
       const venue = await this.deps.door.venue();
       const { isSettled, error } = await this.settledEarlier(r, hands);
       await this.store.answerSignals(r, { at: this.deps.now(), isOver: true });
@@ -853,7 +868,7 @@ export class SignalRuns {
   }
 }
 
-const closingOrder = (order: SignalOrder): PlaceUserOrderIntent => ({
+const closingOrder = (order: Pick<SignalOrder, 'symbol' | 'side' | 'size' | 'price' | 'actionKey'>): PlaceUserOrderIntent => ({
   kind: 'place_order',
   symbol: order.symbol,
   side: order.side,
