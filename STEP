@@ -1,2 +1,8 @@
-for (let i=0;i<8;i++){ if (await page.getByRole('button', { name: /Let it trade|Test it anyway/ }).count()) break; await page.waitForTimeout(5000); }
-print((await page.getByRole('button').allInnerTexts()).filter(s=>/trade|test/i.test(s)), (await page.locator('body').innerText()).match(/[^\n]*(would have|Too few|wait|prices)[^\n]*/g)?.slice(0,4));
+await page.getByRole('button', { name: 'Let it trade by itself' }).first().evaluate(b=>b.click()); await page.waitForTimeout(2000);
+const d = page.locator('[aria-label="Let it trade by itself"]').first();
+await d.locator('button[aria-pressed]').first().click();
+for (const [i,v] of [[0,'500'],[1,'500'],[2,'100'],[3,'200']]) await d.locator('input').nth(i).fill(v);
+await d.getByRole('button', { name: 'Let it trade', exact: true }).evaluate(b=>b.click());
+await page.waitForTimeout(16000);
+const x = await page.locator('body').innerText();
+print(x.match(/[^\n]*(trades by itself|holds|made)[^\n]*/g));
