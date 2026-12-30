@@ -7,7 +7,7 @@ import { Press } from '../bits.tsx';
 import { linkHandOver } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { Heard, Order } from './order.tsx';
-import { KeyLine, short, Square } from './protect.tsx';
+import { KeyLine, short } from './protect.tsx';
 
 /** On the device that is to hold it from now on: the old one said yes, and this one has to say it too. */
 export function TakeOver({ account, phone }: { account: Account; phone: boolean }): JSX.Element | null {
@@ -27,13 +27,14 @@ export function MainKey({ account, phone }: { account: Account; phone: boolean }
     key = useKnown(part?.key) ?? null,
     [busy, setBusy] = useState(false),
     [said, say] = useState<Refused | null>(null);
-  if (account.key === 'main')
+  // A computer that somebody trades on is the last place for it, so there it is only said where it goes on.
+  if (account.key === 'main' || (!phone && account.key !== 'wallet'))
     return (
       <>
-        {key ? <KeyLine of={key} /> : null}
+        {key && account.key === 'main' ? <KeyLine of={key} /> : null}
         <p className="y-say">
-          A new phone? Open your account on it, make a main key under “Main key” there, and open its link here. Keep this phone until the
-          new one has taken over.
+          A new phone? Open your account on it, make a main key under “Main key” there, and open its link on the old one. Keep the old one
+          until the new one has taken over.
         </p>
       </>
     );
@@ -82,7 +83,6 @@ export function MainKey({ account, phone }: { account: Account; phone: boolean }
         Your new main key {short(key.address)} is here. Open this link on the device that holds the old one, and hand the account over
         there.
       </p>
-      {phone ? null : <Square of={to} label="A code that opens this on your old phone" />}
       <Copy of={to}>Copy the link for my old phone</Copy>
       <p className="y-say">Is the old one gone? Then your friends bring you back: “I lost my main key”.</p>
     </>
