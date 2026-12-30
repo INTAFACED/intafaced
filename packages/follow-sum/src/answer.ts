@@ -103,7 +103,8 @@ export interface Answer {
   readonly follower: Run;
   /**
    * From the worst to the best that can have come: each order at the worst or the best price it can have got up to that delay, by each amount of money
-   * the trader can have had, by both kinds of margin, and with the most that an hour of unknown cost can have taken or brought. Where the exchange
+   * the trader can have had, by both kinds of margin, with the most that an hour of unknown cost can have taken or brought, and where the loss limit
+   * ended it with what one more hour can have taken. Where the exchange
    * may have closed everything, the least is nothing.
    */
   readonly between: { readonly least: Amount; readonly most: Amount };
@@ -301,7 +302,8 @@ export async function answer(
 
   const margins = inTime.some(({ coin }) => isOwn(coin)) ? [false, true] : [false];
   const sizesOf = (likely: Run): readonly MoneyAs[] => (likely.guessed > 0 ? ['least', 'most'] : ['least']);
-  const leastLeft = (way: Run): Amount => (way.forcedPerhapsAtMs === null ? max(ZERO, way.left - way.fundingAtMost) : ZERO);
+  const leastLeft = (way: Run): Amount =>
+    way.forcedPerhapsAtMs === null ? max(ZERO, way.left - way.fundingAtMost - way.hourAfterStop) : ZERO;
   const mostLeft = (way: Run): Amount => way.left + way.fundingAtMost;
   /** Every price at its worst, by each size and both kinds of margin. */
   const worstOf = async (likely: Run, other: Partial<Terms>): Promise<readonly Run[]> => {
@@ -439,6 +441,7 @@ export async function untoldDays(
     }
   };
   for (const delayMs of new Set([terms.delayMs, ...delaysMs])) await look({ delayMs }, { ...ALL, price: 'bad' });
+  await look(AS_ASKED, { ...ALL, price: 'good' });
   for (const fromMs of startsOf(terms)) await look({ fromMs });
   await look(AS_ASKED, THEIRS);
   return [...found.values()].sort((a, b) => (a.coin === b.coin ? a.dayMs - b.dayMs : a.coin < b.coin ? -1 : 1));
