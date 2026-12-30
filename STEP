@@ -1,5 +1,6 @@
 var t=await home(); page=t.page; page.setDefaultTimeout(9000);
 var T=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
 await page.getByRole('combobox',{name:/Search/}).first().click(); await kit.wait(700); await page.keyboard.type('freeze my account'); await kit.wait(1500); await page.keyboard.press('Enter'); await kit.wait(2500);
-print((await T()).slice(0,300)); var d=page.getByRole('dialog').filter({visible:true}); if(await d.count()) print('DIALOG '+(await d.last().innerText()).replace(/\s+/g,' ').slice(0,900));
-for (const b of await (await d.count()?d.last():page).getByRole('button').filter({visible:true}).all()) print('B '+(await b.innerText()).replace(/\s+/g,' ').slice(0,80)); await t.snap('b2');
+var h=page.getByRole('button',{name:/Hold to freeze/}).filter({visible:true}).first(); var b=await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(4000);
+print('NOW '+(await T()).slice(0,1500)); await t.snap('b3');
+for (const b of await page.getByRole('button').filter({visible:true}).all()) print('B '+(await b.innerText()).replace(/\s+/g,' ').slice(0,60));
