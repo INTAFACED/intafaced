@@ -1,8 +1,0 @@
-await kit.price('SOL',144); await kit.price('ETH',3001.37);
-await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(5000);
-for (const q of ['what did I pay for SOL','what did my SOL cost','at what price did I buy SOL']) {
-  await t.ask(q); await page.waitForTimeout(2500); await t.snap('cost-'+q.replace(/\W+/g,'-'));
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-}
-const p = await home('phone');
-await p.ask('what did I make on SOL'); await p.page.waitForTimeout(2500); await p.snap('ask-make');
