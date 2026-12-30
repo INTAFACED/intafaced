@@ -1,9 +1,23 @@
 const p=t.page;
+await t.go('/lab'); await p.waitForTimeout(2000);
+const back=p.getByRole('button',{name:'New idea'}); if(await back.count()) await back.first().click(); await p.waitForTimeout(1500);
+await p.getByRole('textbox').filter({visible:true}).first().fill('Buy SOL on the 1 minute chart when the close is above the 3 SMA, sell when the close is below the 3 SMA, stop at 5%');
+await p.getByRole('button',{name:'Read it back to me'}).click(); await p.waitForTimeout(8000);
+await p.getByRole('button',{name:'Yes, test this'}).click();
+for(let i=0;i<60;i++){await p.waitForTimeout(8000); const s=await p.locator('body').innerText(); if(/Let it trade/i.test(s)) break;}
+await p.getByRole('button',{name:/Let it trade (anyway|by itself)/}).click(); await p.waitForTimeout(3000);
+const yes=p.getByRole('button',{name:/^I know/}); if(await yes.count()) await yes.first().click();
+const f=n=>p.getByLabel(n,{exact:true});
+await f('It gets').fill('250'); await f('One trade is worth').fill('120'); await f('Stop after losing in a day').fill('40'); await f('Stop after losing in all').fill('60');
+await p.waitForTimeout(1500);
+let cut=0, done=[];
+await p.route(/strategyRuns\.start/, async route=>{ const r=await route.fetch(); if(cut<4){cut++; done.push('cut '+r.status()); await route.abort('connectionreset');} else {done.push('passed '+r.status()); await route.fulfill({response:r});} });
+await p.getByRole('button',{name:'Let it trade',exact:true}).click();
+for(let i=0;i<4;i++){ await p.waitForTimeout(9000); const s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print('round',i,done.join(), s.match(/(No answer|Go on|What that means).{0,200}/)?.[0]); 
+ await t.snap('cut-'+i);
+ const go=p.getByRole('button',{name:/Go on|Let it trade$/}); if(await go.count()&&await go.first().isEnabled()){ await go.first().click(); } }
+for(let i=0;i<8;i++){await p.waitForTimeout(5000); if(/Stop it/.test(await p.locator('body').innerText())) break;}
+await p.unroute(/strategyRuns\.start/);
+print(done.join()); print((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,600));
 await t.go('/money'); await p.waitForTimeout(8000);
-let s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(s.match(/All your money.{0,300}/)?.[0]); await t.snap('over-money');
-await t.go('/lab'); await p.waitForTimeout(3000);
-await p.getByText(/Over since/).last().click(); await p.waitForTimeout(3000);
-const b=p.getByRole('button',{name:/^Bring its/}); print(await b.count() ? await b.innerText() : 'no bring button'); await t.snap('first-over');
-if(await b.count()){ await b.dblclick(); await p.waitForTimeout(10000); }
-await t.go('/money'); await p.waitForTimeout(8000);
-s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(s.match(/All your money.{0,300}/)?.[0]); print(s.match(/What moved lately.{0,300}/)?.[0]);
+let s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(s.match(/All your money.{0,200}/)?.[0]); print(s.match(/What moved lately.{0,200}/)?.[0]);
