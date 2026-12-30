@@ -4,8 +4,4 @@ const review = async (p, much) => { const box = p.getByRole('textbox',{name:'How
 const hold = async (p) => { await p.bringToFront(); const b = p.getByRole('button',{name:/^Hold/}).first(); await b.scrollIntoViewIfNeeded(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up(); };
 const said = async (p) => (await p.locator('body').innerText()).split('A day out of it').slice(1).join(' ').split('Friends\n')[0].replace(/\n+/g,' | ').slice(0,450);
 const p2 = page.context().pages()[1];
-const words = async (p) => ((await p.locator('body').innerText()).match(/[^\n]*(limit is set|went out|[Ss]topped|Asked for|Too early|Done|named|heir|moved)[^\n]*/g)||[]).slice(0,7);
-await page.bringToFront();
-await page.getByRole('button',{name:'Look at it once more'}).last().click(); await page.getByRole('button',{name:/^Hold/}).first().waitFor(); await hold(page); await page.waitForTimeout(8000); print('A heir', await words(page));
-await p2.bringToFront(); print('B still has review', await p2.getByRole('button',{name:/^Hold/}).count());
-if (await p2.getByRole('button',{name:/^Hold/}).count()) { await hold(p2); await p2.waitForTimeout(9000); print('B stop', await words(p2)); const x = await p2.locator('body').innerText(); print('waiting raise left?', /900 USDC a day can leave/.test(x), x.match(/\$[0-9,]+ left today/g)); }
+for (const [n,p] of [['B',p2],['A',page]]) { await p.bringToFront(); if (n==='A') { await p.reload(); await p.waitForTimeout(3000); await room(p); } const x = await p.locator('body').innerText(); const i = x.indexOf('$0\n'); print(n, x.slice(Math.max(0,i-500)).split('Shorter than')[0].replace(/\n+/g,' | ').slice(0,900)); }
