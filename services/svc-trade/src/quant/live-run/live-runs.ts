@@ -468,7 +468,12 @@ export class LiveRuns {
       ) {
         fail('quant.live_run_reused', `run ${runId} was started with other terms; a new run needs a new id`, 409);
       }
-      if (signal) await this.beginSignals(existing, signal);
+      if (signal) {
+        // Its first try ended before it had the account for itself, and somebody can have opened something there since.
+        if (this.deps.signals && existing.state === 'signing' && (await this.deps.signals.store.terms(existing)) === null)
+          await this.assertNothingOpen(await this.venue(), existing, { ends: existing });
+        await this.beginSignals(existing, signal);
+      }
       return this.advance(principal, existing);
     }
 
@@ -490,8 +495,7 @@ export class LiveRuns {
     if (!listed.some((s) => s.subAccount.toLowerCase() === subAccount)) {
       fail('quant.live_sub_account_unknown', `the venue lists no sub-account ${subAccount} under ${owner}`, 422);
     }
-    if (signal && (await venue.positions({ venueId: venue.venue.id, owner, subAccount })).value.some((p) => compare(p.size, ZERO) > 0))
-      fail('quant.signal_account_in_use', 'something is still open on this account; nothing was started', 409);
+    if (signal) await this.assertNothingOpen(venue, { venueId: venue.venue.id, owner, subAccount });
     if (fund !== null && !storedFund) {
       await this.deps.door.prepare(
         principal,
@@ -607,12 +611,24 @@ export class LiveRuns {
     return read;
   }
 
+  /** `ends`: the start that is over when something is. Then the next one takes another account. */
+  private async assertNothingOpen(
+    venue: UserVenue,
+    { venueId, owner, subAccount }: Pick<LiveRunRecord, 'venueId' | 'owner' | 'subAccount'>,
+    { ends }: { readonly ends?: LiveRunRecord } = {},
+  ): Promise<void> {
+    if (!(await venue.positions({ venueId, owner, subAccount })).value.some((p) => compare(p.size, ZERO) > 0)) return;
+    if (ends) await this.deps.store.move(ends.userId, ends.runId, ['signing'], { state: 'abandoned' });
+    fail('quant.signal_account_in_use', 'something is still open on this account; nothing was started', 409);
+  }
+
   /** Its terms and limits, and the account that is its own. Asked for again it changes nothing. */
   private async beginSignals(r: LiveRunRecord, { terms, limits, another }: SignalStart): Promise<void> {
     if (!this.deps.signals) return;
     const { userId, runId, createdAt, venueId, subAccount } = r;
     const begun = await this.deps.signals.store.begin({ ...terms, userId, runId, createdAt }, limits, { venueId, subAccount, another });
     if (begun === 'stored') return;
+    if (begun === 'over') fail('quant.run_not_signing', `run ${r.runId} is over; nothing was started`, 409);
     if (begun === 'different') fail('quant.live_run_reused', `run ${r.runId} was started with other terms; a new run needs a new id`, 409);
     await this.deps.store.move(r.userId, r.runId, ['signing'], { state: 'abandoned' });
     if (typeof begun === 'object')
