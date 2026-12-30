@@ -1,12 +1,9 @@
+await page.setViewportSize({width:1440,height:900});
+await t.go('/trade/futures'); await page.waitForTimeout(2500);
+print(await t.close('ETH'));
 await page.setViewportSize({width:390,height:844});
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3500);
-const box = page.getByRole('combobox',{name:/Search or say what to do|Search, trade or do anything/}).first();
-await box.click(); await box.fill('long $600 of eth stop 1550'); await page.waitForTimeout(2500);
-print((await page.locator('body').ariaSnapshot()).split('\n').filter(l=>/4×|isolated|cross|Long ETH/i.test(l)).slice(0,6).join('\n'));
-print(await t.snap('narrow-home-typed'));
-await box.press('Enter'); await page.waitForTimeout(3000);
-let r = page.getByRole('dialog').last();
-print((await r.innerText().catch(()=>'none')).replace(/\n+/g,' | ').slice(0,500)); print(await t.snap('narrow-home-review'));
-const hold = r.getByRole('button',{name:/^Hold to/});
-if (await hold.isVisible()) { await hold.click({delay:1300}); await page.waitForTimeout(5000); }
-const b = await kit.venueBook(user, undefined, true); print(kit.bookLine(b), b.positions.map(p=>[p.marginMode,p.leverageBps,p.size]));
+await page.goto('https://app.local-test.invalid/coin/ETH'); await page.waitForTimeout(3500);
+await page.getByRole('button',{name:'Long',exact:true}).last().click(); 
+const s = page.getByRole('dialog').last();
+await s.getByRole('button',{name:'Worth',exact:true}).click();
+for (const worth of ['600','30000']) { await s.getByRole('textbox',{name:'Worth'}).fill(worth); await page.waitForTimeout(1500); print(worth, (await s.innerText()).replace(/\n+/g,' | ').match(/Auto-sell.*?Target|If the auto-sell.*?You can use[^|]*/g)); print(await t.snap('worth-'+worth)); }
