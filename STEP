@@ -1,4 +1,4 @@
-await page.locator('input:visible').nth(4).fill('1');
-await page.getByRole('button',{name:'−5%'}).first().click();
-await page.waitForTimeout(2000);
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/review|see|sell|type|check/i.test(x)).join('|'));
+await page.getByRole('button',{name:/^Review/}).first().click();
+await page.waitForTimeout(8000);
+const x=await page.locator('[role=dialog]').allInnerTexts(); print(x.join('\n---\n').slice(0,2500));
+await t.snap('review-stop');
