@@ -1,12 +1,12 @@
-const bp = globalThis.tb.page; const base = bp.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
-await bp.goto(base + '/money'); await bp.waitForTimeout(4000);
-await bp.getByRole('button', { name: /^Pay somebody/ }).filter({ visible: true }).last().click(); await bp.waitForTimeout(4000);
+globalThis.toPeople = async (tab, size = 'laptop') => {
+  const h = await home(size); const pg = h.page; const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
+  const proof = { Ask: 'You ask for', Split: 'The whole bill', Pay: 'They get' }[tab];
+  await pg.goto(base + '/money'); await pg.waitForTimeout(3000);
+  if (size === 'laptop') { await pg.getByRole('button', { name: /^Pay somebody/ }).filter({ visible: true }).last().click(); await pg.waitForTimeout(2500); }
+  for (let i = 0; i < 4 && !(await pg.getByText(proof).filter({ visible: true }).count()); i++) { await pg.getByRole('tab', { name: tab, exact: true }).filter({ visible: true }).first().click(); await pg.waitForTimeout(2000); }
+  return h;
+};
 const hh = await toPeople('Ask'); const pg = hh.page;
 await fillAsk(pg, '5', nn, 'TEST after rename');
-await pg.getByText('@' + nn).filter({ visible: true }).first().click(); await pg.waitForTimeout(2500);
+await pg.getByText('@' + nn, { exact: true }).filter({ visible: true }).first().click(); await pg.waitForTimeout(2500);
 print('form:', (await said(pg)).match(/You ask for.{0,260}/)?.[0]); await hh.snap('a-newname');
-const posts = []; pg.on('request', (r) => { if (r.method() === 'POST' && /people-pay/.test(r.url())) posts.push(new URL(r.url()).pathname); });
-await pg.getByRole('button', { name: /^Ask @.* for \$5/ }).click(); await pg.waitForTimeout(5000); await hh.snap('a-newname-asked');
-print('posts', posts, (await said(pg)).match(/(You asked).{0,200}/)?.[0]);
-await pg.goto(pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1') + '/money'); await pg.waitForTimeout(4000);
-print('list:', (await said(pg)).match(/Between you and others.{0,400}/)?.[0]); await hh.snap('a-list');
