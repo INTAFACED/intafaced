@@ -1,0 +1,161 @@
+import { expect, it } from 'vitest';
+import type { Amount } from '@intafaced/ledger-client/money';
+import { answer, madeOf } from './answer.js';
+import { HOUR_MS as HOUR, DAY_MS as DAY, ready, run } from './run.js';
+import { TheirMoney } from './their-money.js';
+import type { Bar, Fill, Move, Order, Tape, Terms, Worth } from './types.js';
+import { $, TERMS } from './world.testkit.js';
+
+const { fromMs: START, untilMs: END } = TERMS;
+const NOW: Terms = { ...TERMS, delayMs: 0 };
+const point = (atMs: number, worth: string, made = '0'): Worth => ({ atMs, worth: $(worth), made: $(made) });
+const fill = (atMs: number, side: 'buy' | 'sell', size: string, price: string): Fill => ({
+  id: String(atMs),
+  coin: 'AAA',
+  side,
+  price: $(price),
+  size: $(size),
+  before: side === 'buy' ? 0n : $(size),
+  fee: 0n,
+  atMs,
+});
+interface Made {
+  readonly fills: readonly Fill[];
+  readonly price?: string;
+  readonly low?: string;
+  readonly lotDecimals?: number;
+  readonly worth?: readonly Worth[];
+  readonly moves?: readonly Move[];
+}
+/** One market whose price stands still, but for what each bar says it fell to on the way. */
+const tape = ({
+  fills,
+  price = '100',
+  low = price,
+  lotDecimals = 3,
+  worth = [point(START, '2000'), point(END, '2000')],
+  moves = [],
+}: Made): Tape => ({
+  fills,
+  knownFromMs: null,
+  open: [],
+  funding: [],
+  worth,
+  moves,
+  markets: new Map([['AAA', { coin: 'AAA', lotDecimals, exchangeFeeBps: $('4.5'), gapBps: 0n }]]),
+  bars: new Map([
+    [
+      'AAA',
+      [
+        {
+          barMs: HOUR,
+          rows: Array.from({ length: (END - START) / HOUR + 1 }, (_, n): Bar => {
+            const [flat, deep] = [$(price), $(low)];
+            return { openMs: START + (n - 1) * HOUR, open: flat, high: flat, low: deep, close: flat };
+          }),
+        },
+      ],
+    ],
+  ]),
+});
+const orders = (made: Made, terms = NOW, theirs: 'most' | 'least' = 'most'): Order[] => {
+  const all: Order[] = [];
+  run(ready(tape(made)), terms, { tell: (order) => all.push(order), theirs });
+  return all;
+};
+const between = (value: Amount, least: string, most: string) => {
+  expect(value).toBeGreaterThanOrEqual($(least));
+  expect(value).toBeLessThanOrEqual($(most));
+};
+
+// Catches: a tenth of the money lost and won back inside an hour, told as a fall of one percent.
+it('a fall counts whenever it happened, and not only when it was still there at the full hour', () => {
+  const lossThenWin = (gapMs: number) => [
+    fill(START + 60_000, 'buy', '8', '100'),
+    fill(START + 120_000, 'sell', '8', '75'),
+    fill(START + gapMs + 300_000, 'buy', '8', '75'),
+    fill(START + gapMs + 360_000, 'sell', '8', '100'),
+  ];
+  const [same, next] = [0, HOUR].map((gapMs) => run(ready(tape({ fills: lossThenWin(gapMs) })), NOW));
+  between(same!.worstFall, '0.1', '0.102');
+  expect(same!.worstFall).toBe(next!.worstFall);
+  expect(same!.left).toBe(next!.left);
+});
+
+// Catches: a price that fell by 40 percent within an hour and came back, of which the answer says nothing.
+it('tells how deep it was inside the bars while something was open, and only then', () => {
+  const held = [fill(START + 60_000, 'buy', '8', '100'), fill(START + 5 * HOUR, 'sell', '8', '100')];
+  const { worstFall, worstFallInside } = run(ready(tape({ fills: held, low: '60' })), NOW);
+  between(worstFall, '0', '0.002');
+  // 400 dollars of 1,000 are in it, and they lose 40 of 100.
+  between(worstFallInside, '0.16', '0.162');
+  const before = run(ready(tape({ fills: [fill(END - 10 * HOUR, 'buy', '8', '100')], low: '100' })), NOW);
+  expect(before.worstFallInside).toBe(before.worstFall);
+});
+
+// Catches: money that came days later making an earlier copy a quarter of what it would have been.
+it('money that came later does not shrink what was copied before it, however few points the record has', () => {
+  const fills = [fill(START + 60_000, 'buy', '4', '100'), fill(START + 600_000, 'sell', '4', '100')];
+  const later = [point(START, '2000'), point(START + 5 * DAY, '8000'), point(END, '8000')];
+  const moves = [{ atMs: START + 4 * DAY, worth: $('6000') }];
+  const size = (made: Partial<Made>, theirs?: 'most' | 'least') => orders({ fills, ...made }, NOW, theirs)[0]?.size;
+  expect(size({})).toBe($('2'));
+  expect(size({ worth: later, moves })).toBe($('2'));
+  // It came before the trade: then the copy is the smaller one.
+  expect(size({ worth: later, moves: [{ atMs: START + 30_000, worth: $('6000') }] })).toBe($('0.5'));
+  // Nobody says when: both are possible, and the answer has to say so.
+  expect([size({ worth: later }), size({ worth: later }, 'least')]).toEqual([$('0.5'), $('2')]);
+});
+
+it('says how many copies rest on a guess, and what the other size would have left', async () => {
+  const fills = [fill(START + 60_000, 'buy', '4', '100'), fill(START + 600_000, 'sell', '4', '130')];
+  const later = [point(START, '2000'), point(START + 5 * DAY, '8000'), point(END, '8000')];
+  const told = await answer(tape({ fills, worth: later }), NOW, { delaysMs: [] });
+  expect(told.guessed?.positions).toBe(1);
+  expect(told.guessed!.otherLeft).toBeGreaterThan(told.follower.left);
+  expect(told.between.most).toBe(told.guessed!.otherLeft);
+  const known = await answer(tape({ fills, worth: later, moves: [{ atMs: START + 4 * DAY, worth: $('6000') }] }), NOW, { delaysMs: [] });
+  expect(known.guessed).toBeNull();
+  expect(known.follower.left).toBe(told.guessed!.otherLeft);
+});
+
+// Catches: an amount that is said to be enough while the whole lots of the market let nothing through.
+it('says an amount is enough only when nine of ten trades are really copied with it', async () => {
+  const twenty = Array.from({ length: 20 }, (_, n) => [
+    fill(START + n * HOUR + 60_000, 'buy', '3', '20'),
+    fill(START + n * HOUR + 120_000, 'sell', '3', '20'),
+  ]).flat();
+  for (const lotDecimals of [3, 1, 0]) {
+    const made = { fills: twenty, price: '20', lotDecimals };
+    const { enough } = await answer(tape(made), NOW, { delaysMs: [] });
+    expect(enough, `lots of 10^-${lotDecimals}`).not.toBeNull();
+    expect(orders(made, { ...NOW, money: enough! }).filter(({ side }) => side === 'buy').length).toBeGreaterThanOrEqual(18);
+  }
+  // A limit stops every one of them, whatever the amount.
+  const none = await answer(tape({ fills: twenty, price: '20' }), { ...NOW, mostPerMarket: $('0.000001') }, { delaysMs: [] });
+  expect(none.enough).toBeNull();
+});
+
+// Catches: a gain after the end, or from before the beginning, told as theirs in this time.
+it('nothing after the end counts toward what they made, and of the days before the beginning only the time itself', () => {
+  const steady = [point(START, '1000'), point(END - HOUR, '1000')];
+  const after = point(END + HOUR / 2, '1200', '200');
+  expect(madeOf({ worth: [...steady, after], moves: [] }, START, END)).toBe(0n);
+  // 100 made evenly over ten days of which one belongs to it.
+  const long = [point(START - 9 * DAY, '1000'), point(START + DAY, '1100', '100'), point(END, '1100', '100')];
+  between(madeOf({ worth: long, moves: [] }, START, END)!, '0.0091', '0.0092');
+  // A record that ends weeks before says nothing.
+  expect(madeOf({ worth: [point(START, '1000'), point(START + DAY, '1100', '100')], moves: [] }, START, END)).toBeNull();
+});
+
+it('knows how much they had between two points of the record', () => {
+  const worth = [point(0, '1000'), point(10 * DAY, '3100', '100'), point(20 * DAY, '3100', '100')];
+  const money = new TheirMoney(worth, [
+    { atMs: 5 * DAY, worth: $('2000') },
+    { atMs: 21 * DAY, worth: $('-3000') },
+  ]);
+  expect([0, 4, 5, 20, 21].map((day) => money.at(day * DAY))).toEqual([$('1000'), $('1040'), $('3050'), $('3100'), $('100')]);
+  expect([0, 4, 5, 20, 21].every((day) => money.sure(day * DAY))).toBe(true);
+  const silent = new TheirMoney(worth, []);
+  expect([silent.at(5 * DAY, 'most'), silent.at(5 * DAY, 'least'), silent.sure(5 * DAY)]).toEqual([$('3050'), $('1050'), false]);
+});

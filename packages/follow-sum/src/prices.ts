@@ -71,15 +71,16 @@ export class Prices {
   /** The lowest and the highest price of a time, from the shortest bars that reach over all of it. Null: no bars do. */
   between(fromMs: number, untilMs: number): { readonly low: Amount; readonly high: Amount } | null {
     for (const { barMs, rows } of this.lengths) {
-      let found: { low: Amount; high: Amount } | null = null;
+      const inside: Bar[] = [];
       let reachedMs = fromMs;
-      for (let index = indexAt(rows, fromMs); index >= 0 && reachedMs < untilMs; index += 1) {
+      for (let index = Math.max(0, indexAt(rows, fromMs)); reachedMs < untilMs; index += 1) {
         const bar = rows[index];
         if (!bar || bar.openMs > reachedMs || bar.openMs + barMs <= reachedMs) break;
-        found = { low: min(found?.low ?? bar.low, bar.low), high: max(found?.high ?? bar.high, bar.high) };
+        inside.push(bar);
         reachedMs = bar.openMs + barMs;
       }
-      if (found && reachedMs >= untilMs) return found;
+      if (inside.length > 0 && reachedMs >= untilMs)
+        return { low: inside.map(({ low }) => low).reduce(min), high: inside.map(({ high }) => high).reduce(max) };
     }
     return null;
   }
