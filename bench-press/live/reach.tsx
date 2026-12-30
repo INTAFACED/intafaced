@@ -152,6 +152,17 @@ function act(does: () => unknown): unknown {
     return is;
   });
 }
+const QT = new Map<string, [number, number]>(), T0 = performance.now.bind(performance);
+for (const proto of [Document.prototype, Element.prototype] as any[])
+  for (const n of ['querySelector', 'querySelectorAll', 'matches', 'closest', 'getElementsByTagName', 'getElementsByClassName']) {
+    const was = proto[n];
+    if (!was) continue;
+    proto[n] = function (this: any, w: string) {
+      const t = T0(), r = was.call(this, w), k = n + ' ' + String(w).slice(0, 110), x = QT.get(k) ?? [0, 0];
+      QT.set(k, [x[0] + T0() - t, x[1] + 1]);
+      return r;
+    };
+  }
 const NOW = Date.UTC(2026, 11, 24, 12),
   HOUR = 3_600_000;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -2093,11 +2104,11 @@ const hands = partial<Hands>({
 const Box = ({ of }: { of: () => ReactNode }): JSX.Element => <>{of()}</>;
 /** Each box is a screen of its own here, so on the whole desk what is in it is only drawn where the desk itself needs it. */
 const views = new Map(parts.map((x) => [x.kind, x.view]));
-let boxesFull: boolean | readonly string[] = false;
+let boxesFull = false;
 for (const x of parts)
   if (!['chart', 'ticket'].includes(x.kind)) {
     const view = x.view;
-    x.view = (p) => ((typeof boxesFull === 'boolean' ? boxesFull : boxesFull.includes(x.kind)) ? view(p) : <section className="panel" />);
+    x.view = (p) => (boxesFull ? view(p) : <section className="panel" />);
   }
 const boxed = (x: (typeof parts)[number]): JSX.Element => (
   <Box
@@ -3986,7 +3997,7 @@ it('the desk: a market typed in the search and Enter show that market', async ()
 });
 // Catches: a command of the desk’s search that opens another window, room or desk than it says; its rows and the desk’s buttons are two lists.
 it('the desk: a command typed in the search does what it says', async () => {
-  boxesFull = false;
+  boxesFull = true;
   await show(desktop(plugOf()));
   const wrong: string[] = [],
     charts = (): string | undefined => wordsOf(button(/^How many charts/)).match(/now (\d)/)?.[1],
@@ -4049,7 +4060,7 @@ const firstCoin = (words: string): string | undefined =>
     .sort(([a], [b]) => a - b)[0]?.[1];
 // Catches: a box that a menu adds, doubles, closes or turns to another market, and that is another box or another market than the menu says; the desk's own tests ask its store, not its menus.
 it('the desk: what a menu says of the boxes is what they become', async () => {
-  boxesFull = ['book', 'watchlist'];
+  boxesFull = true;
   await show(desktop(plugOf()));
   const boxes = (): string[] =>
       here('button[aria-label$=" box"]:not([aria-label="Add a box"])')
@@ -4758,7 +4769,7 @@ const WALKS: [string, Draw, string, (row: HTMLElement) => boolean][] = [
 ];
 // Catches: an arrow key that skips a row, stands still or goes the wrong way; nothing else walks a whole list there and back.
 it.each(WALKS)('%s: arrow down goes to the next row and arrow up to the one before', async (_name, draw, rows, isOn) => {
-  boxesFull = ['watchlist'];
+  boxesFull = true;
   wayBack();
   await show(draw(plugOf()));
   const all = (): HTMLElement[] => here(rows),
@@ -5835,6 +5846,8 @@ it('the laws met what they are about', () => {
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
 });
+
+it('DBG', () => { const all = [...QT].sort((a, b) => b[1][0] - a[1][0]); expect([Math.round(all.reduce((n, x) => n + x[1][0], 0)), ...all.slice(0, 34).map(([k, [t, n]]) => `${Math.round(t)} ${n}x ${k}`)]).toEqual(['none']); });
 
 beforeEach(({ task }) => void ((globalThis as any).__test = task.name));
 it('writes down what was reached', async () => {
