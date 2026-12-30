@@ -12,11 +12,6 @@ g.hold = async (p, name) => { const h=p.getByRole('button',{name}).last(); await
 g.until = async (f, s=60) => { for(let i=0;i<s*2;i++){ if(await f()) return true; await g.kitt.wait(500);} return false; };
 g.dlg = async (p, n=1200) => g.oneLine(await p.locator('[role=dialog], dialog[open]').last().innerText().catch(e=>'(no dialog)'), n);
 g.payForm = async (tt, amount, name, note) => { const p=tt.page; if(!await p.getByRole('textbox',{name:'They get $'}).count()){ await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await g.kitt.wait(1200);} await p.getByRole('textbox',{name:'They get $'}).fill(String(amount)); await p.getByRole('textbox',{name:'To',exact:true}).fill('@'+name); await g.kitt.wait(2500); await p.getByRole('button',{name:new RegExp('@'+name)}).last().click(); if(note) await p.getByRole('textbox',{name:'For'}).fill(note); await g.kitt.wait(900); };
-const bp=g.b.page;
-await bp.getByRole('button',{name:/Answer|asks you/}).first().click(); await kit.wait(2000); print(await kit.pressable(bp).then(x=>x.slice(-300))); 
-const y=bp.getByRole('button',{name:/^(Pay|Yes|Review)\b/}).filter({visible:true}).last(); print('press', await y.innerText()); await y.click(); await kit.wait(2500); await g.b.snap('L26-answer'); print(await kit.pressable(bp).then(x=>x.slice(-300)));
-await g.hold(bp,/^Hold to pay/); await g.until(async()=>await g.usdc(user)!=='5.000000',40); print('chain A', await g.usdc(user),'B', await g.usdc(g.b.user));
-await kit.wait(6000);
-await t.go('/home'); await kit.wait(1000); await t.go('/money'); await kit.wait(2500); let s=await g.see(page); print('A money', g.sumsOf(s).filter(x=>/All your|You have now|Not counted|walkben|leave now|wallet/i.test(x)).join(' ; ')); await t.snap('L26-money');
-await page.getByRole('tab',{name:'People'}).click(); await kit.wait(1500); print('A people', await g.right(page,420)); await t.snap('L26-people');
-await t.go('/money/activity'); await kit.wait(1500); print('ACT', g.oneLine(await g.see(page),2200)); await t.snap('L26-activity');
+await page.goto('https://app.local-test.invalid/coin/ETH'); await t.settle(); await kit.wait(2000);
+print(await kit.pressable(page)); await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).first().click().catch(e=>print(kit.why(e))); await kit.wait(1500);
+print('BUY', await g.right(page,900)); print(await kit.pressable(page).then(x=>x.slice(-900))); await t.snap('L27-buy');
