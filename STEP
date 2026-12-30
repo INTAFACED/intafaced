@@ -30,7 +30,4 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-const p=g.ph.page;
-await g.ticket(g.ph,'Buy','At a price').catch(e=>print(kit.why(e))); await p.getByRole('textbox',{name:/You pay/}).fill('100'); await p.getByRole('textbox',{name:/At or below/}).fill('1500'); await kit.wait(1500); print('PRICE', await g.dlg(p,900)); await g.ph.snap('A13-price');
-await p.getByRole('button',{name:/^Review/}).filter({visible:true}).last().tap(); await kit.wait(3500); print('REVIEW', await g.dlg(p,1200)); await g.hold(p,/^Hold to/); await kit.wait(12000); print('AFTER', await g.dlg(p,900)); await g.ph.snap('A13-price-after'); print('chain', JSON.stringify(await g.wal()));
-print(g.oneLine(await (async()=>{await g.ph.go('/uc/account'); await kit.wait(1500); return g.see(p)})(),1200));
+const p=g.ph.page; await g.ph.snap('A14-coin'); await p.getByRole('button',{name:'More',exact:true}).filter({visible:true}).last().tap(); await kit.wait(1500); print('MORE', await g.dlg(p,500)); print(await kit.pressable(p).then(x=>x.slice(-900))); await g.ph.snap('A14-more');
