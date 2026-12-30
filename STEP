@@ -1,13 +1,6 @@
-t = await home('laptop'); page = t.page;
 const main = () => page.getByRole('main').last();
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(6000);
-await main().getByRole('button',{name:/On BTC · 1 try/}).first().click(); await page.waitForTimeout(6000);
-print((await main().getByRole('button').allInnerTexts()).slice(0,8));
-await main().getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(5000);
-await main().getByRole('button',{name:'I know that is too little to go by'}).click().catch(()=>{});
-const i = main().locator('input');
-for (const [n,v] of [[0,'500'],[1,'200'],[2,'20'],[3,'100']]) await i.nth(n).fill(v);
-await page.waitForTimeout(4000);
-await main().getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(15000);
-const s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const k=s.search(/frozen|turned down/i); print('LAPTOP', k<0? s.slice(0,900) : s.slice(Math.max(0,k-500), k+400));
-await t.snap('frozen-start');
+await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(8000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300));
+await page.getByRole('button',{name:/On BTC · 1 try/}).first().click(); await page.waitForTimeout(6000);
+print((await main().getByRole('button').allInnerTexts()).slice(0,10));
+await t.snap('frozen-lab');
