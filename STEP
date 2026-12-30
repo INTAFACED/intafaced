@@ -1,7 +1,0 @@
-const second = await kit.another();
-const o = second.t ?? second;
-const signedIn = async (pg) => { let b = null; pg.on('request', (r) => { const h = r.headers().authorization; if (h) b = h; }); await pg.goto('https://app.local-test.invalid/home'); for (let i = 0; i < 60 && !b; i++) await pg.waitForTimeout(250); return { pg, b, me: b && JSON.parse(Buffer.from(b.split('.')[1], 'base64url').toString()).sub }; };
-const [a, b] = [await signedIn(page), await signedIn(o.page)];
-print('two different people', a.me !== b.me, Boolean(a.b && b.b));
-const ask = ({ pg, b, me }) => pg.evaluate(async ({ b }) => Promise.all(Array.from({ length: 15 }, () => fetch('/api/lab/v1/ideas', { method: 'POST', headers: { authorization: b } }).then((r) => r.json()))), { b }).then((all) => ({ asked: all.length, allMine: all.every((x) => x.who === me), most: Math.max(...all.map((x) => x.mine)) }));
-print(JSON.stringify(await Promise.all([ask(a), ask(b)])));
