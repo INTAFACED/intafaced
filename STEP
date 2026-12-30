@@ -1,6 +1,9 @@
 const p = await home('phone'); 
-await p.go('/money'); await p.page.getByText(/Buy ETH for \$25/).first().click(); await p.page.waitForTimeout(4000);
-const d=p.page.getByRole('dialog').last();
-print((await d.innerText()).replace(/\s+/g,' ').slice(0,800));
-print(JSON.stringify(await d.getByRole('button').allInnerTexts()));
-await p.snap('cut-phone-card');
+let n=0; const seen=[]; p.page.on('request',(r)=>{ if(/sendtx/.test(r.url())) n++; if(r.method()==='POST'&&/onchain/.test(r.url())) seen.push(new URL(r.url()).pathname.replace(/0x[0-9a-fA-F]+/g,'0x…')); });
+await p.page.getByRole('button',{name:'Hold to go on'}).click({delay:1700});
+await p.page.waitForTimeout(20000);
+print('transactions sent', n, [...new Set(seen)].join(' '));
+print((await p.page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,300));
+await p.go('/money'); await p.page.waitForTimeout(5000);
+print((await p.page.locator('body').innerText()).replace(/\s+/g,' ').match(/From your wallet On.{0,400}/)?.[0]);
+await p.snap('cut-phone-gone-on');
