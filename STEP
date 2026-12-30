@@ -1,5 +1,6 @@
-await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(9000);
-await page.getByRole('button',{name:/^Follow a trader/}).first().click(); await page.waitForTimeout(5000);
-print(page.url());
-print((await page.locator('body').innerText()).slice(0,1500));
-await t.snap('follow-empty');
+const inp = page.getByPlaceholder(/public address|0x/i).first().or(page.locator('input:visible').nth(1));
+await page.getByLabel(/public address/i).first().fill('0xdfc24b077bc1425ad1dea75bcb6f8158e10df303').catch(async e=>{ print(e.message.slice(0,200)); });
+await page.getByRole('button',{name:'Look'}).click(); await page.waitForTimeout(60000);
+const s = await page.locator('body').innerText();
+print(s.slice(s.indexOf('Follow a trader'), s.indexOf('Follow a trader')+2500));
+await t.snap('follow-vault');
