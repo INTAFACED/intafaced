@@ -1,8 +1,6 @@
-page.setDefaultTimeout(15000);
-const head = async()=> (await page.locator('.study.fits .studyHead').innerText()).replace(/\n/g,' ');
-const rows = async()=> page.locator('.study.fits tbody tr').evaluateAll(n=>n.slice(0,4).map(x=>x.innerText.replace(/\s+/g,' ').trim()));
-print((await page.locator('dialog[open], [role=dialog]:visible').allInnerTexts()).join().replace(/\n/g,' ').slice(0,600));
-await page.getByRole('button',{name:/Confirm change leverage/}).click(); await page.waitForTimeout(4000);
-if (await page.locator('dialog[open]').count()) { print((await page.locator('dialog[open]').innerText()).slice(0,400)); await page.keyboard.press('Escape'); }
-print('button', await page.getByRole('button',{name:'Margin mode and leverage'}).innerText(), '| head', await head()); print(await rows());
-await t.snap('fits-lev');
+page.setDefaultTimeout(20000);
+print(await t.long('BTC', 300, { leverage: 25 }));
+await t.go('/');
+await page.waitForTimeout(3000);
+print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+await t.snap('home-pos');
