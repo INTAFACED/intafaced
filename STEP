@@ -1,4 +1,4 @@
-await page.getByRole('option',{name:'12',exact:true}).or(page.getByRole('menuitemradio',{name:'12',exact:true})).or(page.getByRole('button',{name:'12',exact:true})).first().click(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'12 charts',exact:true}).click(); await page.waitForTimeout(8000);
 const d = page.locator('dialog.window.ink');
 const charts = () => page.evaluate(() => [...document.querySelectorAll('.boxes .box:not([hidden]) .boxHost>.chart')].map(el => { const b = el.closest('[data-box]'), r = el.parentElement.getBoundingClientRect(); return { box: b.dataset.box, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), title: b.innerText.split('\n').slice(0,4).join(' ') , canvas: (()=>{const c=el.querySelector('canvas'); if(!c) return null; c.dataset.k ||= Math.random().toString(36).slice(2,6); return c.dataset.k;})() }; }).sort((a,b)=>b.w*b.h-a.w*a.h));
 const all = await charts(); print('charts', all.length, all.slice(0,3));
