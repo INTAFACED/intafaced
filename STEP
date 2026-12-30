@@ -1,9 +1,10 @@
-await page.keyboard.press('Escape');
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('long $600 of eth'); await page.waitForTimeout(1500);
-await page.keyboard.press('Tab'); await page.waitForTimeout(1500);
-const s = page.getByRole('dialog').last();
-print((await s.ariaSnapshot()).slice(0,900));
-print(await t.snap('search-terms2'));
-await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.reload(); await page.waitForTimeout(3500);
+await page.keyboard.press('Control+k');
+const box = page.getByRole('combobox',{name:'Search, trade or do anything'});
+await box.fill('long $600 of eth stop 1550'); await page.waitForTimeout(2500);
+print((await page.getByRole('dialog').last().ariaSnapshot()).slice(0,700));
+print(await t.snap('search-terms3'));
+await box.press('Enter'); await page.waitForTimeout(2500);
 print((await page.getByRole('dialog').last().ariaSnapshot()).slice(0,1100));
 print(await t.snap('search-review'));
