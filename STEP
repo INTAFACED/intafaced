@@ -1,4 +1,5 @@
-await t.go('/lab'); await t.draws(30);
-print((await page.locator('main').first().innerText()).slice(0, 1200));
-await t.snap('lab-start');
-print(await page.locator('main button, main textarea, main input').evaluateAll(els => els.filter(e => e.offsetParent).map(e => `${e.tagName} ${(e.innerText || e.placeholder || e.getAttribute('aria-label') || '').slice(0,80)}`)));
+await page.getByRole('button', { name: /Follow the trend/ }).click(); await t.draws(30);
+const btn = () => page.locator('main button').evaluateAll(els => els.filter(e => e.offsetParent).map(e => (e.innerText || e.getAttribute('aria-label') || '').replace(/\s+/g,' ').slice(0,60)));
+if (await page.getByRole('button', { name: 'Read it back to me' }).isVisible().catch(()=>false)) await page.getByRole('button', { name: 'Read it back to me' }).click();
+await page.waitForTimeout(8000);
+print((await page.locator('main').first().innerText()).slice(0, 900)); print(await btn());
