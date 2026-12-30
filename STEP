@@ -1,2 +1,1 @@
-await page.getByText('From my wallet',{exact:true}).first().click(); await page.waitForTimeout(8000); await t.snap('gh-wallet-buy');
-const x=(await page.locator('body').innerText()); const i=x.indexOf('Buy ETH'); print(x.slice(i-100,i+1800));
+const x=(await page.locator('body').innerText()); const i=x.indexOf('Buy ETH'); print(String(i)); print(x.slice(Math.max(0,i-100),i+1800) || 'none'); print(await t.snap('gh-wallet-buy2'));
