@@ -28,10 +28,14 @@ const review = async (x, way, amount, { to, from } = {}) => {
   await button(x).waitFor();
   if (to) {
     if (!(await p.innerText()).toLowerCase().includes(to)) throw Error('WRONG the review does not show the whole address of the receiver');
-    await p.locator('input:not([type=checkbox])').last().fill(to.slice(-4));
   }
-  for (const box of await p.getByRole('checkbox').all()) await box.check({ force: true });
-  await until('the button can be held', async () => (await button(x).getAttribute('aria-disabled')) !== 'true');
+  // What the review asks comes a moment after it opens: the last four characters, a risk, or "Once more" for an amount that went the same way lately.
+  await until('the review is ready', async () => {
+    const four = p.locator('.four input');
+    if (to && (await four.count()) && !(await four.inputValue())) await four.fill(to.slice(-4));
+    for (const box of await p.locator('.m-check').all()) if (!(await box.locator('input').isChecked())) { print('asks', await kit.squash(box)); await box.locator('input').check({ force: true }); }
+    return (await button(x).getAttribute('aria-disabled')) !== 'true';
+  });
 };
 const letGo = async (x, what) => {
   const before = JSON.stringify(Object.values(await held(x)).map(String));
