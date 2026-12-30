@@ -1,3 +1,5 @@
-const x = await open('laptop'); const pg = x.page; await x.draws(60);
-const s=(await pg.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\n+/g,' / '); print(s.slice(0,1800));
-await x.snap('position');
+const x = await open('laptop'); const pg = x.page; await pg.waitForTimeout(8000);
+const d = pg.getByRole('dialog').last(); let s=(await d.innerText()).replace(/\n+/g,' / '); print(s.match(/Auto-sell.{0,120}/)?.[0]);
+await d.getByRole('button',{name:/^Close$/}).first().click({timeout:6000}).catch(()=>print('no close button'));
+await x.draws(60);
+s=(await pg.getByRole('dialog').last().innerText()).replace(/\n+/g,' / '); print(s.slice(0,1200)); await x.snap('close-review');
