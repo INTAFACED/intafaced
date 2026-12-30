@@ -3,7 +3,7 @@ import { add, cmp, div, inUnits, isDec, isZero, mul, plain, round, sign, sub } f
 import type { Dec, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
 import type { LabResult, LabRow, LabStep, LabTest } from '../../../plug/lab.ts';
-import { countOf, dollars, exact, pct, shortDay, STEP } from '../words.ts';
+import { countOf, dollars, exact, pct, shortDay, STEP, toneOf } from '../words.ts';
 
 export const STEP_MS: Readonly<Record<LabStep, number>> = {
   '1m': 60_000,
@@ -315,6 +315,17 @@ export function besideWords(run: readonly Dec[], test: readonly Dec[]): { readon
   if (n < ENOUGH) return { tone: '', words: `Too early to say after ${countOf(n, 'trade')}: ${pace}.` };
   if (diff === 0) return { tone: '', words: `As good as its test: ${pct(mine, 2)} a trade.` };
   return diff > 0 ? { tone: 'up', words: `Ahead of its test: ${pace}.` } : { tone: 'down', words: `Behind its test: ${pace}.` };
+}
+/**
+ * How the headline of one begins that made or lost something, and its colour. `closed`: how many trades it closed, and null while that isn't read. A gain is
+ * green only once there are enough of them, and until then the doubt comes first. A loss is red from its first dollar.
+ */
+export function madeOf(total: Dec, closed: number | null, isOver: boolean): { readonly tone: '' | 'up' | 'down'; readonly begins: string } {
+  const tone = toneOf(total),
+    begins = isOver ? 'It' : 'It has';
+  if (tone !== 'up') return { tone, begins };
+  if (closed === null) return { tone: '', begins };
+  return closed < ENOUGH ? { tone: '', begins: isOver ? 'Too few trades to tell: it' : 'Too early to say: it has' } : { tone, begins };
 }
 /** How many trades its test made in as much time. */
 export const paceOf = (test: Pick<LabTest, 'from' | 'until'>, trades: number, ms: number): string => {
