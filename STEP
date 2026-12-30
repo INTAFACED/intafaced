@@ -1,9 +1,7 @@
-await page.unrouteAll({behavior:'ignoreErrors'});
-if (await page.getByRole('button',{name:/^Done/}).count()) await page.getByRole('button',{name:/^Done/}).click();
-await kit.wait(1000);
-await page.getByRole('button',{name:'Edit exits'}).click();
-await kit.wait(2500);
 const d = page.getByRole('dialog').last();
-print((await d.innerText()).replace(/\s+/g,' ').slice(0,600));
-print('boxes', JSON.stringify(await d.getByRole('textbox').evaluateAll(a=>a.map(x=>[x.getAttribute('aria-label')||x.labels?.[0]?.innerText, x.value]))));
-print('buttons', JSON.stringify(await d.getByRole('button').allInnerTexts()));
+await d.getByRole('textbox',{name:'Auto-sell (stop loss)'}).fill('1450');
+await d.getByRole('button',{name:'Review exits'}).click();
+await kit.wait(3000);
+const r = page.getByRole('dialog').last();
+print((await r.innerText()).replace(/\s+/g,' ').slice(0,500));
+print('buttons', JSON.stringify(await r.getByRole('button').allInnerTexts()));
