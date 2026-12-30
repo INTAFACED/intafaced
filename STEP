@@ -1,15 +1,10 @@
-const p = await home('phone');
-const pg = await p.page.context().newPage(); globalThis.pg = pg;
-const cdp = await pg.context().newCDPSession(pg);
-await cdp.send('WebAuthn.enable');
-print(await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,hasPrf:true,isUserVerified:true,automaticPresenceSimulation:true}}).then(()=>'added').catch(e=>e.message));
-await pg.goto(p.page.url()); await pg.waitForTimeout(8000);
-await pg.getByRole('button',{name:'Your account'}).or(pg.getByRole('link',{name:'Your account'})).first().click().catch(e=>print('nav '+e.message.slice(0,200)));
-await pg.waitForTimeout(3000);
-await pg.getByRole('button',{name:/Protect your money/}).first().click().catch(e=>print('open '+e.message.slice(0,200)));
-await pg.waitForTimeout(3000);
-await pg.getByRole('button',{name:'Make my main key'}).click().catch(e=>print('make '+e.message.slice(0,200)));
-await pg.waitForTimeout(10000);
-await pg.screenshot({path:'/tmp/key3.png'});
-print((await pg.locator('body').innerText()).slice(-1500));
-print('inputs', await pg.locator('input').evaluateAll(es=>es.map(e=>[e.placeholder,e.getAttribute('aria-label'),e.type])));
+const pg = globalThis.pg;
+const box = pg.getByLabel('A friend: their @name or the address of their wallet');
+for (const d of ['1','2','3']) {
+  await box.fill('0x' + d.repeat(40));
+  await box.press('Enter'); await pg.waitForTimeout(1500);
+}
+await pg.getByRole('button',{name:'Look at it once more'}).click(); await pg.waitForTimeout(6000);
+await pg.screenshot({path:'/tmp/once-more.png'});
+const all = await pg.locator('body').innerText(); print(all.slice(all.lastIndexOf('Protect your money')));
+print((await pg.getByRole('button').allInnerTexts()).slice(-8).join(' | '));
