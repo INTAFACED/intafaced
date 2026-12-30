@@ -14,7 +14,14 @@ import {
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { loadArtifact } from '../chain/artifacts.js';
-import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients, type DevChainClients } from '../../scripts/dev-chain.js';
+import {
+  devChain,
+  devChainReachable,
+  devChainRequired,
+  devRpcUrl,
+  devSuiteClients,
+  type DevChainClients,
+} from '../../scripts/dev-chain.js';
 
 const rpcUrl = devRpcUrl();
 const reachable = await devChainReachable(rpcUrl);
@@ -33,8 +40,8 @@ const parts = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1
   { address: Address; code: Hex }
 >;
 
-/** Short waits, so that a whole recovery fits into a test. The rules between them are the contract's own. */
-const WAITS = { slow: 5n, recovery: 12n, silence: 60n, notice: 30n };
+/** Short waits: the other tests share this chain and its clock. The rules between them are the contract's own. */
+const WAITS = { slow: 60n, recovery: 90n, silence: 120n, notice: 100n };
 /** What a guardian's wallet shows and signs. */
 const RECOVER = {
   Recover: [
@@ -57,8 +64,8 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
   const shop = privateKeyToAccount(generatePrivateKey()).address;
   const thief = privateKeyToAccount(generatePrivateKey()).address;
 
-  const chain = () => clients.publicClient.chain;
-  const tester = () => createTestClient({ mode: 'anvil', chain: chain(), transport: http(rpcUrl) });
+  const chain = devChain(rpcUrl);
+  const tester = () => createTestClient({ mode: 'anvil', chain, transport: http(rpcUrl) });
   const call = (functionName: string, args: readonly unknown[]) => encodeFunctionData({ abi, functionName, args });
   const read = <T>(functionName: string, args: readonly unknown[]) =>
     clients.publicClient.readContract({ address: keeper, abi, functionName, args }) as Promise<T>;
@@ -66,16 +73,14 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     clients.publicClient.readContract({ address: coin, abi: token.abi, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
   /** Sends it as a transaction and says whether the chain took it. The gas is given, so that a refusal is mined as well. */
   async function send(by: PrivateKeyAccount, data: Hex, to: Address = keeper): Promise<boolean> {
-    const wallet = createWalletClient({ account: by, chain: chain(), transport: http(rpcUrl) });
-    const hash = await wallet.sendTransaction({ to, data, gas: 1_500_000n });
+    const wallet = createWalletClient({ account: by, chain, transport: http(rpcUrl) });
+    const hash = await wallet.sendTransaction({ to, data, gas: 1_500_000n, account: by, chain });
     return (await clients.publicClient.waitForTransactionReceipt({ hash })).status === 'success';
   }
-  /** Tries again until the chain's own clock lets it. */
-  async function sendWhenRipe(by: PrivateKeyAccount, data: Hex, seconds: bigint): Promise<void> {
-    for (const until = Date.now() + Number(seconds + 20n) * 1000; Date.now() < until; await new Promise((go) => setTimeout(go, 500)))
-      if (await send(by, data)) return;
-    throw new Error('it never became ripe');
-  }
+  const later = async (seconds: bigint) => {
+    await tester().increaseTime({ seconds: Number(seconds) });
+    await tester().mine({ blocks: 1 });
+  };
 
   beforeAll(async () => {
     clients = await devSuiteClients(import.meta.url, rpcUrl);
@@ -84,7 +89,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       await tester().setCode({ address: parts[part].address, bytecode: parts[part].code });
     }
     const deploy = async (artifact: { abi: typeof abi; bytecode: Hex }, args: readonly unknown[]) => {
-      const hash = await clients.walletClient.deployContract({ ...artifact, args, account: clients.walletClient.account!, chain: chain() });
+      const hash = await clients.walletClient.deployContract({ ...artifact, args, account: clients.walletClient.account!, chain });
       return (await clients.publicClient.waitForTransactionReceipt({ hash })).contractAddress!;
     };
     keeper = await deploy({ abi, bytecode }, [
@@ -122,7 +127,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       functionName: 'mint',
       args: [to, amount],
       account: clients.walletClient.account!,
-      chain: chain(),
+      chain,
     });
     await clients.publicClient.waitForTransactionReceipt({ hash });
   }
@@ -148,7 +153,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     const { round } = await read<{ round: bigint }>('accountOf', [safe]);
     const deadline = (await clients.publicClient.getBlock()).timestamp + 3_600n;
     const typed = {
-      domain: { name: 'INTAFACED protected account', version: '1', chainId: chain().id, verifyingContract: keeper },
+      domain: { name: 'INTAFACED protected account', version: '1', chainId: chain.id, verifyingContract: keeper },
       types: RECOVER,
       primaryType: 'Recover',
       message: { account: safe, newOwner: fresh.address, round, deadline },
@@ -162,7 +167,8 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await send(fresh, recover)).toBe(true);
     expect(await send(fresh, recover)).toBe(false);
     expect(await send(fresh, call('take', [safe]))).toBe(false);
-    await sendWhenRipe(fresh, call('take', [safe]), WAITS.recovery);
+    await later(WAITS.recovery);
+    expect(await send(fresh, call('take', [safe]))).toBe(true);
 
     // Every old right is dead, and the new key works.
     for (const old of [theft, pay(thief, 1n), call('alive', [safe])]) expect(await send(owner, old)).toBe(false);
@@ -170,7 +176,8 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect((await read<{ owner: Address }>('accountOf', [safe])).owner).toBe(fresh.address);
     const home = call('paySlowly', [safe, coin, fresh.address, 9_900n]);
     expect(await send(fresh, home)).toBe(true);
-    await sendWhenRipe(fresh, home, WAITS.slow);
+    await later(WAITS.slow);
+    expect(await send(fresh, home)).toBe(true);
     expect([await held(thief), await held(shop), await held(fresh.address), await held(safe)]).toEqual([60n, 40n, 9_900n, 0n]);
   }, 90_000);
 });
