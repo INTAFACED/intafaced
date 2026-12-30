@@ -714,12 +714,12 @@ async function pricesFor(
       TOKENS.filter((t) => stops.some((p) => p.sell === t || p.buy === t)).map(async (token) => {
         const fresh = (await app.chain.price(token, time, at)) !== null;
         // Only what it is now has to be known. The rest is said when somebody can tell.
-        return [token, { fresh, gaps: fresh ? await app.chain.gaps(token, time, at).catch(() => []) : [] }] as const;
+        return [token, { fresh, gaps: fresh ? await app.chain.gaps(token, time, at).catch(() => null) : null }] as const;
       }),
     ),
   );
   const began = new Map(
-    [...of.values()].every(({ gaps }) => gaps.length === 0)
+    [...of.values()].every(({ gaps }) => !gaps?.length)
       ? []
       : await app.chain.headers(stops.map((p) => p.block)).then(
           (all) => stops.flatMap((p, i) => (all[i] ? [[p, all[i].time] as const] : [])),
