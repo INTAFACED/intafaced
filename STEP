@@ -1,7 +1,3 @@
-for (const n of [0, 1]) {
-  const t1 = Date.now();
-  const q = await call('POST', '/v1/looks', { address: people[n], terms: { money: '5000', days: 60, delaySeconds: 60 } });
-  let r = q; while (r.body.state === 'reading' && Date.now() - t1 < 30000) { await new Promise((d) => setTimeout(d, 200)); r = await call('GET', '/v1/looks/' + q.body.id); }
-  print('another question', Date.now() - t1, 'ms', r.body.state, r.body.progress?.before, r.body.answer?.says?.join(' | '));
-  const t2 = Date.now(); const s = await call('POST', '/v1/looks', { address: people[n] }); print('the same question', Date.now() - t2, 'ms', s.body.state, JSON.stringify({ g: s.body.answer?.guessed, f: s.body.answer?.worstFall, m: s.body.answer?.worstFallAtMost, e: s.body.answer?.enough, u: s.body.answer?.unknown.map((x) => x.what) }));
-}
+const cp = await import('node:child_process'); const sh = (c) => { try { return cp.execSync(c, { encoding: 'utf8', timeout: 20000 }); } catch (e) { return 'ERR ' + String(e.stderr ?? e).slice(0, 300); } };
+print(sh('which psql python3 docker; docker ps --format "{{.Names}}" | head; ls').slice(0, 800), JSON.stringify(Object.keys(kit)), JSON.stringify(Object.keys(kit.here ?? {})));
+const r = await call('GET', '/v1/looks'); print(new Date().toISOString(), Math.round((Date.now() - asked)/1000), r.ms, JSON.stringify(r.body.looks?.map((l) => [l.state, l.progress?.percent, l.progress?.before, l.why])));
