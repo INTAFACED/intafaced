@@ -58,9 +58,10 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
   const person = who.person ?? who,
     forgets: ((now: string | null) => void)[] = [];
   person.watch(() => forgets.forEach((forget) => forget(person.read())));
-  return function kept<T>(name: string, first: T): Live<T> & { set(next: T): void } {
-    /** Null: a visitor's, which is nobody's. */
-    const all = new Map<string, { readonly of: string | null; readonly is: Cell<T> }>();
+  /** `look`: takes what the browser has by now, because another tab may have written it a moment ago. Until then a page goes on with what it read first. */
+  return function kept<T>(name: string, first: T): Live<T> & { set(next: T): void; look(): void } {
+    /** `of` null: a visitor's, which is nobody's. `has`: what the browser had when this page read or wrote it last. */
+    const all = new Map<string, { readonly of: string | null; readonly is: Cell<T>; has: string | null }>();
     forgets.push((now) => all.forEach(({ of }, key) => of !== null && of !== now && all.delete(key)));
     const empty: Known<T> = { is: 'known', value: first, at: 0 };
     const keyOf = (): string | null => {
@@ -68,20 +69,24 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
       if (id === null) return visitor ? `intafaced.next.visitor.${name}` : null;
       return `intafaced.next.${id}.${name}`;
     };
+    const inBrowser = (key: string): { readonly has: string | null; readonly value: T } => {
+      let has: string | null = null;
+      try {
+        has = localStorage.getItem(key);
+        if (has !== null) return { has, value: JSON.parse(has) as T };
+      } catch {
+        // unreadable: the first value stands
+      }
+      return { has, value: first };
+    };
     const mine = (): Cell<T> | null => {
       const key = keyOf();
       if (key === null) return null;
       const known = all.get(key);
       if (known) return known.is;
-      let start = first;
-      try {
-        const was = localStorage.getItem(key);
-        if (was !== null) start = JSON.parse(was) as T;
-      } catch {
-        // unreadable: the first value stands
-      }
-      const now = cell<T>({ is: 'known', value: start, at: Date.now() });
-      all.set(key, { of: person.read(), is: now });
+      const { has, value } = inBrowser(key),
+        now = cell<T>({ is: 'known', value, at: Date.now() });
+      all.set(key, { of: person.read(), is: now, has });
       return now;
     };
     return {
@@ -104,10 +109,22 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
         if (key === null || one === null) return;
         one.set({ is: 'known', value: next, at: Date.now() });
         try {
-          localStorage.setItem(key, JSON.stringify(next));
+          const has = JSON.stringify(next);
+          localStorage.setItem(key, has);
+          all.get(key)!.has = has;
         } catch {
           // it holds for this page
         }
+      },
+      look() {
+        const key = keyOf(),
+          one = mine(),
+          known = key === null ? undefined : all.get(key);
+        if (key === null || one === null || !known) return;
+        const { has, value } = inBrowser(key);
+        if (has === known.has) return;
+        known.has = has;
+        one.set({ is: 'known', value, at: Date.now() });
       },
     };
   };

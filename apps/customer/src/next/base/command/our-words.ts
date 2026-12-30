@@ -6,7 +6,7 @@
  */
 import type { Dec } from '../../plug.ts';
 import { cmp, isDec, mul, places } from '../dec.ts';
-import { plainly } from './numbers.ts';
+import { dottedThousands, plainly } from './numbers.ts';
 
 const PERCENT = /%|percent|per cent|prozent(?:ige[rnms]?)?/,
   N = String.raw`(\d+(?:[.,]\d{1,2})?)\s*-?(?:${PERCENT.source})`,
@@ -96,7 +96,7 @@ function sizeIn(text: string): Dec | null {
   const [one, second] = [...text.matchAll(/(\d[\d.,]*)(k?)/g)];
   if (!one || second) return null;
   const [, typed = '', k] = one,
-    n = !k && /^[1-9]\d{0,2}\.\d{3}$/.test(typed) ? typed.replace('.', '') : plainly(typed);
+    n = (k ? null : dottedThousands(typed)) ?? plainly(typed);
   if (!isDec(n)) return null;
   const size = k ? mul(n, '1000', 'half-up') : n;
   return cmp(size, '0') > 0 && places(size) <= 2 ? size : null;

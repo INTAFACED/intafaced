@@ -107,15 +107,17 @@ export class Prices {
    * What somebody got who came `delayMs` after a trade at `price`.
    *
    * Of the past only bars are left: a minute for the last days, an hour for months ago. Two prices around the moment are known, and between two
-   * known prices the most likely one lies on the line between them. `bad` and `good` are the ends of the bar itself: whichever way the price took
-   * inside it, theirs lies between the two. What a market "usually" moves in ten seconds is no end, because traders trade when it moves.
+   * known prices the most likely one lies on the line between them. `bad` and `good` are the ends of their price and of all the bars from the trade
+   * on up to that moment: whichever way the price took inside them, theirs lies between the two, and nobody's worst gets better by being later. What
+   * a market "usually" moves in ten seconds is no end, because traders trade when it moves.
    */
   after({ price, side, tradedMs, delayMs, as: asked }: Asked): Priced {
     const whenMs = tradedMs + delayMs;
     // At the same moment it is the same price.
     const as = delayMs === 0 ? 'theirs' : asked;
     for (const { barMs, rows } of this.lengths) {
-      const bar = at(rows, whenMs);
+      const index = indexAt(rows, whenMs);
+      const bar = rows[index];
       if (!bar || bar.openMs + barMs <= whenMs) continue;
       if (as === 'theirs') return { price, barMs };
       const inside = bar.openMs <= tradedMs;
@@ -123,7 +125,14 @@ export class Prices {
       const endMs = bar.openMs + barMs;
       const likely = from + ((bar.close - from) * BigInt(whenMs - fromMs)) / BigInt(endMs - fromMs);
       if (as === 'likely') return { price: likely, barMs };
-      return { price: (as === 'bad') === (side === 'buy') ? max(likely, bar.high) : min(likely, bar.low), barMs };
+      const passed = [bar];
+      for (let n = index - 1; ; n -= 1) {
+        const before = rows[n];
+        if (!before || before.openMs + barMs <= tradedMs) break;
+        passed.push(before);
+      }
+      const { low, high } = rangeOf(passed);
+      return { price: (as === 'bad') === (side === 'buy') ? max(price, high) : min(price, low), barMs };
     }
     return { price, barMs: 0 };
   }

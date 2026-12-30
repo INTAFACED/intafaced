@@ -108,6 +108,41 @@ if (!available) {
       await expect(change('Fourth_Name', 'Third_Name')).rejects.toMatchObject({ code: 'identity.handle_change_cap_reached' });
       expect(await handles.get(me)).toMatchObject({ handle: 'Third_Name', changesUsed: TEST_CAP, changesLeft: 0 });
     });
+
+    /*
+     * Payments between people (svc-personal-pay) rest on this: whoever was asked, paid or sent a link under a name is still the one who has it. Should a name
+     * ever be allowed to pass to somebody else, they need two things first (#20382): whoever answers a request, and whoever knows a person only from a link,
+     * is told that the name is somebody else's now; and the form asks for a name anew also when it knows it, before it says when they were last paid.
+     */
+    it('no name that somebody ever had can be taken by anybody else, whatever became of its owner', async () => {
+      const free = new HandleSettingsService(db.sql, 10);
+      const [me, other] = [await person('Kept_One'), await person('Kept_Other')];
+      const names = ['Kept_One', 'Kept_Two', 'Kept_One', 'Kept_Three', 'Kept_Two', 'Kept_Four'];
+      let tries = 0;
+      const nobodyElseGets = async (all: readonly string[]) => {
+        for (const name of new Set(all))
+          for (const handle of [name, name.toLowerCase(), name.toUpperCase()]) {
+            await expect(free.change(other, { handle, fromHandle: 'Kept_Other' })).rejects.toMatchObject({ code: 'identity.handle_taken' });
+            const mail = `kept-${++tries}@example.com`;
+            await expect(
+              auth.register({ handle, email: mail, password: 'correct horse battery staple', region: 'DE' }),
+            ).rejects.toMatchObject({ code: 'auth.handle_taken' });
+          }
+      };
+      // There, back to an old one, and on from it.
+      for (const [i, handle] of names.entries()) {
+        if (i > 0) await free.change(me, { handle, fromHandle: names[i - 1]! });
+        await nobodyElseGets(names.slice(0, i + 1));
+      }
+      for (const status of ['frozen', 'closed']) {
+        await db.sql`UPDATE users SET status = ${status} WHERE id = ${me.userId}`;
+        await nobodyElseGets(names);
+      }
+      // The control: a name that nobody ever had is free.
+      expect(await free.change(other, { handle: 'Kept_New', fromHandle: 'Kept_Other' })).toMatchObject({ handle: 'Kept_New' });
+      // An account can't be taken out with its names left behind for whoever comes next.
+      await expect(db.sql`DELETE FROM users WHERE id = ${me.userId}`).rejects.toMatchObject({ code: '23503' });
+    });
   });
 
   describe('the shared people-lookup budget (real Postgres, #4689)', () => {

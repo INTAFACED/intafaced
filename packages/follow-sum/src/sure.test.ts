@@ -208,6 +208,22 @@ it('what really happened by the minutes lies between the two ends that the hours
   expect(outside).toBe(0);
 });
 
+// Catches: "five minutes later" with a better worst than "five seconds later", because their order fell into the next hour and forgot this one's peak.
+it('nobody ends better at worst by being later', async () => {
+  const first = Math.ceil(START / (2 * HOUR)) * 2 * HOUR + 4 * HOUR;
+  const trades = Array.from({ length: 24 }, (_, n): Trade => {
+    const isIn = n % 2 === 0;
+    return { atMs: first + (2 * n + 1) * HOUR - 60_000, side: isIn ? 'buy' : 'sell', size: '100', price: '100' };
+  });
+  // The hour of every trade reaches far, and the one after it doesn't.
+  const rows = hours((atMs) => ((atMs / HOUR) % 2 === 0 ? { open: '100', high: '101', low: '99' } : '100'));
+  const { delays, between } = await answer(tape({ trades, rows }), { ...NOW, delayMs: 10_000 }, { delaysMs: [0, 5_000, 30_000, 300_000] });
+  const least = delays.map((one) => one.least);
+  expect(least).toEqual([...least].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)));
+  expect(least[0]).toBeGreaterThan(least[1]!);
+  expect(least[1]).toBe(between.least);
+});
+
 // Catches: nothing said about holding costs, taken for nothing paid.
 it('what holding cost is never taken for nothing where it is not known', async () => {
   const all = tape({ trades: WON }).funding ?? [];

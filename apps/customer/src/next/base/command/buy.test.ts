@@ -73,6 +73,36 @@ const typed = (text: string, owns: boolean) => {
   return { draft: row?.thing.is === 'line' ? row.thing.said.draft : null, title: row?.title, off: row?.off, ghost };
 };
 
+// Catches: a single dot before three digits yielding a valid but unintended dollar size. The fee reader and the draft each accept exact decimals.
+it('keeps the original command and asks for an unambiguous dollar amount before review', () => {
+  for (const owns of [false, true]) {
+    const box = new Command(plug, { here: () => null, open: () => undefined, ...(owns ? { owns: true as const } : {}) });
+    box.open();
+    for (const text of ['buy 1.000 $ of btc', 'long btc $1.000 stop 2%', 'send 1.000 USD to Ana', 'move 1.000 USDC to my wallet']) {
+      box.type(text);
+      expect(box.read(), text).toMatchObject({ text, rows: [{ off: 'Type 1 or 1000.' }] });
+      box.run(box.read().rows[0]);
+      expect(box.read()).toMatchObject({ text, step: 'list' });
+    }
+  }
+  // A saved line can add the currency sign after the command box has read the words.
+  expect(plug.say('long btc $1.234 stop 2%', null)).toMatchObject({
+    draft: null,
+    problems: [{ weight: 'stops', words: 'Type 1.2340 or 1234.' }],
+  });
+  for (const [size, amount] of [
+    ['$1.2340', '1.234'],
+    ['$0.125', '0.125'],
+    ['1.000,50 $', '1000.5'],
+    ['$1,250.50', '1250.5'],
+    ['$1.234.567', '1234567'],
+    ['$1.001k', '1001'],
+  ]) {
+    expect(typed(`buy ${size} btc`, true).draft, size).toMatchObject({ size: { in: 'quote', amount } });
+  }
+  expect(typed('buy exactly 1.234 btc', true).draft).toMatchObject({ size: { in: 'base', amount: '1.234' } });
+});
+
 // Catches: "buy $99.75 btc" with "It is yours" on the Mac beside a grey "-PERP" that Tab takes, and a question about two markets on the phone.
 it('takes the coin for "buy" and the future for "long", and offers nothing else behind the words', () => {
   for (const line of ['buy $99.75 btc', 'buy btc $99.75', 'get $99.75 bitcoin']) {

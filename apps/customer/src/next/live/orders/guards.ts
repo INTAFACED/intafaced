@@ -19,9 +19,13 @@ export interface OwedExit {
 
 /** A stop or a target, also one whose entry hasn't filled. Every other order is one that rests: to get in or to get out. */
 export const isExit = (o: Pick<VenueOrder, 'reduceOnly' | 'trigger'>): boolean => o.reduceOnly && !!o.trigger;
-/** The stop and the target that wait for this order to fill. */
-export const exitsOf = ({ orders }: { readonly orders: readonly VenueOrder[] }, id: string): VenueOrder[] =>
-  orders.filter((o) => o.waitsForEntry && o.trigger && o.parentClientOrderId?.toLowerCase() === id.toLowerCase());
+/** An attached exit can already protect a partial fill while the rest of the entry waits. */
+export const attachedExits = ({ orders }: { readonly orders: readonly VenueOrder[] }, id: string): VenueOrder[] =>
+  orders.filter((o) => o.trigger && o.parentClientOrderId?.toLowerCase() === id.toLowerCase());
+
+/** Only waiting exits need the handover when an unfinished entry is cancelled. */
+export const exitsOf = (f: { readonly orders: readonly VenueOrder[] }, id: string): VenueOrder[] =>
+  attachedExits(f, id).filter((o) => o.waitsForEntry);
 
 /**
  * Every stop and target that belongs to a position, with what it is worth now. One that waits for its entry, one nobody

@@ -79,6 +79,33 @@ describe('alerts from outside', () => {
     expect((await w.first.store.latestSignal(run))?.target).toBe('flat');
   });
 
+  // Catches: a way out that was taken in and never carried out, because an entry with a later time overtook it on the way.
+  it.each([
+    { order: 'the entry traded before the way out came', between: true },
+    { order: 'both came before anything traded', between: false },
+  ])('gets out on every way out it took in: $order', async ({ between }) => {
+    const w = world();
+    const { run, key } = await listening(w);
+    const { send } = doorOf(w);
+    const say = (want: string, ago: number) => send(JSON.stringify({ key, want, at: fired(w, ago) }));
+    expect(await say('long', -5_000)).toMatchObject({ took: 'new' });
+    if (between) await w.first.runs.tick();
+    expect((await w.look(run.subAccount)).positions).toHaveLength(between ? 1 : 0);
+    w.wait(2_000);
+    const out = JSON.stringify({ key, want: 'flat', at: fired(w) });
+    expect(await send(out)).toMatchObject({ status: 200, took: 'new', want: 'flat' });
+    for (let look = 0; look < 4; look += 1) await w.first.runs.tick();
+    expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [] });
+    // The next entry goes in, and neither the old way out nor an entry from before it does anything any more.
+    w.wait(5_000);
+    expect(await say('short', 0)).toMatchObject({ took: 'new' });
+    await w.first.runs.tick();
+    expect(await send(out)).toMatchObject({ took: 'again' });
+    expect(await say('long', 3_000)).toMatchObject({ status: 409, code: 'trade.alert_overtaken' });
+    for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
+    expect((await w.look(run.subAccount)).positions).toMatchObject([{ side: 'short' }]);
+  });
+
   // Catches: an old key that still works, a key that reaches another run, and one that can be read in the database.
   it('hears only the newest key of a run, and none once it was ended or the run is over', async () => {
     const w = world();
