@@ -2841,8 +2841,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
     if (ends && stand.length > 1 && ends.some((e, i) => !e.test(stand[i]!))) wrong.push(`“${says}” moves it from ${stand.join(' to ')}`);
     const send = SENDS.find(([w]) => w.test(says));
     if (send) for (const c of calls) if (!send[1].test(c)) wrong.push(`“${says}” does “${c}”`);
-    // One that can be chosen is chosen after its press. The phone's picks for a margin aren't yet: #20302.
-    if (chosen === 'false' && !opened.length && !calls.length && b.isConnected && !isAway(b) && chosenOf(b) === 'false' && wordsOf(b) === says && !QUIET.test(says) && !/^Most Most, take out/.test(says))
+    // One that can be chosen is chosen after its press.
+    if (chosen === 'false' && !opened.length && !calls.length && b.isConnected && !isAway(b) && chosenOf(b) === 'false' && wordsOf(b) === says && !QUIET.test(says))
       wrong.push(`“${says}” was pressed and isn’t chosen, with “${typed()}” in the fields`);
     // A plus never says that it takes away, nor a minus that it adds.
     const sign = b.textContent;
@@ -3647,7 +3647,7 @@ it('the desk: what a menu says of the boxes is what they become', async () => {
   expect([many('Watchlist'), many('Order book')]).toEqual([were + 1, books]);
   await menu('Watchlist box', 'Close');
   // With the order it takes the whole desk along; alone only itself, and its mark says which market it shows.
-  // Typed and with Enter: a press on a row takes the first one of the list (#19444).
+  // Typed and with Enter.
   const pick = async (coin: string): Promise<string | undefined> => {
     await menu('Order book box', 'Change market');
     opened.length = 0;
@@ -3661,6 +3661,14 @@ it('the desk: what a menu says of the boxes is what they become', async () => {
   await menu('Order book box', 'Back to the desk');
   const marks = (): boolean => here('button.boxMark').some((x) => wordsOf(x).includes('DOGE'));
   expect(await pick('SOL')).toBe('SOL');
+  // A press on a row takes that row's market, once, and not also the first one of the list (#19444).
+  await menu('Order book box', 'Change market');
+  opened.length = 0;
+  const rows = here('button.pickRow');
+  expect(wordsOf(rows[0]!).startsWith('ETH')).toBe(false);
+  await press(rows.find((x) => wordsOf(x).startsWith('ETH'))!);
+  await settle();
+  expect((opened as Dest[]).flatMap((d) => d?.market ?? [])).toEqual(['ETH-PERP']);
   expect(marks()).toBe(false);
   await menu('Order book box', 'Alone');
   for (const group of ['Group 3', 'Group 2']) {
@@ -4812,16 +4820,6 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
-});
-
-it('DBG', async () => {
-  const out: unknown[] = [];
-  for (const [n, , d] of SCREENS.filter(([x]) => /^desk risk of a visitor|^desk after a trade that lost/.test(x))) {
-    await show(<b />);
-    await show(d(plugOf()));
-    out.push(n + ' :: ' + [...pressable('').keys()].join(' ; ').slice(0, 900));
-  }
-  expect(out).toEqual(['none']);
 });
 
 beforeEach(({ task }) => void ((globalThis as any).__test = task.name));
