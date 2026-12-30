@@ -1,4 +1,2 @@
-await t.go('/markets'); await page.waitForTimeout(3000);
-print((await page.getByRole('button').evaluateAll(bs => bs.map(b => b.getAttribute('aria-label') || b.innerText).filter(x => /follow|watch|star|HYPE|NEAR/i.test(x)))).slice(0,40));
-print(await t.snap('markets'));
-print(await page.evaluate(() => Object.keys(localStorage)));
+await t.go('/home'); await page.getByRole('tab', { name: 'Markets' }).click(); await page.waitForTimeout(3000);
+print(new URL(page.url()).pathname, await t.snap('markets2'));
