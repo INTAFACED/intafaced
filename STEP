@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(8000);
-let x=(await page.locator('body').innerText()); let i=x.lastIndexOf('Sell'); i=x.indexOf('Your wallet asks'); print(x.slice(Math.max(0,i-800),i+700));
-const hold=page.getByRole('button',{name:/Hold to/}); await hold.scrollIntoViewIfNeeded(); const r=await hold.boundingBox(); await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(30000);
-await t.snap('stop-placed'); x=(await page.locator('body').innerText()); i=x.lastIndexOf('From its top'); print(x.slice(i,i+900));
+await kit.price('ETH', 2000);
+await page.waitForTimeout(60000);
+await page.getByRole('button',{name:'Close',exact:true}).click().catch(()=>{}); await t.go('/money'); await page.waitForTimeout(5000);
+await t.snap('after-fall'); const y=(await page.locator('body').innerText()); const j=y.indexOf("From your wallet\n\nOn our"); print(y.slice(j,j+700));
