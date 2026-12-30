@@ -1,11 +1,10 @@
 const {act,raw,dl,note}=globalThis;
-if(!(await dl()).includes('Confirm')){ await page.locator('.orderAction .cta').click(); await kit.wait(2500);}
-await page.locator('dialog button, [role=dialog] button').filter({hasText:/^\s*Confirm/}).filter({visible:true}).last().click(); await kit.wait(4000);
-print('2 yes', (await dl()).slice(0,160), await raw()); await page.keyboard.press('Escape'); await kit.wait(700);
+await page.keyboard.press('Escape'); await kit.wait(300);
 const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true}), cta=page.locator('.orderAction .cta');
 const size=form.getByRole('textbox',{name:'Size'}), lim=form.getByRole('textbox',{name:'Limit price'}), st=form.getByRole('checkbox',{name:/^Auto-(sell|close)$/});
-const fill=async(z,p)=>{ await size.fill(z); await lim.fill(p); await kit.wait(1500); };
+globalThis.fill=async(z,p)=>{ if(!(await lim.isVisible())) {await form.getByRole('button',{name:/^limit$/i}).filter({visible:true}).last().click(); await kit.wait(300);} if(await st.isChecked()) await st.setChecked(false); await size.fill(z); await lim.fill(p); await kit.wait(1500); };
+const {fill}=globalThis;
+print('unit', await kit.squash(form.getByRole('combobox',{name:'Size in',exact:true})));
 await fill('500','43400'); print('3 key', await act()); await t.snap('1-key-says-now'); await cta.click(); await kit.wait(3500); print('3 one press', await note(), (await dl()).slice(0,100), await raw()); await t.snap('2-one-press-placed');
 await fill('500','43300'); print('4 key', await act()); await cta.dblclick(); await kit.wait(3500); print('4 double click', await note(), await raw());
 await fill('500','43200'); await page.evaluate(()=>{const b=document.querySelector('.orderAction .cta'); b.click(); b.click(); b.click();}); await kit.wait(3500); print('5 three at once', await note(), await raw());
-await fill('500','43100'); await st.setChecked(true); await kit.wait(1300); print('6 with a stop', await act()); await st.setChecked(false);
