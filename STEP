@@ -1,10 +1,13 @@
-const p=t.page, f=p.locator('form.alone-start');
-await f.getByRole('button',{name:'I know this may be luck'}).click();
-const ins=f.locator('input');
+const p=t.page, f=p.locator('form.alone-start'), ins=f.locator('input');
 const read=()=>p.evaluate(()=>[...document.querySelectorAll('form.alone-start input')].map(i=>`${i.value} invalid=${i.getAttribute('aria-invalid')} [${(document.getElementById(i.getAttribute('aria-describedby'))||{}).textContent||''}]`));
-await ins.nth(0).fill('20000'); await ins.nth(1).fill('100'); await ins.nth(2).fill('50'); await ins.nth(3).fill('100'); await ins.nth(3).press('Tab'); await t.draws(30);
+await ins.nth(1).fill('2000'); await ins.nth(2).fill('150'); await ins.nth(2).press('Tab'); await t.draws(30);
 print('WRONG', await read());
-await ins.nth(0).fill('1000'); await ins.nth(0).press('Tab'); await t.draws(30);
-print('RIGHT', await read());
-print((await f.innerText()).slice(-900));
-print('BUTTONS', (await f.locator('button').evaluateAll(bs=>bs.map(b=>b.innerText+(b.disabled?' (disabled)':'')))));
+await t.snap('wrong');
+await ins.nth(1).fill('100'); await ins.nth(2).fill('50'); await ins.nth(2).press('Tab'); await t.draws(30);
+const ae=()=>p.evaluate(()=>{const e=document.activeElement;return e?`${e.tagName}.${e.className} tab=${e.getAttribute('tabindex')} role=${e.getAttribute('role')} :: ${(e.innerText||'').slice(0,150).replace(/\n/g,' / ')}`:'none'});
+const go=f.getByRole('button',{name:'Let it trade',exact:true}); await go.focus(); await p.keyboard.press('Enter');
+for (let i=0;i<20;i++){ await p.waitForTimeout(1500); if(!(await p.locator('form.alone-start').count()))break; }
+await t.draws(30);
+print('AFTER SUBMIT', await ae());
+print((await p.locator('main, body').first().innerText()).slice(0,1200));
+print('BUTTONS', (await p.locator('main button').allInnerTexts()).filter(Boolean));
