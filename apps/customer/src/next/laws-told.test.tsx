@@ -3606,7 +3606,7 @@ Without an auto-close you can lose about # if it rises #. An auto-clos → $465.
 Worst day, to its low → −3.7%
 Worst price @ desk a → 3,142.6 | 3,111.7
 Worst price @ desk ticket → 150.54 | 151.97
-Worst price @ desk whole → 50,502
+Worst price @ desk whole → 50,454 | 50,502
 Worst price · Est. fee → 49,747 | $2.35 | 152.82 | $3.84 | 3,141.8 | $0.39 | 50,488 | $0.83
 Worth @ glass activity → $4,466.70 | $5,171.10
 Worth @ glass done → $4,271.25
