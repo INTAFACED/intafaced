@@ -1,6 +1,6 @@
-await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{});
-await page.getByRole('link',{name:'Desk'}).or(page.getByRole('button',{name:'Desk'})).first().click();
-await page.waitForTimeout(4000);
-print(page.url().replace(/^https:\/\/[^/]+/,''));
-print((await page.locator('body').ariaSnapshot()).slice(0,7000));
-print(await t.snap('desk'));
+await page.getByRole('button',{name:'Add a box'}).click();
+await page.waitForTimeout(1000);
+print((await page.locator('body').ariaSnapshot()).split('- main:')[0].slice(0,3000));
+const dlg = page.getByRole('dialog').or(page.getByRole('menu'));
+print(await dlg.count() ? (await dlg.first().ariaSnapshot()).slice(0,3000) : 'no dialog');
+print(await t.snap('addbox'));
