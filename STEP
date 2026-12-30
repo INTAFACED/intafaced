@@ -1,0 +1,5 @@
+await t.go('/money'); await t.draws(10);
+print(Object.keys(kit).join(' '));
+print(Object.keys(t).join(' '));
+print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('money');
