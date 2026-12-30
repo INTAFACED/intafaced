@@ -8,6 +8,16 @@ globalThis.openForm=async(pg,way)=>{
   await pg.getByRole('tab',{name:'Sell',exact:true}).first().click(); await pg.waitForTimeout(1500);
   await pg.getByRole('tab',{name:way}).first().click(); await pg.waitForTimeout(1500);
 };
-await openForm(page,'At a price');
-const txt=await page.locator('body').innerText(); const j=txt.indexOf('From my wallet'); print(txt.slice(j,j+900));
-print(await page.locator('input:visible').evaluateAll(a=>a.map(i=>[i.ariaLabel,i.placeholder,i.value].join('/'))));
+globalThis.place=async(pg,way,amount,pct)=>{
+  await openForm(pg,way);
+  await pg.locator('input:visible').nth(4).fill(amount);
+  await pg.getByRole('button',{name:pct}).first().click(); await pg.waitForTimeout(2000);
+  await pg.getByRole('button',{name:/^Review/}).first().click(); await pg.waitForTimeout(8000);
+  let s=await dlg(pg); return s.slice(s.lastIndexOf('Sell '+amount));
+};
+globalThis.hold=async(pg,ms=25000)=>{
+  const b=pg.getByRole('button',{name:/^Hold to/}).first(); await b.hover(); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up(); await pg.waitForTimeout(ms);
+  const s=await dlg(pg); return s.slice(s.lastIndexOf('Sell ')-0).slice(0,900);
+};
+print(await place(page,'At a price','1','+5%'));
+print(await hold(page));
