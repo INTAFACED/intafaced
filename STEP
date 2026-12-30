@@ -7,7 +7,7 @@ async function sample(tester,width,mode,trace=false){
  p.on('pageerror',e=>errors.push(e.name))
  const cdp=await p.context().newCDPSession(p)
  await cdp.send('Network.enable')
- await cdp.send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1})
+ await cdp.send('Network.emulateNetworkConditions',{offline:false,latency:100,downloadThroughput:6250000,uploadThroughput:2500000})
  if(mode==='cold'){
    await p.goto(kit.PUBLIC+'/brand/favicon.svg')
    await p.evaluate(()=>{for(const k of Object.keys(localStorage)) if(k.startsWith('intafaced.next.list.')||k==='intafaced.next.candles') localStorage.removeItem(k)})
@@ -64,7 +64,7 @@ async function sample(tester,width,mode,trace=false){
 }
 print(kit.here.sha)
 for(const width of [1920,5120]){
- for(let i=0;i<5;i++){
+ for(let i=0;i<3;i++){
  await sample(t,width,'cold',true)
  await sample(t,width,'warm',true)
  }
