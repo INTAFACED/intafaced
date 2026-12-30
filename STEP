@@ -1,14 +1,5 @@
-const p = globalThis.__p, tp = globalThis.__tp;
-for (const pg of tp.ctx.pages()) if (pg!==p) await pg.close();
-const q = await tp.ctx.newPage(); await q.goto(p.url()); await kit.wait(8000);
-await q.getByRole('tab',{name:'Money'}).or(q.getByRole('button',{name:'Money',exact:true})).or(q.getByRole('link',{name:'Money'})).first().click(); await kit.wait(2500);
-const form = async (pg, amt, every) => { if (!(await pg.getByRole('textbox',{name:/They get/}).count())) { await pg.getByRole('button',{name:'Pay',exact:true}).click(); await kit.wait(1500); }
-  if (!(await pg.getByRole('button',{name:/Choose somebody else/}).count())) { await pg.getByRole('button',{name:/^T? ?@?trader_2d5afdc6ae4f$/}).last().click(); await kit.wait(800); }
-  await pg.getByRole('textbox',{name:/They get/}).fill(amt); await pg.getByRole('button',{name:every,exact:true}).click(); await kit.wait(800); };
-await form(q, '4', 'Once');
-await p.bringToFront(); while (await p.getByRole('button',{name:'Close this page'}).count()) { await p.getByRole('button',{name:'Close this page'}).last().click(); await kit.wait(800); }
-await form(p, '4', 'Every week'); await p.getByRole('button',{name:/^Review/}).click(); await kit.wait(3500);
-await globalThis.__phold(p);
-await q.bringToFront(); await q.getByRole('button',{name:/^Review/}).click(); await kit.wait(900); print('AT ONCE: ' + await globalThis.__sheet(q)); await q.screenshot({path:'/tmp/q.png'}).catch(()=>{});
-await kit.wait(30000); await q.getByRole('button',{name:'Close this page'}).last().click(); await kit.wait(1500); await form(q,'4','Once'); await q.getByRole('button',{name:/^Review/}).click(); await kit.wait(4000); print('AFTER ARRIVAL: ' + await globalThis.__sheet(q));
-globalThis.__q = q;
+for (const pg of globalThis.__tp.ctx.pages()) if (pg !== globalThis.__p) await pg.close();
+await page.bringToFront(); await page.reload(); await kit.wait(12000);
+await globalThis.__form(); await page.getByRole('tab',{name:'Ask'}).click(); await kit.wait(2000);
+const i = await page.locator('body').innerText(); print(i.slice(i.indexOf('\nPay\nAsk'), i.indexOf('Between you and others')+200).replace(/\n+/g,' / '));
+print(await page.locator('input:visible').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder)));
