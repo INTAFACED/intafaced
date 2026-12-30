@@ -51,7 +51,7 @@ import type {
 import { cell } from '../cell';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { isBack, itemsOf, ofBill, ofLink, ofPayment, ofRepeat, paidBy, payee, peopleOf, unsignedOf } from './items';
+import { isBack, itemsOf, ofBill, ofLink, ofPayment, ofRepeat, onceOf, paidBy, payee, peopleOf, unsignedOf } from './items';
 import { tellBetween, tellLinksAt } from './whose-payment';
 import {
   linksAt,
@@ -414,6 +414,7 @@ export function createPay(deps: PayDeps): Pay {
     toSign: ToSign[];
     amount: Dec;
     to: Payee | null;
+    once?: string | undefined;
     note: string | null;
     ends: number;
     times?: number[];
@@ -430,6 +431,7 @@ export function createPay(deps: PayDeps): Pay {
       toSign,
       amount: p.amount,
       to: paidBy(p),
+      ...onceOf(p.to),
       note: p.note || p.bill?.title || null,
       ends: Date.parse(p.payBefore),
       wrong: (at) =>
@@ -534,7 +536,7 @@ export function createPay(deps: PayDeps): Pay {
     const reads = d.do === 'link' ? null : call(overviewSchema, 'GET', '/v1/overview');
     let one = await make(user, d, to?.saw);
     // The name is another one than when they last paid it. Who has it now is said here, and agreed to by name before anything is signed.
-    if (!one.ok && one.code === 'personal_pay.name_changed') {
+    if (!one.ok && one.code === NAME_CHANGED) {
       const is = d.do === 'answer' ? await asker(d.item) : to && (await lookUp(to.handle));
       if (is && !('refused' in is) && is.saw) {
         if (to) to = is;
@@ -551,8 +553,8 @@ export function createPay(deps: PayDeps): Pay {
       (await m.wrong({ from: address, chainId: stands.chainId, token: stands.token })) ??
       (asked
         ? wrongAnswer(
-            { amount: m.amount, to: m.to?.handle ?? null, ends: m.ends },
-            { amount: asked.amount, to: asked.who?.handle ?? null, ends: asked.ends, asked: asked.kind === 'ask' },
+            { amount: m.amount, to: whom({ who: m.to, once: m.once }), ends: m.ends },
+            { amount: asked.amount, to: whom(asked), ends: asked.ends, asked: asked.kind === 'ask' },
           )
         : d.do === 'pay'
           ? wrongEnd(m.ends)
@@ -579,6 +581,7 @@ export function createPay(deps: PayDeps): Pay {
       id: m.id,
       draft: d,
       to: who,
+      ...(who === null && m.once ? { once: m.once } : {}),
       amount: m.amount,
       note: m.note,
       fee: '0',
@@ -748,6 +751,8 @@ export function createPay(deps: PayDeps): Pay {
     if (user === null || !first) return { result: 'refused', code: 'next.signed_out', words: 'Sign in first.' };
     const id = idOf(user, d.opened, 'ask', d.total, d.note ?? '', ...d.from.map((f) => [f.who.handle.toLowerCase(), f.amount])),
       shares = sumOf(d.from.map((f) => dec(f.amount)!));
+    // Goes along for whoever is somebody else now than the one they knew: the form said so before the press.
+    const saw = (who: Payee) => (who.other && who.saw ? { sawChange: who.saw } : {});
     const answer = others.length
       ? await sure(() =>
           post(billSchema, '/v1/bills', {
@@ -755,7 +760,7 @@ export function createPay(deps: PayDeps): Pay {
             title: d.note || 'Shared bill',
             total: d.total,
             includeMe: compare(shares, dec(d.total)!) < 0,
-            shares: d.from.map((f) => ({ of: f.who.handle, amount: f.amount })),
+            shares: d.from.map((f) => ({ of: f.who.handle, amount: f.amount, ...saw(f.who) })),
             payWithinDays: ASK_DAYS,
           }),
         )
@@ -767,6 +772,7 @@ export function createPay(deps: PayDeps): Pay {
               amount: first.amount,
               note: d.note ?? '',
               payWithinDays: ASK_DAYS,
+              ...saw(first.who),
             }),
           )
         : // One friend and oneself: still a bill, so that both parts stand on it.
@@ -776,7 +782,7 @@ export function createPay(deps: PayDeps): Pay {
               title: d.note || 'Shared bill',
               total: d.total,
               includeMe: true,
-              shares: [{ of: first.who.handle, amount: first.amount }],
+              shares: [{ of: first.who.handle, amount: first.amount, ...saw(first.who) }],
               payWithinDays: ASK_DAYS,
             }),
           );
@@ -787,7 +793,10 @@ export function createPay(deps: PayDeps): Pay {
     }
     if (lost(answer)) return { result: 'unanswered', item: id, words: 'No answer yet. Press again: nobody is asked twice.' };
     const { refused, words } = refusalOf(answer);
-    return { result: 'refused', code: refused, words };
+    if (refused !== NAME_CHANGED) return { result: 'refused', code: refused, words };
+    // The names in the list are older than the change.
+    again();
+    return { result: 'refused', code: refused, words: 'Nobody was asked yet. Look at who has this name now, then press again.' };
   }
 
   // ---- what can be done about it later
@@ -991,13 +1000,17 @@ const cameWords = (l: Link): string | null =>
         : l.state === 'unclear'
           ? 'Nobody can say right now whether it can still be collected.'
           : 'It can’t be collected any more: somebody has it, or it went back.';
+/** The name an answer is held against. One that is somebody else's now is never the same as that name. */
+const whom = ({ who, once }: { who: Payee | null; once?: string | undefined }): string | null =>
+  who?.handle ?? (once ? `the former ${once}` : null);
+const NAME_CHANGED = 'personal_pay.name_changed';
 /** Agreed to by name where another payment to the same person is still open. */
 const PAY_ANYWAY = 'pay anyway';
 const mustOf = (who: Payee | null): PayReviewed['must'] =>
   !who
     ? []
     : who.other
-      ? [{ id: 'other', words: `I know that @${who.handle} is somebody else now than the one I paid before.` }]
+      ? [{ id: 'other', words: `I know that @${who.handle} is somebody else now than the one I knew.` }]
       : who.was
         ? [{ id: 'renamed', words: `I mean @${who.handle}, who was called @${who.was}.` }]
         : [];

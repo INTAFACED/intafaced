@@ -8,14 +8,15 @@ import { useOn } from '../columns/kept.ts';
 import { useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { useReview } from '../columns/sure.tsx';
 import type { Page } from '../columns/trail.ts';
-import { at as nameOf, EVERY, fullDay, short, sum } from './words.ts';
+import { at as nameOf, capital, EVERY, fullDay, short, sum, withOf } from './words.ts';
 
+const toOf = (r: PayReviewed): string => withOf({ who: r.to, ...(r.once ? { once: r.once } : {}) });
 /** What the review is called before and after the service has answered. */
 export function titleOf(d: PayDraft, r: PayReviewed | null, items: readonly PayItem[] | null): string {
   if (d.do === 'link') return `A link with ${short(d.amount)}`;
   if (d.do === 'answer') {
     const x = items?.find((i) => i.id === d.item);
-    return r ? `Pay ${nameOf(r.to)} ${short(r.amount)}` : x ? `Pay ${nameOf(x.who)} ${short(x.amount)}` : 'Pay what they ask';
+    return r ? `Pay ${toOf(r)} ${short(r.amount)}` : x ? `Pay ${withOf(x)} ${short(x.amount)}` : 'Pay what they ask';
   }
   // Whom the money goes to by now: the name they came with may be somebody's old one.
   return `Pay ${nameOf(r?.to ?? d.to)} ${short(d.amount)}${d.do === 'repeat' ? ` ${EVERY[d.every]}` : ''}`;
@@ -63,7 +64,7 @@ export function useBring(lack: Dec | null, open: (page: Page) => void): Step | u
 export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (readonly [string, string])[] {
   const [first, last] = [r.times?.[0], r.times?.at(-1)];
   return [
-    [r.to ? `${nameOf(r.to)} gets` : 'In the link', sum(r.amount)],
+    [r.draft.do === 'link' ? 'In the link' : capital(`${toOf(r)} gets`), sum(r.amount)],
     ['It costs you', r.fee === null ? 'Not known' : cmp(r.fee, '0') === 0 ? 'Nothing extra' : sum(r.fee)],
     ...(r.times && first && last
       ? ([
@@ -72,7 +73,7 @@ export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (read
           [`All ${r.times.length} together`, r.total ? sum(r.total) : '–'],
         ] as const)
       : []),
-    ...(r.to ? [] : ([['Can be collected until', fullDay(r.ends)]] as const)),
+    ...(r.draft.do !== 'link' ? [] : ([['Can be collected until', fullDay(r.ends)]] as const)),
     [
       r.times ? 'In your wallet, after the first' : 'In your wallet',
       r.have
@@ -86,10 +87,10 @@ export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (read
 }
 /** In one sentence, what they agree to. For somebody who never used a wallet. */
 export function agreesTo(r: PayReviewed): string {
-  const who = nameOf(r.to);
+  const who = toOf(r);
   if (r.times)
     return `You allow ${r.times.length} payments of ${sum(r.amount)} to ${who}, one after the other, and nothing else. You can stop what hasn’t gone yet at any time.`;
-  if (!r.to)
+  if (r.draft.do === 'link')
     return `You put ${sum(r.amount)} aside for whoever opens the link first. Send it only to who should have it. Until it is collected you can take it back.`;
   return `You allow one payment of ${sum(r.amount)} to ${who}, and nothing else. Once it has arrived, only ${who} can give it back.`;
 }
