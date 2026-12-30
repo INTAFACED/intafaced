@@ -1,12 +1,23 @@
-await t.snap('g-order-open');
-await page.getByRole('button', { name: 'Close' }).first().click(); await page.waitForTimeout(1500);
-await t.go('/money'); await page.getByRole('button', { name: /Pay somebody/ }).first().click(); await page.waitForTimeout(2000);
-const hand = page.locator('.money .hand'), state = () => hand.evaluate(e => `${Math.round(e.scrollTop)}/${e.scrollHeight - e.clientHeight}`);
-for (const [name, sel] of [['form', '.money .m-hand'], ['between', '.money .pay-between'], ['orders', '.money .fw-between']]) {
-  await hand.evaluate(e => e.scrollTop = 0); await page.waitForTimeout(500);
-  const b = await page.locator(sel).boundingBox();
-  await page.mouse.move(b.x + 150, Math.min(b.y + Math.min(b.height / 2, 150), 750));
-  for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(400); }
-  print(`wheel over ${name}: ${await state()} page=${await page.evaluate(() => document.scrollingElement.scrollTop)}`);
+const sweep = async () => page.evaluate(() => {
+  const hand = document.querySelector('.money .hand');
+  const all = [...hand.querySelectorAll('button, input, a, [role=button], [role=tab]')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(e).visibility !== 'hidden'; });
+  const covered = [];
+  for (const e of all) {
+    e.scrollIntoView({ block: 'center' });
+    const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    if (!hit || !(e === hit || e.contains(hit) || hit.contains(e) && hit.closest('button,a,label') )) covered.push((e.innerText || e.getAttribute('aria-label') || e.tagName).slice(0, 30).replace(/\n/g, ' ') + ' <- ' + (hit?.className || hit?.tagName));
+  }
+  hand.scrollTop = 0; document.scrollingElement.scrollTop = 0;
+  const boxes = [...hand.children].map(e => `${e.className.replace('pane ', '')}:${Math.round(e.getBoundingClientRect().height)}/${e.scrollHeight}`);
+  return { tried: all.length, covered, boxes, col: `${hand.clientHeight}/${hand.scrollHeight}` };
+});
+for (const [tab, open] of [['move', async () => {}], ['add', async () => { await page.locator('.money .m-hand').getByRole('tab', { name: 'Add money' }).or(page.locator('.money .m-hand').getByRole('button', { name: 'Add money' })).first().click(); }]]) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await t.go('/money'); await page.getByRole('button', { name: /Move it to your wallet/ }).first().click(); await open(); await page.waitForTimeout(1500);
+  for (const [w, h] of [[1366,768],[1440,900],[1280,720],[1920,1080],[1100,900],[1000,800]]) {
+    await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(700);
+    print(`${tab} ${w}x${h} ${JSON.stringify(await sweep())}`);
+    if (w === 1440 || w === 1100) await t.snap(`g-${tab}-${w}`);
+  }
 }
-await t.snap('g-pay-wheeled');
+await page.setViewportSize({ width: 1440, height: 900 });
