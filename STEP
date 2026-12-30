@@ -1,7 +1,2 @@
-await page.getByRole('button', { name: /What it allows/ }).first().evaluate(b=>b.click());
-await page.waitForTimeout(2000);
 const x = await page.locator('body').innerText();
-const i = x.indexOf('From your wallet');
-print(x.slice(i, i+900));
-print((await page.getByRole('button').allInnerTexts()).filter(s=>/allow|take|away|stop/i.test(s)));
-await t.snap('money-shared-open');
+const i = x.indexOf('another app'); print(i); print(x.slice(Math.max(0,i-500), i+700));
