@@ -1,4 +1,12 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-await t.snap('h-added');
-const txt=()=>page.evaluate(()=>[...document.querySelectorAll('.summit .chart')].map(c=>c.dataset.market+': '+c.innerText.replace(/\n+/g,' ').slice(0,120)));
-print(await txt());
+const acts=async()=>(await page.locator('[id*=act]').filter({has:page.locator('xpath=self::*[@role="option" or @role="menuitem"]')}).allInnerTexts().catch(()=>[])).join(' | ').replace(/\n/g,' ');
+await page.locator('[data-box=chart2] canvas[role=application]').focus();
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+await page.keyboard.type('ethereum'); await page.waitForTimeout(600);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
+await page.keyboard.type('notify'); await page.waitForTimeout(500);
+await t.snap('i-notify'); 
+await page.keyboard.press('Control+a'); await page.keyboard.type('alert'); await page.waitForTimeout(500);
+await t.snap('j-alertf');
+await page.keyboard.press('Enter'); await page.waitForTimeout(600);
+print(await page.evaluate(()=>document.querySelector('dialog[open] input')?.value));
+await t.snap('k-written');
