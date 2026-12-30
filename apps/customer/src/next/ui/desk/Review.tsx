@@ -877,16 +877,22 @@ function Late({
  * After a cancel whose answer got lost: which of exactly these orders still wait. One that is gone may have filled before the cancel came, so it is never
  * called cancelled. `open`: null until the orders were read after the answer.
  */
-function Left({ ids, open }: { ids: readonly string[] | 'all'; open: readonly { id: string }[] | null }) {
+function Left({ ids, open }: { ids: readonly string[] | 'all'; open: readonly { id: string; venueId?: string }[] | null }) {
+  const history = usePlug().past ? 'History → Orders' : 'History → Fills';
   if (ids === 'all' || !ids.length || !open) return <p className="warn">Check Open orders to see what still waits.</p>;
-  const still = ids.filter((id) => open.some((o) => o.id === id)).length,
+  const still = ids.filter((id) => open.some((o) => o.id === id || o.venueId === id)).length,
     one = ids.length === 1;
-  if (still) return <p className="warn">{one ? 'That order is still open.' : `${still} of these ${ids.length} orders are still open.`}</p>;
+  if (still)
+    return (
+      <p className="warn">
+        {one ? 'That order is still open.' : `${still} of these ${ids.length} orders ${still === 1 ? 'is' : 'are'} still open.`}
+      </p>
+    );
   return (
     <p>
       {one
-        ? 'That order is no longer open. Check Activity to see whether it filled.'
-        : 'These orders are no longer open. Check Activity to see whether any of them filled.'}
+        ? `That order is no longer open. Check ${history} to see whether it filled.`
+        : `These orders are no longer open. Check ${history} to see whether any of them filled.`}
     </p>
   );
 }

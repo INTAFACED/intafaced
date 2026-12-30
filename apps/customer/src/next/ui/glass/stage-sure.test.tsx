@@ -296,19 +296,50 @@ test('a lost answer stands until the engine knows, and then its own sentence sta
   holds.set([{ market: 'ETH-PERP', since: SENT } as Hold]);
   show(
     { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as Draft,
-    { result: 'unanswered', words: 'No answer came back.' } as Outcome,
+    { result: 'unanswered', words: 'No answer came back.', presses: ['mine'] } as Outcome,
   );
   expect(box.textContent).toContain('We are finding out');
   // what was said before this press is about another order
   act(() => told.set([{ market: 'ETH-PERP', at: SENT - 1, words: 'An older one went through.', reached: true }]));
   expect(box.textContent).not.toContain('An older one');
+  // nor is what another press in that market is told now, at the very same moment
+  const other = { market: 'ETH-PERP', at: SENT + 5, review: 'other', words: 'Another one went through.', reached: true };
   act(() => {
     holds.set([]);
-    told.set([{ market: 'ETH-PERP', at: SENT + 5, words: 'It never arrived. Nothing was sold.', reached: false }]);
+    told.set([other]);
   });
+  expect(box.textContent).toContain('We are finding out');
+  expect(box.textContent).not.toContain('Another one');
+  act(() => told.set([{ ...other, review: 'mine', words: 'It never arrived. Nothing was sold.', reached: false }, other]));
   expect(box.textContent).toContain('There is an answer now');
   expect(box.textContent).toContain('It never arrived. Nothing was sold.');
-  expect(box.textContent).not.toContain('We are finding out');
+  expect(box.textContent).not.toMatch(/We are finding out|Another one/);
+});
+
+// Catches: a second close of everything, offered because another press in that market never arrived, while this one may be closing it.
+test('close everything offers what is left only after its own answers', () => {
+  const open = cell([partial<Position>({ market: 'ETH-PERP', side: 'long', size: '1' })]);
+  const never = (review: string, words: string) => ({ market: 'ETH-PERP', at: SENT + 5, review, words, reached: false });
+  show(
+    { do: 'close all' } as Draft,
+    {
+      result: 'unanswered',
+      words: 'BTC declined. ETH: No answer came back.',
+      presses: ['mine.ETH-PERP'],
+      atOnce: 'BTC declined.',
+    } as Outcome,
+    {
+      positions: open,
+    },
+  );
+  const again = () => [...box.querySelectorAll('button')].some((one) => one.textContent?.startsWith('Close '));
+  act(() => told.set([never('other.ETH-PERP', 'Another one never arrived.')]));
+  expect(again()).toBe(false);
+  act(() => told.set([never('other.ETH-PERP', 'Another one never arrived.'), never('mine.ETH-PERP', 'It never arrived.')]));
+  expect(again()).toBe(true);
+  expect(box.textContent).toContain('BTC declined.');
+  expect(box.textContent).toContain('It never arrived.');
+  expect(box.textContent).not.toMatch(/No answer came back|Another one/);
 });
 
 // Catches: "It didn’t happen" over an order that may have gone through, when Home's line about it is opened.
@@ -384,7 +415,12 @@ test.each([
 
 // Catches: a batch receipt acknowledging a different order. An isolated reply cannot expose this.
 test('several orders of one press: one without an answer is no tick, and says when it has one', () => {
-  const part = (market: string, state: string) => ({ market, state, words: `Close ${market}` });
+  const part = (market: string, state: string) => ({
+    market,
+    state,
+    words: `Close ${market}`,
+    ...(state === 'unanswered' ? { press: `mine.${market}` } : {}),
+  });
   show(
     { do: 'close all' } as Draft,
     { result: 'accepted', filled: '0', orders: [], parts: [part('BTC-PERP', 'done'), part('ETH-PERP', 'unanswered')] } as never,
@@ -393,13 +429,13 @@ test('several orders of one press: one without an answer is no tick, and says wh
   expect(box.textContent).toContain('Not every answer is here yet');
   expect(box.textContent).toContain('no answer yet');
   const other = { market: 'BTC-PERP', at: SENT + 3, words: 'A different order filled.', reached: true },
-    older = { market: 'ETH-PERP', at: SENT - 1, words: 'An earlier order filled.', reached: true };
+    older = { market: 'ETH-PERP', at: SENT + 5, review: 'other.ETH-PERP', words: 'An earlier order filled.', reached: true };
   act(() => told.set([other, older]));
   expect(box.textContent).not.toContain(other.words);
   expect(box.textContent).not.toContain(older.words);
   expect(leftFor({ noticeScope }).isHeard(other)).toBe(false);
   expect(box.textContent).toContain('no answer yet');
-  const answer = { market: 'ETH-PERP', at: SENT + 5, words: 'It arrived and is closed.', reached: true };
+  const answer = { market: 'ETH-PERP', at: SENT + 5, review: 'mine.ETH-PERP', words: 'It arrived and is closed.', reached: true };
   act(() => told.set([answer, other, older]));
   expect(leftFor({ noticeScope }).isHeard(answer)).toBe(true);
   expect(leftFor({ noticeScope }).isHeard(other)).toBe(false);

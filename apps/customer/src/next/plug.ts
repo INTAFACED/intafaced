@@ -1123,6 +1123,8 @@ export interface Underway {
 export interface Hold {
   market: MarketId;
   since: Time;
+  /** The name of its press: what becomes of it is told under exactly that one (`Told.review`). */
+  review?: string;
   words: string;
   orderId?: string;
 }

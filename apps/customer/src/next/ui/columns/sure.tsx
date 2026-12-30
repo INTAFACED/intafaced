@@ -14,6 +14,7 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
+import { answerTo } from '../../base/answer-to.ts';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
@@ -644,18 +645,25 @@ function BeforeAfter({
  * the heading says whether an answer is there, and never that something went through.
  * `only`: the page of one answer that is there already, which came at `since`. Others in that market are not its business, and what comes in
  * for them meanwhile must not count as heard: so it reads the list that says nothing about who read it.
+ * `presses`: the names of what was sent. Then nothing else in that market is an answer to it, and without a single name it stays unknown.
  */
 export function useLost(
   market: MarketId | null,
   since: number,
   only = false,
+  presses?: readonly string[],
 ): { all: boolean; told: readonly Told[]; name: string; sub: string } {
   const plug = usePlug(),
     holds = useKnown(plug.holds),
-    told = (useKnown(only ? plug.became : filteredAnswers(plug)) ?? []).filter(
-      (x) => (only ? x.at === since : x.at >= since) && (!market || x.market === market),
-    ),
-    waits = only ? false : !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
+    answers = useKnown(only ? plug.became : filteredAnswers(plug)) ?? [],
+    told = presses
+      ? presses.flatMap((press) => answerTo(press, answers) ?? [])
+      : answers.filter((x) => (only ? x.at === since : x.at >= since) && (!market || x.market === market)),
+    waits = presses
+      ? told.length < presses.length
+      : only
+        ? false
+        : !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
     all = !waits && told.length > 0;
   useHeard(plug, told);
   return {
@@ -669,15 +677,14 @@ export function useLost(
  * One press that was several orders. A part without an answer gets it here later, from the engine, which says it once: so it is watched only then.
  * `title`: what the heading says about all of them. Null: nothing but what the press itself did.
  */
-export function useParts(draft: Draft, out: Outcome, since: number | undefined) {
+export function useParts(draft: Draft, out: Outcome) {
   const plug = usePlug(),
     open = useKnown(plug.positions),
     parts = (out.result === 'accepted' && out.parts) || [],
     lost = parts.filter((x) => x.state === 'unanswered'),
-    told = (useKnown(lost.length ? filteredAnswers(plug) : undefined) ?? []).filter(
-      (x) => x.at >= (since ?? Infinity) && lost.some((part) => part.market === x.market),
-    ),
-    waits = lost.filter((x) => !told.some((y) => y.market === x.market)),
+    answers = useKnown(lost.length ? filteredAnswers(plug) : undefined),
+    told = lost.flatMap((part) => answerTo(part.press, answers) ?? []),
+    waits = lost.filter((part) => !answerTo(part.press, answers)),
     clear = parts.every((x) => x.state === 'done'),
     // A market that its review left out is in no part, only in the words of the press. So "every" is said of the trades that are open, not of the parts.
     every = clear && draft.do === 'close all' && !(draft.share && cmp(draft.share, '1') < 0) && open?.length === 0,
@@ -713,25 +720,32 @@ export function Lost({
   words,
   since,
   only,
+  review,
+  presses,
+  atOnce,
   children,
 }: {
   market: MarketId | null;
   words: string;
   since: number;
   only?: boolean;
+  review?: string;
+  presses?: readonly string[];
+  atOnce?: string | undefined;
   children?: ReactNode;
 }): JSX.Element {
   const plug = usePlug(),
     b = market ? baseOf(plug, market) : '',
-    { all, told, name, sub } = useLost(market, since, only);
+    { all, told, name, sub } = useLost(market, since, only, review ? [review] : presses);
   return (
     <>
       <Head face={all && b ? <Face of={b} /> : <Sign of={all ? 'clock' : 'warn'} />} name={name} sub={sub} />
       <div className="body">
         <div role="status">
           {all || !words ? null : <Words warn>{plain(words)}</Words>}
+          {all && atOnce ? <Words warn>{plain(atOnce)}</Words> : null}
           {told.map((x) => (
-            <Words key={`${x.market}:${x.at}`} warn={!x.reached}>
+            <Words key={`${x.market}:${x.at}:${x.review ?? ''}`} warn={!x.reached}>
               {plain(x.words)}
             </Words>
           ))}
@@ -757,9 +771,9 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
     safeLine = useKnown(safeEnabled ? plug.safeMoney?.line : undefined);
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
-  const { told, left, clear, every, title: ofAll } = useParts(draft, out, since),
+  const { told, left, clear, every, title: ofAll } = useParts(draft, out),
     made = useMade(draft, out),
-    rest = useLeftOpen(draft, out, since),
+    rest = useLeftOpen(draft, out),
     r = made.record;
   const deal = dealAfter(draft, out),
     turned = useTurned(draft, since),
@@ -769,7 +783,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
     again = useAgainAfter(market, r?.did === 'closed' ? r.at : null);
   if (out.result === 'unanswered')
     return (
-      <Lost market={market} words={out.words} since={since ?? Infinity}>
+      <Lost market={market} words={out.words} since={since ?? Infinity} presses={out.presses ?? []} atOnce={out.atOnce}>
         <CloseRest rest={rest} />
       </Lost>
     );
@@ -837,7 +851,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
         ) : null}
         <div role="status">
           {told.map((x) => (
-            <Words key={`${x.market}:${x.at}`} warn={!x.reached}>
+            <Words key={`${x.market}:${x.at}:${x.review ?? ''}`} warn={!x.reached}>
               {plain(x.words)}
             </Words>
           ))}

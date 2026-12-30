@@ -31,7 +31,13 @@ const wordsOf = ({ market, since, words }: Held): string =>
 
 export const asHold = (held: Held): Hold => {
   const first = held.sent[0];
-  return { market: held.market, since: held.since, words: wordsOf(held), ...(first?.by === 'order' ? { orderId: first.id } : {}) };
+  return {
+    market: held.market,
+    since: held.since,
+    review: held.review,
+    words: wordsOf(held),
+    ...(first?.by === 'order' ? { orderId: first.id } : {}),
+  };
 };
 
 export const heldBack = ({ market, since }: Held): Refusal => ({

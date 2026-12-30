@@ -585,9 +585,11 @@ describe('a press without an answer hears only its own', () => {
     expect(said(), 'the orders are from before the answer').toContain('Check Open orders');
     await pass(1_000);
     await it.reads(order('a', 'SOL-PERP'), order('b', 'BTC-PERP'));
-    expect(said()).toContain('1 of these 2 orders are still open.');
+    expect(said()).toContain('1 of these 2 orders is still open.');
+    await it.reads({ ...order('z', 'SOL-PERP'), venueId: 'c' }, order('a', 'BTC-PERP'));
+    expect(said()).toContain('2 of these 2 orders are still open.');
     await it.reads(order('z', 'SOL-PERP'), order('b', 'BTC-PERP'));
-    expect(said()).toContain('These orders are no longer open. Check Activity to see whether any of them filled.');
+    expect(said()).toContain('These orders are no longer open. Check History → Fills to see whether any of them filled.');
   });
   test('a cancel of everything names no order, so it never says that nothing waits', async () => {
     const it = await lost({ do: 'cancel', orders: 'all' } as Draft, ['p1']);

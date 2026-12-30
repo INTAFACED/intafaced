@@ -97,7 +97,7 @@ export type Page =
    * An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it.
    * `only`: about the one answer that came at `since`, and about no other in that market.
    */
-  | { k: 'lost'; market: MarketId; since: number; words: string; only?: true }
+  | { k: 'lost'; market: MarketId; since: number; words: string; only?: true; /** The name of its press. */ review?: string }
   /** One trade from its first order until it is flat. `id` null: the one that is open there, else the last one. */
   | { k: 'deal'; market: MarketId; id: string | null }
   | { k: 'account'; act?: Act }
@@ -327,29 +327,45 @@ export interface Need {
 /** What Home draws those lines again for: another answer, and other words of the same one, because the order goes on after it. */
 export const toldLines = (all: readonly Told[]): string => all.map((x) => x.at + x.words).join();
 const answered = (plug: Plug, whole: boolean): readonly Told[] => leftFor(plug).unheard(known(plug.became?.read() ?? NEVER) ?? [], whole);
-const about = (plug: Plug, id: string, market: MarketId, words: string, says: string, since: number, waits?: string): Need => ({
+const about = (
+  plug: Plug,
+  id: string,
+  market: MarketId,
+  words: string,
+  says: string,
+  since: number,
+  review: string | undefined,
+  waits?: string,
+): Need => ({
   id: `need:${id}`,
   market,
   words: `${baseOf(plug, market)}: ${words}`,
   cost: null,
   says,
   act: 'Look at it',
-  page: waits === undefined ? { k: 'lost', market, since, words: '', only: true } : { k: 'lost', market, since, words: waits },
+  page: {
+    k: 'lost',
+    market,
+    since,
+    ...(waits === undefined ? { words: '', only: true as const } : { words: waits }),
+    ...(review === undefined ? {} : { review }),
+  },
 });
 /** An order without an answer, one that never went through, and one of which only a part arrived, also after a reload: whoever sent it may have to do something. */
 function sent(plug: Plug): Need[] {
   return [
     ...(known(plug.holds.read()) ?? []).map((x) =>
-      about(plug, `held:${x.market}:${x.since}`, x.market, 'no answer yet', 'We are asking the exchange', x.since, x.words),
+      about(plug, `held:${x.market}:${x.since}`, x.market, 'no answer yet', 'We are asking the exchange', x.since, x.review, x.words),
     ),
     ...answered(plug, false).map((x) =>
       about(
         plug,
-        `told:${x.market}:${x.at}`,
+        `told:${x.market}:${x.at}${x.review ? `:${x.review}` : ''}`,
         x.market,
         x.reached ? `an answer came at ${timeWords(x.at, { hour: '2-digit', minute: '2-digit' })}` : 'it didn’t go through',
         'See what became of it',
         x.at,
+        x.review,
       ),
     ),
   ];
@@ -369,11 +385,12 @@ export const received = (plug: Plug): Need[] =>
     return {
       ...about(
         plug,
-        `told:${x.market}:${x.at}`,
+        `told:${x.market}:${x.at}${x.review ? `:${x.review}` : ''}`,
         x.market,
         'order received',
         `${timeWords(x.at, { hour: '2-digit', minute: '2-digit' })}, ${did}`,
         x.at,
+        x.review,
       ),
       act: 'See',
     };
