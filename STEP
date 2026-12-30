@@ -1,5 +1,7 @@
-await page.getByRole('button',{name:/^Protect your money/}).click(); await page.waitForTimeout(5000);
-await t.snap('protect');
-const tx=await page.locator('body').innerText(); print(tx.slice(0,300).length); const all=page.locator('[role=dialog]'); print('dialogs', await all.count());
-const b=await page.getByRole('button').allInnerTexts(); print(JSON.stringify(b.filter(x=>x && !/trader_|0x/.test(x)).map(x=>x.slice(0,50))));
-const i=tx.indexOf('Protected'); print(tx.slice(Math.max(0,i-600), i+1200).replace(/0x[0-9a-fA-F…]{6,}/g,'0x…'));
+const p=await open('phone'); const pg=p.page;
+await pg.goto(new URL('/money', pg.url()).href); await pg.waitForTimeout(3000);
+await pg.getByRole('button',{name:'Your account'}).first().tap(); await pg.waitForTimeout(2500);
+await pg.getByRole('button',{name:/^Protect your money/}).tap(); await pg.waitForTimeout(5000);
+await p.snap('p-protect');
+const s=pg.getByRole('dialog').last(); print((await s.innerText()).slice(0,900).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…'));
+const b=await s.getByRole('button').allInnerTexts(); print(JSON.stringify(b.map(x=>x.slice(0,50))));
