@@ -773,6 +773,12 @@
 }
 
 /* ---- other widths of the desktop */
+/* Too low for the way between the two results and the charts below it at once: then the whole room rolls, and nothing lies out of reach. */
+@media (max-height: 899px) {
+  .glass main.fo.whole {
+    overflow: hidden auto;
+  }
+}
 @media (min-width: 2600px) {
   .glass main.fo {
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.8fr) minmax(0, 0.8fr) 1080px;
@@ -817,6 +823,10 @@
 @media (max-width: 1500px) {
   .glass main.fo {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.9fr) minmax(0, 1fr) 316px;
+  }
+  .glass .fo-way .name {
+    inset-inline: 0;
+    font-size: 11px;
   }
 }
 @media (max-width: 1200px) {
