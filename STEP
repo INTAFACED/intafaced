@@ -1,3 +1,4 @@
+t = await open("phone"); page = t.page;
 const read = async () => { const d = page.getByRole('dialog').last(); return (await d.count()) ? (await d.innerText()).replace(/\s*\n\s*/g,' | ') : '(no receipt window)'; };
 await page.getByRole('button', { name: /^Hold to short/ }).last().click({ delay: 2000 });
 let last = ''; const start = Date.now(); const s = () => Math.round((Date.now()-start)/1000);
