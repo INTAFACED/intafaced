@@ -1,2 +1,0 @@
-const hold=page.getByRole('button',{name:/Hold to buy/}); await hold.scrollIntoViewIfNeeded(); const r=await hold.boundingBox(); await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(45000);
-const x=(await page.locator('body').innerText()); const i=x.indexOf('Ethereum\n\nBuy'); print(x.slice(x.lastIndexOf('From its top'),x.lastIndexOf('From its top')+1500)); await t.snap('gh-held');
