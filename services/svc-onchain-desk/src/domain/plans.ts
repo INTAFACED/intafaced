@@ -1,14 +1,15 @@
 import type { Step, WalletView } from '@intafaced/onchain-desk-contract';
-import { endsWithHome, permissionStep } from '@intafaced/onchain-desk-contract/signed';
+import { endsWithHome, permissionStep, takenBy } from '@intafaced/onchain-desk-contract/signed';
 import { parseUnboundedAmount } from '@intafaced/money-math';
 import { hexOf } from '@intafaced/feature-kit';
-import { getAddress, isAddress, toHex, type Address, type Hex } from 'viem';
+import { getAddress, isAddress, toHex, zeroHash, type Address, type Hex } from 'viem';
 import { randomBytes } from 'node:crypto';
 import type { App } from '../app.js';
-import { behind, lower, type Block, type Gap, type Header } from '../chain/chain.js';
+import { behind, lower, type Block, type ChainEvent, type Gap, type Header } from '../chain/chain.js';
 import { COW, TOKENS, type Token } from '../chain/network.js';
+import type { Read } from '../chain/reports.js';
 import { eventsOn, readCursor, wayUp, type Cursor } from '../chain/scanner.js';
-import { planAppData } from '../cow/order.js';
+import { ownerInUid, planAppData } from '../cow/order.js';
 import {
   approve,
   balanceCheck,
@@ -59,7 +60,7 @@ import {
   type Plan,
 } from '../store/views.js';
 import { marketValue, pairOf } from './market.js';
-import { mayTradeAt, neededForOrders, needs, NO_LIMIT, termsOf } from './orders.js';
+import { mayTradeAt, needs, NO_LIMIT, termsOf } from './orders.js';
 
 /** Time for a person to look, and to send two transactions, before the first part opens. */
 const HEAD_START = 600;
@@ -96,17 +97,23 @@ export async function upToDate(
   // The newest blocks are linked to ours and read by their hashes. If the chain changed, what was counted is about to be forgotten.
   const way = await wayUp(app, cursor, head);
   if (way === null || way.base !== cursor.number) throw stillCounting();
-  if (!(await nothingIn(app, { wallet, account, blocks: way.blocks }))) throw stillCounting();
+  if (!(await nothingIn(app, { wallet, account, read: await eventsOn(app, way.blocks) }))) throw stillCounting();
   return head;
 }
 
-/** Whether these blocks hold nothing of this wallet's orders. A block that may hold something and was asked only once is not known yet. */
+/**
+ * Whether these blocks hold nothing of this wallet's orders. A block that may hold something and was asked only once is not known yet. `signed`: nor may
+ * they hold a trade of an order that the wallet signed, or the end of one by its number.
+ */
 async function nothingIn(
   app: App,
-  { wallet, account, blocks }: { wallet: Address; account: Address; blocks: readonly Header[] },
+  { wallet, account, read, signed = false }: { wallet: Address; account: Address; read: Read | null; signed?: boolean },
 ): Promise<boolean> {
-  const { events, sure } = await eventsOn(app, blocks);
-  if (!sure) return false;
+  if (!read?.sure) return false;
+  const { events } = read;
+  const ofWallet = (e: ChainEvent) =>
+    (e.kind === 'trade' && e.owner === wallet) || (e.kind === 'invalidated' && [wallet, account].includes(ownerInUid(e.uid)));
+  if (signed && events.some(ofWallet)) return false;
   const own = await app.sql<{ schedule: Hex }[]>`SELECT DISTINCT schedule FROM schedules WHERE wallet = ${wallet} AND account = ${account}`;
   const mine = new Set(own.map((row) => row.schedule));
   return !events.some(
@@ -775,26 +782,25 @@ async function viewAt(
   const time = cursor !== null && cursor.time > head.time ? cursor.time : head.time;
   const [accountOrders, orders, code, strays, elsewhere] = await Promise.all([
     ordersOf(app, { wallet, account, block: { number: at === head.hash || cursor === null ? head.number : cursor.number, time }, at }),
-    orderViews(app, { wallet }),
+    orderViews(app, { wallet, now: time }),
     at === 'stored' ? undefined : app.chain.code(account),
     unmatchedTrades(app, account),
     fetchesElsewhere(app, wallet, account),
   ]);
   const { plans } = accountOrders;
-  // What the contract says has ended before we counted it. One that only CoW dropped can still trade, so what it needs is still needed.
-  const closed = new Set(orders.filter((o) => o.state === 'filled' || (o.state === 'cancelled' && !o.mayStillTrade)).map((o) => o.uid));
   const late = at === 'stored' || behind(head) || cursor === null || head.number - cursor.number > BigInt(app.settings.confirmations);
   const balances = await Promise.all(
     (at === 'stored' ? [] : TOKENS).map(async (token) => {
       if (at === 'stored') throw new Error('nothing can be asked');
-      const [mine, waiting, forOrders, forPlans, ofAccount, neededOrders] = await Promise.all([
+      const [mine, waiting, forOrders, forPlans, ofAccount] = await Promise.all([
         app.chain.balance(token.address, wallet, at),
         app.chain.balance(token.address, account, at),
         app.chain.allowance(token.address, { owner: wallet, spender: COW.vaultRelayer.address }, at),
         app.chain.allowance(token.address, { owner: wallet, spender: COW.poller.address }, at),
         app.chain.allowance(token.address, { owner: account, spender: COW.vaultRelayer.address }, at),
-        neededForOrders(app.sql, { wallet, token, now: time, closed }),
       ]);
+      // Added up out of the very list that is shown, by the rule that whoever reads it goes by. Two reads could disagree about one that just ended.
+      const neededOrders = must(takenBy({ orders, plans: [] }, token.address, 'orders'), 'what the signed orders need');
       return { token, mine, waiting, forOrders, forPlans, ofAccount, neededOrders, neededPlans: neededForPlans(plans, token) };
     }),
   );
@@ -804,9 +810,15 @@ async function viewAt(
     plans: approvalOf(plans, { token: b.token, allowed: b.forPlans, elsewhere }),
     account: accountApprovalOf(accountOrders, b.token, b.ofAccount),
   }));
+  const read = newer === null ? null : await eventsOn(app, newer).catch(() => null);
   const all =
-    judged.every((is) => is.plans === 'right' && is.account === 'right') ||
-    (!late && newer !== null && (await nothingIn(app, { wallet, account, blocks: newer }).catch(() => false)));
+    judged.every((is) => is.plans === 'right' && is.account === 'right') || (!late && (await nothingIn(app, { wallet, account, read })));
+  // The blocks after our copy count as counted for this wallet where nothing of it is in them. All that was read above has to be of those very blocks, so
+  // our copy may not have gone over to another branch meanwhile.
+  const quiet = await nothingIn(app, { wallet, account, read, signed: true });
+  const after = quiet ? await readCursor(app.sql) : null;
+  const same = after !== null && [cursor?.hash, head.hash, ...(newer ?? []).flatMap((b) => [b.parent, b.hash])].includes(after.hash);
+  const counted = same ? head : cursor;
   const prices = at === 'stored' ? null : await pricesFor(app, { plans, time, at });
   const reason = (plan: Plan): string | null => {
     if (at === 'stored') {
@@ -866,7 +878,8 @@ async function viewAt(
     account: getAddress(account),
     accountExists: code !== undefined || (at === 'stored' && plans.length + accountOrders.others.length > 0),
     asOf: Number(cursor?.time ?? 0n),
-    countedTo: Number(cursor?.number ?? 0n),
+    countedTo: Number(counted?.number ?? 0n),
+    countedHash: counted?.hash ?? zeroHash,
     late,
     balances: balances.map((b, i) => {
       const { home, free } = homeOf(accountOrders, b.token, b.waiting);

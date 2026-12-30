@@ -54,7 +54,7 @@ function wasKept(): Held | null {
  * of it. What it hasn't got is shown as made elsewhere, so nothing is paid a second time without being asked about; `pay-made` has to go as well for that.
  * The same holds for what was ordered from their own wallet: the service has the order or nobody does, and only their signature made it one.
  */
-const PRIVATE = /^intafaced\.next\.(.+)\.(?:pay-(?:links|waits|made)|from-wallet-goings)$/;
+const PRIVATE = /^intafaced\.next\.(.+)\.(?:pay-(?:links|waits|made)|from-wallet-goings|from-wallet-halts)$/;
 /** Everybody's but that of `who`. */
 function sweep(who: string | null): void {
   try {
