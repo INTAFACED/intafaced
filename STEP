@@ -1,13 +1,4 @@
-const got=[]; const on = async r => { if (r.url().includes('/api/lab')) { try { got.push({u:new URL(r.url()).pathname, j:await r.json()}); } catch {} } };
-page.on('response', on); await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(3000);
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(8000);
-await page.getByText('Buy ETH when the price falls 5% in a day. Stop at 3%. Take profit at 3%.').last().click().catch(e=>print(e.message.slice(0,80))); await page.waitForTimeout(8000); page.off('response', on);
-print([...new Set(got.map(g=>g.u+' '+Object.keys(g.j)))]);
-const g = got.find(g=>/\/v1\/tests\//.test(g.u)); if (!g) return;
-const test=g.j.test??g.j; const r=test.result??test;
-print(Object.keys(test), Object.keys(r));
-const list = r.trades?.list ?? r.trades; print(Array.isArray(list)?list.length:typeof list, JSON.stringify(list?.[0]));
-print(JSON.stringify(r.costs??r.money??r.totals));
-if (Array.isArray(list)) { const dec=s=>{const m=String(s).match(/^(-?)(\d+)(?:\.(\d+))?$/); if(!m) return null; const v=BigInt(m[2])*10n**18n+BigInt((m[3]??'').padEnd(18,'0').slice(0,18)); return m[1]?-v:v;};
- const str=v=>{const n=v<0n?-v:v; return (v<0n?'-':'')+n/10n**18n+'.'+String(n%10n**18n).padStart(18,'0')};
- for (const k of Object.keys(list[0])) if (list.every(x=>typeof x[k]==='string' && dec(x[k])!==null)) print('sum '+k+' = '+str(list.reduce((a,x)=>a+dec(x[k]),0n))); }
+const got=[]; const on = async r => { if (/\/v1\/tests\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname)) { try { got.push(await r.json()); } catch {} } };
+page.on('response', on); await page.reload(); await page.waitForTimeout(8000);
+if (!got.length) { await page.getByText('Buy ETH when the price falls 5% in a day. Stop at 3%. Take profit at 3%.').last().click().catch(()=>{}); await page.waitForTimeout(8000); } page.off('response', on);
+const r=got[0]; print(JSON.stringify(r.money)); print(r.netPercent ?? '', JSON.stringify(r.trust).slice(0,300));
