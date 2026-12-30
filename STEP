@@ -1,6 +1,12 @@
-await page.getByRole('button', { name: /close is above 1[\s\S]*On BTC/ }).first().evaluate(b=>b.click()); await page.waitForTimeout(8000);
-const x = await page.locator('body').innerText();
-const i = x.indexOf('See its test'); print(x.slice(i-100, i+500)); print(x.match(/[^\n]*(\$49\d\.\d\d|worth|counted|read|can’t|right now)[^\n]*/g));
-await t.snap('run-day-uncounted');
-await t.go('/money'); await page.waitForTimeout(6000);
-const y = await page.locator('body').innerText(); print(y.match(/Everything you have\n[^\n]*|Your ideas\n[^\n]*\n[^\n]*/g)?.slice(0,3));
+const t2 = await open('phone'); const p = t2.page;
+await p.addInitScript(() => {
+  window.__seen = []; const real = window.fetch.bind(window);
+  const strip = (o) => { if (Array.isArray(o)) o.forEach(strip); else if (o && typeof o === 'object') { if ('made' in o && 'runId' in o && o.made) { window.__seen.push({ worth: o.worth }); o.made = null; } Object.values(o).forEach(strip); } };
+  window.fetch = async (...a) => { const r = await real(...a); const u = String(a[0]?.url ?? a[0]); if (!/strategyRuns\./.test(u)) return r; const j = await r.clone().json(); strip(j); return new Response(JSON.stringify(j), { status: r.status, headers: { 'content-type': 'application/json' } }); };
+});
+await p.reload(); await p.waitForTimeout(8000);
+if (/What you own/.test(await p.locator('body').innerText())) { await p.getByText('Test an idea', { exact: true }).first().click(); await p.waitForTimeout(3000); }
+await p.getByRole('button', { name: /close is above 1[\s\S]*On BTC/ }).first().evaluate(b=>b.click()); await p.waitForTimeout(8000);
+const x = await p.locator('body').innerText();
+print(await p.evaluate(()=>window.__seen?.slice(-1)), x.match(/[^\n]*(lies in|It has (lost|made))[^\n]*/g), (await p.getByRole('button').allInnerTexts()).filter(s=>/stop|bring/i.test(s)));
+await t2.snap('phone-run-uncounted');
