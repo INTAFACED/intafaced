@@ -1,4 +1,4 @@
-await t.go('/money');
-await page.waitForTimeout(4000);
-await t.snap('money-laptop');
-print((await page.locator('body').innerText()).slice(0, 3500));
+await page.getByRole('button', { name: 'Your account' }).first().click();
+await page.waitForTimeout(3000);
+await t.snap('account-laptop');
+print((await page.locator('body').innerText()).slice(0, 2500));
