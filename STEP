@@ -1,25 +1,2 @@
 t = await open('laptop'); page = t.page;
-await page.evaluate(() => {
-  window.__rec2 = []; const ids = new WeakMap(); let n = 0; const last = new WeakMap();
-  const scan = () => {
-    for (const el of document.querySelectorAll('button.item')) {
-      const s = el.textContent; if (!/^Bitcoin/.test(s)) continue;
-      const m = s.match(/(?:\D|^)(\d\d,\d{3}(?:\.\d)?)/); if (!m) continue;
-      if (!ids.has(el)) ids.set(el, n++);
-      const v = Number(m[1].replace(/,/g, ''));
-      if (last.get(el) !== v) { last.set(el, v); window.__rec2.push([Date.now(), ids.get(el) + ':' + el.className.trim() + ':' + (el.dataset.goes||''), v]); }
-    }
-  };
-  scan(); new MutationObserver(scan).observe(document, { subtree: true, childList: true, characterData: true });
-  window.__lie = true; window.__lies = 0; window.__rec.length = 0;
-});
-await page.waitForTimeout(100000);
-const d = await page.evaluate(() => ({ rec: window.__rec, rec2: window.__rec2, lies: window.__lies }));
-await page.evaluate(() => { window.__lie = false; });
-const ws = d.rec.filter(x => x[1] === 'ws');
-const t0 = d.rec2[0][0];
-const by = {};
-for (const [at, k, v] of d.rec2) (by[k] ??= []).push([((at - t0) / 1000).toFixed(1), v]);
-print('doctored', d.lies, 'stream msgs', ws.length);
-print('stream', ws.slice(0, 60).map(x => [((x[0] - t0) / 1000).toFixed(1), x[2]]).filter((x,i,a)=>!i||a[i-1][1]!==x[1]));
-for (const k in by) print(k, by[k].length, by[k].slice(0, 40));
+print(await page.evaluate(()=>[...document.querySelectorAll('button.item')].filter(e=>/^Bitcoin/.test(e.textContent)).map(e=>({t:e.textContent.slice(0,40), visible:e.checkVisibility({checkOpacity:true, checkVisibilityCSS:true}), inert:!!e.closest('[inert]'), hidden:!!e.closest('[aria-hidden=true]'), page:(e.closest('main')?.className||'').slice(0,40)}))));
