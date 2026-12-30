@@ -144,7 +144,11 @@ export const stopPriceOf = (base: Amount, long: boolean, percent: Amount): Amoun
   const away = div(mul(base, percent), HUNDRED);
   return long ? base - away : base + away;
 };
-const targetReached = ({ long, entry: { price } }: Open, close: Amount, percent: Amount | null): boolean => {
+export const targetReached = (
+  { long, price }: { readonly long: boolean; readonly price: Amount },
+  close: Amount,
+  percent: Amount | null,
+): boolean => {
   if (percent === null) return false;
   const away = div(mul(price, percent), HUNDRED);
   return long ? close >= price + away : close <= price - away;
@@ -288,7 +292,7 @@ export async function runEngine(input: EngineInput): Promise<EngineResult> {
     const wish = await input.signal.next(bar, side);
     if (i < input.tradeFrom) continue;
 
-    const target = now !== null && targetReached(now, bar.c, input.targetPercent);
+    const target = now !== null && targetReached({ long: now.long, price: now.entry.price }, bar.c, input.targetPercent);
     const decision = decide(side, wish, target);
     if (decision.both) skipped.push({ at: bar.t, why: 'it asked to buy and to sell short at the same moment' });
     decisions.push(`${decision.close ?? '-'}/${decision.open ?? '-'}`);

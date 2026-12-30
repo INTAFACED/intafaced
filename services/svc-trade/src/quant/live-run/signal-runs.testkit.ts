@@ -22,6 +22,7 @@ import { listedTestStore } from '../../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../../venue/venue-listing.js';
 import { PersonDayCounter } from '../../venue/person-day.js';
 import { SignedHere } from '../../venue/venue-without-wait.testkit.js';
+import type { AskLab } from './lab-wants.js';
 import { LiveRuns, parseLiveRunValues } from './live-runs.js';
 import { MemoryFreezeRead } from './ports.js';
 import { SignalRuns } from './signal-runs.js';
@@ -89,7 +90,14 @@ const mortal = (sql: Sql, death: Death): Sql =>
   });
 
 /** One practice exchange and one database, and as many processes of the service beside them as a test asks for. */
-export function signalWorld(database: Sql, { at = '2026-12-30T12:00:00.000Z', strategyRuns = true } = {}) {
+export function signalWorld(
+  database: Sql,
+  {
+    at = '2026-12-30T12:00:00.000Z',
+    strategyRuns = true,
+    asks = null,
+  }: { readonly at?: string; readonly strategyRuns?: boolean; readonly asks?: AskLab | null } = {},
+) {
   let clock = Date.parse(at);
   const now = () => new Date(clock);
   const file = new PracticeStore(':memory:');
@@ -223,6 +231,7 @@ export function signalWorld(database: Sql, { at = '2026-12-30T12:00:00.000Z', st
             worstPriceBps: values.bounds.worstPriceBps,
             closeSlippageBps: 1e3,
             largestOrder: a('5000'),
+            asks,
             now,
           });
     const runs = new LiveRuns({
