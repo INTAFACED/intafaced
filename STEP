@@ -1,19 +1,16 @@
 const B=(id)=>page.locator(`[data-box="${id}"]`);
-const state=async(w)=>print(w+' :: '+await page.evaluate(()=>{const q=(b)=>document.querySelector(`[data-box="${b}"]`);const tk=q('ticket1');return [...document.querySelectorAll('.box:not([hidden])')].filter(b=>b.querySelector('.boxMark')&&!/^chart[4-7]/.test(b.dataset.box)).map(b=>b.dataset.box+'='+b.querySelector('.boxMark').innerText.replace(/\s+/g,' ').trim()).join(', ')+' || DRAFT '+[...tk.querySelectorAll('input')].filter(e=>e.checkVisibility()).map(e=>(e.ariaLabel||'')+'='+e.value).join(', ')+' || SAID '+document.querySelector('.deskSaid').innerText.replace(/\s+/g,' ')+' || URL '+location.search}));
-const aim=async(box,g)=>{await B(box).locator('[data-menu]').first().click(); const pop=page.locator('.deskPop:popover-open'); print('menu '+box+': '+(await pop.innerText()).replace(/\s+/g,' ').slice(0,60)+' / '+await pop.locator('.linkRow button').evaluateAll(a=>a.map(x=>x.title||x.innerText).join('; '))); await pop.getByRole('button',{name:new RegExp('^'+g)}).click(); await page.keyboard.press('Escape'); await kit.wait(500);};
-// draft
-print(await B('ticket1').locator('button').nth(5).evaluate(e=>e.outerHTML)); await B('ticket1').locator('button').nth(5).click();
-for (const [n,v] of [['Size','1234'],['Auto-sell price','57777']]) { const f=B('ticket1').getByLabel(n,{exact:true}).first(); await f.fill(v); await f.press('Tab'); }
-await kit.wait(800);
-await state('draft typed');
-// chart2 into group 2 by its own mark
-await B('chart2').locator('.boxMark').click();
-await page.locator('.deskPop:popover-open').getByRole('button',{name:/^Group 2/}).click(); await page.keyboard.press('Escape'); await kit.wait(500);
-await state('chart2 in group 2');
-await aim('watchlist1','Group 2'); await state('watchlist aimed');
-await B('watchlist1').locator('button.watchrow',{hasText:'SOL'}).first().click(); await kit.wait(900); await state('watchlist SOL');
-await B('watchlist1').locator('button.watchrow',{hasText:'ETH'}).first().click(); await kit.wait(900); await state('watchlist ETH');
-await t.snap('watchlist-group2');
-await aim('orders1','Group 2');
-await B('orders1').locator('.openOrders button[data-goes]',{hasText:'SOL'}).first().click(); await kit.wait(900); await state('open orders SOL');
-await B('orders1').locator('.boxMark').click(); await kit.wait(500); await t.snap('orders-mark-open'); await page.keyboard.press('Escape');
+const state=async(w)=>print(w+' :: '+await page.evaluate(()=>{const q=(b)=>document.querySelector(`[data-box="${b}"]`);const tk=q('ticket1');return [...document.querySelectorAll('.box:not([hidden])')].filter(b=>b.querySelector('.boxMark')&&!/^chart[3-7]|^book|^trades|^strip/.test(b.dataset.box)).map(b=>b.dataset.box+'='+b.querySelector('.boxMark').innerText.replace(/\s+/g,' ').trim()).join(', ')+' || DRAFT '+[...tk.querySelectorAll('input:not([type=checkbox])')].filter(e=>e.checkVisibility()).map(e=>e.value).join(', ')+' || SAID '+document.querySelector('.deskSaid').innerText.replace(/\s+/g,' ')+' || URL '+location.search}));
+const aim=async(box,g)=>{const m=B(box).locator('[data-menu]').first(); await m.click(); const pop=page.locator('#'+(await m.getAttribute('popovertarget')).replace(/[^\w-]/g,(c)=>'\\'+c)); print('menu '+box+': '+(await pop.innerText()).replace(/\s+/g,' ').slice(0,50)+' / '+(await pop.locator('.linkRow button').evaluateAll(a=>a.map(x=>x.title||x.innerText).join('; ')))); await pop.getByRole('button',{name:new RegExp('^'+g)}).click(); await page.keyboard.press('Escape'); await kit.wait(500);};
+for (const [name,id,sel] of [['Scanner','scanner1','tbody button[data-goes]'],['Performance','relative1','.graphLegend button'],['Exposure','exposure1','.riskMarket']]) {
+  await page.getByRole('button',{name:'Add a box'}).click();
+  await page.locator('.deskPop:popover-open, [popover]:popover-open').getByRole('button',{name,exact:true}).first().click(); await kit.wait(2500);
+  await state(name+' added');
+  await aim(id,'Group 2');
+  const pick=async(c)=>{ const r=B(id).locator(sel,{hasText:c}).first(); if(!await r.count()) return print(id+' has no '+c+' row'); await r.click(); await kit.wait(1200); await state(name+' '+c); };
+  await pick('SOL'); await pick('ETH');
+}
+await t.snap('all-five');
+await page.reload(); await kit.settlePage?.(page); await kit.wait(3000); await state('RELOADED');
+await t.snap('reloaded');
+await B('watchlist1').locator('button.watchrow',{hasText:'SOL'}).first().click(); await page.keyboard.press('ArrowUp'); await kit.wait(900); await state('after reload: SOL then arrow up');
+await aim('scanner1','Group 1'); await B('scanner1').locator('tbody button[data-goes]',{hasText:'SOL'}).first().click(); await kit.wait(1200); await state('scanner back on 1, SOL');
