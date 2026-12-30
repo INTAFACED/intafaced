@@ -1,9 +1,10 @@
 var q=await home('phone'); var p=q.page; p.setDefaultTimeout(9000);
 var T=async()=>(await p.locator('body').innerText()).replace(/\s+/g,' ');
 await p.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3500);
-await p.getByRole('button',{name:/Trades by itself since/}).filter({visible:true}).first().click(); await kit.wait(2000);
-print('RUN '+(await T()).slice(0,2600)); await q.snap('a8phone');
-await p.getByRole('button',{name:'Stop it and close'}).filter({visible:true}).first().click();
-for(var i=0;i<8;i++){await kit.wait(2500); var s=await T(); if(/Bring it back|is back|closed/i.test(s)) break;}
-print('STOPPED '+(await T()).slice(0,2600)); await q.snap('a8stopped');
-for (const b of await p.getByRole('button').filter({visible:true}).all()) print('B '+(await b.innerText()).replace(/\s+/g,' ').slice(0,80));
+print('LAB '+(await T()).slice(600,1500));
+await p.getByRole('button',{name:/You stopped it|over|Stopped/i}).filter({visible:true}).first().click(); await kit.wait(2000);
+print('RUN '+(await T()).slice(0,2300));
+var b=p.getByRole('button',{name:/^Bring its/}).filter({visible:true}).first(); print(await b.innerText().catch(()=>'no back')); await b.click().catch(()=>{});
+for(var i=0;i<8;i++){await kit.wait(2500); var s=await T(); if(!/Bring its/.test(s)) break;}
+print('BACK '+(await T()).slice(0,500)+' … '+(await T()).slice(-900)); await q.snap('a9back');
+await p.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3500); print('MONEY '+(await T()).slice(0,900));
