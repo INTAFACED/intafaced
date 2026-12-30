@@ -53,12 +53,7 @@ const land = (to: HTMLElement | null): void => {
 };
 const Said = ({ alone, at }: { alone: Alone; at: string }): JSX.Element | null =>
   alone.said?.at === at ? (
-    <p
-      ref={land}
-      tabIndex={-1}
-      className={alone.said.good ? 'alone-said' : 'alone-said warn'}
-      role={alone.said.good ? 'status' : 'alert'}
-    >
+    <p ref={land} tabIndex={-1} className={alone.said.good ? 'alone-said' : 'alone-said warn'} role={alone.said.good ? 'status' : 'alert'}>
       {alone.said.words}
     </p>
   ) : null;
@@ -391,16 +386,18 @@ const stepWords = (ms: number): string => {
 export function Against({
   result,
   test,
+  isOver,
   phone = false,
 }: {
   result: AloneResult | null;
   test: LabResult | null;
+  isOver: boolean;
   phone?: boolean;
 }): JSX.Element {
   if (!result || !test)
     return <p className="words">{!result ? 'What it did can’t be read right now.' : 'Its test can’t be read right now.'}</p>;
   const [run, its] = [closedOf(result), testedOf(test)],
-    says = besideWords(run, its);
+    says = besideWords(run, its, isOver);
   return (
     <div className="alone-against">
       <p role="status">

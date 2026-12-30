@@ -95,7 +95,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         : LOADING;
 
   const nowRead = perKey((user) =>
-    deps.read(key(user, 'now'), (signal) => api().call(STRATEGY_RUNS_NOW, {}, { signal }), LOOK_MS, RETRY_MS),
+    deps.read(key(user, 'now'), (signal) => api().call(STRATEGY_RUNS_NOW, {}, { signal }), RUNS_MS, RETRY_MS),
   );
   const listRead = perKey((user) =>
     deps.read(key(user, 'runs'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), RUNS_MS, RETRY_MS),
