@@ -1,6 +1,4 @@
 const p = global.ph.page;
-await p.getByLabel('Search or say what to do').filter({visible:true}).first().tap(); await p.waitForTimeout(1000);
-await p.keyboard.type('stop everything'); await p.waitForTimeout(1500);
-await p.getByText(/^(Stop everything|What trades without you)$/).filter({visible:true}).first().tap(); await p.waitForTimeout(6000);
-print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,450));
-await global.ph.snap('stop-phone');
+const box = p.getByRole('combobox',{name:'Search or say what to do'}).filter({visible:true}).first();
+await box.fill('everything that trades without'); await p.waitForTimeout(2000);
+print(await p.getByRole('option').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\n/g,' ').slice(0,80)).join(' | ')));
