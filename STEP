@@ -1,5 +1,9 @@
 t = await open('phone'); page = t.page;
-await page.goto(kit.PUBLIC + '/deal/BTC-PERP'); await kit.settlePage(page); await page.waitForTimeout(3000);
-print(page.url().replace(/^https?:\/\/[^/]+/, '').replace(/[0-9]{6,}/, '<id>'));
-const x = (await page.locator('body').innerText()).split('\n').filter(Boolean).join(' / '); const k = x.indexOf('This trade'); print(x.slice(-900));
-await t.snap('phone-deal');
+await page.reload(); await kit.settlePage(page); await page.waitForTimeout(4000);
+const x = (await page.locator('body').innerText()).split('\n').filter(Boolean).join(' / '); print('PHONE after reload:', x.slice(x.indexOf('BTC long')));
+const l = await open('laptop');
+await l.page.goto(kit.PUBLIC + '/deal/BTC-PERP'); await kit.settlePage(l.page); await l.page.waitForTimeout(4000);
+const y = (await l.page.locator('body').innerText()).split('\n').filter(Boolean).join(' / '); const k = y.indexOf('What happened'); print('LAPTOP:', l.page.url().includes('/deal/'), y.slice(Math.max(0,k-300), k + 300));
+await l.snap('laptop-deal');
+await l.page.reload(); await kit.settlePage(l.page); await l.page.waitForTimeout(4000);
+const z = (await l.page.locator('body').innerText()).split('\n').filter(Boolean).join(' / '); const j = z.indexOf('What happened'); print('LAPTOP after reload:', z.slice(j, j + 150));
