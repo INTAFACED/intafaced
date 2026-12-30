@@ -1,5 +1,7 @@
+page.setDefaultTimeout(5000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
 await page.getByText('Order from your own wallet').first().click();
-await page.waitForTimeout(3000);
+await page.waitForTimeout(2500);
 await t.snap('order-own');
-print((await page.locator('body').innerText()).slice(0,2500));
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.join(' | ').replace(/\n/g,' ').slice(0,1500)));
+print((await page.locator('body').innerText()).slice(0,2200));
+print((await page.locator('button:visible').allInnerTexts()).join(' | ').replace(/\n/g,' ').slice(0,1500));
