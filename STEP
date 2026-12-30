@@ -1,2 +1,3 @@
-globalThis.toMine=async()=>{ await page.goto(kit.PUBLIC+'/trade',{waitUntil:'domcontentloaded'}); await page.getByText('Ethereum',{exact:true}).first().click(tm); await S(1200); };
-await page.getByText('What your wallet allows',{exact:true}).filter({visible:true}).last().click({timeout:2500}).catch(async()=>{ print('no link here', (await btns()).slice(-14)) }); await S(1500); print(page.url(), (await say()).slice(-600)); print((await page.locator('a:visible').evaluateAll(e=>e.map(x=>x.getAttribute('href')+' '+x.innerText.slice(0,30)))).slice(-10));
+await page.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(3000);
+const row=page.getByRole('button',{name:/Buy ETH for \$50, 12 times/}).filter({visible:true}).last(); print(await row.count()); await row.click(tm); await S(1200); print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-900));
+await page.getByRole('button',{name:'Stop it',exact:true}).filter({visible:true}).last().click(tm); await S(1500); print((await btns()).slice(-6)); 
