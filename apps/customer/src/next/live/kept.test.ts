@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Known, Live } from '../plug';
+import { Mine, shelfOf } from '../base/command/mine';
+import type { Known, Live, Plug } from '../plug';
 import { accountScope, keeper, noticeScope } from './kept';
 import type { Store } from './store';
 
@@ -231,4 +232,48 @@ describe('two tabs of one browser', () => {
     one.look();
     expect(readValue(one)).toEqual(['a', 'b']);
   });
+});
+
+// Catches: a line about paying somebody that an older version wrote down, offered again with the name until Search next saves something (#20745).
+it('never hands Search a payment line that was kept before, from this page or another tab', () => {
+  const key = 'intafaced.next.ann.command',
+    old = (name: string) =>
+      JSON.stringify({
+        uses: { 'page:money': { points: 1, at: 1, texts: [`pay @${name} 50`, 'money'] } },
+        words: [
+          { word: 'key', line: `0x${'ab'.repeat(32)}`, first: {} },
+          { word: 'scalp', line: 'long {market}', first: {} },
+        ],
+        recent: [`split the dinner bill with ${name}`, 'long btc 500'],
+        last: { row: 'line', act: 'review', text: `request @${name} 20` },
+      }),
+    clean = {
+      uses: { 'page:money': { points: 1, at: 1, texts: ['money'] } },
+      words: [{ word: 'scalp', line: 'long {market}', first: {} }],
+      recent: ['long btc 500'],
+    };
+  localStorage.setItem(key, old('zed'));
+  const who = here<string | null>('ann'),
+    kept = keeper(who)<unknown>('command', null),
+    plug: Partial<Plug> = { kept: () => kept as never },
+    shelf = shelfOf(plug as Plug),
+    mine = new Mine(shelf, () => 1);
+  expect(mine.kept).toEqual(clean);
+  expect(shelf.read()).toBe(shelf.read());
+
+  const heard = vi.fn();
+  mine.watch(heard);
+  localStorage.setItem(key, old('yan'));
+  kept.look();
+  expect(heard).toHaveBeenCalledOnce();
+  expect(mine.kept).toEqual(clean);
+  expect(shelf.read()).toBe(shelf.read());
+
+  mine.recent('ethereum');
+  expect(mine.kept.recent).toEqual(['ethereum', 'long btc 500']);
+  expect(localStorage.getItem(key)).not.toMatch(/zed|yan|abab/);
+
+  localStorage.setItem('intafaced.next.ben.command', '{"recent":[null]}');
+  who.set('ben');
+  expect(mine.kept).toEqual({ uses: {}, words: [], recent: [] });
 });

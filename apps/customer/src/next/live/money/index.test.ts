@@ -3551,6 +3551,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     ['in the wallet for orders, whose past nobody keeps', 'orders'],
     ['in the wallet, before anybody listed what moves there', 'wallet'],
     ['in the wallet, that no list saw come', 'unseen'],
+    ['in protected money, that no list saw come', 'protected'],
     ['in the wallet, from a person who sent it today', 'sent'],
   ])('counts no move of a whole day for a coin %s', async (_what, where) => {
     account('0xann', 'ann', '1020.5');
@@ -3558,7 +3559,13 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     w.tickers = { 'ETH-USDC': { mark: '2200', last: '2200', changePct: '10', change24h: '0.1' } };
     alwaysAt('ETH-USDC', '2000');
     if (where === 'orders') await orders(desk({ fuel: '1' }));
-    else w.answers.set('wallet', ok({ rows: [{ symbol: 'ETH', token: null, amount: '1' }], unread: [] }));
+    else if (where === 'protected') {
+      w.answers.set('wallet', ok({ rows: [], unread: [] }));
+      const coins = [{ asset: 'ETH', holds: '1', dollar: false }];
+      const kept = { address: '0xSAFE', owner: '0xKEY', key: 'main', everyday: '0xANN', network: 'Test', chainId: 1, coins, happened: [] };
+      const [accounts, paying] = [w.store({ value: [kept], at: Date.now() }), w.store([])];
+      (await load('./protected')).asksProtected({ accounts, paying } as never);
+    } else w.answers.set('wallet', ok({ rows: [{ symbol: 'ETH', token: null, amount: '1' }], unread: [] }));
     const row = { hash: '0xin', id: 'wallet:0xin:0', asset: 'ETH', amount: '1', at: Date.now() - 60_000, network: 'Test', failed: false };
     const sent = [{ ...row, link: null, way: 'in', with: '0xBEN', sure: true }];
     const passage = { network: 'Test', chainId: 1, from: where === 'wallet' ? Date.now() - day / 2 : 0, coins: null, costs: [] };
@@ -3567,7 +3574,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     const own = value<{ asset: string; value: string; day: string | null }[]>(holdings).find((one) => one.asset === 'ETH');
     expect(own).toMatchObject({ value: '2200', day: null });
     const now = change('1W', 'everything').read() as { value?: { coins: string; by?: { asset: string }[]; note?: string } };
-    if (where === 'unseen') {
+    if (where === 'unseen' || where === 'protected') {
       expect(now.value).toMatchObject({ coins: '0' });
       expect(now.value!.by!.some((one) => one.asset === 'ETH')).toBe(false);
     }
@@ -3583,6 +3590,14 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
   ])('counts no move from before it went out, for a coin that no list saw come and of which they sent %s', async (_what, lies, left) => {
     account('0xann', 'ann', '1020.5');
     history('0xann');
+    // the record of the day has its beginning too, so the row and the sum of the day are joined
+    const line = (...of: [number, string][]) => ({
+      known: true,
+      value: of.map(([days, worth]) => ({ at: new Date(Date.now() - days * day).toISOString(), value: worth })),
+    });
+    const pnl = line([6.9, '0'], [2, '0'], [1.01, '0'], [0.5, '20.5'], [0, '20.5']);
+    const accountValue = line([6.9, '0'], [2, '1000'], [1.01, '1000'], [0.5, '1020.5'], [0, '1020.5']);
+    for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, ok({ pnl, accountValue }));
     w.tickers = { 'ETH-USDC': { mark: '2200', last: '2200', changePct: '10', change24h: '0.1' } };
     alwaysAt('ETH-USDC', '2000');
     w.answers.set('wallet', ok({ rows: [{ symbol: 'ETH', token: null, amount: lies }], unread: [] }));
@@ -3599,6 +3614,9 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     w.answers.set('passage', ok({ network: 'Test', chainId: 1, from: 0, coins: null, costs: [], rows }));
     const { holdings, change } = await load('./then');
     expect(value<{ asset: string; day: string | null }[]>(holdings).find((one) => one.asset === 'ETH')?.day ?? null).toBeNull();
+    // Catches: "Ethereum $0.00, 0.0%" of the day, as if somebody knew that it made nothing (main, 31 Dec 2026).
+    const today = change('1D', 'everything').read() as { value: { by: readonly object[] } };
+    expect(today.value.by).toContainEqual(expect.objectContaining({ asset: 'ETH', where: 'wallet', exact: '0' }));
     const now = change('1W', 'everything').read() as { value: { coins: string; to: string; deposits: string; withdrawals: string } };
     expect(now.value).toMatchObject({ coins: '0', to: String(1020.5 + Number(left ?? 0)) });
     // Beside the 1,000 of their first day: what went out came in for the same, and wasn't theirs at the prices from before.

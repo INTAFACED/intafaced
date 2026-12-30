@@ -2,6 +2,7 @@
 import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp } from '../../base/dec.ts';
+import { toIdeaPage } from '../../base/lab-of.ts';
 import type { Change, Dec, Range } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { inCents } from '../../base/total.ts';
@@ -311,7 +312,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name={byName ? 'Send to an address' : 'Send to somebody'} />
         ) : null}
         {where === 'ideas' && leave ? (
-          <Row id="ideas" press={() => leave({ room: 'lab' })} face={<Sign of="find" />} name="Open your ideas" />
+          <Row id="ideas" press={() => toIdeaPage(leave)} face={<Sign of="find" />} name="Open your ideas" />
         ) : null}
         <Part name="What lies here" a="amount" b="worth" c="24h" />
         {mine
