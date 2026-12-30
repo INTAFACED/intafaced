@@ -1,11 +1,15 @@
-const main=page.locator('main.lab');
-await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(1500);
 const box=page.locator('textarea').first();
-for (const s of ["Buy HYPE when it falls 5% in a day, sell when it's up 3%", "Short SOL when the price rises 4% in a day"]) {
-  await box.fill(s); await page.getByRole('button',{name:'Read it back to me'}).click();
-  await page.getByRole('button',{name:/No, change the words/}).waitFor({timeout:30000}).catch(()=>{});
-  await page.waitForTimeout(1200);
-  print('=== '+s, await page.locator('.lab-hero').innerText().then(x=>x.split('With what')[0] + ' ||| ' + (x.split('Funding\nAs it was paid')[1]??'')));
-  await t.snap('nostop');
-  await page.getByRole('button',{name:/No, change the words/}).click().catch(()=>{}); await page.waitForTimeout(800);
-}
+await box.fill("Buy BTC when it falls 5% in a day, sell when it's up 3%"); await page.getByRole('button',{name:'Read it back to me'}).click();
+await page.getByText('Something is still missing').waitFor({timeout:30000});
+await page.getByPlaceholder('Add it here').fill('a 4% stop'); await page.getByRole('button',{name:'Add',exact:true}).click();
+await page.getByRole('button',{name:'Yes, test this'}).waitFor({timeout:30000});
+print('FIELD', await box.inputValue());
+await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.getByText('Where the money went').waitFor({timeout:120000}); await page.getByText('What is left').waitFor({timeout:120000});
+print((await page.locator('.lab-hero').innerText()));
+print((await page.locator('.lab-luck').innerText()).slice(0,600));
+print((await page.locator('.lab-again').innerText()));
+// final check
+await page.getByRole('button',{name:'Final check, once'}).click(); await page.waitForTimeout(600);
+print('--BEFORE', await page.locator('.lab-hero').innerText().then(x=>x.split('Kept back')[1]));
+await t.snap('final-before');
