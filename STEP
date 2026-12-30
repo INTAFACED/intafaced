@@ -1,4 +1,0 @@
-const p = (await open('phone')).page;
-await p.waitForTimeout(38000);
-const x = await p.locator('body').innerText();
-print(await p.evaluate(()=>new Date().toISOString()), x.match(/[^\n]*(lies in|over since|is back|still)[^\n]*/gi), (await p.getByRole('button').allInnerTexts()).filter(s=>/bring/i.test(s)));
