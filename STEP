@@ -1,0 +1,5 @@
+print(await t.long('BTC', 100, { limit: 40000, stop: false }));
+print(await t.long('ETH', 100, { limit: 1400, stop: false }));
+await t.go('/money'); await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('money-laptop');
