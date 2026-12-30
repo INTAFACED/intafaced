@@ -1,9 +1,1 @@
-const rpc = async (method, params = []) => (await (await fetch('http://127.0.0.1:6262', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
-globalThis.num = async () => parseInt(await rpc('eth_getTransactionCount', [user, 'latest']));
-await b(/What your wallet allows/).click(tm); await S(1800); print((await pane()).slice(-420)); await t.snap('allows'); print(await kit.pressable(page).then((x) => x.slice(-200)));
-const at = await num();
-P.faults.spoil = async (a, who) => { const x = a.result.signTransactionResult; if (!x) return a; const tx = V.parseTransaction('0x' + x.signedTransaction); const { r, s, v, yParity, ...rest } = tx; return { ...a, result: { signTransactionResult: { signedTransaction: (await who.account.signTransaction({ ...rest, to: '0x4444444444444444444444444444444444444444' })).slice(2) } } }; };
-await b(/Take everything away|Take .*away|Take it away/).click(tm); await S(9000); print('tampered:', (await pane()).slice(-500)); print(count(), 'number', at, await num()); await t.snap('tampered');
-P.faults.spoil = null; let lost = 0;
-await page.context().route('**/embeddedWallet.send*', async (route) => { if (lost++ < 2) { await route.fetch(); return route.abort('connectionreset'); } return route.continue(); });
-await b(/Take everything away|Take .*away|Take it away/).click(tm); await S(16000); print('lost twice:', lost, (await pane()).slice(-400)); print(count(), 'number', at, await num()); await t.snap('taken');
+print('now:', (await pane()).slice(-330)); print(count(), 'number', await num(), 'tries', await page.evaluate(() => Object.entries(localStorage).filter(([k]) => /embedded-wallet.sent/.test(k)).map(([k, v]) => [k.slice(0, 26), v.slice(0, 200)]))); await t.snap('taken2');
