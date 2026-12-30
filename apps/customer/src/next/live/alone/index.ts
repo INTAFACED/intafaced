@@ -25,7 +25,7 @@ import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneStep } from '
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { wrongWith, type Allowed } from './may-sign';
-import { AWAY, isLost, OTHER, SILENT, UNSAID, wordsOf } from './said';
+import { AWAY, isLost, OTHER, OVER, SILENT, UNASKED, UNSAID, wordsOf } from './said';
 import { moneyOf, nowOf, resultOf, runOf } from './shape';
 
 type Signature = z.input<typeof strategyRunSignedSchema>;
@@ -163,6 +163,8 @@ export function createAlone(deps: AloneDeps): AlonePart {
     return { words: a.status === 'failed' ? a.message : 'Your wallet didn’t sign it, so it doesn’t trade.' };
   }
 
+  /** What a wallet signed for a start and nobody answered yet, by person, wallet and start. The next press brings it again instead of asking for another. */
+  const unheard = new Map<string, Signature>();
   async function begin(ask: AloneAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> {
     const [user, owner, venue] = [userId.read(), address.read(), deps.venue()];
     // Something of it can stand from an earlier press, its money too. It goes on under the same number until our service says that it is over.
@@ -200,26 +202,30 @@ export function createAlone(deps: AloneDeps): AlonePart {
         },
         signed: with_,
       });
-    let signature: Signature | null = null,
+    const mine = `${user} ${owner} ${ask.id}`;
+    let signature: Signature | null = unheard.get(mine) ?? null,
       misses = 0;
     for (let round = 0; round < MOST_ROUNDS; round += 1) {
       const answer: Awaited<ReturnType<typeof call>> = await call(signature);
       if (changed()) return no(OTHER, begun);
       if (!answer.ok) {
         // The same call with the same signature is the question "did that work?".
-        if (isLost(answer) || answer.code === UNSAID) {
+        if (isLost(answer) || answer.code === UNSAID || answer.code === UNASKED) {
           const ms = AGAIN_MS[misses++];
-          if (ms === undefined) return { is: 'unanswered', words: SILENT };
+          if (ms === undefined)
+            return answer.code === UNASKED && signature === null ? no(wordsOf(answer), begun) : { is: 'unanswered', words: SILENT };
           await wait(ms);
           if (changed()) return no(OTHER, begun);
           continue;
         }
-        if (answer.code === 'quant.run_not_signing' || answer.code === 'quant.live_run_reused') {
+        unheard.delete(mine);
+        if (OVER.has(answer.code ?? '')) {
           drop(ask.id);
           return no(wordsOf(answer));
         }
         return no(wordsOf(answer), begun);
       }
+      unheard.delete(mine);
       misses = 0;
       const { run, sign, test } = answer.data;
       begun ||= run !== null || (sign !== null && sign.step !== 'open_account');
@@ -255,6 +261,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
       if (changed()) return no(OTHER, begun);
       begun = true;
       signature = { actionKey: sign.actionKey, signature: { digest: sign.digest, signature: by.signature, signedBy: owner } };
+      unheard.set(mine, signature);
     }
     return { is: 'unanswered', words: SILENT };
   }

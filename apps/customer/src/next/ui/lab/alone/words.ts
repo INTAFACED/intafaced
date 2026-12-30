@@ -3,7 +3,10 @@ import { add, cmp, div, inUnits, isDec, isZero, mul, plain, round, sign, sub } f
 import type { Dec, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
 import type { LabResult, LabRow, LabStep, LabTest } from '../../../plug/lab.ts';
-import { countOf, dollars, exact, pct, shortDay, STEP, toneOf } from '../words.ts';
+import type { Rules } from '../../../plug/rest.ts';
+import { countOf, dollars, exact, figure, pct, shortDay, STEP, toneOf } from '../words.ts';
+
+const DAY_MS = 86_400_000;
 
 export const STEP_MS: Readonly<Record<LabStep, number>> = {
   '1m': 60_000,
@@ -104,6 +107,22 @@ export function lossOf(each: Dec, test: Pick<LabTest, 'asRun' | 'rates'>): Dec |
   const fees = div(mul(add(test.rates.fee, test.rates.app ?? '0'), '2', 'ceil'), HUNDRED, 'ceil');
   return round(div(mul(each, add(test.asRun.stop, WORSE, fees), 'ceil'), HUNDRED, 'ceil'), 2, 'ceil');
 }
+/** How many trades that end at their stop fit into its limits: easier to picture than an amount. The service opens none that could go past one. */
+export function roomWords({ day, total }: Pick<AloneAsk['limits'], 'day' | 'total'>, one: Dec): string {
+  const n = (limit: Dec): string => figure(Number(round(div(limit, one, 'floor'), 0, 'floor')));
+  return `Its limits have room for ${n(day)} of those in a day and ${n(total)} in all.`;
+}
+/**
+ * When a new day begins for somebody who reached their own limit today, at 00:00 UTC. Before that no idea of theirs opens anything, also one that starts
+ * now. Null: they have no such limit or didn't reach it, as far as anybody knows.
+ */
+export function dayOver(rules: Rules | null, runs: readonly AloneRun[] | null, now: Time): Time | null {
+  const until = (Math.floor(now / DAY_MS) + 1) * DAY_MS,
+    most = rules?.dayLoss.now?.most,
+    lost = rules?.today.lost;
+  if (most && lost && (cmp(lost, most) >= 0 || rules?.met?.rule === 'dayLoss')) return until;
+  return runs?.some((one) => one.ownLimit && one.ended !== null && one.ended >= until - DAY_MS) ? until : null;
+}
 const amountIn = (typed: string): Dec | null => (isDec(typed) && cmp(typed, '0') > 0 ? plain(typed) : null);
 /** What stands wrong in a field, said beside it. An empty one is no fault: it only isn't filled in yet. */
 export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<Field, string>> {
@@ -188,7 +207,6 @@ export interface Again {
   readonly stood: readonly Dec[];
   readonly stopped: { readonly n: number; readonly at: Time; readonly by: 'day' | 'total' } | null;
 }
-const DAY_MS = 86_400_000;
 export function againWith(list: LabResult['list'], ask: { readonly each: Dec; readonly day: Dec; readonly total: Dec }): Again {
   const stood = ['0'] as Dec[];
   let stopped: Again['stopped'] = null,

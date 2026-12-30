@@ -27,6 +27,13 @@ const SAID: Readonly<Record<string, string>> = {
 export const SILENT = 'No answer came. Press again: it goes on where it was, and nothing happens twice.';
 /** The service's own word for it: the exchange hasn't said yet what became of a signature. The same call asks again. */
 export const UNSAID = 'quant.live_plan_unavailable';
+/** Something couldn't be asked just now, so nothing was decided. The same call may be made again. */
+export const UNASKED = 'quant.strategy_unavailable';
+/**
+ * After one of these the number of a start never works again: the next one needs a new number. `quant.strategy_refused` isn't one of them. It also stands
+ * for what can lift, such as a frozen account, and its money can lie in the start's account by then: a new number would move that a second time.
+ */
+export const OVER: ReadonlySet<string> = new Set(['quant.run_not_signing', 'quant.live_run_reused']);
 export const OTHER = 'Another account or wallet is open now. Nothing more was signed.';
 export const AWAY = 'This can’t be read right now, so nobody can say that nothing trades.';
 

@@ -6,7 +6,7 @@ import { NOT_YET } from '../../../base/known.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
-import { Face, long, many, when } from '../../columns/kit.tsx';
+import { Face, hour, long, many, when } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
 import { Amount, Lit, whyOf } from '../parts.tsx';
 import type { Lab } from '../state.ts';
@@ -34,6 +34,7 @@ import {
   meanOf,
   namedOf,
   paceOf,
+  roomWords,
   sentence,
   signWords,
   SIGNS,
@@ -105,7 +106,7 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
 
 /** Nothing is filled in for them. What their amounts come to stands beside them while they type. */
 export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; test: LabTest; result: LabResult }): JSX.Element | null {
-  const { form, know, begun, room, wrong, means, far, wants, ready, missing, set, candle, bigger, knows, go, at } = alone.form(
+  const { form, know, begun, room, waits, wrong, means, far, wants, ready, missing, set, candle, bigger, knows, go, at } = alone.form(
       test,
       knowOf(result, known(lab.rows) ?? []),
       result.start,
@@ -200,14 +201,25 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
       </section>
       <section>
         <h3>What that means</h3>
+        {waits ? (
+          <p className="alone-waits">
+            <b>You reached your own limit for today.</b> You can start it now, and it opens nothing before the new day at 00:00 UTC
+            {hour(waits) === '00:00' ? '' : `, ${hour(waits)} for you`}.
+          </p>
+        ) : null}
         {means && one ? (
           <ul className="alone-means">
             <li>
               <Lit of={`It trades only ${test.coin}, with ${exact(means.each, false)} at a time and one trade at a time.`} />
             </li>
+            {test.asRun.target ? (
+              <li>
+                <Lit of={`It takes its profit at ${test.asRun.target}%, as in its test, once a candle closes there.`} />
+              </li>
+            ) : null}
             <li>
               <Lit
-                of={`A trade that ends at its stop, ${pct(means.stop, 1, false).replace('.0%', '%')} away, loses about ${exact(one, false)} with fees. ${stopsWords(means.limits.total, one)}`}
+                of={`A trade that ends at its stop, ${pct(means.stop, 1, false).replace('.0%', '%')} away, loses about ${exact(one, false)} with fees. ${roomWords(means.limits, one)}`}
               />
             </li>
             <li>
@@ -217,7 +229,7 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
             </li>
             <li>
               <Lit
-                of={`If the price jumps past a stop it can lose more than that, but never more than the ${exact(means.money, false)} it got.`}
+                of={`A limit is no guarantee: if the price jumps past a stop it can lose more than that, but never more than the ${exact(means.money, false)} it got.`}
               />
             </li>
           </ul>
@@ -273,11 +285,6 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
       </footer>
     </form>
   );
-}
-/** How many stops in a row its limit survives: easier to picture than an amount. */
-function stopsWords(total: Dec, one: Dec): string {
-  const n = Number(round(div(total, one, 'floor'), 0, 'floor'));
-  return n >= 1000 ? '' : `${n === 1 ? 'One such loss uses' : `${n} in a row use`} up what it may lose in all.`;
 }
 
 // ---------------------------------------------------------------- one that trades
