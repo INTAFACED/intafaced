@@ -5306,7 +5306,7 @@ it('the phone: of two coins each opens its own page', async () => {
 it('the desk: what the search writes on a button is the key that does the same', async () => {
   await show(desktop(plugOf()));
   const now = (field: HTMLInputElement): string =>
-      `${field.isConnected ? field.value : 'gone'}|${wordsOf(modal() ?? document.createElement('b'))}|${modal()?.querySelector('[role=option][aria-selected=true]')?.id}`,
+      `${field.isConnected ? field.value : 'gone'}|${wordsOf(modal() ?? document.createElement('b'))}|${modal()?.querySelector('[role=option][aria-selected=true]')?.id.replace(/^.*_/, '')}`,
     wrong: string[] = [];
   let met2 = 0;
   for (const words of ['what if everything falls 10%', 'what if btc falls 5%', 'what if eth falls 5%'])
