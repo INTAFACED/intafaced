@@ -1,3 +1,9 @@
 page.setDefaultTimeout(6000);
 await form.locator('.orderAction button').last().click(); await page.waitForTimeout(2500);
-print('after allow', (await see()).action, await page.locator('dialog[open]').allInnerTexts());
+print('after stops', (await see()).action);
+const open = async () => (await kit.venueBook(user).catch((e) => String(e)));
+await form.locator('.orderAction button').last().click(); await page.waitForTimeout(1800);
+const d = page.locator('dialog[open]');
+print('review', await d.innerText(), 'before', await open());
+await t.snap('review');
+globalThis.d = d; globalThis.bookNow = open;
