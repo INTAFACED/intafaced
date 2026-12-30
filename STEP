@@ -1,6 +1,7 @@
-await page.keyboard.press('Escape');
-t = await home('phone'); page = t.page; await page.waitForTimeout(3000);
-await page.getByText('Am I safe?').first().click(); await page.waitForTimeout(1500);
+t = await home('phone'); page = t.page; await page.waitForTimeout(2000);
+await page.mouse.click(300,757); await page.waitForTimeout(1500);
 await page.keyboard.type('scan Morning Breakouts'); await page.waitForTimeout(2500);
 print(page.viewportSize(), (await page.getByRole('option').allInnerTexts()).map(s=>s.replace(/\n/g,' | ')));
-await t.snap('search3');
+await t.snap('search4');
+const c = page.getByRole('option',{name:/Morning Breakouts charts/});
+if (await c.count()) { await c.click(); await page.waitForTimeout(3000); await t.snap('search5'); print(page.url().replace(/https:\/\/[^/]+/,'')); }
