@@ -1,4 +1,9 @@
-const p=await home('phone'); await p.page.goto('https://app.local-test.invalid/money/activity'); await kit.wait(6000);
-await p.page.getByText('0.0994 ETH at 2,430').first().click(); await kit.wait(2000);
-await p.page.getByText('This trade, from its first order on').click(); await kit.wait(4000); await p.snap('liq-timeline');
-print((await p.page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,200}(force|liquidat).{0,200}/i)?.[0] || 'no word force/liquidat; ' + (await p.page.locator('[role=dialog]').allInnerTexts()).join(' ').replace(/\s+/g,' ').slice(0,500));
+t=await home('laptop'); page=t.page;
+await kit.price('ETH',3000);
+await page.goto('https://app.local-test.invalid/uc/account'); await kit.wait(5000); await page.getByText('The money here').first().click(); await kit.wait(2000);
+await page.getByRole('button',{name:'Begin again with $10,000'}).click(); await kit.wait(6000);
+print((await page.locator('.y-form').first().innerText()).replace(/\s+/g,' ').slice(0,200));
+print('rows:', (await page.locator('.y-rows').last().innerText()).replace(/\s+/g,' '));
+await page.goto('https://app.local-test.invalid/home'); await kit.wait(5000);
+print(await t.long('ETH', 100000, {stop:false, leverage:25}).catch(e=>String(e).slice(0,300)));
+const b=await kit.venueBook(user); print(JSON.stringify(b.positions).replace(/0x[0-9a-fA-F]+/g,'0x'));
