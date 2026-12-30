@@ -1,4 +1,2 @@
-await page.getByText('From my wallet').first().click(); await page.waitForTimeout(6000);
-print((await page.locator('aside, [class*=side], body').first().innerText()).replace(/\n+/g,' · ').slice(0,200));
-print(page.url());
-await t.snap('wallet');
+await page.getByRole('button',{name:/your wallet/i}).last().click(); await page.waitForTimeout(12000);
+await t.snap('signed');
