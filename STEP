@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: 'Yes, test this' }).click(); await page.waitForTimeout(12000);
-await t.snap('g-laptop-idea4');
-const b = (await page.locator('body').innerText()); print(b.slice(-2200).replace(/\n+/g,' | '));
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/trade|Trade|Go on|final|Start/.test(x)).join(' || ').replace(/\n/g,' '));
+await page.getByRole('button', { name: /Let it trade/ }).first().click(); await page.waitForTimeout(5000);
+await t.snap('g-laptop-let1');
+const d = page.getByRole('dialog').last(); const sec = (await d.count()) ? d : page.getByRole('region',{name:/Let it trade by itself/});
+print((await sec.innerText().catch(async()=> (await page.locator('body').innerText()).slice(-1500))).replace(/\n+/g,' | ').slice(0,1800));
