@@ -1,4 +1,5 @@
-await page.setViewportSize({width:1000, height:640}); await page.waitForTimeout(2000);
-await page.getByRole('button', {name:/Order box/}).first().click(); await page.waitForTimeout(500);
-await page.getByRole('button', {name:/Duplicate/}).filter({hasText:'Duplicate'}).last().click(); await page.waitForTimeout(2000);
+await page.setViewportSize({width:1000, height:560}); await page.waitForTimeout(1500);
+for (let i=0;i<2;i++) { await page.getByRole('button', {name:/Order box/}).first().click(); await page.waitForTimeout(500);
+await page.getByRole('button', {name:/Duplicate/}).filter({hasText:'Duplicate'}).last().click(); await page.waitForTimeout(2000); }
 await t.snap('dup'); print(await page.locator('[role=tab]:visible').allInnerTexts());
+print(await page.getByRole('button', {name:/Order box/}).count());
