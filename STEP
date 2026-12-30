@@ -1,5 +1,2 @@
-await page.locator('button:visible', {hasText:/^15m$/}).nth(1).click(); await page.waitForTimeout(1500);
-const s = await page.locator('body').ariaSnapshot();
-const i = s.search(/dialog|menu|listbox|1 hour|4 hours|30m/);
-print(i, s.slice(Math.max(0,i-200), i+1200));
-await t.snap('interval-menu2');
+await page.mouse.move(845,87); await page.mouse.click(845,87); await page.waitForTimeout(1500);
+await t.snap('interval-menu3');
