@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from 'react';
-import { composing } from '../../../base/keys';
+import { composing, isApple } from '../../../base/keys';
 import { away } from './window';
 import type { useBench } from './Boxes';
 import { partOf } from './Boxes';
@@ -56,12 +56,19 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
       if (
         e.defaultPrevented ||
         composing(e) ||
-        (e.target instanceof window.Element &&
-          e.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable]:not([contenteditable=false])')) ||
         globalThis.document.querySelector('.summit dialog[open], .summit .workArea[inert]') ||
         document.querySelector('.summit dialog[open]')
       )
         return;
+      const alt = e.altKey && !e.metaKey && !e.ctrlKey && !e.getModifierState('AltGraph');
+      if (
+        e.target instanceof window.Element &&
+        e.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable]:not([contenteditable=false])')
+      ) {
+        // Back and Forward would discard the edit. On a Mac these arrows move by word instead.
+        if (alt && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !isApple()) e.preventDefault();
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'KeyZ') {
         e.preventDefault();
         if (e.shiftKey) store.redo();
@@ -73,7 +80,7 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
         store.fill(null);
         return;
       }
-      if (!e.altKey || e.metaKey || e.ctrlKey || e.getModifierState('AltGraph')) return;
+      if (!alt) return;
       const id = now(),
         name = partOf(store.read().desk.boxes[id]?.kind ?? '')?.name ?? 'Box',
         side = SIDES[e.key];

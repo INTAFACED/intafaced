@@ -278,10 +278,18 @@ it('leaves the keyboard with the field and gives panel keys back after focus lea
     event.getModifierState = (name) => graph && name === 'AltGraph';
     return document.activeElement!.dispatchEvent(event);
   };
+  const platform = vi.spyOn(navigator, 'platform', 'get');
   for (const field of ticket.querySelectorAll<HTMLElement>('input, textarea, select, [contenteditable]')) {
     field.focus();
-    for (const code of ['KeyW', 'KeyD', 'ArrowLeft', 'ArrowDown', 'Backspace', 'Enter', 'Digit1', 'BracketRight'])
-      expect(key(code), code).toBe(true);
+    for (const code of ['KeyW', 'KeyD', 'ArrowDown', 'Backspace', 'Enter', 'Digit1', 'BracketRight']) expect(key(code), code).toBe(true);
+    for (const arrow of ['ArrowLeft', 'ArrowRight']) {
+      platform.mockReturnValue('Linux');
+      expect(key(arrow)).toBe(false);
+      expect(key(arrow, { altKey: true }, true)).toBe(true);
+      expect(key(arrow, { altKey: true, isComposing: true })).toBe(true);
+      platform.mockReturnValue('MacIntel');
+      expect(key(arrow)).toBe(true);
+    }
     expect(key('KeyZ', { ctrlKey: true })).toBe(true);
     expect(key('KeyZ', { metaKey: true, shiftKey: true })).toBe(true);
     expect(document.activeElement).toBe(field);
