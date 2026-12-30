@@ -34,7 +34,7 @@ const run = async ({ id, edits = [], from: first, stories, env = {} }) => {
     code = await new Promise((done) => {
       const p = spawn('node_modules/.bin/vitest', ['run', `${dir}-${name}/owner-stories.test.ts`], {
         cwd: app,
-        env: { ...process.env, SEED: String(first), STORIES: String(stories), SHRINK: '0', VITEST_MAX_WORKERS: '1', ...env },
+        env: { ...process.env, SEED: String(first), STORIES: String(stories), SHRINK: '0', VITEST_MAX_WORKERS: '1', NO_COLOR: '1', ...env },
       });
       p.stdout.on('data', (d) => (said += d));
       p.stderr.on('data', (d) => (said += d));

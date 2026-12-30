@@ -1,6 +1,7 @@
 import { WALLET_NODE_DOWN, WALLET_NODE_NO_WALLET, WALLET_NODE_UNSET } from '@intafaced/contracts/protocol-embedded-wallet';
 import {
   madeWalletSendsOn,
+  WALLET_SEND_CLOSED,
   WALLET_SEND_FEE,
   WALLET_SEND_REAL_NETWORK,
   WALLET_SEND_REFUSED,
@@ -11,7 +12,6 @@ import {
   InsufficientFundsError,
   IntrinsicGasTooHighError,
   IntrinsicGasTooLowError,
-  isAddressEqual,
   parseTransaction,
   recoverTransactionAddress,
   serializeTransaction,
@@ -22,53 +22,63 @@ import {
 } from 'viem';
 import { handInLimit } from '../keeper/hand-in.js';
 import { EmbeddedWalletRefusedError, type EmbeddedWalletRow, type EmbeddedWalletStore } from './embedded.js';
-import { handedInOf, type HandedInStore } from './handed-in.js';
 import type { SignatureCounter } from './may-sign.js';
 import { askNode, nodePost, type NodePost, type WalletNodes } from './node-read.js';
+import { handedInOf, type SendStore } from './sends.js';
 
 export interface WalletNodeSendDeps {
-  readonly store: Pick<EmbeddedWalletStore, 'find'>;
+  /** Who has which wallet. A person can have two. */
+  readonly walletOf: (userId: string, address: string) => Promise<EmbeddedWalletRow | null>;
   readonly nodes: () => WalletNodes;
   readonly post?: NodePost;
   readonly mayHandIn?: (userId: string, hash: string) => boolean;
-  readonly handedIn: HandedInStore;
-  /** Every signature is paid for. Throws when this one had no room. */
+  readonly sends: SendStore;
+  /** Every signature of a wallet at the paid provider is paid for. Throws when this one had no room. */
   readonly counted: SignatureCounter['sent'];
   readonly now?: () => Date;
 }
 
 const no = (why: string) => new EmbeddedWalletRefusedError(WALLET_SEND_REFUSED, `${why} Nothing was sent.`);
 
-/** The wallet of this person that signs at the paid provider, and the node for a network where it may send. */
-export async function walletThatSends(
-  { store, nodes }: Pick<WalletNodeSendDeps, 'store' | 'nodes'>,
-  userId: string,
-  chainId: number,
-): Promise<{ wallet: EmbeddedWalletRow; url: string }> {
+const nobodys = () =>
+  new EmbeddedWalletRefusedError(WALLET_NODE_NO_WALLET, 'This person has no made wallet that sends here. Nothing was sent.');
+
+/** The wallets of a person that we made, each by its address. */
+export const walletsOf =
+  (...stores: readonly (Pick<EmbeddedWalletStore, 'find'> | undefined)[]): WalletNodeSendDeps['walletOf'] =>
+  async (userId, address) => {
+    const rows = await Promise.all(stores.map((store) => store?.find(userId)));
+    return rows.find((row) => row?.address.toLowerCase() === address.toLowerCase()) ?? null;
+  };
+/** Throws when it is somebody else's: another tab may have signed them in. */
+export async function theirs(walletOf: WalletNodeSendDeps['walletOf'], userId: string, address: string): Promise<EmbeddedWalletRow> {
+  const wallet = await walletOf(userId, address);
+  if (!wallet) throw nobodys();
+  return wallet;
+}
+
+/** The node for a network where a made wallet may send. */
+export function nodeThatSends(nodes: () => WalletNodes, chainId: number): string {
   if (!madeWalletSendsOn(chainId))
     throw new EmbeddedWalletRefusedError(WALLET_SEND_REAL_NETWORK, 'This wallet sends on practice networks only. Nothing was sent.');
   const set = nodes();
   const url = set.kind === 'set' ? set.urls.get(chainId) : undefined;
   if (!url) throw new EmbeddedWalletRefusedError(WALLET_NODE_UNSET, `No node is set for chain ${chainId}. Nothing was sent.`);
-  const wallet = await store.find(userId);
-  if (!wallet || wallet.test)
-    throw new EmbeddedWalletRefusedError(WALLET_NODE_NO_WALLET, 'This person has no made wallet that sends here. Nothing was sent.');
-  return { wallet, url };
+  return url;
 }
 
 const isTypeTwo = (raw: string): raw is TransactionSerialized & Hex => /^0x02(?:[0-9a-fA-F]{2})+$/.test(raw);
 
-/** Null when it may go on, else what is wrong with it. We are no open relay: it is for this network, and this person's own wallet really signed it. */
-async function wrongWith(raw: TransactionSerialized & Hex, chainId: number, wallet: Address): Promise<string | null> {
+/** Who signed it, or what is wrong with it. We are no open relay: it is for this network, and whoever asks has to own the wallet that signed it. */
+async function signerOf(raw: TransactionSerialized & Hex, chainId: number): Promise<{ signer: Address } | { wrong: string }> {
   try {
     const tx = parseTransaction(raw);
-    if (tx.chainId !== chainId) return 'It is for another network.';
-    if (!tx.to) return 'It goes to nobody.';
-    if ('accessList' in tx && tx.accessList?.length) return 'It has an access list.';
-    if (!isAddressEqual(await recoverTransactionAddress({ serializedTransaction: raw }), wallet)) return 'Another wallet signed it.';
-    return null;
+    if (tx.chainId !== chainId) return { wrong: 'It is for another network.' };
+    if (!tx.to) return { wrong: 'It goes to nobody.' };
+    if ('accessList' in tx && tx.accessList?.length) return { wrong: 'It has an access list.' };
+    return { signer: await recoverTransactionAddress({ serializedTransaction: raw }) };
   } catch {
-    return 'It can’t be read, or nobody signed it.';
+    return { wrong: 'It can’t be read, or nobody signed it.' };
   }
 }
 
@@ -84,16 +94,19 @@ const NEVER_WENT = [InsufficientFundsError, IntrinsicGasTooHighError, IntrinsicG
 const OFFERS_TOO_LITTLE = [FeeCapTooLowError.nodeMessage, /underpriced/i];
 
 /**
- * Hands a signed transaction to our node. The same one twice goes in once, and both times this says so. It is noted before the node gets it, so whoever
- * lost the answer finds it. While nobody can say whether it went, it throws without a code. What it throws never carries the transaction, so no log does.
+ * Hands a signed transaction to our node, while the press it belongs to is open. The same one twice goes in once, and both times this says so. It is noted
+ * before the node gets it, so whoever lost the answer finds it. While nobody can say whether it went, it throws without a code. What it throws never carries
+ * the transaction, so no log does.
  */
 export function walletNodeSender(deps: WalletNodeSendDeps) {
-  const { store, nodes, post = nodePost, mayHandIn = handInLimit(), handedIn, counted, now = () => new Date() } = deps;
-  return async (userId: string, { chainId, signed }: { chainId: number; signed: string }): Promise<{ hash: Hex }> => {
-    const { wallet, url } = await walletThatSends({ store, nodes }, userId, chainId);
+  const { walletOf, nodes, post = nodePost, mayHandIn = handInLimit(), sends, counted, now = () => new Date() } = deps;
+  return async (userId: string, { id, chainId, signed }: { id: string; chainId: number; signed: string }): Promise<{ hash: Hex }> => {
+    const url = nodeThatSends(nodes, chainId);
     if (!isTypeTwo(signed)) throw no('Only a transaction of type 2 is taken.');
-    const wrong = await wrongWith(signed, chainId, wallet.address);
-    if (wrong) throw no(wrong);
+    const by = await signerOf(signed, chainId);
+    if ('wrong' in by) throw no(by.wrong);
+    const wallet = await theirs(walletOf, userId, by.signer);
+    const of = { wallet: wallet.address, chainId };
     const at = now();
     const one = handedInOf(signed, chainId, at);
     const { hash } = one;
@@ -102,7 +115,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
         WALLET_SEND_TOO_MANY,
         'So many were sent within an hour that this one has to wait. Nothing was sent.',
       );
-    await counted(userId, { chainId, unsigned: unsignedOf(signed) }, at);
+    if (!wallet.test) await counted(userId, { chainId, unsigned: unsignedOf(signed) }, at);
     const ask = (method: string, params: unknown[]) => askNode(post, { url, chainId, method, params });
     const on = await ask('eth_chainId', []);
     if (typeof on.result !== 'string' || !/^0x[0-9a-fA-F]{1,16}$/.test(on.result) || Number(BigInt(on.result)) !== chainId)
@@ -118,7 +131,8 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
           result.hash.toLowerCase() === hash,
         () => false,
       );
-    const first = await handedIn.note(userId, one);
+    if ((await sends.handIn(of, id, one)) === 'closed')
+      throw new EmbeddedWalletRefusedError(WALLET_SEND_CLOSED, 'It was pressed again since, or it came too late. This one doesn’t go in.');
     if (await known()) return { hash };
     const answer = await ask('eth_sendRawTransaction', [signed]).catch(() => null);
     if (typeof answer?.result === 'string' && answer.result.toLowerCase() === hash) return { hash };
@@ -126,10 +140,9 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     const said = answer?.error?.message;
     const little = said !== undefined && OFFERS_TOO_LITTLE.some((words) => words.test(said));
     if (little || (said !== undefined && NEVER_WENT.some(({ nodeMessage }) => nodeMessage.test(said)))) {
-      // An earlier try of the very same one may have gone in, so only the first leaves no trace.
-      if (first) await handedIn.forget(userId, chainId, hash);
-      if (little) throw new EmbeddedWalletRefusedError(WALLET_SEND_FEE, 'The network takes more for it by now. Nothing was sent.');
-      throw no('The network turned it down.');
+      await sends.neverWent(of, hash);
+      if (little) throw new EmbeddedWalletRefusedError(WALLET_SEND_FEE, 'The network takes more for it by now.');
+      throw new EmbeddedWalletRefusedError(WALLET_SEND_REFUSED, 'The network turned it down.');
     }
     throw new Error('whether the transaction went out is not known');
   };

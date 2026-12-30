@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { keccak256, serializeTransaction, stringToHex, type Address, type Hex } from 'viem';
+import { keccak256, parseTransaction, serializeTransaction, stringToHex, type Address, type Hex, type TransactionSerialized } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
@@ -57,6 +58,8 @@ function signedIn(userId: string) {
   return edge({ headers: { ...headers, 'x-intafaced-region': 'DE' }, id: 'req-signed' });
 }
 
+const callOf = (what: Parameters<typeof callWords>[0]): Hex => keccak256(stringToHex(callWords(what)));
+
 /** `does`: what the node does with a transaction handed to it. */
 async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string } = 'takes', on = CHAIN, ceiling: number | null = 400) {
   const store = new MemoryEmbeddedWalletStore();
@@ -103,7 +106,21 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
       paidLog: () => {},
     },
   });
-  const as = (userId: string) => router.createCaller(signedIn(userId)).embeddedWallet;
+  const as = (userId: string) => {
+    const it = router.createCaller(signedIn(userId)).embeddedWallet;
+    /** Pressed, then handed in, as a page does it. */
+    const send = async ({ chainId, signed }: { chainId: number; signed: string }) => {
+      const id = randomUUID();
+      const tx = /^0x02(?:[0-9a-f]{2}){60,}$/.test(signed) ? parseTransaction(signed as TransactionSerialized) : null;
+      const wallet = { [ALICE]: alice, [BOB]: bob, [TESTER]: tester }[userId]?.address;
+      if (tx?.to && wallet) {
+        const call = callOf({ chainId, to: tx.to, value: tx.value ?? 0n, data: tx.data ?? '0x' });
+        await it.open({ id, chainId, wallet, nonce: tx.nonce ?? 0, call, from: 0 }).catch(() => null);
+      }
+      return it.send({ id, chainId, signed });
+    };
+    return Object.assign(Object.create(it) as typeof it, { send, handIn: it.send });
+  };
   return { node, paid, as, router };
 }
 const said = (work: Promise<unknown>) =>
@@ -136,9 +153,8 @@ describe('our service hands on what a made wallet signed', () => {
     const s = await stand();
     const good = await alice.signTransaction(FIELDS);
     const sent = async (userId: string, signed: string, chainId = CHAIN) => said(s.as(userId).send({ chainId, signed }));
-    expect(await sent(BOB, good)).toBe('wallet.send_refused');
-    expect(await sent(ALICE, await bob.signTransaction(FIELDS))).toBe('wallet.send_refused');
-    expect(await sent(TESTER, await tester.signTransaction(FIELDS))).toBe('wallet.node_no_wallet');
+    expect(await sent(BOB, good)).toBe('wallet.node_no_wallet');
+    expect(await sent(ALICE, await bob.signTransaction(FIELDS))).toBe('wallet.node_no_wallet');
     expect(await sent(NOBODY, good)).toBe('wallet.node_no_wallet');
     expect(await sent(ALICE, await alice.signTransaction({ ...FIELDS, chainId: 1 }), 1)).toBe('wallet.send_real_network');
     expect(await sent(ALICE, await alice.signTransaction({ ...FIELDS, chainId: 1 }))).toBe('wallet.send_refused');
@@ -151,7 +167,7 @@ describe('our service hands on what a made wallet signed', () => {
     const old = await alice.signTransaction({ type: 'legacy', chainId: CHAIN, to: ZERO, gas: 21_000n, gasPrice: 1n });
     for (const wrong of [old, `${good}0`, `0x02${'00'.repeat(9_000)}`, 'zz']) expect(await sent(ALICE, wrong)).not.toHaveProperty('hash');
     const nobody = s.router.createCaller(edge({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' })).embeddedWallet;
-    await expect(nobody.send({ chainId: CHAIN, signed: good })).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    await expect(nobody.send({ id: randomUUID(), chainId: CHAIN, signed: good })).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     await expect(nobody.maySign({ what: 'transaction', chainId: CHAIN, unsigned: serializeTransaction(FIELDS) })).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
@@ -211,6 +227,41 @@ describe('our service hands on what a made wallet signed', () => {
     expect(await counted()).toBe(1);
   });
 
+  // Catches: one that arrives late and goes in, after its owner was told on another device that nothing was sent.
+  it('hands in only for a press that is open, of whoever owns the wallet', async () => {
+    const s = await stand();
+    const signed = await alice.signTransaction(FIELDS);
+    const [mine, theirs] = [s.as(ALICE), s.as(BOB)];
+    const call = callOf({ chainId: CHAIN, to: FIELDS.to, value: FIELDS.value, data: FIELDS.data });
+    const press = () => ({ id: randomUUID(), chainId: CHAIN, wallet: alice.address, nonce: FIELDS.nonce, call });
+    const one = press();
+    expect(await said(theirs.open({ ...one, from: 0 }))).toBe('wallet.node_no_wallet');
+    expect(await said(theirs.handedIn({ chainId: CHAIN, wallet: alice.address, from: 0 }))).toBe('wallet.node_no_wallet');
+    expect(await said(mine.handIn({ id: one.id, chainId: CHAIN, signed }))).toBe('wallet.send_closed');
+    expect(await mine.open({ ...one, from: 0 })).toEqual({ handedIn: [] });
+    expect(await said(theirs.close(one)), 'somebody else closes nothing here').toBe('wallet.node_no_wallet');
+    expect(await mine.close(one)).toEqual({ isOut: false });
+    expect(await said(mine.handIn({ id: one.id, chainId: CHAIN, signed }))).toBe('wallet.send_closed');
+    expect(s.node.asked).not.toContain('eth_sendRawTransaction');
+    const next = press();
+    await mine.open({ ...next, from: 0 });
+    expect(await mine.handIn({ id: next.id, chainId: CHAIN, signed })).toEqual({ hash: keccak256(signed) });
+    expect(await mine.close(one)).toEqual({ isOut: true });
+    // Where real money is nothing can be handed in, so no press begins there.
+    expect(await said(mine.open({ ...press(), chainId: 1, from: 0 }))).toBe('wallet.send_real_network');
+  });
+
+  // Catches: a tester who can't send, or whose signatures are counted among those that are paid for.
+  it('hands in for a tester’s wallet the same way, and counts nothing for it', async () => {
+    const s = await stand('takes', CHAIN, null);
+    const signed = await tester.signTransaction(FIELDS);
+    expect(await s.as(TESTER).send({ chainId: CHAIN, signed })).toEqual({ hash: keccak256(signed) });
+    expect(await s.paid.count(monthOf(new Date()))).toBe(0);
+    expect(await said(s.as(TESTER).send({ chainId: 1, signed: await tester.signTransaction({ ...FIELDS, chainId: 1 }) }))).toBe(
+      'wallet.send_real_network',
+    );
+  });
+
   // Catches: a way past the count, by handing in what nobody asked for.
   it('sends nothing for which there is no room, also when nobody asked before', async () => {
     const [unset, small] = [await stand('takes', CHAIN, null), await stand('takes', CHAIN, 20)];
@@ -232,13 +283,14 @@ describe('our service hands on what a made wallet signed', () => {
   });
 
   describe('what was handed in is found again by its owner', () => {
-    const at = async (s: Awaited<ReturnType<typeof stand>>, userId = ALICE) => (await s.as(userId).handedIn({ chainId: CHAIN })).handedIn;
+    const at = async (s: Awaited<ReturnType<typeof stand>>, userId = ALICE) =>
+      (await s.as(userId).handedIn({ chainId: CHAIN, wallet: userId === BOB ? bob.address : alice.address, from: 0 })).handedIn;
 
     it('with what tells it apart, on every device, and by nobody else', async () => {
       const s = await stand('takes and dies');
       const signed = await alice.signTransaction(FIELDS);
       await s.as(ALICE).send({ chainId: CHAIN, signed });
-      const call = keccak256(stringToHex(callWords({ chainId: CHAIN, to: FIELDS.to, value: FIELDS.value, data: FIELDS.data })));
+      const call = callOf({ chainId: CHAIN, to: FIELDS.to, value: FIELDS.value, data: FIELDS.data });
       const [one, ...others] = await at(s);
       expect(others).toEqual([]);
       expect(one).toMatchObject({
@@ -252,7 +304,7 @@ describe('our service hands on what a made wallet signed', () => {
       expect(one!.agoMs).toBeLessThan(60_000);
       expect(JSON.stringify(one)).not.toContain(signed.slice(-60));
       expect(await at(s, BOB)).toEqual([]);
-      expect((await s.as(ALICE).handedIn({ chainId: 84532 })).handedIn).toEqual([]);
+      expect((await s.as(ALICE).handedIn({ chainId: 84532, wallet: alice.address, from: 0 })).handedIn).toEqual([]);
     });
 
     it('also when nobody knows whether it went, but not when it surely didn’t', async () => {

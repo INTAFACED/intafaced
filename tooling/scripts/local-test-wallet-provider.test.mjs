@@ -335,6 +335,52 @@ test('one that never got there gives its number back, one that did keeps it, and
   assert.deepEqual([await send('0x2'), list()], [409, ['0x4', '0x3']]);
 });
 
+// Catches: a payment that arrives after another tab was told that nothing was sent.
+test('one that was closed doesn’t go when it arrives late, and a later press for it does', async () => {
+  const given = [];
+  let wait = null;
+  const rpc = async (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
+    if (method === 'eth_estimateGas') await wait;
+    if (method !== 'eth_sendRawTransaction') return '0x1';
+    given.push(params[0]);
+    return `0x${'ab'.repeat(32)}`;
+  };
+  const made = (saved) => createTestWalletProvider({ origins: [ORIGIN], accounts, rpc, noPasskey: true, saved });
+  let provider = made(null);
+  const { walletId } = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p' }).body;
+  const { ticket } = provider.ticketFor({ walletId, ownerRef: 'p' }).body;
+  const what = { to: `0x${'d0'.repeat(20)}`, data: '0x', value: '0x1' };
+  const send = (nonce, closed, over = {}) => {
+    const transaction = { chainId: 84532, nonce, ...what, ...over };
+    return provider.act('sendtx', { walletId, payload: { transaction }, ticket, closed });
+  };
+  const close = (nonce, transaction, over = {}) => provider.close({ walletId, chainId: 84532, ticket, nonce, transaction, ...over });
+
+  for (const over of [{ ticket: undefined }, { ticket: `${ticket}0` }, { walletId: 'w' }, { nonce: -1 }, { transaction: { value: 'x' } }])
+    assert.ok(close(0, what, over).status >= 400);
+  assert.deepEqual(close(0, { ...what, to: what.to.toUpperCase().replace('X', 'x'), value: '0x01' }).body, {
+    walletId,
+    closed: 1,
+    handed: [],
+  });
+  provider = made(JSON.parse(JSON.stringify(provider.snapshot())));
+  assert.deepEqual([(await send(0, 0)).body.error, (await send(0, undefined)).body.error, given.length], ['closed', 'closed', 0]);
+  assert.equal((await send(0, 0, { value: '0x2' })).status, 200, 'another one under that number');
+  assert.equal(close(1, null).body.closed, 2);
+  assert.equal((await send(1, 1)).body.error, 'closed', 'everything with that number');
+  assert.equal((await send(1, 2)).status, 200, 'pressed after that');
+  assert.deepEqual([close(1, what).body.closed, close(1, what).body.handed.length], [2, 2], 'what went is not closed');
+
+  // While it is under way nobody can say either.
+  let go;
+  wait = new Promise((resolve) => (go = resolve));
+  const sent = send(2, 2);
+  assert.equal(close(2, what).status, 503);
+  go();
+  assert.equal((await sent).status, 200);
+});
+
 const transfer = (net) => ({ message: { hyperliquidChain: net } });
 const TYPED = {
   domain: { name: 'HyperliquidSignTransaction', version: '1', chainId: 421614 },

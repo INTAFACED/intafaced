@@ -11,6 +11,8 @@ export const WALLET_SEND_REFUSED = 'wallet.send_refused' as const;
 export const WALLET_SEND_TOO_MANY = 'wallet.send_too_many' as const;
 /** The network takes more for it by now than it offers. */
 export const WALLET_SEND_FEE = 'wallet.send_fee' as const;
+/** It was closed: somebody pressed again since, or was told that it isn't sent, or it came too late. */
+export const WALLET_SEND_CLOSED = 'wallet.send_closed' as const;
 
 const sendChainId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const transactionHash = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
@@ -33,30 +35,22 @@ export const protocolEmbeddedWalletMaySignOutputSchema = z.object({
   /** Their own share has no room any more, this was a way out, and so many more of these are kept for them this month. */
   exitsLeft: z.number().int().min(0).optional(),
 });
-/** A call as large as a read may be, and its other fields and signature beside it. */
-export const protocolEmbeddedWalletSendInputSchema = z
-  .object({
-    chainId: sendChainId,
-    signed: typeTwo,
-  })
-  .strict();
-export const protocolEmbeddedWalletSendOutputSchema = z.object({ hash: transactionHash });
+const walletAddress = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
+const nonce = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+/** One press, by the id its page gave it. Whoever is signed in has to own `wallet`: another tab may have signed somebody else in. */
+const press = { id: z.uuid(), chainId: sendChainId, wallet: walletAddress, nonce };
 
+/** What our service handed in for a wallet from the number `from` on, newest first and never cut. Only it hands anything in. */
+export const protocolEmbeddedWalletHandedInInputSchema = z.object({ chainId: sendChainId, wallet: walletAddress, from: nonce }).strict();
 const amount = z.string().regex(/^\d{1,78}$/);
-/** So many of the last ones it tells. */
-export const HANDED_IN_TOLD = 20;
-/** What our service handed in for this person's wallet, newest first. Only it hands anything in, so whatever isn't here, and isn't older, never left. */
-export const protocolEmbeddedWalletHandedInInputSchema = z.object({ chainId: sendChainId }).strict();
 export const protocolEmbeddedWalletHandedInOutputSchema = z.object({
-  /** The one that is paid for, which is the only one that hands anything in here. */
-  wallet: z.string().nullable(),
   handedIn: z.array(
     z.object({
       hash: transactionHash,
       nonce: z.number().int().min(0),
       /** The hash of `callWords`. */
       call: transactionHash,
-      to: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
+      to: walletAddress,
       maxFeePerGas: amount,
       maxPriorityFeePerGas: amount,
       /** So long ago, by our service's clock: a page's own may be wrong. */
@@ -65,3 +59,15 @@ export const protocolEmbeddedWalletHandedInOutputSchema = z.object({
   ),
 });
 export type ProtocolEmbeddedWalletHandedIn = z.infer<typeof protocolEmbeddedWalletHandedInOutputSchema>['handedIn'][number];
+
+/** Before the passkey is asked. Every other press of that number is closed by it. */
+export const protocolEmbeddedWalletOpenInputSchema = z.object({ ...press, call: transactionHash, from: nonce }).strict();
+/** A call as large as a read may be, and its other fields and signature beside it. It goes in only while its press is open. */
+export const protocolEmbeddedWalletSendInputSchema = z.object({ id: press.id, chainId: sendChainId, signed: typeTwo }).strict();
+export const protocolEmbeddedWalletSendOutputSchema = z.object({ hash: transactionHash });
+/**
+ * This press, and every other one that means the same, doesn't go in any more. `call` null: everything with that number. `isOut`: one of them did before,
+ * so nobody may be told that nothing was sent.
+ */
+export const protocolEmbeddedWalletCloseInputSchema = z.object({ ...press, call: transactionHash.nullable() }).strict();
+export const protocolEmbeddedWalletCloseOutputSchema = z.object({ isOut: z.boolean() });

@@ -32,10 +32,13 @@ const TO_WHO_ASKED: Readonly<Record<ClientFailure, (failed: Failed) => string>> 
     waits
       ? waitsWords(waits)
       : nothingSent
-        ? 'The wallet provider is not answering. Nothing was signed or sent.'
+        ? 'The wallet provider is not answering. Nothing was sent.'
         : 'The wallet provider stopped answering after the passkey: whether it signed or sent is not known.',
   in_doubt: ({ waits }) => waitsWords(waits),
-  replaced: () => 'Another transaction of this wallet went in instead of this one, which was never sent. Do it again.',
+  replaced: ({ neverComes }) =>
+    neverComes
+      ? 'Another transaction of this wallet went in instead of this one, which can’t go in any more. Do it again if you still want it.'
+      : 'Another transaction of this wallet went in instead of this one, which was never sent. Do it again.',
   fee_rose: () => 'The network’s fee went up in that moment. Nothing was sent. Try again.',
   chain: () => 'The chain refused this transaction before it was sent. Nothing was sent.',
   real_network: ({ nothingSent }) => `This wallet sends on practice networks only for now.${nothingSent ? ' Nothing was sent.' : ''}`,

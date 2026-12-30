@@ -101,17 +101,16 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
   const opened = () => import('./wallet-door').then(({ walletDoor }) => walletDoor(api, () => forgetEmbeddedWalletStatus(api)));
   const door: WalletDoor = {
     maySign: async (what) => (await opened()).maySign(what),
-    handedIn: (chainId) =>
-      opened()
-        .then((there) => there.handedIn(chainId))
-        .catch(() => null),
-    handIn: async (chainId, signed) => (await opened()).handIn(chainId, signed),
+    handedIn: async (...asked) => (await opened()).handedIn(...asked),
+    open: async (...asked) => (await opened()).open(...asked),
+    close: async (...asked) => (await opened()).close(...asked),
+    handIn: async (...asked) => (await opened()).handIn(...asked),
   };
   /** Only whoever is about to send asks for the next number, so what knows the ones that still wait is loaded then. */
   const read: NodeRead = async (method, params, chainId) => {
     if (method !== 'eth_getTransactionCount' || params[1] !== 'pending') return plain(method, params, chainId);
     const sending = await import('./owner-transaction').catch(() => null);
-    return sending?.withNumberBack(plain, door.handedIn)(method, params, chainId);
+    return sending?.withNumberBack(plain, (...asked) => door.handedIn(...asked).catch(() => null))(method, params, chainId);
   };
   return {
     read,

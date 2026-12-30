@@ -8,13 +8,13 @@
  *   WALLET=testers (or real) tells them all with that wallet.
  * A story that fails is told again with everything left out that it doesn't need.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as viem from 'viem';
-import type { Sent } from './owner-stories.testkit';
 import { callOf, judge, number, PEOPLE, PRACTICE, REAL_MONEY, since, STRANGER, testersProvider, world } from './owner-stories.testkit';
 import type { Device, Fault, Kind, Name, Page, Press, Run } from './owner-stories.testkit';
 import { CHAIN, hex } from './owner-transaction.testkit';
-import type { Closes } from './owner-transaction.testkit';
+import type { Door } from './owner-transaction.testkit';
 import type { WalletDoor } from './owner-transaction';
 import type { ClientFailure, NodeRead } from './provider-client';
 
@@ -26,22 +26,24 @@ type Module = Pick<typeof import('./owner-transaction'), 'sendAsOwner' | 'withNu
 interface Tab extends Page {
   it: Module;
 }
+/** In which page something happens, however many are at something. */
+const turn = new AsyncLocalStorage<Tab>();
 /** The sender is loaded when somebody presses, and by then other pages were made. So each press comes here first, and gets the one of its own page. */
 const senders = new WeakMap<WalletDoor, () => Tab>();
 vi.mock('./owner-transaction', () => ({
   async sendAsOwner(...asked: Parameters<Module['sendAsOwner']>) {
     const [{ door }] = asked;
     const page = senders.get(door)!();
-    turn = page;
-    const said = page.it.sendAsOwner(...asked);
-    turn = null;
-    return said;
+    return turn.run(page, () => page.it.sendAsOwner(...asked));
   },
 }));
 /** What a page of the testers' wallet asks for next. That client is loaded late too, and gets its provider and its passkey here. */
 interface Asks {
   readonly page: Tab;
-  readonly deps: Required<Pick<NonNullable<Parameters<Module['testers']['testProviderClient']>[0]>, 'post' | 'assert'>>;
+  readonly deps: Pick<
+    Required<NonNullable<Parameters<Module['testers']['testProviderClient']>[0]>>,
+    'post' | 'assert' | 'wait' | 'now' | 'loadViem'
+  >;
   readonly isMissing: boolean;
   readonly arrived: () => void;
 }
@@ -53,9 +55,6 @@ vi.mock('./test-provider-client', () => ({
     now.arrived();
     if (now.isMissing) throw new Error('this part didn’t load');
     return (deps: object) => now.page.it.testers.testProviderClient({ ...deps, ...now.deps });
-  },
-  get SENDS_IN_DOUBT() {
-    return asks?.page.it.testers.SENDS_IN_DOUBT;
   },
 }));
 const freshPage = async (): Promise<Module> => {
@@ -135,11 +134,10 @@ const VIEM = {
   recoverMessageAddress: (asked: Parameters<typeof viem.recoverMessageAddress>[0]) => tracked(viem.recoverMessageAddress(asked)),
 };
 
-/** The browser's locks as the tabs of one device share them. Whose turn it is stands here at the moment a page asks. */
-let turn: Page | null = null;
+/** The browser's locks as the tabs of one device share them. */
 const locks = {
   async request(name: string, _how: object, work: (lock: object | null) => Promise<unknown>) {
-    const page = turn;
+    const page = turn.getStore();
     const held = page?.device.locks;
     if (!page || held?.has(name)) return work(null);
     held?.set(name, page);
@@ -201,11 +199,11 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
   let clock = Date.UTC(2026, 11, 31);
   const now = () => clock;
   const net = world(now);
-  /** The wallets of the testers have a provider of their own, which signs and sends. Half of them ask for no passkey. */
+  /** The wallets of the testers have a provider of their own, whose signatures cost nothing. Half of them ask for no passkey. */
   const wallet = always?.wallet ?? wallets;
   const isTest = d.chance(0.25) ? wallet !== 'real' : wallet === 'testers';
   const asksPasskey = isTest && d.chance(0.5);
-  const testers = testersProvider(net, now);
+  const testers = testersProvider(now);
   const rules = judge(net, now, log, isTest);
   const desk: Device = { name: 'desk', who: null, prompts: [], locks: new Map() };
   const phone: Device = { name: 'phone', who: null, prompts: [], locks: new Map() };
@@ -227,8 +225,6 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
   };
   /** A part of the app that a page loads late doesn't come. */
   let isMissing = false;
-  /** What the testers' provider gets when nobody waits any more. */
-  let late: (() => unknown)[] = [];
   const once = <T>(work: () => Promise<T>): (() => Promise<T>) => {
     let done: Promise<T> | undefined;
     return () => (done ??= tracked(work()));
@@ -243,6 +239,8 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
   const nodes = (change: (at: ReturnType<typeof chains>[number]['at']) => void) => chains().forEach(({ at }) => change(at));
   const serves = (change: (service: ReturnType<typeof services>[number]['service']) => void) =>
     services().forEach(({ service }) => change(service));
+  /** What had left a page that is gone. */
+  const late: (() => unknown)[] = [];
   /** What was on its way for longer than anybody waited gets there now. */
   const arrives = () => {
     services().forEach((ours) => ours.arrives());
@@ -261,7 +259,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     'the wallet is filled': () => nodes((at) => (at.has = 10n ** 18n)),
     'there is a signature again': () => serves((service) => (service.may = null)),
     'the provider is honest': () => (provider = 'honest'),
-    'the node answers again': () => (odd.clear(), (testers.node.isMute = false), nodes((at) => ((at.dead = false), (at.lies = undefined)))),
+    'the node answers again': () => (odd.clear(), nodes((at) => ((at.dead = false), (at.lies = undefined)))),
     'the node catches up': () => nodes((at) => (at.behind = false)),
     'the service takes': () => ((turnsAway = null), serves((service) => ((service.does = 'takes'), (service.away = false)))),
     'a block': () => chains().forEach((chain) => chain.mine()),
@@ -274,8 +272,6 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     'the last block is replaced by one with an older one of its number': () => chains().forEach((chain) => chain.turns()),
     'the node forgets all that waits': () => chains().forEach((chain) => chain.forget()),
     'the node falls behind': () => nodes((at) => (at.behind = true)),
-    // Our own service notes it before the network gets it, so there it comes to the same as a lost answer of the service.
-    'the node loses answers': () => (testers.node.isMute = true),
     'the node says nothing': () => nodes((at) => (at.dead = true)),
     'the node lies': () => {
       const other = `0x${'ab'.repeat(32)}`;
@@ -374,30 +370,29 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     /** Whoever is signed in when a request leaves is who our service answers. */
     const session = (chainId: number) => (page.device.who ? net.at(page.device.who, chainId) : undefined);
     const hears = <T extends ClientFailure>(failure: T): T => (run?.heard.add(failure), failure);
-    /** What our service says is out. What somebody else handed in says nothing about this wallet. */
-    const outOf = <T extends Awaited<ReturnType<WalletDoor['handedIn']>>>(chainId: number, told: T): T => {
-      if (!run) return told;
-      if (told?.wallet?.toLowerCase() === PEOPLE[who].account.address.toLowerCase()) {
-        run.told.push(told.handed);
-        run.since.noted.set(chainId, told.handed);
-      } else run.silence = true;
-      return told;
-    };
     /** It says what is out at the moment, and what it said can be old when it gets here. */
-    const asksOut = async <T extends Awaited<ReturnType<WalletDoor['handedIn']>>>(
-      chainId: number,
-      what: string,
-      ask: (from: Closes) => Promise<T>,
-    ): Promise<T | null> => {
+    const asksOut = async <T>(chainId: number, what: string, ask: (from: Door) => Promise<T>): Promise<T | null> => {
       if (run) rules.door(run, what, chainId);
       const ours = session(chainId)?.ours;
-      await stops('what is out');
-      const told = (ours && (await ask(ours.door))) ?? null;
-      if (run) rules.hearsOut(run, told !== null);
+      const left = once(async () => (turnsAway ? null : ((ours && (await ask(ours.door))) ?? null)));
+      await stops('what is out', left);
+      const told = await left();
+      if (run) {
+        rules.hearsOut(run, told !== null);
+        run.silence ||= told === null;
+      }
       if (told) await pause(page, 'what is out');
-      return outOf(chainId, told);
+      return told;
     };
-    const door: Closes = {
+    const lists = async (chainId: number, what: string, ask: (from: Door) => ReturnType<Door['handedIn']>) => {
+      const told = await asksOut(chainId, what, ask);
+      if (run && told) {
+        run.told.push(told);
+        run.since.noted.set(chainId, told);
+      }
+      return told;
+    };
+    const door: Door = {
       async maySign(what) {
         const chainId = what.what === 'transaction' ? what.chainId : CHAIN;
         if (run) rules.counts(run, chainId);
@@ -408,9 +403,10 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
         run?.may.add(what.what === 'transaction' ? what.unsigned : what.what === 'message' ? what.hash : '');
         return null;
       },
-      handedIn: (chainId) => asksOut(chainId, 'what is out was asked', (ours) => ours.handedIn(chainId)),
-      close: (chainId, which) => asksOut(chainId, 'a payment was closed', (ours) => ours.close(chainId, which)),
-      async handIn(chainId, signed, closed) {
+      handedIn: (chainId, ...one) => lists(chainId, 'what is out was asked', (ours) => ours.handedIn(chainId, ...one)),
+      open: (chainId, ...one) => lists(chainId, 'a press was opened', (ours) => ours.open(chainId, ...one)),
+      close: (chainId, ...one) => asksOut(chainId, 'a press was closed', (ours) => ours.close(chainId, ...one)),
+      async handIn(chainId, id, signed) {
         if (!run) throw new Error('nothing is handed in outside a press');
         const ours = session(chainId)?.ours;
         const isTheirs = page.device.who === who;
@@ -419,7 +415,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
           if (!ours) return { is: 'no', failure: 'refused' };
           if (!isTheirs) return { is: 'no', failure: 'chain' };
           if (turnsAway) return { is: 'no', failure: turnsAway };
-          return ours.door.handIn(chainId, signed, closed, (isTaken) => one && rules.gets(run, one.hash, isTaken));
+          return ours.door.handIn(chainId, id, signed, (isTaken) => one && rules.gets(run, one.hash, isTaken));
         });
         await stops('on its way in', gets);
         if (one) one.maybe = true;
@@ -492,92 +488,66 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     log.push(`  the provider answers with ${what}`);
     return answers[what]!();
   };
-  /** The same for a tester. Its provider signs and sends in one go, and our service has no part in it. */
+  const DEAF = ['refuses', 'has none left', 'is busy', 'deaf', 'later', 'breaks off'];
+  /** The same for a tester. Only what signs is another one. */
   const testerOf = (page: Tab, run: Run): ReturnType<Module['ownerProviderClient']> => {
     const { who, asked } = run.press;
     const { walletId, account } = PEOPLE[who];
+    const isMessage = asked.to === '';
+    const { door, read, wait } = around(page, run, who);
     const fails = (failure: ClientFailure) => void run.heard.add(failure);
-    const answers = (status: number, body: unknown = {}) => {
-      if (status !== 200) fails(status === 429 ? 'busy' : status === 422 ? 'chain' : status >= 500 ? 'down' : 'refused');
-      return { status, body };
-    };
-    const { service } = net.at(who, asked.chainId)?.ours ?? { service: { does: 'takes', away: false } };
     const post: Asks['deps']['post'] = async (path, body) => {
+      const { walletId: whose, payload } = body as { walletId: string; payload?: { unsigned?: string } };
+      rules.door(run, `“${path}” was asked`, asked.chainId);
+      if (whose !== walletId) rules.wrong('another wallet or network', `“${path}” was asked for the wallet ${whose}`);
+      const isSign = path !== 'challenge';
+      if (isSign && !asksPasskey) rules.begins(run, isMessage);
+      if (isSign && asksPasskey) rules.provides(run, JSON.stringify(body), '');
+      if (isSign && !isMessage) rules.signs(run, String(payload?.unsigned));
       rules.waits(run);
-      const { walletId: whose, payload } = body as { walletId?: string; payload?: { transaction?: unknown } };
-      if (path === 'rpc') {
-        const { method, params, chainId } = body as { method: Parameters<NodeRead>[0]; params: unknown[]; chainId: number };
-        rules.door(run, `“${method}” was asked`, asked.chainId);
-        const result = service.away ? undefined : await around(page, null, who).read(method, params, chainId);
-        return result === undefined ? null : { status: 200, body: { result } };
-      }
-      if (path === 'handedin' || path === 'close') {
-        rules.door(run, 'what is out was asked', asked.chainId);
-        await pause(page, 'what is out');
-        const does = path === 'close' ? service.does : 'takes';
-        const closes = () => testers.close(body as object, who);
-        if (does === 'is late') late.push(closes);
-        const isGone = service.away || turnsAway !== null || does === 'is late' || does === 'dies before';
-        const answer = isGone ? undefined : path === 'close' ? closes() : testers.handedIn(body as object, who);
-        const said = does === 'dies after' ? undefined : answer;
-        rules.hearsOut(run, said !== undefined);
-        if (said) await pause(page, 'what is out');
-        const { handed = [] } = (said?.status === 200 ? said.body : {}) as { handed?: Press['asked'][] };
-        if (!said) run.silence = true;
-        else run.told.push(handed.map((one) => ({ ...one, call: callOf({ ...one, chainId: asked.chainId }) }) as never));
-        return said ?? null;
-      }
-      const isSend = path === 'sendtx';
-      if (isSend) rules.asksToSend(run, whose, payload?.transaction);
-      else rules.door(run, `“${path}” was asked`, asked.chainId);
-      run.yes ??= rules.step();
-      const left = rules.step();
-      // Its provider goes on whatever becomes of the page.
-      const holds = async (): Promise<void> => {
-        if (!calm && d.chance(0.3)) await new Promise<void>((go) => void waiting.push({ page, at: 'the provider', go, lands: go }));
-      };
-      const sends = () => testers.acts(who, path, body as Sent, asked, (hash) => rules.leaves(run, hash, left), holds);
-      const gets = once(async (): Promise<{ status: number; body: unknown } | null> => {
-        if (service.away || service.does === 'dies before') return null;
-        if (turnsAway) return answers(429);
-        if (path === 'challenge') return answers(200, testers.challenge(body as never).body);
-        if (service.does === 'refuses') return answers(403);
-        if (service.does === 'is late') {
-          late.push(once(sends));
-          return null;
-        }
-        const { status, body: said } = await sends();
-        return service.does === 'dies after' ? null : answers(status, said);
-      });
-      await pause(page, isSend ? 'on its way in' : 'the provider', gets);
-      const answer = await gets();
-      if (isSend) await pause(page, 'on its way in');
-      if (!answer) fails('down');
-      return answer;
+      await pause(page, 'the provider');
+      if (provider === 'away') return (fails('down'), null);
+      const how = calm || !d.chance(0.1) ? 'signs' : d.of(DEAF);
+      if (how === 'refuses') return (fails('refused'), { status: 403, body: { error: 'refused' } });
+      if (how === 'has none left') return (fails('spent'), { status: 410, body: { error: 'export_spent' } });
+      if (how === 'is busy') return (fails('busy'), { status: 429, body: {} });
+      if (how !== 'signs') return (fails('down'), how === 'deaf' ? { status: 502, body: {} } : null);
+      if (!isSign) return testers.challenge(body as never);
+      if (provider === 'odd' && !isMessage)
+        return { status: 200, body: { signed: await signs(run, String(payload?.unsigned)), address: account.address } };
+      return tracked(testers.acts(who, path, payload));
     };
-    const assert: Asks['deps']['assert'] = async () => {
-      rules.door(run, 'the passkey was asked for', asked.chainId);
+    const assert: Asks['deps']['assert'] = async (challenge) => {
+      rules.prompts(run, challenge, isMessage);
       rules.waits(run);
+      const prompt = { key: `${who}:${isMessage ? 'message' : asked.chainId}`, page };
+      page.device.prompts.push(prompt);
       await pause(page, 'the passkey');
+      page.device.prompts = page.device.prompts.filter((one) => one !== prompt);
       if (saysNo()) return (fails('passkey'), { ok: false, failure: 'passkey' });
+      if (run.prompt) run.prompt.isGiven = true;
       run.yes = rules.step();
       return { ok: true, data: { credentialId: '', clientDataJSON: '', authenticatorData: '', signature: '' } };
     };
     // It gets no ticket when our service was away as the page asked for one.
-    const signerTicket = service.away ? undefined : 'ticket';
-    if ((!asksPasskey && !signerTicket) || isMissing) fails('down');
+    const signerTicket = net.at(who, asked.chainId)?.ours.service.away ? undefined : 'ticket';
+    if (!asksPasskey && !signerTicket) fails('down');
     const capabilities = { export: true, recovery: true };
     const client = page.it.embeddedWalletClient(
       { id: 'test', displayName: '', test: true, capabilities, ...(asksPasskey ? {} : { noPasskey: true as const }) },
       { address: account.address, providerWalletId: walletId, signerTicket },
+      page.it.withNumberBack(read, door.handedIn, now),
+      door,
     )!;
-    const arrived = loading();
-    asks = { page, deps: { post, assert }, isMissing, arrived };
-    const done = <T>(said: Promise<T>) => said.finally(arrived);
+    const [loaded, begun] = [loading(), loading()];
+    senders.set(door, () => (begun(), page));
+    asks = { page, deps: { post, assert, wait, now, loadViem: async () => VIEM as never }, isMissing, arrived: loaded };
+    const done = <T>(said: Promise<T>) => said.finally(() => (loaded(), begun()));
+    if (isMissing) fails('down');
     return {
       ...client,
       sendTransaction: (...one) => done(client.sendTransaction(...one)),
-      signMessage: (...one) => done(client.signMessage(...one)),
+      signMessage: (...one) => (begun(), done(client.signMessage(...one))),
     };
   };
   /** The wallet as the app makes it, with a passkey and a provider that do what the story wants. */
@@ -680,7 +650,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     if (!who) return;
     if (before) {
       const { last } = before;
-      if (last && (isTest ? last !== page : last.device !== page.device)) mayLand((one) => one !== page);
+      if (last && last.device !== page.device) mayLand((one) => one !== page);
       else if (last !== page && d.chance(0.5)) arrives();
       before.on = before.last = page;
     }
@@ -703,13 +673,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
         const held = rules.held(page, who, chainId);
         const next = isReal
           ? 0n
-          : number(
-              await (isTest ? read : page.it.withNumberBack(read, door.handedIn, now))(
-                'eth_getTransactionCount',
-                [from, 'pending'],
-                chainId,
-              ),
-            );
+          : number(await page.it.withNumberBack(read, door.handedIn, now)('eth_getTransactionCount', [from, 'pending'], chainId));
         await pause(page, 'a look at it');
         if (next === null || page.visit !== visit) return;
         const id = presses.length + 1;
@@ -858,7 +822,6 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
 
   for (const { it } of tabs) {
     it.walletOf(null);
-    it.testers.SENDS_IN_DOUBT.clear();
   }
   signsIn(tabs[2]!, 'alice', false);
   signsIn(tabs[0]!, 'alice');
@@ -1008,7 +971,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       await goesHere(first!, isLong ? 'the passkey' : d.of(['the network', 'the count', 'what is out']));
       const it = presses.at(-1);
       if (!it) return void (await goesOn(0));
-      const other = isTest ? d.of([mobile!, second!]) : mobile!;
+      const other = d.of([mobile!, mobile!, second!]);
       void pays(other, it);
       await goesHere(other);
       if (d.chance(0.6)) happens('three blocks');
@@ -1098,7 +1061,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       if (d.chance(0.3)) happens('the provider is away');
       if (d.chance(0.3)) happens('the service loses requests');
       void (isMessage ? writes(page) : pays(page));
-      const own = isTest ? (['the passkey', 'the provider', 'on its way in'] as const) : MOMENTS;
+      const own = isTest ? MOMENTS.filter((one) => one !== 'the count' && (asksPasskey || one !== 'the passkey')) : MOMENTS;
       const at = d.of(isMessage ? own.filter((one) => /passkey|count|provider/.test(one)) : own);
       let later = d.of([0, 0, 1, 2, 5]);
       for (let n = 0; n < 60; n += 1) {
@@ -1131,8 +1094,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
   calm = true;
   const page = tabs[2]!;
   // Prices needn't come down again. Whatever is stuck then gives its number to the next one, on a page that didn't call it sent.
-  // The testers' provider offers no more for it, so its wallets wait until it is cheap again.
-  const isDear = d.chance(0.25) && !isTest;
+  const isDear = d.chance(0.25);
   for (const name of [...Object.keys(mends), 'what was late arrives', 'it gets cheaper']) happens(name);
   if (isDear) {
     signsIn(page, 'alice');
@@ -1216,7 +1178,7 @@ describe('whatever happens around a press', () => {
     // The phone's browser is an old one that has no locks. It has one tab only.
     vi.stubGlobal('navigator', {
       get locks() {
-        return turn?.device.name === 'phone' ? undefined : locks;
+        return turn.getStore()?.device.name === 'phone' ? undefined : locks;
       },
     });
     const digest = crypto.subtle.digest.bind(crypto.subtle);

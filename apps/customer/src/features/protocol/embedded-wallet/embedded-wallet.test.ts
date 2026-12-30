@@ -215,8 +215,8 @@ describe('a TEST wallet that asks no passkey', () => {
     });
     const { nonce, to, value, data } = tx;
     const asked = vi.fn(async (url: string, _init: { body: string }) =>
-      url.endsWith('/handedin')
-        ? new Response(JSON.stringify({ walletId: 'w-1', handed: [{ hash: null, nonce, to, value, data }] }), { status: 200 })
+      /\/(handedin|close)$/.test(url)
+        ? new Response(JSON.stringify({ walletId: 'w-1', closed: 3, handed: [{ hash: null, nonce, to, value, data }] }), { status: 200 })
         : new Response('{}', { status: 502 }),
     );
     vi.stubGlobal('fetch', asked);
@@ -232,10 +232,22 @@ describe('a TEST wallet that asks no passkey', () => {
 
       vi.doUnmock('./test-provider-client');
       expect(await first.sendTransaction('w-1', tx), 'nobody can say').toEqual({ ok: false, failure: 'down' });
-      expect(JSON.parse(asked.mock.calls[0]![1].body)).toEqual({ walletId: 'w-1', payload: { transaction: tx }, ticket: 'TEST-ticket' });
+      expect(JSON.parse(asked.mock.calls[1]![1].body), 'with what it heard at its start').toEqual({
+        walletId: 'w-1',
+        payload: { transaction: tx },
+        ticket: 'TEST-ticket',
+        closed: 3,
+      });
       expect(await client().sendTransaction('w-1', { ...tx, nonce: 1 })).toEqual({ ok: false, failure: 'in_doubt', nothingSent: true });
-      expect(asked.mock.calls.map(([url]) => url.split('/').at(-1))).toEqual(['sendtx', 'handedin']);
-      expect(JSON.parse(asked.mock.calls[1]![1].body)).toEqual({ walletId: 'w-1', chainId: 84532, ticket: 'TEST-ticket' });
+      expect(asked.mock.calls.map(([url]) => url.split('/').at(-1))).toEqual(['handedin', 'sendtx', 'handedin', 'close']);
+      expect(JSON.parse(asked.mock.calls[2]![1].body)).toEqual({ walletId: 'w-1', chainId: 84532, ticket: 'TEST-ticket' });
+      expect(JSON.parse(asked.mock.calls[3]![1].body)).toEqual({
+        walletId: 'w-1',
+        chainId: 84532,
+        ticket: 'TEST-ticket',
+        nonce: 1,
+        transaction: { to, value, data },
+      });
     } finally {
       vi.unstubAllGlobals();
       vi.doUnmock('./test-provider-client');

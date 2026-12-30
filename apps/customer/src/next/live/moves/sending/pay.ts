@@ -54,8 +54,11 @@ const WORDS: Readonly<Record<ClientFailure, (more: Loaded | null, waits?: WaitsF
   fee_rose: () => 'The network’s fee went up in that moment. Nothing left. Press again.',
   real_network: () => 'This wallet sends test money only for now. Nothing left.',
   fee: () => 'Your wallet has too little ETH there for the network’s fee. Nothing left. Add some, then press again.',
-  not_as_shown: () => 'What came back signed wasn’t what you confirmed, so we didn’t hand it on.',
+  not_as_shown: () => 'What came back signed wasn’t what you confirmed, so we didn’t hand it on. Nothing left.',
 };
+/** It was sent, so nobody says that nothing left, and it is over. */
+const TOOK_ITS_PLACE =
+  'Another transaction of your wallet went in instead of this one, so this one can’t go in any more. Do it again if you still want it.';
 const no = (refused: string, words: string): Paid => ({ is: 'no', refused, words });
 
 export const pay: Pay = async (call, owner, count) => {
@@ -66,9 +69,10 @@ export const pay: Pay = async (call, owner, count) => {
     if (!client) return no('next.wallet_away', 'The service that keeps this wallet can’t be reached here. Nothing left. Try again later.');
     const sent = await client.sendTransaction(own.wallet.providerWalletId, { ...call, nonce: count });
     if (sent.ok) return { is: 'sent', hash: sent.data.hash };
+    if (sent.failure === 'replaced' && !sent.nothingSent) return no('wallet.replaced', TOOK_ITS_PLACE);
     const words = await import('../../../../features/protocol/embedded-wallet/owner-words').catch(() => null);
     if (!sent.nothingSent) {
-      const why = sent.waits ? words?.waitsWords(sent.waits) : sent.failure === 'not_as_shown' ? WORDS.not_as_shown(words) : undefined;
+      const why = sent.waits && words?.waitsWords(sent.waits);
       return { is: 'lost', ...(why ? { words: why } : {}) };
     }
     return no(`wallet.${sent.failure}`, WORDS[sent.failure](words, sent.waits));

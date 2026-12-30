@@ -7,7 +7,6 @@
  * Two things don't count against it, because nothing that is said can take them into account: what is pressed after the person heard it, and what
  * another device begins with (it asks whoever hands in for the first time) after that one gave the very answer that was waited for here last.
  */
-import { AsyncLocalStorage } from 'node:async_hooks';
 import * as viem from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import * as testers from '../../../../../../tooling/scripts/local-test-wallet-provider.mjs';
@@ -24,8 +23,6 @@ const MOST_FEE = 10n ** 17n;
 /** So many blocks have to lie on one before anybody counts on it. */
 const SETTLED = 3;
 
-/** So many our service tells, and what is older it leaves out. */
-const TOLD = 20;
 /** The words that somebody pays again after. */
 const DENIES = /nothing (?:was|left|of)|never sent|not sent/i;
 
@@ -79,10 +76,8 @@ export interface Since {
   warned: { readonly chainId: number; readonly nonce: number; readonly to: string; readonly since: number }[];
   /** What our service said last that it handed in, for each network. */
   readonly noted: Map<number, readonly Handed[]>;
-  /** The testers' provider was asked to send something. */
-  isAsked: boolean;
 }
-export const since = (): Since => ({ gave: [], sure: new Set(), warned: [], noted: new Map(), isAsked: false });
+export const since = (): Since => ({ gave: [], sure: new Set(), warned: [], noted: new Map() });
 export interface Page {
   readonly name: string;
   readonly device: Device;
@@ -196,7 +191,7 @@ interface Hand {
   isThere: boolean;
 }
 
-/** `isTest`: the wallets are those of the testers' provider, which signs and sends by itself. */
+/** `isTest`: the wallets are those of the testers' provider. Its signatures cost nothing, so nobody counts them, and some ask for no passkey. */
 export function judge({ at }: World, now: () => number, log: string[], isTest = false) {
   const faults: Fault[] = [];
   let steps = 0;
@@ -204,8 +199,8 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
   const hands: Hand[] = [];
   /** Each time that somebody heard that nothing was sent. */
   const denials: { readonly run: Run; readonly at: number; readonly words: string }[] = [];
-  /** The tabs of one device can know of each other. Those of the testers' wallet have nothing for it. */
-  const isNear = (a: Page, b: Page): boolean => a === b || (!isTest && a.device === b.device);
+  /** The tabs of one device can know of each other. */
+  const isNear = (a: Page, b: Page): boolean => a.device === b.device;
   /**
    * Another device began with it after whoever hands in had spoken here, and nothing else was waited for since. No answer can take that into account.
    * An answer from before is no excuse: whoever has waited for a passkey since has to ask anew.
@@ -223,14 +218,17 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
   const place = ({ press }: Run) => at(press.who, press.asked.chainId);
   /** Every dealing with anybody goes by here first. */
   const touches = (run: Run, chainId: number, what: string): void => {
-    // The testers' provider has no node for real money, and turns such a one away by itself.
-    if (place(run) === undefined && isTest) return;
     if (place(run) === undefined) wrong('real money', `${name(run)} is for network ${run.press.asked.chainId}, and ${what}`);
     else if (chainId !== run.press.asked.chainId) wrong('another wallet or network', `${name(run)}: ${what} on network ${chainId}`);
   };
   const knows = (run: Run): Handed[] => {
     const { chainId } = run.press.asked;
-    const own = run.since.gave.filter((one) => one.chainId === chainId && one.maybe);
+    // What this page handed in without an answer still gets there as long as nobody closed that press.
+    const { ours } = place(run) ?? {};
+    const isOpen = (one: Handed): boolean =>
+      ours?.rows().some(({ is, nonce, call }) => is === 'open' && nonce === one.nonce && call === one.call) ?? false;
+    const isIn = (one: Handed): boolean => ours?.notes().some(({ hash }) => hash === one.hash) ?? false;
+    const own = run.since.gave.filter((one) => one.chainId === chainId && one.maybe && (isIn(one) || isOpen(one)));
     const told = run.told.at(-1) ?? run.since.noted.get(chainId) ?? [];
     return [...told, ...own.filter(({ hash }) => !told.some((one) => one.hash === hash))];
   };
@@ -318,11 +316,16 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
     },
     /** The passkey is asked for. It sees only a digest, so what that stands for shows once the provider gets it. */
     prompts(run: Run, challenge: string, isMessage = false): void {
+      const { chainId } = run.press.asked;
+      this.door(run, 'the passkey was asked for', chainId);
+      run.prompt = { challenge, at: now(), isGiven: false };
+      this.begins(run, isMessage);
+    },
+    /** From here on something may be signed. */
+    begins(run: Run, isMessage = false): void {
       const { press, page, quoted, since } = run;
       const { chainId, nonce } = press.asked;
-      this.door(run, 'the passkey was asked for', chainId);
-      if ((run.signs += 1) > 1) wrong('needless signature', `${name(run)} asks for the passkey twice in one go`);
-      run.prompt = { challenge, at: now(), isGiven: false };
+      if ((run.signs += 1) > 1) wrong('needless signature', `${name(run)} is to be signed twice in one go`);
       if (isMessage) return;
       const key = `${press.who}:${chainId}`;
       if (page.device.prompts.some((one) => one.key === key))
@@ -351,11 +354,12 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       this.door(run, 'the provider was asked to sign', run.press.asked.chainId);
       if (run.body === body) return false;
       const digest = viem.sha256(viem.stringToBytes(body)).slice(2);
-      const challenge = Buffer.from(digest).toString('base64url');
+      // The testers' provider has a challenge of its own for each thing that is to be signed.
+      const challenge = isTest ? run.prompt?.challenge : Buffer.from(digest).toString('base64url');
       if (!run.prompt?.isGiven || run.prompt.challenge !== challenge)
         wrong('not what was confirmed', `${name(run)}: the provider got something that the passkey said nothing about`);
       run.body = body;
-      if (!run.may.delete(what)) wrong('uncounted', `${name(run)} was signed without a place in the month's count`);
+      if (!isTest && !run.may.delete(what)) wrong('uncounted', `${name(run)} was signed without a place in the month's count`);
       return true;
     },
     /** This is what it reads there. */
@@ -484,27 +488,23 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       hand.isOpen ||= said !== 'no';
       hand.isBack = !hand.isOpen;
     },
-    /** The testers' provider is asked to sign and send. */
-    asksToSend(run: Run, walletId: unknown, transaction: unknown): void {
-      const { press } = run;
-      this.door(run, 'the provider was asked to send', press.asked.chainId);
-      run.since.isAsked = true;
-      if (walletId !== PEOPLE[press.who].walletId || JSON.stringify(transaction) !== JSON.stringify(press.asked))
-        wrong('not what was confirmed', `${name(run)}: ${JSON.stringify(transaction)} was to be sent`);
-      if ((run.signs += 1) > 1) wrong('needless signature', `${name(run)} asks the provider twice in one go`);
-    },
     /** At the end of the story, when all that was on its way got there: whether anything arrived that was said not to have been sent. */
     ends(): void {
       const said = new Set<Press>();
       for (const { run, at: when, words } of denials) {
         const { press, page } = run;
-        const isIn = ({ hash }: Hand) => at(press.who, press.asked.chainId)?.chain.mined.has(hash);
+        const { chain } = at(press.who, press.asked.chainId) ?? {};
+        const isIn = ({ hash }: Hand) => chain?.mined.has(hash);
+        const isThere = (hand: Hand) => isIn(hand) || chain?.waiting.has(hand.hash);
         const late = hands.find(
-          (hand) => hand.press === press && !hand.isBack && !hand.isLost && hand.run.began < when && !isCrossed(run, hand) && isIn(hand),
+          (hand) => hand.press === press && !hand.isBack && !hand.isLost && hand.run.began < when && !isCrossed(run, hand) && isThere(hand),
         );
         if (!late || said.has(press)) continue;
         said.add(press);
-        wrong('false nothing sent', `"${words}, nothing left" was said of press ${press.id} (${page.name}), and it is in a block`);
+        wrong(
+          'false nothing sent',
+          `"${words}" was said of press ${press.id} (${page.name}), and it ${isIn(late) ? 'is in a block' : 'can still get into one'}`,
+        );
       }
     },
     /** What comes back when only words were signed. */
@@ -519,7 +519,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       const { chainId, nonce } = press.asked;
       const here = place(run);
       if (!here) {
-        if (said.ok || (!isTest && !(said.failure === 'real_network' && said.nothingSent)))
+        if (said.ok || said.failure !== 'real_network' || !said.nothingSent)
           wrong('real money', `${name(run)} is for network ${chainId}, and ${JSON.stringify(said)} was said`);
         press.said = 'nothing sent';
         return;
@@ -542,31 +542,29 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       looksBack(run);
       // A block that was replaced gives the number back.
       const isOver = chain.at.latest > nonce || (isUsed && failure === 'replaced');
+      /** Another one has its number for good. That is a sentence of its own: it was handed in, and it never comes. */
+      const isPast = 'neverComes' in said && said.neverComes === true;
       const mine = hands.filter((one) => one.press === press && !one.isBack && !isCrossed(run, one));
       const out = mine.some(({ hash }) => chain.mined.has(hash) || (!isOver && chain.waiting.has(hash)));
-      const mayBe = [...ours.notes(), ...since.gave.filter((one) => one.maybe)];
-      const wasOut = mine.some(({ hash }) => mayBe.some((one) => one.hash === hash));
+      // What is still on its way there shows at the end.
+      const wasOut = mine.some(({ hash }) => ours.notes().some((one) => one.hash === hash));
       const noted = !isOver && wasOut;
       const isOffer = waits?.instead === true;
       // An answer is as open as what the person reads.
-      const isOpen = !said.nothingSent && !DENIES.test(providerWords(said));
-      if (!isOpen) denials.push({ run, at: step(), words: failure });
+      const isOpen = !said.nothingSent && !isPast && !DENIES.test(providerWords(said));
+      if (!isOpen) denials.push({ run, at: step(), words: isPast ? 'never comes' : `${failure}, nothing left` });
+      if (
+        isPast &&
+        (said.nothingSent || failure !== 'replaced' || !run.isSettled || !(wasOut || since.gave.some((one) => one.call === call)))
+      )
+        wrong('false reason', `${name(run)} is said to be over for good: ${JSON.stringify(said)}`);
       press.said = isOpen ? 'lost' : 'nothing sent';
       press.offered = isOffer;
       if (!isOpen && (out || noted))
-        wrong(
-          'false nothing sent',
-          `"${failure}, nothing left" was said about ${name(run)}, and it ${out ? 'is there' : 'may still arrive'}`,
-        );
+        wrong('false nothing sent', `${JSON.stringify(said)} was said about ${name(run)}, and it ${out ? 'is there' : 'may still arrive'}`);
       // Whoever was signed in isn't there any more to hear why.
       if (gone(run)) return void ((press.said = 'lost'), (press.offered = false));
 
-      if (isTest) {
-        const isTaken = failure === 'replaced' && chain.at.most > nonce && !out && (!wasOut || run.isSettled);
-        const isKnown = heard.has(failure) || (failure === 'in_doubt' && since.isAsked) || isTaken || isOpen;
-        if (!isKnown) wrong('false reason', `"${failure}" was said about ${name(run)}, and nothing of that kind had happened`);
-        return;
-      }
       const quote = (what: string) => number(quoted.get(what));
       const [needs, price, has, pending] = [quote('eth_estimateGas'), quote('eth_gasPrice'), quote('eth_getBalance'), quote('pending')];
       const gas = ((needs ?? 0n) * 6n) / 5n;
@@ -588,7 +586,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         replaced: isUsed && !out && (!wasOut || run.isSettled),
         fee: has !== null && has < BigInt(press.asked.value) + gas * least + 1n,
         chain: heard.has('chain') || !needs || gas * least > MOST_FEE || (pending !== null && pending < BigInt(nonce)),
-        in_doubt: run.beside || knows(run).length > 0 || (pending !== null && pending > BigInt(nonce)),
+        in_doubt: heard.has('in_doubt') || run.beside || knows(run).length > 0 || (pending !== null && pending > BigInt(nonce)),
         // It may be out when somebody said nothing or half of it, when it was handed in, and beside something that is under way in another tab.
         down:
           run.silence ||
@@ -596,7 +594,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
           since.gave.some((one) => one.call === call) ||
           knows(run).length > 0 ||
           isUsed ||
-          (isOpen && (run.beside || hands.some((one) => one.run === run) || run.told.some((told) => told.length >= TOLD))),
+          (isOpen && (run.beside || hands.some((one) => one.run === run))),
       };
       if (!why[failure]) wrong('false reason', `"${failure}" was said about ${name(run)}, and nothing of that kind had happened`);
       if (!waits) return;
@@ -611,68 +609,13 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
 }
 export type Judge = ReturnType<typeof judge>;
 
-/** What a page sends beside its passkey or ticket. `closed`: how far the closing had got when it was told what is out. */
-export interface Sent {
-  readonly payload?: unknown;
-  readonly closed?: unknown;
-}
-/**
- * The testers' provider itself, with these people's wallets and the networks of the story. It signs and sends by itself. Whether somebody's passkey said yes
- * is asked before it gets here, so here it takes a ticket for everybody.
- */
-export function testersProvider({ at }: World, now: () => number) {
-  /** The request in which something happens, however many are under way beside it. */
-  const running = new AsyncLocalStorage<{
-    readonly name: string;
-    readonly left: (hash: string) => void;
-    readonly wait: () => Promise<void>;
-  }>();
-  const owners = new Map<string, { readonly left: (hash: string) => void; readonly isRefused: boolean }>();
-  const node = {
-    /** It takes what it gets, and its answer is lost. */
-    isMute: false,
-  };
-  const nameOf = (who: string, nonce: number, call: string) => `${who.toLowerCase()}:${nonce}:${call}`;
-  const rpcOf =
-    (chainId: number) =>
-    async (method: string, params: readonly unknown[]): Promise<unknown> => {
-      const given = params[0];
-      const who = (['alice', 'bob'] as const).find((one) => PEOPLE[one].account.address.toLowerCase() === from(given)) ?? 'alice';
-      if (method !== 'eth_sendRawTransaction') {
-        const answer = await at(who, chainId)!.chain.read(method as never, [...params], chainId);
-        if (answer === undefined) throw new Error('no answer');
-        return answer;
-      }
-      // Other requests get there while it waits for its network.
-      await running.getStore()?.wait();
-      const raw = given as Raw;
-      const { to, value = 0n, data = '0x', nonce = 0 } = viem.parseTransaction(raw);
-      const signer = await signerOf(raw);
-      const { chain } = at(signer === PEOPLE.bob.account.address ? 'bob' : 'alice', chainId)!;
-      const hash = viem.keccak256(raw);
-      // It can go in again with a later request. It still belongs to the one that it was signed for, until the network turns it down.
-      const mine = owners.get(hash);
-      // What was turned down goes in again for whoever asks for it then. When something else is asked for, it is still the one it was.
-      const by = running.getStore();
-      const isFor = by?.name === nameOf(signer, nonce, callOf({ chainId, to: to ?? '', value: viem.toHex(value), data }));
-      const left = (mine?.isRefused === false ? mine.left : undefined) ?? (isFor ? by.left : mine?.left);
-      if (left) owners.set(hash, { left, isRefused: false });
-      if (chain.at.dead) throw new Error('no answer');
-      const refused = chain.take(raw);
-      if (refused !== null) {
-        if (left) owners.set(hash, { left, isRefused: true });
-        throw new (testers.NodeSaidNo ?? Error)(refused);
-      }
-      left?.(hash);
-      if (node.isMute) throw new Error('no answer');
-      return hash;
-    };
-  const from = (given: unknown): string =>
-    String(typeof given === 'object' && given !== null && 'from' in given ? given.from : given).toLowerCase();
+/** The testers' provider itself, with these people's wallets. It only signs. */
+export function testersProvider(now: () => number) {
   const provider = testers.createTestWalletProvider({
     origins: [],
     accounts: { privateKeyToAccount },
-    nodes: Object.fromEntries([...PRACTICE, ...REAL_MONEY].map((id) => [id, PRACTICE.some((one) => one === id) ? rpcOf(id) : null])),
+    // It only signs for a network that its node is really on.
+    nodes: Object.fromEntries(PRACTICE.map((id) => [id, async (method: string) => (method === 'eth_chainId' ? viem.toHex(id) : null)])),
     now,
     random: (size) => Buffer.alloc(size, 1),
     noPasskey: true,
@@ -681,26 +624,13 @@ export function testersProvider({ at }: World, now: () => number) {
       wallets: (['alice', 'bob'] as const).map((who) => ({ walletId: PEOPLE[who].walletId, ownerRef: who, privateKey: keyOf(who) })),
     },
   });
-  const ticketOf = (who: Name) => provider.ticketFor({ walletId: PEOPLE[who].walletId, ownerRef: who }).body as { ticket: string };
   return {
-    node,
-    /** What it handed in for a wallet. An older one can't be asked. */
-    handedIn: (body: object, who: Name) => provider.handedIn?.({ ...body, ...ticketOf(who) }),
-    /** It closes a payment that was said not to have been sent. An older one can't. */
-    close: (body: object, who: Name) => provider.close?.({ ...body, ...ticketOf(who) }),
     challenge: (body: { walletId: string; action: string; payload?: unknown }) => provider.challenge(body),
-    /** `left`: called with it once the network has it. `wait`: before anything goes to the network. */
-    async acts(
-      who: Name,
-      action: string,
-      { payload, closed }: Sent,
-      asked: WalletTransaction,
-      left: (hash: string) => void,
-      wait: () => Promise<void>,
-    ) {
-      const name = nameOf(PEOPLE[who].account.address, asked.nonce, asked.to === '' ? '' : callOf(asked));
+    /** Whether somebody's passkey said yes is asked before it gets here, so here it takes a ticket for everybody. */
+    acts(who: Name, action: string, payload: unknown) {
       const { walletId } = PEOPLE[who];
-      return running.run({ name, left, wait }, () => provider.act(action, { walletId, payload, ...ticketOf(who), closed }));
+      const { ticket } = provider.ticketFor({ walletId, ownerRef: who }).body as { ticket: string };
+      return provider.act(action, { walletId, payload, ticket });
     },
   };
 }

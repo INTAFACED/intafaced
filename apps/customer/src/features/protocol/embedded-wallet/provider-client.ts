@@ -36,7 +36,7 @@ export type ClientFailure =
   | 'share_used'
   | 'chain'
   | 'in_doubt'
-  /** Another one of this wallet took its number, so it never went in and never will. */
+  /** Another one of this wallet took its number, so it never comes. */
   | 'replaced'
   /** The network takes more for it by now than it offers. */
   | 'fee_rose'
@@ -72,7 +72,7 @@ export interface WaitsFor {
 export type ClientResult<T> = { ok: true; data: T } | { ok: false; failure: ClientFailure; nothingSent?: true; waits?: WaitsFor };
 
 declare const proven: unique symbol;
-/** Nothing of this transaction is out, and there is a proof for it. Only `nothing-sent.ts` makes the mark. */
+/** Nothing of this payment is out, and our service has closed it. Only `nothing-sent.ts` makes the mark. */
 export interface NothingSent {
   readonly ok: false;
   readonly failure: ClientFailure;
@@ -82,12 +82,19 @@ export interface NothingSent {
 /** Nobody can say yet whether it is out. `waits`: this press for it went no further because of that one. */
 export interface NotKnown {
   readonly ok: false;
-  /** Beside `down` these name why it goes no further, and still nobody could say whether it is out from before. */
-  readonly failure: 'down' | 'not_as_shown' | 'real_network' | 'unsupported';
+  readonly failure: 'down' | 'unsupported';
   readonly nothingSent?: undefined;
   readonly waits?: WaitsFor;
 }
-export type SendResult = { readonly ok: true; readonly data: { readonly hash: string } } | NothingSent | NotKnown;
+/** It was sent, and another one went in instead of it for good. So it is over, and still nobody may be told that nothing was sent. */
+export interface NeverComes {
+  readonly ok: false;
+  readonly failure: 'replaced';
+  readonly neverComes: true;
+  readonly nothingSent?: undefined;
+  readonly waits?: undefined;
+}
+export type SendResult = { readonly ok: true; readonly data: { readonly hash: string } } | NothingSent | NotKnown | NeverComes;
 
 export interface EmbeddedWalletClient {
   /** It can only sign: every transaction is turned away. Left out: it sends. */
@@ -224,11 +231,16 @@ export function ownerProviderClient(
 }
 
 /** What stands for the provider where only test money is. Nobody else needs it, so it is loaded when it is asked for. */
-function testClient(deps: { ticket?: string | null }): EmbeddedWalletClient {
-  const client = () =>
-    loadTestClient().then(({ testProviderClient, SENDS_IN_DOUBT }) => testProviderClient({ ...deps, inDoubt: SENDS_IN_DOUBT }));
+function testClient(deps: {
+  wallet: OwnerProviderWallet | null;
+  ticket?: string | null;
+  read?: NodeRead;
+  door?: WalletDoor;
+}): EmbeddedWalletClient {
+  const client = () => loadTestClient().then(({ testProviderClient }) => testProviderClient(deps));
   void loadTestClient().catch(() => {});
   return {
+    ...(deps.door ? {} : { signsOnly: true as const }),
     createPasskey: createWalletPasskey,
     signMessage: async (walletId, message, visit = visitNow()) =>
       (await client().catch(() => null))?.signMessage(walletId, message, visit) ?? UNLOADED,
@@ -250,8 +262,9 @@ export function embeddedWalletClient(
   read?: NodeRead,
   door?: WalletDoor,
 ): EmbeddedWalletClient | null {
-  if (provider?.id === 'test' && provider.test) return testClient(provider.noPasskey ? { ticket: wallet?.signerTicket ?? null } : {});
-  if (provider?.id === 'turnkey' && !provider.test)
-    return ownerProviderClient({ wallet, ...(read ? { read } : {}), ...(door ? { door } : {}) });
+  const sends = { wallet, ...(read ? { read } : {}), ...(door ? { door } : {}) };
+  if (provider?.id === 'test' && provider.test)
+    return testClient({ ...sends, ...(provider.noPasskey ? { ticket: wallet?.signerTicket ?? null } : {}) });
+  if (provider?.id === 'turnkey' && !provider.test) return ownerProviderClient(sends);
   return null;
 }
