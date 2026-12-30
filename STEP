@@ -1,4 +1,8 @@
-const G=globalThis,p=G.phone.p; G.txt=(pg)=>pg.evaluate(()=>document.body.innerText);
-await p.getByRole('button',{name:/^Send in/}).click(); await kit.wait(1500); await G.shot(p,'3-send-in');
-await p.getByRole('textbox',{name:'How much to send in'}).fill('3000'); await p.getByRole('button',{name:'Look at it once more'}).first().click(); await kit.wait(5000); await G.shot(p,'4-send-in-review'); print((await G.sheet(p)).match(/Send in[\s\S]{0,500}/)?.[0]);
-for (const c of await p.locator('.k-check input').all()) await c.check(); await G.hold(p,'Hold to send it in'); await kit.wait(12000); await G.shot(p,'5-in'); print((await G.sheet(p)).slice(0,500)); print('seconds',(Date.now()-G.t0)/1000);
+const G=globalThis; let p=G.phone.p; const f=G.friends[0].t.page; G.t1=Date.now(); G.clock=(w)=>print(Math.round((Date.now()-G.t1)/1000)+'s '+w);
+await p.getByRole('button',{name:/^Friends/}).click(); await kit.wait(600); await p.getByRole('button',{name:'Copy the link for them'}).click(); await kit.wait(500); const l0=await p.evaluate(()=>navigator.clipboard.readText());
+await G.open(f,l0); await f.getByRole('textbox',{name:'What you call them'}).fill('Nora'); await f.getByRole('button',{name:'I help them'}).click(); await kit.wait(5000);
+await f.getByRole('button',{name:/Copy the link they need/}).click(); await kit.wait(500); G.lost=await f.evaluate(()=>navigator.clipboard.readText()); G.clock('a friend helps');
+const who=kit.freshTester(); const m=await kit.openTester({size:'phone',shotName:(x)=>`mal-${x}.webp`}); await kit.signUp(m,who); await kit.wait(1500); await G.grant(m.ctx); G.mal={t:m,...await G.keyed(m.ctx)}; const q=G.mal.p;
+
+await G.open(q,G.lost); G.clock=(w)=>print(Math.round((Date.now()-G.t1)/1000)+'s '+w);
+const go=q.getByRole('button',{name:'Go on'}); if (await go.count()) await go.click(); await kit.wait(2500);
