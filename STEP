@@ -1,4 +1,7 @@
-await page.getByRole('button',{name:'Scans and conditions'}).click(); await page.waitForTimeout(1500);
-await t.snap('scan-menu');
 const pop = page.locator('[role=dialog]:visible, .pop:visible');
-print((await pop.allInnerTexts()).join(' || ').replace(/\n/g,' ').slice(0,900));
+if (!await pop.count()) { await page.getByRole('button',{name:'Scans and conditions'}).click(); await page.waitForTimeout(1200); }
+await page.getByPlaceholder('Name this scan').fill('Morning Breakouts'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+// move the charts away from what was saved
+const set = async (x,y,label) => { await page.mouse.move(x-30,y+120); await page.waitForTimeout(500); await page.mouse.click(x,y); await page.waitForTimeout(1200); await pop.getByText(label,{exact:true}).first().click(); await page.waitForTimeout(1200); };
+await set(854,87,'5m'); await set(854,373,'15m');
+await t.snap('after-save');
