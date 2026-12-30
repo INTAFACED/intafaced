@@ -1,10 +1,5 @@
 page.setDefaultTimeout(5000);
-let dropped = 0; const seen = [];
-await page.route(/\/venue\/submit(\?|$)/, async (route) => {
-  if (dropped++ === 0) { const r = await route.fetch(); seen.push('first: exchange answered ' + r.status() + ', reply dropped'); return route.abort('failed'); }
-  seen.push('next: passed'); return route.continue();
-});
-await page.getByRole('button',{name:'Cancel all',exact:true}).click();
-await page.waitForTimeout(1200);
-await t.snap('review');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/cancel|hold|confirm|back|keep/i.test(x)).join(' | '));
+await page.getByRole('button',{name:/Confirm cancel all orders/}).click();
+await page.waitForTimeout(6000);
+await t.snap('receipt');
+print((await page.locator('body').innerText()).split('\n').filter(x=>/cancel|receipt|check|waits|result/i.test(x)).join(' / ').slice(0,900));
