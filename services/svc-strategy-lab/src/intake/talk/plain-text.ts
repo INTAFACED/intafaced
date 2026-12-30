@@ -94,7 +94,7 @@ const SAME: readonly (readonly [string, string])[] = [
   ['half back|back half', 'recovers half'],
   ['atr %', 'atr in % of price'],
   ['px', 'price'],
-  ['acct|accnt|port|portfolio|equity|capital|bankroll|balance|wallet|deposit|stack|funds', 'account'],
+  ['acct|accnt|port|portfolio|equity|capital|bankroll|balance|wallet|deposit|stack(?! (?:bull|bear|up|in |on ))|funds', 'account'],
   ['stochastics?|stochs?', 'stochastic'],
   ['stoch-rsi|stochrsi|stoch rsi|stochastic rsi', 'stochrsi'],
   ['hist|histo|histogramme?|histgram', 'histogram'],
@@ -128,7 +128,7 @@ const SAME: readonly (readonly [string, string])[] = [
   ['bying', 'buying'],
   ['gose|goess|goes', 'goes'],
   [
-    '(?:its|it is|it s)(?= (?:back|at|up|down|above|below|over|under|plus|minus|in|been|not|still|already|more|less|higher|lower|cheaper|around|near|now|trading|going|red|green|oversold|overbought|gone|dropped|dropping|falling|rising|really|like|just|far|way|about|deeply|super|very|closed|closing|touching|on|out|off|within|between|outside|inside|\\d+(?:\\.\\d+)? %))',
+    '(?:its|it is|it s)(?= (?:back|at|up|down|above|below|over|under|plus|minus|in|been|not|still|already|more|less|higher|lower|cheaper|around|near|now|trading|going|red|green|oversold|overbought|gone|dropped|dropping|falling|rising|really|like|just|far|way|about|deeply|super|very|closed|closing|touching|on|out|off|within|between|outside|inside|\\d+(?:\\.\\d+)? (?:%|std|standard|stdevs?|sigma|deviations?|atrs?)))',
     'it is',
   ],
   ['its|it s', 'its'],
@@ -196,11 +196,19 @@ const CROSS_OF = new RegExp(
 /** "Sell at five percent, no wait, four percent": the last word counts. */
 const TOOK_BACK = '(?:[ ,.]*(?:no wait|no|wait|actually|sorry|or rather|i mean|scratch that|make (?:it|that)|lets say|uh|um|yeah))+[ ,]+';
 
+/** "Closes two days in a row above" as "2 daily closes in a row above". */
+const inARowOf = (_: string, ...[, n = '', unit = '']: string[]): string =>
+  `${n} ${unit === 'day' ? 'daily ' : unit === 'hour' ? 'hourly ' : ''}closes in a row `;
 /** The words as the reader of talk sees them. "|" is the end of a line. */
 export function plainText(text: string, names: CoinNames): string {
   const isShort = /\bshort/i.test(text) && !/\b(?:buy|long)\b/i.test(text);
   let s = names
-    .mark(text.replaceAll('\r', ''))
+    // "TrailingStop: 8%", "MaxHoldBars: 40".
+    .mark(
+      text
+        .replaceAll('\r', '')
+        .replace(/(?<=\b[A-Z][a-z]{2,}|\b[A-Z][a-z]{2,}[A-Z][a-z]{2,})(?=[A-Z][a-z]{2,}(?:[A-Z]|\b))(?=[A-Za-z]* ?[:=])/g, ' '),
+    )
     .replace(/\b1M\b/g, '1 month')
     .toLowerCase()
     // "Entry: ... / Exit: ... / Stop: ...": a slash before a name ends a line.
@@ -537,6 +545,64 @@ export function plainText(text: string, names: CoinNames): string {
       /\b(?:(?:when |once |if )?(?:the )?(price) )?(?:(?:is|hits|reaches|gets to|touches|goes to|trades at|at) )+(\d+(?:\.\d+)? usd) (?:or|and) (?:(above|over|higher|more|better|beyond|up)|(?:below|under|lower|less|cheaper|down))\b/g,
       (_, ...[, level, up]: (string | undefined)[]) => `when price is at or ${up === undefined ? 'below' : 'above'} ${level ?? ''}`,
     );
+  s = s
+    .replace(/(?<= |^)(?:oh|uh) (?:,? )?(?=and |add |buy |sell |with |, )/g, '')
+    .replace(/\bi average(?= (?:open|buy|sell|short|go|long|close|when|if|,))/g, 'i mean')
+    .replace(/(?<= )(?:im|i am) in(?= (?:until|till|[.,;|])| ?$)/g, 'i buy')
+    .replace(/\bfltr\b/g, 'filter')
+    .replace(/\bsz(?= \d)/g, 'size')
+    .replace(/\btrl\b/g, 'trailing')
+    .replace(/(?:, )?(?:all )?(?:stack(?:ed|s|ing)?|lined up|aligned) (?:bullish|bearish|up|in order)(?:ly)?\b/g, '')
+    .replace(/\bsize (?:it )?(?:for|to|at) (?:a )?(\d+(?:\.\d+)?) % (?:of )?(?:account )?risk\b/g, 'risk $1 %')
+    .replace(/(?<=[,;] )(?:only )?filter :? ?(?=(?:the )?(?:price|close|rsi|adx|macd|volume|daily|\d+ (?:ema|sma)))/g, 'only if ')
+    .replace(
+      /\b(d1|h1|h4|m5|m15|m1)\b/g,
+      (_, f: string) => ({ d1: '1 day', h1: '1 hour', h4: '4 hour', m5: '5 minute', m15: '15 minute' })[f] ?? '1 minute',
+    )
+    // The lab decides at the close of a candle and trades right after it, so "buy the close if" is "buy if".
+    .replace(/\b(buy|short|sell) (?:at )?the close (?=if |when |whenever |once )/g, '$1 ')
+    .replace(/\b(buy|short) (?:at )?the close of (?:that|the|this) (?:(?!day|week|month|session)[a-z]+ )?candle\b/g, '$1')
+    // "Sell previous day low" is sold there.
+    .replace(
+      /\b(sell|exit|cover)(?= (?:the )?(?:previous (?:day|week|candle)|\d+ (?:day|candle|hour|week)|(?:upper|lower|middle)(?: bollinger)? band|vwap) ?(?:high|low|$|[.,;|]))/g,
+      '$1 at',
+    )
+    // "Until we get a close back under".
+    .replace(/\b(?:gets?|see|have|theres|there is) an? (?:(?:daily|hourly) )?close (?=(?:back )?(?:above|below|over|under)\b)/g, 'closes ')
+    .replace(/\b(closes?) (\d+) (day|candle|hour)s? (?:running|in a row|straight) (?=(?:above|below|over|under)\b)/g, inARowOf)
+    .replace(
+      /\b(closes?) (\d+) (day|candle|hour) in a row (?=(?:above|below|over|under)\b)/g,
+      (_, ...[, n = '', unit = '']: string[]) => `${n} ${unit === 'day' ? 'daily ' : unit === 'hour' ? 'hourly ' : ''}closes in a row `,
+    )
+    // "Unless it already hit +12% first" is a target.
+    .replace(
+      /\bunless (?:it |price )?(?:has |had |is )?(?:already )?(?:hits?|reaches|reached|makes|made|gains?|gained|up) (?:plus )?(\d+(?:\.\d+)?) %(?: (?:first|before|by then|earlier|already))*/g,
+      ', take profit at $1 %',
+    )
+    // "Stop at the 10 candle high or 5% max, whichever is tighter".
+    .replace(
+      /(?<=\b(?:high|low|ema|sma|band|vwap|supertrend)) or (\d+(?:\.\d+)?) % (?:max|maximum|high|at most)(?: ?, whichever is (?:tighter|closer|nearer|first|smaller))?/g,
+      ' , at most $1 % away',
+    )
+    .replace(
+      /\bstop(?: loss)? (at|below|under|above|over) (?:the |that |its )?(?:bullish |bearish )?(?:pin bar|hammer|engulfing(?: candle)?|signal(?: candle)?|entry candle|trigger candle|panic candle|setup candle|that candle|green candle|red candle)s? (high|low)\b/g,
+      'stop $1 the candle $2',
+    )
+    // "Exit longs on A, shorts on B".
+    .replace(
+      /\b(exit|close|cover|sell) (?:the )?long (on|when|if|at) ([^.|;,]+?) ?(?:,|and|;) (?:and )?(?:the )?short (on|when|if|at) (?=[^.|;,]+(?: [.|;,]|$))/g,
+      '$1 long $2 $3 . exit short $4 ',
+    )
+    .replace(/(?<=^|[.|;] )can i see (?:the )?(?:win rate|results?|returns?|performance|stats|numbers) (?:for|of|on|when|if) /g, '')
+    .replace(/(?<=\d %|\d (?:day|hour|candle)|stop) ?, would (?:that|this|it|i) [^.|;0-9]*?(?=[.|;?]|$)/g, ' ');
+  // "I want to test selling on Friday, no wait, I mean open short on Friday": what comes behind it counts, about the same coin.
+  s = s.replace(
+    /^((?:(?! no wait | wait no ).)+?) ?[,;.] (?:no wait|wait no|no no|scratch that|sorry)(?: ,)? (?:(?:i mean|actually|lets|make it|,) )*(?=(?:open |go )?(?:buy|short|long|sell)\b)(?=.* (?:sell|exit|close|cover|stop)\b)/,
+    (_, before: string) => {
+      const [coin = ''] = /\uE000\w+/.exec(before) ?? [];
+      return coin === '' ? '' : `${coin} . `;
+    },
+  );
   // "By BTC when ..."
   s = s.replace(/(^|[.,;|:] )by (?=\uE000|bitcoin|solana|ether|the (?:dip|breakout)|xrp|doge|btc|eth|sol)/g, '$1buy ');
   return s
