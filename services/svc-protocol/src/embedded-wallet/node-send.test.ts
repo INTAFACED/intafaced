@@ -119,15 +119,15 @@ describe('our service hands on what a made wallet signed', () => {
     const s = await stand();
     const signed = await alice.signTransaction(FIELDS);
     const hash = keccak256(signed);
-    expect(await s.as(ALICE).send({ chainId: CHAIN, signed })).toEqual({ hash });
-    expect(await s.as(ALICE).send({ chainId: CHAIN, signed })).toEqual({ hash });
+    expect(await s.as(ALICE).send({ chainId: CHAIN, signed, closed: 0 })).toEqual({ hash });
+    expect(await s.as(ALICE).send({ chainId: CHAIN, signed, closed: 0 })).toEqual({ hash });
     expect(s.node.asked.filter((method) => method === 'eth_sendRawTransaction')).toHaveLength(1);
   });
 
   // Catches: a receipt that is there and can't be read, so that whoever sent waits for it for ever.
   it('what became of it can be read afterwards, as the practice network writes it', async () => {
     const s = await stand();
-    const { hash } = await s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) });
+    const { hash } = await s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS), closed: 0 });
     const receipt = await s.as(ALICE).read({ chainId: CHAIN, method: 'eth_getTransactionReceipt', params: [hash] });
     expect(receipt).toEqual({ chainId: CHAIN, result: RECEIPT, error: null });
   });
@@ -135,7 +135,7 @@ describe('our service hands on what a made wallet signed', () => {
   it('passes on nothing that isn’t from the wallet of whoever is signed in, for this practice network, in the one form it takes', async () => {
     const s = await stand();
     const good = await alice.signTransaction(FIELDS);
-    const sent = async (userId: string, signed: string, chainId = CHAIN) => said(s.as(userId).send({ chainId, signed }));
+    const sent = async (userId: string, signed: string, chainId = CHAIN) => said(s.as(userId).send({ chainId, signed, closed: 0 }));
     expect(await sent(BOB, good)).toBe('wallet.send_refused');
     expect(await sent(ALICE, await bob.signTransaction(FIELDS))).toBe('wallet.send_refused');
     expect(await sent(TESTER, await tester.signTransaction(FIELDS))).toBe('wallet.node_no_wallet');
@@ -151,7 +151,7 @@ describe('our service hands on what a made wallet signed', () => {
     const old = await alice.signTransaction({ type: 'legacy', chainId: CHAIN, to: ZERO, gas: 21_000n, gasPrice: 1n });
     for (const wrong of [old, `${good}0`, `0x02${'00'.repeat(9_000)}`, 'zz']) expect(await sent(ALICE, wrong)).not.toHaveProperty('hash');
     const nobody = s.router.createCaller(edge({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' })).embeddedWallet;
-    await expect(nobody.send({ chainId: CHAIN, signed: good })).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    await expect(nobody.send({ chainId: CHAIN, signed: good, closed: 0 })).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     await expect(nobody.maySign({ what: 'transaction', chainId: CHAIN, unsigned: serializeTransaction(FIELDS) })).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
@@ -160,7 +160,9 @@ describe('our service hands on what a made wallet signed', () => {
 
   it('a node that stands on another network gets nothing', async () => {
     const s = await stand('takes', 1);
-    expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) }))).toBe('wallet.node_down');
+    expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS), closed: 0 }))).toBe(
+      'wallet.node_down',
+    );
     expect(s.node.asked).toEqual(['eth_chainId']);
   });
 
@@ -172,7 +174,7 @@ describe('our service hands on what a made wallet signed', () => {
     const answer = async (does: Parameters<typeof stand>[0]) => {
       const s = await stand(does);
       try {
-        return await s.as(ALICE).send({ chainId: CHAIN, signed });
+        return await s.as(ALICE).send({ chainId: CHAIN, signed, closed: 0 });
       } catch (err) {
         for (let at: unknown = err; at instanceof Error; at = at.cause) written.push(String(at.stack), JSON.stringify(at));
         return (err as { cause?: { code?: string } }).cause?.code ?? 'no code';
@@ -190,10 +192,10 @@ describe('our service hands on what a made wallet signed', () => {
   it('a person hands in so many within an hour and no more; the same one again is no new one', async () => {
     const s = await stand('takes', CHAIN, 10_000);
     const all = await Promise.all(Array.from({ length: 61 }, (_, nonce) => alice.signTransaction({ ...FIELDS, nonce })));
-    for (const signed of all.slice(0, 60)) expect(await s.as(ALICE).send({ chainId: CHAIN, signed })).toHaveProperty('hash');
-    expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: all[60]! }))).toBe('wallet.send_too_many');
-    expect(await s.as(ALICE).send({ chainId: CHAIN, signed: all[0]! })).toHaveProperty('hash');
-    expect(await s.as(BOB).send({ chainId: CHAIN, signed: await bob.signTransaction(FIELDS) })).toHaveProperty('hash');
+    for (const signed of all.slice(0, 60)) expect(await s.as(ALICE).send({ chainId: CHAIN, signed, closed: 0 })).toHaveProperty('hash');
+    expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: all[60]!, closed: 0 }))).toBe('wallet.send_too_many');
+    expect(await s.as(ALICE).send({ chainId: CHAIN, signed: all[0]!, closed: 0 })).toHaveProperty('hash');
+    expect(await s.as(BOB).send({ chainId: CHAIN, signed: await bob.signTransaction(FIELDS), closed: 0 })).toHaveProperty('hash');
   });
 
   it('counts one paid signature for one transaction, on a practice network only and never for a tester', async () => {
@@ -206,19 +208,43 @@ describe('our service hands on what a made wallet signed', () => {
     const counted = () => s.paid.count(monthOf(new Date()));
     expect(await counted(), 'before it is signed').toBe(1);
     const signed = await alice.signTransaction(FIELDS);
-    await s.as(ALICE).send({ chainId: CHAIN, signed });
-    await s.as(ALICE).send({ chainId: CHAIN, signed });
+    await s.as(ALICE).send({ chainId: CHAIN, signed, closed: 0 });
+    await s.as(ALICE).send({ chainId: CHAIN, signed, closed: 0 });
     expect(await counted()).toBe(1);
+  });
+
+  // Catches: one that arrives late and goes in, after its owner was told on another device that nothing was sent.
+  it('doesn’t hand in what was closed since it was pressed, and says so', async () => {
+    const s = await stand();
+    const signed = await alice.signTransaction(FIELDS);
+    const [mine, theirs] = [s.as(ALICE), s.as(BOB)];
+    const { closed } = await mine.handedIn({ chainId: CHAIN });
+    const call = keccak256(stringToHex(callWords({ chainId: CHAIN, to: FIELDS.to, value: FIELDS.value, data: FIELDS.data })));
+    const one = { chainId: CHAIN, nonce: FIELDS.nonce, call };
+    expect(await theirs.close(one)).toMatchObject({ wallet: bob.address, handedIn: [] });
+    expect(await mine.handedIn({ chainId: CHAIN }), 'somebody else closes nothing here').toMatchObject({ closed });
+    const after = await mine.close(one);
+    expect(after).toMatchObject({ wallet: alice.address, handedIn: [] });
+    expect(after.closed).toBeGreaterThan(closed);
+    expect(await said(mine.send({ chainId: CHAIN, signed, closed }))).toBe('wallet.send_refused');
+    expect(s.node.asked).not.toContain('eth_sendRawTransaction');
+    expect(await mine.send({ chainId: CHAIN, signed, closed: after.closed })).toEqual({ hash: keccak256(signed) });
+    expect(await mine.close(one), 'it is out').toMatchObject({ closed: after.closed, handedIn: [{ call }] });
+    // On a real network nothing is ever handed in, and nothing is written for it either.
+    expect(await mine.close({ ...one, chainId: 1 })).toMatchObject({ closed: after.closed, handedIn: [] });
   });
 
   // Catches: a way past the count, by handing in what nobody asked for.
   it('sends nothing for which there is no room, also when nobody asked before', async () => {
     const [unset, small] = [await stand('takes', CHAIN, null), await stand('takes', CHAIN, 20)];
     const signed = (nonce: number) => alice.signTransaction({ ...FIELDS, nonce });
-    expect(await said(unset.as(ALICE).send({ chainId: CHAIN, signed: await signed(0) }))).toBe('wallet.paid_signature_ceiling_unset');
+    expect(await said(unset.as(ALICE).send({ chainId: CHAIN, signed: await signed(0), closed: 0 }))).toBe(
+      'wallet.paid_signature_ceiling_unset',
+    );
     expect(unset.node.asked).toEqual([]);
-    for (const nonce of [0, 1]) expect(await small.as(ALICE).send({ chainId: CHAIN, signed: await signed(nonce) })).toHaveProperty('hash');
-    expect(await said(small.as(ALICE).send({ chainId: CHAIN, signed: await signed(2) }))).toBe('wallet.paid_signatures_spent');
+    for (const nonce of [0, 1])
+      expect(await small.as(ALICE).send({ chainId: CHAIN, signed: await signed(nonce), closed: 0 })).toHaveProperty('hash');
+    expect(await said(small.as(ALICE).send({ chainId: CHAIN, signed: await signed(2), closed: 0 }))).toBe('wallet.paid_signatures_spent');
     // Taking a permission away still goes.
     const end = await alice.signTransaction({
       ...FIELDS,
@@ -227,7 +253,7 @@ describe('our service hands on what a made wallet signed', () => {
       data: approve(NETWORK.tokens[0]!.address, NETWORK.cow.vaultRelayer, 0n).callData,
       nonce: 2,
     });
-    expect(await small.as(ALICE).send({ chainId: CHAIN, signed: end })).toHaveProperty('hash');
+    expect(await small.as(ALICE).send({ chainId: CHAIN, signed: end, closed: 0 })).toHaveProperty('hash');
     expect(small.node.asked.filter((method) => method === 'eth_sendRawTransaction')).toHaveLength(3);
   });
 
@@ -237,7 +263,7 @@ describe('our service hands on what a made wallet signed', () => {
     it('with what tells it apart, on every device, and by nobody else', async () => {
       const s = await stand('takes and dies');
       const signed = await alice.signTransaction(FIELDS);
-      await s.as(ALICE).send({ chainId: CHAIN, signed });
+      await s.as(ALICE).send({ chainId: CHAIN, signed, closed: 0 });
       const call = keccak256(stringToHex(callWords({ chainId: CHAIN, to: FIELDS.to, value: FIELDS.value, data: FIELDS.data })));
       const [one, ...others] = await at(s);
       expect(others).toEqual([]);
@@ -257,7 +283,7 @@ describe('our service hands on what a made wallet signed', () => {
 
     it('also when nobody knows whether it went, but not when it surely didn’t', async () => {
       const lost = await stand('dies');
-      expect(await said(lost.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) }))).toBe('no code');
+      expect(await said(lost.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS), closed: 0 }))).toBe('no code');
       expect(await at(lost)).toHaveLength(1);
       for (const [error, code] of [
         ['insufficient funds for gas * price + value', 'wallet.send_refused'],
@@ -265,11 +291,11 @@ describe('our service hands on what a made wallet signed', () => {
         ['replacement transaction underpriced', 'wallet.send_fee'],
       ] as const) {
         const s = await stand({ error });
-        expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) }))).toBe(code);
+        expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS), closed: 0 }))).toBe(code);
         expect(await at(s)).toEqual([]);
         // The one before it may have gone, so its trace stays.
         lost.node.does = { error };
-        expect(await said(lost.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) }))).toBe(code);
+        expect(await said(lost.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS), closed: 0 }))).toBe(code);
         expect(await at(lost)).toHaveLength(1);
       }
     });
@@ -280,7 +306,7 @@ describe('our service hands on what a made wallet signed', () => {
     for (const odd of [false, true, '0x0', {}, [], { hash: null }, { hash: `0x${'ab'.repeat(32)}` }]) {
       const s = await stand();
       s.node.odd = odd;
-      await s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) });
+      await s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS), closed: 0 });
       expect(s.node.asked, JSON.stringify(odd)).toContain('eth_sendRawTransaction');
     }
   });

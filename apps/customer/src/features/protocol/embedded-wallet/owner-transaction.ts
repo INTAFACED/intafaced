@@ -7,7 +7,7 @@ import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
 import { madeWalletSendsOn, type ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import { standing, waitsUntil, type Handed, type Hex, type Standing } from './last-sent';
 import { onWalletLeaving, visitNow } from './leaving';
-import { LOST, pressOf } from './nothing-sent';
+import { LOST, pressOf, type Told } from './nothing-sent';
 import type { ClientFailure, ClientResult, NodeRead, SendResult, WaitsFor, WalletTransaction } from './provider-client';
 
 type Viem = typeof import('./provider-client-viem');
@@ -20,9 +20,18 @@ export interface WalletDoor {
    */
   maySign(what: ProtocolEmbeddedWalletMaySignInput): Promise<ClientFailure | null>;
   /** What our service handed in for this person, newest first, and for which wallet. Null: it doesn't answer. */
-  handedIn(chainId: number): Promise<{ readonly wallet: string | null; readonly handed: readonly Handed[] } | null>;
-  /** `no`: it surely isn't on its way. `unknown`: it may be. */
-  handIn(chainId: number, signed: string): Promise<{ is: 'sent' } | { is: 'no'; failure: ClientFailure } | { is: 'unknown' }>;
+  handedIn(chainId: number): Promise<Told | null>;
+  /**
+   * When this one isn't in that list, no earlier press for it goes in any more, from any tab or device. Answers like `handedIn`. `call` null: everything
+   * with that number.
+   */
+  close(chainId: number, one: { readonly nonce: number; readonly call: string | null }): Promise<Told | null>;
+  /** `closed`: what this press heard at its start. `no`: it surely isn't on its way. `unknown`: it may be. */
+  handIn(
+    chainId: number,
+    signed: string,
+    closed: number,
+  ): Promise<{ is: 'sent' } | { is: 'no'; failure: ClientFailure } | { is: 'unknown' }>;
 }
 
 export interface OwnerSendDeps {
@@ -184,6 +193,7 @@ export async function sendAsOwner(
     visit,
     call: () => known.call,
     handedIn: () => deps.door.handedIn(chainId),
+    close: () => deps.door.close(chainId, { nonce, call: known.call }),
     known: () => here.handed,
   });
   // By the list the whole beta goes by, before anything of the network is read and long before a passkey. Our service holds the same.
@@ -243,7 +253,8 @@ async function sendAlone(
   if (left()) return nothing('refused');
   // Without our service nobody can say what is out, and nothing is begun.
   if (told === null) return nothing('down');
-  const theirs = told.wallet?.toLowerCase() === address.toLowerCase() ? told.handed : [];
+  if (!press.isOurs(told)) return LOST;
+  const theirs = told.handed;
   const all = newestFirst([...theirs, ...here.handed.filter(({ hash }) => !theirs.some((one) => one.hash === hash))]);
 
   /** This very press went in before. Two of one number can't both be in a block, so whichever of them it is, this is the answer. */
@@ -282,7 +293,7 @@ async function sendAlone(
     press.given();
     for (let n = 0; ; n += 1) {
       if (left()) return LOST;
-      const said = await door.handIn(chainId, signed).catch(() => ({ is: 'unknown' }) as const);
+      const said = await door.handIn(chainId, signed, press.closed()).catch(() => ({ is: 'unknown' }) as const);
       if (said.is === 'sent') return sent(one.hash);
       // A refusal is certain only for the first try: an earlier one of the same may be on its way. So this one holds up nothing else.
       if (said.is === 'no' && n === 0 && !tried) {

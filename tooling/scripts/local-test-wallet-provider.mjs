@@ -14,6 +14,7 @@ const ACTIONS = new Set(['sign', 'signtyped', 'sendtx', 'export', 'recovery']);
 const TICKET_ACTIONS = new Set(['sign', 'signtyped', 'sendtx', 'handedin']);
 /** So many of the last ones it tells, as our own service does (`HANDED_IN_TOLD`). */
 const TOLD = 20;
+const CLOSINGS = 5_000;
 /** So many of the newest blocks can still be replaced. */
 const DEEP = 3;
 const TICKET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -71,6 +72,8 @@ export function createTestWalletProvider({
   /** What it gave to a network, newest first, by wallet and network. It is written down before the network gets it. `is`: 'there' once a node had it. */
   const handed = new Map(saved?.handed ?? []);
   const underway = new Set();
+  /** What somebody was told of as not sent: an earlier press for it doesn't go any more. The next one has a higher `id`. */
+  let closings = saved?.closings ?? [];
   const OPEN_PER_WALLET = 8;
 
   const publicWallet = (w) => ({ walletId: w.walletId, address: w.address, ownerRef: w.ownerRef, label: 'TEST' });
@@ -230,7 +233,7 @@ export function createTestWalletProvider({
       }
       return { status: 200, body: { signature, address: w.address } };
     }
-    if (action === 'sendtx') return sendTransaction(w, payload);
+    if (action === 'sendtx') return sendTransaction(w, payload, Number.isSafeInteger(body.closed) ? body.closed : 0);
     if (action === 'export') {
       if (w.exportedAt !== null) return spent(w);
       w.exportedAt = now();
@@ -244,7 +247,7 @@ export function createTestWalletProvider({
     return { status: 200, body: { added: true, passkeys: w.passkeys.size } };
   }
 
-  async function sendTransaction(w, payload) {
+  async function sendTransaction(w, payload, closed = 0) {
     const tx = payload?.transaction;
     const hex = (v) => typeof v === 'string' && /^0x[0-9a-fA-F]*$/.test(v);
     if (
@@ -266,12 +269,11 @@ export function createTestWalletProvider({
     const key = `${of}:${tx.nonce}`;
     // Nobody can say yet what becomes of the one before it.
     if (underway.has(key)) return { status: 503, body: { error: 'underway' } };
-    const isSame = (one) =>
-      one.nonce === tx.nonce &&
-      one.to.toLowerCase() === tx.to.toLowerCase() &&
-      one.data.toLowerCase() === tx.data.toLowerCase() &&
-      BigInt(one.value) === BigInt(tx.value);
+    const isSame = (one) => one.nonce === tx.nonce && callOf(one) === callOf(tx);
     const before = (handed.get(of) ?? []).find((one) => one.nonce === tx.nonce);
+    const isClosed = closings.some((it) => it.of === of && it.id > closed && covers(it, tx));
+    // Nobody closes it from here on until it is through.
+    if (isClosed && !(before && isSame(before))) return { status: 422, body: { error: 'closed' } };
     const again = () => ({ status: 200, body: { hash: before.hash, address: w.address, again: true } });
     underway.add(key);
     try {
@@ -378,10 +380,27 @@ export function createTestWalletProvider({
     if (!wallets.has(walletId) || !Number.isSafeInteger(chainId)) return { status: 404, body: { error: 'not_found' } };
     const refused = noPasskey ? checkTicket({ walletId, action: 'handedin', ticket }) : null;
     if (refused) return { status: 403, body: { error: refused } };
-    return {
-      status: 200,
-      body: { walletId, handed: (handed.get(`${walletId}:${chainId}`) ?? []).map(({ raw: _raw, is: _is, ...one }) => one) },
-    };
+    const list = (handed.get(`${walletId}:${chainId}`) ?? []).map(({ raw: _raw, is: _is, ...one }) => one);
+    return { status: 200, body: { walletId, closed: closings[0]?.id ?? 0, handed: list } };
+  }
+
+  /** When that one isn't in the list, no earlier press for it goes any more. Answers like `handedIn`. `transaction` null: everything with that number. */
+  function close({ walletId, chainId, ticket, nonce, transaction = null } = {}) {
+    const said = handedIn({ walletId, chainId, ticket });
+    if (said.status !== 200) return said;
+    const of = `${walletId}:${chainId}`;
+    let call;
+    try {
+      call = transaction && callOf(transaction);
+    } catch {
+      return { status: 400, body: { error: 'bad_request' } };
+    }
+    if (!Number.isSafeInteger(nonce) || nonce < 0) return { status: 400, body: { error: 'bad_request' } };
+    if (underway.has(`${of}:${nonce}`)) return { status: 503, body: { error: 'underway' } };
+    if ((handed.get(of) ?? []).some((one) => covers({ nonce, call }, one))) return said;
+    closings = [{ of, nonce, call, id: (closings[0]?.id ?? 0) + 1 }, ...closings].slice(0, CLOSINGS);
+    onChange();
+    return handedIn({ walletId, chainId, ticket });
   }
 
   async function read(body) {
@@ -403,6 +422,7 @@ export function createTestWalletProvider({
       label: 'TEST',
       ticketKey,
       handed: [...handed],
+      closings,
       wallets: [...wallets.values()].map((w) => ({
         walletId: w.walletId,
         ownerRef: w.ownerRef,
@@ -425,7 +445,7 @@ export function createTestWalletProvider({
     byOwner.set(w.ownerRef, w.walletId);
   }
 
-  return { createWallet, getWallet, ticketFor, challenge, act, handedIn, read, wallets, challenges, snapshot };
+  return { createWallet, getWallet, ticketFor, challenge, act, handedIn, close, read, wallets, challenges, snapshot };
 }
 
 async function readJson(req) {
@@ -438,6 +458,10 @@ async function readJson(req) {
   }
   return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
 }
+
+const callOf = ({ to, value, data }) => `${to}:${BigInt(value)}:${data}`.toLowerCase();
+/** `call` null: everything with that number. */
+const covers = ({ nonce, call }, one) => nonce === one.nonce && (call === null || call === callOf(one));
 
 /** The node answered, and the answer is no. Anything else that goes wrong says nothing. */
 export class NodeSaidNo extends Error {}
@@ -546,6 +570,10 @@ export async function serveTestWalletProvider({
       }
       if (req.method === 'POST' && p === '/client/handedin') {
         const r = provider.handedIn(await readJson(req));
+        return send(r.status, r.body);
+      }
+      if (req.method === 'POST' && p === '/client/close') {
+        const r = provider.close(await readJson(req));
         return send(r.status, r.body);
       }
       if (req.method === 'POST' && p === '/client/rpc') {

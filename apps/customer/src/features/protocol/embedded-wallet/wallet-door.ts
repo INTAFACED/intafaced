@@ -2,10 +2,12 @@
 import { PROTOCOL_EMBEDDED_WALLET_REFUSALS, WALLET_NODE_DOWN } from '@intafaced/contracts/protocol-embedded-wallet';
 import { WALLET_SEND_FEE, WALLET_SEND_REAL_NETWORK, WALLET_SEND_TOO_MANY } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import {
+  PROTOCOL_EMBEDDED_WALLET_CLOSE,
   PROTOCOL_EMBEDDED_WALLET_HANDED_IN,
   PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
   PROTOCOL_EMBEDDED_WALLET_SEND,
 } from '@intafaced/contracts/protocol-wallet-send-procedures';
+import type { ProtocolEmbeddedWalletHandedInOutput } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { WalletDoor } from './owner-transaction';
 import type { ClientFailure } from './provider-client';
@@ -26,6 +28,22 @@ const turnedAway = (result: Extract<ApiResult<unknown>, { ok: false }>): boolean
   PROTOCOL_EMBEDDED_WALLET_REFUSALS.some((code) => code === result.code) ||
   (result.reason !== 'uncertain' && (result.sent === false || result.reason === 'unauthorized' || result.reason === 'forbidden'));
 
+function toldOf(said: ApiResult<ProtocolEmbeddedWalletHandedInOutput>): Awaited<ReturnType<WalletDoor['handedIn']>> {
+  if (!said.ok) return null;
+  const now = Date.now();
+  const { wallet, closed, handedIn } = said.data;
+  return {
+    wallet,
+    closed,
+    handed: handedIn.map(({ agoMs, maxFeePerGas, maxPriorityFeePerGas, ...one }) => ({
+      ...one,
+      maxFeePerGas: BigInt(maxFeePerGas),
+      maxPriorityFeePerGas: BigInt(maxPriorityFeePerGas),
+      at: now - agoMs,
+    })),
+  };
+}
+
 /** `forget`: what the page knows of how many are left isn't right any more. */
 export function walletDoor(api: Pick<ApiClient, 'call'>, forget: () => void): WalletDoor {
   return {
@@ -35,22 +53,10 @@ export function walletDoor(api: Pick<ApiClient, 'call'>, forget: () => void): Wa
       if (said.ok) forget();
       return said.ok ? null : (FAILS[said.code ?? ''] ?? (turnedAway(said) ? 'refused' : 'down'));
     },
-    async handedIn(chainId) {
-      const said = await api.call(PROTOCOL_EMBEDDED_WALLET_HANDED_IN, { chainId }, { keepSessionFor });
-      if (!said.ok) return null;
-      const now = Date.now();
-      return {
-        wallet: said.data.wallet,
-        handed: said.data.handedIn.map(({ agoMs, maxFeePerGas, maxPriorityFeePerGas, ...one }) => ({
-          ...one,
-          maxFeePerGas: BigInt(maxFeePerGas),
-          maxPriorityFeePerGas: BigInt(maxPriorityFeePerGas),
-          at: now - agoMs,
-        })),
-      };
-    },
-    async handIn(chainId, signed) {
-      const said = await api.call(PROTOCOL_EMBEDDED_WALLET_SEND, { chainId, signed }, { keepSessionFor });
+    handedIn: async (chainId) => toldOf(await api.call(PROTOCOL_EMBEDDED_WALLET_HANDED_IN, { chainId }, { keepSessionFor })),
+    close: async (chainId, one) => toldOf(await api.call(PROTOCOL_EMBEDDED_WALLET_CLOSE, { chainId, ...one }, { keepSessionFor })),
+    async handIn(chainId, signed, closed) {
+      const said = await api.call(PROTOCOL_EMBEDDED_WALLET_SEND, { chainId, signed, closed }, { keepSessionFor });
       if (said.ok) {
         forget();
         return { is: 'sent' };

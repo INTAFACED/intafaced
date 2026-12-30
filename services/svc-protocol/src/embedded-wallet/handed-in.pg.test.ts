@@ -26,7 +26,10 @@ const one = (n: number, over: Partial<HandedIn> = {}): HandedIn => ({
 });
 
 describe('what a made wallet handed in (Postgres)', () => {
-  const cleanup = () => db.sql`DELETE FROM protocol.handed_in_transactions WHERE user_id IN (${ALICE}, ${BOB})`;
+  const cleanup = async () => {
+    await db.sql`DELETE FROM protocol.handed_in_transactions WHERE user_id IN (${ALICE}, ${BOB})`;
+    await db.sql`DELETE FROM protocol.closed_sends WHERE user_id IN (${ALICE}, ${BOB})`;
+  };
   beforeAll(async () => {
     await assertTestDatabase(db.sql, 'svc-protocol handed-in.pg.test');
     await applyMigrations(db.sql, { schema: 'protocol', dir: drizzle, log: () => undefined });
@@ -40,16 +43,16 @@ describe('what a made wallet handed in (Postgres)', () => {
   // Catches: another person's transactions in the answer, a time that starts again with every try, amounts that lose their last figures.
   it('is kept per person and network, newest first and exact, and says the same as the one in memory', async () => {
     for (const store of [new PostgresHandedInStore(db.sql), new MemoryHandedInStore()]) {
-      expect(await store.note(ALICE, one(1))).toBe(true);
-      expect(await store.note(ALICE, one(1, { at: new Date(START + DAY) })), 'the same again').toBe(false);
-      expect(await store.note(BOB, one(1))).toBe(true);
-      expect(await store.note(ALICE, one(1, { chainId: 11155111 }))).toBe(true);
-      expect(await store.note(ALICE, one(2))).toBe(true);
+      expect(await store.note(ALICE, one(1), 0)).toBe('first');
+      expect(await store.note(ALICE, one(1, { at: new Date(START + DAY) }), 0), 'the same again').toBe('again');
+      expect(await store.note(BOB, one(1), 0)).toBe('first');
+      expect(await store.note(ALICE, one(1, { chainId: 11155111 }), 0)).toBe('first');
+      expect(await store.note(ALICE, one(2), 0)).toBe('first');
       expect(await store.last(ALICE, 84532)).toEqual([one(2), one(1)]);
       await store.forget(ALICE, 84532, one(2).hash);
       expect(await store.last(ALICE, 84532)).toEqual([one(1)]);
       expect(await store.last(BOB, 84532)).toEqual([one(1)]);
-      for (let n = 3; n < 30; n += 1) await store.note(BOB, one(n));
+      for (let n = 3; n < 30; n += 1) await store.note(BOB, one(n), 0);
       expect((await store.last(BOB, 84532)).map(({ nonce }) => nonce)).toEqual(Array.from({ length: 20 }, (_, n) => 29 - n));
     }
   });
@@ -62,17 +65,68 @@ describe('what a made wallet handed in (Postgres)', () => {
         ({ nonce }) => Number(nonce),
       );
     await cleanup();
-    for (let n = 1; n <= 45; n += 1) await store.note(ALICE, one(n));
+    for (let n = 1; n <= 45; n += 1) await store.note(ALICE, one(n), 0);
     expect(await rows()).toHaveLength(45);
     const late = one(46, { at: new Date(START + 31 * DAY) });
-    await store.note(ALICE, late);
+    await store.note(ALICE, late, 0);
     expect(await rows()).toEqual(Array.from({ length: 41 }, (_, n) => n + 6));
     await store.forget(ALICE, 84532, late.hash);
     expect(await store.last(ALICE, 84532)).toHaveLength(20);
 
     await cleanup();
-    await store.note(ALICE, one(1));
-    await store.note(ALICE, late);
+    await store.note(ALICE, one(1), 0);
+    await store.note(ALICE, late, 0);
     expect((await store.last(ALICE, 84532)).map(({ nonce }) => nonce)).toEqual([46, 1]);
+  });
+
+  // Catches: one that goes in after its owner was told that it wasn't sent, and one that never goes again because of that.
+  it('what was closed isn’t written for an earlier press, and is for a later one, as in memory', async () => {
+    await cleanup();
+    const at = new Date(START);
+    const call = pad('0x77') as Hex;
+    for (const store of [new PostgresHandedInStore(db.sql), new MemoryHandedInStore()]) {
+      const start = await store.closed(ALICE);
+      expect(start).toBe(0);
+      await store.close(ALICE, { chainId: 84532, nonce: 1, call }, at);
+      const after = await store.closed(ALICE);
+      expect(after).toBeGreaterThan(start);
+      expect(await store.closed(BOB)).toBe(0);
+      expect(await store.note(ALICE, one(1), start)).toBe('closed');
+      expect(await store.last(ALICE, 84532)).toEqual([]);
+      expect(await store.note(BOB, one(1), 0)).toBe('first');
+      expect(await store.note(ALICE, one(1, { chainId: 11155111 }), start)).toBe('first');
+      expect(await store.note(ALICE, one(1, { call: pad('0x78') as Hex, hash: pad('0x99') as Hex }), start)).toBe('first');
+      expect(await store.note(ALICE, one(1), after)).toBe('first');
+      // It is there now, so there is nothing to close, and the very same one stays what it is.
+      await store.close(ALICE, { chainId: 84532, nonce: 1, call }, at);
+      await store.close(ALICE, { chainId: 84532, nonce: 1, call: null }, at);
+      expect(await store.closed(ALICE)).toBe(after);
+      expect(await store.note(ALICE, one(1), start)).toBe('again');
+      await store.close(ALICE, { chainId: 84532, nonce: 2, call: null }, at);
+      expect(await store.note(ALICE, one(2), after)).toBe('closed');
+      expect(await store.note(ALICE, one(2), await store.closed(ALICE))).toBe('first');
+    }
+    // An old one is thrown away with the next, and what a page hears never goes back.
+    const store = new PostgresHandedInStore(db.sql);
+    const last = await store.closed(ALICE);
+    await store.close(ALICE, { chainId: 84532, nonce: 3, call: null }, new Date(START + 31 * DAY));
+    expect(await store.closed(ALICE)).toBeGreaterThan(last);
+    expect(await db.sql`SELECT nonce::int FROM protocol.closed_sends WHERE user_id = ${ALICE}`).toHaveLength(1);
+  });
+
+  // Catches: both at the same moment, each without seeing the other.
+  it('is either written or closed when both come at once', async () => {
+    await cleanup();
+    const store = new PostgresHandedInStore(db.sql);
+    const call = pad('0x77') as Hex;
+    for (let n = 1; n <= 40; n += 1) {
+      const start = await store.closed(ALICE);
+      const closes = () => store.close(ALICE, { chainId: 84532, nonce: n, call }, new Date(START));
+      const [noted] = await Promise.all(
+        n % 2 ? [store.note(ALICE, one(n), start), closes()] : [closes().then(() => null), store.note(ALICE, one(n), start)].reverse(),
+      );
+      const isClosed = (await store.closed(ALICE)) > start;
+      expect([noted, isClosed]).toEqual(noted === 'first' ? ['first', false] : ['closed', true]);
+    }
   });
 });

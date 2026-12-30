@@ -21,7 +21,7 @@ function person() {
   /** What happened, in this order. */
   const steps: string[] = [];
   const { service, door, counted, handed, notes, arrives } = ourService(chain, wallet.address, now);
-  const faults: { passkey?: () => Promise<ClientResult<never>> | undefined; wait?: () => void } = {};
+  const faults: { passkey?: () => Promise<ClientResult<never> | undefined> | undefined; wait?: () => void } = {};
   const bodies: string[] = [];
   const requests: Array<{ url: string; init: { headers: Record<string, string>; body: string } }> = [];
   /** A new one is what a fresh page has: everything the last one had in memory is gone. */
@@ -45,7 +45,8 @@ function person() {
       ),
       door: {
         handedIn: (chainId) => door.handedIn(chainId),
-        handIn: (chainId, signed) => door.handIn(chainId, signed),
+        close: (chainId, one) => door.close(chainId, one),
+        handIn: (chainId, signed, closed) => door.handIn(chainId, signed, closed),
         maySign: (what) => {
           steps.push('count');
           return door.maySign(what);
@@ -446,9 +447,8 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
             });
             page = await p.page();
             page.walletOf('alice');
-            // Until our service said what is out, the same one may be out from before. Once the provider was asked, it may be signed.
-            const isHeard = !/our service is asked|the provider/.test(when);
-            expect(await page.send()).toEqual(isHeard ? { ok: false, failure: 'refused', nothingSent: true } : LOST);
+            // Nothing is closed for somebody who left, so one from another tab or device may still go in.
+            expect(await page.send()).toEqual(LOST);
             expect([p.handed, p.chain.ever.size]).toEqual([[], 0]);
             expect(p.steps.slice(at), 'no step comes after it').toEqual([]);
             // Catches: what our service said to whoever left, taken for an answer to whoever is here now.
@@ -509,6 +509,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
         p.service.does = 'is late';
         expect(await page.send()).toEqual(LOST);
         p.arrives();
+        p.service.does = 'takes';
         const { handedIn } = p.door;
         for (const over of [{ value: '0x8' }, {}]) {
           p.door.handedIn = handedIn;
@@ -602,6 +603,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
     p.service.does = 'is late';
     expect(await page.send()).toEqual(LOST);
     p.arrives();
+    p.service.does = 'takes';
     const beside = async (over: Partial<WalletTransaction>) => (await Promise.all([page.send({ value: '0x8' }), page.send(over)]))[1];
     expect(await beside({})).toEqual(LOST);
     expect(await beside({ value: '0x9' })).toEqual({ ok: false, failure: 'in_doubt', nothingSent: true });
@@ -703,7 +705,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       const fees = { gas: 60_000n, maxFeePerGas: 2n * 10n ** 9n, maxPriorityFeePerGas: 10n ** 8n };
       const tx = { type: 'eip1559', chainId: CHAIN, to: TO, data: '0xa9059cbb0001', nonce, value, ...fees } as const;
       const signed = await accounts.privateKeyToAccount(p.key).signTransaction(tx);
-      expect(await p.door.handIn(CHAIN, signed)).toEqual({ is: 'sent' });
+      expect(await p.door.handIn(CHAIN, signed, 0)).toEqual({ is: 'sent' });
     };
     /** This page knows the wallet well, and then the phone sends the second one. */
     const phoned = async () => {
@@ -757,13 +759,22 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       const p = person();
       const page = await p.page();
       p.service.may = 'share_used';
-      const { handedIn } = p.door;
+      const { close } = p.door;
       const refused = { ok: false, failure: 'share_used', nothingSent: true };
       expect(await page.send()).toEqual(refused);
+      p.door.close = async (...one) => ({ ...(await close(...one))!, wallet: TO });
+      expect(await page.send()).toEqual(LOST);
+      p.door.close = async (...one) => ({ ...(await close(...one))!, wallet: null });
+      expect(await page.send()).toEqual(LOST);
+
+      // Another tab signed somebody else in, and this page doesn't know it yet: no passkey is asked for, and nothing is closed for that person.
+      p.door.close = close;
+      p.service.may = null;
+      const { handedIn } = p.door;
+      const [asked, closing] = [vi.spyOn(p.passkey, 'assert'), vi.spyOn(p.door, 'close')];
       p.door.handedIn = async (chainId) => ({ ...(await handedIn(chainId))!, wallet: TO });
       expect(await page.send()).toEqual(LOST);
-      p.door.handedIn = async (chainId) => ({ ...(await handedIn(chainId))!, wallet: null });
-      expect(await page.send()).toEqual(LOST);
+      expect([asked.mock.calls, closing.mock.calls]).toEqual([[], []]);
 
       const listed = (from: number, many: number) =>
         Array.from({ length: many }, (_, n) => ({
@@ -781,7 +792,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
         [10, 3, { ok: false, failure: 'replaced', nothingSent: true }],
         [4, 20, { ok: false, failure: 'replaced', nothingSent: true }],
       ] as const) {
-        p.door.handedIn = async () => ({ wallet: p.wallet.address, handed: listed(from, many) });
+        p.door.handedIn = p.door.close = async () => ({ wallet: p.wallet.address, closed: 0, handed: listed(from, many) });
         expect(await page.send({ nonce: 5 }), `${many} from ${from}`).toEqual(said);
       }
     });
@@ -796,16 +807,12 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       p.service.does = 'takes';
       p.clock.now += 5 * MINUTE;
       const page = await p.page();
-      const { handedIn } = p.door;
-      let asked = 0;
-      p.door.handedIn = async (chainId) => ((asked += 1) === 2 ? null : handedIn(chainId));
-      const { read } = p.chain;
-      expect(await page.send({ value: '0x8' }), 'the answer from the beginning of this press still counts').toMatchObject({
-        failure: 'in_doubt',
-        waits: { instead: true },
-      });
-      expect([asked, p.passkey.asked()]).toEqual([2, 1]);
-      p.chain.read = read;
+      const { close } = p.door;
+      p.door.close = async () => null;
+      expect(await page.send({ value: '0x8' })).toEqual(LOST);
+      p.door.close = close;
+      expect(await page.send({ value: '0x8' }), 'nobody was told yet').toMatchObject({ failure: 'in_doubt', waits: { instead: true } });
+      expect(p.passkey.asked()).toBe(1);
       expect(await page.send({ value: '0x8' })).toMatchObject({ ok: true });
     });
 
@@ -874,6 +881,66 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       expect(await page.send({ nonce: 0 })).toEqual(LOST);
       p.door.handedIn = handedIn;
       expect(await page.send({ nonce: 0 })).toEqual({ ok: false, failure: 'replaced', nothingSent: true });
+    });
+
+    // Catches: a payment that arrives after somebody was told that nothing was sent, and who then pays again.
+    describe('whoever hears that nothing was sent never finds it sent afterwards', () => {
+      const turnedAway = { ok: false, failure: 'passkey', nothingSent: true };
+      /** Another tab, the phone or this tab opened again: a page that knows nothing of the first one. */
+      const elsewhere = async (p: ReturnType<typeof person>) => {
+        const page = await p.page();
+        return async () => {
+          p.faults.passkey = async () => ({ ok: false, failure: 'passkey', nothingSent: true });
+          const said = await page.send();
+          p.faults.passkey = undefined;
+          return said;
+        };
+      };
+
+      it('one that was still on its way is turned away, and the next press for it goes', async () => {
+        const p = person();
+        const page = await p.page();
+        p.service.does = 'is late';
+        expect(await page.send()).toEqual(LOST);
+        p.service.does = 'takes';
+        expect(await (await elsewhere(p))()).toEqual(turnedAway);
+        p.arrives();
+        p.chain.mine();
+        expect([p.chain.ever.size, p.notes()]).toEqual([0, []]);
+        expect(await page.send()).toMatchObject({ ok: true });
+        expect(p.chain.ever.size).toBe(1);
+      });
+
+      it('one that is confirmed or signed at this moment on the phone is turned away too', async () => {
+        for (const at of ['passkey', 'count', 'sign'] as const) {
+          const p = person();
+          const phone = await p.page();
+          vi.stubGlobal('navigator', {});
+          let heard: unknown = null;
+          const meanwhile = async () => {
+            if (!heard) heard = await (await elsewhere(p))();
+          };
+          const { maySign } = p.door;
+          if (at === 'passkey') p.faults.passkey = async () => (await meanwhile(), undefined);
+          if (at === 'count') p.door.maySign = async (what) => (await meanwhile(), maySign(what));
+          if (at === 'sign') p.door.maySign = async (what) => maySign(what).then(async (said) => (await meanwhile(), said));
+          expect(await phone.send(), at).toEqual(LOST);
+          vi.unstubAllGlobals();
+          expect(heard, at).toEqual(turnedAway);
+          expect(p.chain.ever.size, at).toBe(0);
+        }
+      });
+
+      it('nobody hears it while our service doesn’t say that it is closed', async () => {
+        const p = person();
+        p.service.does = 'is late';
+        expect(await (await p.page()).send()).toEqual(LOST);
+        p.service.does = 'takes';
+        p.door.close = async () => null;
+        expect(await (await elsewhere(p))()).toEqual(LOST);
+        p.arrives();
+        expect(p.chain.ever.size).toBe(1);
+      });
     });
 
     // Catches: "nothing was sent" about what another tab of this browser hands in at this very moment.
@@ -984,7 +1051,7 @@ describe('what our service answers, and what the wallet makes of it', () => {
   });
 
   it('only a reason given in so many words is a no; everything else may be on its way', async () => {
-    const said = (status: number, body: unknown) => answers(status, body).handIn(CHAIN, '0x02c0');
+    const said = (status: number, body: unknown) => answers(status, body).handIn(CHAIN, '0x02c0', 0);
     expect(await said(200, { result: { data: { hash: HASH } } })).toEqual({ is: 'sent' });
     expect(await said(403, refusal(403, 'FORBIDDEN', 'wallet.send_real_network'))).toEqual({ is: 'no', failure: 'real_network' });
     expect(await said(400, refusal(400, 'BAD_REQUEST', 'wallet.send_refused'))).toEqual({ is: 'no', failure: 'chain' });

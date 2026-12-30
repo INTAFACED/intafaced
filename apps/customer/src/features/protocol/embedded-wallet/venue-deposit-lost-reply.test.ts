@@ -20,6 +20,9 @@ const route: VenueDepositRoute = {
 };
 const owner = '0x1111111111111111111111111111111111111111';
 
+/** Both answer with what went out. */
+const isList = (path: string): boolean => path === 'handedin' || path === 'close';
+
 describe('#13163 a send whose answer was lost', () => {
   function stack(opts: { pendingNonce: number }) {
     const broadcast: WalletTransaction[] = [];
@@ -42,10 +45,10 @@ describe('#13163 a send whose answer was lost', () => {
         }
         return { status: 200, body: { hash: byNonce.get(tx.nonce) } };
       }
-      if (path === 'handedin')
+      if (path === 'handedin' || path === 'close')
         return state.challengeDown
           ? { status: 502, body: {} }
-          : { status: 200, body: { walletId: 'w1', handed: broadcast.map((tx) => ({ ...tx, hash: byNonce.get(tx.nonce) })) } };
+          : { status: 200, body: { walletId: 'w1', closed: 0, handed: broadcast.map((tx) => ({ ...tx, hash: byNonce.get(tx.nonce) })) } };
       if (path === 'rpc') return { status: 200, body: { result: `0x${state.pendingNonce.toString(16)}` } };
       return null;
     };
@@ -135,7 +138,7 @@ describe('#13163 a send whose answer was lost', () => {
     const tx = { chainId: route.chainId, to: route.token, data: '0x', value: '0x0', nonce: 7 };
     let answer: { status: number; body: unknown } | null = null;
     const client = testProviderClient({
-      post: async (path) => (path === 'handedin' ? { status: 200, body: { walletId: 'w1', handed: [] } } : answer),
+      post: async (path) => (isList(path) ? { status: 200, body: { walletId: 'w1', closed: 0, handed: [] } } : answer),
       ticket: 'ticket',
     });
     expect(await client.sendTransaction('w1', tx)).toEqual(LOST);
@@ -153,8 +156,8 @@ describe('#13163 a send whose answer was lost', () => {
     const tx = { chainId: route.chainId, to: route.token, data: '0x', value: '0x0', nonce: 7 };
     const [hash, other] = [`0x${'ab'.repeat(32)}`, { ...tx, value: '0x1' }];
     let answer: { status: number; body: unknown } | null = null;
-    let list: { status: number; body: unknown } | null = { status: 200, body: { walletId: 'w1', handed: [{ ...tx, hash }] } };
-    const client = testProviderClient({ post: async (path) => (path === 'handedin' ? list : answer), ticket: 'ticket' });
+    let list: { status: number; body: unknown } | null = { status: 200, body: { walletId: 'w1', closed: 0, handed: [{ ...tx, hash }] } };
+    const client = testProviderClient({ post: async (path) => (isList(path) ? list : answer), ticket: 'ticket' });
     const inDoubt = { ok: false, failure: 'in_doubt', nothingSent: true };
     expect(await client.sendTransaction('w1', tx)).toEqual(LOST);
     answer = { status: 423, body: { error: 'number_used' } };
@@ -170,6 +173,7 @@ describe('#13163 a send whose answer was lost', () => {
       status: 200,
       body: {
         walletId: 'w1',
+        closed: 0,
         handed: [
           { ...tx, nonce: 8, value: '0x2', hash },
           { ...tx, hash },
@@ -179,9 +183,10 @@ describe('#13163 a send whose answer was lost', () => {
     answer = { status: 423, body: { error: 'number_used' } };
     expect(await client.sendTransaction('w1', { ...tx, nonce: 8 }), 'another one has its number, so it can’t come').toEqual(inDoubt);
     answer = null;
-    list = null;
+    list = heard;
     expect(await client.sendTransaction('w1', { ...tx, nonce: 8 })).toEqual(LOST);
     answer = { status: 200, body: { hash, again: true } };
+    list = null;
     expect(await client.sendTransaction('w1', tx), 'nobody says anything about the later one yet').toEqual(LOST);
     list = heard;
     expect(await client.sendTransaction('w1', tx), 'the later one is said once').toEqual(LOST);
@@ -198,7 +203,7 @@ describe('#13163 a send whose answer was lost', () => {
       let isLost = true;
       const client = testProviderClient({
         post: async (path) => {
-          if (path === 'handedin') return { status: 200, body: { walletId: 'w1', handed } };
+          if (isList(path)) return { status: 200, body: { walletId: 'w1', closed: 0, handed } };
           return isLost ? null : { status: 409, body: { error: 'replaced' } };
         },
         ticket: 'ticket',

@@ -89,7 +89,10 @@ const OFFERS_TOO_LITTLE = [FeeCapTooLowError.nodeMessage, /underpriced/i];
  */
 export function walletNodeSender(deps: WalletNodeSendDeps) {
   const { store, nodes, post = nodePost, mayHandIn = handInLimit(), handedIn, counted, now = () => new Date() } = deps;
-  return async (userId: string, { chainId, signed }: { chainId: number; signed: string }): Promise<{ hash: Hex }> => {
+  return async (
+    userId: string,
+    { chainId, signed, closed }: { chainId: number; signed: string; closed: number },
+  ): Promise<{ hash: Hex }> => {
     const { wallet, url } = await walletThatSends({ store, nodes }, userId, chainId);
     if (!isTypeTwo(signed)) throw no('Only a transaction of type 2 is taken.');
     const wrong = await wrongWith(signed, chainId, wallet.address);
@@ -118,7 +121,8 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
           result.hash.toLowerCase() === hash,
         () => false,
       );
-    const first = await handedIn.note(userId, one);
+    const noted = await handedIn.note(userId, one, closed);
+    if (noted === 'closed') throw no('It comes from before somebody was told that it isn’t sent.');
     if (await known()) return { hash };
     const answer = await ask('eth_sendRawTransaction', [signed]).catch(() => null);
     if (typeof answer?.result === 'string' && answer.result.toLowerCase() === hash) return { hash };
@@ -127,7 +131,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     const little = said !== undefined && OFFERS_TOO_LITTLE.some((words) => words.test(said));
     if (little || (said !== undefined && NEVER_WENT.some(({ nodeMessage }) => nodeMessage.test(said)))) {
       // An earlier try of the very same one may have gone in, so only the first leaves no trace.
-      if (first) await handedIn.forget(userId, chainId, hash);
+      if (noted === 'first') await handedIn.forget(userId, chainId, hash);
       if (little) throw new EmbeddedWalletRefusedError(WALLET_SEND_FEE, 'The network takes more for it by now. Nothing was sent.');
       throw no('The network turned it down.');
     }

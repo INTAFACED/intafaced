@@ -1,6 +1,7 @@
 import { defineProcedure } from './procedure.js';
 import { WALLET_NODE_DOWN, WALLET_NODE_NO_WALLET, WALLET_NODE_UNSET } from './protocol-embedded-wallet.js';
 import {
+  protocolEmbeddedWalletCloseInputSchema,
   protocolEmbeddedWalletHandedInInputSchema,
   protocolEmbeddedWalletHandedInOutputSchema,
   protocolEmbeddedWalletMaySignInputSchema,
@@ -61,6 +62,24 @@ export const PROTOCOL_EMBEDDED_WALLET_HANDED_IN = defineProcedure({
   ],
 });
 
+/** Answers like `handedIn`, once the one that is asked for is closed or found there. */
+export const PROTOCOL_EMBEDDED_WALLET_CLOSE = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.close',
+  kind: 'mutation',
+  path: 'embeddedWallet.close',
+  access: PERSON,
+  refusals: join(),
+  input: protocolEmbeddedWalletCloseInputSchema,
+  output: protocolEmbeddedWalletHandedInOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { chainId: 84532, nonce: 0, call: null } },
+    { verdict: 'accept', input: { chainId: 84532, nonce: 7, call: `0x${'ab'.repeat(32)}` } },
+    { verdict: 'refuse', input: { chainId: 84532, nonce: -1, call: null } },
+    { verdict: 'refuse', input: { chainId: 84532, nonce: 0 } },
+  ],
+});
+
 /**
  * Hands on what a made wallet signed in the page. Each refusal is certain: this transaction isn't on its way through us. An answer without one of these
  * codes says nothing, so whoever asked looks for the hash and may hand in the very same one again.
@@ -84,8 +103,9 @@ export const PROTOCOL_EMBEDDED_WALLET_SEND = defineProcedure({
   input: protocolEmbeddedWalletSendInputSchema,
   output: protocolEmbeddedWalletSendOutputSchema,
   samples: [
-    { verdict: 'accept', input: { chainId: 84532, signed: '0x02c0' } },
-    { verdict: 'refuse', input: { chainId: 84532, signed: '0x01c0' } },
-    { verdict: 'refuse', input: { chainId: 84532, signed: `0x02${'00'.repeat(9_000)}` } },
+    { verdict: 'accept', input: { chainId: 84532, signed: '0x02c0', closed: 0 } },
+    { verdict: 'refuse', input: { chainId: 84532, signed: '0x02c0' } },
+    { verdict: 'refuse', input: { chainId: 84532, signed: '0x01c0', closed: 0 } },
+    { verdict: 'refuse', input: { chainId: 84532, signed: `0x02${'00'.repeat(9_000)}`, closed: 0 } },
   ],
 });

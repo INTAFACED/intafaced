@@ -33,11 +33,15 @@ export const protocolEmbeddedWalletMaySignOutputSchema = z.object({
   /** Their own share has no room any more, this was a way out, and so many more of these are kept for them this month. */
   exitsLeft: z.number().int().min(0).optional(),
 });
+/** How far the closing of a person's sends has got. Nothing was closed yet: 0. */
+const closings = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 /** A call as large as a read may be, and its other fields and signature beside it. */
 export const protocolEmbeddedWalletSendInputSchema = z
   .object({
     chainId: sendChainId,
     signed: typeTwo,
+    /** `closed` as this press heard it at its start. Whatever was closed after that isn't handed in any more. */
+    closed: closings,
   })
   .strict();
 export const protocolEmbeddedWalletSendOutputSchema = z.object({ hash: transactionHash });
@@ -50,6 +54,7 @@ export const protocolEmbeddedWalletHandedInInputSchema = z.object({ chainId: sen
 export const protocolEmbeddedWalletHandedInOutputSchema = z.object({
   /** The one that is paid for, which is the only one that hands anything in here. */
   wallet: z.string().nullable(),
+  closed: closings,
   handedIn: z.array(
     z.object({
       hash: transactionHash,
@@ -64,4 +69,12 @@ export const protocolEmbeddedWalletHandedInOutputSchema = z.object({
     }),
   ),
 });
-export type ProtocolEmbeddedWalletHandedIn = z.infer<typeof protocolEmbeddedWalletHandedInOutputSchema>['handedIn'][number];
+/**
+ * Before somebody hears that nothing was sent, that has to stay true: when it isn't among what was handed in, it is closed in the same step, and a request
+ * for it that is still on its way is turned away. Whoever presses again after that may send it. `call` null: everything with that number.
+ */
+export const protocolEmbeddedWalletCloseInputSchema = z
+  .object({ chainId: sendChainId, nonce: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), call: transactionHash.nullable() })
+  .strict();
+export type ProtocolEmbeddedWalletHandedInOutput = z.infer<typeof protocolEmbeddedWalletHandedInOutputSchema>;
+export type ProtocolEmbeddedWalletHandedIn = ProtocolEmbeddedWalletHandedInOutput['handedIn'][number];

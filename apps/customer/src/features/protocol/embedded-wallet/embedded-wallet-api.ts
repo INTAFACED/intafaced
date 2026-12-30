@@ -105,7 +105,11 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
       opened()
         .then((there) => there.handedIn(chainId))
         .catch(() => null),
-    handIn: async (chainId, signed) => (await opened()).handIn(chainId, signed),
+    close: (chainId, one) =>
+      opened()
+        .then((there) => there.close(chainId, one))
+        .catch(() => null),
+    handIn: async (...asked) => (await opened()).handIn(...asked),
   };
   /** Only whoever is about to send asks for the next number, so what knows the ones that still wait is loaded then. */
   const read: NodeRead = async (method, params, chainId) => {

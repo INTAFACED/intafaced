@@ -73,7 +73,7 @@ export function testProviderClient(
     action: 'sign' | 'signtyped' | 'sendtx' | 'export' | 'recovery',
     payload: unknown,
     visit: number,
-    beforeAct?: () => void,
+    send?: { readonly closed: () => number; readonly gives: () => void },
   ): Promise<ClientResult<T>> {
     const { ticket } = deps;
     const left = (): boolean => visitNow() !== visit;
@@ -92,8 +92,8 @@ export function testProviderClient(
     };
     if (ticket !== undefined && action !== 'export' && action !== 'recovery') {
       if (ticket === null) return { ok: false, failure: 'down', nothingSent: true };
-      beforeAct?.();
-      return answered(await call(action, { walletId, payload, ticket }));
+      send?.gives();
+      return answered(await call(action, { walletId, payload, ticket, ...(send ? { closed: send.closed() } : {}) }));
     }
     const issued = await call('challenge', { walletId, action, payload });
     if (left()) return LEFT;
@@ -106,20 +106,29 @@ export function testProviderClient(
     const assertion = await assert(ch.challenge, ch.allowCredentials as string[]);
     if (left()) return LEFT;
     if (!assertion.ok) return assertion;
-    beforeAct?.();
-    return answered(await call(action, { walletId, payload, challenge: ch.challenge, assertion: assertion.data }));
+    send?.gives();
+    const proof = { challenge: ch.challenge, assertion: assertion.data };
+    return answered(await call(action, { walletId, payload, ...proof, ...(send ? { closed: send.closed() } : {}) }));
   }
-  /** What it gave to a network for this wallet. Null: no answer, or none that can be read. */
-  async function handedIn(walletId: string, chainId: number): Promise<Told<{ hash: string; nonce: number; call: string }> | null> {
-    const said = await call('handedin', { walletId, chainId, ...(deps.ticket ? { ticket: deps.ticket } : {}) });
-    const body = said?.status === 200 ? (said.body as { walletId?: unknown; handed?: unknown } | null) : null;
-    if (typeof body?.walletId !== 'string' || !Array.isArray(body.handed)) return null;
+  /** What it gave to a network for this wallet. `closes`: when that isn't in there, no earlier press for it goes any more. Null: no answer that can be read. */
+  async function handedIn(
+    walletId: string,
+    chainId: number,
+    closes?: Omit<WalletTransaction, 'chainId'>,
+  ): Promise<Told<{ hash: string; nonce: number; call: string }> | null> {
+    const { nonce, to, value, data } = closes ?? {};
+    // One that can't be read is any of that number.
+    const transaction = closes && wordsOf({ chainId, ...closes }) !== null ? { to, value, data } : null;
+    const asks = { walletId, chainId, ...(deps.ticket ? { ticket: deps.ticket } : {}) };
+    const said = await (closes ? call('close', { ...asks, nonce, transaction }) : call('handedin', asks));
+    const body = said?.status === 200 ? (said.body as { walletId?: unknown; closed?: unknown; handed?: unknown } | null) : null;
+    if (typeof body?.walletId !== 'string' || typeof body.closed !== 'number' || !Array.isArray(body.handed)) return null;
     const handed = (body.handed as (Omit<WalletTransaction, 'chainId'> & { hash: string | null })[]).map(({ hash, nonce, ...one }) => ({
       hash: hash ?? '',
       nonce,
       call: wordsOf({ chainId, ...one }) ?? '',
     }));
-    return { wallet: body.walletId, handed };
+    return { wallet: body.walletId, closed: body.closed, handed };
   }
 
   /** One without an answer is said once before another number goes out. */
@@ -140,17 +149,23 @@ export function testProviderClient(
       visit,
       call: () => wordsOf(transaction),
       handedIn: async () => (list = await handedIn(walletId, chainId)),
+      close: async () => (list = await handedIn(walletId, chainId, transaction)),
       known: () => (isGivenBefore && !isOther() ? ofThis : []),
     });
+    // Without it nobody can say what is out, and nothing is begun.
+    if ((await press.hear()) === null) return LOST;
     if (held !== undefined && held !== nonce) {
       const said = await press.nothing('in_doubt');
       // Also when this one itself is in the list: the next press gets its answer.
       if (list) inDoubt.delete(key);
       return said;
     }
-    const result = await act<{ hash: string }>(walletId, 'sendtx', { transaction }, visit, () => {
-      inDoubt.set(key, nonce);
-      inDoubt.set(itself, nonce);
+    const result = await act<{ hash: string }>(walletId, 'sendtx', { transaction }, visit, {
+      closed: press.closed,
+      gives: () => {
+        inDoubt.set(key, nonce);
+        inDoubt.set(itself, nonce);
+      },
     });
     if (press.left()) return result.ok || !result.nothingSent ? LOST : press.nothing(result.failure);
     // It may have signed it and handed it in.

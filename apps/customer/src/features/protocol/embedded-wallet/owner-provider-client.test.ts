@@ -12,7 +12,8 @@ const WALLET = { address: ACCOUNT.address, providerWalletId: 'sub-org-1/wallet-1
 /** Counts everything, as our service does while there is room. */
 const DOOR: WalletDoor = {
   maySign: async () => null,
-  handedIn: async () => ({ wallet: WALLET.address, handed: [] }),
+  handedIn: async () => ({ wallet: WALLET.address, closed: 0, handed: [] }),
+  close: async () => ({ wallet: WALLET.address, closed: 1, handed: [] }),
   handIn: async () => ({ is: 'unknown' }),
 };
 const ASSERTION: WalletAssertion = { credentialId: 'Y3JlZA', clientDataJSON: 'e30', authenticatorData: 'AA', signature: 'AA' };
