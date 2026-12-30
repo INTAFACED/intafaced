@@ -100,6 +100,31 @@ describe('the same strategy on other markets', () => {
     expect((await lab.post('/v1/ideas', { ...PERIOD, coin: 'ETH', from: '2026-02-01', to: '2026-04-11' })).body.tries.thisMarket).toBe(2);
   });
 
+  // Catches: a test that shows small losses at a stop which the exchange, closing the trade by force long before it, would never let happen.
+  it('tests no stop that would not hold in a market, says so, and leaves nothing behind', async () => {
+    await twins(series(42), async (mine, its) => {
+      const { ideaId } = (await mine.post('/v1/ideas', PERIOD)).body;
+      const strategyId = await mine.strategy({ from: 'words', text: WORDS });
+      const ask = { strategyId, money: '1000', costs: COSTS };
+      its.widestStops.set('BTC', '2.9');
+      await mine.stop();
+      await mine.start();
+      const before = await stored(mine);
+      const no = await mine.post(`/v1/ideas/${ideaId}/tests`, ask);
+      expect([no.status, no.body.error]).toEqual([400, 'lab.stop_too_wide']);
+      expect(no.body.problems).toEqual([{ line: null, text: '', why: 'on BTC a stop holds up to 2.9%' }]);
+      expect(await stored(mine)).toEqual(before);
+      // Their stop is 3% away.
+      its.widestStops.set('BTC', '3');
+      its.widestStops.set('ETH', '2.9');
+      await mine.stop();
+      await mine.start();
+      const { testId } = testReplySchema.parse((await mine.post(`/v1/ideas/${ideaId}/tests`, ask)).body);
+      const there = await mine.post(`/v1/tests/${testId}/markets`, { coin: 'ETH', costs: COSTS });
+      expect(there.body.error).toBe('lab.stop_too_wide');
+    });
+  });
+
   it('refuses the same market, an unknown one, and days another idea still holds back', async () => {
     const mine = new Lab(await labDatabase(inject('postgres')), { LAB_HISTORY_URL: market.url });
     await mine.start();

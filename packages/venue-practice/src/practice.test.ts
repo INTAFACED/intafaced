@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { MarketReader } from '@intafaced/market-reader';
 import { describe, expect, it, vi } from 'vitest';
 import { add, div, mul, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
@@ -1432,6 +1433,12 @@ describe('a position', () => {
     expect(Number(await money(w, ann))).toBeGreaterThan(0);
   });
 
+  // Catches: an ordinary market in the list of those where only a close stop holds, or a missing one where it does.
+  it('names the widest stop that holds only where a trade has nothing but its own money behind it', () => {
+    const w = world();
+    expect(w.venue.widestStops()).toEqual({ 'xyz:TSLA': '2.7' });
+  });
+
   // Catches: a crash that takes more than an isolated position's own margin, or leaves a balance below zero.
   it('costs at most its own margin when isolated, and never leaves a debt on cross', async () => {
     const w = btc();
@@ -1625,6 +1632,56 @@ describe('a position', () => {
     w.live('BTC', { bid: '100000', ask: '100000' });
     w.venue.tick();
     expect(await at('2027-02-01T00:00Z'), 'nothing ran at that midnight').toBeNull();
+  });
+
+  // Catches a scan that waits another whole round for the close, though the scheduled read finished in time.
+  it.each([150, 850])('collects the same background half-hour read when it finishes in time (%i ms)', async (delay) => {
+    const now = Date.parse('2026-12-22T10:10:00Z'),
+      half = 1_800_000,
+      hour = now - 600_000;
+    const bar = (openMs: number) => ({ openMs, open: '1', high: '1', low: '1', close: '1', volume: '1' });
+    const rows = [bar(hour - 2 * half), bar(hour - half), bar(hour)];
+    let finish!: () => void;
+    const response = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const fetch = vi.fn(async () => {
+      await response;
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        text: async () => JSON.stringify(rows.map(({ openMs: t }) => ({ t, T: t + half - 1, o: '1', h: '1', l: '1', c: '1', v: '1' }))),
+      };
+    });
+    const reader = new MarketReader({
+      events: { onBook() {}, onTrades() {}, onPrices() {}, onAway() {} },
+      clock: () => now,
+      fetch,
+      kept: {
+        load: () => [{ coin: 'BTC', interval: '30m', fromMs: hour - 2 * half, wholeToMs: hour - half, rows: rows.slice(0, 1) }],
+        save() {},
+      },
+    });
+    const read = vi.spyOn(reader, 'candlesSoFar');
+    const w = world({ history: { candlesSoFar: (want) => reader.candlesSoFar(want) } });
+    w.live('BTC', { bid: '100000', ask: '100010' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const answer = w.venue.candles(BTC, '30m', { limit: 3, soFar: true });
+      await vi.advanceTimersByTimeAsync(delay);
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      const result = await answer;
+      expect(result.reportedAt).toEqual(new Date(delay < 700 ? now : hour - half));
+      expect(result.value.at(-1)?.openAt).toEqual(new Date(delay < 700 ? hour : hour - 2 * half));
+      expect(read).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ turn: 'later' }));
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      finish();
+      reader.close();
+      vi.useRealTimers();
+    }
   });
 
   // Catches: stale candles or timestamps after a history repair, a changed query or an edit to a returned Date.

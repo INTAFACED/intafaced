@@ -146,8 +146,11 @@ const worthIn =
   (leg) =>
     worthAt(leg, one.at, (asset, at) => (asset === one.each?.asset ? one.each.price : price(asset, at)));
 /** What a move cost in dollars. */
-const feeOf = (one: Moved, price: PastIn['price'], only?: PastIn['only']): Scaled | null =>
-  !one.fee || (only && !only.includes(one.fee.where)) ? ZERO : isDollar(one.fee.asset) ? one.fee.amount : worthIn(one, price)(one.fee);
+function feeOf(one: Moved, price: PastIn['price'], only?: PastIn['only']): Scaled | null {
+  if (one.networkFeeUnknown && (!only || only.includes('wallet'))) return null;
+  if (!one.fee || (only && !only.includes(one.fee.where))) return ZERO;
+  return isDollar(one.fee.asset) ? one.fee.amount : worthIn(one, price)(one.fee);
+}
 /** What one move was worth in dollars, by what it was. Null where a price of that moment isn't known. */
 export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only']): Parts | null {
   const fee = feeOf(one, price, only);
@@ -288,7 +291,11 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
     for (; next < rows.length && rows[next]!.at > at; next++) {
       const one = rows[next]!;
       const parts = partsOf(one, paid, only);
-      if (parts === null) return { steps, stopped: `What ${one.asset} was worth when it moved isn’t known.` };
+      if (parts === null)
+        return {
+          steps,
+          stopped: one.networkFeeUnknown ? 'The network fee isn’t known.' : `What ${one.asset} was worth when it moved isn’t known.`,
+        };
       for (const leg of one.legs) if (!only || only.includes(leg.where)) put(leg, -1n);
       if (moves && one.kind !== 'perp' && one.kind !== 'funding') {
         const own = putInto(one, parts, paid, only);
@@ -440,7 +447,7 @@ export function feesBefore(
   if (!first || all.drift === null || all.known.some((one) => one.from > first.at)) return null;
   let fees = ZERO;
   for (const one of all.moved) {
-    if (one.at <= first.at || !one.fee) continue;
+    if (one.at <= first.at || (!one.fee && !one.networkFeeUnknown)) continue;
     const cost = one.at <= from ? null : feeOf(one, all.paid, all.only);
     if (cost === null) return null;
     fees = sub(fees, cost);

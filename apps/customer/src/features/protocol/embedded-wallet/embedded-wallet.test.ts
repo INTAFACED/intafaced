@@ -205,38 +205,49 @@ describe('a TEST wallet that asks no passkey', () => {
     expect(calls).toEqual([]);
   });
 
-  // Catches: a press that hangs when the part for test money can't be loaded, one that never comes back after that, and one called unsent by a page that knows nothing.
-  it('is loaded when it is asked for, says so when it can’t be, and only our service says that nothing went', async () => {
-    const tx = { chainId: 11155111, to: `0x${'11'.repeat(20)}`, data: '0x', value: '0x0', nonce: 0 };
+  // Catches: a press that hangs when the part for test money can't be loaded, one that never comes back after that, and a lost payment that is forgotten.
+  it('is loaded when it is asked for, says so when it can’t be, and still knows a payment without an answer when the client is made anew', async () => {
+    const tx = { chainId: 84532, to: `0x${'11'.repeat(20)}`, data: '0x', value: '0x0', nonce: 0 };
     const wallet = { address: tx.to, providerWalletId: 'w-1', signerTicket: 'TEST-ticket' };
     vi.resetModules();
     vi.doMock('./test-provider-client', () => {
       throw new Error('offline');
     });
-    const asked = vi.fn(async (_url: string, _init: { body: string }) => new Response('{}', { status: 502 }));
+    const { nonce, to, value, data } = tx;
+    const asked = vi.fn(async (url: string, _init: { body: string }) =>
+      /\/(handedin|close)$/.test(url)
+        ? new Response(JSON.stringify({ walletId: 'w-1', closed: 3, handed: [{ hash: null, nonce, to, value, data }] }), { status: 200 })
+        : new Response('{}', { status: 502 }),
+    );
     vi.stubGlobal('fetch', asked);
-    const read = vi.fn(async (method: string) => (method === 'eth_getTransactionCount' ? '0x0' : '0xde0b6b3a7640000'));
-    const close = vi.fn(async () => ({ isOut: false }));
-    const door = { maySign: vi.fn(), handedIn: async () => [], open: async () => [], close, handIn: vi.fn() };
     try {
       const { embeddedWalletClient: fresh } = await import('./provider-client');
-      const first = fresh({ ...TEST, noPasskey: true }, wallet, read, door)!;
-      expect(await first.signMessage('w-1', 'hello')).toEqual({ ok: false, failure: 'down', nothingSent: true });
+      const client = () => fresh({ ...TEST, noPasskey: true }, wallet)!;
+      const unloaded = { ok: false, failure: 'down', nothingSent: true };
+      const first = client();
+      expect(await first.signMessage('w-1', 'hello')).toEqual(unloaded);
       expect(await first.sendTransaction('w-1', tx), 'it may be out from before').toEqual({ ok: false, failure: 'down' });
-      expect(await first.sendTransaction('w-1', { ...tx, chainId: 1 }), 'there it never can be').toEqual({
-        ok: false,
-        failure: 'real_network',
-        nothingSent: true,
-      });
-      expect(await first.read('eth_chainId', [], tx.chainId)).toBeUndefined();
-      expect([asked.mock.calls, read.mock.calls]).toEqual([[], []]);
+      expect(await first.read('eth_chainId', [], 84532)).toBeUndefined();
+      expect(asked).not.toHaveBeenCalled();
 
       vi.doUnmock('./test-provider-client');
-      expect(await first.sendTransaction('w-1', tx), 'it was never signed').toMatchObject({ ok: false });
-      expect(close).toHaveBeenCalledTimes(1);
-      expect([door.maySign.mock.calls, door.handIn.mock.calls]).toEqual([[], []]);
-      const alone = fresh({ ...TEST, noPasskey: true }, wallet)!;
-      expect([alone.signsOnly, await alone.sendTransaction('w-1', tx)]).toEqual([true, { ok: false, failure: 'unsupported' }]);
+      expect(await first.sendTransaction('w-1', tx), 'nobody can say').toEqual({ ok: false, failure: 'down' });
+      expect(JSON.parse(asked.mock.calls[1]![1].body), 'with what it heard at its start').toEqual({
+        walletId: 'w-1',
+        payload: { transaction: tx },
+        ticket: 'TEST-ticket',
+        closed: 3,
+      });
+      expect(await client().sendTransaction('w-1', { ...tx, nonce: 1 })).toEqual({ ok: false, failure: 'in_doubt', nothingSent: true });
+      expect(asked.mock.calls.map(([url]) => url.split('/').at(-1))).toEqual(['handedin', 'sendtx', 'handedin', 'close']);
+      expect(JSON.parse(asked.mock.calls[2]![1].body)).toEqual({ walletId: 'w-1', chainId: 84532, ticket: 'TEST-ticket' });
+      expect(JSON.parse(asked.mock.calls[3]![1].body)).toEqual({
+        walletId: 'w-1',
+        chainId: 84532,
+        ticket: 'TEST-ticket',
+        nonce: 1,
+        transaction: { to, value, data },
+      });
     } finally {
       vi.unstubAllGlobals();
       vi.doUnmock('./test-provider-client');

@@ -70,6 +70,7 @@ export class PostgresProjectionStore implements ProjectionStore {
       )
       SELECT t.hash, b.height, b.hash AS block_hash, t.tx_index, t.from_address, t.to_address,
              t.value_wei::text AS value_wei, t.created_contract, t.fee_wei::text AS fee_wei,
+             (t.fee_wei IS NULL OR t.fee_wei = t.gas_consumed * t.gas_price_wei) AS check_fee,
              t.receipt_status, t.revert_reason, b.block_time
       FROM mine m
       JOIN explorer_txs t ON t.chain_id = ${this.chainId} AND t.hash = m.hash
@@ -139,6 +140,7 @@ export class PostgresProjectionStore implements ProjectionStore {
           ...txCalls.map((c) => ({ from: c.from_address, to: c.to_address, amount: BigInt(c.value_wei) })),
         ],
         feeWei: weiColumn(r.fee_wei),
+        ...(r.check_fee ? { checkFee: { value: BigInt(r.value_wei) } } : {}),
       };
     });
   }
@@ -575,6 +577,7 @@ interface AddressTxRow {
   to_address: string | null;
   value_wei: string;
   fee_wei: string | null;
+  check_fee: boolean | null;
   created_contract: string | null;
   receipt_status: string;
   revert_reason: string | null;

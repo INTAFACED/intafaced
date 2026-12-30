@@ -65,6 +65,17 @@ describe('where money is that moves', () => {
     expect(told('another')).toEqual(done);
   });
 
+  // Catches: hiding what was credited when only the separate network cost is missing.
+  it('keeps what arrived in trading when the network fee is unknown', () => {
+    const all = movedOf({ ...month, costs: [cost(hash('b'), '0', 18, { amount: null })] });
+    expect(movesOf(all, NOW).find((one) => one.kind === 'deposit')).toMatchObject({
+      amount: '700',
+      arrives: '700',
+      fee: null,
+      state: 'arrived',
+    });
+  });
+
   // Catches: a fee that was paid in another coin told as no fee at all.
   it('names a fee in another coin beside the amount, and never as none', () => {
     const departed: Departed[] = [

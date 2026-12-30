@@ -262,6 +262,8 @@ const refusals: Refusals = Object.freeze({
   'quant.test_unfinished': 'CONFLICT',
   /** The lab says that it knew prices from later, or didn't give the same result twice. No yes helps here. */
   'quant.test_broken': 'CONFLICT',
+  /** In this market the exchange closes a trade by force before a stop so far away is met. The words name the market and the widest stop that holds. */
+  'quant.stop_too_wide': 'CONFLICT',
   'quant.test_on_made_up_prices': 'CONFLICT',
   'quant.test_unread': 'SERVICE_UNAVAILABLE',
   /** Anything else that the exchange or the door to it said no to, such as a frozen account. The words say what, and the start keeps its `runId`. */

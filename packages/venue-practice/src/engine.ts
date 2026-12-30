@@ -20,6 +20,7 @@ import {
   type VenueRefusal,
   type VenueRefusalCode,
   type VenueTrigger,
+  widestStopAlone,
 } from '@intafaced/venue-contracts';
 import type { ReadTurn } from '@intafaced/market-reader';
 
@@ -60,11 +61,13 @@ import {
 import { AccountChange, orderKey } from './change.js';
 import { bookCoin, coinOf, COIN_UNIT, heldOf, isOwnable, tradedAs } from './coins.js';
 import { dayOf, feeOn, tierAt, VOLUME_DAYS, volumeOf } from './fees.js';
-import { practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, type PracticeMarket } from './market.js';
+import { BPS_PER_X, practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, type PracticeMarket } from './market.js';
 import { settleOwed, withOwed, type HourTerms } from './owed.js';
 import type { RatesByMarket } from './rates.js';
 import type { PointRow, PracticeStore } from './store.js';
 
+/** How large a trade is reckoned where nobody has named its size. */
+const USUAL_TRADE = parseAmount('1000');
 /** A step of ten dollars and one of a hundred, for a coin at 50,000: ten and forty times as deep as the live book. */
 const FAR_FIGURES = [4, 3] as const;
 /** A large order waits no longer than this for what rests behind the nearest steps. */
@@ -450,6 +453,18 @@ export class PracticeEngine {
 
   coins(): string[] {
     return [...this.traded.values()].map((m) => m.coin);
+  }
+
+  /** Only of the markets where a trade has nothing but its own money behind it. */
+  widestStops(): Record<string, string> {
+    const alone = [...this.traded.values()].filter((m) => m.onlyIsolated);
+    return Object.fromEntries(
+      alone.map((m) => {
+        const terms = { marginModes: ['isolated' as const], maxLeverageBps: m.maxLeverage * BPS_PER_X, tickSize: m.tick };
+        const widest = widestStopAlone({ ...terms, marginTiers: { known: true, value: m.tiers } }, USUAL_TRADE);
+        return [m.coin, formatAmount(widest ?? ZERO)];
+      }),
+    );
   }
 
   sizeDecimalsOf(coin: string): number {

@@ -232,6 +232,15 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
 
   /** What a node says instead of an answer, or in place of a sensible one. */
   const odd = new Map<string, unknown>();
+  /** What was in a block long ago isn't found at the first look, and the next one gets this. */
+  let misses: { readonly then: 'it is there' | false | undefined; readonly looks: Map<string, number> } | null = null;
+  const missed = (method: string, hash: unknown): { readonly said: unknown } | null => {
+    if (!misses || !/ByHash$|Receipt$/.test(method)) return null;
+    const look = (misses.looks.get(`${method}:${hash}`) ?? 0) + 1;
+    misses.looks.set(`${method}:${hash}`, look);
+    if (look === 1) return { said: null };
+    return look === 2 && misses.then !== 'it is there' ? { said: misses.then } : null;
+  };
   let provider: 'odd' | 'away' | 'honest' = 'honest';
   let turnsAway: ClientFailure | null = null;
   const chains = () => net.all.map((one) => one.chain);
@@ -348,6 +357,11 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     log.push(`  ${name}`);
     breaks[name]!();
   };
+  /** So deep that it counts for whoever knows nothing of what is in there. */
+  const deepens = () => {
+    log.push('  many blocks');
+    for (let blocks = 0; blocks < 64; blocks += 1) chains().forEach((chain) => chain.mine());
+  };
   const jolt = (p: number) => {
     if (!calm && d.chance(p)) happens(d.chance(0.35) ? d.of(better) : d.of(some));
   };
@@ -362,8 +376,9 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     const read: NodeRead = async (method, params, chainId) => {
       if (run) rules.read(run, method, params, chainId);
       await stops('the network');
-      const said =
-        odd.has(method) && !here(chainId)?.chain.at.dead ? odd.get(method) : await here(chainId)?.chain.read(method, params, chainId);
+      const miss = missed(method, params[0]);
+      const isOdd = odd.has(method) && !here(chainId)?.chain.at.dead;
+      const said = miss ? miss.said : isOdd ? odd.get(method) : await here(chainId)?.chain.read(method, params, chainId);
       if (run) rules.answered(run, method, params, said);
       return said;
     };
@@ -645,6 +660,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     signs: 0,
     isIn: false,
     isSettled: false,
+    sunk: 0,
     silence: false,
     tampered: false,
   });
@@ -964,11 +980,37 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       happens('a block');
       if (!it) return;
       const page = d.of([first!, first!, mobile!]);
+      const isDeep = d.chance(0.5);
+      if (isDeep) happens('three blocks');
       void pays(page, it);
-      await goes(d.of([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]));
+      await goes(d.of(isDeep ? [8, 9, 10, 11, 12, 13, 14, 15, 16, 17] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]));
+      // Whoever has heard already that it is over may count on that.
+      if (isDeep && runs.size > 0) {
+        log.push('  the last five blocks are replaced, and all that was in them is in the newest one');
+        chains().forEach((chain) => chain.sinks(5));
+        await goesOn(0);
+      }
+      if (isDeep && it.said === 'nothing sent') return;
       happens('the last block is replaced by one with an older one of its number');
       if (d.chance(0.8)) happens('three blocks');
       await goesOn(0);
+    },
+    'the node misses one that lies deep': async () => {
+      const [mobile, , first] = tabs;
+      void pays(first!);
+      await goesOn(0);
+      const it = presses.at(-1);
+      deepens();
+      if (!it) return;
+      const page = d.of([mobile!, first!]);
+      if (page === first) await loads(page);
+      if (page.who === null) notices(page);
+      const then = d.of(['it is there', undefined, false] as const);
+      log.push(`  the node doesn’t find what lies deep, and at the next look ${then === 'it is there' ? then : `it says ${then}`}`);
+      misses = { then, looks: new Map() };
+      void pays(page, it);
+      await goesOn(0);
+      misses = null;
     },
     'the same goes out on the phone while one waits here': async () => {
       const [mobile, second, first] = tabs;
@@ -1142,7 +1184,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       clock += WAITS;
       happens('three blocks');
       // One that somebody else sent has to lie deep before anybody can say that it took the number.
-      if (n === 1) for (let blocks = 0; blocks < 64; blocks += 1) chains().forEach((chain) => chain.mine());
+      if (n === 1) deepens();
     }
     if (press.said === 'lost') rules.wrong('never settled', `nobody ever says what became of press ${press.id}`);
   }

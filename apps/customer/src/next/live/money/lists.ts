@@ -78,9 +78,9 @@ type Row = ExplorerAddressTxsPage['rows'][number];
 
 const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
 const unitsOf = (amount: string, decimals: number) => exactUnits(BigInt(amount), decimals);
-/** What it cost the wallet. Nothing where somebody else sent it, or where the list doesn't know. */
-export const costOf = (row: Row, network: string, native: { symbol: string; decimals: number } | null): Cost[] =>
-  !native || !row.fee || row.fee === '0'
+/** What it cost the wallet. A missing fee matters only when the wallet sent the transaction. */
+export const costOf = (row: Row, network: string, native: { symbol: string; decimals: number } | null, owner: string): Cost[] =>
+  !native || row.fee === '0' || (row.from ? low(row.from) !== low(owner) : !row.fee)
     ? []
     : [
         {
@@ -88,7 +88,7 @@ export const costOf = (row: Row, network: string, native: { symbol: string; deci
           at: row.timestamp * 1000,
           network,
           asset: native.symbol,
-          amount: unitsOf(row.fee, native.decimals),
+          amount: row.fee ? unitsOf(row.fee, native.decimals) : null,
           failed: row.status !== 'success',
         },
       ];
@@ -175,7 +175,7 @@ const passageOn = perKey((key) => {
             from: last === null || last.asOfHeight === null ? null : reach,
             coins: last?.coverage?.tokens ?? null,
             rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
-            costs: rows.flatMap((row) => costOf(row, name, coin)),
+            costs: rows.flatMap((row) => costOf(row, name, coin, address)),
           },
           asOf: last?.asOf ?? new Date().toISOString(),
         },

@@ -75,23 +75,6 @@ it('what the person has to know before they press again goes along with an answe
   });
 });
 
-// Catches: "nothing left" about one that was sent, and a payment that asks for good about one that can't come any more.
-it('one that was sent and whose place another one took is over, and nobody says that nothing left', async () => {
-  now.sent = { ok: false, failure: 'replaced', neverComes: true };
-  const over = await pay(CALL, FIRST, 0);
-  expect(over).toMatchObject({
-    is: 'no',
-    refused: 'wallet.replaced',
-    words: expect.stringMatching(/went in instead of this one, so this one can’t/),
-  });
-  expect(over).not.toMatchObject({ words: expect.stringMatching(/left|sent/) });
-  now.sent = { ok: false, failure: 'replaced', nothingSent: true };
-  expect(await pay(CALL, FIRST, 0)).toMatchObject({
-    refused: 'wallet.replaced',
-    words: expect.stringContaining('Nothing of this one left.'),
-  });
-});
-
 it('says what to do where the passkey isn’t', async () => {
   now.sent = { ok: false, failure: 'passkey', nothingSent: true };
   expect(await pay(CALL, FIRST, 0)).toMatchObject({

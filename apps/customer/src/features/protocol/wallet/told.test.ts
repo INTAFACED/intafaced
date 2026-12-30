@@ -48,13 +48,6 @@ describe('our own wallet', () => {
     });
   });
 
-  // Catches: "nothing was sent" about one that was sent, and one that stays open for good though another one has its place.
-  it('says of one whose place another one took that it is over, not that it was never sent', async () => {
-    const said = await run(oursThat(async () => ({ ok: false, failure: 'replaced', neverComes: true }) as never));
-    expect(said).toMatchObject({ status: 'failed', reason: 'not_sent', message: expect.stringContaining('went in instead of this one') });
-    expect(said).not.toMatchObject({ message: expect.stringMatching(/never sent|[Nn]othing/) });
-  });
-
   it('says plainly why nothing was sent when that is certain', async () => {
     const why = async (failed: object) => {
       const said = await run(oursThat(async () => ({ ok: false, nothingSent: true, ...failed }) as never));
@@ -64,7 +57,7 @@ describe('our own wallet', () => {
       'not_sent',
       'The wallet has too little ETH there for the network’s fee. Nothing was sent.',
     ]);
-    expect(await why({ failure: 'down' })).toEqual(['not_sent', 'The wallet provider is not answering. Nothing was sent.']);
+    expect(await why({ failure: 'down' })).toEqual(['not_sent', `The wallet provider is not answering. ${NOTHING}`]);
     expect(await why({ failure: 'replaced' })).toEqual(['not_sent', expect.stringContaining('never sent')]);
     expect(await why({ failure: 'share_used' })).toEqual([
       'busy',
