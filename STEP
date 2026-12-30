@@ -1,6 +1,4 @@
-await page.getByRole('button',{name:'Ethereum',exact:true}).last().click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Sell',exact:true}).or(page.getByRole('tab',{name:'Sell',exact:true})).first().click(); await page.waitForTimeout(1000);
-await page.getByText('From my wallet',{exact:true}).last().click(); await page.waitForTimeout(1500);
-await page.getByText('At a price',{exact:true}).last().click(); await page.waitForTimeout(1500);
-await t.snap('stop-ticket');
-const inputs = page.locator('input:visible'); print('inputs', await inputs.count());
+await page.getByText('If it falls',{exact:true}).last().click(); await page.waitForTimeout(800);
+await page.locator('input:visible').nth(2).fill('1'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
+await t.snap('stop-review');
