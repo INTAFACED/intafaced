@@ -1,4 +1,3 @@
-const d = page.getByRole('dialog').last();
-const h = d.getByRole('button',{name:/Hold to buy/}); await h.scrollIntoViewIfNeeded(); await h.hover(); await page.mouse.down(); await page.waitForTimeout(4000); await page.mouse.up(); await t.draws(90);
-print((await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' / ').split('Ethereum').slice(-1)[0].slice(0,600));
-await t.snap('lap-weekly');
+await t.go('/money'); await t.draws(30);
+const s = (await page.locator('main').last().innerText()).replace(/\n+/g,' / '); const i = s.indexOf('From your wallet'); print(s.slice(Math.max(0,i), i+900));
+print(await page.getByRole('button',{name:'Save the way home'}).count());
