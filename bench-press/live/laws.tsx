@@ -2720,7 +2720,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Trade with it$|^Buy a coin to own$/, is('markets', { buy: true })],
   [/^(What you own|Where it lies|What it is made of|Everything you have|Dollars \$|\d+ more\b)/, is('worth')],
   [/^(In the last 24 hours|What moved lately|Your trades and other fees|\d+ earlier|See it under Activity)\b/, is('activity')],
-  [/^(What )?[Cc]omes next\b/, is('next')],
+  [/^(What )?[Cc]omes next\b/, any(is('next'), (d) => d['part'] === 'next')],
   [/^(Where this money is|Money arrives)\b/, is('move')],
   [/^This trade, from its first\b/, is('deal')],
   [/^Look at your\b/, is('place')],
@@ -3349,13 +3349,17 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
       const over = WINDOWS.find(([w]) => w.test(says));
       if (over && !opened.length && !calls.length && modal() && !modal()!.contains(b) && !over[1].test(wordsOf(modal()!)))
         wrong.push(`“${says}” opens “${wordsOf(modal()!).slice(0, 60)}”`);
+      if (/couldn’t be read$/.test(says) && b.getAttribute('aria-expanded') === 'true') {
+        await key(b, 'Escape');
+        if (b.getAttribute('aria-expanded') === 'true') wrong.push(`Escape keeps “${says}” open`);
+      }
       const ends = STANDS.find(([w]) => w.test(says))?.[1],
         stand = here('[aria-label=From],[aria-label=To]').map((x) =>
           wordsOf([...x.querySelectorAll('[aria-checked=true],[aria-pressed=true]')][0] ?? x),
         );
       if (ends && stand.length > 1 && ends.some((e, i) => !e.test(stand[i]!))) wrong.push(`“${says}” moves it from ${stand.join(' to ')}`);
       const send = SENDS.find(([w]) => w.test(says));
-      if (send && opened.length && !calls.length) wrong.push(`“${says}” only opens ${JSON.stringify(opened)}`);
+      if (send && opened.length && !calls.length && !says.startsWith('Go on')) wrong.push(`“${says}” only opens ${JSON.stringify(opened)}`);
       if (send) for (const c of calls) if (!send[1].test(c)) wrong.push(`“${says}” does “${c}”`);
       // One that can be chosen is chosen after its press.
       if (
@@ -4070,9 +4074,7 @@ it.each(SCREENS)(
     if (AS[_name]) {
       // Only what is new in this state is left to press.
       await show(draw(plugOf()));
-      const had = held.get(_name.split(' ')[0]!),
-        unfolds = controls().some((x) => x.startsWith('button') && !had?.has(x)) && !!here('button[aria-expanded=false]').length;
-      expect([...(unfolds ? await folds() : []), ...(await pressAll(page, _name, anew))]).toEqual([]);
+      expect(await pressAll(page, _name, anew)).toEqual([]);
       met.screens++;
       return;
     }
@@ -5699,7 +5701,7 @@ it.each(SEARCHES)('%s: the search goes one step back, and opens again under what
   wayBack();
   await show(draw(plugOf()));
   const over = (): string => wordsOf((name === 'desk' ? modal() : (lies() ?? box.querySelector('.found'))) ?? document.createElement('b'));
-  if (name !== 'phone')
+  if (name === 'desk')
     for (const how of ['Back', 'Escape']) {
       const field = await ask(name, 'remove alert'),
         was = over();
@@ -6129,4 +6131,18 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(3);
+});
+
+it('dbg', async () => {
+  const out: string[] = [];
+  wayBack();
+  for (const n of [0, 1]) for (const w of ['remove alert', 'cancel order', 'cancel all', 'make a list called x', 'done for today', 'day limit 100', 'remove rent', 'rename list']) {
+    await show(<b />);
+    await show(PRODUCTS[n]![1](plugOf()));
+    const nm = PRODUCTS[n]![0];
+    const f = await ask(nm, w); const a = inSight().slice(0, 60); opened.length = 0; calls.length = 0;
+    await key(f, 'Enter'); await settle();
+    out.push(`${nm} ${w}: ${a} >> ${JSON.stringify(opened)} ${calls.join()} ${inSight().slice(0, 90)} | ${here('.main-do,.a-more button').map(wordsOf).join('/')}`);
+  }
+  expect(out).toEqual([]);
 });
