@@ -1,4 +1,0 @@
-await page.keyboard.press('Escape');
-print(await page.locator('[data-box="scanner1"] .head').evaluate(h=>[...h.children].map(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return e.tagName+'.'+e.className+' '+Math.round(r.x)+'+'+Math.round(r.width)+'x'+Math.round(r.height)+' '+c.display+' open='+e.matches(':popover-open')}).join('\n')));
-print(await page.locator('[data-box="exposure1"] .head').evaluate(h=>[...h.children].map(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return e.tagName+'.'+e.className+' '+Math.round(r.x)+'+'+Math.round(r.width)+' '+c.display}).join('\n')));
-await t.snap('now');
