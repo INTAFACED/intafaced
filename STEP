@@ -1,24 +1,8 @@
-const ph = await open('phone'); const page = ph.page; page.setDefaultTimeout(15000); const at = globalThis.at20507, lap = globalThis.lap20507;
-const line = async (p, re) => ((await p.locator('body').innerText()).replace(/\s+/g, ' ').match(re) ?? ['NOT THERE'])[0];
-const friend = page.getByLabel(/^A friend:/);
-await friend.waitFor({ timeout: 30000 });
-for (const n of ['a1', 'b2', 'c3']) {
-  await friend.fill('0x' + n.repeat(20));
-  await friend.press('Enter');
-  await page.waitForTimeout(1500);
-  const yes = page.getByRole('button', { name: /^Add ./ });
-  if (await yes.count()) await yes.first().tap();
-}
-const again = page.getByRole('button', { name: 'Look at it once more' }); if (await again.count()) { await again.first().tap(); await page.waitForTimeout(4000); }
-const hold = page.getByRole('button', { name: /Hold to protect/ });
-await hold.scrollIntoViewIfNeeded();
-const b = await hold.boundingBox();
-await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.getByText(/A stolen everyday/).first().waitFor({ timeout: 60000 }).catch(async () => print('PHONE SAYS', (await page.locator('body').innerText()).slice(-900)));
-print('PHONE KEPT:', await line(page, /A stolen everyday.{0,60}/));
-await ph.snap('kept-phone');
-for (const [t, name] of [[ph, 'row-phone'], [lap, 'row-laptop']]) {
-  await t.page.goto(at); await t.page.getByText(/A stolen everyday/).first().waitFor({ timeout: 30000 }).catch(() => {});
-  await t.page.getByText(/A stolen everyday/).first().scrollIntoViewIfNeeded().catch(() => {});
-  print(name, await line(t.page, /A stolen everyday.{0,40}/)); await t.snap(name);
-}
+const lap = globalThis.lap20507; const p = lap.page; p.setDefaultTimeout(15000);
+print(await lap.out(500)); 
+await p.goto(globalThis.at20507); await p.getByRole('button', { name: /Nothing is protected yet/ }).first().click();
+await p.getByRole('button', { name: /^Send in/ }).first().click(); await p.waitForTimeout(3000);
+print((await p.locator('body').innerText()).slice(-1500));
+print((await p.getByRole('button').allInnerTexts()).slice(-16).join(' | '));
+for (const i of await p.locator('input:visible').all()) print('INPUT', await i.getAttribute('aria-label'), await i.getAttribute('placeholder'));
+await lap.snap('send-in');
