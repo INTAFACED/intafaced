@@ -1,7 +1,20 @@
 const read = async(p)=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
-t.b = await kit.another('laptop','second');
-await t.b.page.goto(t.url7);
-await t.b.page.waitForTimeout(8000);
-print('B sees:', (await read(t.b.page)).match(/(\$7\.50|link)[\s\S]{0,300}/i)?.[0]);
-print(await t.b.page.getByRole('button').filter({visible:true}).allInnerTexts().then(a=>a.filter(x=>/collect|take|hold|link/i.test(x))));
-await t.b.snap('b-open');
+const sec = async()=> (await read(page)).match(/Your link[\s\S]{0,400}/)?.[0];
+await page.getByRole('button',{name:'Take back'}).filter({visible:true}).last().click();
+await page.waitForTimeout(500);
+print('A pressed:', await sec());
+for (let i=0;i<40;i++){ await page.waitForTimeout(3000); const s=await sec(); if(s && /Back with you/.test(s)) break; }
+print('A:', await sec());
+print('A wallet:', (await read(page)).match(/Your wallet \| Only you[\s\S]{0,70}/)?.[0]);
+// B's page was opened before the take-back: press its button now
+const p=t.b.page;
+print('B still shows:', (await read(p)).match(/(sends you|link)[\s\S]{0,200}/i)?.[0]);
+await p.getByRole('button',{name:/^Take \$7\.50/}).filter({visible:true}).last().click({timeout:5000}).catch(e=>print('B: no button to press'));
+await p.waitForTimeout(8000);
+print('B after press:', (await read(p)).match(/(sends you|\$7\.50|link)[\s\S]{0,300}/i)?.[0]);
+await t.b.snap('b-after');
+await p.goto('about:blank'); await p.goto(t.url7); await p.waitForTimeout(8000);
+print('B reopened:', (await read(p)).match(/(sends you|\$7\.50|taken|collected|back)[\s\S]{0,300}/i)?.[0]);
+print(await p.getByRole('button').filter({visible:true}).allInnerTexts().then(a=>a.filter(x=>/collect|take/i.test(x))));
+await t.b.snap('b-reopen');
+print('B wallet:', (await read(p)).match(/Your wallet \| Only you[\s\S]{0,70}/)?.[0]);
