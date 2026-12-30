@@ -1,4 +1,5 @@
 globalThis.holdIt = async (pg, name) => { const h = pg.getByRole('button',{name}); await h.waitFor({timeout:12000}); await h.scrollIntoViewIfNeeded(); const bx = await h.boundingBox(); await pg.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await pg.mouse.down(); await pg.waitForTimeout(3000); await pg.mouse.up(); };
+t = await home('phone'); page = t.page; await page.goto(LINK); await page.getByText('A friend of yours lost their main key').waitFor({timeout:30000});
 const tail = async () => { const b=await page.locator('body').innerText(); return b.slice(b.lastIndexOf('Signed so far')).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'); };
 await page.getByRole('button',{name:'I heard them read the same letters'}).click({timeout:10000});
 let bent = 0;
