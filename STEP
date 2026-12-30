@@ -1,8 +1,9 @@
 t = await open('phone'); page = t.page;
-const going = async()=> page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/lab-going/.test(k)).map(([k,v])=>JSON.parse(v).length||0));
-print('going before', await going());
-print((await page.locator('body').innerText()).split('\n').filter(l=>/on its way|Not tested yet|On DOGE|DOGE/i.test(l)));
-await page.reload();
-const t0=Date.now(), seen=[];
-while(Date.now()-t0<15000){ const s=(await page.locator('body').innerText().catch(()=>'')).split('\n').filter(l=>/on its way|Not tested yet|On DOGE|Your ideas|None yet/i.test(l)).join(' | '); if(seen.at(-1)!==s){seen.push(s); print(((Date.now()-t0)/1000).toFixed(1),'s',s);} await page.waitForTimeout(150); }
-print('going after', await going());
+print('DOGE rows', (await page.locator('body').innerText()).split('\n').filter(l=>/On DOGE/.test(l)).length);
+await page.locator('textarea:visible').first().fill('Buy BTC on the 5 minute chart when the 14 RSI is below 30, sell when it rises above 55, stop at 3%');
+await page.getByRole('button',{name:'Read it back to me'}).click();
+await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.waitForTimeout(6000);
+await t.snap('closed-days');
+const x=await page.locator('body').innerText(); const i=x.search(/closed/i); print(x.slice(Math.max(0,i-600), i+700));
+print('yes disabled', await page.getByRole('button',{name:'Yes, test this'}).isDisabled().catch(()=> 'gone'));
