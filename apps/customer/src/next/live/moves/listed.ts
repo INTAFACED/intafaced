@@ -104,7 +104,7 @@ export function withMoves(money: Money, { rows, otherDeposit, verified, coins }:
           if (receipts.length === 1) return map(listed, () => receipts[0]!);
         }
       }
-      return { missing: 'unread', over: true, why: 'You switched practice accounts. Check Activity before sending again.' };
+      return { missing: 'unread', over: true, why: 'You switched trading accounts. Check Activity before sending again.' };
     }),
   );
   return { ...money, ways, moves, ...(crossed ? { crossed } : {}), move: one };
