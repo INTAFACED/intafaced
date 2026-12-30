@@ -1,7 +1,8 @@
-const p=bee.page;
-print(await p.evaluate(()=>[...document.querySelectorAll('button,[role=option]')].filter(b=>b.offsetParent&&b.innerText.includes('trader_3a')).map(b=>b.outerHTML.slice(0,400))));
-const inp = p.locator('input').filter({hasNot:p.locator('x')});
-for (const i of await p.locator('input').all()) { if (await i.isVisible() && ((await i.getAttribute('aria-label'))??'').match(/^To|handle|name/i)) print('to'); }
-await p.getByLabel('To',{exact:true}).fill('trader_3a').catch(async e=>{print(e.message.slice(0,200))}); await p.waitForTimeout(2000);
-const d2=await p.locator('body').innerText(); print('AFTER', d2.slice(d2.indexOf('They get'), d2.indexOf('They get')+500));
-await t.snap('x');
+await t.go('/home'); await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Pay somebody'}).first().click(); await page.waitForTimeout(2000);
+await page.getByLabel(/They get/).fill('20').catch(e=>print(e.message.slice(0,150)));
+await page.getByRole('button',{name:'By link'}).click(); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(3000); await t.snap('link-review');
+await hold(page, /^Hold/); await page.waitForTimeout(20000); await t.snap('link-made');
+const tx=await page.locator('body').innerText(); print(tx.slice(tx.indexOf('People'), tx.indexOf('People')+900).replace(/#pay=\S+/g,'#pay=…')); 
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/copy|link/i.test(b.innerText)).map(b=>b.innerText)));
