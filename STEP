@@ -1,0 +1,5 @@
+await t.go('/money');
+await t.draws(20);
+await t.snap('g-money-first');
+print((await page.locator('.money').innerText()).slice(0, 1500));
+print(await page.locator('.money button, .money [role=button]').allInnerTexts());
