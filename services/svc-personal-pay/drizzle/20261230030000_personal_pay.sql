@@ -1,5 +1,4 @@
 -- People pay each other from their own wallets. Nothing here is a balance: what moved is what the network says.
-CREATE SCHEMA IF NOT EXISTS personal_pay;
 
 -- Whoever opened this part of the app, with the wallet the app gave them and what they are called now. A person is `user_id`, never a name.
 CREATE TABLE personal_pay.people (
