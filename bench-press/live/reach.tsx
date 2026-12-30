@@ -2475,13 +2475,14 @@ let onto = '';
 async function press(b: HTMLElement): Promise<boolean> {
   look();
   moved = false;
+  const before = opened.length;
   // Some choices are made as the finger goes down. The keyboard comes along, except where the app keeps it.
   let takes = true;
   act(() => void (takes = b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))));
   look();
-  const down = moved;
+  const down = moved || opened.length > before;
   const says = wordsOf(b);
-  if (down && !opened.length && chosenOf(b) !== 'true') EARLY.set(`${product}|${b.parentElement?.className}|${b.className}`, [onto, says]);
+  if (down && chosenOf(b) !== 'true') EARLY.set(`${product}|${b.parentElement?.className}|${b.className}`, [onto, says]);
   if (takes) act(() => b.focus());
   // One that is drawn anew when the keyboard comes is pressed where it stands now.
   if (!b.isConnected) b = here('button').find((x) => wordsOf(x) === says) ?? b;
@@ -2919,6 +2920,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
     // A plus never says that it takes away, nor a minus that it adds.
     const sign = b.textContent;
     if ((sign === '+' && /\b(Lower|Less|Fewer|Smaller|Down)\b/i.test(says)) || (/^[−–-]$/.test(sign) && /\b(Raise|More|Higher|Bigger|Up)\b/i.test(says))) wrong.push(`“${says}” stands on “${sign}”`);
+    if (chosen === 'true' && /^(Stop|Unfollow)\b/.test(says) && !opened.length && !calls.length && b.isConnected && chosenOf(b) === 'true' && wordsOf(b) === says) wrong.push(`“${says}” leaves it on`);
     if (!opened.length && !calls.length && !changed && chosen !== 'true' && !QUIET.test(says)) wrong.push(`“${says}” does nothing`);
   }
   };
@@ -4165,6 +4167,101 @@ it('the desk: a public account opens by its name or address, and “Leave view�
   for (const says of ['A large account', 'A quiet account', 'Leave view']) await press(button(says, await open()));
   expect(calls).toEqual([typed, '0x' + 'a'.repeat(40), '0x' + 'b'.repeat(40), 'back'].map((x) => `look ${x}`));
 });
+// Catches: a microphone that doesn’t start, doesn’t stop or goes on after something was typed, and a language that stays; no other test here has a browser that hears.
+it.each(SEARCHES)('%s: speaking starts and stops with its button, in the language that stands there', async (name, draw) => {
+  const heard: string[] = [];
+  vi.stubGlobal(
+    'SpeechRecognition',
+    class {
+      static available = async (): Promise<string> => 'available';
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      lang = '';
+      get processLocally(): boolean {
+        return true;
+      }
+      set processLocally(_: boolean) {}
+      start(): void {
+        heard.push(`start ${this.lang}`);
+        this.onstart?.();
+      }
+      stop(): void {
+        heard.push('stop');
+        this.onend?.();
+      }
+      abort(): void {
+        heard.push('stop');
+      }
+    },
+  );
+  wayBack();
+  await show(draw(plugOf()));
+  const field = await ask(name, 'b'),
+    mic = (): HTMLElement => button(/Speak a trade/),
+    on = (): boolean => mic().getAttribute('aria-pressed') === 'true',
+    did: unknown[] = [];
+  for (let i = 0; i < 2; i++) {
+    await press(mic());
+    await settle();
+    did.push(on());
+  }
+  const tongue = (): HTMLElement => button(/^Speech language/),
+    was = wordsOf(tongue());
+  await press(tongue());
+  await settle();
+  did.push(wordsOf(tongue()) !== was);
+  if (!on()) await press(mic());
+  await settle();
+  did.push(on());
+  await typeIn(field, 'btc');
+  await settle();
+  did.push(on());
+  expect([name, did, heard.map((x) => x.split(' ')[0])]).toEqual([name, [true, false, true, true, false], []]);
+});
+// Catches: a box that stopped and can’t be closed or started again; it is seen only when something broke.
+it('the desk: a box that stopped can be started again and closed', async () => {
+  boxesFull = true;
+  vi.stubGlobal('reportError', () => undefined);
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  let bad = true;
+  const plug = plugOf(),
+    count = (): number => here('.boxBroken').length;
+  await show(desktop({ ...plug, book: (...x: Parameters<Plug['book']>) => { if (bad) throw new Error('stopped'); return plug.book(...x); } }));
+  await settle();
+  const were = count();
+  await press(button('Close box'));
+  await settle();
+  expect([were > 0, count()]).toEqual([true, were - 1]);
+  broke.length = 0;
+  bad = false;
+});
+// Catches: a “Back to the top” that stays where it is or says something else; a page that scrolls looks the same to every other law.
+it('the phone: what stands small at the top brings the page back to its first line', async () => {
+  wayBack();
+  await show(PRODUCTS[1]![1](plugOf()));
+  const pin = box.querySelector<HTMLElement>('button.pin')!,
+    went: unknown[] = [];
+  Element.prototype.scrollTo = function (this: Element, ...x: unknown[]) {
+    went.push(x[0]);
+  } as never;
+  const page = [...box.querySelectorAll<HTMLElement>('*')].filter((x) => x.contains(pin) || x.matches('main,.ph-room,.room'));
+  for (const x of page) x.scrollTop = 300;
+  await act(async () => pin.click());
+  await settle();
+  expect([wordsOf(pin).startsWith('Back to the top'), went.length > 0 || page.some((x) => x.scrollTop === 0)]).toEqual([true, true]);
+});
+// Catches: a box that says it opens in its own window and stays, or opens nothing.
+it('the desk: a box goes to its own window', async () => {
+  boxesFull = true;
+  await show(desktop(plugOf()));
+  let went = 0;
+  vi.stubGlobal('open', () => void went++);
+  await press(button('Order book box'));
+  await settle();
+  await press(button('Own window', document.querySelector('[data-open-popover]')!));
+  await settle();
+  expect(went).toBe(1);
+});
 // Catches: an Enter that no longer opens the review although the ticket shows it on its button; whoever chose a side with a key stands in no field.
 it('the desk: Enter opens the ticket’s review, also where nobody stands in a field', async () => {
   boxesFull = true;
@@ -4928,9 +5025,10 @@ it.each([
           cell = [...(row?.querySelectorAll('td') ?? [])].filter((x) => !x.querySelector('button,input,a,select')).at(-1);
         if (!first || !cell) continue;
         opened.length = 0;
-        await act(async () => first.click());
-        const by = JSON.stringify(opened);
+        const did = await changes(() => act(async () => first.click())),
+          by = JSON.stringify(opened);
         opened.length = 0;
+        if (did && by === '[]' && calls.length < 0) continue;
         if (!cell.isConnected || by === '[]') continue;
         await act(async () => void cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
         rows++;
