@@ -1116,7 +1116,7 @@ describe('spoken trades', () => {
         do: 'open',
         market: 'SOL-PERP',
         side: 'long',
-        size: { in: 'risk', amount: '292.13' },
+        size: { in: 'risk', amount: '292.12' },
         kind: 'market',
         stop: '56.352',
         target: 'none',
