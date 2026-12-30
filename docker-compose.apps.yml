@@ -346,6 +346,11 @@ services:
       SUPPORT_URL: http://svc-support:4017
       TAX_URL: http://svc-tax:4020
       OPS_URL: http://svc-ops:4022
+      # Services beside the app. Blank is off: the door says "not available", and the rest goes on.
+      LAB_URL: ${LAB_URL:-}
+      FOLLOW_URL: ${FOLLOW_URL:-}
+      PERSONAL_PAY_URL: ${PERSONAL_PAY_URL:-}
+      ONCHAIN_DESK_URL: ${ONCHAIN_DESK_URL:-}
     ports: ['127.0.0.1:4000:4000']
     # The kill-switch state file (EDGE_KILL_STATE_PATH, relative to /app) outlives a recreated container, so an
     # incident halt is not lost on a redeploy. A new volume holds no file: the edge halts every module until an operator
