@@ -1,5 +1,11 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { slotPorts } from '../scripts/local-test-facts.mjs';
+import { BETA_SLOT } from '../scripts/stack-rule.mjs';
+
+/** A part of the beta's own stack, on this machine. */
+const { stack, chain } = slotPorts(BETA_SLOT);
+const here = (port) => `http://127.0.0.1:${port}`;
 
 /**
  * The beta's own test fee account. It is written down in one place, where svc-trade reads it too. Should that be gone, it is blank and the room
@@ -193,7 +199,17 @@ const EVERY_ROOM = [
     connections: 3,
     heapMb: 384,
     reaches: [],
-    settings: {},
+    settings: {
+      // packages/config lets only this one stand on a chain of this machine. It opens nothing here: there is no made-up wallet in this service.
+      APP_ENV: 'dev',
+      // The dollars in everybody's test wallet, on the beta's own chain, which also gives the coins for the fees. So no key is kept.
+      PERSONAL_PAY_PRACTICE: 'on',
+      PERSONAL_PAY_RPC_URL: here(chain.gate),
+      PERSONAL_PAY_TOKEN: '0x000000000000000000000000000000000000d011',
+      PERSONAL_PAY_COIN: 'USDC',
+      IDENTITY_URL: here(stack.identity),
+      PROTOCOL_URL: here(stack.protocol),
+    },
   },
   {
     name: 'onchain',

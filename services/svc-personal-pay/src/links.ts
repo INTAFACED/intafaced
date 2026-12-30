@@ -1,0 +1,135 @@
+import { hexOf, lowerHex, Refusal } from '@intafaced/feature-kit';
+import { claimTypedData, depositTypedData, takeBackTypedData } from '@intafaced/personal-pay-vault';
+import type { Link, Signed, ToSign } from '@intafaced/personal-pay-contract';
+import type { App } from './app.js';
+import { transact, type Db } from './db.js';
+import { hashOf, newCode } from './ids.js';
+import { enough, madeBefore, onePersonAtATime, positive, room, seenNow, wrongSignature } from './payments.js';
+import { walletOf, type Who } from './people.js';
+import { signedBy } from './network.js';
+import { linksWhere, linkTermsOf, type LinkRow, type LinkView } from './rows.js';
+import { linkOf } from './views.js';
+
+const PUT_IN_SECONDS = 3_600n;
+const notOpen = (why: string) => new Refusal('personal_pay.link_not_open', why);
+
+async function byCode(app: App, code: string): Promise<LinkView> {
+  const { sql } = app;
+  const [row] = await linksWhere(sql, sql`l.code = ${code}`);
+  if (!row) throw new Refusal('personal_pay.not_found', 'There is no link here.');
+  return row;
+}
+async function own(app: App, who: Who, code: string): Promise<LinkView> {
+  const row = await byCode(app, code);
+  if (row.owner !== who.id) throw new Refusal('personal_pay.not_found', 'There is no link here.');
+  return row;
+}
+const place = (app: App) => ({ chainId: app.network.at.chainId, vault: app.network.vault });
+const putInWords = (app: App, l: LinkRow) =>
+  depositTypedData(app.network.domain, app.network.vault, { terms: linkTermsOf(l), validBefore: l.put_in_before });
+
+export async function createLink(
+  app: App,
+  who: Who,
+  input: { id: string; claimKey: string; amount: string; note: string; openForDays: number },
+): Promise<{ link: Link; toSign: ToSign[] }> {
+  if (!app.links) throw new Refusal('personal_pay.links_unset', 'Links can’t be made here right now.');
+  const me = await walletOf(app, who);
+  const claimKey = lowerHex(input.claimKey);
+  const [units, hash] = [positive(input.amount), hashOf(['link', claimKey, input.amount, input.note, input.openForDays])];
+  const known = async (db: Db) => {
+    const [row] = await db<LinkRow[]>`SELECT * FROM links WHERE id = ${input.id}`;
+    return madeBefore(row, { who: row?.owner === who.id, hash });
+  };
+  if (!(await known(app.sql))) {
+    const { time } = seenNow(app);
+    await enough(app, me, units);
+    await transact(app.sql, async (tx) => {
+      await onePersonAtATime(tx, who.id);
+      if (await known(tx)) return;
+      await room(tx, who.id);
+      const expires = time + BigInt(input.openForDays) * 86_400n;
+      const linkId = app.network.linkIdOf({ sender: me.wallet, claimKey, amount: units, expiresAt: expires });
+      const [made] = await tx`
+        INSERT INTO links (id, code, owner, owner_handle, from_wallet, claim_key, units, note, link_id, expires, put_in_before, request_hash)
+        VALUES (${input.id}, ${newCode()}, ${who.id}, ${me.handle}, ${me.wallet}, ${claimKey}, ${units.toString()}, ${input.note}, ${linkId}, ${expires},
+          ${time + PUT_IN_SECONDS}, ${hash}) ON CONFLICT DO NOTHING RETURNING id`;
+      if (!made) throw new Refusal('personal_pay.claim_key_used', 'Each link needs a key of its own.');
+    });
+  }
+  const { sql } = app;
+  const [row] = await linksWhere(sql, sql`l.id = ${input.id}`);
+  if (!row) throw new Error('a link that was made is gone');
+  const toSign = row.signature === null && row.outcome === null ? [{ id: row.id, typedData: putInWords(app, row) }] : [];
+  return { link: linkOf(app, row, who.id), toSign };
+}
+
+const theOne = (row: LinkRow, signatures: readonly Signed[]) => {
+  const given = signatures.find((s) => s.id === row.id);
+  if (!given) throw new Refusal('personal_pay.signatures_missing', 'It isn’t signed yet. Nothing was sent.');
+  return hexOf(given.signature);
+};
+export async function signLink(app: App, who: Who, { code, signatures }: { code: string; signatures: readonly Signed[] }): Promise<Link> {
+  const row = await own(app, who, code);
+  if (row.signature === null) {
+    if (row.outcome !== null || row.put_in_before <= seenNow(app).time)
+      throw new Refusal('personal_pay.over', 'It is too late for this link. Make a new one.');
+    const signature = theOne(row, signatures);
+    if (!(await signedBy(row.from_wallet, putInWords(app, row), signature))) throw wrongSignature();
+    await enough(app, await walletOf(app, who), BigInt(row.units));
+    await app.sql`UPDATE links SET signature = ${signature}, signed_at = now() WHERE id = ${row.id} AND signature IS NULL AND outcome IS NULL`;
+  }
+  return linkOf(app, await byCode(app, code), who.id);
+}
+
+export async function readLink(app: App, who: Who, code: string) {
+  const row = await byCode(app, code);
+  // A link that its sender hasn't filled yet is nobody else's business.
+  if (row.signature === null && row.owner !== who.id) throw new Refusal('personal_pay.not_found', 'There is no link here.');
+  const link = linkOf(app, row, who.id);
+  const { wallet } = await app.people.me(who);
+  const claim = link.can.includes('collect') && wallet !== null ? claimTypedData(place(app), row.link_id, wallet) : null;
+  return { link, claim };
+}
+
+/** Whoever is first with the link's key. The money can only go to the wallet that is signed in there, and whoever comes second is told so. */
+export async function collect(app: App, who: Who, { code, signature }: { code: string; signature: string }): Promise<Link> {
+  const row = await byCode(app, code);
+  const me = await walletOf(app, who);
+  if (row.owner === who.id) throw notOpen('This is your own link. You can take the money back.');
+  const again = row.collect_to === me.wallet || row.seen_to === me.wallet;
+  if (!again) {
+    if (row.outcome !== null || row.seen !== 'open' || row.expires <= seenNow(app).time)
+      throw notOpen('This link can’t be collected any more.');
+    const given = hexOf(signature);
+    if (!(await signedBy(row.claim_key, claimTypedData(place(app), row.link_id, me.wallet), given))) throw wrongSignature();
+    const [first] = await app.sql`
+      UPDATE links SET collect_to = ${me.wallet}, collect_signature = ${given}, sent_at = NULL
+      WHERE id = ${row.id} AND collect_signature IS NULL AND back_signature IS NULL AND seen = 'open' AND outcome IS NULL RETURNING id`;
+    if (!first) throw notOpen('Somebody else was first with this link.');
+  }
+  return linkOf(app, await byCode(app, code), who.id);
+}
+
+const canGoBack = (row: LinkRow): void => {
+  if (row.outcome !== null || row.seen !== 'open' || row.collect_signature !== null)
+    throw notOpen('This money can’t be taken back: it is on its way already.');
+};
+export async function backWords(app: App, who: Who, code: string): Promise<{ toSign: ToSign[] }> {
+  const row = await own(app, who, code);
+  canGoBack(row);
+  return { toSign: [{ id: row.id, typedData: takeBackTypedData(place(app), row.link_id) }] };
+}
+export async function takeBack(app: App, who: Who, { code, signatures }: { code: string; signatures: readonly Signed[] }): Promise<Link> {
+  const row = await own(app, who, code);
+  if (row.back_signature === null) {
+    canGoBack(row);
+    const signature = theOne(row, signatures);
+    if (!(await signedBy(row.from_wallet, takeBackTypedData(place(app), row.link_id), signature))) throw wrongSignature();
+    const [done] = await app.sql`
+      UPDATE links SET back_signature = ${signature}, sent_at = NULL
+      WHERE id = ${row.id} AND collect_signature IS NULL AND back_signature IS NULL AND outcome IS NULL RETURNING id`;
+    if (!done) throw notOpen('Somebody collected it at this very moment.');
+  }
+  return linkOf(app, await byCode(app, code), who.id);
+}

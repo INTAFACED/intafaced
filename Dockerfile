@@ -103,6 +103,8 @@ COPY services/svc-payout-desk/package.json services/svc-payout-desk/
 COPY packages/payout-desk-contract/package.json packages/payout-desk-contract/
 COPY packages/onchain-desk-contract/package.json packages/onchain-desk-contract/
 COPY packages/personal-pay-contract/package.json packages/personal-pay-contract/
+COPY packages/personal-pay-vault/package.json packages/personal-pay-vault/
+COPY services/svc-personal-pay/package.json services/svc-personal-pay/
 COPY packages/pretend-chain/package.json packages/pretend-chain/
 COPY services/svc-trader-record/package.json services/svc-trader-record/
 COPY packages/trader-record-contract/package.json packages/trader-record-contract/
