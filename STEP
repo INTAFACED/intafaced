@@ -1,8 +1,5 @@
-await page.keyboard.press('Escape');
-print(await page.evaluate(()=>JSON.stringify({
- summit:document.querySelectorAll('.summit').length,
- charts:[...document.querySelectorAll('.chart')].map(c=>({m:c.dataset.market,box:c.closest('[data-box]')?.dataset.box,in:!!c.closest('.summit'),r:[c.getBoundingClientRect().x|0,c.getBoundingClientRect().y|0,c.getBoundingClientRect().width|0]})),
- at:(()=>{const e=document.elementFromPoint(850,250);return e.outerHTML.slice(0,200)})(),
- active:document.activeElement.outerHTML.slice(0,250),
- dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.innerText.slice(0,200))
-})));
+const focus=()=>page.evaluate(()=>{const e=document.activeElement,c=e?.closest('.summit .chart');return (c?c.dataset.market+' ':'')+e.tagName+' '+(e.getAttribute('aria-label')||e.innerText||'').slice(0,60)});
+await page.locator('[data-box=chart2] canvas[role=application]').click({position:{x:80,y:120}});
+await page.waitForTimeout(500);
+print('after click:',await focus());
+await t.snap('e-click');
