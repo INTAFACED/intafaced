@@ -1,5 +1,4 @@
 const p = global.ph.page;
-await p.goto(new URL('/home', page.url()).href); await p.waitForTimeout(5000);
-await global.ph.ask?.('stop everything').catch(e=>print(e.message.split('\n')[0]));
-await p.waitForTimeout(2000);
-print(await p.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,50).replace(/\n/g,' ')).filter(x=>/stop|without|everything/i.test(x)).join(' | ')));
+print(p.url().replace(/^https?:\/\/[^/]+/,''));
+print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,500));
+print(await p.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40).replace(/\n/g,' ')).filter(Boolean).slice(0,20).join(' | ')));
