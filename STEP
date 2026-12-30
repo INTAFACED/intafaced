@@ -1,0 +1,19 @@
+await t.go('/lab');
+const b = (n) => page.getByRole('button', { name: n }).filter({ visible: true }).first();
+await page.getByRole('textbox', { name: /^Your idea/ }).fill("Buy BTC on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%");
+await b(/^Read it back to me/).click();
+await b(/^Yes, test this/).click({ timeout: 40000 });
+await b(/^Let it trade (by itself|anyway)/).click({ timeout: 60000 });
+const f = page.locator('form.alone-start');
+const fill = async (v) => { let i = 0; for (const n of ['It gets', 'One trade is worth', 'Stop after losing in a day', 'Stop after losing in all']) await f.getByRole('textbox', { name: n }).first().fill(v[i++]); };
+await f.getByRole('button', { name: /^I know/ }).click();
+for (const v of [['12000', '1000', '200', '400'], ['2000', '1000', '200', '2500'], ['2000', '1000', '200', '400']]) { await fill(v); print(v.join('/') + ' => ' + (await kit.squash(f.locator('footer'))) + ' | can press: ' + (await f.locator('button[type=submit]').isEnabled())); if (v[0] === '12000') await t.snap('wrong'); }
+t = await home('phone'); const p = t.page, g = p.locator('form.alone-start');
+await t.go('/lab');
+await p.getByRole('button', { name: /RSI.*try/ }).filter({ visible: true }).last().click();
+await p.getByRole('button', { name: /^Let it trade (by itself|anyway)/ }).click();
+let i = 0; for (const n of ['It gets', 'One trade is worth', 'Stop after losing in a day', 'Stop after losing in all']) await g.getByRole('textbox', { name: n }).first().fill(['12000', '1000', '200', '400'][i++]);
+await g.getByRole('button', { name: /^I know/ }).click();
+print('PHONE ' + (await kit.squash(g.locator('footer'))));
+await g.locator('footer').scrollIntoViewIfNeeded();
+await t.snap('wrong');
