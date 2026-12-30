@@ -165,6 +165,112 @@ function observe() {
     }
     return { price: null, hit: false };
   };
+  // Isolate the labels on the public, signed-out desk. Text in a display:none
+  // branch can disagree with the on-screen status, so record its visibility.
+  const trace = [];
+  const classes = (el) => el?.getAttribute('class')?.trim() ?? '';
+  const text = (el) => (el?.innerText ?? el?.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
+  const shown = (el) => {
+    if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    const x = r.x + r.width / 2,
+      y = r.y + r.height / 2;
+    if (x < 0 || x >= innerWidth || y < 0 || y >= innerHeight) return false;
+    return el.contains(document.elementFromPoint(x, y));
+  };
+  const label = (el) => (el ? { text: text(el), shown: shown(el), display: getComputedStyle(el).display } : null);
+  const visual = (el) => {
+    if (!el) return null;
+    const css = getComputedStyle(el);
+    return { cls: classes(el), color: css.color, opacity: css.opacity, filter: css.filter, shown: shown(el) };
+  };
+  const snapshot = () => {
+    const rows = [...document.querySelectorAll('.watchrow[data-goes="coin BTC-PERP"]')];
+    const row = rows.find(shown) ?? rows.find((el) => [...el.querySelectorAll(':scope > span')].some(shown)) ?? rows[0];
+    const root = row?.closest('.summit') ?? document.querySelector('.summit');
+    const foot = root?.querySelector('.foot');
+    const status = foot?.querySelector('[role="status"]');
+    const long = status?.querySelector('.sayAll');
+    const short = status?.querySelector('.sayShort');
+    const strip = root?.querySelector('.strip');
+    const mark =
+      strip?.querySelector('.stat1 b') ??
+      [...(strip?.querySelectorAll('.stat') ?? [])]
+        .find((s) => text(s.querySelector('small')).toLowerCase() === 'mark')
+        ?.querySelector('b');
+    const spans = [...(row?.querySelectorAll(':scope > span:not(.trend)') ?? [])];
+    const [price, change] = spans;
+    const styled = (el) => {
+      if (!el) return null;
+      const related = el.closest('.old,.quiet,.before,.past,.stale,.muted,.waking,[data-old],[data-quiet],[data-stale]');
+      return { ...visual(el), oldOrQuietAncestor: related ? classes(related) || related.tagName : null };
+    };
+    return {
+      summit: root ? { asOf: root.hasAttribute('data-as-of'), asleep: root.hasAttribute('data-asleep') } : null,
+      footer: {
+        cls: classes(foot),
+        status: label(status),
+        all: label(long),
+        short: label(short),
+        dot: visual(status?.querySelector('.dot')),
+      },
+      strip: {
+        market: text(strip?.querySelector('button b')),
+        asOf: label(strip?.querySelector('.asOf')),
+        mark: label(mark),
+        markStyle: styled(mark),
+      },
+      watch: {
+        row: styled(row),
+        price: text(price),
+        style: styled(price),
+        change: styled(change),
+        trend: classes(row?.querySelector('.trend')),
+      },
+    };
+  };
+  let tracing = false,
+    target,
+    frame = 0,
+    sequence = 0,
+    currentFrames = 0;
+  const channel = new MessageChannel();
+  const capture = (kind, n, stamp) => {
+    const at = Date.now();
+    const view = snapshot();
+    const s = { kind, n, at, stamp, focus: document.hasFocus(), visibility: document.visibilityState, view };
+    trace.push(s);
+    return s;
+  };
+  channel.port1.onmessage = ({ data: n }) => {
+    if (document.visibilityState === 'visible') capture('task', n);
+  };
+  const recordFrame = (stamp) => {
+    if (!tracing || document.visibilityState !== 'visible') return;
+    const s = capture('raf', ++frame, Math.round(stamp * 10) / 10);
+    channel.port2.postMessage(frame);
+    const cell = s.view.watch;
+    const matches = cell.style?.shown && cell.price.replace(/[$,\s]/g, '').replace(/\.0+$/, '') === target;
+    currentFrames = matches ? currentFrames + 1 : 0;
+    if (currentFrames >= 3 || frame >= 1000) tracing = false;
+    else requestAnimationFrame(recordFrame);
+  };
+  document.addEventListener('visibilitychange', (e) => {
+    if (
+      !e.isTrusted ||
+      document.visibilityState !== 'visible' ||
+      !expected ||
+      sequence ||
+      !events.some(([t, trusted]) => trusted && t === 'resume')
+    )
+      return;
+    sequence++;
+    target = expected;
+    tracing = true;
+    capture('visible-event', 0);
+    requestAnimationFrame(recordFrame);
+  });
   let expected,
     previous = false,
     firstVisibleFrame,
@@ -190,6 +296,9 @@ function observe() {
     requestAnimationFrame(tick);
   }
   window.deskObservation = {
+    status: snapshot,
+    collected: () => ({ trace, tracing, currentFrames, frame }),
+    ready: () => sequence > 0 && !tracing && trace.at(-1)?.kind === 'task' && trace.at(-1).n === frame,
     expect(price) {
       expected = price;
       previous = false;
@@ -254,6 +363,7 @@ try {
   const baseline = await seen('60100');
   report('baseline', baseline ?? (await state()));
   assert.ok(baseline);
+  report('baseline labels', await read('window.deskObservation.status()'));
   for (const [mode, first, last, next] of [
     ['ordinary', '60200', '60300', '60400'],
     ['freeze', '60500', '59800', '59900'],
@@ -299,6 +409,7 @@ try {
     stage = mode + ' return';
     const before = await state();
     report(mode + ' before return', before);
+    report('hidden labels', await read('window.deskObservation.status()'));
     // This connection stays attached to the desk target from startup. Never rely on tab order.
     report(mode + ' activate', { method: 'Page.bringToFront', sameDocument: before.origin === ready.origin, at: Date.now() });
     await send('Page.bringToFront');
@@ -334,11 +445,27 @@ try {
           resume[3] <= visible?.[3]));
     report(mode + ' returned', { ok, hiddenMs, frameMs, frozenMs, ...end });
     if (!ok) failures.push(mode + ' lifecycle or quote');
+    stage = 'return labels';
+    const complete = await until(() => read('window.deskObservation.ready()'), 1500);
+    const { trace, tracing, currentFrames, frame } = await read('window.deskObservation.collected()');
+    const states = new Map();
+    for (const { view, at, ...sample } of trace) {
+      const key = JSON.stringify(view);
+      if (!states.has(key)) {
+        states.set(key, states.size + 1);
+        report('label state', { id: states.size, ...view });
+      }
+      report('sample', { ...sample, at, delta: visible ? at - visible[3] : null, id: states.get(key) });
+    }
+    report('sampling complete', { complete, tracing, currentFrames, frame, states: states.size });
+    if (!complete || currentFrames < 2 || !trace.some((x) => x.kind === 'raf' && x.view.footer.status && x.view.watch.style?.shown))
+      failures.push('incomplete frame evidence');
     stage = mode + ' next quote';
     await expect(next);
     const nextAt = Date.now();
     await mark(next);
     const updated = await seen(next);
+    report('next labels', await read('window.deskObservation.status()'));
     report(mode + ' next', { requestedAt: nextAt, ...(updated ?? (await state())) });
     if (!updated || updated.origin !== ready.origin || updated.confirmed < nextAt || updated.confirmed <= end.confirmed)
       failures.push(mode + ' next quote');
