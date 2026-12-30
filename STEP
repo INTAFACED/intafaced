@@ -1,9 +1,4 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button',{name:'Add margin',exact:true}).click(); await page.waitForTimeout(800);
-await page.getByRole('button',{name:'50%, put into this trade'}).click(); await page.waitForTimeout(700);
-const field = page.getByRole('textbox').last();
-print('picked 50%:', await field.inputValue());
-await page.getByRole('button',{name:'Review',exact:true}).click(); await page.waitForTimeout(2000);
-await t.snap('p-add-review');
-print((await page.locator('body').innerText()).slice(-500));
+await page.getByRole('button',{name:'Allow trading'}).click(); await page.waitForTimeout(5000);
 print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-4));
+print((await page.locator('body').innerText()).slice(-350));
