@@ -1,5 +1,5 @@
 t = await open('phone'); page = t.page;
 const list=async()=>print(await page.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>(e.innerText||e.placeholder||e.value||'').replace(/\n/g,' ').slice(0,30)).join(' | ')));
-let x=await page.locator('body').innerText(); print(x.slice(x.lastIndexOf('Buy ETH for $60, 12')-20).slice(0,220)); print(await page.evaluate(()=>new Date().toISOString())); await t.snap('ph-repeat-first2');
-await page.getByRole('button',{name:'Close this page'}).last().click(); await page.waitForTimeout(3000); await list();
-x=await page.locator('body').innerText(); print(x.slice(x.indexOf('You have'), x.indexOf('You have')+600)); await t.snap('ph-coin-after');
+t = await home('phone'); page = t.page;
+await t.go('/money'); await page.waitForTimeout(12000);
+let x=await page.locator('body').innerText(); let i=x.indexOf('From your wallet'); print(x.slice(i,i+700)); await t.snap('ph-money2');
