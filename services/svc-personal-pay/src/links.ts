@@ -3,11 +3,12 @@ import { claimTypedData, depositTypedData, takeBackTypedData } from '@intafaced/
 import type { Link, Signed, ToSign } from '@intafaced/personal-pay-contract';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
-import { transact, type Db } from './db.js';
+import type { Db } from './db.js';
 import { hashOf, idFrom, newCode } from './ids.js';
-import { enough, madeBefore, onePersonAtATime, positive, room, seenNow, wrongSignature } from './payments.js';
+import { madeBefore, positive, room, wrongSignature } from './payments.js';
 import { walletOf, type Who } from './people.js';
 import { signedBy } from './network.js';
+import { seenNow, withMoney } from './purse.js';
 import { linksWhere, linkTermsOf, type LinkRow, type LinkView } from './rows.js';
 import { linkOf } from './views.js';
 
@@ -44,11 +45,10 @@ export async function createLink(
   };
   if (!(await known(app.sql))) {
     const { time } = seenNow(app);
-    await enough(app, me, units);
-    await transact(app.sql, async (tx) => {
-      await onePersonAtATime(tx, who.id);
+    await withMoney(app, { id: who.id, wallet: me.wallet }, async (tx, enough) => {
       if (await known(tx)) return;
       await room(tx, who.id);
+      await enough(units);
       const expires = time + BigInt(input.openForDays) * 86_400n;
       const linkId = app.network.linkIdOf({ sender: me.wallet, claimKey, amount: units, expiresAt: expires });
       const [made] = await tx`
@@ -74,14 +74,21 @@ async function theOne(from: Address, { id, typedData }: Words, signatures: reado
   if (!(await signedBy(from, typedData, signature))) throw wrongSignature();
   return signature;
 }
+const tooLate = () => new Refusal('personal_pay.over', 'It is too late for this link. Make a new one.');
 export async function signLink(app: App, who: Who, { code, signatures }: { code: string; signatures: readonly Signed[] }): Promise<Link> {
   const row = await own(app, who, code);
   if (row.signature === null) {
-    if (row.outcome !== null || row.put_in_before <= seenNow(app).time)
-      throw new Refusal('personal_pay.over', 'It is too late for this link. Make a new one.');
+    if (row.outcome !== null || row.put_in_before <= seenNow(app).time) throw tooLate();
     const signature = await theOne(row.from_wallet, { id: row.id, typedData: putInWords(app, row) }, signatures);
-    await enough(app, await walletOf(app, who), BigInt(row.units));
-    await app.sql`UPDATE links SET signature = ${signature}, signed_at = now() WHERE id = ${row.id} AND signature IS NULL AND outcome IS NULL`;
+    await withMoney(app, { id: who.id, wallet: row.from_wallet }, async (tx, enough) => {
+      const [now] = await tx<LinkRow[]>`SELECT * FROM links WHERE id = ${row.id}`;
+      // The same words, a moment faster.
+      if (now?.signature != null) return;
+      await enough(BigInt(row.units));
+      const [done] = await tx`
+        UPDATE links SET signature = ${signature}, signed_at = now() WHERE id = ${row.id} AND signature IS NULL AND outcome IS NULL RETURNING id`;
+      if (!done) throw tooLate();
+    });
   }
   return linkOf(app, await byCode(app, code), who.id);
 }
@@ -110,7 +117,8 @@ export async function collect(app: App, who: Who, { code, signature }: { code: s
     const [first] = await app.sql`
       UPDATE links SET collect_to = ${me.wallet}, collect_signature = ${given}, sent_at = NULL
       WHERE id = ${row.id} AND collect_signature IS NULL AND back_signature IS NULL AND seen = 'open' AND outcome IS NULL RETURNING id`;
-    if (!first) throw notOpen('Somebody else was first with this link.');
+    // Their own first press, in another service of ours, is nobody else.
+    if (!first && (await byCode(app, code)).collect_to !== me.wallet) throw notOpen('Somebody else was first with this link.');
   }
   return linkOf(app, await byCode(app, code), who.id);
 }
@@ -141,7 +149,7 @@ export async function takeBack(app: App, who: Who, { code, signatures }: { code:
     const [done] = await app.sql`
       UPDATE links SET back_signature = ${back ?? null}, cancel_signature = ${cancel ?? null}, sent_at = NULL
       WHERE id = ${row.id} AND collect_signature IS NULL AND back_signature IS NULL AND outcome IS NULL RETURNING id`;
-    if (!done) throw notOpen('Somebody collected it at this very moment.');
+    if (!done && (await byCode(app, code)).back_signature === null) throw notOpen('Somebody collected it at this very moment.');
   }
   return linkOf(app, await byCode(app, code), who.id);
 }

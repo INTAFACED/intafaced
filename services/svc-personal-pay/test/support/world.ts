@@ -143,20 +143,29 @@ export class World {
     });
   }
 
-  async start(): Promise<void> {
+  private async serve(port: string): Promise<{ running: Running; url: string }> {
     const old = { ...process.env };
-    Object.assign(process.env, this.env);
-    this.running = await build(readSettings());
+    Object.assign(process.env, this.env, { HTTP_PORT: port });
+    const running = await build(readSettings());
     process.env = old;
-    await this.running.server.listen({ host: '127.0.0.1', port: Number(this.env.HTTP_PORT) });
-    this.url = `http://127.0.0.1:${this.env.HTTP_PORT}`;
-    this.running.watch.start();
+    await running.server.listen({ host: '127.0.0.1', port: Number(port) });
+    const url = `http://127.0.0.1:${port}`;
+    running.watch.start();
     await until(
       'the service to see the network',
-      () => fetch(`${this.url}/ready`, { signal: AbortSignal.timeout(5_000) }).then((r) => r.status),
-      { good: (s) => s === 200 },
+      () => fetch(`${url}/ready`, { signal: AbortSignal.timeout(5_000) }).then((r) => r.status),
+      {
+        good: (s) => s === 200,
+      },
     );
+    return { running, url };
   }
+  async start(): Promise<void> {
+    const { running, url } = await this.serve(this.env.HTTP_PORT ?? '');
+    [this.running, this.url] = [running, url];
+  }
+  /** One more of the same, on the same database and with the same key. Whoever starts it ends it. */
+  another = async () => this.serve(String(await freePort()));
   async stop(): Promise<void> {
     await this.running?.close();
     for (const server of [this.people, ...this.lines]) {
