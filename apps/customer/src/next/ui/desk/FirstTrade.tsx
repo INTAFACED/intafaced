@@ -469,7 +469,14 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
     watch = useFeed(p.watchlist),
     link = useLink();
   // Each row sizes its own example. A quote or size edit alone never reprices the other markets.
-  const ticket = useSyncExternalStore(link.watchTickets, () => link.ticket(m.id));
+  const side = useSyncExternalStore(link.watchTickets, () => {
+    const ticket = link.ticket(m.id);
+    return ticket === 'several' ? ticket : (ticket?.side ?? 'long');
+  });
+  const leverage = useSyncExternalStore(link.watchTickets, () => {
+    const ticket = link.ticket(m.id);
+    return ticket && ticket !== 'several' ? ticket.leverage : '1';
+  });
   // A limit can change while both the market and the ticket are quiet.
   useFeed(p.previewChanges ?? NOT_YET);
   useFeed(p.rest?.rules ?? NOT_YET);
@@ -496,22 +503,14 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
         bare={money && p.mode !== 'watching' && list.length ? money : undefined}
       />
     );
-  if (ticket === 'several') return <div className="pending">Show a single {m.base} ticket to compare order sizes.</div>;
-  const side = ticket?.side ?? 'long',
-    leverage = p.fits ? (ticket?.leverage ?? '1') : '1';
+  if (side === 'several') return <div className="pending">Show a single {m.base} ticket to compare order sizes.</div>;
   const amount = min('500', round(div(mul(money, '99', 'floor'), '100', 'floor'), 2, 'floor'));
   return (
     <div className="study fits">
       <div className="studyHead">
         <b>What fits · {gets(money)}</b>
         <small className="fitHow">
-          <span
-            title={
-              ticket
-                ? 'The example follows the ticket’s direction and calculates its own size and stop.'
-                : 'Long example with no matching opening ticket.'
-            }
-          >
+          <span title={`Follows the side of the visible ${m.base} opening ticket. Without one, the example starts long.`}>
             {p.fits ? '99% of available' : cash(amount)} · {leverage}× {side} · 2% stop example
           </span>
         </small>
