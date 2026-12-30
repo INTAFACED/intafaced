@@ -1,11 +1,17 @@
-const p = C.page, A = globalThis.A, Bw = B.madeWallet().address;
-const box = p.getByRole('textbox',{name:/A friend/}).first();
-for (const a of [A, Bw, '0x'+'6'.repeat(40)]) { await box.fill(a); await p.getByRole('button',{name:'Add'}).filter({visible:true}).filter({hasText:/^Add$/}).nth(1).click(); await p.waitForTimeout(800); }
-globalThis.refused = 0;
-globalThis.noFollow = async (r) => { if (/protectedAccount\.follow(?!ed)|protected-account\/follow(?!ed)/.test(r.request().url())) { refused++; return r.abort(); } return r.fallback(); };
-await p.route(/follow/i, noFollow);
-await p.getByRole('button',{name:'Look at it once more'}).click();
-await holdIt(p,'Hold to protect');
-await p.getByText('I lost my main key').first().waitFor({timeout:40000}); await p.waitForTimeout(4000); await C.snap('done-unwatched');
-const b=await p.locator('body').innerText(); print('follow refused', refused); print(b.split('\n').filter(l=>/warn|watch/i.test(l)).join('\n') || '(no warning words)');
-await p.unroute(/follow/i, noFollow);
+const p = C.page;
+await p.reload(); await p.waitForTimeout(4000);
+globalThis.cOld = await p.evaluate(()=>{ const o={}; for (const k of Object.keys(localStorage)) if (/main-key/.test(k)) { o[k]=localStorage.getItem(k); localStorage.removeItem(k); } return o; });
+await p.reload(); await p.waitForTimeout(4000);
+const make = p.getByRole('button',{name:'Make a new main key'});
+if (!(await make.isVisible())) { const lost = p.getByRole('button',{name:'I lost my main key'}).first(); if (!(await p.getByRole('button',{name:'Close this page'}).isVisible())) await p.getByRole('button',{name:/Protected money/}).first().click({timeout:8000}); await lost.click({timeout:8000}); }
+await make.click({timeout:12000});
+const send = p.getByRole('button',{name:/Send my link|Copy my link/}); await send.waitFor({timeout:30000});
+await p.evaluate(()=>{ navigator.share=(o)=>{window.__shared=o.url;return Promise.resolve();}; navigator.clipboard.writeText=(s)=>{window.__shared=s;return Promise.resolve();}; });
+await send.click(); await p.waitForTimeout(800);
+globalThis.LINK2 = await p.evaluate(()=>window.__shared); print('link', !!LINK2);
+globalThis.cNew = await p.evaluate(()=>{ const o={}; for (const k of Object.keys(localStorage)) if (/main-key/.test(k)) o[k]=localStorage.getItem(k); return o; });
+print('keys differ', JSON.stringify(cOld)!==JSON.stringify(cNew));
+t = await home('phone'); page = t.page;
+const urls = []; page.on('request', r=>{ if (/protected/i.test(r.url()+(r.postData()||''))) urls.push(r.method()+' '+new URL(r.url()).pathname); });
+await page.goto(LINK2); await page.getByText('A friend of yours lost their main key').waitFor({timeout:30000});
+print([...new Set(urls)].join('\n'));
