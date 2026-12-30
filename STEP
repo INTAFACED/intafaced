@@ -1,10 +1,7 @@
 const L = await home('laptop'); const p = L.page;
-let n = 0;
-await p.route('**/api/v1/venue/submit**', r => { if (/cancel/i.test(r.request().postData()||'')) { n++; return r.abort('internetdisconnected'); } return r.fallback(); });
-if (!(await p.getByRole('button', { name: 'Cancel this order' }).isVisible().catch(()=>false))) await p.getByRole('button', { name: /Buy 0\.025 BTC/ }).first().click();
-await p.getByRole('button', { name: 'Cancel this order' }).click(); await p.waitForTimeout(1500);
-await p.getByRole('button', { name: /^Hold to cancel/ }).last().click({ delay: 1300 });
-await p.waitForTimeout(9000);
-const b = await p.locator('body').innerText(); const i=b.indexOf('never reached'); print('dropped', n, i<0? b.slice(-700).replace(/\n+/g,' | ') : b.slice(i-200,i+300).replace(/\n+/g,' | '));
-await L.snap('g-laptop-drop');
-await p.unroute('**/api/v1/venue/submit**');
+await L.go('/'); await p.waitForTimeout(1500);
+await L.snap('g-laptop-home2');
+const b = await p.locator('body').innerText(); print(b.slice(b.indexOf('Comes next'), b.indexOf('Comes next')+100).replace(/\n+/g,' | '));
+await p.getByRole('button', { name: /Test an idea/ }).first().click().catch(e=>print(e.message));
+await p.waitForTimeout(2500); await L.snap('g-laptop-idea');
+const c = await p.locator('body').innerText(); print(p.url(), c.slice(-1500).replace(/\n+/g,' | '));
