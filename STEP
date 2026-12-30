@@ -1,5 +1,6 @@
-await page.getByRole('button', { name: /Pay somebody/ }).first().click();
-await page.waitForTimeout(2500);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-print((await page.locator('button:visible, input:visible, [role=tab]:visible').evaluateAll(a=>a.map(x=>(x.getAttribute('aria-label')||x.placeholder||x.innerText||'').replace(/\n/g,' ').slice(0,30)).join(' / '))).slice(0,1200));
-await t.snap('pay-open');
+const b = await kit.openTester({ size: 'laptop' });
+const who = kit.freshTester();
+await kit.signUp(b, who);
+globalThis.other = who;
+print('second made-up person is in', who.handle);
+await b.page.waitForTimeout(1000);
