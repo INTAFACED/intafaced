@@ -1,11 +1,7 @@
 const { b } = P;
-const fs = await import('node:fs');
-const base = process.env.RUNNER_TEMP + '/rooms';
-const find = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() && e.name !== 'node_modules' ? find(d + '/' + e.name) : /service\.log$/.test(e.name) && d.includes('people-pay') ? [d + '/' + e.name] : []);
-for (const f of fs.existsSync(base) ? find(base) : []) print(f, fs.readFileSync(f, 'utf8').slice(-2500));
-let seen = [];
-page.on('response', async (r) => { if (r.url().includes('people-pay')) seen.push(r.status() + ' ' + new URL(r.url()).pathname + ' ' + (await r.text().catch(() => '')).slice(0, 300)); });
-b.page.on('response', async (r) => { if (r.url().includes('people-pay')) seen.push('B ' + r.status() + ' ' + new URL(r.url()).pathname + ' ' + (await r.text().catch(() => '')).slice(0, 300)); });
-await kit.wait(14000);
-print(seen.join('\n'));
-print(await kit.squash(b.page.locator('main')).then((x) => x.slice(0, 200)));
+await b.page.getByRole('button', { name: 'Your account' }).first().click();
+await kit.wait(1500);
+await b.snap('account');
+print(b.who.handle);
+print((await kit.squash(b.page.locator('body'))).slice(0, 1500));
+print(await kit.pressable(b.page));
