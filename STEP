@@ -1,4 +1,4 @@
-// A repeat of the same amount is named. While its first time has just gone, it is asked about.
-await P.form(t, { amount: '3', every: 'Every week' }).catch(async (e) => { print('form', String(e).slice(0, 200), await P.says(t)); throw e; }); print('repeat reads:', await P.till(t, /Hold to pay/)); await P.hold(t); print('repeat:', await P.till(t, /Next|Runs|every week/i));
-await kit.wait(5000);
-await P.form(t, { amount: '3', note: 'extra' }); print('right after it:', await P.till(t, /Pay again anyway|Hold to pay/)); await t.snap('repeat-now');
+print('now:', await P.says(t)); await t.snap('repeat-now');
+const any = t.page.getByRole('button', { name: /Pay again anyway/ }); print('asked first:', (await any.count()) > 0);
+// A quarter of an hour on, one time of it is long over. Then it is only named.
+const later = Date.now() + 16 * 60000; await t.page.addInitScript((n) => { const d = Date.now(), R = Date; const off = n - d; globalThis.Date = class extends R { constructor(...a) { super(...(a.length ? a : [R.now() + off])); } static now() { return R.now() + off; } }; }, later).catch(() => {});
