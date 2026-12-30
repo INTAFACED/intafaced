@@ -1,5 +1,5 @@
-const p=await home('phone'); await p.page.waitForTimeout(1500);
-await p.page.getByRole('combobox',{name:'Search or say what to do'}).first().fill('solana'); await p.page.waitForTimeout(2500);
-print(await p.page.evaluate(()=>({card:document.querySelector('.pricecard')?.innerText.replace(/\s+/g,' '), look:!!document.querySelector('.chartPreview'), v:document.activeElement?.value})));
-await p.snap('search-phone');
-await p.page.keyboard.press('Escape'); await p.page.waitForTimeout(500);
+await t.go('/home').catch(()=>{});
+await page.setViewportSize({width:1440,height:900}); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:/^Ethereum 0\.01/}).first().click(); await page.waitForTimeout(3000);
+print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,1200));
+await t.snap('eth');
