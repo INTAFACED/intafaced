@@ -1,2 +1,6 @@
-const {raw,dl}=globalThis;
-print('9 long', (await t.long('ETH',1000,{leverage:20})).slice(0,260)); await page.keyboard.press('Escape'); await kit.wait(1000); print('9', page.url(), await raw());
+const {raw,dl,note}=globalThis; const row=page.locator('tr[data-market="ETH-PERP"]').first(); const n=async()=>(await raw()).replace(/buy 0.011.*?4\d{4},? ?/g,'');
+await page.evaluate(()=>document.activeElement?.blur?.()); await page.keyboard.press('m'); await kit.wait(500); print('10 M', await kit.squash(page.locator('.stopResult')));
+for(let i=0;i<5;i++) await page.keyboard.press('ArrowUp'); await kit.wait(400); print('10 up', await kit.squash(page.locator('.stopResult')));
+await page.keyboard.press('Enter'); await kit.wait(2200); print('10 Enter', (await dl()).slice(0,220), await n());
+await page.locator('dialog button,[role=dialog] button').filter({hasText:/^\s*(Confirm|Set|Move|Change)/}).filter({visible:true}).last().click(); await kit.wait(3500); print('10 yes', (await dl()).slice(0,120), await n()); await t.snap('3-stop-moved-by-key'); await page.keyboard.press('Escape'); await kit.wait(600);
+print('close', (await t.close('ETH')).slice(0,120)); await page.keyboard.press('Escape'); await kit.wait(900); print(await n());
