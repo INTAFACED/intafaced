@@ -747,10 +747,15 @@ function useLate(waits: boolean): boolean {
   }, [waits]);
   return late;
 }
+// A new timestamp on a current feed changes no labels. The candle itself arrives through stage.reading.
+const CURRENT = { is: 'known' } as const;
 function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
   const r = useSlot(stage.reading),
     c = r.candle,
-    s = useSlot(stage.state),
+    s = useSyncExternalStore(stage.state.watch, () => {
+      const state = stage.state.read();
+      return state.is === 'known' ? CURRENT : state;
+    }),
     plug = usePlug(),
     // Stage supplies the candle. The quote only changes this row's freshness and whether the candle is still on its way.
     q = usePart(
