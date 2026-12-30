@@ -2,6 +2,7 @@
  * The one rule of this product: what you pick opens beside the thing you picked it in. A trail is the row of pages from Home to where you
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
+import { failsWords, nameOf as walletOrder } from '../from-wallet/words.ts';
 import { carried } from '../../base/carried.ts';
 import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
 import { stopAction } from '../../base/stop-words.ts';
@@ -16,6 +17,7 @@ import type { Danger, Dec, Draft, Known, MarketId, Outcome, Plug, Position, Told
 import type { Asset } from '../../plug/markets.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
 import type { PayDraft } from '../../plug/pay.ts';
+import type { WalletAsk } from '../../plug/from-wallet.ts';
 import type { PersonOrder } from '../../plug/person.ts';
 import type { PayAsked } from '../pay/form.ts';
 
@@ -45,7 +47,14 @@ export type Page =
   | { k: 'order'; id: string }
   | { k: 'move'; id: string }
   | { k: 'line'; id: string }
-  | { k: 'swap'; id: string; way: 'buy' | 'sell'; amount?: string; /** The price it waits for. */ at?: Dec }
+  | {
+      k: 'swap';
+      id: string;
+      way: 'buy' | 'sell';
+      amount?: string;
+      /** The price it waits for. */ at?: Dec;
+      /** Where it is paid from, when that was said already. */ from?: 'wallet';
+    }
   | {
       k: 'trade';
       id: string;
@@ -84,6 +93,13 @@ export type Page =
   | ({ k: 'pay' } & PayAsked)
   | { k: 'surepay'; draft: PayDraft }
   | { k: 'paid'; id: string }
+  /** An order from their own wallet: its review, and the page of one. Without an `id`: all of them, and what the wallet allows. */
+  | { k: 'surewallet'; ask: WalletAsk }
+  | {
+      k: 'fromwallet';
+      id?: string;
+      /** It was sent just now, for this coin: the review and the form it came from are over. */ sent?: string;
+    }
   /** Money that came as a link. */
   | { k: 'collect' }
   | { k: 'shift'; from: Where; to: Where; amount?: string }
@@ -124,6 +140,8 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   line: 'activity',
   order: 'activity',
   share: 'activity',
+  surewallet: 'activity',
+  fromwallet: 'activity',
   deal: 'deal',
   money: 'money',
   worth: 'money',
@@ -316,8 +334,8 @@ function sent(plug: Plug): Need[] {
 }
 /** News of an order whose fate they don't know. It stands before every other sentence, or they may send it again. */
 export const isLost = (n: Need): boolean => n.page.k === 'lost';
-/** An unanswered order or a transfer waiting on the person's code or signature: neither is spoken by Home's one sentence, so neither may be hidden under it. */
-export const isStanding = (n: Need): boolean => n.page.k === 'lost' || n.page.k === 'move';
+/** An unanswered order, a transfer waiting on the person's code or signature, or an order of their own wallet that can't trade: none is spoken by Home's one sentence, so none may be hidden under it. */
+export const isStanding = (n: Need): boolean => n.page.k === 'lost' || n.page.k === 'move' || n.page.k === 'fromwallet';
 /** Orders whose answer came late and that did arrive whole. They need nobody, so they are never counted among what does. What each did stands under it: three in one coin are three different orders. */
 export const received = (plug: Plug): Need[] =>
   answered(plug, true).map((x) => {
@@ -434,9 +452,22 @@ export function repairs(plug: Plug): Need[] {
         act: waitsFor(plug, m.id),
       };
     });
+  // Somebody counts on a stop from their own wallet, and it sells nothing. Nothing else would tell them.
+  const wallet = (known(plug.fromWallet?.items.read()) ?? [])
+    .filter((x) => x.stuck)
+    .sort((a, b) => Number(b.do === 'stop') - Number(a.do === 'stop'))
+    .map((x): Need => ({
+      id: `need:wallet:${x.id}`,
+      market: null,
+      words: failsWords(x),
+      cost: null,
+      says: walletOrder(x),
+      act: 'Look at it',
+      page: { k: 'fromwallet', id: x.id },
+    }));
   // A trade without a stop can cost the most. Then comes money that stands still, then the rest.
   const open = (n: Need): boolean => n.page.k === 'exit' || n.act === COVER;
-  return [...out.filter(open), ...money, ...out.filter((n) => !open(n))];
+  return [...out.filter(open), ...wallet, ...money, ...out.filter((n) => !open(n))];
 }
 /** The coin that holds most of the person's money. Without one: what trades most. */
 export function largest(plug: Plug): string {

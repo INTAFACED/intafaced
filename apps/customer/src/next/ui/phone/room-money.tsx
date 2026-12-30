@@ -19,6 +19,7 @@ import { Unread, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
+import { PhoneFromWallet } from '../from-wallet/phone.tsx';
 import { usePay } from '../pay/here.ts';
 import { PhonePeople } from '../pay/phone.tsx';
 import { came, saidOf } from './add.tsx';
@@ -623,6 +624,7 @@ export function MoneyRoom(): JSX.Element {
           </p>
         ))}
       </Pane>
+      <PhoneFromWallet />
       <PhoneBills />
       {parts.length > 1 ? (
         <Pane className="made" label="What it is made of">

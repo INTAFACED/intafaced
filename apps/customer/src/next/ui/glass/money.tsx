@@ -21,6 +21,7 @@ import { Form, MoveCard, NAME, Review, Waits, draftOf, isEmpty, paysPeople, plan
 import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
 import { CENT, Picture } from './money-picture.tsx';
+import { GlassFromWallet } from '../from-wallet/glass.tsx';
 import { usePay } from '../pay/here.ts';
 import { BetweenYou } from '../pay/between.tsx';
 import { GlassPaid, GlassSurePay } from '../pay/glass.tsx';
@@ -167,6 +168,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
             </div>
           </Pane>
           {pay && form ? <BetweenYou mine={!people} /> : null}
+          {form ? <GlassFromWallet /> : null}
           {people && !vast ? null : (form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
             <Costs under={form ? <BillsPane /> : null} />
           ) : form ? (

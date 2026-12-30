@@ -1,4 +1,6 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
+import { useWalletHas } from '../from-wallet/form.ts';
+import { onlyThere, waitsWell } from '../from-wallet/words.ts';
 import { makes } from './cents.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
@@ -112,7 +114,9 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       .join(),
     held = (positions ?? []).map(marks).join(),
     coins = (owned ?? []).map(coinMark).join();
-  return useKept([waiting, held, coins, a?.id, a?.symbol, a?.markets.join(), watching], () => {
+  const wallet = useKnown(plug.fromWallet?.items)?.filter((x) => a?.symbol === x.coin && x.price && waitsWell(x)) ?? [],
+    fromWallet = wallet.map((x) => [x.id, x.price, x.side].join('|')).join();
+  return useKept([waiting, held, coins, a?.id, a?.symbol, a?.markets.join(), watching, fromWallet], () => {
     if (!a) return [];
     const p = positions?.find((x) => a.markets.includes(x.market)),
       out: Mark[] = [];
@@ -128,6 +132,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     for (const o of orders ?? [])
       if (a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target' && o.price)
         out.push({ price: o.price, word: waitingOrder(o), kind: o.side });
+    for (const x of wallet) out.push({ price: x.price!, word: `${x.side === 'buy' ? 'Buy' : 'Sell'}, your wallet`, kind: x.side });
     for (const x of alerts?.list ?? [])
       if (a.markets.includes(x.market) && hasPlace(x) && !x.on)
         out.push({ price: x.price, word: isOpen(x) ? `Alert, ${alertStateShort(x)}` : 'Alert', kind: 'alert' });
@@ -140,6 +145,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     // Somebody nobody knows yet has nothing here, and no line is needed to say so.
     stranger = useKnown(plug.who)?.as === 'visitor',
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === a.symbol),
+    inOwn = useWalletHas(a.symbol),
     p = positionsWithExits(useLive(plug.positions))?.find((x) => a.markets.includes(x.market)),
     m = useMarket(p?.market ?? a.main),
     own = useMarket(a.main),
@@ -429,7 +435,9 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             none={
               unread
                 ? notKnownOf(unread)
-                : `You have no ${a.name ?? a.symbol}.${a.own ? ` Buy some${a.future ? ', or trade its price' : ''}.` : a.future ? ' You can trade its price.' : ''}`
+                : inOwn
+                  ? onlyThere(inOwn, a.symbol)
+                  : `You have no ${a.name ?? a.symbol}.${a.own ? ` Buy some${a.future ? ', or trade its price' : ''}.` : a.future ? ' You can trade its price.' : ''}`
             }
           />
         </>

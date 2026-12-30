@@ -62,6 +62,7 @@ export const ACTS: ReadonlySet<string> = new Set([
   'sure',
   'suremoney',
   'suresell',
+  'surewallet',
   'order',
 ]);
 export interface Col {
