@@ -248,7 +248,7 @@ export class MemoryDesk {
 
   async empty(): Promise<void> {
     await this
-      .sql`TRUNCATE plans, elsewhere, offers, schedules, fundings, fills, invalidated, doubtful_blocks, scan_cursor, scan_checkpoints, signed_orders, turned_down, app_data CASCADE`;
+      .sql`TRUNCATE plans, elsewhere, offers, schedules, fundings, fills, invalidated, doubtful_blocks, scan_cursor, scan_checkpoints, signed_orders, turned_down, begun, app_data CASCADE`;
     await scanOnce(this.app, 0n);
   }
   /** A round that fails is tried again in the next one, as the server does. */
@@ -430,7 +430,15 @@ export class MemoryDesk {
     this.opened(wallet, withdraw(this.app, wallet, { othersAreDone }), () => ({ does: 'bring home' }));
 
   /** A swap or a limit order: the permission, the signature, and then it goes to the service, as the page does it. */
-  async sign(give: { sell: Token; buy: Token; amount: string; atLeast: string; seconds: number }): Promise<OrderView> {
+  async sign(give: {
+    sell: Token;
+    buy: Token;
+    amount: string;
+    atLeast: string;
+    seconds: number;
+    /** What happens once it is drafted. */
+    before?: (uid: string) => Promise<void>;
+  }): Promise<OrderView> {
     const wallet = PERSON.address;
     const draft = await this.opened(
       wallet,
@@ -444,6 +452,7 @@ export class MemoryDesk {
       }),
       () => ({ does: 'order', token: give.sell.address, units: parseUnits(give.amount, give.sell.decimals) }),
     );
+    await give.before?.(draft.uid);
     for (const step of draft.steps)
       if (!(await this.holds(step)) || !this.chain.send(wallet, step.to, step.data).ok)
         throw new Error('the permission did not go through');

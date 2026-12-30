@@ -4,6 +4,7 @@ import {
   actingSchema,
   addressSchema,
   amountSchema,
+  beginSchema,
   cowOrderSchema,
   deskSchema,
   fields,
@@ -212,6 +213,7 @@ export const ORDERS_SUBMIT = defineProcedure({
     'onchain_desk.not_approved': 'CONFLICT',
     'onchain_desk.contract_wallet': 'BAD_REQUEST',
     'onchain_desk.too_many_orders': 'CONFLICT',
+    'onchain_desk.put_away': 'CONFLICT',
   },
   input: z.object({ wallet: addressSchema, order: cowOrderSchema, signature: hexSchema }),
   output: orderSchema,
@@ -463,6 +465,61 @@ export const ACTING_END = defineProcedure({
     { verdict: 'accept', input: { elsewhere: true } },
     { verdict: 'refuse', input: { elsewhere: 'yes' } },
   ],
+});
+
+/**
+ * Said before the first transaction of an order goes out, and again before the one that places it. The same one again changes nothing. `put_away`: its
+ * owner did that meanwhile, maybe on another device, so nothing more of it may go out.
+ */
+export const ORDER_BEGIN = defineProcedure({
+  name: 'onchain_desk.begun.create',
+  service,
+  transport: 'http',
+  method: 'POST',
+  path: '/v1/wallets/:wallet/begun',
+  params: z.object({ wallet: z.string() }),
+  access,
+  refusals: {
+    ...BUSY,
+    ...OWN,
+    ...PAIR,
+    'onchain_desk.validity_refused': 'BAD_REQUEST',
+    'onchain_desk.too_many_orders': 'CONFLICT',
+    'onchain_desk.put_away': 'CONFLICT',
+  },
+  input: beginSchema,
+  output: z.object({ kept: z.literal(true) }),
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        id: HASH,
+        kind: 'repeat',
+        sellToken: USDC,
+        buyToken: WETH,
+        sellAmount: '50',
+        parts: 4,
+        everySeconds: 604_800,
+        price: null,
+        validForSeconds: 1_818_000,
+        endsAt: 1_800_000_000,
+      },
+    },
+    { verdict: 'refuse', input: { id: HASH, kind: 'repeat', signature: SIGNATURE } },
+  ],
+});
+
+/** Its owner doesn't want it any more. A signed order that was put away is never taken afterwards. `order_is_there`: it was placed already, so it is stopped instead. */
+export const ORDER_PUT_AWAY = defineProcedure({
+  name: 'onchain_desk.begun.away',
+  service,
+  transport: 'http',
+  method: 'POST',
+  path: '/v1/wallets/:wallet/begun/:id/away',
+  params: z.object({ wallet: z.string(), id: z.string() }),
+  access,
+  refusals: { ...BUSY, ...OWN, 'onchain_desk.order_is_there': 'CONFLICT' },
+  output: z.object({ away: z.literal(true) }),
 });
 
 /**

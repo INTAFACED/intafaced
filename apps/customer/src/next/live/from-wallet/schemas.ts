@@ -3,7 +3,9 @@ import {
   APPROVAL_DRAFT,
   deskSchema,
   linkedSchema,
+  ORDER_BEGIN,
   ORDER_CANCEL_START,
+  ORDER_PUT_AWAY,
   ORDERS_DRAFT,
   orderSchema,
   PRACTICE_MONEY,
@@ -14,7 +16,7 @@ import {
   walletSchema,
 } from '@intafaced/onchain-desk-contract';
 
-export type { DeskView, OrderTerms, OrderView, QuoteView, Step, TypedData, WalletView } from '@intafaced/onchain-desk-contract';
+export type { BegunView, DeskView, OrderTerms, OrderView, QuoteView, Step, TypedData, WalletView } from '@intafaced/onchain-desk-contract';
 export const desk = {
   desk: deskSchema,
   linked: linkedSchema,
@@ -29,3 +31,4 @@ export const desk = {
   proof: WALLET_PROOF_START.output,
   gift: PRACTICE_MONEY.output,
 } as const;
+export const begun = { begin: ORDER_BEGIN.output, away: ORDER_PUT_AWAY.output } as const;
