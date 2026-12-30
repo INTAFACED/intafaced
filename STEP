@@ -1,19 +1,31 @@
 globalThis.P = print;
-globalThis.midOfBtc = async () => { const b = await X('/book', { venueId: VEN, symbol: 'BTC-PERP', depth: 1 }); const s = JSON.stringify(b); const m = /"(?:bids|asks)":\[\{?[^\]]*?"price":"([\d.]+)"/.exec(s); return m ? Number(m[1]) : P('book ' + s.slice(0, 200)); };
-/** One order of a program: it prepares, the person's wallet signs, it sends. */
-globalThis.byKey = async (me, side, reduceOnly) => {
-  const mid = (await midOfBtc()) ?? 0;
-  const price = String(Math.round(mid * (side === 'buy' ? 1.02 : 0.98)));
-  const id = process.getBuiltinModule('node:crypto').randomUUID();
-  const intent = { kind: 'place_order', symbol: 'BTC-PERP', side, type: 'market', amount: '0.01', price, timeInForce: 'IOC', reduceOnly, clientOrderKey: `order:${me.owner}:program-${Date.now()}`, builderFee: null };
-  const made = await program(me.ownKey, '/api/v1/venue/prepare', { owner: me.owner, subAccount: null, signer: { role: 'owner', address: me.owner }, intent, slippageBps: 200 });
-  if (!made.body?.prepared) return P(`key ${side}: prepare ${made.status} ${said(made.body)}`);
-  P(`key ${side}: prepared, our fee in it ${said(made.body.prepared.intent.builderFee)}`);
-  const signature = await me.sign(made.body.prepared);
-  if (signature.no) return P('sign ' + said(signature));
-  const sent = await program(me.ownKey, '/api/v1/venue/submit', { actionKey: made.body.actionKey ?? intent.clientOrderKey, signature });
-  P(`key ${side}: sent ${sent.status} ${said(sent.body?.outcome ?? sent.body).slice(0, 400)}`);
+// The assistant of the same person, who agreed to the old fee: its own account, funded, with a permission its key trades under.
+const id = process.getBuiltinModule('node:crypto').randomUUID();
+globalThis.helperAccount = async (me) => {
+  const fields = { accountId: process.getBuiltinModule('node:crypto').randomUUID(), owner: me.owner, asset: 'USDC', cap: '2000', fund: '1000' };
+  const yes = await me.yes('trade.step_up.venue.agentAccount', 'venue.agentAccount', fields, { amount: fields.fund, target: fields.accountId });
+  if (!yes.stepUpApprovalId) return P('no yes ' + said(yes));
+  let now = await me.call('/api/v1/venue/agent-accounts', { ...fields, stepUpApprovalId: yes.stepUpApprovalId });
+  P(`account ${now.status} ${now.body?.status} next ${now.body?.next?.step} ${now.status === 200 ? '' : said(now.body)}`);
+  for (let i = 0; i < 6 && now.body?.next && !now.body.next.signed; i++) {
+    const { actionKey, step, prepared } = now.body.next;
+    now = await me.call(`/api/v1/venue/agent-accounts/${fields.accountId}/submit`, { actionKey, signature: await me.sign(prepared) });
+    P(`  ${step}: ${now.status} ${now.body?.status ?? said(now.body)} next ${now.body?.next?.step}`);
+  }
+  const c = { keyId: me.helperKey.id, accountId: fields.accountId };
+  const may = await me.yes('trade.step_up.venue.agentConnect', 'venue.agentConnect', c, { target: c.keyId });
+  if (!may.stepUpApprovalId) return P('no yes to connect ' + said(may));
+  const on = await me.call(`/api/v1/venue/agent-accounts/${fields.accountId}/connections`, { keyId: c.keyId, stepUpApprovalId: may.stepUpApprovalId });
+  P(`connected ${on.status} ${on.status === 200 ? '' : said(on.body)}`);
+  me.helperSub = on.body?.subAccount;
 };
-await byKey(old, 'buy', false);
+await helperAccount(old);
+globalThis.byHelper = async (me, side, reduceOnly) => {
+  const mid = await midOfBtc();
+  const r = await program(me.helperKey, '/api/v1/venue/agent/orders', { clientOrderId: `helper-${side}-${Date.now()}`, symbol: 'BTC-PERP', side, type: 'market', amount: '0.01', price: String(Math.round(mid * (side === 'buy' ? 1.01 : 0.99))), reduceOnly, ...(reduceOnly ? {} : { leverage: '3' }) });
+  P(`assistant ${side}: ${r.status} ${said(r.body)}`);
+};
+await byHelper(old, 'buy', false);
+await byHelper(old, 'sell', true);
 await page.waitForTimeout(1500);
-P('FILLS ' + (await fillsOf(old.owner)));
+P('AGREED ' + (await agreed(old.owner)) + '\nASSISTANT’S FILLS ' + (await fillsOf(old.owner, old.helperSub)));
