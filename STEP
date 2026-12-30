@@ -1,3 +1,4 @@
 globalThis.PR = print; const { l, h } = W;
-print('phone money', await W.pane(h)); await h.snap('p-money'); print('phone place', await W.page(h, 'What it allows')); await h.snap('p-both-place');
-print('mac place', await W.page(l, 'What it allows')); await l.snap('m-both-place');
+await W.start(h, 'Sell'); await W.tap(h, 'If it falls'); await W.fill(h, 'You sell', '2'); await W.fill(h, /falls to/, '2900'); await kit.wait(800); await W.go(h, 'p-stop', /^Hold to sell/, 14); await W.now('stop set');
+await kit.price('ETH', 2890); const t0 = Date.now(); let was = ''; for (let i = 0; i < 40; i++) { const s = await W.said(h); if (s !== was) print(Date.now() - t0, 'ms', s); was = s; if (/You got/.test(s)) break; await kit.wait(1000); } await h.snap('p-stop-sold'); await W.now('fell');
+await kit.price('ETH', 3000);
