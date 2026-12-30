@@ -107,7 +107,7 @@ describe('however a run ends, an order that is on its way opens nothing any more
   const held = (w: SignalWorld, at: 'deciding' | 'sending') => {
     const [reached, goes] = [moment(), moment()];
     let isFirst = true;
-    const wait = async () => {
+    const stand = async () => {
       if (!isFirst) return;
       isFirst = false;
       reached.now();
@@ -116,14 +116,14 @@ describe('however a run ends, an order that is on its way opens nothing any more
     if (at === 'deciding') {
       const book = w.venue.book.bind(w.venue);
       vi.spyOn(w.venue, 'book').mockImplementation(async (...asked) => {
-        await wait();
+        await stand();
         return book(...asked);
       });
     } else {
       const { door } = w.first;
       const submit = door.submit.bind(door);
       vi.spyOn(door, 'submit').mockImplementation(async (...sent) => {
-        await wait();
+        await stand();
         return submit(...sent);
       });
     }

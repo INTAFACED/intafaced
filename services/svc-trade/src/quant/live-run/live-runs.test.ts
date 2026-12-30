@@ -505,9 +505,13 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     };
     const look = first.tick();
     await isReached;
+    // Its orders at the exchange are taken back first, one after the other, so it can wait for its turn. What is on its way is turned away before that.
+    const off = door.byItself.off.bind(door.byItself);
+    const isOff = new Promise<void>((is) => {
+      door.byItself.off = async (...asked) => off(...asked).then(is);
+    });
     const ending = by(another(), runId);
-    // Its orders at the exchange are taken back first, one after the other, so it waits for its turn. What is on its way is turned away before that.
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await isOff;
     goes();
     await Promise.all([look, ending]);
     expect(await positions()).toEqual([]);
