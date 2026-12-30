@@ -1,5 +1,2 @@
-await page.getByText('From my wallet', { exact: true }).filter({ visible: true }).last().click();
-await page.waitForTimeout(8000);
-await t.snap('eth-buy-wallet');
 const s = await page.locator('body').innerText();
-print(s.slice(s.lastIndexOf('Buy ETH') - 20, s.lastIndexOf('How it moves')));
+const i = s.indexOf('From my wallet'); print(s.slice(i-200, i+1600));
