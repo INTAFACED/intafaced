@@ -1,26 +1,16 @@
-const sent = []; const on = (r) => { if (r.method()==='POST' && /exchange|order/i.test(r.url())) sent.push(new URL(r.url()).pathname); }; page.on('request', on);
-await page.setViewportSize({width:2200,height:1500});
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP'); await page.waitForTimeout(8000);
+const sent = []; const on = (r) => { if (r.method()==='POST') sent.push(new URL(r.url()).pathname); }; page.on('request', on);
+await page.setViewportSize({width:1366,height:768}); await page.waitForTimeout(2000);
 const d = page.locator('dialog.window.ink');
 const out = [];
-const ask = async (q, shot) => {
+for (const [q,shot] of [['long sol 50% no stop','say-nostop'],['long sol 25% stop 58 5x','say-small'],['long sol risk 1% of available',null],['long sol risk 1% of notional',null],['long sol risk 150% stop 58',null]]) {
   await page.keyboard.press('Control+k'); await d.waitFor({state:'visible'}); await page.waitForTimeout(400);
   const i = d.locator('input').first(); await i.fill(q); await page.waitForTimeout(1500);
-  out.push(`>>> ${q}\n${(await d.innerText()).replace(/\n/g,' | ').slice(0,700)}`);
+  out.push(`>>> ${q}\n${(await d.innerText()).replace(/\n/g,' | ').slice(0,500)}`);
   if (shot) out.push(await t.snap(shot));
-  await i.fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-  if (await d.isVisible()) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
-};
-await ask('long sol 50%', 'say-half');
-await ask('long sol 25% stop 58 5x', 'say-stop');
-await ask('long sol risk 1% stop 58');
-await ask('long sol 50% margin');
-await ask('long sol with half my available margin');
-await ask('long sol risk 1% of available margin');
-await ask('long sol 150%');
-await ask('short sol half');
-await ask('buy sol 10% at 59');
+  if (q.startsWith('long sol 25')) { await page.keyboard.press('Enter'); await page.waitForTimeout(2000); out.push('REVIEW: '+(await d.innerText()).replace(/\n/g,' | ').slice(0,700)); out.push(await t.snap('say-review')); await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+  if (await d.isVisible()) { const x = d.locator('input').first(); if (await x.isVisible()) await x.fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+  if (await d.isVisible()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+}
+out.push('posts while asking: ' + JSON.stringify([...new Set(sent)]));
 page.off('request', on);
-out.push('order requests: ' + JSON.stringify(sent));
-out.push((await page.locator('body').innerText()).match(/Positions\s*\d+|Open orders\s*\d+/g)?.join(' / '));
 print(out.join('\n'));
