@@ -1,2 +1,2 @@
+globalThis.say2 = async () => ''; await kit.wait(30000); await t.draws(10);
 print(await page.locator('textarea').first().inputValue());
-print((await page.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,900));
