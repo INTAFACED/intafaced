@@ -1,5 +1,5 @@
-await page.getByRole('button', { name: 'Stop it' }).last().click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /Make certain that it can.t trade/ }).last().click(); await page.waitForTimeout(5000);
 let txt = await page.locator('body').innerText(); let i = txt.lastIndexOf('Buy ETH for $100'); print(txt.slice(i, i+900));
-await page.waitForTimeout(12000);
-await t.snap('limit-stopped');
+await page.waitForTimeout(25000);
+await t.snap('limit-ruled-out');
 txt = await page.locator('body').innerText(); i = txt.lastIndexOf('Buy ETH for $100'); print('--- LATER\n'+txt.slice(i, i+900));
