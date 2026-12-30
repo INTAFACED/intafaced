@@ -1,6 +1,6 @@
-const p = (await open('phone')).page;
-await p.getByRole('button', { name: /^Buy$/ }).last().click({ timeout: 6000 }).catch(e=>print('click failed'));
+const p = (await home('phone')).page;
 await p.waitForTimeout(3000);
-let x = await p.locator('body').innerText();
-print((await p.getByRole('tab').allInnerTexts()), (await p.getByRole('button').allInnerTexts()).filter(s=>/from|review|price|trading|wallet|hold/i.test(s)).slice(0,12));
-print(await p.locator('input').count());
+await p.getByRole('button', { name: /^Buy$/ }).first().click({ timeout: 6000 }).catch(e=>print(String(e).slice(0,300)));
+await p.waitForTimeout(3000);
+await (await open('phone')).snap('phone-buy2');
+print(await (await open('phone')).snap('phone-buy3'));
