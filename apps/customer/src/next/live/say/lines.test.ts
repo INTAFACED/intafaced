@@ -1164,6 +1164,9 @@ describe('the margin behind a trade', () => {
   refuses('add margin to btc', /how much margin/i, [into('100')]);
   refuses('add 10% margin to btc', /in dollars/i, [into('100')]);
   refuses('add 0 margin to btc', /above zero/i);
+  // Catches: one dollar put into a trade where a thousand were meant, or the other way round (#20693).
+  refuses('add 1.000 margin to btc', /^Type 1 or 1000\. \.$/);
+  refuses('take 1.234 margin out of btc', /^Type 1\.2340 or 1234\. \.$/);
   refuses('btc margin', /Put margin into BTC, or take some out/, [into('100'), out('100')]);
   refuses('btc margin 200', /or take some out/);
   refuses('add 200 margin to doge', /no DOGE/);

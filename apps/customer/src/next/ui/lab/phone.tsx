@@ -24,6 +24,7 @@ import {
   Longer,
   Missing,
   Numbers,
+  Named,
   Refused,
   Say,
   Trades,
@@ -181,7 +182,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
         {run ? (
           <>
             <p className="lab-said">
-              <q>{run.name}</q>
+              <Named words={run.name} coin={run.coin} />
             </p>
             <RunHead run={run} result={result} />
             <Against result={result} test={r} isOver={isDone(run)} phone />
@@ -307,7 +308,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
         </Way>
         <Pane className="lab-hero">
           <p className="lab-said">
-            <q>{t.name}</q>
+            <Named words={t.name} coin={t.coin} />
           </p>
           {/* What the test found stands in the form, beside the yes to it. Said twice, it only pushes the amounts off the screen. */}
           {knowOf(r, rows) ? <Heeds result={r} /> : <Answer test={t} result={r} name={name} />}
@@ -326,7 +327,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
       <Pane className="lab-hero">
         {t ? (
           <p className="lab-said">
-            <q>{t.name}</q>
+            <Named words={t.name} coin={t.coin} />
             {t.apart.length ? <b> now with {numbersSaid(t.apart)}</b> : null}
           </p>
         ) : null}
@@ -338,8 +339,8 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           <Waiting test={t} lab={lab} />
         )}
         {lab.waits && lab.busy !== 'also' ? <Longer wait={lab.waits} name={name} /> : null}
-        <Refused lab={lab} />
-        {t && r ? <Offer alone={alone} lab={lab} test={t} result={r} /> : null}
+        <Refused lab={lab} coin={t?.coin} />
+        {t && r && !lab.no?.loses?.length ? <Offer alone={alone} lab={lab} test={t} result={r} /> : null}
         {t && r ? (
           <LabChart
             key={t.id}

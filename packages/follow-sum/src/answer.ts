@@ -379,6 +379,10 @@ export async function answer(
     ofDollars: dollarsOf(inTime),
   });
   const isMuch = (part: Amount): boolean => part * BigInt(PART) > SCALE;
+  // Both amounts of money that can have stood behind their trades are followed. Where only one of them more than doubles the follower's, and leaves
+  // twice as much as the other, that end is a guess and the one figure anybody would remember. So it is no answer at all.
+  const [lesser, larger] = otherSize ? [min(follower.left, otherSize.left), max(follower.left, otherSize.left)] : [ZERO, ZERO];
+  const isAnySize = larger > 2n * money && larger > 2n * lesser;
   const cannot: Cannot | null =
     settledBy(tape, asked) ??
     (holes * HOLES > inTime.length - other.length || isMuch(holesAre) || (lost !== null && isMuch(lost))
@@ -391,7 +395,9 @@ export async function answer(
             ? 'no_funding'
             : follower.orders === 0
               ? 'too_few_followed'
-              : null);
+              : isAnySize
+                ? 'no_worth'
+                : null);
   const established = establishedBy(ways, fromMs);
   const unsure = UNSURE.filter((what) => !established[what]);
   const isLoss = between.most < money && unsure.every((what) => LOSS_STANDS.has(what));

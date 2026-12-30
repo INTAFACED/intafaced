@@ -127,6 +127,21 @@ it('says how many copies rest on a guess, and what the other size would have lef
   expect(known.follower.left).toBe(by('least'));
 });
 
+// Catches: "$481 to $55,313" on the page of a real trader, where only a guess about their money makes the second figure.
+it('an end that more than doubles the money by one guess alone is no answer', async () => {
+  const fills = [fill(START + 60_000, 'buy', '60', '100'), fill(START + 600_000, 'sell', '60', '200')];
+  // They win 6,000, and 6,000 more came from somewhere.
+  const later = [point(START, '2000'), point(START + 5 * DAY, '14000', '6000'), point(END, '14000', '6000')];
+  const wide = { ...NOW, mostPerMarket: $('10'), mostLeverage: $('10') };
+  const told = await answer(tape({ fills, worth: later }), wide, { delaysMs: [] });
+  expect(told.follower.left).toBeGreaterThan($('2') * 1_000n);
+  expect([told.verdict, told.cannot]).toEqual(['cannot', 'no_worth']);
+  // The control: once somebody knows which money it was, the same gain is told however large it is.
+  const known = await answer(tape({ fills, worth: later, moves: [{ atMs: START + 4 * DAY, worth: $('6000') }] }), wide, { delaysMs: [] });
+  expect(known.follower.left).toBe(told.follower.left);
+  expect([known.cannot, known.guessed]).toEqual([null, null]);
+});
+
 // Catches: "ten seconds later: $820" between "five seconds later: $1,040" and "thirty seconds later: $1,030", because only one of them knew of the guess.
 it('the least of every delay and of every beginning counts both sizes, as the answer itself does', async () => {
   const fills = [fill(START + 60_000, 'buy', '4', '100'), fill(START + 600_000, 'sell', '4', '70')];

@@ -454,6 +454,21 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
     { 421614: HL_TESTNET_WALLET_NODE.url },
     "#15498: a wallet made at the owner's provider reads the venue network's node the TEST provider reads",
   );
+  // Catches: orders and protected money that only a tester's wallet can reach, because the owner's provider was told of the venue's network alone.
+  const everything = protocolEnv(
+    {
+      LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey',
+      LOCAL_STACK_USER_VENUE: 'hl-testnet',
+      LOCAL_STACK_LIVE_TEST_NETWORK: 'on',
+      LOCAL_STACK_ROOMS: 'on',
+    },
+    () => ({ rpcUrl: 'http://127.0.0.1:8545' }),
+  );
+  assert.deepEqual(
+    JSON.parse(everything.PROTOCOL_WALLET_NODE_URLS),
+    { 84532: 'http://127.0.0.1:8545', 421614: HL_TESTNET_WALLET_NODE.url, 11155111: 'http://127.0.0.1:6262' },
+    "the owner's wallet reaches every practice network the beta plays",
+  );
   const journey = protocolEnv({});
   assert.equal(journey.PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'TEST:test', 'a journey stack stays on the TEST provider');
   assert.equal(journey.PROTOCOL_PAID_SIGNATURES_PER_MONTH, undefined);

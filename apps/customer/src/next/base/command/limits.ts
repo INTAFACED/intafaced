@@ -11,6 +11,7 @@ import { percent, price } from '../format.ts';
 import { accountAmount } from '../total.ts';
 import { rest } from './deeds.ts';
 import type { Shelf } from './markets.ts';
+import { whichDollars } from './numbers.ts';
 import type { Row, Seen } from './rows.ts';
 import { val } from './rows.ts';
 import { marketBy } from './typed.ts';
@@ -155,6 +156,8 @@ export function limitLine(s: Seen, text: string): Row | null {
   if (left.trim())
     return row('limit', 'Day limit', has, left.trim() === '%' ? 'Say it as an amount, such as 500.' : strange(left), tail, { next });
   if (!most || sign(most) <= 0) return row('limit', 'Day limit', has, asks, tail, { next });
+  const which = whichDollars(n[1]!);
+  if (which) return row('limit', 'Day limit', has, which, tail);
   const lost = rules?.today.lost ?? null,
     to = { most, hard: true, ...(later ? { from: 'tomorrow' as const } : {}) };
   const over = !later && lost !== null && cmp(lost, most) >= 0;

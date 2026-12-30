@@ -154,6 +154,8 @@ export function missedWords({ skipped, trades, list }: Pick<LabResult, 'skipped'
 }
 /** All costs together, in the cents between "Before any cost" and "What is left" as those two are written. */
 export const costsOf = (r: Pick<LabResult, 'net' | 'gross'>): Dec => sub(inCents(r.gross), inCents(r.net));
+/** An idea keeps its words on another coin, so where they don't name the coin it was tested on, that stands beside them: "Buy BTC …" on ETH. */
+export const onCoin = (words: string, coin: string): string => (coinIn(words, [coin]) === coin ? '' : ` on ${coin}`);
 /** What doing nothing would have done: every answer is measured against it. */
 export function heldWords(held: Dec, name: string): string {
   const s = sign(round(held, 2, 'half-up'));
@@ -428,8 +430,9 @@ export function coinIn(text: string, coins: readonly string[]): string | null {
     const named = CALLED[word.toLowerCase()];
     if (named) return named;
     // Short names are words too ("ME", "IN"), so only the best known ones count in small letters.
-    if (coins.includes(word) || (/^(btc|eth|sol|xrp|doge|hype|bnb)$/i.test(word) && coins.includes(word.toUpperCase())))
-      return word.toUpperCase();
+    // A market keeps its own letters: kPEPE is one, KPEPE isn't.
+    if (coins.includes(word)) return word;
+    if (/^(btc|eth|sol|xrp|doge|hype|bnb)$/i.test(word) && coins.includes(word.toUpperCase())) return word.toUpperCase();
   }
   return null;
 }

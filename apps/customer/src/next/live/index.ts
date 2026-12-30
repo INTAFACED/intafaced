@@ -562,6 +562,7 @@ asksProtected({
     return is.value ? then.answer(get(protectedMoney.accounts)) : { ...is, value: null };
   }),
   paying: derive((get) => waitsNow(get(protectedPaying))),
+  again: () => protectedEngine.here()?.again(),
 });
 
 asksIdeas(ideaReads);

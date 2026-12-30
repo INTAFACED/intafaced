@@ -109,7 +109,7 @@ function world(kinds: readonly Kind[]) {
     // The day by the hour of every market, which our service reads once for all: a list takes its small lines from it.
     lately: known(Object.fromEntries(markets.map((m) => [m.id, HOURS]))),
     preview: () => partial<Preview>({ problems: [] }),
-    say: () => partial<Said>({ draft: null }),
+    say: () => partial<Said>({ draft: null, problems: [] }),
     account: known(partial<Account>({ equity: '100', free: '100' })),
     positions: known([]),
     orders: known([]),
