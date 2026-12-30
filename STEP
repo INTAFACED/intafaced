@@ -1,5 +1,4 @@
-await t.draws(30);
-await page.getByRole('button', { name: /^Pay somebody/ }).click(); await t.draws(40);
-print(await t.snap('laptop-pay'));
-print((await page.locator('[role=dialog]').last().innerText().catch(async()=> (await page.locator('body').innerText()).slice(-900))).slice(0,900));
+await page.goto(new URL('/lab', page.url()).href); await t.draws(90);
+print(await t.snap('laptop-lab'));
+print((await page.locator('body').innerText()).slice(0,900));
 print(await page.locator('input:visible, textarea:visible').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label') || e.placeholder || e.name)));
