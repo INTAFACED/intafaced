@@ -1,2 +1,10 @@
-const s = await page.locator('main').last().innerText().then(s=>s.replace(/\s+/g,' '));
-const i = s.indexOf('At most all'); print(s.slice(i-900, i+1700));
+const main = () => page.locator('main').last().innerText().then(s=>s.replace(/\s+/g,' '));
+await page.getByRole('button', { name: /One nobody can say anything about/ }).first().click(); await page.waitForTimeout(4000);
+let s = await main(); const i = s.indexOf('made-up'); print(s.slice(i, i+1400));
+await t.snap('x-nobody');
+t = await home('phone'); page = t.page;
+await page.getByRole('button', { name: /Follow a trader/ }).first().click(); await page.waitForTimeout(7000);
+for (const n of [/3 more/, /11 more/]) { const b = page.getByRole('button', { name: n }); if (await b.count()) { await b.first().click().catch(()=>{}); await page.waitForTimeout(800); } }
+s = await main();
+for (const k of ['At most all','Holding costs you','trades of theirs','orders only','At most 1 times','no longer tells']) { const j = s.indexOf(k); print(k, '->', j<0?'absent':s.slice(Math.max(0,j-40), j+200)); }
+await t.snap('x-follow-phone');
