@@ -20,6 +20,7 @@ import type { DailyLossLimitStore, DailyLossRecord } from '../../venue/daily-los
 import { UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-door.js';
 import { venueBoundPrice } from '../../venue/venue-price.js';
 import type { AskLab } from './lab-wants.js';
+import { ends } from './run-ends.js';
 import { lossAtStop, openingRefusal, type LimitRefusal } from './run-limits.js';
 import {
   signalOrderKey,
@@ -239,8 +240,7 @@ export class SignalRuns {
 
   /** It trades no more from this moment on. `closes`: what is open is closed as well, however long that takes. */
   async stop(r: LiveRunRecord, reason: LiveRunEndReason, closes: boolean): Promise<boolean> {
-    const stopped = await this.store.stop(r, { reason, at: this.deps.now(), wantsFlat: closes });
-    await this.deps.door.byItself.off(r.userId, switchOf(r));
+    const stopped = await ends(this.deps.door.byItself, r, () => this.store.stop(r, { reason, at: this.deps.now(), wantsFlat: closes }));
     if (stopped)
       await this.log(
         r,
@@ -909,7 +909,7 @@ export class SignalRuns {
 
   /** The person began again, and the account went with the old start. That waits until nothing is open there, so nothing is left behind. */
   private async accountIsGone(r: LiveRunRecord): Promise<void> {
-    await this.store.stop(r, { reason: 'service_away', at: this.deps.now(), wantsFlat: false });
+    await ends(this.deps.door.byItself, r, () => this.store.stop(r, { reason: 'service_away', at: this.deps.now(), wantsFlat: false }));
     await this.store.wantFlat(r, false);
     for (const order of await this.store.unsettled(r)) await this.store.settle(order, 'refused', this.deps.now());
     await this.store.answerSignals(r, { at: this.deps.now(), isOver: true });
