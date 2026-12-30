@@ -440,6 +440,43 @@ it('whoever waits for a trader goes before what is looked up ahead, and takes no
   line.close();
 });
 
+// Catches: a reading that asks for one piece after the other and waits fifteen seconds for each, because what nobody asked for took every bit of room in
+// between (seen on the beta, 31 Dec 2026: 303 of a minute for the reading, 319 for that).
+it('what is looked up ahead doesn’t fill the minute between two pieces of a trader’s months', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  let [months, ahead] = [0, 0];
+  const looking = setInterval(
+    () => void line.ask({ type: 'l2Book', coin: 'BTC', figures: 3 }, 'person').answer.catch(() => undefined),
+    5_000,
+  );
+  // As on the beta: the ones ahead are there first, and each asks a little.
+  for (let i = 0; i < 400; i += 1)
+    void line.room(7, 'ahead').then(
+      () => (ahead += 7),
+      () => undefined,
+    );
+  await vi.advanceTimersByTimeAsync(30_000);
+  // A reading asks for the next piece once it has the one before.
+  let isReading = true;
+  const reading = (async () => {
+    while (isReading) {
+      await line.room(104, 'follow');
+      months += 104;
+      await new Promise((go) => setTimeout(go, 300));
+    }
+  })().catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(60_000);
+  [months, ahead] = [0, 0];
+  await vi.advanceTimersByTimeAsync(180_000);
+  expect(months / 3).toBeGreaterThan(400);
+  expect(ahead / 3).toBeGreaterThan(50);
+  expect((months + ahead) / 3).toBeLessThan(880);
+  isReading = false;
+  clearInterval(looking);
+  line.close();
+  await reading;
+});
+
 // Catches: the strategy lab's first price history never coming, because hundreds of charts nobody had opened stood in the same line before it.
 it('a history somebody waits for does not stand behind the charts of a start', async () => {
   const line = new InfoLine(fetchImpl, Date.now);
