@@ -1,5 +1,3 @@
 const p = await home('phone'); const pg = p.page;
-const b = pg.getByRole('button', { name: /Protect your money Now whoever/ });
-if (!(await b.count())) { await pg.getByRole('button', { name: /Your account/ }).first().click(); await pg.waitForTimeout(2000); }
-await b.first().click(); await pg.waitForTimeout(8000);
-print((await pg.locator('body').innerText()).slice(-1800)); await p.snap('phone-protect');
+await pg.getByRole('button', { name: 'Make my main key' }).first().click(); await pg.waitForTimeout(10000);
+print((await pg.locator('body').innerText()).slice(-1200)); await p.snap('phone-key');
