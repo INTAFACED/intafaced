@@ -1,10 +1,5 @@
-await page.getByRole('option').filter({ hasText: 'Day limit' }).first().click();
-await page.getByRole('button', { name: /^Set it/ }).click({ delay: 1200 });
-await page.waitForTimeout(2000);
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-print(await t.long('BTC', 5000, { stop: false }));
-await kit.price('BTC', 59950);
-await page.waitForTimeout(7000);
-await t.go('/home'); await page.waitForTimeout(3000);
-print((await page.locator('.one-line-pane, .needs').allInnerTexts()).join(' | ').replace(/\s+/g, ' '));
-await t.snap('home-reached');
+const zone = async (one) => (await one.page.context().newCDPSession(one.page)).send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Makassar' });
+const needs = async (one) => (await one.page.locator('.one-line-pane, .needs').allInnerTexts()).join(' | ').replace(/\s+/g, ' ');
+const p = await home('phone'); await zone(p); await p.page.reload(); await p.page.waitForTimeout(6000);
+print('phone: ' + await needs(p)); await p.snap('home-reached');
+print('desk: ' + (await (async () => { await t.go('/trade/futures'); await t.page.waitForTimeout(3000); return (await t.page.getByRole('form', { name: /^Order for / }).innerText()).replace(/\s+/g, ' '); })()).slice(-500));
