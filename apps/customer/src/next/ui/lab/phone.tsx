@@ -255,7 +255,7 @@ function Asking({ lab, alone, back }: { lab: Lab; alone: Alone; back: () => void
         </Part>
       ) : null}
       {/* Whoever comes back comes for their own. */}
-      {all?.length || lab.unfinished ? (
+      {all?.length || lab.unfinished || lab.goesOn !== null ? (
         <Part name="Your ideas">
           <Ideas lab={lab} />
         </Part>

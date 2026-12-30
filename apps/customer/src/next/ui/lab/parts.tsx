@@ -1000,23 +1000,26 @@ export function Ideas({ lab, on }: { lab: Lab; on?: string | null }): JSX.Elemen
   if (!all.length)
     return lab.unfinished ? (
       <Unfinished lab={lab} />
+    ) : lab.goesOn !== null ? (
+      <OnItsWay first />
     ) : (
       <p className="words">None yet. Every idea you test stays here, with how often you tried it.</p>
     );
   return (
     <>
       <Unfinished lab={lab} />
-      {lab.goesOn === null ? null : (
-        <p className="words" role="status">
-          One more is on its way. It waits for the past prices of its coin, and then comes in here by itself.
-        </p>
-      )}
+      {lab.goesOn === null ? null : <OnItsWay />}
       {all.map((one) => (
         <IdeaLine key={one.id} lab={lab} one={one} on={one.id === on} />
       ))}
     </>
   );
 }
+const OnItsWay = ({ first = false }: { first?: boolean }): JSX.Element => (
+  <p className="words" role="status">
+    {first ? 'Your test' : 'One more'} is on its way. It waits for the past prices of its coin, and then comes in here by itself.
+  </p>
+);
 /** The app was closed while the first prices came. The words go back into the field, and only another yes tests them. */
 const Unfinished = ({ lab }: { lab: Lab }): JSX.Element | null =>
   lab.unfinished ? (

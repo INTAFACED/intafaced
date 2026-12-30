@@ -36,6 +36,7 @@ import { later } from './later';
 import { followLater } from './follow-later';
 import type { AloneAsk } from '../plug/alone';
 import { aloneLater } from './alone/later';
+import type { LabGoing } from './lab';
 import { labLater } from './lab-later';
 import { nextDoor } from './next-door';
 import { replayLater } from './replay-later';
@@ -1122,6 +1123,7 @@ const plug: Plug = {
       return createLab({
         api: () => api.read(),
         userId,
+        going: kept<readonly LabGoing[]>('lab-going', []),
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         answered,
         again: reloadVenueReads,

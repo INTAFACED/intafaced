@@ -1,6 +1,6 @@
 /**
  * Test an idea, as our own lab answers it (`/api/lab`). Reading an idea back, saying yes to it and testing it are calls of their own, and only a press
- * makes one of them: nothing here begins by itself. What is read belongs to one person and leaves with them.
+ * makes one of them: nothing here begins by itself. What a press began goes on after a reload, as the same test. What is read belongs to one person and leaves with them.
  */
 import {
   LAB_CONFIRM,
@@ -26,7 +26,7 @@ import {
 import { sleep } from '@intafaced/contracts/sleep';
 import type { ZodType } from 'zod';
 import { wentNowhere, type ApiClient, type ApiResult } from '../../../shared/api';
-import type { Live } from '../../plug';
+import type { Known, Live } from '../../plug';
 import type { LabAnswer, LabNo, LabPart, LabRates, LabStarted, LabTest, LabUnfinished, LabWait } from '../../plug/lab';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
@@ -60,6 +60,28 @@ export interface LabDeps {
   readonly answered: <T>(one: Reading<{ value: T }>, why?: string) => Answer<T>;
   /** Reads these keys again, now. */
   readonly again: (...keys: string[]) => void;
+  /** What was said yes to and waits for its past prices, kept in this browser until it is tested or refused. */
+  readonly going?: {
+    read(): Known<readonly LabGoing[]>;
+    watch(tell: () => void): () => void;
+    set(next: readonly LabGoing[]): void;
+    look?(): void;
+  };
+}
+/** A yes on its way to its test: all that is needed to go on with it after the page was closed. */
+export interface LabGoing {
+  readonly strategy: string;
+  readonly name: string;
+  readonly coin: string;
+  readonly interval: Strategy['interval'];
+  readonly days: Days;
+  readonly costs: NonNullable<ReturnType<typeof costsOf>>;
+  readonly nothingKept?: true;
+  /** The idea it is one more try of. Left out: it gets one of its own. */
+  readonly idea?: string;
+  /** Their ideas from before. One that isn't among them and says the same is the one that was made for it, though its answer got lost. */
+  readonly had: readonly string[];
+  readonly since: number;
 }
 
 type Call = { readonly method: 'GET' | 'POST'; readonly path: string; readonly output: ZodType };
@@ -101,7 +123,7 @@ interface Kept {
   idea?: IdeaReply;
 }
 
-export function createLab({ api, userId, read, answered, again }: LabDeps): LabPart {
+export function createLab({ api, userId, read, answered, again, going }: LabDeps): LabPart {
   const once = <R extends Call>(record: R, ids: Readonly<Record<string, string>>, body?: unknown, signal?: AbortSignal) =>
     api().scopedRest(
       'lab',
@@ -365,6 +387,92 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
     if (isOther(user)) return OTHER;
     return made.ok ? began(user, made.data, coin) : noOf(made);
   }
+  // ---- a yes that waits for its test, also after the page was closed
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  const allGoing = (): readonly LabGoing[] => {
+    going?.look?.();
+    const is = going?.read();
+    return is && 'value' in is ? is.value : [];
+  };
+  const keepGoing = (one: LabGoing, isOn: boolean): void =>
+    going?.set([...allGoing().filter((x) => x.strategy !== one.strategy), ...(isOn ? [one] : [])]);
+  /** One tab at a time goes on with it, or two of them would make two ideas of one yes. Null: another one is at it. */
+  const atIt = new Set<string>();
+  async function alone<T>(one: LabGoing, work: () => Promise<T>): Promise<T | null> {
+    if (atIt.has(one.strategy)) return null;
+    atIt.add(one.strategy);
+    try {
+      return await (locks
+        ? (locks.request(`intafaced.lab.${one.strategy}`, { ifAvailable: true }, (lock) => (lock ? work() : null)) as Promise<T | null>)
+        : work());
+    } finally {
+      atIt.delete(one.strategy);
+    }
+  }
+  /** The idea is made, which can take the minutes of a first past, and then tested. `isBack`: the page was closed on the way, so nobody knows how far it came. */
+  async function goOn(
+    user: string,
+    one: LabGoing,
+    isBack: boolean,
+    stop: AbortSignal | undefined,
+    madeIt: (idea: IdeaReply) => void,
+  ): Promise<LabAnswer<LabStarted>> {
+    const { name, coin, interval, days, costs } = one,
+      before = new Set(one.had);
+    const over = <T>(out: T): T => {
+      if (!isOther(user)) keepGoing(one, false);
+      return out;
+    };
+    keepGoing(one, true);
+    let idea = one.idea ?? null;
+    for (let lost = 0, looks = isBack; idea === null;) {
+      if (looks) {
+        // Whether the idea was made stands in their list, so no second one is.
+        const now = await ask(LAB_IDEAS, {}, undefined, stop, true);
+        if (isOther(user)) return OTHER;
+        if (stop?.aborted) return over(STOPPED);
+        // Still kept: whoever opens the page the next time finds it going on.
+        if (!now.ok) return noOf(now);
+        const its = now.data.ideas.find((x) => !before.has(x.ideaId) && x.name === name && x.coin === coin && x.interval === interval);
+        if (its) {
+          madeIt(its);
+          idea = its.ideaId;
+          break;
+        }
+      }
+      const made = await ask(
+        LAB_CREATE_IDEA,
+        {},
+        { name, coin, interval, ...days, ...(one.nothingKept ? { withoutHeldBack: true } : {}) },
+        stop,
+      );
+      if (isOther(user)) return OTHER;
+      if (made.ok) {
+        madeIt(made.data);
+        idea = made.data.ideaId;
+      } else if (stop?.aborted) return over(STOPPED);
+      // Still fetching is an answer, though it comes as one that may have done something: no idea was made.
+      else if (made.reason !== 'uncertain' || made.code === COLLECTING || lost++ === MOST_LOST) return over(noOf(made));
+      else {
+        // The answer got lost, after minutes of waiting perhaps.
+        await sleep(AGAIN_MS);
+        looks = true;
+      }
+    }
+    if (stop?.aborted) return over(STOPPED);
+    return over(await send(user, LAB_TRY, idea, one.strategy, costs, coin));
+  }
+  function goesOnAfterReload(): void {
+    const user = userId.read();
+    if (user === null) return;
+    for (const one of allGoing())
+      if (Date.now() - one.since < UNFINISHED_MS)
+        void alone(one, () => goOn(user, one, true, undefined, () => undefined)).catch(() => undefined);
+      else keepGoing(one, false);
+  }
+  goesOnAfterReload();
+  userId.watch(goesOnAfterReload);
+
   /** What a test tested, read anew: its idea, its strategy and what it was charged. */
   async function behind(
     user: string,
@@ -464,41 +572,27 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
       const { coin, interval, name } = yes.value.strategy;
       // The same words again, or other words for an idea they were changing, are one more try of it. On another coin or candle it is another idea:
       // its days are others.
-      let idea =
+      const idea =
         kept.idea ??
         (how.nothingKept
           ? undefined
           : kept.mine.find(
               (one) => (how.idea ? one.ideaId === how.idea : one.name === name) && one.coin === coin && one.interval === interval,
             ));
-      for (let lost = 0; !idea; lost++) {
-        const made = await ask(
-          LAB_CREATE_IDEA,
-          {},
-          { name, coin, interval, ...days, ...(how.nothingKept ? { withoutHeldBack: true } : {}) },
-          how.stop,
-        );
-        if (isOther(user)) return OTHER;
-        if (made.ok) idea = made.data;
-        else if (how.stop?.aborted) return STOPPED;
-        // Still fetching is an answer, though it comes as one that may have done something: no idea was made.
-        else if (made.reason !== 'uncertain' || made.code === COLLECTING || lost === MOST_LOST) return noOf(made);
-        else {
-          // The answer got lost, after minutes of waiting perhaps. Whether the idea was made stands in their list, so no second one is.
-          await sleep(AGAIN_MS);
-          const now = await ask(LAB_IDEAS, {}, undefined, how.stop, true);
-          if (isOther(user)) return OTHER;
-          if (how.stop?.aborted) return STOPPED;
-          if (!now.ok) return noOf(made);
-          const before = new Set(kept.mine.map((one) => one.ideaId));
-          idea = now.data.ideas.find(
-            (one) => !before.has(one.ideaId) && one.name === name && one.coin === coin && one.interval === interval,
-          );
-        }
-      }
-      kept.idea = idea;
-      if (how.stop?.aborted) return STOPPED;
-      return send(user, LAB_TRY, idea.ideaId, yes.value.strategyId, costs, coin);
+      const now: LabGoing = {
+        strategy: yes.value.strategyId,
+        name,
+        coin,
+        interval,
+        days,
+        costs,
+        ...(how.nothingKept ? { nothingKept: true } : {}),
+        ...(idea ? { idea: idea.ideaId } : {}),
+        had: kept.mine.map((one) => one.ideaId),
+        since: Date.now(),
+      };
+      const out = await alone(now, () => goOn(user, now, false, how.stop, (made) => (kept.idea = made)));
+      return out ?? { ok: false, words: 'This test is on its way already. It comes into your ideas by itself.' };
     },
     async again(id, numbers) {
       const user = userId.read();
