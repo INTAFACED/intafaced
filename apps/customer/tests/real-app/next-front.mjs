@@ -93,7 +93,7 @@ export async function openWallet(page, how = 'click') {
  */
 export async function openWalletOnMoney(page) {
   const asks = walletPress(page);
-  const total = page.getByRole('region', { name: 'All your money', exact: true }).locator('strong').filter({ hasText: '$' });
+  const total = page.getByRole('region', { name: 'Everything you have', exact: true }).locator('strong').filter({ hasText: '$' });
   await expect(asks.or(total).first(), 'Money asks for the wallet, or shows what it holds').toBeVisible({ timeout: 60_000 });
   if (await asks.isVisible()) await openWallet(page);
 }
