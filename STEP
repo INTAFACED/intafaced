@@ -1,3 +1,6 @@
 globalThis.P = print;
-const { c } = Q; await Q.quit(c); P('out', await Q.kept(c)); await Q.at(c, Q.urls[4]); await Q.pass(c, Q.whoc); await Q.sees(c, 'phone-in');
-await Q.quit(c); P('c went', new URL(c.page.url()).pathname, await Q.kept(c)); await c.page.goto(kit.PUBLIC + '/login?redirect=/money'); await kit.settlePage(c.page); await kit.wait(1000); await Q.pass(c, Q.whob); await Q.sees(c, 'phone-other');
+// two links in two tabs of one browser, both opened signed out
+const { b } = Q; await Q.quit(b); const p2 = await b.ctx.newPage(); const b2 = { ...b, page: p2, snap: async (n) => { await p2.screenshot({ type: 'webp', quality: 75, path: undefined }).catch(() => {}); } }; Q.b2 = b2;
+await Q.at(b, Q.urls[5]); await Q.at(b2, Q.urls[6]); await b.page.bringToFront(); await Q.pass(b, Q.whob); await Q.sees(b, 'tab-one'); P('tab two, untouched', new URL(p2.url()).pathname, await Q.kept(b2)); await p2.bringToFront(); await kit.wait(3000); P('tab two, looked at', new URL(p2.url()).pathname, await Q.kept(b2), await p2.getByRole('button', { name: /^Take \$1/ }).count()); await p2.reload(); await kit.settlePage(p2); await Q.sees(b2, 'tab-two');
+// signed out in one tab: neither tab gives anything to the next person
+await b.page.bringToFront(); await Q.quit(b); await kit.wait(2500); P('signed out: one', await Q.kept(b), '| two', await Q.kept(b2)); await b.page.goto(kit.PUBLIC + '/login?redirect=/money'); await kit.settlePage(b.page); await kit.wait(800); await Q.pass(b, Q.whoc); await Q.sees(b, 'next-person-one'); await p2.bringToFront(); await p2.reload(); await kit.settlePage(p2); await Q.sees(b2, 'next-person-two');
