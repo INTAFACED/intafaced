@@ -18,6 +18,7 @@ import {
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
+import type { Decision } from './by-itself.js';
 import { NO_PAUSES, type PauseSnapshot } from '../controls/platform-pauses.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
@@ -237,8 +238,8 @@ export class VenueBotRuntime {
     allowStoppedForCancel?: boolean;
     catchDoorError?: boolean;
     checkTypedData?: boolean;
-    /** Asked once it is stored and right before it is signed. False: whoever sends it was turned off meanwhile, so it is taken back. */
-    beforeSign?: () => Promise<boolean>;
+    /** Asked once it is stored and right before it is signed. Null: whoever sends it was turned off meanwhile, so it is taken back. */
+    decide?: () => Promise<Decision | null>;
   }): Promise<'done' | 'refused' | 'pending'> {
     this.requireSeed();
     const venue = await this.deps.door.venue();
@@ -277,7 +278,8 @@ export class VenueBotRuntime {
     if (spec.checkTypedData && !isTypedData(answer.prepared.typedData)) {
       throw new Error(`order ${key} came back with no typed data to sign`);
     }
-    if (!answer.signed && spec.beforeSign && !(await spec.beforeSign())) {
+    const sentBy = answer.signed ? undefined : await spec.decide?.();
+    if (sentBy === null) {
       await this.deps.door.withdrawUnsent(spec.actor, answer.actionKey);
       return 'refused';
     }
@@ -285,11 +287,12 @@ export class VenueBotRuntime {
     let outcome: VenueSubmitOutcome;
     try {
       outcome = (
-        await this.deps.door.submit(spec.actor, answer.actionKey, {
-          digest: answer.prepared.digest,
-          signature,
-          signedBy: activeKey.agentAddress,
-        })
+        await this.deps.door.submit(
+          spec.actor,
+          answer.actionKey,
+          { digest: answer.prepared.digest, signature, signedBy: activeKey.agentAddress },
+          sentBy ? { sentBy } : {},
+        )
       ).outcome;
     } catch (err) {
       if (err instanceof VenueRefusalError) return err.refusal.code === 'venue_down' ? 'pending' : 'refused';
