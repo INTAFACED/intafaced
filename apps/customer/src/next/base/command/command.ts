@@ -178,6 +178,8 @@ export class Command {
   private changed = new Map<string, Time>();
   private kept: { text: string; row: string | null; here: MarketId | null; until: Time } | null = null;
   private recall = -1;
+  /** Somebody signed in saw it open. What they typed is theirs: once they are gone it is neither written down nor shown again. */
+  private theirs = false;
   private turn = 0;
   private armed = 0;
   private ran = false;
@@ -232,6 +234,14 @@ export class Command {
     this.put({ hint: why, refused: this.s.refused + 1 });
   }
 
+  private isPerson(): boolean {
+    return val(this.plug.who.read())?.as === 'person';
+  }
+  /** What stands in the field, for the next time. A box that outlived its person's sign-out remembers nothing. */
+  private recent(text: string): void {
+    if (!this.theirs || this.isPerson()) this.mine.recent(text);
+  }
+
   // ---- open and close
   open(text = ''): void {
     if (this.s.open) {
@@ -247,8 +257,10 @@ export class Command {
     this.alternatives = [];
     this.spoken = false;
     // A trade that didn't name its market must not come back in front of another one.
-    const k = this.kept && !text && this.now() < this.kept.until && this.kept.here === here ? this.kept : null;
+    const isPerson = this.isPerson(),
+      k = this.kept && !text && this.now() < this.kept.until && this.kept.here === here && (!this.theirs || isPerson) ? this.kept : null;
     this.kept = null;
+    this.theirs = isPerson;
     const alive = this.s.review?.state === 'sending' ? this.s.review : null;
     this.s = {
       ...CLOSED,
@@ -277,7 +289,7 @@ export class Command {
       this.alternatives.length > 0 ||
       isSpokenAsk(rows) ||
       (this.spoken && rows.some((r) => (r.id === 'line' || r.id === 'spoken:conflict') && !!r.off));
-    if (text && !unresolvedSpoken) this.mine.recent(text);
+    if (text && !unresolvedSpoken) this.recent(text);
     this.kept =
       text && !unresolvedSpoken
         ? { text, row: rows[at]?.id ?? null, here: this.seen.here, until: this.now() + (this.ran ? KEEP_AFTER : KEEP) }
@@ -297,7 +309,10 @@ export class Command {
   }
   private listen(): void {
     const { plug } = this,
-      look = (): void => this.refresh(),
+      look = (): void => {
+        this.theirs ||= this.isPerson();
+        this.refresh();
+      },
       d = plug.daily,
       p = plug.person,
       r = plug.rest,
@@ -979,7 +994,7 @@ export class Command {
         this.alternatives.length > 0 ||
         isSpokenAsk(this.s.rows) ||
         (this.spoken && this.s.rows.some((r) => (r.id === 'line' || r.id === 'spoken:conflict') && !!r.off));
-      if (!unresolvedSpoken) this.mine.recent(text);
+      if (!unresolvedSpoken) this.recent(text);
       this.alternatives = [];
       this.spoken = false;
       return this.list('', null);
