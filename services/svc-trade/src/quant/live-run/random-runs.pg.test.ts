@@ -349,13 +349,15 @@ class Story {
     );
     this.must(isTold, `${key} makes it hold ${formatAmount(next)} ${symbol}, and nobody said that it should`);
   }
+  /** Answers about a trader that arrive with the next look. */
+  private readonly answersLate: (() => void)[] = [];
   /** svc-follow, as a run asks it. Its answer can fail, or arrive so late that nobody waits for it. */
   private async asksAbout(question: Parameters<MadeUpTrader['asks']>[0]): Promise<TraderWants> {
     const { trader, told } = this.traders.get(question.followId)!;
     if (this.r.is(this.trouble / 4)) throw new Unreadable('TEST: no answer about the trader');
     const says = await trader.asks(question);
     told.push(says);
-    if (this.r.is(this.trouble / 10)) await new Promise((go) => setTimeout(go, 300));
+    if (this.r.is(this.trouble / 10)) await new Promise<void>((arrives) => this.answersLate.push(arrives));
     return says;
   }
   private readonly stands: AskStands = async ({ followId, userId }) => {
@@ -849,7 +851,10 @@ class Story {
   }
 
   private async tick(times = 1) {
-    for (let look = 0; look < times; look += 1) await this.on.runs.tick();
+    for (let look = 0; look < times; look += 1) {
+      for (const arrives of this.answersLate.splice(0)) arrives();
+      await this.on.runs.tick();
+    }
   }
 
   private async arrive(which?: PreparedVenueAction) {
