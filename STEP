@@ -1,124 +1,74 @@
-const chain = await import(process.cwd() + '/apps/customer/tests/real-app/chain-node.mjs');
-// All sums are whole numbers of the exchange's smallest unit, 18 places. Nothing is rounded, so a mismatch in the last place fails too.
-const D = 10n ** 18n;
-const units = (s) => { const [w, c = ''] = String(s).split('.'); return BigInt(w) * D + BigInt(c.padEnd(18, '0')); };
-const usd = (n) => { const s = String(n < 0n ? -n : n).padStart(19, '0'); return `${n < 0n ? '-' : ''}$${s.slice(0, -18).replace(/\B(?=(\d{3})+$)/g, ',')}.${s.slice(-18).replace(/0{1,16}$/, '')}`; };
-const told = (x) => (typeof x === 'bigint' ? usd(x) : x);
-const same = (what, got, want) => { if (got !== want) throw Error(`WRONG ${what}: ${told(got)}, expected ${told(want)}`); print(`ok  ${what}: ${told(got)}`); };
-const until = async (what, ask, s = 45) => { for (const end = Date.now() + s * 1000; ; await kit.wait(250)) { let last = ''; const got = await ask().catch((e) => void (last = `. ${e.message}`)); if (got) return got; if (Date.now() > end) throw Error(`WRONG ${what}: not within ${s} s${last}`); } };
-// Read past the app: Trading at the practice exchange, the wallet at the private chain (whose dollars have 6 places).
-const free = (x) => kit.venueMoney(x.user);
-const wallet = async (x) => (await chain.chainUsd(x.user)) * 10n ** 12n;
-const held = async (x) => ({ trading: await free(x), wallet: await wallet(x) });
-const pane = (x) => x.page.locator('.m-form');
-const words = async (x) => (await kit.squash(pane(x))).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-fA-F]{4})?/g, '0x[hidden]');
-const go = async (x, to) => { await x.page.goto(kit.PUBLIC + to); await x.settle(); };
-const button = (x) => pane(x).locator('button.hold');
-const off = async (x) => (await button(x).getAttribute('aria-disabled')) === 'true';
-/** Asked once, before somebody's first payment out of their wallet. */
-const REGION = 'I am not located in, or acting for anyone in, a region where this service is not available.';
-/**
- * Fills the form and opens the review, until the button could really send. `to` and `from`: who gets a payment, and the place it is paid from.
- * `asks`: the questions with a tick that have to stand there. Any other one, such as "Once more", stops the walk unticked, and so does a missing one.
- */
-const review = async (x, way, amount, { to, from, asks = [] } = {}) => {
-  await go(x, `/money/move${way ? `?do=${way}` : ''}`);
-  const p = pane(x);
-  if (to) {
-    const box = p.getByPlaceholder('0x…');
-    if (!(await kit.shows(box, 3000))) await p.getByRole('button', { name: 'New address', exact: true }).click();
-    await box.fill(to);
-    // The choice stands there only when both places hold money.
-    const pay = p.getByRole('button', { name: from, exact: true });
-    if (await kit.shows(pay, 3000)) await pay.click();
-  }
-  await p.locator('.m-amount input').fill(amount);
-  await p.locator('.m-go:not([aria-disabled=true]):not([disabled])').click();
-  await button(x).waitFor();
-  const ticked = [];
-  let four = false;
-  // What it asks comes a moment after it opens.
-  for (const end = Date.now() + 45_000; ; await kit.wait(250)) {
-    const last = p.locator('.four input');
-    if (to && !four && (await last.count())) four = await last.fill(to.slice(-4)).then(() => true);
-    for (const box of await p.locator('.m-check').all()) {
-      const said = await kit.squash(box);
-      if (!asks.includes(said)) throw Error(`WRONG unexpected question: ${said}`);
-      if (await box.locator('input').isChecked()) continue;
-      await box.locator('input').check({ force: true });
-      ticked.push(said);
-    }
-    if (!(await off(x))) break;
-    if (Date.now() > end) throw Error(`WRONG the button stays off: ${await words(x)}`);
-  }
-  if (ticked.length !== asks.length) throw Error(`WRONG it asked ${ticked.length} questions, expected ${asks.length}`);
-  if (!to) return;
-  if (!four) throw Error('WRONG it did not ask for the last four characters');
-  if (!(await p.innerText()).toLowerCase().includes(to)) throw Error('WRONG the review does not show the whole address of the receiver');
-  if (!(await words(x)).includes(`from ${from.toLowerCase()} to`)) throw Error(`WRONG the review does not pay from ${from}`);
-};
-const letGo = async (x, what) => {
-  const before = await held(x);
-  await button(x).click({ delay: 300 });
-  await until(`${what}: "Keep holding" after letting go`, async () => /Keep holding until it is full/.test(await words(x)), 3);
-  await kit.wait(4000);
-  const now = await held(x);
-  same(`${what}, let go early, changes nothing`, now.trading === before.trading && now.wallet === before.wallet, true);
-};
-const hold = async (x) => { await until('the button can be held', async () => !(await off(x))); await button(x).click({ delay: 1200 }); };
-/** What somebody reads in their own browser, and again after a reload. */
-const onScreen = async (x, to, what, says) => {
-  await go(x, to);
-  for (const when of ['', ', also after a reload']) {
-    if (when) await x.page.reload();
-    await until(what + when, async () => says.test(await kit.squash(x.page.locator('body'))), 30);
-  }
-  print(`ok  ${what}, also after a reload`);
-};
-/** Nothing came or went but the fees, over both people and both places. */
-const ends = async ([a, a0], [b, b0], fees) => { const all = (h) => h.trading + h.wallet; same('together they lost only the $1.00 fees', all(a0) + all(b0) - all(await held(a)) - all(await held(b)), fees * D); };
-const a = Object.assign(t, { user });
-const b = await kit.another('laptop', 'receiver');
-const [a0, b0] = [await held(a), await held(b)];
-
-await review(a, 'send', '12.50', { to: b.user, from: 'Trading' });
-await letGo(a, 'send $12.50 from Trading');
-await hold(a);
-await until('the payment is on its way', async () => !(await button(a).count()), 20);
-await a.page.reload(); // the page goes away while the money moves: it may still leave only once
-await until('the payment arrives', async () => (await wallet(b)) === b0.wallet + units('11.50'));
-same('sender: Trading paid', await free(a), a0.trading - units('12.50'));
-same('receiver: wallet got that less the $1.00 fee', await wallet(b), b0.wallet + units('11.50'));
-
-// The same person in a second browser that has never seen them: password and a new-device code.
-const again = Object.assign(await kit.openTester({ shotName: (x) => `receiver-again-${x}.webp` }), { user: b.user });
-await kit.signIn(again, b.who);
-await onScreen(again, '/money', 'receiver, signed in anew: $11.50 is in the wallet', /Dollars \$11\.50/);
-await again.snap('arrived');
-await again.ctx.close();
-
-// The same payment once more: the app has to ask, and nothing may leave unasked.
-const stopped = await review(a, 'send', '12.50', { to: b.user, from: 'Trading' }).then(() => 'nothing', (e) => e.message);
-same('the same payment again is stopped', /^WRONG unexpected question: Once more: 12\.50? USDC /.test(stopped) || stopped, true);
-same('and its button stays off', await off(a), true);
-
-// Back again: the receiver pays the sender out of the wallet that was just filled.
-await review(b, 'send', '4.13', { to: a.user, from: 'Your wallet', asks: [REGION] });
-await letGo(b, 'send $4.13 back');
-await hold(b);
-await until('the payment back arrives', async () => (await wallet(a)) === a0.wallet + units('4.13'));
-same('sender: wallet got the whole $4.13', await wallet(a), a0.wallet + units('4.13'));
-same('sender: Trading is as it was', await free(a), a0.trading - units('12.50'));
-same('receiver: wallet paid exactly $4.13', await wallet(b), b0.wallet + units('7.37'));
-same('receiver: Trading is as it was', await free(b), b0.trading);
-await onScreen(a, '/money', 'sender: Money says $4.13 in the wallet', /Your wallet Only you have the key \$4\.13/);
-await onScreen(a, '/money/activity', 'sender: Activity lists it', /USDC received\s*From \S+\s*\+\$4\.13/);
-await a.snap('paid-back');
-
-await review(b, '', '7.37');
-await hold(b);
-await until('the move to Trading arrives', async () => (await free(b)) === b0.trading + units('7.37'));
-same('receiver: wallet is empty again', await wallet(b), b0.wallet);
-await ends([a, a0], [b, b0], 1n);
-await onScreen(b, '/money', 'receiver: Money says so', new RegExp(`Free in trading \\${usd(b0.trading + units('7.37'))}`));
-print('PASSED trading');
+// From a sentence to a finished test on real prices, as the signed-in test person, through the app's own front door.
+print('room on port', await kit.room('lab'));
+let header = null;
+page.on('request', (r) => { const h = r.headers().authorization; if (h) header = h; });
+await page.reload();
+for (let i = 0; i < 60 && !header; i += 1) await kit.wait(500);
+if (!header) throw new Error('the page never asked anything as the signed-in person');
+const ask = (method, path, body, auth = header) => page.evaluate(async ({ method, path, body, auth }) => {
+  const began = performance.now();
+  const r = await fetch('/api/lab' + path, { method, headers: { ...(auth ? { authorization: auth } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  return { status: r.status, body: await r.json().catch(() => null), ms: Math.round(performance.now() - began) };
+}, { method, path, body, auth });
+const must = async (...a) => { const r = await ask(...a); if (r.status !== 200) throw new Error(`${a[0]} ${a[1]}: ${r.status} ${JSON.stringify(r.body).slice(0, 500)}`); return r.body; };
+const out = await ask('GET', '/v1/ideas', undefined, null);
+print('without a sign-in:', out.status, out.body?.code);
+const market = await must('GET', '/v1/markets/BTC');
+print('market', JSON.stringify(market));
+const WORDS = 'Buy BTC on the 1 hour chart when the 8 EMA crosses above the 21 EMA. Sell when it crosses below. Use a 3% stop and $400 per trade.';
+const PINE = `//@version=5
+strategy("RSI turn", overlay=false)
+length = input.int(7, "Length")
+strength = ta.rsi(close, length)
+calm = ta.atr(14) < close * 0.05
+plot(strength)
+if ta.crossover(strength, 35) and calm
+    strategy.entry("Long", strategy.long)
+if ta.crossunder(strength, 65) and calm
+    strategy.entry("Short", strategy.short)
+strategy.exit("Out L", "Long", limit=strategy.position_avg_price * 1.02)
+strategy.exit("Out S", "Short", limit=strategy.position_avg_price * 0.98)
+`;
+const CODE = `const closes = [];
+function onBar(bar, { position }) {
+  const before = closes.slice(-24);
+  closes.push(bar.close);
+  if (before.length < 24) return;
+  if (position === 'flat' && bar.close > Math.max(...before)) return 'long';
+  const last = closes.slice(-12);
+  if (position === 'long' && bar.close < last.reduce((a, b) => a + b, 0) / last.length) return 'flat';
+}
+`;
+// What the second program (test/by-hand/by_hand.py) made of the same three on the same days.
+const ways = [
+  ['words', { from: 'words', text: WORDS }, 20, '-13.304670987731669793'],
+  ['pine', { from: 'pine', text: PINE, settings: { coin: 'BTC', interval: '1h', size: { usd: '400' }, stopPercent: '2' } }, 76, '-83.745288608502485395'],
+  ['code', { from: 'code', text: CODE, settings: { coin: 'BTC', interval: '1h', size: { percentOfMoney: '40' }, stopPercent: '4' } }, 20, '1.950577395645478574'],
+];
+const costs = { venueFeeBps: '4.5', spreadBps: '0.5', slippageBps: '1', delayMs: 2000 };
+const began = Date.now();
+let idea = null;
+let asked = 0;
+for (;;) {
+  asked += 1;
+  const r = await ask('POST', '/v1/ideas', { name: 'walk', coin: 'BTC', interval: '1h', from: '2026-11-19', to: '2026-12-30', withoutHeldBack: true });
+  if (r.status === 200) { idea = r.body; break; }
+  if (r.body?.code !== 'lab.collecting') throw new Error(`idea: ${r.status} ${JSON.stringify(r.body)}`);
+  if (Date.now() - began > 400_000) throw new Error('the history did not come within 400 seconds');
+  await kit.wait(3000);
+}
+print(`history here after ${Math.round((Date.now() - began) / 1000)} s and ${asked} questions:`, JSON.stringify(idea.test));
+for (const [name, body, trades, net] of ways) {
+  const draft = await must('POST', '/v1/drafts', body);
+  const { strategyId } = await must('POST', `/v1/drafts/${draft.draftId}/confirm`, { hash: draft.hash });
+  const from = Date.now();
+  let t = await must('POST', `/v1/ideas/${idea.ideaId}/tests`, { strategyId, money: '1000', costs });
+  while (t.state === 'running') { await kit.wait(1000); t = await must('GET', `/v1/tests/${t.testId}`); }
+  if (t.state !== 'done') throw new Error(JSON.stringify(t).slice(0, 600));
+  const digits = (x) => { const [, m, w, p = ''] = /^(-?)(\d+)\.?(\d*)$/.exec(x); return BigInt(m + w + p.padEnd(18, '0').slice(0, 18)); };
+  const apart = digits(t.result.money.net) - digits(net);
+  const same = t.result.money.trades === trades && apart < 10000n && apart > -10000n;
+  print(`${name}: ${same ? 'THE SAME as by hand' : 'DIFFERENT from by hand'}, ${t.result.money.trades} trades, net ${t.result.money.net} (by hand ${trades}, ${net}); ${Date.now() - from} ms; fee ${JSON.stringify(t.costs ?? {})}; verdict ${t.result.trust.verdict}, luck ${t.result.trust.luckIn100}`);
+  if (name === 'words') print('read back:', JSON.stringify(draft.readBack), 'says:', t.result.trust.says, JSON.stringify(t.result.money));
+  if (!same) throw new Error('the sums do not match');
+}
