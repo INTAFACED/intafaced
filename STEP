@@ -1,17 +1,12 @@
-t=await home('phone'); page=t.page;
-await page.getByRole('button',{name:'Test an idea'}).first().click(); await page.waitForTimeout(3000);
-await page.locator('.lab textarea:visible, textarea:visible').first().fill("Short SOL on the 1 hour chart when the 20 EMA crosses below the 50 EMA, buy back when it crosses above, stop at 5%");
+let txt=await page.locator('body').innerText(); let i=txt.indexOf('Maybe luck'); print(i<0?'no Maybe luck':txt.slice(i-600,i+200));
+await page.getByRole('button',{name:/New idea/}).first().click(); await page.waitForTimeout(2000);
+await page.locator('textarea:visible').first().fill("Buy DOGE on the 1 hour chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%");
 await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(8000);
-let txt=await page.locator('body').innerText();
-print((txt.match(/[^\n]*(waits|minute|Days|Between)[^\n]*(\n[^\n]*)?/g)||[]).join('\n'));
-const why=page.getByText(/usually waits/); if(await why.count()) await why.first().scrollIntoViewIfNeeded();
-await t.snap('phone-readback');
+const why=page.getByText(/waits/); print('notes', await why.allInnerTexts()); if(await why.count()) await why.first().scrollIntoViewIfNeeded();
+await t.snap('phone-note');
 const start=Date.now();
 await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(3000);
 await t.snap('phone-wait');
-txt=await page.locator('body').innerText(); print((txt.match(/[^\n]*(takes|minute)[^\n]*/g)||[]).join('\n'));
-for(let i=0;i<48;i++){ await page.waitForTimeout(10000); txt=await page.locator('body').innerText(); if(/Was it more than luck/.test(txt)) break; }
-print('seconds',Math.round((Date.now()-start)/1000));
-await t.snap('phone-result');
-print(txt.slice(0,900));
-print((txt.match(/[^.\n]*(luck)[^.\n]*[^\n]*/gi)||[]).join('\n'));
+txt=await page.locator('body').innerText(); print((txt.match(/[^\n]*(takes|minute|second)[^\n]*/g)||[]).join('\n'));
+for(let i=0;i<50;i++){ await page.waitForTimeout(10000); txt=await page.locator('body').innerText(); if(/Was it more than luck/.test(txt)) break; }
+print('seconds',Math.round((Date.now()-start)/1000), /Was it more/.test(txt));
