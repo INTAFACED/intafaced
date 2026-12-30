@@ -1,1 +1,2 @@
+const fs = await import('node:fs'); for (const n of [1,2]) fs.cpSync(`/tmp/tapes/${n}.json`, kit.here.out + `/${n}.json`);
 print(new Date().toISOString(), globalThis.busy, JSON.stringify(globalThis.done));
