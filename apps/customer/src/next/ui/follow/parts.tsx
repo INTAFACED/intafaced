@@ -74,7 +74,7 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
           autoFocus={!phone && !matchMedia('(pointer: coarse)').matches}
         />
       </label>
-      <button type="submit" className="press" disabled={f.away || f.busy !== null || !f.text.trim()}>
+      <button type="submit" className="press" disabled={f.away || f.busy !== null || !f.asks}>
         {f.busy === 'ask' ? 'Asking' : f.isVisitor ? 'Sign in and look' : 'Look'}
       </button>
       {phone ? (

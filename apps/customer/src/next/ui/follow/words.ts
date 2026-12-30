@@ -1,5 +1,5 @@
 /** What the room says. The lower end stands beside the upper one at the same size, and bad news is said in the same words as good news. */
-import { abs, add, cmp, isZero, max, min, mul, neg, round, sign, sub, div } from '../../base/dec.ts';
+import { abs, add, cmp, isDec, isZero, max, min, mul, neg, round, sign, sub, div } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';
 import type { Dec, Time } from '../../plug.ts';
@@ -422,7 +422,8 @@ export function wrongWords(text: string): string | null {
   return 'An address has only digits and the letters a to f after the 0x.';
 }
 export const termsWords = (t: FollowTerms): string =>
-  `${dollars(t.money)}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', their open trades joined' : ''}${t.size === 'theirs' ? ', as large as theirs' : ''}`;
+  // Also said while somebody types the amount: "" and "2500." are none yet, and stand as they were typed.
+  `${isDec(t.money) ? dollars(t.money) : t.money ? `$${t.money}` : 'no amount yet'}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', their open trades joined' : ''}${t.size === 'theirs' ? ', as large as theirs' : ''}`;
 /** The same in a narrow row, where two looks at one trader have to differ at a glance. */
 export const rowTerms = ({ money, days, delaySeconds: s, atStart, size: large }: FollowTerms): string =>
   [

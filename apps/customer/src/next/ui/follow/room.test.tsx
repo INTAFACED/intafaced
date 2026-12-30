@@ -108,6 +108,32 @@ describe.each([
     expect(ask.mock.calls[0]).toEqual([WHOM, expect.objectContaining({ money: '1000', days: 90 }), false]);
   });
 
+  // Catches: a room that breaks on an empty field or on the point of 2500.50, and another amount that can't be sent without an Enter key.
+  it('the amount can be emptied and typed anew, and Look sends it for the open trader', async () => {
+    const mine = own('a', lookOf(EXAMPLES.holder)),
+      { at, ask, press, says } = open(phone, { looks: [mine], rows: [listed(EXAMPLES.holder, 'a')] }),
+      field = at.querySelector<HTMLInputElement>('.fo-money input')!,
+      look = [...at.querySelectorAll('button')].find((b) => b.textContent === 'Look')!;
+    expect(look.disabled).toBe(true);
+    for (const [typed, line] of [
+      ['', 'With no amount yet, 90 days'],
+      ['.', 'With $., 90 days'],
+      ['2500', 'With $2,500, 90 days'],
+      ['2500.', 'With $2500., 90 days'],
+      ['2500.5', 'With $2,500.50, 90 days'],
+    ] as const) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, typed);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(at.contains(field) && field.value, typed).toBe(typed);
+      if (phone) expect(says(), typed).toContain(line);
+    }
+    expect(look.disabled).toBe(false);
+    await press('Look');
+    expect(ask.mock.calls).toEqual([[WHOM, expect.objectContaining({ money: '2500.5' }), false]]);
+  });
+
   // Catches: a question that goes out for a visitor, or a door that opens before they asked for anything.
   it('a visitor sees the made-up traders, and the door only after a question', async () => {
     const { ask, door, paste, says } = open(phone, { as: 'visitor' });

@@ -103,6 +103,8 @@ export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
   return {
     text,
     terms,
+    /** Something to ask: an address in the field, or another amount for the trader that lies open. A phone's number keys have no Enter. */
+    asks: text.trim() !== '' || (at !== null && now !== undefined && !(isDec(terms.money) && cmp(terms.money, now.terms.money) === 0)),
     no,
     busy,
     said,
