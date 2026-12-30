@@ -1,2 +1,7 @@
-await page.getByRole('button',{name:'Draw'}).first().click(); await page.waitForTimeout(800);
-print((await page.locator('[role=menu]:visible,[role=dialog]:visible,[popover]:visible').last().innerText()).replace(/\n/g,' | ').slice(0,400));
+await page.locator('[role=menu]:visible,[role=dialog]:visible,[popover]:visible').last().getByText('Level',{exact:true}).click(); await page.waitForTimeout(500);
+const a = page.locator('canvas[role=application]').first(); const bb = await a.boundingBox();
+await page.mouse.click(bb.x+bb.width*0.4, bb.y+bb.height*0.3); await page.waitForTimeout(1200);
+await t.snap('level-drawn');
+const wl = (c)=>page.getByRole('button',{name:new RegExp('^'+c+' [\\d,.]+ [+−]')}).first();
+await wl('ETH').click(); await page.waitForTimeout(1500); await t.snap('level-eth');
+await wl('BTC').click(); await page.waitForTimeout(1500); await t.snap('level-back');
