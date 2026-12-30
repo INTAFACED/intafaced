@@ -1,5 +1,3 @@
-await page.goto('https://app.local-test.invalid/trade/futures?layout=pro', {waitUntil:'domcontentloaded'}).catch(e=>print(e.message.split('\n')[0]));
-await page.waitForTimeout(12000);
-print(page.url().replace(/https:\/\/[^/]+/,''));
-print((await page.locator('body').ariaSnapshot()).slice(0,6000));
 await t.snap('desk');
+print(await page.locator('.scanFace').count(), await page.getByRole('button',{name:/Scan/}).allInnerTexts());
+print(await page.getByRole('tab').allInnerTexts());
