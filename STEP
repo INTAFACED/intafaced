@@ -1,1 +1,8 @@
-print(String(kit.another)); print(String(kit.comeIn).slice(0,600)); print(String(kit.nameHere).slice(0,600))
+const b = await kit.another('laptop','second'); globalThis.b = b;
+const p = b.page; p.setDefaultTimeout(8000);
+await b.go('/money');
+await p.waitForTimeout(3000);
+const x = await p.locator('main, body').first().innerText();
+const i = x.search(/Between you and others/);
+print('second: ' + x.slice(i, i+500));
+print('handle wanted: ' + b.who.handle);
