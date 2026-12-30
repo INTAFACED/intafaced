@@ -1,5 +1,5 @@
 import { mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { HOUR_MS, type Bars, type Market, type Tape } from '@intafaced/follow-sum';
+import { HOUR_MS, type Bars, type Market, type Tape, type Terms } from '@intafaced/follow-sum';
 import type { AccountReading, BarReading, MarketReading } from './source.js';
 
 const MINUTE_MS = 60_000;
@@ -8,14 +8,14 @@ const BARS_KEPT = 4_900;
 export const BAR_MS = { '1m': MINUTE_MS, '5m': 5 * MINUTE_MS, '15m': 15 * MINUTE_MS, '1h': HOUR_MS } as const;
 export type BarName = keyof typeof BAR_MS;
 const FINE = ['1m', '5m', '15m'] as const;
-/** What the finer bars of one trader may ask for in all: about three minutes of this service's share. */
-const FINE_WEIGHT = 900;
+/** What the finer bars of one trader may ask for in all: about two minutes of this service's share. */
+const FINE_WEIGHT = 600;
 /**
- * Each market costs a read of its own the first time, so the many that hardly count are left out, and named: what lies beyond 995 of 1,000 of
- * the dollars traded, and beyond the forty largest.
+ * Each market costs a read of its own the first time, so the many that hardly count are left out, and named: what lies beyond 990 of 1,000 of
+ * the dollars traded, and beyond the 25 largest.
  */
-const MARKETS_MOST = 40;
-const MARKETS_PART = 995n;
+const MARKETS_MOST = 25;
+const MARKETS_PART = 990n;
 
 export interface WantedBars {
   readonly coin: string;
@@ -28,8 +28,8 @@ export interface Span {
   readonly untilMs: number;
 }
 
-/** The markets of a trader in this time, the most traded first. */
-export function coinsOf(reading: AccountReading, { fromMs, untilMs }: Span): string[] {
+/** The markets of a trader in this time, the most traded first. Whoever joins what is held already needs those as well that they never touched since. */
+export function coinsOf(reading: AccountReading, { fromMs, untilMs, atStart }: Span & Pick<Terms, 'atStart'>): string[] {
   const dollars = new Map<string, Amount>();
   let all = ZERO;
   for (const { coin, price, size, atMs } of reading.fills)
@@ -39,15 +39,16 @@ export function coinsOf(reading: AccountReading, { fromMs, untilMs }: Span): str
       all += worth;
     }
   let before = ZERO;
-  return [...dollars]
+  const untouched = atStart === 'join' ? reading.open.map(({ coin }) => coin).filter((coin) => !dollars.has(coin)) : [];
+  const traded = [...dollars]
     .sort(([a, x], [b, y]) => (x > y ? -1 : x < y ? 1 : a < b ? -1 : 1))
     .filter(([, worth]) => {
       const counts = before * 1_000n < all * MARKETS_PART;
       before += worth;
       return counts;
     })
-    .slice(0, MARKETS_MOST)
     .map(([coin]) => coin);
+  return [...traded, ...untouched].slice(0, MARKETS_MOST);
 }
 
 /**
