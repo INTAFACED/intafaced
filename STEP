@@ -1,2 +1,6 @@
-globalThis.letThrough = true;
-print(String(await t.out(9900)).slice(0,300));
+const main = () => page.getByRole('main').last();
+await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(5000);
+print('ROOM', (await main().innerText()).replace(/\n+/g,' | ').match(/Waits for your wallet.{0,200}|What traded by itself.{0,200}/)?.[0]);
+await main().getByRole('button',{name:/On BTC · 1 try/}).first().click({timeout:8000}); await page.waitForTimeout(4000);
+await main().getByRole('button',{name:/Let it trade by itself|Go on/}).first().click({timeout:8000}); await page.waitForTimeout(3000);
+print((await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back|let it trade/i.test(x)));
