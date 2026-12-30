@@ -1,18 +1,24 @@
-const { b, c } = P;
-const rename = async (t, name) => {
-  const p = t.page;
-  if (!(await p.getByRole('button', { name: /^trader_/ }).count())) await p.getByRole('button', { name: 'Your account' }).first().click();
-  await p.getByRole('button', { name: /^trader_/ }).first().click();
-  await kit.wait(900);
-  const box = p.getByRole('textbox').last();
-  await box.fill(name);
-  await kit.wait(400);
-  const before = (await kit.squash(p.locator('body'))).slice(-700);
-  await box.press('Enter');
-  await kit.wait(2500);
-  return before + ' >>> ' + (await kit.squash(p.locator('body'))).slice(-500);
+const { b, c, names } = P;
+P.pay = async (x, amount, name, { every } = {}) => {
+  const p = x.page;
+  await x.go('/home'); await x.go('/money');
+  await p.getByRole('button', { name: /^Pay somebody/ }).first().click();
+  await p.locator('.pay-mac input[data-main]').fill(amount);
+  const to = p.getByPlaceholder('Their @handle');
+  await to.fill('@' + name); await to.press('Enter');
+  await p.locator('.pay-one').waitFor({ timeout: 8000 });
+  if (every) await p.getByRole('button', { name: every, exact: true }).click();
+  await p.locator('.pay-mac .m-go').click();
+  const hold = p.getByRole('button', { name: /^Hold to/ }).last();
+  await hold.waitFor({ timeout: 15000 });
 };
-P.names = { a: 'ana_' + Date.now().toString(36).slice(-4), b: 'bee_' + Date.now().toString(36).slice(-4), c: 'cee_' + Date.now().toString(36).slice(-4) };
-for (const [x, k] of [[t, 'a'], [b, 'b'], [c, 'c']]) print(k, await rename(x, P.names[k]).catch(async (e) => 'ERR ' + e.message.slice(0, 200) + (await kit.pressable(x.page)).slice(0, 900)));
-print(JSON.stringify(P.names));
-await b.snap('named');
+P.hold = async (x) => { const h = x.page.getByRole('button', { name: /^Hold to/ }).last(); for (let i = 0; i < 40 && (await h.getAttribute('aria-disabled')) === 'true'; i++) await kit.wait(250); await h.click({ delay: 1300 }); };
+P.says = async (x) => (await kit.squash(x.page.locator('.pay-mac'))).slice(0, 900);
+await Promise.all([b.go('/money'), c.go('/money')]);
+await P.pay(t, '20.25', names.b);
+await t.snap('2-review'); print(await P.says(t));
+const t0 = Date.now();
+await P.hold(t);
+for (let i = 0; i < 60; i++) { const s = await P.says(t); if (/Arrived/.test(s)) break; await kit.wait(500); }
+print((Date.now() - t0) + ' ms', await P.says(t));
+await t.snap('3-arrived');
