@@ -14,7 +14,7 @@ export function TakeOver({ account, phone }: { account: Account; phone: boolean 
   const key = useKnown(usePlug().protected?.key) ?? null;
   if (account.next?.by !== 'main key' || account.next.key.toLowerCase() !== key?.address.toLowerCase()) return null;
   return (
-    <div className="k-part">
+    <div className="k-takes">
       <p className="y-lead">
         Your account can come to this device now. Its friends, heir and limits stay. Name your everyday wallet again after it.
       </p>
