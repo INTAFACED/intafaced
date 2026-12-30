@@ -10,6 +10,7 @@ export function labLater(lab: Later<LabPart>): LabPart {
     carry: (words) => lab.here()?.carry(words),
     carried: () => lab.here()?.carried() ?? '',
     waits: lab.live((now) => now.waits),
+    goes: lab.live((now) => now.goes),
     ideas: lab.live((now) => now.ideas),
     unfinished: lab.live((now) => now.unfinished),
     tests: perKey((idea) => lab.live((now) => now.tests(idea))),

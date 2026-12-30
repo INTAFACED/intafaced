@@ -123,7 +123,7 @@ function LinkRow({ id }: { id: Id }) {
   );
 }
 /** What this box is linked to, and its market; on a list, where a press on a name goes. `marks` in `kinds.ts` says when it is shown. */
-export function Mark({ id }: { id: Id }) {
+export function Mark({ id, outside }: { id: Id; outside: boolean }) {
   const now = useDesk(),
     { market } = useShell(),
     b = boxOf(now, id);
@@ -141,7 +141,7 @@ export function Mark({ id }: { id: Id }) {
         <>
           {list && b.link > 0 && <Icon name="arrow" size={10} />}
           <Ring link={b.link} />
-          <b>{list && !b.link ? 'Alone' : name}</b>
+          <b>{list && !b.link ? 'Alone' : list && outside && b.link === 1 ? 'Order · ' + name : name}</b>
         </>
       }
       onPointerEnter={(e) => {

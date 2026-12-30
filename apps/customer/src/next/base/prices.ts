@@ -97,6 +97,14 @@ export function usePricesOf(live: Live<unknown>, unsure = false): ReturnType<typ
   useSyncExternalStore(whileSeen(live.watch), read, read);
   return usePrices(live.read(), unsure);
 }
+/** The same as `useAge` at this moment, for an answer that is put together as words. Null: that price is of now, or still comes in. */
+export function ageNow(live: Live<unknown>): string | null {
+  const q = live.read(),
+    online = typeof navigator === 'undefined' || navigator.onLine !== false;
+  if (online && q.is !== 'old') return null;
+  const say = pricesSay(q, online, waking);
+  return say === CONNECTING ? null : say;
+}
 /** Beside one price: the same words, and only once it isn't of now. Null while it moves or comes in, and online also where there is none: the page says that itself. */
 export function useAge(live: Live<unknown>): { say: string; quiet: boolean } | null {
   const { say, live: moves, quiet } = usePricesOf(live),

@@ -8,6 +8,7 @@ import { CHAIN } from '../../src/chain/network.js';
 import { FakeCow, type KeptBook } from '../support/fake-cow.js';
 import { ADMIN, chainClient, furnish, localAccount, LocalChain, startAnvil, USDC, WETH, type LocalClient } from '../support/local-chain.js';
 import { Feeds } from './feeds.js';
+import { EVERY_MS, FINAL_AFTER, Pace, SPARE_STATES } from './pace.js';
 import { LivePrices } from './prices.js';
 
 /**
@@ -31,15 +32,6 @@ if (![port, bookPort].every((n) => Number.isInteger(n) && n > 0) || file === '')
 const [url, fixed] = [setting('PRACTICE_PRICES_URL'), setting('PRACTICE_PRICE')];
 if ((url === '') === (fixed === '')) throw new Error('set PRACTICE_PRICES_URL, or PRACTICE_PRICE for a price that never moves');
 
-/** A block this often after something happened, and for some time after that. */
-const EVERY_MS = 2_000;
-const AWAKE_BLOCKS = 60;
-/** And this often while nobody does anything: as on the public network. A part of a repeated order opens with a block, so it may not be long. */
-const ASLEEP_MS = 12_000;
-/** A block is final when it is more than 700 seconds old, as the service asks for on the public network too. */
-const FINAL_AFTER = 360;
-/** The service asks what stood at the final block, and some blocks may come between its two questions. */
-const SPARE_STATES = 40;
 /** CoW gives its solvers a new round about this often. */
 const SOLVE_MS = 8_000;
 
@@ -283,15 +275,9 @@ const failed = (err: unknown) => {
 };
 
 turning = (async () => {
-  let left = AWAKE_BLOCKS;
-  let last = 0;
+  const pace = new Pace();
   while (!stopping) {
-    if (await happened()) left = AWAKE_BLOCKS;
-    if (left > 0 || Date.now() - last >= ASLEEP_MS) {
-      await block();
-      last = Date.now();
-      left = Math.max(0, left - 1);
-    }
+    if (pace.isDue({ happened: await happened(), now: Date.now() })) await block();
     await sleep(EVERY_MS);
   }
 })().catch(failed);

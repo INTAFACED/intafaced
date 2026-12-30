@@ -21,7 +21,7 @@ export function deedWords(it: Deed): string {
     case 'cap':
       return `${many(it.aDay, 18)} ${it.asset} a day can go to ${named(it.payee)}`;
     case 'guardians':
-      return `Other friends: ${it.guardians.map(named).join(', ') || 'none'}`;
+      return `Other friends: ${it.guardians.map(named).join(', ') || 'none'}${it.overrule ? '' : ', and nobody can overrule a stolen key any more'}`;
     case 'heir':
       return it.heir ? `${named(it.heir)} becomes your heir` : 'Nobody is your heir any more';
     case 'main key':
@@ -38,7 +38,7 @@ const friendsWords = ({
   overrule,
 }: Pick<ProtectedOrder & { do: 'guardians' }, 'guardians' | 'need' | 'overrule'>): string =>
   guardians.length
-    ? `Your friends: ${guardians.map(whole).join(', ')}. ${need} bring you back${overrule ? `, ${overrule} overrule a stolen key` : ''}`
+    ? `Your friends: ${guardians.map(whole).join(', ')}. ${need} bring you back, ${overrule ? `${overrule} overrule a stolen key` : 'and nobody can overrule a stolen key any more'}`
     : 'No friend can bring you back any more';
 /** What waits, as the order that asked for it: whoever finishes it confirms the same words, with every number that is signed. */
 function askedAs(it: Exclude<Deed, { what: 'unknown' }>, account: string): ProtectedOrder {

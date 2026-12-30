@@ -46,7 +46,7 @@ import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits,
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, unclearDollars } from './numbers.ts';
 import { inOurWords } from './our-words.ts';
-import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksWhatLeaves } from './question-words.ts';
+import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
 import { several } from './several.ts';
@@ -234,6 +234,8 @@ export interface Undo {
 }
 export interface Act {
   id: string;
+  /** Other words for this action in the filter. */
+  also?: string;
   title: string;
   /** Works while the box is open, also with the list of actions closed. */
   key?: 'enter' | 'mod+enter' | 'alt+enter' | 'mod+s' | 'mod+c' | 'mod+shift+f' | 'mod+.' | 'mod+z';
@@ -1068,6 +1070,9 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     return [];
   const question = accountQuestion(s, names, raw);
   if (question) return [{ title: 'Answer', rows: [question] }];
+  // A whole question about taxes finds what "tax file" finds: the desk has no page for it, only the file of each year.
+  if (s.plug.money?.years && soundsLikeQuestion(raw) && asksTaxes(raw))
+    return searchAll(s, `tax file ${/\b20\d\d\b/.exec(raw)?.[0] ?? ''}`.trim());
   const first = nothingYet(s, text);
   if (first) return [{ title: 'Answer', rows: [first] }];
   // Whoever has no account here gets one line for it: the account opens where they are.
@@ -1960,6 +1965,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         'alert',
         'Tell me at a price…',
         say(t.market, (n) => `alert ${n} `),
+        { also: 'alert notify notification' },
       );
       act('what if', 'What if it moves…', { to: 'line', text: `what if ${typable(t.market, names.by)} -10` });
       const watchingNow = val(plug.watchlist.read());
@@ -2021,6 +2027,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         'alert',
         'Tell me at a price…',
         say(m, (n) => `alert ${n} `),
+        { also: 'alert notify notification' },
       );
       act('what if', 'What if it moves…', { to: 'line', text: `what if ${m ? typable(m, names.by) : id} -10` });
       act(

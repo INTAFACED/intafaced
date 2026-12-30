@@ -1156,7 +1156,11 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {v.value ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
-        {v.price ? <Pair name="Price now">{priced(m, v.price)}</Pair> : null}
+        {v.price ? (
+          <Pair name="Price now" dated={market}>
+            {priced(m, v.price)}
+          </Pair>
+        ) : null}
         {v.earns ? (
           <Pair name="It brings" t={tone(v.earns.amount)}>
             {makes(v.earns.amount)}

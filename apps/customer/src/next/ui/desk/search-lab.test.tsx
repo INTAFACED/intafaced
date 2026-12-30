@@ -103,6 +103,7 @@ function makeSpies() {
   const lab = partial<LabPart>({
     turn: live(0),
     waits: live(null),
+    goes: live(false),
     ideas: live([]),
     unfinished: live(null),
     tests: () => live([]),

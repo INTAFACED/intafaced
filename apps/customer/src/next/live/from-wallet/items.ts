@@ -46,7 +46,7 @@ const ORDER: Record<OrderView['state'], WalletState> = {
 };
 const CALLED_BACK =
   'It was called back, but somebody who had it already could still trade it until its time is over. Until then its money counts as needed. Make certain that it can’t trade, and that ends too.';
-export const TAKES_BACK = 'It can’t trade any more, but for a few minutes the network can still take that back.';
+export const TAKES_BACK = 'It can’t trade any more, but for about a quarter of an hour the network can still take that back.';
 /**
  * Whether the network can't take it back any more. A service that doesn't say so yet leaves an end open, for as long as the order could have lasted and
  * some minutes more: nobody reads "stopped" about one that still trades.
@@ -86,7 +86,7 @@ export function ofOrder(desk: DeskView, o: OrderView, now: number, v: WalletView
           ? o.note
           : TAKES_BACK
         : is === 'ended' && !final
-          ? 'Its time is over. In a few minutes it is certain that it didn’t trade.'
+          ? 'Its time is over. In about a quarter of an hour it is certain that it didn’t trade.'
           : says.words,
     ...(state === 'waits' && says.stuck ? { stuck: says.stuck } : {}),
     ...(may && o.state === 'refused' ? { turnedDown: true as const } : {}),

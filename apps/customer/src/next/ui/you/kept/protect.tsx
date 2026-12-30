@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Dec, Refused } from '../../../plug.ts';
+import { CANT_SEND, ONLY_OPEN } from '../../../base/protected-said.ts';
 import type { Account, Found, MainKey, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { Mark, Press } from '../bits.tsx';
 import { squareCode } from '../qr.ts';
@@ -53,6 +54,12 @@ function Chips<T extends string | number>({
     </span>
   );
 }
+/** Said before the first step, and never after somebody has signed. */
+export const CantSend = (): JSX.Element => (
+  <p className="y-wrong" role="status">
+    {CANT_SEND}
+  </p>
+);
 /** What it doesn't cover stands beside what it does, always, and that the waits are short where they are. */
 export const NotCovered = ({ waits }: { waits: Offer['waits'] | undefined }): JSX.Element => (
   <ul className="k-not">
@@ -61,6 +68,9 @@ export const NotCovered = ({ waits }: { waits: Offer['waits'] | undefined }): JS
         <b>Shorter than for real:</b> every wait here is minutes. With real money it will be days.
       </li>
     ) : null}
+    <li>
+      <b>Not while it is closed:</b> {ONLY_OPEN}
+    </li>
     <li>
       <b>Not covered:</b> money in trading, and what lies in your everyday wallet itself.
     </li>
@@ -109,7 +119,8 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
   );
 }
 /** The Mac's right side: it goes on on the phone. */
-export function OnPhone({ link }: { link: string }): JSX.Element {
+export function OnPhone({ link, offer }: { link: string; offer: Offer | null }): JSX.Element {
+  if (offer?.onlySigns) return <CantSend />;
   return (
     <div className="y-form k-phone">
       <p className="y-lead">Go on with your phone. Your main key is made there and never touches this computer.</p>
@@ -184,6 +195,14 @@ export function Setting({
     if (!take) part?.keep({ aDay: all.dollarsADay, guardians: all.people, heir: all.heir[0] ?? null });
   };
   if (!part) return <p className="y-say">It isn’t offered here.</p>;
+  // The wallet pays for making it, and an heir takes it with the wallet itself.
+  if (offer.onlySigns && (!take || heirOf))
+    return (
+      <div className="k-set">
+        <CantSend />
+        <NotCovered waits={offer.waits} />
+      </div>
+    );
   if (!key && !heirOf) return <KeyFirst />;
   const order: ProtectedOrder = {
     ...(take ? { do: 'take' as const, ...take } : { do: 'protect' as const }),
@@ -242,6 +261,7 @@ export function Setting({
         <p className="y-say">Open the wallet you pay with first. It becomes the everyday one.</p>
       )}
       {dollar ? null : <p className="y-say">This network has no dollar coin we know, so no limit can be set in dollars.</p>}
+      <NotCovered waits={offer.waits} />
       <Order
         order={order}
         hold={take ? 'Hold to take it back' : 'Hold to protect'}
@@ -249,7 +269,6 @@ export function Setting({
         done={done}
         off={people.length < 3 || (heirOf ? !offer.everydayHere : !offer.everyday) || !dollar}
       />
-      <NotCovered waits={offer.waits} />
     </div>
   );
 }

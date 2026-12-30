@@ -13,8 +13,9 @@ import { Mark, Press } from '../bits.tsx';
 import { addressIn, DAY, linkBad, linkTo, long } from './ends.ts';
 import { FindKey } from './main-key.tsx';
 import { Heard, Order } from './order.tsx';
+import { Unwarned } from './unwarned.tsx';
 import { Setting, Square, startFrom } from './protect.tsx';
-import { calledOf, same, short } from './said.ts';
+import { same, short } from './said.ts';
 import { requestFor, Which, type Picked } from './which.tsx';
 
 export type Old = 'lost' | 'taken';
@@ -123,7 +124,7 @@ export function Road({
             : it.opens === null
               ? old === 'taken'
                 ? `Whoever has your key can take ${sum(account.byMainKey.aDay)} a day, and everything ${lateOf(account, offer).words}, unless ${it.needed} friends have signed before. From then on nothing leaves for ${long(it.waits)}, and that key can’t stop it.`
-                : `Until ${it.needed} of ${account.guardians.length} have signed, everything stays as it is. Then nothing leaves for ${long(it.waits)}, so that anybody who shouldn’t do this is seen.`
+                : `Until ${it.needed} of ${account.guardians.length} have signed, everything stays as it is. Then nothing leaves for ${long(it.waits)}, so that there is time to stop somebody who shouldn’t do this.`
               : `By no key, not even theirs. It opens for your new key on ${at(it.opens)}.`}
         </p>
       </div>
@@ -386,7 +387,7 @@ function Steps({
     to = mine ? linkTo(mine) : '',
     /** The new key was about to take it. */ taking = useRef(false),
     /** The same key gives these their orders too, so it is lost or stolen for them as well. */
-    also = all.filter((one) => one !== account && same(one.owner, account.owner)),
+    also = all.filter((one) => one !== account && same(one.owner, account.owner) && !one.next?.yours),
     has = account.key === 'main' && !account.next;
   // It is theirs again: from here on they see the account, and not the first step of a bad day that is over.
   useEffect(() => {
@@ -406,6 +407,13 @@ function Steps({
     <div className="k-set k-rescue">
       {which}
       {phone ? <Tally it={it} old={old} account={account} /> : null}
+      <Unwarned account={account} />
+      {offer.onlySigns && (it.step === 'key' || it.step === 'friends' || it.step === 'hand in') ? (
+        <p className="y-wrong" role="status">
+          To hand in what your friends sign, your new key needs a little for the network’s fee. Your wallet can’t send that yet. Another
+          wallet that you connect can.
+        </p>
+      ) : null}
       {it.against ? (
         <div className="k-warn" role="alert">
           <p>
@@ -533,8 +541,8 @@ function Steps({
       {said ? <Heard of={said} /> : null}
       {also.length ? (
         <p className="y-say">
-          That key holds {also.map(calledOf).join(' and ')} too. Do the same for {also.length === 1 ? 'that one' : 'each of them'}: its own
-          friends sign.
+          That key holds {also.map(({ name }) => name ?? 'your account').join(' and ')} too. Do the same for{' '}
+          {also.length === 1 ? 'that one' : 'each of them'}: its own friends sign.
         </p>
       ) : null}
       <Press quiet small press={another}>

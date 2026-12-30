@@ -4,8 +4,9 @@ import { DeskSeat } from '../../../base/desk-entry';
 import { base, Icon, useShell } from '../core';
 import { parts, useBench, useDesk } from './Boxes';
 import { asItCame, charts, COUNTS, drop, keepAs, pinned, PRESETS, rename, TOLD, touched, type Box, type SetUp } from './desks';
-import { Glimpse, WHY } from './Glimpse';
 import { Pop } from './Pop';
+import { WHY } from './why';
+import { later } from '../../columns/later.tsx';
 import { keys } from '../../../base/keys';
 
 /** The small picture of a desk with `n` charts. */
@@ -65,6 +66,12 @@ function Charts({ close }: { close: () => void }) {
       </div>
     </>
   );
+}
+/** The small pictures beside the names. They come once somebody is about to open that list, and until then their places are empty. */
+const Glimpses = later<{ kind: string }>(() => import('./Glimpse').then((m) => m.Glimpse));
+function Glimpse({ kind }: { kind: string }) {
+  const { is: Is } = Glimpses.useWay(true);
+  return Is ? <Is kind={kind} /> : <i className="glimpse" />;
 }
 function Add({ close }: { close: () => void }) {
   const { store, hand } = useBench();
@@ -306,7 +313,15 @@ export function DeskBar({ alone = false }: { alone?: boolean }) {
       >
         {(close) => <Charts close={close} />}
       </Pop>
-      <Pop kind="deskAdd" label="Add a box" data-add="" className="tool" face={<Icon name="plus" size={14} />}>
+      <Pop
+        kind="deskAdd"
+        label="Add a box"
+        data-add=""
+        className="tool"
+        face={<Icon name="plus" size={14} />}
+        onPointerEnter={Glimpses.near}
+        onFocus={Glimpses.near}
+      >
         {(close) => <Add close={close} />}
       </Pop>
       {now.turned && (

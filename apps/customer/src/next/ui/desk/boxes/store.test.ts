@@ -426,6 +426,43 @@ test('named markets take the first charts beside the main one, nothing else chan
   store.undo();
   expect(shown(store)).toEqual(['front', 'ETH', 'M9', 'SOL']);
 });
+// Catches a scan preview that names two independent charts but displaces a third automatically filled chart.
+test('a scan leaves the same market on an unrequested chart through reruns, undo and return', () => {
+  const kept = account(null),
+    store = charts(kept, () => twenty);
+  store.face('BTC');
+  store.open('majors');
+  const before = store.read().desk,
+    saved = kept.read();
+  const run = () =>
+    store.research('Leaders', [
+      { panel: 'chart2', id: 'SOL', chart: { step: '5m' } },
+      { panel: 'chart3', id: 'GOLD', chart: { step: '4h' } },
+    ]);
+  const check = (expected: string[]) => {
+    expect(shown(store)).toEqual(['front', ...expected, 'SOL']);
+    const { desk } = store.read();
+    expect(desk.boxes['chart1']).toEqual(before.boxes['chart1']);
+    expect(desk.boxes['chart4']!.chosen).toEqual(before.boxes['chart4']!.chosen);
+    expect(desk.tree).toEqual(before.tree);
+    expect(kept.read()).toEqual(saved);
+  };
+  expect(before.boxes['chart4']!.hand).toBeUndefined();
+  run();
+  check(['SOL', 'GOLD']);
+  store.research('Fewer', [{ panel: 'chart2', id: 'ZEC', chart: { step: '1h' } }]);
+  check(['ZEC', 'ZEC']);
+  expect(store.read().desk.boxes['chart3']!.chosen).toEqual(before.boxes['chart3']!.chosen);
+  store.undo();
+  check(['SOL', 'GOLD']);
+  store.undo();
+  expect(store.read().desk).toEqual(before);
+  store.redo();
+  check(['SOL', 'GOLD']);
+  store.open('majors');
+  expect(store.read().desk).toEqual(before);
+  expect(store.read().desks.all.some((s) => s.research)).toBe(false);
+});
 test('a chart nobody named keeps its market, though the desk itself would find it another one', () => {
   const store = charts(account(null), () => twenty);
   store.face('BTC');

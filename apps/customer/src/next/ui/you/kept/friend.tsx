@@ -1,5 +1,6 @@
 /** A friend's side: somebody asks for their word. They read the letters to each other first, and only then sign. */
 import { useState, type JSX } from 'react';
+import { ONLY_OPEN_FRIEND } from '../../../base/protected-said.ts';
 import type { ProtectedOutcome } from '../../../plug/protected.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
@@ -60,11 +61,10 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
         <p className="y-say">{asked.over === 'too late' ? 'This ran out. Your friend can ask again.' : 'This was answered already.'}</p>
       ) : asked.me === 'signed' ? (
         // The outcome also says whether they hear what becomes of it.
-        said?.result === 'done' ? (
-          <Heard of={said} />
-        ) : (
-          <p className="y-done">You signed. Your friend sees it now.</p>
-        )
+        <>
+          {said?.result === 'done' ? <Heard of={said} /> : <p className="y-done">You signed. Your friend sees it now.</p>}
+          <p className="y-say">{ONLY_OPEN_FRIEND}</p>
+        </>
       ) : asked.me === 'no wallet' ? (
         <p className="y-say">Open the wallet your friend named you with. It signs, and nothing leaves it.</p>
       ) : asked.me === 'not one' ? (

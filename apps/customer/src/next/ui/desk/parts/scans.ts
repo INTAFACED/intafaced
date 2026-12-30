@@ -9,9 +9,9 @@ import type { Place } from '../../../base/command';
 import type { Dec, Live, Market, Plug } from '../../../plug';
 import { groups, ids, type Id } from '../boxes/layout';
 import type { Store } from '../boxes/store';
-import { compact, pct, usePlug, useStored, val } from '../core';
+import { clock, compact, pct, usePlug, useStored, val } from '../core';
 import { chartSettings, type ScanChart } from './scan-charts';
-import { marked, sorted, SORTS, SPANS, type Row, type Sort, type Span } from './scanner-rules';
+import { HOUR, marked, sorted, SORTS, SPANS, type Row, type Sort, type Span } from './scanner-rules';
 
 export const GROUPS: Record<Market['group'], string> = {
   crypto: 'Crypto',
@@ -29,11 +29,11 @@ export type Which = 'all' | 'list' | 'held' | Market['group'];
 const WHICH: readonly Which[] = ['all', 'list', 'held', ...(Object.keys(GROUPS) as Market['group'][])];
 
 /** Only what the scanner reads for every market. Open interest over time isn't here: it is noted only while this desk is open, so no scan can count on it. */
-export const METRICS = ['strength', 'turnover', 'range', 'day', 'funding', 'open'] as const;
+export const METRICS = ['strength', 'turnover', 'range', 'day', 'funding', 'open', 'btc4h', 'volumeChange', 'rsi'] as const;
 export type Metric = (typeof METRICS)[number];
 export interface Condition {
   of: Metric;
-  way: 'least' | 'most';
+  way: 'least' | 'most' | 'above' | 'below';
   /** As it is typed: 2 is 2%, 2× or $2M. */
   than: number;
 }
@@ -47,8 +47,9 @@ export interface ScannerChosen {
   when?: readonly Condition[];
   /** The scan it was opened from. */
   scan?: string;
+  chartLimit?: 3;
 }
-export type Settled = Required<Omit<ScannerChosen, 'scan'>>;
+export type Settled = Required<Omit<ScannerChosen, 'scan' | 'chartLimit'>> & { chartLimit?: 3; unsupported?: string };
 export interface Scan {
   id: string;
   name: string;
@@ -58,28 +59,62 @@ export interface Scan {
 
 const oneOf = <T>(all: readonly T[], v: unknown, first: T): T => (all.includes(v as T) ? (v as T) : first);
 export const MOST = 100_000;
-/** One for each figure, always in the same order. */
-function conditionsOf(raw: unknown): readonly Condition[] {
-  if (!Array.isArray(raw)) return [];
-  return METRICS.flatMap((of) => {
-    const one: unknown = raw.find((x) => isRecord(x) && x['of'] === of);
-    if (!isRecord(one) || typeof one['than'] !== 'number' || !(Math.abs(one['than']) <= MOST)) return [];
-    return one['way'] === 'least' || one['way'] === 'most' ? [{ of, way: one['way'], than: one['than'] }] : [];
-  });
-}
+const unavailable = (field: string) => `Unsupported scan rule (${field}). The original is unchanged.`;
+/** Missing fields use the defaults from before named scans. Never substitute those for an explicit rule. */
 export function settled(raw: unknown): Settled {
   const x = isRecord(raw) ? raw : {};
-  return {
+  const when: Condition[] = [];
+  const invalid = new Set<string>();
+  if (raw !== undefined && !isRecord(raw)) invalid.add('settings');
+  for (const key of Object.keys(x)) {
+    if (!['span', 'sort', 'up', 'which', 'floor', 'when', 'scan', 'chartLimit', 'unsupported'].includes(key)) invalid.add(key);
+  }
+  if ('chartLimit' in x && x['chartLimit'] !== 3) invalid.add('chart limit');
+  if ('when' in x && !Array.isArray(x['when'])) invalid.add('conditions');
+  if (Array.isArray(x['when'])) {
+    for (const rule of x['when'] as unknown[]) {
+      if (!isRecord(rule)) {
+        invalid.add('condition');
+        continue;
+      }
+      const { of, way, than } = rule;
+      const metric = METRICS.find((m) => m === of);
+      if (
+        !metric ||
+        when.some((w) => w.of === metric) ||
+        Object.keys(rule).some((k) => !['of', 'way', 'than'].includes(k)) ||
+        (way !== 'least' && way !== 'most' && way !== 'below' && way !== 'above') ||
+        (metric === 'volumeChange' && (than !== 0 || way !== 'above')) ||
+        typeof than !== 'number' ||
+        !(Math.abs(than) <= MOST)
+      ) {
+        invalid.add(typeof of === 'string' && of ? of : 'condition');
+        continue;
+      }
+      when.push({ of: metric, way, than });
+    }
+    when.sort((a, b) => METRICS.indexOf(a.of) - METRICS.indexOf(b.of));
+  }
+  const fields = {
     span: oneOf(SPANS, x['span'], 1),
     sort: oneOf(SORTS, x['sort'], 'turnover'),
     up: x['up'] === true,
     which: oneOf(WHICH, x['which'], 'all'),
     floor: oneOf(FLOORS, x['floor'], 1e6),
-    when: conditionsOf(x['when']),
+  };
+  for (const [key, value] of Object.entries(fields)) if (key in x && x[key] !== value) invalid.add(key);
+  const reason = invalid.size ? unavailable([...invalid].join(', ')) : x['unsupported'];
+  return {
+    ...fields,
+    when,
+    ...(x['chartLimit'] === 3 ? { chartLimit: 3 } : {}),
+    ...(reason === undefined ? {} : { unsupported: typeof reason === 'string' && reason ? reason : unavailable('settings') }),
   };
 }
 const LOOKS: Record<Which, string> = { all: 'All markets', list: 'Watchlist', held: 'Your positions', ...GROUPS };
 const SORTED: Record<Sort, string> = {
+  btc4h: 'vs BTC, last 4 closed hours',
+  rsi: 'RSI 14, hourly',
   market: 'name',
   mark: 'price',
   day: '24h change',
@@ -93,9 +128,10 @@ const SORTED: Record<Sort, string> = {
   out: 'most extreme',
 };
 /** What a scan asks for, the conditions first, and what of it is worth a line. The rest is only said where it tells two scans apart. */
-function wordsOf({ when, which, floor, span, sort, up }: Settled): { all: string[]; main: string[] } {
+function wordsOf({ when, which, floor, span, sort, up, chartLimit }: Settled): { all: string[]; main: string[] } {
   const main = [
     ...when.map((one) => `${HOW[one.of].name(span)} ${signOf(one)}`),
+    ...(chartLimit ? [`Top ${chartLimit} charts`] : []),
     LOOKS[which],
     ...(which === 'list' || which === 'held' ? [] : [floor ? `Volume ${FLOOR_WORDS[FLOORS.indexOf(floor)]}` : FLOOR_WORDS[0]]),
   ];
@@ -112,7 +148,7 @@ const round = (v: number, digits: number): number => Number(v.toFixed(digits));
 const num = (v: Dec | null): number | null => (v === null || !Number.isFinite(Number(v)) ? null : Number(v));
 interface How {
   name(span: Span): string;
-  unit: '%' | '×' | '$M';
+  unit: '%' | '×' | '$M' | '';
   /** What stands there when somebody first asks for it. */
   first: number;
   read(row: Row): number | null;
@@ -122,6 +158,30 @@ interface How {
 }
 const share = (v: number | null, digits: number): number | null => (v === null ? null : round(v * 100, digits));
 export const HOW: Record<Metric, How> = {
+  btc4h: {
+    name: () => 'BTC · 4h close',
+    unit: '%',
+    first: 0,
+    read: (row) => (row.btc4h === null ? null : row.btc4h * 100),
+    show: (row) => pct(row.btc4h),
+    missing: 'four consecutive hours of closes against BTC aren’t known',
+  },
+  volumeChange: {
+    name: () => 'Vol vs prior 1h',
+    unit: '',
+    first: 0,
+    read: (row) => row.volumeChange,
+    show: (row) => (row.volumeChange! > 0 ? 'rising' : row.volumeChange! < 0 ? 'falling' : 'flat'),
+    missing: 'volume for both of the last two closed hours isn’t known',
+  },
+  rsi: {
+    name: () => 'RSI 14 · 1h',
+    unit: '',
+    first: 40,
+    read: (row) => row.rsi,
+    show: (row) => row.rsi!.toFixed(2),
+    missing: 'RSI needs at least 15 consecutive hourly closes',
+  },
   strength: {
     name: (span) => `vs BTC ${span}h`,
     unit: '%',
@@ -179,9 +239,32 @@ export const amountOf = ({ of, than }: Pick<Condition, 'of' | 'than'>): string =
     v = String(than).replace('-', '−');
   return unit === '$M' ? `$${v}M` : v + unit;
 };
-/** The same, as short as a dense line needs it. */
-export const signOf = (one: Condition): string => (one.way === 'least' ? '≥' : '≤') + amountOf(one);
-export const wantOf = (one: Condition): string => `at ${one.way} ${amountOf(one)}`;
+const SIGNS = { least: '≥', most: '≤', above: '>', below: '<' };
+export const signOf = (one: Condition): string => (one.of === 'volumeChange' ? 'rising' : SIGNS[one.way] + amountOf(one));
+export const wantOf = (one: Condition): string =>
+  one.of === 'volumeChange' ? 'rising' : `${one.way === 'least' || one.way === 'most' ? 'at ' : ''}${one.way} ${amountOf(one)}`;
+function meets(value: number | null, { way, than }: Condition) {
+  if (value === null) return null;
+  switch (way) {
+    case 'above':
+      return value > than;
+    case 'below':
+      return value < than;
+    case 'least':
+      return value >= than;
+    case 'most':
+      return value <= than;
+  }
+}
+export function sourceHours(row: Row, of: Metric): string {
+  const end = row.closedAt;
+  if (end === null) return '';
+  const start = of === 'btc4h' ? end - 4 * HOUR : of === 'volumeChange' ? end - 2 * HOUR : of === 'rsi' ? row.rsiFrom : null;
+  if (start === null) return '';
+  return of === 'volumeChange'
+    ? `${clock(end - HOUR)}–${clock(end)} vs ${clock(start)}–${clock(end - HOUR)}`
+    : `closes ${clock(start)}–${clock(end)}`;
+}
 export const conditionWords = (one: Condition, span: Span): string => `${HOW[one.of].name(span)} ${wantOf(one)}`;
 
 export interface Reason {
@@ -193,16 +276,20 @@ export interface Reason {
   is: string;
   want: string;
   sign: string;
+  source: string;
 }
 export function reasonsOf(row: Row, when: readonly Condition[], span: Span): Reason[] {
   return when.map((one) => {
     const how = HOW[one.of],
       v = how.read(row);
+    // Near a strict cut, don't explain a match as “40.00 < 40” or “0.00% > 0%”.
+    const near = (one.of === 'rsi' || one.of === 'btc4h') && v !== null && v !== one.than && round(v, 2) === one.than;
     return {
       of: one.of,
-      meets: v === null ? null : one.way === 'least' ? v >= one.than : v <= one.than,
+      meets: meets(v, one),
+      source: sourceHours(row, one.of),
       name: how.name(span),
-      is: v === null ? 'unknown' : how.show(row),
+      is: v === null ? 'unknown' : near ? `${v < one.than ? '<' : '>'}${amountOf(one)}` : how.show(row),
       want: wantOf(one),
       sign: signOf(one),
     };
@@ -211,10 +298,10 @@ export function reasonsOf(row: Row, when: readonly Condition[], span: Span): Rea
 /** Yes only where every condition is known and met. One that isn't met settles it, whatever else is unknown. */
 export function matchOf(row: Row, when: readonly Condition[]): 'yes' | 'no' | 'unknown' {
   let unknown = false;
-  for (const { of, way, than } of when) {
-    const v = HOW[of].read(row);
-    if (v === null) unknown = true;
-    else if (way === 'least' ? v < than : v > than) return 'no';
+  for (const one of when) {
+    const result = meets(HOW[one.of].read(row), one);
+    if (result === null) unknown = true;
+    else if (!result) return 'no';
   }
   return unknown ? 'unknown' : 'yes';
 }
@@ -232,7 +319,8 @@ export function scanPool(
         ),
   );
 }
-export function matching(pool: readonly Row[], { when, sort, up }: Settled) {
+export function matching(pool: readonly Row[], { when, sort, up, unsupported }: Settled) {
+  if (unsupported) return [];
   return sorted(when.length ? pool.filter((row) => matchOf(row, when) === 'yes') : pool, sort, up);
 }
 /** The whole reason in one line, for a title and for whoever listens. */
@@ -242,13 +330,28 @@ export function reasonWords(row: Row, when: readonly Condition[], span: Span): s
     told = is === 'no' ? all.filter((one) => one.meets === false) : is === 'unknown' ? all.filter((one) => one.meets === null) : all;
   return (
     (is === 'yes' ? 'Matches: ' : is === 'no' ? 'Doesn’t match: ' : 'Can’t be checked: ') +
-    told.map((one) => (one.meets === null ? HOW[one.of].missing : `${one.name} ${one.is}, asked ${one.want}`)).join('; ')
+    told
+      .map((one) =>
+        one.meets === null ? HOW[one.of].missing : `${one.name} ${one.is}${one.source ? ' (' + one.source + ')' : ''}, asked ${one.want}`,
+      )
+      .join('; ')
   );
 }
 
 // ---------------------------------------------------------------- where to begin
 
 const from = (name: string, set: ScannerChosen): { name: string; set: Settled } => ({ name, set: settled(set) });
+export const BTC_LEADERS = settled({
+  span: 4,
+  floor: 0,
+  sort: 'btc4h',
+  chartLimit: 3,
+  when: [
+    { of: 'btc4h', way: 'above', than: 0 },
+    { of: 'volumeChange', way: 'above', than: 0 },
+    { of: 'rsi', way: 'below', than: 40 },
+  ],
+} satisfies ScannerChosen);
 /** Somewhere to begin. Every figure can be changed, and nothing is kept until it is saved. */
 export const STARTS = [
   from('Breakouts', {
@@ -273,6 +376,7 @@ export const STARTS = [
     ],
   }),
   from('Crowded longs', { span: 24, sort: 'funding', floor: 1e7, when: [{ of: 'funding', way: 'least', than: 30 }] }),
+  { name: 'BTC leaders', set: BTC_LEADERS },
 ] as const;
 
 // ---------------------------------------------------------------- what a person keeps
@@ -283,7 +387,9 @@ export const NAME_LENGTH = 40;
 export const nameOf = (typed: string): string => typed.replace(/\s+/g, ' ').trim().slice(0, NAME_LENGTH);
 export const called = (all: readonly Scan[], name: string): Scan | undefined =>
   all.find((one) => one.name.toLowerCase() === nameOf(name).toLowerCase());
-/** What was kept, by whatever version of the app: what can't be read is left out. */
+// Keep the on-disk record separate from its display defaults, even through Remove → Bring back.
+const originals = new WeakMap<Scan, unknown>();
+/** Only records with an identity can be listed. Unreadable rules remain visible under their name. */
 export function scansOf(raw: unknown): readonly Scan[] {
   if (!Array.isArray(raw)) return NONE;
   const seen = new Set<string>();
@@ -293,7 +399,11 @@ export function scansOf(raw: unknown): readonly Scan[] {
     if (!name || seen.has(one['id'])) return [];
     seen.add(one['id']);
     const charts = chartSettings(one['charts']);
-    return [{ id: one['id'], name, set: settled(one['set']), ...(charts ? { charts } : {}) }];
+    const set = settled(one['set'] ?? null);
+    if ('charts' in one && !charts) set.unsupported ??= unavailable('chart settings');
+    const scan = { id: one['id'], name, set, ...(charts ? { charts } : {}) };
+    originals.set(scan, one);
+    return [scan];
   });
 }
 /** Where this browser refused to keep the last change. What the page holds then counts, and not what still stands in the browser. */
@@ -307,29 +417,36 @@ export function useScans() {
     [raw, set] = useStored<unknown>(KEY, NONE),
     scans = useMemo(() => scansOf(raw), [raw]);
   /** What stands in this browser now. Another tab may have saved one since this page read them. */
-  const newest = (): readonly Scan[] => {
-    if (!p.kept || loose.has(p)) return scans;
+  const latest = (): unknown => {
+    if (!p.kept || loose.has(p)) return raw;
     const known = readers.get(p);
     const reader: ScanReader = known ?? p.kept<unknown>('desk:' + KEY, NONE);
     if (known) known.look?.();
     else if (reader.look) readers.set(p, reader);
-    return scansOf(val(reader.read()));
+    return val(reader.read());
   };
+  const newest = () => scansOf(latest());
   return {
     scans,
     newest,
     /** Takes in what another tab saved. */
     refresh(): void {
-      const now = newest();
-      if (JSON.stringify(now) !== JSON.stringify(scans)) set(now);
+      const now = latest();
+      if (JSON.stringify(now) !== JSON.stringify(raw)) set(now);
     },
     /** False: this browser refused to keep it, and it holds only until the page is left. */
     edit(change: (all: readonly Scan[]) => readonly Scan[]): boolean {
-      const next = scansOf(change(newest()));
+      const before = latest();
+      if (!Array.isArray(before)) return false;
+      const listed = scansOf(before);
+      const previous = new Set(listed.map((one) => originals.get(one)));
+      const next = change(listed).map((one) => originals.get(one) ?? one);
+      // Don't drop records from a different version that have no usable id or name.
+      for (const other of before) if (!previous.has(other)) next.push(other);
       set(next);
       if (!p.kept) return true;
       loose.delete(p);
-      if (JSON.stringify(newest()) === JSON.stringify(next)) return true;
+      if (JSON.stringify(latest()) === JSON.stringify(next)) return true;
       loose.add(p);
       return false;
     },
@@ -343,6 +460,7 @@ export const withScan = (all: readonly Scan[], one: Scan): readonly Scan[] =>
  * else one behind a tab, else a new one. One step to undo. No market changes by it, so neither does the order that is being written.
  */
 export function showScan(store: Pick<Store, 'read' | 'set1' | 'show' | 'fill' | 'add'>, scan: Scan): Id | null {
+  if (scan.set.unsupported) return null;
   const { desk, full } = store.read(),
     all = ids(desk.tree).filter((id) => desk.boxes[id]?.kind === 'scanner'),
     front = new Set(groups(desk.tree).map((one) => one.on)),
@@ -370,7 +488,9 @@ export function scanPlaces(
   const all = newest(),
     named = (one: Scan): readonly Scan[] => all.filter((x) => x.name.toLowerCase() === one.name.toLowerCase());
   return all.flatMap((one): Place[] => {
-    const twins = named(one);
+    const off = one.set.unsupported;
+    if (off) return [{ id: 'scan-' + one.id, title: one.name, kind: 'scan', off, now: () => off, go: () => {} }];
+    const twins = named(one).filter((x) => !x.set.unsupported);
     if (twins.find((x) => alike(x.set, one.set) && JSON.stringify(x.charts) === JSON.stringify(one.charts)) !== one) return [];
     const { all: every, main } = wordsOf(one.set),
       others = twins.filter((x) => x !== one).map((x) => wordsOf(x.set).all),
@@ -384,7 +504,7 @@ export function scanPlaces(
         now: () => note,
         go: () => {
           const now = newest().find((x) => x.id === one.id);
-          if (now) open(now);
+          if (now && !now.set.unsupported && alike(now.set, one.set)) open(now);
           else gone();
         },
       },

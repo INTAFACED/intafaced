@@ -783,7 +783,7 @@ live/from-wallet/items.ts
   =asideOf → free
   =ends → decimals
   =got → add#0:n
-  Its time is over. In a few minutes it is certain that it did .price → amount ×4
+  Its time is over. In about a quarter of an hour it is certain that it did .price → amount ×4
 live/from-wallet/later.ts
   .cut → cut#0:permit | cut#1:to
   =runs → here

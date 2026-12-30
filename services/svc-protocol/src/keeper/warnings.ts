@@ -82,8 +82,8 @@ const MADE_READS = 5;
 const MADE = parseAbiItem('event Made(address indexed safe, address indexed owner)');
 const { abi } = loadArtifact('AccountKeeper');
 const TOLD = ['Asked', 'DailySet', 'OwnerNamed', 'Stopped', 'OwnerChanged', 'HeirWaits'];
-/** Nothing is said about these, but they end that somebody is in it. */
-const CHANGES_WHO = ['GuardiansSet', 'HeirSet', 'Cleared', 'Left'];
+/** Nothing is said about these, but they begin or end that somebody is in it. */
+const CHANGES_WHO = ['Made', 'GuardiansSet', 'HeirSet', 'Cleared', 'Left'];
 const events = abi.filter((one) => one.type === 'event' && [...TOLD, ...CHANGES_WHO].includes(one.name));
 
 /** Whether an account names one of these: its key, the next one, the wallet for every day, a friend or the heir. */
@@ -177,6 +177,12 @@ export function warningOf({ name, args: told }: Pick<KeeperLog, 'name' | 'args'>
   }
 }
 
+/** Whether it only says how the account was made: its first everyday wallet is no change of one. */
+export function isMade(log: KeeperLog, all: readonly KeeperLog[]): boolean {
+  const of = ({ key, args: { safe } }: KeeperLog): string => `${key.split(':')[0]}:${String(safe).toLowerCase()}`;
+  return all.some((one) => one.name === 'Made' && of(one) === of(log));
+}
+
 /** How much of the silence has to pass before each word about it, in percent, the last one first. */
 const SILENCE_WORDS = [90, 75, 50];
 
@@ -218,6 +224,8 @@ const HOUR = 3_600;
 
 export class ProtectedAccountWarnings {
   private readonly silenceAt = new Map<number, number>();
+  /** Whose silence couldn't be looked at or said, on each network. They are asked again at the next round, and nobody waits for them. */
+  private readonly silenceLeft = new Map<number, ReadonlySet<string>>();
   /** Accounts to which something happened, on each network, until everybody who follows them was looked at. Absent at first: it is all of them. */
   private readonly unchecked = new Map<number, Set<string>>();
 
@@ -270,7 +278,9 @@ export class ProtectedAccountWarnings {
             return null;
           }),
       },
-    );
+      // No events now is no reason to keep a word about a silence back.
+    ).catch((why: unknown) => ({ why }));
+    let broke: { readonly why: unknown } | null = failed;
 
     // Whoever an event took out of the account has heard of it, and hears no more. As it was at that block, so that nobody goes before their last word.
     const out = new Set<Followed>();
@@ -278,30 +288,43 @@ export class ProtectedAccountWarnings {
       if (!changed.has(account.toLowerCase())) continue;
       // Who began to follow after that block may have been named after it too, or the account is that new: they are looked at once the block is theirs.
       const old = failed ? [] : rows.filter((row) => row.account === account && row.seenBlock <= settled);
-      const left = await this.without(old, () => chain.account(keeper, account, settled));
-      // Out at that block, and back since: the heir who takes it over right after they lost it. They stay, and are looked at again. So does whoever
-      // came and went since, until they were told.
-      const away = await this.without(left, () => chain.account(keeper, account, last));
-      const gone = await this.without(away, () => chain.account(keeper, account, head.block));
-      for (const row of gone) out.add(row);
-      if (gone.length === left.length && rows.every((row) => row.account !== account || old.includes(row)))
-        changed.delete(account.toLowerCase());
+      try {
+        const left = await this.without(old, () => chain.account(keeper, account, settled));
+        // Out at that block, and back since: the heir who takes it over right after they lost it. They stay, and are looked at again. So does whoever
+        // came and went since, until they were told.
+        const away = await this.without(left, () => chain.account(keeper, account, last));
+        const gone = await this.without(away, () => chain.account(keeper, account, head.block));
+        for (const row of gone) out.add(row);
+        if (gone.length === left.length && rows.every((row) => row.account !== account || old.includes(row)))
+          changed.delete(account.toLowerCase());
+      } catch (why) {
+        // It stays among the changed ones, and keeps nobody at another account waiting.
+        broke ??= { why };
+      }
     }
     for (const row of out) await this.deps.store.remove(row);
 
     // A silence lasts months on a real account and minutes on a test one: look often enough for either.
-    if (head.at >= (this.silenceAt.get(chainId) ?? 0)) {
-      for (const row of rows) {
-        if (out.has(row)) continue;
+    const due = head.at >= (this.silenceAt.get(chainId) ?? 0),
+      again = this.silenceLeft.get(chainId),
+      left = new Set<string>();
+    for (const row of rows) {
+      const one = `${row.userId}:${row.account}`;
+      if (out.has(row) || !(due || again?.has(one))) continue;
+      try {
         const now = await chain.account(keeper, row.account);
         const word = isIn(now, await this.held(row)) ? silenceWord(now, head.at) : null;
         if (!word || word.said === row.silenceSaid) continue;
         await this.say(row, word.said, { warning: 'silence', from: word.from });
         await this.deps.store.saidSilence(row, word.said);
+      } catch (why) {
+        left.add(one);
+        broke ??= { why };
       }
-      this.silenceAt.set(chainId, head.at + Math.min(HOUR, Math.floor(waits.silence / 20)));
     }
-    if (failed) throw failed.why;
+    this.silenceLeft.set(chainId, left);
+    if (due) this.silenceAt.set(chainId, head.at + Math.min(HOUR, Math.floor(waits.silence / 20)));
+    if (broke) throw broke.why;
   }
 
   private held = async ({ userId, keys }: Pick<Followed, 'userId' | 'keys'>): Promise<readonly string[]> => [
@@ -344,10 +367,11 @@ export class ProtectedAccountWarnings {
     let from = rows.reduce((least, row) => (row.seenBlock < least ? row.seenBlock : least), rows[0]?.seenBlock ?? last) + 1n;
     for (let read = 0; read < READS && from <= last; read++) {
       const to = from + BLOCKS - 1n < last ? from + BLOCKS - 1n : last;
-      for (const log of await logs(from, to)) {
+      const all = await logs(from, to);
+      for (const log of all) {
         const safe = String(log.args.safe).toLowerCase();
         changed.add(safe);
-        const word = warningOf(log);
+        const word = isMade(log, all) ? null : warningOf(log);
         if (!word) continue;
         for (const row of rows) {
           const key = `${log.key}:${safe}:${row.userId}`;
@@ -396,8 +420,10 @@ export class ProtectedAccountWarnings {
     // Everybody may read what stands on the chain. Being warned of it, day by day, is for those whose account it is and for those it names.
     if (!isIn(state, await this.held({ userId, keys: key ? [...known, key] : known })))
       throw refusal('FORBIDDEN', 'protocol.protected_account_not_in_it', 'this account names no wallet and no key of theirs.');
-    // From now on: what happened before is on the account itself.
-    const row = { userId, chainId, account, seenBlock: head.block, sinceBlock: made ?? head.block, key };
+    // From now on: what happened before is on the account itself. Others can still come in place of the newest blocks, so these are told like any.
+    const behind = this.deps.behind ?? 0n;
+    const seenBlock = head.block > behind ? head.block - behind : 0n;
+    const row = { userId, chainId, account, seenBlock, sinceBlock: made ?? head.block, key };
     if (!(await this.deps.store.add(row, PROTECTED_ACCOUNTS_FOLLOWED)))
       throw refusal('PRECONDITION_FAILED', 'protocol.protected_accounts_full', 'you follow as many accounts as one person can.');
   }

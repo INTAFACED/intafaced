@@ -2,12 +2,13 @@
 /** What a press in the room takes from another idea, and what it adds to somebody's own words. */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../base/still.ts';
 import type { Known, Plug } from '../../plug.ts';
 import type { AlonePart } from '../../plug/alone.ts';
 import type { LabAnswer, LabDraft, LabIdea, LabNo, LabPart, LabStarted } from '../../plug/lab.ts';
 import { LabRoom } from './index.tsx';
+import { LabPhone } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -50,7 +51,8 @@ afterEach(async () => {
 });
 const named = (words: string) => [...box.querySelectorAll('button')].find((one) => one.textContent === words);
 const press = (words: string): Promise<void> => act(async () => named(words)!.click());
-const room = (part: Partial<LabPart>): Promise<void> => {
+const room = (part: Partial<LabPart>, size: 'laptop' | 'phone' = 'laptop'): Promise<void> => {
+  const nothing = (): void => {};
   const plug = partial<Plug>({
     who: LOADING,
     account: LOADING,
@@ -58,6 +60,7 @@ const room = (part: Partial<LabPart>): Promise<void> => {
     candles: () => CANDLES,
     lab: partial<LabPart>({
       waits: LOADING,
+      goes: LOADING,
       unfinished: LOADING,
       ideas: LOADING,
       turn: LOADING,
@@ -69,7 +72,9 @@ const room = (part: Partial<LabPart>): Promise<void> => {
     }),
     alone: partial<AlonePart>({ may: LOADING, now: LOADING, runs: LOADING }),
   });
-  return act(async () => root.render(<LabRoom plug={plug} door={() => {}} />));
+  return act(async () =>
+    root.render(size === 'phone' ? <LabPhone plug={plug} back={nothing} door={nothing} /> : <LabRoom plug={plug} door={nothing} />),
+  );
 };
 
 // Catches: a test that takes the final check of another idea without its name and what that means before the press, and a yes that forgets what was
@@ -131,3 +136,20 @@ it('names the coin of every idea in the list, whatever coin its words name', asy
   const said = [...box.querySelectorAll('.lab-ideas .lab-idea .name small')].map((one) => one.textContent);
   expect(said).toEqual([expect.stringContaining('On SOL · 1 try'), expect.stringContaining('On BTC · 1 try')]);
 });
+
+// Catches: a yes that goes on after a reload, missing from the list or beside an offer to say yes once more (#20804).
+for (const size of ['laptop', 'phone'] as const)
+  it(`says in the list that a kept yes is on its way (${size})`, async () => {
+    if (size === 'phone') vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    const says = async (ideas: Known<readonly LabIdea[]>): Promise<string> => {
+      await room({ goes: still(known(true)), unfinished: still(known(null)), carried: () => '', ideas: still(ideas) }, size);
+      return box.textContent!;
+    };
+    expect(await says({ is: 'loading' })).toContain('Your test is on its way.');
+    expect(await says(known([]))).toContain('Your test is on its way.');
+    const beside = await says(known([OLDER]));
+    expect(beside).toContain('One more is on its way.');
+    expect(beside).toContain('the older idea');
+    expect(beside).not.toContain('Not tested yet');
+    vi.unstubAllGlobals();
+  });
