@@ -1,0 +1,12 @@
+const said = [];
+for (const q of ['payouts', 'track record', 'partner']) {
+  const a = await t.ask(q); said.push(q + ' => ' + String(a).slice(0, 220));
+  if (q === 'payouts') await t.snap('healthy-search-payouts');
+  const before = page.context().pages().length;
+  const popup = page.context().waitForEvent('page', { timeout: 20000 }).catch(() => null);
+  await page.keyboard.press('Enter');
+  const p = await popup;
+  if (p) { await p.waitForLoadState('domcontentloaded').catch(() => {}); said.push('  Enter opened ' + p.url()); await p.close(); } else said.push('  Enter opened no new page');
+  await page.keyboard.press('Escape');
+}
+print(said.join('\n'));
