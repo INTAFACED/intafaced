@@ -1,13 +1,13 @@
-await page.unrouteAll({behavior:'ignoreErrors'});
-await page.goto('https://app.local-test.invalid/coin/ETH'); await kit.wait(5000);
-for (let i=0;i<3&& await page.getByRole('button',{name:'Close',exact:true}).count();i++){ await page.getByRole('button',{name:'Close',exact:true}).last().click(); await kit.wait(1200); }
-await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await kit.wait(2000);
-const eth=page.getByRole('button',{name:/^EthereumETH/}); if (await eth.count()) { await eth.last().click(); await kit.wait(2000); }
-await page.getByText('From my wallet').click(); await kit.wait(2500);
-await page.getByText('Regularly',{exact:true}).click();
-const f = page.locator('form, .form').filter({hasText:'From my wallet'}).first();
-await f.getByRole('textbox').first().fill('25'); await kit.wait(2500);
-await page.getByRole('button',{name:/^Review/}).last().click(); await kit.wait(4000);
-const r = page.locator('form, .form, section').filter({hasText:/Hold|Confirm/}).last();
-print((await r.innerText()).replace(/\s+/g,' ').match(/Your wallet asks.{0,500}/)?.[0] ?? (await r.innerText()).replace(/\s+/g,' ').slice(0,500));
-print(JSON.stringify(await r.getByRole('button').allInnerTexts()));
+let n=0;
+await page.route('**/__test-wallet-provider/client/sendtx', async (route) => { n++; if (n>=2) return; await route.fallback(); });
+await page.getByRole('button',{name:'Hold to buy'}).click({delay:1700});
+for (let i=0;i<30 && n<2;i++) await kit.wait(1000);
+await kit.wait(1500);
+print('sends', n);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/(Your wallet asks|Waiting).{0,200}/)?.[0]??'');
+await t.snap('cut-before');
+await page.goto('about:blank');
+const p = await home('phone');
+await p.go('/money'); await kit.wait(4000);
+const s=(await p.page.locator('body').innerText()).replace(/\s+/g,' '); print(s.slice(0,900));
+await p.snap('cut-phone-money');
