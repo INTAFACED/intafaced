@@ -1,8 +1,4 @@
 t = await open('phone'); page = t.page;
-const b = page.getByRole('button', { name: /Hold to protect/ });
-await b.scrollIntoViewIfNeeded();
-const box = await b.boundingBox();
-await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(25000);
-await t.snap('protect-done');
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-1500));
+await t.snap('kept');
+const names = await page.locator('button').evaluateAll(els => els.map(e => (e.getAttribute('aria-label') || e.textContent).trim().replace(/\s+/g,' ').slice(0,50)));
+print(names.filter(n => /day|friend|heir|wallet|key|Send|Stop|back|warn/i.test(n)));
