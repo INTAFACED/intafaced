@@ -1,8 +1,2 @@
-const readA = async () => { const x = (await page.locator('body').innerText()).replace(/\s+/g,' '); const i = x.lastIndexOf('Your link $10.00'); return i<0 ? '(no link page) '+x.slice(x.indexOf('Between you'), x.indexOf('Between you')+120) : x.slice(i, i+90); };
-const readB = async () => (await B.page.locator('body').innerText()).replace(/\s+/g,' ').replace(/https?:\/\/\S+/g,'[link]').slice(-260);
-await B.page.getByRole('button',{name:/^Take \$10/}).click();
-let la='', lb=''; const t0=Date.now();
-while (Date.now()-t0 < 45000) { const a = await readA(), b = await readB(); const s=Math.round((Date.now()-t0)/1000);
- if (a!==la) { print(s+'s A:', a); la=a; }
- if (b!==lb) { print(s+'s B:', b); lb=b; } await page.waitForTimeout(1200); }
-await t.snap('a-collected'); await B.snap('b-collected');
+const x = (await page.locator('body').innerText()).replace(/\s+/g,' ').replace(/https?:\/\/\S+/g,'[link]'); print('URL', page.url().replace(/#.*/,'#…')); print(x.slice(-700));
+await t.snap('a-after-collect');
