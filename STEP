@@ -1,5 +1,0 @@
-await page.setViewportSize({width:1710,height:980});
-await page.context().clearCookies(); await page.evaluate(()=>{localStorage.clear(); sessionStorage.clear()});
-await page.goto(new URL('/login', page.url()).href); await page.waitForTimeout(4000);
-print(page.url(), await page.evaluate(()=>[...document.querySelectorAll('button, em')].filter(b=>b.getClientRects().length).map(b=>{const a=getComputedStyle(b,'::before');return [b.className,(b.innerText||'').slice(0,20),getComputedStyle(b).isolation,a.content,a.backdropFilter.slice(0,30)]}).filter(x=>x[2]==='isolate')));
-print(await t.snap('door'));
