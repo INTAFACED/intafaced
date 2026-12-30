@@ -1,28 +1,15 @@
 globalThis.P = print;
-globalThis.txt = async (pg, of = 'main.lab', most = 900) => flat(await pg.locator(of).first().innerText()).slice(0, most);
-globalThis.typeIn = async (pg) => { for (const [n, v] of AMOUNTS) await pg.getByRole('textbox', { name: n }).first().fill(v); for (const b of await pg.locator('.alone-asks.heavy .picks button:first-child, .alone-fields .alone-asks .picks button:first-child').all()) if ((await b.getAttribute('aria-pressed')) === 'false') await b.click(); await pg.waitForTimeout(600); };
-await idea(page, HOLDS);
-await page.locator('.alone-offer button').first().click();
-await typeIn(page);
-// The phone has the same form open: another device, so nothing but our service tells it.
-globalThis.ph = await home('phone');
-globalThis.pp = ph.page;
+await page.waitForFunction(() => /still open/.test(document.querySelector('main.lab')?.innerText ?? ''), null, { timeout: 200000, polling: 1000 }).catch(() => P('not open yet'));
+globalThis.SUB = (await X('/sub-accounts', acc(user))).at(-1).subAccount;
+await ends(user, Date.now() - 6e4);
 await pp.goto(kit.PUBLIC + '/lab');
-await pp.locator('.lab-idea', { hasText: 'try' }).first().tap({ timeout: 60000 });
-await pp.locator('.alone-offer button').first().tap({ timeout: 60000 });
-await typeIn(pp);
-// A second tab beside the first, that hears of it with its form filled in.
-globalThis.two = await page.context().newPage();
-await two.goto(kit.PUBLIC + '/lab');
-await two.locator('.lab-ideas .lab-idea').first().click({ timeout: 60000 });
-await two.locator('.alone-offer button').first().click({ timeout: 60000 });
-await typeIn(two);
-await page.locator('.alone-start button[type=submit]').click();
-await page.locator('main.lab.trading').waitFor({ timeout: 90000 });
-await pp.locator('.alone-start button[type=submit]').tap({ timeout: 3000 }).catch(() => P('phone: switched off already'));
-await two.waitForTimeout(5000);
-P('TAB ' + (await txt(two, '.alone-start', 230)) + ' // ' + (await txt(two, '.alone-start footer', 200)));
-P('PHONE ' + (await txt(pp, '.alone-start', 230)) + ' // ' + (await txt(pp, '.alone-start footer', 300)));
-await ph.snap('begun-elsewhere');
-P('ACCOUNTS ' + JSON.stringify(await X('/sub-accounts', acc(user))).slice(0, 300));
-await two.close();
+await pp.locator('.lab-idea', { hasText: /permission|Trades by itself/ }).first().tap({ timeout: 60000 });
+const lists = [];
+pp.on('response', async (r) => { if (/strategyRuns\.(list|stop|bringBack)/.test(r.url())) { const s = await r.text().catch(() => ''); lists.push(/strategyRuns\.(\w+)/.exec(r.url())[1] + ' ' + r.status() + ' ' + (/"needsThem":\w+/.exec(s)?.[0] ?? '') + ' ' + (/"open":(null|\[\]|\[.{12})/.exec(s)?.[0] ?? '') + (/"state":"\w+"/.exec(s)?.[0] ?? '') + (/"closing"/.test(s) ? ' closing' : '')); } });
+await pp.getByRole('button', { name: 'Stop it and close with your wallet', exact: true }).tap({ timeout: 90000 });
+let last = '';
+for (let i = 0; i < 100; i++) { const now = (await txt(pp, 'main.lab', 260)).slice(100) + ' // ' + (await txt(pp, '.alone-foot', 160).catch(() => '')); if (now !== last) P(i + ' ' + now); last = now; if (/is back with/.test(now)) break; await pp.waitForTimeout(300); }
+P(lists.join('\n'));
+await ph.snap('one-press-closed');
+P('ITS ' + JSON.stringify(await book(user, SUB)).slice(0, 140) + ' OWN ' + JSON.stringify((await book(user)).balances).slice(0, 60));
+P('FILLS ' + (await X('/fills', { ...acc(user, SUB), since: new Date(Date.now() - 72e5).toISOString() })).map((f) => f.side + ' ' + f.amount).join(', '));
