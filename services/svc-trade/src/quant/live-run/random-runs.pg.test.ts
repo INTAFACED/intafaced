@@ -887,7 +887,7 @@ class Story {
       return;
     }
     if (roll <= 30) return this.stop(run, r.one(['close', 'keep'] as const)!);
-    if (roll <= 32) return this.stopAll(r.one(['close', 'keep'] as const)!);
+    if (roll <= 32) return void (await this.stopAll(r.one(['close', 'keep'] as const)!));
     // Mostly the money of one that is over, for there it comes home.
     const past = r.is(0.8) ? (r.one(this.runs.filter((one) => one.over !== null)) ?? run) : run;
     if (roll <= 38) return this.back(past);
