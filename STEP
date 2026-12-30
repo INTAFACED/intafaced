@@ -1,3 +1,11 @@
 const f = page.locator('form.alone-start');
-print(await f.locator('input').evaluateAll(a=>a.map(x=>x.value).join(',')));
-print((await f.innerText()).replace(/\n+/g,' | '));
+const inp = f.locator('input');
+for (const [i, v] of [[0,'500'],[1,'200'],[2,'50'],[3,'100']]) await inp.nth(i).fill(v);
+await page.waitForTimeout(2000);
+let s = (await f.innerText()).replace(/\n+/g,' | ');
+print(s.match(/What that means.{0,900}/)?.[0]);
+const go = f.getByRole('button', { name: /^Let it trade/ });
+print('enabled', await go.isEnabled());
+if (await go.isEnabled()) { await go.click(); await page.waitForTimeout(45000); }
+s = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+print(s.slice(0,1500));
