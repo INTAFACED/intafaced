@@ -1,7 +1,10 @@
-const hook = () => { const real=window.fetch.bind(window); window.__sent=[]; window.__drop=0; window.fetch=async(...a)=>{ const u=String(a[0]?.url??a[0]); if(/\/venue\/submit/.test(u)){ const drop=window.__drop>0; if(drop) window.__drop--; const r=await real(...a); await r.clone().text(); window.__sent.push(r.status+(drop?' reply dropped':'')); if(drop) throw new TypeError('Failed to fetch'); return r; } return real(...a); }; }
-;
 t = await home('phone'); page = t.page;
-await page.addInitScript(hook);
-await page.goto('https://app.local-test.invalid/coin/BTC'); await page.waitForTimeout(5000);
-await t.snap('phone-btc');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+print(await t.long('ETH', 100, { stop: false, send: false }).catch(e=>'ERR '+String(e).slice(0,500)));
+await page.evaluate(()=>{ window.__sent=[]; window.__drop=1; });
+const hold = page.getByRole('button',{name:/^Hold to long/i}).last();
+await t.snap('phone-review');
+await hold.click({delay:1800});
+const dlg=()=>page.getByRole('dialog').last().innerText().then(a=>a.replace(/\s+/g,' ').slice(0,700)).catch(()=>'(no dialog)');
+let last=''; for(let i=0;i<40;i++){ await page.waitForTimeout(500); const x=await dlg(); const k=x.replace(/· \d+s/,''); if(k!==last){ last=k; print((i*0.5)+'s: '+x); await t.snap('phone-long-'+i); } if(/There is an answer now/.test(x)) break; }
+print('sent', await page.evaluate(()=>window.__sent));
+print(kit.bookLine(await kit.venueBook(user)));
