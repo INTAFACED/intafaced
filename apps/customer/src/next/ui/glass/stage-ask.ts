@@ -2,6 +2,7 @@
  * A sentence that says what to do and leaves something out: "buy btc", "send", "short eth 500". The line at the top opens the form where the rest is
  * typed, with everything that was said already in it. What it didn't say stays empty; nothing is guessed and nothing is sent.
  */
+import { EVERY, listOf, short as briefly } from '../pay/words.ts';
 import { add, cmp, isDec, mul, places, toPixel } from '../../base/dec.ts';
 import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
@@ -13,6 +14,7 @@ import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { POLITE, readPay } from '../../base/pay-said.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { several, shareCovered } from '../../base/cover.ts';
 import { withoutForeign } from '../../base/foreign-money.ts';
@@ -244,8 +246,6 @@ const DEEDS: readonly (readonly [Deed, RegExp])[] = [
   ['send', /^(?:send|pay|transfer|wire)\b/],
   ['buy', /^(?:buy|purchase|invest in|ape(?: into)?|pick up|get)\b/],
 ];
-const POLITE =
-  /^(?:(?:please|pls|hey|ok|can you|could you|can i|let'?s|help me(?: to)?|i(?: want| wanna| need|'?d like| would like|'?m going)(?: to)?|i)\s+)+/;
 const NEGATED =
   /^not\b|\b(?:don'?t|doesn'?t|didn'?t|do not|does not|did not|never|won'?t|wouldn'?t|shouldn'?t|can'?t|cannot|not to|no longer)\b/;
 /** "Btc stop", "sol buy": the same two words the other way round. Never flip cancellation or negation words into a trade deed. */
@@ -256,11 +256,68 @@ const BESIDE =
   /^(?:[$\d].*|x|everything|anything|something|them|worst|best|losing|losers?|winning|winners?|red|green|stop|sl|target|tp|limit|leverage|percent|profit|loss|below|above|under|over|about|hits?|reaches|gets|goes|falls?|drops?|rises?|around|near)$/;
 /** "Close my account" ends no trade: the line that closes the account answers it. */
 const ACCOUNT = /^close (?:my |the |this )?account(?: (?:please|now))*$/;
+/** "Pay trading 50" is about a place of their own, and no person. */
+const PLACES =
+  /^(?:trading|wallet|spending|savings?|vault|pot|safe|exchange|futures|spot|account|desk|bank|card|cash|fees?|everyone|everybody|them|him|her)$/i;
+/** Dollars, and the coins that everybody names, also while the list of what is traded isn't there yet. */
+const COIN = /^(?:usdc?|usdt|dollars?|eth|ether|ethereum|btc|bitcoin|sol|solana)$/i;
+/** "Send eth 0.5" is half a coin, and nobody called eth is paid fifty cents. Whoever means a person of that name writes the @. */
+function isCoin(plug: Plug, name: string, words: string): boolean {
+  if (words.toLowerCase().includes(`@${name.toLowerCase()}`)) return false;
+  const is = (one: string | null | undefined): boolean => one?.toLowerCase() === name.toLowerCase();
+  return (
+    COIN.test(name) ||
+    !!known(plug.daily?.assets.read())?.some((a) => is(a.symbol) || is(a.name)) ||
+    !!known(plug.holdings.read())?.some((h) => is(h.asset) || is(h.name))
+  );
+}
+/** A sentence about paying people. An address or a name they gave one stays with the form for addresses. */
+function payOf(plug: Plug, words: string): Opens | null {
+  if (known(plug.pay?.here.read()) !== true) return null;
+  const said = readPay(words.trim().replace(POLITE, ''));
+  if (!said || said.names.some((n) => PLACES.test(n))) return null;
+  const { way, amount, names, note, every, link, me } = said,
+    calls = new Set((known(plug.money?.people.read()) ?? []).flatMap((p) => (p.name ? [p.name.toLowerCase()] : [])));
+  if (way === 'pay' && !names.length && !link) return null;
+  // A handle is one word. "My wallet", "trading account" or "the landlord" is a place of their own, or somebody whom the form for sending asks about.
+  if (way === 'pay' && names.some((n) => /\s/.test(n) || isCoin(plug, n, words))) return null;
+  if (way === 'pay' && names.length === 1 && calls.has(names[0]!.toLowerCase())) return null;
+  if (names.length > 1 && way === 'pay') return null;
+  const who = listOf(names.map((n) => `@${n}`)),
+    much = amount ? briefly(amount) : null;
+  return {
+    deed: 'send',
+    title:
+      way === 'split'
+        ? [names.length || !note ? 'Split' : `Split the ${note}:`, much ?? 'a bill', who && `with ${who}`].filter(Boolean).join(' ')
+        : way === 'ask'
+          ? `Ask ${who} for ${much ?? 'money'}`
+          : link
+            ? `A link with ${much ?? 'money'} in it`
+            : `Pay ${who}${much ? ` ${much}` : ''}${every ? ` ${EVERY[every]}` : ''}`,
+    note: way === 'pay' ? 'fills in the form, and pays nothing yet' : 'fills in the form, and asks nobody yet',
+    page: {
+      k: 'pay',
+      way,
+      names,
+      me,
+      link,
+      ...(amount ? { amount } : {}),
+      ...(note ? { note } : {}),
+      ...(every ? { every } : {}),
+    },
+    asset: null,
+    sign: way === 'split' ? 'people' : link ? 'link' : 'person',
+    verb: 'Open the form',
+  };
+}
 /**
  * Its form, and what else could be meant. An empty list: the sentence isn't one of these. A name that only begins several ("pen"), or that two things
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
 export function formsOf(plug: Plug, words: string): readonly Opens[] {
+  const paid = payOf(plug, words);
+  if (paid) return [paid];
   const typed = inOurWords(ownMoney(words));
   // The line reads a sentence first, so that "buy 500, no wait, 300 of eth" is 300 here as well. What was taken back, or can mean two things, opens nothing.
   const line = plug.say?.(typed, null, { owns: true }),
@@ -284,6 +341,15 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   if (ACCOUNT.test(t)) return [];
   const hit = DEEDS.find(([, re]) => re.test(t));
   if (!hit) return [];
+  // A named source belongs to the command. Neither the address form nor its recipient picker can carry it.
+  if ((hit[0] === 'send' || hit[0] === 'withdraw' || hit[0] === 'add') && /\b(?:from|out of)\b/i.test(typed)) return [];
+  // Never turn a withdrawal with a stray address into a transfer to the person's own wallet.
+  if (
+    hit[0] === 'withdraw' &&
+    /\b0x/i.test(text) &&
+    (!to || !/\b(?:to|into)\s+0x[0-9a-f]{40}[.!?]?\s*$/i.test(text) || /\b0x/i.test(text.replace(to, '')))
+  )
+    return [];
   const [said, re] = hit,
     // "Withdraw 50 to 0x…" goes to whoever has that address.
     deed = to && said === 'withdraw' ? 'send' : said,

@@ -20,18 +20,26 @@ It trades nothing. It holds no key, sends no order, and reaches no address outsi
 | A hole in the prices is named, never filled                                           | `src/market/history.ts` (`refuseHoles`)                                                                                                        |
 | How much can be lost                                                                  | `src/engine/loss.ts`                                                                                                                           |
 | No market is left out                                                                 | `src/lab/markets.ts` (`together`)                                                                                                              |
+| What breaks on our side is no try, and runs at the next press                         | `src/lab/tests.ts` (`failed`, `lab.failed`), `src/lab/ideas.ts` (`counts`), `test/e2e/broke.test.ts`                                           |
 | A deleted idea is gone, and its tries go on counting                                  | `src/lab/forget.ts`, `drizzle/` (`gone_tests`: no words, rules, trades or money), `test/e2e/forget.test.ts`                                    |
 
 ## Words
 
+Every market the exchange lists can be named (`src/market/coins.ts`, `src/intake/coins.ts`). Where a name is also an ordinary word, as NEAR or MOVE, small letters bring a question and never a guess: `NEAR`, `$NEAR` and `near-perp` are the coin. PEPE is asked about too, because the exchange trades it a thousand at a time as kPEPE. Markets of other exchanges inside this one (`xyz:GOLD`) have other fees and cannot be tested yet.
+
 One market and one stop in every idea, in the text or in the form. A candle length or size somebody left out becomes one hour and all the money, which a note says before the yes. `notNamed` tells it to whatever starts a run with money: that has to ask and never takes the filled-in value. Conditions:
 
 - **Values:** price, open, high, low, volume, `20 EMA`, `50 SMA` or `50 day average`, `14 RSI`, `RSI(14)`, `20 bar high`, `highest close of the last 20 bars` (or high, low, open, volume), `average volume over 20 bars`, numbers. `20 bar high` and `highest price` mean the highest high. A high or low over some bars is that of the candles before this one. Lengths in days, hours or minutes become candles of the chart, and a note says how many.
-- **Comparisons:** crosses above or below, breaks, rises, falls, is above or below, is at least or at most (`>`, `>=`, `<`, `<=`), `makes a new 20 bar high`, `it crosses back below`, `the opposite happens`. Join with `and`, `or` and brackets; without brackets `and` binds tighter.
-- **Moves:** `falls 5% in a day`, `is up 3% in 12 hours`: the price against where it was so long before.
-- **Actions:** buy or go long, sell, close, sell short, cover.
+- **Comparisons:** crosses above or below (also `crosses 30 from below`, `crosses its average going up`), breaks, rises, falls, `drops to 60000`, touches, is above or below, is at least or at most (`>`, `>=`, `<`, `<=`), `makes a new 20 bar high`, `it crosses back below`, `the opposite happens`, `3% below the 50 SMA`. Join with `and`, `or`, `but only if`, `while`, `unless` and brackets; without brackets `and` binds tighter. `but only if` and `unless` speak of everything before them, so with an `or` there they need brackets.
+- **Moves:** `falls 5% in a day`, `is up 3% in 12 hours`, `on a 5% drop in a day`, `5% off its 7 day high`: the price against where it was so long before, or against a level. `down 3 days in a row`, `three red candles`.
+- **Lines with usual numbers:** RSI without a length (14), oversold and overbought (30 and 70), MACD (12, 26, 9), Bollinger bands (20 and 2), a golden cross (50 and 200), the usual volume (20). A note says each of them before the yes.
+- **Actions:** buy, grab, go long, sell, get out, close, sell short, cover, also as `Entry: ...` and `Exit: ...`, and as a question about the past (`what if I bought BTC when ... and sold after a day`). An entry that names no side buys, which a note says. An exit may also say `at a 5% profit`, `when it's up 3% or down 4%` (target and stop), `after 3 days`, `at the upper band`.
 
-Every word means something or is refused by name. Fillers ("the", "I want to") are skipped only at the start of a sentence and between an action and its "when", never after a condition, a size or a stop. So these are refused: `not`, `only`, `unless`, `until`, `twice`, `again`, `for 3 bars`, `above 9 or below 3`, `3% above`, `or` with `and` and a comma, `it` when several values were named, and an exit that could end the long or the short.
+Where a level can be reached from two sides, as in `buy at 60000`, the lab asks. An exit is taken from the side its entry left open: bought at an RSI below 30 and sold at 50 is on the way up. "It" is what was spoken of before. After `5% below its average`, "it" is the average, and `above` alone is asked about. A price is never compared with an RSI or a volume.
+
+Every word means something or is refused by name. Fillers ("the", "I want to") are skipped only at the start of a sentence and between an action and its "when", never after a condition, a size or a stop. A few words before a colon at the very start are a title, if none of them could change a rule, and a note says so. What cannot be read is read once more with its spelling put right (`src/intake/spelling.ts`): only slips that can have been one word, each with a note. So these are refused: `only` before a rule, `until`, `twice`, `again`, `for 3 bars`, `or` with `and` and a comma, `it` when several values were named, times of day, parts of a position, trailing stops, leverage, and an exit that could end the long or the short.
+
+How well it understands people is counted on sentences nobody builds for, each with its meaning written down first. Understood wrongly counts apart from not understood, and has to stay at 0.
 
 ## Pine
 
@@ -88,6 +96,8 @@ Rules and Pine are worked out in the lab's own process. So no number may get lar
 ## Where the prices come from
 
 From the practice exchange on the same machine (`LAB_HISTORY_URL`, `packages/venue-practice/src/past-door.ts`). It is the one program that reads the real market, and live prices go first there. So the first test on a market can take some minutes: until its history is here the lab answers `lab.collecting`, goes on by itself, and the caller asks again. A closed candle never changes, so each is read once, for everybody, and kept. The exchange itself gives out only the newest 5,000 candles of a length (208 days of hours); what we have kept stays when it forgets.
+
+A period begins on the first whole day on which the coin was traded there. The exchange also gives out candles from before that for many coins, with a volume of 0, prices from elsewhere and no funding rate, and a test on them would show a profit nobody could have made. The hour of the first funding rate decides (`History.span`). `earliest` in the draft and in `/v1/markets/:coin` says the day, a note says it before the yes, and whoever asks for earlier days gets the period from that day on. A coin with too few candles is refused with the draft, together with the length that would do.
 
 Every result names its source, period and number of candles. A period with a hole is refused, with the longest stretch that has none.
 

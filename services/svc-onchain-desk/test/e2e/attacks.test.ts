@@ -9,6 +9,7 @@ import {
   planId,
   scheduleId,
   startCalls,
+  STOP_ORDER,
   throughAccount,
   transferCall,
   type PlanParams,
@@ -631,7 +632,7 @@ describe('orders made elsewhere, to break us', () => {
     const calls = [
       create({ handler: w.chain.repeatOrder, salt: toHex(1n, { size: 32 }), staticInput: huge }),
       create({ handler: w.chain.repeatOrder, salt: toHex(2n, { size: 32 }), staticInput: '0x1234' }),
-      create({ handler: COW.stopOrder.address, salt: toHex(3n, { size: 32 }), staticInput: '0x' }),
+      create({ handler: STOP_ORDER, salt: toHex(3n, { size: 32 }), staticInput: '0x' }),
       ...dust.map(create),
       ...registered,
     ];

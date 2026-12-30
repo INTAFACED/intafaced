@@ -9,7 +9,7 @@ import type { Draft, Hold, Known, Live, Market, Order, OrderRecord, Outcome, Plu
 import { still } from '../../base/known';
 import { cell } from '../../live/cell';
 import { SEEN } from '../columns/meant';
-import { isHeard } from '../columns/left';
+import { leftFor } from '../columns/left';
 import { Engine, Shell } from './core';
 import { Edit, Review } from './Review';
 
@@ -57,6 +57,7 @@ const holds = (value: readonly Hold[]) => {
   for (const tell of watching) tell();
 };
 const plug = partial<Plug>({
+  noticeScope: live('late'),
   mode: 'test',
   // A slow exchange makes what the page knows old, and the engine reads it again for each review and before each send.
   account: live({}, 'old') as never,
@@ -473,10 +474,10 @@ test('what became of an order counts as read once its own window has said it', a
   await pass(1_000);
   await press();
   await pass(2_000);
-  expect(isHeard(told)).toBe(false);
+  expect(leftFor(plug).isHeard(told)).toBe(false);
   await act(async () => became.set({ is: 'known', value: [told], at: 1 }));
   expect(said()).toContain(told.words);
-  expect(isHeard(told)).toBe(true);
+  expect(leftFor(plug).isHeard(told)).toBe(true);
 });
 
 // Catches: a stop moved further away without a word, because the page's own look at the old one was seconds old.
@@ -568,6 +569,67 @@ test.each(['0', '0.0002'])('an open limit receipt follows its own later fill fro
   expect(said()).not.toContain('Set auto-sell');
   expect(said()).not.toContain('Remainder unconfirmed');
   await act(async () => read('known', { guards: [], guardsRead: 'old' }));
+  expect(said()).not.toContain('Active');
+});
+
+// Catches: confusing an exit on a resting entry with a live stop or treating an unread stop as absent (#20110).
+test.each(['long', 'short'] as const)('a resting %s follows only its fill and shows the exact uncovered size', async (side) => {
+  const orders = cell<readonly Order[]>();
+  const records = cell<readonly OrderRecord[]>();
+  const trigger = side === 'long' ? '49000' : '51000';
+  const direction = side === 'long' ? 'buy' : 'sell';
+  const account: Plug = {
+    ...plug,
+    orders,
+    records,
+    send: async () => ({ result: 'accepted', filled: '0', price: null, orders: ['a', 's'], protected: false }),
+  };
+  await show({ ...buy, side, kind: 'limit', price: '50000', lasts: 'maker only', stop: trigger } as Draft, account);
+  await pass(1000);
+  await press();
+  await pass(6000);
+  expect(said()).toContain('No fill confirmed');
+  const entry = partial<Order>({
+    id: 'a',
+    market: 'BTC-PERP',
+    side: direction,
+    kind: 'limit',
+    role: 'entry',
+    size: '0.001',
+    filled: '0',
+    price: '50000',
+  });
+  await act(async () => orders.set({ is: 'known', at: Date.now(), value: [entry] }));
+  expect(said()).toContain('Limit order placed');
+  expect(said()).toContain('Unconfirmed');
+  await act(async () =>
+    orders.set({ is: 'known', at: Date.now(), value: [entry, { ...entry, id: 's', waitsFor: 'a', role: 'stop', kind: 'stop', trigger }] }),
+  );
+  expect(said()).toContain('Awaiting fill');
+  expect(said()).not.toContain('Active');
+  await act(async () => {
+    orders.set({ is: 'known', at: Date.now(), value: [] });
+    records.set({
+      is: 'known',
+      at: Date.now(),
+      value: [
+        partial<OrderRecord>({
+          id: 'a',
+          side: direction,
+          market: 'BTC-PERP',
+          did: 'opened',
+          size: '0.001',
+          price: '50000',
+          at: Date.now(),
+        }),
+      ],
+    });
+    read('known', { side, guardsRead: 'unknown' });
+  });
+  expect(said()).toContain('Trade filled');
+  expect(said()).not.toMatch(/Active|Set auto-|has no auto-/);
+  await act(async () => read('known', { side, guardsRead: 'known', guards: [{ ...armed, trigger, covers: '0.0006' }] }));
+  expect(said()).toContain('0.0004 BTC uncovered');
   expect(said()).not.toContain('Active');
 });
 

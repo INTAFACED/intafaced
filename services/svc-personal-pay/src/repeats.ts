@@ -2,22 +2,10 @@ import { Refusal } from '@intafaced/feature-kit';
 import type { Every, Repeat, Signed, ToSign } from '@intafaced/personal-pay-contract';
 import type { App } from './app.js';
 import { transact, type Db } from './db.js';
-import { hashOf, idFrom } from './ids.js';
-import {
-  addPayment,
-  enough,
-  fitting,
-  madeBefore,
-  onePersonAtATime,
-  positive,
-  room,
-  seenNow,
-  stoppable,
-  stopWords,
-  takeSignatures,
-  takeStops,
-} from './payments.js';
+import { hashOf, idFrom, ownId } from './ids.js';
+import { addPayment, fitting, lookedAt, madeBefore, positive, room, stoppable, stopWords, takeSignatures, takeStops } from './payments.js';
 import { payee, walletOf, type Who } from './people.js';
+import { onePersonAtATime, seenNow, withMoney } from './purse.js';
 import { paymentsWhere, termsOf } from './rows.js';
 import { repeatOf, type RepeatRow } from './views.js';
 
@@ -39,7 +27,7 @@ export function after(start: bigint, every: Every, count: number): bigint {
 
 async function mineWith(app: App, who: Who, id: string) {
   const { sql } = app;
-  const [repeat] = await sql<RepeatRow[]>`SELECT * FROM repeats WHERE id::text = ${id} AND owner = ${who.id}`;
+  const [repeat] = await sql<RepeatRow[]>`SELECT * FROM repeats WHERE given::text = ${id} AND owner = ${who.id}`;
   if (!repeat) throw new Refusal('personal_pay.not_found', 'There is nothing of yours here.');
   return { repeat, payments: await paymentsWhere(sql, sql`p.repeat_id = ${repeat.id}`) };
 }
@@ -52,26 +40,26 @@ export async function createRepeat(
   app: App,
   who: Who,
   input: { id: string; to: string; amount: string; note: string; every: Every; times: number; sawChange?: string | undefined },
-): Promise<{ repeat: Repeat; toSign: ToSign[] }> {
+): Promise<{ repeat: Repeat; paidTo: string; toSign: ToSign[] }> {
   const me = await walletOf(app, who);
   const [units, hash] = [positive(input.amount), hashOf(['repeat', input.to, input.amount, input.note, input.every, input.times])];
+  const id = ownId(who.id, input.id);
   const known = async (db: Db) => {
-    const [row] = await db<RepeatRow[]>`SELECT * FROM repeats WHERE id = ${input.id}`;
-    return madeBefore(row, { who: row?.owner === who.id, hash });
+    const [row] = await db<RepeatRow[]>`SELECT * FROM repeats WHERE given = ${input.id} AND owner = ${who.id}`;
+    return madeBefore(row, hash);
   };
   if (!(await known(app.sql))) {
     const { time } = seenNow(app);
     const to = await payee(app, who, { typed: input.to, saw: input.sawChange });
-    await enough(app, me, units);
-    await transact(app.sql, async (tx) => {
-      await onePersonAtATime(tx, who.id);
+    await withMoney(app, { id: who.id, wallet: me.wallet }, async (tx, enough) => {
       if (await known(tx)) return;
       await room(tx, who.id);
-      await tx`INSERT INTO repeats (id, owner, every, times, request_hash) VALUES (${input.id}, ${who.id}, ${input.every}, ${input.times}, ${hash})`;
+      await enough(units);
+      await tx`INSERT INTO repeats (id, given, owner, every, times, request_hash) VALUES (${id}, ${input.id}, ${who.id}, ${input.every}, ${input.times}, ${hash})`;
       for (let n = 0; n < input.times; n++) {
         const [starts, ends] = [after(time, input.every, n), after(time, input.every, n + 1)];
         await addPayment(tx, {
-          id: idFrom(input.id, n + 1),
+          id: idFrom(id, n + 1),
           kind: 'repeat',
           creator: who.id,
           from: me,
@@ -82,7 +70,7 @@ export async function createRepeat(
           // The token wants a time strictly after `validAfter`, so the first second counts.
           validAfter: starts - 1n,
           validBefore: ends < starts + LONGEST_WAIT ? ends : starts + LONGEST_WAIT,
-          repeat: input.id,
+          repeat: id,
           place: n + 1,
         });
       }
@@ -90,8 +78,12 @@ export async function createRepeat(
   }
   const { repeat, payments } = await mineWith(app, who, input.id);
   const unsigned = payments.filter((p) => p.signature === null && p.outcome === null);
+  await lookedAt(app, unsigned, input.sawChange);
+  const [first] = payments;
+  if (!first) throw new Error('a repeat without payments');
   return {
     repeat: repeatOf(app, repeat, payments),
+    paidTo: first.to_wallet,
     toSign: unsigned.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })),
   };
 }
@@ -102,13 +94,13 @@ export async function signRepeat(app: App, who: Who, { id, signatures }: { id: s
   return readRepeat(app, who, id);
 }
 export async function repeatStopWords(app: App, who: Who, id: string): Promise<{ toSign: ToSign[] }> {
-  return { toSign: stopWords(app, (await mineWith(app, who, id)).payments) };
+  return { toSign: stopWords(app, who, (await mineWith(app, who, id)).payments) };
 }
 /** Every payment that isn't final needs its signature, also one that is in a block already: the network could still take that block back. */
 export async function stopRepeat(app: App, who: Who, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Repeat> {
   const { repeat, payments } = await mineWith(app, who, id);
   const rows = stoppable(payments);
-  const good = await fitting(rows, signatures, (p) => app.network.stopData(termsOf(p)));
+  const good = await fitting(who, rows, { signatures, data: (p) => app.network.stopData(termsOf(p)) });
   await transact(app.sql, async (tx) => {
     await onePersonAtATime(tx, who.id);
     await tx`UPDATE repeats SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE id = ${repeat.id}`;

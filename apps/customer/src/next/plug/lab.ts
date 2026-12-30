@@ -55,7 +55,13 @@ export interface LabDraft {
   readonly says: readonly string[];
   /** What it left out, or does otherwise than they may think. */
   readonly notes: readonly LabRemark[];
+  /** What they never said and the lab filled in, so the page asks for it before the yes. `part` is how much of the money goes into each trade. */
+  readonly assumed: readonly ('step' | 'part')[];
+  /** How much of the money goes into each trade, in percent. Null: it is an amount in dollars. */
+  readonly part: Dec | null;
   readonly rates: LabRates | null;
+  /** What the test begins with. */
+  readonly money: Dec;
   /** The days it will be tested on. The last stretch of them stays closed for the final check. */
   readonly from: Time | null;
   readonly until: Time;
@@ -126,6 +132,8 @@ export interface LabResult {
     readonly checks: readonly LabCheck[];
     /** Of 100 versions that traded as often and as long, but began at random moments, so many did at least as well. Null: nobody can tell. */
     readonly luckIn100: number | null;
+    /** False: somebody gave a cost lower than anybody really pays, so the result is better than the truth and nothing may praise it. */
+    readonly realCosts: boolean;
   } | null;
   /** How much can be lost, every figure as a positive one. Null: it isn't known. */
   readonly hurts: {
@@ -153,7 +161,7 @@ export interface LabTest {
   readonly coin: LabCoin;
   readonly step: LabStep;
   readonly name: string;
-  /** What they typed, to change it. Null: only a piece of it is known any more, or it was code. */
+  /** What they typed or pasted, to change it. Null: it isn't known. */
   readonly words: string | null;
   readonly says: readonly string[];
   readonly numbers: readonly LabNumber[];
@@ -166,7 +174,10 @@ export interface LabTest {
   readonly madeUp: boolean;
   readonly notAPromise: string;
   readonly state:
-    { readonly is: 'running' } | { readonly is: 'failed'; readonly words: string } | { readonly is: 'done'; readonly result: LabResult };
+    | { readonly is: 'running' }
+    /** `ours`: it broke here and is no try, so the same can be tested again. */
+    | { readonly is: 'failed'; readonly words: string; readonly ours: boolean }
+    | { readonly is: 'done'; readonly result: LabResult };
 }
 /** The days that nobody has looked at. They can be opened once. `spoiled`: another idea has shown some of them since. */
 export interface LabKept {
@@ -190,6 +201,8 @@ export interface LabRow {
   readonly id: string;
   readonly kind: 'try' | 'final';
   readonly nr: number;
+  /** The words it tested, which may be others than those the idea began with. Null: not known. */
+  readonly name: string | null;
   readonly at: Time;
   readonly state: 'running' | 'done' | 'failed';
   readonly netPercent: Dec | null;
@@ -221,28 +234,53 @@ export interface LabStarted {
   readonly repeated: boolean;
 }
 
+/** `past`: the prices of a coin nobody tested yet are being fetched. `lab`: the lab stopped answering after it was asked, and is asked for the same again. */
+export interface LabWait {
+  readonly since: Time;
+  readonly for: 'past' | 'lab';
+  /** Roughly when it is over. Null: nobody knows. */
+  readonly until: Time | null;
+}
+/** An idea somebody said yes to that was never tested, because the app was closed while the first prices of its coin were fetched. */
+export interface LabUnfinished {
+  readonly words: string;
+  readonly coin: LabCoin;
+}
+
 export interface LabPart {
-  /** The past of a coin nobody asked for yet is on its way, and whatever was pressed waits for it. */
-  readonly collects: Live<boolean>;
+  /** What was pressed takes longer than an answer does. Null: nothing waits. */
+  readonly waits: Live<LabWait | null>;
   /** This person's own, the newest first. */
   readonly ideas: Live<readonly LabIdea[]>;
+  readonly unfinished: Live<LabUnfinished | null>;
   /** Every test of one idea, the newest first. */
   tests(idea: string): Live<readonly LabRow[]>;
   test(id: string): Live<LabTest>;
   elsewhere(test: string): Live<LabElsewhere>;
-  /** Reads an idea back. It tests nothing. */
-  read(ask: { readonly text: string; readonly by: 'words' | 'pine'; readonly settings: LabSettings }): Promise<LabAnswer<LabDraft>>;
+  /** Reads an idea back. It tests nothing. `stop`: the words were changed, or they went to something else, while the lab still looked a coin up. */
+  read(ask: {
+    readonly text: string;
+    readonly by: 'words' | 'pine';
+    readonly settings: LabSettings;
+    readonly stop?: AbortSignal;
+  }): Promise<LabAnswer<LabDraft>>;
   /**
    * Tests what somebody said yes to, on $1,000. `idea`: it is a changed version of that one, so it counts as one more try of it. `nothingKept`:
-   * they were told that these days hold no final check any more, and want to see them all the same.
+   * they were told that these days hold no final check any more, and want to see them all the same. `stop`: they took it back while it waited for
+   * the past of a coin, so nothing is tested.
    */
-  confirm(draft: string, how?: { readonly idea?: string; readonly nothingKept?: true }): Promise<LabAnswer<LabStarted>>;
+  confirm(
+    draft: string,
+    how?: { readonly idea?: string; readonly nothingKept?: true; readonly stop?: AbortSignal },
+  ): Promise<LabAnswer<LabStarted>>;
   /** The idea of this test with other numbers, by their `key`: one more try. */
   again(test: string, numbers: Readonly<Record<string, Dec>>): Promise<LabAnswer<LabStarted>>;
   /** The one look at the days kept back, with exactly what this test tested. It can't be taken back. */
   final(test: string): Promise<LabAnswer<LabStarted>>;
   /** What this test tested, on another market. */
   also(test: string, coin: LabCoin): Promise<LabAnswer<LabStarted>>;
+  /** Deletes an idea for good, with its words, tests and results. How often somebody tried stays, and the answer says so. */
+  forget(idea: string): Promise<LabAnswer<{ readonly says: string }>>;
   /** Lets it trade by itself. Absent until there is an engine for it, and then no screen offers it. */
   run?(test: string): Promise<LabAnswer<{ readonly id: string }>>;
 }

@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import { sleep } from '@intafaced/contracts/sleep';
-import type { OrderView } from '@intafaced/onchain-desk-contract';
+import { NETWORK, type OrderView } from '@intafaced/onchain-desk-contract';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import { usdc, World } from '../support/world.js';
 import { LOOK_MS, startAnvil, USDC, WETH } from '../support/local-chain.js';
@@ -230,7 +230,6 @@ describe('wrong settings', () => {
     [{ ONCHAIN_DESK_MAX_OFF_MARKET_BPS: '' }, 'onchain_desk.price_limit_unset'],
     [{ ONCHAIN_DESK_ORDER_BOOK_URL: 'https://api.cow.fi/mainnet' }, 'onchain_desk.order_book_refused'],
     [{ ONCHAIN_DESK_ORDER_BOOK_URL: 'https://api.cow.fi.example/sepolia' }, 'onchain_desk.order_book_refused'],
-    [{ ONCHAIN_DESK_REPEAT_ORDER: '0x000000000000000000000000000000000000dEaD' }, 'onchain_desk.repeat_order_missing'],
     [{ ONCHAIN_DESK_OLD_REPEAT_ORDERS: '0x000000000000000000000000000000000000dEaD' }, 'onchain_desk.repeat_order_missing'],
     [{ APP_ENV: 'dev', ONCHAIN_DESK_STOP_AT: 'order.stored' }, 'onchain_desk.stop_point_refused'],
   ])('%j: refuses with %s', async (env, code) => {
@@ -256,9 +255,18 @@ describe('wrong settings', () => {
     await w.chain.client.setCode({ address, bytecode: code });
   });
 
-  it('without our contract, repeated orders are refused and the rest works', async () => {
-    await w.start({ env: { ONCHAIN_DESK_REPEAT_ORDER: '', ONCHAIN_DESK_FEE_BPS: '0', ONCHAIN_DESK_FEE_RECIPIENT: '' } });
-    const c = await w.customer();
+  // Catches: a desk that offers a repeated order or a stop by a contract which doesn't stand there.
+  it('without our contracts, repeated orders and stops are refused and the rest works', async () => {
+    const address = NETWORK.ours.repeatOrder;
+    const code = (await w.chain.client.getCode({ address }))!;
+    await w.chain.client.setCode({ address, bytecode: '0x' });
+    await w.start({ env: { ONCHAIN_DESK_FEE_BPS: '0', ONCHAIN_DESK_FEE_RECIPIENT: '' } });
+    await w.chain.client.setCode({ address, bytecode: code });
+    expect((await w.ok('GET', '/v1/desk')).contracts).toMatchObject({ repeatOrder: null, stopOrder: null });
+    const c = await w.customer({ weth: 1, usdc: 100 });
+    expect(await c.stop({ sellAmount: '1', trigger: '1800' }).catch((err: Error) => err.message)).toContain(
+      'onchain_desk.stop_unavailable',
+    );
     expect(await c.draftRepeat().catch((err: Error) => err.message)).toContain('onchain_desk.repeat_unavailable');
     const order = await c.order({ sellAmount: '100', atLeast: '0.049' });
     await c.untilOrder(order.uid, 'filled');

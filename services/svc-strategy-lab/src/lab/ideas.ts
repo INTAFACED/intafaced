@@ -11,11 +11,14 @@ import {
   type StrategyReply,
   type WayIn,
 } from '@intafaced/strategy-lab-contract';
+import { INTERVAL_WORDS } from '../format/read-back.js';
 import { candleOf, iso, need } from '../fx.js';
 import type { Tried } from '../engine/trust.js';
 import { draftFrom, type Draft } from '../intake/intake.js';
-import { inWords, sourceById, storeCandleSet, type History } from '../market/history.js';
+import type { Coins } from '../market/coins.js';
+import { AT_ONCE_MS, inWords, sourceById, storeCandleSet, within, type History, type Look, type Span } from '../market/history.js';
 import { Refusal } from '../refusal.js';
+import type { Stretch } from '../market/venue.js';
 import { CodeProcess, roomForCode } from '../signal/code.js';
 import { jsonb, lockAccount, type Db, type Sql } from '../store/db.js';
 
@@ -66,23 +69,55 @@ async function tryCode(draft: ReturnType<typeof draftFrom>): Promise<void> {
 }
 
 export async function createDraft(
-  { sql, history }: { readonly sql: Sql; readonly history: Pick<History, 'firstWait'> },
+  {
+    sql,
+    history,
+    coins,
+  }: { readonly sql: Sql; readonly history: Pick<History, 'look' | 'span' | 'firstWait'>; readonly coins: Pick<Coins, 'listed'> },
   asker: Asker,
   request: DraftRequest,
 ): Promise<DraftReply> {
   await refuseTooMany(sql, 'drafts', asker);
-  const draft = draftFrom(request);
+  const draft = draftFrom(request, request.from === 'words' ? await coins.listed() : []);
   if (draft.strategy.signal.kind === 'code') await roomForCode(() => tryCode(draft));
-  const { coin, interval } = draft.strategy;
-  const waitSeconds = await history.firstWait(coin, interval);
-  const why = `Not all past prices of ${coin} are here yet. The first test waits up to ${inWords(waitSeconds)} for them, and only once.`;
+  // Reading an idea back needs no prices. What is not known of the coin by now is learned beside it, and said after the yes.
+  const past = (await within(AT_ONCE_MS, pastOf(history, draft.strategy))) ?? { notes: [], known: {} };
   return {
     draftId: await storeDraft(sql, asker.accountId, { request, draft }),
     ...draft,
     notNamed: [...draft.notNamed],
-    notes: waitSeconds === 0 ? draft.notes : [...draft.notes, { line: null, text: '', why }],
-    waitSeconds,
+    notes: [...draft.notes, ...past.notes.map((why) => ({ line: null, text: '', why }))],
+    ...past.known,
   };
+}
+
+/** What a test of this will find, said before the yes. A coin that is too young is refused here, before anybody waits for anything. */
+async function pastOf(
+  history: Pick<History, 'look' | 'span' | 'firstWait'>,
+  { coin, interval }: Pick<StrategyReply['strategy'], 'coin' | 'interval'>,
+): Promise<{ readonly notes: string[]; readonly known: Pick<DraftReply, 'earliest' | 'waitSeconds'> }> {
+  try {
+    const look = await history.look(coin);
+    const span = await history.span(look, interval);
+    if (!isEnough(span, interval)) throw await tooYoung(history, look, { interval, span });
+    const waitSeconds = await history.firstWait(look, span);
+    // Before that hour there was nothing to trade, so this day is what decides where a test begins, and not what the exchange has forgotten.
+    const isYoung = span.began !== null && span.from - span.began < DAY;
+    return {
+      notes: [
+        ...(isYoung ? [`${coin} has been traded here since ${dayInWords(need(span.began))}. A test cannot begin before that.`] : []),
+        ...(waitSeconds === 0
+          ? []
+          : [`Not all past prices of ${coin} are here yet. The first test waits up to ${inWords(waitSeconds)} for them, and only once.`]),
+      ],
+      known: { earliest: dayOf(span.from), waitSeconds },
+    };
+  } catch (error) {
+    // Whoever then tests it is told that they cannot be read.
+    if (error instanceof Refusal && ['lab.source_down', 'lab.source_wrong', 'lab.collecting'].includes(error.code))
+      return { notes: [], known: {} };
+    throw error;
+  }
 }
 export async function storeDraft(
   db: Db,
@@ -154,15 +189,44 @@ export async function listStrategies(sql: Sql, accountId: string): Promise<Strat
 const dayOf = (ms: number): string => iso(ms).slice(0, 10);
 const daysBetween = (from: number, to: number): string[] => Array.from({ length: (to - from) / DAY }, (_, i) => dayOf(from + i * DAY));
 
+const dayInWords = (ms: number): string =>
+  new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** Where the part that is held back begins. */
+function cutOf({ from, to }: Stretch, withoutHeldBack = false): number {
+  return to - (withoutHeldBack ? 0 : Math.max(1, Math.round(((to - from) / DAY) * HELD_BACK_SHARE))) * DAY;
+}
+const isEnough = (days: Stretch, interval: Interval, withoutHeldBack = false): boolean =>
+  (cutOf(days, withoutHeldBack) - days.from) / INTERVAL_MS[interval] >= LEAST_CANDLES;
+
+/** Why this coin cannot be tested on these candles, and the length that would do. */
+async function tooYoung(
+  history: Pick<History, 'span'>,
+  look: Look,
+  { interval, span }: { readonly interval: Interval; readonly span: Span },
+): Promise<Refusal> {
+  const { coin } = look;
+  const candles = Math.max(0, Math.floor((span.to - span.from) / INTERVAL_MS[interval]));
+  let instead = 'Choose another coin, or come back later.';
+  const shorter = intervalSchema.options.filter((other) => INTERVAL_MS[other] < INTERVAL_MS[interval]).reverse();
+  for (const other of shorter) {
+    if (!isEnough(await history.span(look, other), other)) continue;
+    instead = `Say "on the ${INTERVAL_WORDS[other]} chart" instead: there are enough of those.`;
+    break;
+  }
+  const since =
+    span.began === null ? 'There are too few past prices of' : `${coin} has been traded here only since ${dayInWords(span.began)}. That is`;
+  const why = `${since}${span.began === null ? ` ${coin}:` : ''} ${candles} candles of ${INTERVAL_WORDS[interval]}. An honest test needs ${LEAST_CANDLES}, and after them the days that are kept back for the final check. ${instead}`;
+  return new Refusal('lab.period_too_short', why, { problems: [{ line: null, text: '', why }] });
+}
+
 function periodOf(request: IdeaRequest): { from: number; cut: number; to: number } {
   const [from, to] = [Date.parse(`${request.from}T00:00:00Z`), Date.parse(`${request.to}T00:00:00Z`)];
   if (Number.isNaN(from) || Number.isNaN(to) || dayOf(from) !== request.from || dayOf(to) !== request.to || to <= from) {
     throw new Refusal('lab.period_invalid', 'give two UTC days, the first before the last');
   }
-  const days = (to - from) / DAY;
-  const held = request.withoutHeldBack === true ? 0 : Math.max(1, Math.round(days * HELD_BACK_SHARE));
-  const cut = to - held * DAY;
-  if ((cut - from) / INTERVAL_MS[request.interval] < LEAST_CANDLES) {
+  const cut = cutOf({ from, to }, request.withoutHeldBack);
+  if (!isEnough({ from, to }, request.interval, request.withoutHeldBack)) {
     throw new Refusal(
       'lab.period_too_short',
       `the part that is tested needs at least ${LEAST_CANDLES} candles. Start earlier, or use shorter candles`,
@@ -173,7 +237,7 @@ function periodOf(request: IdeaRequest): { from: number; cut: number; to: number
 
 export interface IdeaParts {
   readonly sql: Sql;
-  readonly history: Pick<History, 'read'>;
+  readonly history: Pick<History, 'look' | 'span' | 'read'>;
 }
 export async function createIdea(parts: IdeaParts, asker: Asker, request: IdeaRequest): Promise<IdeaReply> {
   const store = await readPeriod(parts, asker, request);
@@ -187,11 +251,25 @@ export async function readPeriod(
   request: IdeaRequest & { readonly forMarkets?: boolean },
 ): Promise<(tx: Db) => Promise<string>> {
   const { accountId } = asker;
-  const days = { accountId, coin: request.coin };
-  const { from, cut, to } = periodOf(request);
+  const { coin, interval, withoutHeldBack } = request;
+  const days = { accountId, coin };
+  const asked = periodOf(request);
   await refuseTooMany(sql, 'ideas', asker);
+  const look = await history.look(coin);
+  const span = await history.span(look, interval);
+  const { to } = asked;
+  // Nobody could trade the coin before, so the period begins where it can. The answer says so.
+  const from = span.began !== null && asked.from < span.began ? Math.max(asked.from, Math.ceil(span.began / DAY) * DAY) : asked.from;
+  if (from !== asked.from && request.forMarkets === true)
+    throw new Refusal(
+      'lab.period_too_early',
+      `${coin} has been traded here only since ${dayInWords(need(span.began))}, so its first whole day is ${dayOf(from)}. This test begins on ${request.from}, and results of other days cannot be compared with it`,
+    );
+  if (from !== asked.from && !isEnough({ from, to }, interval, withoutHeldBack))
+    throw await tooYoung(history, look, { interval, span: { ...span, from, to } });
+  const cut = cutOf({ from, to }, withoutHeldBack);
   await refuseSeen(sql, days, { from, cut, to });
-  const sets = await history.read(request.coin, request.interval, cut === to ? [from, to] : [from, cut, to]);
+  const sets = await history.read(look, interval, cut === to ? [from, to] : [from, cut, to]);
   const [test, held] = sets;
   return async (tx) => {
     const id = randomUUID();
@@ -269,13 +347,18 @@ export async function ideaRow(db: Db, accountId: string, id: string): Promise<Id
   return row;
 }
 
+/** The code of a test that broke on our side. Nobody has learned anything from it, so it is no try and no final check. */
+export const OURS = 'lab.failed';
+/** Tests `t` that count. */
+export const counts = (db: Db) => db`t.failure_code IS DISTINCT FROM ${OURS}`;
+
 /** All tries of an account on a market, over every idea and those it deleted, with what it says it tried elsewhere, and its opened held-back periods on all markets. */
 export async function triesOn(db: Db, accountId: string, coin: string): Promise<{ here: number; elsewhere: number } & Tried> {
   // In the order they ended, so that a later one only ever adds to the list.
   const [tests] = await db<{ n: number; sharpes: number[] | null }[]>`
     SELECT count(*)::int AS n, array_agg(daily ORDER BY finished_at, id) FILTER (WHERE daily IS NOT NULL) AS sharpes FROM (
       SELECT t.id, t.finished_at, t.sharpe * sqrt(${DAY} / i.span_ms::double precision) AS daily
-        FROM tests t JOIN ideas i ON i.id = t.idea_id WHERE t.account_id = ${accountId} AND t.coin = ${coin} AND t.kind = 'try'
+        FROM tests t JOIN ideas i ON i.id = t.idea_id WHERE t.account_id = ${accountId} AND t.coin = ${coin} AND t.kind = 'try' AND ${counts(db)}
       UNION ALL
       SELECT id, finished_at, daily_sharpe FROM gone_tests WHERE account_id = ${accountId} AND coin = ${coin} AND kind = 'try') AS every`;
   const [ideas] = await db<{ n: number }[]>`
@@ -283,7 +366,7 @@ export async function triesOn(db: Db, accountId: string, coin: string): Promise<
       SELECT tries_elsewhere FROM ideas WHERE account_id = ${accountId} AND coin = ${coin}
       UNION ALL SELECT tries_elsewhere FROM gone_ideas WHERE account_id = ${accountId} AND coin = ${coin}) AS every`;
   const [finals] = await db<{ n: number }[]>`
-    SELECT ((SELECT count(*) FROM tests WHERE account_id = ${accountId} AND kind = 'final')
+    SELECT ((SELECT count(*) FROM tests t WHERE t.account_id = ${accountId} AND t.kind = 'final' AND ${counts(db)})
           + (SELECT count(*) FROM gone_tests WHERE account_id = ${accountId} AND kind = 'final'))::int AS n`;
   const [here, elsewhere] = [tests?.n ?? 0, ideas?.n ?? 0];
   return { here, elsewhere, tries: Math.max(1, here + elsewhere), sharpes: tests?.sharpes ?? [], finals: finals?.n ?? 0 };
@@ -291,8 +374,12 @@ export async function triesOn(db: Db, accountId: string, coin: string): Promise<
 
 export async function readIdea(db: Db, accountId: string, id: string): Promise<IdeaReply> {
   const idea = await ideaRow(db, accountId, id);
-  const [own] = await db<{ n: number }[]>`SELECT count(*)::int AS n FROM tests WHERE idea_id = ${id} AND kind = 'try'`;
-  const [final] = await db<{ started_at: Date }[]>`SELECT started_at FROM tests WHERE idea_id = ${id} AND kind = 'final'`;
+  const [own] = await db<
+    { n: number }[]
+  >`SELECT count(*)::int AS n FROM tests t WHERE t.idea_id = ${id} AND t.kind = 'try' AND ${counts(db)}`;
+  const [final] = await db<
+    { started_at: Date }[]
+  >`SELECT t.started_at FROM tests t WHERE t.idea_id = ${id} AND t.kind = 'final' AND ${counts(db)}`;
   const [seen] = await db<{ n: number }[]>`
     SELECT count(*)::int AS n FROM seen_days WHERE account_id = ${accountId} AND coin = ${idea.coin} AND day >= ${idea.test_to}::date AND day < ${idea.held_to}::date`;
   const tries = await triesOn(db, accountId, idea.coin);

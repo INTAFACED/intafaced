@@ -130,7 +130,11 @@ let film: FromFilm | null = null;
 /** The desk they sit at because of it, also once the page has loaded again. */
 let seat: Seat | null = null;
 /** The first thing the app does with its address, so that nothing else reads what the film's link says. */
-const hearFilm = (): FromFilm | null => (film ??= takeFromFilm(location, (to) => history.replaceState(null, '', to), small()));
+const hearFilm = (): FromFilm | null =>
+  (film ??= takeFromFilm(location, (to) => history.replaceState(null, '', to), small(), {
+    referrer: document.referrer,
+    ahead: opensAhead(),
+  }));
 /** The files of the page this address opens. Whoever draws them waits for the same ones, and tells a failure there. */
 export function comeAlong(): void {
   // Asked first: the film's link leaves the address, and the app begins to keep things here.
@@ -678,8 +682,9 @@ const bringAround = (): Promise<void> =>
 export function begin(): void {
   onceSomebodyElse(pageSession, pictureGone);
   const signedIn = pageSession.getState().session !== null,
-    came = hearFilm();
-  seat = came?.seat ?? seatAgain();
+    entry = hearFilm(),
+    came = entry?.bookmark ? null : entry;
+  seat = entry?.seat ?? seatAgain();
   // Whoever is signed in goes to their own account where a visitor stands at the door.
   if (signedIn && came?.signedIn) history.replaceState(null, '', came.signedIn);
   // It ends at the desk, so the desk is what stands behind it.
@@ -725,5 +730,5 @@ export function askFirstChart(plug: Plug): void {
     const markets = plug.markets.read();
     if (!('value' in markets) || !markets.value.some((m) => m.id === market)) return;
   }
-  askNow(plug.candles(market, chart.step), true);
+  askNow(plug.candles(market, chart.step, 'chart'), true);
 }

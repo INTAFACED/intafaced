@@ -62,6 +62,7 @@ export const ACTS: ReadonlySet<string> = new Set([
   'sure',
   'suremoney',
   'suresell',
+  'surewallet',
   'order',
 ]);
 export interface Col {
@@ -113,9 +114,10 @@ export function useFreeIn(
   open: Pick<Setting, 'marginMode'> | null | undefined,
   leverage: Dec,
   side: Position['side'],
+  chosen?: Setting['marginMode'] | null,
 ): Dec | null | undefined {
   const plug = usePlug(),
-    sure = modeIn(market, open?.marginMode, undefined),
+    sure = modeIn(market, open?.marginMode, chosen),
     orders = useLive(plug.orders),
     // An open trade keeps the leverage it has.
     waits = !open && !!market && (known(orders) ?? []).some((one) => one.market === market.id),
@@ -352,6 +354,9 @@ const PATHS: Record<string, string> = {
   warn: 'M8 2.800l5.800 10.200H2.200zM8 6.600v3M8 11.200v.2',
   go: 'M6 3.500L10.500 8 6 12.500',
   person: 'M8 2.800a2.600 2.600 0 1 0 0 5.200 2.600 2.600 0 0 0 0-5.200zM3 13.500c.4-2.600 2.300-4 5-4s4.600 1.400 5 4',
+  people:
+    'M6 3.200a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600zM1.800 13c.3-2.300 1.900-3.500 4.200-3.500s3.900 1.200 4.200 3.500M10.300 3.500a2.200 2.200 0 0 1 0 4.100M11.800 9.800c1.400.4 2.200 1.500 2.400 3.200',
+  link: 'M6.700 9.300a2.600 2.600 0 0 0 3.700 0l2.200-2.200a2.600 2.600 0 0 0-3.700-3.700l-.9.900M9.300 6.700a2.600 2.600 0 0 0-3.700 0L3.400 8.900a2.600 2.600 0 0 0 3.700 3.700l.9-.9',
   pin: 'M5.500 2.500h5l-.7 4 2.200 2.200H4l2.200-2.200zM8 8.700v5',
   shut: 'M4 4l8 8M12 4l-8 8',
   wallet: 'M2.500 4.500h9.500v2M2.500 4.500v8h11v-6h-11M11 9.500h.2',

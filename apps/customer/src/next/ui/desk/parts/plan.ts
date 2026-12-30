@@ -4,7 +4,7 @@ import { leastOf } from '../../../base/smaller-next.ts';
 import { sentBeside, useSmallerNext } from '../../../base/use-smaller-next.ts';
 import { readSize } from '../look/number';
 import { useTicketOptions } from './Preferences';
-import { ticketTerms } from '../../../base/ticket-terms';
+import { ticketTerms, ticketStop } from '../../../base/ticket-terms';
 import { useMargins } from '../margins';
 import { coverage } from '../protection';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from 'react';
@@ -28,9 +28,7 @@ export const shifted = (m: Market, mark: Dec, factor: Dec) => {
   const v = times(mark, factor);
   return toStep(v, m.priceStep(v), 'half-up');
 };
-export function stopPrice(m: Market, mark: Dec, side: Side) {
-  return shifted(m, mark, side === 'long' ? '0.98' : '1.02');
-}
+export const stopPrice = ticketStop;
 /** How many orders a ladder may have, as `Draft` says it, and how many it starts with. */
 export const RUNGS = { fewest: 2, most: 10, first: 3 } as const;
 /**
@@ -108,6 +106,13 @@ function useWays(p: Plug, m: Market, mark: Dec | undefined, ready: boolean): Way
   return known;
 }
 
+/** Only the fields displaced by a close. Kept with the same position-bound draft, never in a second store. */
+type Opening = Pick<Typed, 'kind' | 'limit' | 'size' | 'unit' | 'laddered' | 'from' | 'to' | 'count'>;
+type TicketDraft = Typed & { readonly opening?: Opening };
+
+/** The desk can still hold the last click after a new account or tab has replaced the ticket that answered it. */
+const answeredPrices = new WeakSet<object>();
+
 const FROZEN = 'Your account is frozen, so no new order can be sent. You can open it again in your account.',
   FROZEN_HERE = 'Your account is frozen, so trading can’t be allowed in this browser. You can open it again in your account.';
 export function usePlan(m: Market) {
@@ -130,7 +135,7 @@ export function usePlan(m: Market) {
     const one = drafts?.read(m.id) ?? null;
     return one?.typed.reduce && !(pos && one.beside.side === pos.side && one.beside.openedAt === pos.openedAt) ? null : one;
   });
-  const [was] = useState<Typed | null>(kept?.typed ?? null);
+  const [was] = useState<TicketDraft | null>(kept?.typed ?? null);
   const [side, sideTo] = useState<Side>(was?.side ?? pos?.side ?? 'long'),
     /** A hand chose that side. */
     [sided, sides] = useState(was?.sided ?? false),
@@ -148,7 +153,8 @@ export function usePlan(m: Market) {
   const [expiry, expires] = useState(was?.expiry ?? '');
   const until = Date.parse(expiry);
   const [protected0, protectTo] = useState<boolean | null>(was?.protect ?? null),
-    [reduce, reduces] = useState(was?.reduce ?? false);
+    [opening, keepOpening] = useState(was?.opening),
+    reduce = !!opening;
   // Several orders across a price band, in the place of the one limit price. What was typed for it goes when it does.
   const [laddered, ladders] = useState(was?.laddered ?? false),
     [from0, fromTo] = useState<Dec | null>(was?.from ?? null),
@@ -174,8 +180,22 @@ export function usePlan(m: Market) {
     if (on && lasts !== 'maker only') lastsFor('rests');
   };
   const reduceTo = (on: boolean) => {
-    reduces(on);
-    if (on) ladderTo(false);
+    if (on && !reduce && pos) {
+      keepOpening({ kind, limit, size, unit: pickedUnit, laddered, from: from0, to: to0, count });
+      ladderTo(false);
+      unitTo('quote');
+      sizeTo('50');
+    } else if (!on && opening) {
+      kinds(opening.kind);
+      limitTo(opening.limit);
+      sizeTo(opening.size);
+      unitTo(opening.unit);
+      ladders(opening.laddered);
+      fromTo(opening.from);
+      toTo(opening.to);
+      counts(opening.count);
+      keepOpening(undefined);
+    }
   };
   const kindTo = (next: typeof kind) => {
     kinds(next);
@@ -189,13 +209,23 @@ export function usePlan(m: Market) {
     }
   };
   /** A price is taken once: a ticket that comes back, from another market or a tab, never takes it a second time over what was typed since. */
-  const taken = useRef(kept?.heard.limit ?? null);
+  const [heard] = useState(() => ({
+    limit: events.limit && answeredPrices.has(events.limit) ? events.limit : (kept?.heard.limit ?? null),
+    instruction: kept?.heard.instruction ?? null,
+  }));
+  const taken = useRef(heard.limit);
   const takeOver = useEffectEvent(() => {
     if (events.limit?.market === m.id && events.limit !== taken.current) {
       taken.current = events.limit;
-      ladderTo(false);
+      answeredPrices.add(events.limit);
+      if (laddered) {
+        shell.tell('Ladder unchanged. Choose − Ladder, then pick a price for one order.', false, 'ticket');
+        return;
+      }
       kindTo('limit');
       limitTo(events.limit.price);
+      // A price for the close must not turn the opening order round or clear its exits.
+      if (reduce) return;
       if (events.limit.side) sideChange(events.limit.side);
       waitFor(null);
       if (lasts !== 'maker only') lastsFor('rests');
@@ -236,6 +266,11 @@ export function usePlan(m: Market) {
     sizeText = size ?? (first && unit === 'quote' && !usual.waits ? first : '');
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
+  // The same quote budget as a bare percentage in Search. Freeze the amount, not a moving share of buying power.
+  function orderValue(share: Dec) {
+    unitTo('quote');
+    sizeTo(free == null ? '' : round(mul(free, share, 'half-up'), 2, 'half-up'));
+  }
   function typeSize(raw: string) {
     // A late first-trade answer must never reinterpret an amount already being edited.
     if (preference.enabled) unitTo(unit);
@@ -243,6 +278,12 @@ export function usePlan(m: Market) {
       // As a risk it is a part of the equity, as the buttons under the field count it. Never silently another unit.
       if ((unit === 'risk' || byLoss) && !reduce) {
         if (a && a.equity !== null) sizeTo(round(mul(a.equity, div(raw.slice(0, -1), '100', 'floor'), 'floor'), 2, 'floor'));
+        return;
+      }
+      if (!reduce && m.kind === 'perp' && !ladder && unit !== 'percent') {
+        const pct = raw.slice(0, -1);
+        if (cmp(pct, '100') > 0) sizeTo(raw);
+        else orderValue(div(pct, '100', 'floor'));
         return;
       }
       if (!reduce) unitTo('percent');
@@ -353,7 +394,12 @@ export function usePlan(m: Market) {
       return;
     }
     if (!a) return;
-    if (unit === 'percent') {
+    if (m.kind === 'perp' && !ladder) {
+      if (s !== '1') {
+        orderValue(s);
+        return;
+      }
+    } else if (unit === 'percent') {
       unitTo('percent');
       sizeTo(times(s, '100'));
       return;
@@ -371,12 +417,15 @@ export function usePlan(m: Market) {
   const selected = reduce && pos;
   const beside = useMemo(() => ({ side: pos?.side ?? null, openedAt: pos?.openedAt ?? null }), [pos?.side, pos?.openedAt]);
   const reducing = useRef(was?.reduce ? kept?.beside : undefined);
+  const forgetClose = useEffectEvent(() => {
+    // Neither a close price nor the order behind it belongs to a replacement position.
+    startAgain();
+    sizeTo('');
+  });
   useLayoutEffect(() => {
     const prior = reducing.current;
     if (reduce && (!beside.side || (prior && (prior.side !== beside.side || prior.openedAt !== beside.openedAt)))) {
-      reduces(false);
-      sizeTo('');
-      keptTo(null);
+      forgetClose();
       reducing.current = undefined;
     } else reducing.current = reduce ? beside : undefined;
   }, [reduce, beside]);
@@ -399,7 +448,7 @@ export function usePlan(m: Market) {
       triggers(null);
       lastsFor('rests');
       expires('');
-      reduces(false);
+      keepOpening(undefined);
       enableTarget(false);
       kinds(options.kind);
       ladders(false);
@@ -508,7 +557,8 @@ export function usePlan(m: Market) {
       protected0 !== null ||
       reduce ||
       laddered;
-  const typedNow: Typed = {
+  const typedNow: TicketDraft = {
+    ...(opening && { opening }),
     side,
     sided,
     kind,
@@ -557,7 +607,7 @@ export function usePlan(m: Market) {
     lastsFor('rests');
     expires('');
     protectTo(null);
-    reduces(false);
+    keepOpening(undefined);
     ladderTo(false);
   };
   const overdue = useOverdue(val(holds));
@@ -618,7 +668,7 @@ export function usePlan(m: Market) {
     /** When what stands here was typed, if it was brought back. Null: it wasn't. */
     keptFrom: kept?.at ?? null,
     /** What the desk had asked of it by then, and was done. */
-    heard: kept?.heard ?? null,
+    heard,
     /** What was brought back holds more than a side, a size and a price. */
     keptMore:
       !!was &&

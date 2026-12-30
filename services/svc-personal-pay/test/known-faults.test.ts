@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/personal-pay-contract';
 import { hexOf } from '@intafaced/feature-kit';
+import { LINK_VAULT_ABI, openCall } from '@intafaced/personal-pay-vault';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { TOKEN_ABI } from '../src/network.js';
 import { USD } from './support/chain.js';
-import { until, usd, World } from './support/world.js';
+import { signWith, until, usd, World } from './support/world.js';
 
 let w: World;
 beforeAll(async () => {
@@ -82,6 +84,98 @@ it('a stopped repeat stays stopped when the network takes back the block of a pa
   expect([await w.balance(ada), await w.balance(ben)]).toEqual([usd(30), 0n]);
 });
 
+// Catches: money that somebody has taken back put into the link once more, after the network replaced the block it had gone in with.
+it('a link that was taken back is never filled again, by us or anybody else, whatever the network takes back', async () => {
+  const [jan, kai] = [await w.person('jan', { dollars: 60 }), await w.person('kai')];
+  await w.chain.mine(6);
+  const key = privateKeyToAccount(generatePrivateKey());
+  const body = { id: randomUUID(), claimKey: key.address, amount: '20', note: '', openForDays: 7 };
+  const { link, toSign } = await w.ok(jan, call.LINKS_CREATE, { body });
+  const at = { code: link.code };
+  const { signatures } = await w.sign(jan, toSign);
+  await w.ok(jan, call.LINK_SIGN, { at, body: { signatures } });
+  const open = await w.until('the link to be open', () => w.link(jan, link.code), 'open');
+  const { claim } = await w.ok(kai, call.LINK_READ, { at });
+  if (claim === null) throw new Error('it can’t be collected');
+  const wentIn = await w.chain.read.getTransactionReceipt({ hash: hexOf(open.transaction?.hash ?? '') });
+
+  const words = await w.ok(jan, call.LINK_BACK_WORDS, { at });
+  const back = await w.sign(jan, words.toSign);
+  await w.chain.automine(false);
+  expect(await w.no(jan, call.LINK_TAKE_BACK, { at, body: { signatures: back.signatures.slice(0, 1) } })).toBe(
+    '400 personal_pay.signatures_missing',
+  );
+  await w.ok(jan, call.LINK_TAKE_BACK, { at, body: back });
+  // The network takes back everything from the block it went in with, and what was waiting to go into one.
+  await w.chain.replace(Number((await w.chain.read.getBlockNumber()) - wentIn.blockNumber) + 1);
+  expect(await w.balance(jan)).toBe(usd(60));
+  await w.chain.automine(true);
+  const { network } = w.app;
+  const opened = () =>
+    w.chain.read.getContractEvents({
+      address: network.vault,
+      abi: LINK_VAULT_ABI,
+      eventName: 'Opened',
+      args: { sender: jan.wallet.address },
+      fromBlock: 0n,
+    });
+  const used = () =>
+    w.chain.read.readContract({
+      address: USD,
+      abi: TOKEN_ABI,
+      functionName: 'authorizationState',
+      args: [jan.wallet.address, hexOf(claim.message.link ?? '')],
+    });
+  await until('its number to be taken away on the new blocks', used, { good: Boolean });
+  expect(await opened()).toEqual([]);
+  // Once more, with the block that took it away.
+  await until('the service to have seen it', () => w.link(jan, link.code), { good: (l) => l.arrived && l.goes === 'back' && !l.final });
+  await w.chain.replace(2);
+  await until('it to be taken away again', used, { good: Boolean });
+
+  // Whoever kept her first signature and has the link gets nothing with them.
+  const m = toSign[0]?.typedData.message ?? {};
+  const terms = {
+    sender: jan.wallet.address,
+    claimKey: key.address,
+    amount: usd(20),
+    expiresAt: BigInt(Date.parse(link.openUntil) / 1000),
+  };
+  await expect(
+    w.chain.stranger(network.vault, openCall(terms, BigInt(m.validBefore ?? 0), hexOf(signatures[0]?.signature ?? ''))),
+  ).rejects.toThrow();
+  expect(await w.no(kai, call.LINK_COLLECT, { at, body: { signature: await signWith(key, claim) } })).toBe(
+    '409 personal_pay.link_not_open',
+  );
+  await w.chain.finish();
+  expect(await w.until('it to be back for good', () => w.link(jan, link.code), 'returned')).toMatchObject({ final: true });
+  expect(await w.ok(jan, call.OUTCOME_READ, { at: { id: link.id } })).toMatchObject({ answer: 'not_paid', final: true });
+  expect(await opened()).toEqual([]);
+  expect([await w.balance(jan), await w.balance(kai)]).toEqual([usd(60), 0n]);
+});
+
+it('a link that is still on its way in can be taken back too', async () => {
+  const lia = await w.person('lia', { dollars: 20 });
+  const key = privateKeyToAccount(generatePrivateKey());
+  const { link, toSign } = await w.ok(lia, call.LINKS_CREATE, {
+    body: { id: randomUUID(), claimKey: key.address, amount: '20', note: '', openForDays: 7 },
+  });
+  const at = { code: link.code };
+  expect(await w.no(lia, call.LINK_BACK_WORDS, { at })).toBe('409 personal_pay.link_not_open');
+  await w.chain.automine(false);
+  expect(await w.ok(lia, call.LINK_SIGN, { at, body: await w.sign(lia, toSign) })).toMatchObject({ state: 'sending', can: ['take_back'] });
+  const words = await w.ok(lia, call.LINK_BACK_WORDS, { at });
+  expect(await w.ok(lia, call.LINK_TAKE_BACK, { at, body: await w.sign(lia, words.toSign) })).toMatchObject({ goes: 'back', can: [] });
+  expect((await w.ok(lia, call.OUTCOME_READ, { at: { id: link.id } })).answer).toBe('not_certain_yet');
+  await w.chain.automine(true);
+  await w.chain.mine(1);
+  // Whichever of the two the network takes first, she has it back in the end.
+  await until('it to be back', () => w.link(lia, link.code), { good: (l) => l.arrived && l.goes === 'back' });
+  await w.chain.finish();
+  await w.until('it to be back for good', () => w.link(lia, link.code), 'returned');
+  expect(await w.balance(lia)).toBe(usd(20));
+});
+
 it('says "not certain yet" for as long as the network can still change its mind, and never calls a payment stopped that is taken after all', async () => {
   const [cleo, dan] = [await w.person('cleo', { dollars: 30 }), await w.person('dan')];
   const body = weekly('dan');
@@ -137,6 +231,52 @@ it('a name that belongs to somebody else now is shown before it is paid, and wha
   // Whoever looked at it and goes on can.
   await w.send(eve, { to: 'fay', amount: '5', sawChange: seen.found ? (seen.changed?.sawChange ?? '') : '' });
   expect(await look()).toMatchObject({ found: true, changed: null, paidBefore: true });
+});
+
+// Catches: money to whoever has a friend's old name now, because they asked for it instead of being paid by name.
+it('a request from somebody who has a name of another person now needs the same look, and nobody is learned before it', async () => {
+  const [lea, tom] = [await w.person('lea', { dollars: 100 }), await w.person('tom')];
+  await w.send(lea, { to: 'tom', amount: '1' });
+  const early = await w.person('early');
+  const asks = async (who: typeof early) => {
+    const id = randomUUID();
+    await w.ok(who, call.ASKS_CREATE, { body: { id, of: 'lea', amount: '15', note: 'Dinner', payWithinDays: 7 } });
+    return id;
+  };
+  const before = await asks(early);
+  // Asked for before anything changed, and its words are out already.
+  const words = await w.ok(lea, call.PAYMENT_WORDS, { at: { id: before } });
+  w.rename(tom, 'tom_two');
+  await w.ok(tom, call.OVERVIEW_READ);
+  w.rename(early, 'tom');
+  await w.ok(lea, call.PEOPLE_LOOKUP, { at: { handle: 'tom' } });
+  const bill = randomUUID();
+  await w.ok(early, call.BILLS_CREATE, {
+    body: { id: bill, title: 'Dinner', total: '20', includeMe: true, shares: [{ of: 'lea' }], payWithinDays: 7 },
+  });
+  const share = (await w.ok(lea, call.OVERVIEW_READ)).toAnswer.find((p) => p.bill?.id === bill)?.id ?? '';
+  const known = () => w.app.sql<{ person: string }[]>`SELECT person FROM known_names WHERE payer = ${lea.id} AND name = 'tom'`;
+  for (const id of [before, await asks(early), share])
+    expect(await w.no(lea, call.PAYMENT_WORDS, { at: { id } })).toBe('409 personal_pay.name_changed');
+  expect(await w.no(lea, call.PAYMENT_SIGN, { at: { id: before }, body: await w.sign(lea, words.toSign) })).toBe(
+    '409 personal_pay.name_changed',
+  );
+  expect((await known()).map((k) => k.person)).toEqual([tom.id]);
+  expect(await w.balance(early)).toBe(0n);
+
+  // Whoever saw it and goes on can, and only for this one: the next is asked about until that one was signed.
+  const { changed } = await w.payment(lea, share);
+  expect(changed).toMatchObject({ what: 'other_person', typed: 'tom' });
+  expect((await w.payment(early, share)).changed).toBeNull();
+  const sawChange = changed?.sawChange ?? '';
+  const { toSign } = await w.ok(lea, call.PAYMENT_WORDS, { at: { id: share }, body: { sawChange } });
+  expect(await w.no(lea, call.SENDS_CREATE, { body: { id: randomUUID(), to: 'tom', amount: '1', note: '' } })).toBe(
+    '409 personal_pay.name_changed',
+  );
+  await w.ok(lea, call.PAYMENT_SIGN, { at: { id: share }, body: await w.sign(lea, toSign) });
+  await until('the share to arrive', () => w.balance(early), { good: (x) => x === usd(10) });
+  expect((await known()).map((k) => k.person)).toEqual([early.id]);
+  expect(await w.balance(tom)).toBe(usd(1));
 });
 
 it('somebody who only has a new name is still found under the old one, and it is said', async () => {

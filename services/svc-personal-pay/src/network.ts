@@ -1,4 +1,5 @@
 import {
+  LONGEST_LINK,
   DEPLOYER,
   LINK_VAULT_ABI,
   linkId,
@@ -46,8 +47,6 @@ const DOMAIN_TYPES = [
   { name: 'chainId', type: 'uint256' },
   { name: 'verifyingContract', type: 'address' },
 ];
-/** The longest a link may stay open. With the token it fixes the one address our contract can have. */
-export const LONGEST_LINK = 31n * 86_400n;
 
 export interface Terms {
   readonly from: Address;
@@ -69,6 +68,11 @@ export interface Trace {
   readonly block: bigint;
   readonly blockHash: Hex;
 }
+const traceOf = (log: { transactionHash: Hex; blockNumber: bigint; blockHash: Hex }): Trace => ({
+  tx: log.transactionHash,
+  block: log.blockNumber,
+  blockHash: log.blockHash,
+});
 const LINK_STATES = ['none', 'open', 'collected', 'returned'] as const;
 
 const PAGE = 5_000n;
@@ -151,28 +155,40 @@ export class Network {
     ]);
     return { block: newest.number, time: newest.timestamp, finalBlock: final.number, finalTime: final.timestamp };
   }
+  /** What a wallet has, and at which block. */
+  async purse(of: Address): Promise<{ readonly has: bigint; readonly block: bigint }> {
+    const block = await this.client.getBlockNumber({ cacheTime: 0 });
+    const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of], blockNumber: block } as const;
+    return { has: await this.client.readContract(asked), block };
+  }
   balance(of: Address): Promise<bigint> {
     return this.client.readContract({ address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] });
   }
 
-  /**
-   * What the token says about one signed payment, at this block. `stopped`: its number is used up and this money didn't move by it, because it was
-   * cancelled or spent on something else. `null`: nobody has used it, so it can still be taken in its time.
-   */
-  async paymentAt(terms: Terms, head: Head): Promise<{ readonly is: 'paid' | 'stopped'; readonly trace: Trace } | null> {
+  /** Who used the number of a signed payment up, and how. `null`: nobody. */
+  private async usedAt({ from, nonce }: Pick<Terms, 'from' | 'nonce'>, head: Head) {
     const { client, at } = this;
-    const args: readonly [Address, Hex] = [terms.from, terms.nonce];
+    const args: readonly [Address, Hex] = [from, nonce];
     const asked = { address: at.token, abi: TOKEN_ABI, functionName: 'authorizationState', args, blockNumber: head.block } as const;
     if (!(await client.readContract(asked))) return null;
-    const ofIt = { address: at.token, abi: TOKEN_ABI, args: { authorizer: terms.from, nonce: terms.nonce }, strict: true } as const;
-    const log = await back(head, async (range) => {
+    const ofIt = { address: at.token, abi: TOKEN_ABI, args: { authorizer: from, nonce }, strict: true } as const;
+    return back(head, async (range) => {
       const [used, cancelled] = await Promise.all([
         client.getContractEvents({ ...ofIt, ...range, eventName: 'AuthorizationUsed' }),
         client.getContractEvents({ ...ofIt, ...range, eventName: 'AuthorizationCanceled' }),
       ]);
       return used[0] ?? cancelled[0];
     });
-    const trace = { tx: log.transactionHash, block: log.blockNumber, blockHash: log.blockHash };
+  }
+  /**
+   * What the token says about one signed payment, at this block. `stopped`: its number is used up and this money didn't move by it, because it was
+   * cancelled or spent on something else. `null`: nobody has used it, so it can still be taken in its time.
+   */
+  async paymentAt(terms: Terms, head: Head): Promise<{ readonly is: 'paid' | 'stopped'; readonly trace: Trace } | null> {
+    const { client, at } = this;
+    const log = await this.usedAt(terms, head);
+    if (log === null) return null;
+    const trace = traceOf(log);
     if (log.eventName === 'AuthorizationCanceled') return { is: 'stopped', trace };
     // A wallet can sign the same number for another amount or somebody else. Only the exact payment counts as paid.
     const moved = await client.getContractEvents({
@@ -189,18 +205,25 @@ export class Network {
     return { is: paid ? 'paid' : 'stopped', trace };
   }
 
-  async linkAt(id: Hex, head: Head): Promise<{ is: (typeof LINK_STATES)[number]; to: Address | null; trace: Trace | null }> {
+  async linkAt(
+    { sender, id }: { sender: Address; id: Hex },
+    head: Head,
+  ): Promise<{ is: (typeof LINK_STATES)[number]; to: Address | null; trace: Trace | null }> {
     const vault = { address: this.vault, abi: LINK_VAULT_ABI } as const;
     const [, , state] = await this.client.readContract({ ...vault, functionName: 'links', args: [id], blockNumber: head.block });
     const is = LINK_STATES[state] ?? 'none';
-    if (is === 'none') return { is, to: null, trace: null };
+    if (is === 'none') {
+      // Its number taken away: the money is in its wallet, and can't go in any more.
+      const log = await this.usedAt({ from: sender, nonce: id }, head);
+      return log?.eventName === 'AuthorizationCanceled' ? { is: 'returned', to: null, trace: traceOf(log) } : { is, to: null, trace: null };
+    }
     const eventName = is === 'open' ? 'Opened' : is === 'collected' ? 'Claimed' : 'Returned';
     const log = await back(head, async (range) => {
       const [found] = await this.client.getContractEvents({ ...vault, ...range, args: { id }, strict: true, eventName });
       return found;
     });
     const to = log.eventName === 'Claimed' ? lowerHex(log.args.to) : null;
-    return { is, to, trace: { tx: log.transactionHash, block: log.blockNumber, blockHash: log.blockHash } };
+    return { is, to, trace: traceOf(log) };
   }
 
   readonly linkIdOf = (t: LinkTerms): Hex => linkId({ chainId: this.at.chainId, vault: this.vault }, t);

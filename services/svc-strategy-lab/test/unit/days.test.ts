@@ -3,12 +3,14 @@ import { aheadAndBehindUtc } from '@intafaced/feature-test-kit';
 import { expect, it } from 'vitest';
 import type { IdeaRequest } from '@intafaced/strategy-lab-contract';
 import { createIdea, ideaRow } from '../../src/lab/ideas.js';
-import type { CandleSet } from '../../src/market/history.js';
+import type { CandleSet, Look } from '../../src/market/history.js';
 import { openDatabase } from '../../src/store/db.js';
 
 /** Hands out empty candles: this test is about the days only. */
 const history = {
-  read: async (coin: string, _interval: unknown, cuts: readonly number[]): Promise<CandleSet[]> =>
+  look: async (coin: string): Promise<Look> => ({ coin, network: 'pretend', time: 0, sizeDecimals: 2, bid: null, ask: null, until: 0 }),
+  span: async () => ({ began: null, from: 0, to: 0 }),
+  read: async ({ coin }: Look, _interval: unknown, cuts: readonly number[]): Promise<CandleSet[]> =>
     cuts.slice(1).map((to, i) => ({
       id: randomUUID(),
       source: 'hyperliquid public history' as const,

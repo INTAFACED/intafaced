@@ -1,10 +1,24 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import type { Address, Hex } from 'viem';
-import { scheduleId, type PlanParams } from '../../src/cow/plan.js';
+import { scheduleId, startCalls, type PlanParams } from '../../src/cow/plan.js';
 import { scanOnce } from '../../src/chain/scanner.js';
 import type { Sql } from '../../src/store/db.js';
-import { answer, eth, invalidate, MemoryDesk, migrated, WETH } from './desk.js';
+import { orderViews } from '../../src/store/views.js';
+import { answer, eth, invalidate, MemoryDesk, migrated, USDC, usdc, WETH } from './desk.js';
 import { accountOf, MemoryChain, uidOnChain } from './memory-chain.js';
+
+/** What happens just before a page reads how far our copy goes. The scanner's own reads are not held up by it. */
+const before = vi.hoisted((): { cursor: (() => Promise<void>) | null } => ({ cursor: null }));
+vi.mock('../../src/chain/scanner.js', async (original) => {
+  const scanner = await original<typeof import('../../src/chain/scanner.js')>();
+  const readCursor: typeof scanner.readCursor = async (db) => {
+    const first = before.cursor;
+    before.cursor = null;
+    await first?.();
+    return scanner.readCursor(db);
+  };
+  return { ...scanner, readCursor };
+});
 
 /** What happens with ordinary nodes, that answer late, twice, or not at all. */
 const WALLET: Address = '0x00000000000000000000000000000000000a11ce';
@@ -44,6 +58,14 @@ async function placed(trigger = '1800'): Promise<Stop> {
     schedule: scheduleId({ funder: WALLET, handler: created.params.handler, account: ACCOUNT, salt: created.params.salt }),
   };
 }
+/** A repeated order of one part, which begins in twenty minutes and stays open for an hour. */
+async function weekly() {
+  chain.give(USDC, WALLET, usdc(100));
+  const firstAt = Number(chain.time) + 1_200;
+  const terms = { wallet: WALLET, sellPerPart: '100', parts: 1, everySeconds: 7_200, openForSeconds: 3_600, toleranceBps: 100 };
+  return { ...(await desk.repeat({ ...terms, firstAt, leastPerPart: null })), endsAt: firstAt + 3_600 };
+}
+
 async function uidOf({ params }: Stop): Promise<Hex> {
   const asked = await chain.ask(ACCOUNT, params);
   if (asked.at !== 'order') throw new Error(asked.reason);
@@ -52,6 +74,17 @@ async function uidOf({ params }: Stop): Promise<Hex> {
 const blocks = (count: number): void => {
   for (let i = 0; i < count; i++) chain.goTo(chain.time + 12);
 };
+
+// Catches: a transaction that does nothing, for which the wallet still pays the network.
+it('asks for nothing when an order is ended already', async () => {
+  const { id } = await placed();
+  await desk.settle();
+  const { steps } = await desk.end(WALLET, id);
+  expect(steps.length).toBeGreaterThan(0);
+  for (const s of steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+  await desk.settle();
+  expect((await desk.end(WALLET, id)).steps).toEqual([]);
+});
 
 describe('4: a node that forgets what the contracts knew, as an ordinary one does after about 25 minutes', () => {
   it('leaves the page usable while we catch up: what we had read, up to when, and how to end everything without us', async () => {
@@ -111,6 +144,28 @@ describe('4: a node that forgets what the contracts knew, as an ordinary one doe
   });
 });
 
+describe('a trade that is written down while the page is being read', () => {
+  it('is never shown without its amounts', async () => {
+    const stop = await placed();
+    await desk.settle();
+    desk.setPrice(1_790);
+    const uid = await uidOf(stop);
+    // For the page a signed order is a row with this number, whoever signed it.
+    await sql`INSERT INTO app_data (hash, document) VALUES ('0x01', '{}')`;
+    await sql`
+      INSERT INTO signed_orders (uid, wallet, kind, sell_token, buy_token, sell_units, buy_units, valid_to, app_data, signature, state)
+      VALUES (${uid}, ${WALLET}, 'limit', ${WETH.address}, ${USDC.address}, ${eth(1).toString()}, ${usdc(1_700).toString()},
+              ${(chain.time + 86_400).toString()}, '0x01', '0x', 'open')`;
+    await desk.settle();
+    expect(chain.settle(uid, ACCOUNT, stop.params, stop.schedule)).toBe(true);
+
+    before.cursor = desk.settle;
+    expect(await orderViews(desk.app, { uid })).toMatchObject([{ state: 'open', fill: null }]);
+    expect(before.cursor).toBeNull();
+    expect(await orderViews(desk.app, { uid })).toMatchObject([{ state: 'filled', fill: { sold: '1' } }]);
+  });
+});
+
 describe('7: we are a little behind', () => {
   it.each([12, 3])('%s blocks: the page says that orders may be missing, and advises no lower approval', async (count) => {
     const stop = await placed();
@@ -165,7 +220,142 @@ describe('7: money that waits', () => {
   });
 });
 
+// Catches: "stopped for good" while the network can still take the stopping back, and then the order sells after all.
+describe('an order that was stopped', () => {
+  it('is over only when that stands in a final block, and runs on when the network takes it back', async () => {
+    const stop = await placed();
+    await desk.pass(1_000, 60);
+    const ends = async () => {
+      for (const s of (await desk.end(WALLET, stop.id)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+      await desk.settle();
+    };
+    expect((await desk.view(WALLET)).plans).toMatchObject([{ state: 'active', settled: false }]);
+    const before = chain.newest;
+    await ends();
+    expect((await desk.view(WALLET)).plans).toMatchObject([
+      { state: 'stopped', settled: false, note: expect.stringContaining('not in a final block yet') },
+    ]);
+    chain.rewind(before);
+    await desk.settle();
+    expect((await desk.view(WALLET)).plans).toMatchObject([{ state: 'active', settled: false }]);
+    await ends();
+    await desk.pass(1_000, 60);
+    expect((await desk.view(WALLET)).plans).toMatchObject([{ state: 'stopped', settled: true, note: null }]);
+  });
+
+  // Catches: a repeated order called over because one of its numbers was cancelled. When blocks from before a part are replaced by others with
+  // another price, the part has a second number that can trade.
+  it('and a repeated one only when no order that its part can give is left', async () => {
+    const { steps, planId, firstAt } = await weekly();
+    for (const s of steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    chain.goTo(firstAt - 200);
+    await desk.scan();
+    const before = chain.newest;
+    chain.goTo(firstAt + 10);
+    await desk.pass(60);
+    const [first] = desk.book.held.keys();
+    const plan = async () => (await desk.view(WALLET)).plans.find((p) => p.id === planId);
+    // The blocks since then are replaced by others, in which the price moved before the part began.
+    chain.rewind(before, true);
+    desk.setPrice(1_900);
+    chain.goTo(firstAt + 200);
+    expect(desk.asAccount(WALLET, [invalidate(first as Hex)]).ok).toBe(true);
+    await desk.scan();
+    // Even before the second one was passed on, and also once the cancelling is final.
+    expect(await plan()).toMatchObject({ state: 'active', settled: false });
+    await desk.pass(1_000, 60);
+    expect(await plan()).toMatchObject({ state: 'active', settled: false });
+    expect(desk.book.held.size).toBe(2);
+    const second = [...desk.book.held.keys()].find((uid) => uid !== first)!;
+    expect(desk.asAccount(WALLET, [invalidate(second)]).ok).toBe(true);
+    await desk.settle();
+    expect(await plan()).toMatchObject({
+      state: 'stopped',
+      settled: false,
+      canStop: true,
+      note: expect.stringContaining('not in a final block yet'),
+    });
+    await desk.pass(1_000, 60);
+    expect(await plan()).toMatchObject({
+      state: 'stopped',
+      settled: true,
+      canStop: true,
+      note: expect.stringContaining('nothing more of it can trade'),
+    });
+  });
+
+  it('or that sold, or whose time ran out, is over only then as well', async () => {
+    const sold = await placed();
+    await desk.settle();
+    await placed('1700');
+    await desk.pass(1_000, 60);
+    chain.give(WETH, ACCOUNT, eth(1));
+    desk.setPrice(1_790);
+    expect(chain.settle(await uidOf(sold), ACCOUNT, sold.params, sold.schedule)).toBe(true);
+    desk.setPrice(2_000);
+    await desk.settle();
+    const of = async (id: Hex) => (await desk.view(WALLET)).plans.find((p) => p.id === id);
+    expect(await of(sold.id)).toMatchObject({ state: 'settling', settled: false });
+    await desk.pass(1_000, 60);
+    expect(await of(sold.id)).toMatchObject({ state: 'finished', settled: true });
+    const ran = (await desk.view(WALLET)).plans.find((p) => p.id !== sold.id)!;
+    expect(ran).toMatchObject({ state: 'active', settled: false });
+    chain.goTo(ran.endsAt + 5);
+    await desk.settle();
+    expect(await of(ran.id as Hex)).toMatchObject({ state: 'finished', settled: false });
+    await desk.pass(1_000, 60);
+    expect(await of(ran.id as Hex)).toMatchObject({ state: 'finished', settled: true });
+  });
+});
+
+// Catches: "over for good", and an hour later "active", because the way it was ended leaves no event and no node could be asked.
+describe('an order that was said to be over for good, when no node can be asked any more', () => {
+  const nobodyKnows = (): void => {
+    chain.keepsState = 128;
+    blocks(450);
+  };
+
+  it('is still over, also when it was ended without us', async () => {
+    const stop = await placed();
+    await desk.settle();
+    const { withoutUs } = await desk.view(WALLET);
+    for (const s of withoutUs.end) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    await desk.pass(1_000, 60);
+    expect((await desk.view(WALLET)).plans).toMatchObject([{ id: stop.id, state: 'stopped', settled: true }]);
+    nobodyKnows();
+    expect(await desk.view(WALLET)).toMatchObject({ late: true, balances: [], plans: [{ id: stop.id, state: 'stopped' }] });
+  });
+
+  it('runs when its owner made the same one again', async () => {
+    const stop = await placed();
+    await desk.settle();
+    for (const s of (await desk.end(WALLET, stop.id)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    await desk.pass(1_000, 60);
+    expect((await desk.view(WALLET)).plans).toMatchObject([{ state: 'stopped', settled: true }]);
+    const again = { params: stop.params, epoch: 1n, wallet: WALLET, account: ACCOUNT, sellToken: WETH.address, allow: eth(1) };
+    expect(desk.asAccount(WALLET, startCalls(again)).ok).toBe(true);
+    await desk.settle();
+    expect((await desk.view(WALLET)).plans).toMatchObject([{ state: 'active', settled: false }]);
+    nobodyKnows();
+    expect(await desk.view(WALLET)).toMatchObject({ late: true, plans: [{ id: stop.id, state: 'active' }] });
+  });
+});
+
 describe('2: one of our nodes stands still for a quarter of an hour', () => {
+  // Catches: the clock of a node that stands still, by which an order that is over had not begun.
+  it('an order whose time is over stays over, whichever node answers', async () => {
+    const { steps, planId, endsAt } = await weekly();
+    for (const s of steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    await desk.settle();
+    chain.standStill();
+    chain.goTo(endsAt + 5);
+    await desk.pass(1_200, 60);
+    const plan = async () => (await desk.view(WALLET)).plans.find((p) => p.id === planId);
+    expect(await plan()).toMatchObject({ state: 'finished', settled: true });
+    chain.nodes = ['still', 'fine', 'fine', 'fine'];
+    for (let i = 0; i < 4; i++) expect(await plan()).toMatchObject({ state: 'finished', settled: true, parts: [{ state: 'missed' }] });
+  });
+
   it('a stop whose price has fallen is offered in the first round, whichever node answers', async () => {
     for (let round = 0; round < 15; round++) {
       const stop = await placed();

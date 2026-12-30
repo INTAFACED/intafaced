@@ -348,6 +348,53 @@ it('leaves only a correction when a number in a command cannot be read exactly',
   expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Close half');
 });
 
+// A stop or target can also be a percentage. Only the reader's resolved size can label the order.
+it.each(['typed', 'spoken'])('shows the %s size basis alongside leverage and stop without changing the draft', (input) => {
+  const order = {
+    do: 'open',
+    market: ETH.id,
+    side: 'long',
+    kind: 'market',
+    stop: '1470',
+    target: 'none',
+    leverage: '5',
+    marginMode: 'isolated',
+  } as const;
+  const quantity = { in: 'quote', amount: '5000' } as const;
+  const said: Said = {
+    draft: { ...order, size: quantity },
+    parts: [
+      { text: 'eth', means: 'ETH' },
+      { text: '2%', means: 'stop 2 % away' },
+      { text: '50%', means: 'Order value · 50% of available USDC' },
+    ],
+    problems: [],
+    next: [],
+  };
+  const plug = basePlug({ say: () => said, preview: () => partial<ReturnType<Plug['preview']>>({ problems: [] }) });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
+  box.open();
+  const read = (line: string) => {
+    if (input === 'spoken') box.say(line);
+    else box.type(line);
+    return box.read().rows.find((r) => r.id === 'line');
+  };
+  expect(read('long eth 50% 5x stop 2%')).toMatchObject({
+    note: expect.stringMatching(/Order value · 50% of available USDC · at market · stop 1,?470.*5× isolated/),
+    thing: { said: { draft: { ...order, size: quantity } } },
+  });
+  said.draft = { ...order, size: { in: 'risk', amount: '100' } };
+  said.parts = [{ text: '1%', means: 'Risk · 1% of equity' }];
+  expect(read('long eth risk 1% 5x stop 2%')?.note).toContain('Risk · 1% of equity');
+  said.draft = { ...order, size: quantity };
+  said.parts = [{ text: '2%', means: 'stop 2 % away' }];
+  expect(read('long eth $5000 5x stop 2%')?.note).toMatch(/^at market · stop/);
+  said.draft = null;
+  said.problems = [{ field: 'size', words: 'Specify an order value.', weight: 'stops' }];
+  expect(read('long eth 50% margin 5x stop 2%')?.off).toBe('Specify an order value.');
+  box.close();
+});
+
 // Catches: negated lines ("don't close eth", "never flip eth", "don't close everything") offering an executable order action
 // or letting `elsewhere` splice out the parser's refusal row.
 it('refuses negated commands without offering trade actions or splicing away the refusal row', () => {
@@ -2608,4 +2655,63 @@ it('leaves trading permission out of suggestions and typed results only while fr
     }
     box.close();
   }
+});
+
+// Catches: a leftover recipient becoming a withdrawal to the owner's wallet, or a blocked payment turning into a trade.
+it('requires a complete route and keeps a refused payment on that route', () => {
+  const address = '0x' + '1'.repeat(40);
+  const preview = vi.fn(() => partial<ReturnType<NonNullable<Plug['money']>['preview']>>({ problems: [] }));
+  const box = new Command(
+    basePlug({
+      money: { ...basePlug().money!, preview },
+      say: () => ({ draft: { do: 'withdraw', asset: 'USDC', amount: '100', to: address }, parts: [], problems: [], next: [] }),
+    }),
+    { here: () => ETH.id, open: () => undefined },
+  );
+  const choose = (words: string) => {
+    box.type(words);
+    return box.read().rows[0];
+  };
+  box.open();
+  for (const words of [
+    `withdraw 100 ${address}`,
+    'withdraw 100 to',
+    'withdraw 100 0x123',
+    `withdraw 100 to my wallet ${address}`,
+    `withdraw 100 from trading to ${address} to my wallet`,
+  ]) {
+    expect(choose(words), words).toMatchObject({ id: 'money', off: expect.stringContaining('recipient'), acts: [] });
+  }
+  expect(preview).not.toHaveBeenCalled();
+  for (const words of ['withdraw 100', 'withdraw 100usdc', 'withdraw 100 to my wallet.', 'withdraw 100 to my wallet, please!']) {
+    expect(choose(words), words).toMatchObject({ id: 'money', off: null });
+    expect(preview).toHaveBeenLastCalledWith({ do: 'move', asset: 'USDC', amount: '100', from: 'trading', to: 'wallet' });
+  }
+  expect(choose('move 50usdc to trading.')).toMatchObject({ id: 'money', off: null });
+  expect(preview).toHaveBeenLastCalledWith({ do: 'move', asset: 'USDC', amount: '50', from: 'wallet', to: 'trading' });
+  expect(choose(`withdraw 100 usdc from trading to ${address}`)).toMatchObject({
+    id: 'money',
+    off: null,
+    note: expect.stringContaining('from trading'),
+  });
+  expect(preview).toHaveBeenLastCalledWith({ do: 'send', asset: 'USDC', amount: '100', from: 'trading', to: address });
+  preview.mockReturnValue({ ...preview(), problems: [{ weight: 'stops', field: 'amount', words: 'Not enough in this wallet' }] });
+  expect(choose(`withdraw 100 to ${address}`)).toMatchObject({ id: 'money', off: 'Not enough in this wallet', acts: [] });
+  expect(preview).toHaveBeenLastCalledWith({ do: 'send', asset: 'USDC', amount: '100', from: 'wallet', to: address });
+});
+
+// Catches: the percentage used an old mark without saying so when a position was open.
+it('keeps the age of the price beside a scenario with a current position', () => {
+  const old = partial<Quote>({ mark: '1500' });
+  const row = answer('eth at 1600', {
+    quote: () => ({ ...live(old), read: () => ({ is: 'old', value: old, at: Date.now() - 120000 }) }),
+    whatIf: () => ({
+      equity: null,
+      change: '100',
+      openProfit: '100',
+      free: null,
+      positions: [{ market: ETH.id, profit: '100', ends: null }],
+    }),
+  });
+  expect(row?.note).toMatch(/price .+ old/);
 });

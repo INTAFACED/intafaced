@@ -1,11 +1,12 @@
+import { NOT_YET } from '../../base/known';
 import { dayOf } from '../../base/day';
 import { DaySpan } from '../../base/day-words';
-import { useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useMemo, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from 'react';
 import type { Candle, Dec, Live, Market, Side } from '../../plug';
 import type { Moved } from '../../plug/markets';
 import { add, cmp, div, sub, mul, round, min, toPixel } from '../../base/dec';
 import { dollars } from '../../base/dollars';
-import { useProposal } from './Link';
+import { useLink, useProposal } from './Link';
 import {
   base,
   Buffered,
@@ -466,7 +467,19 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
     account = useFeed(p.account),
     markets = useFeed(p.markets),
     watch = useFeed(p.watchlist),
-    plan = useProposal(m.id);
+    link = useLink();
+  // Each row sizes its own example. A quote or size edit alone never reprices the other markets.
+  const side = useSyncExternalStore(link.watchTickets, () => {
+    const ticket = link.ticket(m.id);
+    return ticket === 'several' ? ticket : (ticket?.side ?? 'long');
+  });
+  const leverage = useSyncExternalStore(link.watchTickets, () => {
+    const ticket = link.ticket(m.id);
+    return ticket && ticket !== 'several' ? ticket.leverage : '1';
+  });
+  // A limit can change while both the market and the ticket are quiet.
+  useFeed(p.previewChanges ?? NOT_YET);
+  useFeed(p.rest?.rules ?? NOT_YET);
   const money = val(account)?.free ?? null;
   const list = useMemo(() => {
     const all = val(markets) ?? [],
@@ -490,16 +503,15 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
         bare={money && p.mode !== 'watching' && list.length ? money : undefined}
       />
     );
+  if (side === 'several') return <div className="pending">Show a single {m.base} ticket to compare order sizes.</div>;
   const amount = min('500', round(div(mul(money, '99', 'floor'), '100', 'floor'), 2, 'floor'));
-  const side = plan?.draft.side ?? 'long',
-    leverage = p.fits ? (plan?.draft.leverage ?? '1') : '1';
   return (
     <div className="study fits">
       <div className="studyHead">
         <b>What fits · {gets(money)}</b>
         <small className="fitHow">
-          <span>
-            {p.fits ? '99% of available' : cash(amount)} · {leverage}× {side} · 2% stop
+          <span title={`Follows the side of the visible ${m.base} opening ticket. Without one, the example starts long.`}>
+            {p.fits ? '99% of available' : cash(amount)} · {leverage}× {side} · 2% stop example
           </span>
         </small>
         {swap}

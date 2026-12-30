@@ -1,7 +1,18 @@
-import type { FollowAnswer, Terms } from '@intafaced/follow-contract';
-import { DAY_MS, FEW_CLOSED, HOUR_MS, type Answer, type Step, type Tape, type Terms as SumTerms } from '@intafaced/follow-sum';
-import type { BarReading } from './source.js';
-import { MARKETS_MOST } from './tape.js';
+import type { FollowAnswer, SoFar, Terms } from '@intafaced/follow-contract';
+import {
+  countedFrom,
+  DAY_MS,
+  FEW_CLOSED,
+  HOUR_MS,
+  madeOf,
+  settledBy,
+  type Answer,
+  type Step,
+  type Tape,
+  type Terms as SumTerms,
+} from '@intafaced/follow-sum';
+import type { AccountReading, BarReading } from './source.js';
+import { MARKETS_MOST, tapeOf } from './tape.js';
 import { abs, formatAmount, mul, parseAmount, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
 /** Hyperliquid takes no order below this, unless it closes a whole position (`MIN_ORDER_NOTIONAL` in packages/venue-practice). */
@@ -39,6 +50,12 @@ export function percent(part: Amount): string {
 /** The same for a loss: never shown smaller than it was. */
 export const percentLost = (part: Amount): string => percent(part + ((SCALE / 1_000n - (part % (SCALE / 1_000n))) % (SCALE / 1_000n)));
 const many = (n: number, one: string, more = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : more}`;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "25 Dec 2026": days count as they are in UTC. */
+const day = (atMs: number): string => {
+  const at = new Date(atMs);
+  return `${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]} ${at.getUTCFullYear()}`;
+};
 const seconds = (n: number): string => (n >= 60 && n % 60 === 0 ? many(n / 60, 'minute') : many(n, 'second'));
 
 const CANNOT: Readonly<Record<NonNullable<FollowAnswer['cannot']>, string>> = {
@@ -123,13 +140,42 @@ export interface Rests {
   readonly bitcoin: readonly BarReading[];
 }
 
-/** Bought at the start and left alone. */
-function inBitcoin({ fromMs, untilMs }: Answer, { sum, bitcoin }: Rests): Amount | null {
+/** Bought at the start and left alone: what it was worth at a moment. */
+function bitcoinAt({ fromMs }: Answer, { sum, bitcoin }: Rests): (atMs: number) => Amount | null {
   // The hour that ends at that moment. An older one would be the price of another day.
-  const at = (ms: number) => bitcoin.find(([openMs]) => openMs + HOUR_MS === ms)?.[4];
-  const [start, end] = [at(fromMs), at(untilMs)].map((price) => (price === undefined ? ZERO : parseAmount(price)));
-  return start && end ? (sum.money * end) / start : null;
+  const closes = new Map(bitcoin.map(([openMs, , , , close]) => [openMs + HOUR_MS, close]));
+  const at = (ms: number): Amount => parseAmount(closes.get(ms) ?? '0');
+  const start = at(fromMs);
+  return (atMs) => {
+    const now = at(atMs);
+    return start && now ? (sum.money * now) / start : null;
+  };
 }
+const inBitcoin = (got: Answer, rests: Rests): Amount | null => bitcoinAt(got, rests)(got.untilMs);
+
+/** What their own trades already tell, before a single price of that time is read. It is the same as in the answer that follows. */
+export function soFarOf(reading: AccountReading, terms: SumTerms): SoFar {
+  const { tape } = tapeOf(reading, [], new Map());
+  const from = countedFrom(tape, terms);
+  // Whoever trades ten thousand times within the hour is known only from this hour on, which has no end yet.
+  const until = from < terms.untilMs ? terms.untilMs : Infinity;
+  const inside = tape.fills.filter(({ atMs }) => atMs >= from && atMs < until);
+  const last = inside.at(-1);
+  return {
+    from: new Date(from).toISOString(),
+    trades: inside.length,
+    markets: new Set(inside.map(({ coin }) => coin)).size,
+    lastTradeAt: last ? new Date(last.atMs).toISOString() : null,
+    trader: theirs(madeOf(tape, from, terms.untilMs), terms).trader,
+  };
+}
+const theirs = (made: Amount | null, { money }: Pick<SumTerms, 'money'>) => {
+  const onYourMoney = made === null ? null : mul(money, made, 'floor');
+  return {
+    onYourMoney,
+    trader: { made: made === null ? null : formatAmount(made), onYourMoney: onYourMoney === null ? null : formatAmount(onYourMoney) },
+  };
+};
 
 export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): string[] {
   const { sum, terms } = rests;
@@ -168,8 +214,7 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
       out.push(`What took the most on the way to you: ${TAKES[took.step]}, ${dollars(-took.amount)}.`);
     if (spared && spared.amount * 100n > money) out.push(`What spared you the most: ${SPARES[spared.step]}, ${dollars(spared.amount)}.`);
   }
-  if (follower.stoppedAtMs !== null)
-    out.push(`Your loss limit would have ended it on ${new Date(follower.stoppedAtMs).toISOString().slice(0, 10)}.`);
+  if (follower.stoppedAtMs !== null) out.push(`Your loss limit would have ended it on ${day(follower.stoppedAtMs)}.`);
   if (starts.length > 0) {
     const won = starts.filter(({ left }) => left > money).length;
     out.push(
@@ -252,23 +297,47 @@ function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
   ];
 }
 
+type Unknown = FollowAnswer['unknown'][number];
+/** Nobody can know these about anybody. */
+const NEVER_KNOWN: readonly Unknown[] = [
+  { what: 'future', count: null, words: 'All of this has already happened. It doesn’t say what comes next.' },
+  {
+    what: 'other_accounts',
+    count: null,
+    words: 'Whether they trade with other accounts or on other exchanges. A trade here can be the other half of one there.',
+  },
+  { what: 'reasons', count: null, words: 'Why they trade. They haven’t agreed to anything and don’t know that somebody follows.' },
+  {
+    what: 'depth',
+    count: null,
+    words: 'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.',
+  },
+];
+const cutOff = (fromMs: number, sum: Pick<SumTerms, 'fromMs'>): Unknown | false =>
+  fromMs > sum.fromMs && {
+    what: 'history_cut',
+    count: null,
+    words: `The exchange no longer tells of trades before ${day(fromMs)}, so it begins there.`,
+  };
+/** Whether there is a trader at this address about whom anything can be told. */
+export const isTold = ({ role, fills, worth }: AccountReading): boolean => role === 'account' && (fills.length > 0 || worth.length > 0);
+/** The answer about somebody of whom their trades and their money alone say that there is none. Null: there may be one. */
+export function settledAnswer(reading: AccountReading, terms: Terms, sum: SumTerms): FollowAnswer | null {
+  if (!isTold(reading)) return cannotAnswer(reading.role === 'trading key' ? 'trading_key' : 'never_used', terms, sum);
+  const { tape } = tapeOf(reading, [], new Map());
+  const cannot = settledBy(tape, sum);
+  if (cannot === null) return null;
+  const fromMs = countedFrom(tape, sum);
+  const cut = cutOff(fromMs, sum);
+  return { ...cannotAnswer(cannot, terms, { fromMs, untilMs: sum.untilMs }), unknown: [...NEVER_KNOWN, ...(cut ? [cut] : [])] };
+}
+
 function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['unknown'] {
   const { follower, leftOut } = got;
   const priced = [...follower.pricedBy].reduce((all, [, n]) => all + n, 0);
   const coarse = [...follower.pricedBy].reduce((all, [barMs, n]) => (barMs >= HOUR_MS / 4 ? all + n : all), 0);
-  const out: (FollowAnswer['unknown'][number] | false)[] = [
-    { what: 'future', count: null, words: 'All of this has already happened. It doesn’t say what comes next.' },
-    {
-      what: 'other_accounts',
-      count: null,
-      words: 'Whether they trade with other accounts or on other exchanges. A trade here can be the other half of one there.',
-    },
-    { what: 'reasons', count: null, words: 'Why they trade. They haven’t agreed to anything and don’t know that somebody follows.' },
-    {
-      what: 'depth',
-      count: null,
-      words: 'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.',
-    },
+  const out: (Unknown | false)[] = [
+    ...NEVER_KNOWN,
     got.few && {
       what: 'few_trades',
       count: follower.closed,
@@ -279,11 +348,7 @@ function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['
       count: leftOut.trades,
       words: `${many(leftOut.trades, 'trade')} on ${many(leftOut.coins, 'market')} are left out, because nobody can follow them here or because they are too small to change the answer: ${percent(leftOut.ofDollars === ZERO ? ZERO : (leftOut.dollars * SCALE) / leftOut.ofDollars)} of all they traded.`,
     },
-    got.fromMs > sum.fromMs && {
-      what: 'history_cut',
-      count: null,
-      words: `The exchange no longer tells of trades before ${new Date(got.fromMs).toISOString().slice(0, 10)}, so it begins there.`,
-    },
+    cutOff(got.fromMs, sum),
     got.holes > 0 && {
       what: 'missing_trades',
       count: got.holes,
@@ -328,15 +393,17 @@ function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['
   return out.filter((one) => one !== false);
 }
 
+const told = (value: Amount | null): string | null => (value === null ? null : formatAmount(value));
+
 /** The answer as it leaves the service. The sum decides, and here nothing is worked out but the first step and the words. */
 export function answerOf(got: Answer, rests: Rests): FollowAnswer {
   const { sum, terms } = rests;
-  const instead = inBitcoin(got, rests);
   if (got.cannot !== null) return { ...cannotAnswer(got.cannot, terms, got), unknown: unknown(got, rests) };
   const { follower, between, theyMade } = got;
-  const theirs = theyMade === null ? null : mul(sum.money, theyMade, 'floor');
+  const { onYourMoney, trader } = theirs(theyMade, sum);
+  const instead = bitcoinAt(got, rests);
   const steps: FollowAnswer['steps'] = [
-    ...(theirs === null ? [] : [{ step: 'not_followed' as const, amount: formatAmount(got.theirTrades - sum.money - theirs) }]),
+    ...(onYourMoney === null ? [] : [{ step: 'not_followed' as const, amount: formatAmount(got.theirTrades - sum.money - onYourMoney) }]),
     ...got.steps.map(({ step, amount }) => ({ step: NAMES[step], amount: formatAmount(amount) })),
   ];
   return {
@@ -348,10 +415,10 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
     money: terms.money,
     left: formatAmount(follower.left),
     between: { least: formatAmount(between.least), most: formatAmount(between.most) },
-    trader: { made: theyMade === null ? null : formatAmount(theyMade), onYourMoney: theirs === null ? null : formatAmount(theirs) },
-    inBitcoin: instead === null ? null : formatAmount(instead),
+    trader,
+    inBitcoin: told(instead(got.untilMs)),
     steps,
-    began: formatAmount(theirs === null ? got.theirTrades : sum.money + theirs),
+    began: formatAmount(onYourMoney === null ? got.theirTrades : sum.money + onYourMoney),
     paid: {
       exchangeFees: formatAmount(follower.lines.exchangeFees),
       appFees: formatAmount(follower.lines.appFees),
@@ -376,7 +443,11 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
     })),
     starts: got.starts.map(({ fromMs, left }) => ({ from: new Date(fromMs).toISOString(), left: formatAmount(left) })),
     enough: got.enough === null ? null : formatAmount(abs(got.enough)),
-    worth: follower.days.map(({ atMs, worth }) => ({ at: new Date(atMs).toISOString(), dollars: formatAmount(worth) })),
+    worth: follower.days.map(({ atMs, worth }) => ({
+      at: new Date(atMs).toISOString(),
+      dollars: formatAmount(worth),
+      bitcoin: told(instead(atMs)),
+    })),
     assumed: assumed(rests),
     unknown: unknown(got, rests),
   };

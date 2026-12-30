@@ -26,9 +26,7 @@ const schema = baseEnvSchema
       ONCHAIN_DESK_LOG_RANGE: blankable(z.coerce.number().int().min(20).max(10_000).default(1_000)),
       /** Where to begin reading the first time: at or before the block of the first order. NO DEFAULT onchain_desk.start_block_unset */
       ONCHAIN_DESK_START_BLOCK: blankable(z.coerce.bigint().min(0n).optional()),
-      /** Our contract for repeated orders. Blank: repeated orders are refused, the rest works. */
-      ONCHAIN_DESK_REPEAT_ORDER: blankable(address.optional()),
-      /** Earlier versions of that contract, with commas between them. Their orders keep running and can be stopped, no new ones are made. */
+      /** Earlier versions of our contract for repeated orders, with commas between them. Their orders keep running and can be stopped, no new ones are made. */
       ONCHAIN_DESK_OLD_REPEAT_ORDERS: blankable(addresses.default([])),
       /**
        * Our fee on every trade in hundredths of a percent, and who gets it. 0 is a decision too, so it must be written down.
@@ -82,7 +80,6 @@ export function readSettings() {
     env,
     edge: edgeTrustFromEnv(env),
     orderBookUrl: orderBookUrl(env.ONCHAIN_DESK_ORDER_BOOK_URL),
-    repeatOrder: env.ONCHAIN_DESK_REPEAT_ORDER === undefined ? null : lowerHex(env.ONCHAIN_DESK_REPEAT_ORDER),
     oldRepeatOrders: (env.ONCHAIN_DESK_OLD_REPEAT_ORDERS ?? []).map(lowerHex),
     fee: { bps, recipient: paid, label: 'TEST' },
     maxOffMarketBps,

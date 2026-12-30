@@ -98,6 +98,8 @@ export const strategyRunSchema = z.object({
   source: z.enum(['strategy', 'alert']),
   /** The test in the lab that it came from. */
   testId: z.string().nullable(),
+  /** Since when a key lets alerts in. Null: no alert reaches this run. The key itself is never told again. */
+  alertKeySince: time.nullable(),
   /** The account beside their own on which it trades. */
   account: z.string(),
   limits: strategyRunLimitsSchema,
@@ -123,14 +125,39 @@ export const strategyRunsNowSchema = z.object({
   canStart: z.boolean(),
   /** The largest order that any strategy may send here. */
   largestOrder: amount.nullable(),
-  /** Nothing of theirs opens anything by itself, and every part of that was read. */
+  /** Nothing of theirs acts by itself, and every part of that was read. Only then may anybody say "everything is off". */
   isOff: z.boolean(),
+  /** Nothing of theirs trades by itself, and that was read too. With `isOff` false, what goes on is a payment, or payments could not be read. */
+  tradesNothing: z.boolean(),
   runs: z.array(z.object({ ...standing, isCertain: z.boolean() })),
   others: z.array(
     z.object({ kind: z.enum(['recurring_buy', 'order_in_parts', 'agent_plan', 'assistant']), id: z.string(), trades: z.boolean() }),
   ),
-  /** Could not be read. Something of these may still trade. */
+  /** Could not be read just now, so nobody knows whether something of these still acts. */
   unread: z.array(z.string()),
+  /** What goes on, because only the person can end it. */
+  stillActs: z.array(
+    z.discriminatedUnion('kind', [
+      /** Buys or sells from their own wallet. Their signature ends all of one wallet's at once: `onchain_desk.acting.end`. */
+      z.object({
+        kind: z.literal('wallet_orders'),
+        wallet: z.string(),
+        orders: z.array(z.string()),
+        /** Made with another app. Nobody here knows what they do, so ending these is asked for by name. */
+        ofOtherApps: z.array(z.string()),
+      }),
+      /** Not a trade, so a stop leaves it alone and names it. They end it with `personal_pay.repeat.stop`. */
+      z.object({
+        kind: z.literal('payment'),
+        id: z.string(),
+        to: z.string().nullable(),
+        amount,
+        every: z.string(),
+        /** They have stopped it already, and its last payment could still be taken. */
+        isStopping: z.boolean(),
+      }),
+    ]),
+  ),
 });
 
 /** One trade from its opening to its close, in the words the lab uses for the trades of a test, so that both stand side by side. */
@@ -330,6 +357,47 @@ export const STRATEGY_RUNS_LIMITS = defineProcedure({
   samples: [
     { verdict: 'accept', input: { runId: RUN, limits: LIMITS } },
     { verdict: 'refuse', input: { runId: RUN, limits: { ...LIMITS, markets: [] } } },
+  ],
+});
+
+/**
+ * A key for the alerts of one run, shown this once. The one before it ends with it, so whoever lost the answer simply asks again. Whoever has the
+ * key can say long, short or flat to this run and nothing else: size, stop and limits are the run's own.
+ */
+export const STRATEGY_RUNS_NEW_ALERT_KEY = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.newAlertKey',
+  kind: 'mutation',
+  path: 'strategyRuns.newAlertKey',
+  access: WRITE,
+  refusals,
+  input: z.object({ runId }),
+  output: z.object({
+    key: z.string(),
+    /** Where alerts go, behind the address of the app. */
+    path: z.string(),
+    /** The message for an alert of a TradingView strategy, ready to paste. A plain alert says long, short or flat in `want` itself. */
+    message: z.string(),
+  }),
+  samples: [
+    { verdict: 'accept', input: { runId: RUN } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+
+/** No alert reaches the run any more. It goes on and keeps what it holds, with its stop. Pressed again it changes nothing. */
+export const STRATEGY_RUNS_END_ALERT_KEY = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.endAlertKey',
+  kind: 'mutation',
+  path: 'strategyRuns.endAlertKey',
+  access: STOP,
+  refusals,
+  input: z.object({ runId }),
+  output: strategyRunSchema,
+  samples: [
+    { verdict: 'accept', input: { runId: RUN } },
+    { verdict: 'refuse', input: { runId: 'mine' } },
   ],
 });
 

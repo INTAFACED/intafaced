@@ -1,3 +1,4 @@
+import { visibleTickets } from './ticket-target';
 import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
 // The line at the last trade is where you can try a different future and see what it would cost you.
@@ -6,6 +7,7 @@ import { useMeant } from './asked';
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
 import { Accounts, AccountGlance } from './parts/Glance';
 import { ActivityNotice } from './parts/ActivityNotice';
+import { useNoticeAccount } from '../columns/left';
 import { LateNews } from './LateNews';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
@@ -630,21 +632,48 @@ function WorkspaceApp({
   });
   // The desk leads here; what the address says is read in the effect above.
   useEffect(() => follow(), [place.market]);
-  const [notice, say] = useState({ words: '', good: false }),
-    tell = useCallback((words: string, good = false) => say({ words, good }), []);
+  const noticeAccount = useNoticeAccount(p);
+  const [notice, say] = useState<{ account: typeof noticeAccount; words: string; good: boolean; hint?: 'ticket' | undefined }>({
+      account: noticeAccount,
+      words: '',
+      good: false,
+    }),
+    tell = useCallback(
+      (words: string, good = false, hint?: 'ticket') => {
+        say((now) => (now.account === noticeAccount ? { account: noticeAccount, words, good, hint } : now));
+      },
+      [noticeAccount],
+    );
+  // A passing message belongs to the account that received it, even while the desk stays mounted.
+  if (notice.account !== noticeAccount) say({ account: noticeAccount, words: '', good: false });
+  // A ticket hint answers one shortcut. A new choice or layout makes that answer obsolete.
+  useEffect(() => {
+    if (notice.hint !== 'ticket') return;
+    const dismiss = (event: Event) => {
+      if (event instanceof KeyboardEvent && (event.repeat || event.isComposing)) return;
+      if (event.type === 'focusin' && !(event.target instanceof Element && event.target.closest('.orderForm'))) return;
+      say((now) => (now === notice ? { account: noticeAccount, words: '', good: false } : now));
+    };
+    const changes = ['pointerdown', 'keydown', 'focusin', 'resize'] as const;
+    for (const name of changes) window.addEventListener(name, dismiss, true);
+    return () => {
+      for (const name of changes) window.removeEventListener(name, dismiss, true);
+    };
+  }, [notice, noticeAccount]);
   // Settled before anything below is drawn, so no box begins with a market that doesn't exist.
   const meant = useMeant(unread === place.market ? unread : null);
   if (meant) {
     setUnread(null);
     if (meant.market !== unread) setPlace({ page: 'desk', market: meant.market });
-    if (!meant.known) say({ words: `No market has the name in this address, so ${called(meant.market)} opened.`, good: false });
+    if (!meant.known)
+      say({ account: noticeAccount, words: `No market has the name in this address, so ${called(meant.market)} opened.`, good: false });
   }
   // Good news has been read after a moment; what went wrong stays until somebody has seen it.
   useEffect(() => {
     if (!notice.good) return;
-    const end = setTimeout(() => say((now) => (now === notice ? { words: '', good: false } : now)), 4500);
+    const end = setTimeout(() => say((now) => (now === notice ? { account: noticeAccount, words: '', good: false } : now)), 4500);
     return () => clearTimeout(end);
-  }, [notice]);
+  }, [notice, noticeAccount]);
   useEffect(() => {
     if (looking?.words) tell(looking.words);
   }, [looking, tell]);
@@ -681,13 +710,14 @@ function WorkspaceApp({
   // An order whose answer came late and that arrived whole needs nobody, so it is said in passing. Its own window says it there, so here it is said to
   // whoever closed that. After every other answer somebody may have to act: `LateNews` keeps those until they were read.
   const told = val(useFeed(toldOf(p)))?.find((one) => one.whole),
-    heard = useRef(Date.now()),
+    heard = useRef({ account: noticeAccount, at: Date.now() }),
     reviewing = !!modal && typeof modal === 'object' && 'draft' in modal;
   useEffect(() => {
-    if (!told || told.at <= heard.current) return;
-    heard.current = told.at;
+    if (heard.current.account !== noticeAccount) heard.current = { account: noticeAccount, at: Date.now() };
+    if (!told || told.at <= heard.current.at) return;
+    heard.current.at = told.at;
     if (!reviewing) tell(told.words, told.reached);
-  }, [told, reviewing, tell]);
+  }, [told, reviewing, tell, noticeAccount]);
   const drafts = useMemo(() => (void p, makeDrafts()), [p]);
   const [settings, keepSettings] = useStored<DeskOptions>('desk', { volume: true, rail: true, levels: true });
   // It is a new function at every draw. As one that stays, the shell below stays too, and with it every box that reads it: a new shell draws the whole desk.
@@ -715,13 +745,24 @@ function WorkspaceApp({
   );
   const prepare = useCallback(
     (intent: Intent) => {
+      // Do not publish a shortcut that could focus or edit two orders, even after one tab is hidden.
+      const { visible, matching } = visibleTickets(intent.market);
+      if (matching.length > 1) {
+        tell(`Choose the ${called(intent.market)} ticket you want to edit.`, false, 'ticket');
+        return;
+      }
+      if (!intent.example && intent.market === place.market && visible.length && !matching.length) {
+        tell(`Open the ${called(intent.market)} ticket to edit this order.`, false, 'ticket');
+        return;
+      }
+      const ticket = matching[0]?.closest<HTMLElement>('[data-box]')?.dataset.box;
       // "Buy at market" is said about a market that isn't in the ticket: that is a whole new order, and nothing of an older one there slips into it.
       if (!drafts.has(intent.market) && (intent.example || /^(Buy|Sell)/.test(intent.action))) drafts.drop(intent.market);
       setPlace({ page: 'desk', market: intent.market });
       limitTo(null);
-      instruct(intent);
+      instruct(ticket ? { ...intent, ticket } : intent);
     },
-    [drafts],
+    [drafts, tell, place.market],
   );
   /** The ticket takes this price, and with it the market the price is of. */
   const take = useCallback((price: string, market: string, side?: 'long' | 'short') => {
@@ -922,10 +963,13 @@ function WorkspaceApp({
         !(e.target instanceof Element && e.target.closest('button,a,summary,[role=button],[tabindex]')) &&
         !document.querySelector('.summit .waitReady')
       ) {
-        const order = [...document.querySelectorAll<HTMLFormElement>('.workArea form.orderForm')].find((f) => f.getClientRects().length);
-        if (order) {
+        // A detached ticket may come first. Page focus can identify a market, never one of two drafts for it.
+        const { visible, matching } = visibleTickets(place.market);
+        if (visible.length) {
           e.preventDefault();
-          order.requestSubmit();
+          if (matching.length === 1) matching[0]!.requestSubmit();
+          else if (matching.length) tell(`Choose the ${called(place.market)} ticket you want to review.`, false, 'ticket');
+          else tell(`Open the ${called(place.market)} ticket to review this order.`, false, 'ticket');
         }
         return;
       }
@@ -955,7 +999,7 @@ function WorkspaceApp({
     }
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [go, p, place, modal, popup, compared, recompare, under]);
+  }, [go, p, place, modal, popup, compared, recompare, under, tell]);
   // After the desk's own keys listen: whoever asked for the search before the desk stood gets it now, with every letter since.
   const entry = useContext(DeskEntry);
   useEffect(() => {

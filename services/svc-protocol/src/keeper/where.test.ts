@@ -11,7 +11,14 @@ const safe = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1.
   { address: Address; code: Hex }
 >;
 const PARTS = ['factory', 'singleton', 'fallbackHandler'];
-const WAITS: Record<string, bigint> = { slowWait: 60n, recoveryWait: 90n, minSilence: 120n, heirNotice: 100n };
+const WAITS: Record<string, bigint> = {
+  slowWait: 60n,
+  recoveryWait: 90n,
+  appealWait: 70n,
+  overruleWait: 150n,
+  minSilence: 120n,
+  heirNotice: 100n,
+};
 
 function chain(change: Partial<KeeperChain> = {}): KeeperChain {
   return {
@@ -43,7 +50,12 @@ describe('where a protected account can be made', () => {
 
   it('gives the address and its waits when the code there is ours', async () => {
     expect(await placesOn(() => chain())()).toEqual([
-      { state: 'ready', chainId: CHAIN, keeper: KEEPER, waits: { slow: 60, recovery: 90, silence: 120, notice: 100 } },
+      {
+        state: 'ready',
+        chainId: CHAIN,
+        keeper: KEEPER,
+        waits: { slow: 60, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 },
+      },
     ]);
   });
 

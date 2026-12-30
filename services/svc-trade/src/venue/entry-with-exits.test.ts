@@ -1038,17 +1038,19 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
     const keySeed = 'intafaced unit TEST takeback practice seed';
     const keys = new InMemoryServerAgentKeyStore();
     const exitStore = new InMemoryEntryExitStore();
-    const exits = new VenueEntryExits({
-      door,
-      store: exitStore,
-      watchPractice: mode !== 'refuse',
-      keys: new ServerAgentKeys({ store: keys, keySeed, now }),
-      notices: { failed: async () => undefined },
-      closeSlippageBps: CLOSE_BPS,
-      liveTier: async () => 'basic',
-      freeze: new MemoryFreezeRead(),
-      now,
-    });
+    const startExits = () =>
+      new VenueEntryExits({
+        door,
+        store: exitStore,
+        watchPractice: mode !== 'refuse',
+        keys: new ServerAgentKeys({ store: keys, keySeed, now }),
+        notices: { failed: async () => undefined },
+        closeSlippageBps: CLOSE_BPS,
+        liveTier: async () => 'basic',
+        freeze: new MemoryFreezeRead(),
+        now,
+      });
+    const exits = startExits();
     const protections = new VenueProtections({
       door,
       store: new InMemoryEngineProtectionStore(),
@@ -1157,6 +1159,8 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
         acct,
         baseKey,
         exits,
+        startExits,
+        now,
         exitStore,
         store,
         user,
@@ -1204,6 +1208,189 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
     } finally {
       t.practiceStore.close();
     }
+  });
+
+  // Catches: the exits of one entry adding up to anything but what that entry filled, in whichever order fills and prices arrive.
+  describe.each(['buy', 'sell'] as const)('an entry that fills in parts beside an older position (%s)', (side) => {
+    const KEY = `both:${side}`;
+    const up = side === 'buy' ? 1 : -1;
+    const at = (away: number) => String(3000 + up * away);
+    const closes = side === 'buy' ? 'sell' : 'buy';
+
+    /** An older 0.2 and a resting entry of 1 with a stop 150 behind it and, when asked, a target 200 ahead. */
+    async function open(roles: readonly ('stop_loss' | 'take_profit')[]) {
+      const t = await practiceEntry('offline');
+      // The entry the helper opens is closed first, so what this test counts is its own.
+      await t.submit(
+        { kind: 'cancel_orders', orders: [{ symbol: ETH, venueClientOrderId: venueClientOrderId('practice', `${t.baseKey}:entry`) }] },
+        `cancel:${t.baseKey}`,
+      );
+      await t.submit(plain({ side: 'sell', amount: a('0.5'), price: a('2900'), reduceOnly: true, clientOrderKey: `${KEY}:clear` }));
+      await t.exits.tick();
+      t.advance(1000);
+      price(t, 0);
+      await t.submit(plain({ side, amount: a('0.2'), price: a(at(30)), clientOrderKey: `${KEY}:older` }));
+      t.advance(1000);
+      const entry = plain({ side, ...LIMIT, clientOrderKey: `${KEY}:entry` });
+      const exits = roles.map((role) => {
+        const trigger = a(at(role === 'stop_loss' ? -150 : 200));
+        return plain({
+          side: closes,
+          price: stopWorstPrice(closes, { from: trigger, tick: a('0.01'), closeSlippageBps: CLOSE_BPS }),
+          reduceOnly: true,
+          trigger: { price: trigger, source: 'mark' as const, role },
+          parentClientOrderKey: entry.clientOrderKey,
+          clientOrderKey: `${KEY}:${role}`,
+        });
+      });
+      const from = t.now();
+      await t.submit({ kind: 'place_orders', actionKey: KEY, orders: [entry, ...exits] });
+      const fills = async () => (await t.practice.fills(t.acct, from)).value;
+      const closed = async () => (await fills()).filter((f) => f.side === closes).reduce((sum, f) => sum + f.amount, 0n);
+      const position = async () => (await t.practice.positions(t.acct)).value[0];
+      const standing = async (role = 'stop_loss') =>
+        (await t.practice.openOrders(t.acct)).value
+          .filter((o) => exitProtectsNow(o) && o.trigger?.role === role)
+          .reduce((sum, o) => sum + o.remaining, 0n);
+      const part = async (size: string) => {
+        t.advance(1000);
+        t.practice.onTrades('ETH', [
+          { id: `part-${t.now().getTime()}`, px: at(-1), sz: size, takerSide: closes, timeMs: t.now().getTime() },
+        ]);
+        await t.exits.tick();
+      };
+      const settled = async (exits = t.exits) => {
+        for (let i = 0; i < 4; i++) {
+          t.advance(1000);
+          await exits.tick();
+        }
+      };
+      return { ...t, closed, position, standing, part, settled };
+    }
+
+    /** One move of the whole market, the book and then the mark: `away` in the entry's favour. */
+    function price(t: Pick<Awaited<ReturnType<typeof practiceEntry>>, 'setMarket'>, away: number) {
+      const mid = 3000 + up * away;
+      if (side === 'buy') t.setMarket(String(mid + 0.5), String(mid + 1), String(mid));
+      else t.setMarket(String(mid - 1), String(mid - 0.5), String(mid));
+    }
+
+    const olderAlone = async (t: Awaited<ReturnType<typeof open>>, bought: string) => {
+      expect(formatAmount(await t.closed())).toBe(bought);
+      expect(await t.position()).toMatchObject({ size: a('0.2'), side: side === 'buy' ? 'long' : 'short' });
+      expect((await t.practice.openOrders(t.acct)).value).toEqual([]);
+      expect(await t.exitStore.waiting()).toEqual([]);
+    };
+
+    it.each([
+      { roles: ['stop_loss'] as const, restart: false },
+      { roles: ['stop_loss', 'take_profit'] as const, restart: false },
+      { roles: ['stop_loss'] as const, restart: true },
+    ])('one move through the limit and the stop, $roles, restart=$restart', async ({ roles, restart }) => {
+      const t = await open(roles);
+      try {
+        for (const size of ['0.1', '0.15', '0.05']) await t.part(size);
+        expect(formatAmount(await t.standing())).toBe('0.3');
+        t.advance(1000);
+        price(t, -160);
+        await t.settled(restart ? t.startExits() : t.exits);
+        await olderAlone(t, '1');
+      } finally {
+        t.practiceStore.close();
+      }
+    });
+
+    it('two moves: the entry fills whole first, and the stop goes off before the parts are taken back', async () => {
+      const t = await open(['stop_loss']);
+      try {
+        await t.part('0.3');
+        t.advance(1000);
+        price(t, -10);
+        expect((await t.position())?.size).toBe(a('1.2'));
+        t.advance(1);
+        price(t, -160);
+        await t.settled();
+        await olderAlone(t, '1');
+      } finally {
+        t.practiceStore.close();
+      }
+    });
+
+    it('a part that was stopped out is not closed again by the stop of the whole entry', async () => {
+      const t = await open(['stop_loss', 'take_profit']);
+      try {
+        await t.part('0.3');
+        t.advance(1000);
+        // Only the mark dips: the book never reaches the limit.
+        t.practice.onPrices({
+          coin: 'ETH',
+          mark: at(-160),
+          oracle: at(-160),
+          dayOpen: '3000',
+          funding: null,
+          openInterest: null,
+          dayBaseVolume: null,
+          dayVolume: null,
+        });
+        expect(formatAmount(await t.closed())).toBe('0.3');
+        t.advance(1000);
+        price(t, 0);
+        await t.part('0.7');
+        await t.settled();
+        expect(formatAmount(await t.standing())).toBe('0.7');
+        expect(formatAmount(await t.standing('take_profit'))).toBe('0.7');
+        t.advance(1000);
+        price(t, -160);
+        await t.settled();
+        await olderAlone(t, '1');
+      } finally {
+        t.practiceStore.close();
+      }
+    });
+
+    it('a target that closed the parts leaves no stop of theirs behind', async () => {
+      const t = await open(['stop_loss', 'take_profit']);
+      try {
+        await t.part('0.3');
+        await t.submit(
+          { kind: 'cancel_orders', orders: [{ symbol: ETH, venueClientOrderId: venueClientOrderId('practice', `${KEY}:entry`) }] },
+          `cancel:${KEY}`,
+        );
+        t.advance(1000);
+        price(t, 210);
+        expect(formatAmount(await t.closed())).toBe('0.3');
+        expect(await t.standing()).toBe(0n);
+        t.advance(1000);
+        price(t, -160);
+        await t.settled();
+        await olderAlone(t, '0.3');
+      } finally {
+        t.practiceStore.close();
+      }
+    });
+
+    it.each(['lost', 'late'] as const)('the stop of a part meets an entry that has just filled whole, its answer %s', async (how) => {
+      const t = await open(['stop_loss']);
+      try {
+        await t.part('0.3');
+        const submit = t.practice.submit.bind(t.practice);
+        const placed = vi.spyOn(t.practice, 'submit').mockImplementationOnce(async (prepared, signature) => {
+          price(t, -10);
+          if (how === 'late') return submit(prepared, signature);
+          await submit(prepared, signature);
+          return { definite: false, reason: 'connection_lost' };
+        });
+        await t.part('0.2');
+        expect(placed.mock.calls[0]?.[0].intent).toMatchObject({ trigger: { role: 'stop_loss' }, amount: a('0.2') });
+        t.advance(1000);
+        price(t, -160);
+        await t.settled();
+        await olderAlone(t, '1');
+        expect(new Set(t.sentStops).size).toBe(t.sentStops.length);
+      } finally {
+        t.practiceStore.close();
+      }
+    });
   });
 
   // Catches: using a cached market list while the position is already past its stop, even before a first partial stop exists.

@@ -25,6 +25,9 @@ export type Every = z.infer<typeof everySchema>;
 export const MOST_TIMES = 12;
 export const MOST_SHARES = 20;
 
+/** Dollars there are worth nothing. The service starts on no other network, and the app signs for no other. */
+export const TEST_NETWORKS: Readonly<Record<number, string>> = { 84532: 'Base Sepolia', 31337: 'Local network' };
+
 /** What the wallet signs (EIP-712), as `eth_signTypedData_v4` takes it. */
 export const typedDataSchema = z.object({
   domain: z.object({ name: z.string(), version: z.string(), chainId: z.number().int(), verifyingContract: addressSchema }),
@@ -45,6 +48,7 @@ export type Signed = z.infer<typeof signedSchema>;
 export const personSchema = z.object({ handle: z.string().nullable(), handleThen: z.string().nullable(), me: z.boolean() });
 export type Person = z.infer<typeof personSchema>;
 
+const changeSchema = z.object({ what: z.enum(['renamed', 'other_person']), typed: z.string(), sawChange: z.string() });
 export const transactionSchema = z.object({ hash: hashSchema, url: z.string().nullable() });
 
 /**
@@ -61,7 +65,7 @@ export const lookupSchema = z.discriminatedUnion('found', [
     /** False: they have no wallet yet, so nothing can arrive. A link reaches them all the same. */
     canBePaid: z.boolean(),
     paidBefore: z.boolean(),
-    changed: z.object({ what: z.enum(['renamed', 'other_person']), typed: z.string(), sawChange: z.string() }).nullable(),
+    changed: changeSchema.nullable(),
   }),
 ]);
 export type Lookup = z.infer<typeof lookupSchema>;
@@ -110,6 +114,11 @@ export const paymentSchema = z.object({
   note: z.string(),
   from: personSchema,
   to: personSchema,
+  /**
+   * For whoever pays, until it is signed: they paid another person under the name that is to be paid here. Whoever asks can be that other person, so
+   * its words need `sawChange`, exactly as given here, whether it was typed or asked for.
+   */
+  changed: changeSchema.nullable(),
   waitsFor: waitsForSchema.nullable(),
   /** For an ask or a share, seen by the one who asked: how often they were reminded, and when they can be again. Null: not again. */
   reminders: z.object({ count: z.number().int(), nextAt: instantSchema.nullable() }).nullable(),
@@ -123,7 +132,9 @@ export const paymentSchema = z.object({
   createdAt: instantSchema,
 });
 export type Payment = z.infer<typeof paymentSchema>;
-export const paymentToSignSchema = z.object({ payment: paymentSchema, toSign: z.array(toSignSchema) });
+/** `paidTo`: the wallet that the words pay, for whoever pays and nobody else. The app signs them only when both say the same. */
+const paidTo = addressSchema;
+export const paymentToSignSchema = z.object({ payment: paymentSchema, paidTo, toSign: z.array(toSignSchema) });
 
 export const billSchema = z.object({
   id: idSchema,
@@ -160,7 +171,7 @@ export const repeatSchema = z.object({
   createdAt: instantSchema,
 });
 export type Repeat = z.infer<typeof repeatSchema>;
-export const repeatToSignSchema = z.object({ repeat: repeatSchema, toSign: z.array(toSignSchema) });
+export const repeatToSignSchema = z.object({ repeat: repeatSchema, paidTo, toSign: z.array(toSignSchema) });
 
 /**
  * Money that waits for whoever has the link. It lies in a contract that pays only the holder of the link or its sender.
@@ -207,8 +218,8 @@ export const linkOpenedSchema = z.object({ link: linkSchema, claim: typedDataSch
  * - `not_paid`: nothing left. `final: false`: it can still be signed, or it was and came back.
  * - `not_certain_yet`: signed, and not in a block that we know, or we can't see the network.
  *
- * `what: null`: nothing was made under this id, so the call never got here. For a repeat this is about its first payment, for a link about the money
- * going into it. A bill moves nothing by itself.
+ * `what: null`: nothing was made under this id, so the call never got here. For a repeat this is about all of its payments: `paid` as soon as one left,
+ * and `final` only once none of them can change any more. For a link it is about the money going into it. A bill moves nothing by itself.
  */
 export const outcomeSchema = z.object({
   id: idSchema,

@@ -4,6 +4,11 @@ import type { Payee, PayAct, PayItem, PayState } from '../../plug/pay';
 
 export const payee = (p: Person, lastPaid: number | null = null): Payee | null =>
   p.handle === null || p.me ? null : { handle: p.handle, was: p.handleThen, lastPaid };
+/** Who is paid by it. When somebody else had that name the last time, the person agrees to it by name first, also where they were asked. */
+export const paidBy = (p: Payment): Payee | null => {
+  const who = payee(p.to);
+  return who && p.changed ? { ...who, other: true, saw: p.changed.sawChange } : who;
+};
 const time = (t: string): number => Date.parse(t);
 
 const PAYMENT: Record<Exclude<Payment['state'], 'to_sign'>, PayState> = {
@@ -39,7 +44,7 @@ export function ofPayment(p: Payment): PayItem | null {
     id: p.id,
     kind: asked ? 'ask' : 'payment',
     way,
-    who: payee(fromMe ? p.to : p.from, time(p.createdAt)),
+    who: fromMe && p.changed ? paidBy(p) : payee(fromMe ? p.to : p.from, time(p.createdAt)),
     amount: p.amount,
     note: p.note || p.bill?.title || null,
     at: time(p.createdAt),
@@ -123,9 +128,19 @@ export function ofLink(l: Link, url: string | null): PayItem | null {
   if (l.state === 'to_sign') return null;
   const mine = l.from.me,
     back = l.goes === 'back',
-    // In a wallet already: then it is there, and `final` says whether the network could still undo it.
-    state: PayState =
-      l.state !== 'leaving' ? LINK[l.state] : l.arrived ? (back ? 'back' : 'collected') : back ? 'going back' : 'collecting';
+    elses = !mine && !l.collectedBy?.me && !back && (l.state === 'collected' || l.state === 'leaving'),
+    // In a wallet already: then it is there, and `final` says whether the network could still undo it. In somebody else's it is over for whoever looks.
+    state: PayState = elses
+      ? 'ended'
+      : l.state !== 'leaving'
+        ? LINK[l.state]
+        : l.arrived
+          ? back
+            ? 'back'
+            : 'collected'
+          : back
+            ? 'going back'
+            : 'collecting';
   return {
     id: l.id,
     kind: 'link',

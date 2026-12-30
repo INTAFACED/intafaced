@@ -1,4 +1,15 @@
-import type { DeskView, LinkedWallets, OrderTerms, OrderView, OutcomeView, PlanView, QuoteView, WalletView } from './schemas.js';
+import { NETWORK } from './network.js';
+import type {
+  ActingView,
+  DeskView,
+  LinkedWallets,
+  OrderTerms,
+  OrderView,
+  OutcomeView,
+  PlanView,
+  QuoteView,
+  WalletView,
+} from './schemas.js';
 
 /**
  * Answers as the service gives them, for the screen and its pictures. One person, one evening: ETH costs 2,000 dollars, a block comes every
@@ -21,19 +32,8 @@ const desk: DeskView = {
   chainId: 11_155_111,
   testnet: true,
   fee: { bps: 2, recipient: '0x14dC79964da2C08b23698B3D3cc7Ca32193d9955', label: 'Our fee' },
-  tokens: [
-    { symbol: 'USDC', address: USDC, decimals: 6, feed: '0xA2F78ab2355fe2f984D808B5CeE7FD0A93D5270E', maxPriceAge: 90_000 },
-    { symbol: 'WETH', address: WETH, decimals: 18, feed: '0x694AA1769357215DE4FAC081bf1f309aDC325306', maxPriceAge: 7_200 },
-  ],
-  contracts: {
-    settlement: '0x9008D19f58AAbD9eD0D60971565AA8510560ab41',
-    vaultRelayer: '0xC92E8bdf79f0507f65a392b0ab4667716BFE0110',
-    composable: '0xfdaFc9d1902f4e0b84f65F49f244b32b31013b74',
-    poller: '0xd8088f0d57dB91AC6404FB3a9723A890100a6bB3',
-    accounts: '0x221c28Ec177CF7da6f837DfD0052Ba8F265Fb4CA',
-    stopOrder: '0x412c36e5011CD2517016D243a2dfB37f73A242E7',
-    repeatOrder: '0x7a2088a1bFc9d81c55368AE168C2C02570cB814F',
-  },
+  tokens: [...NETWORK.tokens],
+  contracts: { ...NETWORK.cow, ...NETWORK.ours },
   limits: { maxOffMarketBps: 500, maxToleranceBps: 500, maxOpenForSeconds: HOUR, maxParts: 1_000 },
   head: { block: '412', time: NOW },
   countedTo: '411',
@@ -93,6 +93,7 @@ const limit: OrderView = {
   note: null,
   fill: null,
   mayStillTrade: false,
+  settled: false,
   createdAt: at(-HOUR),
 };
 const over = (two: string, changed: Partial<OrderView>): OrderView => ({
@@ -102,6 +103,7 @@ const over = (two: string, changed: Partial<OrderView>): OrderView => ({
   sellAmount: '500',
   atLeast: '0.248625625',
   validTo: NOW - 60,
+  settled: true,
   createdAt: at(-660),
   ...changed,
 });
@@ -113,17 +115,27 @@ const filled = over('b2', {
 const filledNow = over('c2', {
   validTo: NOW + 540,
   state: 'filled',
+  settled: false,
+  note: 'It traded, but not in a final block yet. If the network takes that back, the order can trade again.',
   fill: { sold: '500', bought: '0.249803', transaction: hash('c3'), block: '410', settled: false },
 });
-const cancelling = over('d2', { validTo: NOW + 540, state: 'cancelling' });
+const cancelling = over('d2', { validTo: NOW + 540, state: 'cancelling', settled: false });
 /** CoW was told to drop it. Until its last second somebody who has it already could still fill it, unless it is ruled out on the chain. */
-const cancelled = over('e2', { validTo: NOW + 540, state: 'cancelled', mayStillTrade: true });
+const cancelled = over('e2', { validTo: NOW + 540, state: 'cancelled', mayStillTrade: true, settled: false });
+/** Ruled out on the chain, and the network could still take that back for some minutes. */
+const cancelledNow = over('e3', {
+  validTo: NOW + 540,
+  state: 'cancelled',
+  settled: false,
+  note: 'You cancelled it on the chain, but not in a final block yet. If the network takes that back, the order can trade again.',
+});
 const expired = over('f2', { state: 'expired' });
 const refused = over('a2', { state: 'refused', note: 'CoW refused it: InsufficientValidTo' });
 
 const FIRST = NOW - WEEK - 1_200;
 /** 100 USDC each week, twelve times. The first part traded, the second is open now. */
 const weekly: PlanView = {
+  schedule: hash('1a'),
   id: hash('11'),
   kind: 'repeat',
   wallet: WALLET,
@@ -137,6 +149,7 @@ const weekly: PlanView = {
   endsAt: FIRST + 11 * WEEK + HOUR - 1,
   feeBps: 2,
   state: 'active',
+  settled: false,
   canStop: true,
   partsInAll: 12,
   partsFilled: 1,
@@ -158,10 +171,24 @@ const weeklyMissed: PlanView = {
   parts: weekly.parts.map((part, i) => (i === 0 ? { ...part, state: 'missed', funded: false, fill: null } : part)),
   partsFilled: 0,
 };
-const weeklyEnded: PlanView = { ...weekly, id: hash('15'), state: 'stopped', canStop: false, parts: weekly.parts.slice(0, 1) };
+const weeklyEnded: PlanView = {
+  ...weekly,
+  id: hash('15'),
+  state: 'stopped',
+  settled: true,
+  canStop: false,
+  parts: weekly.parts.slice(0, 1),
+};
+const weeklyEndedNow: PlanView = {
+  ...weeklyEnded,
+  id: hash('16'),
+  settled: false,
+  note: 'You stopped it, but not in a final block yet. If the network takes that back, the order goes on.',
+};
 
 const waiting: PlanView['parts'][number] = { number: 1, from: 0, to: NOW + 4 * WEEK, state: 'open', funded: false, fill: null };
 const stop: PlanView = {
+  schedule: hash('2a'),
   id: hash('21'),
   kind: 'stop',
   wallet: WALLET,
@@ -175,6 +202,7 @@ const stop: PlanView = {
   endsAt: NOW + 4 * WEEK,
   feeBps: 2,
   state: 'active',
+  settled: false,
   canStop: true,
   partsInAll: 1,
   partsFilled: 0,
@@ -267,8 +295,8 @@ const ended: WalletView = {
     }),
     ether({ wallet: '4.049524', account: '0.5', home: 'free' }),
   ],
-  orders: [filledNow, cancelling, cancelled, expired, refused, filled],
-  plans: [stopSold, weeklyMissed, weeklyEnded],
+  orders: [filledNow, cancelling, cancelled, cancelledNow, expired, refused, filled],
+  plans: [stopSold, weeklyMissed, weeklyEnded, weeklyEndedNow],
 };
 /** The service was away. It shows what it had read and until when, no balance is guessed, and no order can be made before it has caught up. */
 const late: WalletView = {
@@ -292,6 +320,32 @@ const outcomes = {
   notCertain: { key: hash('9f'), outcome: 'not_certain', order: null },
 } satisfies Record<string, OutcomeView>;
 
+/** The switch that stops everything asks this. */
+const acting = {
+  on: {
+    isOff: false,
+    wallets: [
+      {
+        wallet: WALLET,
+        known: true,
+        runs: [{ id: weekly.id, kind: 'repeat' }],
+        stays: [
+          { id: stop.id, why: 'protects' },
+          { id: limit.uid, why: 'waits' },
+        ],
+        elsewhere: [],
+        settled: true,
+      },
+    ],
+  },
+  /** Just ended. The network could still take it back for some minutes. */
+  offNow: {
+    isOff: true,
+    wallets: [{ wallet: WALLET, known: true, runs: [], stays: [{ id: stop.id, why: 'protects' }], elsewhere: [], settled: false }],
+  },
+  unknown: { isOff: false, wallets: [{ wallet: WALLET, known: false, runs: [], stays: [], elsewhere: [], settled: false }] },
+} satisfies Record<string, ActingView>;
+
 export const EXAMPLES = {
   now: NOW,
   desk,
@@ -299,7 +353,8 @@ export const EXAMPLES = {
   quote,
   before,
   wallet: { empty, running, ended, late },
-  orders: { limit, filled, filledNow, cancelling, cancelled, expired, refused },
-  plans: { weekly, weeklyMissed, weeklyEnded, stop, stopSold },
+  orders: { limit, filled, filledNow, cancelling, cancelled, cancelledNow, expired, refused },
+  plans: { weekly, weeklyMissed, weeklyEnded, weeklyEndedNow, stop, stopSold },
   outcomes,
+  acting,
 } as const;

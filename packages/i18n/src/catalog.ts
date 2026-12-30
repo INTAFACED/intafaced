@@ -215,22 +215,31 @@ export const en = {
   'notify.wallet.received.body': '{amount} {asset} to your wallet.',
   'notify.protocol.protected_account.payment_asked.title': 'A payment above your limits is waiting',
   'notify.protocol.protected_account.payment_asked.body':
-    'Somebody holding the main key of protected account {account} asked for a payment above its limits. It can go out from {from}. If it wasn’t you, stop it before then with the main key.',
+    'Somebody holding the main key of protected account {account} asked for a payment above its limits. It can go out from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, the guardians have to claim the account before then: from that moment nothing leaves.',
   'notify.protocol.protected_account.leave_asked.title': 'Somebody asked to end your protection',
   'notify.protocol.protected_account.leave_asked.body':
-    'Somebody holding the main key of protected account {account} asked to hand everything in it to another address, without limits, guardians or an heir. It can happen from {from}. If it wasn’t you, stop it before then with the main key.',
+    'Somebody holding the main key of protected account {account} asked to hand everything in it to another address, without limits, guardians or an heir. It can happen from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, the guardians have to claim the account before then: from that moment nothing leaves.',
   'notify.protocol.protected_account.change_asked.title': 'A change to your protected account is waiting',
   'notify.protocol.protected_account.change_asked.body':
-    'Somebody holding the main key of protected account {account} asked to change its limits, guardians, heir or main key. It can happen from {from}. If it wasn’t you, stop it before then with the main key.',
+    'Somebody holding the main key of protected account {account} asked to change its limits, guardians, heir or main key. It can happen from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, the guardians have to claim the account before then: from that moment nothing changes.',
   'notify.protocol.protected_account.daily_changed.title': 'Your everyday key was changed',
   'notify.protocol.protected_account.daily_changed.body':
     'Protected account {account} has another everyday key now, or none. An everyday key can pay within your limits. If it wasn’t you, take it away with the main key and lower the limits, which counts at once.',
   'notify.protocol.protected_account.owner_named.title': 'Somebody asked to take over an account',
   'notify.protocol.protected_account.owner_named.body':
     'A new main key was named for protected account {account}. It can take the account from {from}. If it is a mistake or a theft, the main key it has now can stop it before then.',
+  'notify.protocol.protected_account.owner_overruled.title': 'The guardians are taking an account over',
+  'notify.protocol.protected_account.owner_overruled.body':
+    'So many guardians of protected account {account} named a new main key that the one it has now can’t stop them alone. The new key can take the account from {from}. Until then nothing leaves it. If this is wrong, one of those guardians has to say so before then, and after that the main key can stop it.',
+  'notify.protocol.protected_account.claim_stopped.title': 'The guardians were stopped',
+  'notify.protocol.protected_account.claim_stopped.body':
+    'The main key of protected account {account} stopped the guardians. Until {from} nothing leaves the account. If the main key is stolen, more guardians have to sign for the new key before then: only enough of them together can overrule it. If all is well, there is nothing to do.',
+  'notify.protocol.protected_account.guardian_stood.title': 'A guardian stands with the main key',
+  'notify.protocol.protected_account.guardian_stood.body':
+    'A guardian of protected account {account} says that its main key is in the right hands. If the guardians were taking the account over, the main key may be able to stop it now: open the account to see.',
   'notify.protocol.protected_account.owner_changed.title': 'An account has a new main key',
   'notify.protocol.protected_account.owner_changed.body':
-    'Protected account {account} has a new main key. The old keys can’t do anything there any more, and all that was asked for before is void. If friends brought the account back, its heir has to be named again.',
+    'Protected account {account} has a new main key. The old keys can’t do anything there any more, and all that was asked for before is void. If guardians or an heir took it over, its limits, guardians, heir and everyday key from before are gone, and only what the new owner sets counts.',
   'notify.protocol.protected_account.heir_waits.title': 'The heir has come forward',
   'notify.protocol.protected_account.heir_waits.body':
     'The heir of protected account {account} asked for it after a long silence. They can take it from {from}. Any use of the main key before then stops this.',

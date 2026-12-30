@@ -41,6 +41,8 @@ export type ApiResult<T> =
       secondStep?: SecondStep;
       /** Place by place, what was wrong with a text somebody wrote. */
       problems?: TextProblem[];
+      /** Roughly how much longer what was asked for takes, when it is on its way. */
+      waitSeconds?: number;
     };
 
 export type DeviceAuthorisation = z.infer<typeof deviceAuthorisationSchema>;
@@ -292,6 +294,7 @@ export function createApiClient(
           ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
           ...(code === 'auth.account_frozen' && error?.data?.accountState ? { accountState: error.data.accountState } : {}),
           ...(data?.problems?.length ? { problems: data.problems } : {}),
+          ...(data?.waitSeconds === undefined ? {} : { waitSeconds: data.waitSeconds }),
           ...(error?.data?.p2pLimit ? { p2pLimit: error.data.p2pLimit } : {}),
           ...(code === 'auth.device_authorisation_required' && error?.data?.deviceAuthorisation
             ? { deviceAuthorisation: error.data.deviceAuthorisation }

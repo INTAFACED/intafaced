@@ -7,13 +7,18 @@ import { Refusal, messageOf } from '../refusal.js';
 const HOUR = 3_600_000;
 /** External: the exchange gives out this many candles of each length, and not one older. */
 export const VENUE_KEEPS = 5_000;
-/** What we ask stands behind everything a person looks at, so in a busy minute it waits for the next one. */
-const ANSWER_MS = 180_000;
+/**
+ * What we ask stands in line behind everything a person looks at, and after a start of the exchange that takes minutes (seen on 30 Dec 2026).
+ * Giving up would lose the place in the line. An exchange that is not there at all is noticed at once. External: Node itself gives up after
+ * 300 seconds without an answer.
+ */
+const ANSWER_MS = 290_000;
 const LOOK_MS = 8_000;
 
 const price = z.string().regex(/^\d+(\.\d+)?$/);
 const signed = z.string().regex(/^-?\d+(\.\d+)?$/);
 const ms = z.number().int();
+const coinsSchema = z.object({ coins: z.array(z.string()) });
 const marketSchema = z.object({
   coin: z.string(),
   network: z.enum(['mainnet', 'pretend']),
@@ -39,6 +44,10 @@ export interface MarketNow {
 export interface Stretch {
   readonly from: number;
   readonly to: number;
+}
+/** `now`: a strategy that trades waits for it, so it goes before what anybody only reads. */
+interface Urgent {
+  readonly now?: true;
 }
 
 /**
@@ -72,19 +81,24 @@ export class Venue {
     return read.data;
   }
 
-  async market(coin: string): Promise<MarketNow> {
-    const got = await this.ask('market', { coin }, { schema: marketSchema, within: LOOK_MS });
+  /** Every market that is listed now, by the exchange's own names. */
+  async coins(): Promise<readonly string[]> {
+    return (await this.ask('coins', {}, { schema: coinsSchema, within: LOOK_MS })).coins;
+  }
+
+  async market(coin: string, { now }: Urgent = {}): Promise<MarketNow> {
+    const got = await this.ask('market', { coin, ...(now && { now: '1' }) }, { schema: marketSchema, within: LOOK_MS });
     if (got.coin !== coin) throw new Refusal('lab.source_wrong', 'the answer is about another market');
     const amount = (text: string | null): Amount | null => (text === null ? null : parseAmount(text));
     return { network: got.network, time: got.nowMs, sizeDecimals: got.sizeDecimals, bid: amount(got.bid), ask: amount(got.ask) };
   }
 
   /** Candles that opened from `from` up to but not including `to`, at most 5,000. The caller asks only for closed ones. */
-  async candles(coin: string, interval: Interval, { from: fromMs, to: toMs }: Stretch): Promise<CandleRow[]> {
+  async candles(coin: string, interval: Interval, { from: fromMs, to: toMs, now }: Stretch & Urgent): Promise<CandleRow[]> {
     const span = INTERVAL_MS[interval];
     const got = await this.ask(
       'candles',
-      { coin, interval, from: String(fromMs), to: String(toMs) },
+      { coin, interval, from: String(fromMs), to: String(toMs), ...(now && { now: '1' }) },
       { schema: candlesSchema, within: ANSWER_MS },
     );
     const rows = new Map<number, CandleRow>();

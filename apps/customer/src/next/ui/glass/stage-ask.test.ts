@@ -87,6 +87,9 @@ it('keeps the amount and the address of a send that can’t go out yet, and says
   expect(first(`send $5 to ${address}`)).toMatchObject(full);
   expect(first(`Please send 5 dollars to ${address}.`)).toMatchObject(full);
   expect(first(`withdraw $5 to ${address}`)).toMatchObject(full);
+  expect(first(`withdraw $5 ${address}`)).toBeUndefined();
+  expect(first('withdraw $5 to 0x5290840009')).toBeUndefined();
+  expect(first(`withdraw $5 ${address} to ${address}`)).toBeUndefined();
   expect(first(`send ${address} $5`)).toMatchObject(full);
   expect(first(`send to ${address}`)).toMatchObject({ note: 'Say how much.', page: { k: 'send', to: address, name: null } });
   // half an address is nobody's, and the amount stays also where the person still has to be chosen
@@ -95,6 +98,19 @@ it('keeps the amount and the address of a send that can’t go out yet, and says
   expect(half?.note).toContain('40 more characters');
   expect(first('send $5 to carl')).toMatchObject({ page: { k: 'people', amount: '5' } });
   expect(first('withdraw $5')).toMatchObject({ page: { k: 'shift', from: 'trading', to: 'wallet', amount: '5' } });
+});
+
+// Catches: an unfinished instruction losing the place the person named when picking a recipient.
+it('leaves a named source to the command and still offers a plain recipient picker', () => {
+  const mine: Plug = { ...plug([]), money: partial<Money>(nothing) };
+  for (const words of [
+    'send 5 from trading',
+    'please send from my wallet to Jo',
+    'withdraw 5 from trading or wallet',
+    'pay 5 from spending to Jo',
+  ])
+    expect(formsOf(mine, words), words).toEqual([]);
+  expect(formsOf(mine, 'send 5')[0]?.page).toEqual({ k: 'people', amount: '5' });
 });
 
 // Catches: "sell half of my btc" selling half of what lay there at the last visit, while what lies there now isn't read yet (#17397);

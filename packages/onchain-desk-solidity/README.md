@@ -1,8 +1,8 @@
-# onchain-desk-solidity: the rule contract for repeated orders
+# onchain-desk-solidity: the rule contracts for repeated orders and for stops
 
-[`src/RepeatOrder.sol`](src/RepeatOrder.sol) answers one question for CoW Protocol: which order of this customer may trade now? It is used by [`services/svc-onchain-desk`](../../services/svc-onchain-desk/README.md). It is not deployed on any public network and has had no audit.
+[`src/RepeatOrder.sol`](src/RepeatOrder.sol) and [`src/StopOrder.sol`](src/StopOrder.sol) answer one question for CoW Protocol: which order of this customer may trade now? They are used by [`services/svc-onchain-desk`](../../services/svc-onchain-desk/README.md). They are not deployed on any public network and have had no audit.
 
-## What it promises
+## What `RepeatOrder` promises
 
 It has no owner, no function that writes, takes no approval and refuses ETH. Nothing in it can be changed after it is created.
 
@@ -19,6 +19,18 @@ A part gives the same order however often it is asked. That matters: CoW's fundi
 It also has `requireBalance`, which passes only while an order account holds exactly a given amount. Our service puts it in front of a withdrawal, in the same transaction, so that an amount worked out earlier can't be the money of a newer order.
 
 While a trade settles, the contract works out the order once more and refuses any other one, down to a single field.
+
+## What `StopOrder` promises
+
+It holds nothing either, has no owner and no function that writes. Which tokens it knows, their feeds and how old each price may be, it reads from `RepeatOrder`, where nothing can change them.
+
+It gives an order only if all of this is true:
+
+- **Both prices are fresh, each by the age of its own feed.** ETH's may be 2 hours old, the dollar's 25. CoW's own stop contract takes one age for both, so it would have to be the longer one.
+- **The newest price is at or below the trigger.** It is compared without rounding.
+- **The receiver is the wallet that owns the order account,** and the order hasn't run out.
+
+It is the same order from its first second to its last, sells all of it or nothing, and brings at least `leastAmount`. When the price jumps below that, or is too old, nothing trades.
 
 ## Limits
 
@@ -46,7 +58,7 @@ pnpm --filter @intafaced/onchain-desk-solidity contracts:build
 
 ## Deploying it later
 
-Not before an audit. The constructor takes four values, and none can be changed afterwards:
+Not before an audit. The constructor of `RepeatOrder` takes four values, and none can be changed afterwards:
 
 | Argument          | Meaning                                                                                          | In the tests                                 |
 | ----------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------- |
@@ -57,13 +69,22 @@ Not before an audit. The constructor takes four values, and none can be changed 
 
 `maxAge` should be a little more than the feed's own longest pause. The service refuses to start if the feeds, ages or the factory differ from its list in `src/chain/network.ts`, so change both together.
 
-The command for Sepolia, from this folder. It has not been run. `--account` names a key in Foundry's encrypted store, so no key is typed or printed. Without `--broadcast` it is only a rehearsal.
+`StopOrder` takes one: the address of that `RepeatOrder`.
+
+Both are made through the [deterministic deployer](https://github.com/Arachnid/deterministic-deployment-proxy) at `0x4e59b44847b379578588920cA78FbF26c0B4956C` with a salt of zero. So each address follows from the contract's code and these values, and it is known before: it stands in [`packages/onchain-desk-contract/src/network.ts`](../onchain-desk-contract/src/network.ts), for the service and for the screen. A change of the code or of a value gives another address, and the local chain of the service's tests refuses to start until that file has it.
+
+The commands for Sepolia, from this folder. They have not been run there. `--account` names a key in Foundry's encrypted store, so no key is typed or printed.
 
 ```
-forge create src/RepeatOrder.sol:RepeatOrder --rpc-url https://ethereum-sepolia-rpc.publicnode.com --account <name> --broadcast --constructor-args 0x221c28Ec177CF7da6f837DfD0052Ba8F265Fb4CA 3600 500 "[(0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238,0xA2F78ab2355fe2f984D808B5CeE7FD0A93D5270E,90000),(0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14,0x694AA1769357215DE4FAC081bf1f309aDC325306,7200)]"
+SALT=0x0000000000000000000000000000000000000000000000000000000000000000
+MAKER=0x4e59b44847b379578588920cA78FbF26c0B4956C
+REPEAT=$(cast abi-encode "f(address,uint32,uint16,(address,address,uint32)[])" 0x221c28Ec177CF7da6f837DfD0052Ba8F265Fb4CA 3600 500 "[(0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238,0xA2F78ab2355fe2f984D808B5CeE7FD0A93D5270E,90000),(0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14,0x694AA1769357215DE4FAC081bf1f309aDC325306,7200)]")
+STOP=$(cast abi-encode "f(address)" <the address of RepeatOrder in network.ts>)
+cast send $MAKER $(cast concat-hex $SALT $(jq -r .bytecode artifacts/RepeatOrder.json) $REPEAT) --rpc-url https://ethereum-sepolia-rpc.publicnode.com --account <name>
+cast send $MAKER $(cast concat-hex $SALT $(jq -r .bytecode artifacts/StopOrder.json) $STOP) --rpc-url https://ethereum-sepolia-rpc.publicnode.com --account <name>
 ```
 
-Then read the values back (`ACCOUNTS`, `MAX_OPEN_FOR`, `MAX_TOLERANCE_BPS`, `sources` for each token), publish the source on the block explorer, and put the address into `ONCHAIN_DESK_REPEAT_ORDER`.
+Then read the values back (`ACCOUNTS`, `MAX_OPEN_FOR`, `MAX_TOLERANCE_BPS`, `sources` for each token), publish the source on the block explorer, and start the service: it finds them by their addresses.
 
 ## Licence
 

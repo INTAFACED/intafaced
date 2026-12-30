@@ -1,15 +1,16 @@
 import { fieldOf, hexOf, person, type SignedIn, type SignedInOf } from '@intafaced/feature-kit';
 import * as calls from '@intafaced/onchain-desk-contract';
-import { REFUSAL_HTTP_STATUS, type ProcedureRecord } from '@intafaced/onchain-desk-contract';
+import { NETWORK, REFUSAL_HTTP_STATUS, type ProcedureRecord } from '@intafaced/onchain-desk-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import type { App } from '../app.js';
 import { readCursor } from '../chain/scanner.js';
-import { CHAIN, COW, TOKENS } from '../chain/network.js';
+import { CHAIN, TOKENS } from '../chain/network.js';
 import { quote } from '../domain/market.js';
 import { cancellation, cancelOrder, draftOrder, readOrder, submitOrder } from '../domain/orders.js';
 import { outcomeOf } from '../domain/outcomes.js';
 import { linkedOf, ownOrder, ownWallet, prove, startProof } from '../domain/owners.js';
+import { actingOf, endActing } from '../domain/acting.js';
 import { setApprovals, draftRepeat, draftStop, readWallet, stopPlan, withdraw } from '../domain/plans.js';
 import { Refusal } from '../errors.js';
 import { must } from '../must.js';
@@ -27,6 +28,8 @@ const READS: readonly ProcedureRecord[] = [
   calls.DESK_READ,
   calls.WALLETS_LIST,
   calls.WALLET_READ,
+  calls.ACTING_READ,
+  calls.ACTING_END,
   calls.ORDER_READ,
   calls.OUTCOME_READ,
   calls.ORDER_CANCEL_START,
@@ -91,12 +94,8 @@ export function registerApi(
       fee: settings.fee,
       tokens: [...TOKENS],
       contracts: {
-        settlement: COW.settlement.address,
-        vaultRelayer: COW.vaultRelayer.address,
-        composable: COW.composable.address,
-        poller: COW.poller.address,
-        accounts: COW.accounts.address,
-        stopOrder: COW.stopOrder.address,
+        ...NETWORK.cow,
+        stopOrder: settings.stops ? NETWORK.ours.stopOrder : null,
         repeatOrder: settings.repeat?.address ?? null,
       },
       limits: {
@@ -140,6 +139,8 @@ export function registerApi(
   serve(calls.PLAN_STOP, async ({ who, params, input }) =>
     stopPlan(app, { id: params('id'), walletText: await ownWallet(app, who.id, input.wallet), after: input.after }),
   );
+  serve(calls.ACTING_READ, ({ who }) => actingOf(app, who.id));
+  serve(calls.ACTING_END, async ({ who, params, input }) => endActing(app, await ownWallet(app, who.id, params('wallet')), input));
   serve(calls.APPROVAL_DRAFT, async ({ who, params, input }) => setApprovals(app, await ownWallet(app, who.id, params('wallet')), input));
   serve(calls.WITHDRAW_DRAFT, async ({ who, params, input }) => withdraw(app, await ownWallet(app, who.id, params('wallet')), input));
   serve(calls.WALLET_READ, async ({ who, params }) => readWallet(app, await ownWallet(app, who.id, params('wallet'))));

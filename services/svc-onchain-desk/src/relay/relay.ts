@@ -133,7 +133,8 @@ export class Relay {
             const longest = plan.terms.kind === 'stop' ? this.retrySeconds : Math.max(UNSURE_WAIT, this.retrySeconds);
             again = Math.min(this.failed(plan, now, reasonOf(err)), now + longest);
           }
-          this.next.set(plan.id + plan.account, again);
+          // A wait belongs to this part alone. The next one can trade as soon as it opens.
+          this.next.set(plan.id + plan.account, Math.min(again, nextPart(plan.terms, now)));
         }
       }),
     );
@@ -190,7 +191,7 @@ export class Relay {
       const sell = prices.get(tokenAt(terms.sellToken)?.address ?? '');
       const buy = prices.get(tokenAt(terms.buyToken)?.address ?? '');
       // Within half a percent, or without a price, the contract is asked.
-      const far = (a: bigint, b: bigint) => a * ONE * 1_000n > terms.strike * b * 1_005n;
+      const far = (a: bigint, b: bigint) => a * ONE * 1_000n > terms.trigger * b * 1_005n;
       return sell !== undefined && buy !== undefined && far(sell.read, buy.read) && far(sell.newest, buy.newest);
     };
   }

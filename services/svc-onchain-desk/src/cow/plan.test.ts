@@ -1,9 +1,22 @@
 import { planSchema } from '@intafaced/onchain-desk-contract';
 import { decodeAbiParameters, encodeAbiParameters, parseAbiParameters, toHex, type Address, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
-import { COW, TOKENS, type Token } from '../chain/network.js';
+import { TOKENS, type Token } from '../chain/network.js';
 import { planView, type Plan } from '../store/views.js';
-import { encodeRepeat, encodeStop, endOf, makeRepeat, makeStop, planId, readTerms, type RepeatTerms, type StopTerms } from './plan.js';
+import {
+  encodeRepeat,
+  encodeStop,
+  endOf,
+  leastOf,
+  makeRepeat,
+  makeStop,
+  planId,
+  readTerms,
+  STOP_ORDER,
+  worthAt,
+  type RepeatTerms,
+  type StopTerms,
+} from './plan.js';
 
 const [USDC, WETH] = TOKENS as [Token, Token];
 const OURS = { address: '0x00000000000000000000000000000000000e9ea7' as Address, maxOpenFor: 86_400, maxToleranceBps: 500 };
@@ -32,16 +45,10 @@ const repeat = () => {
 };
 function stop(): StopTerms {
   for (;;) {
-    const c = {
-      receiver: ME,
-      sellAmount: large(24),
-      strike: large(24),
-      slippageBps: whole(0, 9_999),
-      validTo: whole(1_700_000_000, 4_294_967_295),
-      appData,
-    };
+    const [sell, buy] = Math.random() < 0.5 ? [WETH, USDC] : [USDC, WETH];
+    const c = { sell, buy, receiver: ME, sellAmount: large(24), trigger: large(24), validTo: whole(1_700_000_000, 4_294_967_295), appData };
     try {
-      return makeStop(Math.random() < 0.5 ? { ...c, sell: WETH, buy: USDC } : { ...c, sell: USDC, buy: WETH });
+      return makeStop({ ...c, leastAmount: leastOf(worthAt(c), whole(0, 9_999)) });
     } catch {
       // It would bring nothing.
     }
@@ -73,6 +80,7 @@ function shown(terms: ({ kind: 'repeat' } & RepeatTerms) | ({ kind: 'stop' } & S
     canTrade: true,
     agreed: true,
     settling: false,
+    settled: false,
     holds: true,
     unsure: false,
     fetches: true,
@@ -88,7 +96,7 @@ describe('reading an order back from the chain', () => {
   it('knows every order that this desk makes, and every one it knows can be shown', () => {
     for (let i = 0; i < 2_000; i++) {
       const [a, b] = [repeat(), stop()];
-      const [gotA, gotB] = [read(OURS.address, encodeRepeat(a)), read(COW.stopOrder.address, encodeStop(b))];
+      const [gotA, gotB] = [read(OURS.address, encodeRepeat(a)), read(STOP_ORDER, encodeStop(b))];
       expect(gotA).toEqual({ kind: 'repeat', ...a });
       expect(gotB).toEqual({ kind: 'stop', ...b });
       const sides = (t: { sellToken: Address }) => (t.sellToken === USDC.address ? ([USDC, WETH] as const) : ([WETH, USDC] as const));
@@ -98,18 +106,13 @@ describe('reading an order back from the chain', () => {
   });
 
   it.each<[string, Partial<StopTerms>]>([
-    ['that may sell in pieces', { isPartiallyFillable: true }],
-    ['that buys a fixed amount', { isSellOrder: false }],
-    ['with another price feed for what it sells', { sellTokenPriceOracle: USDC.feed }],
-    ['with another price feed for what it buys', { buyTokenPriceOracle: ME }],
-    ['that trusts prices for longer', { maxTimeSinceLastOracleUpdate: 90_001n }],
-    ['that trusts prices for less long', { maxTimeSinceLastOracleUpdate: 60n }],
-    ['that asks for more than its trigger is worth', { buyAmount: 1_801_000_000n }],
-    ['that asks for nothing', { buyAmount: 0n }],
-    ['with a trigger of zero', { strike: 0n }],
-    ['with a trigger below zero', { strike: -1n }],
+    ['that asks for more than its trigger is worth', { leastAmount: 1_800_000_001n }],
+    ['that asks for nothing', { leastAmount: 0n }],
+    ['with a trigger of zero', { trigger: 0n }],
+    ['with a larger trigger than our contract takes', { trigger: 2n ** 128n }],
     ['that sells nothing', { sellAmount: 0n }],
-    ['of one token into itself', { buyToken: WETH.address, buyTokenPriceOracle: WETH.feed }],
+    ['that sells more than our contract takes', { sellAmount: 2n ** 112n }],
+    ['of one token into itself', { buyToken: WETH.address }],
     ['of a token that is not listed', { sellToken: ME }],
   ])('leaves out a stop %s', (_what, change) => {
     const mine = makeStop({
@@ -117,13 +120,13 @@ describe('reading an order back from the chain', () => {
       buy: USDC,
       receiver: ME,
       sellAmount: 10n ** 18n,
-      strike: 1_800n * 10n ** 18n,
-      slippageBps: 300,
+      leastAmount: 1_746_000_000n,
+      trigger: 1_800n * 10n ** 18n,
       validTo: 1_900_000_000,
       appData,
     });
-    expect(read(COW.stopOrder.address, encodeStop(mine))).not.toBeNull();
-    expect(read(COW.stopOrder.address, encodeStop({ ...mine, ...change }))).toBeNull();
+    expect(read(STOP_ORDER, encodeStop(mine))).not.toBeNull();
+    expect(read(STOP_ORDER, encodeStop({ ...mine, ...change }))).toBeNull();
   });
 
   it.each<[string, Partial<RepeatTerms>]>([
@@ -159,15 +162,15 @@ describe('reading an order back from the chain', () => {
 
   it('leaves out bytes in front of, behind or between the terms', () => {
     const given = encodeStop(stop());
-    expect(read(COW.stopOrder.address, given)).not.toBeNull();
+    expect(read(STOP_ORDER, given)).not.toBeNull();
     for (const other of [`${given}00`, `${given}${'00'.repeat(32)}`, `0x${given.slice(4)}`, given.slice(0, -2), '0x'] as Hex[])
-      expect(read(COW.stopOrder.address, other)).toBeNull();
+      expect(read(STOP_ORDER, other)).toBeNull();
+    // The same terms by another contract, as other apps make them.
+    expect(read(ME, given)).toBeNull();
     // An address of 20 bytes with something in the 12 before it.
-    const words = parseAbiParameters(
-      'bytes32, bytes32, uint256, uint256, bytes32, bytes32, bytes32, bytes32, bytes32, bytes32, bytes32, bytes32, bytes32',
-    );
+    const words = parseAbiParameters('bytes32, bytes32, bytes32, uint256, uint256, uint256, bytes32, bytes32');
     const parts = [...decodeAbiParameters(words, given)] as [Hex, ...unknown[]];
     parts[0] = `0x01${parts[0].slice(4)}`;
-    expect(read(COW.stopOrder.address, encodeAbiParameters(words, parts as never))).toBeNull();
+    expect(read(STOP_ORDER, encodeAbiParameters(words, parts as never))).toBeNull();
   });
 });

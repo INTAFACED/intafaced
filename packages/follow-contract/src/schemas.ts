@@ -171,13 +171,26 @@ export const answerSchema = z.object({
   starts: z.array(z.object({ from: instantSchema, left: amount })),
   /** With this much at the start nine of ten trades that opened or added were copied: tried with the same sum. Null: no such amount was found. */
   enough: amount.nullable(),
-  worth: z.array(z.object({ at: instantSchema, dollars: amount })),
+  /** Day by day what they had, and what the same money in Bitcoin was worth at that moment. Null or absent: its price of then is gone. */
+  worth: z.array(z.object({ at: instantSchema, dollars: amount, bitcoin: amount.nullable().optional() })),
   /** All that was taken as given. */
   assumed: z.array(said(assumedNames).extend({ value: z.string() })),
   /** All that nobody can know from public data, and what was missing this time. */
   unknown: z.array(said(unknownNames).extend({ count: count.nullable() })),
 });
 export type FollowAnswer = z.infer<typeof answerSchema>;
+
+/** What is certain once their trades are read, minutes before anybody can say what following them would have left. */
+export const soFarSchema = z.object({
+  /** Since when it counts: later than asked for where the exchange no longer tells of older trades. */
+  from: instantSchema,
+  trades: count,
+  markets: count,
+  lastTradeAt: instantSchema.nullable(),
+  /** As in the answer. */
+  trader: answerSchema.shape.trader,
+});
+export type SoFar = z.infer<typeof soFarSchema>;
 
 /** The terms an answer rests on, with every value filled in. */
 const takenTermsSchema = termsSchema.extend({
@@ -195,6 +208,8 @@ export const lookSchema = z.object({
   state: z.enum(['reading', 'ready', 'failed']),
   /** While it is being read: how much of it is there, in parts of a hundred, and how many looks go first. */
   progress: z.object({ percent: z.number().int().min(0).max(100), before: count, words: z.string() }).nullable(),
+  /** Once their trades are there: while the rest is being read, and beside an answer that nobody can say more. */
+  soFar: soFarSchema.nullable(),
   /** Why it failed, in words. */
   why: z.string().nullable(),
   answer: answerSchema.nullable(),

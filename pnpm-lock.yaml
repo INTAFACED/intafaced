@@ -172,6 +172,9 @@ importers:
       '@intafaced/personal-pay-contract':
         specifier: workspace:*
         version: link:../../packages/personal-pay-contract
+      '@intafaced/personal-pay-vault':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-vault
       '@intafaced/strategy-lab-contract':
         specifier: workspace:*
         version: link:../../packages/strategy-lab-contract
@@ -706,6 +709,9 @@ importers:
       '@intafaced/contracts':
         specifier: workspace:*
         version: link:../contracts
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1952,6 +1958,12 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@intafaced/onchain-desk-contract':
+        specifier: workspace:*
+        version: link:../../packages/onchain-desk-contract
+      '@intafaced/personal-pay-contract':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-contract
       '@intafaced/venue-hyperliquid':
         specifier: workspace:*
         version: link:../../packages/venue-hyperliquid

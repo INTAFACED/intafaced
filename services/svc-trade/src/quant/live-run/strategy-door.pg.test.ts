@@ -9,6 +9,7 @@ import { formatAmount, parseAmount as a, sub } from '@intafaced/ledger-client/mo
 import type { PreparedVenueAction } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { EverythingOff } from './everything-off.js';
+import type { AsksStill, StillActs } from './still-acts.js';
 import { labTests, type LabTests } from './lab-tests.js';
 import { BUILDER, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 import { StrategyDoor } from './strategy-door.js';
@@ -35,10 +36,15 @@ describe('the door to strategies that trade by themselves', () => {
   const FORWARDED = { raw: 'TEST who asks', signature: 'TEST signed by the front door', region: 'DE' };
   const callerOf = (
     w: SignalWorld,
-    { lab = null, who = w.person, isOn = true }: { lab?: LabTests | null; who?: Principal; isOn?: boolean } = {},
+    {
+      lab = null,
+      who = w.person,
+      isOn = true,
+      still = [],
+    }: { lab?: LabTests | null; who?: Principal; isOn?: boolean; still?: AsksStill[] } = {},
   ) => {
     const { door, runs, signals, live } = w.first;
-    const everything = new EverythingOff({ runs, others: [] });
+    const everything = new EverythingOff({ runs, others: [], still });
     const service = new StrategyDoor({
       door,
       live: runs,
@@ -186,12 +192,39 @@ describe('the door to strategies that trade by themselves', () => {
     const { ask, seen } = await lab(DONE);
     const { run } = await begin(w, callerOf(w, { lab: ask }), asked(w, { testId: TEST_ID, source: 'strategy' }));
     expect(run).toMatchObject({ state: 'running', testId: TEST_ID, source: 'strategy' });
+    expect(await w.first.store.strategy({ userId: w.userId, runId: run.runId })).toEqual(STRATEGY.strategy);
     expect(new Set(seen)).toEqual(new Set(['/v1/strategies', `/v1/tests/${TEST_ID}`, FORWARDED.raw, FORWARDED.signature]));
     expect(seen).not.toContain(undefined);
     await expect(callerOf(w).start(asked(w, { testId: TEST_ID, source: 'strategy' }))).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
     });
     await expect(callerOf(w).start(asked(w, { source: 'strategy' }))).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  // Catches: a run that trades and has nobody to ask, because its start ended before the strategy was kept.
+  it('brings the strategy with the next call when a start ended halfway, before anybody signs', async () => {
+    const w = world();
+    const start = asked(w, { testId: TEST_ID, source: 'strategy' });
+    const { ask } = await lab(DONE);
+    const keep = w.first.store.keepStrategy.bind(w.first.store);
+    let ended = 0;
+    w.first.store.keepStrategy = async () => {
+      ended += 1;
+      throw new Error('TEST: the process ended here');
+    };
+    const caller = callerOf(w, { lab: ask });
+    let answer = await caller.start(start);
+    let last = start;
+    while (answer.sign && ended === 0) {
+      last = { ...start, signed: await signed(w, answer.sign) };
+      answer = await caller.start(last).catch(() => ({ run: null, sign: null }));
+    }
+    expect(ended).toBe(1);
+    expect(await w.first.store.strategy({ userId: w.userId, runId: start.runId })).toBeNull();
+    w.first.store.keepStrategy = keep;
+    await expect(callerOf(w).start(start)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    expect((await begin(w, caller, start)).run.state).toBe('running');
+    expect(await w.first.store.strategy({ userId: w.userId, runId: start.runId })).toEqual(STRATEGY.strategy);
   });
 
   // Catches: a run with a candle or a size that the lab filled in and nobody chose, and one that trades something else than what was tested.
@@ -394,6 +427,36 @@ describe('the door to strategies that trade by themselves', () => {
     expect((await caller.result({ runId })).net).toBe(formatAmount(sub(stood, a('1000'))));
   });
 
+  // Catches: a key somebody never saw and that still works, and one for a run that no alert decides for.
+  it('gives a key for alerts to a signed-in person alone, tells it once, and ends it at any time', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const { runId } = start;
+    expect((await begin(w, caller, start)).run.alertKeySince).toBeNull();
+    const lost = await caller.newAlertKey({ runId });
+    const { key, path, message } = await caller.newAlertKey({ runId });
+    expect(key).not.toBe(lost.key);
+    expect({ path, message: JSON.parse(message) }).toEqual({
+      path: '/api/trade/hooks/strategy-alert',
+      message: { key, want: '{{strategy.market_position}}', at: '{{timenow}}' },
+    });
+    const { alertKeySince, ...rest } = await caller.get({ runId });
+    expect(alertKeySince).toBe(w.now().toISOString());
+    expect(JSON.stringify(rest)).not.toContain(key);
+    const program = callerOf(w, { who: { ...w.person, kid: randomUUID() } });
+    await expect(program.newAlertKey({ runId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect((await program.endAlertKey({ runId })).alertKeySince).toBeNull();
+    expect((await caller.endAlertKey({ runId })).state).toBe('running');
+    await caller.stop({ runId, positions: 'close' });
+    await expect(caller.newAlertKey({ runId })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+
+    const { ask } = await lab(DONE);
+    w.wait(1000);
+    const ours = await begin(w, callerOf(w, { lab: ask }), asked(w, { testId: TEST_ID, source: 'strategy' }));
+    await expect(caller.newAlertKey({ runId: ours.run.runId })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
   // Catches: a run of somebody else that can be seen, changed or stopped.
   it('knows nothing about the run of somebody else', async () => {
     const [mine, theirs] = [world(), world()];
@@ -407,6 +470,8 @@ describe('the door to strategies that trade by themselves', () => {
       () => caller.stop({ runId, positions: 'close' }),
       () => caller.limits({ runId, limits: start.limits }),
       () => caller.bringBack({ runId }),
+      () => caller.newAlertKey({ runId }),
+      () => caller.endAlertKey({ runId }),
     ])
       await expect(call()).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(await callerOf(theirs).get({ runId })).toMatchObject({ state: 'running' });
@@ -422,5 +487,27 @@ describe('the door to strategies that trade by themselves', () => {
     expect(await off.now({})).toMatchObject({ canStart: false, largestOrder: null, isOff: false });
     expect(await off.stopEverything({ positions: 'close' })).toMatchObject({ isOff: true });
     expect((await w.state({ userId: w.userId, runId: start.runId }))?.state).toBe('stopped');
+  });
+
+  // Catches: an answer on the wire that leaves out what goes on, or asks about somebody without saying who they are.
+  it('tells the person what only they can end, and asks for it as them', async () => {
+    const w = world();
+    const asked: unknown[] = [];
+    const wallet = { kind: 'wallet_orders' as const, wallet: '0xTEST', orders: ['0x1'], ofOtherApps: [] };
+    const payment = { kind: 'payment' as const, id: 'p', to: null, amount: '25', every: 'week', isStopping: false };
+    const ask = (acts: readonly StillActs[]) => async (forwarded: Readonly<Record<string, string>>) => {
+      asked.push(forwarded);
+      return { known: true, acts };
+    };
+    const still = [
+      { kind: wallet.kind, ask: ask([wallet]) },
+      { kind: payment.kind, ask: ask([payment]) },
+    ];
+    const seen = { isOff: false, tradesNothing: false, stillActs: [wallet, payment], unread: [] };
+    expect(await callerOf(w, { still }).now({})).toMatchObject(seen);
+    expect(await callerOf(w, { still }).stopEverything({ positions: 'close' })).toMatchObject(seen);
+    expect(asked).toHaveLength(4);
+    for (const one of asked)
+      expect(one).toMatchObject({ 'x-intafaced-principal': FORWARDED.raw, 'x-intafaced-principal-sig': FORWARDED.signature });
   });
 });

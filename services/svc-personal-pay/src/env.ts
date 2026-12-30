@@ -1,14 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, loadEnv } from '@intafaced/config';
 import { fieldOf, hexOf } from '@intafaced/feature-kit';
+import { TEST_NETWORKS } from '@intafaced/personal-pay-contract';
 import { z } from 'zod';
 
 /** Compose files pass an unset variable as an empty string. */
 const blankable = <T extends z.ZodTypeAny>(inner: T) =>
   z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), inner);
-
-/** Dollars there are worth nothing. Any other network is refused at the start: real money needs the launch hardening first. */
-const TEST_NETWORKS: Readonly<Record<number, string>> = { 84532: 'Base Sepolia', 31337: 'Local network' };
 
 const schema = baseEnvSchema.merge(httpEnvSchema).merge(
   z.object({
@@ -63,6 +61,7 @@ function keyFrom(path: string): `0x${string}` {
 export function readSettings() {
   const env = loadEnv(schema);
   const { PERSONAL_PAY_RPC_URL: node, PERSONAL_PAY_TOKEN: token, PERSONAL_PAY_CHAIN_ID: chainId } = env;
+  // Any other is refused at the start: real money needs the launch hardening first.
   const network = TEST_NETWORKS[chainId];
   if (network === undefined) throw new Error('personal_pay.network_refused: only a test network, whose money is worth nothing');
   if (node === undefined || token === undefined)

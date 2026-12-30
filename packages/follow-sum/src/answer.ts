@@ -137,6 +137,23 @@ const ENOUGH_TRIES = 5;
 
 const dollarsOf = (fills: Tape['fills']): Amount => fills.reduce((all, { size, price }) => all + mul(size, price), ZERO);
 
+/** From when on it counts: a time that reaches further back than the trades known is cut to what is known. */
+export const countedFrom = ({ knownFromMs }: Pick<Tape, 'knownFromMs'>, { fromMs, untilMs }: Pick<Terms, 'fromMs' | 'untilMs'>): number =>
+  Math.min(Math.max(fromMs, Math.ceil((knownFromMs ?? 0) / HOUR_MS) * HOUR_MS), untilMs);
+
+/**
+ * Why there can be no answer, as far as their trades and their money alone settle it: no price and no payment changes it any more, so nobody has to
+ * wait for those. Null: it isn't settled.
+ */
+export function settledBy({ fills, worth, knownFromMs }: Pick<Tape, 'fills' | 'worth' | 'knownFromMs'>, asked: Terms): Cannot | null {
+  const { untilMs } = asked;
+  const fromMs = countedFrom({ knownFromMs }, asked);
+  // First of all: whoever trades so often that nothing whole is left has made trades, and "no trade" would be wrong.
+  if (untilMs - fromMs < Math.min(LEAST_MS, untilMs - asked.fromMs)) return 'too_little_known';
+  if (!fills.some(({ atMs }) => atMs >= fromMs && atMs < untilMs)) return 'no_trades';
+  return worth.every((one) => one.worth <= ZERO) ? 'no_worth' : null;
+}
+
 /**
  * The whole answer for one trader and one set of terms. Terms that reach further back than the trades known are cut to what is known. It walks
  * through the time some forty times, and `pause` is waited for between two of them, so a server can answer others meanwhile.
@@ -147,8 +164,7 @@ export async function answer(
   { delaysMs, pause }: { readonly delaysMs: readonly number[]; readonly pause?: () => Promise<void> },
 ): Promise<Answer> {
   const all = ready(tape);
-  const known = Math.ceil((tape.knownFromMs ?? 0) / HOUR_MS) * HOUR_MS;
-  const terms: Terms = { ...asked, fromMs: Math.min(Math.max(asked.fromMs, known), asked.untilMs) };
+  const terms: Terms = { ...asked, fromMs: countedFrom(tape, asked) };
   const { fromMs, untilMs, money } = terms;
   const go = async (counts: Counts, other: Partial<Terms> = AS_ASKED, theirs: MoneyAs = 'most'): Promise<Run> => {
     await pause?.();
@@ -182,19 +198,14 @@ export async function answer(
   const holes = holesOf(all, fromMs);
   const priced = [...follower.pricedBy.values()].reduce((sum, n) => sum + n, 0);
   const cannot: Cannot | null =
-    inTime.length === 0
-      ? 'no_trades'
-      : tape.worth.every(({ worth }) => worth <= ZERO)
-        ? 'no_worth'
-        : untilMs - fromMs < Math.min(LEAST_MS, asked.untilMs - asked.fromMs)
-          ? 'too_little_known'
-          : holes * HOLES > followed
-            ? 'missing_trades'
-            : (follower.pricedBy.get(0) ?? 0) * 10 > priced
-              ? 'no_prices'
-              : follower.orders === 0
-                ? 'too_few_followed'
-                : null;
+    settledBy(tape, asked) ??
+    (holes * HOLES > followed
+      ? 'missing_trades'
+      : (follower.pricedBy.get(0) ?? 0) * 10 > priced
+        ? 'no_prices'
+        : follower.orders === 0
+          ? 'too_few_followed'
+          : null);
   // Said only once the same run has really copied nine of ten with it. What waits until it is large enough, and what a limit stops, isn't copied.
   let enough: Amount | null = null;
   const alone = cannot === null ? enoughAlone(all, terms) : null;

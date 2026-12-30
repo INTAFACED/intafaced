@@ -5,6 +5,8 @@ import type { Terms } from './network.js';
 type Outcome = 'paid' | 'stopped' | 'missed' | 'declined' | 'withdrawn';
 export interface PaymentRow {
   readonly id: string;
+  /** The id its creator chose. Null: it follows from a bill or a repeat. */
+  readonly given: string | null;
   readonly kind: 'send' | 'ask' | 'share' | 'repeat';
   readonly creator: string;
   readonly from_user: string;
@@ -33,6 +35,8 @@ export interface PaymentRow {
   readonly outcome: Outcome | null;
   readonly sent_at: Date | null;
   readonly problem: string | null;
+  /** What whoever pays had seen of a changed name when they got its words. */
+  readonly saw_change: string | null;
   readonly created_at: Date;
 }
 export interface PaymentView extends PaymentRow {
@@ -40,9 +44,14 @@ export interface PaymentView extends PaymentRow {
   readonly from_now: string | null;
   readonly to_now: string | null;
   readonly bill_title: string | null;
+  readonly bill_given: string | null;
+  readonly repeat_given: string | null;
+  /** Whom else the one who pays knows under a name that is to be paid here: the name and the person. */
+  readonly others: readonly (readonly [string, string])[];
 }
 export interface LinkRow {
   readonly id: string;
+  readonly given: string;
   readonly code: string;
   readonly owner: string;
   readonly owner_handle: string;
@@ -58,6 +67,8 @@ export interface LinkRow {
   readonly collect_to: Address | null;
   readonly collect_signature: Hex | null;
   readonly back_signature: Hex | null;
+  /** Takes the number away that the money went in with. */
+  readonly cancel_signature: Hex | null;
   readonly seen: 'open' | 'collected' | 'returned' | null;
   readonly seen_to: Address | null;
   readonly seen_tx: Hex | null;
@@ -88,9 +99,17 @@ export const linkTermsOf = (l: LinkRow) => ({
   expiresAt: l.expires,
 });
 
+/** What this person calls it: their own id where they made it, and ours otherwise. */
+export const paymentId = (p: Pick<PaymentRow, 'id' | 'given' | 'creator'>, me: string): string =>
+  p.creator === me ? (p.given ?? p.id) : p.id;
+export const linkRowId = (l: Pick<LinkRow, 'id' | 'given' | 'owner'>, me: string): string => (l.owner === me ? l.given : l.id);
+
 export const paymentsWhere = (db: Db, where: ReturnType<Db>, most = 200) => db<PaymentView[]>`
-  SELECT p.*, f.handle AS from_now, t.handle AS to_now, b.title AS bill_title
+  SELECT p.*, f.handle AS from_now, t.handle AS to_now, b.title AS bill_title, b.given AS bill_given, r.given AS repeat_given,
+    (SELECT coalesce(json_agg(json_build_array(k.name, k.person) ORDER BY k.name), '[]') FROM known_names k
+      WHERE k.payer = p.from_user AND k.name IN (lower(p.to_handle), lower(t.handle)) AND k.person <> p.to_user) AS others
   FROM payments p LEFT JOIN people f ON f.user_id = p.from_user LEFT JOIN people t ON t.user_id = p.to_user LEFT JOIN bills b ON b.id = p.bill_id
+    LEFT JOIN repeats r ON r.id = p.repeat_id
   WHERE ${where} ORDER BY p.created_at DESC, p.place, p.id LIMIT ${most}`;
 export const linksWhere = (db: Db, where: ReturnType<Db>) => db<LinkView[]>`
   SELECT l.*, o.handle AS owner_now, c.user_id AS collector, c.handle AS collector_handle

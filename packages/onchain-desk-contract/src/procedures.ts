@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure } from '@intafaced/contracts/procedure';
 import {
+  actingSchema,
   addressSchema,
   amountSchema,
   cowOrderSchema,
@@ -368,7 +369,7 @@ export const REPEAT_DRAFT = defineProcedure({
 
 /**
  * The transactions that place a stop: once the Chainlink price is at the trigger, it sells everything or nothing. No guarantee: when the
- * price jumps below the least amount, or nobody takes it, it does not sell.
+ * price jumps below the least amount, nobody takes it, or Chainlink has no fresh price of one of the two, it does not sell.
  */
 export const STOP_DRAFT = defineProcedure({
   name: 'onchain_desk.plans.draft_stop',
@@ -377,7 +378,7 @@ export const STOP_DRAFT = defineProcedure({
   method: 'POST',
   path: '/v1/plans/stop',
   access,
-  refusals: PLAN,
+  refusals: { ...PLAN, 'onchain_desk.stop_unavailable': 'SERVICE_UNAVAILABLE' },
   input: z.object({
     wallet: addressSchema,
     sellToken: addressSchema,
@@ -424,6 +425,41 @@ export const PLAN_STOP = defineProcedure({
   samples: [
     { verdict: 'accept', input: { wallet: WALLET } },
     { verdict: 'refuse', input: {} },
+  ],
+});
+
+/** For the switch that stops everything: what still acts by itself in the wallets this person has proven. A wallet that can't be read is never off. */
+export const ACTING_READ = defineProcedure({
+  name: 'onchain_desk.acting.read',
+  service,
+  transport: 'http',
+  method: 'GET',
+  path: '/v1/acting',
+  access,
+  refusals: BUSY,
+  output: actingSchema,
+});
+
+/**
+ * Ends all of that in one wallet. `steps` is one transaction, up to 40 orders at once, and from then on none of them trades. `tidy` lowers what CoW
+ * may take to what is still needed, one transaction for each coin. Nothing trades if they are left out. Stops that protect stay.
+ */
+export const ACTING_END = defineProcedure({
+  name: 'onchain_desk.acting.end',
+  service,
+  transport: 'http',
+  method: 'POST',
+  path: '/v1/wallets/:wallet/acting/end',
+  params: z.object({ wallet: z.string() }),
+  access,
+  refusals: { ...BUSY, ...CHAIN, ...COUNTING, ...OWN },
+  /** `elsewhere`: the orders of other apps in this order account end as well. Nobody here knows what they do: one may be a stop. */
+  input: z.object({ after: fields.after, elsewhere: z.boolean().optional() }),
+  output: z.object({ ends: z.array(hashSchema), steps: z.array(stepSchema), tidy: z.array(stepSchema) }),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'accept', input: { elsewhere: true } },
+    { verdict: 'refuse', input: { elsewhere: 'yes' } },
   ],
 });
 

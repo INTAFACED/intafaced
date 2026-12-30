@@ -17,6 +17,8 @@ import {
   makeStop,
   readTerms,
   removeManyCall,
+  leastOf,
+  STOP_ORDER,
   worthAt,
   fundingCall,
   MOST_PARTS,
@@ -38,7 +40,6 @@ import {
   committed,
   committedIn,
   fetchesElsewhere,
-  inUse,
   inUseBy,
   isOver,
   neededForPlans,
@@ -54,9 +55,8 @@ import {
   type Plan,
 } from '../store/views.js';
 import { marketValue, pairOf } from './market.js';
-import { approvalStep, neededForOrders, needs, NO_LIMIT, openNow, termsOf } from './orders.js';
+import { approvalStep, mayTradeAt, neededForOrders, needs, NO_LIMIT, termsOf } from './orders.js';
 
-const BPS = 10_000n;
 /** Time for a person to look, and to send two transactions, before the first part opens. */
 const HEAD_START = 600;
 const LONGEST = 31_536_000;
@@ -81,7 +81,7 @@ export async function walletOf(app: App, text: string): Promise<{ wallet: Addres
  * The newest block, once everything this wallet did up to it is counted. Balances and approvals are read at this very block. Approvals
  * replace each other, so an amount worked out while the last transaction is still on its way would undo part of it.
  */
-async function upToDate(
+export async function upToDate(
   app: App,
   { wallet, account, after = 0 }: { wallet: Address; account: Address; after?: number | undefined },
 ): Promise<Block> {
@@ -128,7 +128,7 @@ async function fileAppData(app: App, hash: Hex, document: string): Promise<void>
   await app.sql`UPDATE app_data SET uploaded_at = now() WHERE hash = ${hash}`;
 }
 
-const accountStep = (label: string, calls: readonly Call[]): Step => ({
+export const accountStep = (label: string, calls: readonly Call[]): Step => ({
   label,
   to: COW.accounts.address,
   data: throughAccount(calls),
@@ -167,7 +167,7 @@ async function start(
   const { wallet, account, sell, total, now } = input;
   const salt = toHex(randomBytes(32));
   const schedule = scheduleId({ funder: wallet, handler: input.handler, account, salt });
-  const { document, hash } = planAppData(app.settings.fee, COW.poller.address, fundingCall(schedule));
+  const { document, hash } = planAppData(app.settings.fee, fundingCall(schedule));
   const params: PlanParams = { handler: input.handler, salt, staticInput: encoded(() => input.terms(hash)) };
   // What we cannot read back would run without ever being shown as ours.
   if (readTerms(params, app.settings.repeatOrders) === null) throw invalid(NOT_OURS);
@@ -251,6 +251,11 @@ export async function draftRepeat(
   coversFees(app, input.toleranceBps, 'The tolerance');
   const leastPerPart = input.leastPerPart === null ? most(market / 4n, 1n) : toUnits(pair.buy, input.leastPerPart);
   const endsAt = firstAt + input.everySeconds * (input.parts - 1) + input.openForSeconds - 1;
+  // What a person is promised is the price when its turn comes. Our own floor of a quarter only guards against a wrong price, and beside a real one it reads
+  // like the price, so it is named to the wallet only when the person chose it.
+  const promise =
+    `each at Chainlink's price when its turn comes, at most ${input.toleranceBps / 100}% below it` +
+    (input.leastPerPart === null ? '' : `, and never for less than ${wire(pair.buy, leastPerPart)} ${pair.buy.symbol}`);
 
   const total = sellPerPart * BigInt(input.parts);
   const { planId: id, steps } = await start(app, {
@@ -259,7 +264,7 @@ export async function draftRepeat(
     sell: pair.sell,
     total,
     now: head,
-    label: `Start the order: ${input.parts} times ${wire(pair.sell, sellPerPart)} ${pair.sell.symbol} for ${pair.buy.symbol}, each for at least ${wire(pair.buy, leastPerPart)}, until ${day(endsAt)}`,
+    label: `Start the order: ${input.parts} times ${wire(pair.sell, sellPerPart)} ${pair.sell.symbol} for ${pair.buy.symbol}, ${promise}, until ${day(endsAt)}`,
     what: 'in all for your repeated and stop orders, each part when it trades',
     handler: repeat.address,
     terms: (appData) =>
@@ -299,20 +304,21 @@ export async function draftStop(
     after?: number | undefined;
   },
 ) {
+  if (!app.settings.stops) throw new Refusal('onchain_desk.stop_unavailable', 'Stops are not available on this network.');
   const { wallet, account } = await walletOf(app, input.wallet);
   const pair = pairOf(input.sellToken, input.buyToken);
   const { sell, buy } = pair;
   const sellAmount = toUnits(sell, input.sellAmount);
-  const strike = parseUnboundedAmount(input.trigger);
+  const trigger = parseUnboundedAmount(input.trigger);
   const head = await upToDate(app, { wallet, account, after: input.after });
   const market = await marketValue(app, { pair, sellUnits: sellAmount, block: head });
-  const atTrigger = worthAt({ sell, buy, sellAmount, strike });
+  const atTrigger = worthAt({ sell, buy, sellAmount, trigger });
   if (atTrigger === 0n) throw invalid('The trigger price is too low.');
   coversFees(app, input.slippageBps, 'How far below the trigger it may sell');
   if (atTrigger * 10n < market) throw invalid('The trigger is more than 90% below the price now. Check the number.');
   if (atTrigger >= market) throw invalid('The price is at or below your trigger already, so this would sell at once. Use a swap for that.');
-  const buyAmount = (atTrigger * (BPS - BigInt(input.slippageBps))) / BPS;
-  if (buyAmount === 0n) throw invalid('This amount is too small to trade.');
+  const leastAmount = leastOf(atTrigger, input.slippageBps);
+  if (leastAmount === 0n) throw invalid('This amount is too small to trade.');
   const validTo = Number(head.time) + input.validForSeconds;
   const { planId: id, steps } = await start(app, {
     wallet,
@@ -320,13 +326,12 @@ export async function draftStop(
     sell,
     total: sellAmount,
     now: head,
-    label: `Place the stop: sell ${wire(sell, sellAmount)} ${sell.symbol} if one costs ${input.trigger} ${buy.symbol} or less, for at least ${wire(buy, buyAmount)} ${buy.symbol} in all, until ${day(validTo)}`,
+    label: `Place the stop: sell ${wire(sell, sellAmount)} ${sell.symbol} if one costs ${input.trigger} ${buy.symbol} or less, for at least ${wire(buy, leastAmount)} ${buy.symbol} in all, until ${day(validTo)}`,
     what: 'in all for your repeated and stop orders, each when it trades',
-    handler: lower(COW.stopOrder.address),
-    terms: (appData) =>
-      encodeStop(makeStop({ sell, buy, receiver: wallet, sellAmount, strike, slippageBps: input.slippageBps, validTo, appData })),
+    handler: STOP_ORDER,
+    terms: (appData) => encodeStop(makeStop({ sell, buy, receiver: wallet, sellAmount, leastAmount, trigger, validTo, appData })),
   });
-  return { planId: id, terms: termsOf(app, pair, { sells: sellAmount, atLeast: buyAmount, endsAt: validTo, steps }), steps };
+  return { planId: id, terms: termsOf(app, pair, { sells: sellAmount, atLeast: leastAmount, endsAt: validTo, steps }), steps };
 }
 
 /**
@@ -351,41 +356,66 @@ export async function stopPlan(
       'onchain_desk.plan_not_found',
       'This wallet has no such order. A new one appears a few blocks after its transaction.',
     );
-  const { sell } = plan;
-  const [agreed, schedule, allowed, inAccount, elsewhere] = await Promise.all([
-    app.chain.planAgreed(account, plan.id, head.hash),
-    plan.schedule === null ? null : app.chain.schedule(plan.schedule, head.hash),
-    app.chain.allowance(sell.address, { owner: wallet, spender: COW.poller.address }, head.hash),
-    app.chain.allowance(sell.address, { owner: account, spender: COW.vaultRelayer.address }, head.hash),
-    fetchesElsewhere(app, wallet, account),
-  ]);
-  const calls: Call[] = [];
-  if (agreed) calls.push(removeCall(plan.id));
-  if (schedule?.wallet === wallet) calls.push(revokeCall(plan.params, { epoch: schedule.epoch, wallet, account }));
-  const stay = inUseBy(
-    plans.filter((p) => p !== plan),
-    sell,
+  const {
+    calls,
+    approvals,
+    lower: lowered,
+  } = await endOf(app, { wallet, account, head }, { ended: [plan], plans, others: fromElsewhere, more });
+  // Nothing of it is left there once it was ended elsewhere. A transaction that does nothing would only cost its fee.
+  const inside = [...calls.flat(), ...approvals];
+  return { steps: [...(inside.length > 0 ? [accountStep('Stop the order for good', inside)] : []), ...lowered] };
+}
+
+/**
+ * What it takes to end some orders of one wallet. `calls`: for each of them, through the order account. `approvals`: what that account lets CoW take
+ * is lowered to what the others need, in the same transaction. `lower`: the same for the wallet itself, a transaction for each coin.
+ */
+export async function endOf(
+  app: App,
+  { wallet, account, head }: { wallet: Address; account: Address; head: Block },
+  { ended, plans, others, more }: AccountOrders & { ended: readonly Plan[] },
+): Promise<{ calls: Call[][]; approvals: Call[]; lower: Step[] }> {
+  const elsewhere = await fetchesElsewhere(app, wallet, account);
+  const calls = await Promise.all(
+    ended.map(async (plan) => {
+      const [agreed, schedule] = await Promise.all([
+        app.chain.planAgreed(account, plan.id, head.hash),
+        plan.schedule === null ? null : app.chain.schedule(plan.schedule, head.hash),
+      ]);
+      return [
+        ...(agreed ? [removeCall(plan.id)] : []),
+        ...(schedule?.wallet === wallet ? [revokeCall(plan.params, { epoch: schedule.epoch, wallet, account })] : []),
+      ];
+    }),
   );
-  const left = fromElsewhere.length > 0 || more ? most(stay, inAccount - inUse(plan)) : stay;
-  if (calls.length > 0 && inAccount < NO_LIMIT && left < inAccount) calls.push(approve(sell.address, COW.vaultRelayer.address, left));
-  const steps = calls.length > 0 ? [accountStep('Stop the order for good', calls)] : [];
-  const others = neededForPlans(
-    plans.filter((p) => p !== plan),
-    sell,
-  );
-  // Only ever lower: whoever took an approval away did it for a reason.
-  const target = elsewhere ? most(others, allowed - remaining(plan)) : others;
-  if (allowed < NO_LIMIT && target < allowed)
-    steps.push(
-      approvalStep(sell, {
-        wallet,
-        spender: COW.poller.address,
-        now: allowed,
-        units: target,
-        label: `Lower what CoW Protocol may take to ${wire(sell, target)} ${sell.symbol}`,
-      }),
-    );
-  return { steps };
+  const stay = plans.filter((p) => !ended.includes(p));
+  const approvals: Call[] = [];
+  const lowered: Step[] = [];
+  for (const sell of TOKENS.filter((t) => ended.some((p) => p.sell === t))) {
+    const of = ended.filter((p) => p.sell === sell);
+    const [allowed, inAccount] = await Promise.all([
+      app.chain.allowance(sell.address, { owner: wallet, spender: COW.poller.address }, head.hash),
+      app.chain.allowance(sell.address, { owner: account, spender: COW.vaultRelayer.address }, head.hash),
+    ]);
+    const used = inUseBy(stay, sell);
+    const left = others.length > 0 || more ? most(used, inAccount - inUseBy(of, sell)) : used;
+    if (calls.flat().length > 0 && inAccount < NO_LIMIT && left < inAccount)
+      approvals.push(approve(sell.address, COW.vaultRelayer.address, left));
+    const needed = neededForPlans(stay, sell);
+    // Only ever lower: whoever took an approval away did it for a reason.
+    const target = elsewhere ? most(needed, allowed - neededForPlans(of, sell)) : needed;
+    if (allowed < NO_LIMIT && target < allowed)
+      lowered.push(
+        approvalStep(sell, {
+          wallet,
+          spender: COW.poller.address,
+          now: allowed,
+          units: target,
+          label: `Lower what CoW Protocol may take to ${wire(sell, target)} ${sell.symbol}`,
+        }),
+      );
+  }
+  return { calls, approvals, lower: lowered };
 }
 
 /**
@@ -396,13 +426,23 @@ async function stopOther(
   app: App,
   { wallet, account, other, head }: { wallet: Address; account: Address; other: Other; head: Block },
 ): Promise<{ steps: Step[] }> {
-  if (other.params === null)
-    return { steps: [accountStep('End all orders that your order account agreed to with one number', [removeManyCall])] };
+  const label =
+    other.params === null
+      ? 'End all orders that your order account agreed to with one number'
+      : 'End this order for good. It was made somewhere else';
+  return { steps: [accountStep(label, await endOfOther(app, { wallet, account, other, head }))] };
+}
+export async function endOfOther(
+  app: App,
+  { wallet, account, other, head }: { wallet: Address; account: Address; other: Other; head: Block },
+): Promise<Call[]> {
+  if (other.params === null) return [removeManyCall];
   const { handler, salt } = other.params;
-  const calls: Call[] = [removeCall(other.id)];
   const schedule = await app.chain.schedule(scheduleId({ funder: wallet, handler, account, salt }), head.hash);
-  if (schedule.wallet === wallet) calls.push(revokeCall(other.params, { epoch: schedule.epoch, wallet, account }));
-  return { steps: [accountStep('End this order for good. It was made somewhere else', calls)] };
+  return [
+    removeCall(other.id),
+    ...(schedule.wallet === wallet ? [revokeCall(other.params, { epoch: schedule.epoch, wallet, account })] : []),
+  ];
 }
 
 /**
@@ -438,10 +478,10 @@ export async function setApprovals(
 ): Promise<{ steps: Step[] }> {
   const { wallet, account } = await walletOf(app, text);
   const head = await upToDate(app, { wallet, account, after });
-  const [orders, elsewhere, open] = await Promise.all([
+  const [orders, elsewhere, signed] = await Promise.all([
     ordersOf(app, { wallet, account, block: head, at: head.hash }),
     fetchesElsewhere(app, wallet, account),
-    openNow(app, wallet, head),
+    mayTradeAt(app, wallet, head),
   ]);
   const { plans } = orders;
   const steps: Step[] = [];
@@ -466,7 +506,7 @@ export async function setApprovals(
     };
     change(COW.vaultRelayer.address, {
       allowed: forOrders,
-      needed: needs(open, token),
+      needed: needs(signed, token),
       shared: forOrders >= NO_LIMIT,
       what: 'for your swap and limit orders',
     });
@@ -658,7 +698,8 @@ async function viewAt(
     newer,
   }: { wallet: Address; account: Address; head: Block; cursor: Cursor | null; at: At; newer: readonly Header[] | null },
 ): Promise<WalletView> {
-  const { time } = head;
+  // The node that said what is newest may stand still, far behind what we have counted already. A part that is over must not be ahead again.
+  const time = cursor !== null && cursor.time > head.time ? cursor.time : head.time;
   const [accountOrders, orders, code, strays, elsewhere] = await Promise.all([
     ordersOf(app, { wallet, account, block: { number: at === head.hash || cursor === null ? head.number : cursor.number, time }, at }),
     orderViews(app, { wallet }),
@@ -667,7 +708,8 @@ async function viewAt(
     fetchesElsewhere(app, wallet, account),
   ]);
   const { plans } = accountOrders;
-  const closed = new Set(orders.filter((o) => o.state === 'filled' || o.state === 'cancelled').map((o) => o.uid));
+  // What the contract says has ended before we counted it. One that only CoW dropped can still trade, so what it needs is still needed.
+  const closed = new Set(orders.filter((o) => o.state === 'filled' || (o.state === 'cancelled' && !o.mayStillTrade)).map((o) => o.uid));
   const late = at === 'stored' || behind(head) || cursor === null || head.number - cursor.number > BigInt(app.settings.confirmations);
   const balances = await Promise.all(
     (at === 'stored' ? [] : TOKENS).map(async (token) => {
@@ -702,7 +744,10 @@ async function viewAt(
     if (plan.settling)
       return 'It traded, but not in a final block yet. If the network takes that back, the order goes on. You can still stop it for good.';
     if (!plan.canTrade && plan.agreed)
-      return 'You cancelled it on the chain, so nothing more of it can trade. CoW can still fetch its money into your order account. Stop it here to rule that out.';
+      return `You cancelled it on the chain, ${plan.settled ? 'so nothing more of it can trade' : 'but not in a final block yet'}. CoW can still fetch its money into your order account. Stop it here to rule that out.`;
+    const ranOut = plan.parts.every(isOver) && !plan.parts.every((p) => p.state === 'cancelled');
+    if (!plan.canTrade && !plan.settled && !ranOut)
+      return 'You stopped it, but not in a final block yet. If the network takes that back, the order goes on.';
     if (!plan.canTrade) return null;
     const b = must(
       balances.find((x) => x.token === plan.sell),

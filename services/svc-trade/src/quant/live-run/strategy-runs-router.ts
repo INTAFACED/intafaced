@@ -3,9 +3,11 @@ import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-moun
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import {
   STRATEGY_RUNS_BRING_BACK,
+  STRATEGY_RUNS_END_ALERT_KEY,
   STRATEGY_RUNS_GET,
   STRATEGY_RUNS_LIMITS,
   STRATEGY_RUNS_LIST,
+  STRATEGY_RUNS_NEW_ALERT_KEY,
   STRATEGY_RUNS_NOW,
   STRATEGY_RUNS_RESULT,
   STRATEGY_RUNS_START,
@@ -54,8 +56,14 @@ export function strategyRunsRouter(door: StrategyDoor | null | undefined) {
     result: mountRecord(STRATEGY_RUNS_RESULT, ({ ctx, input }) => on().result(ctx.principal, input.runId), guards),
     stop: mountRecord(STRATEGY_RUNS_STOP, ({ ctx, input }) => on().stop(ctx.principal, input.runId, input.positions), guards),
     limits: mountRecord(STRATEGY_RUNS_LIMITS, ({ ctx, input }) => on().limits(ctx.principal, input.runId, input.limits), guards),
-    now: mountRecord(STRATEGY_RUNS_NOW, ({ ctx }) => on().now(ctx.principal), guards),
-    stopEverything: mountRecord(STRATEGY_RUNS_STOP_ALL, ({ ctx, input }) => on().stopEverything(ctx.principal, input.positions), guards),
+    newAlertKey: mountRecord(STRATEGY_RUNS_NEW_ALERT_KEY, ({ ctx, input }) => on().newAlertKey(ctx.principal, input.runId), guards),
+    endAlertKey: mountRecord(STRATEGY_RUNS_END_ALERT_KEY, ({ ctx, input }) => on().endAlertKey(ctx.principal, input.runId), guards),
+    now: mountRecord(STRATEGY_RUNS_NOW, ({ ctx }) => on().now(ctx.principal, forwardedPrincipalHeaders(ctx)), guards),
+    stopEverything: mountRecord(
+      STRATEGY_RUNS_STOP_ALL,
+      ({ ctx, input }) => on().stopEverything(ctx.principal, input.positions, forwardedPrincipalHeaders(ctx)),
+      guards,
+    ),
     bringBack: mountRecord(STRATEGY_RUNS_BRING_BACK, ({ ctx, input }) => on().bringBack(ctx.principal, input), guards),
   });
 }

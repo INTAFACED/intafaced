@@ -94,7 +94,7 @@ it('what broke right after it was taken is never answered as if nothing had happ
   const [payment, link] = [await made(eve, 'fay', '7'), await newLink(eve, '8')];
   const line = await w.losingTheDatabase();
   for (const [record, more, after] of [
-    [call.PAYMENT_SIGN, payment, /\bcommit\b/i],
+    [call.PAYMENT_SIGN, payment, /UPDATE payments SET signature/],
     [call.LINK_SIGN, link, /UPDATE links SET signature/],
   ] as const) {
     line.breakAfter(after);

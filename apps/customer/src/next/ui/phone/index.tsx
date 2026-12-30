@@ -28,12 +28,14 @@ import { later, useIntent, Waits } from '../columns/later.tsx';
 import { Times } from '../columns/times.tsx';
 import { idOf, known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
 import { useArrives } from '../columns/taken.ts';
+import { useCollects } from '../pay/here.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { EndsReplay } from '../replay/ends.ts';
 import { useStageKeys } from '../glass/stage-keys.ts';
 import { useTuner } from '../glass/tuner-state.ts';
 import { dealOfPage, pressedIn } from '../columns/landed.ts';
 import { Would, WouldIs } from '../glass/would.ts';
+import { useCompared } from './compared.ts';
 import { Dock } from './dock.tsx';
 import type { Room } from './dock-rooms.ts';
 import { PhoneHome } from './home.tsx';
@@ -44,6 +46,8 @@ import type { Sheet, SheetProps } from './sheet.tsx';
 import { depthOf, rest } from './slide.ts';
 import { TenRoom, type TenPart } from './ten/way.ts';
 import { byFinger, light, pressed, staysLit } from './touch.ts';
+import type { LabPhoneProps } from '../lab/phone.tsx';
+import { labMarket } from '../../base/lab-of.ts';
 import './phone.css';
 // Under a name of its own: one file for the Mac and the phone would be loaded before the styles of both, and their resets would take every button away.
 import './press.css';
@@ -56,6 +60,7 @@ const ActivityRoom = later<object>(() => import('./room-activity.tsx').then((m) 
 const ReplayRoom = later<{ plug: Plug; back: () => void; toTrades?: () => void; phone: boolean; leave?: ProductProps['leave'] }>(() =>
   import('../replay/asked.tsx').then((m) => m.AskedReplayRoom),
 );
+const LabRoom = later<LabPhoneProps>(() => import('../lab/phone.tsx').then((m) => m.LabPhone));
 const Sheets = later<SheetProps>(() => import('./sheet.tsx').then((m) => m.SheetIs));
 /** For whoever arrives on a sheet: it is drawn together with the page. */
 export const sheetsHere = Sheets.prefetch;
@@ -64,13 +69,13 @@ const Tuner = later<{ shut(): void }>(
   (p) => p.shut,
 );
 /** `ten`: the recorded trade somebody took over. */
-type PhoneRoom = Room | 'replay' | 'ten';
-const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, replay: ReplayRoom, ten: TenRoom };
+type PhoneRoom = Room | 'replay' | 'ten' | 'lab';
+const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, replay: ReplayRoom, ten: TenRoom, lab: LabRoom };
 /** The rooms of the dock, in the order they are built. */
 const BESIDE = ['markets', 'money', 'activity'] as const;
 type Beside = (typeof BESIDE)[number];
-/** These two have no dock: whoever is in one is in the middle of something. */
-const bare = (r: PhoneRoom): r is 'replay' | 'ten' => r === 'replay' || r === 'ten';
+/** These have no dock: whoever is in one is in the middle of something. */
+const bare = (r: PhoneRoom): r is 'replay' | 'ten' | 'lab' => r === 'replay' || r === 'ten' || r === 'lab';
 /** What opens a sheet: a press in a room. Signing in leads to the door. */
 const OPENS = '.ph .room :is(button, [role=button]):not([type=submit], .to-door)';
 const nearRoom = (r: PhoneRoom): void => (r === 'home' ? undefined : LATER[r].near());
@@ -108,8 +113,11 @@ function begin(
   }
   // The address of a recorded trade is the desk's own, so a link opens the same one on both.
   if (at?.room === 'desk' && recordedOnPhone() && recordedAt()) return { room: 'ten', page: null, first: 'ten', have: 0 };
+  if (at?.room === 'lab') labMarket.set(at.market);
   const room: PhoneRoom =
-    at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' || at?.room === 'replay' ? at.room : 'home';
+    at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' || at?.room === 'replay' || at?.room === 'lab'
+      ? at.room
+      : 'home';
   // The desk needs a big screen: a link to a market of it, as notices carry, opens that coin's page here, or its stop sheet when `stop=1`.
   const page =
     at?.room === 'desk' && at.market
@@ -294,6 +302,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
 
   const now = useRef(room);
   now.current = room;
+  const { again, leaves, asksIn } = useCompared(live, `${scope}:${room}`, under);
   const visit = useCallback(
     (r: PhoneRoom): void => {
       if (r !== 'ten' && leave && elsewhere?.({ room: r })) {
@@ -301,6 +310,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         return;
       }
       tellOpen();
+      leaves();
       shut(0);
       turn('');
       if (now.current === r) toTop();
@@ -309,7 +319,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         walk(r);
       }
     },
-    [shut, elsewhere, leave],
+    [shut, leaves, elsewhere, leave],
   );
   const near = useCallback(
     (r: PhoneRoom): void => {
@@ -321,7 +331,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   const home = useCallback(() => visit('home'), [visit]);
   /** Opens a page from the sheet at `at` (−1 is the room), identified by stable `fromId` when opened from a sheet. */
   const open = useCallback<Open>(
-    (page, at = -1, fromId) => {
+    (page, at = -1, fromId, asked) => {
       // The page they pressed for is on its way, and once it stands nothing under it can be pressed.
       if (due.current && byFinger()) return;
       const place = page && houseRoom(page);
@@ -345,9 +355,12 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       // A coin rises out of the line that was pressed.
       const line = page.k === 'coin' ? pressed() : null,
         // Read here: once the page under it rests, nothing on it has the focus any more.
-        back = document.activeElement as HTMLElement | null;
+        back = document.activeElement as HTMLElement | null,
+        from = asked === undefined ? undefined : { words: asked, place: asksIn.current };
       const come = (): void =>
-        setStack((s): readonly Sheet[] => applyOpen(s, page, at, fromId, (p) => ({ id: ids++, page: p, out: false, line, back }) as Sheet));
+        setStack((s): readonly Sheet[] =>
+          applyOpen(s, page, at, fromId, (p) => ({ id: ids++, page: p, out: false, line, back, asked: from }) as Sheet),
+        );
       settle();
       if (!byFinger()) return come();
       const dark = staysLit(),
@@ -368,12 +381,17 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         wait = afterPicture(next.come);
       due.current = next;
     },
-    [plug, visit, shut, shutAbove, settle, elsewhere, leave],
+    [plug, asksIn, visit, shut, shutAbove, settle, elsewhere, leave],
   );
   useArrives(
     plug,
     live.some((x) => x.page.k === 'taken'),
     () => open({ k: 'taken' }),
+  );
+  useCollects(
+    plug,
+    live.some((x) => x.page.k === 'collect'),
+    () => open({ k: 'collect' }),
   );
   // One line runs through the page: the total, every trade and every coin stand at the moment the thumb is on.
   const times = useMemo(() => new Times(plug, false), [plug]);
@@ -392,7 +410,10 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       desk: () => {},
       home: () => visit('home'),
       leave: (to) => {
-        if (to.room === 'replay') return visit('replay');
+        if (to.room === 'replay' || to.room === 'lab') {
+          labMarket.set(to.market);
+          return visit(to.room);
+        }
         if (to.room !== 'desk' || !to.part || !recordedOnPhone()) return leave?.(to);
         hour.current = to.part;
         visit('ten');
@@ -513,6 +534,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                         <MoneyRoom />
                       ) : r === 'replay' ? (
                         <ReplayRoom plug={plug} back={() => visit('home')} toTrades={() => visit('activity')} phone leave={leave} />
+                      ) : r === 'lab' ? (
+                        <LabRoom key={scope} plug={plug} back={() => visit('home')} door={() => leave?.({ room: 'door' })} />
                       ) : r === 'ten' ? (
                         <TenRoom plug={plug} id={hour.current} part={part} turn={turn} back={home} />
                       ) : (
@@ -532,6 +555,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                     covered={covered || asks}
                     here={hereOf(live.at(-1)?.page, plug)}
                     room={room}
+                    again={again}
                     visit={visit}
                     near={near}
                     box={box}

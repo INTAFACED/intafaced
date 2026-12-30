@@ -16,7 +16,7 @@ async function door(more: Partial<PastDoorOptions['reader']> = {}) {
   const past = pastDoor({
     isReal: true,
     clock: () => 99,
-    isListed: (coin) => coin === 'BTC',
+    coins: () => ['BTC', 'CASHCAT'],
     market: async () => ({ sizeDecimals: 5, bid: '10', ask: null }),
     reader: {
       pastCandles: async () => [candle],
@@ -43,6 +43,7 @@ it('gives candles, funding and a market as they were published, digit for digit'
   ]);
   expect(await ask(`/past/candles?coin=BTC&interval=1h&from=0&to=${HOUR}`)).toEqual([200, { rows: [[0, '1.10', '2', '1', '1.50', '7']] }]);
   expect(await ask(`/past/funding?coin=BTC&from=0&to=${9 * HOUR}`)).toEqual([200, { rates: [[HOUR + 12, '-0.00001']], next: HOUR + 13 }]);
+  expect(await ask('/past/coins')).toEqual([200, { coins: ['BTC', 'CASHCAT'] }]);
   expect(await ask('/health')).toEqual([418, {}]);
 });
 
@@ -73,4 +74,27 @@ it('says when the reader refuses, when it cannot read, and when too many wait', 
   expect(await ask('/past/market?coin=BTC')).toEqual([503, { error: 'busy' }]);
   gone.abort();
   await Promise.all(waiting);
+});
+
+// Catches: a strategy that trades and is told to come again, because others read months.
+it('has places of its own for whoever has to decide now, and asks for them first', async () => {
+  const turns: (string | undefined)[] = [];
+  const ask = await door({
+    pastCandles: async ({ turn }) => (turns.push(turn), [candle]),
+    pastFunding: ({ signal }) =>
+      new Promise((_, leaves) => {
+        turns.push('waits');
+        signal?.addEventListener('abort', () => leaves(new Error('TEST: gone')));
+      }),
+  });
+  const gone = new AbortController();
+  const waiting = Array.from({ length: 6 }, () => ask('/past/funding?coin=BTC&from=0&to=9', { signal: gone.signal }).catch(() => 'gone'));
+  await vi.waitFor(() => expect(turns).toHaveLength(6));
+  expect((await ask('/past/candles?coin=BTC&interval=1h&from=0&to=9'))[0]).toBe(503);
+  expect((await ask('/past/market?coin=BTC&now=1'))[0]).toBe(200);
+  expect((await ask('/past/candles?coin=BTC&interval=1h&from=0&to=9&now=1'))[0]).toBe(200);
+  gone.abort();
+  await Promise.all(waiting);
+  await vi.waitFor(async () => expect((await ask('/past/candles?coin=BTC&interval=1h&from=0&to=9'))[0]).toBe(200));
+  expect(turns.slice(6)).toEqual(['first', 'follow']);
 });

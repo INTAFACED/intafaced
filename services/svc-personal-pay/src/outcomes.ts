@@ -1,6 +1,7 @@
 import { Refusal } from '@intafaced/feature-kit';
 import { idSchema, type Link, type Outcome, type PaymentState } from '@intafaced/personal-pay-contract';
 import type { App } from './app.js';
+import { mineOf } from './payments.js';
 import type { Who } from './people.js';
 import { linksWhere, paymentsWhere } from './rows.js';
 import { linkOf, stateOf } from './views.js';
@@ -25,16 +26,26 @@ const OF_PAYMENT: Readonly<Record<PaymentState, Answer>> = {
   declined: forGood(NOT_PAID),
   withdrawn: forGood(NOT_PAID),
 };
-const OF_LINK: Readonly<Record<Link['state'], Answer>> = {
+const OF_LINK: Readonly<Record<Exclude<Link['state'], 'leaving'>, Answer>> = {
   to_sign: NOT_PAID,
   sending: UNCERTAIN,
   unclear: UNCERTAIN,
   open: PAID,
-  leaving: PAID,
   collected: forGood(PAID),
   returned: forGood(NOT_PAID),
   missed: forGood(NOT_PAID),
 };
+
+/** Several payments under one id, as in a repeat: one that left counts, one that still can keeps it open, and only all of them together are over. */
+function ofAll(all: readonly Answer[]): Answer {
+  const some = (what: Answer['answer']) => all.some(({ answer }) => answer === what);
+  return {
+    answer: some('paid') ? 'paid' : some('not_certain_yet') ? 'not_certain_yet' : 'not_paid',
+    final: all.every(({ final }) => final),
+  };
+}
+const ofLink = ({ state, goes, arrived }: Link): Answer =>
+  state !== 'leaving' ? OF_LINK[state] : goes !== 'back' ? PAID : arrived ? NOT_PAID : UNCERTAIN;
 
 /** Only what this person made or was asked for. Somebody else's id looks like one that was never used. */
 export async function outcomeOf(app: App, who: Who, given: string): Promise<Outcome> {
@@ -42,12 +53,12 @@ export async function outcomeOf(app: App, who: Who, given: string): Promise<Outc
   if (!success) throw new Refusal('personal_pay.input_invalid', 'This is not an id.');
   const { sql } = app;
   const about = (what: Outcome['what'], answer: Answer, code: string | null = null): Outcome => ({ id, what, ...answer, code });
-  const [payment] = await paymentsWhere(sql, sql`p.id = ${id} AND ((p.from_user = ${who.id}) OR (p.creator = ${who.id}))`);
-  if (payment) return about('payment', OF_PAYMENT[stateOf(app, payment)]);
-  const [first] = await paymentsWhere(sql, sql`p.repeat_id = ${id} AND p.place = 1 AND p.creator = ${who.id}`);
-  if (first) return about('repeat', OF_PAYMENT[stateOf(app, first)]);
-  const [link] = await linksWhere(sql, sql`l.id = ${id} AND l.owner = ${who.id}`);
-  if (link) return about('link', OF_LINK[linkOf(app, link, who.id).state], link.code);
-  const [bill] = await sql`SELECT 1 FROM bills WHERE id = ${id} AND owner = ${who.id}`;
+  const payment = await mineOf(app, who, id);
+  if (payment && (payment.from_user === who.id || payment.creator === who.id)) return about('payment', OF_PAYMENT[stateOf(app, payment)]);
+  const times = await paymentsWhere(sql, sql`r.given = ${id} AND p.creator = ${who.id}`);
+  if (times.length > 0) return about('repeat', ofAll(times.map((p) => OF_PAYMENT[stateOf(app, p)])));
+  const [link] = await linksWhere(sql, sql`l.given = ${id} AND l.owner = ${who.id}`);
+  if (link) return about('link', ofLink(linkOf(app, link, who.id)), link.code);
+  const [bill] = await sql`SELECT 1 FROM bills WHERE given = ${id} AND owner = ${who.id}`;
   return about(bill ? 'bill' : null, NOT_PAID);
 }

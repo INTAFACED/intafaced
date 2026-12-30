@@ -1,4 +1,5 @@
 import { fieldOf, messageOf } from '@intafaced/feature-kit';
+import { NETWORK } from '@intafaced/onchain-desk-contract';
 import {
   BaseError,
   BlockNotFoundError,
@@ -227,11 +228,11 @@ export class Chain {
     this.many = clientOf(rpcUrl, { batchSize: BATCH });
   }
 
-  /** Refuses to start when the network, CoW's contracts, the tokens or our own contract are not what this service was written for. */
-  async checkAtBoot(
-    repeatAddress: Address | null,
-    others: readonly Address[] = [],
-  ): Promise<{ repeat: RepeatOrder | null; all: RepeatOrder[] }> {
+  /**
+   * Refuses to start when the network, CoW's contracts, the tokens or our own contracts are not what this service was written for. `others`:
+   * earlier versions of ours for repeated orders. Where ours don't stand yet, `repeat` is null and `stops` is false.
+   */
+  async checkAtBoot(others: readonly Address[]): Promise<{ repeat: RepeatOrder | null; stops: boolean; all: RepeatOrder[] }> {
     const chainId = await this.client.getChainId();
     if (chainId !== CHAIN.id)
       throw new Error(`onchain_desk.wrong_chain: this network is ${chainId}; only ${CHAIN.id} (${CHAIN.name}) is allowed`);
@@ -250,7 +251,10 @@ export class Chain {
     }
     const earlier: RepeatOrder[] = [];
     for (const address of others) earlier.push(await this.limitsOf(address));
-    if (repeatAddress === null) return { repeat: null, all: earlier };
+    const repeatAddress = NETWORK.ours.repeatOrder;
+    const [repeats, stops] = await Promise.all([repeatAddress, NETWORK.ours.stopOrder].map((address) => this.stands(address)));
+    // A stop reads its feeds from the other one.
+    if (!repeats) return { repeat: null, stops: false, all: earlier };
     const repeat = await this.limitsOf(repeatAddress);
     for (const token of TOKENS) {
       const [feed, maxAge, decimals] = await this.client.readContract({
@@ -262,13 +266,17 @@ export class Chain {
       if (lower(feed) !== lower(token.feed) || maxAge !== token.maxPriceAge || decimals !== token.decimals)
         throw new Error(`onchain_desk.repeat_order_wrong: our contract prices ${token.symbol} in another way`);
     }
-    return { repeat, all: [repeat, ...earlier] };
+    return { repeat, stops: stops === true, all: [repeat, ...earlier] };
+  }
+
+  /** An address that follows from a contract's own code (CREATE2) holds that code or nothing. */
+  private async stands(address: Address): Promise<boolean> {
+    return (await this.client.getCode({ address })) !== undefined;
   }
 
   /** What one of our own contracts for repeated orders allows. */
   private async limitsOf(address: Address): Promise<RepeatOrder> {
-    if ((await this.client.getCode({ address })) === undefined)
-      throw new Error(`onchain_desk.repeat_order_missing: no contract at ${address}`);
+    if (!(await this.stands(address))) throw new Error(`onchain_desk.repeat_order_missing: no contract at ${address}`);
     const ours = { address, abi: REPEAT_ABI } as const;
     const [accounts, maxOpenFor, maxToleranceBps] = await Promise.all([
       this.client.readContract({ ...ours, functionName: 'ACCOUNTS' }),

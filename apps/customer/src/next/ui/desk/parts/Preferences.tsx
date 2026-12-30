@@ -1,12 +1,7 @@
-import { LOSS_LEVERAGE } from '../../../base/loss.ts';
+import { defaults } from '../../../base/ticket-terms';
 import { useStored } from '../core';
 
-export const defaults = {
-  kind: 'market' as 'market' | 'limit',
-  leverage: LOSS_LEVERAGE,
-  sizes: [10, 25, 50, 100],
-  sounds: false,
-};
+export { defaults };
 export const useTicketOptions = () => useStored('order-preferences', defaults);
 
 // Never ask for audio permission during a trade. The switch unlocks sound.

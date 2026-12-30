@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
-import type { Step } from '@intafaced/onchain-desk-contract';
+import type { OrderView, Step } from '@intafaced/onchain-desk-contract';
 import { encodeFunctionData, getAddress, maxUint256, toHex, type Address, type Hex } from 'viem';
 import { Chain } from '../../src/chain/chain.js';
 import { COW } from '../../src/chain/network.js';
@@ -20,10 +20,12 @@ import {
   throughAccount,
   transferCall,
   type RepeatTerms,
+  STOP_ORDER,
   type StopTerms,
 } from '../../src/cow/plan.js';
 import type { Held } from '../support/fake-cow.js';
 import { USDC, WETH } from '../support/local-chain.js';
+import { COW_STOP, cowStop } from '../support/cow-stop.js';
 import { DAY, eth, HOUR, usdc, World, type Customer } from '../support/world.js';
 
 /** Ways to mislead somebody or to use an order against them, one test for each. */
@@ -44,8 +46,9 @@ const NO_APP_DATA = toHex(0n, { size: 32 });
 const poll = (schedule: Hex) => thief.send(COW.poller.address, fundingCall(schedule));
 const stopSteps = async (c: Customer, id: Hex) =>
   (await w.ok<{ steps: Step[] }>('POST', `/v1/plans/${id}/stop`, { wallet: c.address })).steps;
+/** As the page does it: while something is still being counted, it asks again. */
 const withdrawal = (c: Customer, input: { othersAreDone?: boolean } = {}) =>
-  w.call<{ steps: Step[] }>('POST', `/v1/wallets/${c.address}/withdrawal`, input);
+  w.counted<{ steps: Step[] }>('POST', `/v1/wallets/${c.address}/withdrawal`, input);
 const refused = (code: string, message = '') => ({
   status: 409,
   body: { error: { code: `onchain_desk.${code}`, message: expect.stringContaining(message) } },
@@ -85,17 +88,12 @@ const repeatTerms = (c: Customer, change: Partial<RepeatTerms>): RepeatTerms => 
 const stopTerms = (c: Customer, change: Partial<StopTerms>): StopTerms => ({
   sellToken: WETH.address,
   buyToken: USDC.address,
-  sellAmount: eth(1),
-  buyAmount: usdc(1_000),
-  appData: NO_APP_DATA,
   receiver: c.address,
-  isSellOrder: true,
-  isPartiallyFillable: false,
+  sellAmount: eth(1),
+  leastAmount: usdc(1_000),
+  trigger: eth(1_800),
   validTo: 4_000_000_000,
-  sellTokenPriceOracle: WETH.feed,
-  buyTokenPriceOracle: USDC.feed,
-  strike: eth(1_800),
-  maxTimeSinceLastOracleUpdate: 90_000n,
+  appData: NO_APP_DATA,
   ...change,
 });
 
@@ -292,6 +290,23 @@ describe('a stop whose price feed fails for a while', () => {
     await w.chain.setPrice(1_790);
     await w.until('the sale', async () => (await c.units(WETH)) === eth(1), { seconds: 20 });
   });
+
+  // Catches: one age limit for both feeds, so that a price which is hours older than its own feed allows still sells.
+  it('waits while the price of ETH is older than its own feed may be, though the dollar’s is new', async () => {
+    const c = await w.customer({ weth: 2 });
+    const stop = await c.stop({ sellAmount: '1', trigger: '1800' });
+    await c.untilPlan(stop.planId, 'the stop', () => true);
+    // Below the trigger ten hours ago, and nothing since. Meanwhile the market is far above it.
+    await w.chain.setPrice(1_790, 2_100);
+    await w.chain.goTo((await w.chain.now()) + 10 * HOUR);
+    await w.chain.send(USDC.feed, 'push', [100_000_000n]);
+    w.cow.solving = true;
+    await w.rounds();
+    expect(await c.units(WETH)).toBe(eth(2));
+    // Its feed answers again, and it is below.
+    await w.chain.setPrice(1_790);
+    await w.until('the sale', async () => (await c.units(WETH)) === eth(1), { seconds: 20 });
+  });
 });
 
 describe('numbers at the edge', () => {
@@ -313,14 +328,14 @@ describe('numbers at the edge', () => {
   });
 
   it.each<[string, (c: Customer, now: number) => [Address, Hex]]>([
-    ['a stop with a trigger below zero', (c) => [COW.stopOrder.address, encodeStop(stopTerms(c, { strike: -1n }))]],
+    ['a stop with a trigger of zero', (c) => [STOP_ORDER, encodeStop(stopTerms(c, { trigger: 0n }))]],
     [
       'the largest parts our contract takes',
       (c, now) => [w.chain.repeatOrder, encodeRepeat(repeatTerms(c, { sellPerPart: 2n ** 112n - 1n, parts: 1_000, firstAt: now + DAY }))],
     ],
     [
       'a stop with the largest numbers there are',
-      (c) => [COW.stopOrder.address, encodeStop(stopTerms(c, { sellAmount: maxUint256, buyAmount: maxUint256, strike: 2n ** 255n - 1n }))],
+      (c) => [STOP_ORDER, encodeStop(stopTerms(c, { sellAmount: maxUint256, leastAmount: maxUint256, trigger: maxUint256 }))],
     ],
   ])('%s, made elsewhere, does not break the page of its wallet', async (_what, make) => {
     const c = await w.customer();
@@ -532,6 +547,42 @@ describe('blocks that are replaced after everything was over', () => {
     expect(await w.moved(USDC, { from: c.address })).toEqual([]);
   });
 
+  // Catches: "cancelled for good" while the network can still take the cancelling back, and then the order sells after all.
+  it('an order whose cancelling is gone is open again, and nobody was told before that it was over for good', async () => {
+    const c = await w.customer();
+    const order = await c.order({ sellAmount: '100', atLeast: '0.049', validForSeconds: HOUR });
+    await c.untilOrder(order.uid, 'open');
+    await w.settled();
+    w.cow.solving = false;
+    try {
+      const cancel = async () => {
+        await c.do([(await w.ok<{ onChain: Step }>('POST', `/v1/orders/${order.uid}/cancellation`)).onChain]);
+        return c.untilOrder(order.uid, 'cancelled');
+      };
+      const before = await w.chain.client.snapshot();
+      expect(await cancel()).toMatchObject({
+        settled: false,
+        mayStillTrade: false,
+        note: expect.stringContaining('not in a final block yet'),
+      });
+      await replaceBlocks(before);
+      expect(await c.untilOrder(order.uid, 'open')).toMatchObject({ settled: false, note: null });
+      await cancel();
+      const last = await w.until('the cancelling to be final', async () => {
+        await w.chain.goTo((await w.chain.now()) + 60);
+        const seen = await w.ok<OrderView>('GET', `/v1/orders/${order.uid}`);
+        return seen.settled && seen;
+      });
+      expect(last).toMatchObject({ state: 'cancelled', settled: true, note: null });
+      expect(await w.chain.now()).toBeLessThan(order.validTo);
+      const held = w.cow.heldFor(c.address)[0]!;
+      expect(await w.cow.settle(held, (await w.cow.offer(held)).toUser)).toBeNull();
+      expect(await w.moved(USDC, { from: c.address })).toEqual([]);
+    } finally {
+      w.cow.solving = true;
+    }
+  });
+
   it('a part whose trade is gone is offered to CoW again while it is still open', async () => {
     const c = await w.customer();
     const plan = await c.repeat({ parts: 2 });
@@ -656,9 +707,17 @@ describe('orders that this desk could not have made, and orders that were cancel
   it('a stop that sells in pieces is never called finished, blocks its money, tells both pieces, and can be ended here', async () => {
     const c = await w.customer({ weth: 2 });
     const account = await c.orderAccount();
-    const staticInput = encodeStop(stopTerms(c, { isPartiallyFillable: true }));
-    const schedule = await madeElsewhere(c, COW.stopOrder.address, staticInput, true, WETH.address);
-    const params = { handler: COW.stopOrder.address, salt: toHex(777n, { size: 32 }), staticInput };
+    const staticInput = cowStop({
+      receiver: c.address,
+      sellAmount: eth(1),
+      buyAmount: usdc(1_000),
+      validTo: 4_000_000_000,
+      strike: eth(1_800),
+      appData: NO_APP_DATA,
+      isPartiallyFillable: true,
+    });
+    const schedule = await madeElsewhere(c, COW_STOP, staticInput, true, WETH.address);
+    const params = { handler: COW_STOP, salt: toHex(777n, { size: 32 }), staticInput };
     const id = planId(params);
     await c.do([
       { label: '', to: WETH.address, data: approve(WETH.address, COW.poller.address, eth(1)).callData, value: '0', onlyIf: null },

@@ -20,6 +20,7 @@ const PATHS: Readonly<Record<Exclude<Room, 'coin' | 'deal'>, string>> = {
   help: '/help',
   door: '/login',
   replay: '/replay',
+  lab: '/lab',
 };
 /** The door for somebody who has no account yet. The two short ones stand in invitations that were sent out. */
 const NEW = '/register';
@@ -126,6 +127,10 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   if (path === PATHS.activity) return { room: 'activity' };
   if (path === PATHS.account) return { room: 'account' };
   if (path === PATHS.replay) return { room: 'replay' };
+  if (path === PATHS.lab) {
+    const market = new URLSearchParams(search).get('symbol');
+    return { room: 'lab', ...(market ? { market } : {}) };
+  }
   if (path === PARTS['account/security']) {
     const at = new URLSearchParams(search).get('at');
     return { room: 'account', part: at === 'compromised' || at === 'codes' ? at : 'security' };
@@ -162,6 +167,7 @@ export function hrefOf(to: Visit): string {
     else if (to.part) said.set('recorded', to.part);
     return said.size > 0 ? `${DESK}?${said.toString()}` : DESK;
   }
+  if (to.room === 'lab' && to.market) return `${PATHS.lab}?${new URLSearchParams({ symbol: to.market }).toString()}`;
   if (to.room === 'door')
     return `${to.part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: to.part === 'account' ? PATHS.account : PATHS.home }).toString()}`;
   return PARTS[`${to.room}/${to.part ?? ''}`] ?? PATHS[to.room];
@@ -184,6 +190,7 @@ export const ROOM_AUTH: Readonly<Record<Room, 'public' | 'private'>> = {
   door: 'public',
   deal: 'private',
   replay: 'public',
+  lab: 'public',
 };
 const DRAWN: ReadonlySet<Room> = new Set<Room>([
   'desk',
@@ -196,6 +203,7 @@ const DRAWN: ReadonlySet<Room> = new Set<Room>([
   'door',
   'deal',
   'replay',
+  'lab',
 ]);
 /** Where a room really is: one that nothing here draws opens what its address opens. */
 export const whereIs = (to: Visit): Visit => (DRAWN.has(to.room) ? to : visitAt(new URL(hrefOf(to), 'https://here.invalid')));

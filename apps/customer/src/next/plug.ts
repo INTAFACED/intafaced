@@ -1210,7 +1210,8 @@ export interface Plug {
    */
   book(market: MarketId, group?: Dec, beside?: boolean): Live<Book>;
   prints(market: MarketId): Live<readonly Print[]>; // newest first
-  candles(market: MarketId, step: Step): Live<readonly Candle[]> & { older(): Promise<boolean> };
+  /** An open chart needs the current bar of its own interval, even for a market beside the ticket. */
+  candles(market: MarketId, step: Step, use?: 'chart'): Live<readonly Candle[]> & { older(): Promise<boolean> };
   /**
    * The last day of every market by the hour, kept by our service for everybody: a list draws its small lines from this one read and asks the
    * exchange for nothing. A market it has no day of is missing here; its own `candles` have it.
@@ -1300,6 +1301,8 @@ export interface Plug {
   told?: Live<readonly Told[]>;
   /** The same list for a screen that only says that there is an answer, and not which: watching this one never counts as heard. */
   became?: Live<readonly Told[]>;
+  /** Opaque storage scope for advice and order notices. Null until the trading account is known. */
+  noticeScope?: Live<string | null>;
   /** `set` shows at once. Where it is saved with the account it answers whether that worked, and a refused change is taken back. */
   watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void | Promise<Done> };
   /** Upcoming bills over the next 45 days that this person wants kept safe while trading. Empty until entered; scoped per account. */

@@ -1752,7 +1752,7 @@ async function screens(plug: Plug) {
     ]),
   ];
   const brief = ([name]: View): boolean => BRIEF.test(name);
-  return { views: views.filter((one) => !brief(one)), more: [...more, ...views.filter(brief)], times };
+  return { views: views.filter((one) => !brief(one)), more: [...more, ...views.filter(brief)], times, asked, toldOf };
 }
 const quiet = async (ms = 400): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const QUESTIONS = [
@@ -1959,7 +1959,7 @@ const parse = (line: string) => {
   }
   return it;
 };
-function readFrom(box: Element) {
+function readFrom(box: Element | string[]) {
   const said: Said[] = [],
     lines: string[] = [];
   let words = '',
@@ -1973,10 +1973,29 @@ function readFrom(box: Element) {
       if (figures) said.push({ words: (under ?? (own ? rest : words)).slice(0, 70), figures });
     }
   };
+  // An answer consists only of text. Feed the same text nodes to the same reader without constructing a temporary DOM per question.
+  if (Array.isArray(box)) {
+    take(box, null);
+    return { said, lines };
+  }
+  // Read each table's headings and each row's symbol once per snapshot. Either may change on the next draw.
+  const headers = new Map<Element, NodeListOf<Element>>();
+  const rowNames = new Map<Element, string>();
   const flush = (): void => {
-    const row = cell?.closest('tr'),
-      head = row && cell?.closest('table')?.querySelectorAll('thead th')[[...row.children].indexOf(cell!)]?.textContent;
-    take(texts, head ? `${/[A-Z]{3,}/.exec(row.textContent!)?.[0] ?? ''} · ${plain(head)}` : null);
+    const row = cell?.closest('tr');
+    const table = row && cell?.closest('table');
+    let under: string | null = null;
+    if (row && table) {
+      let heads = headers.get(table);
+      if (!heads) headers.set(table, (heads = table.querySelectorAll('thead th')));
+      const head = heads[[...row.children].indexOf(cell!)]?.textContent;
+      if (head) {
+        let name = rowNames.get(row);
+        if (name === undefined) rowNames.set(row, (name = /[A-Z]{3,}/.exec(row.textContent!)?.[0] ?? ''));
+        under = name + ' · ' + plain(head);
+      }
+    }
+    take(texts, under);
     texts = [];
   };
   // One walk by hand: a search through the page for each kind of thing took longer than drawing it.
@@ -2191,8 +2210,8 @@ const TRUE_NOW = `
 # came in → $2,814.40
 # can come out → $16.59
 # can go @ glass add → $717.17 | $6,543.21
-# can go @ glass home → $717.17
-# can go @ glass money → $717.17
+# can go @ glass home → $817.55 | $717.17
+# can go @ glass money → $817.55 | $717.17
 # can go @ glass people → $717.17 | $6,543.21
 # can go @ glass send → $717.17 | $6,543.21
 # can go @ glass shift → $717.17 | $6,543.21
@@ -2403,7 +2422,7 @@ Auto-sell @ glass sure → −$269.96 | −$30.40 | −$102.64 | −$53.28
 Auto-sell @ phone coin → 133.70 | −$40.44 | 11.6% | −$539.90
 Auto-sell @ phone home → −$539.90 | 133.70 | −$40.44 | 11.6%
 Auto-sell @ phone share → 47,100
-Auto-sell @ phone trade → −3.0% | −2.2%
+Auto-sell @ phone trade → −2.0% | −2.2%
 Auto-sell at # estimated → 47,100, | −$102.64
 Auto-sell at # estimated from now @ glass if → 47,100, | −$269.96 | −$539.91
 Auto-sell at # estimated from now @ phone sure → 47,100, | −$269.96
@@ -2411,7 +2430,7 @@ Auto-sell at #, estimated → 3,010.0 | −$30.40 | 2,800.0 | −$53.28
 Auto-sell covers → 0.17
 Auto-sell price: # → 3,033.6 | 47,100
 Auto-sell set at # → 47,100
-Auto-sell, a price: # → 3033.6 | 3057.8 | 2996.7
+Auto-sell, a price: # → 3064.9 | 3057.8 | 2996.7
 Auto-sell, from now → 47,100 | −$539.90 | 6.3%
 Available @ desk a → $7,313.18
 Available @ desk account → $7,011.11
@@ -2817,7 +2836,7 @@ Ethereum @ phone worth → 0.7%
 Ethereum fell # or more within a day on none of the last ~. @ phone home → 3.3%
 Ethereum fell # or more within a day on none of the last ~. @ phone taken → 3.3%
 Ethereum fell # or more within a day on none of the last ~. @ phone there → 7.3%
-Ethereum fell # or more within a day on none of the last ~. @ phone trade → 3.0% | 2.2%
+Ethereum fell # or more within a day on none of the last ~. @ phone trade → 2.0% | 2.2%
 Ethereum is at #, up # in ~ → 3,127.4 2.00%
 Ethereum is up # in a month → 3.81%
 Ethereum sold → $62.51
@@ -2868,7 +2887,7 @@ For futures → $12,345.67
 Free → $6,543.21 | 46.2%
 Free to use @ glass margin → $7,011.11 | $6,961.11 | $7,021.11 | $7,027.70
 Free to use @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77 | $6,961.11
-Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11 | $7,012.31
+Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11 | $7,027.70 | $7,012.31
 Free to use @ phone sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
 Free to use after → $7,862.92 | $7,437.01 | $8,714.74
 From entry → −$140.30 | −$206.01
@@ -2947,7 +2966,7 @@ If it gets there, your SOL makes → +$186.63
 If the auto-close fires, # → +2.6%
 If the auto-close only fills at # → 159.58 | −$192.46
 If the auto-sell at # fires → 3,025.0 | −$123.45
-If the auto-sell fires, # → −3.0% | −$17.96 | −2.2% | −$74.90 | −$60.93 | −$59.23 | −$1.18
+If the auto-sell fires, # → −2.0% | −$12.98 | −2.2% | −$74.90 | −$60.93 | −$59.23 | −$1.18
 If the auto-sell only fills at # → 2,979.9 | −$37.10 | 46,629 | −$116.62 | 2,772.0 | −$61.74
 If you get in at # → 3,127.5 | −$26.92 | 50,251 | −$95.18
 In a day @ glass exit → −$98.17 | +$119.85 | −$294.20 | +$240.98 | −$32.55 | +$26.66
@@ -2990,7 +3009,7 @@ In coins. Only dollars can leave the trading account → $945.00
 In the last ~ → +$73.49
 In this trade @ glass margin → $513.72 | $563.72 | $503.72 | $497.13
 In this trade @ glass sure → $513.72 | $563.72
-In this trade @ phone margin → $513.72 | $563.72 | $503.72 | $512.52
+In this trade @ phone margin → $513.72 | $563.72 | $503.72 | $497.13 | $512.52
 In this trade now → $513.72
 In trading @ asked how → $12,345.67
 In trading @ phone coin → 6.25 | $945.00 | −2.95%
@@ -3044,7 +3063,7 @@ LTC, # traded @ phone home → $95.0K | 81.40 | +1.62%
 LTC, # traded @ phone markets → $95.0K | 81.40 | +1.62% | +6.38% | +3.80%
 Leave the added # without an auto-sell → 0.0297
 Leaves → $120.00 | $250.00
-Leverage → 1× | 2× | 3× | 5× | 10× | 20×
+Leverage → 4 | 8 | 5
 Limit @ desk a → 3,127.5
 Limit @ desk sure → 3,200.0 | 8×
 Limit @ desk ticket → 151.31 | −$52.06
@@ -3071,7 +3090,7 @@ Liquidation @ phone margin → 167.86
 Liquidation @ phone sure → 167.86 133.48 | 19,344 14,797 | 20,321
 Liquidation @ phone trade → 8,841 | 19,344
 Liquidation of all of it → 168.76 | 169.07 | 169.05 | 167.84
-Liquidation then → 167.86 | 169.98 | 167.43 | 167.80
+Liquidation then → 167.86 | 169.98 | 167.43 | 167.15 | 167.80
 Liquidation then # away → 12.3% | 15% | 20% | 30% | 50% | 10.7% | 10.5%
 Liquidation, from entry @ phone coin → 167.86 | −$432.92 | 10.9%
 Liquidation, from entry @ phone home → 167.86 | −$432.92 | 10.9%
@@ -3398,7 +3417,7 @@ Sunday ~ @ phone home → −$2.29
 Sunday ~, #, no trade ended → −$2.29
 TEST words # → 2,900 | 2,975 | 3,050
 Take half → +$277.30 | +$219.62
-Take out of this trade: # → 1.2
+Take out of this trade: # → 16.59 | 1.2
 Take profit → +$551.95 | +$438.34
 Take the auto-sell at # off your BTC long. Your position then has no a → 47,100
 Target # → 3,400.0 | +$59.88
@@ -3614,7 +3633,7 @@ You are up # in ~ → $73.49
 You can use # @ glass swap → $7,011.11 | $25 | $100 | $500 | $1,000 | $5,000
 You can use # @ glass trade → $6,829.86 | $100 | $500 | $1,000 | $5,000 | $7,011.11 | $7,313.18
 You can use # @ phone swap → $7,011.11
-You can use # @ phone trade → $6,829.86 | $7,011.11
+You can use # @ phone trade → $4,896.56 | $7,011.11
 You can use # in trading → $7,011.11
 You earn when it rises → 3,127.4 | +2.00%
 You get @ glass swap → $479.88 | $249.85
@@ -3718,8 +3737,8 @@ Your trading account, in ~ → +$71.52
 Your wallet @ asked how → $817.56
 Your wallet @ asked my → $817.56
 Your wallet @ glass add → $817.56
-Your wallet @ glass home → $817.55 | 5.8%
-Your wallet @ glass money → $817.55 | 5.8%
+Your wallet @ glass home → $817.56 | 5.8%
+Your wallet @ glass money → $817.56 | 5.8%
 Your wallet @ glass people → $817.56
 Your wallet @ glass send → $817.56
 Your wallet @ glass shift → $817.56
@@ -3761,7 +3780,8 @@ by its price, at worst → −$465.42
 can leave now → $6,543
 close it → $1,708.50 | $465.42
 coins in trading → $2,173.92
-cross → 5
+cross @ desk holding → 5
+cross @ phone trade → 1× | 2× | 3× | 5× | 10× | 20×
 ending not known @ glass activity → +$83.94 | −$66.22
 ending not known @ glass home → +$83.94 | −$66.22
 estimated, at # → 3,010.0 | 2,800.0
@@ -3785,7 +3805,8 @@ in at # @ asked my → 149.20
 in trading → $817.55
 in wallet → $945.00
 in your wallet → 0.02
-isolated → 7
+isolated @ desk holding → 7
+isolated @ phone trade → 1× | 2× | 3× | 5× | 7× | 10× | 20×
 long @ column wide → 5 | +$263.50 | +15.9% | 19,344 | 61.5% | 47,100 | −$539.90 | 6.3% | 55,500 | +$887.31 | 10.4% | +$83.94
 long @ desk market → 0.17 | 5 | +$263.50
 long @ desk whole → 0.17 | 5 | +$263.50
@@ -3929,10 +3950,10 @@ At or above @ phone trade → +1.1%
 Auto-close covers → 3.3
 Auto-sell @ glass coin → 133.70 | −$40.43
 Auto-sell @ phone coin → 133.70 | −$40.44 | 11.6%
-Auto-sell @ phone trade → −3.0%
+Auto-sell @ phone trade → −2.0%
 Auto-sell hit → −$535.50
 Auto-sell price: # → 3,033.6
-Auto-sell, a price: # → 3033.6
+Auto-sell, a price: # → 3064.9
 Available @ desk holding → $7,011.11
 Available after @ desk ticket → $6,939.74
 Avalanche @ glass home → +2.15% | 0.8×
@@ -3975,7 +3996,7 @@ Estimated loss from now, including the exit fee @ phone exit → −$156.10 | �
 Ethereum @ glass if → +$1.97 | +2.0% | +2.00% | 0.7× | 0.0321 | 2,814.7 | −$10.04 | $90.35 | 3,565.2 | +$14.05 | $114.44
 Ethereum @ glass own → +$1.97 | +2.0% | +2.00% | 0.7× | 0.0321 | 2,814.7 | −$10.04 | $90.35 | 3,565.2 | +$14.05 | $114.44
 Ethereum @ phone markets → 3,127.4 | +2.00%
-Ethereum fell # or more within a day on none of the last ~. @ phone trade → 3.0%
+Ethereum fell # or more within a day on none of the last ~. @ phone trade → 2.0%
 Fee @ glass line → $2.01 | $1.54 | $0.60
 Fee @ glass sure → $2.35 | $6.62 | $3.84 | $0.39 | $0.83 | $0.23
 Fee @ phone line → $2.01
@@ -4001,7 +4022,7 @@ If every price rises # → 14%
 If it fires, your SOL makes @ glass exit → −$1.09
 If it fires, your SOL makes @ phone exit → −$1.09
 If it gets there, you make → +$186.63
-If the auto-sell fires, # → −3.0% | −$17.96
+If the auto-sell fires, # → −2.0% | −$12.98
 In a day @ glass trade → −$17.22 | +$14.11
 In a week @ glass trade → +$1.61 | +$32.60
 In at # @ glass coin → 149.20
@@ -4204,9 +4225,9 @@ At or above @ phone trade → +1.1%
 Auto-close covers → 3.3
 Auto-sell @ glass coin → 133.70 | −$40.43
 Auto-sell @ phone coin → 133.70 | −$40.44 | 11.6%
-Auto-sell @ phone trade → −3.0%
+Auto-sell @ phone trade → −2.0%
 Auto-sell price: # → 3,033.6
-Auto-sell, a price: # → 3033.6
+Auto-sell, a price: # → 3064.9
 Available @ desk holding → $7,011.11
 Available after @ desk ticket → $6,939.74
 Avalanche @ glass home → +2.15% | 0.8×
@@ -4242,7 +4263,7 @@ Estimated loss from now, including the exit fee @ phone exit → −$156.10 | �
 Ethereum @ glass if → +$1.97 | +2.0% | +2.00% | 0.7× | 0.0321 | 2,792.8 | $90 | +11.98%
 Ethereum @ glass own → +$1.97 | +2.0% | +2.00% | 0.7× | 0.0321 | 2,792.8 | $90 | +11.98%
 Ethereum @ phone markets → 3,127.4 | +2.00%
-Ethereum fell # or more within a day on none of the last ~. @ phone trade → 3.0%
+Ethereum fell # or more within a day on none of the last ~. @ phone trade → 2.0%
 Fee @ glass line → $2.01 | $1.54 | $0.60
 Fee @ glass sure → $2.35 | $6.62 | $3.84 | $0.39 | $0.83 | $0.23
 Fee @ phone line → $2.01
@@ -4265,7 +4286,7 @@ Highest ever @ glass home → 70,350
 If it fires, your SOL makes @ glass exit → −$1.09
 If it fires, your SOL makes @ phone exit → −$1.09
 If it gets there, you make → +$186.63
-If the auto-sell fires, # → −3.0% | −$17.96
+If the auto-sell fires, # → −2.0% | −$12.98
 In a day @ glass trade → −$17.22 | +$14.11
 In a week @ glass trade → +$1.61 | +$32.60
 In at # @ glass coin → 149.20
@@ -4692,7 +4713,7 @@ Chainlink @ phone worth → 0.4%
 Changed what you have by → $0.00 | −$147.25
 Close # of ETH → 25% | −$83.57
 Close # of your # SOL long at market, at no less than #. At the price  → 7.5 30 149.78 $82.17 150, 144.2
-Close # positions at market: ETH long # and SOL long #. At the prices  → 2 1.9 30 $10.26 1 47,800
+Close # positions at market: ETH long # and SOL long #. At the prices  → 2 1.9 30 $10.26 1 1.5 3,310 47,800
 Closed → −$51.48
 Closed, whole or in part @ asked how → −$51.00 | −$293.98 | −$61.60 | +$141.52
 Closed, whole or in part @ asked my → +$141.52 | +$140.00 | −$293.98 | +$486.50
@@ -4925,7 +4946,7 @@ LTC @ glass worth → $21.98 | 0.2%
 LTC @ phone place → $21.98 | 0.27 | +1.62%
 LTC @ phone worth → 0.2%
 LTC, XRP → $34.88 | +$0.69
-Leverage → 1× | 2× | 3× | 5× | 10× | 20× | 40×
+Leverage → 4 | 8
 Liq. → 10.8%
 Liquidation @ desk a → 2,790.6 | −$941.81
 Liquidation @ desk holding → 167.86
@@ -5274,8 +5295,8 @@ Your trades lost # this month, costs inside → $320.85
 Your trades lost # this week, costs inside → $318.56
 Your trades made # this year, costs inside → $66.25
 Your usual → $4,379
-Your wallet @ glass home → $817.55 | 5.9%
-Your wallet @ glass money → $817.55 | 5.9%
+Your wallet @ glass home → $817.56 | 5.9%
+Your wallet @ glass money → $817.56 | 5.9%
 Your worst trade last month: ETH long, # → −$53.20
 Your worst trade: BTC long, # → −$279.64
 a day @ glass home → +$0.50
@@ -5292,6 +5313,7 @@ by its price, at worst → −$828.78 | −$746.06
 close # → 25%
 close it → $1,239.30 | $742.76
 coins in trading → $1,982.06
+cross @ phone trade → 1× | 2× | 3× | 5× | 8× | 10× | 20× | 40×
 ending not known @ glass activity → +$83.94 | −$279.64 | −$66.22 | −$51.48 | +$137.80 | +$127.30 | +$116.80 | +$106.30 | +$95.80 | +$85.30 | +$74.80 | +$59.30 | +$54.80 | +$50.30 | +$45.80 | +$41.30 | +$36.80 | +$32.30 | −$107.20 | −$98.20 | −$89.20 | −$80.20 | −$71.20 | −$62.20 | −$53.20
 ending not known @ glass home → +$83.94 | −$279.64
 fell in ~. Median move @ glass markets → +1.8% | $1.46B
@@ -5303,7 +5325,7 @@ in at # @ asked how → 3,301.5
 in at # @ asked my → 140.25
 in wallet → $1,202.34
 is now → $4,302
-isolated → 5
+isolated @ desk holding → 5
 long @ desk market → 1.9 | 8 | −$330.79
 long @ glass coin → 5 | 8
 long @ glass margin → 5
@@ -5350,6 +5372,8 @@ worth @ phone trade → $4,590.00
 ~, ~ to ~, ~, held ~ @ phone deal → −$279.64
 ~, ~ · the whole trade, after fees → +$83.94
 `;
+// No ETH position remains in calm(). What fits uses its own 1× again. The 3,127.5 ask plus 50 bps, rounded down
+// to the tick, gives 3,143.1. At the $500 cap that buys 0.1590 ETH, so margin is $499.75. The previous 8× gave $62.47.
 const TRUE_CALM = `
  @ glass alert → 45,225 | 1.2
  @ glass exit → 49,748 | 148.18
@@ -5632,7 +5656,7 @@ ETH · Amount → +$18.31 | −$0.69
 ETH · Distance → 67.3%
 ETH · Interval → 1
 ETH · Liquidation → 1,023.1
-ETH · Margin @ desk whole → $62.47
+ETH · Margin @ desk whole → $499.75
 ETH · Rate → +0.0017%
 Entry #. Arrows move it, Enter reviews. → 49,800
 Entry @ desk holding → 49,800 | 0.02
@@ -5747,6 +5771,7 @@ It made → −$42.42
 Kept by: Hyperliquid → $5,397.48
 Kept by: Only you → $250.75
 Leaves → $250.00
+Leverage → 4 | 8 | 1
 Limit @ desk sure → 51,000 | 3,200.0 | 8×
 Liq. # @ desk a → 6,147.5
 Liq. # @ desk ticket → 298.80
@@ -6021,7 +6046,7 @@ close it → $1,005.00
 closed → $1.00
 coins in trading → $1,005.00
 coins, open trades, fees → +$4.17
-cross → 1
+cross @ desk holding → 1
 ending not known @ glass activity → +$17.62 | −$42.42
 ending not known @ glass home → +$17.62 | −$42.42
 fell in ~. Median move @ glass markets → +2.0% | $1.46B
@@ -6246,7 +6271,7 @@ Kept by Hyperliquid → $0.00
 Kept by: Hyperliquid → $0.00
 Kept by: Only you → $0.00
 Leaves → $250.00
-Leverage → 1× | 2× | 3× | 5× | 10× | 20× | 40×
+Leverage → 4 | 8
 Litecoin @ glass home → +1.62% | 0.6×
 Litecoin @ glass markets → +1.62%
 Made by your trades since ~ → $0.00
@@ -6373,6 +6398,7 @@ Your wallet, can leave now → $0.00
 Your wallet: # → $0.00
 at the end → $0.00
 can leave now → $0
+cross @ phone trade → 1× | 2× | 3× | 5× | 10× | 20× | 40×
 fell in ~. Median move @ glass markets → +2.0% | $1.46B
 from → $10
 in #h @ glass home → $0.00
@@ -6487,11 +6513,10 @@ It is → $14,108.23
 It was @ column wide → $10,685.13
 It was @ column worth → $10,685.13
 Kept by: Only you → $717.17
-Leverage → 40×
+Leverage → 1× | 2× | 3× | 5× | 10× | 20× | 40× | 7× | 8×
 Liquidation @ glass markets → 19,344
 Liquidation @ phone coin → 167.86 | 10.9% | 61.5% | 118.40 | 21.7% | 2,790.6 | 10.8%
 Liquidation @ phone margin → 118.40
-Liquidation @ phone trade → 167.84
 Liquidation, from entry @ phone coin → −$429.18
 Long @ glass if → 5 | +$263.50 | +15.9% | 45,225 | 1
 Long @ glass own → 45,225
@@ -6567,7 +6592,8 @@ Your trades @ asked what → −$1,774.07 | −$1,265.65 | −$10,780.24 | −$3
 Your trades @ glass if → −$506 | +$644 | −$1,162
 Your wallet @ asked how → $717.17
 Your wallet @ glass add → $717.17
-Your wallet @ glass money → $1.20 | $717.17
+Your wallet @ glass home → $817.55
+Your wallet @ glass money → $817.55 | $1.20 | $717.17
 Your wallet @ glass people → $717.17
 Your wallet @ glass send → $717.17
 Your wallet @ glass shift → $717.17
@@ -7596,7 +7622,7 @@ beforeAll(async () => {
   const { openPlug } = await import('./live');
   window.history.replaceState(null, '', `#take=${THEIRS[0]![0]}`);
   const { plug } = openPlug();
-  const { views, more, times } = await screens(plug);
+  const { views, more, times, asked, toldOf } = await screens(plug);
   // A window of the desk looks for the order box through the whole page: here it finds one at once.
   document.body.innerHTML = '<div class="boxes"><i class="ticket"></i></div>';
   const roots: Root[] = [];
@@ -7640,8 +7666,6 @@ beforeAll(async () => {
     );
     for (const value of [up, tickers.value]) await act(async () => w.tell('The prices could not be read.', { ...tickers, value }));
   };
-  const { asked } = await import('./ui/glass/asked');
-  const { toldOf } = await import('./ui/glass/stage-told');
   /** `half`: every third question, in turn, for a state that much stands in already. */
   let turn = 0;
   const look = (half = false): Seen => {
@@ -7649,10 +7673,10 @@ beforeAll(async () => {
     turn += 1;
     for (const question of QUESTIONS.filter((_, i) => !half || i % 3 === turn % 3)) {
       const told = asked(plug, question, false) ?? toldOf(plug, question),
-        box = document.createElement('div');
+        texts: string[] = [];
       for (const text of told ? [told.title, ...told.lines.flatMap((it) => [it.words, it.text]), told.topic?.text, told.foot] : [])
-        if (text) box.appendChild(document.createElement('p')).textContent = String(text);
-      seen.set(`asked ${question}`, readFrom(box));
+        if (text) texts.push(String(text));
+      seen.set(`asked ${question}`, readFrom(texts));
     }
     return seen;
   };
@@ -7704,9 +7728,10 @@ beforeAll(async () => {
         if (!on.test(name) || (round > 9 && !/ ticket /.test(name) && !LISTS.test(name))) continue;
         const product = name.split(' ')[0]!;
         for (const one of box.querySelectorAll<HTMLButtonElement>('button,[role=tab],summary')) {
+          if (one.disabled) continue;
           const said = calledAs(one),
             id = `${LISTS.test(name) ? name : product} ${DAYS.test(said) ? 'day' : said}`;
-          if (one.disabled || pressed.has(name + said) || idle.has(id) || NEVER.test(said)) continue;
+          if (pressed.has(name + said) || idle.has(id) || NEVER.test(said)) continue;
           pressed.add(name + said);
           // The spans of a chart are the same on every page.
           if (SPAN.test(said) || DAYS.test(said)) idle.add(id);
@@ -7742,11 +7767,12 @@ beforeAll(async () => {
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   for (const amount of ['60', '1.2']) {
     await act(async () => {
-      for (const box of boxes.values()) {
+      for (const [name, box] of boxes) {
         const one = [...box.querySelectorAll('input')].find(
           (it) =>
             !it.disabled &&
-            (it.value === '' || it.value === '60') &&
+            // The last pick of a margin stands in its field, and somebody types over it.
+            (it.value === '' || it.value === '60' || name.startsWith('phone margin ')) &&
             /^(text|number|)$/.test(it.type) &&
             !/address|name|search/i.test(it.outerHTML),
         );

@@ -29,6 +29,7 @@ export const payment = (n: number, state: PaymentState, more: Partial<Payment> =
   note: 'Pizza',
   from: me,
   to: nina,
+  changed: null,
   waitsFor: null,
   reminders: null,
   bill: null,
@@ -61,6 +62,8 @@ export const lookups: Readonly<Record<'nobody' | 'first' | 'known' | 'noWallet' 
   },
 };
 
+/** Where Nina's money goes. */
+export const paidTo = NINA;
 export const toSign = (n: number): ToSign => ({
   id: id(n),
   typedData: {
@@ -76,7 +79,14 @@ export const toSign = (n: number): ToSign => ({
       ],
     },
     primaryType: 'TransferWithAuthorization',
-    message: { from: ME, to: NINA, value: '20000000', validAfter: '0', validBefore: '1798700000', nonce: `0x${'ab'.repeat(32)}` },
+    message: {
+      from: ME,
+      to: NINA,
+      value: '20000000',
+      validAfter: '0',
+      validBefore: String(Date.parse(day(1)) / 1000),
+      nonce: `0x${'ab'.repeat(32)}`,
+    },
   },
 });
 

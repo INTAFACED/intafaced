@@ -13,15 +13,18 @@ import type { Page } from '../columns/trail.ts';
 import { AddMoney } from './add.tsx';
 import { CoinSlim, PhoneCoin } from './coin.tsx';
 import { PhoneDeal } from './deal.tsx';
-import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
+import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
 import { BehindSheet } from './pool.tsx';
 import { firstPicture } from '../../base/first-picture.ts';
+import type { Asked } from './compared.ts';
 import { Opens, useKeyboard, useOpens, type Any, type Keyboard, type Open } from './opens.ts';
 import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
 import { ShareTrade, TakenForm } from './taken.tsx';
+import { PhoneSureWallet, PhoneSwap, PhoneWalletOrder, PhoneWalletPlace } from '../from-wallet/phone.tsx';
+import { PhoneCollect, PhonePaid, PhonePay, PhoneSurePay } from '../pay/phone.tsx';
 import { AccountSheet } from '../you/sheet.tsx';
 import { EDGE, SWIPES, type From } from './touch.ts';
 import { useOnLayout } from '../columns/kept.ts';
@@ -32,6 +35,7 @@ export interface Sheet {
   out: boolean;
   /** The line it was opened from. */ line: From | null;
   /** What had the focus when it was opened. */ back?: HTMLElement | null;
+  /** The comparison it was chosen from. */ asked?: Asked | undefined;
 }
 /** Pages that need the whole height. The others come up only as high as they need, so that everything on them is near the thumb and what they are about stays in sight. */
 /** Forms and reviews: whoever says or confirms an amount has to read it, also while amounts are hidden. */
@@ -46,6 +50,9 @@ const FORMS: ReadonlySet<string> = new Set([
   'close',
   'shift',
   'send',
+  'pay',
+  'surepay',
+  'surewallet',
   'add',
 ]);
 const TALL = new Set(['coin', 'deal', 'markets', 'activity', 'worth', 'place', 'next', 'away', 'month', 'trades', 'money', 'order']);
@@ -600,7 +607,7 @@ function body(p: Any, at: number): JSX.Element {
         </div>
       );
     case 'sell':
-      return <SellForm id={p.id} at={at} />;
+      return <PhoneSwap id={p.id} way="sell" at={at} alone={<SellForm id={p.id} at={at} />} />;
     case 'trade':
       return <TradeForm page={p} at={at} />;
     case 'taken':
@@ -608,7 +615,29 @@ function body(p: Any, at: number): JSX.Element {
     case 'share':
       return <ShareTrade market={p.market} />;
     case 'swap':
-      return <SwapForm id={p.id} way={p.way} {...(p.amount ? { amount: p.amount } : {})} {...(p.at ? { first: p.at } : {})} at={at} />;
+      return (
+        <PhoneSwap
+          id={p.id}
+          way={p.way}
+          {...(p.amount ? { amount: p.amount } : {})}
+          {...(p.at ? { first: p.at } : {})}
+          {...(p.from ? { from: p.from } : {})}
+          at={at}
+        />
+      );
+    case 'surewallet':
+      return (
+        <div className="sh-body">
+          <PhoneSureWallet ask={p.ask} at={at} />
+        </div>
+      );
+    case 'fromwallet':
+      return (
+        <div className="sh-body">
+          {p.id ? <PhoneWalletOrder id={p.id} at={at} /> : <PhoneWalletPlace />}
+          <div className="sh-end" />
+        </div>
+      );
     case 'exit':
       return <ExitForm id={p.id} market={p.market} what={p.what} {...(p.at ? { first: p.at } : {})} at={at} />;
     case 'margin':
@@ -622,6 +651,26 @@ function body(p: Any, at: number): JSX.Element {
     case 'send':
       return (
         <SendForm to={p.to} name={p.name} {...(p.asset ? { asset: p.asset } : {})} {...(p.amount ? { amount: p.amount } : {})} at={at} />
+      );
+    case 'pay':
+      return <PhonePay asked={p} at={at} />;
+    case 'surepay':
+      return (
+        <div className="sh-body">
+          <PhoneSurePay draft={p.draft} at={at} />
+        </div>
+      );
+    case 'collect':
+      return (
+        <div className="sh-body">
+          <PhoneCollect at={at} />
+        </div>
+      );
+    case 'paid':
+      return (
+        <div className="sh-body">
+          <PhonePaid id={p.id} at={at} />
+        </div>
       );
     case 'markets':
       return (

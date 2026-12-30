@@ -51,14 +51,17 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
     const me = who(req.headers);
     return paymentOf(app, await payments.mine(app, me, idOf(params)), me.id);
   });
-  serve(call.PAYMENT_WORDS, ({ req, params }) => payments.wordsFor(app, who(req.headers), { id: idOf(params) }));
+  serve(call.PAYMENT_WORDS, ({ req, params, input }) =>
+    payments.wordsFor(app, who(req.headers), { id: idOf(params), saw: input?.sawChange }),
+  );
   serve(call.PAYMENT_SIGN, ({ req, params, input }) => payments.signPayment(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.PAYMENT_DECLINE, ({ req, params, input }) => payments.decline(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.PAYMENT_WITHDRAW, ({ req, params }) => payments.withdraw(app, who(req.headers), idOf(params)));
   serve(call.PAYMENT_REMIND, ({ req, params }) => payments.remind(app, who(req.headers), idOf(params)));
   serve(call.PAYMENT_STOP_WORDS, async ({ req, params }) => {
-    const row = await payments.mine(app, who(req.headers), idOf(params));
-    return { toSign: payments.stopWords(app, row.from_user === who(req.headers).id && row.repeat_id === null ? [row] : []) };
+    const me = who(req.headers);
+    const row = await payments.mine(app, me, idOf(params));
+    return { toSign: payments.stopWords(app, me, row.from_user === me.id && row.repeat_id === null ? [row] : []) };
   });
   serve(call.PAYMENT_STOP, ({ req, params, input }) => payments.stopPayment(app, who(req.headers), { id: idOf(params), ...input }));
 

@@ -3,9 +3,11 @@ import { pageForLine } from './columns/one-line.ts';
 import { Command, type Ask, type Place, type Row as Found } from '../base/command/index.ts';
 import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
+import { asTicket, marginStore, needsAccount, ticketOptions } from '../base/ticket-terms.ts';
 import { borrowedNow } from '../base/borrowed.ts';
 import { placesNextDoor } from '../base/next-door.ts';
 import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
+import { LAB_ALSO, LAB_CALLED, labRuns, LAB_TITLE } from '../base/lab-of.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../base/replay-of.ts';
 import type { MarketId, Plug } from '../plug.ts';
 import { coinOf, idOf, nowherePage, repairs, type Page } from './columns/trail.ts';
@@ -93,6 +95,19 @@ export function createRoomCommand({
     kind: 'room',
     go: () => visit({ room: 'replay' }, to, looking),
   });
+  if (plug.lab)
+    places.push({
+      id: 'lab',
+      title: LAB_TITLE,
+      called: LAB_CALLED,
+      also: LAB_ALSO,
+      now: () => 'Say it in your own words, and see what it would have made after every cost.',
+      kind: 'room',
+      go: () => {
+        const market = here();
+        visit({ room: 'lab', ...(market ? { market } : {}) }, to, looking);
+      },
+    });
   // The desk and the phone each have a screen of their own for it, at the same address.
   if (plug.replay && (phone ? recordedOnPhone() : recordedOn()))
     places.push({
@@ -113,12 +128,25 @@ export function createRoomCommand({
     },
   });
   places.push(feesPlace((it) => to(nowherePage(it))));
+  const options = ticketOptions(plug);
   const c = new Command(plug, {
+    terms: (said) => {
+      const d = said.draft;
+      if (d?.do !== 'open' || d.when || d.closesOnly) return said;
+      const who = plug.who.read();
+      if ('value' in who && needsAccount(who.value)) return said;
+      return asTicket(plug, said, options);
+    },
+    tradeSettings: (market) => {
+      const current = plug.setting?.(market);
+      return [options, marginStore(plug), ...(current ? [current] : [])];
+    },
     tells: true,
     owns: true,
     here,
     open: (m: MarketId) => to(coinOf(plug, m)),
-    places: () => [...places, ...placesNextDoor(plug.nextDoor)],
+    // A room of another service is offered while that service answers, and not a moment longer.
+    places: () => [...places.filter((one) => one.id !== 'lab' || labRuns(plug)), ...placesNextDoor(plug.nextDoor)],
     prepareStop: (line) => {
       const page = pageForLine(plug, line);
       if (page) to(page);

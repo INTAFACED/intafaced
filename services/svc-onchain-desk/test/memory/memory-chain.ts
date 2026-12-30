@@ -21,23 +21,25 @@ import {
   type Header,
   type Price,
 } from '../../src/chain/chain.js';
+import { NETWORK } from '@intafaced/onchain-desk-contract';
 import { COW, TOKENS, tokenAt, type Token } from '../../src/chain/network.js';
 import { ACCOUNTS_ABI, COMPOSABLE_ABI, POLLER_ABI, REPEAT_ABI, SETTLEMENT_ABI, TOKEN_ABI } from '../../src/cow/abi.js';
 import { BALANCE_ERC20, digestInUid, DOMAIN, KIND_SELL, uidOf } from '../../src/cow/order.js';
-import { planId, scheduleId, type PlanParams } from '../../src/cow/plan.js';
+import { planId, scheduleId, STOP_ORDER, type PlanParams } from '../../src/cow/plan.js';
 import { ONE } from '../../src/money.js';
+import { COW_STOP, COW_STOP_INPUT } from '../support/cow-stop.js';
 
 /**
  * CoW's contracts, two tokens and two price feeds as a model in memory, so that thousands of random runs need no chain. It does what the
  * real contracts were seen to do in the end-to-end tests, for the calls this desk makes and no others. It is a model: what it proves is
  * that our own rules hold if the contracts behave like this.
  */
-/** The two rules, as their contracts read them. Nothing of our service's own reading is used here, so it cannot hide a mistake of its own. */
+/** Our two rules, as their contracts read them. Nothing of our service's own reading is used here, so it cannot hide a mistake of its own. */
 const REPEAT_INPUT = parseAbiParameters(
   '(address sellToken, address buyToken, address receiver, uint256 sellPerPart, uint256 leastPerPart, uint32 parts, uint32 firstAt, uint32 every, uint32 openFor, uint16 toleranceBps, bytes32 appData)',
 );
 const STOP_INPUT = parseAbiParameters(
-  '(address sellToken, address buyToken, uint256 sellAmount, uint256 buyAmount, bytes32 appData, address receiver, bool isSellOrder, bool isPartiallyFillable, uint32 validTo, address sellTokenPriceOracle, address buyTokenPriceOracle, int256 strike, uint256 maxTimeSinceLastOracleUpdate)',
+  '(address sellToken, address buyToken, address receiver, uint256 sellAmount, uint256 leastAmount, uint256 trigger, uint32 validTo, bytes32 appData)',
 );
 export const MAX_OPEN_FOR = 3_600;
 export const MAX_TOLERANCE_BPS = 500;
@@ -70,7 +72,7 @@ export const uidOnChain = (o: CowOrderOnChain, owner: Address): Hex =>
 
 const lower = <T extends string>(text: T): T => text.toLowerCase() as T;
 const FINAL_AFTER = 768n;
-export const REPEAT: Address = '0x00000000000000000000000000000000000e9ea7';
+export const REPEAT: Address = lower(NETWORK.ours.repeatOrder);
 const BPS = 10_000n;
 
 interface Schedule {
@@ -386,15 +388,19 @@ export class MemoryChain {
       });
     }).ok;
 
-  // ------------------------------------------------------------------ the two rule contracts
+  // ------------------------------------------------------------------ the rule contracts: our two, and CoW's own for stops
 
   private rule(s: State, account: Address, params: PlanParams, now: bigint): Asked {
     const unsure = (reason: string): Asked => ({ at: 'unsure', reason });
-    const repeat = params.handler === REPEAT;
-    if (!repeat && params.handler !== lower(COW.stopOrder.address)) return unsure('no such rule');
-    const terms = repeat
-      ? { kind: 'repeat' as const, ...decodeAbiParameters(REPEAT_INPUT, params.staticInput)[0] }
-      : { kind: 'stop' as const, ...decodeAbiParameters(STOP_INPUT, params.staticInput)[0] };
+    const terms =
+      params.handler === REPEAT
+        ? { kind: 'repeat' as const, ...decodeAbiParameters(REPEAT_INPUT, params.staticInput)[0] }
+        : params.handler === STOP_ORDER
+          ? { kind: 'stop' as const, ...decodeAbiParameters(STOP_INPUT, params.staticInput)[0] }
+          : params.handler === COW_STOP
+            ? { kind: "CoW's stop" as const, ...decodeAbiParameters(COW_STOP_INPUT, params.staticInput)[0] }
+            : null;
+    if (terms === null) return unsure('no such rule');
     const [sell, buy] = [tokenAt(terms.sellToken)!, tokenAt(terms.buyToken)!];
     const latest = (t: Token) => s.rounds.get(lower(t.feed))!.at(-1);
     const order = (buyAmount: bigint, validTo: number, sellAmount: bigint, buying = false, inPieces = false): Asked => ({
@@ -415,7 +421,7 @@ export class MemoryChain {
         buyTokenBalance: BALANCE_ERC20,
       } satisfies CowOrderOnChain,
     });
-    if (terms.kind === 'stop') {
+    if (terms.kind === "CoW's stop") {
       if (now > BigInt(terms.validTo)) return unsure('order expired');
       const [a, b] = [latest(sell), latest(buy)];
       if (!a || !b || a.answer <= 0n || b.answer <= 0n) return unsure('oracle invalid price');
@@ -425,6 +431,16 @@ export class MemoryChain {
       return order(terms.buyAmount, terms.validTo, terms.sellAmount, !terms.isSellOrder, terms.isPartiallyFillable);
     }
     if (accountOf(terms.receiver) !== account) return unsure('receiver');
+    const newest = (t: Token): bigint => {
+      const round = latest(t);
+      return !round || round.answer <= 0n || now - round.at > BigInt(t.maxPriceAge) ? 0n : round.answer;
+    };
+    if (terms.kind === 'stop') {
+      if (now > BigInt(terms.validTo)) return unsure('ran out');
+      if (newest(sell) === 0n || newest(buy) === 0n) return { at: 'soon', reason: 'no fresh price now' };
+      if (newest(sell) * ONE > terms.trigger * newest(buy)) return { at: 'soon', reason: 'above the trigger' };
+      return order(terms.leastAmount, terms.validTo, terms.sellAmount);
+    }
     if (terms.toleranceBps > MAX_TOLERANCE_BPS) return unsure('tolerance');
     if (terms.openFor === 0 || terms.openFor > terms.every || terms.openFor > MAX_OPEN_FOR) return unsure('open time');
     const first = BigInt(terms.firstAt);
@@ -447,10 +463,6 @@ export class MemoryChain {
     if (before(sell) === 0n || before(buy) === 0n) return skip('no fresh price');
     const fair = worth(before(sell), before(buy), BPS - tolerance);
     const least = fair > terms.leastPerPart ? fair : terms.leastPerPart;
-    const newest = (t: Token): bigint => {
-      const round = latest(t);
-      return !round || round.answer <= 0n || now - round.at > BigInt(t.maxPriceAge) ? 0n : round.answer;
-    };
     if (newest(sell) === 0n || newest(buy) === 0n) return { at: 'soon', reason: 'no fresh price now' };
     if (least < worth(newest(sell), newest(buy), BPS - 2n * tolerance)) return { at: 'soon', reason: 'the market moved' };
     return order(least, Number(start) + terms.openFor - 1, terms.sellPerPart);

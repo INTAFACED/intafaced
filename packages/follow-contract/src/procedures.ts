@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure } from '@intafaced/contracts/procedure';
-import { lookRequestSchema, lookSchema } from './schemas.js';
+import { answerSchema, lookRequestSchema, lookSchema } from './schemas.js';
 
 const service = 'svc-follow';
 /** The person that the front door says is signed in. Nobody else can find out that a look exists. */
@@ -57,7 +57,14 @@ export const LOOKS_LIST = defineProcedure({
   access,
   refusals: SIGN_IN,
   /** The newest first, without the long parts of their answers: at most fifty. */
-  output: z.object({ looks: z.array(lookSchema.omit({ answer: true }).extend({ says: z.string().nullable() })) }),
+  output: z.object({
+    looks: z.array(
+      lookSchema.omit({ answer: true }).extend({
+        says: z.string().nullable(),
+        short: answerSchema.pick({ verdict: true, money: true, between: true }).nullable(),
+      }),
+    ),
+  }),
 });
 
 export const LOOK_READ = defineProcedure({

@@ -1,7 +1,18 @@
 // @vitest-environment happy-dom
 /** Money between people: one press is one payment whatever happens to its answer, nobody signs something else than they read, and nothing crosses accounts. */
-import { emptyOverview, outcomes, overview, payment, toSign, linkForMe, links } from '@intafaced/personal-pay-contract/examples';
-import type { Outcome, Overview, ToSign } from '@intafaced/personal-pay-contract';
+import {
+  emptyOverview,
+  outcomes,
+  overview,
+  paidTo,
+  payment,
+  repeats,
+  toSign,
+  linkForMe,
+  links,
+} from '@intafaced/personal-pay-contract/examples';
+import type { Link, Outcome, Overview, ToSign } from '@intafaced/personal-pay-contract';
+import { claimTypedData, depositTypedData, LONGEST_LINK, takeBackTypedData, vaultAddress } from '@intafaced/personal-pay-vault';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
@@ -30,6 +41,8 @@ const word = (amount: string, more: Partial<ToSign['typedData']['message']> = {}
   const one = toSign(1);
   return { ...one, typedData: { ...one.typedData, message: { ...one.typedData.message, value: String(Number(amount) * 1e6), ...more } } };
 };
+type LinkOpened = { link: Link; claim: ToSign['typedData'] | null };
+const FIELDS = toSign(1).typedData.types['TransferWithAuthorization']!;
 type Call = { method: string; path: string; body: Record<string, unknown> };
 const keptOf = <T>(first: T) => {
   const c = cell<T>({ is: 'known', value: first, at: 0 });
@@ -48,6 +61,8 @@ function stand(
     runs = box(true),
     /** What the service says of one payment that is asked for by its id. */
     one = box<ApiResult<Outcome> | null>(null),
+    /** The link this page was opened with, as the service reads it. */
+    came = box<LinkOpened | null>(null),
     secrets = keptOf<Readonly<Record<string, `0x${string}`>>>({});
   const usual = ({ path, body }: Call): ApiResult<unknown> => {
     if (path === '/v1/sends')
@@ -59,6 +74,7 @@ function stand(
             amount: body['amount'] as string,
             to: { ...payment(1, 'to_sign').to, handle: body['to'] as string },
           }),
+          paidTo,
           toSign: [word(body['amount'] as string)],
         },
       };
@@ -88,7 +104,7 @@ function stand(
           const now = get(one);
           return { data: now?.ok ? now.data : null, failure: now && !now.ok ? now : null, at: Date.now() };
         }
-        const data = key === 'next-people-pay:sam' ? get(list) : null;
+        const data = key === 'next-people-pay:sam' ? get(list) : key.startsWith('next-people-pay-link:') ? get(came) : null;
         return { data, failure: null, at: 1 };
       }) as Store<Reading<T>>,
     again: () => undefined,
@@ -99,8 +115,9 @@ function stand(
     runs,
     wait: async () => undefined,
   };
-  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one };
+  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one, came };
 }
+const draftTo = { handle: 'nina', was: null, lastPaid: null };
 const draft = (more: Partial<Extract<PayDraft, { do: 'pay' }>> = {}): PayDraft => ({
   do: 'pay',
   to: { handle: 'nina', was: null, lastPaid: null },
@@ -290,6 +307,32 @@ describe('paying somebody', () => {
     expect((await reviewed(after)).open).toEqual([]);
   });
 
+  // Catches: somebody who signs out while a payment has no answer, comes back, finds nothing of it here, and pays it a second time.
+  it('finds what had no answer again after a sign-out, and asks before the same person is paid once more', async () => {
+    const s = stand((c) => (c.path.endsWith('/sign') || c.method === 'GET' ? LOST : null)),
+      first = await reviewed(s);
+    expect((await s.pay.send(first, [])).result).toBe('unanswered');
+    // Nothing is left here, and the service knows of it without a signature.
+    const its = payment(1, 'to_sign', { id: first.id, payBefore: new Date(Date.now() + 3e6).toISOString() }),
+      words = word(its.amount, { validBefore: String(Math.floor(Date.parse(its.payBefore) / 1000)) }),
+      after = stand(
+        (c) => (c.path === `/v1/payments/${first.id}/words` ? { ok: true, data: { payment: its, paidTo, toSign: [words] } } : null),
+        { ...emptyOverview, sent: [its] },
+      ),
+      again = await reviewed(after, draft({ opened: 8 }));
+    expect(again.open).toMatchObject([{ id: first.id, state: 'not there', may: ['finish'] }]);
+    expect(await after.pay.send(again, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
+    expect(after.sign).not.toHaveBeenCalled();
+    // Going on with it is the same payment: the same id and the same number, which the token takes once.
+    const same = await reviewed(after, { do: 'answer', item: first.id });
+    expect(same.id).toBe(first.id);
+    expect(await after.pay.send(same, [])).toMatchObject({ result: 'accepted' });
+    expect(signs(after).map((c) => c.path)).toEqual([`/v1/payments/${first.id}/sign`]);
+    const numbers = [s, after].map(({ sign }) => JSON.stringify(sign.mock.calls).match(/"nonce":"0x[0-9a-f]{64}"/g));
+    expect(numbers[0]).toHaveLength(1);
+    expect(numbers[1]).toEqual(numbers[0]);
+  });
+
   it('offers no second answer to an ask whose payment has no answer yet', async () => {
     const id = itemsOf(overview, () => null).find((x) => x.may.includes('yes'))!.id,
       s = stand(
@@ -327,12 +370,49 @@ describe('paying somebody', () => {
       },
       network: { ...word('20'), typedData: { ...word('20').typedData, domain: { ...word('20').typedData.domain, chainId: 1 } } },
       kind: { ...word('20'), typedData: { ...word('20').typedData, primaryType: 'Permit' } },
+      'its sister that a contract can take': {
+        ...word('20'),
+        typedData: { ...word('20').typedData, primaryType: 'ReceiveWithAuthorization', types: { ReceiveWithAuthorization: FIELDS } },
+      },
+      'one more field': word('20', { more: '1' }),
+      receiver: word('20', { to: `0x${'9'.repeat(40)}` }),
+      'its end': word('20', { validBefore: '4102444800' }),
+      'its beginning': word('20', { validAfter: '5' }),
     };
     for (const [what, one] of Object.entries(wrong)) {
-      const s = stand((c) => (c.path === '/v1/sends' ? { ok: true, data: { payment: payment(1, 'to_sign'), toSign: [one] } } : null));
+      const s = stand((c) =>
+        c.path === '/v1/sends' ? { ok: true, data: { payment: payment(1, 'to_sign'), paidTo, toSign: [one] } } : null,
+      );
       expect(await s.pay.review(draft()), what).toHaveProperty('refused', 'next.pay_differs');
       expect(s.sign, what).not.toHaveBeenCalled();
     }
+  });
+
+  // Catches: a weekly payment that comes back as a daily one, or whose times can all be taken today.
+  it('signs a repeat only for the days that were chosen, each in its own time', async () => {
+    const r = repeats[0]!,
+      each = (i: number, more = {}): ToSign => {
+        const p = r.payments[i]!;
+        return word('10', {
+          validAfter: String(Date.parse(p.startsAt) / 1000 - 1),
+          validBefore: String(Date.parse(p.payment.payBefore) / 1000),
+          nonce: `0x${String(i + 1).repeat(64)}`,
+          ...more,
+        });
+      },
+      asked = async (all: ToSign[], more: Partial<Extract<PayDraft, { do: 'repeat' }>> = {}) => {
+        const s = stand((c) => (c.path === '/v1/repeats' ? { ok: true, data: { repeat: r, paidTo, toSign: all } } : null)),
+          of = { do: 'repeat', to: draftTo, amount: '10', every: 'week', times: 3, opened: 7, ...more } as const;
+        const got = await s.pay.review(of);
+        return 'refused' in got ? got.refused : 'fits';
+      };
+    const good = [each(0), each(1), each(2)];
+    expect(await asked(good)).toBe('fits');
+    expect(await asked([each(0), each(1, { validAfter: '0' }), each(2)])).toBe('next.pay_differs');
+    expect(await asked([each(0), each(1), each(2, { nonce: `0x${'1'.repeat(64)}` })])).toBe('next.pay_differs');
+    expect(await asked(good.slice(1))).toBe('next.pay_differs');
+    expect(await asked(good, { every: 'day' })).toBe('next.pay_differs');
+    expect(await asked(good, { times: 4 })).toBe('next.pay_differs');
   });
 
   it('goes nowhere once another person is signed in, and shows them nothing of the one before', async () => {
@@ -373,6 +453,29 @@ describe('paying somebody', () => {
           : null,
     );
     const r = await reviewed(s, draft({ to: { handle: 'lee', was: null, lastPaid: 1 } }));
+    expect(r.must).toHaveLength(1);
+    expect(await s.pay.send(r, [])).toMatchObject({ result: 'refused', code: 'next.not_agreed' });
+    expect(s.sign).not.toHaveBeenCalled();
+    expect(await s.pay.send(r, [r.must[0]!.id])).toMatchObject({ result: 'accepted' });
+  });
+
+  // Catches: somebody who has a friend's old name asks for money, and it is paid like a request of that friend.
+  it('has it agreed to for a request too, and says so in the list', async () => {
+    const changed = { what: 'other_person' as const, typed: 'nina', sawChange: 'seen' },
+      ask = payment(20, 'asked', { kind: 'ask', can: ['pay', 'decline'], changed }),
+      s = stand(
+        (c) =>
+          c.path === `/v1/payments/${ask.id}/words`
+            ? c.body['sawChange'] === 'seen'
+              ? { ok: true, data: { payment: ask, paidTo, toSign: [word('20')] } }
+              : { ok: false, reason: 'error', message: '', code: 'personal_pay.name_changed' }
+            : c.path === `/v1/payments/${ask.id}`
+              ? { ok: true, data: ask }
+              : null,
+        { ...emptyOverview, toAnswer: [ask] },
+      );
+    expect(known(s.pay.items.read())[0]?.who).toMatchObject({ handle: 'nina', other: true });
+    const r = await reviewed(s, { do: 'answer', item: ask.id });
     expect(r.must).toHaveLength(1);
     expect(await s.pay.send(r, [])).toMatchObject({ result: 'refused', code: 'next.not_agreed' });
     expect(s.sign).not.toHaveBeenCalled();
@@ -434,15 +537,133 @@ describe('what is said of it', () => {
 });
 
 describe('a link', () => {
-  const secret = `0x${'ab'.repeat(32)}` as const;
+  const secret = `0x${'ab'.repeat(32)}` as const,
+    { token, chainId } = emptyOverview.standing,
+    domain = { name: 'USDC', version: '2', chainId, verifyingContract: token as `0x${string}` },
+    vault = vaultAddress(domain.verifyingContract, LONGEST_LINK),
+    at = { chainId, vault },
+    THEM = `0x${'9'.repeat(40)}` as const;
+  /** As the service answers whoever makes a link. */
+  const putIn = (body: Record<string, unknown>, other: { claimKey?: `0x${string}`; vault?: `0x${string}`; hours?: bigint } = {}) => {
+    const link = { ...links[0]!, id: body['id'] as string },
+      end = BigInt(Date.parse(link.openUntil) / 1000),
+      terms = { sender: ME, claimKey: other.claimKey ?? (body['claimKey'] as `0x${string}`), amount: 20_000_000n, expiresAt: end } as const,
+      typedData = depositTypedData(domain, other.vault ?? vault, { terms, validBefore: end - 7n * 86_400n + (other.hours ?? 1n) * 3_600n });
+    return { link, toSign: [{ id: link.id, typedData }] };
+  };
+  // Catches: money for one link that a changed answer puts into another one, or that somebody can still take days later.
+  it('puts money only into the one contract, and only for the secret that is in this browser', async () => {
+    for (const [what, other] of Object.entries({ secret: { claimKey: THEM }, contract: { vault: THEM }, time: { hours: 25n } })) {
+      const s = stand((c) => (c.path === '/v1/links' ? { ok: true, data: putIn(c.body, other) } : null));
+      expect(await s.pay.review({ do: 'link', amount: '20', days: 7, opened: 9 }), what).toHaveProperty('refused', 'next.pay_differs');
+      expect(s.sign).not.toHaveBeenCalled();
+    }
+  });
+  // Catches: "take back" or "stop" that has the wallet sign something else, whatever it is.
+  it('stops and takes back with the words for that and no others', async () => {
+    const open = links.find((l) => l.state === 'open')!,
+      going = payment(2, 'sending'),
+      id = `0x${'cd'.repeat(32)}` as const,
+      cancel = (n: number, nonce: string = id, authorizer: string = ME): ToSign => ({
+        id: toSign(n).id,
+        typedData: {
+          domain,
+          types: {
+            CancelAuthorization: [
+              { name: 'authorizer', type: 'address' },
+              { name: 'nonce', type: 'bytes32' },
+            ],
+          },
+          primaryType: 'CancelAuthorization',
+          message: { authorizer, nonce },
+        },
+      }),
+      back = { id: open.id, typedData: takeBackTypedData(at, id) },
+      order: ToSign = {
+        id: going.id,
+        typedData: { domain, types: { Order: [{ name: 'to', type: 'address' }] }, primaryType: 'Order', message: { to: THEM } },
+      },
+      asked = async (what: 'stop' | 'take back', all: ToSign[]) => {
+        const s = stand(
+          (c) =>
+            c.path.endsWith('-words')
+              ? { ok: true, data: { toSign: all } }
+              : c.path.endsWith('/stop')
+                ? { ok: true, data: payment(2, 'stopping') }
+                : c.path.endsWith('/take-back')
+                  ? { ok: true, data: { ...open, state: 'leaving', goes: 'back' } }
+                  : null,
+          { ...emptyOverview, sent: [going], links: [open] },
+        );
+        const answer = await s.pay.act(what === 'stop' ? going.id : open.id, what);
+        return 'ok' in answer ? s.sign.mock.calls.length : answer.refused;
+      };
+    expect(await asked('stop', [cancel(2)])).toBe(1);
+    expect(await asked('take back', [back, cancel(3)])).toBe(2);
+    const elsewhere = { ...back, typedData: takeBackTypedData({ ...at, vault: THEM }, id) };
+    for (const all of [[], [order], [word('20')], [cancel(3)], [cancel(2), order], [cancel(2, id, THEM)]])
+      expect(await asked('stop', all)).toBe('next.pay_differs');
+    for (const all of [[back], [elsewhere, cancel(3)], [back, cancel(3, `0x${'ce'.repeat(32)}`)], [back, order], [cancel(3), back]])
+      expect(await asked('take back', all)).toBe('next.pay_differs');
+  });
+  // Catches: a link that somebody opens and whose money goes to a stranger.
+  it('collects only into the wallet that is open here', async () => {
+    const stop = open('sam').stop;
+    try {
+      for (const [claim, good] of [
+        [claimTypedData(at, `0x${'cd'.repeat(32)}`, ME), true],
+        [claimTypedData(at, `0x${'cd'.repeat(32)}`, THEM), false],
+        [claimTypedData({ ...at, vault: THEM }, `0x${'cd'.repeat(32)}`, ME), false],
+        [takeBackTypedData(at, `0x${'cd'.repeat(32)}`), false],
+      ] as const) {
+        const s = stand((c) => (c.path.endsWith('/collect') ? { ok: true, data: { ...linkForMe, state: 'leaving' } } : null));
+        s.came.set({ link: linkForMe, claim });
+        expect((await s.pay.collect()).result).toBe(good ? 'accepted' : 'refused');
+        expect(s.calls.filter((c) => c.path.endsWith('/collect'))).toHaveLength(good ? 1 : 0);
+      }
+    } finally {
+      forgetLink();
+      stop();
+    }
+  });
+  // Catches: "you collected it" to whoever came second, whose wallet got nothing.
+  it('says that it was collected only to whoever has the money, also when the answer was lost', async () => {
+    const stop = open('sam').stop,
+      claim = claimTypedData(at, `0x${'cd'.repeat(32)}`, ME),
+      by = (me: boolean): Link => ({
+        ...linkForMe,
+        state: 'collected',
+        arrived: true,
+        can: [],
+        collectedBy: me ? { handle: 'sam', handleThen: null, me: true } : null,
+      });
+    try {
+      for (const me of [true, false]) {
+        const s = stand((c) =>
+          c.path.endsWith('/collect')
+            ? LOST
+            : c.path === `/v1/links/${linkForMe.code}`
+              ? { ok: true, data: { link: by(me), claim: null } }
+              : null,
+        );
+        s.came.set({ link: linkForMe, claim });
+        expect(await s.pay.collect()).toMatchObject(
+          me ? { result: 'accepted', item: linkForMe.id } : { result: 'refused', code: 'personal_pay.link_not_open' },
+        );
+        const [item] = itemsOf({ ...emptyOverview, links: [by(me)] }, () => null);
+        expect(item?.state).toBe(me ? 'collected' : 'ended');
+      }
+    } finally {
+      forgetLink();
+      stop();
+    }
+  });
   it('leaves the address at once, and its secret goes to nobody', async () => {
     history.replaceState(null, '', new URL(linkUrl(location.origin, linkForMe.code, secret)).pathname + `#pay=${linkForMe.code}.${secret}`);
     watchPayLinks(box<string | null | undefined>('sam'))();
     expect(location.href).not.toContain('ab'.repeat(8));
     expect(readLink(`${linkForMe.code}.0x12`)).toBeNull();
-    const s = stand((c) =>
-      c.path === '/v1/links' ? { ok: true, data: { link: { ...links[0]!, id: c.body['id'] }, toSign: [word('20')] } } : null,
-    );
+    const s = stand((c) => (c.path === '/v1/links' ? { ok: true, data: putIn(c.body) } : null));
     await reviewed(s, { do: 'link', amount: '20', days: 7, opened: 9 });
     const [id, made] = Object.entries(known(s.secrets.read()))[0]!;
     expect(id).toBe(s.calls[0]!.body['id']);
@@ -506,13 +727,15 @@ describe('a link', () => {
   });
 
   // Catches: the key of a link that somebody made and nobody has collected yet, left behind in the browser after they signed out.
-  it('leaves no key of a link that was made here to the next person', () => {
-    localStorage.setItem('intafaced.next.sam.pay-links', JSON.stringify({ one: secret }));
+  // Catches: a signed payment and what it was for, readable in a browser that its owner has left.
+  it('leaves nothing of what they paid to whoever uses this browser next', () => {
+    const own = ['pay-links', 'pay-waits', 'pay-made'];
+    for (const name of own) localStorage.setItem(`intafaced.next.sam.${name}`, JSON.stringify({ one: secret }));
     localStorage.setItem('intafaced.next.sam.wallet', '"mine"');
     const who = box<string | null | undefined>(undefined),
       stop = watchPayLinks(who);
     who.set('sam');
-    expect(localStorage.getItem('intafaced.next.sam.pay-links')).toContain(secret);
+    for (const name of own) expect(localStorage.getItem(`intafaced.next.sam.${name}`)).toContain(secret);
     who.set(null);
     expect(left()).not.toContain('ab'.repeat(8));
     expect(localStorage.getItem('intafaced.next.sam.wallet')).toBe('"mine"');
