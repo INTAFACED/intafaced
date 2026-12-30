@@ -1,4 +1,4 @@
-const d = page.locator('.veil').locator('..');
-print((await d.innerText()).replace(/\n+/g,' | ').slice(0,1500));
-print((await d.getByRole('button').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label')||b.innerText.trim()).filter(Boolean))).join(' | ').slice(0,700));
-print((await d.getByRole('tab').allInnerTexts()).join(' | '));
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(6000);
+await page.getByText('Order from your own wallet').click({timeout:8000}); await page.waitForTimeout(6000);
+print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
+print(await t.snap('wal'));
