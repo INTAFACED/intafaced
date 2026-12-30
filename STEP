@@ -1,11 +1,19 @@
-await page.getByRole('button', { name: 'Open these days' }).click();
-const t2 = Date.now();
-await page.waitForFunction(() => !document.querySelector('.lab-answer.waits') && /these days are seen|Final check used|closed days|kept back/i.test(document.querySelector('.lab-hero')?.innerText ?? ''), null, { timeout: 60000 }).catch(() => print('no change seen'));
-await page.waitForTimeout(1500);
-print('final in ' + (Date.now() - t2) / 1000 + 's\n' + (await page.locator('.lab-hero').innerText()).slice(0, 900));
-await t.snap('final', { type: 'png' });
-await page.getByRole('button', { name: 'Delete this idea' }).click();
-await page.waitForTimeout(600);
-await t.snap('delete', { type: 'png' });
-print((await page.locator('.lab-forget').innerText()));
-print(globalThis.errors.join('|') || 'no errors');
+print('field: ' + (await page.locator('.lab-say textarea').inputValue()));
+globalThis.net = [];
+page.on('response', async (r) => { if (/\/lab\/v1\//.test(r.url())) globalThis.net.push(at() + ' ' + r.request().method() + ' ' + r.status() + ' ' + new URL(r.url()).pathname.slice(-40)); });
+globalThis.t0 = Date.now();
+await page.locator('.lab-say textarea').press('Enter');
+await page.waitForTimeout(3000);
+print('after Enter: ' + (await page.locator('.lab-ask-body').innerText()).slice(0, 300));
+print(globalThis.net.join('\n'));
+// The whole order again, seen step by step.
+if (await page.getByRole('button', { name: 'Yes, test this' }).count()) {
+  await page.getByRole('button', { name: 'Yes, test this' }).click();
+  await page.locator('main.lab.answered .lab-answer h2').waitFor({ timeout: 30000 });
+  await page.waitForTimeout(6000);
+  await page.getByRole('button', { name: 'New idea' }).click();
+  await page.locator('.lab-say textarea').fill("Buy BTC when it falls 7% in a day, sell when it's up 2%, stop at 5%");
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(2000);
+  print('straight after New idea: ' + (await page.locator('.lab-ask-body').innerText()).slice(0, 200) + ' | focus ' + (await page.evaluate(() => document.activeElement?.tagName)));
+}
