@@ -30,10 +30,8 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-const p=g.ph.page; const V=kit.here.exchange; 
-await p.getByRole('button',{name:'Stop everything and close',exact:true}).tap(); await kit.wait(2000); print('ASK', g.oneLine(await g.see(p,'main.lab'),500), await g.dlg(p,300)); const h=p.getByRole('button',{name:/^Hold to/}).filter({visible:true}); if(await h.count()) await g.hold(p,/^Hold to/); 
-await kit.wait(12000); print('AFTER', new Date().toISOString(), g.oneLine(await g.see(p,'main.lab'),1200)); await g.ph.snap('A23-stopped',{fullPage:true});
-const e=p.getByRole('button',{name:'End it with one signature'}); if(await kit.vis(e)){ await e.tap(); await kit.wait(2500); const hh=p.getByRole('button',{name:/^Hold to/}).filter({visible:true}); if(await hh.count()) await g.hold(p,/^Hold to/); await kit.wait(20000); print('ENDED', new Date().toISOString(), g.oneLine(await g.see(p,'main.lab'),1200)); await g.ph.snap('A23-ended',{fullPage:true}); }
-print('chain', JSON.stringify(await g.wal()));
-await g.ph.go('/home'); await kit.wait(2500); print('HOME', g.oneLine(await g.see(p),1300)); await g.ph.snap('A23-home',{fullPage:true});
-await g.ph.go('/money'); await kit.wait(3000); const m=await g.see(p); print('MONEY', g.oneLine(m,300), g.oneLine(m.slice(m.indexOf('From your wallet')),420));
+const p=g.ph.page; const V=[...g.taps.entries()].filter(([k])=>/onchain\/v1\/(orders|acting)/.test(k)).map(([k,v])=>k+' '+v.slice(0,900)).join('\n'); print(V);
+await p.getByRole('button',{name:/^Buy ETH for \$100 at \$1,500/}).filter({visible:true}).first().tap(); await kit.wait(2000); print('ORDER', await g.dlg(p,500)); await g.ph.snap('A24-order');
+await p.getByRole('button',{name:'Stop it',exact:true}).tap(); await kit.wait(2500); const hh=p.getByRole('button',{name:/^Hold to/}).filter({visible:true}); if(await hh.count()) await g.hold(p,/^Hold to/); await kit.wait(7000); print('STOPPED', await g.dlg(p,400));
+await p.goto('https://app.local-test.invalid/lab'); await g.ph.settle(); await kit.wait(2500); const s=p.getByRole('button',{name:'Stop everything',exact:true}).filter({visible:true}); print('LAB', g.oneLine(await g.see(p,'main.lab'),700), 'button', await s.count());
+if(await s.count()){ await s.first().tap(); await kit.wait(2500); print('PAGE', g.oneLine(await g.see(p,'main.lab'),500)); await g.ph.snap('A24-page'); }
