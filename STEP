@@ -1,6 +1,5 @@
 const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1]; np.setDefaultTimeout(3000);
 const d = np.getByRole('dialog', { name: 'Protected money' });
-await d.getByRole('button', { name: 'Send in', exact: true }).click(); await np.waitForTimeout(4000);
-print((await d.innerText()).slice(0, 1100).replace(/0x[0-9a-fA-F]{20,}/g,'0x…'));
-print('fields', await d.locator('input:visible').count(), 'address shown', /0x[0-9a-fA-F]{40}/.test(await d.innerText()), 'copy', await d.getByRole('button', { name: 'Copy the address' }).count());
-await np.screenshot({ path: '/tmp/claude-walk-5838/g/protected-waiting.png' });
+await d.getByRole('button', { name: /^Send back/ }).click(); await np.waitForTimeout(2000);
+const s = await d.innerText(); const i = s.indexOf('Send back'); print(s.slice(i, i + 700).replace(/0x[0-9a-fA-F]{20,}/g,'0x…'));
+print((await d.getByRole('button').allInnerTexts()).join(' | ').replace(/\n/g,' ').replace(/0x[0-9a-fA-F]{20,}/g,'0x…'));
