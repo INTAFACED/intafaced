@@ -62,7 +62,7 @@ M=int(os.environ['MACHINE'])
 idx=[i for i,p in enumerate(P) if 'control' in p[1] or i%4==M]
 bad=0
 for r in map(run,idx):
-  print(r,flush=True)
+  print(r.replace("::error","").replace("\x1b","")[:200],flush=True)
   if (r.startswith('caught'))==('control' in r.split('|')[0]): bad+=1
 print('WRONG:',bad)
 sys.exit(1 if bad else 0)

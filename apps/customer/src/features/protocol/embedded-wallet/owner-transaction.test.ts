@@ -23,10 +23,21 @@ function person() {
   const steps: string[] = [];
   const { service: ours, door, counted, handed, notes, rows, arrives } = ourService(chain, wallet.address, now);
   /** `does`: what our service does with what is handed in. Whoever opens or closes a press is answered, as long as it isn't away. */
-  const service = Object.defineProperties({ does: ours.does } as typeof ours, {
-    may: { get: () => ours.may, set: (may: typeof ours.may) => void (ours.may = may) },
-    away: { get: () => ours.away, set: (away: boolean) => void (ours.away = away) },
-  });
+  const service = {
+    does: ours.does,
+    get may() {
+      return ours.may;
+    },
+    set may(may: typeof ours.may) {
+      ours.may = may;
+    },
+    get away() {
+      return ours.away;
+    },
+    set away(away: boolean) {
+      ours.away = away;
+    },
+  };
   const ownHandIn = door.handIn;
   door.handIn = (...one) => {
     ours.does = service.does;
@@ -795,6 +806,22 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       }
     });
 
+    // Catches: "nothing was sent" told to whoever signed in while our service was asked.
+    it('nor when somebody signs out while it is closed', async () => {
+      const p = person();
+      const tab = await p.page();
+      tab.walletOf('alice');
+      p.chain.at.has = 0n;
+      expect(await tab.send()).toMatchObject({ nothingSent: true });
+      const { close } = p.door;
+      p.door.close = async (...one) => {
+        const said = await close(...one);
+        tab.walletOf('bob');
+        return said;
+      };
+      expect(await tab.send()).toEqual(LOST);
+    });
+
     // Catches: a payment behind twenty newer ones, which a list that ends early doesn't show.
     it('nor when many others went out since, also when the first of them went out twice', async () => {
       const p = person();
@@ -827,6 +854,17 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       p.service.away = true;
       expect(await page.send({ chainId: 1 })).toEqual({ ok: false, failure: 'real_network', nothingSent: true });
       expect([p.chain.asked, p.steps]).toEqual([[], []]);
+      // Also when whoever sends is asked itself.
+      const { sendAsOwner } = await import('./owner-transaction');
+      const never = () => Promise.reject(new Error('nobody is asked'));
+      const door = { maySign: never, handedIn: never, open: never, close: never, handIn: never };
+      expect(
+        await sendAsOwner(
+          { read: never, door, viem: never, sign: never },
+          { address: p.wallet.address, walletId: 'w' },
+          p.wants({ chainId: 1 }),
+        ),
+      ).toEqual({ ok: false, failure: 'real_network', nothingSent: true });
     });
 
     // Catches: the press after a warning that nobody got, which pushes the earlier one out.
@@ -902,6 +940,16 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       expect(await page.send({ nonce: 0 })).toEqual(LOST);
       p.chain.at.lies = undefined;
       expect(await page.send({ nonce: 0 })).toMatchObject({ ok: true });
+
+      // Nor when that node finds it just then, however deep it is.
+      for (let n = 0; n < 64; n += 1) p.chain.mine();
+      p.chain.at.lies = null;
+      const { read } = p.chain;
+      p.chain.read = async (method, ...more) => {
+        if (method === 'eth_blockNumber') p.chain.at.lies = undefined;
+        return read(method, ...more);
+      };
+      expect(await page.send({ nonce: 0 })).toEqual(LOST);
     });
 
     // Catches: "another one went in instead of it" from two looks, between which the last blocks were replaced and this very one went in.
@@ -921,6 +969,15 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       const plain = await taken();
       plain.p.settle();
       expect(await plain.page.send({ nonce: 0 })).toEqual(NEVER_COMES);
+
+      // Read once more at the end, that block is another one.
+      const moved = await taken();
+      moved.p.settle();
+      const { read: before } = moved.p.chain;
+      let looks = 0;
+      moved.p.chain.read = async (method, ...more) =>
+        method === 'eth_getBlockByNumber' && (looks += 1) > 1 ? { hash: `0x${'ee'.repeat(32)}` } : before(method, ...more);
+      expect(await moved.page.send({ nonce: 0 })).toEqual(LOST);
 
       const { p, page } = await taken();
       const { read } = p.chain;
