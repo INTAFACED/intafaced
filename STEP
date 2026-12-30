@@ -1,32 +1,6 @@
-const sleep = (ms) => page.waitForTimeout(ms);
-const read = async (p=page) => (await p.locator('body').innerText()).replace(/\s+/g,' ').replace(/https?:\/\/\S+/g,'[link]');
-const lately = async (p=page) => { const x = await read(p); return x.slice(x.indexOf('What moved lately'), x.indexOf('Month by month')); };
-const makeLink = async (n) => {
-  await t.go('/money'); await sleep(3000);
-  await page.getByRole('button',{name:'Pay somebody',exact:true}).first().click(); await sleep(2000);
-  await page.getByRole('textbox',{name:'They get $'}).fill(n);
-  await page.getByRole('button',{name:'By link'}).click(); await sleep(1500);
-  await page.getByRole('button',{name:/^Review/}).click(); await sleep(3500);
-  await page.getByRole('button',{name:/^Hold to/}).hover(); await page.mouse.down(); await sleep(2500); await page.mouse.up(); await sleep(15000);
-};
-await makeLink('15');
-await page.reload(); await sleep(9000); await t.go('/money'); await sleep(4000);
-print('A LAPTOP', await lately());
-await page.getByRole('tab',{name:'People'}).click(); await sleep(3000);
-await page.locator('.pay-list button').filter({hasText:/Your link/}).first().click(); await sleep(2500);
-const link = async () => { const x = await read(); const i = x.lastIndexOf('Back '); return x.slice(i, i+80); };
-await page.getByRole('button',{name:'Take back',exact:true}).click();
-let last=''; let t0=Date.now();
-while (Date.now()-t0 < 30000) { const s = await link(); if (s!==last) { print(Math.round((Date.now()-t0)/1000)+'s', s); last=s; } await sleep(1000); }
-await t.snap('a-back');
-await makeLink('10');
-await page.evaluate(()=>{ navigator.clipboard.writeText = async s => { window.__link = s; }; });
-await page.getByRole('button',{name:/^Copy the link/}).click(); await sleep(1500);
-const L = await page.evaluate(()=>window.__link);
-await B.page.goto(L); await B.page.getByRole('button',{name:/^Take \$10/}).click({timeout:30000});
-last=''; t0=Date.now();
-while (Date.now()-t0 < 30000) { const s = await link(); if (s!==last) { print(Math.round((Date.now()-t0)/1000)+'s', s); last=s; } await sleep(1000); }
-await t.snap('a-collected');
-const card = await read(B.page); print('B', card.match(/A link from @\S+ \$10\.00 [^]{0,40}/)?.[0]);
-await B.page.goto('https://app.local-test.invalid/money'); await sleep(9000); await B.page.reload(); await sleep(9000);
-print('B AFTER RELOAD', await lately(B.page));
+const ph = await home('phone');
+await ph.page.reload(); await ph.page.waitForTimeout(9000);
+await ph.page.getByRole('button',{name:'Money',exact:true}).click(); await ph.page.waitForTimeout(6000);
+const y = (await ph.page.locator('body').innerText()).replace(/\s+/g,' '); const i = y.indexOf('Money you moved'); print('PHONE', y.slice(i, i+400)); print('WALLET', y.match(/Your wallet[^]{0,40}/)?.[0]);
+await ph.page.getByText('Money you moved').first().scrollIntoViewIfNeeded().catch(()=>{}); await ph.page.waitForTimeout(1500);
+await ph.snap('a-phone-moved');
