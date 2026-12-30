@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
-import type { Step } from '@intafaced/onchain-desk-contract';
+import type { OrderView, Step } from '@intafaced/onchain-desk-contract';
 import { encodeFunctionData, getAddress, maxUint256, toHex, type Address, type Hex } from 'viem';
 import { Chain } from '../../src/chain/chain.js';
 import { COW } from '../../src/chain/network.js';
@@ -530,6 +530,42 @@ describe('blocks that are replaced after everything was over', () => {
     await c.untilOrder(order.uid, 'cancelled');
     expect(await w.cow.settle(held, (await w.cow.offer(held)).toUser)).toBeNull();
     expect(await w.moved(USDC, { from: c.address })).toEqual([]);
+  });
+
+  // Catches: "cancelled for good" while the network can still take the cancelling back, and then the order sells after all.
+  it('an order whose cancelling is gone is open again, and nobody was told before that it was over for good', async () => {
+    const c = await w.customer();
+    const order = await c.order({ sellAmount: '100', atLeast: '0.049', validForSeconds: HOUR });
+    await c.untilOrder(order.uid, 'open');
+    await w.settled();
+    w.cow.solving = false;
+    try {
+      const cancel = async () => {
+        await c.do([(await w.ok<{ onChain: Step }>('POST', `/v1/orders/${order.uid}/cancellation`)).onChain]);
+        return c.untilOrder(order.uid, 'cancelled');
+      };
+      const before = await w.chain.client.snapshot();
+      expect(await cancel()).toMatchObject({
+        settled: false,
+        mayStillTrade: false,
+        note: expect.stringContaining('not in a final block yet'),
+      });
+      await replaceBlocks(before);
+      expect(await c.untilOrder(order.uid, 'open')).toMatchObject({ settled: false, note: null });
+      await cancel();
+      const last = await w.until('the cancelling to be final', async () => {
+        await w.chain.goTo((await w.chain.now()) + 60);
+        const seen = await w.ok<OrderView>('GET', `/v1/orders/${order.uid}`);
+        return seen.settled && seen;
+      });
+      expect(last).toMatchObject({ state: 'cancelled', settled: true, note: null });
+      expect(await w.chain.now()).toBeLessThan(order.validTo);
+      const held = w.cow.heldFor(c.address)[0]!;
+      expect(await w.cow.settle(held, (await w.cow.offer(held)).toUser)).toBeNull();
+      expect(await w.moved(USDC, { from: c.address })).toEqual([]);
+    } finally {
+      w.cow.solving = true;
+    }
   });
 
   it('a part whose trade is gone is offered to CoW again while it is still open', async () => {

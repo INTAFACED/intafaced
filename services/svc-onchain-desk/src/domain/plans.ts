@@ -658,7 +658,8 @@ async function viewAt(
     newer,
   }: { wallet: Address; account: Address; head: Block; cursor: Cursor | null; at: At; newer: readonly Header[] | null },
 ): Promise<WalletView> {
-  const { time } = head;
+  // The node that said what is newest may stand still, far behind what we have counted already. A part that is over must not be ahead again.
+  const time = cursor !== null && cursor.time > head.time ? cursor.time : head.time;
   const [accountOrders, orders, code, strays, elsewhere] = await Promise.all([
     ordersOf(app, { wallet, account, block: { number: at === head.hash || cursor === null ? head.number : cursor.number, time }, at }),
     orderViews(app, { wallet }),
@@ -702,7 +703,10 @@ async function viewAt(
     if (plan.settling)
       return 'It traded, but not in a final block yet. If the network takes that back, the order goes on. You can still stop it for good.';
     if (!plan.canTrade && plan.agreed)
-      return 'You cancelled it on the chain, so nothing more of it can trade. CoW can still fetch its money into your order account. Stop it here to rule that out.';
+      return `You cancelled it on the chain, ${plan.settled ? 'so nothing more of it can trade' : 'but not in a final block yet'}. CoW can still fetch its money into your order account. Stop it here to rule that out.`;
+    const ranOut = plan.parts.every(isOver) && !plan.parts.every((p) => p.state === 'cancelled');
+    if (!plan.canTrade && !plan.settled && !ranOut)
+      return 'You stopped it, but not in a final block yet. If the network takes that back, the order goes on.';
     if (!plan.canTrade) return null;
     const b = must(
       balances.find((x) => x.token === plan.sell),
