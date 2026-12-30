@@ -922,10 +922,16 @@ function WorkspaceApp({
         !(e.target instanceof Element && e.target.closest('button,a,summary,[role=button],[tabindex]')) &&
         !document.querySelector('.summit .waitReady')
       ) {
-        const order = [...document.querySelectorAll<HTMLFormElement>('.workArea form.orderForm')].find((f) => f.getClientRects().length);
-        if (order) {
+        // A detached ticket may come first. Page focus can identify a market, never one of two drafts for it.
+        const visible = [...document.querySelectorAll<HTMLFormElement>('.workArea:not([inert]) form.orderForm')].filter(
+          (form) => form.getClientRects().length,
+        );
+        if (visible.length) {
           e.preventDefault();
-          order.requestSubmit();
+          const matching = visible.filter((form) => form.closest<HTMLElement>('.ticket')?.dataset.market === place.market);
+          if (matching.length === 1) matching[0]!.requestSubmit();
+          else if (matching.length) tell(`Choose the ${called(place.market)} ticket you want to review.`);
+          else tell(`Open the ${called(place.market)} ticket to review this order.`);
         }
         return;
       }
@@ -955,7 +961,7 @@ function WorkspaceApp({
     }
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [go, p, place, modal, popup, compared, recompare, under]);
+  }, [go, p, place, modal, popup, compared, recompare, under, tell]);
   // After the desk's own keys listen: whoever asked for the search before the desk stood gets it now, with every letter since.
   const entry = useContext(DeskEntry);
   useEffect(() => {
