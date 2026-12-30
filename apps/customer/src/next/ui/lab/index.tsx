@@ -138,7 +138,7 @@ function Answered({ lab }: { lab: Lab }): JSX.Element {
             New idea
           </button>
           <p>
-            <q>{t?.name}</q>
+            {t ? <q>{t.name}</q> : null}
             {t?.apart.length ? <b> now with {numbersSaid(t.apart)}</b> : null}
           </p>
           <span>

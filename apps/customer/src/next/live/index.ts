@@ -990,7 +990,7 @@ const plug: Plug = {
       return createLab({
         api: () => api.read(),
         userId,
-        read,
+        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         answered,
         again: reloadVenueReads,
       });

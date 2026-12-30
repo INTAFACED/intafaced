@@ -30,7 +30,7 @@ import type { Live } from '../../plug';
 import type { LabAnswer, LabNo, LabPart, LabRates, LabStarted, LabTest, LabUnfinished, LabWait } from '../../plug/lab';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { DOOR, nameOf, noOf, OTHER, PERHAPS_GONE, readable, wordsOf } from './said';
+import { AWAY, DOOR, nameOf, noOf, OTHER, PERHAPS_GONE, readable, wordsOf } from './said';
 import {
   costsOf,
   daysFor,
@@ -51,7 +51,12 @@ import { changed, isSame } from './numbers';
 export interface LabDeps {
   readonly api: () => Pick<ApiClient, 'scopedRest'>;
   readonly userId: Store<string | null>;
-  readonly read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) => Store<Reading<T>>;
+  readonly read: <T>(
+    key: string,
+    load: (signal: AbortSignal) => Promise<ApiResult<T>>,
+    everyMs: number,
+    retryMs: number,
+  ) => Store<Reading<T>>;
   readonly answered: <T>(one: Reading<{ value: T }>, why?: string) => Answer<T>;
   /** Reads these keys again, now. */
   readonly again: (...keys: string[]) => void;
@@ -61,6 +66,8 @@ type Call = { readonly method: 'GET' | 'POST'; readonly path: string; readonly o
 type Out<R extends Call> = R['output'] extends ZodType<infer T> ? T : never;
 
 const LIST_MS = 60_000;
+/** A lab that stopped is back within seconds, and somebody may be waiting for their answer on exactly this list. */
+const RETRY_MS = 3_000;
 /** While a test runs, somebody is waiting for it. */
 const RUNS_MS = 900;
 /** Reading an idea and testing it both take the lab longer than a price does. */
@@ -162,6 +169,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
         keyOf(key.slice(0, key.indexOf(' ')), what, id),
         async (signal) => readable(await once(record, param ? { [param]: id } : {}, undefined, signal)),
         every,
+        RETRY_MS,
       );
     });
     return (get: Get, id = ''): Answer<Out<R>> => {
@@ -204,6 +212,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
         return readable(answer);
       },
       RUNS_MS,
+      RETRY_MS,
     );
   });
   const testNow = (get: Get, id: string): Answer<TestReply> => {
@@ -237,8 +246,8 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
         if (!has(list)) return list;
         const t = now.value,
           of = list.value.strategies.find((s) => s.strategyId === t.strategyId);
-        // A test of just now: the list with what it tested is being read again.
-        if (!of) return LOADING;
+        // A test of just now: the list with what it tested is being read again. Did the lab stop meanwhile, then the page says that and not that it runs.
+        if (!of) return list.late ? { missing: 'unread', why: AWAY } : LOADING;
         const coin = coinOf(get, t, of.strategy);
         return {
           value: testOf(t, of, coin, firstOf(list.value.strategies, of.strategy)),
@@ -409,7 +418,9 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
         );
         if (isOther(user)) return OTHER;
         if (made.ok) idea = made.data;
-        else if (made.reason !== 'uncertain' || lost === MOST_LOST) return noOf(made);
+        else if (how.stop?.aborted) return STOPPED;
+        // Still fetching is an answer, though it comes as one that may have done something: no idea was made.
+        else if (made.reason !== 'uncertain' || made.code === COLLECTING || lost === MOST_LOST) return noOf(made);
         else {
           // The answer got lost, after minutes of waiting perhaps. Whether the idea was made stands in their list, so no second one is.
           await sleep(AGAIN_MS);

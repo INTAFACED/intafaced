@@ -370,7 +370,7 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
   return (
     <div className="lab-back">
       <section>
-        <h3>This is what will be tested. Is it what you meant?</h3>
+        <h3>{lab.waits ? 'This is what is being tested.' : 'This is what will be tested. Is it what you meant?'}</h3>
         <ol>
           {draft.says.map((one) => (
             <li key={one}>
@@ -411,7 +411,8 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
         </dl>
         <p>The last stretch of these days stays closed, for one final check.</p>
       </section>
-      <Assumed draft={draft} lab={lab} />
+      {/* After the yes nothing is asked any more: the lines above say what they chose. */}
+      {lab.waits ? null : <Assumed draft={draft} lab={lab} />}
       {draft.cannot ? (
         <p className="warn" role="alert">
           {draft.cannot}

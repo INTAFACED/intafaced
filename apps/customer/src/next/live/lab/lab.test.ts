@@ -15,7 +15,13 @@ const ONE = '11111111-1111-4111-8111-111111111111',
   TWO = '22222222-2222-4222-8222-222222222222';
 const STRATEGY = strategySchema.parse(draft.strategy),
   TEST = testReplySchema.parse(lost);
-const refused = (code: RefusalCode): ApiResult<never> => ({ ok: false, reason: 'error', message: 'its own words', code });
+/** As the front door hands it on: "still fetching" comes as a 503, which for whatever writes means that it may have happened. */
+const refused = (code: RefusalCode): ApiResult<never> => ({
+  ok: false,
+  reason: code === 'lab.collecting' ? 'uncertain' : 'error',
+  message: 'its own words',
+  code,
+});
 
 function labOf(answers: (call: Call, nth: number) => ApiResult<unknown> | undefined = () => undefined) {
   let user: string | null = ONE;
@@ -213,8 +219,11 @@ it('waits for a coin’s past and asks the same again', async () => {
   await vi.advanceTimersByTimeAsync(5 * 60_000);
   expect(slow.lab.waits.read()).toMatchObject({ value: { for: 'past' } });
   stop.abort();
-  await vi.advanceTimersByTimeAsync(5_000);
+  const before = slow.sent('/v1/ideas').length;
+  await vi.advanceTimersByTimeAsync(60_000);
   expect((await taken).ok).toBe(false);
+  expect(slow.sent('/v1/ideas')).toHaveLength(before);
+  expect(slow.lab.waits.read()).toMatchObject({ value: null });
   expect(slow.sent('/tests')).toEqual([]);
 });
 
