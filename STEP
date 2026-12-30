@@ -1,6 +1,9 @@
-await page.getByRole('button', { name: 'Stop it', exact: true }).first().evaluate(b=>b.click());
-await page.waitForTimeout(12000);
-const x = await page.locator('body').innerText();
-print('allowed', await allowed(), x.match(/[^\n]*(Stopped|can’t trade|allows|another app|Nothing needs)[^\n]*/g));
-print((await page.getByRole('button').allInnerTexts()).filter(s=>/stop|put|take|allow|certain|hold/i.test(s)));
-await t.snap('order-stopped');
+await page.getByRole('button', { name: 'Make certain that it can’t trade' }).first().evaluate(b=>b.click());
+await page.waitForTimeout(15000);
+await page.getByRole('button', { name: /What (it|your wallet) allows/ }).last().evaluate(b=>b.click()).catch(()=>{});
+await page.waitForTimeout(2000);
+let x = await page.locator('body').innerText();
+if (!/another app/.test(x)) { await t.go('/money'); await page.waitForTimeout(3000); const w = page.getByRole('button', { name: /What it allows/ }); if (await w.count()) await w.first().evaluate(b=>b.click()); await page.waitForTimeout(2000); x = await page.locator('body').innerText(); }
+print('allowed', await allowed(), x.match(/[^\n]*(Stopped|Up to \$|another app|Nothing needs|For orders)[^\n]*/g));
+print((await page.getByRole('button').allInnerTexts()).filter(s=>/take|allow only|certain/i.test(s)));
+await t.snap('after-certain');
