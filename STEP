@@ -1,3 +1,1 @@
-t = PHT; page = PH; page.on('response', async (r) => { if (/embeddedWallet\.signed/.test(r.url())) LOG.push('signed ' + r.status() + ' ' + (await r.text().catch(() => '')).slice(0, 80)); });
-await hold2(/^Hold to/); await follow(60, /You got|You bought|Bought/); await shot('order-4'); print('ORDER', await asks(), count());
-print('counted', await SQL`SELECT month, held_until IS NULL AS made, count(*)::int AS n FROM protocol.paid_signatures GROUP BY 1, 2`, 'handed in', await SQL`SELECT chain_id, nonce, handed_in_at FROM protocol.handed_in_transactions ORDER BY handed_in_at`);
+t = PHT; page = PH; await S(2000); print((await say(900, 'From your wallet')).slice(0, 900)); print((await btns()).slice(-9)); await page.screenshot({ path: '/tmp/o.png' }); await t.snap('phone-t');
