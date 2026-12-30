@@ -1,2 +1,3 @@
-const tx = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = tx.lastIndexOf('ETH, coin'); print(tx.slice(i, i+2500));
-print(page.url());
+page.__panel = async () => { const tx = (await page.locator('body').innerText()).replace(/\n+/g,' | '); return tx.slice(tx.lastIndexOf('ETH, coin')+4).slice(150,2400); };
+await page.getByRole('button',{name:'Show that it’s your wallet'}).click({timeout:5000}); await page.waitForTimeout(6000);
+print(await page.__panel());
