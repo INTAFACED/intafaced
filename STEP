@@ -1,6 +1,3 @@
-await page.getByRole('button',{name:'A tenth'}).click();
-await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Yes, test this'}).click();
-await page.getByText(/trade by itself/i).first().waitFor({timeout:150000}).catch(()=>print('not yet'));
-print((await page.locator('body').innerText()).slice(60,2500));
+const ok = await page.getByRole('button',{name:/trade by itself/i}).first().waitFor({timeout:100000}).then(()=>true,()=>false);
+print(ok ? 'READYNOW' : 'WAITING', (await page.locator('body').innerText()).slice(60, 3000));
 print(await page.locator('button:visible').allInnerTexts());
