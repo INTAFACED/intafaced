@@ -1,3 +1,0 @@
-for (const [k, x] of [['ana', t], ['bee', P.all.bee]]) { await x.page.goto(new URL(x.page.url()).origin + '/money'); await P.open(x); await x.page.getByText('Between you and others').first().waitFor({ timeout: 20000 }).catch(() => undefined); await kit.wait(2500); const m = await kit.squash(x.page.locator('body')); print(k, m.slice(Math.max(0, m.indexOf('Between you and others')), m.indexOf('Between you and others') + 500)); await x.snap('between-' + k); }
-
-print(P.show(await P.bal()));
