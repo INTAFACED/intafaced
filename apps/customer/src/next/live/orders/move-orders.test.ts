@@ -133,7 +133,10 @@ describe('moving every order that waits', () => {
         refused: 'next.stop_not_together',
       });
     }
-    expect(await running(tab.review(move('100')))).toMatchObject({ refused: 'next.nothing_moves' });
+    expect(await running(tab.review(move('100')))).toMatchObject({
+      refused: 'next.nothing_moves',
+      words: expect.stringContaining('already active'),
+    });
     expect(x.state.submits).toBe(before);
     expect(
       x

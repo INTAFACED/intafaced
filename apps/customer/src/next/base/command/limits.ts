@@ -197,6 +197,8 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
   // "alert btc orders…", "if …" and "cancel btc orders" belong to others.
   if (/^(?:if|when|once|alert|alarm|tell|notify|remind|cancel|close|what)\b/.test(t)) return null;
   const words = t
+    // A bare buy or sell can start a new trade. Only read it as a side with an explicit group noun.
+    .replace(/\b(buy|sell)(?=\s+(?:limit\s+)?(?:orders|limits)\b)/g, '$1s')
     .replace(/([+−-])\s*(?=[\d.$])/g, ' $1')
     .replace(/(\d)\s+(%|percent|bps|usdc?|usdt|dollars?|bucks|\$)(?=\s|$)/g, '$1$2')
     .split(/[\s;]+/)
@@ -206,7 +208,12 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
   let way: 1 | -1 | null = null,
     side: 'buy' | 'sell' | 'both' | null = null,
     by: { in: 'share' | 'price'; amount: Dec } | null = null,
-    twice = false;
+    twice = false,
+    conflicting = false;
+  const direction = (value: 1 | -1) => {
+    if (way && way !== value) conflicting = true;
+    way = value;
+  };
   const left: string[] = [];
   for (const w of words) {
     const n = /^([+−-])?(\$?[\d.,]+k?)(%|percent|bps|usdc?|usdt|dollars?|bucks|\$)?$/.exec(w),
@@ -223,14 +230,17 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
           : unit === 'bps'
             ? { in: 'share', amount: div(v, '10000', 'half-up') }
             : { in: 'price', amount: v };
-      if (n[1]) way = n[1] === '+' ? 1 : -1;
+      if (n[1]) direction(n[1] === '+' ? 1 : -1);
     } else if (w in SIDE) {
+      // “orders” and “limits” describe the group. They must never widen “bids” to both sides.
+      if (SIDE[w] === 'both') continue;
       if (side && side !== SIDE[w]) side = 'both';
       else side = SIDE[w]!;
-    } else if (w in WAY) way = WAY[w]!;
+    } else if (w in WAY) direction(WAY[w]!);
     else if (!QUIET.test(w)) left.push(w);
   }
-  if (!plural || !side || !way) return null;
+  if (!plural || !way) return null;
+  side ??= 'both';
   const said = left.join(' '),
     m: Market | null = said ? marketBy(s, names, said) : s.here ? (names.by.get(s.here) ?? null) : null;
   const kind = side === 'buy' ? 'bids' : side === 'sell' ? 'asks' : 'orders',
@@ -244,6 +254,7 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
         .filter((w) => !marketBy(s, names, w))
         .join(' ') || said;
   if (!m) return row('moves', title(kind), `btc ${kind} ${up} 0.1%`, said ? strange(odd) : 'Which market?', t, {});
+  if (conflicting) return row('moves', title(`${m.base} ${kind}`), next[0]!, 'Two directions in one line. Which one?', t, { next });
   if (twice) return row('moves', title(`${m.base} ${kind}`), next[0]!, 'Two steps in one line. Which one?', t, { next });
   if (!by || sign(by.amount) <= 0) return row('moves', title(`${m.base} ${kind}`), next[0]!, 'By how much?', t, { next });
   const draft: Draft = {
