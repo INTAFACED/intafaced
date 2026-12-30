@@ -1,8 +1,3 @@
-page.setDefaultTimeout(6000);
-await page.getByRole('tab',{name:'Home'}).first().click(); await page.waitForTimeout(2500);
-await t.snap('10-home-cut');
-let y = await page.locator('main, body').first().innerText(); const j=y.search(/wasn’t sent|Nothing was sent/); print(y.slice(Math.max(0,j-200), j+200));
-await page.getByRole('button',{name:/Nothing was sent/}).first().click(); await page.waitForTimeout(2000);
-await t.snap('11-item-page');
-y = await page.locator('main, body').first().innerText(); const k=y.search(/page closed/); print(y.slice(Math.max(0,k-300), k+300));
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.filter(s=>/pay|leave|finish|hold|go on|review|back/i.test(s))));
+const m = await home('phone'); globalThis.m = m; const p = m.page; p.setDefaultTimeout(6000); await p.waitForTimeout(4000);
+await m.snap('12-phone-home-first');
+let y = await p.locator('main, body').first().innerText(); const j=y.search(/wasn’t sent|Nothing was sent|may still|Somebody asks/); print('URL '+p.url().replace(/^https?:\/\/[^/]+/,'')); print(j<0?'(no cut payment on phone Home) '+y.slice(0,200):y.slice(Math.max(0,j-100), j+200));
