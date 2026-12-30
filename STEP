@@ -1,16 +1,11 @@
 const { h, b, c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
 const moved = async (x) => (await kit.squash(x.page.locator('body'))).match(/Money you moved.*/)?.[0].slice(0,400);
-// b brings money and pays the tester by name
-await b.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(b.page); await kit.wait(1500);
-P.nh = await nameOfH();
-async function nameOfH() { await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(1500); return /@(trader_[0-9a-z]+|walk_\w+)/.exec(await kit.squash(h.page.locator('.pay-me')))?.[1]; }
-print('h is', P.nh);
-await b.page.getByRole('button', { name: 'Pay', exact: true }).tap(); await kit.wait(800);
-const d = b.page.getByRole('dialog').last(), to = d.getByRole('textbox', { name: 'To' });
-print(await kit.pressable(b.page));
-await d.getByRole('textbox', { name: 'They get' }).fill('30'); await to.fill(P.nh); await d.getByRole('button', { name: new RegExp('@' + P.nh) }).first().waitFor(); await to.press('Enter'); await kit.wait(800); await b.snap('form'); print('form', await top(b));
-await b.page.getByRole('button', { name: /^Bring .* from trading first/ }).last().tap(); await kit.wait(1500);
-await b.page.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(2500);
-await b.page.getByRole('button', { name: /^Hold to withdraw/ }).last().click({ delay: 1300 }); await kit.wait(1500);
-await b.page.getByRole('button', { name: 'Close this page' }).last().tap(); await kit.wait(1200); await b.snap('coming'); print('coming', await top(b)); 
-await kit.wait(14000); await b.snap('there'); print('there', await top(b));
+// the answer to the press is lost, though it went through
+let lost = 0, posts = [];
+await b.page.route(/people-pay\/v1\/.*\/sign$/, async (r) => { posts.push(r.request().url().replace(/.*people-pay/, '')); if (lost++) return r.continue(); await r.fetch(); await r.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ code: 'edge.unanswered', message: 'It may have gone through.', error: 'x' }) }); });
+await b.page.route(/people-pay\/v1\/outcomes/, (r) => globalThis.HOLD ? r.abort() : r.continue()); globalThis.HOLD = true;
+await b.page.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(2500); await b.snap('sure'); print('sure', await top(b));
+await b.page.getByRole('button', { name: /^Hold to pay/ }).last().click({ delay: 1300 }); await kit.wait(4000); await b.snap('lost'); print('lost', await top(b), await kit.pressable(b.page));
+await b.page.reload(); await kit.settlePage(b.page); await kit.wait(2500); await b.snap('lost-reload'); print('after reload', (await kit.squash(b.page.locator('body'))).slice(0, 700));
+globalThis.HOLD = false; await kit.wait(8000); await b.snap('found'); print('found', (await kit.squash(b.page.locator('body'))).slice(0, 700)); print('signs sent', posts);
+await kit.wait(6000); print('b', await moved(b)); await h.page.reload(); await kit.settlePage(h.page); await kit.wait(2500); print('h', await moved(h)); await h.snap('names');
