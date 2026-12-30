@@ -1585,7 +1585,7 @@ const DECIDED = (d: ReplayDecision): string => (!d ? 'nothing' : d.kind === 'pro
 const recorder = (hour: ReplayScenarioPublic | null) =>
   but(() => ({
     replay: partial({
-      scenarios: async () => (hour ? { ok: true as const, value: [hour as never] } : { ok: false as const, words: 'Nothing came.' }),
+      scenarios: async () => (calls.push('asked'), hour ? { ok: true as const, value: [hour as never] } : { ok: false as const, words: 'Nothing came.' }),
       scenario: async () => ({ ok: true as const, value: hour! }),
       run: async ({ decisionB }: { decisionB: ReplayDecision }) => (calls.push(`ran ${DECIDED(decisionB)}`), { ok: false as const, words: 'TEST' }),
     }),
@@ -1813,7 +1813,15 @@ const SCREENS: Screen[] = [
     [`mac coin ${id} in danger`, id, (p) => mac(<Stage trail={[{ k: 'coin', id }]} {...way0} />, worried(p))],
     [`phone coin ${id} in danger`, id, (p) => mac(sheet({ k: 'coin', id }), worried(p))],
   ]),
-  ['mac read my trading', null, (p) => mac(<GoIs.Provider value={(page) => void opened.push(page)}><ReadSum /></GoIs.Provider>, worried(p))],
+  ['mac read my trading', null, (p) => mac(
+        <GoIs.Provider value={(page) => void opened.push(page)}>
+          <div className="palette">
+            <input aria-label="Search" />
+          </div>
+          <ReadSum />
+        </GoIs.Provider>,
+        worried(p),
+      )],
   ['desk window of the risks in danger', null, (p) => desk(<Risk />, worried(p))],
   ['desk in danger', null, (p) => desk(<>{parts.filter((x) => ['positions', 'account'].includes(x.kind)).map(boxed)}</>, worried(p))],
   ['desk of somebody else', null, (p) => desktop(onlooker(p))],
@@ -1849,6 +1857,7 @@ const wordsOf = seenAt(new WeakMap<Element, [number, string]>(), (el: Element): 
 type Thing = [kind: string, id: string, says: RegExp];
 const THINGS: Thing[] = [
   ...[...COINS, ...MORE].map(([id, name]): Thing => ['coin', id, new RegExp(`\\b(${id}|${name})\\b`)]),
+  ...['Q0', 'Q1', 'Q2'].map((id): Thing => ['coin', id, new RegExp(`\\b${id}\\b`)]),
   ['order', 'o1', /\b51,?000/],
   ['order', 'o2', /\b52,?000/],
   ['order', 'o4', /\b53,?000/],
@@ -1948,7 +1957,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Sell( Sell)?$/, any(is('swap', { way: 'sell' }), is('sell'))],
   [/^Long( Long)?$/, is('trade', { side: 'long' })],
   [/^Short( Short)?$/, is('trade', { side: 'short' })],
-  [/^([A-Z] [A-Z]+ )?((Move|Set|no) )?auto-(sell|close|buy)\b/i, any(is('exit', { what: 'stop' }), (d) => !!edited(d) || !!d.price)],
+  [/^([A-Z] [A-Z]+ )?((Move|Set|no) )?auto-(sell|close|buy)\b/i, any(is('exit', { what: 'stop' }), (d) => !!edited(d) || !!d.price || d.draft?.do === 'protect')],
   [/^([A-Z] [A-Z]+ )?((Move|Set|no) )?(a )?target\b/i, any(is('exit', { what: 'target' }), (d) => !!d.price)],
   [/^(Alert|Tell me at a price\b.*)$/, is('alert')],
   [/^(Half|Half Close half\b.*|Close half.*)$/, (d) => d.draft?.do === 'close' && d.draft.share === '0.5'],
@@ -2047,7 +2056,7 @@ const DRAWN = '.swatches,.studies,.plot,[aria-label^="Zoom"],[aria-label$=" char
 const LEDS = new Map<string, Map<string, string>>();
 const plainly = (says: string): string =>
   says
-    .replace(/\b(U Dollars|[A-Z] )?(BTC|ETH|SOL|DOGE|USDC|Bitcoin|Ether|Solana|Dogecoin|Grace|Alan)\b/g, '…')
+    .replace(/\b(U Dollars|[A-Z] )?(BTC|ETH|SOL|DOGE|USDC|Bitcoin|Ether|Solana|Dogecoin|Grace|Alan|Q\d+|Quant \d+)\b/g, '…')
     .replace(/[-+−$]?\d[\d.,%×]*/g, '#')
     .replace(/\s+/g, ' ')
     .trim();
@@ -2154,6 +2163,8 @@ const DATE = /\b(\w+day|Today|(Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sep|Oct|Nov|D
 const kindOfRow = (k: string): string => rowKinds.get(k) ?? rowKinds.set(k, plainly(k.replace(/\|\d+$/, '').replace(DATE, ''))).get(k)!;
 /** What waits for something else than a word or an amount. */
 const ASLEEP = /^(Later weeks|Choose who gets it|(It|Your auto-sell) stands here|U Dollars|Hold to |–$)/;
+/** Of an account that is only looked at nothing can be changed. */
+const LOOKED = /somebody else$|borrowed/;
 /** What was pressed on each screen. */
 const pressed = new Map<string, Set<string>>();
 /** The same screen in another state, as the bare column of a page is: what it has in common with the first was pressed there, and only what is new here is pressed. */
@@ -2240,7 +2251,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
   /** What waits for something, until it was awake once. */
   const asleep = new Set(
     [...box.querySelectorAll<HTMLButtonElement>('button:disabled,button[aria-disabled=true]')].filter(
-      (b) => !isAway(b) && !ASLEEP.test(wordsOf(b)),
+      (b) => !isAway(b) && !ASLEEP.test(wordsOf(b)) && !LOOKED.test(screen),
     ),
   );
   const wakes = (): HTMLElement[] => {
@@ -2444,6 +2455,8 @@ async function folds(): Promise<string[]> {
     const small = document.getElementById(one().getAttribute('popovertarget') ?? '');
     await escape(small);
     if (open() && FOLDS.test(says)) await press(one());
+    // An answer in the search stays, and Escape leads back to its line.
+    else if (open() && document.activeElement?.closest('.palette')) continue;
     else if (open()) out.push(`Escape keeps “${says}” open`);
     else if (document.activeElement === document.body) out.push(`Escape on “${says}” loses the place of the keyboard`);
   }
@@ -2804,7 +2817,7 @@ async function fields(): Promise<string[]> {
       code = /authenticator/.test(field.getAttribute('aria-label') ?? ''),
       own = field.form && here('button').find((x) => field.form!.contains(x) && (x as HTMLButtonElement).type === 'submit'),
       main = (): HTMLElement | undefined =>
-        own?.isConnected ? own : here('button').find((x) => (code ? /^Confirm\b/ : /\bEnter$/).test(wordsOf(x)));
+        own?.isConnected ? own : here('button').find((x) => !x.closest('.after') && (code ? /^Confirm\b/ : /\bEnter$/).test(wordsOf(x)));
     // The leverage has a window of its own, and Enter only ends the typing there.
     if (field.closest('.marginChoices')) continue;
     if (field.inputMode === 'decimal' && !field.readOnly) {
@@ -2815,7 +2828,8 @@ async function fields(): Promise<string[]> {
         await key(field, k);
         at.push(Number(field.value));
       }
-      if (new Set(at).size > 1 && !(at[1]! > at[0]! && at[2]! < at[1]! && at[3]! < at[2]!)) out.push(`the arrows make ${at.join(', ')}`);
+      if (new Set(at).size > 1 && !(at[1]! > at[0]! && at[2]! < at[1]! && at[3]! < at[2]!))
+        out.push(`the arrows in “${field.getAttribute('aria-label') ?? field.placeholder}” make ${at.join(', ')}`);
     }
     await typeIn(field, code ? '123456' : field.max && Number(field.max) < 50 ? field.max : '50');
     await settle();
