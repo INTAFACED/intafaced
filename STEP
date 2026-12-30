@@ -1,12 +1,11 @@
 const main = () => page.getByRole('main').last();
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(4000);
-await main().getByRole('button',{name:/On BTC · 1 try/}).first().click({timeout:8000}); await page.waitForTimeout(3000);
-await main().getByRole('button',{name:/Let it trade by itself|Go on/}).first().click({timeout:8000}); await page.waitForTimeout(3000);
-print('BEFORE', (await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back/i.test(x)));
-globalThis.heard = []; globalThis.saidNow = [];
-page.on('response', async (r) => { if (/strategyRuns\.start/.test(r.url())) { try { const j = await r.json(); const x = Array.isArray(j)?j[0]:j; const d = x.result?.data; heard.push(d ? { run: d.run && { state: d.run.state, ended: d.run.ended?.words }, sign: d.sign?.step ?? null } : { error: x.error?.message?.slice(0,200) ?? x.error?.json?.message, code: x.error?.data?.code ?? x.error?.json?.data?.code }); } catch {} } });
-await page.evaluate(() => { window.__said = []; new MutationObserver(() => { for (const e of document.querySelectorAll('[role=alert],[role=status]')) { const s = e.innerText.trim(); if (s && !window.__said.includes(s)) window.__said.push(s); } }).observe(document.body, { subtree: true, childList: true, characterData: true }); });
-await main().getByRole('button',{name:'Go on',exact:true}).click({timeout:8000}); await page.waitForTimeout(30000);
-print('ANSWERS', heard); print('SAID', await page.evaluate(() => window.__said));
-print('NOW', (await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back|let it trade/i.test(x)), await main().getByRole('alert').allInnerTexts());
-await t.snap('half-refused-2');
+await page.unroute(/strategyRuns\.start/);
+globalThis.starts = 0; globalThis.turnDown = false;
+await page.route(/strategyRuns\.start/, async (r) => {
+  globalThis.starts++;
+  if (globalThis.turnDown) { const e = { error: { message: 'no market of that name', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400 } } }; return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify(r.request().url().includes('batch=') ? [e] : e) }); }
+  if (globalThis.starts >= 2) return r.abort();
+  return r.fallback();
+});
+await page.getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(30000);
+print('calls', globalThis.starts, (await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back|let it trade/i.test(x)));
