@@ -30,8 +30,13 @@ import { strategyRunsRouter } from './strategy-runs-router.js';
  * happens in a random order: a start with each of its signatures, stopping, bringing money back, alerts, what one of our strategies wants, trades and
  * moves by hand, limits, a freeze, midnight with its price or without, a permission that runs out or is taken away and given again, a process that
  * dies, one that is held up at any step while other things happen, two tabs at once, and an exchange that is away. Any answer of the exchange can be
- * lost, late or a refusal. After every step `RunsJudge` says what really happened, and what the service says about it has to be just that. RUNS sets how many, SEED where to begin, and a story that fails says its own seed. With GO_ON it goes on after a fault, up to
- * MOST_MS, and RUNS_LOG gets what happened.
+ * lost, late or a refusal. After every step `RunsJudge` says what really happened, and what the service says about it has to be just that.
+ *
+ * Catches: a trade after a stop, a word to hold nothing, a freeze, a limit that was reached or a permission that ran out; an order or money that goes
+ * twice; "off" while something may still trade or is left open; a figure that isn't what they own; and a way out that is shut.
+ *
+ * RUNS sets how many, SEED where to begin, and a story that fails says its own seed. With GO_ON it goes on after a fault, up to MOST_MS, and RUNS_LOG
+ * gets what happened.
  */
 const RUNS = Number(process.env.RUNS ?? 20);
 /** New ones where the code that they are about changed, and the same as ever for everybody else. New ones for main itself come each night. */
