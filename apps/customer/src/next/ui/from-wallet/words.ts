@@ -76,6 +76,12 @@ export const walletSays = (own: WalletHas, coin: string, buys = false): string |
         : null;
 /** What there is of it. Dollars in cents, rounded down: never more than there are. */
 export const thereIs = (x: Sum): string => sum(x.asset === 'USDC' ? { ...x, amount: round(x.amount, 2, 'floor') } : x);
+/** Their money is there, only on a network where nothing can be ordered from the wallet: without this, "no dollars" reads as if it were gone. */
+export const liesOn = (x: Sum & { on: readonly string[] }, network: string): string =>
+  `${thereIs(x)} of yours lies on ${x.on.length > 2 ? `${x.on.length} other networks` : x.on.join(' and ')}. An order from your wallet can use only what is on ${network}.`;
+/** Before something to try it with is offered. */
+export const emptyWords = (network: string | null | undefined): string =>
+  `${network ? `On ${network} this` : 'This'} wallet is still empty, and the money here isn’t real.`;
 /**
  * What lies in the wallet that trades it, and on which network. What pays the network is said apart: the total counts it, and no order can sell it.
  * Null: nothing lies there, or nobody could read it.

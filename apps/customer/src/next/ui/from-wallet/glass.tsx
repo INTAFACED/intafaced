@@ -26,6 +26,8 @@ import {
   allows,
   asksOf,
   calledThere,
+  emptyWords,
+  liesOn,
   costsOf,
   cuts,
   DOES,
@@ -272,13 +274,14 @@ function WalletForm({
       ) : (
         <Say>{f.proves ? 'Your wallet signs once that it is yours. That is free and moves nothing.' : COSTS[f.way]}</Say>
       )}
+      {f.elsewhere && f.now?.network ? <Say>{liesOn(f.elsewhere, f.now.network)}</Say> : null}
       {!buys && calledThere(a.symbol, f.now) ? <Say>{calledThere(a.symbol, f.now)}</Say> : null}
       <Press press={go} off={!f.ready} step={f.step}>
         {f.give ? 'Review' : 'Type how much'}
       </Press>
       {f.gift ? (
         <Say>
-          This wallet is still empty, and the money here isn’t real.{' '}
+          {emptyWords(f.now?.network)}{' '}
           <button type="button" className="fw-link" disabled={f.busy} onClick={f.takeGift}>
             Put {f.gift.map(short).join(' and ')} in it
           </button>
