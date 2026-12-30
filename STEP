@@ -1,5 +1,8 @@
-print('amount', await page.getByRole('textbox',{name:/They get/}).inputValue());
-await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(3000);
-await t.snap('pay-review');
-const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('Add money'), s.indexOf('What trading costs')));
-print(await page.getByRole('button').evaluateAll(b=>b.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(x=>/pay|back|confirm|change|cancel|\$5/i.test(x)).join(' | ')));
+const s=await page.locator('body').innerText(); const i=s.indexOf('Month by month'); print(s.slice(i-700, i)); print('---'); const j=s.lastIndexOf('Hold to pay'); print(s.slice(j-700, j+100));
+// leave the review without paying
+await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(4000);
+await t.go('/home'); await t.go('/money'); await kit.wait(3000);
+await t.snap('after-back');
+let a=await page.locator('body').innerText(); print('mentions 5.37 laptop', /5\.37/.test(a), 'moved:', a.slice(a.indexOf('What moved lately'), a.indexOf('Month by month')));
+const ph = await home('phone'); await ph.go('/money'); await kit.wait(5000);
+let p=await ph.page.locator('body').innerText(); print('mentions 5.37 phone', /5\.37|lunch test/.test(p)); await ph.snap('phone-after-back'); print(p.slice(0,1500));
