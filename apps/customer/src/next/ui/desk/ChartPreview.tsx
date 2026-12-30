@@ -89,7 +89,9 @@ export function PreviewCanvas({ id, current, chosen }: { id: string; current: st
         value={{
           mark: (
             <>
-              <b>{market.base}</b>
+              <b>
+                {market.base} {market.kind === 'perp' ? 'Perp' : 'Spot'}
+              </b>
               <small>Quick look</small>
             </>
           ),
