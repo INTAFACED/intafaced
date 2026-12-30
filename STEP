@@ -1,5 +1,4 @@
-await open_();
-await page.getByRole('textbox',{name:/They get/}).fill('1.02');
+await page.getByRole('button',{name:/Choose somebody else/}).click(); await page.waitForTimeout(2000);
 await page.getByRole('textbox',{name:'To',exact:true}).fill('@'+n2);
 await page.waitForTimeout(4000);
 await t.snap('new-name-typed');
