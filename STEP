@@ -1,5 +1,3 @@
-await PB.page.getByRole('button', {name:/asks you phone pay check/}).first().click(); await kit.wait(6000);
-await PB.snap('ask-open');
-await PB.page.getByRole('button', {name:/^Pay \$4\.20/}).last().click(); await kit.wait(6000);
-await PB.snap('review');
-print(await PB.page.getByRole('dialog').last().innerText().then(s=>s.replace(/\n+/g,' | ')).catch(e=>'no dialog'));
+await hold(PB.page, /Hold to pay/); await kit.wait(20000);
+await PB.snap('paid');
+print(await PB.page.getByRole('dialog').last().innerText().then(s=>s.replace(/\n+/g,' | ')).catch(async e=>(await PB.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900)));
