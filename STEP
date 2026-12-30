@@ -1,5 +1,11 @@
 t = await open('phone'); page = t.page;
-await page.locator('textarea:visible').first().fill('Buy SOL on the 5 minute chart when the price is above 40, sell when the price is above 90, stop at 10%');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(2500);
-await page.getByRole('button',{name:'Yes, test this'}).click({timeout:5000}); await page.waitForTimeout(10000);
-const x=await page.locator('body').innerText(); print(x.slice(0,900));
+await page.getByRole('button',{name:'← Home'}).click(); await page.waitForTimeout(800);
+print('url', page.url().replace(/\?.*/,''));
+await page.reload(); await page.waitForTimeout(4000);
+print((await page.locator('body').innerText()).slice(0,120));
+const reqs=[]; page.on('request',r=>{ if(/\/api\/lab/.test(r.url())) reqs.push(r.method()+' '+r.url().replace(/^https?:\/\/[^/]+/,'').replace(/[0-9a-f-]{36}/g,'…')) });
+const going = ()=> page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/lab-going/.test(k)).map(([k,v])=>JSON.parse(v).map(o=>o.coin+(o.idea?' idea':''))));
+const t0=Date.now();
+while(Date.now()-t0<60000){ if(!(await going()).flat().length) break; await page.waitForTimeout(3000); }
+print(((Date.now()-t0)/1000).toFixed(0),'s going', await going(), [...new Set(reqs)]);
+print((await page.locator('body').innerText()).slice(0,80));
