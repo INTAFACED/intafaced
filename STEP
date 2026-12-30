@@ -1,5 +1,9 @@
-const cp = await import('node:child_process');
-print(cp.execSync("ps -eo pid,cmd | grep -iE 'anvil|personal-pay' | grep -v grep | cut -c1-220").toString());
-await t.ask('pay someone');
-await t.snap('ask-pay');
-print((await page.locator('body').innerText()).slice(0, 900));
+await page.keyboard.press('Escape');
+print(await t.out(500));
+await t.draws(60);
+await t.ask('send money to somebody');
+await page.keyboard.press('Enter');
+await t.draws(30);
+await t.snap('pay-form');
+print((await page.locator('body').innerText()).slice(0, 1500));
+print((await page.locator('input,textarea').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||'')+':'+e.placeholder))).join(' | '));
