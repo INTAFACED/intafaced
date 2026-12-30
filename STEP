@@ -1,0 +1,26 @@
+let stage='build'
+try {
+const sha=kit.readStatus().sha
+if(sha!=='7d5f331df2dd6b99df0758e88168ef46dac47aab'||kit.readStatus().state!=='up')return print('wrong build')
+const wait=kit.wait, btn=(name)=>page.getByRole('button',{name}), visible=(l,timeout=8000)=>kit.shows(l.first(),timeout), has=async re=>re.test(await page.locator('body').innerText()), go=async path=>{await page.goto(path,{waitUntil:'domcontentloaded'}); await wait(1400)}
+const post=async (route,body)=>{const r=await fetch(kit.here.exchange+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('venue');return (await r.json()).value}
+const venue=(await (await fetch(kit.here.exchange+'/venue')).json()).venue, venueId=venue.id
+if(!venue.practice||venue.proofLevel!=='simulator')return print('not practice')
+const account={venueId,owner:user,subAccount:null}, get=(route,params={})=>post(route,{account,...params})
+const own=async()=>{const [copy,book,money,fills,history]=await Promise.all([get('/account-copy'),kit.venueBook(user),kit.venueMoney(user),get('/fills',{since:new Date(0)}),get('/order-history')]);return {copy,book,money,fills,history}}
+const empty=s=>s.money===kit.units('10000')&&!s.copy.copy&&s.book.positions.length===0&&s.book.orders.length===0&&s.fills.length===0&&s.history.length===0
+const original=s=>empty(s)&&s.copy.stands===t.originRun
+print({sha,practice:true,viewport:page.viewportSize()})
+stage='baseline'
+const s=await own()
+print({tenThousand:s.money===kit.units('10000'),positions:s.book.positions.length,orders:s.book.orders.length,fills:s.fills?.length,history:s.history?.length,noCopy:s.copy.copy===null})
+if(!empty(s))return
+t.originRun=s.copy.stands
+stage='books'
+const books=await post('/borrowed-books',{}).catch(()=>null)
+print({supported:Array.isArray(books),suggestions:books?.length})
+stage='account'
+await go('/uc/account')
+print({preview:await page.evaluate(()=>!!document.documentElement.dataset.try),borrow:await visible(btn(/Borrow a public account/)),you:await btn(/^You\b/).count(),intro:await btn(/^First look/).count(),account:await has(/Who may act for you/),test:await has(/practice|test|isn’t real money/i)})
+
+}catch(e){print({stoppedAt:stage,timeout:e.name==='TimeoutError'})}
