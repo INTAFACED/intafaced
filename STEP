@@ -1,4 +1,4 @@
 await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(10000);
 const ask = async (s, w) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.keyboard.type(s); await page.waitForTimeout(w); await t.snap('e-'+s.replace(/\W+/g,'-')+w); print('##',s,w/1000+'s','=>',(await page.locator('body').innerText()).replace(/\n+/g,' / ').split(/ \/ Live \/| \/ Checking your account| \/ Your account \/| \/ Prices /)[0].slice(0,330)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); };
-await ask('am I safe', 8000); await ask('am I safe', 25000);
+await ask('am I safe', 9000); await ask('what do I have open', 4000); await ask('what can I lose today', 4000);
 const y=(await page.locator('body').innerText()).replace(/\n+/g,' / '); for (const w of ['Before you leave','Nothing needs','You can leave','BTC isn']) { const i=y.indexOf(w); if(i>=0) print('## '+y.slice(i,i+220)); }
