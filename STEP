@@ -1,3 +1,5 @@
-await t.snap('let-2');
-const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); const i=x.search(/Let it trade by itself|How much money|What it may/); print(x.slice(i, i+1200));
-print(await page.evaluate(()=>[...document.querySelectorAll('input')].map((e,i)=>i+':'+(e.getAttribute('aria-label')||e.closest('label')?.innerText||e.id&&document.querySelector('label[for="'+e.id+'"]')?.innerText||'').replace(/\n/g,' ')+':'+e.value)));
+await page.getByRole('button',{name:'I know it lost money'}).click({timeout:5000});
+for (const [n,v] of [['It gets','500'],['One trade is worth','200'],['Stop after losing in a day','40'],['Stop after losing in all','100']]) await page.getByRole('textbox',{name:n}).or(page.getByLabel(n,{exact:true})).first().fill(v,{timeout:5000});
+await page.waitForTimeout(1500); await page.getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(25000);
+await t.snap('let-3');
+const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(x.indexOf('Desk /')+6).slice(0,900));
