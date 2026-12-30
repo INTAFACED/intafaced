@@ -2676,6 +2676,9 @@ const REOPEN: Record<string, RegExp> = {
 const standsIn = (words: string, b: Element): string => `${words} in ${b.parentElement?.className ?? ''}`;
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
 /** `anew`: draws the screen as it was at first, for what came through one press and went with the next. */
+const TWICE = new Set(['desk', 'desk of somebody else', 'desk scans of one’s own', 'desk first trade beside its ticket', 'phone ten minutes']);
+/** How often the same button was pressed on other pages of the same coin: three times say it. */
+const often = new Map<string, number>();
 async function pressAll(page: string | null, screen: string, anew?: () => Promise<void>): Promise<string[]> {
   const mine = /\bline (l\d+)$/.exec(screen)?.[1];
   const wrong: string[] = [],
@@ -2726,9 +2729,10 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
       // What chooses or filters comes last: it can take away what still has to be pressed.
       const left = [...now].filter(([x]) => !done.has(x));
       const k = [...left.filter(([, b]) => chosenOf(b) === null), ...left.filter(([, b]) => chosenOf(b) !== null)].find(([x]) => {
-        const n = (like.get(kindOfRow(x)) ?? 0) + 1;
-        if (n > 2) done.add(x);
-        return n <= 2;
+        const n = (like.get(kindOfRow(x)) ?? 0) + 1,
+          known = (often.get([product, page, standsIn(x, now.get(x)!)].join()) ?? 0) > 2 && !reopen;
+        if (n > 2 || known) done.add(x);
+        return n <= 2 && !known;
       })?.[0];
       if (k !== undefined) {
         // What stands there from the start came through nothing.
@@ -2798,6 +2802,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   const walk = async (): Promise<void> => {
   for (let b = (await fill(), await next()); b && done.size < 300; await fill(), b = await next()) {
     placed.add(standsIn(last!, b));
+    const same = [product, page, standsIn(last!, b)].join();
+    often.set(same, (often.get(same) ?? 0) + 1);
     const says = wordsOf(b),
       chosen = chosenOf(b),
       want = named(b, page);
@@ -2952,7 +2958,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   }
   // One that takes too much is held to be sent, by another button in its place.
   if (!/too much/.test(screen)) for (const b of asleep) wrong.push(`“${wordsOf(b)}” stays dead, whatever is typed`);
-  if (anew && 0) {
+  if (anew && TWICE.has(screen)) {
     second = true;
     asleep.clear();
     await walk();
