@@ -1,3 +1,10 @@
-print(seenReq);
-await t.snap('pay-after');
-print((await page.locator('body').innerText()).match(/What moved lately.{0,400}/s)?.[0]);
+await page.unrouteAll({ behavior: 'ignoreErrors' });
+await page.reload();
+await t.draws(10);
+await t.go('/money');
+const t0 = Date.now();
+const grab = async () => (await page.locator('body').innerText()).match(/.{0,200}@trader_\w+.{0,200}/s)?.[0]?.replace(/\n/g,' / ');
+print(0, await grab()); await t.snap('lost-0');
+for (let i = 0; i < 6; i++) { await page.waitForTimeout(8000); print(Math.round((Date.now()-t0)/1000), await grab()); }
+await t.snap('lost-48');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/again|trader/i.test(x)).join(' || '));
