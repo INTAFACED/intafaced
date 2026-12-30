@@ -323,6 +323,18 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
     [],
     'none waits now',
   );
+  // A room that moves money and doesn't wait stands on this machine's own practice network, with every address it is told on this machine.
+  for (const [name, on] of [
+    ['people-pay', 'PERSONAL_PAY_PRACTICE'],
+    ['onchain', 'ONCHAIN_DESK_PRACTICE'],
+  ]) {
+    const { settings, practice, walletNodes = {}, reaches } = real.find((one) => one.name === name);
+    assert.equal(settings[on], 'on', name);
+    assert.deepEqual(reaches, [], `${name} reaches nothing outside`);
+    const told = [settings, walletNodes, practice?.settings ?? {}].flatMap(Object.values).filter((v) => /^\w+:\/\//.test(v));
+    assert.ok(told.length > 0, name);
+    for (const url of told) assert.equal(new URL(url).hostname, '127.0.0.1', `${name}: ${url}`);
+  }
   // The one that would do the most harm stands for whichever waits next.
   const all = real.map((one) => (one.name === 'onchain' ? { ...one, waitsOnBeta: 'why' } : one));
   const waits = ['onchain'];
