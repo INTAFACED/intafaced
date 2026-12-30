@@ -1,5 +1,6 @@
-# Random stories of the wallet orders, new ones each night on main: 3,000 of the service and 24,000 rounds of the app. The service's stories play
-# against a chain in memory, the app's against a stand-in service, network and wallet; nothing here has a key or reaches a network. A change to that code plays
+# Random stories of the wallet orders and of protected accounts, new ones each night on main: 3,000 of the orders' service, 24,000 rounds of the app
+# and 800 of protected accounts. The orders' stories play against a chain in memory, the app's against a stand-in service, network and wallet, and those of
+# protected accounts against a chain of their own that is thrown away; nothing here has a key or reaches a network. A change to that code plays
 # new ones of its own in CI, and every other change always the same (tooling/vitest/seeds.mjs), so a rare fault is found here and not in the checks of
 # somebody who has nothing to do with it. A red night opens one issue with the numbers that failed, or adds to it; the next green one closes it.
 name: Random stories nightly
@@ -17,7 +18,7 @@ concurrency:
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
-  ISSUE_TITLE: A random story of the wallet orders fails on main
+  ISSUE_TITLE: A random story fails on main
 
 jobs:
   stories:
@@ -36,6 +37,14 @@ jobs:
           - { of: app, part: 21 }
           - { of: app, part: 22 }
           - { of: app, part: 23 }
+          - { of: protected, part: 24 }
+          - { of: protected, part: 25 }
+          - { of: protected, part: 26 }
+          - { of: protected, part: 27 }
+          - { of: protected, part: 28 }
+          - { of: protected, part: 29 }
+          - { of: protected, part: 30 }
+          - { of: protected, part: 31 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,8 +52,16 @@ jobs:
       - uses: ./.github/actions/node-modules
       - name: Build what they need
         env:
-          PACKAGE: ${{ matrix.of == 'app' && '@intafaced/customer^...' || '@intafaced/svc-onchain-desk' }}
-        run: pnpm turbo run build "--filter=$PACKAGE"
+          PACKAGE: ${{ matrix.of == 'service' && '@intafaced/svc-onchain-desk' || '@intafaced/customer^...' }}
+          BESIDE: ${{ matrix.of == 'protected' && '--filter=@intafaced/svc-protocol^...' || '' }}
+        run: pnpm turbo run build "--filter=$PACKAGE" ${BESIDE:+"$BESIDE"}
+      # As in .github/actions/test-infra. The port answers on this machine alone.
+      - name: A chain to throw away
+        if: matrix.of == 'protected'
+        run: |
+          docker run -d -p 127.0.0.1:8545:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \
+            "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent"
+          timeout 60 bash -c 'until curl -sf -X POST -H "content-type: application/json" --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_chainId\"}" http://127.0.0.1:8545; do sleep 0.2; done'
       - id: first
         name: The number they begin with
         env:
@@ -59,6 +76,9 @@ jobs:
           if [ "$OF" = app ]; then
             export ROUNDS=8000
             cd apps/customer && test=(src/next/live/from-wallet/from-wallet.test.ts -t 'random rounds' --testTimeout=1200000)
+          elif [ "$OF" = protected ]; then
+            export RUNS=100 REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:8545
+            cd services/svc-protocol && test=(src/keeper/random.test.ts)
           else
             export RUNS=150
             cd services/svc-onchain-desk && test=(test/memory/random.test.ts -t 'random runs')
@@ -114,8 +134,9 @@ jobs:
           $(cat failed/*.txt 2>/dev/null || echo '- no number was kept: read the run')
 
           The service's one again: \`cd services/svc-onchain-desk && SEED=<number> RUNS=1 pnpm exec vitest run test/memory/random.test.ts\`
+          One of protected accounts again, beside a local anvil: \`cd services/svc-protocol && SEED=<number> RUNS=1 REQUIRE_EVM_CHAIN=1 pnpm exec vitest run src/keeper/random.test.ts\`
           The app's one again: \`cd apps/customer && SEED=<number> ROUNDS=1 pnpm exec vitest run src/next/live/from-wallet/from-wallet.test.ts\`
-          Whoever repairs it adds the number to the ones that are always played (services/svc-onchain-desk/test/support/failed.ts, or the list in the app's test)."
+          Whoever repairs it adds the number to the ones that are always played (services/svc-onchain-desk/test/support/failed.ts, or the list in the test itself)."
           if [ -n "$open" ]; then
             gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "$body"
           else
