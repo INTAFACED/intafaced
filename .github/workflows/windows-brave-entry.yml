@@ -71,6 +71,12 @@ jobs:
           retention-days: 1
           compression-level: 1
 
+      - name: Verify links, remembered workspaces, onboarding and film gestures
+        run: |
+          pnpm --filter @intafaced/customer test \
+            src/next/enter/{workspace-link,from-film,still,last-of-the-film,film-behind}.test.ts \
+            src/next/base/around.test.ts src/next/front.test.tsx src/next/front-unseen.test.tsx src/app/boot.test.ts src/next/boot.test.tsx
+
   windows-brave:
     name: Brave entry ${{ matrix.width }}
     needs: [build-practice-js]

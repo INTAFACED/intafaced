@@ -39,7 +39,7 @@ async function launch(profile) {
     args: ['--remote-debugging-pipe', '--user-data-dir=' + dir, '--no-first-run', '--no-default-browser-check', 'about:blank'],
   });
 }
-import { runStep, waitWhileBusy } from './tape-steps.mjs';
+import { runStep, waitWhileBusy, findControl } from './tape-steps.mjs';
 import { STEP_PAUSE_MS, OPENING_PAUSE_MS } from './walk-clock.mjs';
 const waitMs = wait;
 function readOutboxCode(outboxPath, email, previous = null) {
@@ -150,7 +150,7 @@ async function fresh(test, fn) {
     page = await ctx.newPage();
     await page.bringToFront();
     page.setDefaultTimeout(15000);
-    await page.addInitScript(() => {
+    await ctx.addInitScript(() => {
       const t = (window.eventsAt = {});
       new MutationObserver((records) => {
         if (t.shown === undefined && document.querySelector('#root .topbar button[aria-label=Scan]'))
@@ -310,6 +310,34 @@ if (registration?.wallet)
             ),
           }));
         report('after sign in', JSON.stringify(await inspect()));
+        const home = await page.context().newPage();
+        try {
+          await home.goto(customerUrl + '/home', { waitUntil: 'domcontentloaded' });
+          await home.locator('.ft-risk h2').waitFor();
+          const labels = ['Bitcoin', 'Try an idea', 'See it', 'Short', 'BTC', 'SOL'];
+          const found = [];
+          for (const name of labels) if (await findControl(home, name)) found.push(name);
+          report('same account on /home', JSON.stringify(found));
+          assert.deepEqual(found, labels);
+        } catch (err) {
+          report('Home comparison failed', ...trace(err));
+          failures.push('Home comparison');
+        } finally {
+          await home.close();
+        }
+        for (const trial of [1, 2, 3]) {
+          const link = await page.context().newPage();
+          try {
+            await link.bringToFront();
+            await link.goto(pro, { waitUntil: 'domcontentloaded' });
+            await scan(link, 'signed-in Pro ' + trial);
+          } catch (err) {
+            report('signed-in Pro failed', trial, ...trace(err));
+            failures.push('signed-in Pro ' + trial);
+          } finally {
+            await link.close();
+          }
+        }
         for (const id of [93, 95, 96, 97, 101, 102, 103]) {
           const old = readTape(id);
           const other = await page.context().newPage();
