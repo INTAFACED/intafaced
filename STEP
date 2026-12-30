@@ -1,31 +1,10 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-globalThis.errors = [];
-page.on('pageerror', (e) => globalThis.errors.push(e.message));
-await kit.room('lab');
-await page.goto(kit.PUBLIC + '/lab');
-const field = page.locator('.lab-say textarea');
-await field.waitFor();
-const ask = async (words, name, press) => {
-  await field.fill(words);
-  await page.keyboard.press('Enter');
-  await page.locator('.lab-asks').waitFor({ timeout: 20000 });
-  await page.waitForTimeout(600);
-  await t.snap(name, { type: 'png' });
-  print(name + ': ' + (await page.locator('.lab-asks').innerText()).replace(/\s+/g, ' ').slice(0, 400));
-  const t0 = Date.now();
-  await page.getByRole('button', { name: press }).click();
-  await page.locator('.lab-back').waitFor({ timeout: 20000 }).catch(() => print('NO read-back'));
-  print('read back in ' + (Date.now() - t0) + ' ms. Field: ' + (await field.inputValue().catch(() => '(none)')));
-  await page.waitForTimeout(500);
-  await t.snap(name + '-taken', { type: 'png' });
-  print((await page.locator('.lab-hero').innerText()).replace(/\s+/g, ' ').slice(0, 700));
-  await page.goto(kit.PUBLIC + '/lab');
-  await field.waitFor();
-};
-await ask('Buy CASHCAT on the daily chart when it falls 8% in 3 days, sell when it is up 6%, stop at 5%', 'too-young', /^Test it on the/);
-await ask('Buy near when it falls 5% in a day, sell when it is up 3%, stop at 4%', 'near', /^I mean the coin/);
-await field.fill("Buy BTC when it falls 3% in a day, sell when it's up 3%, stop at 4%");
-await page.keyboard.press('Enter');
-await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
-globalThis.pressed = Date.now();
-print(globalThis.errors.join('|') || 'no errors');
+let last = '';
+for (let i = 0; i < 270 && !(await page.locator('main.lab.answered .lab-answer:not(.waits)').count()) && !(await page.locator('.lab-asks').count()); i++) {
+  const says = (await page.locator('.lab-longer').innerText({ timeout: 300 }).catch(() => '')).replace(/\s+/g, ' ').replace(/\d+:\d\d/, '');
+  if (says !== last) print(((Date.now() - pressed) / 1000).toFixed(0) + 's: ' + says.slice(0, 120));
+  last = says;
+  await page.waitForTimeout(1000);
+}
+await page.waitForTimeout(800);
+print('answer ' + ((Date.now() - pressed) / 1000).toFixed(1) + 's after the yes\n' + (await page.locator('.lab-answer, .lab-asks').first().innerText().catch(() => 'none')).slice(0, 300));
+await t.snap('answer', { type: 'png' });
