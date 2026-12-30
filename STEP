@@ -1,6 +1,10 @@
-const p = B.page;
-const open = async () => { await p.reload(); await p.waitForTimeout(4000); const mine = p.getByRole('button',{name:/my link|link went out|Ask my friends|Make a new main key/}).first(); if (!(await mine.isVisible())) { const lost = p.getByRole('button',{name:'I lost my main key'}).first(); if (!(await p.getByRole('button',{name:'Close this page'}).isVisible())) await p.getByRole('button',{name:/Protected money/}).first().click({timeout:8000}); await lost.click({timeout:8000}).catch(e=>print(kit.why(e))); } await mine.waitFor({timeout:20000}).catch(()=>{}); await p.waitForTimeout(2000); };
-const tail = async () => { const b=await p.locator('body').innerText(); return b.slice(b.lastIndexOf('I lost my main key')).slice(0,700).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'); };
-await open(); await B.snap('signed1'); print('AFTER FRIEND:', await tail());
-print('dropped', (await p.evaluate(()=>Object.keys(localStorage).filter(k=>/request|asks|flight|draft/i.test(k)).map(k=>{localStorage.removeItem(k); return k.split('.').pop();}))).join(' '));
-await open(); await B.snap('found'); print('AFTER FORGETTING:', await tail());
+const C = globalThis.C = await kit.openTester({ size:'phone', shotName:(x)=>`friendC-${x}.webp` });
+const who = kit.freshTester(); await kit.signUp(C, who); await kit.getFunded(C); const p = C.page;
+print('third person ready', !!C.madeWallet());
+const cdp = await p.context().newCDPSession(p);
+await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}});
+await p.goto(kit.PUBLIC+'/home');
+await p.getByRole('button',{name:/Protect your money/}).first().click({timeout:20000});
+await p.getByRole('button',{name:'Make my main key'}).click({timeout:15000});
+await p.getByRole('textbox',{name:/A friend/}).first().waitFor({timeout:25000}); print('key made');
