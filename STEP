@@ -7,12 +7,13 @@ g.taps ??= new Map();
 if (!page.__tap) { page.__tap = true; page.on('response', async r => { const u=r.url(); if(!/\/api\/|trpc/.test(u)) return; try { g.taps.set(u.replace(/^https?:\/\/[^/]+/,'').split('?')[0], (await r.text())); } catch {} }); }
 g.venue = async (route, owner, body={}) => { const base=kit.here.exchange; const v=(await (await fetch(base+'/venue')).json()).venue.id; const r=await fetch(base+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:{venueId:v,owner,subAccount:null},...body})}); return r.json(); };
 g.rpc = async (port, method, params=[]) => (await (await fetch('http://127.0.0.1:'+port,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json());
-g.b = await kit.another('laptop','second');
-print('second person ready', String(await kit.venueMoney(g.b.user)));
-await g.b.go('/uc/account'); await g.b.settle();
 const bp=g.b.page;
-const btns=await bp.locator('button').allInnerTexts(); print(btns.filter(x=>/handle|name|find|Change|trader_/i.test(x)));
-await bp.getByRole('button',{name:/Change/}).last().scrollIntoViewIfNeeded();
-print(await kit.pressable(bp)); await g.b.snap('L12-account');
-await t.go('/home'); await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1500); await t.settle();
-print('PAY', page.url(), g.oneLine(await g.see(page),2500)); await t.snap('L12-pay'); print(await kit.pressable(page));
+const tog=bp.getByRole('button',{name:'Others can find me by it'}); print('findable before', await tog.getAttribute('aria-pressed'), await tog.getAttribute('aria-checked'), g.oneLine(await tog.innerText()));
+await bp.getByRole('button',{name:/the name others see/}).click(); await kit.wait(1200); await g.b.settle();
+print(await kit.pressable(bp)); await g.b.snap('L13-name');
+// the payer types a name nobody has and then the given one
+await page.getByRole('textbox',{name:'They get $'}).fill('25');
+await page.getByRole('textbox',{name:'To',exact:true}).fill('nobody_'+Date.now().toString(36)); await kit.wait(2500);
+const sheet=page.getByRole('dialog').last(); print('unknown:', g.oneLine(await g.see(page).then(s=>s.slice(-700))));
+await page.getByRole('textbox',{name:'To',exact:true}).fill('trader_ec3dfcf2987c'); await kit.wait(2500);
+print('known:', g.oneLine((await g.see(page)).slice(-700))); await t.snap('L13-pay'); print(await kit.pressable(page));
