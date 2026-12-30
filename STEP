@@ -1,4 +1,5 @@
-const SIZE={width:1710,height:980};
+const SIZE={width:390,height:844};
+t=await home('phone'); page=t.page;
 const F=()=>{
  const LEAD=':is(.glass, .ph) :is(button, em):where(.press:not(.quiet, em), .main-do, .m-go, .go:not(.quiet), .ans-go, .m-act, .bright, .risk button:not(.quiet), .item.need:first-child > em, .ttl + .need > em, .c-bar .main, .top > *, .hold, .hold-it), .summit button.primary:not(.long, .short)';
  const P=['color','background-color','background-image','border-top-color','border-top-width','border-top-style','box-shadow','text-shadow','font-weight','font-size','line-height','height','padding','border-radius','position','isolation','cursor','opacity','backdrop-filter','transition-property','mask-composite','z-index','display','content','inset','pointer-events','--lead','--light','--main-base'];
@@ -17,7 +18,11 @@ const F=()=>{
  for(const s of document.styleSheets){try{walk(s.cssRules,(s.href||'inline').split('/').pop())}catch{}}
  out.primary={n,where};
  return out; };
-await page.setViewportSize(SIZE);
+
 const room=async(name)=>{ await page.waitForTimeout(1500); const r=await page.evaluate(F); delete r.fx.__; print('ROOM '+name+' '+JSON.stringify(r)); print(await t.snap(name+'-'+SIZE.width)); };
 const esc=async()=>{for(let i=0;i<3;i++){ if(!await page.locator('dialog[open], [role=dialog]').count()) break; await page.keyboard.press('Escape'); await page.waitForTimeout(600);} };
-for(const b of ['Add','Pay','Withdraw','Buy']){ try{ await t.go('/home'); await page.getByRole('button',{name:b,exact:true}).first().click(); await room('home-'+b); await esc(); }catch(e){print('ERR '+b+' '+String(e.message).slice(0,200))} }
+
+for(const path of ['/home','/markets','/money','/activity']){ try{ await t.go(path); await room('p-'+path.slice(1)); }catch(e){print('ERR '+path+' '+String(e.message).slice(0,200))} }
+for(const b of ['Add','Pay','Withdraw','Buy']){ try{ await t.go('/home'); await page.getByRole('button',{name:b,exact:true}).first().click(); await room('p-'+b); await esc(); }catch(e){print('ERR '+b+' '+String(e.message).slice(0,200))} }
+try{ await t.go('/home'); await page.getByRole('combobox').or(page.getByRole('button',{name:/search/i})).first().click(); await page.keyboard.type('sol'); await room('p-search'); print('home search value', await page.evaluate(()=>document.activeElement.value)); await esc(); }catch(e){print('ERR search '+String(e.message).slice(0,200))}
+for(const side of ['long','short']){ let said; try{ said=await t[side]('BTC',1000,{send:false,stop:false}); }catch(e){said='ERR '+String(e.message).slice(0,500)} print('home search value '+side+' '+String(said).replace(/\s+/g,' ').slice(0,160)); await room('p-review-'+side); await esc(); }
