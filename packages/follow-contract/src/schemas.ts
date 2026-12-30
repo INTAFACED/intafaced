@@ -1,0 +1,220 @@
+import { z } from 'zod';
+
+/** Money, sizes and parts cross the wire as decimal strings. A part of something is written as a number of times it: a half is "0.5". */
+const amount = z.string().regex(/^-?\d{1,20}(\.\d{1,18})?$/);
+const count = z.number().int().nonnegative();
+export const instantSchema = z.string().datetime();
+
+const NOT_UNDERSTOOD = 'We did not understand this request.';
+const asked = (pattern: RegExp, { least, most }: { readonly least: number; readonly most: number }, words: string) =>
+  z
+    .string({ error: words })
+    .regex(pattern, words)
+    // Only a comparison: the amount itself stays the text it is.
+    .refine((text) => Number(text) >= least && Number(text) <= most, words);
+const part = /^\d{1,3}(\.\d{1,4})?$/;
+
+/** What somebody pasted. Capitals and spaces around it are no other address: the service takes them off, and answers with `address` in small letters. */
+export const addressSchema = z
+  .string({ error: 'Paste the public address of a trader.' })
+  .regex(/^\s{0,20}0[xX][0-9a-fA-F]{40}\s{0,20}$/, 'That is not a whole address. It begins with 0x and has 40 more letters and digits.');
+
+/**
+ * How somebody would follow. Everything but the address has a value to begin with, and the answer says which values it rests on.
+ */
+export const termsSchema = z.object({
+  /** Dollars at the start. */
+  money: asked(/^\d{1,7}(\.\d{1,2})?$/, { least: 10, most: 1_000_000 }, 'Between $10 and $1,000,000.').default('1000'),
+  days: z.number().int().min(14, 'At least 14 days.').max(180, 'At most 180 days.').default(90),
+  /** How much later than the trader they trade. */
+  delaySeconds: z.number().int().min(0).max(3_600, 'At most an hour.').default(10),
+  /** "1": each trade gets the same part of their money as of the trader's. */
+  share: asked(part, { least: 0.01, most: 10 }, 'Between a hundredth and ten times the trader’s share.').default('1'),
+  /** What the trader holds already when they start. */
+  atStart: z.enum(['leave', 'join']).default('leave'),
+  mostLeverage: asked(part, { least: 0.1, most: 50 }, 'Between 0.1 and 50 times their money.').default('3'),
+  mostPerMarket: asked(part, { least: 0.01, most: 50 }, 'Between 0.01 and 50 times their money.').default('1'),
+  /** They stop when this part of their money is lost. "1": never. */
+  mostLoss: asked(part, { least: 0.01, most: 1 }, 'Between 0.01 and 1.').default('0.5'),
+});
+export type Terms = z.infer<typeof termsSchema>;
+
+export const lookRequestSchema = z.object(
+  {
+    address: addressSchema,
+    /** Left out: every value as it is to begin with. */
+    terms: termsSchema.optional(),
+    /** Reads the trader again, also when the last reading is only some hours old. */
+    again: z.boolean().optional(),
+  },
+  { error: NOT_UNDERSTOOD },
+);
+
+/** What takes money off on the way from the trader's result to the follower's, in this order. */
+export const stepNames = [
+  /** Trades on markets nobody can follow here, money the trader has elsewhere, and what they hold beside futures. */
+  'not_followed',
+  /** Positions that were open before the follower came. */
+  'start',
+  /** Trades under the smallest order, and sizes cut to whole lots. */
+  'small',
+  /** What the follower's own limits stopped. */
+  'limits',
+  /** The price some seconds later. */
+  'later',
+  /** The gap between buyers and sellers, which somebody pays who trades at once. */
+  'gap',
+  /** The exchange's fee for them instead of the trader's. */
+  'exchange_fee',
+  'app_fee',
+] as const;
+
+export const cannotNames = [
+  'never_used',
+  'trading_key',
+  'no_trades',
+  'no_worth',
+  'too_little_known',
+  'missing_trades',
+  'no_prices',
+  'too_few_followed',
+  'source_wrong',
+] as const;
+
+export const assumedNames = [
+  'delay',
+  'price_after_delay',
+  'gap',
+  'exchange_fee',
+  'app_fee',
+  'smallest_order',
+  'share',
+  'limits',
+  'at_start',
+  'closed_at_end',
+  'loss_looked_at_hourly',
+] as const;
+
+export const unknownNames = [
+  'other_accounts',
+  'reasons',
+  'future',
+  'markets_left_out',
+  'history_cut',
+  'missing_trades',
+  'coarse_prices',
+  'no_price',
+  'gap_unknown',
+  'funding',
+  'few_trades',
+  'their_result',
+] as const;
+
+const said = <const T extends readonly [string, ...string[]]>(names: T) => z.object({ what: z.enum(names), words: z.string() });
+
+export const answerSchema = z.object({
+  /** The time that was looked at. It is shorter than asked for where the exchange no longer tells of older trades. */
+  from: instantSchema,
+  until: instantSchema,
+  /**
+   * `more` and `less`: whether the follower ends with more or less than they had, with every price of the delay at its best and at its worst alike.
+   * `unclear`: the delay decides it. `cannot`: nobody can say, and `left` is null.
+   */
+  verdict: z.enum(['more', 'less', 'unclear', 'cannot']),
+  cannot: z.enum(cannotNames).nullable(),
+  /** The answer in plain sentences, the most important first. */
+  says: z.array(z.string()),
+  money: amount,
+  left: amount.nullable(),
+  /** The least and the most, by how the price moved while the follower was late. Never show `left` without them. */
+  between: z.object({ least: amount, most: amount }).nullable(),
+  trader: z.object({
+    /** What they made themselves by the exchange's own record, as a part of what they had. Null: it doesn't say. */
+    made: amount.nullable(),
+    /** The same on the follower's money, in dollars. It is where `steps` begins. */
+    onYourMoney: amount.nullable(),
+  }),
+  /** From `money + trader.onYourMoney` down to `left`, to the last digit. Without `onYourMoney` there is no first step, and `began` says where it begins. */
+  steps: z.array(z.object({ step: z.enum(stepNames), amount })),
+  began: amount.nullable(),
+  paid: z.object({ exchangeFees: amount, appFees: amount, funding: amount }).nullable(),
+  orders: z
+    .object({
+      sent: count,
+      dollars: amount,
+      closed: count,
+      closedWithGain: count,
+      /** Trades of the trader that were too small to copy. */
+      tooSmall: count,
+      limited: count,
+    })
+    .nullable(),
+  /** The deepest fall from the highest point before it, as a part of that point. */
+  worstFall: amount.nullable(),
+  /** When the loss limit ended it. */
+  stoppedAt: instantSchema.nullable(),
+  /** The same with other delays. */
+  delays: z.array(z.object({ seconds: count, left: amount, least: amount })),
+  /** The same, begun on other days of that time. */
+  starts: z.array(z.object({ from: instantSchema, left: amount })),
+  /** With this much at the start nine of ten of their trades are large enough to copy. */
+  enough: amount.nullable(),
+  worth: z.array(z.object({ at: instantSchema, dollars: amount })),
+  /** All that was taken as given. */
+  assumed: z.array(said(assumedNames).extend({ value: z.string() })),
+  /** All that nobody can know from public data, and what was missing this time. */
+  unknown: z.array(said(unknownNames).extend({ count: count.nullable() })),
+});
+export type FollowAnswer = z.infer<typeof answerSchema>;
+
+/** The terms an answer rests on, with every value filled in. */
+const takenTermsSchema = termsSchema.extend({
+  money: amount,
+  share: amount,
+  mostLeverage: amount,
+  mostPerMarket: amount,
+  mostLoss: amount,
+});
+
+export const lookSchema = z.object({
+  id: z.string().uuid(),
+  address: z.string(),
+  terms: takenTermsSchema,
+  state: z.enum(['reading', 'ready', 'failed']),
+  /** While it is being read: how much of it is there, in parts of a hundred, and how many looks go first. */
+  progress: z.object({ percent: z.number().int().min(0).max(100), before: count, words: z.string() }).nullable(),
+  /** Why it failed, in words. */
+  why: z.string().nullable(),
+  answer: answerSchema.nullable(),
+  askedAt: instantSchema,
+  /** When the trader's trades were read. */
+  readAt: instantSchema.nullable(),
+});
+export type Look = z.infer<typeof lookSchema>;
+
+/**
+ * One trade of a trader somebody follows, for whoever turns it into an order: a run with limits in svc-trade. Nothing sends this yet.
+ *
+ * It says what to hold and not what to buy. So a signal that comes twice, late or after a lost one never adds up to more than was meant, and the
+ * run alone decides with its own limits whether an order leaves. The rules for whoever takes it:
+ * - `id` names the trade, and the same trade always has the same one. One `id` leads to one order at most.
+ * - After `notAfter` it opens or adds nothing any more. One that only makes a position smaller is still carried out.
+ * - `hold` is measured by the money of the run at that moment. Below the smallest order nothing is sent, unless it closes the position.
+ */
+export const signalSchema = z.object({
+  id: z.string().regex(/^follow:[0-9a-f-]{36}:\d+:(buy|sell)$/),
+  followId: z.string().uuid(),
+  /** The exchange's own name of the market. */
+  market: z.string().min(1).max(40),
+  did: z.enum(['opened', 'added', 'reduced', 'closed', 'turned']),
+  /** The position to hold after it, as so many times the money of the run. Below zero: a short. "0": none. */
+  hold: amount,
+  /** Whether it can only make a position smaller. */
+  onlySmaller: z.boolean(),
+  /** What the trader got. An order far from it is a worse trade than theirs. */
+  traderPrice: amount,
+  tradedAt: instantSchema,
+  seenAt: instantSchema,
+  notAfter: instantSchema,
+});
+export type FollowSignal = z.infer<typeof signalSchema>;

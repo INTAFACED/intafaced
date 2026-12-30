@@ -27,6 +27,7 @@ export const NO_SERVICES = new Set([
   '@intafaced/exchange-contract',
   '@intafaced/feature-kit',
   '@intafaced/feature-test-kit',
+  '@intafaced/follow-contract',
   '@intafaced/follow-sum',
   '@intafaced/i18n',
   '@intafaced/invitation',
@@ -43,7 +44,8 @@ export const NO_SERVICES = new Set([
   '@intafaced/service-kit',
   '@intafaced/svc-edge',
   '@intafaced/strategy-lab-contract',
-  // The three desks start a Postgres of their own (packages/feature-test-kit).
+  // These start a Postgres of their own (packages/feature-test-kit).
+  '@intafaced/svc-follow',
   '@intafaced/svc-partner-desk',
   '@intafaced/svc-payout-desk',
   '@intafaced/svc-trader-record',
