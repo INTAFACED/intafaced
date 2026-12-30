@@ -1,3 +1,7 @@
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(8000);
-print((await page.locator('[role=dialog]').last().innerText()).replace(/\n+/g,' / ').split('From its top / – / ')[1]);
-await t.snap('rep-review');
+const b = page.getByRole('button',{name:/^Hold to/}).first(); await b.scrollIntoViewIfNeeded();
+const r = await b.boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2);
+await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up();
+// a second hold straight away, to see that nothing goes out twice
+await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up();
+for (let k=0;k<3;k++){ await page.waitForTimeout(k?15000:1500);
+ print('--', k, (await page.locator('[role=dialog]').last().innerText()).replace(/\n+/g,' / ').split('From its top / – / ')[1]?.slice(0,700)); await t.snap('held'+k); }
