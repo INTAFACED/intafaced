@@ -38,6 +38,21 @@ test('a chain that starts anew goes on with what every wallet held', async (t) =
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 });
 
+// Catches: a good chain set aside at the next start, and every wallet back at an older snapshot, because a block came while it was being kept.
+test('a block that comes between the two questions costs nobody their wallet', async (t) => {
+  const file = folder(t);
+  const busy = chain({ block: 41, wallets: { ann: '6.00' } });
+  const ask = async (...asked) => {
+    const answer = await busy.ask(...asked);
+    busy.held = { ...busy.held, block: busy.held.block + 1 };
+    return answer;
+  };
+  await keepChain({ ask, file });
+  const next = chain();
+  assert.notEqual(await putChainBack({ ask: next.ask, file, say: assert.fail }), null);
+  assert.deepEqual(next.held.wallets, { ann: '6.00' });
+});
+
 // Catches: the wallets of everybody written over by a chain that has just started and is still empty.
 test('an empty chain never takes the place of what was kept, and what can’t be put back is set aside', async (t) => {
   const file = folder(t);
