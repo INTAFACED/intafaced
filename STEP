@@ -48,9 +48,12 @@ globalThis.weekly=async(pg,amount)=>{
   await pg.getByRole('button',{name:/^Review/}).first().click(); await pg.waitForTimeout(8000);
   const s=await dlg(pg); return s.slice(s.lastIndexOf('Buy ETH for'));
 };
-const p=ph.page, sh2=p.locator('[role=dialog][aria-label="Sell Ethereum"]');
-await sh2.getByRole('button',{name:'At a price',exact:true}).click(); await p.waitForTimeout(1500);
-await sh2.getByRole('textbox').first().fill('0.2'); await p.waitForTimeout(500);
-await sh2.getByRole('button',{name:'+3%'}).first().click().catch(e=>print('pct',e.message.slice(0,80))); await p.waitForTimeout(2000);
-await sh2.getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(8000);
-print((await dlg(p)).slice(-700));
+const p=ph.page;
+const b=p.getByRole('button',{name:/^Hold to/}).first(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(25000);
+print('PHONE', (await dlg(p)).slice(-500));
+const l=page.getByRole('button',{name:/^Hold to/}).first();
+print('laptop holds',await l.count());
+await l.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(20000);
+let s=await dlg(page); print('LAPTOP', s.slice(s.lastIndexOf('Sell 0.2')));
+await t.snap('laptop-second');
+const w=await permits(page); print(w.slice(w.indexOf('Orders'),w.indexOf('Orders')+400));
