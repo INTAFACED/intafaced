@@ -282,12 +282,14 @@ export function reasonsOf(row: Row, when: readonly Condition[], span: Span): Rea
   return when.map((one) => {
     const how = HOW[one.of],
       v = how.read(row);
+    // Near a strict cut, don't explain a match as “40.00 < 40” or “0.00% > 0%”.
+    const near = (one.of === 'rsi' || one.of === 'btc4h') && v !== null && v !== one.than && round(v, 2) === one.than;
     return {
       of: one.of,
       meets: meets(v, one),
       source: sourceHours(row, one.of),
       name: how.name(span),
-      is: v === null ? 'unknown' : how.show(row),
+      is: v === null ? 'unknown' : near ? `${v < one.than ? '<' : '>'}${amountOf(one)}` : how.show(row),
       want: wantOf(one),
       sign: signOf(one),
     };

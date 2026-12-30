@@ -82,7 +82,8 @@ export function closedHours(bars: readonly Candle[] | undefined, now: Time): Clo
     end,
     volumeChange,
     move4h: Number.isFinite(move) && move > 0 ? move : null,
-    rsi: Number.isFinite(value) ? value : null,
+    // Wilder's divisions can put an exact 40 one binary step below the cut. Keep sub-display precision for strict rules.
+    rsi: Number.isFinite(value) ? Number(value.toFixed(12)) : null,
     rsiFrom: n >= 15 ? bars[start]!.t + HOUR : null,
   };
   samples.set(bars, result);

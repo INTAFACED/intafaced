@@ -311,6 +311,7 @@ test('closed-hour conditions share source times and never bridge missing history
   const rsi: Condition = { of: 'rsi', way: 'below', than: 40 };
   expect(matchOf(row, [rsi])).toBe('no');
   expect(matchOf({ ...row, rsi: 39.999 }, [rsi])).toBe('yes');
+  expect(reasonWords({ ...row, rsi: 39.999 }, [rsi], 4)).toContain('<40');
   expect(matchOf({ ...row, rsi: 39, btc4h: 0 }, BTC_LEADERS.when)).toBe('no');
   expect(matchOf({ ...row, rsi: 39, btc4h: 0.1, volumeChange: 0 }, BTC_LEADERS.when)).toBe('no');
   expect(reasonWords({ ...row, rsi: 39, btc4h: 0.1 }, BTC_LEADERS.when, 4)).toMatch(/closes .*–.*vs .*–/);
