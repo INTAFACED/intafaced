@@ -1,8 +1,0 @@
-const p = await open('phone'); const pages = p.page.context().pages(); if (pages.length > 1) await pages[pages.length - 1].close();
-const pg = p.page; pg.setDefaultTimeout(4000);
-const x = pg.getByRole('button', { name: 'Close this page' }).last(); if (await x.count()) await x.click().catch(()=>{});
-await pg.waitForTimeout(1000);
-await pg.getByRole('button', { name: /^Bitcoin/ }).first().click(); await pg.waitForTimeout(5000);
-const read = async () => (await pg.locator('body').innerText()).match(/\n(\d\d,\d{3})\n/g)?.slice(-3).map(s => s.trim());
-print('canvases', await pg.locator('canvas').count(), await read()); await p.snap('phone-chart-a');
-await pg.waitForTimeout(12000); print(await read()); await p.snap('phone-chart-b');
