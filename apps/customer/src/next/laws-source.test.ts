@@ -1389,7 +1389,7 @@ live/money/activity.ts
   not known → effect | net
   resultsBaseOf() → closed | funding | fees
   resultsFromBase() → open
-  rowsOf() map#0 → arrives | move
+  rowsOf() map#0 → arrives | liquidation | move
   tally() → add#0:blind
   whole() total#0 → arrives.amount | arrives
   whole() → arrives

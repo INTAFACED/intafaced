@@ -1,5 +1,6 @@
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
 import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
+import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
@@ -507,11 +508,11 @@ export function LineIs({ id }: { id: string }): JSX.Element {
   return (
     <div className="form receipt">
       {made ? (
-        <OrderSlip made={made} title={plain(x.words)} />
+        <OrderSlip made={made} title={plain(x.words) + byForce(l)} />
       ) : (
         <div className="slip">
           <i className="mark plain">{b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of={KIND[x.what] ?? 'line'} />}</i>
-          <h2>{plain(x.words)}</h2>
+          <h2>{plain(x.words) + byForce(l)}</h2>
           {swap ? (
             <strong>{swap.came}</strong>
           ) : brought(x) ? (
