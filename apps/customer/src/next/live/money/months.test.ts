@@ -22,9 +22,8 @@ const amount = (value: number, digits: number) => d(value.toFixed(digits));
 function once<K, V>(of: (key: K) => V): (key: K) => V {
   const known = new Map<K, V>();
   return (key) => {
-    let is = known.get(key);
-    if (is === undefined) known.set(key, (is = of(key)));
-    return is;
+    if (!known.has(key)) known.set(key, of(key));
+    return known.get(key)!;
   };
 }
 const isoOnce = once(iso);
@@ -85,24 +84,11 @@ const lived = once((seed: number) => {
       booked.push({ at, dollars: ZERO, coins: ZERO, made: sub(-times(size, future(at)), fee), size });
     }
   }
-  // Booked from old to new. What all of them came to by each one is added up once, and not from the first day on for every moment.
-  const totals = { dollars: [ZERO], coins: [ZERO], made: [ZERO], size: [ZERO] };
-  for (const one of booked)
-    for (const of of ['dollars', 'coins', 'made', 'size'] as const) totals[of].push(add(totals[of].at(-1)!, one[of]));
-  /** How many of them there were by then. */
-  const until = once((at: number) => {
-    let [low, high] = [0, booked.length];
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (booked[middle]!.at <= at) low = middle + 1;
-      else high = middle;
-    }
-    return low;
-  });
-  const total = (at: number, of: keyof typeof totals) => totals[of][until(at)]!;
-  const made = once((at: number) => add(total(at, 'made'), times(total(at, 'size'), future(at))));
-  const dollars = once((at: number) => add(total(at, 'dollars'), made(at)));
-  const coins = once((at: number) => total(at, 'coins'));
+  const until = (at: number) => booked.filter((one) => one.at <= at);
+  const total = (rows: readonly Booked[], of: 'dollars' | 'coins' | 'made' | 'size') => sumOf(rows.map((one) => one[of]));
+  const made = once((at: number) => add(total(until(at), 'made'), times(total(until(at), 'size'), future(at))));
+  const dollars = once((at: number) => add(total(until(at), 'dollars'), made(at)));
+  const coins = once((at: number) => total(until(at), 'coins'));
   const worth = once((at: number) => add(dollars(at), times(coins(at), coin(at))));
   const point = once((at: number) => ({ at: isoOnce(at), value: str(made(at)) }));
   const movedUntil = once((now: number) => {
@@ -171,10 +157,7 @@ function addUp(all: readonly Statement[]) {
     for (const line of ['start', 'end', ...LINES] as const)
       if (!IN_CENTS.test(one[line] ?? '0')) expect(one[line] ?? '0').toMatch(IN_CENTS);
   }
-  for (let k = 1; k < all.length; k++) {
-    const [older, newer] = [all[k]!, all[k - 1]!];
-    if (older.end !== newer.start || older.to !== newer.from) expect([older.end, older.to]).toEqual([newer.start, newer.from]);
-  }
+  for (let k = 1; k < all.length; k++) expect([all[k]!.end, all[k]!.to]).toEqual([all[k - 1]!.start, all[k - 1]!.from]);
 }
 const NOTHING_KEPT: KeptMonths = { opening: null, months: [] };
 /** 31 December, 08:00 in Bali: from here the exchange's record has only one point a week for the end of November. */
@@ -210,10 +193,8 @@ describe('the months on paper', () => {
         addUp(statements);
         expect(corrected).toBe('0');
         for (const month of statements) {
-          const had = [month.from, month.to].map((at) => cents(one.worth(at)));
-          if (month.start !== had[0] || month.end !== had[1]) expect([month.start, month.end], `${seed} ${month.name}`).toEqual(had);
-          const begins = `${month.id}-01T00:00:00.000Z`;
-          if (midnights && month.id !== '2026-10' && isoOnce(month.from) !== begins) expect(iso(month.from)).toBe(begins);
+          expect([month.start, month.end], `${seed} ${month.name}`).toEqual([month.from, month.to].map((at) => cents(one.worth(at))));
+          if (midnights && month.id !== '2026-10') expect(iso(month.from)).toBe(`${month.id}-01T00:00:00.000Z`);
           if (month.running) continue;
           expect(over.get(month.id) ?? month).toEqual(month);
           over.set(month.id, month);

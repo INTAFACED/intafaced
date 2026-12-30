@@ -94,16 +94,6 @@ const apartBy = (a: Dec | null | undefined, b: Dec | null | undefined) => {
 function same<T extends Dec | Scaled | boolean>(is: T | null | undefined, should: T | null | undefined, at: string): void {
   if (!Object.is(is, should)) expect(is, at).toBe(should);
 }
-/** The same for two lists or objects: `expect(is, at).toEqual(should)`. What is found the same here is the same there too. */
-function alike(is: unknown, should: unknown): boolean {
-  if (Object.is(is, should)) return true;
-  if (typeof is !== 'object' || typeof should !== 'object' || is === null || should === null) return false;
-  if (Object.getPrototypeOf(is) !== Object.getPrototypeOf(should)) return false;
-  if (!Array.isArray(is) && Object.getPrototypeOf(is) !== Object.prototype) return false;
-  const [a, b] = [Object.keys(is), Object.keys(should)];
-  const [mine, other] = [is as Record<string, unknown>, should as Record<string, unknown>];
-  return a.length === b.length && a.every((key) => Object.hasOwn(other, key) && alike(mine[key], other[key]));
-}
 
 const accounts = Array.from({ length: 4_000 }, (_, seed) => {
   const seen = seenOf(seed);
@@ -163,8 +153,7 @@ describe('what a person has, as it is written', () => {
       if (dec(place.value) !== cents(dec(desk.all)!)) continue;
       const alone = haveOf({ ...seen, wallet: [], spending: null, between: { value: [], at: 1_000 }, copied: false }, 1_000);
       const behind = (all: readonly Place[]) => all[0]!.stuck.find((one) => one.why === 'positions')?.parts;
-      const [here, there] = [behind(written(alone).places), behind(says.places)];
-      if (!alike(here, there)) expect(here, `account ${seed}`).toEqual(there);
+      expect(behind(written(alone).places), `account ${seed}`).toEqual(behind(says.places));
       const coins = desk.parts.find((one) => one.name === 'Coins');
       if (coins) split++;
       same(dec(place.stuck.find((one) => one.why === 'coins')?.amount) ?? ZERO, dec(coins?.cents) ?? ZERO, `account ${seed}`);
@@ -179,7 +168,7 @@ describe('what a person has, as it is written', () => {
       const odd = says.holdings.filter(
         (one, i) => one.value !== have.holdings[i]!.value || apartBy(one.cents, one.value) > near || dec(one.cents)! < ZERO,
       );
-      if (odd.length > 0) expect(odd, all).toEqual([]);
+      expect(odd, all).toEqual([]);
       says.places.forEach((place, i) => {
         const was: Place = have.places[i]!;
         same(apartBy(place.value, was.value) <= near, true, `${all}: ${place.where} ${was.value} as ${place.value}`);
@@ -364,16 +353,12 @@ describe('the open profit of each trade', () => {
       const { whole, amount, maybe } = dice(seed);
       const profits = Array.from({ length: 1 + whole(9) }, () => (maybe(0.1) ? '0' : maybe(0.5) ? amount() : str(-dec(amount())!)));
       const { rows, sum, whole: above } = says(profits);
-      same(sum, above, `profits ${seed}`);
+      expect(sum).toBe(above);
       for (const { profit, cents } of rows) {
         const [is, written] = [dec(profit)!, dec(cents)!];
         const off = sub(is, written);
-        same(off < dec('0.01')! && off > -dec('0.01')!, true, `profits ${seed}: ${profit} as ${cents}`);
-        same(
-          is === ZERO ? written === ZERO : is > ZERO ? written >= ZERO : written <= ZERO,
-          true,
-          `profits ${seed}: ${profit} as ${cents}`,
-        );
+        expect(off < dec('0.01')! && off > -dec('0.01')!).toBe(true);
+        expect(is === ZERO ? written === ZERO : is > ZERO ? written >= ZERO : written <= ZERO).toBe(true);
       }
     }
   });
