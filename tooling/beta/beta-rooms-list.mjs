@@ -22,6 +22,14 @@ const testValue = (service, name) => {
   }
 };
 
+/**
+ * Our fee on a trade, in hundredths of a percent, as the exchange takes it (`local-stack-services/trade.mjs`). A room that says beforehand what a trade
+ * costs says this one, and no other.
+ */
+const appFeeBps = testValue('trade', 'TRADE_USER_VENUE_BUILDER_FEE_BPS');
+/** The same in tenths of one, for the room that counts so. Blank where it can't be said that way. */
+const appFeeTenths = /^\d+(\.\d)?$/.test(appFeeBps) ? String(Math.round(Number(appFeeBps) * 10)) : '';
+
 /** The practice exchange on this machine. What knows its port is asked in the same careful way: without it the room says what is blank. */
 const practiceExchange = await (async () => {
   try {
@@ -160,8 +168,7 @@ const EVERY_ROOM = [
       PARTNER_DESK_PRACTICE: 'on',
       VENUE_WEIGHT_PER_MINUTE: '700',
       PARTNER_DESK_BUILDER_ADDRESS: testValue('trade', 'TRADE_USER_VENUE_BUILDER_ADDRESS'),
-      // 0.025%, in tenths of a basis point.
-      PARTNER_DESK_APP_FEE_TENTHS_BP: '25',
+      PARTNER_DESK_APP_FEE_TENTHS_BP: appFeeTenths,
       PARTNER_DESK_LEADER_SHARE_MAX: '60000',
       PARTNER_DESK_EARLY_SHARE: '70000',
       PARTNER_DESK_EARLY_DAYS: '365',
@@ -207,7 +214,7 @@ const EVERY_ROOM = [
       LAB_HISTORY_URL: practiceExchange,
       // Their first history takes some minutes, so it is there before anybody asks.
       LAB_READY_COINS: 'BTC,ETH,SOL,HYPE',
-      LAB_APP_FEE_BPS: testValue('lab', 'LAB_APP_FEE_BPS'),
+      LAB_APP_FEE_BPS: appFeeBps,
       LAB_APP_FEE_LABEL: testValue('lab', 'LAB_APP_FEE_LABEL'),
     },
   },
@@ -293,8 +300,7 @@ const EVERY_ROOM = [
     settings: {
       // The practice exchange of the beta (`test-venue` of its stack), which holds the one line to the real one and reads for this room.
       FOLLOW_SOURCE_URL: here(stack['test-venue']),
-      // 0.025%, the beta's TEST fee.
-      FOLLOW_APP_FEE_BPS: '2.5',
+      FOLLOW_APP_FEE_BPS: appFeeBps,
       // Where svc-notify hears that somebody's answer is ready (`tooling/scripts/local-test-stack.mjs`).
       NATS_URL: `nats://127.0.0.1:${stack.nats}`,
       NATS_STREAM_PREFIX: 'LOCAL_TEST',

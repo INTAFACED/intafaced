@@ -8,12 +8,12 @@ import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
 import { stopAction } from '../../base/stop-words.ts';
 import { isDec, plain as bare } from '../../base/dec.ts';
 import { oldSince, readAt } from '../../base/old.ts';
-import { leftFor, nameTold } from './left.ts';
+import { leftFor, nameHeld, nameTold } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
 import type { Room, Visit } from '../../base/house.ts';
 import { nowhereOf, type Nowhere } from '../../base/nowhere.ts';
 import { isPrivateRoom } from '../../places.ts';
-import type { Danger, Dec, Draft, Known, MarketId, Outcome, Plug, Position, Told } from '../../plug.ts';
+import type { Danger, Dec, Draft, Hold, Known, MarketId, Outcome, Plug, Position, Told } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
 import type { PayDraft } from '../../plug/pay.ts';
@@ -324,8 +324,10 @@ export interface Need {
   act: string;
   page: Page;
 }
-/** What Home draws those lines again for: another answer, and other words of the same one, because the order goes on after it. */
-export const toldLines = (all: readonly Told[]): string => all.map((x) => x.at + x.words).join();
+/** The press behind a Home button can change even when its time and words stay the same. */
+export const heldLines = (all: readonly Hold[]): string => JSON.stringify(all.map((x) => [x.market, x.since, x.review, x.words]));
+export const toldLines = (all: readonly Told[]): string =>
+  JSON.stringify(all.map((x) => [x.market, x.at, x.review, x.words, x.reached, x.whole]));
 const answered = (plug: Plug, whole: boolean): readonly Told[] => leftFor(plug).unheard(known(plug.became?.read() ?? NEVER) ?? [], whole);
 const about = (
   plug: Plug,
@@ -355,7 +357,7 @@ const about = (
 function sent(plug: Plug): Need[] {
   return [
     ...(known(plug.holds.read()) ?? []).map((x) =>
-      about(plug, `held:${x.market}:${x.since}`, x.market, 'no answer yet', 'We are asking the exchange', x.since, x.review, x.words),
+      about(plug, nameHeld(x), x.market, 'no answer yet', 'We are asking the exchange', x.since, x.review, x.words),
     ),
     ...answered(plug, false).map((x) =>
       about(
