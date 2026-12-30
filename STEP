@@ -1,5 +1,7 @@
 t = await open('laptop'); page = t.page;
-const b = page.getByRole('button',{name:'Hold to pay'});
-const bb = await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(8000);
-await t.snap('l-pay-done');
-const body = await page.locator('body').innerText(); const j = body.indexOf('Between you'); print(body.slice(Math.max(0,j-900), j+500));
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(4000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+await page.keyboard.type('stop everything'); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
+await t.snap('l-stop-page');
+const body = await page.locator('body').innerText(); print(body.slice(0,1200));
