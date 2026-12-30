@@ -1,8 +1,9 @@
-const f = page.getByLabel('Filter activity');
-const read = async () => (await page.getByLabel('Filter activity').evaluate(e=>{let n=e; for(let i=0;i<8;i++){n=n.parentElement; if(/line|Nothing/i.test(n.innerText) && n.innerText.length>40) break;} return n.innerText})).replace(/\n+/g,' | ').slice(0,600);
-for (const q of ['BTC','1.41','1.42','ETH','0.19','0.17','sold','bought','0.35','0.70']) {
-  await f.fill(q); await page.waitForTimeout(3500);
-  print(q, '::', await read());
-  if (['BTC','ETH','sold','0.70','1.41'].includes(q)) await t.snap('search-'+q);
-}
-await f.fill('');
+await t.go('/');
+print(await t.long('BTC', 20));
+await page.waitForTimeout(3000);
+print(await t.close('BTC'));
+print(await t.out(7.25).catch(e=>'out: '+e.message));
+await page.waitForTimeout(3000);
+await t.go('/money'); await page.waitForTimeout(3000);
+await t.snap('money2');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
