@@ -1,5 +1,4 @@
-await page.getByRole('button', { name: /^Buy$/ }).filter({visible:true}).last().click(); await page.waitForTimeout(3000);
-await page.getByText('From my wallet').filter({visible:true}).first().click().catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).split('ETH perpetual')[1]?.slice(0, 1800) ?? (await page.locator('body').innerText()).slice(-2000));
-await t.snap('wallet-buy');
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\n/g,' ')).join(' | ').slice(0,1500));
+page.setDefaultTimeout(6000);
+const ticket = async () => { const s = await page.locator('body').innerText(); const i = s.lastIndexOf('It lands in'); return s.slice(i > 0 ? i - 60 : -1200, (i > 0 ? i : 0) + 1200); };
+await page.getByRole('button', { name: /Show that it/ }).click(); await page.waitForTimeout(6000);
+print(await ticket()); await t.snap('wallet-shown');
