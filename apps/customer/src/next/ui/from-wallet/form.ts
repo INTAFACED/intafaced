@@ -4,6 +4,7 @@ import { cmp, div, isDec, isZero, mul, round, sub, toStep } from '../../base/dec
 import type { Dec, Market, MarketId, Refused } from '../../plug.ts';
 import type { Every, FromWallet, Sum, WalletAsk, WalletNow, WalletOrder, WalletProblem, WalletWay } from '../../plug/from-wallet.ts';
 import { useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import { walletHas, type WalletHas } from '../columns/can.ts';
 import { useKept } from '../columns/kept.ts';
 import { plainly } from '../columns/number.ts';
 import { AT_FIRST, WAYS } from './ways.ts';
@@ -15,11 +16,12 @@ export function useTradesFromWallet(symbol: string | undefined): FromWallet | nu
     now = useKnown(it?.now);
   return it && here && symbol && now?.coins.includes(symbol) ? it : null;
 }
-/** What of a coin lies in the wallet that trades it. Null: none, or nobody could read it. */
-export function useWalletHas(symbol: string | undefined): Dec | null {
-  const it = useTradesFromWallet(symbol),
-    has = useKnown(it?.now)?.have[symbol ?? ''];
-  return has !== undefined && cmp(has, '0') > 0 ? has : null;
+/** What of a coin lies in the wallet that trades it, or why nobody can say that. */
+export function useWalletHas(symbol: string | undefined): WalletHas {
+  const plug = usePlug();
+  useKnown(plug.fromWallet?.here);
+  useKnown(plug.fromWallet?.now);
+  return symbol === undefined ? { is: 'none' } : walletHas(plug, symbol);
 }
 /** What is theirs in it. Nothing: it isn't here, or nobody could read it. */
 export const useWalletOrders = (): readonly WalletOrder[] => useKnown(usePlug().fromWallet?.items) ?? [];

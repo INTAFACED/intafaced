@@ -33,8 +33,9 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
-import type { Known } from '../../plug';
+import type { Known, Plug } from '../../plug';
 import type { WalletAsk, WalletReviewed } from '../../plug/from-wallet';
+import { walletHas, walletSells } from '../../ui/columns/can';
 import { cell } from '../cell';
 import type { Paid } from '../moves/sending/send';
 import { keeper } from '../kept';
@@ -213,6 +214,7 @@ function stand(
   const calls: Call[] = [],
     address = box<string | null>(ME),
     mine = box<WalletView | null>(view),
+    /** What isn't there didn't answer, instead of being on its way. */ away = box(false),
     linked = box(EXAMPLES.linked.one as { wallets: { wallet: string; provenAt: string }[] }),
     sign = vi.fn(async (): Promise<SignResult> => ({ status: 'signed', signature: SIG })),
     runs = box(true),
@@ -282,7 +284,7 @@ function stand(
               : key === `next-from-wallet-view:sam ${ME}`
                 ? get(mine)
                 : null;
-        return { data, failure: null, at: 1 };
+        return { data, failure: get(away) && data === null ? { ok: false, reason: 'error', status: 503, message: '' } : null, at: 1 };
       }) as Store<Reading<T>>;
     },
     again: () => undefined,
@@ -291,7 +293,7 @@ function stand(
     price: () => '2000',
     wait: async () => undefined,
   };
-  return { it: createFromWallet(deps), calls, user, address, mine, linked, sign, pay, runs, one, goings, chain, went: () => went };
+  return { it: createFromWallet(deps), calls, user, address, mine, away, linked, sign, pay, runs, one, goings, chain, went: () => went };
 }
 const swap = (more: Partial<Extract<WalletAsk, { do: 'now' }>> = {}): WalletAsk => ({
   do: 'now',
@@ -359,6 +361,24 @@ describe('before anybody signs', () => {
     expect(on({ practice: { gives: [] } })).toBe('our own network');
     expect(on({ practice: null, chainId: 5 })).toBeNull();
     expect(stand().it.now.read()).toMatchObject({ value: { network: on({}) } });
+  });
+  // Catches: a wallet whose answer is on its way or failed told as one that holds nothing: its coins then left the coin's page.
+  it('tells a wallet that wasn’t read from one that holds nothing', () => {
+    const s = stand({ view: EXAMPLES.wallet.running }),
+      plug = partial<Plug>({ fromWallet: s.it }),
+      has = () => walletHas(plug, 'ETH').is;
+    expect(has()).toBe('has');
+    s.mine.set(null);
+    expect(has()).toBe('reading');
+    s.away.set(true);
+    expect([has(), walletSells(plug, 'ETH')]).toEqual(['unread', true]);
+    // The service answers without any amounts while it still reads what happened.
+    s.mine.set(EXAMPLES.wallet.late);
+    expect(has()).toBe('unread');
+    s.linked.set({ wallets: [] });
+    expect([has(), walletSells(plug, 'ETH')]).toEqual(['unproven', false]);
+    s.address.set(null);
+    expect(has()).toBe('none');
   });
   it('proves the wallet and fetches practice coins with calls the service can read', async () => {
     const s = stand({

@@ -157,6 +157,8 @@ export interface WalletNow {
   wallet: 'none' | 'unproven' | 'ready';
   /** What the wallet holds of dollars and of each coin. A coin that is missing here wasn't read. */
   have: Readonly<Record<string, Dec>>;
+  /** What it holds is still being read for the first time, so nothing is in `have` yet. */
+  reading?: true;
   /** What a wallet calls a coin, where that isn't the app's name: ETH that can be traded there is WETH, and the ETH that pays the network isn't in `have`. */
   calls?: Readonly<Record<string, string>>;
   /** Why nothing can be ordered now. Null: it can. */

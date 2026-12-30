@@ -7,6 +7,7 @@ import { cmp, mul, plain, round } from '../../base/dec.ts';
 import { dateWords, timeWords } from '../../base/locale.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Permit, Sum, WalletAct, WalletAsk, WalletOrder, WalletReviewed, WalletState } from '../../plug/from-wallet.ts';
+import type { WalletHas } from '../columns/can.ts';
 import { exact } from '../columns/cents.ts';
 import { many } from '../columns/kit.tsx';
 
@@ -58,6 +59,18 @@ export function nameOf(x: WalletOrder, bare = false): string {
 /** On the page of a coin, where nothing of it lies in trading. */
 export const onlyThere = (amount: Dec, coin: string): string =>
   `You have ${many(amount, 6)} ${coin} in your own wallet, and none in trading.`;
+/**
+ * The same where nothing of it is listed anywhere, for all that their own wallet can answer. `buys`: this coin can be bought here, and the way to show
+ * whose wallet it is begins there. Null: there is none in it, or it couldn't be read, which `unreadHere` says with every other place.
+ */
+export const walletSays = (own: WalletHas, coin: string, buys = false): string | null =>
+  own.is === 'has'
+    ? onlyThere(own.amount, coin)
+    : own.is === 'reading'
+      ? `Checking how much ${coin} your own wallet holds…`
+      : own.is === 'unproven'
+        ? `How much ${coin} your own wallet holds isn’t known until you show that it’s yours.${buys ? ' Press Buy, then “From my wallet”.' : ''}`
+        : null;
 /** What there is of it. Dollars in cents, rounded down: never more than there are. */
 export const thereIs = (x: Sum): string => sum(x.asset === 'USDC' ? { ...x, amount: round(x.amount, 2, 'floor') } : x);
 /**
