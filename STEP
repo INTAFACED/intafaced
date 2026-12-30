@@ -1,13 +1,8 @@
-const A='0x1111111111111111111111111111111111111111', B='0x2222222222222222222222222222222222222222';
+const A='0x1111111111111111111111111111111111111111';
 const box = () => page.getByRole('combobox', { name: 'Search or say what to do' }).first();
-const panel = async () => (await page.locator('.palette.open').first().innerText().catch(e=>'no panel '+e.message.slice(0,80))).replace(/\n+/g,' | ').slice(0,600);
-if (!(await page.locator('.palette.open').count())) { await page.keyboard.press('Control+k'); await t.draws(15); }
-const lines = ['send 50000 from trading to '+A, 'send 5 from wallet to '+A, 'send from trading to '+A, 'send 5 from trading', 'send 5 to '+A, 'withdraw 5 from trading to '+A, 'move 50000 from trading to wallet', 'move 5 from wallet to trading', 'send 5 from trading to wallet from wallet', 'send 5 from trading to '+B, 'send 5 from savings to '+A];
-for (const line of lines) {
-  await box().fill(line); await page.waitForTimeout(1500);
-  print('>> '+line.replace(A,'A').replace(B,'B')+'\n   '+(await panel()));
+const panel = async () => (await page.locator('.palette.open').first().innerText()).replace(/\n+/g,' | ').slice(0,400);
+for (const line of ['withdraw 5 from trading to '+A, 'move 50000 from trading to wallet', 'move 5 from trading to wallet', 'send 50000 from trading to '+A]) {
+  await box().fill(line); await page.waitForTimeout(4000);
+  print('>> '+line.replace(A,'A')+'\n   '+(await panel()));
 }
-await box().fill('send 50000 from trading to '+A); await page.waitForTimeout(1500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
-print('after Enter on refusal: path='+await page.evaluate(()=>location.pathname)+' dialogs='+await page.getByRole('dialog').count()+' '+await panel());
-await t.snap('refusal');
+await box().fill('send from trading to '+A); await page.waitForTimeout(1500); await t.snap('no-amount');
