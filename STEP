@@ -1,5 +1,13 @@
-await page.getByRole('button', { name: /^Review/ }).last().click();
-await t.draws(40);
-await t.snap('pay-review');
-print((await page.locator('[role=dialog], .review, .sheet').last().innerText().catch(()=>'')).slice(0, 800));
-print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(-250));
+const seenReq = [];
+await page.route(/people-pay.*\/sign(\?|$)|\/sign(\?|$)/, async (r) => {
+  const resp = await r.fetch();
+  await fetch('http://127.0.0.1:17532/?gate=closed');
+  seenReq.push([new URL(r.request().url()).pathname.replace(/[0-9a-f-]{20,}/g,'ID'), resp.status()]);
+  await r.fulfill({ response: resp });
+});
+const hold = page.getByRole('button', { name: 'Hold to pay' });
+await hold.hover(); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(12000);
+print(seenReq, await (await fetch('http://127.0.0.1:17532/')).text());
+await t.snap('pay-away');
+print((await page.locator('body').innerText()).match(/.{0,300}(later than usual|on its way|Nobody can say|sent).{0,300}/s)?.[0] ?? (await page.locator('body').innerText()).slice(0,700));
