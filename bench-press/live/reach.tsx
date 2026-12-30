@@ -717,6 +717,7 @@ function plugOf(): Plug {
           calls.push(`alert ${JSON.stringify(a)}`),
           { id: 'a1', market: 'BTC-PERP', price: '61000', way: 'up', madeAt: NOW, rang: null }
         ),
+        change: async (id: string, to: object) => (calls.push(`change ${id} ${JSON.stringify(to)}`), { done: true }),
         pause: async (id: string) => (calls.push(`pause ${id}`), { done: true }),
         remove: async (id: string) => (calls.push(`remove ${id}`), { done: true }),
         look: () => ({ way: 'up', away: '0.1', problem: null }),
@@ -3901,9 +3902,9 @@ it('the desk: what the chart offers at a price happens at that price, and its li
     if (moment.value !== at) wrong.push(`${k} goes to ${moment.value}`);
   }
   await press(button('Play', again()!));
-  if (!wordsOf(again()!).includes('Pause')) wrong.push('“Play” doesn’t play');
+  if (!again()!.querySelector('[aria-label=Pause]')) wrong.push('“Play” doesn’t play');
   await typeIn(moment, '500');
-  if (moment.value !== '500' || wordsOf(again()!).includes('Pause')) wrong.push(`the moment 500 is ${moment.value}`);
+  if (moment.value !== '500' || again()!.querySelector('[aria-label=Pause]')) wrong.push(`the moment 500 is ${moment.value}`);
   await key(document.body, 'Escape');
   if (again()) wrong.push('Escape leaves the trade that is played again');
   expect([wrong, moved > 2]).toEqual([[], true]);
@@ -3996,6 +3997,12 @@ it('the desk: what the bar of the chart is told is what the chart becomes', asyn
   if (!/SOL against/.test(legend())) wrong.push(`“sol” and Enter show ${legend()}`);
   await key(find, 'Enter');
   if (/SOL against/.test(legend())) wrong.push('SOL stays beside it');
+  // A press on the market does the same, and one on its name in the chart takes it away.
+  await write('Find an indicator or a market', 'btc');
+  await press([...open().querySelectorAll<HTMLElement>('[id^="hit-"]')].find((x) => wordsOf(x).startsWith('BTC'))!);
+  if (!/BTC against/.test(legend())) wrong.push(`BTC was pressed and stands not beside it: ${legend()}`);
+  await press(button(/^BTC against/, box.querySelector('.legend')!));
+  if (/BTC against/.test(legend())) wrong.push('BTC stays beside it after its press');
   await write('Find an indicator or a market', 'bollinger');
   await key(find, 'Enter');
   await shut();
