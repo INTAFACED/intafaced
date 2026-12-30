@@ -1,6 +1,16 @@
 const ph = P, pg = ph.page;
-await pg.getByRole('checkbox').last().check(); await ph.draws(20);
-await hold('Hold to pay', pg, ph); await kit.wait(20000); await ph.draws(30);
-let x = await pg.locator('body').innerText(); print('--- after'); print(x.slice(-420)); await ph.snap('p-repeat-made');
-await pg.getByRole('button', { name: 'Stop', exact: true }).click(); await ph.draws(30); await kit.wait(30000); await ph.draws(30);
-x = await pg.locator('body').innerText(); print('--- stopped'); print(x.slice(-420)); await ph.snap('p-repeat-stopped');
+globalThis.bAsk = async (amount, note) => {
+  await B.go('/activity'); await B.draws(10); await B.go('/money'); await B.draws(20);
+  await B.page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await B.draws(15);
+  await B.page.getByRole('tab', { name: 'Ask', exact: true }).click(); await B.draws(10);
+  await B.page.getByRole('textbox', { name: /ask for/ }).click(); await B.page.keyboard.type(amount);
+  await B.page.getByRole('textbox', { name: 'From', exact: true }).fill(HA); await B.draws(20); await B.page.locator('.pay-found button').first().click(); await B.draws(20);
+  return (await askSend(amount, note)).slice(0, 90);
+};
+globalThis.pOpen = async (re) => { await ph.go('/activity'); await ph.draws(10); await ph.go('/money'); await ph.draws(30); await kit.wait(2500); await ph.draws(20); await pg.getByRole('button', { name: re }).first().click(); await ph.draws(30); };
+globalThis.plast = async (n=500) => (await pg.locator('body').innerText()).slice(-n);
+await bAsk('5', 'Tea'); await pOpen(/asks you/); print('--- phone ask'); print(await plast(300));
+await pg.getByRole('button', { name: /^Pay \$5/ }).click(); await ph.draws(40); await kit.wait(2500); await ph.draws(20); print('--- review'); print(await plast(450));
+await hold('Hold to pay', pg, ph); await kit.wait(20000); await ph.draws(30); print('--- paid'); print(await plast(250));
+await bAsk('5', 'Tea'); await pOpen(/asks you/);
+await pg.getByRole('button', { name: /^Pay \$5/ }).click(); await ph.draws(40); await kit.wait(2500); await ph.draws(20); print('--- second ask review'); print(await plast(450)); await ph.snap('p-second-ask');
