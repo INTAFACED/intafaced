@@ -2581,7 +2581,7 @@ Buy # @ glass coin → 0.83 | 2,911.6 | 6.9%
 Buy # @ glass home → 0.83 | 2,911.6 | 6.9%
 Buy # @ phone coin → 0.83 | 2,911.6 | 6.9%
 Buy # BTC at market, at no more than #. It brings no auto-sell of its  → 0.0297 50,502 0.17 0.1997 $326.23
-Buy # BTC at market, at no more than #. The added # BTC gets your auto → 0.0297 50,502 0.0297 47,100 $102.64 $95.18 50,251 46,629, $116.62 0.1997
+Buy # BTC at market, at no more than #. The added # BTC gets your auto → 0.0297 50,502 0.0297 47,100 $102.64 $95.18 50,251 46,629, $116.62 0.1997 5×
 Buy # ETH @ asked open → 0.83
 Buy # ETH @ column wide → 0.83 | 2,911.6 | 6.9%
 Buy # ETH @ glass home → 0.83 | 2,911.6 | 6.9%
@@ -3517,7 +3517,7 @@ Tue # → +$80.05
 Tuesday ~ @ asked what → −$3.89
 Tuesday ~ was your best day, # → +$80.05
 Turn SOL around → $6,960.26
-Turn your SOL short of # into a long of the same size. Close all of yo → 23 23 152.82 $52.06 23 152.06
+Turn your SOL short of # into a long of the same size. Close all of yo → 23 23 152.82 $52.06 23 152.06 7×
 UNI @ glass home → 6.125 | −2.93% | 1.0 | +6.3% | +3.8% | −29% | 2.8% | 100 | 2025
 UNI @ glass markets → 6.125 | −2.93% | 1.0 | +6.3% | +3.8% | −29% | 2.8% | 100 | 2025
 UNI, # a usual day → 1.0× | 6.125 | +3.80%
