@@ -1,4 +1,10 @@
 const L = await home('laptop'); const p = L.page;
-await p.getByRole('button', { name: /Buy 0\.025 BTC/ }).first().click(); await p.waitForTimeout(2000);
-await L.snap('g-laptop-order');
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).filter(Boolean).slice(-15).join(' || ').replace(/\n/g,' '));
+let n = 0;
+await p.route('**/api/v1/venue/submit**', r => { if (/cancel/i.test(r.request().postData()||'')) { n++; return r.abort('internetdisconnected'); } return r.fallback(); });
+if (!(await p.getByRole('button', { name: 'Cancel this order' }).isVisible().catch(()=>false))) await p.getByRole('button', { name: /Buy 0\.025 BTC/ }).first().click();
+await p.getByRole('button', { name: 'Cancel this order' }).click(); await p.waitForTimeout(1500);
+await p.getByRole('button', { name: /^Hold to cancel/ }).last().click({ delay: 1300 });
+await p.waitForTimeout(9000);
+const b = await p.locator('body').innerText(); const i=b.indexOf('never reached'); print('dropped', n, i<0? b.slice(-700).replace(/\n+/g,' | ') : b.slice(i-200,i+300).replace(/\n+/g,' | '));
+await L.snap('g-laptop-drop');
+await p.unroute('**/api/v1/venue/submit**');
