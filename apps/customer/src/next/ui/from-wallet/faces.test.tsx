@@ -10,7 +10,7 @@ import { soon } from '../columns/home.tsx';
 import { needs, type Page } from '../columns/trail.ts';
 import { Opens } from '../phone/opens.ts';
 import { useSureWallet } from './acts.ts';
-import { GlassFromWallet, GlassSwap, GlassWalletOrder } from './glass.tsx';
+import { GlassFromWallet, GlassSwap, GlassWalletOrder, SureWallet } from './glass.tsx';
 import { CoinWalletLines, PhoneFromWallet, PhoneSureWallet, PhoneSwap, PhoneWalletOrder } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -139,6 +139,13 @@ async function show(plug: Plug, what: JSX.Element): Promise<void> {
 const button = (words: string): HTMLButtonElement | undefined =>
   [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith(words));
 const press = (words: string): Promise<void> => act(async () => button(words)!.click());
+
+/** Held until it is full, as a hand does it. */
+const hold = async (words: string): Promise<void> => {
+  const on = button(words)!;
+  on.setPointerCapture = () => undefined;
+  await act(async () => void on.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerId: 1 })));
+};
 
 // Catches: a choice that leads nowhere, for a coin the wallet can't trade or while its service is off, and an empty place in Money.
 test('the choice stands only where the wallet can trade that coin, and nothing of it stands anywhere without its service', async () => {
@@ -275,6 +282,38 @@ test('the same order from before that is still open comes first, and going on is
   await press('Order it again anyway');
   expect(button('Hold to sell')).toBeTruthy();
   expect(send).not.toHaveBeenCalled();
+});
+
+// Catches: "nothing was signed" beside figures, permissions and a hold that look as if it could still go.
+test.each([
+  ['the phone', () => <PhoneSureWallet ask={STOP} at={0} />],
+  ['the Mac', () => <SureWallet ask={STOP} back={() => undefined} />],
+] as const)('a refusal is the whole answer on %s: its words, and a way to look again', async (_face, sure) => {
+  const NO = 'TEST This would do more with your coins than you were shown. Nothing was signed.',
+    send = vi.fn(async (): Promise<WalletOutcome> => ({ result: 'refused', code: 'next.order_differs', words: NO })),
+    says = (): string[] =>
+      [...box.querySelectorAll('button')].map((b) => (b.textContent ?? '').replace(/Enter$/, '')).filter((w) => w !== 'Change it');
+  /** A button that takes the place of the hold waits until its words were seen. */
+  const lookAgain = (): Promise<void> =>
+    vi.waitFor(async () => {
+      if (box.textContent!.includes(NO)) await press('Look at it again');
+      expect(box.textContent).not.toContain(NO);
+    }, 5000);
+  let answer: WalletReviewed | { refused: string; words: string } = { refused: 'next.order_differs', words: NO };
+  await show(plugOf(wallet({ review: async () => answer, send })), sure());
+  await vi.waitFor(() => expect(box.textContent).toContain(NO));
+  expect(says()).toEqual(['Look at it again']);
+  answer = reviewed(STOP);
+  await lookAgain();
+  await vi.waitFor(() => expect(button('Hold to sell')?.getAttribute('aria-disabled')).toBeNull());
+  await hold('Hold to sell');
+  await vi.waitFor(() => expect(box.textContent).toContain(NO), 5000);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(says()).toEqual(['Look at it again']);
+  expect(box.textContent).not.toContain('Your wallet asks');
+  await lookAgain();
+  await vi.waitFor(() => expect(button('Hold to sell')).toBeTruthy());
+  expect(box.textContent).not.toContain(NO);
 });
 
 // Catches: "try it again" while the first one may have gone through, and an order that nobody can be sure of told as done.

@@ -51,14 +51,15 @@ export function useSureWallet(ask: WalletAsk, done: (item: string) => void) {
       });
   };
   return {
-    r,
+    /** A refused press takes the figures along: under "nothing was signed" nothing may stand as if it could still be held. */ r:
+      bad === null ? r : null,
     no: bad ?? no ?? r?.stop ?? null,
     waits,
-    step: look.retired ? look.step : no ? step : undefined,
+    step: look.retired ? look.step : bad !== null ? look.afresh : no ? (step ?? look.afresh) : undefined,
     state,
     asks,
     ready,
-    before,
+    before: bad === null ? before : [],
     goOn: () => goOn(true),
     go,
   };

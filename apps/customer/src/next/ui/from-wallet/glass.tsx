@@ -288,7 +288,7 @@ function WalletForm({
 }
 
 // ---------------------------------------------------------------- the review
-const SureWallet = (p: { ask: WalletAsk; back(): void }): JSX.Element => (
+export const SureWallet = (p: { ask: WalletAsk; back(): void }): JSX.Element => (
   <Anew>
     <Sure {...p} />
   </Anew>
