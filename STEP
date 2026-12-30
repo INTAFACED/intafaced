@@ -1,8 +1,11 @@
-await t.out(500);
-await t.go('/money');
-print(await kit.pressable(page));
-print(await page.evaluate(async()=> { const r = await fetch('/api/onchain/v1/desk',{credentials:'include'}).catch(e=>e); return String(r.status)}));
-await page.getByRole('tab', { name: /pay somebody/i }).or(page.getByRole('button', { name: 'Pay somebody', exact: true })).filter({visible:true}).first().click();
+await btn(page,'By link').click();
+await page.getByRole('textbox',{name:/In the link/}).fill('5');
+await page.waitForTimeout(800);
+const go = page.getByRole('region',{name:'Move, send, add'}).getByRole('button',{name:/^Review/});
+await go.click({timeout:8000}).catch(async()=>print('no review:', await squash(page.getByRole('region',{name:'Move, send, add'}))));
 await page.waitForTimeout(1500);
-print(await kit.pressable(page));
-await t.snap('money-pay');
+print(await squash(page.getByRole('region',{name:'Move, send, add'})));
+const hold = page.getByRole('button',{name:/^Hold to/});
+await hold.click({delay:1300,timeout:8000}).catch(e=>print('hold', e.message.slice(0,200)));
+await page.waitForTimeout(4000);
+print(await squash(page.getByRole('region',{name:'Move, send, add'})));
