@@ -1,9 +1,11 @@
-globalThis.LOG = [];
-page.on('response', (r) => { const u = r.url(); if (/test-provider-client|test-wallet-provider\/client|owner-(signer|transaction)|wallet-door/.test(u)) LOG.push(r.status() + ' ' + r.request().method() + ' ' + new URL(u).pathname); });
-await page.goto(home ?? page.url(), { waitUntil: 'load' }).catch((e) => print(String(e)));
-await page.waitForTimeout(4000);
-print('after load', LOG.splice(0));
-try { print(await t.long('BTC', 100, { leverage: 2 })); } catch (e) { print('long', String(e).slice(0, 300)); }
-await page.waitForTimeout(1500);
-print('after long', LOG.splice(0));
-await t.snap('long');
+globalThis.N = {};
+page.on('response', (r) => { const u = r.url(); if (/test-provider-client|test-wallet-provider\/client/.test(u)) { const k = r.status() + ' ' + new URL(u).pathname.split('/').pop(); N[k] = (N[k] ?? 0) + 1; } });
+await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(2500);
+print('after reload', JSON.stringify(N));
+try { print(String(await t.out(500)).slice(0, 300)); } catch (e) { print('out', String(e).slice(0, 300)); }
+print('after money out', JSON.stringify(N));
+try { print(String(await t.back(100)).slice(0, 300)); } catch (e) { print('back', String(e).slice(0, 300)); }
+print('after money back', JSON.stringify(N));
+try { print(String(await t.close('BTC')).slice(0, 300)); } catch (e) { print('close', String(e).slice(0, 300)); }
+print('end', JSON.stringify(N));
+await t.snap('money');
