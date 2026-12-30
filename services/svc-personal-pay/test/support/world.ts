@@ -200,7 +200,7 @@ export class World {
         ...(who === null ? {} : this.door.says(who.key)),
         ...(record.method === 'POST' ? { 'content-type': 'application/json' } : {}),
       },
-      ...(record.method === 'POST' ? { body: JSON.stringify(body ?? null) } : {}),
+      ...(record.method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
     });
     const json: unknown = await answer.json();
     return { status: answer.status, json };
