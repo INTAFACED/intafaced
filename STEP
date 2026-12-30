@@ -1,0 +1,18 @@
+if(kit.readStatus().sha!=='056dfe297c4094dd707b5327886ed1eeeea5d736'||new URL(page.url()).hostname!=='app.local-test.invalid')throw Error('isolated TEST only');
+const nav=async path=>{await page.goto(kit.PUBLIC+path);await t.settle()};
+const range=page.getByLabel('How far back',{exact:true}).first();
+const choice=async()=>print('span',await range.evaluate(el=>[el.tagName,[...el.querySelectorAll('button,[role=tab],[role=radio]')].map(e=>[e.innerText,e.getAttribute('aria-pressed'),e.getAttribute('aria-selected'),e.getAttribute('aria-checked')])]).catch(()=>null));
+await page.setViewportSize({width:1710,height:980});await nav('/home');
+const tab=async (who,name)=>{await who.page.getByRole('tab',{name,exact:true}).click();await kit.wait(1500)};
+const check=async(who,label,want)=>{
+const tile=who.page.locator('.watch .tile').filter({hasText:'Hyperliquid'}).filter({hasText:'You follow it'});
+await who.page.locator('.watch .tile').filter({hasText:'You follow it'}).first().waitFor({state:'visible',timeout:15000});
+if(want)await tile.first().waitFor({state:'visible',timeout:12000});
+const found=await tile.count();print(label,found, 'out of',await who.page.locator('.watch .tile').filter({hasText:'You follow it'}).count());
+if(found!==Number(want))throw Error('wrong Home tile');
+};
+await check(t,'fresh',false);await tab(t,'Markets');await page.getByRole('button',{name:'Follow HYPE',exact:true}).click();
+await page.getByRole('button',{name:'Stop following HYPE',exact:true}).waitFor();await tab(t,'Home');await check(t,'after star',true);
+const skip=page.getByRole('button',{name:'Skip',exact:true}); if(await skip.isVisible())await skip.click();
+await kit.wait(3700);await check(t,'after welcome',true);
+await page.reload();await t.settle();await kit.wait(1400);await check(t,'reloaded',true);print('welcome gone',!await skip.isVisible());
