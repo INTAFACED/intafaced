@@ -1,4 +1,6 @@
 // World: book, restart
+import { spawn } from 'node:child_process';
+import { cpus } from 'node:os';
 import { test, expect, devices } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
@@ -13,100 +15,121 @@ test.use({ ...phone, viewport: { width: 393, height: 852 }, browserName: 'webkit
 const run = nextVenue('phone-probe-a');
 
 // Catches: an amount typed while the sheet is still coming up is lost.
-test('an amount typed into a short as it opens stays there a', async ({ page }) => {
-  test.setTimeout(300_000);
+test('an amount typed into a short as it opens stays there a', async ({ page, browser }) => {
+  test.setTimeout(400_000);
   page.setDefaultTimeout(30_000);
   const { privateKey } = await wallet('BTC-PERP');
   const { chainId } = await venueInfo();
-  await installTestWallet(page, { privateKey, chainId });
   const { listed } = run.read();
-  await page.addInitScript(() => {
-    const log = (window.__log = []);
-    const name = (e) =>
-      !e || !e.tagName ? String(e && e.nodeName) : e.tagName + '.' + (e.getAttribute('aria-label') || String(e.className)).slice(0, 40);
-    const put = (what, more = '') => {
-      if (log.length < 4000) log.push(`${performance.now().toFixed(1)} ${what} ${more}`);
-    };
-    for (const k of ['focus', 'blur']) {
-      const was = HTMLElement.prototype[k];
-      HTMLElement.prototype[k] = function (...a) {
-        put(
-          'call ' + k,
-          name(this) +
-            ' | ' +
-            String(new Error().stack)
-              .split('\n')
-              .slice(1, 5)
-              .join(' < ')
-              .replace(/https?:\/\/[^/]+/g, ''),
-        );
-        return was.apply(this, a);
-      };
-    }
-    for (const k of ['focusin', 'focusout', 'beforeinput', 'input', 'touchstart', 'touchend', 'pointerdown', 'mousedown', 'click'])
-      addEventListener(
-        k,
-        (e) =>
-          put(
-            k,
-            name(e.target) +
-              (e.target && 'value' in e.target ? ` value=${e.target.value}` : '') +
-              (e.relatedTarget ? ' rel ' + name(e.relatedTarget) : ''),
-          ),
-        true,
-      );
-    addEventListener('error', (e) => put('error', e.message));
-    new MutationObserver((all) => {
-      for (const m of all) {
-        for (const n of m.addedNodes)
-          if (n.nodeType === 1 && n.matches('.sh,.sh *') && (n.matches('.sh') || n.querySelector('input'))) put('added', name(n));
-        for (const n of m.removedNodes)
-          if (n.nodeType === 1 && (n.matches('.sh,input') || n.querySelector('input'))) put('removed', name(n));
-      }
-    }).observe(document, { childList: true, subtree: true });
-  });
   await signIn(page, listed, '/verification');
-  await page.goto('/home');
-  await expectFront(page, 'next');
-  await expect(namedAccount(page, listed.handle)).toBeVisible({ timeout: 30_000 });
+  const storageState = await page.context().storageState();
+  await page.close();
   const lost = [];
-  const until = Date.now() + 150_000;
+  const until = Date.now() + 200_000;
   let n = 0;
   for (; Date.now() < until && lost.length < 4; n++) {
-    await coin(page);
-    const busy = n % 3;
-    // A slow phone: the page's own thread is taken for a while, again and again.
-    if (busy)
-      await page.evaluate((ms) => {
-        setInterval(() => {
-          const t = performance.now();
-          while (performance.now() - t < ms);
-        }, ms + 15);
-      }, busy * 45);
-    await button(page, 'Short').tap({ timeout: 30_000 });
-    const field = (name) => page.getByRole('textbox', { name });
-    await field(/^Worth/).fill('600');
-    const first = await field(/^Worth/).inputValue();
-    await field('Auto-close, a price').fill('62000');
-    const second = await field(/^Worth/).inputValue();
-    await field('Target, a price').fill('57000');
-    await field('Target, a price').blur();
-    // What an amount brings: the button that asks for the wallet. Without one the sheet stands still.
-    const came = await page
-      .getByRole('dialog', { name: 'Short Bitcoin', exact: true })
-      .getByRole('button', { name: /^(Choose your wallet|Open your wallet|Allow trading)/ })
-      .waitFor({ timeout: 4000 })
-      .then(
-        () => true,
-        () => false,
-      );
-    const last = await field(/^Worth/).inputValue();
-    if (!came || first !== '600' || second !== '600' || last !== '600') {
-      const log = await page.evaluate(() => window.__log.slice(-90));
-      lost.push(n);
-      console.log(
-        `LOST try ${n} busy ${busy}: right after "${first}", after the next field "${second}", at the end "${last}", wallet asked ${came}\n${log.join('\n')}`,
-      );
+    // Another machine load for each: none, as many as there are cores, twice as many.
+    const load = Array.from({ length: (n % 3) * cpus().length }, () => spawn(process.execPath, ['-e', 'for(;;);']));
+    const context = await browser.newContext({
+      ...phone,
+      viewport: { width: 393, height: 852 },
+      storageState,
+      baseURL: new URL(process.env.PROBE_BASE ?? 'http://127.0.0.1:3210').href,
+    });
+    try {
+      const one = await context.newPage();
+      one.setDefaultTimeout(30_000);
+      await installTestWallet(one, { privateKey, chainId });
+      await one.addInitScript(() => {
+        const log = (window.__log = []);
+        const name = (e) =>
+          !e || !e.tagName ? String(e && e.nodeName) : e.tagName + '.' + (e.getAttribute('aria-label') || String(e.className)).slice(0, 40);
+        const put = (what, more = '') => {
+          if (log.length < 9000) log.push(`${performance.now().toFixed(1)} ${what} ${more}`);
+        };
+        for (const k of ['focus', 'blur']) {
+          const was = HTMLElement.prototype[k];
+          HTMLElement.prototype[k] = function (...a) {
+            put(
+              'call ' + k,
+              name(this) +
+                ' | ' +
+                String(new Error().stack)
+                  .split('\n')
+                  .slice(1, 5)
+                  .join(' < ')
+                  .replace(/https?:\/\/[^/]+/g, ''),
+            );
+            return was.apply(this, a);
+          };
+        }
+        for (const k of ['focusin', 'focusout', 'beforeinput', 'input', 'touchstart', 'touchend', 'pointerdown', 'mousedown', 'click'])
+          addEventListener(
+            k,
+            (e) =>
+              put(
+                k,
+                name(e.target) +
+                  (e.target && 'value' in e.target ? ` value=${e.target.value}` : '') +
+                  (e.relatedTarget ? ' rel ' + name(e.relatedTarget) : ''),
+              ),
+            true,
+          );
+        addEventListener('error', (e) => put('error', e.message));
+        new MutationObserver((all) => {
+          for (const m of all) {
+            for (const n of m.addedNodes)
+              if (n.nodeType === 1 && n.matches('.sh,.sh *') && (n.matches('.sh') || n.querySelector('input'))) put('added', name(n));
+            for (const n of m.removedNodes)
+              if (n.nodeType === 1 && (n.matches('.sh,input') || n.querySelector('input'))) put('removed', name(n));
+          }
+        }).observe(document, { childList: true, subtree: true });
+      });
+
+      await one.goto('/home');
+      await expectFront(one, 'next');
+      await expect(namedAccount(one, listed.handle)).toBeVisible({ timeout: 30_000 });
+      await one.reload();
+      await expect(namedAccount(one, listed.handle)).toBeVisible({ timeout: 30_000 });
+      await coin(one);
+      await button(one, 'Short').tap({ timeout: 30_000 });
+      const worth = one.getByRole('textbox', { name: /^Worth/ });
+      const how = n % 2 ? 'typed at once' : 'cursor first';
+      let took = null;
+      if (n % 2) {
+        await worth.fill('600');
+        await one.getByRole('textbox', { name: 'Auto-close, a price' }).fill('62000');
+        await one.getByRole('textbox', { name: 'Target, a price' }).fill('57000');
+      } else {
+        await worth.focus();
+        // What takes the cursor away again within the first seconds, with nobody touching anything.
+        took = await expect(worth)
+          .not.toBeFocused({ timeout: 2500 })
+          .then(
+            () => 'the cursor',
+            () => null,
+          );
+        await one.keyboard.insertText('600');
+      }
+      const came = await one
+        .getByRole('dialog', { name: 'Short Bitcoin', exact: true })
+        .getByRole('button', { name: /^(Choose your wallet|Open your wallet|Allow trading)/ })
+        .waitFor({ timeout: 6000 })
+        .then(
+          () => true,
+          () => false,
+        );
+      const last = await worth.inputValue();
+      if (took || !came || last !== '600') {
+        lost.push(n);
+        const log = await one.evaluate(() => window.__log.slice(-120));
+        console.log(
+          `LOST try ${n}, load ${load.length}, ${how}: took ${took}, at the end "${last}", wallet asked ${came}\n${log.join('\n')}`,
+        );
+      } else if (n < 2) console.log(`KEPT try ${n}, ${how}\n${(await one.evaluate(() => window.__log.slice(-40))).join('\n')}`);
+    } finally {
+      for (const p of load) p.kill('SIGKILL');
+      await context.close();
     }
   }
   console.log(`TRIED ${n}, LOST ${lost.length}`);
