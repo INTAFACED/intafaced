@@ -1,9 +1,15 @@
 const p = globalThis.ph.page;
-await p.getByRole('textbox',{name:'From',exact:true}).fill(globalThis.bh);
+await p.getByRole('button',{name:'Take back',exact:true}).tap(); await p.waitForTimeout(5000);
+print((await kit.squash(p.getByRole('dialog').last().or(p.locator('body')).first())).match(/\$1\.07.{0,80}/)?.[0]);
+await ph.go('/money'); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:'Split',exact:true}).filter({visible:true}).first().tap();
+await p.waitForTimeout(2500);
+await p.getByRole('textbox',{name:'The whole bill'}).fill('4.01');
+await p.getByRole('textbox',{name:'With',exact:true}).fill(globalThis.bh);
 await p.waitForTimeout(2000);
 await p.getByRole('button',{name:new RegExp(globalThis.bh.slice(1))}).filter({visible:true}).last().tap({timeout:6000});
 await p.waitForTimeout(2000);
-await ph.snap('ph-ask');
+await ph.snap('ph-split');
 await p.getByRole('button',{name:/^Ask @/}).tap({timeout:8000});
 await p.waitForTimeout(8000);
-await ph.snap('ph-asked');
+await ph.snap('ph-split-sent');
