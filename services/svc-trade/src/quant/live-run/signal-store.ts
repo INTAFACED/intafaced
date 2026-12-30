@@ -481,21 +481,35 @@ export class SignalStore {
   /**
    * The first word about a candle counts. `held`: what was held when the strategy was asked. Where it wants to go on with just that, there is
    * nothing to do: a stop that is hit a moment later stays hit, and nothing is opened again before the next candle.
+   *
+   * `mayBeOld`: signals that can overtake each other on their way. An entry with something newer before it is never carried out, so it isn't taken
+   * in either. They come in one after another, also where two processes hear them: the later one never bears the earlier time.
    */
   async putSignal(
     { userId, runId }: RunKey,
-    { candle, target, held = null }: Pick<RunSignal, 'candle' | 'target'> & { readonly held?: Target | null },
+    {
+      candle,
+      target,
+      held = null,
+      mayBeOld = false,
+    }: Pick<RunSignal, 'candle' | 'target'> & { readonly held?: Target | null; readonly mayBeOld?: boolean },
     now: Date,
-  ): Promise<'new' | 'same' | 'different'> {
+  ): Promise<'new' | 'same' | 'different' | 'overtaken'> {
     const stays = held === target;
-    const made = await this.sql`
-      INSERT INTO trade.quant_run_signals (user_id, run_id, candle, target, received_at, side_then, acted_at, outcome)
-      VALUES (${userId}, ${runId}, ${candle}, ${target}, ${now}, ${held}, ${stays ? now : null}, ${stays ? (target === 'flat' ? 'flat' : 'held') : null})
-      ON CONFLICT DO NOTHING RETURNING candle`;
-    if (made.length > 0) return 'new';
-    const rows = await this.sql<{ target: string }[]>`
-      SELECT target FROM trade.quant_run_signals WHERE user_id = ${userId} AND run_id = ${runId} AND candle = ${candle}`;
-    return rows[0]?.target === target ? 'same' : 'different';
+    return this.sql.begin(async (tx) => {
+      await this.alone(tx, `signals:${userId}:${runId}`);
+      const [there] = await tx<{ target: string }[]>`
+        SELECT target FROM trade.quant_run_signals WHERE user_id = ${userId} AND run_id = ${runId} AND candle = ${candle}`;
+      if (there) return there.target === target ? 'same' : 'different';
+      const [last] = await tx<{ candle: Date | null; received_at: Date | null }[]>`
+        SELECT max(candle) AS candle, max(received_at) AS received_at FROM trade.quant_run_signals WHERE user_id = ${userId} AND run_id = ${runId}`;
+      if (mayBeOld && target !== 'flat' && last?.candle && last.candle > candle) return 'overtaken';
+      await tx`
+        INSERT INTO trade.quant_run_signals (user_id, run_id, candle, target, received_at, side_then, acted_at, outcome)
+        VALUES (${userId}, ${runId}, ${candle}, ${target}, GREATEST(${now}::timestamptz, ${last?.received_at ?? null}::timestamptz), ${held},
+          ${stays ? now : null}, ${stays ? (target === 'flat' ? 'flat' : 'held') : null})`;
+      return 'new';
+    });
   }
 
   async latestSignal({ userId, runId }: RunKey): Promise<RunSignal | null> {
@@ -509,13 +523,13 @@ export class SignalStore {
 
   /**
    * What is to be done now. Every way out is carried out, also one that is older than an entry which came in before it: alerts can overtake each
-   * other. Of the entries only the newest counts, and none that came in before a way out did.
+   * other. Of the entries only the newest counts, and none that came in before a way out did or at the same moment.
    */
   async nextSignal({ userId, runId }: RunKey): Promise<(RunSignal & { readonly isOvertaken: boolean }) | null> {
     const rows = await this.sql`
       SELECT s.candle, s.target, s.received_at, s.acted_at, s.outcome, s.target <> 'flat' AND EXISTS (
         SELECT 1 FROM trade.quant_run_signals f
-        WHERE f.user_id = s.user_id AND f.run_id = s.run_id AND f.target = 'flat' AND f.candle < s.candle AND f.received_at > s.received_at
+        WHERE f.user_id = s.user_id AND f.run_id = s.run_id AND f.target = 'flat' AND f.candle < s.candle AND f.received_at >= s.received_at
       ) AS is_overtaken
       FROM trade.quant_run_signals s
       WHERE s.user_id = ${userId} AND s.run_id = ${runId} AND s.acted_at IS NULL AND (s.target = 'flat' OR s.candle = (

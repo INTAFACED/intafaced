@@ -455,7 +455,11 @@ export class SignalRuns {
     const held = open.find((one) => one.symbol === terms.symbol);
     if ((held?.side ?? 'flat') === signal.target) return held ? 'held' : 'flat';
     if (held) {
-      await this.close(r, held, { venue, hands, key: signalOrderKey(r.runId, signal.candle, 'close'), kind: 'strategy' });
+      const key = signalOrderKey(r.runId, signal.candle, 'close');
+      // An alert can be held back on its way. One that is too old to open says nothing about now, unless it only wants out or already began.
+      if (terms.source === 'alert' && signal.target !== 'flat' && this.isLate(terms, signal) && !(await this.store.order(r, key)))
+        return 'not opened: too long after the alert, so what is open stays open';
+      await this.close(r, held, { venue, hands, key, kind: 'strategy' });
       if ((await this.openOf(venue, r)).some((one) => one.symbol === terms.symbol)) return null;
       if (signal.target === 'flat') return 'closed';
     }

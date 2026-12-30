@@ -11,8 +11,6 @@ const OWN_PATH = ALERT_PATH.replace('/api/trade', '');
 const LASTS_MS = 10 * 60_000;
 const AHEAD_MS = 10_000;
 const MOST_BYTES = 2_048;
-/** So many of the newest signals are looked at to tell an alert that was sent again from one that comes too late. */
-const KNOWN = 200;
 
 const sha256 = (key: string): string => createHash('sha256').update(key).digest('hex');
 
@@ -65,17 +63,11 @@ export async function takeAlert(
   const age = now().getTime() - fired;
   if (age < -AHEAD_MS) return no(400, 'ahead', 'at lies in the future');
   if (age > LASTS_MS) return no(409, 'late', 'this alert fired more than ten minutes ago, so nothing was done');
-  // An entry that something newer has overtaken is never carried out, so it isn't taken in either. A way out always is.
-  if (want !== 'flat') {
-    const known = await store.signals(run, KNOWN);
-    const isKnown = known.some(({ candle, target }) => candle.getTime() === fired && target === want);
-    if (!isKnown && known.some(({ candle }) => candle.getTime() > fired))
-      return no(409, 'overtaken', 'something newer came in before this alert, so nothing was done');
-  }
-  const put = (ms: number) => store.putSignal(run, { candle: new Date(ms), target: want }, now());
+  const put = (ms: number) => store.putSignal(run, { candle: new Date(ms), target: want, mayBeOld: true }, now());
   let is = await put(fired);
   // Two alerts of one second that disagree: the way out is never lost, and nothing else takes the place of the first.
   if (is === 'different' && want === 'flat') is = await put(fired + 1);
+  if (is === 'overtaken') return no(409, 'overtaken', 'something newer came in before this alert, so nothing was done');
   if (is === 'different') return no(409, 'disagrees', 'another alert of the same second wanted something else, and the first one counts');
   return { status: 200, took: is === 'new' ? 'new' : 'again', want };
 }
