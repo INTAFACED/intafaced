@@ -1,6 +1,11 @@
-await page.getByRole('button', { name: /To @trader_.*\$10/s }).click();
-await t.draws(30);
-await t.snap('lost-one');
+const got = [];
+const onR = async (resp) => { if (/\/sign(\?|$)/.test(resp.url())) { await fetch('http://127.0.0.1:17532/?gate=closed'); got.push([resp.status(), Date.now()]); } };
+page.on('response', onR);
+const hold = page.getByRole('button', { name: 'Hold to try it again' });
+await hold.hover(); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(15000);
+page.off('response', onR);
+print('sign answered', got.map(x=>x[0]), await (await fetch('http://127.0.0.1:17532/')).text());
+await t.snap('away-one');
 const d = await page.locator('body').innerText();
-print(d.match(/.{0,300}(Try it again|The connection broke|Nobody can say|never|Nothing left).{0,400}/s)?.[0]);
-print((await page.getByRole('button').allInnerTexts()).slice(-6).join(' || '));
+print(d.match(/Back\n[\s\S]{0,450}/)?.[0]);
