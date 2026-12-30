@@ -1,7 +1,18 @@
-await page.getByRole('button',{name:/^Confirm/}).click();
-await page.waitForTimeout(8000);
-await page.getByRole('tab',{name:/Positions/}).click().catch(()=>page.getByText('Positions',{exact:true}).first().click());
-await page.waitForTimeout(2000);
-print(await t.snap('position'));
-const txt=await page.locator('body').innerText();
-print(txt.slice(txt.indexOf('Positions'), txt.indexOf('Positions')+600));
+await page.getByRole('button',{name:/^Done/}).click();
+await page.waitForTimeout(1500);
+const look = async (line, name) => {
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
+  await page.keyboard.type(line, { delay: 10 });
+  await page.waitForTimeout(2500);
+  print(line, (await page.locator('body').innerText()).split('\n').filter(l=>/Currently|Current leverage|nothing is sent|Then we tell|A stop needs/i.test(l)));
+  if (name) print(await t.snap(name));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+};
+await look('if btc rises to 52k, long btc 0.01 stop 46000', 'withpos-open');
+await look('if btc drops to 44k, short btc 0.02', 'withpos-flip');
+await look('if btc drops to 44k, close half', 'close-half');
+await look('if btc drops to 44k, close', null);
+await look('alert me when btc rises to 52k', 'alert');
+await look('if btc drops to 44k, sell 0.005 btc', 'reduce');
+await look('if eth rises to 1700, long eth 0.1 stop 1500', 'eth-open');
+await look('if btc rises to 52k, buy 0.01 btc coin', 'spot');
