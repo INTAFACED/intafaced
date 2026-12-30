@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Sign out',exact:true}).last().click(); await page.waitForTimeout(8000);
-print(page.url().replace(/^https:\/\/[^/]+/,''), (await page.locator('body').innerText()).slice(0,200));
-print(String(t.settle).slice(0,100), String(kit.signIn).slice(0,700));
+const l = await home('laptop'); await l.go('/money'); await l.page.waitForTimeout(6000);
+const x = await l.page.locator('body').innerText();
+print(x.slice(0,300)); print('AFTER', x.match(/Between you and others[\s\S]{0,500}/)?.[0]);
+print(await l.snap('laptop-after-signin'));
