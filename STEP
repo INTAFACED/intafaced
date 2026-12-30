@@ -16,4 +16,6 @@ const search = async (words) => { await page.keyboard.press('Control+k'); const 
 const options = async () => (await page.getByRole('option').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
 const esc = async () => { for (let i = 0; i < 4 && (await page.getByRole('dialog').filter({ visible: true }).count()); i++) { await page.keyboard.press('Escape'); await kit.wait(400); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-globalThis.__planted = false; const z = show(await state()); print('plant off', { free: z.free, positions: z.positions, orders: z.orders, fills: z.fills.length, funding: z.funding }, new Date().toISOString());
+await esc(); await search('eth'); await page.keyboard.press('Escape'); await kit.wait(500);
+await search('am i safe'); await kit.wait(1500); print('am i safe, flat, asked alone =>', (await kit.squash(found())).slice(0, 300)); await page.keyboard.press('Escape'); await esc();
+const z = await state(); print('end', { sha: kit.here.sha, free: z.free, positions: z.positions.length, orders: z.orders.length });
