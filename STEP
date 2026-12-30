@@ -30,6 +30,22 @@ const begins = async () => {
   }
   return { steps, run: answer.run };
 };
+if (!G.second) {
+  G.first = { start: G.start, accepts: G.accepts };
+  const IDEA = 'Buy BTC on the 1 minute chart when the price is above 100, sell when the price is below 100. 1% stop. $2000 per trade.';
+  await G.fresh();
+  const draft = await G.lab('/drafts', { from: 'words', name: 'TEST buys at once', text: IDEA });
+  const strategy = await G.lab(`/drafts/${draft.draftId}/confirm`, { hash: draft.hash });
+  const day = (ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  const idea = await G.lab('/ideas', { name: 'TEST buys at once', coin: 'BTC', interval: '1m', from: day(2), to: day(1), withoutHeldBack: true });
+  let test = await G.lab(`/ideas/${idea.ideaId}/tests`, { strategyId: strategy.strategyId, money: '3000', costs: { venueFeeBps: '4.5', spreadBps: '0.5', slippageBps: '1', delayMs: 2000 } });
+  const { testId } = test;
+  for (let look = 0; look < 40 && test.state !== 'done'; look += 1) { await G.wait(2000); test = await G.lab(`/tests/${testId}`); }
+  print('typed:', IDEA, '->', test.trust?.verdict, test.trust?.says, 'trades', test.money?.trades);
+  G.start = { ...G.start, name: 'TEST buys at once', testId };
+  G.accepts = test.trust.verdict;
+  G.second = true;
+}
 const until = Date.now() + 8 * 60_000;
 G.rounds ??= [];
 await G.fresh();
