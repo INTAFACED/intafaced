@@ -1,11 +1,4 @@
-await t.go('/home').catch(()=>{});
-await page.getByRole('button',{name:/Test an idea|New idea/}).or(page.getByRole('link',{name:/Test an idea/})).first().click({timeout:3000}).catch(async()=>{ await page.goto(page.url().replace(/\/[^/]*(\?.*)?$/,'/lab')) });
-await page.waitForTimeout(1500);
-for (const n of ['← New idea','New idea','← What you wrote','What you wrote']) await page.getByRole('button',{name:n}).click({timeout:700}).catch(()=>{});
-const box=page.locator('textarea:visible').first();
-await box.fill('Buy BTC on the 5 minute chart when the 14 RSI is below 30, sell when it rises above 55, stop at 3%');
-await page.getByRole('button',{name:'Read it back to me'}).click({timeout:5000}); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Yes, test this/}).click({timeout:5000}); await page.waitForTimeout(3000);
-await t.snap('closed-days');
-print('yes disabled', await page.getByRole('button',{name:/^Yes, test this/}).isDisabled());
-print((await page.locator('body').innerText()).split('\n').filter(l=>/set aside|final check|BTC/i.test(l)).slice(0,10));
+await page.getByRole('button',{name:/buy bitcoin when it drops 5%/}).first().click(); await page.waitForTimeout(2500);
+await t.snap('keeper');
+print('buttons', (await page.locator('button:visible').allInnerTexts()).filter(s=>/What you wrote|final check|Delete|Let it trade/i.test(s)));
+print((await page.locator('body').innerText()).split('\n').filter(l=>/How much its test|with \$|While it held|Just holding/i.test(l)));
