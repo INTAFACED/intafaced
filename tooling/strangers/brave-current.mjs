@@ -21,6 +21,7 @@ for (const url of [customerUrl, venueUrl]) assert.ok(['localhost', '127.0.0.1'].
 const pro = customerUrl + '/trade/futures?from=film&layout=pro&place=positions';
 const report = (...args) => console.log('[current]', ...args);
 const failures = [];
+const paired = process.argv[3] === 'paired';
 const inspectCard = process.argv[3] === 'preview';
 const investigate = process.argv[3] === 'investigate';
 const production = process.argv[2] === 'soak' && (process.argv[3] === 'production' || investigate || inspectCard);
@@ -332,7 +333,9 @@ async function warmSearch(page) {
       }
     });
   });
-  const order = ['parent', 'candidate', 'candidate', 'parent', 'candidate', 'parent', 'parent', 'candidate'];
+  await monitor(page);
+  const order = ['parent', 'candidate', 'candidate', 'parent'];
+  const starts = { parent: 0, candidate: 0 };
   for (const [index, arm] of order.entries()) {
     await page.goto('about:blank');
     const block = index + 1;
@@ -351,9 +354,32 @@ async function warmSearch(page) {
         ).length,
     );
     for (let turn = 1; turn <= 14; turn++) {
-      await measureSearch(page, turn, false, { block, arm, warmup: turn <= 2 });
+      await measureSearch(page, turn, false, { block, arm, phase: turn <= 2 ? 'startup' : 'repeat' });
       await wait(350);
     }
+    const start = starts[arm];
+    const pauses = [0, 0, 50, 50, 125, 125, 125, 125, 50, 50, 0, 0];
+    for (let i = start; i < start + 6; i++) {
+      await measureSearch(page, i + 1, false, { block, arm, phase: 'persistence', pause: pauses[i] });
+      await wait(350);
+    }
+    starts[arm] += 6;
+    await cycle(page);
+    await chart(page);
+    const before = await page.evaluate(() => ({ count: window.plotTrial.frames, at: performance.now() }));
+    await wait(20000);
+    const idle = await page.evaluate(
+      ({ count, at }) => ({
+        frames: window.plotTrial.frames - count,
+        ms: performance.now() - at,
+        foreground: document.visibilityState === 'visible' && document.hasFocus(),
+      }),
+      before,
+    );
+    report('idle check', JSON.stringify({ block, arm, ...idle }));
+    await measureSearch(page, 2, false, { block, arm, phase: 'idle' });
+    await wait(350);
+    await measureSearch(page, 1, false, { block, arm, phase: 'immediate' });
     const account = await page.locator('.topbar [data-goes=account]').count();
     report('block-end', JSON.stringify({ block, arm, plots, errors, account, ...feed }));
     if (!account || errors || !Object.values(feed).some(Boolean)) failures.push('desk ' + block);
@@ -361,6 +387,7 @@ async function warmSearch(page) {
 }
 
 async function measureSearch(page, turn, native, label) {
+  const observeCard = inspectCard || label?.phase === 'persistence';
   const input = 'dialog[open] .cmdPanel input[role=combobox]:focus';
   const query = turn % 2 ? 'eth' : 'sol';
   await page.evaluate(
@@ -371,6 +398,7 @@ async function measureSearch(page, turn, native, label) {
         const r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0 && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       };
+      let firstCard;
       const frame = () => {
         if (m !== window.searchTrial || m.stopped || (m.after && !observeCard) || performance.now() - m.open > 30000) return;
         const el = document.querySelector(input);
@@ -414,6 +442,8 @@ async function measureSearch(page, turn, native, label) {
               const name = reason + ' / ' + preview + ' / ' + hasChart;
               m.transitions ??= [];
               if (name !== m.transitions.at(-1)?.[0] && m.transitions.length < 10) m.transitions.push([name, performance.now() - m.key]);
+              if (exact && !firstCard) firstCard = card;
+              if (firstCard) m.sameCard = (m.sameCard ?? true) && firstCard === card;
               m.latest = reason;
             }
             if (exact && !m.after) {
@@ -486,7 +516,7 @@ async function measureSearch(page, turn, native, label) {
         controller.abort();
       };
     },
-    { input, query, observeCard: inspectCard },
+    { input, query, observeCard },
   );
   try {
     if (native) await nativeShortcut(page, query);
@@ -499,7 +529,7 @@ async function measureSearch(page, turn, native, label) {
         await page.keyboard.type(query.slice(2));
       } else await page.keyboard.type(query);
     }
-    if (inspectCard) await wait(700);
+    if (observeCard) await wait(700);
     await page.waitForFunction(() => !!window.searchTrial.after, null, { timeout: 6000 }).catch(() => {});
   } finally {
     const sample = await page.evaluate((input) => {
@@ -508,11 +538,34 @@ async function measureSearch(page, turn, native, label) {
       return { ...window.searchTrial, length: value?.length ?? 0, match: value === window.searchTrial.query };
     }, input);
     report('key-result', JSON.stringify({ ...label, turn, native, ...sample }));
-    if (inspectCard && sample.latest !== 'ok') failures.push('no persistent price card ' + turn);
-    if (production) {
+    if (observeCard) {
+      const preview = sample.transitions?.some(([v]) => v.endsWith(' / ' + sample.query.toUpperCase() + ' / true'));
+      const continuous = sample.states?.length === 1 && sample.states[0][0] === 'ok';
+      report('persistence', JSON.stringify({ turn, ...label, preview, continuous, sameCard: sample.sameCard, last: sample.latest }));
+      if (sample.latest === 'ok' && sample.sameCard !== true) failures.push('remounted ' + turn);
+      if (sample.latest === 'ok' && turn % 6 === 0) {
+        const week = page.locator('dialog[open] .cmdPanel .inkline .tabs button').filter({ hasText: /^1W$/ }).first();
+        const clicked = await week.click({ timeout: 2000 }).then(
+          () => true,
+          () => false,
+        );
+        await wait(300);
+        const active = clicked && (await week.getAttribute('aria-pressed', { timeout: 1000 }).catch(() => null)) === 'true';
+        const same =
+          (await page
+            .locator('dialog[open] .cmdPanel button.pricecard b small')
+            .first()
+            .textContent({ timeout: 1000 })
+            .catch(() => null)) === query.toUpperCase();
+        report('range', JSON.stringify({ turn, ...label, clicked, active, same }));
+        if (!active || !same) failures.push('one week ' + turn);
+      }
+      if (sample.latest !== 'ok' || !preview || !continuous) failures.push((label?.arm ?? '') + ' persistent card ' + turn);
+    }
+    if (production || paired) {
       for (const metric of ['focus', 'feedback', 'after']) {
         if (!(sample[metric] >= 0 && sample[metric] <= 100))
-          failures.push((label?.phase ?? 'session') + ' ' + turn + ' ' + metric + ' limit');
+          failures.push((label?.arm ?? '') + ' ' + (label?.phase ?? 'session') + ' ' + turn + ' ' + metric + ' limit');
       }
       if (sample.card !== sample.query.toUpperCase() || sample.domFocus == null) failures.push('identity or focus ' + turn);
     }
@@ -528,7 +581,7 @@ async function measureSearch(page, turn, native, label) {
       failures.push('key or answer ' + turn);
     for (let n = 0; n < 2 && (await page.locator('dialog[open] .cmdPanel').isVisible()); n++) await page.keyboard.press('Escape');
     await page.locator('dialog[open] .cmdPanel').waitFor({ state: 'hidden', timeout: 3000 });
-    if (production && (investigate || sample.focus > 100 || sample.after > 100 || label?.phase === 'diagnostic')) {
+    if (paired || (production && (investigate || sample.focus > 100 || sample.after > 100 || label?.phase === 'diagnostic'))) {
       const frames = await page.evaluate(() =>
         window.slowFrames.filter((f) => f.at + f.duration >= window.searchTrial.open && f.at <= window.searchTrial.lastFrame),
       );

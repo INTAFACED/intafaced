@@ -28,8 +28,9 @@ concurrency:
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
-  # Build and run the pinned production TEST app. Only the probes come from this branch.
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && '7785c90588db1cfcf206f3a8639c3c8dac28c95d' || github.sha }}
+  # Both frontends are production TEST builds. Only the probes come from this branch.
+  PARENT_PRODUCT: 42e7bd8e364f3044572dd4a0e572521366ecbb96
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && 'c97f46e51b5a6e5eca599b3fa7ed4c5d0cefc307' || github.sha }}
 
 jobs:
   build-practice-js:
@@ -56,6 +57,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.PRODUCT }}
+          fetch-depth: 2
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -85,8 +87,11 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$PRODUCT"
           git diff --exit-code HEAD -- apps packages services crates
+          test "$(git rev-parse HEAD^)" = "$PARENT_PRODUCT"
+          git diff --exit-code HEAD^ HEAD -- packages services crates pnpm-lock.yaml
           echo "Building product $PRODUCT, FAST_FRONT=$LOCAL_STACK_FAST_FRONT"
-          git ls-tree HEAD apps/customer/src/next/ui/{desk/desk.css,glass/press.css,glass/wake.ts} apps/customer/src/features/trade/venue/shared-read.ts apps/customer/src/next/live/market.ts
+          git diff --name-status HEAD^ HEAD
+          git ls-tree HEAD apps/customer/src/next/ui/desk/{Commands,ChartPreview}.tsx
           pnpm --filter @intafaced/customer... \
                --filter @intafaced/svc-identity... \
                --filter @intafaced/svc-protocol... \
@@ -100,7 +105,23 @@ jobs:
                --filter @intafaced/venue-sim... \
                --filter @intafaced/venue-hyperliquid... \
                build
-          sha256sum apps/customer/dist/index.html
+      - name: Build the first parent with the same production TEST settings
+        if: env.PRODUCT != github.sha
+        env:
+          VITE_MONEY: test
+          LOCAL_STACK_FAST_FRONT: '0'
+        run: |
+          mv apps/customer/dist "$RUNNER_TEMP/search-candidate"
+          git switch --detach "$PARENT_PRODUCT"
+          git diff --exit-code HEAD -- apps packages services crates
+          echo "Building parent $(git rev-parse HEAD), FAST_FRONT=$LOCAL_STACK_FAST_FRONT"
+          git ls-tree HEAD apps/customer/src/next/ui/desk/{Commands,ChartPreview}.tsx
+          pnpm --filter @intafaced/customer build
+          mv apps/customer/dist "$RUNNER_TEMP/search-parent"
+          git switch --detach "$PRODUCT"
+          mv "$RUNNER_TEMP/search-candidate" apps/customer/dist
+          sha256sum apps/customer/dist/index.html "$RUNNER_TEMP/search-parent/index.html"
+          ! cmp -s apps/customer/dist/index.html "$RUNNER_TEMP/search-parent/index.html" || exit 1
       - name: Pack JS build outputs
         run: |
           git ls-files --others --ignored --exclude-standard --directory \
@@ -108,6 +129,9 @@ jobs:
             | grep -E '/dist/?$' > "$RUNNER_TEMP/js-outputs.txt"
           mkdir -p "$RUNNER_TEMP/js-build"
           tar -cf "$RUNNER_TEMP/js-build/js-outputs.tar" -T "$RUNNER_TEMP/js-outputs.txt"
+          if [[ "$PRODUCT" != "$GITHUB_SHA" ]]; then
+            tar -rf "$RUNNER_TEMP/js-build/js-outputs.tar" -C "$RUNNER_TEMP" search-parent
+          fi
           du -sh "$RUNNER_TEMP/js-build"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -120,7 +144,7 @@ jobs:
     name: Real Windows Chrome (shard ${{ matrix.shard }})
     needs: [build-practice-js]
     runs-on: windows-latest
-    timeout-minutes: ${{ (matrix.shard == 'soak') && 160 || 30 }}
+    timeout-minutes: ${{ matrix.shard == 'soak' && 160 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -261,7 +285,7 @@ jobs:
           if (!$browser) { throw 'Brave executable missing' }
           Write-Host "Brave $($browser.VersionInfo.ProductVersion)"
           "WINDOWS_BRAVE=$($browser.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Observe exact Search cards alongside a chart preview on the TEST desk
+      - name: Compare visible Search prices in headed Windows Brave on one TEST desk
         if: matrix.shard == 'visibility'
         shell: bash
         run: |
@@ -273,9 +297,7 @@ jobs:
           test -n "$rows"
           export INTAFACED_SANCTIONS_REGIONS="$rows"
           export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
-          export TEST_STREAM_PORT="$ws_port"
-          export CUSTOMER_WS_URL="http://127.0.0.1:43907"
-          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-current.mjs soak preview
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-current.mjs search paired
       - name: Exercise the current Windows Brave desk
         if: matrix.shard == 'current' || matrix.shard == 'soak' || matrix.shard == 'keyboard' || matrix.shard == 'marks'
         env:
