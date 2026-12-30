@@ -1,4 +1,9 @@
-await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
-await page.getByText(/^Open orders/).first().click(); await page.waitForTimeout(1500);
-await t.snap('open-orders');
-print(await page.getByRole('button').evaluateAll(a=>a.map(b=>b.getAttribute('aria-label')||b.innerText).filter(x=>/cancel/i.test(x))));
+await page.getByRole('button',{name:'Cancel BTC limit'}).first().click(); await page.waitForTimeout(1500);
+const dlg=()=>page.getByRole('dialog').allInnerTexts().then(a=>a.join(' | ').replace(/\s+/g,' ').slice(0,700));
+print(await dlg());
+await page.evaluate(()=>{window.__drop=1; window.__sent=[]});
+await page.getByRole('dialog').getByRole('button',{name:/^Confirm/}).click();
+let last=''; for(let i=0;i<60;i++){ await page.waitForTimeout(500); const x=await dlg(); const k=x.replace(/· \d+s/,''); if(k!==last){ last=k; print((i*0.5)+'s: '+x); await t.snap('cancel-'+i).catch(()=>{}); } if(/Exchange answered|Declined/.test(x)) break; }
+await page.waitForTimeout(3000); print('later: '+await dlg()); await t.snap('cancel-end');
+print('sent', await page.evaluate(()=>window.__sent));
+print(kit.bookLine(await kit.venueBook(user)));
