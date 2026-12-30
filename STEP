@@ -1,0 +1,12 @@
+print(await t.long('BTC', 1000));
+await page.waitForTimeout(3000);
+print(await t.close('BTC'));
+print(await t.long('ETH', 500));
+await page.waitForTimeout(2000);
+print(await t.close('ETH', { half: true }));
+await page.waitForTimeout(2000);
+print(await t.close('ETH'));
+await t.go('/money');
+await page.waitForTimeout(3000);
+print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).slice(0,50)));
+await t.snap('money');
