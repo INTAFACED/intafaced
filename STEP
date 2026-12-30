@@ -1,13 +1,6 @@
-await b.page.bringToFront(); await b.page.getByRole('button',{name:'Say no',exact:true}).last().click(); await kit.wait(6000);
-let q=await b.page.locator('body').innerText(); print('B after no:', q.slice(q.lastIndexOf('Back\n'), q.lastIndexOf('Back\n')+250));
-await page.bringToFront(); await t.go('/home'); await t.go('/money'); await kit.wait(6000); let s=await form(); print('A', s.slice(s.indexOf('Between you and others'), s.indexOf('Between you and others')+200));
-// a link taken back
-await openPay(page); await page.getByRole('tab',{name:'Pay',exact:true}).click(); await kit.wait(1000);
-const other=page.getByRole('button',{name:/Choose somebody else/}); if(await other.count()) await other.first().click(); await kit.wait(500);
-await page.getByRole('button',{name:'By link',exact:true}).first().click(); await kit.wait(500);
-await page.getByRole('textbox',{name:/In the link/}).fill('0.90'); await page.getByRole('textbox',{name:'For',exact:true}).fill('take back test'); await kit.wait(600);
-await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(2500); await hold(page,/Hold to make the link/); await kit.wait(22000);
-s=await form(); print((s.match(/Your wallet\n(?:−?\$[\d.,]+\n)?\$[\d.,]+\nDollars\n\$[\d.,]+/)||[''])[0]); print(s.slice(s.lastIndexOf('Back\n'), s.lastIndexOf('Back\n')+300));
-await page.getByRole('button',{name:'Take back',exact:true}).first().click(); await kit.wait(2500); await t.snap('takeback');
-s=await form(); print('after press:', s.slice(s.lastIndexOf('Back\n'), s.lastIndexOf('Back\n')+500));
-print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>/hold|take|back/i.test(y)).join(' | ')));
+await kit.wait(60000); await t.go('/home'); await t.go('/money'); await kit.wait(6000); let s=await form(); print((s.match(/Your wallet\n(?:−?\$[\d.,]+\n)?\$[\d.,]+\nDollars\n\$[\d.,]+/)||[''])[0]); print(s.slice(s.indexOf('Between you and others'), s.indexOf('Between you and others')+200));
+await t.snap('takenback');
+// on-chain room
+await t.go('/money'); await page.getByRole('button',{name:/^EthereumETH.*Buy/}).first().click().catch(async e=>print(kit.why(e))); await kit.wait(5000); await t.snap('eth-buy');
+s=await form(); print(page.url().replace('https://app.local-test.invalid','')); print(s.slice(0,1500));
+print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')+(y.disabled?' (off)':'')).filter(Boolean).join(' | ')));
