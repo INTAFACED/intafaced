@@ -1,3 +1,0 @@
-await page.getByRole('button',{name:'Back',exact:true}).click(); await page.waitForTimeout(2000); await t.snap('bill-list'); let tx=await page.locator('body').innerText(); print(tx.slice(tx.indexOf('Between you and others')));
-await t.go('/home'); await t.go('/money'); await page.waitForTimeout(6000); tx=await page.locator('body').innerText(); print(tx.slice(tx.indexOf('What moved'), tx.indexOf('What moved')+250));
-const ph = await home('phone'); await ph.go('/money'); await ph.page.waitForTimeout(6000); await ph.snap('money'); tx=await ph.page.locator('body').innerText(); print('PHONE', tx.slice(0,1500));
