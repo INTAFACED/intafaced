@@ -1,4 +1,4 @@
-await page.waitForTimeout(8000);
+await page.getByRole('button',{name:/Pay somebody/}).first().click(); await page.waitForTimeout(6000);
 const x = await page.locator('body').innerText();
-print(x.split('Save it as a file')[1]); print('n', (x.match(/Nothing left so far/g)||[]).length);
-print(await page.locator('button:visible').evaluateAll(a=>a.map(e=>e.innerText.replace(/\s+/g,' ')).filter(s=>/lunch|tickets|gym|Pay somebody|Nothing/.test(s))));
+print(x.split('Between you and others')[1]?.slice(0,500));
+print(await t.snap('laptop-after-signin-list'));
