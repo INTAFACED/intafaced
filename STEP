@@ -1,7 +1,16 @@
-await page.getByRole('button',{name:/Buy ETH for \$1,000 at \$1,200/}).last().click().catch(e=>print('open',String(e).slice(0,100)));
-await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/Make certain/}).click();
-await page.waitForTimeout(15000);
-await t.snap('certain');
-const tx=await page.getByRole('dialog').last().innerText(); print(tx.slice(Math.max(0,tx.indexOf('Buy ETH for'))).slice(0,700));
-print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).slice(-20)));
+const open=async()=>{
+  for(let i=0;i<3;i++){ const c=page.getByRole('button',{name:'Close',exact:true}); if(await c.count()) { await c.last().click(); await page.waitForTimeout(800);} }
+  await page.getByRole('button',{name:/^Ethereum/}).first().click(); await page.waitForTimeout(2000);
+};
+await open();
+const d=page.getByRole('dialog').last();
+await d.getByRole('button',{name:'Buy',exact:true}).click(); await page.waitForTimeout(1500);
+await page.getByRole('tab',{name:'From my wallet'}).click().catch(()=>{}); await page.waitForTimeout(1500);
+await page.getByRole('tab',{name:'Regularly'}).click(); await page.waitForTimeout(1000);
+await page.getByRole('textbox').first().fill('100');
+await page.waitForTimeout(3000);
+await t.snap('weekly-form');
+let tx=await page.getByRole('dialog').last().innerText(); print(tx.slice(tx.indexOf('It lands')));
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(6000);
+await t.snap('weekly-review');
+tx=await page.getByRole('dialog').last().innerText(); print(tx.slice(-1500));
