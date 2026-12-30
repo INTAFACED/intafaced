@@ -557,14 +557,16 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
               >
                 Say no
               </button>
-              <button
-                type="button"
-                className="m-copy"
-                disabled={!!a.busy}
-                onClick={() => void a.act(x.id, 'no for good').then((ok) => ok && sayNo(false))}
-              >
-                No, and no more asking
-              </button>
+              {x.may.includes('no for good') ? (
+                <button
+                  type="button"
+                  className="m-copy"
+                  disabled={!!a.busy}
+                  onClick={() => void a.act(x.id, 'no for good').then((ok) => ok && sayNo(false))}
+                >
+                  No, and no more asking
+                </button>
+              ) : null}
             </>
           ) : (
             <button type="button" className="m-copy" onClick={() => sayNo(true)}>

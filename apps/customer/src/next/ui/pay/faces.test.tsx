@@ -9,6 +9,7 @@ import type { Me } from '../../plug/person.ts';
 import type { AskDraft, Pay, PayCame, Payee, PayItem, PayOutcome, PayReviewed } from '../../plug/pay.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
+import type { Asset } from '../../plug/markets.ts';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Presses } from '../phone/home.tsx';
 import { Opens } from '../phone/opens.ts';
@@ -251,8 +252,21 @@ test.each([
   expect(says()[0]).toMatch(/^Hold to pay/);
 });
 
+// Catches: "send eth 0.5" read as fifty cents for whoever is called eth.
 test('a sentence opens the filled-in form, and an address or a place of their own stays what it was', () => {
-  const plug = plugOf(payOf({}));
+  const doge = partial<Asset>({
+      id: 'DOGE',
+      symbol: 'DOGE',
+      name: 'Dogecoin',
+      group: 'crypto',
+      main: 'DOGE-PERP',
+      markets: ['DOGE-PERP'],
+      own: null,
+    }),
+    plug: Plug = {
+      ...plugOf(payOf({})),
+      daily: partial<NonNullable<Plug['daily']>>({ assets: live([doge]), asset: (id) => live(id === 'DOGE' ? doge : null) as never }),
+    };
   expect(formsOf(plug, 'split 120 with ana, ben and leo')).toMatchObject([
     {
       title: 'Split $120 with @ana, @ben and @leo',
@@ -260,7 +274,19 @@ test('a sentence opens the filled-in form, and an address or a place of their ow
     },
   ]);
   expect(formsOf(plug, 'please pay leo 50 every month')[0]?.page).toMatchObject({ k: 'pay', way: 'pay', names: ['leo'], every: 'month' });
-  for (const other of ['pay trading 50', 'send 20 to 0x00000000000000000000000000000000000000aa', 'buy 50 of eth'])
+  // Whoever means a person of that name writes the @.
+  expect(formsOf(plug, 'pay @sol 20')[0]?.page).toMatchObject({ k: 'pay', names: ['sol'], amount: '20' });
+  expect(formsOf(plug, 'ask sol for 20')[0]?.page).toMatchObject({ k: 'pay', way: 'ask' });
+  for (const other of [
+    'send eth 0.5',
+    'send usdc 50',
+    'give 2 to doge',
+    'send dogecoin 5',
+    'send 50 to savings',
+    'pay trading 50',
+    'send 20 to 0x00000000000000000000000000000000000000aa',
+    'buy 50 of eth',
+  ])
     expect(
       formsOf(plug, other).some((f) => f.page.k === 'pay'),
       other,

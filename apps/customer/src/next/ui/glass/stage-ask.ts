@@ -257,7 +257,20 @@ const BESIDE =
 /** "Close my account" ends no trade: the line that closes the account answers it. */
 const ACCOUNT = /^close (?:my |the |this )?account(?: (?:please|now))*$/;
 /** "Pay trading 50" is about a place of their own, and no person. */
-const PLACES = /^(?:trading|wallet|spending|futures|spot|account|desk|bank|card|cash|fees?|everyone|everybody|them|him|her)$/i;
+const PLACES =
+  /^(?:trading|wallet|spending|savings?|vault|pot|safe|exchange|futures|spot|account|desk|bank|card|cash|fees?|everyone|everybody|them|him|her)$/i;
+/** Dollars, and the coins that everybody names, also while the list of what is traded isn't there yet. */
+const COIN = /^(?:usdc?|usdt|dollars?|eth|ether|ethereum|btc|bitcoin|sol|solana)$/i;
+/** "Send eth 0.5" is half a coin, and nobody called eth is paid fifty cents. Whoever means a person of that name writes the @. */
+function isCoin(plug: Plug, name: string, words: string): boolean {
+  if (words.toLowerCase().includes(`@${name.toLowerCase()}`)) return false;
+  const is = (one: string | null | undefined): boolean => one?.toLowerCase() === name.toLowerCase();
+  return (
+    COIN.test(name) ||
+    !!known(plug.daily?.assets.read())?.some((a) => is(a.symbol) || is(a.name)) ||
+    !!known(plug.holdings.read())?.some((h) => is(h.asset) || is(h.name))
+  );
+}
 /** A sentence about paying people. An address or a name they gave one stays with the form for addresses. */
 function payOf(plug: Plug, words: string): Opens | null {
   if (known(plug.pay?.here.read()) !== true) return null;
@@ -266,6 +279,7 @@ function payOf(plug: Plug, words: string): Opens | null {
   const { way, amount, names, note, every, link, me } = said,
     calls = new Set((known(plug.money?.people.read()) ?? []).flatMap((p) => (p.name ? [p.name.toLowerCase()] : [])));
   if (way === 'pay' && !names.length && !link) return null;
+  if (way === 'pay' && names.some((n) => isCoin(plug, n, words))) return null;
   if (way === 'pay' && names.length === 1 && calls.has(names[0]!.toLowerCase())) return null;
   if (names.length > 1 && way === 'pay') return null;
   const who = listOf(names.map((n) => `@${n}`)),
