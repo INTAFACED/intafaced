@@ -1,5 +1,3 @@
-await page.getByRole('button', { name: /^Test an idea/ }).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /Follow the trend/ }).click(); await page.waitForTimeout(8000);
-await t.snap('g-laptop-idea2');
-print((await page.locator('body').innerText()).slice(-1200).replace(/\n+/g,' | '));
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(Boolean).slice(-10).join(' || ').replace(/\n/g,' '));
+await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(8000);
+await t.snap('g-laptop-idea3');
+print((await page.locator('body').innerText()).split('Test an idea').slice(1).join(' ').slice(0,1500).replace(/\n+/g,' | '));
