@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
-import { signalWorld, type SignalWorld } from '../quant/live-run/signal-runs.testkit.js';
+import { moment, signalWorld, type SignalWorld } from '../quant/live-run/signal-runs.testkit.js';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 import { CopiesSeen } from './account-copy.js';
 import { practiceRunsRouter } from './practice-runs.js';
@@ -24,7 +24,8 @@ describe('a daily limit that was reached on one practice account', () => {
   });
   afterAll(async () => db?.drop(), 30_000);
 
-  const runsOf = (w: SignalWorld, told = new ReachedByAccount(db.sql)) => {
+  const toldOf = (w: SignalWorld) => new ReachedByAccount(db.sql, w.now);
+  const runsOf = (w: SignalWorld, told = toldOf(w)) => {
     const context = { principal: w.person, service: null, region: 'XX', requestId: 'r' } as Context;
     const strategies = (whose: { userId: string; venueId: string; owner: string }) => w.first.store.working(whose);
     const deps = { working: async () => 0, strategies, told };
@@ -32,6 +33,7 @@ describe('a daily limit that was reached on one practice account', () => {
     const now = async () => caller.get({ owner: w.owner });
     return {
       now,
+      caller,
       again: async () => caller.start({ owner: w.owner, turn: (await now()).turn, start: '10000' }),
       back: async (run: string) => caller.back({ owner: w.owner, turn: (await now()).turn, run }),
     };
@@ -89,7 +91,7 @@ describe('a daily limit that was reached on one practice account', () => {
     const { now, again } = runsOf(w);
     const { stands: first } = await now();
     await again();
-    const told = new ReachedByAccount(db.sql);
+    const told = toldOf(w);
     vi.spyOn(told, 'stands').mockRejectedValue(new Error('TEST: the process ended here'));
     expect(await runsOf(w, told).back(first)).toMatchObject({ stands: first });
     await expect(buys(w)).rejects.toMatchObject(SHUT);
@@ -113,7 +115,7 @@ describe('a daily limit that was reached on one practice account', () => {
     await reached(w);
     const { now, back } = runsOf(w);
     const { stands: first, turn } = await now();
-    const told = new ReachedByAccount(db.sql);
+    const told = toldOf(w);
     const whose = { userId: w.userId, venueId: 'practice', owner: w.owner };
     const { again } = runsOf(w, told);
     await again();
@@ -129,7 +131,7 @@ describe('a daily limit that was reached on one practice account', () => {
   it('counts where nobody noted how an account was left', async () => {
     const w = world();
     await reached(w);
-    const told = new ReachedByAccount(db.sql);
+    const told = toldOf(w);
     const whose = { userId: w.userId, venueId: 'practice', owner: w.owner };
     await told.leaves(whose, { from: 'the copy', to: null });
     await told.stands(whose, { account: 'fresh', isFresh: true });
@@ -137,5 +139,81 @@ describe('a daily limit that was reached on one practice account', () => {
     await told.leaves(whose, { from: 'fresh', to: 'the one before the copy' });
     await told.stands(whose, { account: 'the one before the copy', isFresh: false });
     await expect(buys(w)).rejects.toMatchObject(SHUT);
+  });
+
+  // Catches: two tabs that change the account at the same moment, and the slower one lifts a limit that was reached on the one that stands there.
+  it.each([
+    { slow: 'its own change', at: 'exchange' as const },
+    { slow: 'its own note', at: 'note' as const },
+  ])('stays reached whichever tab is slower with $slow', async ({ at }) => {
+    const w = world();
+    await reached(w);
+    const { now, caller, again, back } = runsOf(w);
+    const { stands: first } = await now();
+    await again();
+    await buys(w);
+    await w.press(w.byHand('sell', '0.01', { reduceOnly: true }));
+    const { turn } = await now();
+    const [waits, goesOn] = [moment(), moment()];
+    if (at === 'exchange') {
+      const start = w.venue.startRun.bind(w.venue);
+      vi.spyOn(w.venue, 'startRun').mockImplementationOnce(async (...asked) => {
+        waits.now();
+        await goesOn.is;
+        return start(...asked);
+      });
+      const slow = caller.start({ owner: w.owner, turn, start: '10000' });
+      await waits.is;
+      expect(await caller.back({ owner: w.owner, turn, run: first })).toMatchObject({ stands: first });
+      goesOn.now();
+      expect(await slow).toMatchObject({ stands: first });
+    } else {
+      const told = toldOf(w);
+      const stands = told.stands.bind(told);
+      vi.spyOn(told, 'stands').mockImplementationOnce(async (...asked) => {
+        waits.now();
+        await goesOn.is;
+        return stands(...asked);
+      });
+      const slow = runsOf(w, told).again();
+      await waits.is;
+      expect(await back(first)).toMatchObject({ stands: first });
+      goesOn.now();
+      await slow;
+    }
+    expect((await now()).stands).toBe(first);
+    await expect(buys(w)).rejects.toMatchObject(SHUT);
+    expect((await w.first.store.person({ userId: w.userId, venueId: 'practice', owner: w.owner })).reachedAt).not.toBeNull();
+  });
+
+  // Catches: a second press that arrives late and lifts what was reached meanwhile on the very account it began.
+  it('stays reached on a fresh account under a late second press', async () => {
+    const w = world();
+    await w.agree();
+    await w.setPersonLimit('50');
+    const { now, caller } = runsOf(w);
+    await buys(w);
+    await w.press(w.byHand('sell', '0.01', { reduceOnly: true }));
+    const { turn } = await now();
+    const [waits, goesOn] = [moment(), moment()];
+    const start = w.venue.startRun.bind(w.venue);
+    vi.spyOn(w.venue, 'startRun').mockImplementationOnce(async (...asked) => {
+      waits.now();
+      await goesOn.is;
+      return start(...asked);
+    });
+    const press = () => caller.start({ owner: w.owner, turn, start: '10000' });
+    const slow = press();
+    await waits.is;
+    const { stands } = await press();
+    await reached(w);
+    goesOn.now();
+    expect(await slow).toMatchObject({ stands });
+    for (let more = 0; more < 2; more += 1) {
+      w.wait(1_000);
+      await toldOf(w).stands({ userId: w.userId, venueId: 'practice', owner: w.owner }, { account: stands, isFresh: true });
+      await expect(buys(w)).rejects.toMatchObject(SHUT);
+      expect((await w.first.store.person({ userId: w.userId, venueId: 'practice', owner: w.owner })).reachedAt).not.toBeNull();
+    }
   });
 });
