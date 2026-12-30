@@ -1,5 +1,6 @@
 const l = await home('laptop'); const p = l.page;
-await p.getByRole('button',{name:/^Ethereum 0\.01/}).first().click(); await p.waitForTimeout(4000);
-print(p.url().replace(/^https?:\/\/[^/]+/,''));
-print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
-await l.snap('21-eth');
+const tx = await p.locator('body').innerText();
+print(tx.slice(tx.indexOf('Traded in 24h')).replace(/\n+/g,' | ').slice(0,1500));
+print((await p.getByRole('button').allInnerTexts()).filter(x=>/wallet|own|buy|sell|swap/i.test(x)));
+print(await p.getByRole('tab').allInnerTexts(), await p.getByRole('radio').allInnerTexts());
+await l.snap('21-eth-b');
