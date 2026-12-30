@@ -1,6 +1,5 @@
-await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
 await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(2500);
 await page.evaluate(() => { const real = window.fetch; let cuts = 1; window.CUTS = []; window.fetch = async (...a) => { const u = String(a[0]?.url ?? a[0]); const r = await real(...a); if (/client\/sendtx/.test(u) && cuts-- > 0) { window.CUTS.push([r.status, (await r.text()).slice(0, 80)]); throw new TypeError('Failed to fetch'); } return r; }; });
-const screen = async (n) => { const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = w.search(/For your taxes/); print(n, w.slice(i > 0 ? i : -900).slice(0, 1200)); };
-try { print(String(await Promise.race([t.back(50), new Promise((r) => setTimeout(() => r('no end after 40s'), 40000))])).slice(0, 300)); } catch (e) { print('back', String(e).slice(0, 200)); }
-print(await page.evaluate(() => window.CUTS)); await screen('AFTER'); print(SAID.splice(0)); print(await t.snap('cut5'));
+const screen = async (n) => { const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = w.search(/For your taxes/); print(n, w.slice(i > 0 ? i : -900).slice(0, 1100)); };
+try { print(String(await Promise.race([t.back(30), new Promise((r) => setTimeout(() => r('no end after 50s'), 50000))])).slice(0, 300)); } catch (e) { print('back', String(e).slice(0, 200)); }
+print(await page.evaluate(() => window.CUTS)); await screen('AFTER'); print(await t.snap('cut6'));
