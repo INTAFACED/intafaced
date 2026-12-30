@@ -418,13 +418,10 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
     }
 
     /// The longest from the first claim on: it is stopped on the last day, answered on the last day, and then it takes its wait. When a friend is fooled
-    /// into stopping it as well, the last two happen again. With five guardians one who is fooled can also make a claim of two bad ones a strong one,
-    /// and the friends have longer to answer that.
+    /// into stopping it as well, the last two happen again. It is the same for every number of guardians.
     uint256 private constant ANSWERED = 5 + 6 + 14;
 
-    function _answeredAgain() private view returns (uint256) {
-        return ANSWERED + 6 + 14 + (_to() > 4 ? 7 : 0);
-    }
+    uint256 private constant ANSWERED_AGAIN = ANSWERED + 6 + 14;
 
     /// The fewest that may overrule: more than a quorum, and so many that the rest are fewer than one.
     function _least(uint256 n, uint256 q) private pure returns (uint256) {
@@ -465,7 +462,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
                 }
             }
         }
-        _done(8_000, ANSWERED, _answeredAgain());
+        _done(8_000, ANSWERED, ANSWERED_AGAIN);
     }
 
     // The same when they answer the stop only after the freeze: they still get it, though the key could pay within its limits again meanwhile.
@@ -495,7 +492,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
                 }
             }
         }
-        _done(1_000, ANSWERED, _answeredAgain());
+        _done(1_000, ANSWERED, ANSWERED_AGAIN);
     }
 
     // Catches: fewer guardians than overrule the key who take the account, or hold it up for ever, against somebody who has the key and looks in time.
