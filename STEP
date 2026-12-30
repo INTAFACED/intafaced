@@ -1,17 +1,8 @@
-const state = async (tag) => {
-  await t.go('/home'); await page.waitForTimeout(6000);
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
-  await page.keyboard.type('day limit'); await page.waitForTimeout(3000);
-  print(tag, 'SEARCH:', (await page.getByRole('option').allInnerTexts()).join(' / ').replace(/\s+/g,' '));
-  await t.snap(tag + '-search');
-  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-  const body = (await page.locator('body').innerText()).replace(/\s+/g,' ');
-  print(tag, 'HOME:', (body.match(/.{0,100}(Day limit|Daily limit).{0,120}/gi)||[]).join(' || '));
-  await t.snap(tag + '-home');
-};
-await state('reached');
+await t.go('/home'); await page.waitForTimeout(3000);
 await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
-await page.keyboard.type('long btc 100'); await page.waitForTimeout(3000);
-print('ORDER:', (await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,200}(limit).{0,200}/i)?.[0]);
-await t.snap('reached-order');
-await page.keyboard.press('Escape');
+await page.keyboard.type('begin again'); await page.waitForTimeout(2000);
+print((await page.getByRole('option').allInnerTexts()).join(' / ').replace(/\s+/g,' '));
+await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+await t.snap('begin-room');
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/You have .{0,700}/)?.[0]);
