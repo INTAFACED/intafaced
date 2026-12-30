@@ -1,4 +1,3 @@
-// Short, signed-out Windows test on the local practice stack. No Playwright page, focus emulation or synthetic lifecycle events.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -10,24 +9,10 @@ const { customerUrl, venueUrl } = JSON.parse(fs.readFileSync(path.join(process.e
 assert.equal(process.platform, 'win32');
 assert.equal(new URL(customerUrl).hostname, 'localhost');
 assert.equal(new URL(venueUrl).hostname, '127.0.0.1');
-const pro = customerUrl + '/trade/futures?from=film&layout=pro&place=positions';
-const report = (what, record) => console.log('[visibility]', what, JSON.stringify(record));
-// Run each timing in its own clean profile on the same local TEST services.
-if (process.argv[2] === 'freeze-pair') {
-  let failed = false;
-  for (const delay of [0, 650]) {
-    report('case start', { delay });
-    const worker = spawn(process.execPath, [process.argv[1], 'freeze', String(delay)], { stdio: 'inherit' });
-    const [status] = await once(worker, 'exit');
-    report('case end', { delay, status });
-    if (status !== 0) failed = true;
-  }
-  process.exit(failed ? 1 : 0);
-}
-let delayMs = Number(process.argv[3] ?? 0);
-assert.ok([0, 650].includes(delayMs));
-let catchingUp = false;
-const timings = [];
+import { chromium } from '@playwright/test';
+const report = (what, record) => console.log('[current]', what, JSON.stringify(record));
+const feed = { marks: 0, closes: 0, errors: 0, sockets: 0 };
+const sockets = new Map();
 const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'brave-tab-'));
 const browser = spawn(
   process.env.WINDOWS_BRAVE,
@@ -44,9 +29,7 @@ const browser = spawn(
 );
 const browserId = browser.pid;
 assert.ok(Number.isSafeInteger(browserId) && browserId > 0);
-const failures = [];
-let stage = 'launch',
-  blockedOrders = 0,
+let blockedOrders = 0,
   exceptions = 0,
   ws;
 async function until(test, timeout = 15000) {
@@ -58,7 +41,7 @@ async function until(test, timeout = 15000) {
   } while (Date.now() < end);
   return null;
 }
-async function attach() {
+async function address() {
   const port = await until(() => {
     try {
       return Number(fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
@@ -67,12 +50,18 @@ async function attach() {
     }
   });
   assert.ok(Number.isInteger(port) && port > 0 && port < 65536);
-  const base = '127.0.0.1:' + port;
+  return '127.0.0.1:' + port;
+}
+async function connect() {
+  return chromium.connectOverCDP('http://' + (await address()), { timeout: 20000, noDefaults: true });
+}
+async function attach(targetId) {
+  const base = await address();
   const target = await until(async () => {
     const pages = await fetch('http://' + base + '/json/list', { redirect: 'error', signal: AbortSignal.timeout(2500) })
       .then((r) => r.json())
       .catch(() => []);
-    return pages.find((p) => p.type === 'page' && p.url === 'about:blank');
+    return pages.find((p) => p.type === 'page' && p.id === targetId);
   });
   assert.ok(target && new URL(target.webSocketDebuggerUrl).host === base);
   ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -100,44 +89,39 @@ async function attach() {
       pending.delete(m.id);
     }
     if (m.method === 'Runtime.exceptionThrown') exceptions++;
+    if (m.method === 'Network.webSocketCreated') {
+      const u = new URL(m.params.url);
+      if (u.host === new URL(customerUrl).host && u.pathname === '/ws/stream') sockets.set(m.params.requestId, ++feed.sockets);
+    }
+    const socket = sockets.get(m.params?.requestId);
+    if (socket && m.method === 'Network.webSocketClosed') feed.closes++;
+    if (socket && m.method === 'Network.webSocketFrameError') feed.errors++;
+    if (socket && m.method === 'Network.webSocketFrameReceived') {
+      try {
+        const { ch, data } = JSON.parse(m.params.response.payloadData);
+        if (ch === 'marks' && data?.marks?.['BTC-PERP']) {
+          feed.lastBTC = String(data.marks['BTC-PERP']).replace(/\.0+$/, '');
+          feed.lastSocket = socket;
+          feed.lastAt = Date.now();
+          feed.marks++;
+        }
+      } catch {
+        /* No raw traffic. */
+      }
+    }
     if (m.method === 'Fetch.requestPaused') {
       const { request, requestId } = m.params;
       const url = new URL(request.url);
       const order = ['/venue/session/start', '/venue/prepare', '/venue/submit'].some((p) => url.pathname.endsWith(p));
       if (order) blockedOrders++;
       const allowed = ['localhost', '127.0.0.1'].includes(url.hostname) && !order;
-      // The delayed case holds local ticker responses only. Leave the stream and response bytes untouched.
-      const ticker = allowed && url.origin === new URL(customerUrl).origin && url.pathname.endsWith('/venue/tickers');
-      const response = m.params.responseStatusCode !== undefined || m.params.responseErrorReason !== undefined;
-      if (ticker && response) {
-        const item = { status: m.params.responseStatusCode ?? 0, at: Date.now() };
-        timings.push(item);
-        const hold = delayMs && item.status === 200 ? delayMs : 0;
-        const release = async () => {
-          if (hold) await wait(hold);
-          item.released = Date.now();
-          await send('Fetch.continueResponse', { requestId });
-          item.ok = true;
-        };
-        release().catch(() => {
-          item.ok = false;
-        });
-        return;
-      }
-      if (ticker && catchingUp) {
-        report('return ticker request', { at: Date.now(), delayMs });
-        if (delayMs) {
-          send('Fetch.continueRequest', { requestId, interceptResponse: true }).catch(() => failures.push('ticker interception'));
-          return;
-        }
-      }
       const action = allowed
         ? send('Fetch.continueRequest', { requestId })
         : send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
       action.catch(() => {});
     }
   };
-  await send('Fetch.enable', { patterns: [{ urlPattern: 'http://*' }, { urlPattern: 'https://*' }] });
+  await send('Network.enable');
   await send('Runtime.enable');
   return send;
 }
@@ -178,16 +162,6 @@ async function nativeSwitch(next) {
   report('foreground check', { status });
   assert.equal(status, 0);
 }
-async function mark(price) {
-  const response = await fetch(venueUrl + '/test/set-mark', {
-    method: 'POST',
-    redirect: 'error',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ symbol: 'BTC-PERP', price }),
-    signal: AbortSignal.timeout(5000),
-  });
-  assert.ok(response.ok && (await response.json()).ok);
-}
 // Collect only lifecycle events and the public BTC watchlist reading. Require a hit-testable price on two frames.
 function observe() {
   const events = [];
@@ -207,7 +181,7 @@ function observe() {
     }
     return { price: null, hit: false };
   };
-  // Isolate the labels on the public, signed-out desk. Text in a display:none
+  // Collect the market indicators only. Text in a display:none
   // branch can disagree with the on-screen status, so record its visibility.
   const trace = [];
   const classes = (el) => el?.getAttribute('class')?.trim() ?? '';
@@ -226,6 +200,25 @@ function observe() {
     if (!el) return null;
     const css = getComputedStyle(el);
     return { cls: classes(el), color: css.color, opacity: css.opacity, filter: css.filter, shown: shown(el) };
+  };
+  const desk = () => {
+    const ticket = document.querySelector('[data-box=ticket1] .ticket[data-market="BTC-PERP"]');
+    const number = (el) => Number(el?.textContent.replace(/[^0-9.]/g, '')) || null;
+    const field = (name) => Number(ticket?.querySelector('[data-label="' + name + '"] input')?.value?.replace(/[^0-9.]/g, ''));
+    const charts = [1, 2, 3].map((n) => document.querySelector('[data-box=chart' + n + '] .chart[data-market="BTC-PERP"]'));
+    return {
+      account: !!document.querySelector('.topbar [data-goes=account]'),
+      panels: document.querySelectorAll('[data-box]').length,
+      plots: document.querySelectorAll('.plot').length,
+      pro: document.querySelector('.topbar .active')?.ariaLabel === 'Pro desk',
+      limit: field('Limit price') === 57123,
+      size: field('Size') === 0.002,
+      lastTrade: number(document.querySelector('.strip strong')),
+      canvases: charts.every((el) => !!el?.querySelector('canvas')?.width),
+      closes: charts.map((el) =>
+        number([...(el?.querySelectorAll('.ohlc i') ?? [])].find((i) => i.textContent.trim() === 'C')?.nextElementSibling),
+      ),
+    };
   };
   const snapshot = () => {
     const rows = [...document.querySelectorAll('.watchrow[data-goes="coin BTC-PERP"]')];
@@ -249,6 +242,7 @@ function observe() {
       return { ...visual(el), oldOrQuietAncestor: related ? classes(related) || related.tagName : null };
     };
     return {
+      desk: desk(),
       summit: root ? { asOf: root.hasAttribute('data-as-of'), asleep: root.hasAttribute('data-asleep') } : null,
       footer: {
         cls: classes(foot),
@@ -341,6 +335,7 @@ function observe() {
   }
   window.deskObservation = {
     status: snapshot,
+    desk,
     collected: () => ({ trace, tracing, currentFrames, frame }),
     ready: () => sequence > 0 && !tracing && trace.at(-1)?.kind === 'task' && trace.at(-1).n === frame,
     expect(price) {
@@ -374,192 +369,10 @@ function observe() {
     },
   };
 }
-try {
-  const send = await attach();
-  const read = async (expression) => {
-    const reply = await send('Runtime.evaluate', { expression, returnByValue: true });
-    if (reply.exceptionDetails) throw new Error('Observation unavailable');
-    return reply.result.value;
-  };
-  const state = () => read('window.deskObservation?.read()');
-  const expect = async (price) => {
-    assert.match(price, /^\d{5}$/);
-    await read('window.deskObservation.expect("' + price + '")');
-  };
-  const seen = async (price) =>
-    until(async () => {
-      const s = await state();
-      return s?.confirmed && s.hit && s.price === price && s.visibility === 'visible' && s.focus ? s : null;
-    });
-  stage = 'open Pro';
-  await send('Emulation.setDeviceMetricsOverride', {
-    width: 5120,
-    height: 1440,
-    deviceScaleFactor: 1,
-    mobile: false,
-    screenWidth: 5120,
-    screenHeight: 1545,
-  });
-  await send('Page.navigate', { url: pro });
-  assert.ok(await until(() => read('location.pathname==="/trade/futures" && document.readyState!=="loading"').catch(() => false), 30000));
-  await read('(' + observe.toString() + ')()');
-  await send('Page.bringToFront');
-  await nativeSwitch(null);
-  const ready = await until(async () => {
-    const s = await state();
-    return s?.price && s.hit && s.plots && s.focus ? s : null;
-  }, 30000);
-  report('loaded', ready ?? (await state()));
-  assert.ok(ready?.brave && !ready.headless && ready.width === 5120 && ready.height === 1440 && ready.dpr === 1);
-  stage = 'baseline';
-  await expect('60100');
-  await mark('60100');
-  const baseline = await seen('60100');
-  report('baseline', baseline ?? (await state()));
-  assert.ok(baseline);
-  report('baseline labels', await read('window.deskObservation.status()'));
-  for (const [mode, first, last, next, delay] of [
-    ['ordinary', '60200', '60300', '60400', 0],
-    ['freeze', '60500', '59800', '59900', 0],
-    ['freeze', '60100', '60200', '60300', 650],
-  ]) {
-    if (process.argv[2] !== 'series' && (mode !== process.argv[2] || delay !== delayMs)) continue;
-    delayMs = delay;
-    timings.length = 0;
-    report('case', { mode, delay });
-    stage = mode + ' switch';
-    const start = await state();
-    await expect(last);
-    await nativeSwitch(true);
-    const hidden = await until(async () => {
-      const s = await state();
-      return s?.visibility === 'hidden' && !s.focus ? s : null;
-    }, 8000);
-    report(mode + ' away', hidden ?? (await state()));
-    assert.ok(hidden);
-    const hid = hidden.events
-      .slice(start.events.length)
-      .find(([event, trusted, v]) => event === 'visibilitychange' && trusted && v === 'hidden');
-    assert.ok(hid);
-    const marks = [];
-    let requested = false;
-    try {
-      if (mode === 'freeze') {
-        stage = 'freeze request';
-        await send('Page.setWebLifecycleState', { state: 'frozen' });
-        requested = true;
-        await wait(500);
-      }
-      stage = mode + ' price changes';
-      const firstAt = Date.now();
-      await mark(first);
-      marks.push({ price: first, start: firstAt, at: Date.now() });
-      report(mode + ' mark', marks.at(-1));
-      await wait(33000);
-      const lastAt = Date.now();
-      await mark(last);
-      marks.push({ price: last, start: lastAt, at: Date.now() });
-      report(mode + ' mark', marks.at(-1));
-      await wait(32000);
-    } finally {
-      catchingUp = true;
-      if (requested) await send('Page.setWebLifecycleState', { state: 'active' });
-    }
-    stage = mode + ' return';
-    const before = await state();
-    report(mode + ' before return', before);
-    report('hidden labels', await read('window.deskObservation.status()'));
-    // This connection stays attached to the desk target from startup. Never rely on tab order.
-    report(mode + ' activate', { method: 'Page.bringToFront', sameDocument: before.origin === ready.origin, at: Date.now() });
-    await send('Page.bringToFront');
-    const end = (await seen(last)) ?? (await state());
-    const changes = end.events.slice(start.events.length);
-    const events = changes.filter((e) => e[1]);
-    const visible = events.find(([event, , v]) => event === 'visibilitychange' && v === 'visible');
-    const freeze = events.find(([event]) => event === 'freeze'),
-      resume = events.find(([event]) => event === 'resume');
-    const hiddenMs = visible ? visible[3] - hid[3] : null;
-    const frameMs = visible && end.confirmed ? end.confirmed - visible[3] : null;
-    const frozenMs = freeze && resume ? resume[3] - freeze[3] : null;
-    const ok =
-      before.visibility === 'hidden' &&
-      end.visibility === 'visible' &&
-      end.focus &&
-      end.origin === ready.origin &&
-      end.hit &&
-      end.price === last &&
-      last !== start.price &&
-      hiddenMs >= 65000 &&
-      frameMs !== null &&
-      frameMs >= 0 &&
-      events.filter((e) => e[0] === 'visibilitychange').length === 2 &&
-      (mode !== 'freeze' ||
-        (frozenMs >= 64000 &&
-          freeze?.[2] === 'hidden' &&
-          resume?.[2] === 'hidden' &&
-          hid[3] <= freeze[3] &&
-          marks.length === 2 &&
-          freeze[3] <= marks[0].start &&
-          marks[1].at <= resume[3] &&
-          resume[3] <= visible?.[3]));
-    report(mode + ' returned', { ok, hiddenMs, frameMs, frozenMs, ...end });
-    if (!ok) failures.push(mode + ' lifecycle or quote');
-    stage = 'return labels';
-    const complete = await until(() => read('window.deskObservation.ready()'), 1500);
-    const { trace, tracing, currentFrames, frame } = await read('window.deskObservation.collected()');
-    const states = new Map();
-    for (const { view, at, ...sample } of trace) {
-      const key = JSON.stringify(view);
-      if (!states.has(key)) {
-        states.set(key, states.size + 1);
-        report('label state', { id: states.size, ...view });
-      }
-      report('sample', { ...sample, at, delta: visible ? at - visible[3] : null, id: states.get(key) });
-    }
-    const visibleSamples = trace.filter((x) => x.kind === 'raf');
-    const clean = (s) => s?.replace(/[$,\s]/g, '').replace(/\.0+$/, '');
-    const stale = visibleSamples.filter(({ view }) => clean(view.watch.price) !== last || clean(view.strip.mark?.text) !== last);
-    const unsafe = stale.filter(
-      ({ view }) => !view.strip.asOf?.shown && !/reconnect|waiting|offline|delayed|connecting/i.test(view.footer.status?.text ?? ''),
-    );
-    const fresh = visibleSamples.filter(({ view }) => clean(view.watch.price) === last && clean(view.strip.mark?.text) === last);
-    report('sampling complete', {
-      complete,
-      tracing,
-      currentFrames,
-      frame,
-      states: states.size,
-      stale: stale.length,
-      unsafe: unsafe.length,
-      fresh: fresh.length,
-    });
-    if (unsafe.length || !fresh.length) failures.push(mode + ' freshness or status');
-    if (!complete || currentFrames < 2 || !trace.some((x) => x.kind === 'raf' && x.view.footer.status && x.view.watch.style?.shown))
-      failures.push('incomplete frame evidence');
-    catchingUp = false;
-    if (delayMs) {
-      const held = await until(() => timings.some((t) => t.status === 200 && t.ok === true), 2500);
-      if (!held) failures.push('missing delayed TEST response');
-    }
-    report('ticker timing', { delayMs, timings });
-    stage = mode + ' next quote';
-    await expect(next);
-    const nextAt = Date.now();
-    await mark(next);
-    const updated = await seen(next);
-    report('next labels', await read('window.deskObservation.status()'));
-    report(mode + ' next', { requestedAt: nextAt, ...(updated ?? (await state())) });
-    if (!updated || updated.origin !== ready.origin || updated.confirmed < nextAt || updated.confirmed <= end.confirmed)
-      failures.push(mode + ' next quote');
-  }
-  if (blockedOrders || exceptions) failures.push('unexpected request or page error');
-  stage = 'complete';
-} catch (e) {
-  failures.push(stage);
-  report('error', { stage, name: e.name, where: e.stack?.match(/brave-visibility.mjs:\d+:\d+/)?.[0] });
-} finally {
-  report('finished', { stage, blockedOrders, exceptions, failures });
+
+const health = () => ({ blockedOrders, exceptions });
+const stop = () => {
   ws?.close();
   browser.kill();
-  if (failures.length) process.exitCode = 1;
-}
+};
+export { connect, attach, observe, until, feed, health, stop, nativeSwitch };

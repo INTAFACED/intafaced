@@ -28,9 +28,8 @@ concurrency:
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
-  # Both frontends are production TEST builds. Only the probes come from this branch.
-  PARENT_PRODUCT: 81570e02cf08839e8ab5525c79d8c33ed06b108f
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && '145587764f7e46de2617e79a8bd4cadd83006296' || github.sha }}
+  # Build and run the pinned production TEST app. Only the probes come from this branch.
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && '4c15a86b5d6bba825134145ac6cc018c188a45d6' || github.sha }}
 
 jobs:
   build-practice-js:
@@ -57,7 +56,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.PRODUCT }}
-          fetch-depth: 3
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -87,14 +85,12 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$PRODUCT"
           git diff --exit-code HEAD -- apps packages services crates
-          test "$(git rev-parse HEAD^)" = "$PARENT_PRODUCT"
-          git diff --exit-code HEAD^ HEAD -- packages services crates pnpm-lock.yaml
           echo "Building product $PRODUCT, FAST_FRONT=$LOCAL_STACK_FAST_FRONT"
-          git diff --name-status HEAD^ HEAD
-          test "$(git diff --name-only HEAD^ HEAD | paste -sd ' ' -)" = "apps/customer/src/next/ui/desk/chart/stage-lifecycle.test.ts apps/customer/src/next/ui/desk/chart/stage.ts"
-          test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage-lifecycle.test.ts)" = fec81feb9b7fb32de6a74abcd54fccbce0197ec7
+          test "$(git hash-object apps/customer/src/next/ui/desk/Commands.tsx)" = 143243db83ef159726716811fb363a465668a69c
+          test "$(git hash-object apps/customer/src/next/ui/desk/ChartPreview.tsx)" = 8a61058a8efe21e619183ce28b705dfac327d96e
+          test "$(git hash-object apps/customer/src/next/ui/desk/chart/Chart.tsx)" = d7317dc6ea317823c46b8095cd3b29a7d4b13668
           test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage.ts)" = 383dbd4730346302f73d143833acfb95ca815123
-          git ls-tree HEAD apps/customer/src/next/ui/desk/{Commands,ChartPreview,chart/Chart}.tsx apps/customer/src/next/ui/desk/chart/stage-lifecycle.test.ts apps/customer/src/next/ui/desk/chart/stage.ts
+          git ls-tree HEAD apps/customer/src/next/ui/desk/{Commands,ChartPreview,chart/Chart}.tsx apps/customer/src/next/ui/desk/chart/stage.ts
           pnpm --filter @intafaced/customer... \
                --filter @intafaced/svc-identity... \
                --filter @intafaced/svc-protocol... \
@@ -108,25 +104,7 @@ jobs:
                --filter @intafaced/venue-sim... \
                --filter @intafaced/venue-hyperliquid... \
                build
-      - name: Build the baseline with the same production TEST settings
-        if: env.PRODUCT != github.sha
-        env:
-          VITE_MONEY: test
-          LOCAL_STACK_FAST_FRONT: '0'
-        run: |
-          mv apps/customer/dist "$RUNNER_TEMP/search-candidate"
-          git switch --detach "$PARENT_PRODUCT"
-          git diff --exit-code HEAD -- apps packages services crates
-          echo "Building parent $(git rev-parse HEAD), FAST_FRONT=$LOCAL_STACK_FAST_FRONT"
-          test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage-lifecycle.test.ts)" = 2b8a4f54a9f07cf0f03d60f582d473a8b3dbf80a
-          test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage.ts)" = b166d86834bd291faed1abc8a478bd604abfc456
-          git ls-tree HEAD apps/customer/src/next/ui/desk/{Commands,ChartPreview,chart/Chart}.tsx apps/customer/src/next/ui/desk/chart/stage-lifecycle.test.ts apps/customer/src/next/ui/desk/chart/stage.ts
-          pnpm --filter @intafaced/customer build
-          mv apps/customer/dist "$RUNNER_TEMP/search-parent"
-          git switch --detach "$PRODUCT"
-          mv "$RUNNER_TEMP/search-candidate" apps/customer/dist
-          sha256sum apps/customer/dist/index.html "$RUNNER_TEMP/search-parent/index.html"
-          ! cmp -s apps/customer/dist/index.html "$RUNNER_TEMP/search-parent/index.html" || exit 1
+          sha256sum apps/customer/dist/index.html
       - name: Pack JS build outputs
         run: |
           git ls-files --others --ignored --exclude-standard --directory \
@@ -134,9 +112,6 @@ jobs:
             | grep -E '/dist/?$' > "$RUNNER_TEMP/js-outputs.txt"
           mkdir -p "$RUNNER_TEMP/js-build"
           tar -cf "$RUNNER_TEMP/js-build/js-outputs.tar" -T "$RUNNER_TEMP/js-outputs.txt"
-          if [[ "$PRODUCT" != "$GITHUB_SHA" ]]; then
-            tar -rf "$RUNNER_TEMP/js-build/js-outputs.tar" -C "$RUNNER_TEMP" search-parent
-          fi
           du -sh "$RUNNER_TEMP/js-build"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -149,7 +124,7 @@ jobs:
     name: Real Windows Chrome (shard ${{ matrix.shard }})
     needs: [build-practice-js]
     runs-on: windows-latest
-    timeout-minutes: ${{ matrix.shard == 'soak' && 160 || 35 }}
+    timeout-minutes: ${{ matrix.shard == 'soak' && 160 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -290,7 +265,7 @@ jobs:
           if (!$browser) { throw 'Brave executable missing' }
           Write-Host "Brave $($browser.VersionInfo.ProductVersion)"
           "WINDOWS_BRAVE=$($browser.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Compare Search response and chart closes with moving prices in headed Windows Brave
+      - name: Check a signed-in Brave TEST desk after a hidden tab, including draft and live charts
         if: matrix.shard == 'visibility'
         shell: bash
         run: |
@@ -304,7 +279,7 @@ jobs:
           export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
           export TEST_STREAM_PORT="$ws_port"
           export CUSTOMER_WS_URL="http://127.0.0.1:43907"
-          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-current.mjs soak layout
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-current.mjs soak tab
       - name: Exercise the current Windows Brave desk
         if: matrix.shard == 'current' || matrix.shard == 'soak' || matrix.shard == 'keyboard' || matrix.shard == 'marks'
         env:

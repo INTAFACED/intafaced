@@ -24,8 +24,8 @@ const failures = [];
 const paired = process.argv[3] === 'paired';
 const inspectCard = process.argv[3] === 'preview';
 const investigate = process.argv[3] === 'investigate';
-const tracing = process.argv[2] === 'soak' && process.argv[3] === 'layout';
-const endurance = tracing || (process.argv[2] === 'soak' && process.argv[3] === 'endurance');
+const tab = process.argv[2] === 'soak' && process.argv[3] === 'tab';
+const endurance = tab || (process.argv[2] === 'soak' && process.argv[3] === 'endurance');
 const production = process.argv[2] === 'soak' && (endurance || process.argv[3] === 'production' || investigate || inspectCard);
 const trace = (e) => [
   e.name,
@@ -35,6 +35,11 @@ const trace = (e) => [
     ?.match(/mjs:\d+:\d+/)?.[0],
 ];
 async function launch(profile) {
+  if (tab) {
+    adapter = await import('./brave-visibility.mjs');
+    const browser = await adapter.connect();
+    return browser.contexts()[0];
+  }
   const dir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'desk-profile-'));
   const opts = {
     executablePath: process.env.WINDOWS_BRAVE,
@@ -122,7 +127,7 @@ async function chart(page) {
 }
 const digest = (body) => createHash('sha256').update(body).digest('hex');
 async function load(page, expected) {
-  if (production && expected === undefined) expected = digest(fs.readFileSync('apps/customer/dist/index.html'));
+  if (production) expected = digest(fs.readFileSync('apps/customer/dist/index.html'));
   const start = Date.now();
   const navigation = await page.goto(pro, { waitUntil: 'domcontentloaded' });
   if (expected) {
@@ -426,26 +431,21 @@ async function measureSearch(page, turn, native, label) {
   const input = 'dialog[open] .cmdPanel input[role=combobox]:focus';
   const query = turn % 2 ? 'eth' : 'sol';
   await page.evaluate(
-    ({ input, query, observeCard, instrument, capture }) => {
-      const stamp = (name) => {
-        if (capture) performance.mark('desk-probe-' + name);
-      };
+    ({ input, query, observeCard }) => {
       const m = (window.searchTrial = { keys: 0, inputs: 0, misdirected: 0, correctPrefix: true, trusted: true, query });
       const shown = (el) => {
         if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
         const r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0 && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       };
-      let firstCard;
+      let firstCard, resultObserver;
       const frame = () => {
         if (m !== window.searchTrial || m.stopped || (m.after && !observeCard) || performance.now() - m.open > 30000) return;
         const el = document.querySelector(input);
         m.lastFrame = performance.now();
         let exact = false;
         const sampleStart = performance.now();
-        if (el && m.focus == null) stamp('read');
         if (shown(el)) {
-          if (m.focus == null) stamp('visible');
           m.checkStart ??= sampleStart - m.open;
           m.focus ??= performance.now() - m.open;
           if (m.key && el.value.length) m.feedback ??= performance.now() - m.key;
@@ -500,9 +500,10 @@ async function measureSearch(page, turn, native, label) {
             }
             if (exact && !m.after) {
               const now = performance.now();
+              m.firstCheck ??= sampleStart - m.key;
               m.first ??= now - m.key;
               if (m.prior) {
-                stamp('answer');
+                m.secondCheck = sampleStart - m.key;
                 m.after = now - m.key;
                 m.afterLast = now - m.last;
                 m.card = symbol.textContent.trim();
@@ -518,10 +519,7 @@ async function measureSearch(page, turn, native, label) {
       window.addEventListener(
         'focusin',
         (e) => {
-          if (m.open && e.target.matches?.(input)) {
-            stamp('focus');
-            m.domFocus ??= performance.now() - m.open;
-          }
+          if (m.open && e.target.matches?.(input)) m.domFocus ??= performance.now() - m.open;
         },
         opts,
       );
@@ -529,26 +527,10 @@ async function measureSearch(page, turn, native, label) {
         'keydown',
         (e) => {
           if (e.ctrlKey && e.key.toLowerCase() === 'k') {
+            m.openAt = Date.now();
+            m.hovers = { area: !!document.querySelector('.workArea:hover'), pro: !!document.querySelector('.topbar .active:hover') };
             m.open = e.timeStamp;
             m.openDispatch = performance.now() - m.open;
-            stamp('open');
-            if (instrument) {
-              m.scene = {
-                openAt: Date.now(),
-                frame: window.plotTrial.frames,
-                foreground: document.hasFocus() && !document.hidden,
-                pro: document.querySelector('.topbar .active')?.ariaLabel === 'Pro desk',
-                boxes: document.querySelectorAll('[data-box]').length,
-                nodes: document.getElementsByTagName('*').length,
-                area: document.querySelector('.workArea')?.getElementsByTagName('*').length,
-                plots: document.querySelectorAll('.plot').length,
-                canvases: document.getElementsByTagName('canvas').length,
-                hover: !!document.querySelector('.workArea:hover'),
-                proHover: !!document.querySelector('.topbar .active:hover'),
-                inert: !!document.querySelector('.workArea')?.inert,
-                dialogs: document.querySelectorAll('dialog[open]').length,
-              };
-            }
             m.timings = [];
             m.prefixAt = [];
             m.released = [];
@@ -558,7 +540,6 @@ async function measureSearch(page, turn, native, label) {
           }
           if (!m.open || e.key.length !== 1 || e.ctrlKey) return;
           m.keys++;
-          stamp('letter');
           m.trusted &&= e.isTrusted;
           if (!e.target.matches?.(input)) m.misdirected++;
           m.key ??= e.timeStamp;
@@ -575,6 +556,20 @@ async function measureSearch(page, turn, native, label) {
             m.prefixAt.push(performance.now() - m.key);
             m.trusted &&= e.isTrusted;
             m.correctPrefix &&= e.target.value === query.slice(0, m.inputs);
+            // Time the first observation of the matching DOM result. Do not read layout or change the two-frame test.
+            if (e.target.value === query && !resultObserver) {
+              const panel = e.target.closest('.cmdPanel');
+              const read = () => {
+                const result = panel.querySelector('button.pricecard');
+                if (result?.querySelector('b small')?.textContent?.trim() !== query.toUpperCase()) return;
+                if (!/\d/.test(result.querySelector('strong')?.firstChild?.textContent ?? '')) return;
+                m.resultDom ??= performance.now() - m.key;
+                resultObserver.disconnect();
+              };
+              resultObserver = new MutationObserver(read);
+              resultObserver.observe(panel, { childList: true, characterData: true, subtree: true });
+              queueMicrotask(read);
+            }
           }
         },
         opts,
@@ -587,11 +582,12 @@ async function measureSearch(page, turn, native, label) {
         opts,
       );
       window.stopTrial = () => {
+        resultObserver?.disconnect();
         m.stopped = true;
         controller.abort();
       };
     },
-    { input, query, observeCard, instrument: tracing, capture: label?.phase === 'trace' },
+    { input, query, observeCard },
   );
   try {
     if (native) await nativeShortcut(page, query);
@@ -610,9 +606,7 @@ async function measureSearch(page, turn, native, label) {
     const sample = await page.evaluate((input) => {
       window.stopTrial();
       const value = document.querySelector(input)?.value;
-      const focusedInk = !!document.activeElement?.closest('dialog.ink[open]');
-      const closes = window.readCloses?.();
-      return { focusedInk, closes, ...window.searchTrial, length: value?.length ?? 0, match: value === window.searchTrial.query };
+      return { ...window.searchTrial, length: value?.length ?? 0, match: value === window.searchTrial.query };
     }, input);
     report('key-result', JSON.stringify({ ...label, turn, native, ...sample }));
     if (observeCard) {
@@ -991,188 +985,220 @@ async function lifecycle(page, feed) {
   }
 }
 
-async function isolateSearch(page, feed, attempt) {
-  const root = fs.mkdtempSync(path.join(os.homedir(), 'search-builds-'));
-  const choice = path.join(process.env.LOCAL_STACK_STATE, 'customer-dist.json');
-  const builds = {};
-  for (const [arm, source] of Object.entries({ parent: 'search-parent', candidate: 'apps/customer/dist' })) {
-    const dir = path.join(root, arm);
-    fs.cpSync(source, dir, { recursive: true });
-    builds[arm] = { dir, hash: digest(fs.readFileSync(path.join(dir, 'index.html'))) };
+let adapter, direct, reattached;
+async function tabSession(page) {
+  const session = await page.context().newCDPSession(page);
+  const { targetInfo } = await session.send('Target.getTargetInfo');
+  await session.detach();
+  direct = await adapter.attach(targetInfo.targetId);
+  await direct('Emulation.setDeviceMetricsOverride', {
+    width: 5120,
+    height: 1440,
+    deviceScaleFactor: 1,
+    mobile: false,
+    screenWidth: 5120,
+    screenHeight: 1545,
+  });
+  await load(page);
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.topbar [data-goes=account]') &&
+      document.querySelectorAll('[data-box]').length === 30 &&
+      document.querySelectorAll('.plot').length === 12,
+  );
+  await wait(1800);
+  const form = page.locator('[data-box=ticket1] .ticket[data-market="BTC-PERP"] form');
+  const type = async (label, value) => {
+    const el = form.locator('[data-label="' + label + '"] input');
+    await el.click({ timeout: 3000 });
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type(value, { delay: 55 });
+  };
+  let stage = 'limit';
+  try {
+    await form.getByRole('button', { name: 'limit', exact: true }).click({ timeout: 4000 });
+    stage = 'price';
+    await type('Limit price', '57123');
+    stage = 'units';
+    await form.getByRole('combobox', { name: 'Size in', exact: true }).click({ timeout: 3000 });
+    await form.locator('[role=option][data-unit=base]').click({ timeout: 3000 });
+    stage = 'size';
+    await type('Size', '0.002');
+    await page.keyboard.press('Tab');
+  } catch (e) {
+    report('draft setup', stage, ...trace(e));
+    failures.push('draft ' + stage);
+    await page.keyboard.press('Escape').catch(() => {});
   }
-  assert.notEqual(builds.parent.hash, builds.candidate.hash);
-
-  const order = [0, 7, 3, 4, 5, 2, 6, 1];
-  const inverted = order.map((v) => v ^ 7);
-  const rows = [order, order.toReversed(), inverted, inverted.toReversed()];
-  const starts = { parent: 0, candidate: 0 };
-  for (const [index, arm] of ['parent', 'candidate', 'candidate', 'parent'].entries()) {
-    const block = index + 1;
-    const start = starts[arm];
-    await page.goto('about:blank');
-    report('block', block, arm);
-    fs.writeFileSync(choice, JSON.stringify({ path: builds[arm].dir }));
-    await load(page, builds[arm].hash);
-    assert.equal(await page.locator('[data-box]').count(), 30);
-    await page.waitForFunction(() => document.querySelector('.topbar [data-goes=account]'));
-    await chart(page);
-    await wait(2500);
-    const origin = await page.evaluate(() => performance.timeOrigin);
-    let turn = 0,
-      tick = 0;
-    const price = () => (++tick % 2 ? '60300' : '59900');
-    await page.evaluate(() => {
-      window.readCloses = () =>
-        [1, 2, 3].map((id) => {
-          const field = [...document.querySelectorAll('[data-box=chart' + id + '] .chart[data-market="BTC-PERP"] .ohlc i')].find(
-            (el) => el.textContent.trim() === 'C',
-          );
-          return Number(field?.nextElementSibling?.textContent.replace(/[^0-9.]/g, '')) || null;
-        });
-    });
-    const retained = () =>
-      page.evaluate(() => {
-        const counts = (selector) =>
-          [...document.querySelectorAll(selector)].flatMap((el) => {
-            const count = /^([0-9]+) trades? /.exec(el.textContent.trim());
-            return count ? [Number(count[1])] : [];
-          });
-        return {
-          beforePrice: window.readCloses(),
-          volume: counts('.byPrice small[title]'),
-          largest: counts('.largeTrades small[title]'),
-          flow: counts('.pulseBox small[title^="Only trades this box"]'),
-          mounted: [
-            document.querySelectorAll('.byPrice').length,
-            document.querySelectorAll('.largeTrades').length,
-            document.querySelectorAll('.pulseBody').length,
-          ],
-          at: Date.now(),
-        };
-      });
-    const run = async (phase, cycleFirst, idle, move) => {
-      const id = ++turn;
-      if (cycleFirst) {
-        await cycle(page);
-        await chart(page);
-      }
-
-      const before = await page.evaluate(() => ({ at: performance.now(), frames: window.plotTrial.frames }));
-
-      const prior = feed.marks;
-      const priorTrades = feed.trades;
-      const priorCandles = feed.candles;
-      const priorBook = feed.book;
-      await wait(idle);
-      const tape = await retained();
-      const target = move ? price() : null;
-      const issued = Date.now();
-      const changing = target
-        ? mark(target).then(
-            () => Date.now() - issued,
-            () => -1,
-          )
+  await wait(500);
+  const read = async (expression) => {
+    const reply = await direct('Runtime.evaluate', { expression, returnByValue: true });
+    if (reply.exceptionDetails) throw new Error('observation');
+    return reply.result.value;
+  };
+  const state = () => read('window.deskObservation.read()');
+  const view = () => read('window.deskObservation.status()');
+  const desk = () => read('window.deskObservation.desk()');
+  const ensure = async (label, price) => {
+    const details = await adapter.until(async () => {
+      const d = await desk();
+      return d.closes.every((v) => v && Math.abs(v - Number(price)) <= 1) && d.lastTrade && d.closes.every((v) => v === d.lastTrade)
+        ? d
         : null;
-      try {
-        await measureSearch(page, id, false, { block, arm, phase, cycleFirst, idle, move });
-      } finally {
-        const sent = await changing;
-        const state = await page.evaluate(
-          ({ before, origin }) => ({
-            ...window.searchTrial.scene,
-            gap: window.searchTrial.open - before.at,
-            frames: window.searchTrial.scene?.frame - before.frames,
-            sameDoc: performance.timeOrigin === origin,
-          }),
-          { before, origin },
-        );
-        report(
-          'trial state',
-          JSON.stringify({
-            id,
-            phase,
-            cycleFirst,
-            idle,
-            move,
-            arm,
-            block,
-            target,
-            issued,
-            sent,
-            tape,
-            marks: feed.marks - prior,
-            trades: feed.trades - priorTrades,
-            candles: feed.candles - priorCandles,
-            book: feed.book - priorBook,
-            last: feed.lastBTC,
-            arrived: feed.lastAt,
-            ...state,
-          }),
-        );
-        if (!state.sameDoc || !state.foreground || !state.pro || state.boxes !== 30 || (move && (sent < 0 || feed.lastBTC !== target)))
-          failures.push('desk or mark ' + id);
-        if (
-          phase === 'matrix' &&
-          (state.plots !== 12 || !tape.volume.length || !tape.largest.length || !tape.flow.length || feed.marks - prior !== Number(move))
-        )
-          failures.push('desk samples ' + id);
-      }
-    };
-    for (let i = 0; i < 2; i++) await attempt('prime', () => run('prime', false, 350, false));
-    await cycle(page);
-    await chart(page);
-    await groups(page, 1);
-    // Measure the newly mounted tape, then leave the same desk in front so all three widgets retain trades.
-    for (const moving of [false, true, true, false]) await attempt('fresh', () => run('fresh', false, 350, moving));
-    const begin = Date.now();
-    report('retention start', JSON.stringify({ arm, block, ...(await retained()) }));
-    await wait(35000);
-    report('retention end', JSON.stringify({ arm, block, elapsed: Date.now() - begin, ...(await retained()) }));
-    turn = 7 + start;
-    for (const row of rows.slice(start / 8, start / 8 + 2)) {
-      for (const mask of row)
-        await attempt(arm + ' matrix ' + mask, () => run('matrix', false, mask & 2 ? 5000 : 350, mask !== 0 && mask !== 6));
-    }
-    // Keep these extra observations after the timed trials to avoid changing the key-to-price measurements.
-    await attempt('chart response ' + block, async () => {
-      await page.keyboard.press('Control+k');
-      await page.locator('dialog.ink[open] .cmdPanel input[role=combobox]:focus').waitFor({ timeout: 4000 });
-      await wait(350);
-      for (const target of ['60100', '60200']) {
-        const inSearch = target === '60100';
-        if (!inSearch) {
-          await page.keyboard.press('Escape');
-          await page.locator('dialog.ink[open]').waitFor({ state: 'hidden', timeout: 4000 });
-          await wait(350);
-        }
-        await page.evaluate(() => {
-          const begin = performance.now();
-          window.probeCloses = [];
-          const inspect = () => {
-            const ms = performance.now() - begin;
-            const prices = window.readCloses();
-            if (!window.probeCloses.length || prices.some((x, i) => x !== window.probeCloses.at(-1).prices[i])) {
-              window.probeCloses.push({ ms, prices, ink: !!document.activeElement?.closest('dialog.ink[open]') });
-            }
-            if (ms < 1000) requestAnimationFrame(inspect);
-          };
-          inspect();
-        });
-        await mark(target);
-        await wait(1200);
-        const result = await page.evaluate(() => ({ changes: window.probeCloses, latest: window.readCloses() }));
-        const matched = result.latest.every((x) => x && Math.abs(x - Number(target)) <= 1);
-        report('chart sample', JSON.stringify({ block, arm, inSearch, target, matched, ...result }));
-        if (!matched || feed.lastBTC !== target || result.changes.some((x) => x.ink !== inSearch))
-          failures.push('chart response ' + block + ' ' + target);
-      }
+    }, 5000);
+    const d = details ?? (await desk());
+    const ok = !!details && d.limit && d.size && d.account && d.panels === 30 && d.plots === 12 && d.canvases && d.pro;
+    report('check desk', label, JSON.stringify({ ok, price, ...d }));
+    if (!ok) failures.push(label + ' desk');
+  };
+  await direct('Fetch.enable', { patterns: [{ urlPattern: 'http://*' }, { urlPattern: 'https://*' }] });
+  await page.context().browser().close();
+  report('detached for native visibility');
+  await direct('Page.bringToFront');
+  await adapter.nativeSwitch(null);
+  await read('(' + adapter.observe.toString() + ')()');
+  const origin = (await state()).origin;
+  const expect = async (price) => {
+    assert.match(price, /^\d{5}$/);
+    await read('window.deskObservation.expect("' + price + '")');
+  };
+  const seen = async (price) =>
+    adapter.until(async () => {
+      const s = await state();
+      return s.confirmed && s.hit && s.price === price && s.visibility === 'visible' && s.focus ? s : null;
     });
-    starts[arm] += 16;
-    const account = await page.locator('.topbar [data-goes=account]').count();
-    report('block-end', JSON.stringify({ block, arm, account, turn, tick, ...feed }));
-    if (!account || tick !== 14 || feed.errors) failures.push(arm + ' desk ' + block);
+  const drive = async (price, label) => {
+    await expect(price);
+    const prior = adapter.feed.marks;
+    const start = Date.now();
+    await mark(price);
+    const current = await seen(price);
+    const delivered = await adapter.until(() => adapter.feed.marks > prior && adapter.feed.lastBTC === price, 5000);
+    report(
+      'driven',
+      JSON.stringify({
+        label,
+        price,
+        confirmed: current ? current.confirmed - start : null,
+        stream: !!delivered,
+        streamMs: delivered ? adapter.feed.lastAt - start : null,
+        socket: adapter.feed.lastSocket,
+        same: current?.origin === origin,
+        ...(await view()),
+      }),
+    );
+    if (!delivered || !current || current.origin !== origin) failures.push(label + ' stream');
+    await ensure(label, price);
+  };
+  await drive('60100', 'baseline');
+  const before = await state();
+  report('before switch', JSON.stringify(before));
+  assert.ok(before.width === 5120 && before.height === 1440 && before.brave && !before.headless && before.focus);
+  await expect('60300');
+  await adapter.nativeSwitch(false);
+  const hidden = await adapter.until(async () => {
+    const s = await state();
+    return s.visibility === 'hidden' && !s.focus ? s : null;
+  }, 5000);
+  report('away', JSON.stringify(hidden ?? (await state())));
+  if (hidden) {
+    const hid = hidden.events.slice(before.events.length).find((e) => e[0] === 'visibilitychange' && e[1] && e[2] === 'hidden');
+    const changes = [];
+    for (const price of ['60200', '60300']) {
+      const s = await state();
+      await mark(price);
+      changes.push({ price, at: Date.now(), visibility: s.visibility, focus: s.focus });
+      await wait(33000);
+    }
+    const last = await state();
+    report('hidden checks', JSON.stringify({ changes, last, feed: adapter.feed }));
+    await direct('Page.bringToFront');
+    const returned = (await seen('60300')) ?? (await state());
+    const events = returned.events.slice(before.events.length).filter((e) => e[0] === 'visibilitychange' && e[1]);
+    const visible = events.find((e) => e[2] === 'visible');
+    const hiddenMs = visible && hid ? visible[3] - hid[3] : null;
+    const confirmedMs = visible && returned.confirmed ? returned.confirmed - visible[3] : null;
+    const ok =
+      hiddenMs > 65000 &&
+      confirmedMs !== null &&
+      confirmedMs >= 0 &&
+      events.length === 2 &&
+      changes.every((c) => c.visibility === 'hidden' && !c.focus && c.at >= hid[3] && c.at < visible[3]) &&
+      last.visibility === 'hidden' &&
+      !last.focus &&
+      returned.focus &&
+      returned.origin === origin &&
+      returned.price === '60300' &&
+      returned.hit;
+    report('returned', JSON.stringify({ ok, hiddenMs, confirmedMs, ...returned }));
+    if (!ok) failures.push('tab return');
+    const complete = await adapter.until(() => read('window.deskObservation.ready()'), 1800);
+    const collection = await read('window.deskObservation.collected()');
+    const r = collection.trace.filter((x) => x.kind === 'raf');
+    const fresh = (x) =>
+      x?.view.watch.style?.shown &&
+      x.view.strip.mark?.shown &&
+      [x.view.watch.price, x.view.strip.mark.text].every((v) => v.replace(/[$,\s]/g, '').replace(/\.0+$/, '') === '60300');
+    const explained = (x) =>
+      x.view.strip.asOf?.shown ||
+      [x.view.footer.all, x.view.footer.short].some(
+        (v) => v?.shown && /reconnect|waiting|offline|delayed|connecting|checking|as of|updating|catching/i.test(v.text),
+      );
+    for (const x of collection.trace.filter((x) => x.n <= 3 || x.n === collection.frame).slice(0, 10))
+      report('return sample', JSON.stringify({ ...x, ms: visible ? x.at - visible[3] : null }));
+    report(
+      'sequence',
+      JSON.stringify({
+        complete,
+        frames: r.length,
+        fresh: r.filter(fresh).length,
+        unsafe: r.filter((x) => !fresh(x) && !explained(x)).length,
+        firstFresh: fresh(r[0]),
+        firstExplained: r.length && explained(r[0]),
+      }),
+    );
+    if (!complete || r.length < 2 || !fresh(r.at(-1)) || r.some((x) => !fresh(x) && !explained(x))) failures.push('return freshness');
+    await ensure('return', '60300');
+  } else {
+    failures.push('no verified hidden tab');
+    await direct('Page.bringToFront');
   }
-  report('feed final', JSON.stringify(feed));
+  await drive('60400', 'follow-up A');
+  await drive('59900', 'follow-up B');
+  reattached = await adapter.connect();
+  const pages = reattached.contexts()[0].pages();
+  const active = pages.find((p) => p.url().startsWith(customerUrl + '/trade/futures'));
+  assert.ok(active && (await active.evaluate(() => performance.timeOrigin)) === origin);
+  await active.bringToFront();
+  const trial = async (turn, native, move) => {
+    const prior = adapter.feed.marks;
+    const target = move ? (move % 2 ? '60300' : '59900') : null;
+    const changing = target
+      ? mark(target).then(
+          () => true,
+          () => false,
+        )
+      : null;
+    try {
+      await measureSearch(active, turn, native, { phase: 'after-return', move: !!target });
+    } catch (e) {
+      report('search error', turn, ...trace(e));
+      failures.push('search ' + turn);
+      await active.keyboard.press('Escape').catch(() => {});
+    }
+    const sent = await changing;
+    const feed = adapter.feed;
+    const ok = target ? sent && feed.marks === prior + 1 && feed.lastBTC === target : feed.marks === prior;
+    report('after search', JSON.stringify({ turn, target, ok, marks: feed.marks - prior, lastAt: feed.lastAt, price: feed.lastBTC }));
+    if (!ok) failures.push('update ' + turn);
+    await wait(350);
+  };
+  await trial(1, true, 0);
+  let index = 0;
+  for (const [i, moving] of [false, true, true, false, true, false, false, true].entries()) await trial(i + 2, false, moving ? ++index : 0);
+  await ensure('after Escape', '59900');
+  report('final state', JSON.stringify({ same: (await state()).origin === origin, ...adapter.feed, ...adapter.health() }));
+  if ((await state()).origin !== origin || adapter.health().exceptions || adapter.health().blockedOrders) failures.push('end state');
 }
 
 async function session(page, minutes) {
@@ -1191,7 +1217,7 @@ async function session(page, minutes) {
       try {
         const { ch, data } = JSON.parse(String(payload));
         if (ch === 'marks' && data?.marks?.['BTC-PERP']) {
-          if (tracing) feed.lastAt = Date.now();
+          feed.lastAt = Date.now();
           feed.lastSocket = socket;
           feed.lastBTC = String(data.marks['BTC-PERP']).replace(/\.0+$/, '');
         }
@@ -1203,6 +1229,11 @@ async function session(page, minutes) {
   });
   await timing(page);
   await monitor(page);
+  if (tab) {
+    await tabSession(page);
+    assert.equal(errors, 0);
+    return;
+  }
   if (inspectCard) {
     await load(page);
     await chart(page);
@@ -1253,11 +1284,6 @@ async function session(page, minutes) {
       await page.keyboard.press('Escape').catch(() => {});
     }
   };
-  if (tracing) {
-    await isolateSearch(page, feed, attempt);
-    assert.equal(errors, 0);
-    return;
-  }
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
   for (const phase of ['first', 'warm']) {
@@ -1289,7 +1315,10 @@ async function session(page, minutes) {
     failedTicks = 0,
     hold = false;
   const timer = setInterval(() => {
-    if (!hold) mark(++ticks % 2 ? '60300' : '59900').catch(() => failedTicks++);
+    if (!hold) {
+      feed.lastIssued = Date.now();
+      mark(++ticks % 2 ? '60300' : '59900').catch(() => failedTicks++);
+    }
   }, 30000);
   timer.unref();
   const from = Date.now();
@@ -1345,6 +1374,7 @@ async function session(page, minutes) {
       focused: document.hasFocus(),
       heapMiB: Math.round(performance.memory.usedJSHeapSize / 1048576),
       panels: document.querySelectorAll('[data-box]').length,
+      plots: document.querySelectorAll('.plot').length,
       overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
       account: !!document.querySelector('.topbar [data-goes=account]'),
       stuck: !!document.querySelector('.topbar')?.closest('[inert]'),
@@ -1362,6 +1392,7 @@ async function session(page, minutes) {
       errors
     )
       failures.push('session view ' + turns);
+    if (endurance && (sample.panels !== 30 || sample.plots !== 12)) failures.push('panel count ' + turns);
     if (turns > 1 && frames === priorFrames) failures.push('session socket ' + turns);
     if (turns > 1 && updates === priorUpdates) failures.push('no market updates ' + turns);
     priorUpdates = updates;
@@ -1619,7 +1650,14 @@ async function run(test, dimensions) {
             if (test === 'search') await warmSearch(page);
             else if (process.argv[3] === 'lifecycle') await session(page, 'lifecycle');
             else if (process.argv[3] === 'return') await session(page, 'return');
-            else await session(page, 120);
+            else if (tab) {
+              try {
+                await session(page, 'tab');
+              } catch (e) {
+                report('tab failed', ...trace(e));
+                failures.push('tab exercise');
+              }
+            } else await session(page, 120);
             for (const path of ['/positions', '/open-orders', '/order-history']) assert.equal((await ask(path)).length, 0);
             report('zero positions, open orders and order history');
           } else if (test === 'native') {
@@ -1635,6 +1673,11 @@ async function run(test, dimensions) {
     report('FAILED', test, ...dimensions, ...trace(e));
     failures.push(test + ' ' + width);
   } finally {
+    if (tab) {
+      await reattached?.close().catch(() => {});
+      await direct?.('Browser.close').catch(() => {});
+      adapter?.stop();
+    }
     await context?.close().catch(() => {});
   }
 }
