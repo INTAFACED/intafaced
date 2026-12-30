@@ -1,7 +1,21 @@
-print(await t.ask('withdraw'));
-if (1 === 2) await page.getByRole('option', { name: /between your own places/ }).click();
-await page.keyboard.press('Enter');
-const box = page.getByRole('textbox', { name: /amount|how much/i }).filter({ visible: true });
-await kit.wait(4000);
-print('boxes', await page.locator('input').evaluateAll((all) => all.filter((x) => x.offsetParent).map((x) => [x.getAttribute('aria-label') ?? x.name, x.value])));
-print(await t.snap('form-empty'));
+const p = await open('phone');
+print('order: ' + (await p.long('ETH', 200, { limit: 2500, stop: false }).catch((e) => 'ERR ' + e.message)));
+const now = async () => (await p.page.locator('.found').innerText()).replace(/\s+/g, ' ').slice(0, 110);
+const watch = async (line) => {
+  await p.ask(line).catch((e) => print('ERR ' + e.message));
+  const from = Date.now();
+  let last = '';
+  while (Date.now() - from < 14000) {
+    const x = await now();
+    if (x !== last) print(`${line} @${Date.now() - from} ms: ${(last = x)}`);
+    await new Promise((r) => setTimeout(r, 150));
+  }
+};
+await p.go('/');
+await watch('eth ask orders down 10');
+await p.go('/');
+await watch('eth orders down 10');
+await p.go('/');
+await watch('sol orders down 10');
+await p.page.reload();
+await watch('eth orders down 10');
