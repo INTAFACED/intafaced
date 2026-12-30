@@ -1,6 +1,1 @@
-await page.getByRole('tab',{name:'Markets'}).click(); await t.settle();
-await t.snap('12-markets-after');
-const stars = await page.locator('[aria-label^="Stop following"]').evaluateAll(es=>es.filter(e=>e.checkVisibility()).map(e=>e.getAttribute('aria-label')));
-await page.getByRole('tab',{name:'Home'}).click(); await t.settle(); await kit.wait(8000);
-await t.snap('13-home-later');
-return { stars, tiles: await page.locator('.watch').allInnerTexts(), ls: await page.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>/watch|list/i.test(k)))) };
+return await page.locator('.watch').evaluateAll(ws=>ws.map(w=>({cls:w.parentElement.className, n:w.children.length, kids:[...w.children].map(c=>(c.textContent.slice(0,30))+' | '+getComputedStyle(c).display+' '+Math.round(c.getBoundingClientRect().height))})));
