@@ -1,9 +1,2 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`);
-await kit.settlePage(page);
-const pro = page.getByRole('tab', { name: 'Scanner' }).first();
-print('tab', await pro.count());
-if (await pro.count()) await pro.click();
-print('scanners', await page.locator('.scanner').count());
-print((await kit.squash(page.locator('.scanner').first())).slice(0, 400));
-await t.snap('default');
+print(page.url(), (await kit.squash(page.locator('body'))).slice(0, 500));
+print(await page.evaluate(() => [...document.querySelectorAll('button')].slice(0, 80).map((b) => b.getAttribute('aria-label') ?? b.textContent).join(' | ')));
