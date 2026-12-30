@@ -1,1 +1,15 @@
-const d = await t.page.locator('body').innerText(); let i=d.lastIndexOf('On our own network:'); print(d.slice(i-100, i+700)); await t.snap('after-laptop');
+t.page.setDefaultTimeout(5000);
+let desk; const on = async (r) => { if (/\/api\/onchain\/v1\/desk$/.test(r.url())) desk = await r.json().catch(()=>null); };
+t.page.on('response', on); await t.page.reload(); await t.page.waitForTimeout(8000); t.page.off('response', on);
+const weth = desk.tokens.find(x=>x.symbol==='WETH').address;
+const rpc = async (method, params=[]) => (await (await fetch('http://127.0.0.1:6262',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(5000)})).json());
+await rpc('anvil_impersonateAccount',[user]);
+const sent = await rpc('eth_sendTransaction',[{from:user,to:weth,data:'0xa9059cbb'+globalThis.__acc.slice(2).toLowerCase().padStart(64,'0')+(10n**17n).toString(16).padStart(64,'0')}]); print('sent', !!sent.result);
+await t.page.waitForTimeout(15000);
+await t.page.reload(); await t.page.waitForTimeout(8000);
+await t.go('/money'); await t.page.waitForTimeout(3000);
+await t.page.getByRole('button',{name:/Wallet for orders|What it allows|^Sell 1.25/}).last().click().catch(e=>print('open fail')); await t.page.waitForTimeout(3000);
+const msg = async () => (await t.page.locator('body').innerText()).split('\n').filter(x=>/nothing was|Other orders|can still trade|Nothing was|also ends|lies in your|Stopped/i.test(x));
+print(await msg());
+const b = t.page.getByRole('button',{name:'Bring it back to my wallet'}).first();
+if (await b.count()) { await b.click(); await t.page.waitForTimeout(10000); print('AFTER PRESS', await msg()); if (await b.count()) await b.scrollIntoViewIfNeeded(); await t.snap('reload-press'); } else await t.snap('reload-nobutton');
