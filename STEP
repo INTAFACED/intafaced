@@ -1,3 +1,3 @@
-print(await t.ask('alert at 61'));
-print('---', await t.ask('my alerts'));
-await t.snap('my-alerts');
+print(await t.ask('BTC alert at 61,000'));
+print('---', await t.ask('pause btc alert'));
+await t.snap('pause-alert');
