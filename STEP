@@ -1,5 +1,4 @@
-await page.getByRole('button', { name: 'Your account' }).first().click();
-await page.waitForTimeout(2000);
-print((await page.locator('body').innerText()).slice(0, 1800));
-const b = page.getByText('Protected money').first();
-if (await b.count()) { await b.click(); await page.waitForTimeout(5000); print('---', (await page.locator('body').innerText()).slice(0, 3000)); await t.snap('protected'); }
+await page.getByRole('button', { name: /Protect your money/ }).first().click();
+await page.waitForTimeout(8000);
+print((await page.locator('body').innerText()).slice(-2500));
+await t.snap('protected');
