@@ -1,0 +1,14 @@
+await page.goto('https://app.local-test.invalid/lab');
+const box = page.getByRole('textbox').filter({ visible: true }).first();
+await box.waitFor({ timeout: 20000 });
+await box.fill('Buy BTC when the 20 EMA crosses above the 50 EMA on the 4 hour chart, sell when it crosses back below, stop 5%');
+await page.getByRole('button', { name: 'Read it back to me' }).click();
+const yes = page.getByRole('button', { name: 'Yes, test this' });
+await yes.waitFor({ timeout: 40000 });
+const sent = page.waitForRequest((r) => r.method() === 'POST' && /\/v1\/ideas$/.test(new URL(r.url()).pathname), { timeout: 40000 });
+await yes.click();
+const r = await sent;
+print(r.url(), r.postData(), Object.keys(r.headers()).join(','));
+await page.getByRole('group', { name: 'Try it on another coin' }).waitFor({ timeout: 25000 }).catch((e) => print('no coins yet'));
+print((await page.locator('main').innerText()).slice(0, 1200));
+await t.snap('first-test');
