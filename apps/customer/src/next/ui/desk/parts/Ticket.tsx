@@ -513,6 +513,8 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     const { action, example } = instruction;
     if (instruction.ticket) {
       if (instruction.ticket !== seat) return;
+      // Chosen among two: it shows what the trade does, as a lone ticket does after the same key.
+      if (instruction.stay !== undefined) edit(true);
     } else {
       // A market change can bring a second ticket into view between the key and this layout effect.
       const { matching } = visibleTickets(m.id);
