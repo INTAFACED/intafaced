@@ -14,7 +14,7 @@ import {
 } from 'viem';
 import {
   counts,
-  gapIn,
+  gapsIn,
   readFilled,
   type Asked,
   type ChainEvent,
@@ -562,15 +562,8 @@ export class MemoryChain {
     const round = this.knownAt(at).state.rounds.get(lower(token.feed))!.at(-1);
     return round && counts(round, now, token.maxPriceAge) ? round : null;
   };
-  gap = async (token: Token, now: bigint, at?: Hex): Promise<Gap | null> =>
-    gapIn(
-      this.knownAt(at)
-        .state.rounds.get(lower(token.feed))!
-        .map((r) => r.at)
-        .reverse(),
-      BigInt(token.maxPriceAge),
-      now,
-    );
+  gaps = async (token: Token, now: bigint, at?: Hex): Promise<readonly Gap[]> =>
+    gapsIn([...this.knownAt(at).state.rounds.get(lower(token.feed))!].reverse(), BigInt(token.maxPriceAge), now);
   price = async (token: Token, now: bigint, at?: Hex): Promise<bigint | null> => (await this.priced(token, now, at))?.answer ?? null;
   wouldPass = async (from: Address, to: Address, data: Hex): Promise<boolean> => {
     try {
