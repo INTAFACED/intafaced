@@ -1,9 +1,8 @@
 const p=ap.page; await p.bringToFront();
-await p.getByRole('button',{name:'Let it trade by itself'}).tap(); await kit.wait(3000);
-const tap = async n=>p.getByRole('button',{name:n,exact:true}).first().tap({timeout:4000}).then(()=>true,()=>false);
-print(await tap('I know that is too little to go by'), await tap('Every hour is right'), await tap('Let it trade'));
-await kit.wait(2000);
+await p.getByRole('button',{name:'Let it trade',exact:true}).tap(); await kit.wait(30000);
+print((await p.locator('body').innerText()).slice(0,500));
 print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
-for (const [n,v] of [['It gets','150'],['One trade is worth','75'],['Stop after losing in a day','15'],['Stop after losing in all','30']]) await p.getByRole('textbox',{name:new RegExp('^'+n)}).first().fill(v).catch(e=>print('no '+n));
-await kit.wait(1500); await ap.snap('start-phone');
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
+await ap.snap('run2-phone');
+await page.bringToFront(); await page.goto(p.url()); await kit.wait(5000);
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
+print((await page.locator('body').innerText()).match(/It[^\n]*\$150[^\n]*\n[^\n]*\n[^\n]*/)?.[0]);
