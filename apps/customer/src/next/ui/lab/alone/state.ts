@@ -21,8 +21,8 @@ const fresh = (): Form => ({ id: crypto.randomUUID(), typed: EMPTY, candle: fals
 const ANY: Room = { mostEach: null, least: null, leaves: null, times: null };
 const LOST = 'That didn’t work. Look at what stands here before you press again.';
 
-/** The last time somebody came from Search to stop things. The room may only open now, and then it opens there. */
-let came = aloneAsked.read();
+/** The last ask from Search that was answered. This file often loads because of the first one, so it starts before any: that one still opens the list. */
+let came = 0;
 
 export function useAlone(plug: Plug) {
   const part = plug.alone,
