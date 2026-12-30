@@ -1,4 +1,0 @@
-const main = () => page.getByRole('main').last();
-await main().getByRole('button',{name:'Let it trade by itself'}).click({timeout:8000}); await page.waitForTimeout(4000);
-const s=(await main().innerText()).replace(/\n+/g,' | '); const k=s.search(/What your wallet may/); print(s.slice(k, k+600));
-print((await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back|let it trade|not now/i.test(x)));
