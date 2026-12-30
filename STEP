@@ -1,12 +1,37 @@
-const mask = (s) => String(s).replace(/0x[0-9a-fA-F]{3,}(\s*[…\.]+\s*[0-9a-fA-F]+)?/g, '0x…').replace(/\n+/g, ' | ');
-try {
-t = await home('laptop'); page = t.page;
-await page.setViewportSize({ width: 5120, height: 1440 });
-await t.go('/').catch(()=>{}); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Follow a trader' }).first().click(); await page.waitForTimeout(3500);
-const s = mask(await page.locator('main.fo .fo-hero').first().innerText());
-print('WIDE', s.slice(0, 420), '…', s.match(/Certain already[^|]*/)?.[0]);
-await page.evaluate(() => { for (const el of document.querySelectorAll('.fo-whose, .fo-side, .fo-ask input')) el.style.visibility = 'hidden'; });
-await t.snap('wide-follow');
-await page.setViewportSize({ width: 1440, height: 900 });
-} catch (e) { print('ERR', mask(e.message).slice(0, 500)); }
+await t.long('BTC', 1000, { limit: 30000, stop: false });
+await t.long('ETH', 1000, { limit: 1400, stop: false });
+print('book before: ' + (await t.book()));
+const ph = await open('phone');
+let cut = 0;
+await ph.page.addInitScript(() => {
+  const real = window.fetch;
+  let cut = 0;
+  window.fetch = async (...a) => {
+    const at = String(a[0]?.url ?? a[0]);
+    if (!at.includes('/venue/submit') || cut) return real(...a);
+    const r = await real(...a);
+    if (!(await r.clone().text()).includes('cancel-batch')) return r;
+    cut++;
+    window.lostReply = r.status + ' ' + (await r.text()).slice(0, 120);
+    throw new TypeError('Failed to fetch');
+  };
+});
+await ph.go('/');
+await ph.page.reload();
+await ph.page.waitForTimeout(3000);
+print('search: ' + (await ph.ask('cancel all')).slice(0, 300));
+await ph.snap('search');
+await ph.page.getByRole('button', { name: 'Review', exact: true }).last().tap();
+const hold = ph.page.getByRole('button', { name: /^Hold to / }).last();
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-phone.mjs');
+await front.allow(ph.page.getByRole('dialog').last(), hold, new Set());
+print('review: ' + (await ph.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-700));
+await ph.snap('phone-review');
+await hold.click({ delay: 1200 });
+await ph.page.waitForTimeout(3000);
+print('at once: ' + (await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
+await ph.snap('phone-receipt');
+await ph.page.waitForTimeout(12000);
+print('later: ' + (await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
+await ph.snap('phone-later');
+print('reply dropped: ' + (await ph.page.evaluate(() => window.lostReply)) + ', book after: ' + (await t.book()));
