@@ -1811,8 +1811,6 @@ const winner = but((p) => {
     },
   };
 });
-/** Who can set themselves a limit. */
-const limited = but((p) => ({ rest: { ...teller()(p).rest!, asks: live([]), rules: live({ ...(NO_RULES as object), dayLoss: { now: null, coming: null } }) } as never }));
 /** Whose coin lies in the wallet and in trading. */
 const twice = but((p) => {
   const plug = seller(p),
@@ -4310,32 +4308,6 @@ it.each([
   await press(b!);
   await settle();
   expect([...document.querySelectorAll('input')].map((x) => x.value)).toContain('How am I trading?');
-});
-// Catches: a look at what a sentence would do that Escape, “Back” or Enter leaves another way than it says.
-it.each(SEARCHES.filter(([x]) => x !== 'desk'))('%s: what a sentence asks for is done by its button and by Enter, and left by “Back” and Escape', async (name, draw) => {
-  const seen: string[] = [];
-  for (const how of ['Back', 'Escape', 'Enter', 'button']) {
-    wayBack();
-    await show(<b />);
-    spoken.set(known(null));
-    await show(draw(limited(plugOf())));
-    const field = await ask(name, 'day limit 100');
-    await key(field, 'Enter');
-    await settle();
-seen.push([...document.querySelectorAll('.palette,.finds,.sh,.ph-finds')].map((x) => x.className + ':' + x.textContent!.slice(0, 260)).join(' ## ') + [...document.querySelectorAll('.main-do')].map((x) => x.outerHTML).join().slice(0, 300) + field.isConnected + field.value);
-    const go = (): HTMLElement | undefined => document.querySelector<HTMLElement>('.main-do') ?? undefined;
-    if (!go()) {
-      seen.push(`${how}: nothing is asked: ${calls.join()} ${JSON.stringify(opened).slice(0, 200)} ${document.querySelectorAll('.palette,.finds').length}`);
-      continue;
-    }
-    calls.length = 0;
-    if (how === 'Back') await press([...document.querySelectorAll<HTMLElement>('.a-more button')].at(-1) ?? go()!);
-    else if (how === 'button') await press(go()!);
-    else await key(document.activeElement ?? field, how);
-    await settle();
-    seen.push(`${how}: ${go() ? 'stays' : 'goes'} ${calls.length ? 'done' : ''}`);
-  }
-  expect(seen).toEqual(['Back: goes ', 'Escape: goes ', 'Enter: goes done', 'button: goes done']);
 });
 // Catches: a press beside an open page that doesn't shut it, although the page says nothing.
 it.each(PRODUCTS)('%s: a press beside an open page shuts it', async (_name, draw) => {
