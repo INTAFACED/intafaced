@@ -453,6 +453,20 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     expect((await store.find(USER, v.runId))!).toMatchObject({ state: 'stopped', endReason: 'account_frozen', permission: 'revoked' });
   });
 
+  // Catches: a run that goes on after a freeze that was lifted before the venue answered.
+  it('the word of a freeze comes again until the orders are cancelled, also once the freeze is lifted', async () => {
+    const v = await live();
+    await runs.manualOrder(person, v.runId, { seq: 2, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.005', price: '50000' });
+    freeze.frozenUsers.add(USER);
+    venueDown = true;
+    await expect(runs.applySelfFreeze(USER)).rejects.toThrow(v.runId);
+    venueDown = false;
+    freeze.frozenUsers.delete(USER);
+    await runs.applySelfFreeze(USER);
+    expect(await openOrders()).toHaveLength(0);
+    expect((await store.find(USER, v.runId))!).toMatchObject({ state: 'stopped', endReason: 'account_frozen', permission: 'revoked' });
+  });
+
   it('a frozen account starts no run, and the process-kill control is not there outside a dev or test deployment', async () => {
     build({ TRADE_QUANT_LIVE: 'on', TRADE_QUANT_LIVE_HEARTBEAT_MS: '1000' });
     freeze.frozenUsers.add(USER);
