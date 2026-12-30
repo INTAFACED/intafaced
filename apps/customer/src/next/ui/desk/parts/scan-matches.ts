@@ -48,11 +48,8 @@ export function scanSample(p: Plug, { set }: Scan, limit = Infinity) {
     limit === Infinity
       ? pool.filter((row) => matchOf(row, set.when) === 'no' && set.when.every((w) => HOW[w.of].read(row) !== null)).map((row) => row.id)
       : [];
-  return { matched, missed };
-}
-export function scanMatches(p: Plug, scan: Scan, limit = Infinity) {
-  const sample = scanSample(p, scan, limit);
-  return typeof sample === 'string' ? sample : sample.matched;
+  const unknown = set.when.length ? pool.filter((row) => matchOf(row, set.when) === 'unknown').length : 0;
+  return { matched, missed, unknown };
 }
 
 /** Only read and rank the feed for a chart result actually listed. Search resolves the same row again before acting. */
@@ -62,11 +59,19 @@ export function scanCharts(p: Plug, store: Store, scan: Scan, note: string, onOp
     const { desk, setUp, width } = store.read(),
       ids = store.beside();
     if (!ids.length) return 'Add an independent chart first. Linked charts stay with their group.';
-    const rows = scanMatches(p, scan, Math.min(charts.length, ids.length, scan.set.chartLimit ?? Infinity));
-    if (typeof rows === 'string') return rows;
-    if (!rows.length) return 'No confirmed matches right now. Open the scan to check its conditions.';
+    const sample = scanSample(p, scan, Math.min(charts.length, ids.length, scan.set.chartLimit ?? Infinity));
+    if (typeof sample === 'string') return sample;
+    const { matched: rows, unknown } = sample;
+    if (!rows.length)
+      return unknown
+        ? `No confirmed matches. ${unknown} unknown. Open the scan to check its conditions.`
+        : 'No confirmed matches right now. Open the scan to check its conditions.';
     const targets = rows.map((row, i) => ({ ...row, panel: ids[i]!, chart: charts[i]! }));
-    return { targets, key: JSON.stringify([setUp.id, width, targets, targets.map(({ panel }) => desk.boxes[panel]?.market), scan.set]) };
+    return {
+      targets,
+      unknown,
+      key: JSON.stringify([setUp.id, width, targets, targets.map(({ panel }) => desk.boxes[panel]?.market), scan.set]),
+    };
   };
   let seen: ReturnType<typeof plan> | undefined;
   const read = () => (seen ??= plan());
@@ -84,7 +89,7 @@ export function scanCharts(p: Plug, store: Store, scan: Scan, note: string, onOp
       const names = result.targets.map(({ name, chart }) =>
         [name, chart.step, ...chart.studies.filter((s) => !s.hidden).map(nameOf)].join(' '),
       );
-      return `First ${names.length === 1 ? 'independent chart' : names.length + ' independent charts'} · ${names.join(' · ')} · ${note}`;
+      return `First ${names.length === 1 ? 'independent chart' : names.length + ' independent charts'} · ${names.join(' · ')} · ${result.unknown ? result.unknown + ' unknown · ' : ''}${note}`;
     },
     go: () => {
       const before = read(),

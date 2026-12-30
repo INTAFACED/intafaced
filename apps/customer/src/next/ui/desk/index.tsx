@@ -68,7 +68,7 @@ import {
   type Place,
   type Popup,
 } from './core';
-import { useScanWatch } from './parts/scan-watch';
+import { useWatchSession, type WatchSession } from './parts/watch-session';
 import { searchChart, chartInFocus } from './chart-focus';
 import { DeskKeys } from './DeskKeys';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
@@ -144,9 +144,13 @@ const NO_PROPS = {};
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
 function DeskSearch({ opened, ...props }: Omit<ComponentProps<typeof SearchModal>, 'alerts'> & { opened: boolean }) {
-  const { tell } = useShell();
-  const alerts = useScanWatch(usePlug(), tell);
-  return opened ? <SearchModal {...props} alerts={alerts} /> : null;
+  const { observer, alerts } = useWatchSession();
+  return (
+    <>
+      {observer}
+      {opened && <SearchModal {...props} alerts={alerts} />}
+    </>
+  );
 }
 function SearchModal({
   alerts,
@@ -155,7 +159,7 @@ function SearchModal({
   reader,
   chart,
 }: {
-  alerts: ReturnType<typeof useScanWatch>;
+  alerts: WatchSession;
   chart: ReturnType<typeof searchChart>;
   shut: () => void;
   first: string;

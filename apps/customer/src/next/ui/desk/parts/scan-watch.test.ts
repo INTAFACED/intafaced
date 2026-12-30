@@ -132,6 +132,7 @@ test('one shared subscription, silent baseline, all results beyond three charts 
 test('unknown, stale and first-seen prices never manufacture an exit or a match', () => {
   const desk = start(null);
   desk.toggle();
+  expect(desk.note).toHaveBeenCalledWith(expect.stringContaining('1 unknown'));
   desk.note.mockClear();
   desk.tick('0.03');
   desk.tick(null);

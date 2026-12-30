@@ -27,8 +27,7 @@ function scope(p: Plug, store: Store) {
 const same = (a: Scan, b: Scan) => a.id === b.id && a.name === b.name && alike(a.set, b.set);
 
 /** A listing has to be seen outside the scan before it can enter. A gap never counts as leaving. */
-function arrivals(p: Plug, { scan, missed }: Watch): string[] {
-  const sample = scanSample(p, scan);
+function arrivals(p: Plug, { scan, missed }: Watch, sample = scanSample(p, scan)): string[] {
   if (typeof sample === 'string') return [];
   // An individual listing may be stale even when the whole feed is current.
   for (const id of sample.missed) if (!missed.has(id) && current(p.quote(id))) missed.add(id);
@@ -86,9 +85,11 @@ export function useScanWatch(p: Plug, note: (s: string) => void) {
         return note(`Stopped watching ${saved.name}.`);
       }
       const watch: Watch = { scan: saved, missed: new Set() };
-      arrivals(p, watch);
+      const initial = scanSample(p, saved);
+      arrivals(p, watch, initial);
+      const coverage = typeof initial === 'string' ? initial : initial.unknown ? initial.unknown + ' unknown.' : '';
       set({ owner: here === owner?.key ? owner : { p, store, key: here }, watches: [...rest, watch] });
-      note(`Watching ${saved.name} for new matches while this desk stays open.`);
+      note(`Watching ${saved.name} for new matches while this desk stays open.` + (coverage ? ' ' + coverage : ''));
     },
   };
 }

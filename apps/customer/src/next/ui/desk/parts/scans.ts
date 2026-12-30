@@ -501,7 +501,7 @@ export function scanPlaces(
       {
         id: 'scan-' + one.id,
         title: one.name,
-        ...(notify ? { notify: notify(one) } : {}),
+        ...(notify && one.set.when.length ? { notify: notify(one) } : {}),
         kind: 'scan',
         now: () => note,
         go: () => {

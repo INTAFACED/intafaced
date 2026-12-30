@@ -14,8 +14,8 @@ import { WHY } from './boxes/why';
 import { KINDS } from './boxes/kinds';
 import { searchChart } from './chart-focus';
 import { Commands, useDeskReader } from './Commands';
-import { Engine, Shell, usePlug, useShell } from './core';
-import { useScanWatch } from './parts/scan-watch';
+import { Engine, Shell } from './core';
+import { useWatchSession, type WatchSession } from './parts/watch-session';
 import { chartSettings, settingsHere } from './parts/scan-charts';
 import { settled, STARTS, useScans, type Scan, type ScannerChosen } from './parts/scans';
 
@@ -124,10 +124,15 @@ const Hold = (): null => ((bench = useBench()), (known = useScans().scans), null
 // As on the desk, the reader belongs to the account and outlives the open window.
 function Search({ text }: { text: string | null }) {
   const reader = useDeskReader(),
-    alerts = useScanWatch(usePlug(), useShell().tell);
-  return text !== null && <Opened initial={text} alerts={alerts} {...reader} />;
+    { alerts, observer } = useWatchSession();
+  return (
+    <>
+      {observer}
+      {text !== null && <Opened initial={text} alerts={alerts} {...reader} />}
+    </>
+  );
 }
-function Opened(props: { initial: string; alerts: ReturnType<typeof useScanWatch> } & ReturnType<typeof useDeskReader>) {
+function Opened(props: { initial: string; alerts: WatchSession } & ReturnType<typeof useDeskReader>) {
   const [chart] = useState(searchChart);
   return <Commands {...props} chart={chart} />;
 }
