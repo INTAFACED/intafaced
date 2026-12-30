@@ -1,14 +1,18 @@
+{
+const user = kit.freshTester();
+{ const a = await kit.openTester({ size: 'laptop' }); await kit.signUp(a, user); }
 for (const size of ['laptop', 'phone']) {
   const o = await kit.openTester({ size });
   const p = o.page;
   const link = '#pay=TESTcodeTESTcode1234.0x' + '1'.repeat(64);
   await p.goto(kit.PUBLIC + '/money' + link);
   await kit.settlePage(p);
+  const pages = () => p.evaluate(() => [...document.querySelectorAll('[role=dialog],[aria-modal],.sh,.stage')].map((e) => e.innerText.replace(/\s+/g, ' ').slice(0, 250)));
   const kept = () => p.evaluate(() => (sessionStorage.getItem('if.pay.link') ?? 'none').replace(/0x\w+/, '0x…').replace(/ .*/, ' <by somebody>'));
   const text = async () => (await kit.squash(p.locator('body'))).slice(0, 500);
-  print(size, 'DOOR', new URL(p.url()).pathname, await kept(), await text());
+  print(size, 'DOOR', new URL(p.url()).pathname, await kept(), JSON.stringify(await pages()), (await text()).slice(0, 200));
   await o.snap('door');
-  const before = kit.newestCode?.(user.email, 'new-device-code');
+  const before = await o.newestCode(user.email, 'new-device-code');
   await kit.btn(p, 'Password').click();
   await kit.field(p, 'Email, phone or handle').fill(user.email);
   await kit.field(p, 'Password').fill(user.password);
@@ -19,9 +23,10 @@ for (const size of ['laptop', 'phone']) {
   await p.waitForURL((u) => !u.pathname.startsWith('/login'));
   await kit.settlePage(p);
   await kit.wait(3000);
-  print(size, 'IN', new URL(p.url()).pathname, await kept(), await text());
+  print(size, 'IN', new URL(p.url()).pathname, await kept(), JSON.stringify(await pages()), (await text()).slice(0, 200));
   await o.snap('in');
   await p.reload(); await kit.settlePage(p); await kit.wait(3000);
-  print(size, 'RELOAD', new URL(p.url()).pathname, await kept(), await text());
+  print(size, 'RELOAD', new URL(p.url()).pathname, await kept(), JSON.stringify(await pages()), (await text()).slice(0, 200));
   await o.snap('reload');
+}
 }
