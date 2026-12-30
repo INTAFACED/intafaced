@@ -1,4 +1,14 @@
-await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(3000);
-const d = page.getByRole('dialog').last();
-print(new Date().toISOString(), (await d.count()) ? (await d.innerText()).slice(0,1200) : (await page.locator('body').innerText()).slice(0,600));
-print(await t.snap('account'));
+await t.go('/home'); await page.getByRole('button',{name:/^Follow a trader/}).first().click(); await page.waitForTimeout(2000);
+print('room opens with', (await page.locator('main').last().innerText()).match(/0x\w{4}…\w{4}/g));
+const f = page.getByLabel(/trader.s public address/i).or(page.getByRole('textbox',{name:/address/i})).first();
+await f.fill('0x010461c14e146ac35fe42271bdc1134ee31c703a');
+await page.getByRole('button',{name:'Look',exact:true}).click(); await page.waitForTimeout(2000);
+print((await page.locator('main').last().innerText()).match(/0x\w{4}…\w{4}|Reading[^\n]*/g));
+await t.go('/home'); print(new Date().toISOString());
+await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(2000);
+const line = page.getByText('Your answer about a trader is ready').last();
+print('lines', await page.getByText(/answer about a trader is ready|couldn.t be read$/).count());
+await line.click(); await page.waitForTimeout(3000);
+print(page.url(), (await page.locator('main').last().innerText()).slice(-2500).match(/0x\w{4}…\w{4}[^\n]*/g));
+print((await page.locator('main').last().innerText()).slice(0,900));
+print(await t.snap('from-notice'));
