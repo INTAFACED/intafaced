@@ -14,5 +14,10 @@ const direct=async(size)=>{await page.setViewportSize(size);const start=Date.now
 const resize=async(size)=>{const start=Date.now();await page.setViewportSize(size);for(const ms of [400,4000]){await waitTo(start,ms);await inspect('resize '+size.width+' '+(Date.now()-start)+'ms',ms===4000)}};
 const box=id=>page.locator('[data-box="'+id+'"]:visible');
 const q=x=>kit.squash(x), ticket=()=>page.getByRole('form',{name:/^Order for/});
-print('build',kit.readStatus().sha);
-await direct(W);await resize(L);await direct(L);await resize(W);
+const stats=async()=>page.evaluate(()=>[...document.querySelectorAll('[data-box]')].filter(e=>e.offsetWidth).map(e=>[e.dataset.box,e.innerText.match(/6[01],?\d{3}(?:\.\d+)?/g)?.slice(0,3)]).filter(e=>e[1]));
+const brief=async()=>page.evaluate(()=>[...document.querySelectorAll('form[aria-label^="Order for"] input,.scanner select,.scanner th,.book button,.chart button')].filter(e=>e.offsetWidth).map(e=>[e.tagName,e.getAttribute('aria-label')||e.title||e.innerText.slice(0,15)]).slice(0,30));
+print('baseline',await stats());print('controls',await brief());print('ticket',await q(ticket()));
+const start=Date.now();
+await kit.price('BTC',61234);
+for(const ms of [3000,6000,10000]){await waitTo(start,ms);print('move',Date.now()-start,await stats())}
+print('scanner',(await q(page.locator('.scanner:visible'))).slice(0,540));
