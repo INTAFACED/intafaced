@@ -1,6 +1,6 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { MarketReaderError } from '@intafaced/market-reader';
 import { pastDoor, type PastDoorOptions } from './past-door.js';
 
@@ -58,17 +58,18 @@ it('is for this machine, only reads, and knows only what is listed', async () =>
 });
 
 it('says when the reader refuses, when it cannot read, and when too many wait', async () => {
+  const isAsked = vi.fn();
   const ask = await door({
     pastCandles: async ({ interval }) => {
       throw new MarketReaderError(interval === '7m' ? 'refused' : 'down', 'no');
     },
-    pastFunding: () => new Promise(() => undefined),
+    pastFunding: () => (isAsked(), new Promise(() => undefined)),
   });
   expect((await ask('/past/candles?coin=BTC&interval=7m&from=0&to=9'))[0]).toBe(400);
   expect((await ask('/past/candles?coin=BTC&interval=1h&from=0&to=9'))[0]).toBe(503);
   const gone = new AbortController();
   const waiting = Array.from({ length: 6 }, () => ask('/past/funding?coin=BTC&from=0&to=9', { signal: gone.signal }).catch(() => 'gone'));
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await vi.waitFor(() => expect(isAsked).toHaveBeenCalledTimes(6));
   expect(await ask('/past/market?coin=BTC')).toEqual([503, { error: 'busy' }]);
   gone.abort();
   await Promise.all(waiting);

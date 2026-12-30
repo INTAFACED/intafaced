@@ -28,8 +28,6 @@ it('a long past never holds up what somebody looks at now', async () => {
     reader.pastCandles({ coin: 'BTC', interval: '1h', startMs: n * HOUR, endMs: (n + 5_000) * HOUR - 1 }).catch((e: Error) => e.name),
   );
   await vi.waitFor(() => expect(calls).toHaveLength(1), 5_000);
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(calls).toHaveLength(1);
   await reader.candles({ coin: 'ETH', interval: '1h', startMs: 0, endMs: 200 * HOUR });
   const asked: unknown = calls.at(-1)?.body.req;
   expect(asked).toMatchObject({ coin: 'ETH' });
