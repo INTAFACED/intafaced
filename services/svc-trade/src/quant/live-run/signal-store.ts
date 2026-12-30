@@ -506,12 +506,6 @@ export class SignalStore {
       UPDATE trade.quant_run_people SET reached_at = ${at} WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}`;
   }
 
-  /** They began again. The loss of a day belongs to the accounts it was made on. */
-  async forgetReached({ userId, venueId, owner }: PersonKey): Promise<void> {
-    await this.sql`
-      UPDATE trade.quant_run_people SET reached_at = NULL WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}`;
-  }
-
   // The orders
 
   /**

@@ -74,15 +74,18 @@ function desk({ practice = true, copied = false, working = 0 } = {}) {
     venue: async () => venue,
     account: async (owner: string) => ({ venueId: 'practice', owner, subAccount: null }),
   });
-  const turned = vi.fn(async (_whose: RunOwner) => undefined);
+  const told = {
+    leaves: vi.fn(async (_whose: RunOwner, _turn: { from: string; to: string | null }) => undefined),
+    stands: vi.fn(async (_whose: RunOwner, _now: { account: string; isFresh: boolean }) => undefined),
+  };
   const closed = vi.fn(async (_copy: CopyClosed) => undefined);
-  const caller = practiceRunsRouter(door, { working: async () => working, turned }, new CopiesSeen(closed)).createCaller(CONTEXT);
-  return { caller, next, turned, closed };
+  const caller = practiceRunsRouter(door, { working: async () => working, told }, new CopiesSeen(closed)).createCaller(CONTEXT);
+  return { caller, next, told, closed };
 }
 
 // Catches: a day's loss limit of the lost account that still stops the fresh one, and a press that is sent twice and opens two.
 it('hands a fresh start on once, and lets go of what was told about the account before', async () => {
-  const { caller, next, turned, closed } = desk({ copied: true });
+  const { caller, next, told, closed } = desk({ copied: true });
   const first = await caller.get({ owner: OWNER });
   expect(first).toMatchObject({ stands: '1', now: { worth: '12.5', made: '-9987.5', coins: [{ coin: 'BTC', size: '0.001' }] }, kept: [] });
   // What stands with strategies is told beside it, and a sum that lacks a price is told as not known.
@@ -90,24 +93,26 @@ it('hands a fresh start on once, and lets go of what was told about the account 
   const press = { owner: OWNER, turn: first.turn, start: '25000' };
   expect(await caller.start(press)).toMatchObject({ stands: '2', kept: [{ run: '1', keptAt: THEN.toISOString() }], refused: null });
   expect(next).toHaveBeenCalledWith(expect.anything(), { turn: '1-5', start: parseAmount('25000') });
-  expect(turned).toHaveBeenCalledExactlyOnceWith(WHOSE);
+  expect(told.leaves).toHaveBeenCalledExactlyOnceWith(WHOSE, { from: '1', to: null });
+  expect(told.stands).toHaveBeenCalledExactlyOnceWith(WHOSE, { account: '2', isFresh: true });
   expect(closed).toHaveBeenCalledOnce();
 
   expect(await caller.start(press)).toMatchObject({ stands: '2', refused: null });
   expect(await caller.back({ owner: OWNER, turn: first.turn, run: '1' })).toMatchObject({ stands: '2' });
   expect(next).toHaveBeenCalledOnce();
-  expect(turned).toHaveBeenCalledOnce();
+  expect(told.stands).toHaveBeenCalledOnce();
 });
 
 // Catches: a recurring buy or a stop of ours from the account before that spends the dollars of the fresh one.
 it('leaves no account while something still trades by itself there', async () => {
-  const { caller, next, turned } = desk({ working: 1 });
+  const { caller, next, told } = desk({ working: 1 });
   const { turn, holds } = await caller.get({ owner: OWNER });
   expect(holds).toBe('still_working');
   expect(await caller.start({ owner: OWNER, turn, start: '10000' })).toMatchObject({ stands: '1', refused: 'still_working' });
   expect(await caller.back({ owner: OWNER, turn, run: '1' })).toMatchObject({ stands: '1', refused: 'still_working' });
   expect(next).not.toHaveBeenCalled();
-  expect(turned).not.toHaveBeenCalled();
+  expect(told.leaves).not.toHaveBeenCalled();
+  expect(told.stands).not.toHaveBeenCalled();
 });
 
 // Catches: money from nowhere on an exchange that isn't play money, whatever it says it can do.
@@ -152,9 +157,11 @@ it('says and does the same over HTTP with the exchange itself', async () => {
     const over = await HttpUserVenue.connect({ baseUrl: `http://127.0.0.1:${port}`, timeoutMs: 5000 });
     const account = { venueId: PRACTICE_VENUE_ID, owner, subAccount: null };
     const door: AccountCopyDoor = { venue: async () => over, account: async () => account };
-    const caller = practiceRunsRouter(door, { working: async () => 0, turned: async () => undefined }, new CopiesSeen(null)).createCaller(
-      CONTEXT,
-    );
+    const caller = practiceRunsRouter(
+      door,
+      { working: async () => 0, told: { leaves: async () => undefined, stands: async () => undefined } },
+      new CopiesSeen(null),
+    ).createCaller(CONTEXT);
 
     const first = await caller.get({ owner });
     expect(first).toMatchObject({ least: '10000', most: '1000000', now: { start: '10000', worth: '10000', made: '0' }, kept: [] });

@@ -8,6 +8,7 @@ import { emptyOverview, overview, repeats } from '@intafaced/personal-pay-contra
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { CopiesSeen } from '../../venue/account-copy.js';
 import { practiceRunsRouter } from '../../venue/practice-runs.js';
+import { ReachedByAccount } from '../../venue/reached-by-account.js';
 import { stillWorking } from '../../venue/still-working.js';
 import { EverythingOff, type Other } from './everything-off.js';
 import { asksStill, type AsksStill } from './still-acts.js';
@@ -371,11 +372,9 @@ describe('everything that trades for a person by itself, stopped at once', () =>
       plans: { runningFor: nothing },
     });
     const strategies = (whose: Parameters<typeof working>[0]) => w.first.store.working(whose);
-    const turned = async (whose: Parameters<typeof w.first.store.forgetReached>[0]) => {
-      await Promise.all([w.personLimits.forgetReached(whose, new Date(0)), w.first.store.forgetReached(whose)]);
-    };
+    const told = new ReachedByAccount(db.sql);
     const context = { principal: w.person, service: null, region: 'XX', requestId: 'r' } as Context;
-    const caller = practiceRunsRouter(w.first.door, { working, strategies, turned }, new CopiesSeen(async () => undefined)).createCaller(
+    const caller = practiceRunsRouter(w.first.door, { working, strategies, told }, new CopiesSeen(async () => undefined)).createCaller(
       context,
     );
     return async () => {
