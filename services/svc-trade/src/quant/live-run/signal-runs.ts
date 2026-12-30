@@ -30,7 +30,7 @@ import {
   type SignalStore,
   type SignalTerms,
 } from './signal-store.js';
-import { holdsPermission } from './run-permission.js';
+import { holdsPermission, PERMISSION_RENEWED } from './run-permission.js';
 import type { LiveRunEndReason, LiveRunRecord, LiveRunStore } from './store.js';
 import {
   accountNow,
@@ -55,6 +55,8 @@ const UNSENT_MS = 20_000;
 const AWAY_MS = 24 * 60 * 60 * 1000;
 /** A strategy that says nothing for three candles, and for this long at least, no longer watches its position. */
 const [SILENT_CANDLES, SILENT_MS] = [3, 15 * 60_000];
+/** No process has looked at a run for so long: then nobody has asked its strategy either. */
+const UNSEEN_MS = 60_000;
 /** A price older than this decides nothing: the exchange stopped telling it. */
 const PRICE_LASTS_MS = 15_000;
 /** Between two tries to close something that the exchange refuses. */
@@ -159,6 +161,8 @@ export class SignalRuns {
   /** When each run asked last, and whether its answer is still on its way. */
   private readonly asked = new Map<string, { readonly at: number; isOpen: boolean }>();
   private readonly unanswered = new Set<string>();
+  /** When a look at a run last ended before its strategy could be asked. */
+  private readonly notAsked = new Map<string, number>();
 
   constructor(private readonly deps: SignalRunsDeps) {
     this.days = deps.days ?? new DayCounter();
@@ -184,6 +188,8 @@ export class SignalRuns {
     const now = this.deps.now();
     if (now.getTime() - (r.heartbeatAt ?? r.startedAt ?? r.createdAt).getTime() > AWAY_MS)
       return void (await this.stop(r, 'service_away', true));
+    let mayAsk = false;
+    if (now.getTime() - (r.heartbeatAt ?? now).getTime() > UNSEEN_MS) this.notAsked.set(r.runId, now.getTime());
     try {
       const venue = await this.deps.door.venue();
       const settled = await this.settledEarlier(r, hands);
@@ -194,6 +200,7 @@ export class SignalRuns {
       if (!holdsPermission(r, now)) return void (await this.waitsForPermission(r, terms, { venue, open, hands }));
       // What closes goes on also while the figures of the day can't be read. What opens reads them itself, or doesn't open.
       const watched = await this.watch(r, terms, { venue, isSettled });
+      mayAsk = isSettled;
       if (watched.ends) return void (await this.stop(r, watched.ends, true));
       if (isSettled) {
         // Before anything of this look trades, so that the answer is about what was held when the candle closed.
@@ -206,6 +213,8 @@ export class SignalRuns {
     } catch (error) {
       if (isGone(error)) return this.accountIsGone(r);
       await this.told(r, error);
+    } finally {
+      if (!mayAsk) this.notAsked.set(r.runId, now.getTime());
     }
   }
 
@@ -382,7 +391,12 @@ export class SignalRuns {
   private async isSilent(r: LiveRunRecord, terms: SignalTerms): Promise<boolean> {
     if (terms.source !== 'strategy') return false;
     const heard = (await this.store.latestSignal(r))?.candle ?? r.startedAt ?? r.createdAt;
-    return this.deps.now().getTime() - heard.getTime() > Math.max(SILENT_CANDLES * terms.intervalMs, SILENT_MS);
+    const isLong = (since: number) => this.deps.now().getTime() - since > Math.max(SILENT_CANDLES * terms.intervalMs, SILENT_MS);
+    // While its permission was gone, or the exchange or this service was away, nobody asked it, so that time is no silence of its own.
+    if (!isLong(Math.max(heard.getTime(), this.notAsked.get(r.runId) ?? 0))) return false;
+    if (r.permissionNo === 0) return true;
+    const renewed = (await this.deps.runs.events(r.userId, r.runId)).findLast(({ kind }) => kind === PERMISSION_RENEWED);
+    return !renewed || isLong(renewed.at.getTime());
   }
 
   /** What it made since it began. What its account made before that isn't its own. */
@@ -825,6 +839,14 @@ export class SignalRuns {
   async closedByThem(r: LiveRunRecord, position: UserVenuePosition, actionKey: string): Promise<PlaceUserOrderIntent> {
     const way = await this.wayOut(await this.deps.door.venue(), r, position);
     return closingOrder({ ...way, actionKey, symbol: position.symbol, size: position.size });
+  }
+
+  /** Whether a closing order that was made ready earlier would still close just this at the price of now. */
+  async stillCloses(position: UserVenuePosition, { intent }: PreparedVenueAction): Promise<boolean> {
+    if (intent.kind !== 'place_order' || intent.symbol !== position.symbol || intent.price === null) return false;
+    if (intent.side !== (position.side === 'long' ? 'sell' : 'buy') || compare(intent.amount, position.size) !== 0) return false;
+    const mid = await this.midOf(await this.deps.door.venue(), position.symbol);
+    return mid !== null && (intent.side === 'sell' ? compare(intent.price, mid) <= 0 : compare(intent.price, mid) >= 0);
   }
 
   /** A stopped run goes on until nothing of it is open or unanswered. So an order that fills while it is being stopped is closed too. */

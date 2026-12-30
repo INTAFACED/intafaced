@@ -279,6 +279,35 @@ describe('the permission under which a strategy trades', () => {
     expect(await get()).toMatchObject({ permission: { isOver: false } });
   });
 
+  // Catches: a new permission that is taken for gone at the first look, because the one before it was.
+  it('needs two looks that miss the new permission as well, whatever was seen of the one before', async () => {
+    const { w, caller, run, account, get } = await running(1);
+    const { runId } = run;
+    const [agent] = (await w.venue.agents({ venueId: 'practice', owner: w.owner, subAccount: account })).value;
+    await w.press({ kind: 'revoke_agent', agentAddress: agent!.address }, account);
+    const look = async () => {
+      w.wait(3 * MINUTE);
+      w.price(60_000);
+      await w.first.runs.tick();
+    };
+    await look();
+    await look();
+    expect(await get()).toMatchObject({ permission: { isOver: true } });
+    const { sign } = await caller.renew({ runId });
+    await caller.renew({ runId, signed: await signed(w, sign!) });
+    const agents = vi.spyOn(w.venue, 'agents').mockResolvedValueOnce({ venueId: 'practice', asOf: w.now(), value: [] });
+    await look();
+    expect(agents).toHaveBeenCalled();
+    expect(await get()).toMatchObject({ permission: { isOver: false } });
+    await look();
+    expect(await get()).toMatchObject({ permission: { isOver: false } });
+    // Gone in truth, it still ends, after two looks.
+    agents.mockResolvedValue({ venueId: 'practice', asOf: w.now(), value: [] });
+    await look();
+    await look();
+    expect(await get()).toMatchObject({ permission: { isOver: true } });
+  });
+
   // Catches: a strategy that tries to close for ever with a permission that is gone, and tells nobody, because that one would soon have ended anyway.
   it.each([{ days: 1 }, { days: 80 }])(
     'says that its person has to close when the permission is gone, $days days after it began',

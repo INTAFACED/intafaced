@@ -30,6 +30,7 @@ export const isPermissionEnding = (r: Pick<LiveRunRecord, 'permission' | 'permis
   r.permission === 'active' && r.permissionUntil !== null && r.permissionUntil.getTime() - now.getTime() <= SERVER_AGENT_RENEW_BEFORE_MS;
 
 const NOT_ITS_ACCOUNT = 'this strategy is over and its account serves something else by now, so nothing was sent and nothing changed';
+export const PERMISSION_RENEWED = 'permission_renewed';
 const NOT_ANSWERED = 'the exchange has not said yet whether it took what you signed. Ask again in a moment, there is nothing new to sign';
 
 /**
@@ -111,13 +112,13 @@ export class RunPermissions {
         permissionNo: noOf(businessKey),
         permissionUntil: intent.validUntil,
       });
-      if (moved) await store.log(r.userId, r.runId, now(), 'permission_renewed', 'You gave it a new permission to trade, and it goes on.');
+      if (moved) await store.log(r.userId, r.runId, now(), PERMISSION_RENEWED, 'You gave it a new permission to trade, and it goes on.');
       return run;
     }
     return r;
   }
 
-  private readonly looked = new Map<string, { readonly at: number; readonly isMissing: boolean }>();
+  private readonly looked = new Map<string, { readonly of: string; readonly at: number; readonly isMissing: boolean }>();
 
   /**
    * A permission can go before its time: its person takes it away at the exchange, or another one takes its place. Then the run can't close either, so
@@ -125,14 +126,16 @@ export class RunPermissions {
    */
   async still(principal: Principal, r: LiveRunRecord): Promise<LiveRunRecord> {
     const { door, store, now } = this.deps;
-    const last = this.looked.get(r.runId);
+    // What was seen of the one before says nothing about this one.
+    const seen = this.looked.get(r.runId);
+    const last = seen?.of === r.agentAddress ? seen : undefined;
     const at = now();
     if (!holdsPermission(r, at) || (last && at.getTime() - last.at < LOOKS_EVERY_MS)) return r;
     const account = { venueId: r.venueId, owner: r.owner, subAccount: r.subAccount };
     const agents = await (await door.venue()).agents(account, true).catch(() => null);
     if (agents === null) return r;
     const isMissing = !agents.value.some(({ address }) => address.toLowerCase() === r.agentAddress);
-    this.looked.set(r.runId, { at: at.getTime(), isMissing });
+    this.looked.set(r.runId, { of: r.agentAddress, at: at.getTime(), isMissing });
     if (!isMissing || !last?.isMissing) return r;
     const renewed = await this.taken(principal, r);
     if (renewed.agentAddress !== r.agentAddress) return renewed;

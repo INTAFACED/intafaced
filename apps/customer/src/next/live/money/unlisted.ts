@@ -6,6 +6,7 @@ import type { Time } from '../../plug';
 import * as account from '../account';
 import { owner, venueSays } from '../services';
 import { derive, has, perObject, type Answer, type Get } from '../store';
+import { asksIdeasNow } from './ideas';
 import { have } from './index';
 import { apart, askPassages, departed, listed, passages } from './lists';
 import type { Moved } from './moved';
@@ -121,7 +122,10 @@ const OLD_MS = 60_000;
 const isNewer = createNewer(() => {
   const { address } = owner.read();
   // whoever is being told isn't told again in the middle of it
-  if (address) queueMicrotask(() => askLately(address));
+  queueMicrotask(() => {
+    if (address) askLately(address);
+    asksIdeasNow();
+  });
 });
 /**
  * Money came into the trading account or left it, or was made there, that its lists don't tell of yet: until they do, no sum of them counts and no past is

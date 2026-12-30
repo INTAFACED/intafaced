@@ -912,15 +912,18 @@ class Story {
     await this.judge();
     if (r.is(0.5)) await this.goesOn();
     await this.judge();
-    let isOff = false;
-    for (let look = 0; look < 12 && !isOff; look += 1) {
+    let isDone = false;
+    for (let look = 0; look < 12 && !isDone; look += 1) {
       const { is } = (await this.asks('stop everything, close', () => this.caller.stopEverything({ positions: 'close' }))) as { is: Now };
-      isOff = is.isOff && is.runs.every((one) => !one.isClosing);
+      // What only its person can close is closed below, by their own hand. Until then nobody may say "off".
+      const isTheirs = is.runs.some((one) => one.needsThem);
+      this.must(!(isTheirs && is.isOff), 'it is said to be off, and something is left for its person to close');
+      isDone = (is.isOff || (isTheirs && is.tradesNothing)) && is.runs.every((one) => !one.isClosing);
       await this.tick(2);
       await this.pass(look < 6 ? 15 * SECOND : 10 * MINUTE);
       await this.judge();
     }
-    this.must(isOff, 'it can not be turned off');
+    this.must(isDone, 'it can not be turned off');
     // A move that never arrived can still be under way until its signature runs out.
     for (const run of this.runs) {
       if (!(await this.w.first.store.terms({ userId: this.w.userId, runId: run.asked.runId }))) continue;
@@ -944,6 +947,7 @@ class Story {
     }
     await this.pass(2 * MINUTE);
     await this.tick(2);
+    this.must((await this.callerOn(this.w.first).now({})).isOff, 'everything is closed and came home, and it is not said to be off');
     for (const one of (await this.callerOn(this.w.first).list({})).runs) {
       this.count(`over: ${one.ended?.why}`);
       for (const { outcome } of one.signals) {

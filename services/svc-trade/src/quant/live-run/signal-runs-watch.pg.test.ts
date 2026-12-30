@@ -129,9 +129,17 @@ describe('what ends a strategy is looked at every time', () => {
       expect(await ends(w, run)).toEqual({ state: 'stopped', endReason: 'unprotected', holds: 0 });
     });
     it('still closes a strategy that went silent', async () => {
-      const { w, run } = await overnight({ signal: { stopPercent: '9' } });
+      const w = world({ at: '2026-12-30T23:48:00.000Z' });
+      const run = await holding(w, { signal: { stopPercent: '9' } });
+      const looks = async (minutes: number) => {
+        for (let look = 0; look < minutes; look += 1) {
+          w.wait(60_000);
+          await tick(w);
+        }
+      };
+      await looks(14);
       expect((await w.state(run))?.state).toBe('running');
-      w.wait(10 * 60_000);
+      await looks(2);
       expect(await ends(w, run)).toEqual({ state: 'stopped', endReason: 'strategy_failed', holds: 0 });
     });
     it('still closes once its person reached their own limit', async () => {
