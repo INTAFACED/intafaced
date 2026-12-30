@@ -39,7 +39,7 @@ export function answerOf(a: Wire, { mostLoss }: Pick<Look['terms'], 'mostLoss'>)
     began: a.began,
     paid: a.paid && { exchange: a.paid.exchangeFees, app: a.paid.appFees, funding: a.paid.funding },
     orders: a.orders,
-    fall: a.worstFall === null ? null : { seen: a.worstFall, atMost: a.worstFallAtMost ?? a.worstFall },
+    fall: a.worstFall === null ? null : { deepest: a.worstFall, atMost: a.worstFallAtMost ?? a.worstFall },
     stoppedAt: when(a.stoppedAt),
     forcedAt: when(a.forcedAt),
     guessed: a.guessed?.positions ?? 0,

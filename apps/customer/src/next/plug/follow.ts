@@ -70,7 +70,7 @@ export interface FollowAnswer {
     readonly limited: number;
   } | null;
   /** A part: "0.117". `atMost`: how deep it can have been for a moment. */
-  readonly fall: { readonly seen: Dec; readonly atMost: Dec } | null;
+  readonly fall: { readonly deepest: Dec; readonly atMost: Dec } | null;
   /** When their own loss limit ended it. */
   readonly stoppedAt: Time | null;
   /** When the exchange closed everything by force. */

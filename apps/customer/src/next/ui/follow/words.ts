@@ -23,7 +23,7 @@ export const dollars = (of: Dec, plus = false): string => {
 };
 /** What a thing took or spared, without a sign. */
 const size = (of: Dec): string => dollars(abs(of));
-const signed = (of: Dec): string => (sign(round(abs(of), 2, 'floor')) === 0 ? '$0' : `${sign(of) < 0 ? '−' : '+'}${size(of)}`);
+const signed = (of: Dec): string => `${sign(round(abs(of), 2, 'floor')) === 0 ? '' : sign(of) < 0 ? '−' : '+'}${size(of)}`;
 /** A part as percent with one decimal, cut toward zero: "0.3142" is "31.4%". `up`: a loss, never shown smaller than it was. */
 export const percent = (of: Dec, how: { plus?: boolean; up?: boolean } = {}): string => {
   const cut = round(mul(abs(of), '100', how.up ? 'ceil' : 'floor'), 1, how.up ? 'ceil' : 'floor'),
@@ -302,9 +302,9 @@ export function factsOf(a: FollowAnswer): readonly Fact[] {
       ? [
           {
             name: 'Deepest fall on the way',
-            value: percent(neg(a.fall.seen), { up: true }),
+            value: percent(neg(a.fall.deepest), { up: true }),
             more:
-              percent(a.fall.seen, { up: true }) === percent(a.fall.atMost, { up: true })
+              percent(a.fall.deepest, { up: true }) === percent(a.fall.atMost, { up: true })
                 ? 'from your highest point'
                 : `for a moment perhaps ${percent(neg(a.fall.atMost), { up: true })}`,
           },
