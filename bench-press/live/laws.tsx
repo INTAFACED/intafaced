@@ -2628,7 +2628,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       wait = (ms: number) => changes(() => act(async () => void vi.advanceTimersByTime(ms))),
       // What changes by itself as time goes says nothing about the press.
       later = async (ms: number) => (await wait(ms)) && !(await wait(ms)),
-      changed = (await press(b)) || (await later(100)) || went() || (!opened.length && !calls.length && (await wait(400), went()));
+      changed = (await press(b)) || (await later(100)) || went() || (says.includes(' Change stop at ') && (await wait(400), went()));
     if (/^\S+ Change stop at /.test(says) && !/price\b/i.test(document.activeElement?.closest('[data-label]')?.getAttribute('data-label') ?? document.activeElement?.getAttribute('aria-label') ?? '')) wrong.push(`“${says}” leaves the keyboard elsewhere`);
     // What comes only through a press is held to the laws of a page as well.
     if (!opened.length && !calls.length) {
@@ -4565,4 +4565,14 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
+});
+
+it('DBG', async () => {
+  const out: unknown[] = [];
+  for (const [n, , d] of SCREENS.filter(([x]) => /exit|^desk$|whole|book|picture/.test(x))) {
+    await show(<b />);
+    await show(d(plugOf()));
+    out.push(n + ' :: ' + here('input,select').map((x) => x.localName + '|' + x.className + '|' + (x.getAttribute('aria-label') ?? wordsOf(x.closest('label') ?? x))).join(' ; ').slice(0, 500));
+  }
+  expect(out).toEqual(['none']);
 });
