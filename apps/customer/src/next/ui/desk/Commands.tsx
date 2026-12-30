@@ -8,7 +8,7 @@ import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
 import { veil } from '../../base/veil.ts';
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
@@ -37,7 +37,7 @@ import {
   val,
 } from './core';
 import { asMeant } from './parts/plan';
-import { Answer } from './Answer';
+import { Answer, type Takes } from './Answer';
 import { asksNext } from '../glass/stage-ask.ts';
 import { Picture, type Ink } from '../safe/picture.tsx';
 import { ChartPreview, usePreviewMarket } from './ChartPreview';
@@ -243,6 +243,8 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
     ink = useInk(),
     /** Where nothing comes after the answer, the arrows go from trade to trade in its picture. */
     walks = alone && s.rows.length === 1 && !s.menu ? (alone.picture?.rows.length ?? 0) : 0,
+    /** Where the answer is two buttons instead of rows, Enter reaches them from here. */
+    takes = useRef<Takes>(null),
     [walk, setWalk] = useState<{ text: string; at: number } | null>(null),
     walked = walks && walk?.text === s.text && walk.at < walks ? walk.at : null;
   let i = -1;
@@ -285,6 +287,13 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
               e.stopPropagation();
               const at = e.key === 'ArrowDown' ? (walked ?? -1) + 1 : (walked ?? walks) - 1;
               setWalk(at < 0 || at >= walks ? null : { text: s.text, at });
+              return;
+            }
+            if (e.key === 'Enter' && takes.current && !s.rows.length && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.stopPropagation();
+              // The field may be a letter ahead of the answer that stands there.
+              if (!e.repeat && e.currentTarget.value === s.text) takes.current.take(e.metaKey || e.ctrlKey);
               return;
             }
             if (!asks || e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -413,7 +422,11 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
           ))
         )}
         {!s.rows.length &&
-          (s.loading && !asksNext(s.text) ? <div className="pending">Searching…</div> : <Answer text={s.text} clear={() => c.type('')} />)}
+          (s.loading && !asksNext(s.text) ? (
+            <div className="pending">Searching…</div>
+          ) : (
+            <Answer text={s.text} clear={() => c.type('')} takes={takes} />
+          ))}
       </div>
       {line?.is === 'line' && line.said.draft && <Effect draft={line.said.draft} />}
       {voice.state.status === 'confirm-download' && voice.state.downloadPrompt && (

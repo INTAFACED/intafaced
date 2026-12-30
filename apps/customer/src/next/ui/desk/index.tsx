@@ -58,6 +58,7 @@ import {
   type DeskOptions,
   type Intent,
   type Page,
+  type Compared,
   type Place,
   type Popup,
 } from './core';
@@ -464,7 +465,7 @@ const InRoomOf = ({ word, children }: { word: string; children: string }) => (
   </span>
 );
 function Footer() {
-  const { market, popup } = useShell(),
+  const { market, popup, compared, recompare } = useShell(),
     p = usePlug(),
     online = useOnline(),
     q = useQuote(market),
@@ -513,6 +514,11 @@ function Footer() {
         ))
       )}
       <i className="grow" />
+      {compared && (
+        <button data-goes="comparison" onClick={recompare}>
+          Back to {compared.names} <kbd>Esc</kbd>
+        </button>
+      )}
       <button data-goes="watch" onClick={() => popup('watch')}>
         ↑ ↓ Markets
       </button>
@@ -688,6 +694,10 @@ function WorkspaceApp({
   const [limit, limitTo] = useState<{ market: string; price: string; side?: 'long' | 'short' } | null>(null);
   const [instruction, instruct] = useState<Intent | null>(null);
   const [accepted, setAccepted] = useState<Draft | null>(null);
+  /** Where the market on screen was chosen from. Another market, an order that was taken and leaving the desk all end it. */
+  const [chosen, setChosen] = useState<Compared | null>(null),
+    compared = chosen?.market === place.market ? chosen : null;
+  if (chosen && !compared) setChosen(null);
   useAcceptedMargins(accepted);
   // Leaving the desk (including into hidden <Activity> or via browser Back) never leaves a stale Review dialog, draft instruction, or accepted leverage to replay on return.
   useEffect(
@@ -696,6 +706,7 @@ function WorkspaceApp({
       limitTo(null);
       instruct(null);
       setAccepted(null);
+      setChosen(null);
     },
     [],
   );
@@ -729,6 +740,19 @@ function WorkspaceApp({
     seed(text);
     show(next);
   }, []);
+  const choose = useCallback(
+    (from: { words: string; names: string }, market: string) => {
+      // From one comparison to the next, the way back still leads to where they began.
+      setChosen({ ...from, market, before: compared?.before ?? place.market });
+      go('desk', market);
+    },
+    [go, place.market, compared],
+  );
+  const recompare = useCallback(() => {
+    if (!compared) return;
+    go('desk', compared.before);
+    popup('search', compared.words);
+  }, [go, popup, compared]);
   const review = useCallback(
     (draft: Draft, hold?: RowHold) => {
       if (p.mode === 'watching') {
@@ -771,6 +795,9 @@ function WorkspaceApp({
       go,
       out: signOut,
       popup,
+      compared,
+      choose,
+      recompare,
       review,
       workspace: 'Trading' as const,
       layout: () => {},
@@ -791,7 +818,7 @@ function WorkspaceApp({
       },
     }),
     // The mode is read when a price is pressed. Volatile ticket/review state flows through DeskEvents.
-    [p, tell, connected, place, go, signOut, popup, review, settings, setSettings, prepare],
+    [p, tell, connected, place, go, signOut, popup, compared, choose, recompare, review, settings, setSettings, prepare],
   );
   useEffect(() => {
     if (under) return;
@@ -825,6 +852,21 @@ function WorkspaceApp({
       if ((e.metaKey || e.ctrlKey) && e.key === '.' && !modal) {
         e.preventDefault();
         popup('search', AGAIN);
+        return;
+      }
+      if (
+        e.key === 'Escape' &&
+        compared &&
+        !modal &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        !document.querySelector('.summit :popover-open, .summit [role=menu], .summit dialog[open], .summit [data-unit-menu]') &&
+        !(e.target instanceof Element && e.target.closest('canvas,select,[contenteditable=true],dialog'))
+      ) {
+        e.preventDefault();
+        recompare();
         return;
       }
       if (
@@ -881,7 +923,7 @@ function WorkspaceApp({
     }
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [go, p, place, modal, popup, under]);
+  }, [go, p, place, modal, popup, compared, recompare, under]);
   // After the desk's own keys listen: whoever asked for the search before the desk stood gets it now, with every letter since.
   const entry = useContext(DeskEntry);
   useEffect(() => {
@@ -979,6 +1021,7 @@ function WorkspaceApp({
                   hold={modal.hold}
                   accepted={(draft) => {
                     setAccepted(draft);
+                    setChosen(null);
                     limitTo(null);
                     instruct(null);
                   }}

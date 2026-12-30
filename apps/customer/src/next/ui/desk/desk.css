@@ -539,6 +539,9 @@
       inset-inline-start: 0;
     }
   }
+  & .foot > [data-goes='comparison'] {
+    color: var(--text);
+  }
   & .foot > .warn {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1457,6 +1460,11 @@
     padding: 6px 10px;
     background: var(--lift);
     margin-top: 8px;
+  }
+  & .inkBoth {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
   & .signOut {
     padding: 5px 10px;

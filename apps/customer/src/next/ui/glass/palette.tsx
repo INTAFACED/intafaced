@@ -24,6 +24,7 @@ import { FIRST as RECORDED } from '../../base/recorded.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { MarketId, Plug } from '../../plug.ts';
 import { Sign } from '../columns/kit.tsx';
+import { useOnLayout } from '../columns/kept.ts';
 import { later, type Way } from '../columns/later.tsx';
 import { coinOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
 import { useExample, useFirstLine } from '../first/entry.ts';
@@ -32,6 +33,7 @@ import type { FoundProps, Hands, Shown } from './found.tsx';
 import { HeldLine } from './held-line.ts';
 import { Pane, useLens } from './pool.tsx';
 import { turn } from './tuner-state.ts';
+import type { Again } from './way-back.ts';
 import './palette.css';
 // The look of an answer comes with the page, in the place among the other sheets that it always had.
 import '../safe/picture.css';
@@ -86,12 +88,14 @@ export function Palette({
   go,
   cmd,
   home,
+  again = null,
   reviewing,
 }: {
   plug: Plug;
   go(p: Page): void;
   cmd: ReturnType<typeof useCommand>;
   home: boolean;
+  /** What it opens with again, where somebody comes back from what they chose in it. */ again?: Again | null;
   reviewing: boolean;
 }): JSX.Element {
   const field = useRef<HTMLInputElement>(null),
@@ -181,6 +185,26 @@ export function Palette({
     pick(null);
     field.current?.blur();
   };
+  const came = useRef(again);
+  useOnLayout([again], () => {
+    // Once for each time they come back, and not when the page is only shown again.
+    if (came.current === again) return;
+    came.current = again;
+    if (!again) return;
+    if (again.words === null) {
+      if (cmd.c.read().open) shut();
+      return;
+    }
+    const el = field.current;
+    pick(null);
+    cmd.c.open();
+    cmd.c.type(again.words);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    // In the field at once, with the place they write at behind it.
+    el.value = again.words;
+    el.setSelectionRange(el.value.length, el.value.length);
+  });
   const toggleVoice = (e: MouseEvent): void => {
     e.preventDefault();
     e.stopPropagation();

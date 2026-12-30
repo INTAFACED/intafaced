@@ -269,7 +269,11 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
                 /\b(least|smallest|most|too|more than|already|same|minimum)\b/i.test(r.off),
             )?.off
         : undefined,
-    to = told ? leadsTo(told) : null;
+    // Whoever chooses one of two goes back to the two of them.
+    chosen = ([word, page]: readonly [string, Page]): readonly [string, Page] =>
+      told?.also && page.k === 'coin' ? [word, { ...page, asked: { words: text, before: [] } }] : [word, page],
+    lead = told ? leadsTo(told) : null,
+    to = lead && chosen(lead);
   if (told)
     out.push({
       key: 'told',
@@ -282,7 +286,7 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
       foot: footOf(told),
       look: null,
       sum: <ToldSum x={told} />,
-      more: [],
+      more: told.also ? [chosen(told.also)] : [],
     });
   if (allRows[0]?.id === 'question') return out;
   // Somebody he knows by that name stands before a company that only sounds like it.
@@ -658,6 +662,7 @@ function Answers({
     shows = home && !!asks?.only,
     answer = s.open && !blank && (shows || (!!on?.sum && !on.off)),
     others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
+    both = answer && on?.key === 'told' ? on.more : [],
     move = answer && (shows || !asks?.only) ? asks : null,
     lists = s.open && !answer && entries.length > 0;
   const stays = usePriceCommand(times?.line, move, home, () => shut());
@@ -727,8 +732,8 @@ function Answers({
             : entries.length - 1
           : Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))),
       );
-    } else if (e.key === 'Tab' && !e.shiftKey && (asking || document.querySelector('.palette .a-read button'))) {
-      // the sentences of an answer and the two buttons of a question are pressed too, so Tab goes on to them
+    } else if (e.key === 'Tab' && !e.shiftKey && (asking || document.querySelector('.palette .a-read button, .palette [data-both]'))) {
+      // the sentences of an answer, the two that were compared and the two buttons of a question are pressed too, so Tab goes on to them
       return;
     } else if (e.key === 'Tab' && !entries.length) {
       // Nothing to choose from: Tab goes on to what stands there, and out of the line.
@@ -853,7 +858,7 @@ function Answers({
                 )}
               </div>
               {move !== null && (reviewing || home) ? null : <GoIs.Provider value={to}>{on!.sum}</GoIs.Provider>}
-              {on!.foot === '' && entries.length < 2 ? null : (
+              {on!.foot === '' && entries.length < 2 && !both.length ? null : (
                 <div className="a-more">
                   <span>
                     {on!.foot !== undefined
@@ -862,6 +867,12 @@ function Answers({
                         ? 'Nothing is sent yet. Behind this you see how things would stand.'
                         : 'Nothing happens to your money. This is only a look.'}
                   </span>
+                  {both.map(([word, page]) => (
+                    <button key={word} type="button" data-both onPointerDown={(x) => x.preventDefault()} onClick={() => to(page)}>
+                      {word}
+                      <kbd>{keys('mod+enter')}</kbd>
+                    </button>
+                  ))}
                   {others.map((e) => (
                     <button key={e.key} type="button" onPointerDown={(x) => x.preventDefault()} onClick={() => choose(entries.indexOf(e))}>
                       {e.title}

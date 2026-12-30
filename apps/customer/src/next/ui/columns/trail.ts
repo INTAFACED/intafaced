@@ -22,6 +22,10 @@ export interface Act {
   do: PersonOrder['do'] | 'way' | 'news' | 'keys' | 'telling' | 'letters' | 'letter' | 'dollars';
   id?: string;
 }
+export interface Compared {
+  words: string;
+  before: readonly Page[];
+}
 export type Page =
   | { k: 'home' }
   | { k: 'worth' }
@@ -34,7 +38,8 @@ export type Page =
   | { k: 'activity' }
   | { k: 'markets'; buy?: true }
   | { k: 'find' }
-  | { k: 'coin'; id: string }
+  /** `asked`: the comparison it was chosen from, and what lay open before that. Going back from the coin leads there again. */
+  | { k: 'coin'; id: string; asked?: Compared }
   | { k: 'order'; id: string }
   | { k: 'move'; id: string }
   | { k: 'line'; id: string }

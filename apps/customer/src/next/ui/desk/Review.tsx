@@ -22,7 +22,7 @@ import {
   type ReactNode,
 } from 'react';
 import { NOT_YET } from '../../base/known';
-import type { Dec, Draft, Live, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused, Side } from '../../plug';
+import type { Dec, Draft, Live, Market, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused, Side } from '../../plug';
 import {
   base,
   called,
@@ -110,6 +110,11 @@ function exitsOf({ market, stop, target }: Extract<Draft, { do: 'protect' }>) {
   if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop and target`;
   return stop === 'none' ? `Remove ${coin} stop, set target` : `Remove ${coin} target, set stop`;
 }
+/** Of an order that opens, which of the two it is: a futures trade, or the coin itself. On the button there is no room for it. */
+const sortOf = (d: Draft, markets: readonly Market[] | undefined): string => {
+  const kind = d.do === 'open' ? markets?.find((m) => m.id === d.market)?.kind : undefined;
+  return kind === 'perp' ? ' futures' : kind === 'spot' ? ' spot' : '';
+};
 function headline(d: Draft) {
   if (d.do === 'protect' && !(d.stop === 'keep' && d.target === 'keep')) return exitsOf(d);
   if (d.do === 'close' && d.share === '0.5') return 'Close half';
@@ -1829,25 +1834,27 @@ export function Review({
       alive = false;
     };
   }, [out, held, sealed, p]);
+  const listed = val(useFeed(p.markets));
   const told = val(useFeed(toldOf(p))),
     late =
       out?.result === 'unanswered' && 'market' in draft
         ? told?.find((t) => t.market === draft.market && t.at >= sentAt.current)
         : undefined;
   // What did reach the exchange can be a step before the order, so this never says that the order went through: the words below do.
-  const title = late
-    ? late.reached
-      ? 'Exchange answered'
-      : 'Declined'
-    : out
-      ? out.result === 'accepted'
-        ? 'Receipt'
-        : out.result === 'refused'
-          ? LATE.has(out.code)
-            ? 'Not sent'
-            : 'Declined'
-          : 'Unconfirmed'
-      : 'Review · ' + headline(sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft);
+  const goes = sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft,
+    title = late
+      ? late.reached
+        ? 'Exchange answered'
+        : 'Declined'
+      : out
+        ? out.result === 'accepted'
+          ? 'Receipt'
+          : out.result === 'refused'
+            ? LATE.has(out.code)
+              ? 'Not sent'
+              : 'Declined'
+            : 'Unconfirmed'
+        : 'Review · ' + headline(goes) + sortOf(goes, listed);
   if (dismiss) return null;
   /** There is nothing left to decide or to find out. */
   const final = late ? late.reached : out?.result === 'accepted' && (out.parts ?? []).every((x) => x.state === 'done');
