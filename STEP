@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'From my wallet'}).or(page.getByRole('tab',{name:'From my wallet'})).or(page.getByRole('radio',{name:'From my wallet'})).first().click(); await page.waitForTimeout(5000);
-await t.snap('wallet');
-const r=page.locator('main'); print((await page.locator('body').innerText()).split('Buy ETH').pop().slice(0,1500));
+await page.getByRole('button',{name:'Show that it’s your wallet'}).click(); await page.waitForTimeout(8000);
+await t.snap('shown');
+const txt=async()=>(await page.locator('body').innerText()).split('Jupiter').pop();
+print((await page.locator('body').innerText()).split('Toncoin').pop().slice(0,2500));
 print(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent&&x.getBoundingClientRect().x>700).map(x=>x.innerText.trim()).filter(Boolean).join(' | ')));
