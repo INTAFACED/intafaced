@@ -114,6 +114,7 @@ import * as m_protocol_amm_procedures from './protocol-amm-procedures.js';
 import * as m_protocol_chain_procedures from './protocol-chain-procedures.js';
 import * as m_protocol_pq_account_procedures from './protocol-pq-account-procedures.js';
 import * as m_protocol_procedures from './protocol-procedures.js';
+import * as m_protocol_protected_account_procedures from './protocol-protected-account-procedures.js';
 import * as m_protocol_wallet_procedures from './protocol-wallet-procedures.js';
 import * as m_support_account_freeze from './support-account-freeze.js';
 import * as m_support_customer_procedures from './support-customer-procedures.js';
@@ -923,6 +924,10 @@ const part_protocol_procedures: readonly ProcedureRecord[] = [
   m_protocol_procedures.PROTOCOL_SESSIONS_LIST,
 ];
 
+const part_protocol_protected_account_procedures: readonly ProcedureRecord[] = [
+  m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_WHERE,
+];
+
 const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_CHALLENGE,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_OPEN,
@@ -1382,6 +1387,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_protocol_chain_procedures,
   ...part_protocol_pq_account_procedures,
   ...part_protocol_procedures,
+  ...part_protocol_protected_account_procedures,
   ...part_protocol_wallet_procedures,
   ...part_support_account_freeze,
   ...part_support_customer_procedures,

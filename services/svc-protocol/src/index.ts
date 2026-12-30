@@ -35,6 +35,7 @@ import { registerTestGiftDoor } from './test-gift/door.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
+import { keeperPlaces, keepersFromSetting } from './keeper/where.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
 import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
@@ -123,6 +124,12 @@ const embeddedWalletSetting = embeddedWalletFromSetting(
   { internalSecret: env.INTERNAL_SERVICE_SECRET, s2sMode: s2s.s2sMode, signer: s2s.signer },
 );
 const walletNodes = walletNodesFromSetting(env.PROTOCOL_WALLET_NODE_URLS);
+const protectedAccountPlaces = keeperPlaces({
+  keepers: keepersFromSetting(env.PROTOCOL_ACCOUNT_KEEPERS),
+  nodeOf: (chainId) =>
+    (walletNodes.kind === 'set' ? walletNodes.urls.get(chainId) : undefined) ??
+    (chainId === env.PROTOCOL_CHAIN_ID ? env.PROTOCOL_RPC_URL : undefined),
+});
 const paidSignatureCeiling = paidSignatureCeilingFromSetting(env.PROTOCOL_PAID_SIGNATURES_PER_MONTH);
 const paidSignatureStore = new PostgresPaidSignatureStore(db.sql);
 const pqRelaySendsPerDay = relayCapFromSetting(env.PROTOCOL_PQ_RELAY_SENDS_PER_DAY);
@@ -192,6 +199,7 @@ export const appRouter = createProtocolRouter({
     nodes: () => walletNodes,
   },
   testGifts,
+  protectedAccountPlaces,
 });
 export type AppRouter = typeof appRouter;
 

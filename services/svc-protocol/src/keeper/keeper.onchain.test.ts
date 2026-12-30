@@ -14,6 +14,7 @@ import {
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { loadArtifact } from '../chain/artifacts.js';
+import { keeperPlaces, SAFE_CODE_HASHES } from './where.js';
 import {
   devChain,
   devChainReachable,
@@ -29,11 +30,6 @@ if (!reachable && devChainRequired()) throw new Error(`REQUIRE_EVM_CHAIN=1 but n
 
 const { abi, bytecode } = loadArtifact('AccountKeeper');
 const token = loadArtifact('TestToken');
-const SAFE_CODE_HASHES = {
-  factory: '0x50c3cdc4074750a7a974204a716c999edd37482f907608d960b2b025ee0b3317',
-  singleton: '0xb1f926978a0f44a2c0ec8fe822418ae969bd8c3f18d61e5103100339894f81ff',
-  fallbackHandler: '0x7c6007a5d711cea8dfd5d91f5940ec29c7f200fe511eb1fc1397b367af3c42f9',
-} as const;
 type Part = keyof typeof SAFE_CODE_HASHES;
 const parts = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1.json', import.meta.url), 'utf8')) as Record<
   Part,
@@ -133,6 +129,13 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
   }
 
   // Catches: the contract, the keys a wallet really has and the text a guardian signs not fitting together on a chain, which the Foundry tests can't see.
+  it('is found at its address, with the waits it was given', async () => {
+    const waits = { slow: 60, recovery: 90, silence: 120, notice: 100 };
+    const look = (at: Address) => keeperPlaces({ keepers: new Map([[chain.id, at]]), nodeOf: () => rpcUrl })();
+    expect(await look(keeper)).toEqual([{ state: 'ready', chainId: chain.id, keeper, waits }]);
+    expect(await look(coin)).toEqual([{ state: 'other_code', chainId: chain.id }]);
+  });
+
   it('is back in its owner’s hands after a lost key, and a stolen daily key never spent more than the limit', async () => {
     const pay = (to: Address, amount: bigint) => call('pay', [safe, coin, to, amount]);
     // The thief has the daily key.

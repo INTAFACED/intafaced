@@ -51,6 +51,8 @@ import {
 } from './embedded-wallet/router.js';
 import { spendPaidSignature } from './embedded-wallet/paid-signatures.js';
 import { unwiredTestGiftStore, type TestGiftStore } from './test-gift/gift.js';
+import type { ProtectedAccountPlace } from '@intafaced/contracts/protocol-protected-account-procedures';
+import { createProtectedAccountRouter } from './keeper/where.js';
 import { createTestGiftRouter } from './test-gift/router.js';
 
 function requireAccountFactoryConfigured(factory: string, implementation: string): void {
@@ -112,6 +114,8 @@ export interface ProtocolRouterDeps {
   venueWallet?: Omit<VenueConnectionDeps, 'chainId'> & { chainId?: VenueConnectionDeps['chainId'] };
   embeddedWallet?: EmbeddedWalletRouterDeps;
   testGifts?: TestGiftStore;
+  /** Unset is switched off. */
+  protectedAccountPlaces?: () => Promise<ProtectedAccountPlace[]>;
   pqAccount?: () => PqAccountSetting | null;
   pqRelaySends?: RelaySendStore;
 }
@@ -269,6 +273,7 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
       },
     ),
     testGift: createTestGiftRouter({ store: deps.testGifts ?? unwiredTestGiftStore }),
+    protectedAccount: createProtectedAccountRouter(deps.protectedAccountPlaces ?? (async () => [])),
     pqAccount: createPqAccountRouter({
       chain: () => chain.client,
       chainId: () => chain.config.chainId,
