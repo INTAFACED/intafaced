@@ -1,1 +1,1 @@
-print(secs(), await txt(t.page, '.fo-looks'));
+const p=t.page; print(secs(), await txt(p, '.fo-looks')); print(await p.evaluate(async () => { const o = []; for (const u of ['/api/follow/v1/looks', '/api/doors']) { try { const r = await fetch(u); o.push(u + ' ' + r.status + ' ' + (await r.text()).slice(0, 200).replace(/0x\w+/g,'0x')); } catch (e) { o.push(u + ' ' + e.message); } } return o.join('\n'); }));
