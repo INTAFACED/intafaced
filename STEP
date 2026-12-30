@@ -1,14 +1,5 @@
-const G = globalThis;
-G.shot = async (pg, name) => { await kit.wait(700); await pg.screenshot({ type:'webp', quality:80, path: `${kit.here.out}/${name}.webp` }); };
-G.sheet = (pg) => pg.evaluate(() => (([...document.querySelectorAll('[role=dialog]')].at(-1)) ?? document.body).innerText.slice(0,3000));
-// A page of its own with one passkey device that can answer (PRF), as phones have them.
-G.keyed = async (ctx) => { const p = await ctx.newPage(); p.setDefaultTimeout(20000); const cdp = await ctx.newCDPSession(p); await cdp.send('WebAuthn.enable');
-  const id = (await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } })).authenticatorId;
-  return { p, cdp, id }; };
-G.at = async (pg, q) => { await pg.goto(`${kit.PUBLIC}/uc/account${q}`); await kit.settlePage(pg); await kit.wait(2000); };
-G.friends = [];
-for (let i=0;i<3;i++) { const who = kit.freshTester(); const f = await kit.openTester({ size:'phone', shotName:(x)=>`friend${i+1}-${x}.webp` }); await kit.signUp(f, who); await kit.wait(1500); G.friends.push({ who, t: f, address: f.madeWallet()?.address }); print(i, f.madeWallet()?.address); }
-const phone = await home('phone'); const k = await G.keyed(phone.ctx); G.phone = { t: phone, ...k };
-await G.at(k.p, '?kept=protect'); await G.shot(k.p,'1-phone-start');
-await k.p.getByRole('button',{name:'Make my main key'}).click(); await kit.wait(3500); await G.shot(k.p,'2-phone-key');
-print(await G.sheet(k.p));
+const G = globalThis, p = G.phone.p;
+const names=['Ana','Ben','Cleo'];
+for (let i=0;i<3;i++){ await p.getByRole('textbox',{name:'Their name'}).fill(names[i]); await p.getByRole('textbox',{name:'The address of their wallet'}).fill(G.friends[i].address); await p.getByRole('button',{name:'Add',exact:true}).first().click(); await kit.wait(400);} 
+await G.shot(p,'3-phone-friends'); print(await G.sheet(p));
+await p.getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(6000); await G.shot(p,'4-phone-review'); print('-----'); print(await G.sheet(p)); print(await kit.pressable(p));
