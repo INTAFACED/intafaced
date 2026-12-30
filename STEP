@@ -1,3 +1,9 @@
-await page.getByRole('button', { name: /Show that it.s your wallet/ }).click(); await page.waitForTimeout(15000);
-await t.snap('g-laptop-fromwallet2');
-const b = await page.locator('body').innerText(); const i=b.indexOf('It lands in your own wallet'); print(b.slice(i, i+700).replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n+/g,' | '));
+await page.getByRole('button', { name: /Put \$10,000 and 5 ETH in it/ }).click(); await page.waitForTimeout(12000);
+await t.snap('g-laptop-filled');
+await t.go('/'); await page.waitForTimeout(20000);
+let b = await page.locator('body').innerText(); const tot=b.match(/Everything you have\s+(\$[\d,.]+)/)?.[1]; print('HOME', tot, b.slice(b.indexOf('What you own'), b.indexOf('More you can do')).replace(/\n+/g,' | '));
+await t.snap('g-laptop-home-orders');
+await t.go('/money'); await page.waitForTimeout(3000);
+await t.snap('g-laptop-money-orders');
+b = await page.locator('body').innerText(); print('MONEY', b.slice(b.indexOf('Everything you have'), b.indexOf('Trading\nKept')).replace(/\n+/g,' | '), '|| LATELY', b.slice(b.indexOf('What moved lately'), b.indexOf('For your taxes')).replace(/\n+/g,' | '));
+print('ASK', await t.ask('how much money do I have')); await page.keyboard.press('Escape');
