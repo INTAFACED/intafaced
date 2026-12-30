@@ -1,15 +1,13 @@
-page.setDefaultTimeout(6000);
-h.letGo?.();
-const before = await bookNow(); print('exchange before', before.orders?.length, before.positions?.length);
-if (!(await page.locator('dialog[open]').count())) { await form.locator('.orderAction button').last().click(); await page.waitForTimeout(1500); }
-const confirm = page.locator('dialog[open] button').filter({ hasText: /^Confirm/ });
-if (!(await confirm.count()) || await confirm.isDisabled()) print('review waits', await page.locator('dialog[open]').innerText());
-await page.evaluate(() => { const b = [...document.querySelectorAll('dialog[open] button')].find((x) => /^Confirm/.test(x.textContent)); b.click(); setTimeout(() => document.querySelector('dialog[open]')?.dispatchEvent(new Event('cancel', { cancelable: true })), 0); });
-await page.waitForTimeout(1500);
-print('dialog', await page.locator('dialog[open]').innerText().then((x) => x.slice(0, 300), () => 'closed'));
-print('said', await page.locator('[role=status]:visible, [role=alert]:visible').allInnerTexts());
+page.setDefaultTimeout(8000);
+await form.locator('.orderAction button').last().click();
+await page.waitForFunction(() => [...document.querySelectorAll('dialog[open] button')].some((x) => /^Confirm/.test(x.textContent) && !x.disabled));
+await page.waitForTimeout(900);
+await page.evaluate(() => { window.__seen = []; new MutationObserver(() => { const x = document.querySelector('dialog[open]')?.innerText.replace(/\n+/g, ' | ').slice(-160); if (x && x !== window.__seen.at(-1)) window.__seen.push(x); }).observe(document.body, { subtree: true, childList: true, characterData: true }); const b = [...document.querySelectorAll('dialog[open] button')].find((x) => /^Confirm/.test(x.textContent)); b.click(); setTimeout(() => document.querySelector('dialog[open]')?.dispatchEvent(new Event('cancel', { cancelable: true })), 0); });
+await page.waitForTimeout(2000);
+print('dialog said', (await page.evaluate(() => window.__seen)).slice(0, 6), 'now', await page.locator('dialog[open]').innerText().then((x) => x.slice(0, 300), () => 'closed'));
+print('toast', await page.locator('body').innerText().then((x) => x.match(/Stopped\. Nothing was sent\.|Already on its way[^\n]*/)?.[0] ?? null));
 const after = await bookNow(); print('exchange after', after.orders?.length, after.positions?.length);
 if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape');
 await page.waitForTimeout(400);
-await list('ETH'); print('ETH', await see()); await list('BTC'); print('BTC back', await see());
+await list('ETH'); await list('BTC'); print('BTC back', await see());
 await t.snap('stopped');
