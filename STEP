@@ -1,3 +1,5 @@
-// A repeat, and the same amount to the same person right after it.
-await P.form(t, { amount: '3', every: 'Every week' }); await P.till(t, /gets/); await P.hold(t); print('repeat:', (await P.till(t, /Not due yet/)).slice(0, 200)); await kit.wait(6000);
-await P.form(t, { amount: '3', note: 'extra' }); print('asked first:', (await P.till(t, /Pay again anyway/)).replace(/^PayAsk.*?wallet /, '')); await t.snap('repeat-now');
+const w = async () => ((await P.says(t).catch(() => '')).match(/In your wallet[^A-Z]*/) || ['?'])[0];
+print('chain', P.show(await P.bal()));
+await P.form(t, { amount: '1.25' }); await P.till(t, /gets/); print('page', await w());
+let was = ''; for (const end = Date.now() + 40000; Date.now() < end; await kit.wait(2000)) { const y = await w(); if (y !== was) print('page later', y); was = y; }
+print('chain', P.show(await P.bal()));
