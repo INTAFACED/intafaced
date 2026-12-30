@@ -65,7 +65,7 @@ export type Expr =
   | { readonly op: Operator; readonly a: Expr; readonly b: Expr }
   | { readonly not: Expr }
   | { readonly neg: Expr }
-  | { readonly when: Expr; readonly then: Expr; readonly else: Expr }
+  | { readonly when: Expr; readonly so: Expr; readonly else: Expr }
   /** The value `ago` closed candles earlier. There is no way to write a later one. */
   | { readonly of: Expr; readonly ago: number }
   /** True when this is what is held at the candle's close. */
@@ -90,7 +90,7 @@ export const exprSchema: z.ZodType<Expr> = z.lazy(() =>
     z.strictObject({ op: z.enum(OPERATORS), a: exprSchema, b: exprSchema }),
     z.strictObject({ not: exprSchema }),
     z.strictObject({ neg: exprSchema }),
-    z.strictObject({ when: exprSchema, then: exprSchema, else: exprSchema }),
+    z.strictObject({ when: exprSchema, so: exprSchema, else: exprSchema }),
     z.strictObject({ of: exprSchema, ago: z.number().int().min(0).max(MAX_LENGTH) }),
     z.strictObject({ position: z.enum(POSITIONS) }),
   ]),
