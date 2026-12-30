@@ -1,15 +1,12 @@
-await page.goto('https://app.local-test.invalid/home'); await kit.wait(3000);
-await page.getByRole('button',{name:/Show my amounts|Hide my amounts/}).first().click().catch(()=>{});
 const p=await home('phone'); const ph=p.page;
-await ph.goto('https://app.local-test.invalid/money'); await kit.wait(5000);
-await ph.getByRole('tab',{name:'Add money'}).or(ph.getByRole('button',{name:'Add money'})).first().click({timeout:8000}).catch(e=>print('no add money', String(e).slice(0,80)));
-await kit.wait(1500);
-print((await ph.locator('button:visible, a:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/from us|Add|Copy|wallet/i.test(x)));
-await p.snap('phone-addmoney');
-await ph.getByText(/Get \$10,000 or more from us/).first().click(); await kit.wait(2500);
+await ph.getByRole('button',{name:'Add',exact:true}).first().click(); await kit.wait(2000);
+await p.snap('phone-add-sheet');
+print((await ph.locator('[role=dialog] button:visible, [role=dialog] a:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')));
+const g=ph.getByText(/Get \$10,000 or more from us/).first();
+if(await g.count()){ await g.click(); await kit.wait(2500);
 print((await ph.locator('.y-form').first().innerText()).replace(/\s+/g,' '));
 await ph.locator('.y-form [role=radio]').first().click();
 await ph.getByRole('button',{name:'Add $1,000',exact:true}).click(); await kit.wait(5000);
-print((await ph.locator('.y-form').first().innerText()).replace(/\s+/g,' ').slice(0,200));
+print((await ph.locator('.y-form').first().innerText()).replace(/\s+/g,' ').slice(0,220));
 await p.snap('phone-added');
-print('overflow', await ph.evaluate(()=>document.documentElement.scrollWidth-innerWidth));
+print('overflow', await ph.evaluate(()=>document.documentElement.scrollWidth-innerWidth)); }
