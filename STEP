@@ -1,6 +1,6 @@
 const stat = () => page.evaluate(() => { const live = window.__ws.at(-1); return { st: live.ws.readyState, on: live.active.size, max: Math.max(...window.__ws.map(r => r.max)), ok: live.ok, no: live.no, codes: live.codes.slice(0, 5), sub: live.sub, unsub: live.unsub }; });
-await page.getByRole('button', { name: 'Close search' }).click(); await page.waitForTimeout(800);
-for (let c = 1; c <= 3; c++) for (const name of ['Pro desk', 'Trading', 'Open charts']) { await page.getByRole('button', { name, exact: true }).or(page.getByRole('tab', { name, exact: true })).first().click(); await page.waitForTimeout(3500); print(c, name, await stat()); }
+
+for (let c = 1; c <= 3; c++) for (const name of ['Pro desk', 'Trading', 'Chart focus']) { await page.getByRole('button', { name, exact: true }).or(page.getByRole('tab', { name, exact: true })).first().click(); await page.waitForTimeout(3500); print(c, name, await stat()); }
 await page.waitForTimeout(5000);
 await page.evaluate(() => window.__ws.at(-1).ws.close());
 await page.waitForTimeout(12000);
