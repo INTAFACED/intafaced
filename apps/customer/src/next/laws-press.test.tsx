@@ -2099,7 +2099,7 @@ const dipping = but((p) => ({
 /** Whom we offer play dollars, who can pay out of two places and has an address to be paid at. */
 const generous = but((p) => ({
   mode: 'practice',
-  runs: { now: live({ now: { worth: '5000', coins: [] }, least: '1000' }) } as never,
+  runs: { now: live({ now: { worth: '5000', coins: [] }, add: { least: '100', most: '1000' }, least: '1000' }) } as never,
   money: {
     ...p.money!,
     pretend: async (what: string) => (calls.push(`pretend ${what}`), { ok: true }) as never,
@@ -4190,6 +4190,22 @@ it.each(SCREENS)(
     };
     boxesFull = _name === 'desk' || AS[_name] === 'desk';
     if (AS[_name]) {
+      // Run by itself it first looks at the screen it is a state of, which else came before it.
+      const first_: Screen[] = [];
+      for (let of = AS[_name]; of && !pressed.has(of); of = AS[of]) first_.unshift(...SCREENS.filter(([x]) => x === of));
+      for (const [name, about_, base] of first_) {
+        const full = boxesFull;
+        boxesFull = name === 'desk' || AS[name] === 'desk';
+        const from = async (): Promise<void> => {
+          await show(<b />);
+          await show(base(plugOf()));
+        };
+        await from();
+        await pressAll(about_, name, from);
+        await show(<b />);
+        forget();
+        boxesFull = full;
+      }
       // Only what is new in this state is left to press.
       await show(draw(plugOf()));
       expect(await pressAll(page, _name, anew)).toEqual([]);
