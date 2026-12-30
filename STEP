@@ -1,8 +1,7 @@
-const b = await kit.another('laptop','second'); globalThis.b = b;
-const p = b.page; p.setDefaultTimeout(8000);
-await b.go('/money');
-await p.waitForTimeout(3000);
-const x = await p.locator('main, body').first().innerText();
-const i = x.search(/Between you and others/);
-print('second: ' + x.slice(i, i+500));
-print('handle wanted: ' + b.who.handle);
+page.setDefaultTimeout(8000);
+await page.getByRole('button',{name:/^Pay somebody/}).first().click();
+await page.getByPlaceholder('Their @handle').or(page.getByLabel('Their @handle')).first().fill(b.who.handle);
+await page.waitForTimeout(2500);
+await t.snap('03-pay-form');
+const x = await page.locator('main, body').first().innerText(); const i = x.search(/Pay somebody/); print(x.slice(i, i+900));
+print(await page.locator('input:visible').evaluateAll(a=>a.map(i=>[i.getAttribute('aria-label')||i.placeholder, i.value])));
