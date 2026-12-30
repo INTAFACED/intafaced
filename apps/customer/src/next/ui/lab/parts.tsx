@@ -143,7 +143,10 @@ export function Amount({
   set,
   enter,
   wrong = false,
+  about,
 }: {
+  /** The id of the words that say more about this number. */
+  about?: string;
   name: string;
   value: string;
   unit: LabNumber['unit'];
@@ -162,6 +165,7 @@ export function Amount({
         autoComplete="off"
         value={value}
         aria-invalid={wrong}
+        aria-describedby={about}
         style={{ width: `${Math.max(2, value.length) + 0.6}ch` }}
         // In dollars and candles a comma parts the thousands, in a percent it is somebody's decimal point.
         onChange={(e) => set(e.target.value.replace(/,/g, unit === '%' ? '.' : '').replace(/[^\d.-]/g, ''))}
