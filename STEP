@@ -1,2 +1,2 @@
-const x = await open('laptop'); const pg = x.page; await x.draws(30);
-let s=(await pg.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(0,1500)); await x.snap('long');
+const x = await open('laptop'); const pg = x.page;
+let s=(await pg.locator('body').innerText()).replace(/\n+/g,' / '); const i=s.search(/Break.?even|Positions/i); print(s.slice(i-100, i+900));
