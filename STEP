@@ -1,2 +1,2 @@
-globalThis.letThrough = true;
-print(String(await t.out(9900)).slice(0,200));
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+print(String(await t.out(9750)).slice(0,200));
