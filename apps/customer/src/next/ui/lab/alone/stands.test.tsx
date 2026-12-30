@@ -113,7 +113,10 @@ it('has their wallet close what is still open once the permission of an idea is 
     does = {
       stop: async (id: string) => (did.push(`stop ${id}`), { ok: true } as const),
       stopAll: async () => (did.push('stop all'), { ok: true } as const),
-      bringBack: async (id: string) => (did.push(`back ${id}`), { ok: true, amount: '499.65' } as const),
+      bringBack: async (id: string, closes?: boolean) => (
+        did.push(`back ${id}${closes ? ' and close' : ''}`),
+        { ok: true, amount: '499.65' } as const
+      ),
     },
     now = known({ ...NOW, tradesNothing: true, acts: [idea('needs')] }),
     press = (words: string): Promise<void> =>
@@ -127,7 +130,7 @@ it('has their wallet close what is still open once the permission of an idea is 
     expect(buttons().filter((one) => /^(Stop|Close)/.test(one))).toEqual(['Close it with your wallet and bring its money back']);
   }
   await press('Close it with your wallet and bring its money back');
-  expect(did.splice(0)).toEqual(['back r']);
+  expect(did.splice(0)).toEqual(['back r and close']);
   expect(box.textContent).toContain('$499.65 is back');
   // Before it is stopped: one press does both, because stopping alone would leave the trade open.
   const over: AloneRun = { ...RUN, state: 'running', holds: HOLDS, permission: { until: 1, over: true, renews: true } };
@@ -136,7 +139,7 @@ it('has their wallet close what is still open once the permission of an idea is 
   }
   await show(<One />);
   await press('Stop it and close with your wallet');
-  expect(did).toEqual(['stop r', 'back r']);
+  expect(did).toEqual(['stop r', 'back r and close']);
 });
 
 const Stops = ({ run }: { run: AloneRun }): JSX.Element => (

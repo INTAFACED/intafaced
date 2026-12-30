@@ -390,7 +390,10 @@ export function createAlone(deps: AloneDeps): AlonePart {
   async function settle<T>(
     id: string,
     call: (run: Listed, with_: Signature | null) => Promise<ApiResult<T>>,
-    { next, no: said }: { next: (run: Listed, data: T) => Next; no?: (answer: Failure, isSigned: boolean) => string | null },
+    {
+      next,
+      no: said,
+    }: { next: (run: Listed, data: T) => Next | Promise<Next>; no?: (answer: Failure, isSigned: boolean) => string | null },
   ): Promise<AloneAnswer> {
     const [user, owner, venue] = [userId.read(), address.read(), deps.venue()];
     if (user === null || owner === null) return { ok: false, words: 'Open your wallet first.' };
@@ -422,7 +425,8 @@ export function createAlone(deps: AloneDeps): AlonePart {
           await wait(ms);
           continue;
         }
-        const then = next(run, answer.data);
+        const then = await next(run, answer.data);
+        if (changed()) return { ok: false, words: OTHER };
         if (then === null) return { ok: true };
         if ('end' in then) return then.end;
         const { sign, allowed, so } = then,
@@ -446,16 +450,28 @@ export function createAlone(deps: AloneDeps): AlonePart {
       refresh(id);
     }
   }
-  async function bringBack(id: string): ReturnType<AlonePart['bringBack']> {
+  async function bringBack(id: string, closes = false): ReturnType<AlonePart['bringBack']> {
     let moved: Dec | null = null;
     const closed = new Set<string>();
+    /** What it holds there, as our list says it: what the wallet signs is held against that. Right after a stop the list can lack it for a moment. */
+    const heldBy = async (run: Listed, symbol: string) => {
+      const of = (one: Listed | undefined) => one?.open?.find((held) => held.symbol === symbol);
+      let held = of(run);
+      for (const ms of AGAIN_MS) {
+        if (held) break;
+        await wait(ms);
+        const list = await api().call(STRATEGY_RUNS_LIST, {});
+        if (list.ok) held = of(list.data.runs.find((one) => one.runId === id));
+      }
+      return held;
+    };
     const done = await settle(
       id,
-      (run, with_) => api().call(STRATEGY_RUNS_BRING_BACK, { runId: id, signed: with_, closes: run.needsThem === true }),
+      (run, with_) => api().call(STRATEGY_RUNS_BRING_BACK, { runId: id, signed: with_, closes: closes || run.needsThem === true }),
       {
-        next: (run, { amount, sign, closing }) => {
+        next: async (run, { amount, sign, closing }) => {
           if (sign && closing) {
-            const held = run.open?.find((one) => one.symbol === closing.symbol);
+            const held = await heldBy(run, closing.symbol);
             closed.add(sign.actionKey);
             if (!held || closed.size > MOST_CLOSES)
               return { end: { ok: false, words: 'Something of its trade is still open. Press again.' } };

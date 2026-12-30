@@ -712,7 +712,7 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
           className="press"
           disabled={alone.busy !== null}
           aria-busy={alone.busy === back}
-          onClick={() => alone.bringBack(run.id)}
+          onClick={() => alone.bringBack(run.id, true)}
         >
           {alone.busy === back ? 'Waiting for your wallet' : 'Close its trade and bring its money back'}
         </button>
@@ -1004,11 +1004,11 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
               className={may ? 'press quiet' : 'press'}
               disabled={alone.busy !== null}
               aria-busy={alone.busy === `back:${one.id}`}
-              onClick={() => alone.bringBack(one.id)}
+              onClick={() => alone.bringBack(one.id, true)}
             >
               {alone.busy === `back:${one.id}`
                 ? 'Waiting for your wallet'
-                : `Close ${theirs.length > 1 && one.name ? `“${shortly(one.name)}”` : 'it'} with your wallet and bring its money back`}
+                : `Close ${(may || theirs.length > 1) && one.name ? `“${shortly(one.name)}”` : 'it'} with your wallet and bring its money back`}
             </button>
           </p>
         ))}

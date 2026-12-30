@@ -605,6 +605,23 @@ it('has their own wallet close what an idea can’t close any more, and then bri
   expect(await one.alone.bringBack(RUN)).toEqual({ ok: true, amount: '412.5' });
   expect(one.signs).toHaveLength(2);
   expect(one.calls.filter(({ path }) => path === 'strategyRuns.bringBack').every(({ input }) => input['closes'] === true)).toBe(true);
+  // One press stops it and closes, and right after a stop our list doesn't say yet what is open there.
+  const early = await stuck(),
+    knows = early.world.ours,
+    answers = early.world.answers!;
+  let lists = 0;
+  early.world.answers = (path, nth) =>
+    path === 'strategyRuns.list' && lists++ < 2
+      ? { ok: true, data: { runs: [{ ...ENDED, open: null, needsThem: false }] } }
+      : answers(path, nth);
+  expect(await early.alone.bringBack(RUN, true)).toEqual({ ok: true, amount: '412.5' });
+  expect([early.signs.length, lists > 2, early.world.ours === knows]).toEqual([2, true, true]);
+  // A button that says nothing of a trade has the wallet close none.
+  const quiet = await stuck();
+  quiet.world.ours = { runs: [{ ...ENDED, open: null }] };
+  await quiet.alone.bringBack(RUN);
+  expect(quiet.calls.filter(({ path }) => path === 'strategyRuns.bringBack').some(({ input }) => input['closes'] === true)).toBe(false);
+  expect(quiet.signs).toEqual([]);
   // Turned down at the second question: its trade is closed all the same, and that is said.
   const half = await stuck();
   half.say.sign = (nth) => (nth === 2 ? { status: 'rejected' } : null);

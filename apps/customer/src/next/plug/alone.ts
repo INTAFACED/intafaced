@@ -192,7 +192,7 @@ export interface AlonePart {
   renew(id: string): Promise<AloneAnswer>;
   /**
    * Brings the money of one that is over back to their own account. Null: nothing is there any more. One that can't close its trade itself
-   * (`needsThem`) has the wallet close it first, which is a signature of its own.
+   * (`needsThem`) has the wallet close it first, which is a signature of its own. `closes`: they pressed a button that says so.
    */
-  bringBack(id: string): Promise<{ readonly ok: true; readonly amount: Dec | null } | { readonly ok: false; readonly words: string }>;
+  bringBack(id: string, closes?: boolean): Promise<{ readonly ok: true; readonly amount: Dec | null } | { readonly ok: false; readonly words: string }>;
 }

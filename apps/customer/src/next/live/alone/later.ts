@@ -19,6 +19,6 @@ export function aloneLater(part: Later<AlonePart>): AlonePart {
     stopAll: async (closes) => (await here())?.stopAll(closes) ?? { ok: false, words: LOST },
     endWallet: async (elsewhere) => (await here())?.endWallet(elsewhere) ?? { ok: false, words: LOST },
     renew: async (id) => (await here())?.renew(id) ?? { ok: false, words: LOST },
-    bringBack: async (id) => (await here())?.bringBack(id) ?? { ok: false, words: LOST },
+    bringBack: async (...given) => (await here())?.bringBack(...given) ?? { ok: false, words: LOST },
   };
 }

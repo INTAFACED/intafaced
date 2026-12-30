@@ -132,6 +132,11 @@ export function useAlone(plug: Plug) {
     if (onForm === null) was.current = null;
     if (tradesNow && !busy) setView({ is: 'run', id: was.current!.id });
   }, [onForm, begunHere, tradesNow, busy]);
+  // Another tab began one, or it began to trade there. What a press here was told before that is no longer so.
+  const standing = onForm === null ? '' : (list ?? []).flatMap((one) => (one.test === onForm ? [`${one.id} ${one.state}`] : [])).join();
+  useEffect(() => {
+    if (standing) setSaid((was) => (was && !was.good && was.at === `start:${onForm}` ? null : was));
+  }, [standing, onForm]);
   const room = (coin: string): Room => {
     const m = markets?.find((one) => one.id === `${coin}-PERP`),
       m0 = known(may);
@@ -271,7 +276,7 @@ export function useAlone(plug: Plug) {
           `back:${id}`,
           async () => {
             const done = await part.stop(id, true);
-            return done.ok ? part.bringBack(id) : done;
+            return done.ok ? part.bringBack(id, true) : done;
           },
           broughtBack,
         );
@@ -310,8 +315,9 @@ export function useAlone(plug: Plug) {
               : { words: a.words, good: false },
         );
     },
-    bringBack(id: string): void {
-      if (part) void press(`back:${id}`, () => part.bringBack(id), broughtBack);
+    /** `closes`: the button says that their wallet closes its trade first. */
+    bringBack(id: string, closes = false): void {
+      if (part) void press(`back:${id}`, () => part.bringBack(id, closes), broughtBack);
     },
   };
 }
