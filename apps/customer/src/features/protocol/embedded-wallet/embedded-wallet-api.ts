@@ -1,5 +1,8 @@
 import {
   PROTOCOL_EMBEDDED_WALLET_REFUSALS,
+  WALLET_NODE_DOWN,
+  WALLET_SEND_REAL_NETWORK,
+  WALLET_SEND_TOO_MANY,
   protocolEmbeddedWalletReadInputSchema,
   type EmbeddedWalletPasskey,
   type ProtocolEmbeddedWalletStatus,
@@ -7,11 +10,14 @@ import {
 import {
   PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
   PROTOCOL_EMBEDDED_WALLET_READ,
+  PROTOCOL_EMBEDDED_WALLET_SEND,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import type { NodeRead } from './provider-client';
+import type { WalletDoor } from './owner-transaction';
+import type { ClientFailure, NodeRead } from './provider-client';
 
 const keepSessionFor = PROTOCOL_EMBEDDED_WALLET_REFUSALS;
 const SHARED_STATUS_TTL_MS = 30_000;
@@ -83,6 +89,18 @@ export function readSharedEmbeddedStatus(
   return awaitWithSignal(flight, signal);
 }
 
+const FAILS: Readonly<Record<string, ClientFailure>> = {
+  [WALLET_SEND_REAL_NETWORK]: 'real_network',
+  [WALLET_SEND_TOO_MANY]: 'busy',
+  [WALLET_NODE_DOWN]: 'down',
+  'wallet.paid_signatures_spent': 'spent',
+  'edge.rate_limited': 'busy',
+};
+/** Only what our service or its door turned away in so many words surely went nowhere. */
+const turnedAway = (result: Extract<ApiResult<unknown>, { ok: false }>): boolean =>
+  PROTOCOL_EMBEDDED_WALLET_REFUSALS.some((code) => code === result.code) ||
+  (result.reason !== 'uncertain' && (result.sent === false || result.reason === 'unauthorized' || result.reason === 'forbidden'));
+
 export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
   const read: NodeRead = async (method, params, chainId) => {
     const ask = protocolEmbeddedWalletReadInputSchema.safeParse({ chainId, method, params });
@@ -90,8 +108,20 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
     const answer = await api.call(PROTOCOL_EMBEDDED_WALLET_READ, ask.data, { keepSessionFor }).catch(() => null);
     return answer?.ok && answer.data.error === null ? (answer.data.result ?? null) : null;
   };
+  const door: WalletDoor = {
+    async maySign(chainId, unsigned) {
+      const said = await api.call(PROTOCOL_EMBEDDED_WALLET_MAY_SIGN, { chainId, unsigned }, { keepSessionFor });
+      return said.ok ? null : (FAILS[said.code ?? ''] ?? (turnedAway(said) ? 'refused' : 'down'));
+    },
+    async handIn(chainId, signed) {
+      const said = await api.call(PROTOCOL_EMBEDDED_WALLET_SEND, { chainId, signed }, { keepSessionFor });
+      if (said.ok) return { is: 'sent' };
+      return turnedAway(said) ? { is: 'no', failure: FAILS[said.code ?? ''] ?? 'chain' } : { is: 'unknown' };
+    },
+  };
   return {
     read,
+    door,
     status: async (signal?: AbortSignal) => {
       const gen = statusGeneration;
       const result = await api.call(PROTOCOL_EMBEDDED_WALLET_STATUS, undefined, { keepSessionFor, signal });

@@ -6,6 +6,9 @@ import {
   protocolEmbeddedWalletOutcomeOutputSchema,
   protocolEmbeddedWalletReadInputSchema,
   protocolEmbeddedWalletReadOutputSchema,
+  protocolEmbeddedWalletMaySignInputSchema,
+  protocolEmbeddedWalletSendInputSchema,
+  protocolEmbeddedWalletSendOutputSchema,
   protocolEmbeddedWalletSpendInputSchema,
   protocolEmbeddedWalletSpendOutputSchema,
   protocolEmbeddedWalletCreateOutputSchema,
@@ -14,6 +17,9 @@ import {
   WALLET_NODE_DOWN,
   WALLET_NODE_NO_WALLET,
   WALLET_NODE_UNSET,
+  WALLET_SEND_REAL_NETWORK,
+  WALLET_SEND_REFUSED,
+  WALLET_SEND_TOO_MANY,
 } from './protocol-embedded-wallet.js';
 import {
   protocolVenueWalletAddressInputSchema,
@@ -218,6 +224,55 @@ export const PROTOCOL_EMBEDDED_WALLET_READ = defineProcedure({
   ],
 });
 
+/** Counts one signature at the paid provider for a transaction, before the person's passkey is asked. The same transaction again counts once. */
+export const PROTOCOL_EMBEDDED_WALLET_MAY_SIGN = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.maySign',
+  kind: 'mutation',
+  path: 'embeddedWallet.maySign',
+  access: PERSON,
+  refusals: join(
+    PAID_SIGNATURES,
+    refuse('FORBIDDEN', WALLET_SEND_REAL_NETWORK),
+    refuse('PRECONDITION_FAILED', WALLET_NODE_UNSET),
+    refuse('NOT_FOUND', WALLET_NODE_NO_WALLET),
+  ),
+  input: protocolEmbeddedWalletMaySignInputSchema,
+  output: protocolEmbeddedWalletSpendOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { chainId: 84532, unsigned: `0x${'ab'.repeat(32)}` } },
+    { verdict: 'refuse', input: { chainId: 84532, unsigned: '0x12' } },
+    { verdict: 'refuse', input: { chainId: 0, unsigned: `0x${'ab'.repeat(32)}` } },
+  ],
+});
+
+/**
+ * Hands on what a made wallet signed in the page. Each refusal is certain: this transaction isn't on its way through us. An answer without one of these
+ * codes says nothing, so whoever asked looks for the hash and may hand in the very same one again.
+ */
+export const PROTOCOL_EMBEDDED_WALLET_SEND = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.send',
+  kind: 'mutation',
+  path: 'embeddedWallet.send',
+  access: PERSON,
+  refusals: join(
+    refuse('FORBIDDEN', WALLET_SEND_REAL_NETWORK),
+    refuse('BAD_REQUEST', WALLET_SEND_REFUSED),
+    refuse('TOO_MANY_REQUESTS', WALLET_SEND_TOO_MANY),
+    refuse('PRECONDITION_FAILED', WALLET_NODE_UNSET),
+    refuse('NOT_FOUND', WALLET_NODE_NO_WALLET),
+    refuse('SERVICE_UNAVAILABLE', WALLET_NODE_DOWN),
+  ),
+  input: protocolEmbeddedWalletSendInputSchema,
+  output: protocolEmbeddedWalletSendOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { chainId: 84532, signed: '0x02c0' } },
+    { verdict: 'refuse', input: { chainId: 84532, signed: '0x01c0' } },
+    { verdict: 'refuse', input: { chainId: 84532, signed: `0x02${'00'.repeat(9_000)}` } },
+  ],
+});
+
 export const PROTOCOL_EMBEDDED_WALLET_CREATE = defineProcedure({
   ...base,
   name: 'protocol.embeddedWallet.create',
@@ -309,6 +364,8 @@ export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_VENUE_WALLETS_OF,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_READ,
+  PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
+  PROTOCOL_EMBEDDED_WALLET_SEND,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,

@@ -1,3 +1,4 @@
+import { BETA_TESTNET_CHAIN_IDS } from '@intafaced/config/test-networks';
 import { z } from 'zod';
 
 export const PROTOCOL_EMBEDDED_WALLET_CONTRACT_VERSION = 1 as const;
@@ -12,6 +13,9 @@ export const PROTOCOL_EMBEDDED_WALLET_REFUSALS = [
   'wallet.node_unset',
   'wallet.node_no_wallet',
   'wallet.node_down',
+  'wallet.send_real_network',
+  'wallet.send_refused',
+  'wallet.send_too_many',
 ] as const;
 export type ProtocolEmbeddedWalletRefusal = (typeof PROTOCOL_EMBEDDED_WALLET_REFUSALS)[number];
 
@@ -162,3 +166,26 @@ export const protocolEmbeddedWalletReadOutputSchema = z.object({
   result: nodeJsonSchema,
   error: z.object({ code: z.number().int(), message: z.string().max(500) }).nullable(),
 });
+
+/** Whether a made wallet may send there. For now only where money is worth nothing, by the list that keeps the whole beta off every real network. */
+export const madeWalletSendsOn = (chainId: number): boolean => BETA_TESTNET_CHAIN_IDS.has(chainId);
+
+export const WALLET_SEND_REAL_NETWORK = 'wallet.send_real_network' as const;
+export const WALLET_SEND_REFUSED = 'wallet.send_refused' as const;
+export const WALLET_SEND_TOO_MANY = 'wallet.send_too_many' as const;
+
+const sendChainId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+const transactionHash = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
+/** Asked before the passkey: one signature at the paid provider is counted, for exactly this transaction. */
+export const protocolEmbeddedWalletMaySignInputSchema = z.object({ chainId: sendChainId, unsigned: transactionHash }).strict();
+/** A call as large as a read may be, and its other fields and signature beside it. */
+export const protocolEmbeddedWalletSendInputSchema = z
+  .object({
+    chainId: sendChainId,
+    signed: z
+      .string()
+      .max(17_000)
+      .regex(/^0x02(?:[0-9a-fA-F]{2})+$/),
+  })
+  .strict();
+export const protocolEmbeddedWalletSendOutputSchema = z.object({ hash: transactionHash });

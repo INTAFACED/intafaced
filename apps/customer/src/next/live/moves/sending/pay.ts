@@ -40,13 +40,17 @@ const WORDS: Readonly<Record<ClientFailure, string>> = {
   spent: 'The service that keeps your wallet has reached its limit for now. Nothing left. Try again later.',
   chain: 'The network turned it down before it was sent. Nothing left.',
   in_doubt: 'An earlier payment from your wallet has no answer yet. Nothing more was sent.',
+  real_network: 'This wallet sends test money only for now. Nothing left.',
+  fee: 'Your wallet has too little ETH there for the network’s fee. Nothing left. Add some, then press again.',
+  not_as_shown: 'What came back signed wasn’t what you confirmed, so it wasn’t sent. Nothing left. Try again.',
 };
 const no = (refused: string, words: string): Paid => ({ is: 'no', refused, words });
 
 export const pay: Pay = async (call, owner, count) => {
   const own = ours(owner);
   if (own?.wallet && own.provider) {
-    const client = embeddedWalletClient(own.provider, own.wallet, createEmbeddedWalletApi(api.read()).read);
+    const { read, door } = createEmbeddedWalletApi(api.read());
+    const client = embeddedWalletClient(own.provider, own.wallet, read, door);
     if (!client) return no('next.wallet_away', 'The service that keeps this wallet can’t be reached here. Nothing left. Try again later.');
     const sent = await client.sendTransaction(own.wallet.providerWalletId, { ...call, nonce: count });
     if (sent.ok) return { is: 'sent', hash: sent.data.hash };

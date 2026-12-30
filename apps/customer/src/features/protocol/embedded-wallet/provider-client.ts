@@ -5,6 +5,7 @@ import type {
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import type { TypedDataDefinition } from 'viem';
 import { base64url } from '../../session/plain';
+import { sendAsOwner, type NoteBox, type WalletDoor } from './owner-transaction';
 
 type Viem = typeof import('./provider-client-viem');
 
@@ -19,7 +20,21 @@ function viemLoader(importer: () => Promise<Viem>): () => Promise<Viem> {
 
 const defaultLoadViem = viemLoader(() => import('./provider-client-viem'));
 
-export type ClientFailure = 'down' | 'passkey' | 'refused' | 'busy' | 'unsupported' | 'spent' | 'chain' | 'in_doubt';
+export type ClientFailure =
+  | 'down'
+  | 'passkey'
+  | 'refused'
+  | 'busy'
+  | 'unsupported'
+  | 'spent'
+  | 'chain'
+  | 'in_doubt'
+  /** Where real money is, this wallet doesn't send yet. */
+  | 'real_network'
+  /** It has too little of the network's own coin. */
+  | 'fee'
+  /** What the provider signed isn't what the person confirmed. */
+  | 'not_as_shown';
 
 export type ChainReadMethod = EmbeddedWalletNodeReadMethod;
 
@@ -259,6 +274,11 @@ export function testProviderClient(
 
 export const OWNER_PROVIDER_API = 'https://api.turnkey.com';
 const SIGN_RAW_PAYLOAD = 'ACTIVITY_TYPE_SIGN_RAW_PAYLOAD_V2';
+/** The provider reads the whole transaction and not a bare hash, so what the passkey stands for can be read there too. */
+const SIGN_TRANSACTION = 'ACTIVITY_TYPE_SIGN_TRANSACTION_V2';
+const PROVIDER_TIMEOUT_MS = 15_000;
+/** So long until the same request is asked again. To the provider that is the same signature, neither a new one nor paid twice. */
+const PROVIDER_AGAIN_MS = [500, 1_500, 3_000];
 
 export interface OwnerProviderWallet {
   address: string;
@@ -266,7 +286,10 @@ export interface OwnerProviderWallet {
   signerTicket?: string | undefined;
 }
 
-type Fetcher = (url: string, init: { method: 'POST'; headers: Record<string, string>; body: string }) => Promise<Response>;
+type Fetcher = (
+  url: string,
+  init: { method: 'POST'; headers: Record<string, string>; body: string; signal?: AbortSignal },
+) => Promise<Response>;
 
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -292,6 +315,9 @@ export function ownerProviderClient(
     fetch?: Fetcher;
     read?: NodeRead;
     loadViem?: () => Promise<Viem>;
+    door?: WalletDoor;
+    box?: NoteBox | null;
+    wait?: (ms: number) => Promise<void>;
   } = {},
 ): EmbeddedWalletClient {
   const unsupported = async () => ({ ok: false as const, failure: 'unsupported' as const });
@@ -299,6 +325,99 @@ export function ownerProviderClient(
   const send: Fetcher = deps.fetch ?? ((url, init) => fetch(url, { ...init, credentials: 'omit' }));
   const loadViem = deps.loadViem ? viemLoader(deps.loadViem) : defaultLoadViem;
   if (deps.wallet) void loadViem().catch(() => {});
+
+  const wait = deps.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  /** Asks the passkey for exactly this request, and then the provider. `again`: while it has no answer the same request is asked again. */
+  async function submit(
+    path: string,
+    request: { type: string; organizationId: string; parameters: Record<string, string> },
+    again: readonly number[] = [],
+  ): Promise<ClientResult<Record<string, unknown>>> {
+    const { type, organizationId, parameters } = request;
+    const body = JSON.stringify({ type, timestampMs: String(Date.now()), organizationId, parameters });
+    const assertion = await assert(await stampChallenge(body), []);
+    if (!assertion.ok) return assertion;
+    const stamp = JSON.stringify({
+      authenticatorData: assertion.data.authenticatorData,
+      clientDataJson: assertion.data.clientDataJSON,
+      credentialId: assertion.data.credentialId,
+      signature: assertion.data.signature,
+    });
+    for (let n = 0; ; n += 1) {
+      const said = await answerOf(path, body, stamp);
+      const ms = again[n];
+      if (said.ok || said.failure !== 'down' || ms === undefined) return said;
+      await wait(ms);
+    }
+  }
+
+  async function answerOf(path: string, body: string, stamp: string): Promise<ClientResult<Record<string, unknown>>> {
+    let res: Response;
+    let answer: unknown;
+    try {
+      res = await send(`${OWNER_PROVIDER_API}/public/v1/submit/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'X-Stamp-WebAuthn': stamp },
+        body,
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      });
+      if (res.status >= 500) return { ok: false, failure: 'down' };
+      if (res.status !== 200 && res.status !== 429) return { ok: false, failure: 'refused' };
+      const text = await res.text();
+      // External: its "rate limited" and "over its allotted quota" are both a 429, and only the second lasts until the next month.
+      if (res.status === 429) return { ok: false, failure: /allotted quota/i.test(text) ? 'spent' : 'busy' };
+      answer = JSON.parse(text);
+    } catch {
+      return { ok: false, failure: 'down' };
+    }
+    const activity = (answer as { activity?: { status?: unknown; result?: unknown } } | null)?.activity;
+    if (activity?.status === 'ACTIVITY_STATUS_PENDING' || activity?.status === 'ACTIVITY_STATUS_CREATED')
+      return { ok: false, failure: 'down' };
+    if (activity?.status !== 'ACTIVITY_STATUS_COMPLETED') return { ok: false, failure: 'refused' };
+    return {
+      ok: true,
+      data: typeof activity.result === 'object' && activity.result !== null ? (activity.result as Record<string, unknown>) : {},
+    };
+  }
+
+  async function sendTransaction(walletId: string, transaction: WalletTransaction): Promise<ClientResult<{ hash: string }>> {
+    const { wallet, door, read } = deps;
+    if (!door || !read) return { ok: false, failure: 'unsupported', nothingSent: true };
+    const organizationId = walletId.split('/')[0];
+    if (!wallet || wallet.providerWalletId !== walletId || !organizationId) return { ok: false, failure: 'refused', nothingSent: true };
+    return sendAsOwner(
+      {
+        read,
+        door,
+        viem: loadViem,
+        wait,
+        ...(deps.box === undefined ? {} : { box: deps.box }),
+        async sign(unsigned) {
+          const { getAddress } = await loadViem();
+          const signed = await submit(
+            'sign_transaction',
+            {
+              type: SIGN_TRANSACTION,
+              organizationId,
+              parameters: {
+                signWith: getAddress(wallet.address),
+                // External: without the 0x, as the provider's own library sends it.
+                unsignedTransaction: unsigned.replace(/^0x/, ''),
+                type: 'TRANSACTION_TYPE_ETHEREUM',
+              },
+            },
+            PROVIDER_AGAIN_MS,
+          );
+          if (!signed.ok) return signed;
+          const result = signed.data.signTransactionResult as { signedTransaction?: unknown } | undefined;
+          return { ok: true, data: result?.signedTransaction };
+        },
+      },
+      { address: wallet.address, walletId },
+      transaction,
+    );
+  }
 
   async function signHash(
     walletId: string,
@@ -318,9 +437,8 @@ export function ownerProviderClient(
     const hash = makeHash(viem);
     if (!hash) return { ok: false, failure: 'refused' };
     const checksummed = viem.getAddress(wallet.address);
-    const body = JSON.stringify({
+    const answer = await submit('sign_raw_payload', {
       type: SIGN_RAW_PAYLOAD,
-      timestampMs: String(Date.now()),
       organizationId: subOrganizationId,
       parameters: {
         signWith: checksummed,
@@ -329,36 +447,8 @@ export function ownerProviderClient(
         hashFunction: 'HASH_FUNCTION_NO_OP',
       },
     });
-    const assertion = await assert(await stampChallenge(body), []);
-    if (!assertion.ok) return assertion;
-    const stamp = JSON.stringify({
-      authenticatorData: assertion.data.authenticatorData,
-      clientDataJson: assertion.data.clientDataJSON,
-      credentialId: assertion.data.credentialId,
-      signature: assertion.data.signature,
-    });
-    let res: Response;
-    try {
-      res = await send(`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'X-Stamp-WebAuthn': stamp },
-        body,
-      });
-    } catch {
-      return { ok: false, failure: 'down' };
-    }
-    if (res.status >= 500) return { ok: false, failure: 'down' };
-    if (res.status === 429) return { ok: false, failure: 'busy' };
-    if (res.status !== 200) return { ok: false, failure: 'refused' };
-    let answer: unknown;
-    try {
-      answer = await res.json();
-    } catch {
-      return { ok: false, failure: 'down' };
-    }
-    const activity = (answer as { activity?: { status?: unknown; result?: { signRawPayloadResult?: unknown } } } | null)?.activity;
-    if (activity?.status !== 'ACTIVITY_STATUS_COMPLETED') return { ok: false, failure: 'refused' };
-    const signature = joinSignature(activity.result?.signRawPayloadResult);
+    if (!answer.ok) return answer;
+    const signature = joinSignature(answer.data.signRawPayloadResult);
     if (!signature) return { ok: false, failure: 'down' };
     let signer: string;
     try {
@@ -394,7 +484,7 @@ export function ownerProviderClient(
     },
     exportKey: unsupported,
     addRecoveryPasskey: unsupported,
-    sendTransaction: unsupported,
+    sendTransaction,
     read: deps.read ?? (async () => null),
   };
 }
@@ -403,9 +493,11 @@ export function embeddedWalletClient(
   provider: ProtocolEmbeddedWalletProvider | null,
   wallet: OwnerProviderWallet | null = null,
   read?: NodeRead,
+  door?: WalletDoor,
 ): EmbeddedWalletClient | null {
   if (provider?.id === 'test' && provider.test)
     return testProviderClient({ inDoubt: SENDS_IN_DOUBT, ...(provider.noPasskey ? { ticket: wallet?.signerTicket ?? null } : {}) });
-  if (provider?.id === 'turnkey' && !provider.test) return ownerProviderClient({ wallet, ...(read ? { read } : {}) });
+  if (provider?.id === 'turnkey' && !provider.test)
+    return ownerProviderClient({ wallet, ...(read ? { read } : {}), ...(door ? { door } : {}) });
   return null;
 }

@@ -45,6 +45,12 @@ function failureError(failure: ClientFailure, nothingSent = false): ProviderRpcE
       );
     case 'chain':
       return new ProviderRpcError(INTERNAL, 'The chain refused this transaction before it was sent. Nothing was sent.');
+    case 'real_network':
+      return new ProviderRpcError(UNSUPPORTED_METHOD, 'This wallet sends on practice networks only for now. Nothing was sent.');
+    case 'fee':
+      return new ProviderRpcError(INTERNAL, 'The wallet has too little ETH there for the network’s fee. Nothing was sent.');
+    case 'not_as_shown':
+      return new ProviderRpcError(INTERNAL, 'What came back signed was not what was asked for, so it was not sent.');
     case 'spent':
       return new ProviderRpcError(INTERNAL, 'The wallet provider refused this request. Nothing was signed or sent.');
     case 'busy':
@@ -168,10 +174,10 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         requireAccount(tx.from);
         if (typeof tx.to !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(tx.to))
           throw new ProviderRpcError(INVALID_PARAMS, 'A transaction needs a contract or address to send to. Nothing was sent.');
-        if (['gas', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas', 'nonce'].some((field) => tx[field] !== undefined))
+        if (['gas', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas'].some((field) => tx[field] !== undefined))
           throw new ProviderRpcError(
             UNSUPPORTED_METHOD,
-            'This wallet sets the network fee and nonce itself, so a chosen fee or a replacement is not offered. Nothing was sent.',
+            'This wallet sets the network fee itself, so a chosen fee is not offered. Nothing was sent.',
           );
         if (tx.chainId !== undefined && parseChainId(tx.chainId) !== chainId)
           throw new ProviderRpcError(CHAIN_DISCONNECTED, `The transaction names another chain than ${chainId}. Nothing was sent.`);
@@ -180,12 +186,16 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         await onConnectionChain('transaction');
         const count = quantity(await client.read('eth_getTransactionCount', [address, 'pending'], chainId));
         if (count === null) throw new ProviderRpcError(DISCONNECTED, "The wallet's nonce could not be read. Nothing was sent.");
+        // Whoever keeps a book of its own names the number, and after a lost answer names the same one again. A later one would leave a gap.
+        const named = tx.nonce === undefined ? count : quantity(tx.nonce);
+        if (named === null || named > count)
+          throw new ProviderRpcError(INVALID_PARAMS, 'That is not this wallet’s next number. Nothing was sent.');
         const sent = await client.sendTransaction(walletId, {
           chainId,
           to: tx.to,
           data: (tx.data as string | undefined) ?? '0x',
           value: (tx.value as string | undefined) ?? '0x0',
-          nonce: count,
+          nonce: named,
         });
         if (!sent.ok) throw failureError(sent.failure, sent.nothingSent);
         return sent.data.hash;
