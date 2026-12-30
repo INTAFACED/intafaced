@@ -161,6 +161,33 @@ const pass = async (ms: number) => {
 const line = () => document.querySelector('.stopResult b')?.textContent ?? null;
 const stop = (to: string, market = 'ETH-PERP'): Draft => ({ do: 'protect', market, stop: to, target: 'keep' });
 
+// Catches: a resting pointer on another chart choosing a different position for a keyboard reduction.
+test('a desk key follows keyboard focus or the desk market, never a chart under the pointer', async () => {
+  await show([long, btc]);
+  const frame = document.createElement('div');
+  frame.className = 'summit';
+  frame.innerHTML = '<div class="chart" data-market="BTC-PERP"><canvas tabindex="0"></canvas></div>';
+  document.body.append(frame);
+  const chart = frame.querySelector('.chart')!;
+  // happy-dom has no pointer hit testing. Model a stationary mouse over the BTC chart.
+  const find = document.querySelector.bind(document);
+  const hover = vi
+    .spyOn(document, 'querySelector')
+    .mockImplementation((selector: string) => (selector === '.summit .chart:hover' ? chart : find(selector)));
+  try {
+    frame.querySelector('canvas')!.focus();
+    await press('s');
+    expect(prepare).toHaveBeenLastCalledWith({ action: 'Sell at market', market: 'BTC-PERP' });
+    document.querySelector<HTMLButtonElement>('[data-somewhere]')!.focus();
+    await press('h', { shiftKey: true });
+    expect(reviewed).toEqual([{ do: 'close', share: '0.5', kind: 'market', market: 'ETH-PERP' }]);
+    expect(sent).toEqual([]);
+  } finally {
+    hover.mockRestore();
+    frame.remove();
+  }
+});
+
 // Catches: the key reaching the ticket as an order, the wrong step or side, the target going along, and one yes that sends two changes.
 test('M takes the stop of the market on screen, the arrows move it, and one Enter and one yes send it once', async () => {
   await show([btc, long]);
