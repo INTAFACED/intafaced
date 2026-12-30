@@ -1,3 +1,19 @@
-print(page.url(), await t.snap('home-start'));
-print((await page.locator('input').evaluateAll(es=>es.map(e=>[e.placeholder,e.getAttribute('aria-label'),e.type,e.getBoundingClientRect().width>0]))));
-print(await page.evaluate(()=>({save:navigator.connection?.saveData, type:navigator.connection?.effectiveType, ua:navigator.userAgent})));
+const reqs=[]; const on=r=>{ if(/assets\/found/.test(r.url())) reqs.push([Date.now()-t0, r.url().split('/').pop()]) }; let t0=Date.now(); page.on('request',on);
+for (const [w,h] of [[1366,768],[5120,1440],[1440,900]]) {
+  await page.setViewportSize({width:w,height:h});
+  for (const q of ['withdraw 5','move 5','sol']) {
+    reqs.length=0; t0=Date.now();
+    await page.goto(new URL('/home',page.url()).href,{waitUntil:'commit'});
+    const s=page.getByRole('combobox').or(page.getByPlaceholder('Search or say what to do')).or(page.locator('[aria-label="Search or say what to do"]')).first();
+    await s.waitFor(); const seen=Date.now()-t0; await s.click(); await s.pressSequentially(q,{delay:40});
+    const typed=Date.now();
+    await page.waitForFunction(()=>document.querySelector('[role=option],[role=listbox] *,[role=dialog] [role=region]'),null,{timeout:30000}).catch(e=>print('no options'));
+    const ms=Date.now()-typed; await page.waitForTimeout(700);
+    const val=await s.inputValue();
+    const said=(await page.locator('[role=listbox],[role=dialog]').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,200);
+    print(w,q,{fieldSeenMs:seen,answerAfterTypingMs:ms,val,found:reqs[0]?.[0],said});
+    await t.snap(`search-${w}-${q.replace(/ /g,'-')}`);
+    await page.keyboard.press('Escape');
+  }
+}
+page.off('request',on);
