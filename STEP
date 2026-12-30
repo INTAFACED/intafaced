@@ -1,10 +1,1 @@
-const { bee: b, cee: c } = P.all;
-const before = await P.bal();
-await P.form(t, { amount: '12.50', link: true }); await P.hold(t); print('link:', await P.till(t, /Not collected yet/));
-await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
-await page.getByRole('button', { name: /Copy the link/ }).click();
-const url = await page.evaluate(() => navigator.clipboard.readText());
-await b.page.goto(url); await kit.wait(3000); print('bee sees:', await P.says(b), '| address still holds it:', b.page.url().includes('#pay'));
-await b.page.locator('.pay-mac .m-go').click(); print('bee got:', await P.till(b, /Collected|collected/, 40000));
-await c.page.goto(url); await kit.wait(3500); print('cee, too late:', await P.says(c)); await c.snap('too-late');
-const now = await P.bal(); print(P.show(now), 'bee +', Number(now.bee - before.bee) / 1e6, 'ana', Number(now.ana - before.ana) / 1e6);
+for (let i=0;i<60;i++){ if ((await P.bal()).bee >= 112_000_000n) break; await kit.wait(500);} print(P.show(await P.bal())); await P.all.bee.go('/home'); await P.all.bee.go('/money'); await kit.wait(1500); print('bee list:', (await kit.squash(P.all.bee.page.locator('main'))).slice(0,500)); await P.all.bee.snap('list');
