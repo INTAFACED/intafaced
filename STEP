@@ -1,0 +1,8 @@
+print(await t.long('BTC', 1000, { stop: false, leverage: 25 }));
+print(await kit.price('BTC', 57000));
+await kit.wait(8000);
+await page.goto(kit.PUBLIC+'/trade/futures?symbol=BTC-PERP'); await t.settle(); await kit.wait(5000);
+await page.getByRole('button',{name:'History',exact:true}).or(page.getByRole('tab',{name:'History',exact:true})).filter({visible:true}).first().click(); await kit.wait(2000);
+await page.getByRole('button',{name:'Orders',exact:true}).or(page.getByRole('tab',{name:'Orders',exact:true})).filter({visible:true}).first().click(); await kit.wait(4000);
+await t.snap('01-forced');
+return await page.locator('table').filter({visible:true}).first().innerText();
