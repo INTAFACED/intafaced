@@ -248,6 +248,7 @@ interface Slice {
   name: string;
   amount: Dec;
   is: 'free' | 'held' | 'way';
+  /** What may leave of it, where that is a cent less than it is worth: it is said, and nobody is promised that cent. */ leaves?: Dec;
   /** What could leave when its place was last read: nobody promises it now. */ was?: true;
   /** The whole sentence, where the name is shorter. */ words?: string;
   /** Beside a copied account: it stands in the list, and has no share of the total. */ aside?: true;
@@ -270,18 +271,22 @@ function useSlices(): readonly Slice[] {
     holdings = useKnown(plug.holdings) ?? [],
     moves = useKnown(plug.money?.moves) ?? [],
     gaps = useKnown(plug.money?.gaps) ?? [],
-    /** While a place or a price is missing there is no sum for the parts to come to. */ even = placesRead(places) && pricesRead(gaps),
+    /** While a place or a price is missing there is no sum for the parts to come to. */ even =
+      places.every((p) => p.aside || p.read !== 'unknown') && pricesRead(gaps),
     all: Slice[] = [];
-  for (const p of places)
+  for (const p of places) {
+    const worth = even ? freePart(p) : p.mayLeave;
     all.push({
       id: p.where,
       name: FREE[p.where],
-      amount: even ? freePart(p) : p.mayLeave,
+      amount: worth,
+      ...(worth === p.mayLeave ? {} : { leaves: p.mayLeave }),
       is: 'free',
       ...(leavesOf(p, gaps).now ? {} : { was: true as const }),
       ...(p.aside ? { aside: p.aside } : {}),
       to: p.where === 'trading' ? { k: 'shift', from: 'trading', to: 'wallet' } : { k: 'place', where: p.where },
     });
+  }
   for (const p of places)
     for (const x of p.stuck)
       all.push({
@@ -310,7 +315,8 @@ function useSlices(): readonly Slice[] {
   return all.filter((x) => toPixel(x.amount) >= CENT);
 }
 const SAYS = { held: 'held', way: 'coming' } as const,
-  says = ({ is, was }: Slice, brief: boolean): string => (is !== 'free' ? SAYS[is] : `${was ? 'could' : 'can'} ${brief ? 'go' : 'leave'}`);
+  says = ({ is, was, leaves }: Slice, brief: boolean): string =>
+    is !== 'free' ? SAYS[is] : `${leaves ? `${cash(leaves)} ` : ''}${was ? 'could' : 'can'} ${brief ? 'go' : 'leave'}`;
 /** The sum, and one bar of all of it: first what can leave now, then what is held and by what. */
 function Total(): JSX.Element {
   const plug = usePlug(),

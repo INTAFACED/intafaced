@@ -32,7 +32,7 @@ test('the parts of all the money come to the total, and what may leave is still 
   expect(freePart(wallet)).toBe('480.29');
   expect(wallet.mayLeave).toBe('480.28');
   // Where something is missing nothing is evened out, and a real difference is no rounding.
-  expect(freePart({ ...wallet, read: 'old' })).toBe('480.28');
+  expect(freePart({ ...wallet, read: 'unknown' })).toBe('480.28');
   expect(freePart({ ...wallet, value: '500' })).toBe('480.28');
   expect(freePart({ ...wallet, value: '0.01', mayLeave: '0' })).toBe('0');
 });

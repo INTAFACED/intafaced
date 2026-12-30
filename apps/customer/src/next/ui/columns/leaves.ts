@@ -24,11 +24,11 @@ export function leavesOf(
 }
 /**
  * The free part of a place beside its other parts, so that together they come to the sum above. What may leave is rounded down, because nobody is promised a
- * cent that isn't there, and what a place is worth to the nearest one: where nothing is held back that cent lay in no part. Only for looking at: a form takes
- * `mayLeave`.
+ * cent that isn't there, and what a place is worth to the nearest one: where nothing is held back that cent lay in no part. Only for looking at, and what may leave
+ * is said beside it: a form takes `mayLeave`.
  */
 export function freePart(p: Pick<Place, 'value' | 'mayLeave' | 'stuck' | 'read'>): Dec {
-  if (p.read !== 'known' || cmp(p.mayLeave, '0') <= 0) return p.mayLeave;
+  if (p.read === 'unknown' || cmp(p.mayLeave, '0') <= 0) return p.mayLeave;
   const rest = sub(p.value, add('0', ...p.stuck.map((s) => s.amount)));
   return cmp(sub(rest, p.mayLeave), '0.01') === 0 ? rest : p.mayLeave;
 }
