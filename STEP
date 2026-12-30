@@ -1,6 +1,1 @@
-await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(800);
-const tk = page.locator('.ticket').first();
-await tk.getByRole('tab',{name:'limit',exact:false}).or(tk.getByRole('button',{name:'Limit',exact:true})).first().click();
-await page.waitForTimeout(800);
-print(await tk.innerText());
-print(await tk.evaluate(n=>[...n.querySelectorAll('input,select,button')].map(e=>e.tagName+' '+(e.getAttribute('aria-label')||e.closest('[data-label]')?.getAttribute('data-label')||e.innerText)+' ='+(e.value??'')).join(' | ')));
+print(await page.evaluate(()=>{const e=[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/Buy \/ Long/.test(b.innerText)); let n=e; for(let i=0;i<4;i++)n=n.parentElement; return n.className+' || '+n.innerText.slice(0,500)+' || '+[...n.querySelectorAll('input,select,button,[role=tab]')].map(e=>e.tagName+(e.getAttribute('role')?'['+e.getAttribute('role')+']':'')+' '+(e.getAttribute('aria-label')||e.closest('[data-label]')?.getAttribute('data-label')||e.innerText)+'='+(e.value??'')).join(' | ')}));
