@@ -87,6 +87,9 @@ it('keeps the amount and the address of a send that can’t go out yet, and says
   expect(first(`send $5 to ${address}`)).toMatchObject(full);
   expect(first(`Please send 5 dollars to ${address}.`)).toMatchObject(full);
   expect(first(`withdraw $5 to ${address}`)).toMatchObject(full);
+  expect(first(`withdraw $5 ${address}`)).toBeUndefined();
+  expect(first('withdraw $5 to 0x5290840009')).toBeUndefined();
+  expect(first(`withdraw $5 ${address} to ${address}`)).toBeUndefined();
   expect(first(`send ${address} $5`)).toMatchObject(full);
   expect(first(`send to ${address}`)).toMatchObject({ note: 'Say how much.', page: { k: 'send', to: address, name: null } });
   // half an address is nobody's, and the amount stays also where the person still has to be chosen
