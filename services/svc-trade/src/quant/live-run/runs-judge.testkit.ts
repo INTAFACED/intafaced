@@ -163,6 +163,11 @@ export class RunsJudge {
   async equity(subAccount: string | null): Promise<Amount> {
     return (await this.of.exchange.accountSummary(this.at(subAccount))).value.equity;
   }
+  /** What may leave an account right now: something that is still owed there, an hour's funding for one, stays behind. */
+  async mayLeave(subAccount: string | null): Promise<Amount> {
+    const { equity, withdrawable } = (await this.of.exchange.accountSummary(this.at(subAccount))).value;
+    return withdrawable !== undefined && compare(withdrawable, equity) < 0 ? withdrawable : equity;
+  }
   /** What an account made since it was opened. */
   async made(subAccount: string | null): Promise<Amount> {
     const [worth, given] = [await this.equity(subAccount), await this.moved(subAccount)];

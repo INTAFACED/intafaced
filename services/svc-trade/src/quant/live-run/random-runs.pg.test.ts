@@ -638,7 +638,7 @@ class Story {
     if (sign) this.homes.push({ runId, sign });
     if (this.isBusy || closing) return;
     const account = (await this.w.first.live.find(this.w.userId, runId))!.subAccount;
-    const stands = movable(await this.judge.equity(account));
+    const stands = movable(await this.judge.mayLeave(account));
     this.must(
       formatAmount(stands) === (amount ?? '0'),
       `${short(runId)}: ${amount ?? 'nothing'} is said to be there, and ${formatAmount(stands)} is`,
@@ -912,6 +912,8 @@ class Story {
     () => this.startComesBack(),
     () => this.stopsAtOnce(),
     () => this.oneMoreOnTwoDevices(),
+    () => this.asksBeforeTheOthers(),
+    () => this.permissionAfterTheStop(),
   ];
 
   /** Each of them comes once before one comes again, in another order each time. */
@@ -1247,6 +1249,67 @@ class Story {
     if (r.is(0.7)) await this.stop(next, 'close');
     await this.tick(2);
     await this.openPages([first, next]);
+  }
+
+  /** They are shown the move that brings their money home, and don't sign it. Meanwhile other ideas have that account, and their money goes home. */
+  private async asksBeforeTheOthers() {
+    const { r } = this;
+    const same = { ...ROOMY, money: '1000' };
+    const first = await this.startWhole(same);
+    if (first.key === null || first.over !== null) return;
+    await this.stop(first, 'keep');
+    await this.asks(`bring back ${short(first.asked.runId)}`, () => this.caller.bringBack({ runId: first.asked.runId, closes: false }));
+    for (const trades of [true, false]) {
+      await this.pass(r.one([61 * SECOND, 3 * MINUTE])!);
+      const next = await this.startWhole(same);
+      if (next.key === null || next.over !== null) return;
+      if (trades) await this.hears(next, r.one(['long', 'short'] as const)!);
+      await this.tick(2);
+      await this.stop(next, trades ? 'close' : 'keep');
+      await this.tick(2);
+      await this.bringsHome(next);
+    }
+  }
+  /** Nothing is in its way, so their money is home after the first move that they sign, or after the next one. */
+  private async bringsHome({ asked: { runId } }: MyRun) {
+    const { caller } = this;
+    for (let tries = 0; tries < 3; tries += 1) {
+      await this.pass(2 * SECOND);
+      const isFree = !this.isShaky && (await this.judge.isFree(runId));
+      const answer = await this.asks(`bring back ${short(runId)}`, () => caller.bringBack({ runId, closes: false }));
+      if (!('no' in answer) && answer.is.sign === null) return;
+      const isTaken = !('no' in answer) && (await this.sendsHome({ runId, sign: answer.is.sign! }));
+      this.must(isTaken || !isFree || this.isShaky, `nothing is on its way, and the money of ${short(runId)} can't come home`);
+    }
+  }
+
+  /** Its permission is about to end and they sign the next one. While that is on its way they stop it. */
+  private async permissionAfterTheStop() {
+    const { r } = this;
+    const run = await this.startWhole(ROOMY);
+    if (run.key === null || run.over !== null) return;
+    if (r.is(0.5)) await this.hears(run, r.one(['long', 'short'] as const)!);
+    await this.tick(2);
+    const { trouble } = this;
+    this.trouble = 0;
+    this.say('85 days go by');
+    await this.pass(85 * DAY);
+    this.w.price(this.mark);
+    const seen = new Date(this.w.now().getTime() - 2 * MINUTE);
+    await this.sql`UPDATE trade.quant_live_runs SET heartbeat_at = ${seen} WHERE user_id = ${this.w.userId} AND state = 'running'`;
+    await this.tick();
+    const { runId } = run.asked;
+    const answer = await this.asks(`renew ${short(runId)}`, () => this.caller.renew({ runId, signed: null }));
+    this.trouble = trouble;
+    if ('no' in answer || answer.is.sign === null || run.over !== null) return;
+    run.renewal = answer.is.sign;
+    const stops = async () => {
+      await this.stop(run, r.one(['keep', 'close'] as const)!);
+      await this.pass(r.one([1, 4 * SECOND, 20 * SECOND])!);
+      if (r.is(0.5)) await this.tick(2);
+    };
+    await this.meanwhileHeld(() => this.renews(run), stops, { most: 8, admits: 0.4 });
+    await this.tick(2);
   }
 
   /** Two devices show the same one that trades. On both they say that they want one more, and that is one more. */
