@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:/Test an idea/}).or(page.getByRole('link',{name:/Test an idea/})).first().click();
-await page.waitForTimeout(2500);
-await t.snap('p-lab');
+await page.locator('textarea:visible').first().fill('buy bitcoin when it drops a lot and sell when it goes back up');
+await page.getByRole('button',{name:'Read it back to me'}).click();
+await page.waitForTimeout(6000);
+await t.snap('p-beginner');
 print((await page.locator('body').innerText()).slice(0,1500));
-print(await page.locator('textarea, input:visible').evaluateAll(els=>els.map(e=>e.tagName+' '+(e.placeholder||'')+' '+(e.getAttribute('aria-label')||''))));
+print(await page.locator('textarea:visible, input:visible').evaluateAll(els=>els.map(e=>e.tagName+' '+(e.placeholder||'')+' '+(e.value||''))));
