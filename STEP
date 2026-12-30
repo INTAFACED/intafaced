@@ -1,7 +1,9 @@
 page.setDefaultTimeout(8000);
-await t.snap('money-laptop');
-const s = await page.locator('body').innerText(); const i = s.indexOf('Everything you have', 150); print(s.slice(i, i+700));
-const k0 = s.indexOf('From your wallet'); print(k0 < 0 ? 'no From your wallet' : s.slice(k0, k0+900));
-await page.goto(new URL('/coin/ETH', page.url()).href); await page.waitForTimeout(5000);
-print((await page.getByRole('button').filter({visible:true, hasText: /Buy|Sell|wallet/}).allInnerTexts()).join(' | ').slice(0,600));
-await t.snap('eth-after');
+const tail = async (n=700) => (await page.locator('body').innerText()).slice(-n);
+const pick = (n) => page.getByRole('button', { name: n, exact: true }).or(page.getByRole('tab', { name: n, exact: true })).or(page.getByRole('radio', { name: n, exact: true })).filter({visible:true}).first();
+await pick('Buy').click(); await page.waitForTimeout(1500);
+await page.getByText('From my wallet').filter({visible:true}).first().click(); await page.waitForTimeout(2000);
+await pick('At a price').click(); await page.waitForTimeout(800);
+const inputs = page.locator('input:visible');
+print(await inputs.evaluateAll(a=>a.map(x=>[x.getAttribute('aria-label'),x.placeholder,x.value].join('/'))));
+print(await tail(900)); await t.snap('atprice-ticket');
