@@ -1,3 +1,6 @@
 const m=await open('phone'); const q=m.page;
-await q.getByText('From my wallet',{exact:true}).filter({visible:true}).first().tap(); await q.waitForTimeout(7000);
-let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.indexOf('Buy Ethereum'),s.indexOf('Buy Ethereum')+1200)); await m.snap('from-wallet');
+await q.getByRole('button',{name:'Show that it’s your wallet'}).tap(); await q.waitForTimeout(8000);
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.indexOf('Buy Ethereum'),s.indexOf('Buy Ethereum')+900));
+await q.getByText('Regularly',{exact:true}).filter({visible:true}).first().tap(); await q.waitForTimeout(3000);
+s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print('REG', s.slice(s.indexOf('Buy Ethereum'),s.indexOf('Buy Ethereum')+1200)); await m.snap('regularly');
+print((await q.locator('input').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder))).join(' | '));
