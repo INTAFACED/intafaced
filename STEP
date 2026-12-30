@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'From my wallet'}).or(page.getByText('From my wallet',{exact:true})).first().click(); await page.waitForTimeout(8000);
-print(await t.snap('wallet-ticket'));
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-30));
-const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(b.slice(b.indexOf('Buy ETH'),b.indexOf('Buy ETH')+1500));
+await page.getByRole('button',{name:/Show that it.s your wallet/}).click(); await page.waitForTimeout(8000);
+print(await t.snap('wallet-ticket2'));
+const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(b.slice(b.lastIndexOf('Buy ETH'),b.lastIndexOf('Buy ETH')+1800));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-14));
