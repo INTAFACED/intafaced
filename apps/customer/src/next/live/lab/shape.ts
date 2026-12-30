@@ -268,6 +268,7 @@ export function testOf(
       coin === of.strategy.coin
         ? {
             stop: of.strategy.stopPercent,
+            target: of.strategy.takeProfitPercent ?? null,
             // An answer that doesn't say what was named is taken as one that named nothing.
             open: (of.notNamed ?? ['interval', 'size']).map((one) => (one === 'interval' ? 'candle' : 'size')),
             each: t.loss?.oneTrade ? fig(t.loss.oneTrade.usd) : null,

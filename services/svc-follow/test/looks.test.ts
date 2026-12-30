@@ -208,7 +208,7 @@ it('tells what is certain of the trader as soon as their trades are read, and th
   const { id, soFar } = await create('anna', HOLDER);
   expect(soFar).toBeNull();
   const early = await until('the first part', async () => lookSchema.parse((await ask('anna', 'GET', `/v1/looks/${id}`)).body), {
-    good: (look) => look.soFar !== null,
+    good: (look) => look.soFar !== null && look.progress?.percent !== 5,
     seconds: 20,
     everyMs: 10,
   });

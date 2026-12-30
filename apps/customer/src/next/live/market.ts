@@ -81,8 +81,8 @@ const movingRead = read(
   true,
 );
 const movingPrices = derive((get): Answer<VenueTickersRead> => {
-  const { data, failure, at } = get(movingRead);
-  if (data) return { value: data, at, ...(failure ? { late: true } : {}) };
+  const { data, failure, at, unsure } = get(movingRead);
+  if (data) return { value: data, at, ...(failure || unsure ? { late: true } : {}) };
   return failure ? { missing: 'unread', why: PRICES_AWAY } : LOADING;
 });
 /**

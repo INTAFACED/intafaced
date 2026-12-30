@@ -98,7 +98,11 @@ export function GlassPay({
     once = useRef(false),
     typed = useNumber(f.text, f.type, { group: true });
   const leaves = f.draft ? f.amount : null;
-  useOn([leaves], () => flows(leaves));
+  // The form takes its figure along when it goes: whatever stands in its place takes nothing out.
+  useOn([leaves], () => {
+    flows(leaves);
+    return () => flows(null);
+  });
   const press = (): void => {
     if (f.way === 'pay') {
       if (f.draft) open('go', { k: 'surepay', draft: f.draft }, true);
@@ -477,9 +481,9 @@ export function GlassCollect(): JSX.Element {
       <p className={c.says ? 'm-warn' : 'm-note'} role="status">
         {c.says ?? COLLECTS}
       </p>
-      {c.x && (c.can || c.busy || c.step) ? (
+      {c.press ? (
         <Main off={c.busy} press={c.go} step={c.step}>
-          {c.busy ? 'One moment' : `Take ${short(c.x.amount)}`}
+          {c.press}
         </Main>
       ) : null}
     </div>

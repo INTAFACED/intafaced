@@ -148,4 +148,27 @@ describe('a permission that another app was given', () => {
     await desk.settle();
     expect(await dollars()).toMatchObject({ orderApproval: 'shared' });
   });
+
+  // Catches: a permission that is called another app's because we turned the order down for which it was given, and that grows with every new try.
+  it('nor is what stays of an order that we turned down', async () => {
+    const send = chain.send;
+    for (const amount of ['100', '120']) {
+      // The market moves between the permission and the order.
+      chain.send = (...of) => {
+        const sent = send(...of);
+        desk.setPrice(1_000);
+        return sent;
+      };
+      await expect(buys(DAY, amount)).rejects.toMatchObject({ code: 'onchain_desk.price_off_market' });
+      chain.send = send;
+      desk.setPrice(2_000);
+      await desk.settle();
+      expect(await dollars()).toMatchObject({ allowedForOrders: amount, neededForOrders: '0', orderApproval: 'high' });
+    }
+    expect(await needed()).toHaveLength(1);
+    // Beside it nothing changes: a figure that isn't ours stays.
+    others(usdc(500));
+    await desk.settle();
+    expect(await dollars()).toMatchObject({ orderApproval: 'shared' });
+  });
 });

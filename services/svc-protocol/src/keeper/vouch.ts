@@ -27,6 +27,8 @@ export interface VouchStore {
   /** False: this guardian has as many open signatures for this account as one may have. */
   add(recovery: Recovery, vouch: Vouch, most: number): Promise<boolean>;
   of(recovery: Recovery): Promise<readonly Vouch[]>;
+  /** What was asked for this key and at least one guardian signed, while it can still be used. The newest first. */
+  asking(chainId: number, newOwner: Address, now: number): Promise<readonly Omit<Asked, 'chainId' | 'newOwner'>[]>;
 }
 /** The contract takes no signature for longer than seven days ahead. */
 const MOST_AHEAD = 7 * 86_400;
@@ -69,6 +71,8 @@ export function vouching(store: VouchStore) {
     const { claims: claim } = state;
     const threshold = asked.newOwner === state.owner ? standsNeeded(state) : asked.overrules ? state.overrule : state.threshold;
     if (threshold === 0) return NOTHING;
+    // The contract takes none of them any more, so nobody may believe that enough have signed.
+    if (Number((await at.client.getBlock()).timestamp) >= asked.deadline) return { ...NOTHING, threshold };
     const kept = (await store.of({ ...asked, claim })).filter(({ signer }) => state.guardians.includes(signer));
     // A guardian whose wallet is a contract can answer otherwise than when they signed. Whoever doesn't count any more isn't counted here either.
     const hash = kept.length > 0 ? await digestOf(now, asked) : '0x';
@@ -79,6 +83,9 @@ export function vouching(store: VouchStore) {
   }
   return {
     vouched,
+    async asking({ client }: Keeper, chainId: number, newOwner: Address) {
+      return store.asking(chainId, newOwner, Number((await client.getBlock()).timestamp));
+    },
     /** Null: it is no signature of a guardian of this account for exactly this. */
     async vouch(at: Keeper, asked: Asked, vouch: Vouch): Promise<Vouched | null> {
       const now = await read(at, asked);

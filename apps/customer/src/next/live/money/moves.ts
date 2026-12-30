@@ -7,8 +7,18 @@ import type { End, Move, MoveStep, Somebody, Where } from '../../plug/money';
 import type { Moved } from './moved';
 import { NOBODY, type Names } from './names';
 
-export const PLACE: Record<Where, string> = { trading: 'your trading account', wallet: 'your wallet', spending: 'Spending' };
-const HOLDS: Record<Where, string> = { trading: 'In your trading account.', wallet: 'In your wallet.', spending: 'In Spending.' };
+export const PLACE: Record<Where, string> = {
+  trading: 'your trading account',
+  wallet: 'your wallet',
+  spending: 'Spending',
+  protected: 'protected money',
+};
+const HOLDS: Record<Where, string> = {
+  trading: 'In your trading account.',
+  wallet: 'In your wallet.',
+  spending: 'In Spending.',
+  protected: 'In protected money.',
+};
 const size = (one: Scaled) => (one < ZERO ? -one : one);
 const time = (one: string | null | undefined): Time | null => (one ? Date.parse(one) : null);
 const GRACE_MS = 180_000;
@@ -103,7 +113,7 @@ export function moveOf(one: Moved, now: Time): Move {
     (to.where === 'somebody' || to.where === 'outside' ? 'its address' : one.elsewhere ? 'the account you had then' : PLACE[to.where]);
 
   const steps: MoveStep[] = [];
-  if (start === null) steps.push(step('Seen on the network', one.at));
+  if (start === null) steps.push(step(one.grant ? 'Dollars added by INTAFACED' : 'Seen on the network', one.at));
   else if (asking || (spending && spending.status !== 'sent')) steps.push(step(`Leaving ${PLACE[start]}`, null, 'now'));
   else steps.push(step(`Left ${PLACE[start]}`, one.at));
   if (landing && !lost)

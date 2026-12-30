@@ -40,6 +40,28 @@ describe('coins for the network’s fee on a practice network of ours', () => {
     expect(at.given).toEqual([ONE]);
     expect(at.coins).toEqual({ [ONE]: ETH / 100n, [TWO]: 5n * ETH });
   });
+  // Catches: somebody who sends the coins on and opens the page again, for as many as they like, and ten pages at once that each fill it.
+  it('fills one person’s wallets a few times a day, one at a time, and everybody else’s all the same', async () => {
+    const at = await node('anvil/v1.4.0', {});
+    let [now, asked] = [0, 0];
+    const give = practiceFees({
+      node: at.url,
+      now: () => now,
+      walletsOf: async (who) => (asked++, who === 'a' ? [ONE, TWO] : [`0x${'3'.repeat(40)}`]),
+    });
+    await Promise.all(Array.from({ length: 10 }, () => give('a')));
+    expect([asked, at.given]).toEqual([1, [ONE, TWO]]);
+    for (let i = 0; i < 6; i++) {
+      at.coins[ONE] = 0n;
+      await give('a');
+    }
+    expect(at.given).toHaveLength(5);
+    await give('b');
+    expect(at.given).toHaveLength(6);
+    now = 86_400_000;
+    await give('a');
+    expect(at.given).toHaveLength(7);
+  });
   // Catches: this trying to make coins on a network that isn't ours.
   it('gives nothing on any other network, and doesn’t start with one', async () => {
     const at = await node('Geth/v1.14.0', {});

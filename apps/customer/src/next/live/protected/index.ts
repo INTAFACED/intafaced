@@ -16,6 +16,7 @@ import {
   nativeCurrency,
   networkLabel,
   withMainKey,
+  type KeyShown,
   type MainKeyHere,
   type MainKeyResult,
   type SignRequest,
@@ -26,7 +27,8 @@ import { readNonce } from '../../../features/protocol/embedded-wallet/venue-depo
 import { peopleWalletSchema } from '@intafaced/personal-pay-contract';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { round } from '../../base/dec';
-import type { Dec, Known, Refused } from '../../plug';
+import { closedWords } from '../../base/protected-said';
+import type { Dec, Known, Live, Refused } from '../../plug';
 import type {
   Account,
   Asked,
@@ -42,17 +44,22 @@ import type {
   Request,
   Settings,
 } from '../../plug/protected';
+import type { Paying } from '../money/protected';
 import type { Node, Pay } from '../moves/sending/send';
+import { cell } from '../cell';
 import type { Reading } from '../services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { problemOf, readAddress } from './check';
 import { accountOf, cameToHelp, coinsBy, low, NATIVE, ofUnits, same, smallest, unitsOf, type Mine, type Reads, type Token } from './view';
 import {
+  ASKED_ANEW,
   BUSY,
+  CLAIMED,
   KEY_WORDS,
   LATE,
   nobodyOf,
   MOVED_ON,
+  NOT_SHOWN,
   no,
   NO_WALLET,
   NOT_HERE,
@@ -77,8 +84,11 @@ const LOOKS = 60;
 /** What was handed in and isn't seen anywhere is handed in once more: the same signature can only go in once. */
 const AGAIN_EVERY = 6;
 const DAY = 86_400;
-/** Guardians sign for at most seven days ahead. One day is left for clocks and for whoever hands it in. */
-const ASKS_FOR = 6 * DAY;
+/**
+ * Guardians sign for at most seven days ahead, and up to one is left for clocks and for whoever hands it in. It ends with a day, so whoever asks a second
+ * time on that day, after a sign-out too, sends the same link, and what friends signed counts together.
+ */
+const asksUntil = (now: number): number => (Math.floor(now / DAY) + 6) * DAY;
 /** The request as the service and the contract name it. */
 const input = ({ chainId, account, newKey, overrules, until }: Request) => ({
   chainId,
@@ -123,6 +133,8 @@ export interface ProtectedDeps {
   readonly tokens: Store<readonly Token[]>;
   readonly price: Store<(coin: string) => Dec | null>;
   readonly key: Keeps<MainKeyHere | null>;
+  /** What that key signed so that our service warns this person. It opens nothing. */
+  readonly shown: Keeps<(KeyShown & Pick<Ready, 'chainId' | 'keeper'>) | null>;
   /**
    * What the person calls addresses, by address in small letters. It is kept with their account and not on this device: whoever loses the phone with the
    * main key on it has to know whom to call.
@@ -131,21 +143,33 @@ export interface ProtectedDeps {
   readonly call: (address: string, name: string) => Promise<unknown>;
   /** Whether payments between people run here, whose service knows where somebody's wallet is. */
   readonly byName: Store<boolean>;
-  /** Accounts they said are theirs, on a device that has neither a key of it nor its everyday wallet. */
+  /** Accounts they said are theirs while nothing shows it: for the pages that bring somebody back, and for nothing else. */
   readonly theirs: Keeps<readonly string[]>;
   readonly draft: Keeps<Draft | null>;
   readonly requests: Keeps<readonly Request[]>;
-  readonly flights: Keeps<readonly Flight[]>;
+  /** `look`: takes what another tab wrote a moment ago. */
+  readonly flights: Keeps<readonly Flight[]> & { look?(): void };
   readonly chain?: () => Promise<Chain>;
   readonly wait?: (ms: number) => Promise<void>;
 }
+/** `paying`: what is on its way out of an account to the person's own wallet, for whoever counts all their money. */
+export interface ProtectedEngine extends Protected {
+  readonly paying: Live<readonly Paying[]>;
+}
 interface Sealed {
+  readonly order: ProtectedOrder;
   readonly user: string;
   readonly at: Ready;
   readonly from: string;
   readonly data: `0x${string}`;
+  /** The number it would have had when it was looked at. */
+  readonly nonce: number;
+  /** It takes this out for the person's own wallet. */
+  readonly pays: Omit<Paying, 'tx'> | null;
   going: Promise<ProtectedOutcome> | null;
 }
+/** What our service surely didn't hand in. Any other answer may have come after it did. */
+const NOT_TAKEN: ReadonlySet<string> = new Set(['protocol.protected_account_call_refused', 'protocol.protected_account_too_many']);
 const refuse = ({ refused, words }: Refused): ProtectedOutcome => ({ result: 'refused', code: refused, words });
 const answer = <T>(one: Reading<T>): Answer<T> =>
   one.data !== null
@@ -155,16 +179,22 @@ const answer = <T>(one: Reading<T>): Answer<T> =>
       : LOADING;
 const valueOf = <T>(one: Known<T>): T | null => ('value' in one ? one.value : null);
 
-export function createProtected(deps: ProtectedDeps): Protected {
+export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   const { userId, wallet, names, flights } = deps,
     chain = deps.chain ?? (() => import('../../../features/protocol/protected-account/keeper-viem')),
     wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms))),
     api = () => createProtectedAccountApi(deps.api()),
-    sealed = new WeakMap<ProtectedReviewed, Sealed>();
+    sealed = new WeakMap<ProtectedReviewed, Sealed>(),
+    paying = cell<readonly Paying[]>({ is: 'known', value: [], at: 0 }),
+    goesOut = ({ pays }: Sealed, tx: string): void =>
+      pays === null
+        ? undefined
+        : paying.set({ is: 'known', value: [{ ...pays, tx }, ...(valueOf(paying.read()) ?? [])].slice(0, 8), at: 0 });
 
   // ---- what is read
   const whereKey = (user: string) => `next-protected-where:${user}`,
     followedKey = (user: string) => `next-protected-followed:${user}`,
+    askingKey = (user: string, chainId: number, key: string) => `next-protected-asking:${user}:${chainId}:${low(key)}`,
     lookKey = (user: string, tokens: readonly string[], chainId: number, account: string) =>
       `next-protected-look:${user}:${chainId}:${low(account)}:${tokens.join()}`;
   const place = derive((get): Answer<Ready | null> => {
@@ -194,7 +224,10 @@ export function createProtected(deps: ProtectedDeps): Protected {
     const tokens = known(get, chainId)
       .map((one) => low(one.token ?? NATIVE))
       .slice(0, 10);
-    const load = (signal: AbortSignal) => api().look({ chainId, account, tokens }, signal);
+    const load = async (signal: AbortSignal) => {
+      const now = await api().look({ chainId, account, tokens }, signal);
+      return now.ok ? { ...now, data: { ...now.data, asOf: new Date().toISOString() } } : now;
+    };
     return answer(get(deps.read(lookKey(user, tokens, chainId, account), load, LOOK_MS)));
   };
   /** Only one that was made here, at this address: a passkey answers nowhere else. */
@@ -211,18 +244,57 @@ export function createProtected(deps: ProtectedDeps): Protected {
   });
   /** This person's wallets, also while they aren't open. */
   const wallets = (get: Get): readonly (string | null)[] => [get(wallet), get(deps.everyday)];
-  const mineNow = (get: Get): Mine => ({
-    key: here(get)?.address ?? null,
-    wallet: get(wallet),
-    wallets: wallets(get),
+  /** What shows the main key on this device to our service. Null: it hasn't signed that for whoever is signed in and this contract. */
+  const shownHere = (get: Get): KeyShown | null => {
+    const [one, at] = [valueOf(get(deps.shown)), get(place)],
+      now = has(at) ? at.value : null;
+    return one && now && same(one.key, here(get)?.address ?? null) && one.chainId === now.chainId && same(one.keeper, now.keeper)
+      ? { key: one.key, signature: one.signature }
+      : null;
+  };
+  /** What this device asked, and what its key asked and this browser forgot. The newest for each account. */
+  const asks = derive((get): readonly Request[] => {
+    const kept = valueOf(get(deps.requests)) ?? [],
+      [user, at, shown] = [get(userId), get(place), shownHere(get)];
+    if (user === null || !shown || !has(at) || !at.value) return kept;
+    const { chainId } = at.value,
+      load = () => api().asking(chainId, shown),
+      found = answer(get(deps.read(askingKey(user, chainId, shown.key), load, FOLLOWED_MS)));
+    if (!has(found)) return kept;
+    const all = [
+      ...kept,
+      ...found.value.requests.map(({ account, overrules, deadline }): Request => ({
+        chainId,
+        account,
+        newKey: shown.key,
+        overrules,
+        until: deadline,
+      })),
+    ].toSorted((a, b) => b.until - a.until);
+    return all.filter((one, i) => all.findIndex((x) => same(x.account, one.account)) === i);
   });
+  /** `keys`: those they showed for this account. */
+  const mineNow = (get: Get, account: string, keys: readonly string[]): Mine => {
+    const key = here(get)?.address ?? null,
+      all = wallets(get);
+    return {
+      key,
+      wallet: get(wallet),
+      wallets: all,
+      keys: [key, ...all, ...keys, ...get(asks).flatMap((one) => (same(one.account, account) ? [one.newKey] : []))].filter(
+        (one) => one !== null,
+      ),
+    };
+  };
   /** Whatever can own an account of theirs: the main key on this device, and after an inheritance a wallet. Each once. */
   const owners = (get: Get): readonly string[] => [
     ...new Set([here(get)?.address ?? null, ...wallets(get)].flatMap((one) => (one === null ? [] : [low(one)]))),
   ];
 
-  /** Everything this person follows or holds, theirs and other people's. */
-  const every = derive((get): Answer<{ account: Account; view: ProtectedAccountView }[]> => {
+  /** What they said is theirs, by typing it or by asking the friends of it. */
+  const said = (get: Get): readonly string[] => [...(valueOf(get(deps.theirs)) ?? []), ...get(asks).map((one) => one.account)];
+  /** Everything this person follows, holds or named, theirs and other people's. */
+  const every = derive((get): Answer<Seen[]> => {
     const user = get(userId),
       at = get(place);
     if (user === null) return FIRST;
@@ -237,14 +309,8 @@ export function createProtected(deps: ProtectedDeps): Protected {
       );
     if (!has(followed)) return followed;
     if (!has(own)) return own;
-    const addresses = [
-      ...new Map(
-        [...own.value, ...followed.value.accounts.filter((one) => one.chainId === chainId).map((one) => one.account)].map((one) => [
-          low(one),
-          one,
-        ]),
-      ).values(),
-    ];
+    const follows = followed.value.accounts.filter((one) => one.chainId === chainId),
+      addresses = [...new Map([...own.value, ...follows.map((one) => one.account), ...said(get)].map((one) => [low(one), one])).values()];
     const network = networkLabel(chainId).name;
     return map(
       all(
@@ -253,47 +319,53 @@ export function createProtected(deps: ProtectedDeps): Protected {
       ),
       (views) =>
         views.flatMap(({ one, view }) => {
-          const account = accountOf({ chainId, account: one, network }, view, reads(get, chainId), mineNow(get));
-          return account ? [{ account, view }] : [];
+          const keys = follows.find((x) => same(x.account, one))?.keys ?? [],
+            account = accountOf({ chainId, account: one, network }, view, reads(get, chainId), mineNow(get, one, keys));
+          return account ? [{ account, view, keys }] : [];
         }),
     );
   });
-  type Seen = { readonly account: Account; readonly view: ProtectedAccountView };
+  type Seen = { readonly account: Account; readonly view: ProtectedAccountView; readonly keys: readonly string[] };
   /**
-   * What shows that an account is theirs, the strongest first: a key of it, its everyday wallet, or that they said so themselves. Null: nothing does.
-   * That they follow it shows nothing, because everybody who signs for a friend follows that friend's account too. For such a friend only owning it does,
-   * or their word: what its owner names, a wallet for every day or a next key, is the owner's to choose.
+   * What shows that an account is theirs, the strongest first: its key on this device, one they have on another, a new key of theirs that is coming in, or
+   * its everyday wallet. Null: nothing does. That they follow it shows nothing, because everybody who signs for a friend follows that friend's account
+   * too, and neither does their word. For such a friend only owning it does: what its owner names, a wallet for every day or a next key, is the owner's
+   * to choose.
    */
-  const ownBy = (get: Get, { account: one, view }: Seen): number | null => {
+  const ownBy = (get: Get, { account: one, view, keys }: Seen): number | null => {
     if (one.key === 'main' || one.key === 'wallet' || one.key === 'wallet, closed') return 0;
-    const said = (valueOf(get(deps.theirs)) ?? []).some((x) => same(one.address, x));
-    if (!said && cameToHelp(view, wallets(get))) return null;
-    if (one.key === 'next') return 1;
-    if (wallets(get).some((x) => same(one.everyday, x))) return 2;
-    return said ? 3 : null;
+    if (keys.some((x) => same(one.owner, x))) return 1;
+    if (cameToHelp(view, wallets(get))) return null;
+    if (one.next?.yours) return 2;
+    return wallets(get).some((x) => same(one.everyday, x)) ? 3 : null;
   };
   /** Null: it doesn't name them, or it is their own. */
   const helps = (get: Get, seen: Seen): Pick<Helped, 'guardian' | 'heir'> | null => {
     const theirs = (address: string | null): boolean => wallets(get).some((x) => same(address, x)),
-      by = ownBy(get, seen),
       { account: one } = seen,
       as = { guardian: one.guardians.some((g) => theirs(g.address)), heir: theirs(one.heir?.who.address ?? null) };
-    return (by === null || by === 3) && (as.guardian || as.heir) ? as : null;
+    return ownBy(get, seen) === null && (as.guardian || as.heir) ? as : null;
   };
   /** Theirs, the one first that the most shows it of. */
   const mine = derive((get): Answer<readonly Seen[]> =>
     map(get(every), (list) => {
       const own = list.flatMap((one) => {
-        const by = helps(get, one) === null ? ownBy(get, one) : null;
+        const by = ownBy(get, one);
         return by === null ? [] : [{ one, by }];
       });
       return own.toSorted((a, b) => a.by - b.by).map(({ one }) => one);
     }),
   );
+  const looked = derive((get): Answer<readonly Seen[]> =>
+    map(get(every), (list) =>
+      list.filter(
+        (one) => ownBy(get, one) === null && helps(get, one) === null && said(get).some((address) => same(address, one.account.address)),
+      ),
+    ),
+  );
   const oneOf = <T extends { readonly account: Account }>(all: readonly T[], address: string): T | null =>
     all.find(({ account }) => same(account.address, address)) ?? null;
-  const requestFor = (account: string): Request | null =>
-    (valueOf(deps.requests.read()) ?? []).find((one) => same(one.account, account)) ?? null;
+  const requestFor = (account: string): Request | null => asks.read().find((one) => same(one.account, account)) ?? null;
   const keepRequest = (account: string, next: Request | null): void =>
     deps.requests.set(
       [...(next ? [next] : []), ...(valueOf(deps.requests.read()) ?? []).filter((one) => !same(one.account, account))].slice(0, 8),
@@ -301,6 +373,27 @@ export function createProtected(deps: ProtectedDeps): Protected {
   const about = (get: Get): string => `${get(userId)}:${get(wallet)}`;
   const shown = (one: MainKeyHere): MainKey => ({ address: one.address, copied: one.copied, made: one.made });
 
+  /** Our service warns them by the key they showed, whatever becomes of their wallets, and their other devices know by it whose the account is. */
+  async function warnMe(account: string): Promise<void> {
+    const get: Get = (one) => one.read(),
+      [at, shown, now] = [place.read(), shownHere(get), every.read()];
+    if (!shown || !has(at) || !at.value) return;
+    if (has(now) && oneOf(now.value, account)?.keys.some((one) => same(one, shown.key))) return;
+    await api().follow({ chainId: at.value.chainId, account, shown });
+  }
+  /**
+   * Follows an account that names the wallet which is open here. A wallet that somebody only connected in this browser is unknown to our service, so it
+   * signs once whose it is, and nobody is asked for that who doesn't have to be.
+   */
+  async function followAs(user: string, { chainId, keeper }: Pick<Ready, 'chainId' | 'keeper'>, account: string) {
+    const first = await api().follow({ chainId, account }),
+      key = wallet.read();
+    if (first.ok || first.code !== 'protocol.protected_account_not_in_it' || key === null || userId.read() !== user) return first;
+    const typedData = (await chain()).warnAsked({ chainId, keeper, person: user }),
+      out = await deps.sign({ kind: 'typedData', typedData }, chainId);
+    if (out.status !== 'signed' || userId.read() !== user) return first;
+    return api().follow({ chainId, account, shown: { key, signature: out.signature } });
+  }
   function refresh(): void {
     const user = userId.read(),
       at = place.read();
@@ -314,16 +407,21 @@ export function createProtected(deps: ProtectedDeps): Protected {
     deps.again(
       followedKey(user),
       ...owners(get).map((one) => `next-protected-held:${user}:${chainId}:${one}`),
+      ...(shownHere(get) ? [askingKey(user, chainId, here(get)?.address ?? '')] : []),
       ...(has(now) ? now.value.map(({ account }) => lookKey(user, tokens, chainId, account.address)) : []),
     );
   }
 
   // ---- one transaction, and what became of it
+  /** Of all tabs: another one may have sent something a moment ago. */
+  const flown = (): readonly Flight[] => {
+    flights.look?.();
+    return valueOf(flights.read()) ?? [];
+  };
   const flying = (from: string, chainId: number): Flight | null =>
-    (valueOf(flights.read()) ?? []).find((one) => same(one.from, from) && one.chainId === chainId) ?? null;
-  const fly = (next: Flight): void =>
-    flights.set([next, ...(valueOf(flights.read()) ?? []).filter((one) => !same(one.from, next.from))].slice(0, 8));
-  const land = (from: string): void => flights.set((valueOf(flights.read()) ?? []).filter((one) => !same(one.from, from)));
+    flown().find((one) => same(one.from, from) && one.chainId === chainId) ?? null;
+  const fly = (next: Flight): void => flights.set([next, ...flown().filter((one) => !same(one.from, next.from))].slice(0, 8));
+  const land = (from: string): void => flights.set(flown().filter((one) => !same(one.from, from)));
 
   type Came = 'done' | 'failed' | 'lost';
   async function landing(chainId: number, hash: string, resend: (() => Promise<unknown>) | null, gone: () => boolean): Promise<Came> {
@@ -374,7 +472,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
 
   /** Out of the wallet that is open here. `value`: coins of the network that go along. */
   async function byWallet(
-    { chainId, from, to, data, value }: { chainId: number; from: string; to: string; data: `0x${string}`; value: bigint },
+    { chainId, from, to, data, value, of }: { chainId: number; from: string; to: string; data: `0x${string}`; value: bigint; of?: Sealed },
     gone: () => boolean,
   ): Promise<ProtectedOutcome | null> {
     const node = await deps.reach(from, chainId);
@@ -398,6 +496,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       return refuse(no(paid.refused, paid.words.replace('Nothing left.', 'Nothing was sent.')));
     }
     fly({ ...flight, hash: paid.hash });
+    if (of) goesOut(of, paid.hash);
     return settled(from, await landing(chainId, paid.hash, null, gone));
   }
   /** Null: the network didn't say, and then nobody is told that it is too little. */
@@ -419,6 +518,14 @@ export function createProtected(deps: ProtectedDeps): Protected {
       first = got < one;
     return { much: first || (got < one * SPARE && wallet.read() !== null) ? one * SPARE - got : 0n, first };
   };
+  /** As it is this second: a review can be minutes old, and another tab or device can have sent something since. */
+  async function asNow({ at, from, data, order, nonce }: Sealed): Promise<Good | ProtectedOutcome> {
+    const now = await api().check({ chainId: at.chainId, from, data });
+    if (!now.ok) return refuse(refusalOf(now));
+    if (now.data.is === 'refused') return refuse(whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order)));
+    // What went out since then can have been this very payment. Everything else, a stop first of all, never waits for a second look.
+    return (order.do === 'pay' || order.do === 'finish') && now.data.nonce > nonce ? refuse(MOVED_ON) : now.data;
+  }
   /** With the main key: it signs first, and only then does anything leave the wallet that pays its fee. */
   async function byKey(
     key: MainKeyHere,
@@ -430,11 +537,18 @@ export function createProtected(deps: ProtectedDeps): Protected {
     const { chainId, keeper } = s.at;
     const stop = await before(s.from, chainId, s.data, good.nonce);
     if (stop) return stop;
-    const { signCall, addressOfKey } = await chain();
+    const { signCall, showKey, addressOfKey } = await chain();
     step('Confirm it with your face, your finger or the code of this device.');
-    const out = await withMainKey(key, addressOfKey, (main) => signCall(main, { chainId, keeper, data: s.data, ...good }));
+    let shows: KeyShown | null = null;
+    const out = await withMainKey(key, addressOfKey, async (main) => {
+      if (!shownHere((one) => one.read())) shows = await showKey(main, { chainId, keeper, person: s.user });
+      return signCall(main, { chainId, keeper, data: s.data, ...good });
+    });
     if (!out.ok) return refuse(KEY_WORDS[out.failure]);
     if (gone()) return refuse(OTHER);
+    if (shows) deps.shown.set({ ...(shows as KeyShown), chainId, keeper });
+    // Once it is theirs neither the old key nor the wallet for every day is named any more, and somebody nobody knows would hear nothing.
+    if (s.order.do === 'accept') await warnMe(s.order.account);
     const { much, first } = giftOf(good),
       give = (from: string) => deps.alone(from, () => byWallet({ chainId, from, to: s.from, data: '0x', value: much }, gone));
     if (first) {
@@ -447,13 +561,25 @@ export function createProtected(deps: ProtectedDeps): Protected {
     }
     const { signed, hash } = out.data,
       handIn = () => api().send(chainId, signed);
-    fly({ from: s.from, chainId, nonce: good.nonce, hash, data: s.data });
-    step('On its way to the network.');
-    const sent = await handIn();
-    if (!sent.ok && sent.code === 'protocol.protected_account_call_refused') {
-      land(s.from);
-      return refuse(refusalOf(sent));
-    }
+    // One tab at a time, and only for this moment: nobody's stop waits behind a face that another tab asks for.
+    const turn = await deps.alone(s.from, async (): Promise<ProtectedOutcome | null> => {
+      const now = await asNow(s);
+      if ('result' in now) return now;
+      const other = await before(s.from, chainId, s.data, now.nonce);
+      if (other) return other;
+      // Something else has this number by now, so this signature is worth nothing any more.
+      if (now.nonce > good.nonce) return refuse(MOVED_ON);
+      if (gone()) return refuse(OTHER);
+      step('On its way to the network.');
+      fly({ from: s.from, chainId, nonce: good.nonce, hash, data: s.data });
+      const sent = await handIn();
+      // It stays noted: the same thing may be on its way from a press before this one. Its number says what became of it.
+      if (!sent.ok && NOT_TAKEN.has(sent.code ?? '')) return refuse(refusalOf(sent));
+      goesOut(s, hash);
+      return null;
+    });
+    if (!turn) return refuse(BUSY);
+    if (turn.done) return turn.done;
     const became = settled(s.from, await landing(chainId, hash, handIn, gone)),
       from = wallet.read();
     // What was asked for is done. A wallet that is empty or says no changes nothing about it.
@@ -476,7 +602,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       now = await fresh();
     if ('refused' in now) return now;
     // A friend's account isn't theirs before they have it: asking for it and taking it look it up among all they know.
-    const mineOf = order.do === 'protect' ? null : oneOf(now.mine, order.account),
+    const mineOf = order.do === 'protect' ? null : (oneOf(now.mine, order.account) ?? oneOf(now.looked, order.account)),
       account = mineOf?.account ?? null,
       wrong = problemOf(order, account, { key: key?.address ?? null, wallet: open, silence: at.waits.silence });
     if (wrong) return wrong;
@@ -504,6 +630,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       const request = requestFor(safe);
       // Signed for the key it has already, it is a stop, which is another order.
       if (!request || !key || account.key === 'main') return NOT_HERE;
+      if (isClaimed(account) && !request.overrules) return CLAIMED;
       const got = await api().vouched(input(request));
       if (!got.ok) return refusalOf(got);
       const { signatures, threshold } = got.data;
@@ -538,7 +665,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       if (threshold === 0 || signatures.length < threshold) return overruled(account.stand);
       return { call: { do: 'stop', safe, deadline: request.until, signatures }, by, waits: null };
     }
-    if (account.restsUntil !== null) return resting(account.restsUntil / 1000);
+    if (account.restsUntil !== null) return resting(account);
     if (order.do === 'everyday') return { call: { do: 'daily', safe, daily: order.wallet }, by, waits: null };
     if (order.do === 'pay') {
       const slow = order.slowly === true;
@@ -585,6 +712,8 @@ export function createProtected(deps: ProtectedDeps): Protected {
         return no('protected.unknown', 'This can’t be done here.');
     }
   }
+  /** Guardians named a key that isn't theirs. Only more of them can overrule that. */
+  const isClaimed = ({ next }: Account): boolean => next?.by === 'guardians' && !next.yours;
   /** Without guardians nobody is needed, and nobody overrules anybody. */
   const need = (of: Pick<Settings, 'guardians' | 'need' | 'overrule'>): { threshold: number; overrule: number } =>
     of.guardians.length > 0 ? { threshold: of.need, overrule: of.overrule } : { threshold: 0, overrule: 0 };
@@ -625,12 +754,12 @@ export function createProtected(deps: ProtectedDeps): Protected {
     return { call: { do: how, safe, token: token.at, to: order.to, amount }, ...rest };
   }
   /** As it is now, or that nobody can say. An order is never made out of an answer that is late. */
-  async function fresh(): Promise<{ mine: readonly Seen[]; every: readonly Seen[] } | Refused> {
+  async function fresh(): Promise<{ mine: readonly Seen[]; looked: readonly Seen[]; every: readonly Seen[] } | Refused> {
     const stop = mine.watch(() => undefined);
     try {
       for (let n = 0; n < 20; n += 1) {
-        const [own, list] = [mine.read(), every.read()];
-        if (has(own) && has(list) && !own.late) return { mine: own.value, every: list.value };
+        const [own, other, list] = [mine.read(), looked.read(), every.read()];
+        if (has(own) && has(other) && has(list) && !own.late) return { mine: own.value, looked: other.value, every: list.value };
         if (!has(own) && own.missing === 'unread') return UNREAD;
         await wait(250);
       }
@@ -673,7 +802,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       const has_ = await api().held(ready.chainId, from);
       if (!has_.ok) return refusalOf(has_);
       if (has_.data.accounts[0]) {
-        await api().follow({ chainId: ready.chainId, account: has_.data.accounts[0] });
+        await warnMe(has_.data.accounts[0]);
         refresh();
         return no('protected.there', 'Your protected account is there already.');
       }
@@ -685,7 +814,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       now = await api().check({ chainId: ready.chainId, from, data });
     }
     if (!now.ok) return refusalOf(now);
-    if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units));
+    if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order));
     const gas = nativeCurrency(ready.chainId)?.symbol ?? 'coin',
       { much: gift, first } = told.by === 'main key' ? giftOf(now.data) : { much: 0n, first: false },
       reviewed = Object.assign({} as ProtectedReviewed, {
@@ -702,9 +831,21 @@ export function createProtected(deps: ProtectedDeps): Protected {
         'protected.no_fee',
         `The main key has nothing to pay the network with. Open your everyday wallet here, or send ${ofUnits(gift, 18)} ${gas} to ${from} on ${networkLabel(ready.chainId).name}.`,
       );
-    sealed.set(reviewed, { user, at: ready, from, data, going: null });
+    sealed.set(reviewed, { order, user, at: ready, from, data, nonce: now.data.nonce, pays: paysOf(order), going: null });
     return reviewed;
   }
+  /** What an order takes out at once for the everyday wallet of whoever is signed in. */
+  function paysOf(order: ProtectedOrder): Sealed['pays'] {
+    const own = mine.read();
+    if (!has(own) || (order.do !== 'finish' && (order.do !== 'pay' || order.slowly))) return null;
+    const waits = order.do === 'finish' && oneOf(own.value, order.account)?.account.waiting.find((one) => one.id === order.id)?.deed,
+      pay = order.do === 'pay' ? order : waits && waits.what === 'pay' ? { ...waits, to: waits.to.address } : null;
+    return pay && same(pay.to, deps.everyday.read()) ? { account: order.account, asset: pay.asset, amount: pay.amount } : null;
+  }
+  const accountIn = (order: ProtectedOrder): Account | null => {
+    const all = every.read();
+    return order.do === 'protect' || !has(all) ? null : (oneOf(all.value, order.account)?.account ?? null);
+  };
   const leftOf = (order: ProtectedOrder, units: string): string => {
     const own = mine.read(),
       at = place.read();
@@ -738,6 +879,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
     take: 'The account is yours, and only what you just set counts.',
     inherit: 'You asked for it. If the owner stays silent, you can take it after the notice.',
   };
+  const UNWARNED = 'Our warnings about it aren’t on yet. They come on with the next thing your main key signs here, so do one soon.';
   const ASKED = 'Asked for. It counts after the wait, once you confirm it again.';
   async function deliver(reviewed: ProtectedReviewed, s: Sealed, step: (words: string) => void): Promise<ProtectedOutcome> {
     const { order } = reviewed,
@@ -745,25 +887,24 @@ export function createProtected(deps: ProtectedDeps): Protected {
       gone = () => userId.read() !== s.user;
     if (gone()) return refuse(OTHER);
     if (Date.now() > reviewed.until) return refuse(LATE);
-    // As it is this second: a review can be minutes old.
-    const now = await api().check({ chainId, from: s.from, data: s.data });
-    if (!now.ok) return refuse(refusalOf(now));
-    if (now.data.is === 'refused') return refuse(whyNot(order, now.data, (units) => leftOf(order, units)));
-    const good = now.data;
     let out: ProtectedOutcome | null;
     if (reviewed.signs === 'main key') {
       const key = here((one) => one.read());
       if (!key || !same(key.address, s.from)) return refuse(NOT_HERE);
-      out = await byKey(key, s, good, step, gone);
+      const good = await asNow(s);
+      out = 'result' in good ? good : await byKey(key, s, good, step, gone);
     } else {
       if (!same(wallet.read(), s.from)) return refuse(NO_WALLET);
       step('Your everyday wallet signs it.');
-      const turn = await deps.alone(s.from, () => byWallet({ chainId, from: s.from, to: keeper, data: s.data, value: 0n }, gone));
+      const turn = await deps.alone(s.from, async () => {
+        const good = await asNow(s);
+        return 'result' in good ? good : byWallet({ chainId, from: s.from, to: keeper, data: s.data, value: 0n, of: s }, gone);
+      });
       if (!turn) return refuse(BUSY);
       out = turn.done;
     }
     if (out && out.result !== 'done') return out;
-    await after(order, s);
+    const warned = await after(order, s);
     refresh();
     // Whoever has just got the account must not read for a moment longer that somebody else is taking it.
     if (order.do === 'take' || order.do === 'accept')
@@ -781,10 +922,12 @@ export function createProtected(deps: ProtectedDeps): Protected {
         words: 'Your new key is named. Nothing leaves the account any more, and after the wait the key can take it.',
       };
     if (order.do === 'inherit') return { result: 'done', words: DONE.inherit };
-    return { result: 'done', words: waits ? ASKED : DONE[order.do] };
+    return { result: 'done', words: waits ? ASKED : warned ? DONE[order.do] : `${DONE[order.do]} ${UNWARNED}` };
   }
-  /** What stays with the person, and that they are warned from the first minute. */
-  async function after(order: ProtectedOrder, s: Sealed): Promise<void> {
+  /** What stays with the person, and that they are warned from the first minute. False: our service doesn't watch their new account yet. */
+  async function after(order: ProtectedOrder, s: Sealed): Promise<boolean> {
+    const gone = () => userId.read() !== s.user;
+    if (gone()) return true;
     const people =
       order.do === 'protect' || order.do === 'take'
         ? [...order.guardians, order.heir]
@@ -796,25 +939,46 @@ export function createProtected(deps: ProtectedDeps): Protected {
               ? [order.payee]
               : [];
     // One that is refused, such as a name they gave somebody else, costs the name and never the order.
-    for (const one of people) if (one?.name && one.name !== names.read().get(low(one.address))) await deps.call(one.address, one.name);
+    for (const one of people)
+      if (one?.name && !gone() && one.name !== names.read().get(low(one.address))) await deps.call(one.address, one.name);
+    if (gone()) return true;
     if (order.do === 'take') keepRequest(order.account, null);
     else if (order.do === 'protect') deps.draft.set(null);
-    if (order.do !== 'protect') return;
-    const { chainId } = s.at;
-    for (let n = 0; n < 5; n += 1) {
+    const { chainId } = s.at,
+      shown = shownHere((one) => one.read()) ?? undefined;
+    if (order.do !== 'protect') {
+      if (same(shown?.key ?? null, s.from) && order.do !== 'leave') await warnMe(order.account);
+      return true;
+    }
+    for (let n = 0; n < 5 && !gone(); n += 1) {
       const now = await api().held(chainId, s.from),
         account = now.ok ? now.data.accounts[0] : undefined;
-      if (account && (await api().follow({ chainId, account })).ok) return;
+      if (account && (await api().follow({ chainId, account, shown })).ok) return true;
       await wait(STEP_MS);
     }
+    return gone();
   }
 
-  async function keep(asked: Promise<MainKeyResult<MainKeyHere>>): Promise<MainKey | Refused> {
+  /** The key signs at once what shows it to our service, so nobody is asked for their face a second time for that. */
+  async function keep(
+    work: (addressOf: (key: Uint8Array) => Promise<string>) => Promise<MainKeyResult<MainKeyHere>>,
+  ): Promise<MainKey | Refused> {
     const user = userId.read(),
-      out = await asked;
+      at = place.read(),
+      { addressOfKey, showKey } = await chain();
+    if (user === null) return OTHER;
+    let shows: Parameters<typeof deps.shown.set>[0] = null;
+    const out = await work(async (key) => {
+      if (has(at) && at.value) {
+        const { chainId, keeper } = at.value;
+        shows = { ...(await showKey(key, { chainId, keeper, person: user })), chainId, keeper };
+      }
+      return addressOfKey(key);
+    });
     if (!out.ok) return KEY_WORDS[out.failure];
-    if (user === null || userId.read() !== user) return OTHER;
+    if (userId.read() !== user) return OTHER;
     deps.key.set(out.data);
+    deps.shown.set(shows);
     refresh();
     return shown(out.data);
   }
@@ -845,6 +1009,8 @@ export function createProtected(deps: ProtectedDeps): Protected {
           request,
           for: same(view.state?.owner ?? null, newKey) ? 'stand with' : 'bring back',
           letters: word,
+          owner: view.state?.owner ?? null,
+          claim: now.claim,
           need: now.threshold,
           signed: signed.map((address) => ({ address, name: called.get(low(address)) ?? null })),
           me:
@@ -891,6 +1057,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       };
     }),
     accounts: live(about, (get) => map(get(mine), (all) => all.map(({ account }) => account))),
+    looked: live(about, (get) => map(get(looked), (all) => all.map(({ account }) => account))),
     helps: live(about, (get) =>
       map(get(every), (list) =>
         list.flatMap((seen): Helped[] => {
@@ -956,14 +1123,8 @@ export function createProtected(deps: ProtectedDeps): Protected {
               : `The name @${handle} belongs to somebody else than when you last had to do with it. Ask them first.`,
       };
     },
-    async makeKey() {
-      const { addressOfKey } = await chain();
-      return keep(makeMainKey(addressOfKey));
-    },
-    async findKey() {
-      const { addressOfKey } = await chain();
-      return keep(findMainKey(addressOfKey));
-    },
+    makeKey: () => keep(makeMainKey),
+    findKey: () => keep(findMainKey),
     review,
     send(reviewed, step = () => undefined) {
       const s = sealed.get(reviewed);
@@ -971,15 +1132,37 @@ export function createProtected(deps: ProtectedDeps): Protected {
       s.going ??= deliver(reviewed, s, step).catch((): ProtectedOutcome => LOST);
       return s.going;
     },
+    async takesIn(address) {
+      const [at, user, get] = [place.read(), userId.read(), ((one) => one.read()) as Get];
+      if (user === null) return OTHER;
+      if (!has(at) || !at.value) return UNREAD;
+      const { chainId } = at.value,
+        now = await api().look({ chainId, account: address, tokens: [] });
+      if (userId.read() !== user) return OTHER;
+      if (!now.ok) return UNREAD;
+      const network = networkLabel(chainId).name,
+        one = accountOf({ chainId, account: address, network }, now.data, reads(get, chainId), mineNow(get, address, []));
+      if (!one) return no('protected.none', 'There is no protected account at this address any more. Nothing was sent.');
+      const closed = closedWords(one);
+      if (closed === null) return true;
+      refresh();
+      return no('protected.closed', `${closed} Nothing was sent.`);
+    },
     async follow(address) {
       const at = place.read(),
         to = readAddress(address);
       if (!has(at) || !at.value) return UNREAD;
       if ('refused' in to) return to;
-      const now = await api().follow({ chainId: at.value.chainId, account: to.address });
+      const user = userId.read(),
+        now = await api().look({ chainId: at.value.chainId, account: to.address, tokens: [] });
+      if (userId.read() !== user) return OTHER;
       if (!now.ok) return refusalOf(now);
+      if (!now.data.state)
+        return no('protected.none', 'There is no protected account at this address. Look at it again, or ask a friend for its link.');
       const said = valueOf(deps.theirs.read()) ?? [];
       deps.theirs.set([to.address, ...said.filter((one) => !same(one, to.address))].slice(0, 8));
+      // Our service warns them only if the account names a wallet or a key of theirs. That it doesn't is no reason not to bring them back.
+      await api().follow({ chainId: at.value.chainId, account: to.address, shown: shownHere((one) => one.read()) ?? undefined });
       refresh();
       return true;
     },
@@ -989,9 +1172,12 @@ export function createProtected(deps: ProtectedDeps): Protected {
         all = wallets((one) => one.read()).filter((one) => one !== null);
       if ('refused' in to) return to;
       if (!has(at) || !at.value) return UNREAD;
+      const user = userId.read();
+      if (user === null) return OTHER;
       if (all.length === 0) return NO_WALLET;
       const { chainId } = at.value,
         now = await api().look({ chainId, account: to.address, tokens: [] });
+      if (userId.read() !== user) return OTHER;
       if (!now.ok) return refusalOf(now);
       const { state } = now.data;
       if (!state) return no('protected.none', 'There is no protected account at this address. Ask your friend for the link again.');
@@ -1000,8 +1186,9 @@ export function createProtected(deps: ProtectedDeps): Protected {
           'protected.not_named',
           `This account doesn’t name your wallet ${all[0]}. Tell your friend: on the bad day they would count on a wallet that isn’t yours.`,
         );
-      const kept = await api().follow({ chainId, account: to.address });
-      if (!kept.ok) return refusalOf(kept);
+      const kept = await followAs(user, at.value, to.address);
+      if (userId.read() !== user) return OTHER;
+      if (!kept.ok) return kept.code === 'protocol.protected_account_not_in_it' ? NOT_SHOWN : refusalOf(kept);
       // A name that is refused, because somebody else has it here, costs the name and never the account.
       if (name.trim()) await deps.call(to.address, name.trim());
       refresh();
@@ -1010,7 +1197,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
     async ask(account, old) {
       const now = await fresh();
       if ('refused' in now) return now;
-      const one = oneOf(now.mine, account);
+      const one = oneOf(now.mine, account) ?? oneOf(now.looked, account);
       if (!one) return no('protected.none', 'Say first which protected account it is.');
       const owns = one.account.key === 'main' || one.account.key === 'wallet',
         newKey = one.account.key === 'wallet' ? wallet.read() : (here((x) => x.read())?.address ?? null);
@@ -1020,6 +1207,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
         return no('protected.has_key', 'This device holds the main key already. Nobody has to bring you back.');
       if (one.account.need === 0) return no('protected.no_guardians', 'This account names no friends, so nobody can name a new key.');
       const overrules = !owns && old === 'taken';
+      if (!owns && !overrules && isClaimed(one.account)) return CLAIMED;
       if (overrules && one.account.overrule === 0)
         return no(
           'protected.last_word',
@@ -1033,16 +1221,20 @@ export function createProtected(deps: ProtectedDeps): Protected {
         account: one.account.address,
         newKey,
         overrules,
-        until: one.view.now + ASKS_FOR,
+        until: asksUntil(one.view.now),
       };
       keepRequest(account, request);
       return request;
     },
-    mine: deps.requests,
+    mine: derive((get): Known<readonly Request[]> => {
+      const now = get(deps.requests);
+      return 'value' in now ? { ...now, value: get(asks) } : now;
+    }),
     draft: deps.draft,
+    paying,
     keep: (draft) => deps.draft.set(draft),
     asked: (request) => asked(textOf(request)),
-    async vouch(request) {
+    async vouch({ request, for: seenFor, owner: seenOwner, claim }) {
       const user = userId.read(),
         signer = wallet.read(),
         at = place.read();
@@ -1055,9 +1247,15 @@ export function createProtected(deps: ProtectedDeps): Protected {
       if (now.data.claim === null) return refuse(no('protected.answered', 'This request is over. Nothing was signed.'));
       const owner = await api().look({ chainId: request.chainId, account: request.account, tokens: [] });
       if (!owner.ok) return refuse(refusalOf(owner));
+      const owns = owner.data.state?.owner ?? null;
+      if (!same(owns, seenOwner) || now.data.claim !== claim || (seenFor === 'stand with') !== same(owns, request.newKey)) {
+        refresh();
+        deps.again(`next-protected-vouched:${user}:${textOf(request)}`);
+        return refuse(ASKED_ANEW);
+      }
       const { recoveryTyped, standingTyped } = await chain(),
-        what = { ...asks, keeper: at.value.keeper, claim: now.data.claim },
-        typedData = same(owner.data.state?.owner ?? null, request.newKey) ? standingTyped(what) : recoveryTyped(what),
+        what = { ...asks, keeper: at.value.keeper, claim },
+        typedData = seenFor === 'stand with' ? standingTyped(what) : recoveryTyped(what),
         out = await deps.sign({ kind: 'typedData', typedData }, request.chainId);
       if (out.status !== 'signed')
         return refuse(
@@ -1069,10 +1267,14 @@ export function createProtected(deps: ProtectedDeps): Protected {
       const kept = await api().vouch({ ...asks, signer, signature: out.signature });
       if (!kept.ok) return refuse(refusalOf(kept));
       // From now on they hear what becomes of it. That it failed changes nothing about their word.
-      await api().follow({ chainId: request.chainId, account: request.account });
+      if (userId.read() !== user) return { result: 'done', words: 'Signed.' };
+      const heard = await followAs(user, at.value, request.account);
       refresh();
       deps.again(`next-protected-vouched:${user}:${textOf(request)}`);
-      return { result: 'done', words: 'Signed. Your friend sees it on their device now.' };
+      return {
+        result: 'done',
+        words: `Signed. Your friend sees it on their device now.${heard.ok ? '' : ' What becomes of it you hear from them: our own warnings didn’t start for you.'}`,
+      };
     },
   };
 }

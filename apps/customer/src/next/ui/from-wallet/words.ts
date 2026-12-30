@@ -154,6 +154,17 @@ export function factsOf(r: WalletReviewed, fuelPrice: Dec | null): readonly (rea
   ];
 }
 /** What the wallet is about to ask, one line each, so that nobody meets a window they don't understand. */
+function permission(p: Permit, gives: string): string {
+  const coin = p.asset === 'USDC' ? 'dollars' : p.asset,
+    fee = 'Takes a network fee.';
+  // Not all of it is for orders from here then, so nobody promises that.
+  if (p.before !== undefined)
+    return `Your wallet allows ${short({ asset: p.asset, amount: p.before })} of it already, and another app may use that too. ${
+      cmp(p.most, p.before) > 0 ? 'The rest comes on top, for orders you confirmed here. ' : ''
+    }${fee}`;
+  const others = cmp(p.most, gives) > 0 ? 'For this one and your others that still wait. ' : '';
+  return `${others}Up to that much of your ${coin} may be taken, and only for orders you confirmed. ${fee}`;
+}
 export function asksOf(r: WalletReviewed): readonly (readonly [string, string])[] {
   const p = r.permits[0],
     signs = r.asks - r.transactions,
@@ -161,14 +172,7 @@ export function asksOf(r: WalletReviewed): readonly (readonly [string, string])[
     plan = r.ask.do === 'repeat' || r.ask.do === 'stop';
   return [
     ...(signs > 0 ? ([['Sign the order', 'Free. It says exactly this trade, and nothing else.']] as const) : []),
-    ...(p
-      ? ([
-          [
-            `Permission for ${short({ asset: p.asset, amount: p.most })}`,
-            `${cmp(p.most, r.gives.amount) > 0 ? 'For this one and your others that still wait. ' : ''}Up to that much of your ${p.asset === 'USDC' ? 'dollars' : p.asset} may be taken, and only for orders you confirmed. Takes a network fee.`,
-          ],
-        ] as const)
-      : []),
+    ...(p ? ([[`Permission for ${short({ asset: p.asset, amount: p.most })}`, permission(p, r.gives.amount)]] as const) : []),
     ...(others > 0
       ? ([
           [

@@ -165,6 +165,8 @@ export interface FromWalletDeps {
   readonly again: (...keys: string[]) => void;
   /** `look`: takes what the browser has by now. Another tab of theirs may have written it. */
   readonly goings: Keeps<readonly Going[]> & { look(): void };
+  /** For each wallet, how often something was ended or taken away without waiting for another tab. Whatever order that tab was at goes no further. */
+  readonly halts: Keeps<Readonly<Record<string, number>>> & { look(): void };
   /** Does this alone for that wallet, over all tabs of the browser. Null: another one is still at it. */
   readonly alone: <T>(wallet: string, work: () => Promise<T>) => Promise<{ readonly done: T } | null>;
   /** The front door says that its service runs. */
@@ -210,6 +212,11 @@ const OTHER_TAB = no(
   'next.busy',
   'Your wallet is at something else in another tab of this browser. Nothing was sent here. Look there first, and then press again.',
 );
+const HALTED = no(
+  'next.halted',
+  'You stopped something or took a permission away in another tab meanwhile, so this went no further. Look at your orders first. Then order it if you still want it.',
+);
+const PUT_AWAY = no('next.put_away', 'You put this away in another tab meanwhile, so nothing was ordered.');
 const JUST_CAME = no(
   'next.on_its_way',
   'An order that you placed a moment ago has just arrived. It stands in your list now. Look at it first, and order again if you still want another one.',
@@ -651,9 +658,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       // Whoever only looks at an order that is signed isn't asked to change their network for that. It is asked for once they press.
       newest = bySending || deps.node(r.wallet, r.desk.chainId) ? await through(r, bySending || deps.quiet(r.wallet)) : CANT_TELL;
     if (changed(r)) return OTHER;
-    if (typeof newest !== 'number' && (bySending || newest !== CANT_TELL)) return newest;
+    if ('refused' in newest && (bySending || newest !== CANT_TELL)) return newest;
     // Everything of this wallet up to the network's newest block has to be counted, or the service drafts nothing yet.
-    const known = bySending && typeof newest === 'number' ? { after: Math.max(newest, lastBlock.get(r.wallet) ?? 0) } : after(r.wallet);
+    const known = bySending && 'hash' in newest ? { after: Math.max(newest.number, lastBlock.get(r.wallet) ?? 0) } : after(r.wallet);
     const base = { wallet: r.wallet, sellToken: pair.sell.address, buyToken: pair.buy.address, ...known },
       from = Date.now();
     let about: Dec | null = null,
@@ -829,7 +836,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       takes: costs.takes,
       fuel: costs.fuel,
       ends: terms.endsAt * 1000,
-      permits: permitsIn(steps, r.desk),
+      permits: permitsIn(steps, r.desk, r.view),
       each,
       asks: steps.length + (order ? 1 : 0),
       stop: fuelShort
@@ -869,7 +876,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (kept().some((g) => g.wallet === s.wallet && g.refused === undefined && !s.seen.has(g.id.toLowerCase()))) return JUST_CAME;
     const newest = await through(s);
     if (changed(s)) return OTHER;
-    if (typeof newest !== 'number') return newest;
+    if ('refused' in newest) return newest;
     for (let n = 0; n <= COUNTS; n += 1) {
       if (n > 0) await wait(COUNTS_MS);
       if (changed(s)) return OTHER;
@@ -878,9 +885,20 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (!v) return CANT_TELL;
       if (cameIn(v, s.seen)) return JUST_CAME;
       // A signed order stands in the list at once. One that a transaction places does so once its block is counted.
-      if (!bySending || v.countedTo >= newest) return null;
+      if (!bySending || (await reaches(s, v, newest))) return null;
     }
     return STILL_COUNTS;
+  }
+  /**
+   * Whether this answer knows of everything up to that block. A number alone doesn't say so: the network may have put another block in its place, with an
+   * order in it, and the service may still be at the first one. So both have to name the same block.
+   */
+  async function reaches(s: Sealed, { countedTo, countedHash }: WalletView, newest: Newest): Promise<boolean> {
+    if (countedTo < newest.number) return false;
+    if (countedTo === newest.number) return same(countedHash, newest.hash);
+    const node = deps.node(s.wallet, s.desk.chainId),
+      there = node && (await blockAt(node, `0x${countedTo.toString(16)}`));
+    return there !== null && same(countedHash, there.hash);
   }
   /**
    * The very same repeated order or stop that goes on already. It may have come into the list only while its form stood open, and then nobody has seen it
@@ -972,12 +990,24 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           (x) => (typeof x === 'string' && /^0x[0-9a-f]{1,12}$/i.test(x) ? parseInt(x, 16) : null),
           () => null,
         );
+  interface Newest {
+    readonly number: number;
+    readonly hash: string;
+  }
+  const blockAt = async (node: Node, which: string): Promise<Newest | null> => {
+    const block = await node('eth_getBlockByNumber', [which, false]).catch(() => null);
+    if (typeof block !== 'object' || block === null || !('number' in block) || !('hash' in block)) return null;
+    const { number, hash } = block;
+    if (typeof number !== 'string' || !/^0x[0-9a-f]{1,12}$/i.test(number) || typeof hash !== 'string' || !/^0x[0-9a-f]{64}$/i.test(hash))
+      return null;
+    return { number: parseInt(number, 16), hash };
+  };
   /**
    * The network's newest block, once no transaction of this wallet waits outside of the blocks. One that places an order is in no list until it is, and
    * what this browser knew of it goes with a sign-out. So whatever can't be asked is a no: the wallet is even asked to go to that network, which it has
    * to for this order anyway. Not so without `asks`.
    */
-  async function through(r: Pick<Ready, 'user' | 'wallet' | 'desk'>, asks = true): Promise<number | Refused> {
+  async function through(r: Pick<Ready, 'user' | 'wallet' | 'desk'>, asks = true): Promise<Newest | Refused> {
     let node = deps.node(r.wallet, r.desk.chainId);
     if (!node) {
       // On a page that has just been opened the wallet itself is still being read.
@@ -993,9 +1023,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (n === 1 && asks) asked = (await deps.reach(r.wallet, r.desk.chainId).catch(() => null)) ?? asked;
       // The block is asked for last: whatever was through before that is in it, or in one before it.
       const [sent, used] = await Promise.all([count(asked, r.wallet, 'pending'), count(asked, r.wallet, 'latest')]),
-        block = await asked('eth_blockNumber', []).catch(() => null);
-      if (sent === null || used === null || typeof block !== 'string' || !/^0x[0-9a-f]{1,12}$/i.test(block)) continue;
-      return sent > used ? ON_ITS_WAY : parseInt(block, 16);
+        block = await blockAt(asked, 'latest');
+      if (sent === null || used === null || block === null) continue;
+      return sent > used ? ON_ITS_WAY : block;
     }
     return CANT_TELL;
   }
@@ -1005,7 +1035,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     wallet: string,
     one: GoingStep,
     tell: (next: GoingStep) => void,
-    gone: () => boolean,
+    /** Why nothing more may go out. Null: it may. */
+    gone: () => Refused | null,
   ): Promise<Sent> {
     const node = await deps.reach(wallet, desk.chainId);
     if (!node) return { is: 'no', why: NO_NETWORK };
@@ -1032,6 +1063,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (used > nonce) nonce = null;
     }
     if (hash === null) {
+      const before = gone();
+      if (before) return { is: 'no', why: before };
       const right = await stillRight(node, step);
       if (right === null) return { is: 'no', why: unread };
       if (!right)
@@ -1041,7 +1074,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         };
       nonce ??= await count(node, wallet, 'pending');
       if (nonce === null) return { is: 'no', why: unread };
-      if (gone()) return { is: 'no', why: OTHER };
+      const over = gone();
+      if (over) return { is: 'no', why: over };
       tell({ ...one, nonce });
       const paid = await deps
         .pay({ to: step.to, data: step.data, value: '0x0', chainId: desk.chainId }, wallet, nonce)
@@ -1067,25 +1101,40 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         return { is: 'no', why: no('next.reverted', 'The network turned it down. Its fee was paid, and nothing was ordered.') };
       }
       await wait(LOOK_MS);
-      if (gone()) return { is: 'lost' };
+      const over = gone();
+      if (over === OTHER) return { is: 'lost' };
     }
     return { is: 'lost' };
   }
   /**
    * One wallet does one thing at a time, in all tabs of this browser. Else two transactions would want the same number, or the same order would go out
-   * twice. `said`: how a refusal is told there.
+   * twice. `said`: how a refusal is told there. `ends`: it only ends something or takes a permission away. That waits a moment for another tab, which may be
+   * asleep in the middle of an order, and then it goes out all the same. What that tab was at goes no further once it wakes: it sends nothing more by itself.
    */
   let hands: Promise<unknown> | null = null;
-  async function alone<T>(work: () => Promise<T>, said: (why: Refused) => T): Promise<T> {
+  const halts = (): Readonly<Record<string, number>> => {
+    deps.halts.look();
+    return valueOf(deps.halts.read()) ?? {};
+  };
+  /** What was counted when this tab got its turn. Null: what this tab is at doesn't stop for another one. */
+  let since: { readonly wallet: string; readonly count: number } | null = null;
+  const halted = (): Refused | null => (since !== null && (halts()[since.wallet] ?? 0) !== since.count ? HALTED : null);
+  async function alone<T>(work: () => Promise<T>, said: (why: Refused) => T, ends = false): Promise<T> {
     if (hands) return said(BUSY);
     const it = (async (): Promise<T> => {
       const wallet = address.read();
       if (wallet === null) return work();
-      const turn = await deps.alone(wallet, () => {
+      const mine = () => {
         deps.goings.look();
+        since = ends ? null : { wallet, count: halts()[wallet] ?? 0 };
         return work();
-      });
-      return turn ? turn.done : said(OTHER_TAB);
+      };
+      const turn = await deps.alone(wallet, mine);
+      if (turn) return turn.done;
+      if (!ends) return said(OTHER_TAB);
+      const all = halts();
+      deps.halts.set({ ...all, [wallet]: (all[wallet] ?? 0) + 1 });
+      return mine();
     })();
     hands = it.catch(() => null);
     try {
@@ -1102,7 +1151,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   async function carry(user: string, first: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
     let g = keep(first);
     const { wallet } = g,
-      gone = () => userId.read() !== user || address.read() !== wallet;
+      left = () => userId.read() !== user || address.read() !== wallet,
+      // Put away in another tab: its card is gone from where all tabs keep them. That can't be done any more once what makes the order has gone out.
+      putAway = () => !kept().some((x) => x.id === g.id),
+      gone = () => (left() ? OTHER : putAway() ? PUT_AWAY : halted());
     works(g.id, true);
     try {
       const nobodyKnows: WalletOutcome = {
@@ -1123,23 +1175,27 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           wallet,
           one,
           (next) => {
-            // Once somebody else is signed in, what is kept is theirs. This one was kept before it went out.
-            if (userId.read() === user) g = keep({ ...g, steps: g.steps.map((x, n) => (n === i ? next : x)) });
+            const now = { ...g, steps: g.steps.map((x, n) => (n === i ? next : x)) };
+            // Once somebody else is signed in, what is kept is theirs. This one was kept before it went out. A permission doesn't bring back what was put away.
+            if (userId.read() === user) g = !last && putAway() ? now : keep(now);
           },
           gone,
         );
         if (sent.is === 'lost') return nobodyKnows;
         if (sent.is === 'no') {
-          const out = g.steps.some((x) => x.done || x.nonce !== null);
-          if (!out && !gone()) drop(g.id);
+          const out = sent.why !== PUT_AWAY && g.steps.some((x) => x.done || x.nonce !== null);
+          if (!out && !left()) drop(g.id);
           return refuse(sent.why, out ? g.id : undefined);
         }
       }
-      if (gone()) return refuse(OTHER, g.id);
       if (!g.order) {
+        // Its last transaction is in a block, so it is there, whatever another tab ended meanwhile.
+        if (left()) return refuse(OTHER, g.id);
         again();
         return { result: 'accepted', item: g.id };
       }
+      const stopped = gone();
+      if (stopped) return refuse(stopped, stopped === PUT_AWAY ? undefined : g.id);
       say?.('Your order goes out.');
       const { never: _, ...clean } = g,
         isSecond = g.sentAt !== null && !g.never;
@@ -1152,7 +1208,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         if (!gone()) answer = await go();
       }
       if (answer.ok) {
-        if (!gone()) keep({ ...g, heard: true });
+        if (!left()) keep({ ...g, heard: true });
         again();
         return { result: 'accepted', item: g.id };
       }
@@ -1161,10 +1217,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         // It isn't sent a second time. What became of it is asked by its own number, here for a moment and then by its own page.
         for (const ms of WAITS_MS) {
           await wait(ms);
-          if (gone()) return refuse(OTHER);
+          if (left()) return refuse(OTHER);
           const its = await orderAt(g.id);
           // Kept under whoever is signed in by now, or under nobody, it would stay in this browser.
-          if (gone()) return refuse(OTHER);
+          if (left()) return refuse(OTHER);
           if (its.ok && its.data.order) {
             keep({ ...g, heard: true });
             again();
@@ -1173,7 +1229,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         }
         return nobodyKnows;
       }
-      if (gone()) return refuse(OTHER);
+      if (left()) return refuse(OTHER);
       if ((answer.status ?? 0) >= 500 && !answer.code?.startsWith('onchain_desk.')) {
         keep({ ...g, never: true });
         return refuse(no('next.never_arrived', 'It never got there, so nothing was ordered. Try it again in a moment.'), g.id);
@@ -1202,15 +1258,18 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (r.stop) return refuse(no('next.no_fuel', r.stop));
     if (r.open.length && !agreed.includes(ORDER_ANYWAY))
       return refuse(no('next.one_is_open', 'The same order from before has no answer yet. Look at that one first. Nothing was sent.'));
-    const since = await sinceReview(s, r.ask.do === 'repeat' || r.ask.do === 'stop');
-    if (since) return refuse(since);
+    const came = await sinceReview(s, r.ask.do === 'repeat' || r.ask.do === 'stop');
+    if (came) return refuse(came);
+    const before = halted();
+    if (before) return refuse(before);
     let order: Going['order'] = null;
     if (s.order) {
       // Signed first: whoever turns it down here hasn't paid the network for a permission yet.
       say?.('Your wallet asks for the order. That is a signature and costs nothing.');
       const signature = await signed(s.order.typed, s.desk.chainId);
       if (typeof signature !== 'string') return refuse(signature);
-      if (changed(s)) return refuse(OTHER);
+      const over = changed(s) ? OTHER : halted();
+      if (over) return refuse(over);
       order = { body: s.order.body, signature };
     }
     const o = await carry(
@@ -1275,7 +1334,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         r.wallet,
         { step, nonce: null, hash: null, done: false },
         () => {},
-        () => changed(r),
+        () => (changed(r) ? OTHER : halted()),
       );
       // Every order in it is over by now, also when they took more than one transaction. What is left is a permission.
       if (sent.is !== 'done' && act.does === 'end' && !changed(r) && refusedSteps(steps.slice(0, i), act, r) === null) {
@@ -1367,8 +1426,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const d = await sure(() => post(deskSchemas.steps, path, body));
     return d.ok ? d.data : refusalOf(d);
   };
-  const act = (id: string, what: WalletAct): Promise<{ ok: true; words?: string } | Refused> =>
-    alone<{ ok: true; words?: string } | Refused>(() => acts(id, what), asIs);
+  const act = (id: string, what: WalletAct): Promise<{ ok: true; words?: string } | Refused> => {
+    // Putting a card away sends nothing, so it waits for nobody. Should another tab be at that order after all, it orders nothing any more.
+    if (what !== 'drop') return alone<{ ok: true; words?: string } | Refused>(() => acts(id, what), asIs, what !== 'go on');
+    deps.goings.look();
+    return acts(id, what);
+  };
   async function acts(id: string, what: WalletAct): Promise<{ ok: true; words?: string } | Refused> {
     const user = userId.read(),
       g = goingOf(id),
@@ -1417,13 +1480,18 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return { ok: true };
   }
   const allow = (to: 'needed' | 'nothing') =>
-    alone<{ ok: true } | Refused>(async () => {
-      const r = await ready();
-      if ('refused' in r) return r;
-      const d = await draftSteps(`/v1/wallets/${r.wallet}/approval`, { to, ...after(r.wallet) });
-      if (changed(r)) return OTHER;
-      return 'refused' in d ? d : run(r, d.steps, { does: 'allow', to });
-    }, asIs);
+    alone<{ ok: true } | Refused>(
+      async () => {
+        const r = await ready();
+        if ('refused' in r) return r;
+        const d = await draftSteps(`/v1/wallets/${r.wallet}/approval`, { to, ...after(r.wallet) });
+        if (changed(r)) return OTHER;
+        return 'refused' in d ? d : run(r, d.steps, { does: 'allow', to });
+        // Neither of the two ever lets more be taken.
+      },
+      asIs,
+      true,
+    );
   /**
    * Lets just so much be taken again as the orders on the page need. Both figures were read there, and the step is written here from them: nobody else
    * says how much. It goes out only while the wallet still allows what it did.
@@ -1444,18 +1512,22 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     }, asIs);
   /** The same way down. What the rest is for is known to nobody here, so only the person can say that it isn't needed. */
   const cut = (permit: Pick<Permit, 'asset' | 'for'>, to: Dec) =>
-    alone<{ ok: true } | Refused>(async () => {
-      const r = await ready();
-      if ('refused' in r) return r;
-      const x = permitsOf(r.desk, r.view).find((one) => one.asset === permit.asset && one.for === permit.for),
-        token = x && tokenOf(r.desk, x.asset);
-      if (!x || !token) return GONE;
-      const [before, units] = [x.most, x.others?.cut ?? null].map((amount) => (amount === null ? null : unitsOf(amount, token.decimals)));
-      if (x.others?.cut !== to || before == null || units == null) return (again(), FIGURE_MOVED);
-      const spender = x.for === 'plans' ? r.desk.contracts.poller : r.desk.contracts.vaultRelayer,
-        step = permissionStep(token.address as Hex, { wallet: r.wallet as Hex, spender: spender as Hex, now: before, units, label: '' });
-      return run(r, [step], { does: 'cut', token: token.address as Hex, of: x.for, units });
-    }, asIs);
+    alone<{ ok: true } | Refused>(
+      async () => {
+        const r = await ready();
+        if ('refused' in r) return r;
+        const x = permitsOf(r.desk, r.view).find((one) => one.asset === permit.asset && one.for === permit.for),
+          token = x && tokenOf(r.desk, x.asset);
+        if (!x || !token) return GONE;
+        const [before, units] = [x.most, x.others?.cut ?? null].map((amount) => (amount === null ? null : unitsOf(amount, token.decimals)));
+        if (x.others?.cut !== to || before == null || units == null) return (again(), FIGURE_MOVED);
+        const spender = x.for === 'plans' ? r.desk.contracts.poller : r.desk.contracts.vaultRelayer,
+          step = permissionStep(token.address as Hex, { wallet: r.wallet as Hex, spender: spender as Hex, now: before, units, label: '' });
+        return run(r, [step], { does: 'cut', token: token.address as Hex, of: x.for, units });
+      },
+      asIs,
+      true,
+    );
   const bringBack = () =>
     alone<{ ok: true } | Refused>(async () => {
       const r = await ready();
@@ -1465,26 +1537,30 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       return 'refused' in d ? d : run(r, d.steps, { does: 'bring home' });
     }, asIs);
   const endAll = (elsewhere: boolean) =>
-    alone<{ ok: true } | Refused>(async () => {
-      const r = await ready();
-      if ('refused' in r) return r;
-      // Whatever buys, by the time or at a price. A stop that sells a coin protects somebody, and a transaction that would end one isn't signed here.
-      const dollars = tokenOf(r.desk, DOLLARS)?.address ?? '',
-        buying = (view: WalletView) => {
-          const plans = [
-            ...view.plans.filter((p) => p.canStop && (p.kind === 'repeat' || same(p.sellToken, dollars))),
-            // What another app's order sells or still uses is known to nobody here, so no permission is lowered for it.
-            ...(elsewhere
-              ? view.elsewhere.map(({ id }) => ({ id, schedule: null, sellToken: dollars, stillTakes: '0', stillUses: '0' }))
-              : []),
-          ];
-          return plans.length ? plans : over();
-        },
-        done = await ends(r, buying, [`/v1/wallets/${r.wallet}/acting/end`, elsewhere ? { elsewhere } : {}]);
-      return elsewhere && 'refused' in done && done.refused === 'next.order_differs'
-        ? no('next.order_differs', 'One of them can only be ended in the app that made it. Nothing was sent.')
-        : done;
-    }, asIs);
+    alone<{ ok: true } | Refused>(
+      async () => {
+        const r = await ready();
+        if ('refused' in r) return r;
+        // Whatever buys, by the time or at a price. A stop that sells a coin protects somebody, and a transaction that would end one isn't signed here.
+        const dollars = tokenOf(r.desk, DOLLARS)?.address ?? '',
+          buying = (view: WalletView) => {
+            const plans = [
+              ...view.plans.filter((p) => p.canStop && (p.kind === 'repeat' || same(p.sellToken, dollars))),
+              // What another app's order sells or still uses is known to nobody here, so no permission is lowered for it.
+              ...(elsewhere
+                ? view.elsewhere.map(({ id }) => ({ id, schedule: null, sellToken: dollars, stillTakes: '0', stillUses: '0' }))
+                : []),
+            ];
+            return plans.length ? plans : over();
+          },
+          done = await ends(r, buying, [`/v1/wallets/${r.wallet}/acting/end`, elsewhere ? { elsewhere } : {}]);
+        return elsewhere && 'refused' in done && done.refused === 'next.order_differs'
+          ? no('next.order_differs', 'One of them can only be ended in the app that made it. Nothing was sent.')
+          : done;
+      },
+      asIs,
+      true,
+    );
 
   async function prove(): Promise<{ ok: true } | Refused> {
     const [user, wallet] = [userId.read(), address.read()],

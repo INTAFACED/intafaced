@@ -52,6 +52,8 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
       }
     };
     hand.go = (id, ring) => window.requestAnimationFrame(() => go(id, ring));
+    // Let a drawing use Undo first. Only an unclaimed key reaches the layout on the way back up.
+    const historyKey = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'KeyZ';
     const key = (e: KeyboardEvent) => {
       if (
         e.defaultPrevented ||
@@ -69,7 +71,7 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
         if (alt && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !isApple()) e.preventDefault();
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'KeyZ') {
+      if (historyKey(e)) {
         e.preventDefault();
         if (e.shiftKey) store.redo();
         else store.undo();
@@ -123,10 +125,18 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
       }
     };
     root.addEventListener('pointerdown', down, true);
-    window.addEventListener('keydown', key, true);
+    const before = (e: KeyboardEvent) => {
+      if (!historyKey(e)) key(e);
+    };
+    const after = (e: KeyboardEvent) => {
+      if (historyKey(e)) key(e);
+    };
+    window.addEventListener('keydown', before, true);
+    window.addEventListener('keydown', after);
     return () => {
       root.removeEventListener('pointerdown', down, true);
-      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('keydown', before, true);
+      window.removeEventListener('keydown', after);
     };
   }, [bench, ref]);
 }

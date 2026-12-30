@@ -5,7 +5,7 @@ import { round } from '../../../base/dec.ts';
 import { NOT_YET, still } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Plug } from '../../../plug.ts';
-import type { AloneResult, AloneRun, AloneStep } from '../../../plug/alone.ts';
+import type { AloneAsk, AloneResult, AloneRun, AloneStep } from '../../../plug/alone.ts';
 import type { LabTest } from '../../../plug/lab.ts';
 import { useKept } from '../../columns/kept.ts';
 import { known } from '../../columns/trail.ts';
@@ -13,11 +13,14 @@ import { exact } from '../words.ts';
 import {
   amountsOf,
   askOf,
+  dayOver,
   formOf,
+  isAsBig,
   isFar,
   knowNow,
   missingIn,
   sizeOf,
+  typedIn,
   wrongIn,
   type Field,
   type Form,
@@ -47,9 +50,12 @@ export function useAlone(plug: Plug) {
     asked = useSyncExternalStore(aloneAsked.watch, aloneAsked.read, aloneAsked.read);
   const [view, setView] = useState<View>(null),
     [forms, setForms] = useState<Readonly<Record<string, Form>>>({}),
-    /** What the lab said about a test when it was asked to start, where that isn't what this page had said, and whether they agreed to it. */
+    /**
+     * What the lab said about a test when it was asked to start, where that isn't what this page had said, and whether they agreed to it. `big`: the
+     * amounts that it called far larger than the tested ones.
+     */
     [asks, setAsks] = useState<
-      Readonly<Record<string, { readonly know: Know | null; readonly yes: boolean; readonly big: string | null }>>
+      Readonly<Record<string, { readonly know: Know | null; readonly yes: boolean; readonly big: Pick<AloneAsk, 'money' | 'each'> | null }>>
     >({}),
     [step, setStep] = useState<AloneStep | null>(null),
     [busy, setBusy] = useState<string | null>(null),
@@ -69,6 +75,8 @@ export function useAlone(plug: Plug) {
   // The service said that it trades. A list from a moment before still calls it one that waits for a signature.
   const list =
       known(runs)?.map((one): AloneRun => (one.state === 'waiting' && one.id === trades ? { ...one, state: 'running' } : one)) ?? null,
+    // Their own limits are asked for only while the form stands there.
+    rules = known(useLive((view?.is === 'start' ? plug.rest?.rules : null) ?? NOT_YET)),
     run: AloneRun | null = view?.is === 'run' ? (list?.find((one) => one.id === view.id) ?? null) : null,
     result = useLive(
       useKept([part, run?.id], () => (part && run ? part.result(run.id) : (LOADING as ReturnType<NonNullable<typeof part>['result']>))),
@@ -99,6 +107,16 @@ export function useAlone(plug: Plug) {
     const ask = part?.begun(test);
     return ask && list?.find((one) => one.id === ask.id)?.state !== 'over' ? formOf(ask) : null;
   };
+  // The same start can be open in another tab. Once it trades there, its form here goes to it too, instead of standing there empty.
+  const onForm = view?.is === 'start' ? view.test : null,
+    begunHere = onForm === null ? null : (begunOf(onForm)?.id ?? null),
+    was = useRef<{ readonly test: string; readonly id: string } | null>(null),
+    tradesNow = begunHere === null && was.current?.test === onForm && list?.find((one) => one.id === was.current?.id)?.state === 'running';
+  useEffect(() => {
+    if (onForm !== null && begunHere !== null) was.current = { test: onForm, id: begunHere };
+    if (onForm === null) was.current = null;
+    if (tradesNow && !busy) setView({ is: 'run', id: was.current!.id });
+  }, [onForm, begunHere, tradesNow, busy]);
   const room = (coin: string): Room => {
     const m = markets?.find((one) => one.id === `${coin}-PERP`),
       m0 = known(may);
@@ -141,7 +159,7 @@ export function useAlone(plug: Plug) {
         of = begun ? ANY : room(test.coin),
         means = form && amountsOf(form, test, of),
         size = means && sizeOf(means),
-        far = means !== null && (isFar(means, { money, each: test.asRun?.each ?? null }) || now?.big === size),
+        far = means !== null && (isFar(means, { money, each: test.asRun?.each ?? null }) || (!!now?.big && isAsBig(means, now.big))),
         asksSize = far && form?.bigger !== size,
         ready = form && !asksSize ? askOf(form, test, of, know) : null,
         turn = (what: 'candle' | 'knows') => (): void =>
@@ -156,15 +174,13 @@ export function useAlone(plug: Plug) {
         /** They want them that large. */ wants: !asksSize,
         /** Something of it stands already, so its amounts can't be changed any more. */ begun: begun !== null,
         room: of,
+        /** They reached their own limit today: until then it opens nothing. */ waits: dayOver(rules, list, Date.now()),
         wrong: form ? wrongIn(form, test, of) : {},
         /** What the amounts come to, as soon as they are right. */ means,
         /** What would be signed now. */ ready,
         missing: form ? missingIn(form, test, know, asksSize) : null,
         set: (what: Field, value: string): void =>
-          setForms((all) => {
-            const was = all[test.id] ?? fresh();
-            return { ...all, [test.id]: { ...was, typed: { ...was.typed, [what]: value } } };
-          }),
+          setForms((all) => ({ ...all, [test.id]: typedIn(all[test.id] ?? fresh(), what, value) })),
         candle: turn('candle'),
         bigger: (): void =>
           setForms((all) => {
@@ -194,7 +210,7 @@ export function useAlone(plug: Plug) {
                   ...all,
                   [test.id]: {
                     ...(isKnown ? { know: now?.know ?? null, yes: now?.yes ?? false } : { know: knowNow(a), yes: false }),
-                    big: a.big ? sizeOf(ask) : null,
+                    big: a.big ? { money: ask.money, each: ask.each } : null,
                   },
                 }));
                 return {

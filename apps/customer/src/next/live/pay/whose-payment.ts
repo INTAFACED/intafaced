@@ -1,7 +1,7 @@
 /** What each payment between people was, by its transaction, so that the list of what moved can say a name where the network only knows an address. */
 import type { Link, Overview, Payment } from '@intafaced/personal-pay-contract';
 import { cell } from '../cell';
-import { YOUR_LINK } from '../../base/pay-said';
+import { YOUR_LINK } from '../../base/pay-link-names';
 import type { Between } from '../money/moved';
 import { userId } from '../services';
 import { derive } from '../store';

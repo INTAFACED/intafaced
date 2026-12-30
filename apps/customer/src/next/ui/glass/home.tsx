@@ -62,7 +62,20 @@ import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
 import { At, type Times, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, isStanding, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
+import {
+  baseOf,
+  coinOf,
+  idOf,
+  isStanding,
+  known,
+  needs,
+  placePage,
+  pressOf,
+  received,
+  toldLines,
+  type Need,
+  type Page,
+} from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Title, Track } from './parts.tsx';
@@ -80,7 +93,12 @@ import { shadeOf, useLook } from './tone.ts';
 import { useFreshLeverage, useWould, type TradeThen } from './would.ts';
 import { useKept } from '../columns/kept.ts';
 
-const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
+const PLACE = {
+  trading: 'Dollars in trading',
+  wallet: 'Dollars in your wallet',
+  spending: 'Dollars to spend',
+  protected: 'Protected money',
+} as const;
 const NONE: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** What lies where. The dollars in trading change with every price, so of dollars only the place counts: their row says how many. */
 export const lines = (h: readonly Holding[]): string =>
@@ -1179,7 +1197,7 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
     </Item>
   );
 });
-function Cash({ where }: { where: 'wallet' | 'trading' | 'spending' }): JSX.Element {
+function Cash({ where }: { where: Holding['where'] }): JSX.Element {
   const scenario = useScenario();
   const plug = usePlug(),
     k = usePart(seenOf(plug).holdings, (h) => {
@@ -1190,7 +1208,7 @@ function Cash({ where }: { where: 'wallet' | 'trading' | 'spending' }): JSX.Elem
     then = useWould((t) => t.cash.get(where)),
     /** Where the dollars of an account lie that is only read is no page of anybody here. */ read = !!useReading()?.snapshot;
   return (
-    <Item to={read ? undefined : { k: 'place', where }} className={`have${then ? ' would' : ''}`}>
+    <Item to={read ? undefined : placePage(where)} className={`have${then ? ' would' : ''}`}>
       <Face of="USDC" />
       <span className="name">
         {PLACE[where]}

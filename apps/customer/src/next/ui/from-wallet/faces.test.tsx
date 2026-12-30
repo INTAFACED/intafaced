@@ -473,6 +473,14 @@ test('a permission says when it covers other orders too, and what taking everyth
     await vi.waitFor(() => expect(box.textContent).toContain(`Permission for $${most}`));
     expect(box.textContent!.includes('your others that still wait')).toBe(others);
   }
+  // Where another app was allowed some of it before, nobody says that all of it is only for orders from here.
+  const shared = reviewed(ask, {
+    gives: { asset: 'USDC', amount: '200' },
+    permits: [{ asset: 'USDC', most: '700', before: '500', needed: null, for: 'orders' }],
+  });
+  await show(plugOf(wallet({ review: async () => shared })), <PhoneSureWallet key="shared" ask={ask} at={0} />);
+  await vi.waitFor(() => expect(box.textContent).toContain('allows $500 of it already, and another app may use that too'));
+  expect(box.textContent).not.toContain('only for orders you confirmed');
   for (const face of [<PhoneWalletPlace key="p" />, <GlassWalletPlace key="g" />]) {
     await show(plugOf(wallet({ permits: live([{ asset: 'ETH', most: '1', needed: '1', for: 'plans' }]) })), face);
     expect(box.textContent).toContain('every stop has to be set anew');

@@ -3,6 +3,7 @@
  * On the Mac and the phone it is the last line under the trades. Each house gives it its own measures.
  */
 import type { JSX } from 'react';
+import { answerTo } from '../../base/answer-to.ts';
 import { add, cmp } from '../../base/dec.ts';
 import { filteredAnswers } from '../../base/known.ts';
 import type { Dec, Draft, MarketId, Outcome, Position, Told } from '../../plug.ts';
@@ -98,10 +99,12 @@ export function leftOpen(
       .filter(stayed);
   return only.length ? { do: 'close all', only, ...(draft.share ? { share: draft.share } : {}) } : null;
 }
-export function useLeftOpen(draft: Draft, out: Outcome, since: number | undefined): ReturnType<typeof leftOpen> {
+/** Only an answer to one of its own presses counts: "it never arrived" of another one would offer a second close of what this one may be closing. */
+export function useLeftOpen(draft: Draft, out: Outcome): ReturnType<typeof leftOpen> {
   const plug = usePlug(),
-    from = since ?? Infinity,
-    holds = useKnown(plug.holds),
-    told = (useKnown(draft.do === 'close all' ? filteredAnswers(plug) : undefined) ?? []).filter((x) => x.at >= from);
-  return leftOpen(draft, out, useKnown(plug.positions), told, !holds || holds.some((x) => x.since >= from));
+    answers = useKnown(draft.do === 'close all' ? filteredAnswers(plug) : undefined),
+    presses =
+      out.result === 'unanswered' ? (out.presses ?? []) : out.result === 'accepted' ? (out.parts ?? []).flatMap((x) => x.press ?? []) : [],
+    told = presses.flatMap((press) => answerTo(press, answers) ?? []);
+  return leftOpen(draft, out, useKnown(plug.positions), told, !presses.length || told.length < presses.length);
 }

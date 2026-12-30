@@ -220,7 +220,7 @@ function View({
     { settings, workspace } = shell;
   const host = useRef<HTMLDivElement>(null),
     sheets = [useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null)],
-    { w } = useBox(host);
+    { w, mark: ofPlot } = useBox(host);
   const [stage, ready] = useState<Stage | null>(null);
   const [tool, hold] = useState<Shape | null>(null);
   const [writing, write] = useState<Drawing | null>(null);
@@ -406,17 +406,7 @@ function View({
           </button>
         )}
         <Indicators small={w < 420} chosen={chosen} set={set} m={m} />
-        <Draw
-          tool={tool}
-          hold={hold}
-          small={w < 520}
-          stage={stage}
-          count={drawings.length}
-          clear={() => {
-            stage?.draw([]);
-            keep([]);
-          }}
-        />
+        <Draw tool={tool} hold={hold} small={w < 520} stage={stage} count={drawings.length} />
         <i className="grow" />
         {w >= 440 && <Replays m={m} play={play} />}
         {w >= 440 && (
@@ -434,7 +424,7 @@ function View({
         )}
         <More />
       </div>
-      <div className="plot" ref={host} style={{ touchAction: 'none' }}>
+      <div className="plot" ref={host} {...ofPlot} style={{ touchAction: 'none' }}>
         <canvas ref={sheets[0]} />
         <canvas ref={sheets[1]} />
         <canvas
@@ -672,14 +662,12 @@ function Draw({
   hold,
   stage,
   count,
-  clear,
   small,
 }: {
   tool: Shape | null;
   hold: (s: Shape | null) => void;
   stage: Stage | null;
   count: number;
-  clear: () => void;
   small: boolean;
 }) {
   const now = SHAPES.find((s) => s.shape === tool);
@@ -711,7 +699,7 @@ function Draw({
             <button
               type="button"
               onClick={() => {
-                clear();
+                stage?.dropAll();
                 close();
               }}
             >

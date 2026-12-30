@@ -304,7 +304,7 @@ function mainPoolCrossEquityOf(account: HurtAccount, marketsBySymbol: ReadonlyMa
 
 /** Whether a gap leaves outside cash (wallet/spending dollars) uncertain. Ignores unpriced volatile altcoins. */
 function blocksOutsideCash(g: Gap): boolean {
-  if (g.aside || g.where === 'trading') return false;
+  if (g.aside || g.where === 'trading' || g.where === 'protected') return false;
   if (g.id === 'spending' || g.id.startsWith('wallet') || g.id.startsWith('leaves-')) return true;
   if (g.asset !== null && PAR_ASSETS.has(coinName(g.asset))) return true;
   return false;
@@ -321,7 +321,8 @@ export function safeOutsideCashFromHave(have: Known<Have> | null): string | null
 
   const mayLeaveByWhere = new Map<'wallet' | 'spending', bigint>();
   for (const p of places) {
-    if (p.aside || p.where === 'trading') continue;
+    // it can't go to trading from there, only by its own page and its own limit
+    if (p.aside || p.where === 'trading' || p.where === 'protected') continue;
     if (p.read !== 'known') return null;
     const leaves = dec(p.mayLeave);
     if (leaves === null) return null;
@@ -330,7 +331,7 @@ export function safeOutsideCashFromHave(have: Known<Have> | null): string | null
 
   const parByWhere = new Map<'wallet' | 'spending', bigint>();
   for (const h of holdings) {
-    if (h.aside || h.onItsWay || h.where === 'trading') continue;
+    if (h.aside || h.onItsWay || h.where === 'trading' || h.where === 'protected') continue;
     if (!PAR_ASSETS.has(coinName(h.asset))) continue;
     const v = dec(h.value);
     if (v === null) return null;
@@ -355,7 +356,7 @@ export function safeOutsideCashOf(places: readonly Place[] | null, gaps: readonl
   if (gaps.some(blocksOutsideCash)) return null;
   let total = ZERO;
   for (const p of places) {
-    if (p.aside || p.where === 'trading') continue;
+    if (p.aside || p.where === 'trading' || p.where === 'protected') continue;
     if (p.read !== 'known') return null;
     const v = dec(p.mayLeave);
     if (v === null) return null;

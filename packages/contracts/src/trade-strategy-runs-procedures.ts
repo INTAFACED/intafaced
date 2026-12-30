@@ -232,6 +232,8 @@ const refusals: Refusals = Object.freeze({
   'quant.live_disabled': 'CONFLICT',
   'quant.run_not_found': 'NOT_FOUND',
   'quant.live_run_reused': 'CONFLICT',
+  /** This start is over for good, and only a new `runId` goes on. Any other refusal can lift: the same `runId` then goes on where it was. */
+  'quant.run_not_signing': 'CONFLICT',
   'quant.live_request_invalid': 'BAD_REQUEST',
   'quant.signal_order_bound': 'BAD_REQUEST',
   'quant.signal_account_in_use': 'CONFLICT',
@@ -247,7 +249,7 @@ const refusals: Refusals = Object.freeze({
   'quant.test_broken': 'CONFLICT',
   'quant.test_on_made_up_prices': 'CONFLICT',
   'quant.test_unread': 'SERVICE_UNAVAILABLE',
-  /** Anything else that the exchange or the door to it said no to. The words say what. */
+  /** Anything else that the exchange or the door to it said no to, such as a frozen account. The words say what, and the start keeps its `runId`. */
   'quant.strategy_refused': 'BAD_REQUEST',
   /** It could not be read or asked just now. The same call may be made again. */
   'quant.strategy_unavailable': 'SERVICE_UNAVAILABLE',

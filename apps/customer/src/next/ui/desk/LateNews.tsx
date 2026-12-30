@@ -4,7 +4,7 @@
  */
 import type { Told } from '../../plug';
 import { dollars } from '../../base/dollars';
-import { useLeft } from '../columns/left.ts';
+import { nameTold, useLeft } from '../columns/left.ts';
 import { Tool, useFeed, usePlug, val } from './core';
 import { toldOf } from './told';
 
@@ -21,7 +21,7 @@ export function LateNews({ quiet }: { quiet: boolean }) {
   return unheard(told, false)
     .slice(0, AT_ONCE)
     .map((one) => (
-      <div key={`${one.market}:${one.at}`} role="alert" className={'notice' + (one.reached ? ' good' : '')}>
+      <div key={nameTold(one)} role="alert" className={'notice' + (one.reached ? ' good' : '')}>
         <span>{dollars(one.words)}</span>
         <Tool name="close" label="Dismiss notification" click={() => hear([one])} />
       </div>

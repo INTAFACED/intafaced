@@ -3,6 +3,9 @@ import { Activity, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Visit } from '../../base/house.ts';
+import type { Plug } from '../../plug.ts';
+import type { Pay, PayCame } from '../../plug/pay.ts';
+import { useCollects } from '../pay/here.ts';
 import { useGlassStand } from './way-back.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -234,6 +237,49 @@ describe('Glass history & Activity hide/re-show invariants', () => {
 
     expect(host.querySelector('[data-room]')?.getAttribute('data-room')).toBe('money');
     expect(location.pathname).toBe('/money');
+    act(() => root.unmount());
+  });
+
+  // Catches: a payment link opened signed out, and forgotten the moment its reader had signed in, because the way to Money took its page away.
+  it('keeps the page of a payment link that waited behind the Door, and forgets the link only once that page is closed', () => {
+    history.replaceState(null, '', '/home');
+    const forget = vi.fn(),
+      now = { is: 'known', value: { item: null, from: null, words: 'TEST', can: false } as PayCame, at: 0 } as const,
+      came: Pay['came'] = { read: () => now, watch: () => () => undefined },
+      plug = { pay: { came, forget } as Partial<Pay> } as Plug;
+    function Collects({ at, under }: { at: Visit; under: boolean }) {
+      const { room, trail, go, set, back } = useGlassStand(at, under, hrefOf);
+      useCollects(
+        plug,
+        trail.some((p) => p.k === 'collect'),
+        under,
+        () => {
+          go('home');
+          set([{ k: 'collect' }]);
+        },
+      );
+      return <button type="button" data-room={room} data-trail={trail.map((p) => p.k).join()} onClick={() => back(0)} />;
+    }
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host),
+      page = () => host.querySelector('button')!;
+    // They look around first, and go to the Door from the page of the link.
+    act(() => root.render(<Collects at={{ room: 'home' }} under={false} />));
+    expect(page().dataset['trail']).toBe('collect');
+    history.pushState(null, '', '/login?redirect=%2Fmoney');
+    act(() => root.render(<Collects at={{ room: 'home' }} under />));
+    expect(page().dataset['trail']).toBe('collect');
+
+    history.replaceState(null, '', '/money');
+    act(() => root.render(<Collects at={{ room: 'money' }} under={false} />));
+    expect(page().dataset).toMatchObject({ room: 'home', trail: 'collect' });
+    expect(location.pathname).toBe('/home');
+    expect(forget).not.toHaveBeenCalled();
+
+    act(() => page().click());
+    expect(page().dataset['trail']).toBe('');
+    expect(forget).toHaveBeenCalledTimes(1);
     act(() => root.unmount());
   });
 });

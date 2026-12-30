@@ -1,6 +1,6 @@
 import { abs, div, max, min, mul, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { feeOn, Prices, sameFee, worse } from './prices.js';
-import { TheirMoney, type MoneyAs } from './their-money.js';
+import { TheirMoney, type MoneyAs, type Path } from './their-money.js';
 import {
   ALL,
   type Counts,
@@ -29,14 +29,8 @@ interface Coin {
   readonly hourly: ReadonlyMap<number, Funding>;
   readonly daily: ReadonlyMap<number, Funding>;
   readonly rates: ReadonlyMap<number, Amount>;
-  /** The trader's size over the hours of a day, by day. Worked out when a run first asks for it. */
-  readonly heldOver: Map<number, HeldOver>;
-}
-
-/** Summed up over the hours of one day: `net` with a short below zero, `all` whichever side it was. */
-interface HeldOver {
-  readonly net: Amount;
-  readonly all: Amount;
+  /** The trader's size at each full hour of a day, by day. Worked out when a run first asks for it. */
+  readonly heldOver: Map<number, ReadonlyMap<number, Amount>>;
 }
 
 /** What every run over the same tape needs, worked out once. */
@@ -72,7 +66,86 @@ export function ready(tape: Tape): Ready {
       heldOver: new Map(),
     });
   }
-  return { tape, coins, fills: tape.fills.filter(({ coin }) => coins.has(coin)), theirMoney: new TheirMoney(tape.worth, tape.moves) };
+  return { tape, coins, fills: tape.fills.filter(({ coin }) => coins.has(coin)), theirMoney: new TheirMoney(tape, pathOf(tape, coins)) };
+}
+
+/** Holding a coin itself, or one side of a prediction, is no futures position. */
+export const isFuture = (coin: string): boolean => coin.includes(':') || !/[@/#+]/.test(coin);
+
+/**
+ * What all their futures brought up to a moment: what they paid and got for them, and what is open at the price of that moment. Where the prices of a
+ * market aren't read, their own last trade there stands for them.
+ */
+function pathOf(tape: Tape, coins: ReadonlyMap<string, Coin>): Path {
+  const paid = summed(
+    (tape.funding ?? []).flatMap((row) => (row.hours > 1 ? overHours(row, coins.get(row.coin)) : [{ atMs: row.atMs, amount: row.amount }])),
+  );
+  const all = [...new Set([...tape.fills, ...tape.open].map(({ coin }) => coin))].filter(isFuture).map((coin) => {
+    const fills = tape.fills.filter((fill) => fill.coin === coin);
+    const heldNow = tape.open.find((one) => one.coin === coin)?.size ?? ZERO;
+    const got = ({ side, size, price, fee }: Fill): Amount => (side === 'buy' ? -mul(size, price) : mul(size, price)) - fee;
+    return {
+      fills,
+      heldNow,
+      prices: coins.get(coin)?.prices ?? null,
+      cash: summed(fills.map((fill) => ({ atMs: fill.atMs, amount: got(fill) }))),
+    };
+  });
+  const known = new Map<number, Amount | null>();
+  const look: Path = (atMs) => {
+    if (tape.knownFromMs !== null && atMs < tape.knownFromMs) return null;
+    let brought = paid(atMs);
+    for (const { fills, heldNow, prices, cash } of all) {
+      brought += cash(atMs);
+      const held = heldAt({ fills, heldNow }, atMs + 1);
+      if (held === ZERO) continue;
+      // Never traded, and its prices aren't read: what it brought shows in the record as something that isn't explained.
+      if (prices === null && fills.length === 0) continue;
+      const price = prices ? prices.near(atMs, QUIET_MS) : ((fills.findLast((fill) => fill.atMs <= atMs) ?? fills[0])?.price ?? null);
+      if (price === null) return null;
+      brought += mul(held, price);
+    }
+    return brought;
+  };
+  return (atMs) => {
+    const before = known.get(atMs);
+    if (before !== undefined) return before;
+    const now = look(atMs);
+    known.set(atMs, now);
+    return now;
+  };
+}
+
+/** A line that tells of a whole day, put on its hours: by the rate of each, and where one isn't known by what they held at each. */
+function overHours(
+  { atMs, hours, amount }: Funding,
+  coin: Coin | undefined,
+): readonly { readonly atMs: number; readonly amount: Amount }[] {
+  const held = coin ? [...overDay(coin, dayOf(atMs), Number.POSITIVE_INFINITY)].filter(([, size]) => size !== ZERO) : [];
+  const byRate = held.flatMap(([hour, size]) => {
+    const [rate, price] = [coin?.rates.get(hour), coin?.prices.near(hour, QUIET_MS) ?? null];
+    return rate === undefined || price === null ? [] : [{ atMs: hour, amount: -mul(mul(size, price), rate) }];
+  });
+  const all = held.reduce((sum, [, size]) => sum + abs(size), ZERO);
+  const placed = byRate.length === held.length ? byRate : held.map(([hour, size]) => ({ atMs: hour, amount: (amount * abs(size)) / all }));
+  const rest = amount - placed.reduce((sum, one) => sum + one.amount, ZERO);
+  return [...placed, { atMs: atMs + (hours - 1) * HOUR_MS, amount: rest }];
+}
+
+/** All of it up to and with a moment. */
+function summed(rows: readonly { readonly atMs: number; readonly amount: Amount }[]): (atMs: number) => Amount {
+  const sorted = [...rows].sort((a, b) => a.atMs - b.atMs);
+  let all = ZERO;
+  const upTo = sorted.map(({ amount }) => (all += amount));
+  return (atMs) => {
+    let [low, high] = [0, sorted.length];
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if ((sorted[middle]?.atMs ?? 0) <= atMs) low = middle + 1;
+      else high = middle;
+    }
+    return upTo[low - 1] ?? ZERO;
+  };
 }
 
 /** What the trader held just before a moment. */
@@ -102,46 +175,28 @@ function toldBy(paid: readonly Funding[], theirs: Pick<Coin, 'fills' | 'heldNow'
   };
 }
 
-/** The trader's size over the hours of a day up to the end of the time. */
-function overDay(coin: Pick<Coin, 'fills' | 'heldNow'>, day: number, untilMs: number): HeldOver {
-  let [net, all] = [ZERO, ZERO];
-  // Payments fall on full hours, and the line of the last day tells only of those up to the end.
-  for (let hour = day; hour < day + DAY_MS && hour <= untilMs; hour += HOUR_MS) {
-    const size = heldAt(coin, hour);
-    net += size;
-    all += abs(size);
-  }
-  return { net, all };
+/** The trader's size at each full hour of a day. Payments fall on full hours, and the line of the last day tells only of those up to the end. */
+function overDay(coin: Pick<Coin, 'fills' | 'heldNow'>, day: number, untilMs: number): ReadonlyMap<number, Amount> {
+  const held = new Map<number, Amount>();
+  for (let hour = day; hour < day + DAY_MS && hour <= untilMs; hour += HOUR_MS) held.set(hour, heldAt(coin, hour));
+  return held;
 }
-/** Whoever was on both sides that day for nearly as long: what is left of the two payments says nothing about either of them. */
-const tellsNothing = ({ net, all }: HeldOver): boolean => net === ZERO || abs(net) * 2n < all;
-
+/** One size is as good as the other when they differ by less than this part, as a cut to whole lots makes it. */
+const ALIKE = 50n;
 /**
- * The days on which the trader's own payments don't tell what an hour of holding cost: a line is missing, or one line sums up a day on which they
- * turned. Only for those the rate that the exchange wrote down for everybody is needed.
+ * What somebody paid on a day that is told in one line, by what the trader paid. It says that only of who held the same part of the trader's size at
+ * every hour: rates change from hour to hour, and nothing says which hour cost what. Null: they didn't.
  */
-export function untoldDays(
-  { fills, open, funding }: Pick<Tape, 'fills' | 'open'> & { readonly funding: readonly Funding[] },
-  { fromMs, untilMs }: Pick<Terms, 'fromMs' | 'untilMs'>,
-): { readonly coin: string; readonly dayMs: number; readonly hours: number }[] {
-  const untold: { coin: string; dayMs: number; hours: number }[] = [];
-  for (const coin of new Set([...fills, ...open].map((one) => one.coin))) {
-    const mine = fills.filter((fill) => fill.coin === coin);
-    const about = { fills: mine, heldNow: open.find((one) => one.coin === coin)?.size ?? ZERO };
-    const { hourly, daily } = toldBy(
-      funding.filter((row) => row.coin === coin),
-      about,
-    );
-    for (let dayMs = dayOf(fromMs); dayMs <= untilMs; dayMs += DAY_MS) {
-      const over = overDay(about, dayMs, untilMs);
-      if (over.all === ZERO) continue;
-      let hours = 0;
-      for (let hour = Math.max(dayMs, fromMs + HOUR_MS); hour < dayMs + DAY_MS && hour <= untilMs; hour += HOUR_MS)
-        if (heldAt(about, hour) !== ZERO && !hourly.has(hour) && !(daily.has(dayMs) && !tellsNothing(over))) hours += 1;
-      if (hours > 0) untold.push({ coin, dayMs, hours });
-    }
+function shareOf(line: Amount, theirs: ReadonlyMap<number, Amount>, mine: ReadonlyMap<number, { readonly size: Amount }>): Amount | null {
+  let [their, my, largest] = [ZERO, ZERO, ZERO];
+  for (const size of theirs.values()) [their, largest] = [their + size, max(largest, abs(size))];
+  for (const { size } of mine.values()) my += size;
+  if (their === ZERO) return null;
+  for (const [hour, size] of theirs) {
+    const off = (mine.get(hour)?.size ?? ZERO) * their - my * size;
+    if (abs(off) * ALIKE > abs(my) * largest) return null;
   }
-  return untold;
+  return divFloor(line * my, their);
 }
 
 /** What the exchange wants behind a position of this worth. Below it, for all of them together, it closes them by force. */
@@ -156,6 +211,8 @@ const QUIET_MS = 3 * HOUR_MS;
 /** So finely the way of the prices is cut to find where the money was too little. */
 const CUTS = 1n << 20n;
 
+/** External: nobody pays more than 4 percent of a position for an hour of holding it (Hyperliquid's page on funding, read 30 Dec 2026). */
+const PAID_AT_MOST = SCALE / 25n;
 /** External: the exchange lets nobody hold more than so many times their money. */
 const LEVERAGE_MOST = 50n;
 /** What somebody holds for one of the trader's: `money / worth`. */
@@ -189,8 +246,10 @@ interface Mine {
   seen: Amount;
   /** What the position brought up to now. */
   brought: Amount;
-  /** The follower's size summed up over the hours of a day whose funding is told in one line, a short below zero. */
-  readonly days: Map<number, { size: Amount; hours: number; byRate: Amount | null }>;
+  /** Money of its own behind it, and what was paid for what is open, below zero for a short. */
+  own: { readonly money: Amount; readonly cost: Amount } | null;
+  /** The follower's size at the hours of a day whose funding is told in one line, and what the rate of that hour makes of it. */
+  readonly days: Map<number, Map<number, { readonly size: Amount; readonly byRate: Amount | null; readonly atMost: Amount }>>;
 }
 
 /** The prices of one position since the last look. `surely`: the worst one of a bar that lies wholly inside that time. */
@@ -207,6 +266,8 @@ export interface Way {
   readonly counts?: Counts;
   readonly tell?: (order: Order) => void;
   readonly theirs?: MoneyAs;
+  /** Markets where each position has money of its own: true sets aside the least the exchange takes, and false lets all of it stand behind them. */
+  readonly isAlone?: boolean;
 }
 interface Trade {
   readonly market: Market;
@@ -224,7 +285,11 @@ interface Step extends Omit<Trade, 'market' | 'middle'> {
 }
 
 /** Walks through the time once and trades as the follower would have. The same tape and terms always end the same. */
-export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts = ALL, tell, theirs: moneyAs }: Way = {}): Run {
+export function run(
+  { coins, fills, theirMoney }: Ready,
+  terms: Terms,
+  { counts = ALL, tell, theirs: moneyAs = 'least', isAlone = false }: Way = {},
+): Run {
   const { money, fromMs, untilMs, delayMs } = terms;
   const joins = !counts.start || terms.atStart === 'join';
   const lines = { trades: ZERO, exchangeFees: ZERO, appFees: ZERO, funding: ZERO, byForce: ZERO };
@@ -236,8 +301,12 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
   let [orders, traded, closed, closedWithGain, tooSmall, limited, fundingUnknown] = [0, ZERO, 0, 0, 0, 0, 0];
   let [hoursHeld, hoursUnpriced, closedUnpriced] = [0, 0, 0];
   let stoppedAtMs: number | null = null;
+  let hourAfterStop: Run['hourAfterStop'] = { took: ZERO, brought: ZERO };
   let forcedAtMs: number | null = null;
   let forcedPerhapsAtMs: number | null = null;
+  let endedAloneAtMs: number | null = null;
+  let fundingAtMost = ZERO;
+  const untold = new Map<string, { coin: string; dayMs: number; hours: number }>();
   const isOver = (): boolean => stoppedAtMs !== null || forcedAtMs !== null;
   let [peak, peakInside, worstFall, worstFallInside, guessed] = [money, money, ZERO, ZERO, 0];
   const grew = { theirs: 0, copied: 0 };
@@ -257,6 +326,7 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
       pricedMs: Number.NEGATIVE_INFINITY,
       seen: ZERO,
       brought: ZERO,
+      own: null,
       days: new Map(),
     };
     mine.set(coin, fresh);
@@ -274,11 +344,18 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
     return all;
   };
 
+  /** What stands behind all positions that have no money of their own. */
+  const shared = (): Amount => {
+    let there = cash();
+    for (const { own } of open) if (own) there += own.cost - own.money;
+    return there;
+  };
   type PriceOf = (one: Mine) => Amount;
   /** What there is with everything at these prices, and what the exchange wants to be there. */
   const behind = (priceOf: PriceOf): { readonly there: Amount; readonly wanted: Amount } => {
-    let [there, wanted] = [cash(), ZERO];
+    let [there, wanted] = [shared(), ZERO];
     for (const one of open) {
+      if (one.own) continue;
       const worth = mul(one.held, priceOf(one), 'floor');
       there += worth;
       wanted += keepOf(one.about.market, worth);
@@ -313,6 +390,29 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
     look(atMs);
   };
 
+  /** External: a position with money of its own is closed alone once too little of that is left, and at worst nothing of it comes back. */
+  const endAlone = (one: Mine, to: Amount, atMs: number): void => {
+    const { own, seen } = one;
+    if (own === null) return;
+    const at = (cut: bigint): Amount => seen + ((to - seen) * cut) / CUTS;
+    const leftAt = (price: Amount): Amount => own.money + mul(one.held, price, 'floor') - own.cost;
+    const isGone = (price: Amount): boolean => leftAt(price) < keepOf(one.about.market, mul(one.held, price, 'floor'));
+    if (!isGone(to)) return;
+    let [low, high] = [ZERO, CUTS];
+    while (low < high) {
+      const middle = (low + high) / 2n;
+      if (isGone(at(middle))) high = middle;
+      else low = middle + 1n;
+    }
+    const before = cash() + own.cost - own.money;
+    trade(one, ZERO, { market: one.about.market, middle: at(high), like: null, atMs });
+    if (counts.price === 'bad' || cash() < before) lines.byForce += before - cash();
+    // It is left alone until the trader is out of it.
+    [one.part, one.follows] = [null, false];
+    endedAloneAtMs ??= atMs;
+    look(atMs);
+  };
+
   /**
    * Before anything changes: how deep it can have been since the last look. Every open position at the worst price of its bars at once, from the
    * highest point there can have been, with every one at its best. In which order the prices came inside a bar nobody knows.
@@ -324,11 +424,19 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
     if (atMs <= seenMs || isOver()) return;
     const sinceMs = seenMs;
     seenMs = atMs;
+    for (const one of open) {
+      if (one.own === null) continue;
+      const bars = one.about.prices.between(sinceMs, atMs);
+      const last = mark(one, atMs);
+      const range = counts.price === 'bad' ? bars : bars?.sure;
+      endAlone(one, range ? (one.held > ZERO ? min(range.low, last) : max(range.high, last)) : last, atMs);
+    }
     if (open.size === 0) return;
-    const now = { there: cash(), wanted: ZERO };
+    const now = { there: shared(), wanted: ZERO };
     const worst = { there: now.there, wanted: ZERO };
     let best = now.there;
     const insides: Inside[] = [];
+    const alone: Inside[] = [];
     for (const one of open) {
       const { market, prices } = one.about;
       const bars = prices.between(sinceMs, atMs);
@@ -337,6 +445,10 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
       const [sureLow, sureHigh] = bars?.sure ? [min(bars.sure.low, last), max(bars.sure.high, last)] : [last, last];
       const isLong = one.held > ZERO;
       const inside = { one, last, worst: isLong ? low : high, best: isLong ? high : low, surely: isLong ? sureLow : sureHigh };
+      if (one.own) {
+        alone.push(inside);
+        continue;
+      }
       const [nowWorth, worstWorth] = [mul(one.held, last, 'floor'), mul(one.held, inside.worst, 'floor')];
       now.there += nowWorth;
       now.wanted += keepOf(market, nowWorth);
@@ -345,16 +457,22 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
       best += mul(one.held, inside.best, 'floor');
       insides.push(inside);
     }
-    peakInside = max(peakInside, max(peak, best));
-    worstFallInside = max(worstFallInside, min(SCALE, div(peakInside - worst.there, peakInside, 'ceil')));
+    const aloneAt = (which: 'best' | 'worst'): Amount =>
+      alone.reduce(
+        (all, { one, [which]: price }) => all + (one.own?.money ?? ZERO) + mul(one.held, price, 'floor') - (one.own?.cost ?? ZERO),
+        ZERO,
+      );
+    const [bestAlone, worstAlone] = [aloneAt('best'), aloneAt('worst')];
+    peakInside = max(peakInside, max(peak, best + bestAlone));
+    worstFallInside = max(worstFallInside, min(SCALE, div(peakInside - worst.there - worstAlone, peakInside, 'ceil')));
     const by =
       (which: 'last' | 'worst' | 'best' | 'surely'): PriceOf =>
       (one) =>
         insides.find((inside) => inside.one === one)?.[which] ?? one.price;
     if (now.there < now.wanted) force(by('last'), atMs);
     else if (worst.there < worst.wanted) {
-      const alone = insides.find(({ one, surely }) => {
-        let [there, wanted] = [cash(), ZERO];
+      const deepest = insides.find(({ one, surely }) => {
+        let [there, wanted] = [shared(), ZERO];
         for (const other of insides) {
           there += mul(other.one.held, other.one === one ? surely : other.best, 'floor');
           // The least the exchange can have wanted behind the others: at their lowest price.
@@ -362,11 +480,11 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
         }
         return there < wanted;
       })?.one;
-      if (alone) force((one) => by(one === alone ? 'surely' : 'best')(one), atMs);
+      if (deepest) force((one) => by(one === deepest ? 'surely' : 'best')(one), atMs);
       else if (counts.price === 'bad') force(by('worst'), atMs);
       else forcedPerhapsAtMs ??= atMs;
     }
-    for (const { one, last } of insides) one.seen = last;
+    for (const { one, last } of [...insides, ...alone]) one.seen = last;
   };
   const look = (atMs: number): Amount => {
     const worth = worthNow(atMs);
@@ -401,6 +519,7 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
       if (one.brought + mul(one.held, price, 'floor') - own > ZERO) closedWithGain += 1;
       one.brought = to === ZERO ? ZERO : -mul(to, price, 'ceil') - (fees - own);
     } else one.brought -= mul(change, price, 'ceil') + exchangeFee + appFee;
+    one.own = isAlone && market.margin !== 'shared' ? setAside(one, to, { market, price }) : null;
     one.held = to;
     if (to === ZERO) open.delete(one);
     else open.add(one);
@@ -409,22 +528,39 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
     look(atMs);
   };
 
+  /** The least money the exchange takes behind a new position, and of an old one the same part as of its size. */
+  const setAside = (
+    { held, own }: Mine,
+    to: Amount,
+    { market, price }: { readonly market: Market; readonly price: Amount },
+  ): Mine['own'] => {
+    if (to === ZERO) return null;
+    const isNew = own === null || isTurn(held, to) || held === ZERO;
+    const kept = isNew ? { money: ZERO, cost: ZERO } : own;
+    const had = isNew ? ZERO : held;
+    if (abs(to) < abs(had)) return { money: (kept.money * to) / had, cost: (kept.cost * to) / had };
+    const cost = mul(to - had, price, 'ceil');
+    return { money: kept.money + div(abs(cost), mostTimes(market, abs(cost)), 'ceil'), cost: kept.cost + cost };
+  };
+
   const lotsOf = (size: Amount, { lotDecimals }: Market): Amount => {
     if (!counts.small) return size;
     const lot = SCALE / 10n ** BigInt(lotDecimals);
     return (size / lot) * lot;
   };
 
-  /** Which part of the trader's position somebody takes who opens or adds now. Null: they have nothing left, or the trader has nothing. */
+  /** Which part of the trader's position somebody takes who opens or adds now. Null: they have nothing left. */
   const partNow = (theirs: Amount, { atMs, like, middleFor }: Pick<Step, 'atMs' | 'like' | 'middleFor'>): Part | null => {
-    const [have, known] = [worthNow(atMs), theirMoney.at(atMs, moneyAs)];
-    if (have <= ZERO || known <= ZERO) return null;
-    // Nobody holds that much with so little: money came that the record doesn't tell of. How much, nobody knows, so either nothing is copied or
-    // the most that is possible.
+    // What the trader had just before their own trade is what they made it a part of.
+    const whenMs = like ? like.atMs - 1 : atMs;
+    const [have, known] = [worthNow(atMs), theirMoney.at(whenMs, moneyAs)];
+    if (have <= ZERO) return null;
+    // Nobody holds that much with so little, and whoever opened a position had money: some came that the record doesn't tell of. How much, nobody
+    // knows, so either the most that is possible is copied or nothing.
     const least = mul(abs(theirs), like?.price ?? middleFor('buy'), 'ceil') / LEVERAGE_MOST;
     const isTold = known >= least;
-    if (!isTold || !theirMoney.sure(atMs)) guessed += 1;
-    return isTold || moneyAs === 'least' ? { money: have * terms.share, worth: max(known, least) * SCALE } : NOTHING;
+    if (!isTold || !theirMoney.sure(whenMs)) guessed += 1;
+    return isTold || moneyAs !== 'most' ? { money: have * terms.share, worth: max(known, least) * SCALE } : NOTHING;
   };
 
   /** Brings the follower's position to the same part of the trader's, as far as the smallest order and the limits let it. */
@@ -486,6 +622,21 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
     trade(one, to, { market, middle, like, atMs });
   };
 
+  /** The most that all of it can lose, and can gain, within the hour after a moment. */
+  const withinHour = (atMs: number): Run['hourAfterStop'] =>
+    [...open].reduce(
+      (all, one) => {
+        const now = mark(one, atMs);
+        const next = one.about.prices.between(atMs, atMs + HOUR_MS);
+        if (!next) return all;
+        const [worst, best] = one.held > ZERO ? [next.low, next.high] : [next.high, next.low];
+        return {
+          took: all.took + max(ZERO, mul(one.held, now - worst, 'ceil')),
+          brought: all.brought + max(ZERO, mul(one.held, best - now, 'ceil')),
+        };
+      },
+      { took: ZERO, brought: ZERO },
+    );
   const closeAll = (atMs: number): void => {
     for (const one of open) {
       const middle = mark(one, atMs);
@@ -495,28 +646,40 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
     if (cash() < ZERO) lines.byForce -= cash();
   };
 
-  const heldOver = (about: Coin, day: number): HeldOver => {
+  const heldOver = (about: Coin, day: number): ReadonlyMap<number, Amount> => {
     const known = about.heldOver.get(day);
     if (known) return known;
     const over = overDay(about, day, untilMs);
     about.heldOver.set(day, over);
     return over;
   };
+  const paidFor = (one: Mine, amount: Amount): void => {
+    lines.funding += amount;
+    if (one.held !== ZERO) one.brought += amount;
+    if (one.own) one.own = { ...one.own, money: one.own.money + amount };
+  };
+  const notTold = ({ about: { market } }: Mine, hourMs: number, atMost: Amount): void => {
+    fundingUnknown += 1;
+    fundingAtMost += atMost;
+    const key = `${market.coin} ${dayOf(hourMs)}`;
+    const day = untold.get(key) ?? { coin: market.coin, dayMs: dayOf(hourMs), hours: 0 };
+    day.hours += 1;
+    untold.set(key, day);
+  };
   const payDays = (beforeMs: number): void => {
     for (const one of mine.values())
-      for (const [day, { size, hours, byRate }] of one.days) {
+      for (const [day, hours] of one.days) {
         if (day >= beforeMs) continue;
         one.days.delete(day);
-        const { about } = one;
-        const row = about.daily.get(day);
-        const over = heldOver(about, day);
-        const isTold = row !== undefined && !tellsNothing(over);
-        const paid = isTold ? divFloor(row.amount * size, over.net) : byRate;
-        if (paid === null) fundingUnknown += hours;
-        else {
-          lines.funding += paid;
-          if (one.held !== ZERO) one.brought += paid;
-        }
+        const line = one.about.daily.get(day);
+        const share = line ? shareOf(line.amount, heldOver(one.about, day), hours) : null;
+        const byRate = [...hours.values()].reduce<Amount | null>(
+          (all, now) => (all === null || now.byRate === null ? null : all + now.byRate),
+          ZERO,
+        );
+        const paid = share ?? byRate;
+        if (paid !== null) paidFor(one, paid);
+        else for (const [hour, { atMost }] of hours) notTold(one, hour, atMost);
       }
   };
   /** The trader was out some seconds before the full hour and the follower wasn't yet: the last payment that is known counts, against them. */
@@ -525,15 +688,13 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
     for (let back = hourMs - HOUR_MS; back >= hourMs - DAY_MS; back -= HOUR_MS) {
       const row = about.hourly.get(back);
       if (row && row.size !== ZERO) return divFloor(-abs(row.amount * held), abs(row.size));
-      const [day, over] = [about.daily.get(dayOf(back)), heldOver(about, dayOf(back))];
-      if (day && over.net !== ZERO && abs(over.net) * 2n >= over.all) return divFloor(-abs(day.amount * held), abs(over.net));
     }
     return null;
   };
-  /** By the rate the exchange wrote down for everybody, at the price of that hour. */
+  /** By the rate the exchange wrote down for everybody, at the price of that hour. An older price would be another amount. */
   const byRateOf = ({ about, held, price, pricedMs }: Mine, hourMs: number): Amount | null => {
     const rate = about.rates.get(hourMs);
-    return rate === undefined || hourMs - pricedMs > QUIET_MS ? null : divFloor(-held * price * rate, SCALE * SCALE);
+    return rate === undefined || hourMs - pricedMs >= HOUR_MS ? null : divFloor(-held * price * rate, SCALE * SCALE);
   };
   const payHour = (hourMs: number): void => {
     for (const one of open) {
@@ -544,23 +705,14 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
       const row = about.hourly.get(hourMs);
       const byRate = byRateOf(one, hourMs);
       const late = row || byRate !== null || about.daily.has(dayOf(hourMs)) ? null : payLate(one, hourMs);
-      if (row && row.size !== ZERO) {
-        const paid = divFloor(row.amount * one.held, row.size);
-        lines.funding += paid;
-        one.brought += paid;
-      } else if (about.daily.has(dayOf(hourMs))) {
-        const day = one.days.get(dayOf(hourMs)) ?? { size: ZERO, hours: 0, byRate: ZERO };
-        day.size += one.held;
-        day.hours += 1;
-        day.byRate = day.byRate === null || byRate === null ? null : day.byRate + byRate;
-        one.days.set(dayOf(hourMs), day);
-      } else if (byRate !== null) {
-        lines.funding += byRate;
-        one.brought += byRate;
-      } else if (late !== null) {
-        lines.funding += late;
-        one.brought += late;
-      } else fundingUnknown += 1;
+      const atMost = mul(mul(abs(one.held), one.price, 'ceil'), PAID_AT_MOST, 'ceil');
+      if (row && row.size !== ZERO) paidFor(one, divFloor(row.amount * one.held, row.size));
+      else if (about.daily.has(dayOf(hourMs))) {
+        const day = one.days.get(dayOf(hourMs)) ?? new Map<number, { size: Amount; byRate: Amount | null; atMost: Amount }>();
+        one.days.set(dayOf(hourMs), day.set(hourMs, { size: one.held, byRate, atMost }));
+      } else if (byRate !== null) paidFor(one, byRate);
+      else if (late !== null) paidFor(one, late);
+      else notTold(one, hourMs, atMost);
     }
   };
 
@@ -618,7 +770,10 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
         force((one) => one.price, hourMs);
       } else if (worthNow(hourMs) <= max(floor, ZERO)) {
         payDays(Number.POSITIVE_INFINITY);
+        if (hourMs < untilMs) hourAfterStop = withinHour(hourMs);
         closeAll(hourMs);
+        // Whoever stayed can have stayed for longer than that hour. When the limit ends it then, up to the limit itself is left.
+        hourAfterStop = { ...hourAfterStop, brought: max(hourAfterStop.brought, floor - cash()) };
         stoppedAtMs = hourMs;
       }
       if (hourMs === untilMs && !isOver()) {
@@ -639,8 +794,10 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
     tooSmall,
     limited,
     stoppedAtMs,
+    hourAfterStop,
     forcedAtMs,
     forcedPerhapsAtMs,
+    endedAloneAtMs,
     worstFall,
     worstFallInside: max(worstFall, worstFallInside),
     guessed,
@@ -648,6 +805,8 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
     pricedBy,
     hoursHeld,
     fundingUnknown,
+    fundingAtMost,
+    untold: [...untold.values()],
     hoursUnpriced,
     closedUnpriced,
     days,

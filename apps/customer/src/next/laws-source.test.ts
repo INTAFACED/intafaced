@@ -699,7 +699,7 @@ live/fill-result.ts
   settledOf() → add#0:gross | add#1:amount
 live/from-wallet/index.ts
   .about → about | buy.decimals | buy
-  .after → max#0:newest
+  .after → max#0:number
   .all → ask
   .amount → amount | sell.decimals | sell | buy.decimals | buy
   .appData → desk.fee
@@ -732,6 +732,7 @@ live/from-wallet/index.ts
   .watch → add#0:tell
   =about → decimals | about | buy.decimals | buy
   =at → price ×3
+  =came → ask ×2
   =cut → most | others.cut | decimals
   =d → stop
   =fits → decimals ×3 | give
@@ -755,7 +756,6 @@ live/from-wallet/index.ts
   =q → sell ×2 | buy ×2
   =raise → raise.to | decimals
   =signature → order.typed | desk.chainId ×2 | typedData ×2 | value.chainId | value
-  =since → ask ×2
   =token → gives
   =units → give | sell.decimals | sell
   =v → value ×3 | view.value
@@ -1539,7 +1539,7 @@ live/money/index.ts
   .words → symbol ×2 | remaining
   .worth → value
   =amount → amount
-  =behind → value
+  =behind → asset | value
   =coinsBehind → value.moved | value
   =counted → value
   =debit → add#0:id
@@ -2211,7 +2211,7 @@ live/moves/sending/rows.ts
   =late → takes
   =one → value
   =them → to
-  =there → value
+  =there → value | to
   =tx → out
   =unread → takes
   =what → amount | coin
@@ -7359,7 +7359,7 @@ ui/from-wallet/words.ts
   #, already taken off → fee
   , # of → times.done
   . Each may take # from your wallet, and no → gives
-  .amount → round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | round·2·floor | ask.give | ask | least | most ×2 | others.cut | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
+  .amount → round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | round·2·floor | ask.give | ask | least | before | most ×2 | others.cut | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
   .asset → least
   .each → most
   =all → have
@@ -7384,6 +7384,7 @@ ui/from-wallet/words.ts
   At worst, for one ## → price
   It took → went
   Market price then, at most # worse → within
+  Permission for ## → gives.amount | gives
   The network takes → takes
   You allow # trades, one → ask
   You get about → about
@@ -11387,6 +11388,7 @@ const RIGHT: readonly string[] = [
   "ui/glass/sums.tsx many(x.left ?? '0', 5)",
   // A name of the code's own, and words that say what isn't there because it couldn't be read.
   "live/copy/look-only.ts 'no stop'",
+  "live/money/have.ts 'protected'",
   "live/risk/walk.ts 'no stop'",
   'ui/columns/state.tsx `no ${no.why}`',
   "ui/columns/state.tsx 'no'",

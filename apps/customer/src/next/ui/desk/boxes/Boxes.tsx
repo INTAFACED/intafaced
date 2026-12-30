@@ -11,6 +11,7 @@ import {
   startTransition,
   useContext,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -31,6 +32,7 @@ import { madeOf, useBox } from '../chart';
 import { type Box, kinds, type Link } from './desks';
 import { KINDS, marks, sends } from './kinds';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
+import { place } from './place';
 import { Hand } from './hand';
 import { roomOf, sharpOf } from '../../../base/size';
 import { boxOf, type Now, Store } from './store';
@@ -43,6 +45,7 @@ import './narrow.css';
 import { DeskSeat, DeskSize } from '../../../base/desk-entry';
 import { keys } from '../../../base/keys';
 import { nextFrame } from '../../../base/windows';
+import { whenLaidOut } from '../../../base/rest';
 import { useAskAtHand } from '../../../base/ask-ahead';
 
 function MarketBar({ market }: { market: string }) {
@@ -122,7 +125,7 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       windows: new Map(),
       homes: new Map(),
       room: () => {},
-      second: (on) => make(new Store(kinds, kept, undefined, top, { desks: store.read().desks, on })),
+      second: (on) => make(new Store(kinds, kept, undefined, top, { on, opener: store })),
     });
     const room = typeof window !== 'undefined' ? roomOf(window, opens.current ?? undefined) : null;
     // The bars above and below, as `desk.css` puts them on whole dots. One point off, and the whole desk is drawn and laid out twice as it opens.
@@ -668,9 +671,10 @@ export function Desk() {
     store.measure(w, h);
   }, [store, w, h]);
   // React ends the effects of a parent before those of what stands in it, so every box can ask this as it goes.
-  const goes = useRef({ all: false }).current;
+  const goes = useRef({ all: false, back: false }).current;
   useLayoutEffect(() => {
     goes.all = false;
+    goes.back = true;
     return () => void (goes.all = true);
   }, [goes]);
   useLayoutEffect(() => {
@@ -684,8 +688,7 @@ export function Desk() {
   const all = useMemo(() => groups(desk.tree), [desk]);
   const marked = useMemo(() => marks([...Object.values(desk.boxes), ...Object.values(now.away)]), [desk, now.away]);
   // A box out there and one here may have the same name: every desk has a first chart. The one out there keeps its place in React.
-  const keyOf = (id: Id) =>
-    id[0] === '@' ? id.slice(1) + ':' + now.away[id.slice(1)]!.kind : (now.away[id] ? '~' : '') + id + ':' + desk.boxes[id]!.kind;
+  const keyOf = (id: Id) => store.panelKey(id, now);
   const host = (id: Id) => {
     const key = keyOf(id);
     let el = hosts.current.get(key);
@@ -696,6 +699,19 @@ export function Desk() {
     }
     return el;
   };
+  // A desk that is built behind Home has no layout effects yet, so its boxes stood empty and all they hold was laid out on the first way there.
+  useInsertionEffect(() =>
+    whenLaidOut((room, size) => {
+      if (ref.current || !w) return;
+      const slots = new Map([...room.querySelectorAll<HTMLElement>('.boxes > .box')].map((el) => [el.dataset.box, el]));
+      for (const g of all)
+        for (const id of g.tabs) {
+          const slot = slots.get(id);
+          slot?.append(host(id));
+          if (slot && g.on === id) place(slot, rects.groups.get(g.g)!, size);
+        }
+    }),
+  );
   // Only a change of the desk glides. A window that changes its size doesn't.
   const stood = area.w + 'x' + area.h,
     gliding = settled.current === stood;
@@ -711,7 +727,9 @@ export function Desk() {
     last.current = { now, brought: store.brought };
     const root = ref.current!,
       here = root.ownerDocument === document;
-    hand.glide.go(root, here && byHand && was.away === away, !gliding);
+    // Nor one that somebody comes back to: nothing on it changed place, but every box had said goodbye as it was left.
+    hand.glide.go(root, here && byHand && was.away === away, !gliding || goes.back);
+    goes.back = false;
   });
   useEffect(() => hand.glide.listen(ref.current!.ownerDocument.defaultView ?? window), [hand]);
   useLayoutEffect(() => {
@@ -756,7 +774,7 @@ export function Desk() {
               const fills = now.full === id;
               return (
                 <Slot
-                  key={id}
+                  key={keyOf(id)}
                   id={id}
                   kind={desk.boxes[id]!.kind}
                   host={host(id)}
@@ -780,7 +798,7 @@ export function Desk() {
                 <Content
                   id={id}
                   at={at}
-                  seat={key}
+                  seat={store.seat(key)}
                   box={b}
                   g={g}
                   marked={marked(b)}

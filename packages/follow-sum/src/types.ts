@@ -38,6 +38,28 @@ export interface Move {
   readonly worth: Amount;
 }
 
+/** Money that came to a part of the account or left it without a futures trade. Null: something happened, and nobody knows how much of it was there. */
+export interface PartMove {
+  readonly atMs: number;
+  readonly futures: Amount | null;
+  readonly dollars: Amount | null;
+}
+
+/**
+ * Which of their money stands behind their futures. The whole account isn't it: coins, a vault and dollars kept apart carry no futures position.
+ * `apart`: the futures have dollars of their own, and `futures` is what the exchange counted there. `together`: all dollars of the account stand
+ * behind them. Then `futures` tells only what the exchange has set aside for open positions, and all dollars are worked out back from `dollars`.
+ * Null: nothing says which of the two it is.
+ */
+export interface Purse {
+  readonly kept: 'apart' | 'together' | null;
+  /** All dollars at `openAtMs`, with the open profit. Null: not told. */
+  readonly dollars: Amount | null;
+  readonly futures: readonly Worth[];
+  /** Null: not all of them are told. */
+  readonly moves: readonly PartMove[] | null;
+}
+
 export interface Bar {
   readonly openMs: number;
   readonly open: Amount;
@@ -73,6 +95,8 @@ export interface Market {
   readonly gapBps: Amount;
   /** The smallest first, and at least one. */
   readonly steps: readonly MarginStep[];
+  /** `shared`: all of somebody's money stands behind a position here. `own`: only what was set aside for this one, and it can be gone alone. */
+  readonly margin: 'shared' | 'own';
 }
 
 /** Everything the sum rests on. Whoever makes it says what is missing; the sum itself never guesses. */
@@ -92,6 +116,7 @@ export interface Tape {
   readonly worth: readonly Worth[];
   /** As far as the exchange still tells of them. What is missing shows in `worth`, and is never guessed. */
   readonly moves: readonly Move[];
+  readonly purse: Purse;
   /** By coin. What isn't in here can't be followed, and is named. */
   readonly markets: ReadonlyMap<string, Market>;
   /** Markets the exchange has closed since. Whoever followed then would have traded there, and nobody knows any more how that ended. */
@@ -168,15 +193,22 @@ export interface Run {
   readonly limited: number;
   /** When the loss limit ended it. */
   readonly stoppedAtMs: number | null;
+  /**
+   * What the hour after that could have taken or brought as well. The limit is looked at once an hour, so whoever held a hair less was still above it
+   * and stayed until a later look. `brought` reaches at least up to the limit. Zero: nothing was stopped.
+   */
+  readonly hourAfterStop: { readonly took: Amount; readonly brought: Amount };
   /** When the exchange closed everything by force, because too little money was left behind it. By every order in which the prices can have come. */
   readonly forcedAtMs: number | null;
   /** When that can have happened first: it depends on the order in which the prices came inside a bar, and nobody knows it. */
   readonly forcedPerhapsAtMs: number | null;
+  /** When the exchange first closed a position alone, because the money set aside for it was gone. */
+  readonly endedAloneAtMs: number | null;
   /** The deepest fall from the highest point before it, as a part of that point: at each full hour, after each order and after each payment. */
   readonly worstFall: Amount;
   /** By the known prices it can't have been deeper than this between two of those looks: from the best price of every bar down to the worst one, all at once. Never more than all of it. */
   readonly worstFallInside: Amount;
-  /** Positions whose size rests on a guess, because nobody knows how much money the trader had just then. */
+  /** Positions whose size rests on a guess, because nobody knows how much money stood behind the trader's futures just then. */
   readonly guessed: number;
   /** Trades that made the trader's position larger while they were followed, and how many of them led to an order. */
   readonly grew: { readonly theirs: number; readonly copied: number };
@@ -186,6 +218,10 @@ export interface Run {
   readonly hoursHeld: number;
   /** Those of them whose cost nobody could work out. */
   readonly fundingUnknown: number;
+  /** What those hours can have cost or brought at the most: the exchange lets nobody pay more than that. */
+  readonly fundingAtMost: Amount;
+  /** The days they lie on: with the rate of each hour nothing of them stays unknown. */
+  readonly untold: readonly { readonly coin: string; readonly dayMs: number; readonly hours: number }[];
   /** Those of them for which no price is left. */
   readonly hoursUnpriced: number;
   /** Positions that were closed at a price from hours before, because no later one is left. */

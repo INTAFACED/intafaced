@@ -69,6 +69,7 @@ function memoryVouches() {
   return {
     add: async (recovery: Recovery, vouch: Vouch) => (kept.push({ for: name(recovery), vouch }), true),
     of: async (recovery: Recovery) => kept.filter((one) => one.for === name(recovery)).map((one) => one.vouch),
+    asking: async () => [],
   };
 }
 
@@ -198,12 +199,17 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() }),
       store,
       open: () => watchedChain(rpcUrl),
+      walletsOf: async () => [daily.address, fresh.address],
       publish: async (warning) => void said.push(warning),
       onError: (err) => {
         throw err;
       },
     });
-    await warnings.follow(ALICE, chain.id, safe);
+    await warnings.follow(ALICE, { chainId: chain.id, account: safe });
+    // What ends somebody's part in it is read too, though nothing is said of it.
+    const { block } = await watchedChain(rpcUrl).head();
+    const names = (await watchedChain(rpcUrl).logs(keeper, 0n, block)).map((one) => one.name);
+    expect(names).toEqual(expect.arrayContaining(['GuardiansSet', 'HeirSet', 'DailySet']));
 
     // The thief has the daily key.
     expect(await send(daily, pay(thief, 61n))).toBe(false);
@@ -386,6 +392,12 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       signatures.map((one) => one.signer),
       signatures.map((one) => one.signature),
     ]);
+    // Once they have run out by the network's own clock, the contract takes none, and nobody is told that enough have signed.
+    const inTime = await tester().snapshot();
+    await later(BigInt(deadline - (await look()).now));
+    expect(await use.vouched(recovery)).toEqual({ claim: null, threshold: 2, signatures: [] });
+    expect(await handedIn(newOwner, recover)).toBe('not allowed');
+    await tester().revert({ id: inTime });
     expect(await handedIn(newOwner, recover)).toBe('done');
     expect((await look()).state?.next).toMatchObject({ owner: newOwner.address, byGuardians: true });
     expect(await handedIn(key, call('pay', [safe, coin, shop, 1n]))).toBe('disputed');
@@ -457,6 +469,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() }),
       store,
       open: () => watchedChain(rpcUrl),
+      walletsOf: async () => [fresh.address],
       publish: async ({ warning }) => void said.push(warning),
       onError: (err) => {
         throw err;

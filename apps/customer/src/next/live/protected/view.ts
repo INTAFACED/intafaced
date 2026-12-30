@@ -58,12 +58,13 @@ export function coinsBy(view: ProtectedAccountView, { tokens }: Reads): Readonly
   return by;
 }
 
+const isPar = (asset: string, { tokens }: Reads): boolean => isDollar(asset) || tokens.some((one) => one.dollar && one.coin === asset);
 /** In dollars. `up`: what somebody could take is never said smaller than it is. */
-function worthOf(asset: string, amount: Dec, { price, tokens }: Reads, up = false): Dec | null {
+function worthOf(asset: string, amount: Dec, of: Reads, up = false): Dec | null {
   const much = dec(amount);
   if (much === null) return null;
   if (much === ZERO) return '0';
-  const each = isDollar(asset) || tokens.some((one) => one.dollar && one.coin === asset) ? '1' : price(asset);
+  const each = isPar(asset, of) ? '1' : of.price(asset);
   const one = dec(each);
   if (one === null) return null;
   // both have 18 digits behind the point
@@ -83,6 +84,8 @@ export interface Mine {
   readonly wallet: string | null;
   /** Their wallets, also those that aren't open. */
   readonly wallets: readonly (string | null)[];
+  /** Every key they made that this device or our service knows of. */
+  readonly keys: readonly string[];
 }
 export function accountOf(
   { chainId, account, network }: { chainId: number; account: string; network: string },
@@ -157,6 +160,7 @@ export function accountOf(
           from: ms(state.next.from),
           until: ms(state.next.until),
           overrules: state.next.overrules,
+          yours: mine.keys.some((one) => same(one, state.next?.owner ?? null)),
         }
       : null,
     waiting: view.waiting.map((one) => ({ id: one.id, deed: deed(one.asked), from: ms(one.from), until: ms(one.until) })),
@@ -198,6 +202,7 @@ function coinOf(one: ProtectedAccountToken, coins: Coins, reads: Reads, who: Who
     asset,
     holds,
     worth: holds === null ? null : worthOf(asset, holds, reads),
+    ...(isPar(asset, reads) ? { dollar: true as const } : {}),
     aDay: of(one.perDay).amount,
     perPayee: of(one.perPayee).amount,
     left: of(one.left).amount,

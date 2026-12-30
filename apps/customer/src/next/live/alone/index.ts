@@ -25,7 +25,7 @@ import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneStep } from '
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { wrongWith, type Allowed } from './may-sign';
-import { AWAY, isLost, OTHER, SILENT, UNSAID, wordsOf } from './said';
+import { AWAY, isLost, isSaid, OFF_HERE, OTHER, OVER, SILENT, wordsAtStart, wordsOf } from './said';
 import { moneyOf, nowOf, resultOf, runOf } from './shape';
 
 type Signature = z.input<typeof strategyRunSignedSchema>;
@@ -55,7 +55,11 @@ export interface AloneDeps {
   /** The last that was read there: a wallet of theirs still did something by itself. It goes on doing that while our service for it is away. */
   readonly walletActs: Store<Known<boolean>> & { set(next: boolean): void };
   /** What was begun here and isn't done yet. */
-  readonly asks: Store<Known<readonly AloneAsk[]>> & { set(next: readonly AloneAsk[]): void };
+  readonly asks: Store<Known<readonly AloneAsk[]>> & {
+    set(next: readonly AloneAsk[]): void;
+    /** Takes what another tab wrote a moment ago. */
+    look(): void;
+  };
   /** Has the open wallet end what only it can end. */
   readonly endWallet: (elsewhere: boolean) => Promise<{ readonly ok: true } | Refused>;
   readonly wait?: (ms: number) => Promise<void>;
@@ -64,7 +68,9 @@ type Typed = NonNullable<z.output<(typeof STRATEGY_RUNS_START)['output']>['sign'
 
 const LOOK_MS = 10_000;
 const RETRY_MS = 3_000;
-const RESULT_MS = 30_000;
+/** What it makes, while somebody looks at it. A trade closes at the exchange, so a page that is slower than this shows an amount that is over. */
+const RUNS_MS = 4_000;
+const RESULT_MS = 8_000;
 /** A line beside a total, on pages that are open all day. A press here asks at once. */
 const MONEY_MS = 60_000;
 /** Between a signature and the next one the exchange has to answer. */
@@ -92,7 +98,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
     deps.read(key(user, 'now'), (signal) => api().call(STRATEGY_RUNS_NOW, {}, { signal }), LOOK_MS, RETRY_MS),
   );
   const listRead = perKey((user) =>
-    deps.read(key(user, 'runs'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), LOOK_MS, RETRY_MS),
+    deps.read(key(user, 'runs'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), RUNS_MS, RETRY_MS),
   );
   const moneyRead = perKey((user) =>
     deps.read(key(user, 'money'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), MONEY_MS, LOOK_MS),
@@ -140,10 +146,23 @@ export function createAlone(deps: AloneDeps): AlonePart {
     const now = deps.asks.read();
     return 'value' in now ? now.value : [];
   };
-  const keep = (ask: AloneAsk): void => deps.asks.set([...asks().filter((one) => one.test !== ask.test), ask]);
+  // All tabs write the same list, so each looks before it writes.
+  const keep = (ask: AloneAsk): void => {
+    deps.asks.look();
+    deps.asks.set([...asks().filter((one) => one.test !== ask.test), ask]);
+  };
   const drop = (id: string): void => {
+    deps.asks.look();
     if (asks().some((one) => one.id === id)) deps.asks.set(asks().filter((one) => one.id !== id));
   };
+
+  // Another tab of this browser began or finished one: this one shows it too, before somebody begins it a second time here.
+  if (typeof window !== 'undefined')
+    window.addEventListener('storage', ({ key: of }) => {
+      if (of !== null && !of.endsWith('.alone-asks')) return;
+      deps.asks.look();
+      refresh();
+    });
 
   const no = (words: string, begun = false): AloneStarted => ({ is: 'no', words, begun });
   /** One signature, after everything in it was held against what the person read. */
@@ -163,6 +182,17 @@ export function createAlone(deps: AloneDeps): AlonePart {
     return { words: a.status === 'failed' ? a.message : 'Your wallet didn’t sign it, so it doesn’t trade.' };
   }
 
+  /**
+   * What a wallet signed here, by wallet and exact message. Whatever the answer to it was, the same message is never put before the wallet a second time:
+   * the service asks for it again as long as it hasn't done its work, and then gets this one. Another person starts with none.
+   */
+  let signatures: { readonly user: string; readonly by: Map<string, Signature> } | null = null;
+  const signedBy = (user: string): Map<string, Signature> => {
+    if (signatures?.user !== user) signatures = { user, by: new Map() };
+    return signatures.by;
+  };
+  const messageOf = (owner: string, sign: { readonly actionKey: string; readonly digest: string }): string =>
+    [owner, sign.actionKey, sign.digest].join(' ');
   async function begin(ask: AloneAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> {
     const [user, owner, venue] = [userId.read(), address.read(), deps.venue()];
     // Something of it can stand from an earlier press, its money too. It goes on under the same number until our service says that it is over.
@@ -200,6 +230,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         },
         signed: with_,
       });
+    const done = signedBy(user);
     let signature: Signature | null = null,
       misses = 0;
     for (let round = 0; round < MOST_ROUNDS; round += 1) {
@@ -207,20 +238,20 @@ export function createAlone(deps: AloneDeps): AlonePart {
       if (changed()) return no(OTHER, begun);
       if (!answer.ok) {
         // The same call with the same signature is the question "did that work?".
-        if (isLost(answer) || answer.code === UNSAID) {
+        if (isLost(answer)) {
           const ms = AGAIN_MS[misses++];
-          if (ms === undefined) return { is: 'unanswered', words: SILENT };
+          if (ms === undefined)
+            return signature === null && isSaid(answer) ? no(wordsOf(answer), begun) : { is: 'unanswered', words: SILENT };
           await wait(ms);
           if (changed()) return no(OTHER, begun);
           continue;
         }
-        if (answer.code === 'quant.run_not_signing' || answer.code === 'quant.live_run_reused') {
+        if (OVER.has(answer.code ?? '')) {
           drop(ask.id);
           return no(wordsOf(answer));
         }
-        return no(wordsOf(answer), begun);
+        return no(wordsAtStart(answer, begun), begun);
       }
-      misses = 0;
       const { run, sign, test } = answer.data;
       begun ||= run !== null || (sign !== null && sign.step !== 'open_account');
       if (test?.needsYes) return { is: 'asks', verdict: test.verdict, says: test.says, big: test.isSizeFar, begun };
@@ -239,6 +270,19 @@ export function createAlone(deps: AloneDeps): AlonePart {
         signature = null;
         continue;
       }
+      const before = done.get(messageOf(owner, sign));
+      if (before) {
+        // It hasn't done its work yet. Right after it was brought, that takes a moment.
+        if (signature === before) {
+          const ms = AGAIN_MS[misses++];
+          if (ms === undefined) return { is: 'unanswered', words: SILENT };
+          await wait(ms);
+          if (changed()) return no(OTHER, begun);
+        }
+        signature = before;
+        continue;
+      }
+      misses = 0;
       const account = run?.account ?? '';
       const allowed: Allowed | null =
         sign.step === 'open_account'
@@ -255,6 +299,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
       if (changed()) return no(OTHER, begun);
       begun = true;
       signature = { actionKey: sign.actionKey, signature: { digest: sign.digest, signature: by.signature, signedBy: owner } };
+      done.set(messageOf(owner, sign), signature);
     }
     return { is: 'unanswered', words: SILENT };
   }
@@ -305,29 +350,40 @@ export function createAlone(deps: AloneDeps): AlonePart {
       .data?.runs.find((one) => one.runId === id);
     if (!list) return { ok: false, words: 'It isn’t there any more.' };
     const call = (with_: Signature | null) => api().call(STRATEGY_RUNS_BRING_BACK, { runId: id, signed: with_ });
+    const changed = (): boolean => userId.read() !== user || address.read() !== owner,
+      done = signedBy(user);
     let signature: Signature | null = null,
       moved: Dec | null = null,
       misses = 0;
     try {
       for (let round = 0; round < MOST_ROUNDS; round += 1) {
+        if (changed()) return { ok: false, words: OTHER };
         const answer: Awaited<ReturnType<typeof call>> = await call(signature);
-        if (userId.read() !== user || address.read() !== owner) return { ok: false, words: OTHER };
+        if (changed()) return { ok: false, words: OTHER };
         if (!answer.ok) {
           const ms = isLost(answer) ? AGAIN_MS[misses++] : undefined;
-          if (ms === undefined) return { ok: false, words: isLost(answer) ? SILENT : wordsOf(answer) };
+          if (ms === undefined)
+            return { ok: false, words: isLost(answer) && !(signature === null && isSaid(answer)) ? SILENT : wordsOf(answer) };
           await wait(ms);
           continue;
         }
-        misses = 0;
-        const { amount, sign } = answer.data,
-          last = signature as Signature | null;
+        const { amount, sign } = answer.data;
         if (!sign || amount === null) return { ok: true, amount: moved };
+        const before = done.get(messageOf(owner, sign));
         // The same move again means that it hasn't arrived: it isn't signed twice.
-        if (last?.actionKey === sign.actionKey) return { ok: false, words: SILENT };
+        if (before) {
+          const ms = signature === before ? AGAIN_MS[misses++] : 0;
+          if (ms === undefined) return { ok: false, words: SILENT };
+          if (ms > 0) await wait(ms);
+          [moved, signature] = [amount, before];
+          continue;
+        }
+        misses = 0;
         const by = await signed(sign.typedData, { step: 'bring_back', account: list.account, amount }, { owner, venue });
         if ('words' in by) return { ok: false, words: by.words };
         moved = amount;
         signature = { actionKey: sign.actionKey, signature: { digest: sign.digest, signature: by.signature, signedBy: owner } };
+        done.set(messageOf(owner, sign), signature);
       }
       return { ok: false, words: SILENT };
     } finally {
@@ -352,9 +408,20 @@ export function createAlone(deps: AloneDeps): AlonePart {
       };
     }),
     runs: mine((get, user) =>
-      map(kept(get(listRead(user))), ({ runs }) => runs.map(runOf).sort((a, b) => (b.began ?? Infinity) - (a.began ?? Infinity))),
+      map(kept(get(listRead(user))), ({ runs }) =>
+        runs.map((one) => runOf(one, runs)).sort((a, b) => (b.began ?? Infinity) - (a.began ?? Infinity)),
+      ),
     ),
-    money: mine((get, user) => map(kept(get(moneyRead(user))), ({ runs }) => moneyOf(runs))),
+    money: live(
+      (get) => get(userId) ?? '',
+      (get) => {
+        const user = get(userId),
+          one = user === null ? null : get(moneyRead(user));
+        // Nobody is signed in, or no idea can trade by itself here at all: that is nothing, and not something nobody could read.
+        if (one === null || (!one.data && OFF_HERE.has(one.failure?.code ?? ''))) return { value: null, at: Date.now() };
+        return map(kept(one), ({ runs }) => moneyOf(runs));
+      },
+    ),
     result: perKey((id) => mine((get, user) => map(kept(get(resultRead(`${user} ${id}`))), resultOf))),
     begun: (test) => (userId.read() === null ? null : (asks().find((one) => one.test === test) ?? null)),
     start,

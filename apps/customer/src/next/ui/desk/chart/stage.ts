@@ -2860,6 +2860,11 @@ export class Stage implements Drawn {
     this.keep(this.drawings.filter((d) => d.id !== id));
     return true;
   }
+  dropAll(): void {
+    if (!this.drawings.length) return;
+    this.picked.set(null);
+    this.keep([]);
+  }
   /** A level at an exact price. */
   level(price: Dec): void {
     const id = `${Date.now().toString(36)}l`;

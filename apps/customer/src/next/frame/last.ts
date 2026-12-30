@@ -192,7 +192,7 @@ export default function last(frame: Frame): void {
     const { name, who } = aim,
       now = performance.now(),
       it = [...document.querySelectorAll<HTMLElement>('#root [data-goes]')].find(
-        (el) => nameOf(el) === name && el.offsetWidth && !el.closest('[inert],[hidden],:disabled'),
+        (el) => nameOf(el) === name && el.offsetWidth && !el.closest('[inert],[hidden],[data-rests],:disabled'),
       );
     if (who !== frame.who || now > most) return drop();
     if (!it || real()?.querySelector(OPEN)) {

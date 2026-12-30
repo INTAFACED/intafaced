@@ -6,10 +6,6 @@ import { isZero, plain } from './dec.ts';
 import type { Dec } from '../plug.ts';
 import type { Every } from '../plug/pay.ts';
 
-/** What the list of moves calls the other end where money went into a link, or came out of one. Nobody's name: a handle begins with an @. */
-export const YOUR_LINK = 'Your link';
-export const A_LINK = 'A link';
-
 export type PayWay = 'pay' | 'ask' | 'split';
 export interface PaySaid {
   way: PayWay;
@@ -113,9 +109,76 @@ export const POLITE =
 const NUMBER = String.raw`(?:[$€£¥]\s?)?\d[\d.,]*`,
   /** What may still be missing at its end: the sum, or the person. */
   ENDS = ['', ' 1', ' a', ' to a', ' from a'];
+/** A line that begins like this is a trade, whatever else is in it. */
+const TRADES =
+    /^(?:long|short|buy|sell|bid|close|exit|reduce|trim|take|flip|reverse|cancel|stop|sl|tp|protect|risk|set|leverage|raise|lower)\b/,
+  SHARES = new Set('split splits splitting share sharing divide dividing halve go going settle'.split(' ')),
+  PAYS = new Set(
+    'pay pays paying paid repay repaid prepay send sends sending sent give gives giving gave transfer transferred wire wired lend lends lent borrow borrowed owe owes owed refund refunded reimburse tip tipped invoice charge charged bill request requested requesting ask asks asking asked remind venmo'.split(
+      ' ',
+    ),
+  ),
+  /** What is split or shared at an exchange. */
+  TRADED = new Set(
+    'order orders position positions trade trades chart charts price prices market markets stop stops target targets entry entries margin leverage long short size sizes watchlist layout screen half two'.split(
+      ' ',
+    ),
+  ),
+  /** Before a name: "pay back ana", "pay the landlord", "send money to ana". */
+  FILLS = new Set(
+    'a an the my our some back off out up money cash dollar dollars usd usdc buck bucks euro euros eur pound pounds gbp k m again now just also still each only more it this that all'.split(
+      ' ',
+    ),
+  ),
+  /** Nobody is called that in a line about markets, fees or their own money. */
+  NOBODY = new Set(
+    `${[...TRADED].join(' ')} me my myself i you we us it its is are was were be been do does did done have has had would can could should what when where which who why how if whether then than so and or but not no yes
+    to from with for of in on at by per as about into over under after before until since between any every much many most least less more
+    fee fees funding interest rate rates cost costs commission spread gas tax taxes network maker taker perp perps spot trading wallet account balance exchange broker card bank app desk help support person walle assistant public funds unlock unfreeze freeze open order collateral dividend dividends
+    today tomorrow yesterday last next daily weekly monthly hour hours day days week weeks month months year years minute minutes usually always never
+    btc bitcoin eth ether ethereum solana xrp ripple bnb doge hype usdc usdt gold silver oil nasdaq coin coins token tokens crypto stock stocks share shares profit profits loss losses list idea ideas example examples everything anything nothing something attention alert alerts signal signals`.split(
+      /\s+/,
+    ),
+  ),
+  WITH = new Set('with w between among amongst'.split(' '));
+/** Could this word be somebody? */
+const isSomebody = (w: string | undefined): boolean => w !== undefined && /^@?\p{L}/u.test(w) && !NOBODY.has(w) && !FILLS.has(w);
+/** The first word of a name that says something: "my landlord" is a landlord. */
+const firstOf = (name: string): string =>
+  name
+    .toLowerCase()
+    .split(' ')
+    .find((w) => !FILLS.has(w)) ?? '';
+/** A line that names somebody beside money, however it is put, and also while it is still being typed. A search that is forgotten too often costs nobody anything. */
+function namesPayer(line: string): boolean {
+  const words = line.toLowerCase().match(/@?[\p{L}\d][\p{L}\p{N}_.'’-]*/gu) ?? [],
+    after = (at: number): string | undefined => words.slice(at).find((w) => !FILLS.has(w) && !/^\d/.test(w));
+  const deed = PAYS.has(words[0] ?? '') || SHARES.has(words[0] ?? '');
+  if (words.some((w) => /^@\p{L}/u.test(w) && (deed || isSomebody(w.slice(1))))) return true;
+  if (TRADES.test(words[0] ?? '')) return false;
+  return words.some((word, at) => {
+    if (SHARES.has(word)) {
+      const goes = /^(?:go|going|settle)$/.test(word);
+      if (goes && !/\b(?:halves|half|dutch|splits?|up)\b/.test(line.toLowerCase())) return false;
+      const beside = words.findIndex((w, i) => i > at && WITH.has(w));
+      if (beside > 0 && isSomebody(after(beside + 1))) return true;
+      return (
+        !goes &&
+        at === 0 &&
+        !words.slice(1).some((w) => TRADED.has(w) || (NOBODY.has(w) && /^(?:btc|eth|sol|xrp|coins?|crypto|into)$/.test(w)))
+      );
+    }
+    if (!PAYS.has(word)) return false;
+    // "Pay ana", "send ana money", and "send money to ana", "borrowed 20 from ana".
+    if (isSomebody(after(at + 1))) return true;
+    if (words.some((w, i) => i > at && /^(?:to|from)$/.test(w) && isSomebody(after(i + 1)))) return true;
+    // "Ana owes me 20", "did ana pay me".
+    return at > 0 && isSomebody(words[at - 1]) && words.slice(at + 1).some((w) => /^(?:me|us|back)$/.test(w));
+  });
+}
 /**
  * Is this line about paying, asking or splitting with somebody? Also half typed ("pay @alice"), and with a sum that the form can't read ("pay ana 30 euros"):
- * it is one as soon as it would be one with a plain sum and a name in it.
+ * it is one as soon as it would be one with a plain sum and a name in it, or as soon as it names somebody beside such a word.
  */
 export function aboutPaying(text: string): boolean {
   const line = text.trim().replace(/\s+/g, ' ').replace(POLITE, ''),
@@ -124,10 +187,14 @@ export function aboutPaying(text: string): boolean {
       line.replace(new RegExp(NUMBER, 'u'), '1'),
       line.replace(new RegExp(String.raw`${NUMBER}\s?(?:\p{L}+|[€£¥%])`, 'u'), '1'),
     ];
+  if (namesPayer(line)) return true;
+  // A finished line pays whoever it names, also somebody called Will or Sol, but no place of their own and no price.
+  const whole = readPay(line);
+  if (whole?.names.length) return !whole.names.some((n) => /^(?:\d|(?:me|my|us|spot|perps?|trading|wallet)\b)/i.test(n));
   return sums.some((one) =>
     ENDS.some((end) => {
       const said = readPay(one + end);
-      return said !== null && !said.names.some((n) => /^(?:me|my|us)\b/i.test(n));
+      return said !== null && !said.names.some((n) => /^\d/.test(n) || NOBODY.has(firstOf(n)));
     }),
   );
 }

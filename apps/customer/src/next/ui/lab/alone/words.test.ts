@@ -2,12 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import type { LabResult, LabRow, LabTest, LabTrade } from '../../../plug/lab.ts';
 import type { AloneNow, AloneRun } from '../../../plug/alone.ts';
+import type { Rules } from '../../../plug/rest.ts';
 import {
   againWith,
   againWords,
   askOf,
   besideWords,
   bigWords,
+  dayOver,
   headOf,
   isFar,
   keptOf,
@@ -16,6 +18,8 @@ import {
   lossOf,
   madeOf,
   missingIn,
+  opensAt,
+  roomWords,
   whyNot,
   wrongIn,
   type Form,
@@ -29,7 +33,7 @@ const TEST = partial<LabTest>({
   name: 'Buy the dip',
   step: '1h',
   madeUp: false,
-  asRun: { stop: '4', open: [], each: '1000' },
+  asRun: { stop: '4', target: null, open: [], each: '1000' },
   rates: { fee: '4.5', app: '2.5', spread: '1', slips: '1', lateMs: 1000 },
 });
 const GOOD = partial<LabResult>({
@@ -149,9 +153,53 @@ describe('its limits', () => {
     expect(wrongIn(form('500', '5001', '900', '400'), TEST, ROOM)).toHaveProperty('each');
     expect(wrongIn(form('500', '200', '20', '500'), TEST, ROOM)).toHaveProperty('total');
   });
+  // Catches: a limit that sounds roomy and lets a single losing trade through, or a count that rounds up to one it doesn't allow.
+  it('says how many losing trades they allow', () => {
+    // One of $200 that ends at its stop loses $8.88 with fees.
+    const says = (limit: string, each = '200'): string | null => roomWords(limit, each, TEST);
+    expect(says('20')).toBe('Room for 2 losing trades.');
+    expect(says('8.88')).toBe('Room for 1 losing trade.');
+    expect(says('17.75')).toBe('Room for 1 losing trade.');
+    expect(says('26.63')).toBe('Room for 2 losing trades.');
+    expect(says('26.64')).toBe('Room for 3 losing trades.');
+    // Nothing is counted before both amounts are there, and none that isn't one.
+    for (const [limit, each] of [
+      ['', '200'],
+      ['20', ''],
+      ['x', '200'],
+      ['20', '0'],
+    ] as const)
+      expect(says(limit, each)).toBeNull();
+  });
+  // Catches: "the new day" read as their own midnight, while nothing of theirs opens before eight in the morning.
+  it('says on their own clock when the new day begins', () => {
+    const at = (day: number, h: number): number => new Date(2026, 11, day, h).getTime();
+    expect(opensAt(at(31, 8), at(30, 20))).toBe('tomorrow 08:00');
+    expect(opensAt(at(30, 19), at(30, 11))).toBe('19:00');
+    expect(opensAt(at(31, 0), at(30, 11))).toBe('midnight');
+  });
+  // Catches: somebody who reached their own limit today, starts another idea, and waits for trades that no strategy of theirs may open before the new day.
+  it('knows that nothing may open before the new day', () => {
+    const until = Date.parse('2026-12-31T00:00:00Z'),
+      now = until - 3_600_000,
+      rules = (lost: string | null, met: boolean): Rules =>
+        partial<Rules>({
+          dayLoss: { now: { most: '50', hard: false }, coming: null },
+          today: { lost, trades: null, until },
+          met: met ? { rule: 'dayLoss', holds: true, words: '', until } : null,
+        }),
+      stopped = (ended: number, ownLimit = true) => partial<AloneRun>({ state: 'over', ended, ownLimit });
+    expect(dayOver(rules('50', false), [], now)).toBe(until);
+    // It was reached, and the price came back.
+    expect(dayOver(rules('10', true), [], now)).toBe(until);
+    expect(dayOver(null, [stopped(now - 60_000)], now)).toBe(until);
+    expect(dayOver(rules('49.99', false), [stopped(until - 86_400_001), stopped(now, false)], now)).toBeNull();
+    // Nobody knows what was lost today, so nobody says that it was reached.
+    expect(dayOver(rules(null, true), null, now)).toBeNull();
+  });
   // Catches: a candle or a size that the test filled in going on as if the person had chosen it.
   it('asks for what the test filled in', () => {
-    const open: LabTest = { ...TEST, asRun: { stop: '4', open: ['candle', 'size'], each: '1000' } };
+    const open: LabTest = { ...TEST, asRun: { stop: '4', target: null, open: ['candle', 'size'], each: '1000' } };
     expect(askOf(form(...RIGHT), open, ROOM, null)).toBeNull();
     expect(askOf(form(...RIGHT, { candle: true }), open, ROOM, null)?.named).toEqual(['candle', 'size']);
   });
@@ -182,7 +230,8 @@ it('begins with the doubt while a run that made money has too few trades', () =>
   expect(madeOf('4.12', 5, false)).toEqual({ tone: 'up', begins: 'It has' });
   expect(madeOf('-4.12', 2, false)).toEqual({ tone: 'down', begins: 'It has' });
   // How many trades it closed isn't read yet, so nobody can say that a gain is sure.
-  expect(madeOf('4.12', null, false)).toEqual({ tone: '', begins: 'It has' });
+  expect(madeOf('4.12', null, false)).toEqual({ tone: '', begins: 'Too early to say: it has' });
+  expect(madeOf('4.12', null, true)).toEqual({ tone: '', begins: 'Too early to say: it' });
   expect(madeOf('-4.12', null, true)).toEqual({ tone: 'down', begins: 'It' });
 });
 // Catches: "Everything is off" on the page while a wallet still buys by itself, something is still being closed, or a service didn't answer.

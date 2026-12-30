@@ -3,7 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import type { Context } from '@intafaced/contracts/trpc';
+import { TRPCError, type Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
 import { formatAmount, parseAmount as a, sub } from '@intafaced/ledger-client/money';
 import { subAccountTransferAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
@@ -12,6 +12,7 @@ import { UserVenueDoorError } from '../../venue/user-venue-door.js';
 import { EverythingOff } from './everything-off.js';
 import type { AsksStill, StillActs } from './still-acts.js';
 import { labTests, type LabTests } from './lab-tests.js';
+import { LiveRunError } from './live-runs.js';
 import { BUILDER, moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 import { StrategyDoor } from './strategy-door.js';
 import { strategyRunsRouter } from './strategy-runs-router.js';
@@ -42,9 +43,10 @@ describe('the door to strategies that trade by themselves', () => {
       who = w.person,
       isOn = true,
       still = [],
-    }: { lab?: LabTests | null; who?: Principal; isOn?: boolean; still?: AsksStill[] } = {},
+      on = isOn ? w.first : w.process({ signals: false }),
+    }: { lab?: LabTests | null; who?: Principal; isOn?: boolean; still?: AsksStill[]; on?: SignalWorld['first'] } = {},
   ) => {
-    const { door, runs, signals, live } = isOn ? w.first : w.process({ signals: false });
+    const { door, runs, signals, live } = on;
     const everything = new EverythingOff({ byItself: door.byItself, runs, others: [], still });
     const service = new StrategyDoor({
       door,
@@ -372,7 +374,7 @@ describe('the door to strategies that trade by themselves', () => {
             asOf: w.now(),
           }
         : submit(action, signature);
-    await expect(caller.start(last)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(caller.start(last)).rejects.toMatchObject({ code: 'CONFLICT' });
     w.venue.submit = submit;
     const over = await caller.start(start);
     expect(over).toMatchObject({ run: { state: 'over', trades: false }, sign: null });
@@ -466,13 +468,110 @@ describe('the door to strategies that trade by themselves', () => {
       expect(sign?.step).toBe(step);
       const refusal = { venueId: 'practice', code: 'venue_rejected', detail: 'TEST: no' } as const;
       w.wire.submit = async () => ({ definite: true, accepted: false, refusal, asOf: w.now() });
-      await expect(caller.start(await signs(w, start, sign))).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+      await expect(caller.start(await signs(w, start, sign))).rejects.toMatchObject({ code: 'CONFLICT' });
       w.wire.submit = null;
-      for (const again of [start, await signs(w, start, sign)])
-        await expect(caller.start(again)).rejects.toMatchObject({ code: expect.stringMatching(/CONFLICT|BAD_REQUEST/) });
+      await expect(caller.start(await signs(w, start, sign))).rejects.toMatchObject({ code: 'CONFLICT' });
+      if (step === 'open_account') await expect(caller.start(start)).rejects.toMatchObject({ code: 'CONFLICT' });
+      else expect(await caller.start(start)).toMatchObject({ run: { state: 'over', trades: false }, sign: null });
       expect((await begin(w, caller, asked(w))).run.state).toBe('running');
     },
   );
+
+  /** What a call was refused with, by the name that the app reads. */
+  const refusedWith = async (call: Promise<unknown>): Promise<unknown> => {
+    const error: unknown = await call.then(
+      () => fail('it was not refused'),
+      (refused: unknown) => refused,
+    );
+    return error instanceof TRPCError && error.cause instanceof LiveRunError ? error.cause.code : error;
+  };
+  const OVER = 'quant.run_not_signing';
+  const REFUSED = { venueId: 'practice', code: 'venue_rejected', detail: 'TEST: no' } as const;
+  const upTo = async (w: SignalWorld, start: Asked, step: Sign['step']) => {
+    const caller = callerOf(w);
+    let { sign } = await caller.start(start);
+    while (sign && sign.step !== step) ({ sign } = await caller.start(await signs(w, start, sign)));
+    return signs(w, start, sign);
+  };
+  const moves = (w: SignalWorld) => w.sent.filter(({ intent }) => intent.kind === 'sub_account_transfer').length;
+
+  // Catches: money that moves a second time, because a refusal that lifts sounded like the end of the start and the next one got a new number.
+  it.each([
+    { by: 'their own freeze', step: 'move_money' },
+    { by: 'their own freeze', step: 'let_it_trade' },
+    { by: 'a halt', step: 'move_money' },
+    { by: 'a halt', step: 'let_it_trade' },
+  ] as const)('keeps a start through $by at $step, and the same signature then moves the money once', async ({ by, step }) => {
+    const w = world();
+    const start = asked(w);
+    const last = await upTo(w, start, step);
+    const isFreeze = by === 'their own freeze';
+    if (isFreeze) w.freeze.frozenUsers.add(w.userId);
+    const refusing = isFreeze ? callerOf(w) : callerOf(w, { on: w.process({ halted: true }) });
+    const code = isFreeze ? 'quant.account_frozen' : 'quant.strategy_halted';
+    expect(await refusedWith(refusing.start(start))).toBe(code);
+    if (isFreeze) expect(await refusedWith(refusing.start(last))).toBe(code);
+    w.freeze.frozenUsers.clear();
+    const caller = callerOf(w);
+    for (let press = 0; press < 3; press += 1) await caller.start(last);
+    expect((await begin(w, caller, start)).run).toMatchObject({ runId: start.runId, state: 'running' });
+    expect(moves(w)).toBe(1);
+    expect(formatAmount((await w.look(null)).equity)).toBe('9000');
+    expect((await w.venue.subAccounts(w.main)).value).toHaveLength(1);
+  });
+
+  // Catches: a refusal that ends a start and sounds like one that lifts, so that somebody presses the same dead start again.
+  it.each([{ step: 'open_account' }, { step: 'app_fee' }, { step: 'move_money' }, { step: 'let_it_trade' }] as const)(
+    'says at once that a start is over when the exchange refuses its $step, and the next one takes over what it left',
+    async ({ step }) => {
+      const w = world();
+      const caller = callerOf(w);
+      const start = asked(w);
+      const last = await upTo(w, start, step);
+      w.wire.submit = async () => ({ definite: true, accepted: false, refusal: REFUSED, asOf: w.now() });
+      expect(await refusedWith(caller.start(last))).toBe(OVER);
+      w.wire.submit = null;
+      const again = await caller.start(last).catch(() => null);
+      expect(again?.run?.state ?? 'over').toBe('over');
+      w.wait(1000);
+      expect((await begin(w, caller, asked(w))).run.state).toBe('running');
+      expect((await w.venue.subAccounts(w.main)).value).toHaveLength(1);
+      expect(formatAmount((await w.look(null)).equity)).toBe('9000');
+    },
+  );
+
+  // Catches: "over" said of a start whose account went to another one, only with the press after.
+  it('says that a start is over when another strategy got its account first', async () => {
+    const w = world();
+    const start = asked(w);
+    await upTo(w, start, 'app_fee');
+    const store = w.first.store;
+    await begin(w, callerOf(w), asked(w));
+    const fresh = asked(w);
+    const kept = store.begin.bind(store);
+    store.begin = async () => 'in_use';
+    const said = await refusedWith(upTo(w, fresh, 'app_fee'));
+    store.begin = kept;
+    expect(said).toBe(OVER);
+    expect((await callerOf(w).start(start)).sign?.step).toBe('app_fee');
+  });
+
+  // Catches: "over, start it again" said of a run that trades, because another press of the same start was quicker.
+  it('never says that a start is over while it trades', async () => {
+    const w = world();
+    const start = asked(w);
+    const last = await upTo(w, start, 'let_it_trade');
+    const { runs } = w.first;
+    const submit = runs.submit.bind(runs);
+    runs.submit = async (...it) => {
+      runs.submit = submit;
+      await submit(...it);
+      return submit(...it);
+    };
+    expect(await refusedWith(callerOf(w).start(last))).toBe('quant.live_plan_unavailable');
+    expect((await callerOf(w).start(last)).run).toMatchObject({ state: 'running', trades: true });
+    expect(moves(w)).toBe(1);
+  });
 
   // Catches: a start that came to nothing and takes the positions and the trades of the strategy that really runs there out of sight.
   it('goes on telling what a run holds and did while a later start on its account came to nothing', async () => {
@@ -682,6 +781,90 @@ describe('the door to strategies that trade by themselves', () => {
     return { runId, account: run.account, back: { runId, signed: await signed(w, sign) } };
   };
 
+  // Catches: an account that is given away while its money is still on its way home, because another start on it was refused meanwhile.
+  it.each([
+    { refused: 'the same run started again with other terms', over: { orderValue: '999' } },
+    { refused: 'the same run started again as it was', over: {} },
+  ])('keeps an account for the move home that has no answer, whatever else is refused: $refused', async ({ over: other }) => {
+    const w = world();
+    const caller = callerOf(w);
+    const first = asked(w);
+    const { run } = await begin(w, caller, first);
+    await caller.stop({ runId: first.runId, positions: 'close' });
+    await w.first.runs.tick();
+    const { sign } = await caller.bringBack({ runId: first.runId });
+    const back = { runId: first.runId, signed: await signed(w, sign!) };
+    let arrives = async (): Promise<unknown> => undefined;
+    w.wire.submit = async (_prepared, forward) => {
+      arrives = forward;
+      return LOST;
+    };
+    await expect(caller.bringBack(back)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    w.wire.submit = null;
+    expect((await caller.start(asked(w))).sign?.step).toBe('open_account');
+    await caller.start({ ...first, ...other }).catch(() => undefined);
+    const next = await begin(w, caller, asked(w));
+    expect(next.run.account).not.toBe(run.account);
+    await arrives();
+    // Now that it arrived, the account is free again, and a start brings all of the money.
+    expect(formatAmount((await w.look(run.account)).equity)).toBe('0');
+    expect(formatAmount((await w.look(next.run.account)).equity)).toBe('1000');
+    const later = await begin(w, caller, asked(w));
+    expect(later.run.account).toBe(run.account);
+    expect(formatAmount((await w.look(run.account)).equity)).toBe('1000');
+  });
+
+  // Catches: money that arrives late for a start that was taken back, on an account that says it is empty or that a second start brought money to.
+  it('keeps an account for the money that is still on its way there, also once its start was taken back', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const first = asked(w);
+    let answer = await caller.start(first);
+    while (answer.sign && answer.sign.step !== 'move_money')
+      answer = await caller.start({ ...first, signed: await signed(w, answer.sign) });
+    const account = answer.run!.account;
+    const money = { ...first, signed: await signed(w, answer.sign!) };
+    let arrives = async (): Promise<unknown> => undefined;
+    w.wire.submit = async (_prepared, forward) => {
+      arrives = forward;
+      return LOST;
+    };
+    await expect(caller.start(money)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    w.wire.submit = null;
+    expect((await caller.stop({ runId: first.runId, positions: 'close' })).state).toBe('over');
+    const open = { code: 'SERVICE_UNAVAILABLE', message: expect.stringContaining('last move') };
+    await expect(caller.bringBack({ runId: first.runId })).rejects.toMatchObject(open);
+    const next = await begin(w, caller, asked(w));
+    expect(next.run.account).not.toBe(account);
+    await arrives();
+    expect(formatAmount((await w.look(account)).equity)).toBe('1000');
+    // It arrived, so it is told and can come home, once.
+    const { amount, sign } = await caller.bringBack({ runId: first.runId });
+    expect(amount).toBe('1000');
+    expect(await caller.bringBack({ runId: first.runId, signed: await signed(w, sign!) })).toEqual({ amount: null, sign: null });
+    expect(formatAmount((await w.look(account)).equity)).toBe('0');
+    expect(w.sent.filter(({ intent }) => intent.kind === 'sub_account_transfer')).toHaveLength(3);
+  });
+
+  // Catches: money that is signed for a start that somebody took back in just that moment, in another tab.
+  it('sends no money for a start that was taken back before its signature came', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const first = asked(w);
+    let answer = await caller.start(first);
+    while (answer.sign && answer.sign.step !== 'move_money')
+      answer = await caller.start({ ...first, signed: await signed(w, answer.sign) });
+    const money = { ...first, signed: await signed(w, answer.sign!) };
+    const submit = w.first.door.submit.bind(w.first.door);
+    w.first.door.submit = async (...args) => {
+      await caller.stop({ runId: first.runId, positions: 'close' });
+      return submit(...args);
+    };
+    await expect(caller.start(money)).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(w.sent.filter(({ intent }) => intent.kind === 'sub_account_transfer')).toEqual([]);
+    expect(await caller.bringBack({ runId: first.runId })).toEqual({ amount: null, sign: null });
+  });
+
   // Catches: a signature from before, that takes the money away under the strategy that trades on that account by now.
   it('takes no money from an account that a later strategy uses, whenever it was signed for', async () => {
     const w = world();
@@ -758,7 +941,6 @@ describe('the door to strategies that trade by themselves', () => {
     // The second press comes a moment later. The account goes with the first one's answer all the same.
     w.wait(1_000);
     await expect(caller.bringBack(back)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
-    await expect(w.first.runs.start(w.person, {}, w.asked(account), 'DE')).rejects.toMatchObject({ code: 'quant.signal_account_in_use' });
     goesOn.now();
     expect(await first).toEqual({ amount: null, sign: null });
     w.first.door.submit = submit;
@@ -767,6 +949,22 @@ describe('the door to strategies that trade by themselves', () => {
       expect(await caller.bringBack({ runId })).toEqual({ amount: null, sign: null });
     }
     expect((await w.first.runs.start(w.person, {}, w.asked(account), 'DE')).state).toBe('signing');
+  });
+
+  // Catches: a strategy that gets the account in the moment before the signature of its move home is stored, and then loses the money it starts with.
+  it('gives the account either to a new strategy or to the move home, whichever is stored first', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { account, back } = await over(w, caller);
+    const submit = w.first.door.submit.bind(w.first.door);
+    w.first.door.submit = async (...args) => {
+      w.first.door.submit = submit;
+      expect((await w.first.runs.start(w.person, {}, w.asked(account), 'DE')).state).toBe('signing');
+      return submit(...args);
+    };
+    await expect(caller.bringBack(back)).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('still trades') });
+    expect(formatAmount((await w.look(account)).equity)).toBe('1000');
+    expect(w.sent.filter(({ intent }) => intent.kind === 'sub_account_transfer' && intent.direction === 'out_of_sub_account')).toEqual([]);
   });
 
   // Catches: the money of one account asked for by two of its runs: a second signature while the first move has no answer, and both of them go through.
@@ -852,26 +1050,36 @@ describe('the door to strategies that trade by themselves', () => {
   );
 
   // Catches: an account that nobody gets any more, and money that stays there, because a press or a start died in the middle.
-  it.each([{ movesMoney: true }, { movesMoney: false }])(
-    'lets go what a process left behind (it moved money: $movesMoney)',
-    async ({ movesMoney }) => {
-      const w = world();
-      const caller = callerOf(w);
-      const { runId, account, back } = await over(w, caller);
-      const where = { venueId: 'practice', subAccount: account };
-      const gone = { userId: w.userId, by: 'TEST: it died', movesMoney, at: w.now() };
-      expect(await w.first.store.hold(where, gone)).toBe('held');
-      await expect(caller.bringBack(back)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+  it('lets go what a start left behind, and only after a minute', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { account, back } = await over(w, caller);
+    const where = { venueId: 'practice', subAccount: account };
+    expect(await w.first.store.hold(where, { userId: w.userId, runId: randomUUID(), at: w.now() })).toBe('held');
+    await expect(caller.bringBack(back)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    expect((await caller.start(asked(w))).sign?.step).toBe('open_account');
+    w.wait(61_000);
+    expect((await caller.start(asked(w))).sign?.step).toBe('let_it_trade');
+  });
+
+  // Catches: the same after a press that signed for a move and died before it was sent: no time that passes tells what became of it.
+  it('keeps the account for a move that a process left behind, until a press goes on with it', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { runId, account, back } = await over(w, caller);
+    w.wire.submit = async () => {
+      throw new Error('TEST: it died');
+    };
+    await expect(caller.bringBack(back)).rejects.toThrow();
+    w.wire.submit = null;
+    for (const wait of [0, 61_000, 24 * 60 * 60_000]) {
+      w.wait(wait);
       expect((await caller.start(asked(w))).sign?.step).toBe('open_account');
-      w.wait(61_000);
-      // A start takes only what another start left. What moved money goes on with a press first.
-      expect((await caller.start(asked(w))).sign?.step).toBe(movesMoney ? 'open_account' : 'let_it_trade');
-      if (!movesMoney) return;
-      expect(await caller.bringBack(back)).toEqual({ amount: null, sign: null });
-      expect(await caller.bringBack({ runId })).toEqual({ amount: null, sign: null });
-      expect((await w.first.runs.start(w.person, {}, w.asked(account), 'DE')).state).toBe('signing');
-    },
-  );
+    }
+    expect(await caller.bringBack(back)).toEqual({ amount: null, sign: null });
+    expect(await caller.bringBack({ runId })).toEqual({ amount: null, sign: null });
+    expect((await w.first.runs.start(w.person, {}, w.asked(account), 'DE')).state).toBe('signing');
+  });
 
   // Catches: a move that never arrived, and either its account is given away, or it is asked for once more under a second signature.
   it('sends a move that never arrived once more as it was signed, and until then the account is taken', async () => {

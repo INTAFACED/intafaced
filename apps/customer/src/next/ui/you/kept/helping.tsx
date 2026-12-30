@@ -11,8 +11,9 @@ import { Mark, Press } from '../bits.tsx';
 import { Copy } from './copy.tsx';
 import { addressIn, linkBad, long } from './ends.ts';
 import { Heard, Order } from './order.tsx';
-import { Setting, short, startFrom } from './protect.tsx';
+import { Setting, startFrom } from './protect.tsx';
 import { at } from './rescue.tsx';
+import { short } from './said.ts';
 
 /** What goes on at that account. `worry`: they had better call, because only the person knows whether it is right. */
 export function helpedNow({ who, account, heir }: Helped): { readonly head: string; readonly words: string; readonly worry: boolean } {
@@ -20,7 +21,7 @@ export function helpedNow({ who, account, heir }: Helped): { readonly head: stri
   if (account.next?.by === 'guardians')
     return {
       head: `A new key was named for ${name}`,
-      words: `On ${at(account.next.from)} the account goes to it, and nothing leaves until then. If ${name} knows nothing of it, they have to stop it before.`,
+      words: `From ${at(account.next.from)} it can take the account over, and nothing leaves until then. If ${name} knows nothing of it, they have to stop it before.`,
       worry: true,
     };
   if (account.heir?.opens)

@@ -53,7 +53,7 @@ import { lastWeeksOf } from './money/drawn';
 import { drawn, moneyWith } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
-import { depositCoin } from '../../features/protocol/plain';
+import { createProtectedAccountApi, depositCoin } from '../../features/protocol/plain';
 import { askWallet, depositRoute, intoSpending } from './money/reads';
 import { pastComes, standsAnew } from './money/settled';
 import * as called from './money/named';
@@ -78,6 +78,7 @@ import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
 import type { Token } from './protected/view';
+import { asksProtected } from './money/protected';
 import { watchPayLinks } from './pay/link';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
@@ -446,7 +447,8 @@ const pay = payLater(
   derive((get) => get(userId) !== null && (get(payRuns) || waitsNow(get(payWaits)).length > 0)),
 );
 const walletRuns = runsNow('onchain'),
-  goings = kept<readonly Going[]>('from-wallet-goings', []);
+  goings = kept<readonly Going[]>('from-wallet-goings', []),
+  halts = kept<Readonly<Record<string, number>>>('from-wallet-halts', {});
 const fromWallet = fromWalletLater(
   later(() =>
     import('./from-wallet').then(({ createFromWallet }) =>
@@ -465,6 +467,7 @@ const fromWallet = fromWalletLater(
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
         goings,
+        halts,
         alone: (address, work) => alone(navigator.locks, address, work, true),
         runs: walletRuns,
         price: (coin) => {
@@ -489,41 +492,61 @@ const coinsKnown = derive((get): readonly Token[] => {
   ];
 });
 /** Money behind two keys. While the service has no contract for a network it answers so, and nobody is shown any of it. */
-const protectedMoney = protectedLater(
-  later(() =>
-    import('./protected').then(({ createProtected }) =>
-      createProtected({
-        api: () => api.read(),
-        userId,
-        everyday: derive((get) => get(owner).address),
-        wallet: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
-        sign,
-        pay: payFrom,
-        async reach(address, chainId) {
-          if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
-          return nodeFor(address, chainId);
-        },
-        alone: (address, work) => alone(navigator.locks, address, work, true),
-        read,
-        again: reloadVenueReads,
-        tokens: coinsKnown,
-        price: derive((get) => {
-          const now = get(market.quotes);
-          return (coin) => ('value' in now ? ((now.value[`${coin}-USDC`] ?? now.value[`${coin}-PERP`])?.mark ?? null) : null);
-        }),
-        key: kept('main-key', null),
-        names: derive(called.names),
-        call: called.call,
-        byName: payRuns,
-        draft: kept('protected-draft', null),
-        theirs: kept('protected-theirs', []),
-        requests: kept('protected-requests', []),
-        flights: kept('protected-flights', []),
+const protectedEngine = later(() =>
+  import('./protected').then(({ createProtected }) =>
+    createProtected({
+      api: () => api.read(),
+      userId,
+      everyday: derive((get) => get(owner).address),
+      wallet: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+      sign,
+      pay: payFrom,
+      async reach(address, chainId) {
+        if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
+        return nodeFor(address, chainId);
+      },
+      alone: (address, work) => alone(navigator.locks, address, work, true),
+      read,
+      again: reloadVenueReads,
+      tokens: coinsKnown,
+      price: derive((get) => {
+        const now = get(market.quotes);
+        return (coin) => ('value' in now ? ((now.value[`${coin}-USDC`] ?? now.value[`${coin}-PERP`])?.mark ?? null) : null);
       }),
-    ),
+      key: kept('main-key', null),
+      shown: kept('main-key-shown', null),
+      names: derive(called.names),
+      call: called.call,
+      byName: payRuns,
+      draft: kept('protected-draft', null),
+      theirs: kept('protected-theirs', []),
+      requests: kept('protected-requests', []),
+      flights: kept('protected-flights', []),
+    }),
   ),
+);
+const protectedMoney = protectedLater(
+  protectedEngine,
   derive((get) => get(userId) !== null),
 );
+const PROTECTED_WHERE_MS = 300_000;
+/** Whether there is any here, by the read its engine begins with too. Only then is that engine fetched for the total of whoever is signed in. */
+const protectedHere = derive((get): Answer<boolean> => {
+  const user = get(userId);
+  if (user === null) return { value: false, at: 0 };
+  const load = (signal: AbortSignal) => createProtectedAccountApi(api.read()).where(signal);
+  const now = told(get(read(`next-protected-where:${user}`, load, PROTECTED_WHERE_MS)), 'Your protected money can’t be read right now.');
+  return map(now, ({ places }) => places.some((one) => one.state === 'ready'));
+});
+const protectedPaying = protectedEngine.live((now) => now.paying);
+asksProtected({
+  accounts: derive((get) => {
+    const is = get(protectedHere);
+    if (!has(is)) return is;
+    return is.value ? then.answer(get(protectedMoney.accounts)) : { ...is, value: null };
+  }),
+  paying: derive((get) => waitsNow(get(protectedPaying))),
+});
 
 /** What our service watches for this person: price alerts, and orders that wait. Both are one list, read once. */
 const WATCHED_MS = 10_000;

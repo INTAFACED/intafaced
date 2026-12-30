@@ -66,11 +66,8 @@ export function trader(habit: Habit): Past {
   const at = (coin: string, hour: number): Amount => closes.get(coin)?.[Math.max(0, Math.min(hours, hour))] ?? SCALE;
   const fills: AccountReading['fills'] = [];
   const funding: NonNullable<AccountReading['funding']> = [];
-  const days = new Map<number, Amount>();
-  const add = (atMs: number, amount: Amount) => {
-    const day = Math.ceil((atMs - start) / DAY_MS);
-    days.set(day, (days.get(day) ?? 0n) + amount);
-  };
+  /** What came and went with each trade and each payment. */
+  const booked: { readonly atMs: number; readonly cash: Amount; readonly coin: string; readonly size: Amount }[] = [];
   const knownFrom = habit.knownDays === undefined ? null : UNTIL - habit.knownDays * DAY_MS;
   let held: AccountReading['open'] = [];
   let id = 0;
@@ -87,7 +84,9 @@ export function trader(habit: Habit): Past {
     if (size === 0n) continue;
     const put = (when: number, side: 'buy' | 'sell', before: Amount) => {
       const fee = mul(mul(size, at(coin, when)), $('0.00015'));
-      add(start + when * HOUR_MS, -fee);
+      const atMs = start + when * HOUR_MS + roll(3_000_000);
+      const signed = side === 'buy' ? size : -size;
+      booked.push({ atMs, cash: -mul(signed, at(coin, when)) - fee, coin, size: signed });
       fills.push({
         id: String((id += 1)),
         coin,
@@ -96,21 +95,20 @@ export function trader(habit: Habit): Past {
         size: text(size),
         before: text(before),
         fee: text(fee),
-        atMs: start + when * HOUR_MS + roll(3_000_000),
+        atMs,
       });
     };
     put(hour, long ? 'buy' : 'sell', 0n);
     for (let paid = hour + 1; paid <= Math.min(out, hours); paid += 1) {
       const amount = -mul(mul(long ? size : -size, at(coin, paid)), $(RATE));
       funding.push({ coin, size: text(long ? size : -size), amount: text(amount), atMs: start + paid * HOUR_MS + 40, hours: 1 });
-      add(start + paid * HOUR_MS, amount);
+      booked.push({ atMs: start + paid * HOUR_MS + 40, cash: amount, coin, size: 0n });
     }
     if (out >= hours) {
       held = [{ coin, size: text(long ? size : -size) }];
       break;
     }
     put(out, long ? 'sell' : 'buy', long ? size : -size);
-    add(start + out * HOUR_MS, mul(long ? size : -size, at(coin, out) - price));
     hour = out;
   }
   if (habit.elsewhere) {
@@ -122,11 +120,11 @@ export function trader(habit: Habit): Past {
     fills.sort((a, b) => a.atMs - b.atMs);
     // Told in one line a day, and in all it came to nothing.
     for (let day = bought - 7; day < sold; day += DAY_MS) funding.push({ coin: 'xyz:GOLD', size: '40', amount: '0', atMs: day, hours: 24 });
-    add(sold, $(habit.elsewhere.made));
+    booked.push({ atMs: sold, cash: $(habit.elsewhere.made), coin: 'xyz:GOLD', size: 0n });
   }
-  let sum = 0n;
   const worth = Array.from({ length: DAYS + 1 }, (_, day) => {
-    sum += days.get(day) ?? 0n;
+    const inTime = booked.filter(({ atMs }) => atMs <= start + day * DAY_MS);
+    const sum = inTime.reduce((all, { cash, coin, size }) => all + cash + mul(size, at(coin, day * 24)), 0n);
     return { atMs: start + day * DAY_MS, worth: text($(String(habit.worth)) + sum), made: text(sum) };
   });
   const known = <T extends { readonly atMs: number }>(rows: readonly T[]): T[] => rows.filter(({ atMs }) => atMs >= (knownFrom ?? 0));
@@ -141,6 +139,7 @@ export function trader(habit: Habit): Past {
       funding: known(funding),
       worth,
       moves: [],
+      purse: { kept: 'apart', dollars: null, futures: worth, moves: [] },
       rates: [],
     },
     markets: [
@@ -150,9 +149,12 @@ export function trader(habit: Habit): Past {
         exchangeFeeBps: '4.5',
         gapBps,
         gone: false,
+        margin: 'shared' as const,
         steps: STEPS,
       })),
-      ...(habit.elsewhere ? [{ coin: 'xyz:GOLD', lotDecimals: 2, exchangeFeeBps: null, gapBps: null, gone: false, steps: STEPS }] : []),
+      ...(habit.elsewhere
+        ? [{ coin: 'xyz:GOLD', lotDecimals: 2, exchangeFeeBps: null, gapBps: null, gone: false, margin: 'own' as const, steps: STEPS }]
+        : []),
     ],
     bars: (coin, { barMs, startMs, endMs }) => {
       const priceAt = (ms: number): Amount => {
@@ -173,22 +175,23 @@ export function trader(habit: Habit): Past {
 /** What a long pays a short each hour, on every market here. */
 export const RATE = '0.0000125';
 
-/** Holds for days, is right a little more often than not, and made part of it where nobody can follow. */
-export const holder = (seed = 420): Past =>
-  trader({
-    seed,
-    worth: 200_000,
-    times: '0.9',
-    everyHours: 9,
-    holdsHours: 60,
-    right: 58,
-    markets: [
-      { coin: 'BTC', price: '91200', lotDecimals: 5, gapBps: '0.1', moves: 450 },
-      { coin: 'ETH', price: '3140', lotDecimals: 4, gapBps: '0.3', moves: 600 },
-      { coin: 'SOL', price: '148', lotDecimals: 2, gapBps: '0.7', moves: 800 },
-    ],
-    elsewhere: { made: '39952' },
-  });
+/** Holds for days, and is right a little more often than not. */
+const HOLDER: Habit = {
+  seed: 420,
+  worth: 200_000,
+  times: '0.9',
+  everyHours: 9,
+  holdsHours: 60,
+  right: 58,
+  markets: [
+    { coin: 'BTC', price: '91200', lotDecimals: 5, gapBps: '0.1', moves: 450 },
+    { coin: 'ETH', price: '3140', lotDecimals: 4, gapBps: '0.3', moves: 600 },
+    { coin: 'SOL', price: '148', lotDecimals: 2, gapBps: '0.7', moves: 800 },
+  ],
+};
+export const holder = (seed = HOLDER.seed): Past => trader({ ...HOLDER, seed });
+/** The same, and a good part of it was made where nobody can follow. */
+export const elsewhere = (): Past => trader({ ...HOLDER, elsewhere: { made: '39952' } });
 /** In and out within hours for a little each time, at the lowest fees. */
 export const scalper = (seed = 257): Past =>
   trader({

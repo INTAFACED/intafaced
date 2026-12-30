@@ -304,3 +304,38 @@ it('leaves the keyboard with the field and gives panel keys back after focus lea
   });
   expect(bench.store.read().full).toBe('ticket1');
 });
+
+// Catches: undoing a drawing also undoing the last layout change before the chart even sees the key.
+it('lets the chart take Undo and Redo before falling back to the layout', async () => {
+  account = deskWith('watchlist');
+  await opens();
+  const canvas = document.createElement('canvas');
+  panel('chart1').append(canvas);
+  canvas.tabIndex = 0;
+  canvas.focus();
+  const undo = vi.spyOn(bench.store, 'undo'),
+    redo = vi.spyOn(bench.store, 'redo');
+  const press = (init: KeyboardEventInit) =>
+    canvas.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        bubbles: true,
+        cancelable: true,
+        key: 'z',
+        code: 'KeyZ',
+        ...init,
+      }),
+    );
+  const draw = (e: KeyboardEvent) => e.preventDefault();
+  canvas.addEventListener('keydown', draw);
+  expect(press({ ctrlKey: true })).toBe(false);
+  expect(press({ metaKey: true, shiftKey: true })).toBe(false);
+  expect(undo).not.toHaveBeenCalled();
+  expect(redo).not.toHaveBeenCalled();
+  canvas.removeEventListener('keydown', draw);
+  await act(async () => {
+    expect(press({ ctrlKey: true })).toBe(false);
+    expect(press({ metaKey: true, shiftKey: true })).toBe(false);
+  });
+  expect(undo).toHaveBeenCalledTimes(1);
+  expect(redo).toHaveBeenCalledTimes(1);
+});

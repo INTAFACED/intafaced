@@ -1,5 +1,6 @@
 /** The protected money's own pages in the account: on the Mac a picture beside what to do, on the phone one sheet. */
 import { useState, type JSX } from 'react';
+import { protectedWords } from '../../../base/protected-said.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Pane } from '../../glass/pool.tsx';
@@ -11,8 +12,9 @@ import { HandOver } from './hand-over.tsx';
 import { Helping } from './helping.tsx';
 import { Kept, State } from './money.tsx';
 import { DAILY, first, MANY, NotCovered, OnPhone, Setting, Trying } from './protect.tsx';
-import { DAYS, Rescue, Road, type Old } from './rescue.tsx';
-import { alarmed, calledOf, requestFor, usePicked } from './which.tsx';
+import { DAYS, Rescue, Road, sum, type Old } from './rescue.tsx';
+import { calledOf } from './said.ts';
+import { alarmed, isEmpty, requestFor, usePicked } from './which.tsx';
 import './kept.css';
 
 const OLD: Readonly<Partial<Record<Act['do'], Old>>> = { 'key lost': 'lost', 'key taken': 'taken' };
@@ -21,12 +23,12 @@ export const isKept = (act: Act | undefined): boolean => act?.do === 'protect' |
 export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
-    picked = usePicked(act.id),
+    old = OLD[act.do],
+    picked = usePicked(act, !!old),
     { account, all } = picked,
     mine = requestFor(useKnown(part?.mine), account),
     asked = useKnown(mine ? part?.asked(mine) : undefined) ?? null,
     [choice, set] = useState(first),
-    old = OLD[act.do],
     // Once it is there, setting it up is over, also when it was the phone that did it.
     has = !old && all.length > 0;
   return (
@@ -35,16 +37,21 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
         {!offer ? (
           <p className="y-say">The network can’t be read right now.</p>
         ) : has && !account ? (
-          <p className="y-say">The network can’t be read right now.</p>
+          <div className="k-say">
+            <h1>Choose the account you mean</h1>
+            <p>The one you came for isn’t among yours right now.</p>
+          </div>
         ) : has && account ? (
           <div className="k-try">
             <div className="k-say">
               {all.length > 1 ? <small>{calledOf(account)}</small> : null}
-              <h1>{alarmed(account) ? 'Something waits. Was it you?' : 'Your money is protected'}</h1>
+              <h1>{alarmed(account) ? 'Something waits. Was it you?' : protectedWords(account, sum)}</h1>
               <p>
                 {alarmed(account)
                   ? 'Beside this stands what it is and when it counts. Stop it there if it wasn’t you.'
-                  : 'This is how each bad day ends, with the friends and the limit you have now.'}
+                  : isEmpty(account)
+                    ? 'Send something in first. This is how each bad day ends then, with the friends and the limit you have now.'
+                    : 'This is how each bad day ends, with the friends and the limit you have now.'}
               </p>
             </div>
             <Ends
@@ -92,8 +99,8 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
 export function KeptSheet({ act, go }: { act: Act; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
-    picked = usePicked(act.id),
-    old = OLD[act.do];
+    old = OLD[act.do],
+    picked = usePicked(act, !!old);
   if (act.do === 'help friend') return <Friend id={act.id} phone />;
   if (act.do === 'hand over') return <HandOver id={act.id} phone go={go} />;
   if (act.do === 'helped') return <Helping id={act.id} phone go={go} />;

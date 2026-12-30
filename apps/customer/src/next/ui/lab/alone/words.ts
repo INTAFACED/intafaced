@@ -1,9 +1,13 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
 import { add, cmp, div, inUnits, isDec, isZero, mul, plain, round, sign, sub } from '../../../base/dec.ts';
+import { moment } from '../../../base/reviews.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
 import type { LabResult, LabRow, LabStep, LabTest } from '../../../plug/lab.ts';
-import { countOf, dollars, exact, pct, shortDay, STEP, toneOf } from '../words.ts';
+import type { Rules } from '../../../plug/rest.ts';
+import { countOf, dollars, exact, figure, pct, shortDay, STEP, toneOf } from '../words.ts';
+
+const DAY_MS = 86_400_000;
 
 export const STEP_MS: Readonly<Record<LabStep, number>> = {
   '1m': 60_000,
@@ -104,6 +108,33 @@ export function lossOf(each: Dec, test: Pick<LabTest, 'asRun' | 'rates'>): Dec |
   const fees = div(mul(add(test.rates.fee, test.rates.app ?? '0'), '2', 'ceil'), HUNDRED, 'ceil');
   return round(div(mul(each, add(test.asRun.stop, WORSE, fees), 'ceil'), HUNDRED, 'ceil'), 2, 'ceil');
 }
+/**
+ * How many trades that end at their stop fit into a limit: easier to picture than an amount, so it stands beside that. The service opens none that could go
+ * past one. Null: one of the two amounts isn't there yet.
+ */
+export function roomWords(limit: string, each: string, test: Pick<LabTest, 'asRun' | 'rates'>): string | null {
+  const [most, size] = [amountIn(limit), amountIn(each)],
+    one = size && lossOf(size, test);
+  if (!most || !one) return null;
+  const n = Number(round(div(most, one, 'floor'), 0, 'floor'));
+  return `Room for ${figure(n)} losing ${n === 1 ? 'trade' : 'trades'}.`;
+}
+/**
+ * When a new day begins for somebody who reached their own limit today, at 00:00 UTC. Before that no idea of theirs opens anything, also one that starts
+ * now. Null: they have no such limit or didn't reach it, as far as anybody knows.
+ */
+export function dayOver(rules: Rules | null, runs: readonly AloneRun[] | null, now: Time): Time | null {
+  const until = (Math.floor(now / DAY_MS) + 1) * DAY_MS,
+    most = rules?.dayLoss.now?.most,
+    lost = rules?.today.lost;
+  if (most && lost && (cmp(lost, most) >= 0 || rules?.met?.rule === 'dayLoss')) return until;
+  return runs?.some((one) => one.ownLimit && one.ended !== null && one.ended >= until - DAY_MS) ? until : null;
+}
+/** That moment on their own clock. For most people the new day begins at another hour than midnight, so it always says which. */
+export const opensAt = (until: Time, now: Time): string => {
+  const at = new Date(until);
+  return at.getHours() === 0 && at.getMinutes() === 0 ? 'midnight' : moment(until, now);
+};
 const amountIn = (typed: string): Dec | null => (isDec(typed) && cmp(typed, '0') > 0 ? plain(typed) : null);
 /** What stands wrong in a field, said beside it. An empty one is no fault: it only isn't filled in yet. */
 export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<Field, string>> {
@@ -138,6 +169,15 @@ export function isFar({ money, each }: Pick<AloneAsk, 'money' | 'each'>, tested:
   if (tested.each === null) return false;
   const most = mul(tested.each, FAR, 'floor');
   return cmp(each, most) > 0 || cmp(mul(each, tested.money, 'ceil'), mul(most, money, 'floor')) > 0;
+}
+/** The service asked about one size. Whatever is as large as that, in dollars or against the money, is asked about as well. */
+export const isAsBig = (one: Pick<AloneAsk, 'money' | 'each'>, asked: Pick<AloneAsk, 'money' | 'each'>): boolean =>
+  cmp(one.each, asked.each) >= 0 || cmp(mul(one.each, asked.money, 'ceil'), mul(asked.each, one.money, 'floor')) >= 0;
+/** What they typed next. A yes to a size was for the amounts it stood beside, so it goes with the first other number, also when the old one comes back. */
+export function typedIn(form: Form, what: Field, value: string): Form {
+  const isSame = (amountIn(form.typed[what]) ?? form.typed[what]) === (amountIn(value) ?? value),
+    keeps = isSame || (what !== 'money' && what !== 'each');
+  return { ...form, typed: { ...form.typed, [what]: value }, bigger: keeps ? form.bigger : null };
 }
 /** What that means for them, beside the yes to it. */
 export const bigWords = ({ money, each }: Pick<AloneAsk, 'money' | 'each'>, tested: Tested): string =>
@@ -188,7 +228,6 @@ export interface Again {
   readonly stood: readonly Dec[];
   readonly stopped: { readonly n: number; readonly at: Time; readonly by: 'day' | 'total' } | null;
 }
-const DAY_MS = 86_400_000;
 export function againWith(list: LabResult['list'], ask: { readonly each: Dec; readonly day: Dec; readonly total: Dec }): Again {
   const stood = ['0'] as Dec[];
   let stopped: Again['stopped'] = null,
@@ -233,7 +272,7 @@ export const signWords = (step: AloneStep, money: string | null): string =>
       ? 'Our fee on its trades, as on yours'
       : step === 'move_money'
         ? `${money ?? 'Its money'} goes into that account`
-        : 'It may trade there, and can never take money out';
+        : 'It may trade there for 90 days at most, and can never take money out';
 
 // ---------------------------------------------------------------- how it does
 
@@ -303,7 +342,7 @@ const SOON = 3;
 export function besideWords(run: readonly Dec[], test: readonly Dec[]): { readonly tone: '' | 'up' | 'down'; readonly words: string } {
   const n = run.length,
     [mine, its] = [meanOf(run), meanOf(test)];
-  if (its === null) return { tone: '', words: 'Its test has no trades to compare with.' };
+  if (its === null) return { tone: '', words: 'Its test never closed a trade by its rule, so there is nothing to compare it with.' };
   if (n === 0 || mine === null)
     return { tone: '', words: `No trade is closed yet. In its test a trade came to ${pct(its, 2)} on average.` };
   const lane = laneOf(test, n).at(-1)!,
@@ -324,7 +363,8 @@ export function madeOf(total: Dec, closed: number | null, isOver: boolean): { re
   const tone = toneOf(total),
     begins = isOver ? 'It' : 'It has';
   if (tone !== 'up') return { tone, begins };
-  if (closed === null) return { tone: '', begins };
+  // Nobody can say yet how many trades stand behind it, so nobody can call it sure either.
+  if (closed === null) return { tone: '', begins: isOver ? 'Too early to say: it' : 'Too early to say: it has' };
   return closed < ENOUGH ? { tone: '', begins: isOver ? 'Too few trades to tell: it' : 'Too early to say: it has' } : { tone, begins };
 }
 /** How many trades its test made in as much time. */
@@ -347,9 +387,15 @@ export const sentence = (of: string): string => {
 };
 /** What the service writes for itself, in words for a person. Null: it says nothing to them, or the signals say it better. */
 function logWords(of: string): string | null {
-  if (/^(Candle of|Deployed version)/.test(of)) return null;
+  if (/^(Candle of|Deployed version|Reconciler read|Restarted )/.test(of)) return null;
   if (of.startsWith('Agent permission signed')) return 'You signed the last step, and it began.';
-  if (of.startsWith('Nothing of this run is open')) return 'It holds nothing any more.';
+  if (/^(Nothing of this run is open|The venue shows no position)/.test(of)) return 'It holds nothing any more.';
+  if (of.startsWith('The account freeze ended this run before it started')) return 'Your account was frozen, so it ended before it began.';
+  if (of.startsWith('The account freeze revoked')) return 'Your account was frozen, so it may not trade any more.';
+  if (of.startsWith('Stopped by the account freeze')) return 'Your account was frozen, so it stopped. What it holds stays open.';
+  if (of.startsWith('The venue refused the funding move')) return 'The exchange didn’t take its money, so it never began.';
+  const away = /^No heartbeat for (\d+) s/.exec(of);
+  if (away) return `It gave no sign for ${away[1]} seconds, so the exchange was asked what stands there.`;
   const moved = /^Your wallet moved ([\d.]+) /.exec(of);
   return moved ? `${exact(moved[1]!, false)} went into its account.` : of;
 }
@@ -489,8 +535,28 @@ export function headOf(now: AloneNow, runs: readonly AloneRun[] = []): string {
   if (now.unread.length || !now.acts.length) return 'Not everything can be checked right now.';
   return now.acts.some((one) => one.state === 'leaving') ? 'Stopped, and one order is still under way.' : 'Stopped, and still closing.';
 }
-/** Whether there is anything left for the one press: something of ours acts, or a part of ours couldn't be read. */
+/**
+ * Whether the one press stands there: something of ours may still trade, or something couldn't be read. An order that left before the first press counts
+ * too, because whoever said "keep" then can still say "close". What is being closed already needs no press.
+ */
 export const mayStop = (now: AloneNow): boolean =>
-  now.acts.some((one) => one.wallet === null && one.state !== 'closing' && one.state !== 'leaving') ||
-  (!now.tradesNothing && now.acts.every((one) => one.wallet !== null) && now.unread.length > 0);
+  now.acts.some((one) => one.wallet === null && one.state !== 'closing') || (!now.tradesNothing && now.unread.length > 0);
+/**
+ * All that is left of ours is stopped, with an order still under way. Null: more than that. `says` is true of every one of them: only an idea closes
+ * what it opened, a repeated buy or a plan doesn't. `closes`: one more press can close something.
+ */
+export function onlyLeaving(now: AloneNow, runs: readonly AloneRun[]): { readonly says: string; readonly closes: boolean } | null {
+  const left = now.acts.filter((one) => one.wallet === null && one.state !== 'closing');
+  if (!left.length || now.unread.length || left.some((one) => one.state !== 'leaving')) return null;
+  const ideas = left.map((one) => (one.kind === 'strategy' ? runs.find((r) => r.id === one.id) : undefined)),
+    all = (closing: boolean): boolean => ideas.every((one) => one?.closing === closing);
+  return {
+    says: all(true)
+      ? 'That order left before it was stopped. Whatever it still opens is closed at once.'
+      : all(false)
+        ? 'That order left before it was stopped, so it may still open something, and that would stay open. One press closes it too.'
+        : 'That order left before it was stopped, so it may still go through.',
+    closes: left.some((one) => one.kind === 'strategy'),
+  };
+}
 export const madeZero = (of: Dec): boolean => isZero(round(of, 2, 'half-up'));

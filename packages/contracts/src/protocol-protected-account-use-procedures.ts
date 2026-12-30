@@ -1,6 +1,7 @@
 /** Reading a protected account, handing in what the person's own key signed, and collecting what guardians sign. None of it can move money without them. */
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
+import { protectedAccountKeyShownSchema } from './protocol-protected-account-procedures.js';
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 const hex = z.string().regex(/^0x(?:[0-9a-fA-F]{2})*$/);
@@ -197,7 +198,12 @@ export const PROTOCOL_PROTECTED_ACCOUNT_SEND = defineProcedure({
   name: 'protocol.protectedAccount.send',
   kind: 'mutation',
   path: 'protectedAccount.send',
-  refusals: { ...AWAY, 'protocol.protected_account_call_refused': 'BAD_REQUEST' },
+  /** `call_refused`: it surely isn't on its way. After any other answer it can be. */
+  refusals: {
+    ...AWAY,
+    'protocol.protected_account_call_refused': 'BAD_REQUEST',
+    'protocol.protected_account_too_many': 'TOO_MANY_REQUESTS',
+  },
   input: z.object({ chainId, signed: hex.max(16_384) }),
   output: z.object({ hash }),
   samples: [
@@ -228,7 +234,7 @@ export const PROTOCOL_PROTECTED_ACCOUNT_LANDED = defineProcedure({
 const recovery = z.object({ chainId, account: address, newOwner: address, overrules: z.boolean(), deadline: time });
 const RECOVERY = { chainId: CHAIN, account: ACCOUNT, newOwner: KEY, overrules: false, deadline: 1_800_000_000 };
 const vouched = z.object({
-  /** Null: no such account, or its guardians can't do that. */
+  /** Null: no such account, its guardians can't do that, or the deadline has passed and nothing signed until then counts. */
   claim: units.nullable(),
   /** How many it takes. */
   threshold: z.number().int().nonnegative(),
@@ -247,6 +253,24 @@ export const PROTOCOL_PROTECTED_ACCOUNT_VOUCHED = defineProcedure({
   samples: [
     { verdict: 'accept', input: RECOVERY },
     { verdict: 'refuse', input: { ...RECOVERY, newOwner: SHORT } },
+  ],
+});
+
+/**
+ * What this key asked its guardians and at least one has signed, while it still counts. The device that asked can have forgotten it, and nobody signs a
+ * second time for that. None for whoever doesn't show the key.
+ */
+export const PROTOCOL_PROTECTED_ACCOUNT_ASKING = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.asking',
+  kind: 'query',
+  path: 'protectedAccount.asking',
+  refusals: AWAY,
+  input: z.object({ chainId, shown: protectedAccountKeyShownSchema }),
+  output: z.object({ requests: z.array(z.object({ account: address, overrules: z.boolean(), deadline: time })) }),
+  samples: [
+    { verdict: 'accept', input: { chainId: CHAIN, shown: { key: KEY, signature: `0x${'0b'.repeat(65)}` } } },
+    { verdict: 'refuse', input: { chainId: CHAIN, shown: { key: KEY, signature: '0x' } } },
   ],
 });
 

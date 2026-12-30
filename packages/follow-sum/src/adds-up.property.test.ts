@@ -99,7 +99,7 @@ it('with the same money, no delay and no cost of its own the follower has exactl
   const until = Math.ceil((own[end]!.atMs + 1) / 3_600_000) * 3_600_000;
   const first = own.slice(0, end + 1);
   const got = run(
-    ready({ ...tape, fills: first, open: [] }),
+    ready({ ...tape, fills: first, open: [], funding: (tape.funding ?? []).filter((row) => row.coin === coin) }),
     { ...terms, untilMs: until },
     { counts: { ...ALL, price: 'theirs', small: false, limits: false, gap: false, exchangeFee: false, appFee: false } },
   );

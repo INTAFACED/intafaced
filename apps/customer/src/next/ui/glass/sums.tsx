@@ -26,7 +26,12 @@ function useProjection(plug: Plug, page: Page, inputs: readonly unknown[], previ
   useOnLayout([would, plug, JSON.stringify(page), ...inputs], () => would.say(wouldOf(plug, page, preview)));
 }
 
-const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' };
+const AT: Record<Where, string> = {
+  wallet: 'in your wallet',
+  trading: 'in trading',
+  spending: 'to spend',
+  protected: 'in protected money',
+};
 /**
  * What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. Null while that place is
  * still being read, or where it couldn't be: a sum of what nobody read is no zero.

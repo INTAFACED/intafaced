@@ -29,6 +29,7 @@ const reading = (fills: AccountReading['fills'], open: AccountReading['open'] = 
   rates: [],
   worth: [],
   moves: [],
+  purse: { kept: null, dollars: null, futures: [], moves: null },
 });
 
 // Catches: a trader with a hundred tiny markets who takes the readers half an hour, and markets left out that turn 499 dollars into 989.
@@ -132,24 +133,22 @@ it.each([0, 1, 13, 23])('every whole hour of the time lies in exactly one piece,
   expect(pieces.at(-1)?.endMs).toBeLessThan(untilMs + HOUR_MS);
 });
 
-// Catches: a trader with a hundred markets who costs a hundred more reads, and coins that cost nothing to hold asked for at all.
-it('asks for the rates of those days only which their own payments don’t tell, the most hours first and never too many', () => {
-  const held = [{ ...fill('BTC', 1, UNTIL - 60 * DAY_MS), size: '1' }];
-  const paid = (days: readonly number[]): AccountReading['funding'] =>
-    days.map((day) => ({ coin: 'BTC', size: '1', amount: '0', atMs: UNTIL - day * DAY_MS, hours: 24 }));
-  const told = Array.from({ length: 61 }, (_, day) => day);
-  const reads = (funding: AccountReading['funding'], fills = held) =>
-    ratesFor({ ...reading(fills, fills.map(({ coin }) => ({ coin, size: '1' }))), funding }, WINDOW); // prettier-ignore
-  expect(reads(paid(told))).toEqual([]);
-  expect(reads(null)).toEqual([]);
-  expect(reads(paid(told.filter((day) => day !== 30 && day !== 29 && day !== 5)))).toEqual([
+// Catches: a trader with a hundred markets who costs a hundred more reads, and two answers of the exchange where one tells both days.
+it('asks for the exchange’s rates in as few reads as it can, the most hours first and never too many', () => {
+  const day = (ago: number, { coin = 'BTC', hours = 24 } = {}) => ({ coin, dayMs: UNTIL - ago * DAY_MS, hours });
+  expect(ratesFor([], WINDOW)).toEqual([]);
+  expect(ratesFor([day(30), day(29), day(5, { hours: 3 })], WINDOW)).toEqual([
     { coin: 'BTC', startMs: UNTIL - 30 * DAY_MS, endMs: UNTIL - 28 * DAY_MS - 1 },
     { coin: 'BTC', startMs: UNTIL - 5 * DAY_MS, endMs: UNTIL - 4 * DAY_MS - 1 },
   ]);
-  for (const { startMs, endMs } of reads([])) expect(endMs - startMs).toBeLessThan(500 * HOUR_MS);
+  const all = ratesFor(
+    Array.from({ length: 91 }, (_, n) => day(90 - n)),
+    WINDOW,
+  );
+  for (const { startMs, endMs } of all) expect(endMs - startMs).toBeLessThan(500 * HOUR_MS);
   // The payment of the last hour comes some moments after it.
-  expect(Math.max(...reads([]).map(({ endMs }) => endMs))).toBeGreaterThan(UNTIL + 60_000);
-  expect(reads([], [{ ...held[0]!, coin: '@142' }, { ...held[0]!, coin: 'PURR/USDC' }])).toEqual([]); // prettier-ignore
-  const many = Array.from({ length: 40 }, (_, n) => fill(`C${n}`, 1, UNTIL - (n + 1) * DAY_MS));
-  expect(reads([], many)).toHaveLength(12);
+  expect(Math.max(...all.map(({ endMs }) => endMs))).toBeGreaterThan(UNTIL + 60_000);
+  const many = Array.from({ length: 60 }, (_, n) => day(9, { coin: `C${n}`, hours: n + 1 }));
+  const most = ratesFor(many, WINDOW);
+  expect([most.length, most[0]?.coin]).toEqual([24, 'C59']);
 });

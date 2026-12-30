@@ -312,6 +312,14 @@ export class World {
     await this.until('everything to be counted', async () => BigInt((await this.ok('GET', '/v1/desk')).countedTo) >= until + 12n);
   }
 
+  /** Does `work` while the server goes on answering but counts no block: it waits for the row that every count starts with. */
+  async whileNothingIsCounted(work: () => Promise<void>): Promise<void> {
+    await this.sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM scan_cursor FOR UPDATE`;
+      await work();
+    });
+  }
+
   /**
    * Everybody who could act has had their turn `times` over: the server has counted a new block, and the solver has gone through all orders.
    * For seeing that nothing happened.

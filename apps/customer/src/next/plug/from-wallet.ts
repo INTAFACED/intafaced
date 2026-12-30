@@ -45,6 +45,8 @@ export interface Permit {
   for: 'orders' | 'plans';
   /** What is more than they need may be for another app. `cut`: the figure they need, down to which the person can set it by `cut`. */
   others?: { cut: Dec | null };
+  /** In a review: so much of it is allowed before this order, and a part of that may be for another app. */
+  before?: Dec;
 }
 
 declare const sealedWallet: unique symbol;

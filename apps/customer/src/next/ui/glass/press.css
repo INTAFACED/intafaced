@@ -1,4 +1,3 @@
-@import './primary.css';
 @import '../press.css';
 /* A form longer than its window, as at 150 % on a laptop: the one thing to do waits at the foot, and what goes by under it is covered. */
 .glass :is(.s-page > .form > .press:not(.quiet), .m-form > .m-inside > .m-go) {

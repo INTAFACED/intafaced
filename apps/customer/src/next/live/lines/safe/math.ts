@@ -119,7 +119,7 @@ export function formatUsd(v: bigint, rounding: 'floor' | 'ceil' | 'half-up'): st
 
 /** Whether a gap makes settled cash outside trading (`wallet` or `spending`) unreadable. */
 function blocksOutsideSafeCash(g: Gap): boolean {
-  if (g.aside || g.where === 'trading') return false;
+  if (g.aside || g.where === 'trading' || g.where === 'protected') return false;
   if (g.id === 'spending' || g.id.startsWith('wallet') || g.id.startsWith('leaves-')) return true;
   if (g.asset !== null && PAR_ASSETS.has(coinName(g.asset))) return true;
   return false;
@@ -167,7 +167,8 @@ export function computeSafeOutsideCash(
   const mayLeaveByWhere = new Map<'wallet' | 'spending', bigint>();
   let sawOutsidePlace = false;
   for (const p of places) {
-    if (p.aside || p.where === 'trading') continue;
+    // it can't go to trading from there, only by its own page and its own limit
+    if (p.aside || p.where === 'trading' || p.where === 'protected') continue;
     sawOutsidePlace = true;
     if (p.read !== 'known') {
       return {
@@ -202,7 +203,7 @@ export function computeSafeOutsideCash(
   const parByWhere = new Map<'wallet' | 'spending', bigint>();
   let inTransitToSafe = 0n;
   for (const h of holdings) {
-    if (h.aside || h.where === 'trading') continue;
+    if (h.aside || h.where === 'trading' || h.where === 'protected') continue;
     if (!PAR_ASSETS.has(coinName(h.asset))) continue;
     const val = parseExactDec(h.value, true);
     if (val === null) {

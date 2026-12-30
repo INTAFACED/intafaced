@@ -334,7 +334,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     (page, at = -1, fromId, asked) => {
       // The page they pressed for is on its way, and once it stands nothing under it can be pressed.
       if (due.current && byFinger()) return;
-      const place = page && houseRoom(page);
+      // A link that came is read by everybody: sent to the door here, whoever just closed the door would stand at it again.
+      const place = page && page.k !== 'collect' && houseRoom(page);
       if (place && leave && elsewhere?.(place)) {
         leave(place);
         return;
@@ -391,6 +392,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   useCollects(
     plug,
     live.some((x) => x.page.k === 'collect'),
+    !!under,
     () => open({ k: 'collect' }),
   );
   // One line runs through the page: the total, every trade and every coin stand at the moment the thumb is on.

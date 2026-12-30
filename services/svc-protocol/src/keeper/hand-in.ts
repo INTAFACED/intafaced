@@ -10,6 +10,8 @@ import {
   type Hex,
   type TransactionSerialized,
 } from 'viem';
+import { FeeCapTooLowError, InsufficientFundsError, IntrinsicGasTooHighError, IntrinsicGasTooLowError, TipAboveFeeCapError } from 'viem';
+import { getNodeError } from 'viem/utils';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
 import type { Keeper, KeeperClient } from './look.js';
@@ -98,7 +100,19 @@ export async function wrongWith(raw: Hex, chainId: number, keeper: Address): Pro
   }
 }
 
-/** Hands it to the network. The same one twice goes in once, and both times this says so. */
+/**
+ * What a node says about the transaction itself, by which it can't be on its way: nobody pays its fee, or its figures are wrong. Every other answer says
+ * nothing about where it is. A node that is busy may have passed it on, one that is behind knows neither it nor its number, and `nonce too low` is also
+ * what the very same one hears once it is in.
+ */
+const NEVER_WENT = [InsufficientFundsError, FeeCapTooLowError, IntrinsicGasTooHighError, IntrinsicGasTooLowError, TipAboveFeeCapError];
+function neverWent(err: unknown): boolean {
+  if (!(err instanceof BaseError)) return false;
+  const said = getNodeError(err, {});
+  return NEVER_WENT.some((one) => said instanceof one);
+}
+
+/** Hands it to the network. The same one twice goes in once, and both times this says so. It throws while nobody can say whether it went. */
 export async function handIn(client: KeeperClient, raw: Hex): Promise<{ hash: Hex } | { refused: string }> {
   const hash = keccak256(raw);
   const known = () =>
@@ -111,9 +125,7 @@ export async function handIn(client: KeeperClient, raw: Hex): Promise<{ hash: He
     return { hash: await client.sendRawTransaction({ serializedTransaction: raw }) };
   } catch (err) {
     if (await known()) return { hash };
-    // The node answered and wouldn't have it. Any other failure says nothing about whether it went in.
-    const no = err instanceof BaseError ? err.walk((cause) => typeof Reflect.get(Object(cause), 'code') === 'number') : null;
-    if (no) return { refused: 'the network turned it down' };
+    if (neverWent(err)) return { refused: 'the network turned it down' };
     throw err;
   }
 }
@@ -128,15 +140,19 @@ export async function landed(client: KeeperClient, hash: Hex): Promise<'unseen' 
   return (await client.getTransaction({ hash }).catch(missing)) ? 'waiting' : 'unseen';
 }
 
-/** Counts what each person handed in during the last hour. In memory: it protects our node, and no money hangs on it. */
+/**
+ * Counts what each person handed in during the last hour. The same transaction again is no new one: the app hands it in anew for as long as nobody has
+ * seen it. In memory: it protects our node, and no money hangs on it.
+ */
 export function handInLimit(most = SENDS_AN_HOUR, now: () => number = Date.now) {
-  const sent = new Map<string, number[]>();
-  return (userId: string): boolean => {
+  const sent = new Map<string, Map<string, number>>();
+  return (userId: string, hash: string): boolean => {
     const since = now() - HOUR_MS;
-    if (sent.size > 10_000) for (const [who, at] of sent) if ((at.at(-1) ?? 0) < since) sent.delete(who);
-    const mine = (sent.get(userId) ?? []).filter((at) => at > since);
-    if (mine.length >= most) return false;
-    sent.set(userId, [...mine, now()]);
+    if (sent.size > 10_000) for (const [who, all] of sent) if (![...all.values()].some((at) => at > since)) sent.delete(who);
+    const mine = new Map([...(sent.get(userId) ?? [])].filter(([, at]) => at > since));
+    if (mine.has(hash)) return true;
+    if (mine.size >= most) return false;
+    sent.set(userId, mine.set(hash, now()));
     return true;
   };
 }
