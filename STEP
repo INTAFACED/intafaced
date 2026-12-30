@@ -1,9 +1,3 @@
-await moneyRoom(t);
-await page.getByRole('tab', {name:'Pay', exact:true}).last().click();
-await page.getByRole('textbox', {name:'They get $'}).fill('1.10');
-await page.getByRole('textbox', {name:'To', exact:true}).fill(bh); await kit.wait(1000); await page.getByRole('textbox', {name:'To', exact:true}).press('Enter');
-await page.getByRole('textbox', {name:'For', exact:true}).fill('weekly check');
-await page.getByRole('button', {name:'Every week'}).click(); await kit.wait(2000);
-await page.getByRole('button', {name:/^Pay @trader_ee72.*\$1\.10/}).click(); await kit.wait(5000);
+await page.getByRole('button', {name:/^Review/}).click(); await kit.wait(6000);
 await t.snap('a-repeat-review');
 print('A:', await panel(page));
