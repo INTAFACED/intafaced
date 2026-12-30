@@ -48,7 +48,7 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
           <Letter phone id={act.id ?? ''} go={on} />
         ) : act.do === 'dollars' ? (
           <Begin />
-        ) : isKept(act) || act.do === 'help friend' || act.do === 'helped' ? (
+        ) : isKept(act) || act.do === 'help friend' || act.do === 'helped' || act.do === 'hand over' ? (
           <KeptSheet act={act} go={go} />
         ) : act.do === 'close account' ? (
           <Closing phone back={back} go={on} />

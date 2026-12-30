@@ -7,6 +7,7 @@ import { Mark } from '../bits.tsx';
 import { choiceOf, limitOf, linkOf } from './ends.ts';
 import { Ends } from './ends.tsx';
 import { Friend } from './friend.tsx';
+import { HandOver } from './hand-over.tsx';
 import { Helping } from './helping.tsx';
 import { alarmed, Kept, State } from './money.tsx';
 import { DAILY, first, MANY, NotCovered, OnPhone, Setting, Trying } from './protect.tsx';
@@ -89,6 +90,7 @@ export function KeptSheet({ act, go }: { act: Act; go(act: Act): void }): JSX.El
     has = !!useKnown(part?.account),
     old = OLD[act.do];
   if (act.do === 'help friend') return <Friend id={act.id} phone />;
+  if (act.do === 'hand over') return <HandOver id={act.id} phone go={go} />;
   if (act.do === 'helped') return <Helping id={act.id} phone go={go} />;
   if (old) return <Rescue old={old} of={act.id} phone go={go} />;
   if (!offer) return <p className="y-say">The network can’t be read right now.</p>;
@@ -104,7 +106,7 @@ export function KeptSheet({ act, go }: { act: Act; go(act: Act): void }): JSX.El
     />
   );
 }
-export { Friend, Helping, State };
+export { Friend, HandOver, Helping, State };
 /** The two ways out, in the list of what to do when something is wrong. Also on a new device, which can't know that there is an account. */
 export function KeptTrouble({ go }: { go(act: Act): void }): JSX.Element | null {
   if (useKnown(usePlug().protected?.here) !== true) return null;
