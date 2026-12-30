@@ -1,5 +1,6 @@
-await page.mouse.click(5,400); await page.keyboard.press('Escape');
-await page.mouse.click(1182,725-20+0) .catch(()=>{});
-await page.waitForTimeout(1200);
-print(await t.snap('price-pencil'));
-print((await page.locator('body').innerText()).split('\n').filter(x=>/exit|already|Cancel the rest|active for|not together|Changing/i.test(x)).slice(0,10).join(' | '));
+await page.evaluate(()=>window.getSelection().removeAllRanges());
+const row = page.getByRole('row').filter({hasText:'Limit'}).filter({hasText:'150.01'}).first();
+print(await row.count(), JSON.stringify(await row.getByRole('button').evaluateAll(a=>a.map(b=>[b.getAttribute('aria-label'),b.title,b.innerText]))));
+await row.getByRole('button').first().click();
+await page.waitForTimeout(1500);
+print(await t.snap('price-editor'));
