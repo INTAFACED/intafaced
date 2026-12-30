@@ -73,6 +73,7 @@ import './ui/glass/home-detail.tsx';
 import './ui/glass/stage-told.ts';
 import './ui/you/room.tsx';
 import './ui/phone/ten/room.tsx';
+import './base/command/voice.ts';
 import './ui/desk/Commands.tsx';
 import './ui/desk/parts/History.tsx';
 import './ui/desk/parts/Scanner.tsx';
@@ -4866,12 +4867,13 @@ it.each(SEARCHES.filter(([x]) => x !== 'phone'))('%s: speaking starts and stops 
     did: unknown[] = [];
   for (let i = 0; i < 2; i++) {
     await press(mic());
+    // What hears is fetched at the first press.
+    for (let turns = 0; turns < 50 && !heard.length; turns++) await act(waits.turn);
     await settle();
     did.push(on());
   }
   // The Mac offers it while the search is open.
   if (name === 'Mac') await ask(name, 'e');
-  if (name === 'Mac') expect(`${box.querySelector('.voice-bar')?.outerHTML.slice(0,500)} ${wordsOf(document.activeElement!)} ${box.querySelector('.found')?.className} ${did}`).toBe('x');
   const tongue = (): HTMLElement => box.querySelector<HTMLElement>('.voiceLang,.voice-lang') ?? document.querySelector<HTMLElement>('.voiceLang')!,
     was = wordsOf(tongue());
   await press(tongue());
