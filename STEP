@@ -1,27 +1,19 @@
-const p = await open('phone');
-const page2 = p.page;
-await page2.goto(new URL('/coin/ETH', page2.url()).href);
-const more = page2.getByRole('button', { name: 'More', exact: true }).filter({ visible: true }).last();
-await more.waitFor({ timeout: 30000 });
-await more.tap();
-await page2.getByRole('button', { name: 'Margin', exact: true }).filter({ visible: true }).last().tap();
-const sheet = page2.getByRole('dialog').last();
-await sheet.locator('.f-amount input').waitFor({ timeout: 15000 });
-const state = async (what) => print(what, await sheet.evaluate((d) => ({
-  amount: d.querySelector('.f-amount input').value,
-  picks: [...d.querySelector('.f-amount + .f-chips').querySelectorAll('button')].map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(' '),
-  review: ![...d.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Review')?.disabled,
-})));
-const tap = async (name) => { await sheet.locator('button').filter({ hasText: new RegExp('^' + name + '$') }).first().tap(); await page2.waitForTimeout(700); };
-await page2.waitForTimeout(1500);
-await state('opened');
-const words = await sheet.locator('.f-amount + .f-chips button').allTextContents();
-if (words.length) { await tap(words[Math.min(2, words.length - 1)]); await state('add, pressed ' + words[Math.min(2, words.length - 1)]); print(await p.snap('add')); }
-await tap('Take out'); await state('take out');
-if (await sheet.locator('.f-amount + .f-chips button', { hasText: 'Most' }).count()) {
-  await tap('Most'); await state('pressed Most'); print(await p.snap('most'));
-}
-await tap('Add margin');
-await tap('20%'); await state('pressed 20% again');
-await kit.price('ETH', 3015); await page2.waitForTimeout(3000); await state('price moved to 3015');
-await sheet.locator('.f-amount input').fill('7'); await state('typed 7');
+const p = await open('phone'); const q = p.page;
+const sheet = () => q.getByRole('dialog').last();
+await sheet().locator('.f-amount + .f-chips button', { hasText: '50%' }).tap();
+await q.waitForTimeout(500);
+await sheet().getByRole('button', { name: 'Review', exact: true }).tap();
+const hold = q.getByRole('button', { name: /^Hold to/ }).filter({ visible: true }).last();
+await hold.waitFor({ timeout: 15000 }); print(await hold.innerText());
+await q.waitForTimeout(1200); await hold.click({ delay: 1300 }); await q.waitForTimeout(5000);
+print((await sheet().innerText().catch(() => 'no sheet')).replace(/\s+/g, ' ').slice(0, 300));
+await q.goto(new URL('/coin/ETH', q.url()).href);
+const more = q.getByRole('button', { name: 'More', exact: true }).filter({ visible: true }).last();
+await more.waitFor({ timeout: 30000 }); await more.tap();
+await q.getByRole('button', { name: 'Margin', exact: true }).filter({ visible: true }).last().tap();
+await sheet().locator('.f-amount input').waitFor({ timeout: 15000 });
+await sheet().locator('button', { hasText: /^Take out$/ }).tap(); await q.waitForTimeout(1500);
+const state = async (w) => print(w, await sheet().evaluate((d) => ({ amount: d.querySelector('.f-amount input').value, picks: [...d.querySelector('.f-amount + .f-chips').querySelectorAll('button')].map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(' ') })));
+await state('take out');
+for (const w of await sheet().locator('.f-amount + .f-chips button').allTextContents()) { await sheet().locator('.f-amount + .f-chips button').filter({ hasText: new RegExp('^' + w + '$') }).tap(); await q.waitForTimeout(500); await state('pressed ' + w); }
+print(await p.snap('most'));
