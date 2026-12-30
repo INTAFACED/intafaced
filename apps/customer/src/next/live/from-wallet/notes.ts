@@ -24,8 +24,7 @@ const grouped = (amount: string): string => {
 
 /** All that the service says of it. What else is in the way of that order comes behind it. */
 const OLD = /^There is no price now that is new enough[^.]*\.(?: It works again by itself[^.]*\.)?\s*/;
-const TOO_OLD =
-  'The price it goes by is too old right now, so it sells nothing, however far the market falls. It works again by itself as soon as a new price comes.';
+const TOO_OLD = 'The price it goes by is too old right now, so it sells nothing, however far the market falls.';
 /** Its times stand in it as the service writes them. */
 const FRESH = /^This stop works again\. (.+) there was no price new enough/;
 const TIMES = /(\d\S+ \S+) UTC to (\S+ \S+) UTC/g;
@@ -90,7 +89,10 @@ export function ofPlanNote(p: PlanView, v: WalletView | null): Said {
   if (p.state === 'settling' && p.kind === 'repeat') return { words: LAST_TRADED };
   if (p.note !== null && OLD.test(p.note)) {
     const rest = ofPlanNote({ ...p, note: p.note.replace(OLD, '') || null }, v);
-    return { stuck: { is: 'other' }, ...rest, words: rest.words ? `${TOO_OLD} ${rest.words}` : TOO_OLD };
+    // Only where nothing else is in its way does the next price bring it back.
+    if (!rest.stuck && !rest.words)
+      return { stuck: { is: 'other' }, words: `${TOO_OLD} It works again by itself as soon as a new price comes.` };
+    return { stuck: { is: 'other' }, ...rest, words: `${TOO_OLD} A new price alone doesn’t change that. ${rest.words ?? ''}`.trimEnd() };
   }
   const known = p.note === null ? undefined : PLAN.find(([begins]) => begins.test(p.note!));
   if (known) return known[1] ?? NOTHING;
