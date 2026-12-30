@@ -1,6 +1,6 @@
-await t.go('/home').catch(e=>print(e.message));
-await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
-await page.waitForTimeout(6000);
-print(page.url());
-print((await page.locator('body').innerText()).slice(0,3000));
-await t.snap('desk');
+await page.locator('body').click({position:{x:5,y:300}}).catch(()=>{});
+await page.keyboard.press('Shift+?');
+await page.waitForTimeout(1500);
+let d=page.getByRole('dialog');
+print(await d.first().innerText().catch(e=>e.message));
+await t.snap('keys');
