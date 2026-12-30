@@ -1,3 +1,8 @@
 globalThis.PR = print; const { l, h } = W;
-await kit.wait(Math.max(0, Date.parse(new Date().toISOString().slice(0, 14) + '39:50Z') - Date.now())); print(new Date().toISOString(), await kit.squash(l.page.locator('.fw-item').last())); await l.snap('mac-weekly-first'); await W.now('weekly first');
-await l.page.getByRole('button', { name: 'Stop it' }).last().click(); let was = ''; for (let i = 0; i < 24; i += 2) { await kit.wait(2000); const s = await kit.squash(l.page.locator('.fw-item').last()); if (s !== was) print('stop weekly', i + 2, s); was = s; } await l.snap('mac-weekly-stopped'); await W.now('weekly stopped');
+print(await W.page(h, '$300')); await W.tap(h, /^Make certain/); await W.follow(h, 'phone-ruledout', 14); await W.now('ruled out');
+// T3: the page goes away between the permission and the order of a stop
+let n = 0; await h.page.route(/__test-wallet-provider|wallet.*rpc/, (r) => r.continue()).catch(() => {});
+await W.start(h, 'Sell'); await W.tap(h, 'If it falls'); await W.fill(h, 'You sell', '0.2'); await W.fill(h, /falls to/, '2600'); await kit.wait(800); await W.tap(h, /^Review/); await h.page.getByText('The network takes').first().waitFor(); await kit.wait(700);
+await h.page.getByRole('button', { name: /^Hold to sell/ }).last().click({ delay: 1300 });
+for (let i = 0; i < 60; i++) { const s = await W.top(h); if (/asks to place it/.test(s)) break; await kit.wait(50); } await h.page.goto('about:blank'); await kit.wait(4000); await W.now('left in the middle');
+print(await W.pane(h)); await h.snap('phone-middle-pane');
