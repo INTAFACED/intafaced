@@ -1,4 +1,3 @@
-import { testPostgres } from '@intafaced/db/test-postgres';
 import type { TestDatabase } from '@intafaced/db';
 import { parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -11,29 +10,14 @@ const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '33333333-3333-4333-8333-333333333333';
 const alice = principalFor(ALICE, ['trade:read', 'trade:write']);
 
-async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
-  const envUrl = process.env.TEST_DATABASE_URL?.trim();
-  if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await testPostgres('postgres:16-alpine')
-    .withDatabase('intafaced_order_fills_batch_test')
-    .withUsername('intafaced')
-    .withPassword('intafaced')
-    .start();
-  return { url: container.getConnectionUri(), stop: async () => void (await container.stop()) };
-}
-
 describe('everyFillOfOrders (PG-hard)', () => {
-  let stop: () => Promise<void> = async () => undefined;
   let db: TestDatabase;
 
   beforeAll(async () => {
-    const admin = await openAdmin();
-    stop = admin.stop;
-    db = await createTradeDatabase(admin.url);
+    db = await createTradeDatabase();
   }, 120_000);
   afterAll(async () => {
     await db?.drop();
-    await stop();
   }, 30_000);
 
   it('reads the caller’s fills of several orders in one read, grouped by order, oldest first', async () => {

@@ -4,14 +4,6 @@ import type { JournalTradeFigures } from '@intafaced/contracts/trade-journal-pro
 import { SqlTradeJournalStore } from './trade-journal-store.js';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The trade journal store test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
-
 const BOOK = { venueId: 'test-venue-sim', owner: '0x00000000000000000000000000000000000000d3', subAccount: null };
 const OTHER = { ...BOOK, subAccount: 'sub-1' };
 
@@ -74,7 +66,7 @@ function trade(tradeId: string, closedAt: string, complete: boolean): JournalTra
 describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTradeDatabase(adminUrl());
+    db = await createTradeDatabase();
   }, 120_000);
   afterAll(async () => {
     await db?.drop();
