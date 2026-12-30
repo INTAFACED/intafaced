@@ -1,7 +1,6 @@
-await page.getByRole('button', { name: 'Take away what nothing needs' }).click(); await page.waitForTimeout(4000);
+await page.goto('https://app.local-test.invalid/coin/ETH');
+await page.waitForTimeout(7000);
+globalThis.open2 = async (side) => { await page.getByRole('button', { name: 'Buy', exact: true }).first().click(); await page.waitForTimeout(1500); if (side==='Sell') await page.getByText('Sell', { exact: true }).last().click(); await page.waitForTimeout(1000); await page.getByText('From my wallet').first().click(); await page.waitForTimeout(3000); };
+await globalThis.open2('Sell');
 print(await globalThis.right());
-if (await page.getByRole('button', { name: /^Hold to/ }).count()) await globalThis.hold(/^Hold to/);
-await page.waitForTimeout(25000);
-print(await globalThis.right());
-const v = globalThis.seenViews.at(-1); const j = JSON.parse(v); print(j.balances.map(b=>[b.wallet,b.allowedForOrders,b.neededForOrders]), j.orders.map(o=>[o.kind,o.state,o.sellAmount,o.atLeast,o.fill?.sold,o.fill?.bought]));
-await t.snap('allow-zero');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x && x.length<80).slice(-14).join(' | '));
