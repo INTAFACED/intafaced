@@ -83,7 +83,7 @@ import { AGAIN, useLook, useDeskReader } from './look-up';
 import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
-import { LeftToday } from './Moved';
+import { LeftToday } from './LeftToday';
 import { useRecorded } from './recorded/now';
 import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
