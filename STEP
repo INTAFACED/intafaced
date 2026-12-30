@@ -1,20 +1,22 @@
 try{const f=t.f,wait=kit.wait,s=kit.squash,k=page.keyboard,btn=(name,within=page)=>within.getByRole('button',{name,exact:true}).filter({visible:true}).first();page.setDefaultTimeout(5500);
+t.move=async price=>{
+if(!/^http:\/\/127\.0\.0\.1:/.test(kit.here.exchange))throw Error('isolated only')
+const r=await fetch(kit.here.exchange+'/test/ladder-mid',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({symbol:'ETH-PERP',price:String(price)})})
+if(!r.ok)throw Error('ladder '+r.status)
+await kit.price('ETH',price)
+}
+await wait(1400)
+await t.find('open Orchid',/Open Orchid/i,print)
 await t.dismiss()
-await page.reload({waitUntil:'domcontentloaded'});await f.expectFront(page,'next');await wait(1600)
-print('before',await t.view())
-await t.find('star ETH',/ETH: Watch|Add ETH/i,print)
-print('after',await t.modal())
-await t.dismiss()
-await page.reload({waitUntil:'domcontentloaded'});await f.expectFront(page,'next');await wait(1900)
-print('reloaded',await t.view())
-await t.find('open Portfolio',/Open Portfolio/i,print)
-await t.dismiss()
-await wait(2200)
-print('risk',await s(page.locator('.riskBox:visible')))
-print('ledgers',await page.locator('section.ledger:visible .head').allInnerTexts())
-const more=page.locator("button:visible").filter({hasText:/^\+3$/}).first()
-if(await more.isVisible()){await more.click();await wait(500);print('options',await page.getByText('Funding',{exact:true}).allInnerTexts());const fund=page.getByText('Funding',{exact:true}).filter({visible:true}).first();if(await fund.isVisible())await fund.click()}
-await wait(800)
-print('funding',await page.getByText('No funding payments yet',{exact:true}).isVisible(),await t.read('funding-payments').then(x=>x.length))
-print('order same',t.original===await t.fingerprint())
+const eth=page.locator('button.watchrow:visible').filter({hasText:/ETH/}).first()
+if(await eth.isVisible())await eth.click();else await t.select('ETH')
+await wait(1300)
+print('watch click',await eth.isVisible(),await t.view(),await f.positionsShown(page))
+if(t.original===await t.fingerprint()){
+await t.move(2980)
+if(await t.confirm(f.closeHalf(page,'ETH-PERP'),[/ETH/,/0\.2|half/i],print)){
+print('half',await t.state(),await f.positionsShown(page),await f.ordersShown(page))
+print('actual',await s(page.locator("table.openOrders:visible")))
+}
+}else print('not same')
 }catch(e){print('step',e.message.split('\n')[0].slice(0,160))}
