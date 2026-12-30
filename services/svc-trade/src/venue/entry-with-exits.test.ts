@@ -744,7 +744,7 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
         (['said', 'lost'] as const).flatMap((answer) => [false, true].map((afterPart) => ({ role, answer, afterPart }))),
       ),
     )(
-      '$role taken off alone, answer $answer, after a part filled: $afterPart. Nothing sets it again',
+      '$role taken off alone, answer $answer, after a part filled $afterPart: nothing sets it again',
       async ({ role, answer, afterPart }) => {
         const t = await trader();
         await waiting(t);
