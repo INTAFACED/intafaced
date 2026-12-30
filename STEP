@@ -1,2 +1,7 @@
-await t.go('/money').catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(3500);
-print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500)); await t.snap('money');
+await page.getByRole('link',{name:'Activity',exact:true}).or(page.getByRole('button',{name:'Activity',exact:true})).first().click(); await page.waitForTimeout(3500);
+print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500)); await t.snap('activity');
+const p = (await home('phone')).page;
+for (const path of ['/activity','/money','/trade/futures']) {
+  await p.goto(new URL(path, page.url()).href); await p.waitForTimeout(5000);
+  print('PHONE', p.url(), (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200)); await (await open('phone')).snap('p' + path.replaceAll('/','-'));
+}
