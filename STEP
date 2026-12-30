@@ -1,3 +1,11 @@
+t = await home('laptop'); page=t.page;
 page.setDefaultTimeout(8000);
-await page.goto(new URL('/lab',page.url()).href); await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,200}(Trading by itself|Over since|Trades by itself).{0,200}/g));
+const nav=async()=>{await page.goto(new URL('/lab',page.url()).href); await page.waitForTimeout(4000);};
+await nav();
+await page.getByRole('button',{name:/1 try · Final check/}).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(2000);
+const luck=page.getByRole('button',{name:'I know this may be luck'}); if(await luck.count()) await luck.click(); await page.waitForTimeout(500);
+for(const [n,v] of [['It gets','1000'],['One trade is worth','500'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await page.getByRole('textbox',{name:n}).fill(v);
+await page.waitForTimeout(800);
+await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(10000);
+print((await page.getByRole('button').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,300));
