@@ -184,7 +184,9 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
     ways = useKnown(plug.money?.ways) ?? [],
     { all, gone, done } = useMoves(),
     [hot, warm] = useState<{ id: string; move: string | null; y: number; row: HTMLElement | null } | null>(null);
-  const roads = useKept([ways], () => new Map(ways.filter((w) => w.asset === 'USDC').map((w) => [`${w.from}>${w.to}`, w]))),
+  // A wallet without the coin of its network can't send to an address. Paying somebody by name takes none of it, so that way is open.
+  const opens = (w: Road): Road => (named && w.from === 'wallet' && w.to === 'somebody' && shut(w) ? { ...w, off: null } : w),
+    roads = useKept([ways, named], () => new Map(ways.filter((w) => w.asset === 'USDC').map((w) => [`${w.from}>${w.to}`, opens(w)]))),
     on = (t: Track): Move[] =>
       all
         .filter((m) => m.from.where === t.from && m.to.where === t.to)
