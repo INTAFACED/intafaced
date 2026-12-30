@@ -56,8 +56,14 @@ export function moment(): { readonly is: Promise<void>; readonly now: () => void
   return { is, now: () => now() };
 }
 
-/** The end of a process, at one exact step: `at` counts everything it writes to the database and every action it sends. */
-export class Death {
+/** Everything a process writes to the database and every action it sends goes through here, one step at a time. */
+export interface Steps {
+  readonly isDead: boolean;
+  readonly step: <T>(name: string, does: () => PromiseLike<T>) => Promise<T>;
+}
+
+/** The end of a process, at one exact step. */
+export class Death implements Steps {
   steps: string[] = [];
   isDead = false;
   constructor(
@@ -83,8 +89,39 @@ export class Death {
   }
 }
 
-/** The same database, seen by a process that ends at one step. */
-const mortal = (sql: Sql, death: Death): Sql =>
+/** A process that is held up right before one exact step, and goes on from there once it is let: a slow machine, a long wait for the database. */
+export class Pause implements Steps {
+  readonly isDead = false;
+  private readonly came = moment();
+  private readonly goes = moment();
+  private count = 0;
+  /** What it was about to do. Null: it never came that far. */
+  stoodAt: string | null = null;
+  constructor(private readonly at: number) {}
+
+  async step<T>(name: string, does: () => PromiseLike<T>): Promise<T> {
+    this.count += 1;
+    if (this.count === this.at) {
+      this.stoodAt = name;
+      this.came.now();
+      await this.goes.is;
+    }
+    return does();
+  }
+
+  /** Until it stands still, or is done without. */
+  async stands(work: Promise<unknown>): Promise<boolean> {
+    await Promise.race([this.came.is, work.catch(() => undefined)]);
+    return this.stoodAt !== null;
+  }
+
+  goOn(): void {
+    this.goes.now();
+  }
+}
+
+/** The same database, seen by a process that ends or is held up at one step. */
+const mortal = (sql: Sql, death: Steps): Sql =>
   new Proxy(sql, {
     apply: (target, self, args: unknown[]) => {
       const text = Array.isArray(args[0]) ? args[0].join('?') : '';
@@ -183,7 +220,7 @@ export function signalWorld(
 
   /** `only`: it comes to this run alone, as when two processes share the runs between them. */
   const process = (
-    over: { readonly signals?: boolean; readonly halted?: boolean; readonly only?: () => RunKey; readonly death?: Death } = {},
+    over: { readonly signals?: boolean; readonly halted?: boolean; readonly only?: () => RunKey; readonly death?: Steps } = {},
   ) => {
     const { death, only } = over;
     const sql = death ? mortal(database, death) : database;

@@ -3,26 +3,33 @@ import type { Sql } from 'postgres';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { TRPCError, type Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
-import { add, compare, formatAmount, isNegative, mul, parseAmount as a, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, compare, formatAmount, mul, parseAmount as a, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   subAccountTransferAssetOf,
   VenueRefusalError,
   type PreparedVenueAction,
+  type UserVenueAgent,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { newAlertKey, takeAlert } from './alerts.js';
 import { EverythingOff } from './everything-off.js';
+import type { TestStands } from './lab-tests.js';
 import { LiveRunError } from './live-runs.js';
-import { BUILDER, Death, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
+import type { LabQuestion } from './lab-wants.js';
+import { DAY, dayOf, exchangeOf, keyOf, openingOf, riskOfOne, RunsJudge, short, type Exchange } from './runs-judge.testkit.js';
+import { BUILDER, Death, Pause, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
+import type { Target } from './signal-store.js';
+import { Unreadable } from './whole-day.js';
 import { StrategyDoor } from './strategy-door.js';
 import { strategyRunsRouter } from './strategy-runs-router.js';
 
 /**
- * Random stories of one person with a few strategies, on a pretend exchange in memory. Everything they and the world can do happens in a random
- * order: a start with each of its signatures, stopping, bringing money back, alerts, trades and moves by hand, limits, a freeze, midnight, a permission
- * that runs out after months and is given again, a process that dies. Any answer of the exchange can be lost, late or a refusal. After every step the exchange is the judge of what happened and of what the
- * service says about it. RUNS sets how many, SEED where to begin, and a story that fails says its own seed. With GO_ON it goes on after a fault, up to
+ * Random stories of one person with a few ideas that trade by themselves, on a pretend exchange in memory. Everything they and the world can do
+ * happens in a random order: a start with each of its signatures, stopping, bringing money back, alerts, what one of our strategies wants, trades and
+ * moves by hand, limits, a freeze, midnight with its price or without, a permission that runs out or is taken away and given again, a process that
+ * dies, one that is held up at any step while other things happen, two tabs at once, and an exchange that is away. Any answer of the exchange can be
+ * lost, late or a refusal. After every step `RunsJudge` says what really happened, and what the service says about it has to be just that. RUNS sets how many, SEED where to begin, and a story that fails says its own seed. With GO_ON it goes on after a fault, up to
  * MOST_MS, and RUNS_LOG gets what happened.
  */
 const RUNS = Number(process.env.RUNS ?? 20);
@@ -31,7 +38,6 @@ const STEPS = Number(process.env.STEPS ?? 35);
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
-const DAY = 24 * 60 * MINUTE;
 const LOST = { definite: false, reason: 'timeout' } as const;
 const NOT_YET = 'the exchange has not said yet';
 const DUST = a('0.000001');
@@ -66,13 +72,20 @@ type Sign = Omit<NonNullable<Started['sign']>, 'step'>;
 type RunSeen = NonNullable<Started['run']>;
 type Now = Awaited<ReturnType<Caller['now']>>;
 
+/** Who tells an idea what to hold: an alert from outside, or one of our strategies. A trader who is followed is a third one. */
+type Source = Asked['source'];
+type Process = SignalWorld['first'];
+
 interface MyRun {
   readonly asked: Asked;
   sign: NonNullable<Started['sign']> | null;
+  /** For its alerts, once it trades. A strategy has one here too, and nothing takes it. */
   key: string | null;
   /** They were told that this start is over, or that it trades no more. How often it had opened something by then. */
   over: number | null;
   opened: number;
+  /** What a strategy of ours says next, and once: then it wants to hold what is held. */
+  wants: Target | null;
   /** What its account had made when it began, and when that was. All that was made there since is its own, until its account goes to a later one. */
   began: { readonly made: Amount; readonly at: number } | null;
   /** They stopped it, or everything, so that it closes. */
@@ -87,19 +100,18 @@ interface Late {
   readonly arrive: () => Promise<VenueSubmitOutcome>;
 }
 
-const negative = (value: Amount): Amount => (isNegative(value) ? sub(ZERO, value) : ZERO);
 const movable = (value: Amount): Amount => value - (value % DUST);
 
 class Story {
   readonly log: string[] = [];
-  readonly wrong: string[] = [];
+  readonly judge: RunsJudge;
   readonly did = new Map<string, number>();
   private readonly w: SignalWorld;
   private readonly runs: MyRun[] = [];
   private readonly homes: { readonly runId: string; readonly sign: Sign }[] = [];
   private readonly late: Late[] = [];
   /** What they do next while money is on its way: the moments in between are where things go wrong, and chance alone meets them too rarely. */
-  private readonly next: (() => Promise<void>)[] = [];
+  private readonly next: (() => Promise<unknown>)[] = [];
   /** The exchange took or refused these, so the same bytes do nothing any more. */
   private readonly done = new Set<string>();
   private readonly signed = new Map<string, PreparedVenueAction>();
@@ -108,27 +120,39 @@ class Story {
   private readonly byHand = new Set<string>();
   /** In some stories months go by, and the permissions of what trades run out. */
   private months: number;
-  /** The day that began while something else happened at the same moment: which of the two was first nobody can say, so its figures aren't judged. */
-  private unsureDay: number | null = null;
   private readonly midnights = new Map<number, Amount>();
-  private madeBefore = new Map<string, Amount>();
+  private readonly exchange: Exchange;
   private trouble = 0;
   private isUp = true;
+  /** Nothing at the exchange answers, and nothing gets there. */
+  private isAway = false;
+  /** Who had a permission before the last change, for an answer from a moment ago. */
+  private readonly agentsBefore = new Map<string, { readonly value: readonly UserVenueAgent[]; readonly at: number }>();
+  private isStale = false;
+  /** What our strategies said, on its way into the database. */
+  private readonly words: Promise<unknown>[] = [];
+  private isLabDown = false;
   /** Several things happen at the same moment, so an answer can be older than what stands now. */
   private isBusy = false;
   private hasDied = false;
   private death: Death | null = null;
   private isFrozen = false;
   private froze = false;
-  private limitNow: Amount | null = null;
   private mark = 60_000;
+  /** The price of the next midnight. Null: it is lost as often as chance has it. */
+  private isPriceLost: boolean | null = null;
 
   constructor(
     private readonly sql: Sql,
     private readonly r: Numbers,
   ) {
-    this.w = signalWorld(sql, { at: r.is(0.5) ? '2026-12-30T23:40:00.000Z' : '2026-12-30T12:00:00.000Z' });
-    this.on = this.w.first;
+    this.w = signalWorld(sql, {
+      at: r.is(0.5) ? '2026-12-30T23:40:00.000Z' : '2026-12-30T12:00:00.000Z',
+      asks: async (question) => this.strategySays(question),
+    });
+    this.exchange = exchangeOf(this.w);
+    this.judge = new RunsJudge({ world: this.w, exchange: this.exchange, sql, mayArrive: (one) => this.mayArrive(one) });
+    this.on = this.heard(this.w.first);
     this.months = r.is(0.25) ? r.whole(12, STEPS - 8) : Infinity;
     this.unreliable();
     this.w.wire.submit = (prepared, forward) => this.sends(prepared, forward);
@@ -145,7 +169,24 @@ class Story {
     this.did.set(what, (this.did.get(what) ?? 0) + 1);
   }
   private must(holds: boolean, what: string) {
-    if (!holds) this.wrong.push(what);
+    this.judge.must(holds, what);
+  }
+  /** One more process of the service. */
+  private process(over: Parameters<SignalWorld['process']>[0] = {}): Process {
+    return this.heard(this.w.process(over));
+  }
+  /** What our strategies say is taken in while nobody waits for it. A story has to know when that is done. */
+  private heard(on: Process): Process {
+    const put = on.store.putSignal.bind(on.store);
+    on.store.putSignal = async (...word) => {
+      const taken = put(...word);
+      this.words.push(taken.catch(() => undefined));
+      const is = await taken;
+      const [{ runId }, { candle, target }] = word;
+      if (is === 'new' && target === 'flat') await this.judge.wentFlat(runId, candle.getTime());
+      return is;
+    };
+    return on;
   }
 
   // The exchange, and the way to it
@@ -154,7 +195,7 @@ class Story {
   private unreliable() {
     const { venue } = this.w;
     const fails = () => {
-      if (!this.isUp && this.r.is(0.25))
+      if (this.isAway || (!this.isUp && this.r.is(0.25)))
         throw new VenueRefusalError({ venueId: 'practice', code: 'venue_down', detail: 'TEST: nobody answers' });
     };
     const unsure = <T extends readonly unknown[], O>(real: (...args: T) => Promise<O>) => {
@@ -170,7 +211,20 @@ class Story {
     venue.fundingPayments = unsure(venue.fundingPayments.bind(venue));
     venue.subAccounts = unsure(venue.subAccounts.bind(venue));
     venue.transfer = unsure(venue.transfer.bind(venue));
-    venue.agents = unsure(venue.agents.bind(venue));
+    venue.ownMoves = unsure(venue.ownMoves.bind(venue));
+    venue.book = unsure(venue.book.bind(venue));
+    const agents = venue.agents.bind(venue);
+    venue.agents = async (account) => {
+      fails();
+      const now = await agents(account);
+      const before = this.agentsBefore.get(account.subAccount ?? '');
+      // One of its machines can lag behind the others for a moment.
+      const isOld = before && this.w.now().getTime() - before.at < 10 * SECOND && (this.isStale || (!this.isUp && this.r.is(0.25)));
+      if (!isOld) return now;
+      this.isStale = false;
+      this.say('   (an answer from a moment ago)');
+      return { ...now, value: before.value };
+    };
     venue.orderByClientId = unsure(venue.orderByClientId.bind(venue));
     const hour = 60 * MINUTE;
     venue.candles = async (_symbol, _step, ask) => {
@@ -184,8 +238,9 @@ class Story {
   }
 
   private async sends(prepared: PreparedVenueAction, forward: () => Promise<VenueSubmitOutcome>): Promise<VenueSubmitOutcome> {
-    if (!this.done.has(prepared.digest)) await this.mayBeSent(prepared);
+    if (!this.signed.has(prepared.digest)) await this.mayBeSent(prepared);
     this.signed.set(prepared.digest, prepared);
+    if (this.isAway) throw new VenueRefusalError({ venueId: 'practice', code: 'venue_down', detail: 'TEST: nobody is there' });
     const arrive = () => this.arrives(prepared, forward);
     // Moves of money are few, and what can go wrong with them matters most.
     const trouble = prepared.intent.kind === 'sub_account_transfer' ? Math.min(1.6 * this.trouble, 0.6) : this.trouble;
@@ -227,14 +282,20 @@ class Story {
     if (this.w.now().getTime() >= end) return this.refuses(prepared, 'nonce_rejected');
     const { intent, account } = prepared;
     const key = keyOf(prepared);
-    const holders = intent.kind === 'sub_account_transfer' ? await this.holders(intent.subAccount) : [];
+    const holders = intent.kind === 'sub_account_transfer' ? await this.judge.holders(intent.subAccount) : [];
+    const arrived = await this.judge.arrives(prepared);
+    const agents = intent.kind === 'approve_agent' || intent.kind === 'revoke_agent' ? (await this.exchange.agents(account)).value : null;
     const outcome = await forward();
     if (outcome.definite) this.done.add(prepared.digest);
     if (!outcome.definite || !outcome.accepted) return outcome;
+    if (agents) this.agentsBefore.set(account.subAccount ?? '', { value: agents, at: this.w.now().getTime() });
+    await arrived();
     this.count(intent.kind);
     if (intent.kind === 'sub_account_transfer') {
       const place = intent.subAccount.toLowerCase();
       const forRun = key.startsWith('algo:fund:') ? key.split(':').at(-2) : null;
+      const asked = this.runs.find((one) => one.asked.runId === forRun)?.asked;
+      if (forRun && asked) this.judge.funded(forRun, intent.amount, a(asked.money));
       if (forRun)
         this.must(
           holders.every((one) => one === forRun),
@@ -248,8 +309,8 @@ class Story {
         this.must(others.length === 0, `money left an account that ${others.map(short).join()} has`);
       } else this.byHand.add(place);
     }
-    const run = /^algo:order:([0-9a-f-]+):.*:open$/.exec(key)?.[1];
-    if (run && (await this.w.venue.positions(account)).value.some((one) => one.size > ZERO)) {
+    const run = openingOf(prepared)?.run;
+    if (run && (await this.judge.open(account.subAccount)).length > 0) {
       this.count('opened');
       const mine = this.runs.find((one) => one.asked.runId === run);
       if (mine) mine.opened += 1;
@@ -260,45 +321,9 @@ class Story {
 
   /** What leaves for the exchange by itself has to be allowed at this moment. */
   private async mayBeSent(prepared: PreparedVenueAction) {
-    const key = keyOf(prepared);
-    const { intent, account } = prepared;
-    const run = /^algo:order:([0-9a-f-]+):.*:open$/.exec(key)?.[1];
-    if (!run || intent.kind !== 'place_orders' || account.subAccount === null || this.signed.has(prepared.digest)) return;
-    const up = this.isUp;
-    this.isUp = true;
-    this.must(!(this.isFrozen && !this.froze), `${short(run)} opens while the account is frozen`);
-    const until = (await this.w.first.live.find(this.w.userId, run))?.permissionUntil;
-    this.must(!until || until > this.w.now(), `${short(run)} opens after its permission ran out`);
-    const [entry, stop] = intent.orders;
-    if (!entry?.price || !stop?.trigger) return this.must(false, `${short(run)} opens without a stop`);
-    const away = compare(entry.price, stop.trigger.price) > 0 ? sub(entry.price, stop.trigger.price) : sub(stop.trigger.price, entry.price);
-    const atStop = mul(entry.amount, away);
-    const held = await this.w.first.store.limits({ userId: this.w.userId, runId: run }, this.w.now());
-    const mine = this.runs.find(({ asked }) => asked.runId === run);
-    const lost = negative(await this.todayOf(mine, account.subAccount));
-    if (held && !this.isBusy && this.knowsDay)
-      this.must(
-        compare(add(lost, atStop), held.limits.dailyLoss) <= 0,
-        `${short(run)} lost ${formatAmount(lost)} today, risks ${formatAmount(atStop)}, and may lose ${formatAmount(held.limits.dailyLoss)}`,
-      );
-    if (this.limitNow !== null && !this.isBusy && this.knowsDay) {
-      const all = negative(await this.todayOfAll());
-      this.must(
-        compare(add(all, atStop), this.limitNow) <= 0,
-        `they lost ${formatAmount(all)} today, ${short(run)} risks ${formatAmount(atStop)}, and their limit is ${formatAmount(this.limitNow)}`,
-      );
-    }
-    this.isUp = up;
-  }
-
-  /** The runs that trade on an account, wait for a signature there or still close something, as they are stored. */
-  private async holders(subAccount: string): Promise<readonly string[]> {
-    const rows = await this.sql<{ run_id: string }[]>`
-      SELECT r.run_id::text FROM trade.quant_live_runs r JOIN trade.quant_signal_runs s USING (user_id, run_id)
-      WHERE r.user_id = ${this.w.userId} AND lower(r.sub_account) = ${subAccount.toLowerCase()} AND (
-        r.state IN ('signing', 'running', 'unknown') OR s.wants_flat OR EXISTS (
-          SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL))`;
-    return rows.map((one) => one.run_id);
+    const opening = openingOf(prepared);
+    if (opening) this.must(!(this.isFrozen && !this.froze), `${short(opening.run)} opens while the account is frozen`);
+    await this.judge.leaves(prepared);
   }
 
   /** What is stored about them, for whoever looks into a fault. */
@@ -323,57 +348,12 @@ class Story {
       .join('\n');
   }
 
-  // What the exchange says
-
-  /** What stands there, whatever anybody else hears. */
-  private async really<T>(look: () => Promise<T>): Promise<T> {
-    const up = this.isUp;
-    this.isUp = true;
-    try {
-      return await look();
-    } finally {
-      this.isUp = up;
-    }
-  }
-  private async places(): Promise<readonly string[]> {
-    return (await this.w.venue.subAccounts(this.w.main)).value.map((one) => one.subAccount.toLowerCase());
-  }
-  private async moved(subAccount: string | null): Promise<Amount> {
-    const moves = (await this.w.venue.ownMoves({ ...this.w.main, subAccount })).value;
-    return moves.reduce((sum, one) => (one.direction === 'in' ? add(sum, one.amount) : sub(sum, one.amount)), ZERO);
-  }
-  private async equity(subAccount: string | null): Promise<Amount> {
-    return (await this.w.venue.accountSummary({ ...this.w.main, subAccount })).value.equity;
-  }
-  /** What an account made since it was opened. */
-  private async made(subAccount: string | null): Promise<Amount> {
-    const [worth, given] = [await this.equity(subAccount), await this.moved(subAccount)];
-    return sub(sub(worth, given), subAccount === null ? a('10000') : ZERO);
-  }
-  private async today(subAccount: string | null): Promise<Amount> {
-    return sub(await this.made(subAccount), this.madeBefore.get(subAccount ?? '') ?? ZERO);
-  }
-  /** The day of one strategy: of its account, and on the day it began only what it made itself. */
-  private async todayOf(run: MyRun | undefined, subAccount: string): Promise<Amount> {
-    const midnight = Math.floor(this.w.now().getTime() / DAY) * DAY;
-    if (!run?.began || run.began.at < midnight) return this.today(subAccount);
-    return sub(await this.made(subAccount), run.began.made);
-  }
-  private get knowsDay(): boolean {
-    return this.unsureDay !== Math.floor(this.w.now().getTime() / DAY) * DAY;
-  }
-  private async todayOfAll(): Promise<Amount> {
-    let sum = await this.today(null);
-    for (const one of await this.places()) sum = add(sum, await this.today(one));
-    return sum;
-  }
-
   // The person
 
   private get caller(): Caller {
     return this.callerOn(this.on);
   }
-  private callerOn({ door, runs, signals, live }: SignalWorld['first']): Caller {
+  private callerOn({ door, runs, signals, live }: Process): Caller {
     const everything = new EverythingOff({ byItself: door.byItself, runs, others: [], still: [] });
     const service = new StrategyDoor({
       door,
@@ -381,7 +361,7 @@ class Story {
       runs: live,
       signals,
       everything,
-      lab: null,
+      lab: async (testId) => this.wasTested(testId),
       builder: BUILDER,
       asset: 'USDC',
       now: this.w.now,
@@ -389,6 +369,30 @@ class Story {
     const forwardedPrincipal = { raw: 'TEST who asks', signature: 'TEST signed by the front door', region: 'DE' };
     const context = { principal: this.w.person, service: null, region: 'DE', requestId: 'r', forwardedPrincipal } as Context;
     return strategyRunsRouter(service).createCaller(context);
+  }
+
+  // The lab
+
+  /** Every idea of our own was tested just as it is started. */
+  private wasTested(testId: string): TestStands {
+    const asked = this.runs.find((one) => one.asked.testId === testId)?.asked;
+    if (!asked) return { is: 'not_theirs' };
+    const { stopPercent, intervalMs } = asked;
+    const amounts = { money: a(asked.money), orderValue: a(asked.orderValue) };
+    const says = { verdict: 'nothing_against_it', says: '', notNamed: [], takeProfitPercent: null };
+    return { is: 'may_run', tested: { coin: 'BTC', intervalMs, stopPercent, ...amounts, ...says, strategy: { idea: asked.runId } } };
+  }
+  /** What a strategy wants after a candle. Once it said something new it wants that until it says something else. */
+  private strategySays({ strategy, held }: LabQuestion): Target {
+    const run = this.runs.find((one) => JSON.stringify(strategy).includes(one.asked.runId));
+    if (!run) throw new Error('TEST: the lab was asked about an idea that nobody has');
+    this.judge.asked(run.asked.runId, !this.isLabDown);
+    if (this.isLabDown) throw new Unreadable('TEST: the lab is away');
+    const want = run.wants ?? held?.side ?? 'flat';
+    run.wants = null;
+    this.say(`   the strategy of ${short(run.asked.runId)} wants ${want}`);
+    this.count(`strategy: ${want}`);
+    return want;
   }
 
   /** An answer, or the words of a refusal. Anything nobody made words for is wrong, unless a process died in just this step. */
@@ -420,18 +424,23 @@ class Story {
     const mine = this.runs.find((r) => r.asked.runId === one.runId);
     if (mine && !one.trades) mine.over ??= mine.opened;
   }
-  private seenAll(now: Now, before: readonly MyRun[]) {
+  private async seenAll(now: Now, before: readonly MyRun[]) {
     if (now.isOff) for (const one of before) one.over ??= one.opened;
+    const unread = now.runs.filter(({ open }) => open === null).map((one) => one.runId);
+    if (now.isOff && !this.isBusy) await this.judge.off({ late: this.late.map(({ prepared }) => prepared), unread });
     this.count(now.isOff ? 'said off' : 'said not off');
   }
 
-  private async startWhole() {
-    await this.start();
-    const run = this.runs.at(-1)!;
-    for (let signs = 4; signs > 0 && run.over === null && run.key === null; signs -= 1) await this.goOn(run, false);
+  /** `until`: the step they are asked to sign next, and stop at. */
+  private async startWhole(over: Partial<Asked> = {}, until?: NonNullable<Started['sign']>['step']): Promise<MyRun> {
+    const run = await this.start(over);
+    for (let signs = 5; signs > 0 && run.over === null && run.key === null && (!until || run.sign?.step !== until); signs -= 1)
+      await this.goOn(run, false);
+    return run;
   }
-  private async start() {
+  private async start(over: Partial<Asked> = {}): Promise<MyRun> {
     const [money, each] = [this.r.whole(1, 20) * 100, this.r.whole(1, 12) * 100];
+    const source: Source = this.r.is(0.35) ? 'strategy' : 'alert';
     const asked: Asked = {
       runId: this.r.id(),
       owner: this.w.owner,
@@ -441,7 +450,7 @@ class Story {
       money: String(money),
       orderValue: String(each),
       stopPercent: this.r.one(['1', '3', '8'])!,
-      source: 'alert',
+      source,
       testId: null,
       limits: {
         maxOrder: '2500',
@@ -449,14 +458,19 @@ class Story {
         maxLeverage: '10',
         dailyLoss: this.r.one(['15', '60', '200', '200'])!,
         totalLoss: this.r.one(['40', '200', '400', '400'])!,
-        ordersPerMinute: 60,
+        ordersPerMinute: this.r.one([1, 2, 60, 60, 60])!,
         markets: ['BTC-PERP'],
       },
+      ...over,
     };
-    const run: MyRun = { asked, sign: null, key: null, over: null, opened: 0, began: null, closes: false, renewal: null };
+    const run: MyRun = {
+      asked: { ...asked, testId: asked.source === 'strategy' ? `test-${asked.runId}` : null },
+      ...{ sign: null, key: null, over: null, opened: 0, began: null, closes: false, renewal: null, wants: null },
+    };
     this.runs.push(run);
-    this.count('started');
+    this.count(`started: ${run.asked.source}`);
     await this.goOn(run, false);
+    return run;
   }
 
   /** The next step of a start: what was asked for last is signed, or the start is asked for again. */
@@ -484,11 +498,13 @@ class Story {
     if (run.key !== null) return;
     this.count('running');
     const { key, sha256 } = newAlertKey();
-    await this.w.first.store.setAlertKey({ userId: this.w.userId, runId: run.asked.runId }, sha256, this.w.now());
+    if (run.asked.source === 'alert')
+      await this.w.first.store.setAlertKey({ userId: this.w.userId, runId: run.asked.runId }, sha256, this.w.now());
     run.key = key;
-    run.began = { made: await this.really(() => this.made(account)), at: this.w.now().getTime() };
+    run.began = { made: await this.judge.made(account), at: this.w.now().getTime() };
+    this.judge.began.set(run.asked.runId, run.began);
     if (this.byHand.has(account) || this.isBusy) return;
-    const stands = await this.really(() => this.equity(account));
+    const stands = await this.judge.equity(account);
     this.must(
       compare(stands, a(run.asked.money)) <= 0,
       `${short(run.asked.runId)} was given ${formatAmount(stands)} and its person said ${run.asked.money}`,
@@ -498,30 +514,39 @@ class Story {
 
   private async stop(run: MyRun, positions: 'close' | 'keep') {
     const { runId } = run.asked;
-    const answer = await this.asks(`stop ${short(runId)}, ${positions}`, () => this.caller.stop({ runId, positions }));
-    if ('no' in answer) return;
+    const { caller } = this;
+    const answer = await this.asks(`stop ${short(runId)}, ${positions}`, () => caller.stop({ runId, positions }));
+    if ('no' in answer) return this.isLetOut(answer, `stop ${short(runId)}`);
+    await this.judge.stopped([runId], 'they had stopped it');
     if (positions === 'close') run.closes = true;
     this.seen(answer.is);
     this.must(answer.is.state === 'over', `${short(runId)} was stopped and is ${answer.is.state}`);
   }
   private async stopAll(positions: 'close' | 'keep') {
     const before = [...this.runs];
-    const answer = await this.asks(`stop everything, ${positions}`, () => this.caller.stopEverything({ positions }));
-    if ('no' in answer) return;
+    const { caller } = this;
+    const answer = await this.asks(`stop everything, ${positions}`, () => caller.stopEverything({ positions }));
+    if ('no' in answer) return this.isLetOut(answer, 'stop everything');
     const stored = new Set(answer.is.runs.map((one) => one.runId));
-    this.seenAll(answer.is, before);
+    const certain = answer.is.runs.filter((one) => one.isCertain).map((one) => one.runId);
+    await this.judge.stopped(certain, 'they had stopped everything');
+    await this.seenAll(answer.is, before);
     // Whatever could not be read at that moment, an answer means that each of them is stopped.
     for (const one of this.isBusy ? [] : answer.is.runs)
       this.must(!one.trades || one.isOnItsWay, `everything was stopped, and ${short(one.runId)} still trades`);
     if (positions === 'close') for (const one of before) if (stored.has(one.asked.runId)) one.closes = true;
   }
 
+  /** Stopping never has to wait for anything. Only what never stood can't be stopped. */
+  private isLetOut({ code, no }: { readonly code: string; readonly no: string }, what: string) {
+    if (!this.hasDied) this.must(code === 'quant.run_not_found', `they can't ${what}: ${no}`);
+  }
+
   private async back(run: MyRun) {
     const { runId } = run.asked;
     const closes = this.r.is(0.5);
-    const answer = await this.asks(`bring back ${short(runId)}${closes ? ' and close' : ''}`, () =>
-      this.caller.bringBack({ runId, closes }),
-    );
+    const { caller } = this;
+    const answer = await this.asks(`bring back ${short(runId)}${closes ? ' and close' : ''}`, () => caller.bringBack({ runId, closes }));
     if ('no' in answer) return;
     await this.heardOfHome(runId, answer.is);
     if (answer.is.sign && this.r.is(0.7)) await this.sendsHome({ runId, sign: answer.is.sign }, this.r.is(0.1));
@@ -538,7 +563,7 @@ class Story {
     if (sign) this.homes.push({ runId, sign });
     if (this.isBusy || closing) return;
     const account = (await this.w.first.live.find(this.w.userId, runId))!.subAccount;
-    const stands = movable(await this.really(() => this.equity(account)));
+    const stands = movable(await this.judge.equity(account));
     this.must(
       formatAmount(stands) === (amount ?? '0'),
       `${short(runId)}: ${amount ?? 'nothing'} is said to be there, and ${formatAmount(stands)} is`,
@@ -556,19 +581,42 @@ class Story {
   private async alert(run: MyRun) {
     if (run.key === null) return;
     const want = this.r.one(['long', 'long', 'short', 'flat'] as const)!;
+    if (run.asked.source === 'strategy') return this.hears(run, want);
     const at = new Date(this.w.now().getTime() - this.r.whole(-3, 20) * SECOND).toISOString();
+    await this.tells(run, want, at);
+  }
+  private async tells(run: MyRun, want: Target, at = this.w.now().toISOString()) {
     const deps = { runs: this.on.live, store: this.on.store, now: this.w.now };
     const answer = await this.asks(`alert to ${short(run.asked.runId)}: ${want}`, () => takeAlert(deps, { key: run.key, want, at }));
-    if (!('no' in answer)) this.say(`   it is answered ${answer.is.status}`);
+    if ('no' in answer) return;
+    this.say(`   it is answered ${answer.is.status}`);
+    if (answer.is.status === 200 && want === 'flat')
+      await this.judge.wentFlat(run.asked.runId, Math.floor(Date.parse(at) / SECOND) * SECOND);
+  }
+  /** An idea hears what it should hold, whoever says so, and acts on it. */
+  private async hears(run: MyRun, want: Target) {
+    if (run.asked.source === 'alert') await this.tells(run, want);
+    else {
+      run.wants = want;
+      const now = this.w.now().getTime();
+      await this.pass(MINUTE - (now % MINUTE) + SECOND);
+      // On the first look it is asked, and on the next one it acts.
+      await this.tick();
+    }
   }
 
   private async trades() {
     await this.asks('they agree to our fee', () => this.w.agree());
-    const side = this.r.one(['buy', 'sell'] as const)!;
-    await this.asks(`by hand: ${side}`, () => this.w.press(this.w.byHand(side, this.r.one(['0.01', '0.03'])!), null, this.on));
+    await this.tradesNow(this.r.one(['buy', 'sell'] as const)!, this.r.one(['0.01', '0.03'])!);
+  }
+  private async tradesNow(side: 'buy' | 'sell', size: string) {
+    const { on } = this;
+    await this.asks(`by hand: ${side} ${size}`, () => this.w.press(this.w.byHand(side, size), null, on));
+    this.judge.changed();
+    await this.pass(1);
   }
   private async movesByHand() {
-    const subAccount = this.r.one(await this.places());
+    const subAccount = this.r.one(await this.judge.places());
     if (!subAccount) return;
     const direction = this.r.one(['into_sub_account', 'out_of_sub_account'] as const)!;
     this.byHand.add(subAccount);
@@ -581,7 +629,10 @@ class Story {
       amount: a(String(this.r.whole(1, 200))),
       moveKey: `own:move:${this.r.id()}`,
     };
-    await this.asks(`by hand: ${direction} ${subAccount.slice(0, 6)}`, () => this.w.press(intent, null, this.on));
+    const { on } = this;
+    await this.asks(`by hand: ${direction} ${subAccount.slice(0, 6)}`, () => this.w.press(intent, null, on));
+    this.judge.changed();
+    await this.pass(1);
   }
 
   /** They let it go on: first they are asked for a signature, and then they give it. */
@@ -630,33 +681,47 @@ class Story {
 
   /** At the exchange itself, or with another app of theirs. */
   private async takesPermissionAway() {
-    const subAccount = this.r.one(await this.places());
-    const [agent] = subAccount ? (await this.really(() => this.w.venue.agents({ ...this.w.main, subAccount }))).value : [];
+    const subAccount = this.r.one(await this.judge.places());
+    const [agent] = subAccount ? (await this.exchange.agents({ ...this.w.main, subAccount })).value : [];
     if (!subAccount || !agent) return;
     this.count('taken away');
+    const { on } = this;
     await this.asks(`by hand: the permission on ${subAccount.slice(0, 6)} is taken away`, () =>
-      this.w.press({ kind: 'revoke_agent', agentAddress: agent.address }, subAccount, this.on),
+      this.w.press({ kind: 'revoke_agent', agentAddress: agent.address }, subAccount, on),
     );
   }
 
   private async limits(run: MyRun) {
     const { asked } = run;
     const limits = { ...asked.limits, dailyLoss: this.r.one(['5', '50', '150'])!, totalLoss: this.r.one(['20', '300', '300'])! };
-    await this.asks(`limits of ${short(asked.runId)}: ${limits.dailyLoss} a day`, () => this.caller.limits({ runId: asked.runId, limits }));
+    const { caller } = this;
+    const before = await this.judge.limitsOf(asked.runId);
+    const answer = await this.asks(`limits of ${short(asked.runId)}: ${limits.dailyLoss} a day`, () =>
+      caller.limits({ runId: asked.runId, limits }),
+    );
+    if (!('no' in answer) && !this.isBusy) await this.judge.limited(asked.runId, limits, before);
+    this.judge.changed();
+    await this.pass(1);
   }
   private async ownLimit() {
-    const limit = this.r.one(['20', '100', '300'])!;
+    await this.limitsThemselves(this.r.one(['20', '100', '300'])!);
+  }
+  private async limitsThemselves(limit: string) {
     this.say(`their own limit for the day: ${limit}`);
     await this.w.setPersonLimit(limit);
-    this.limitNow = a(limit);
+    this.judge.limit = a(limit);
+    this.judge.changed();
+    await this.pass(1);
   }
 
   // The world
 
-  private price() {
-    this.mark = Math.max(20_000, Math.min(120_000, Math.round(this.mark * (1 + (this.r.next() - 0.5) * this.r.one([0.01, 0.04, 0.12])!))));
+  private async price(by = (this.r.next() - 0.5) * this.r.one([0.01, 0.04, 0.12])!) {
+    this.mark = Math.max(20_000, Math.min(120_000, Math.round(this.mark * (1 + by))));
     this.say(`the price is ${this.mark}`);
     this.w.price(this.mark);
+    this.judge.changed();
+    await this.pass(1);
   }
 
   /** The day turns at midnight, at the price of just that moment. */
@@ -665,11 +730,8 @@ class Story {
     const midnight = Math.floor(now / DAY) * DAY + DAY;
     if (now + ms < midnight) return this.w.wait(ms);
     this.w.wait(midnight - now);
-    this.unsureDay = this.isBusy ? midnight : null;
-    this.madeBefore = new Map();
-    for (const one of [null, ...(await this.really(() => this.places()))])
-      this.madeBefore.set(one ?? '', await this.really(() => this.made(one)));
-    const isLost = this.r.is(0.25);
+    const isLost = this.isPriceLost ?? this.r.is(0.25);
+    await this.judge.midnight(midnight, { isPriceKnown: !isLost, isUnsure: this.isBusy });
     if (!isLost) this.midnights.set(midnight, a(String(this.mark)));
     this.say(`midnight${isLost ? ', and nobody has its price' : ''}`);
     this.count('midnight');
@@ -678,7 +740,11 @@ class Story {
   }
 
   private async tick(times = 1) {
-    for (let look = 0; look < times; look += 1) await this.on.runs.tick();
+    const { on } = this;
+    for (let look = 0; look < times; look += 1) {
+      await on.runs.tick();
+      while (this.words.length > 0) await this.words.shift();
+    }
   }
 
   private async arrive(which?: PreparedVenueAction) {
@@ -695,15 +761,18 @@ class Story {
     this.say(this.isFrozen ? 'the account is frozen' : 'the freeze is lifted');
     if (this.isFrozen) this.w.freeze.frozenUsers.add(this.w.userId);
     else this.w.freeze.frozenUsers.delete(this.w.userId);
-    if (this.isFrozen && this.r.is(0.5)) await this.on.runs.applySelfFreeze(this.w.userId);
+    if (!this.isFrozen || this.r.is(0.5)) return;
+    const all = this.runs.map((one) => one.asked.runId);
+    await this.on.runs.applySelfFreeze(this.w.userId);
+    await this.judge.stopped(all, 'they had frozen their account');
   }
 
   private async does(): Promise<void> {
     const { r } = this;
-    if (this.next.length > 0 && r.is(0.6)) return this.next.shift()!();
+    if (this.next.length > 0 && r.is(0.6)) return void (await this.next.shift()!());
     const run = r.one(this.runs);
     const roll = r.whole(1, 100);
-    if (!run || (roll <= 9 && this.runs.length < 5)) return this.start();
+    if (!run || (roll <= 9 && this.runs.length < 5)) return void (await this.start());
     if (roll <= 26) {
       const next = r.one(this.runs.filter((one) => one.over === null && one.key === null)) ?? run;
       // Most people sign what they are asked for right away.
@@ -731,10 +800,272 @@ class Story {
     if (roll <= 93) return this.ownLimit();
     if (roll <= 95) {
       const before = [...this.runs];
-      const now = await this.asks('what trades now', () => this.caller.now({}));
-      return 'no' in now || this.isBusy ? undefined : this.seenAll(now.is, before);
+      const { caller } = this;
+      const now = await this.asks('what trades now', () => caller.now({}));
+      if (!('no' in now) && !this.isBusy) await this.seenAll(now.is, before);
+      return;
     }
     return this.tick();
+  }
+
+  // Moments that chance alone meets too rarely
+
+  private readonly scenes = [
+    () => this.flatWhileItOpens(),
+    () => this.stopsWhileItOpens(),
+    () => this.takesItsPlace(),
+    () => this.twoAtOnce(),
+    () => this.comesBackAfterTheirLimit(),
+    () => this.nightWithoutPrice(),
+    () => this.exchangeIsAway(),
+    () => this.permissionComesBack(),
+    () => this.closesByThemselves(),
+    () => this.twoTabs(),
+    () => this.heldUp(),
+  ];
+
+  /** One that trades: one of theirs, or a new one. Null: it didn't begin. */
+  private async trader(source?: Source): Promise<MyRun | null> {
+    const isIt = (one: MyRun) => one.key !== null && one.over === null && (!source || one.asked.source === source);
+    const run = this.r.one(this.runs.filter(isIt)) ?? (await this.startWhole(source ? { source } : {}));
+    return isIt(run) ? run : null;
+  }
+  /** One that holds something. */
+  private async holder(source?: Source): Promise<MyRun | null> {
+    const run = await this.trader(source);
+    if (!run) return null;
+    if (!(await this.holds(run))) await this.hears(run, this.r.one(['long', 'short'] as const)!);
+    await this.tick(2);
+    return (await this.holds(run)) ? run : null;
+  }
+  private async holds(run: MyRun): Promise<boolean> {
+    const place = (await this.judge.stored()).find((one) => one.run_id === run.asked.runId)?.place;
+    return place !== undefined && (await this.judge.open(place)).length > 0;
+  }
+
+  /** Another process does something and stands still at one step of it. Meanwhile other things happen, and then it goes on. */
+  private async meanwhileHeld(does: (on: Process) => Promise<unknown>, others: () => Promise<unknown>, most = 12): Promise<void> {
+    const [held, { on, isBusy }] = [new Pause(this.r.whole(1, most)), this];
+    this.isBusy = true;
+    this.on = this.process({ death: held });
+    // Whatever it begins with is asked of the process that is on right now.
+    const work = does(this.on);
+    this.on = on;
+    const isHeld = await held.stands(work);
+    if (isHeld) this.say(`   (a process stands still before "${held.stoodAt}")`);
+    if (isHeld) this.count('held up');
+    try {
+      await others();
+    } finally {
+      if (isHeld) this.say('   (it goes on)');
+      held.goOn();
+      await work;
+      this.isBusy = isBusy;
+    }
+  }
+  private async looksIn(on: Process): Promise<void> {
+    await on.runs.tick();
+  }
+
+  private async flatWhileItOpens() {
+    const run = await this.trader('alert');
+    if (!run) return;
+    if (await this.holds(run)) await this.hears(run, 'flat');
+    await this.tick();
+    await this.tells(run, this.r.one(['long', 'short'] as const)!);
+    await this.pass(this.r.whole(1, 2) * SECOND);
+    await this.meanwhileHeld(
+      (on) => this.looksIn(on),
+      () => this.tells(run, 'flat'),
+    );
+  }
+  private async stopsWhileItOpens() {
+    const run = await this.trader();
+    if (!run) return;
+    if (run.asked.source === 'alert') await this.tells(run, this.r.one(['long', 'short'] as const)!);
+    else await this.hears(run, this.r.one(['long', 'short'] as const)!);
+    const closes = this.r.one(['close', 'keep'] as const)!;
+    const stops = this.r.one([() => this.stop(run, closes), () => this.stopAll(closes)])!;
+    await this.meanwhileHeld((on) => this.looksIn(on), stops);
+  }
+
+  /** What was signed for one idea is on its way for long. By then it is over, and its account went to the next one. */
+  private async takesItsPlace() {
+    const { r } = this;
+    const ending = r.one(this.runs.filter((one) => one.renewal !== null && one.over === null));
+    const old = ending ?? (await this.startWhole({}, r.one(['let_it_trade', 'let_it_trade', 'move_money'] as const)!));
+    if (old.over !== null || (!ending && old.key !== null)) return;
+    if (ending && (await this.holds(old))) await this.hears(old, 'flat');
+    await this.meanwhileHeld(
+      () => (ending ? this.renews(old) : this.goOn(old, false)),
+      async () => {
+        await this.stop(old, 'keep');
+        const next = await this.startWhole({ money: String(Number(old.asked.money) + 100 * r.whole(0, 3)) });
+        if (next.key !== null && r.is(0.7)) await this.hears(next, 'long');
+        await this.tick(2);
+        await this.pass(r.whole(0, 9) * SECOND);
+      },
+      8,
+    );
+  }
+
+  /** Two of theirs want something in the same moment, two processes look, and their own limit has room for one alone. */
+  private async twoAtOnce() {
+    const { r } = this;
+    for (const one of this.runs.filter(({ key, over }) => key !== null && over === null))
+      if (await this.holds(one)) await this.hears(one, 'flat');
+    const [one, other] = [await this.startWhole({ source: 'alert' }), await this.startWhole({ source: 'alert' })];
+    if (one.key === null || other.key === null || one.over !== null || other.over !== null) return;
+    await this.tick(2);
+    const risks = [one, other].map(({ asked }) => riskOfOne(asked.orderValue, asked.stopPercent));
+    const larger = risks.reduce((most, risk) => (compare(risk, most) > 0 ? risk : most), ZERO);
+    await this.limitsThemselves(formatAmount(add(add(await this.judge.lostToday(), larger), mul(larger, a('0.4')))));
+    await this.tells(one, 'long');
+    await this.tells(other, r.one(['long', 'short'] as const)!);
+    await this.meanwhileHeld(
+      (on) => this.looksIn(on),
+      () => this.tick(),
+      18,
+    );
+  }
+
+  /** Their limit is reached with something that they hold themselves, and then the price comes back. */
+  private async comesBackAfterTheirLimit() {
+    const { r } = this;
+    const run = await this.trader();
+    const [held] = await this.judge.open(null);
+    const side = held ? (held.side === 'long' ? 'buy' : 'sell') : r.one(['buy', 'sell'] as const)!;
+    await this.asks('they agree to our fee', () => this.w.agree());
+    await this.tradesNow(side, '0.03');
+    if (r.is(0.5)) await this.hears(run ?? (await this.startWhole()), 'long');
+    await this.limitsThemselves(formatAmount(add(await this.judge.lostToday(), a('70'))));
+    const { mark } = this;
+    await this.price(side === 'buy' ? -0.06 : 0.06);
+    await this.tick();
+    // Sometimes the desk sees it, when they trade by hand.
+    if (r.is(0.4)) await this.tradesNow(side, '0.01');
+    await this.pass(r.one([SECOND, 40 * SECOND])!);
+    await this.tick();
+    await this.price(mark / this.mark - 1);
+    const next = await this.startWhole({ orderValue: '300', stopPercent: '1' });
+    if (next.key === null || next.over !== null) return;
+    await this.hears(next, r.one(['long', 'short'] as const)!);
+    await this.tick(2);
+  }
+
+  /** Something is open at midnight, and nobody has the price of that moment. */
+  private async nightWithoutPrice() {
+    const run = await this.holder();
+    if (!run) return;
+    this.isPriceLost = true;
+    const now = this.w.now().getTime();
+    await this.pass(dayOf(now) + DAY - now + this.r.whole(1, 60) * SECOND);
+    if (this.r.is(0.6)) await this.hears(run, this.r.one(['long', 'short'] as const)!);
+    await this.tick();
+    if (this.r.is(0.7)) await this.quiet(true);
+  }
+
+  private async exchangeIsAway() {
+    const { r } = this;
+    const run = r.is(0.7) ? await this.holder() : await this.trader();
+    if (!run) return;
+    this.say('the exchange is away');
+    this.isAway = true;
+    if (r.is(0.4)) await this.hears(run, r.one(['long', 'short', 'flat'] as const)!);
+    await this.tick();
+    await r.one([() => this.stop(run, 'close'), () => this.stopAll('close'), () => this.stopAll('keep')])!();
+    await this.pass(r.one([SECOND, MINUTE])!);
+    await this.tick();
+    this.say('the exchange is back');
+    this.isAway = false;
+    await this.quiet();
+  }
+
+  /** Its permission is taken away at the exchange, and they give it another one a while later. */
+  private async permissionComesBack() {
+    const { r } = this;
+    const run = r.is(0.6) ? await this.holder() : await this.trader();
+    const stored = run && (await this.judge.stored()).find((one) => one.run_id === run.asked.runId);
+    if (!run || !stored) return;
+    const { on } = this;
+    const revoke = { kind: 'revoke_agent' as const, agentAddress: stored.agent_address };
+    await this.asks(`by hand: the permission of ${short(run.asked.runId)} is taken away`, () => this.w.press(revoke, stored.place, on));
+    this.count('taken away');
+    for (let look = r.whole(2, 9); look > 0; look -= 1) {
+      await this.pass(125 * SECOND);
+      await this.tick();
+    }
+    await this.renews(run, r.is(0.2));
+    this.isStale = r.is(0.7);
+    await this.pass(r.whole(1, 3) * SECOND);
+    await this.tick(2);
+    this.isStale = false;
+    if (r.is(0.7)) await this.quiet(r.is(0.5));
+  }
+
+  /** What an idea left open they close with their own wallet, and not always with the first order they are shown. */
+  private async closesByThemselves() {
+    const { r } = this;
+    const run = await this.holder();
+    if (!run) return;
+    await this.stop(run, 'keep');
+    const { runId } = run.asked;
+    const { caller } = this;
+    const shown: Sign[] = [];
+    for (let looks = r.whole(1, 3); looks > 0; looks -= 1) {
+      const answer = await this.asks(`close ${short(runId)} themselves`, () => caller.bringBack({ runId, closes: true }));
+      if (!('no' in answer) && answer.is.sign) shown.push(answer.is.sign);
+      else if ('no' in answer && !this.isShaky) this.must(false, `they can't close what ${short(runId)} holds: ${answer.no}`);
+      await this.pass(r.one([SECOND, 20 * SECOND])!);
+    }
+    for (const sign of r.is(0.5) ? shown.toReversed() : shown) await this.sendsHome({ runId, sign }, r.is(0.2));
+  }
+  /** Something of what is asked or sent can go wrong right now. */
+  private get isShaky(): boolean {
+    return !this.isUp || this.isAway || this.hasDied || this.trouble > 0 || this.isFrozen;
+  }
+
+  /** The same test, started in two tabs at the same moment: two ideas, and each gets its own account and only its own money. */
+  private async twoTabs() {
+    this.isBusy = true;
+    const same = { money: String(this.r.whole(1, 20) * 100), source: this.r.one(['alert', 'strategy'] as const)! };
+    await Promise.all([this.startWhole(same), this.startWhole(same)]);
+    this.isBusy = false;
+  }
+
+  /** Whatever one process does, it can take long with it. */
+  private async heldUp() {
+    const { r } = this;
+    const run = r.one(this.runs) ?? (await this.startWhole());
+    const held = r.one([
+      (on: Process) => this.looksIn(on),
+      (on: Process) => this.looksIn(on),
+      () => this.goOn(run, false),
+      () => this.renews(run),
+      () => this.stop(run, 'close'),
+      () => this.stopAll('close'),
+      () => this.back(run),
+      () => this.limits(run),
+    ])!;
+    await this.meanwhileHeld(held, async () => {
+      for (let times = r.whole(1, 3); times > 0; times -= 1) await this.does();
+    });
+  }
+
+  /** Nothing is in anybody's way for a few looks: whatever had to happen has happened by then. */
+  private async quiet(isLong = false) {
+    if (this.hasDied || this.isFrozen) return;
+    this.say(isLong ? 'some quiet minutes' : 'a quiet moment');
+    this.count('quiet');
+    const { trouble, isUp } = this;
+    [this.trouble, this.isUp] = [0, true];
+    const since = this.w.now().getTime();
+    for (const ms of isLong ? [3 * MINUTE, 3 * MINUTE, 3 * MINUTE, 61 * SECOND] : [2 * SECOND, 61 * SECOND, 61 * SECOND]) {
+      await this.pass(ms);
+      await this.tick();
+    }
+    await this.judge.settled(since, { isLong });
+    [this.trouble, this.isUp] = [trouble, isUp];
   }
 
   private async step() {
@@ -749,22 +1080,30 @@ class Story {
       this.hasDied = true;
       this.say('   (the process dies somewhere in this)');
       this.death = new Death(r.whole(1, 12), r.one(['before', 'after'] as const)!);
-      this.on = this.w.process({ death: this.death });
+      this.on = this.process({ death: this.death });
     }
     const together = this.isBusy ? r.whole(2, 3) : 1;
     if (this.isBusy) this.say('   (at the same moment)');
-    await Promise.all(Array.from({ length: together }, () => this.does().catch((error: unknown) => this.broke(error))));
+    const scene = !this.isBusy && !dies && r.is(0.2) ? r.one(this.scenes) : null;
+    if (scene) {
+      this.trouble = r.one([0, 0, this.trouble])!;
+      await scene().catch((error: unknown) => this.broke(error));
+    } else await Promise.all(Array.from({ length: together }, () => this.does().catch((error: unknown) => this.broke(error))));
     if (r.is(0.7)) await this.pass(r.whole(0, 4) * SECOND);
     if (r.is(0.7)) await this.tick().catch((error: unknown) => this.broke(error));
     if (dies || r.is(0.05)) {
       this.say('a new process');
-      this.on = this.w.process();
+      this.on = this.process();
       this.death = null;
       this.hasDied = false;
     }
     this.isUp = true;
     this.isBusy = false;
-    await this.judge();
+    this.isAway = false;
+    this.isPriceLost = null;
+    this.isLabDown = false;
+    if (r.is(0.15)) await this.quiet();
+    await this.judged();
   }
   private broke(error: unknown) {
     const words = error instanceof Error ? error.message : String(error);
@@ -774,8 +1113,9 @@ class Story {
 
   // The judge
 
-  private async judge() {
-    const places = await this.places();
+  private async judged() {
+    const places = await this.judge.places();
+    await this.judge.stands();
     await this.moneyIsWhole(places);
     const { runs } = await this.callerOn(this.w.first).list({});
     for (const one of runs) this.seen(one);
@@ -784,35 +1124,35 @@ class Story {
         place,
         runs.filter((one) => one.account === place),
       );
-    expect(this.wrong).toEqual([]);
+    expect(this.judge.wrong).toEqual([]);
   }
 
   /** Every dollar is somewhere, and each move that somebody signed was made at most once, and no other. */
   private async moneyIsWhole(places: readonly string[]) {
-    const { venue, main } = this.w;
+    const { main } = this.w;
     const sums = new Map<string, Amount>();
     let all = ZERO;
     for (const prepared of this.signed.values()) {
       const { intent, nonce } = prepared;
-      if (intent.kind !== 'sub_account_transfer' || (await venue.transfer(main, nonce)).value === null) continue;
+      if (intent.kind !== 'sub_account_transfer' || (await this.exchange.transfer(main, nonce)).value === null) continue;
       const place = intent.subAccount.toLowerCase();
       const into = intent.direction === 'into_sub_account' ? intent.amount : sub(ZERO, intent.amount);
       sums.set(place, add(sums.get(place) ?? ZERO, into));
       all = add(all, into);
     }
     for (const place of places) {
-      const moved = await this.moved(place);
+      const moved = await this.judge.moved(place);
       this.must(
         moved === (sums.get(place) ?? ZERO),
         `${place.slice(0, 6)} was given ${formatAmount(moved)}, signed was ${formatAmount(sums.get(place) ?? ZERO)}`,
       );
     }
-    this.must(add(await this.moved(null), all) === ZERO, 'money left the main account that did not arrive');
+    this.must(add(await this.judge.moved(null), all) === ZERO, 'money left the main account that did not arrive');
   }
 
   private async saysWhatStands(place: string, said: readonly RunSeen[]) {
     const { positions, stops, equity } = await this.w.look(place);
-    const holders = await this.holders(place);
+    const holders = await this.judge.holders(place);
     this.must(holders.length <= 1, `${holders.map(short).join(' and ')} have the same account`);
     const agents = (await this.w.venue.agents({ ...this.w.main, subAccount: place })).value;
     this.must(agents.length <= 1, `${place.slice(0, 6)} has ${agents.length} permissions at the exchange`);
@@ -840,21 +1180,21 @@ class Story {
         this.must((one.open ?? []).length === 0, `${short(one.runId)} was to be closed, says that it is, and holds something`);
       if (!mine?.began) continue;
       if (one.made && one.open !== null && one.worth !== null) {
-        const [total, today] = [sub(await this.made(place), mine.began.made), await this.todayOf(mine, place)];
+        const [total, today] = [sub(await this.judge.made(place), mine.began.made), await this.judge.todayOf(one.runId, place)];
         this.must(near(a(one.made.total), total), `${short(one.runId)} made ${formatAmount(total)}, and says ${one.made.total}`);
-        if (!this.hasOldDay(one) && this.knowsDay)
+        if (!this.hasOldDay(one) && this.judge.knowsDay)
           this.must(near(a(one.made.today), today), `${short(one.runId)} made ${formatAmount(today)} today, and says ${one.made.today}`);
       }
       const after = said.flatMap(({ runId }) =>
         this.runs.filter(({ asked, began }) => asked.runId === runId && began && began.at > mine.began!.at),
       );
       const next = after.toSorted((x, y) => x.began!.at - y.began!.at)[0];
-      const inAll = sub(next?.began?.made ?? (await this.made(place)), mine.began.made);
+      const inAll = sub(next?.began?.made ?? (await this.judge.made(place)), mine.began.made);
       this.must(near(a(one.madeInAll ?? '0'), inAll), `${short(one.runId)} made ${formatAmount(inAll)} in all, and says ${one.madeInAll}`);
     }
   }
   private hasOldDay({ made }: RunSeen): boolean {
-    return made !== null && made !== undefined && Date.parse(made.asOf) < Math.floor(this.w.now().getTime() / DAY) * DAY;
+    return made !== null && made !== undefined && Date.parse(made.asOf) < dayOf(this.w.now().getTime());
   }
 
   // The whole of it
@@ -903,22 +1243,22 @@ class Story {
     this.trouble = 0;
     this.say('from here on everything answers');
     if (this.isFrozen) await this.freezes();
-    this.on = this.w.process();
+    this.on = this.process();
     this.death = null;
     while (this.late.length > 0) {
       if (r.is(0.5)) await this.arrive();
       else this.say(`never arrives: ${keyOf(this.late.pop()!.prepared)}`);
     }
-    await this.judge();
+    await this.judged();
     if (r.is(0.5)) await this.goesOn();
-    await this.judge();
+    await this.judged();
     let isOff = false;
     for (let look = 0; look < 12 && !isOff; look += 1) {
       const { is } = (await this.asks('stop everything, close', () => this.caller.stopEverything({ positions: 'close' }))) as { is: Now };
       isOff = is.isOff && is.runs.every((one) => !one.isClosing);
       await this.tick(2);
       await this.pass(look < 6 ? 15 * SECOND : 10 * MINUTE);
-      await this.judge();
+      await this.judged();
     }
     this.must(isOff, 'it can not be turned off');
     // A move that never arrived can still be under way until its signature runs out.
@@ -951,28 +1291,18 @@ class Story {
         this.count(`signal: ${outcome?.replace(/[0-9.]+/g, '#').slice(0, 80)}`);
       }
     }
-    for (const place of await this.places()) {
+    for (const place of await this.judge.places()) {
       if (this.runs.length === 0) break;
       const { positions, equity } = await this.w.look(place);
       this.must(positions.length === 0, `something is still open on ${place.slice(0, 6)}`);
       const isTheirs = (await this.callerOn(this.w.first).list({})).runs.some((one) => one.account === place);
       if (isTheirs) this.must(compare(equity, DUST) < 0, `${formatAmount(equity)} is still on ${place.slice(0, 6)}`);
     }
-    await this.judge();
+    await this.judged();
   }
 }
 
-const near = (one: Amount, other: Amount): boolean =>
-  compare(negative(sub(one, other)), a('0.01')) <= 0 && compare(negative(sub(other, one)), a('0.01')) <= 0;
-const short = (runId: string): string => runId.slice(0, 4);
-const keyOf = ({ intent }: PreparedVenueAction): string =>
-  'moveKey' in intent
-    ? intent.moveKey
-    : 'actionKey' in intent
-      ? intent.actionKey
-      : 'clientOrderKey' in intent
-        ? String(intent.clientOrderKey)
-        : intent.kind;
+const near = (one: Amount, other: Amount): boolean => compare(sub(one, other), a('0.01')) <= 0 && compare(sub(other, one), a('0.01')) <= 0;
 const isMoveOf = ({ intent }: PreparedVenueAction, account: string): boolean =>
   intent.kind === 'sub_account_transfer' && intent.subAccount.toLowerCase() === account.toLowerCase();
 
@@ -990,7 +1320,8 @@ async function tell(seed: number): Promise<ReadonlyMap<string, number>> {
     if (process.env.TELL_ALL) appendFileSync(process.env.TELL_ALL, `seed ${seed}\n${story.log.join('\n')}\n\n`);
     return story.did;
   } catch (error) {
-    const why = story.wrong.length > 0 ? story.wrong.join('\n') : error instanceof Error ? (error.stack ?? error.message) : String(error);
+    const why =
+      story.judge.wrong.length > 0 ? story.judge.wrong.join('\n') : error instanceof Error ? (error.stack ?? error.message) : String(error);
     throw new Error(`seed ${seed}: ${why}\n\n${story.log.join('\n')}\n\n${await story.stored()}`, { cause: error });
   } finally {
     story.close();
