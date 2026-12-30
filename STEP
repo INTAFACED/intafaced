@@ -1,5 +1,5 @@
-const p = await home('laptop');
-await p.page.getByRole('button',{name:'Test an idea'}).or(p.page.getByRole('link',{name:'Test an idea'})).first().click();
-await p.page.waitForTimeout(4000);
-print(p.page.url().replace(/https?:\/\/[^/]+/,''));
-await p.snap('idea');
+await page.getByRole('textbox').last().fill('Buy BTC when it falls 90% in a day, sell when it\'s up 3%, stop at 4%');
+await page.getByRole('button',{name:'Read it back to me'}).click();
+await page.waitForTimeout(5000);
+await t.snap('readback');
+print(await page.locator('main, body').first().innerText().then(s=>s.slice(0,1500)));
