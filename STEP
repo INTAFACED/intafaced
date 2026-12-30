@@ -1,8 +1,0 @@
-const fs = process.getBuiltinModule('node:fs'), cp = process.getBuiltinModule('node:child_process');
-const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('LOCAL_STACK_'))), NO_COLOR: '1', CI: '1', GITHUB_ACTIONS: '' };
-const run = (full) => { const out = []; for (const [d, t] of [['apps/customer', ['src/next/ui/columns/no-stop.test.ts', ...(full ? ['src/next/ui/once.test.tsx', 'src/next/ui/phone/forms.test.tsx', 'src/next/live/account.test.ts', 'src/next/live/money', 'src/next/live/lines', 'src/next/base', 'src/next/ui/columns', 'src/next/ui/glass'] : [])]], ['apps/raycast', full ? [] : ['src/engine/agrees.test.ts']]]) {
-  const r = cp.spawnSync('pnpm', ['exec', 'vitest', 'run', ...t], { cwd: process.cwd() + '/' + d, encoding: 'utf8', timeout: 400000, env }), all = r.stdout + r.stderr;
-  out.push(d, (all.match(/^\s+Tests .*$/m) || [all.slice(-500)])[0].trim(), ...new Set([...all.matchAll(/^ FAIL +(.*)$/gm)].map((x) => x[1].slice(0, 170))), ...(full ? [...all.matchAll(/^(?:AssertionError|TypeError|ReferenceError|[ ]*[-+] ).*$/gm)].map((x) => x[0]).slice(0, 30) : []));
-} return out.join('\n  '); };
-print('AS IT IS', run(true));
-{ const e = cp.spawnSync('pnpm', ['exec', 'oxlint', 'apps/customer/src/next/base', 'apps/customer/src/next/ui/columns', 'apps/raycast/src/engine'], { encoding: 'utf8', timeout: 300000, env }); print('LINT', String(e.status), (e.stdout + e.stderr).slice(-400)); }
