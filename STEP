@@ -1,8 +1,8 @@
-const s = await split(); const pg = s.page;
-const posts = []; pg.on('request', (r) => { if (r.method() === 'POST' && /people-pay/.test(r.url())) posts.push(new URL(r.url()).pathname); });
-await pg.getByRole('textbox').filter({ visible: true }).first().fill('30');
-await pg.getByRole('button', { name: bh, exact: true }).filter({ visible: true }).first().click(); await pg.waitForTimeout(2500);
-await pg.getByPlaceholder('Dinner').filter({ visible: true }).first().fill('TEST dinner'); await pg.waitForTimeout(1500);
-await s.snap('a-split1'); print((await said(pg)).match(/The whole bill.{0,300}/)?.[0]);
-const go = pg.getByRole('button', { name: /^Ask .*\$/ }).filter({ visible: true }).last(); print(await go.innerText()); await go.click(); await pg.waitForTimeout(6000);
-await s.snap('a-split2'); print('posts', posts, (await said(pg)).match(/(Everybody|You asked|Dinner|Between you and others).{0,250}/)?.[0]);
+const b = globalThis.tb; const bp = b.page; const base = bp.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
+await bp.goto(base + '/money'); await bp.waitForTimeout(5000);
+print('B sees:', (await said(bp)).match(/(Between you and others|asks you).{0,300}/g)?.join(' || '));
+// B chooses another name
+const ch = bp.getByRole('button', { name: 'Choose a name' }).filter({ visible: true });
+if (!(await ch.count())) { await bp.getByRole('button', { name: /^Pay somebody/ }).filter({ visible: true }).last().click(); await bp.waitForTimeout(3000); }
+await ch.first().click(); await bp.waitForTimeout(3000); await b.snap('b-name');
+print((await said(bp)).match(/name.{0,300}/i)?.[0], await bp.getByRole('textbox').filter({ visible: true }).evaluateAll((a) => a.map((e) => [e.getAttribute('aria-label'), e.placeholder])), (await bp.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-12).join(' | '));
