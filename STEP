@@ -1,0 +1,5 @@
+t = await home('phone');
+await t.ask('buy 0.1 eth at 1000');
+await t.snap('p1-buy-line');
+print(await page.evaluate(() => document.body.innerText.slice(0, 1500)));
+print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0, 900));
