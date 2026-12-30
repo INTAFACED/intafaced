@@ -15,7 +15,7 @@ import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, perObject, reached, type Answer, type Get, type Store } from '../store';
 import { createBehind, SOON_MS, WAIT_MS } from './behind';
 import { behindOf, written } from './cents';
-import { AS_NOW, boughtOf, dayOf, soldInADay, unexplained } from './coins';
+import { AS_NOW, boughtOf, cameUnseen, dayOf, soldInADay, unexplained } from './coins';
 import { copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
 import { coinsReadAt, landedIn, listed, passages } from './lists';
@@ -435,12 +435,15 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
     const whole = has(lists) && lists.value.gaps.length === 0 && !waits ? lists.value.moved : null;
     const now = Date.now();
     /** Since when all of it lies there is told by a list, or that it was there a day ago. A coin that came a minute ago made nothing in its day. */
-    const isTold = ({ where, asset }: Holding): boolean => {
+    const isTold = (one: Holding): boolean => {
+      const { where, asset } = one;
       if (isDollar(asset) || !has(lists) || (where !== 'wallet' && !AS_NOW.has(where))) return true;
-      if ((unexplained(where, all.holdings, lists.value.moved).get(asset) ?? ZERO) === ZERO) return true;
+      const left = unexplained(where, all.holdings, lists.value.moved).get(asset) ?? ZERO;
+      if (left === ZERO || where !== 'wallet') return left === ZERO;
+      const { passages } = lists.value;
       return (
-        where === 'wallet' &&
-        lists.value.passages.every(({ from, coins }) => from !== null && from <= now - DAY && (!coins || coins.includes(asset)))
+        passages.every(({ from, coins }) => from !== null && from <= now - DAY && (!coins || coins.includes(asset))) &&
+        !cameUnseen(one, left, passages)
       );
     };
     return rows.map((one) => {

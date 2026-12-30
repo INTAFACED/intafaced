@@ -108,11 +108,27 @@ export function unexplained(
 /** The places whose own lists don't reach back to their beginning. What they don't explain counts as it is now, and never with a day's move. */
 export const AS_NOW: ReadonlySet<Holding['where']> = new Set(['orders', 'protected']);
 
+/** What a network's list says it covers: since when, and which coins. */
+type Covers = { readonly from: Time | null; readonly coins: readonly string[] | null };
+/**
+ * Coins in the wallet that lists of everything that ever moved there never saw come: nobody knows since when they lie there. A list that begins at some
+ * moment says that what it doesn't explain lay there before. Up to a dollar is what the network took and told a little off.
+ */
+export function cameUnseen(
+  { where, asset, price }: Pick<Holding, 'where' | 'asset' | 'price'>,
+  left: Scaled,
+  covers: readonly Covers[],
+): boolean {
+  if (where !== 'wallet' || isDollar(asset) || left <= ZERO || covers.length === 0) return false;
+  return covers.every(({ from, coins }) => from === 0 && (!coins || coins.includes(asset))) && times(left, dec(price) ?? ZERO) > ONE;
+}
+
 type Counts = Pick<Holding, 'where'> & { readonly asset: string; readonly amount: Scaled; readonly value: Scaled };
 /** What a coin counts as in the past of the total. What no move explains stands as the dollars it is worth now, for nobody knows that its price made them anything. */
-export function countsAs(one: Of, worth: Scaled, unlisted: () => ReturnType<typeof unexplained>): Counts[] {
+export function countsAs(one: Of, worth: Scaled, unlisted: () => ReturnType<typeof unexplained>, covers: readonly Covers[]): Counts[] {
   const [{ where, asset }, amount] = [one, dec(one.amount) ?? ZERO];
-  const old = isDollar(asset) || one.onItsWay || !AS_NOW.has(where) ? ZERO : (unlisted().get(asset) ?? ZERO);
+  const left = isDollar(asset) || one.onItsWay || !(AS_NOW.has(where) || where === 'wallet') ? ZERO : (unlisted().get(asset) ?? ZERO);
+  const old = AS_NOW.has(where) || cameUnseen(one, left, covers) ? left : ZERO;
   if (old <= ZERO) return [{ where, asset, amount, value: worth }];
   const still = old >= amount ? worth : (worth * old) / amount;
   const known: Counts[] = old >= amount ? [] : [{ where, asset, amount: sub(amount, old), value: sub(worth, still) }];

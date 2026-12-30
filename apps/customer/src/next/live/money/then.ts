@@ -529,7 +529,7 @@ function groundNow(key: string, firstOnly: boolean) {
         ? [{ where: 'trading', asset: now.value.asset, amount: equity }]
         : lying.flatMap((one) => {
             const value = dec(one.value);
-            return value === null ? [] : countsAs(one, value, () => unexplained(one.where, holdings, moved));
+            return value === null ? [] : countsAs(one, value, () => unexplained(one.where, holdings, moved), lists.value.passages);
           });
     // a coin that is only known by its name never has a price, and no move of it counts
     const unpriced = seen.value.gaps.flatMap(({ id, where, asset }) =>

@@ -691,7 +691,14 @@ say('rules', 'next-money-pools:ann', null);
 say('spending', 'next-protected-where:ann', { places: [] }, true);
 say('spending', 'alone:ann:money', { runs: [] }, true);
 say('spending', 'next-next-door', []);
-say('moves', /^next-passage:/, { network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows: [], costs: [] });
+say('moves', /^next-passage:/, {
+  network: 'Base Sepolia',
+  chainId: 84532,
+  from: Date.parse(ago(300 * DAY)),
+  coins: null,
+  rows: [],
+  costs: [],
+});
 say('coins', /^next-wallet:/, {
   ok: true,
   unread: [],
@@ -2920,7 +2927,7 @@ Funding @ glass answer → −$0.52
 Funding @ glass deal → −$0.45 | $0.00 | −$0.07
 Funding @ glass home → −$0.52
 Funding @ glass money → −$0.52
-Funding @ glass stories → −$0.07
+Funding @ glass stories → −$0.07 | −$0.45
 Funding @ glass worth → −$0.52
 Funding @ phone deal → −$0.45 | −$0.07
 Funding @ phone worth → −$0.52
@@ -6400,6 +6407,7 @@ Your wallet @ glass send → $0.00
 Your wallet @ glass shift → $0.00
 Your wallet, can leave now → $0.00
 Your wallet: # → $0.00
+Your wallet on Base Sepolia is listed from ~ on. → $0
 at the end → $0.00
 can leave now → $0
 cross @ phone trade → 1× | 2× | 3× | 5× | 10× | 20× | 40×
