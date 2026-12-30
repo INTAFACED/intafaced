@@ -7,12 +7,12 @@ g.taps ??= new Map();
 if (!page.__tap) { page.__tap = true; page.on('response', async r => { const u=r.url(); if(!/\/api\/|trpc/.test(u)) return; try { g.taps.set(u.replace(/^https?:\/\/[^/]+/,'').split('?')[0], (await r.text())); } catch {} }); }
 g.venue = async (route, owner, body={}) => { const base=kit.here.exchange; const v=(await (await fetch(base+'/venue')).json()).venue.id; const r=await fetch(base+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:{venueId:v,owner,subAccount:null},...body})}); return r.json(); };
 g.rpc = async (port, method, params=[]) => (await (await fetch('http://127.0.0.1:'+port,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json());
-await t.go('/home');
-const box=()=>page.getByRole('combobox').filter({visible:true}).last();
-for (const q of ['how much money do i have','what do i have open','what can i lose today','am i safe','what trades by itself','protected money','stop everything']) {
-  await page.keyboard.press('Control+k'); await box().fill(''); await kit.wait(500); await box().fill(q); await kit.wait(6000);
-  print('Q '+q+' -> '+g.oneLine(await g.see(page,'.found, .inkbody'),650)); await t.snap('L11-'+q.replace(/\W+/g,'-'));
-  if (q==='stop everything') { await page.keyboard.press('Enter'); await kit.wait(2000); print('ENTER on it -> ', page.url(), g.oneLine(await g.see(page),500)); await t.snap('L11-enter'); }
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await kit.wait(500);
-}
-const runs=[...g.taps.keys()].filter(k=>/strategyRuns|alone|everything/i.test(k)); for (const k of runs) print(k, g.taps.get(k).slice(0,1500));
+g.b = await kit.another('laptop','second');
+print('second person ready', String(await kit.venueMoney(g.b.user)));
+await g.b.go('/uc/account'); await g.b.settle();
+const bp=g.b.page;
+const btns=await bp.locator('button').allInnerTexts(); print(btns.filter(x=>/handle|name|find|Change|trader_/i.test(x)));
+await bp.getByRole('button',{name:/Change/}).last().scrollIntoViewIfNeeded();
+print(await kit.pressable(bp)); await g.b.snap('L12-account');
+await t.go('/home'); await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1500); await t.settle();
+print('PAY', page.url(), g.oneLine(await g.see(page),2500)); await t.snap('L12-pay'); print(await kit.pressable(page));
