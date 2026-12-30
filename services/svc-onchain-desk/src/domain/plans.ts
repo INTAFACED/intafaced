@@ -1,5 +1,5 @@
 import type { Step, WalletView } from '@intafaced/onchain-desk-contract';
-import { endsWithHome, permissionStep, takenBy } from '@intafaced/onchain-desk-contract/signed';
+import { endsWithHome, permissionStep, takenBy, wayHome } from '@intafaced/onchain-desk-contract/signed';
 import { parseUnboundedAmount } from '@intafaced/money-math';
 import { hexOf } from '@intafaced/feature-kit';
 import { getAddress, isAddress, toHex, zeroHash, type Address, type Hex } from 'viem';
@@ -626,47 +626,14 @@ export async function withdraw(
   return { steps: [accountStep(`Bring ${list} back to your wallet`, [homeCall({ epoch, wallet, account }), ...moves])] };
 }
 
-/** An amount that no real one can be, so that its place in the data can be found. */
-const MARK = 'a5'.repeat(32);
-/**
- * The transfer home of one coin with a gap where its amount goes, for a person to fill in when we are gone. The wallet stands right in front of the
- * amount and may end like the mark, so the last place where it fits is the right one: behind it there are only zeros.
- */
-export function homeWithoutUs(token: Address, wallet: Address): { token: Address; to: Address; before: Hex; after: string } {
-  const data = throughAccount([transferCall(token, { to: wallet, units: BigInt(`0x${MARK}`) })]);
-  const at = data.lastIndexOf(MARK);
-  return { token, to: COW.accounts.address, before: hexOf(data.slice(0, at)), after: data.slice(at + MARK.length) };
-}
-const MOST_ENDED = 40;
-
 /** What the customer needs when this service is gone. Worked out now, because then nobody can. */
 function withoutUs(wallet: Address, { plans, others }: AccountOrders, at: At): WalletView['withoutUs'] {
   // What could not be asked is ended as well. For an order that is over that changes nothing.
-  const stored = at === 'stored';
-  const mine = plans.filter((p) => p.agreed || (stored && !p.parts.every(isOver)));
-  const running = [...mine, ...others.filter((o) => o.params !== null)].slice(0, MOST_ENDED);
-  const many = stored || others.some((o) => o.params === null);
-  return {
-    end: [
-      // Without this approval none of these tokens can leave the account by an order, whoever made it. The orders are taken out as well, so that a later
-      // approval does not wake them.
-      accountStep(
-        `End every order that sells ${TOKENS.map((t) => t.symbol).join(' or ')} from your order account, those of other apps too`,
-        [
-          ...TOKENS.map((t) => approve(t.address, COW.vaultRelayer.address, 0n)),
-          ...running.map((p) => removeCall(p.id)),
-          ...(many ? [removeManyCall] : []),
-        ],
-      ),
-      // Both, also when one is nothing now: these steps may be kept and used much later.
-      ...TOKENS.map((t) => ({
-        ...accountStep(`Take away what CoW Protocol may fetch: ${t.symbol}`, []),
-        to: t.address,
-        data: approve(t.address, COW.poller.address, 0n).callData,
-      })),
-    ],
-    home: TOKENS.map((t) => homeWithoutUs(t.address, wallet)),
-  };
+  const running = plans.filter((p) => p.agreed || (at === 'stored' && !p.parts.every(isOver)));
+  return wayHome(
+    wallet,
+    [...running, ...others.filter((o) => o.params !== null)].map((o) => o.id),
+  );
 }
 
 /** The order account of a wallet that has orders with us, when no node can be asked. */

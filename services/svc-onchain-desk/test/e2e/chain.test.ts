@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import { sleep } from '@intafaced/contracts/sleep';
 import { NETWORK, type OrderView } from '@intafaced/onchain-desk-contract';
+import { wayHome } from '@intafaced/onchain-desk-contract/signed';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import { usdc, World } from '../support/world.js';
 import { localAccount, LOOK_MS, startAnvil, USDC, WETH } from '../support/local-chain.js';
@@ -151,7 +152,7 @@ describe('a node that leaves a trade out', () => {
     gone = true;
     const view = await c.view();
     expect(view).toMatchObject({ late: true, balances: [], plans: [{ id: stop.planId, state: 'active' }] });
-    expect(view.withoutUs.end).toHaveLength(3);
+    expect(view.withoutUs).toEqual(wayHome(c.address, [stop.planId]));
     gone = false;
     await w.until('the balances', async () => (await c.view()).balances.length === 2);
     await w.kill();
