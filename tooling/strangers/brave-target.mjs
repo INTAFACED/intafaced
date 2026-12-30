@@ -20,10 +20,10 @@ for (const url of [customerUrl, venueUrl]) assert.ok(['localhost', '127.0.0.1'].
 const report = (what, record = {}) => console.log('[target]', what, JSON.stringify(record));
 const digest = (body) => createHash('sha256').update(body).digest('hex');
 const DESK = customerUrl + '/trade/futures?from=film&layout=pro&place=positions';
-const SIZES = [
-  [1710, 980],
-  [5120, 1440],
-];
+// One size per machine, so that both run at the same time. Both builds are always timed on the same machine.
+const ALL = { 1710: [1710, 980], 5120: [5120, 1440] };
+const SIZES = (process.argv[2] ? [process.argv[2]] : Object.keys(ALL)).map((w) => ALL[w]);
+assert.ok(SIZES.every(Boolean));
 const REPEATS = 4;
 const shots = path.join(process.env.RUNNER_TEMP, 'target-shots');
 fs.mkdirSync(shots, { recursive: true });
@@ -561,7 +561,7 @@ try {
     await sized(page, width, height);
     assert.ok(await page.evaluate(() => document.hasFocus() && document.visibilityState === 'visible'));
     // Turned round in the middle, so that a machine that slows down or warms up doesn't favour one build.
-    const order = paired ? ['base', 'candidate', 'candidate', 'base'] : ['base', 'base'];
+    const order = paired ? ['base', 'candidate', 'candidate', 'base'] : ['base'];
     for (const [i, arm] of order.entries()) {
       try {
         await sitting(page, arm, width, i + 1, saved);
@@ -645,7 +645,7 @@ for (const t of times) report('time', t);
 const WRONG = /says ETH|goes on ETH only/;
 const bad = (arm) => results.filter((r) => r.gate && !r.ok && (r.arm === arm || r.arm === 'all'));
 // The baseline has to get the target wrong, or this proof couldn't tell the builds apart.
-const reproduced = ['1710', '5120'].every((s) =>
+const reproduced = SIZES.map(([w]) => String(w)).every((s) =>
   results.some((r) => r.arm === 'base' && String(r.size) === s && WRONG.test(r.name) && !r.ok),
 );
 const verdict = paired
