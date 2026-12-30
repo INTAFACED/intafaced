@@ -1,4 +1,5 @@
-t=await home('laptop'); const p=t.page; await t.go('/home'); await t.draws(10);
+const p=t.page;
+await p.getByRole('button',{name:'Close',exact:true}).first().click({timeout:8000}); await p.waitForTimeout(1500);
 await p.getByRole('button',{name:'Buy',exact:true}).first().click({timeout:8000}); await p.waitForTimeout(2000);
 await p.getByRole('button',{name:/^EthereumETH/}).last().click({timeout:8000}).catch(()=>{}); await p.waitForTimeout(2000);
 await p.getByRole('tab',{name:'Sell'}).click({timeout:8000});
