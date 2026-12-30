@@ -113,6 +113,35 @@ describe('the list of what happened', () => {
     expect(activityOf(all, { id: 'did-4' }, 1, [], NOW).lines.map((one) => one.id)).toEqual(['did-4']);
   });
 
+  // Catches: a close the exchange forced, told as an ordinary sale (#20330). Also of a part of a trade, and where no trade is read.
+  it('says which close the exchange forced, on its line, in a search and in the saved file', () => {
+    const close = (fillId: string, days: number, origin: VenueFill['origin']): VenueFill => ({
+      ...fill('ETH-PERP', 'sell', '0.05', '2430', days, '-28', '0.05'),
+      fillId,
+      origin,
+    });
+    const fills = [
+      close('own', 1, 'user'),
+      close('forced-b', 2, 'liquidation'),
+      close('forced-a', 2, 'liquidation'),
+      close('adl', 4, 'adl'),
+    ];
+    const orders = new Map([
+      ['forced-a', '0xforced'],
+      ['forced-b', '0xforced'],
+    ]);
+    const all = rowsOf(movedOf({ ...none, fills }), price, [], orders);
+    const told = ask({}, all);
+    expect(told.lines.map((one) => [one.words, one.liquidation])).toEqual([
+      ['ETH-PERP sold', undefined],
+      ['ETH-PERP sold', true],
+      ['ETH-PERP sold', undefined],
+    ]);
+    expect(told.lines[1]!.parts).toHaveLength(2);
+    expect(ask({ text: 'liquidation' }, all).lines).toEqual([told.lines[1]]);
+    expect(activityFile(told).match(/ETH-PERP sold · Liquidation/g)).toHaveLength(1);
+  });
+
   // Catches: one press as five lines, and a sum that changes when they become one.
   it('tells an order that filled in parts as one line, and splits it where a sum is asked for a part of its time', () => {
     const part = (n: number, days: number, amount: string, at: string, made: string | null): VenueFill => ({
