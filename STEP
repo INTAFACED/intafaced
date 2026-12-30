@@ -1,14 +1,17 @@
 let w = page.context().pages().find(p=>p!==page && !p.isClosed());
 const state = async()=>await page.locator('.ticket').first().getAttribute('data-market');
 const d = w.locator('dialog[open]');
-await w.getByText(/Order · /).first().click(); await w.waitForTimeout(500);
-await w.getByRole('button',{name:/^Group 2,/}).click(); await w.waitForTimeout(500); await w.keyboard.press('Escape'); await w.waitForTimeout(500);
+const ask = async()=> (await d.count()) ? (await d.first().innerText()).replace(/\s+/g,' ').slice(0,160) : null;
 await w.getByText(/^ETH$/).first().click(); await w.waitForTimeout(900);
-print('group2 asks', await d.count(), 'order', await state(), (await w.locator('body').innerText()).split('\n').slice(0,3).join(' / '));
-await w.close(); await page.waitForTimeout(800);
-await page.getByRole('button',{name:'Desks'}).click(); await page.waitForTimeout(600);
-print(await page.evaluate(()=>[...document.querySelectorAll('[aria-label$="in its own window"]')].map(b=>b.ariaLabel)));
-const pop = page.context().waitForEvent('page',{timeout:8000});
-await page.getByRole('button',{name:/^Scan.* in its own window$/}).click();
-w = await pop; await w.waitForLoadState(); await w.waitForTimeout(3000);
-print((await w.locator('body').innerText()).replace(/\s+/g,' ').slice(0,500));
+print('scanner row asks', await ask(), 'order', await state());
+if(await d.count()){ await d.getByRole('button',{name:/^Keep/}).click(); await w.waitForTimeout(500); print('kept', await state()); }
+// keyboard route on a row
+const row = w.locator('.scanner [tabindex], .scanner button').filter({hasText:'ZEC'}).first();
+await row.focus(); await w.keyboard.press('Enter'); await w.waitForTimeout(900);
+print('keyboard row asks', await ask(), 'order', await state());
+if(await d.count()){ await w.keyboard.press('Escape'); await w.waitForTimeout(500); }
+// the panel goes away while the question is open
+await w.getByText(/^ETH$/).first().click(); await w.waitForTimeout(700);
+print('asking', await d.count(), 'ask main', await page.locator('dialog[open]').count());
+await w.close(); await page.waitForTimeout(900);
+print('after window closed: order', await state(), 'dialogs', await page.locator('dialog[open]').count());
