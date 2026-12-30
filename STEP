@@ -1,12 +1,20 @@
-globalThis.P = {};
-const b = await kit.openTester({ size: 'phone' }); const who2 = kit.freshTester();
-await kit.signUp(b, who2); const w2 = await kit.getFunded(b);
-P.b = b; P.who2 = who2; P.w2 = w2.address;
-print('second in', !!w2.address);
-const h = await home('phone');
-const me = async (p) => p.evaluate(async () => { const r = await fetch('/api/people-pay/v1/overview'); return [r.status, (await r.text()).slice(0, 300)]; });
-print(JSON.stringify(await me(h.page)));
+const { b } = P;
+const c = await kit.openTester({ size: 'phone' }); const who3 = kit.freshTester();
+await kit.signUp(c, who3); P.w3 = (await kit.getFunded(c)).address; P.c = c; P.who3 = who3;
+const nameOf = async (x) => { await x.page.goto(kit.PUBLIC + '/account'); await kit.settlePage(x.page); const s = await kit.squash(x.page.locator('body')); return /trader_[0-9a-z]+/.exec(s)?.[0]; };
+P.n2 = await nameOf(b); P.n3 = await nameOf(c);
+const h = await home('phone'); P.n1 = await nameOf(h);
+print(P.n1, P.n2, P.n3);
+for (const x of [b, c]) { const s = x.page.getByRole('button', { name: /Others can find me/ }); print(await kit.squash(s)); }
+// split
 await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page);
-await h.page.getByRole('button', { name: 'Split', exact: true }).tap(); await kit.wait(1500);
-await h.snap('split'); print(await kit.pressable(h.page));
-await b.page.goto(kit.PUBLIC + '/account'); await kit.settlePage(b.page); await b.snap('account'); print(await kit.pressable(b.page));
+const began = Date.now();
+await h.page.getByRole('button', { name: 'Split', exact: true }).tap();
+const d = h.page.getByRole('dialog').last();
+await d.getByRole('textbox', { name: 'The whole bill' }).fill('120');
+const wth = d.getByRole('textbox', { name: 'With' });
+await wth.fill(P.n2); await kit.wait(1500); await h.snap('typed'); print(await kit.pressable(h.page));
+await wth.press('Enter'); await kit.wait(1200);
+await wth.fill(P.n3); await kit.wait(1500); await wth.press('Enter'); await kit.wait(1000);
+await d.getByRole('textbox', { name: 'For' }).fill('Dinner');
+await h.snap('filled'); print(await kit.pressable(h.page)); print(Date.now() - began, 'ms');
