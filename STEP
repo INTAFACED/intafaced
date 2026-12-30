@@ -1,21 +1,30 @@
 await page.addInitScript(() => {
-  const inner = window.fetch; window.__sr = {};
-  window.__mode = () => sessionStorage.getItem('__mode') || '';
+  const inner = window.fetch;
   window.fetch = async (...a) => {
-    const u = decodeURIComponent(String(a[0]?.url ?? a[0]));
-    if (!/strategyRuns\./.test(u)) return inner(...a);
+    const u = decodeURIComponent(String(a[0]?.url ?? a[0])), mode = sessionStorage.getItem('__mode') || '';
+    if (!mode || !/strategyRuns\./.test(u)) return inner(...a);
+    if (mode.includes('looking')) return new Promise(() => {});
+    if (mode.includes('noresult') && /strategyRuns\.result/.test(u) && !/together/.test(u)) return new Response('{"code":"x","message":"down"}', { status: 503, headers: { 'content-type': 'application/json' } });
     const res = await inner(...a);
     try {
       const j = await res.clone().json();
-      for (const [i, one] of (j.answers ?? [{ body: j }]).entries()) {
-        const name = (u.match(/strategyRuns\.\w+/g) || [])[j.answers ? [...u.matchAll(/ask=([^&]*)/g)].slice(0, i).filter(m => /strategyRuns/.test(m[1])).length : 0];
-        if (/strategyRuns/.test(JSON.stringify(one.body ?? '')) || name) window.__sr[name || i] = JSON.stringify(one.body).slice(0, 900);
-      }
-    } catch {}
-    return res;
+      const walk = (o) => {
+        if (!o || typeof o !== 'object') return;
+        if (o.runId && 'isOnItsWay' in o && 'open' in o) {
+          if (mode.includes('leaving')) Object.assign(o, { state: 'over', isOnItsWay: true, trades: false, stoppedAt: o.startedAt });
+          if (mode.includes('kept')) Object.assign(o, { state: 'over', trades: false, stoppedAt: o.startedAt, open: [{ symbol: 'BTC-PERP', side: 'long', size: '0.01', stop: '45000' }] });
+          if (mode.includes('nomoney')) Object.assign(o, { state: 'over', trades: false, stoppedAt: o.startedAt, open: [], made: null, worth: null, madeInAll: null });
+          if (mode.includes('unreadpart')) Object.assign(o, { state: 'over', trades: false, stoppedAt: o.startedAt, open: null });
+          return;
+        }
+        Object.values(o).forEach(walk);
+      };
+      walk(j);
+      return new Response(JSON.stringify(j), { status: res.status, headers: res.headers });
+    } catch { return res; }
   };
 });
-await page.reload();
-await new Promise(r => setTimeout(r, 12000));
-print(await page.evaluate(() => Object.entries(window.__sr).map(([k, v]) => k + ' => ' + v).join('\n')));
-print(page.url());
+await page.evaluate(() => sessionStorage.setItem('__mode', ''));
+await page.reload(); await new Promise(r => setTimeout(r, 7000));
+print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 600));
+await t.snap('l1');
