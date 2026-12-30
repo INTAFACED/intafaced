@@ -1,4 +1,10 @@
-t = await home('phone'); page = t.page;
-await page.waitForTimeout(1500);
-await t.snap('home');
-print((await page.locator('button, input').evaluateAll(els => els.filter(e=>e.getClientRects().length).map(e => (e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,30)))).join(' / '));
+await page.getByText('Search or say what to do').last().click().catch(async()=>{ await page.getByRole('button',{name:'Search or say what to do'}).click(); });
+await page.waitForTimeout(1200);
+const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+let i=0;
+for (const line of ['send $1.000 to Ana','buy 1.000 $ of btc','send $100 to Ana','long btc risk 1.000 stop 2%']) {
+  const inp = page.locator('input:visible, textarea:visible').last();
+  await inp.fill(''); await inp.pressSequentially(line);
+  await page.waitForTimeout(2000);
+  await t.snap('f'+(++i));
+}
