@@ -8,6 +8,7 @@ import type { Address } from 'viem';
 import type { z } from 'zod';
 import type { App } from './app.js';
 import type { Db } from './db.js';
+import { hashOf } from './ids.js';
 
 /** Whoever is signed in, with what the front door said about them. It lasts a minute, and only for asking who people are. */
 export interface Who {
@@ -114,6 +115,19 @@ export interface Found {
   readonly row: Row;
   readonly lookup: Extract<Lookup, { found: true }>;
 }
+/** They paid somebody else under a name that this person has. `others`: which names, and whom. */
+export function otherPerson(person: string, others: readonly (readonly [string, string])[]): Change | null {
+  const [first] = others;
+  return first === undefined ? null : { what: 'other_person', typed: first[0], sawChange: hashOf(['other_person', person, others]) };
+}
+type Change = NonNullable<Found['lookup']['changed']>;
+export const nameChanged = (change: Change, now: string | null) =>
+  new Refusal(
+    'personal_pay.name_changed',
+    change.what === 'renamed'
+      ? `They are called ${now ?? 'something else'} now. Look at the name first.`
+      : 'This name belongs to somebody else than the last time you paid it. Look at it first.',
+  );
 const bareName = (typed: string): string => typed.trim().replace(/^@/, '');
 
 /**
@@ -136,7 +150,10 @@ export async function lookUp(app: App, who: Who, typed: string): Promise<Found |
     UPDATE people SET handle = ${handle} WHERE user_id = ${userId} RETURNING user_id, handle, wallet`;
   await onlyOne(app.sql, { user_id: userId, handle, wallet: null });
   const [paid] = await app.sql`SELECT 1 FROM known_names WHERE payer = ${who.id} AND person = ${userId} LIMIT 1`;
-  const what = newName !== null ? 'renamed' : before !== undefined && before.person !== userId ? 'other_person' : null;
+  const others = await app.sql<{ name: string; person: string }[]>`
+    SELECT name, person FROM known_names WHERE payer = ${who.id} AND name = ${handle.toLowerCase()} AND person <> ${userId}`;
+  const renamed: Change | null =
+    newName === null ? null : { what: 'renamed', typed: name, sawChange: hashOf(['renamed', userId, name.toLowerCase(), handle]) };
   const them: Person = { handle, handleThen: null, me: self };
   return {
     row: row ?? { user_id: userId, handle, wallet: null },
@@ -145,7 +162,11 @@ export async function lookUp(app: App, who: Who, typed: string): Promise<Found |
       person: them,
       canBePaid: row?.wallet != null && !self,
       paidBefore: paid !== undefined,
-      changed: what === null ? null : { what, typed: name, sawChange: `${what}:${name.toLowerCase()}:${handle}:${userId.slice(0, 8)}` },
+      changed:
+        otherPerson(
+          userId,
+          others.map((k) => [k.name, k.person]),
+        ) ?? renamed,
     },
   };
 }
@@ -168,13 +189,7 @@ export async function payee(
   { typed, saw }: { typed: string; saw?: string | undefined },
 ): Promise<Row & { wallet: Address }> {
   const { row, changed } = await somebody(app, who, typed);
-  if (changed !== null && changed.sawChange !== saw)
-    throw new Refusal(
-      'personal_pay.name_changed',
-      changed.what === 'renamed'
-        ? `They are called ${row.handle} now. Look at the name first.`
-        : 'This name belongs to somebody else than the last time you paid it. Look at it first.',
-    );
+  if (changed !== null && changed.sawChange !== saw) throw nameChanged(changed, row.handle);
   return row;
 }
 export async function somebody(app: App, who: Who, typed: string) {

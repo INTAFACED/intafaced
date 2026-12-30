@@ -20,6 +20,7 @@ import { HouseIs, seenOf, useOpen, type House } from '../columns/kit.tsx';
 import { sharesOf } from '../columns/home.tsx';
 import { useOn } from '../columns/kept.ts';
 import { useArrives } from '../columns/taken.ts';
+import { useCollects } from '../pay/here.ts';
 import { Times } from '../columns/times.tsx';
 import { known, houseRoom, type Page } from '../columns/trail.ts';
 import '../columns/columns.css';
@@ -87,7 +88,7 @@ const QUIET_WAY: RoomProps = { trail: [], back: () => {}, shut: () => {}, ahead:
 const OPENS = '.glass main button:not([type=submit]), .glass .found button';
 const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
 
-const REVIEW_PAGES: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell']);
+const REVIEW_PAGES: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell', 'surepay']);
 const FORMS = new Set([
   'swap',
   'trade',
@@ -102,6 +103,8 @@ const FORMS = new Set([
   'suresell',
   'people',
   'move',
+  'pay',
+  'surepay',
 ]);
 const ICON: Record<Exclude<Room, 'account' | 'replay' | 'lab'>, string> = {
   home: 'M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4',
@@ -228,6 +231,14 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
   const looks = trail.findLast((p) => p.k === 'coin'),
     looksAt = useRef<string | null>(null);
   looksAt.current = looks?.k === 'coin' ? looks.id : null;
+  useCollects(
+    plug,
+    trail.some((p) => p.k === 'collect'),
+    () => {
+      go('home');
+      set([{ k: 'collect' }]);
+    },
+  );
   const visit = useCallback(
     (r: Room | 'desk' | 'door', part?: string): void => {
       // The door lies over the room they are in, which stays as it is.
@@ -317,7 +328,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                 go={(p) => open('home', 0, '', p)}
                 home={room === 'home' && !covered && !trail.length && !asks}
                 again={again}
-                reviewing={trail.some((p) => p.k === 'sure' || p.k === 'suresell' || p.k === 'suremoney')}
+                reviewing={trail.some((p) => REVIEW_PAGES.has(p.k))}
               />
               <Who
                 plug={plug}

@@ -133,7 +133,8 @@ export class Relay {
             const longest = plan.terms.kind === 'stop' ? this.retrySeconds : Math.max(UNSURE_WAIT, this.retrySeconds);
             again = Math.min(this.failed(plan, now, reasonOf(err)), now + longest);
           }
-          this.next.set(plan.id + plan.account, again);
+          // A wait belongs to this part alone. The next one can trade as soon as it opens.
+          this.next.set(plan.id + plan.account, Math.min(again, nextPart(plan.terms, now)));
         }
       }),
     );

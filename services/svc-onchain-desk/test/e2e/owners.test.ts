@@ -173,4 +173,38 @@ describe('what CoW may take', () => {
     expect(Object.values(await allowed(c))).toEqual([0n, 0n, 0n, 0n, 0n, 0n]);
     w.cow.solving = true;
   });
+
+  // Catches: an order that was called back with a signature, and what it needs is lowered away: whoever has it already would trade it on what is there
+  // for the next one.
+  it('is what an order called back with a signature needs too, until the chain says that it can’t trade', async () => {
+    const c = await w.customer({ usdc: 1_000, weth: 3 });
+    w.cow.solving = false;
+    const one = await c.order({ sellAmount: '100', atLeast: '0.049', validForSeconds: DAY });
+    await c.untilOrder(one.uid, 'open');
+    const { typedData } = await w.ok('POST', `/v1/orders/${one.uid}/cancellation`);
+    await w.ok('POST', `/v1/orders/${one.uid}/cancel`, { signature: await c.sign(typedData) });
+    await c.untilOrder(one.uid, 'cancelled');
+    const dollars = async () => (await c.view()).balances[0];
+    expect(await dollars()).toMatchObject({ allowedForOrders: '100', neededForOrders: '100', orderApproval: 'right' });
+    await approve(c, 'needed');
+    expect(await allowed(c)).toMatchObject({ 'USDC orders': 100_000_000n });
+    // The next one comes on top of it, so whichever of them trades, the other one still has its own.
+    const two = await c.order({ sellAmount: '50', atLeast: '0.0245', validForSeconds: DAY });
+    await c.untilOrder(two.uid, 'open');
+    expect(await allowed(c)).toMatchObject({ 'USDC orders': 150_000_000n });
+    const [late] = w.cow.heldFor(c.address).filter((o) => o.order.sellAmount === '100000000');
+    expect(await w.cow.fill(late!)).toBe(true);
+    await c.untilOrder(one.uid, 'filled');
+    expect(await dollars()).toMatchObject({ allowedForOrders: '50', neededForOrders: '50', orderApproval: 'right' });
+
+    const back = await w.ok('POST', `/v1/orders/${two.uid}/cancellation`);
+    await w.ok('POST', `/v1/orders/${two.uid}/cancel`, { signature: await c.sign(back.typedData) });
+    await c.untilOrder(two.uid, 'cancelled');
+    expect(await dollars()).toMatchObject({ neededForOrders: '50' });
+    await c.do([back.onChain]);
+    await w.until('the chain’s word', async () => (await dollars())?.neededForOrders === '0');
+    await approve(c, 'needed');
+    expect(await allowed(c)).toMatchObject({ 'USDC orders': 0n });
+    w.cow.solving = true;
+  });
 });

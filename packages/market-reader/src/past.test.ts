@@ -36,6 +36,22 @@ it('a long past never holds up what somebody looks at now', async () => {
   expect((await Promise.all(past)).filter((r) => r === 'MarketReaderError')).toHaveLength(4);
 });
 
+// Catches: a strategy with money at stake that waits behind months of somebody's past, and decides when its candle is long over.
+it('a strategy that has to decide now goes before everybody who reads the past', async () => {
+  const { fetch, calls } = fakeFetch((body) => (body.type === 'candleSnapshot' ? [bar(0)] : []));
+  const reader = new MarketReader({ events, fetch });
+  const past = Array.from({ length: 12 }, (_, n) =>
+    reader.pastCandles({ coin: 'BTC', interval: '1h', startMs: n * HOUR, endMs: (n + 5_000) * HOUR - 1 }).catch((e: Error) => e.name),
+  );
+  await vi.waitFor(() => expect(calls.length).toBeGreaterThan(1), 5_000);
+  const before = calls.length;
+  await reader.pastCandles({ coin: 'ETH', interval: '1m', startMs: 0, endMs: HOUR / 4 - 1, turn: 'first' });
+  expect(calls).toHaveLength(before + 1);
+  expect(calls.at(-1)?.body.req).toMatchObject({ coin: 'ETH' });
+  reader.close();
+  await Promise.all(past);
+});
+
 it('whoever goes away leaves the line', async () => {
   const { fetch, calls } = fakeFetch((body) => (body.type === 'fundingHistory' ? [] : undefined));
   const reader = new MarketReader({ events, fetch });

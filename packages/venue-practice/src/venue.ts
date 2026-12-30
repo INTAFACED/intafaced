@@ -397,6 +397,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       proofLevel: 'simulator',
       practice: true,
       exitsWithEntry: true,
+      countsExitsByEntry: true,
       entersOnTrigger: true,
       figureStaleAfterMs: FIGURES_OLD_AFTER_MS,
       tradesSignedBy: 'session_key',

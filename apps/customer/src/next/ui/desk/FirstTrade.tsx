@@ -1,11 +1,12 @@
+import { NOT_YET } from '../../base/known';
 import { dayOf } from '../../base/day';
 import { DaySpan } from '../../base/day-words';
-import { useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useMemo, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from 'react';
 import type { Candle, Dec, Live, Market, Side } from '../../plug';
 import type { Moved } from '../../plug/markets';
 import { add, cmp, div, sub, mul, round, min, toPixel } from '../../base/dec';
 import { dollars } from '../../base/dollars';
-import { useProposal } from './Link';
+import { useLink, useProposal } from './Link';
 import {
   base,
   Buffered,
@@ -466,7 +467,18 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
     account = useFeed(p.account),
     markets = useFeed(p.markets),
     watch = useFeed(p.watchlist),
-    plan = useProposal(m.id);
+    link = useLink();
+  // The ticket republishes its estimate as prices move. Each row prices its own draft
+  // from its own quote and only borrows the ticket's direction and optional leverage.
+  const draft = () => {
+    const d = link.read()?.draft;
+    return d?.market === m.id ? d : null;
+  };
+  const side = useSyncExternalStore(link.watch, () => draft()?.side ?? 'long'),
+    leverage = useSyncExternalStore(link.watch, () => (p.fits ? (draft()?.leverage ?? '1') : '1'));
+  // A limit can change while both the market and the ticket are quiet.
+  useFeed(p.previewChanges ?? NOT_YET);
+  useFeed(p.rest?.rules ?? NOT_YET);
   const money = val(account)?.free ?? null;
   const list = useMemo(() => {
     const all = val(markets) ?? [],
@@ -491,8 +503,6 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
       />
     );
   const amount = min('500', round(div(mul(money, '99', 'floor'), '100', 'floor'), 2, 'floor'));
-  const side = plan?.draft.side ?? 'long',
-    leverage = p.fits ? (plan?.draft.leverage ?? '1') : '1';
   return (
     <div className="study fits">
       <div className="studyHead">

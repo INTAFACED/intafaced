@@ -60,6 +60,10 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
     case 'sure':
     case 'suremoney':
     case 'suresell':
+    case 'pay':
+    case 'surepay':
+    case 'paid':
+    case 'collect':
       return <></>;
   }
 }
@@ -124,11 +128,18 @@ export function titleOf(plug: Plug, p: Page): string {
       return 'Send';
     case 'send':
       return p.name ?? 'Address';
+    case 'pay':
+      return p.way === 'split' ? 'Split a bill' : p.way === 'ask' ? 'Ask for money' : 'Pay';
+    case 'paid':
+      return 'Between you';
+    case 'collect':
+      return 'For you';
     case 'shift':
       return p.to === 'wallet' ? 'Withdraw' : 'Move';
     case 'sure':
     case 'suremoney':
     case 'suresell':
+    case 'surepay':
       return 'Review';
     case 'sold':
     case 'done':

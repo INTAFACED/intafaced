@@ -44,7 +44,7 @@ import {
 } from '../columns/kit.tsx';
 import { inWallet, isUnread, sells } from '../columns/can.ts';
 import { LateHere } from '../columns/late-here.tsx';
-import { leave, mayLeave, useLeft } from '../columns/left.ts';
+import { mayLeave, useLeft } from '../columns/left.ts';
 import { useNearest } from '../columns/nearest.ts';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
@@ -158,10 +158,10 @@ export function Own({ id }: { id: string }): JSX.Element | null {
 
 /** What may go wrong with a trade of his here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
 function Risk({ a, primary }: { a: Asset; primary: string | undefined }): JSX.Element | null {
-  useLeft();
   const plug = usePlug(),
+    { leave } = useLeft(plug),
     go = useGo(),
-    all = coinRisks(a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
+    all = coinRisks(plug, a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
   if (!all.length) return null;
   return (
     <>

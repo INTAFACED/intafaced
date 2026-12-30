@@ -150,6 +150,8 @@ const creation = (token: Address, maxLifetime: bigint): Hex =>
 /** What to send to `DEPLOYER` to make the vault. */
 export const vaultDeployment = (token: Address, maxLifetime: bigint): Hex => deployment(SALT, creation(token, maxLifetime));
 
+/** The longest a link may stay open, in seconds. With the token it fixes the one address our contract can have. */
+export const LONGEST_LINK = 31n * 86_400n;
 /**
  * The one address where our vault for this token and lifetime can be. Anything else is not ours, whatever code it shows: a contract
  * can be made with our code, and with an allowance or a link for a thief already in it. Only the address proves how it was made.

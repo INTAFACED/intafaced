@@ -106,12 +106,15 @@ function stand(
     goings = keptOf<readonly Going[]>([]),
     view = EXAMPLES.wallet.empty,
     opens = 0,
+    quiet = false,
   }: {
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
     goings?: ReturnType<typeof keptOf<readonly Going[]>>;
     view?: WalletView;
     /** So often nobody answers for the network yet, because the wallet is still being read. */
     opens?: number;
+    /** It is the wallet that INTAFACED made, and changes its network without a window. */
+    quiet?: boolean;
   } = {},
   chain = { nonce: 5, there: new Set<string>(), gas: (10n ** 18n) as bigint | null },
 ) {
@@ -167,7 +170,8 @@ function stand(
     if (path === '/v1/orders') return { ok: true, data: EXAMPLES.orders.limit };
     return { ok: false, reason: 'error', status: 404, message: '', code: 'onchain_desk.order_not_found' };
   };
-  let asked = 0;
+  let asked = 0,
+    went = 0;
   const deps: FromWalletDeps = {
     api: () =>
       partial<ReturnType<FromWalletDeps['api']>>({
@@ -182,7 +186,8 @@ function stand(
     address,
     sign,
     node: () => ((asked += 1) > opens ? node : null),
-    reach: async () => node,
+    reach: async () => ((went += 1), node),
+    quiet: () => quiet,
     pay,
     read: <T>(key: string) =>
       derive((get) => {
@@ -207,7 +212,7 @@ function stand(
     price: () => '2000',
     wait: async () => undefined,
   };
-  return { it: createFromWallet(deps), calls, user, address, mine, linked, sign, pay, runs, one, goings, chain };
+  return { it: createFromWallet(deps), calls, user, address, mine, linked, sign, pay, runs, one, goings, chain, went: () => went };
 }
 const swap = (more: Partial<Extract<WalletAsk, { do: 'now' }>> = {}): WalletAsk => ({
   do: 'now',
@@ -252,7 +257,11 @@ describe('before anybody signs', () => {
   // Catches: "not known" for what the network takes, on a page that has just been opened (seen on a walk).
   it('waits a moment for the wallet to be read before it says that a cost isn’t known', async () => {
     expect((await reviewed(stand({ opens: 1 }))).takes).toEqual({ asset: 'ETH', amount: '0.00005' });
-    expect((await reviewed(stand({ opens: 9 }))).takes).toBeNull();
+    // Nobody is asked to change their network only because they look at a review.
+    const theirs = stand({ opens: 9 });
+    expect((await reviewed(theirs)).takes).toBeNull();
+    expect(theirs.went()).toBe(0);
+    expect((await reviewed(stand({ opens: 9, quiet: true }))).takes).toEqual({ asset: 'ETH', amount: '0.00005' });
   });
   // Catches: a limit that is rounded against the person, or typed one way round and ordered the other.
   it('waits for exactly the price that was typed, and rounds it to the person’s side', async () => {
@@ -485,8 +494,9 @@ describe('what is said of it', () => {
       may: [],
     });
     expect(of(w.ended, p.stopSold.id)).toMatchObject({ state: 'traded', final: false });
-    // Nobody said yet that the network can't take that back.
-    expect(of(w.ended, p.weeklyEnded.id)).toMatchObject({ state: 'stopping', final: false, may: [] });
+    // Both cancellations are in the same snapshot. Only one is in a final block.
+    expect(of(w.ended, p.weeklyEndedNow.id)).toMatchObject({ state: 'stopping', final: false, may: [] });
+    expect(of(w.ended, p.weeklyEnded.id)).toMatchObject({ state: 'stopped', final: true, may: [] });
     const end = { ...o.cancelled, mayStillTrade: false },
       ends = { ...w.ended, orders: [{ ...end, settled: false }], plans: [{ ...p.weeklyEnded, settled: false }] };
     expect(all(ends).map((x) => [x.state, x.final])).toEqual([

@@ -321,7 +321,8 @@ describe('a coin’s own page', () => {
       lost = (market: string, words: string): Told => ({ market, at: Date.now() + later, words, reached: false }),
       sent = (ago: number): Hold[] => [{ market: 'NVDA-PERP', since: Date.now() - ago, words: 'TEST no answer yet' }],
       says = () => [...box.querySelectorAll('.risk')].map((one) => one.textContent);
-    Object.assign(w.plug, { holds, became });
+    const noticeScope = known('coin');
+    Object.assign(w.plug, { holds, became, noticeScope });
     await part(w, [name, draw, where]);
     await act(async () => holds.set({ is: 'known', value: sent(1_000), at: 2 }));
     expect(says()).toEqual([]);
@@ -333,6 +334,10 @@ describe('a coin’s own page', () => {
     });
     expect(says()).toEqual(['TEST never arrivedGot it']);
     await act(async () => box.querySelector<HTMLButtonElement>('.risk button')!.click());
+    expect(says()).toEqual([]);
+    await act(async () => noticeScope.set({ is: 'known', value: 'another', at: 5 }));
+    expect(says()).toEqual(['TEST never arrivedGot it']);
+    await act(async () => noticeScope.set({ is: 'known', value: 'coin', at: 6 }));
     expect(says()).toEqual([]);
   });
 });

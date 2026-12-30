@@ -3,6 +3,7 @@ import type { App } from './app.js';
 import { sees } from './app.js';
 import type { Db } from './db.js';
 import { sumOf, toAmount } from './money.js';
+import { otherPerson } from './people.js';
 import { linksWhere, paymentsWhere, type LinkView, type PaymentView } from './rows.js';
 
 const iso = (seconds: bigint): string => new Date(Number(seconds) * 1000).toISOString();
@@ -54,6 +55,7 @@ export function paymentOf(app: App, p: PaymentView, me: string): Payment {
     note: p.note,
     from: personOf(p.from_now, p.from_handle, pays),
     to: personOf(p.to_now, p.to_handle, p.to_user === me),
+    changed: pays && (state === 'to_sign' || state === 'asked') ? otherPerson(p.to_user, p.others) : null,
     // That somebody hasn't enough is theirs alone.
     waitsFor: pays && (state === 'sending' || state === 'stopping') ? waiting(p.problem, app) : null,
     reminders: asked ? { count: p.reminders, nextAt: pays ? null : (nextAt?.toISOString() ?? null) } : null,
@@ -147,7 +149,7 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
       ? 'to_sign'
       : !sees(app)
         ? 'unclear'
-        : l.seen === null
+        : l.seen === null && l.back_signature === null
           ? 'sending'
           : leaving || over
             ? 'leaving'
@@ -171,17 +173,35 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
     waitsFor: mine && (state === 'sending' || state === 'leaving') ? waiting(l.problem, app) : null,
     openUntil: iso(l.expires),
     transaction: transactionOf(app, l.seen_tx),
-    can: state === 'to_sign' && mine ? ['sign'] : state !== 'open' ? [] : mine ? ['take_back'] : ['collect'],
+    can: mine
+      ? state === 'to_sign'
+        ? ['sign']
+        : state === 'open' || state === 'sending'
+          ? ['take_back']
+          : []
+      : state === 'open'
+        ? ['collect']
+        : [],
     createdAt: l.created_at.toISOString(),
   };
 }
 
-/** Signed away, due and not gone. One that is being stopped counts until the network shows it: it can still be paid. */
-export async function heldBy(db: Db, me: string, before: bigint | null): Promise<bigint> {
+/**
+ * Signed away, due and not gone. One that is being stopped counts until the network shows it: it can still be paid. `after`: also what left the wallet
+ * after this block, for whoever knows only what it had there.
+ */
+export async function heldBy(
+  db: Db,
+  me: string,
+  { before, wallet, after }: { before: bigint | null; wallet?: string; after?: bigint },
+): Promise<bigint> {
+  const from = wallet === undefined ? db`` : db`AND from_wallet = ${wallet}`;
+  const later = (seen: string) => (after === undefined ? db`` : db`OR (seen = ${seen} AND seen_block > ${after})`);
   const [row] = await db<{ units: string }[]>`
-    SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND outcome IS NULL AND seen IS NULL AND signature IS NOT NULL
-        ${before === null ? db`` : db`AND valid_after < ${before}`})
-      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND outcome IS NULL AND seen IS NULL AND signature IS NOT NULL))::text AS units`;
+    SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND signature IS NOT NULL
+        AND ((outcome IS NULL AND seen IS NULL) ${later('paid')}) ${from} ${before === null ? db`` : db`AND valid_after < ${before}`})
+      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND signature IS NOT NULL
+        AND ((outcome IS NULL AND seen IS NULL) ${later('open')}) ${from}))::text AS units`;
   return BigInt(row?.units ?? '0');
 }
 
@@ -193,7 +213,7 @@ export async function overviewOf(app: App, me: string, wallet: string | null): P
     sql<BillRow[]>`SELECT * FROM bills WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
     sql<RepeatRow[]>`SELECT * FROM repeats WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
     linksWhere(sql, wallet === null ? sql`l.owner = ${me}` : sql`l.owner = ${me} OR l.seen_to = ${wallet} OR l.collect_to = ${wallet}`),
-    heldBy(sql, me, head?.time ?? null),
+    heldBy(sql, me, { before: head?.time ?? null }),
   ]);
   const [shares, times] = await Promise.all([
     bills.length === 0 ? [] : paymentsWhere(sql, sql`p.bill_id IN ${sql(bills.map((b) => b.id))}`, 1_000),

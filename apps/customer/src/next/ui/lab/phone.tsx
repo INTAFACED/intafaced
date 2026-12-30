@@ -196,7 +196,7 @@ function Answered({ lab }: { lab: Lab }): JSX.Element {
             kept={kept ? { until: kept.until, children: null } : null}
             phone
           />
-        ) : (
+        ) : t?.state.is === 'failed' ? null : (
           <div className="lab-chart" />
         )}
       </Pane>

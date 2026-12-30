@@ -3,21 +3,9 @@ import type { Every, Repeat, Signed, ToSign } from '@intafaced/personal-pay-cont
 import type { App } from './app.js';
 import { transact, type Db } from './db.js';
 import { hashOf, idFrom } from './ids.js';
-import {
-  addPayment,
-  enough,
-  fitting,
-  madeBefore,
-  onePersonAtATime,
-  positive,
-  room,
-  seenNow,
-  stoppable,
-  stopWords,
-  takeSignatures,
-  takeStops,
-} from './payments.js';
+import { addPayment, fitting, lookedAt, madeBefore, positive, room, stoppable, stopWords, takeSignatures, takeStops } from './payments.js';
 import { payee, walletOf, type Who } from './people.js';
+import { onePersonAtATime, seenNow, withMoney } from './purse.js';
 import { paymentsWhere, termsOf } from './rows.js';
 import { repeatOf, type RepeatRow } from './views.js';
 
@@ -52,7 +40,7 @@ export async function createRepeat(
   app: App,
   who: Who,
   input: { id: string; to: string; amount: string; note: string; every: Every; times: number; sawChange?: string | undefined },
-): Promise<{ repeat: Repeat; toSign: ToSign[] }> {
+): Promise<{ repeat: Repeat; paidTo: string; toSign: ToSign[] }> {
   const me = await walletOf(app, who);
   const [units, hash] = [positive(input.amount), hashOf(['repeat', input.to, input.amount, input.note, input.every, input.times])];
   const known = async (db: Db) => {
@@ -62,11 +50,10 @@ export async function createRepeat(
   if (!(await known(app.sql))) {
     const { time } = seenNow(app);
     const to = await payee(app, who, { typed: input.to, saw: input.sawChange });
-    await enough(app, me, units);
-    await transact(app.sql, async (tx) => {
-      await onePersonAtATime(tx, who.id);
+    await withMoney(app, { id: who.id, wallet: me.wallet }, async (tx, enough) => {
       if (await known(tx)) return;
       await room(tx, who.id);
+      await enough(units);
       await tx`INSERT INTO repeats (id, owner, every, times, request_hash) VALUES (${input.id}, ${who.id}, ${input.every}, ${input.times}, ${hash})`;
       for (let n = 0; n < input.times; n++) {
         const [starts, ends] = [after(time, input.every, n), after(time, input.every, n + 1)];
@@ -90,8 +77,12 @@ export async function createRepeat(
   }
   const { repeat, payments } = await mineWith(app, who, input.id);
   const unsigned = payments.filter((p) => p.signature === null && p.outcome === null);
+  await lookedAt(app, unsigned, input.sawChange);
+  const [first] = payments;
+  if (!first) throw new Error('a repeat without payments');
   return {
     repeat: repeatOf(app, repeat, payments),
+    paidTo: first.to_wallet,
     toSign: unsigned.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })),
   };
 }

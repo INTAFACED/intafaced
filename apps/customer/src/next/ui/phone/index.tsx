@@ -28,6 +28,7 @@ import { later, useIntent, Waits } from '../columns/later.tsx';
 import { Times } from '../columns/times.tsx';
 import { idOf, known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
 import { useArrives } from '../columns/taken.ts';
+import { useCollects } from '../pay/here.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { EndsReplay } from '../replay/ends.ts';
 import { useStageKeys } from '../glass/stage-keys.ts';
@@ -386,6 +387,11 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     plug,
     live.some((x) => x.page.k === 'taken'),
     () => open({ k: 'taken' }),
+  );
+  useCollects(
+    plug,
+    live.some((x) => x.page.k === 'collect'),
+    () => open({ k: 'collect' }),
   );
   // One line runs through the page: the total, every trade and every coin stand at the moment the thumb is on.
   const times = useMemo(() => new Times(plug, false), [plug]);

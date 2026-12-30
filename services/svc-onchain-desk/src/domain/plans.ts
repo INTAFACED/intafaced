@@ -53,7 +53,7 @@ import {
   type Plan,
 } from '../store/views.js';
 import { marketValue, pairOf } from './market.js';
-import { approvalStep, neededForOrders, needs, NO_LIMIT, openNow, termsOf } from './orders.js';
+import { approvalStep, mayTradeAt, neededForOrders, needs, NO_LIMIT, termsOf } from './orders.js';
 
 const BPS = 10_000n;
 /** Time for a person to look, and to send two transactions, before the first part opens. */
@@ -475,10 +475,10 @@ export async function setApprovals(
 ): Promise<{ steps: Step[] }> {
   const { wallet, account } = await walletOf(app, text);
   const head = await upToDate(app, { wallet, account, after });
-  const [orders, elsewhere, open] = await Promise.all([
+  const [orders, elsewhere, signed] = await Promise.all([
     ordersOf(app, { wallet, account, block: head, at: head.hash }),
     fetchesElsewhere(app, wallet, account),
-    openNow(app, wallet, head),
+    mayTradeAt(app, wallet, head),
   ]);
   const { plans } = orders;
   const steps: Step[] = [];
@@ -503,7 +503,7 @@ export async function setApprovals(
     };
     change(COW.vaultRelayer.address, {
       allowed: forOrders,
-      needed: needs(open, token),
+      needed: needs(signed, token),
       shared: forOrders >= NO_LIMIT,
       what: 'for your swap and limit orders',
     });
@@ -705,7 +705,8 @@ async function viewAt(
     fetchesElsewhere(app, wallet, account),
   ]);
   const { plans } = accountOrders;
-  const closed = new Set(orders.filter((o) => o.state === 'filled' || o.state === 'cancelled').map((o) => o.uid));
+  // What the contract says has ended before we counted it. One that only CoW dropped can still trade, so what it needs is still needed.
+  const closed = new Set(orders.filter((o) => o.state === 'filled' || (o.state === 'cancelled' && !o.mayStillTrade)).map((o) => o.uid));
   const late = at === 'stored' || behind(head) || cursor === null || head.number - cursor.number > BigInt(app.settings.confirmations);
   const balances = await Promise.all(
     (at === 'stored' ? [] : TOKENS).map(async (token) => {
