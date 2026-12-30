@@ -1,11 +1,3 @@
-const x = 251 + 33 * 6.92, head = async () => { await page.mouse.move(x, 420); await t.draws(5); await page.mouse.move(x + 1, 420); await new Promise(r => setTimeout(r, 400)); return page.evaluate(() => (document.body.innerText.match(/O\s*\n?[\d,.]+\s*\n?H\s*\n?[\d,.]+\s*\n?L\s*\n?[\d,.]+\s*\n?C\s*\n?[\d,.]+/) || ['none'])[0].replace(/\n/g, ' ')); };
-print('before', await head());
-const row = await page.evaluate(() => window.__rows.find(r => r[0].endsWith('T19:33:00.000Z'))); print(row);
-await page.evaluate((at) => { window.__bump = { at, high: '48950' }; }, row[0]);
-const h0 = await page.evaluate(() => window.__hits);
-await page.context().setOffline(true); await new Promise(r => setTimeout(r, 4000)); await page.context().setOffline(false);
-for (let i = 0; i < 20 && (await page.evaluate(() => window.__hits)) === h0; i++) await new Promise(r => setTimeout(r, 1000));
-await new Promise(r => setTimeout(r, 1500));
-print('hits', h0, await page.evaluate(() => window.__hits));
-print('after', await head());
-await t.snap('c2');
+const read = () => page.evaluate(() => (document.body.innerText.match(/O\s*\n?[\d,.]+\s*\n?H\s*\n?[\d,.]+\s*\n?L\s*\n?[\d,.]+\s*\n?C\s*\n?[\d,.]+/) || ['none'])[0].replace(/\n/g, ' '));
+for (let x = 430; x < 520; x += 3) { await page.mouse.move(x, 420); await new Promise(r => setTimeout(r, 120)); const h = await read(); if (h.startsWith('O 48,248 ')) { print('x', x, h); globalThis.__x = x; break; } }
+await t.snap('c3');
