@@ -1,2 +1,2 @@
-await page.getByRole('button', {name:/asks you/}).first().click(); await t.draws(60); await kit.wait(3000);
-print(await tail(t,'',700)); await t.snap('answer');
+await page.getByRole('button', {name:/^Pay \$1\.11/}).first().click(); await t.draws(60); await kit.wait(5000);
+print(await tail(t,'',900)); await t.snap('answer-review');
