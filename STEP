@@ -1,3 +1,13 @@
-await page.goto('https://app.local-test.invalid/follow'); await page.waitForTimeout(6000);
-const x = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(x.slice(x.indexOf('We recommend nobody')-900, x.indexOf('We recommend nobody')+300));
-print(await t.snap('g3'));
+const two = await page.context().newPage(); page.__two = two;
+let go; const gate = new Promise(r => { go = r; }); page.__go = go; page.__signs = 0; page.__orders = [];
+await two.route(/client\/signtyped/, async r => { page.__signs++; await gate; await r.continue(); });
+two.on('request', r => { if (r.method()==='POST' && /onchain\/v1\/(orders$|wallets\/.*\/begun)|client\/sendtx/.test(r.url())) page.__orders.push(r.url().split('/v1/')[1]?.replace(/0x[0-9a-f]{40}/i,'w') ?? 'sendtx'); });
+await two.goto('https://app.local-test.invalid/home'); await two.waitForTimeout(5000);
+await two.getByRole('button',{name:'Buy',exact:true}).first().click({timeout:5000}); await two.waitForTimeout(1500);
+const eth = two.getByRole('button',{name:/^Ethereum/}).last(); if (await eth.count()) await eth.click({timeout:4000}).catch(()=>{}); await two.waitForTimeout(1500);
+const fm = two.getByText('From my wallet',{exact:true}).last(); if (await fm.count()) await fm.click({timeout:4000}).catch(()=>{});
+await two.getByRole('textbox',{name:/You pay/}).fill('60',{timeout:5000}); await two.waitForTimeout(3000);
+await two.getByRole('button',{name:'Review'}).click({timeout:5000}); await two.waitForTimeout(2500);
+const b = two.getByRole('button',{name:/Hold to/}); const box = await b.boundingBox({timeout:5000});
+await two.mouse.move(box.x+box.width/2, box.y+box.height/2); await two.mouse.down(); await two.waitForTimeout(2500); await two.mouse.up(); await two.waitForTimeout(2000);
+print('tab two asked for a signature:', page.__signs, 'sent so far:', page.__orders.join(',') || 'nothing');
