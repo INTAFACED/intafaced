@@ -1,11 +1,13 @@
 /** The pieces of the account room, the same on the Mac and on the phone: how safe, how far a stranger gets, the ways in, who is in, and the way out of trouble. */
 import { useContext, useRef, useState, type JSX, type ReactNode } from 'react';
+import type { Plug } from '../../plug.ts';
 import type { CopyPart } from '../../plug/copy.ts';
 import type { Device, Devices, Gain, Key, Reach, Telling as Told, Trader, WayIn } from '../../plug/person.ts';
 import { around } from '../../base/around.ts';
 import { age } from '../../base/format.ts';
 import { firstLook, pageNow } from '../../base/first-look.ts';
-import { useNow } from '../../base/use-live.ts';
+import { pagesNextDoor } from '../../base/next-door.ts';
+import { useLive, useNow } from '../../base/use-live.ts';
 import { day, hour, HouseIs, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
 import type { Act } from '../columns/trail.ts';
@@ -696,9 +698,22 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
       {around.offers() ? (
         <Row face="eye" name="Show me around" more="what is here, in five short pages" press={() => around.show()} />
       ) : null}
+      {plug.nextDoor ? <Next of={plug.nextDoor} /> : null}
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
       {p?.can('close account') ? <Leaving go={go} /> : null}
     </div>
+  );
+}
+const DOORS: Readonly<Record<string, MarkOf>> = { record: 'find', payouts: 'wallet', desks: 'person' };
+/** Our pages beside the app, while they run. Each opens beside this one. */
+function Next({ of }: { of: NonNullable<Plug['nextDoor']> }): JSX.Element {
+  useLive(of);
+  return (
+    <>
+      {pagesNextDoor(of).map(({ name, title, does, open }) => (
+        <Row key={name} face={DOORS[name] ?? 'go'} name={title} more={does} end="Open" press={open} />
+      ))}
+    </>
   );
 }
 /** How many of their letters wait for them. */

@@ -320,6 +320,7 @@ export class Command {
       plug.account,
       ...(plug.waits ? [plug.waits] : []),
       ...(plug.copy ? [plug.copy.now] : []),
+      ...(plug.nextDoor ? [plug.nextDoor] : []),
       plug.markets,
       plug.positions,
       plug.orders,

@@ -119,3 +119,43 @@ it.each([false, true])('the recorded trade is found by its words (phone: %s)', (
     expect(visit.mock.calls.at(-1)?.[0]).toEqual({ room: 'desk', part: FIRST });
   }
 });
+
+// Catches: a page in the search that isn't running, a press that opens nothing, and "pay" or "link" that lead to a page beside the app before
+// the money of the person or the coin.
+it.each([false, true])('opens our pages beside the app while they run, phone: %s', (phone) => {
+  const opened = vi.fn();
+  vi.stubGlobal('window', { open: opened });
+  const all = [{ name: 'record', page: 'https://record.test' }, { name: 'payouts', page: 'https://payouts.test' }, { name: 'lab' }];
+  let sure = true;
+  const read = () => (sure ? { is: 'known' as const, value: all, at: 0 } : { is: 'old' as const, value: all, at: 0 });
+  const { c, lead } = boxOf('person', phone, { nextDoor: { read, watch: () => () => undefined } });
+  const first = (words: string) => {
+    c.type(words);
+    return c.read().rows[0];
+  };
+  const titles = (words: string) => {
+    c.type(words);
+    return c.read().rows.map((r) => r.title);
+  };
+  try {
+    for (const words of ['a trader’s record', 'track record', 'trader record'])
+      expect(first(words)?.id, words).toBe('place:next-door-record');
+    for (const words of ['payouts', 'payout desk', 'payroll']) expect(first(words)?.id, words).toBe('place:next-door-payouts');
+    expect(first('payroll')?.note).toBe('A whole list of people, sent at once from your own wallet.');
+    expect(first('pay')?.id).toBe('place:people');
+    expect(first('desk')?.id).toBe('place:desk');
+    expect(first('trade')?.id).toBe('place:desk');
+    expect(titles('partner')).not.toContain('Partner desk');
+    expect(titles('lab').some((title) => title.includes('lab'))).toBe(false);
+    const page = first('payroll');
+    expect(lead(page)).toBeNull();
+    expect(opened).not.toHaveBeenCalled();
+    c.run(page!);
+    expect(opened.mock.calls).toEqual([['https://payouts.test', '_blank', 'noopener,noreferrer']]);
+    // The front door stopped answering: nobody knows whether it still runs.
+    sure = false;
+    expect(titles('payroll')).not.toContain('Payout desk');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
