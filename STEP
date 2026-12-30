@@ -1,5 +1,8 @@
 const r=page.locator('.receipt');
-await r.waitFor({timeout:55000}).then(()=>{},()=>{});
-print((await page.locator('.window.review').last().innerText({timeout:3000}).catch(()=> 'closed')).replace(/\n+/g,' | ').slice(-250));
-print('receipt: '+(await r.innerText({timeout:2000}).catch(()=> 'none')).replace(/\n+/g,' | '));
-print(await kit.venueBook(user).then(kit.bookLine).catch(e=>e.message));
+const say=async l=>print(l+': '+(await r.innerText({timeout:2000}).catch(()=> 'none')).replace(/\n+/g,' | ').slice(0,200));
+await say('still unread'); await t.snap('flip-half-unread');
+await page.context().unroute('**/venue/submit*').catch(()=>{});
+await page.unrouteAll({behavior:'ignoreErrors'}).catch(e=>print(e.message));
+const t1=Date.now();
+for(const s of [2,5,10,30]){await page.waitForTimeout(Math.max(0,s*1000+t1-Date.now())); await say('+'+s+'s after');}
+await t.snap('flip-half-none');
