@@ -64,6 +64,8 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
     case 'surepay':
     case 'paid':
     case 'collect':
+    case 'surewallet':
+    case 'fromwallet':
       return <></>;
   }
 }
@@ -140,7 +142,10 @@ export function titleOf(plug: Plug, p: Page): string {
     case 'suremoney':
     case 'suresell':
     case 'surepay':
+    case 'surewallet':
       return 'Review';
+    case 'fromwallet':
+      return p.id ? 'Order' : 'From your wallet';
     case 'sold':
     case 'done':
       return 'Done';

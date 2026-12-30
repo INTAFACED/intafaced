@@ -1,4 +1,6 @@
 /** Shared helpers for what comes next, what everything is made of, and what happened. */
+import type { WalletOrder } from '../../plug/from-wallet.ts';
+import { nameOf as walletName, waitsWell } from '../from-wallet/words.ts';
 import { coinAtStops } from '../../base/if-moved.ts';
 import { stopRisk } from '../../base/held.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
@@ -94,6 +96,9 @@ function useOtherLines(plug: Plug): void {
     JSON.stringify(alerts.list.map((a) => [a.id, a.market, a.state, a.price, !!a.on, a.why])),
   );
   usePart(plug.money?.gaps ?? (NONE as never), (all: readonly Gap[]) => all.some((g) => g.id === 'trading' && !g.aside));
+  usePart(plug.fromWallet?.items ?? (NONE as never), (all: readonly WalletOrder[]) =>
+    JSON.stringify(all.filter(waitsWell).map((x) => [x.id, x.state, x.price, x.times?.next])),
+  );
   usePart(plug.owned ?? (NONE as never), (coins: readonly Owned[]) =>
     JSON.stringify(coins.map((x) => [x.market, x.asset, x.stopsRead, x.stop?.trigger, x.stop?.covers, x.failed?.stop])),
   );
@@ -146,6 +151,7 @@ export function waitingFor(plug: Plug, timed = false) {
   if (plug.daily?.alerts) of.push(plug.daily.alerts);
   if (timed && plug.money?.moves) of.push(plug.money.moves);
   if (plug.owned && plug.money?.gaps) of.push(plug.money.gaps);
+  if (plug.fromWallet && known(plug.fromWallet.here.read())) of.push(plug.fromWallet.items);
   const positions = known(plug.positions.read()),
     fired = positions?.find((p) => p.fired),
     blind = known(plug.daily?.alerts.read())?.list.find((a) => !a.on && a.state === 'blind'),
@@ -165,7 +171,7 @@ export function waitingFor(plug: Plug, timed = false) {
 }
 
 /** A transfer with no arrival time still waits for an arrival, never a price. */
-export const byTime = (x: Soon): boolean => x.page.k === 'move' || x.id === 'funding';
+export const byTime = (x: Soon): boolean => x.page.k === 'move' || x.id === 'funding' || (x.page.k === 'fromwallet' && !x.at);
 /** Everything that will happen without anybody touching it: first what has a time, then the prices, the nearest first. */
 export function soon(plug: Plug): Soon[] {
   const out: Soon[] = [],
@@ -265,6 +271,25 @@ export function soon(plug: Plug): Soon[] {
         at: a.price,
         brings: null,
       });
+  // What the person's own wallet waits with stands among the others: by its price, or by the time of its next one.
+  const assets = known(plug.daily?.assets.read());
+  for (const x of known(plug.fromWallet?.items.read()) ?? []) {
+    if (!waitsWell(x)) continue;
+    const next = x.times?.next ?? null,
+      market = assets?.find((a) => a.symbol === x.coin)?.main ?? null,
+      waits = x.price && market;
+    out.push({
+      id: `wallet:${x.id}`,
+      near: waits ? far(market, x.price!) : -1e12 + (next ?? x.ends) / 1e3,
+      market: waits ? market : null,
+      face: <Face of={x.coin} />,
+      name: walletName(x, !!waits),
+      more: 'From your wallet',
+      page: { k: 'fromwallet', id: x.id },
+      ...(waits ? { at: x.price! } : next ? { until: next } : {}),
+      brings: null,
+    });
+  }
   return out.sort((a, b) => a.near - b.near);
 }
 /** What it brings from now, so with every price: the lists around it draw again only for another line. */

@@ -84,7 +84,7 @@ const QUIET_WAY: RoomProps = { trail: [], back: () => {}, shut: () => {}, ahead:
 const OPENS = '.glass main button:not([type=submit]), .glass .found button';
 const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
 
-const REVIEW_PAGES: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell', 'surepay']);
+const REVIEW_PAGES: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell', 'surepay', 'surewallet']);
 const FORMS = new Set([
   'swap',
   'trade',

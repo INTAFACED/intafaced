@@ -219,6 +219,7 @@ const FORM = new Set<Any['k']>([
   'suremoney',
   'pay',
   'surepay',
+  'surewallet',
   'markets',
 ]);
 const MONEY = new Set<Any['k']>(['send', 'shift', 'people', 'suremoney', 'move']);
@@ -227,8 +228,8 @@ const PAY = new Set<Any['k']>(['pay', 'surepay', 'paid', 'collect']);
 const refused = (p: Any | undefined): boolean => p?.k === 'done' && p.out.result === 'refused';
 /** An answer that didn't complete: refused or still unanswered. Neither may survive beneath a later receipt for the same market. */
 const unsettled = (p: Any | undefined): boolean => p?.k === 'done' && (p.out.result === 'refused' || p.out.result === 'unanswered');
-const REVIEW = new Set<Any['k']>(['sure', 'suremoney', 'suresell', 'surepay']),
-  ANSWER = new Set<Any['k']>(['done', 'move', 'sold', 'paid']);
+const REVIEW = new Set<Any['k']>(['sure', 'suremoney', 'suresell', 'surepay', 'surewallet']),
+  ANSWER = new Set<Any['k']>(['done', 'move', 'sold', 'paid', 'fromwallet']);
 const coinKey = (raw: string): string =>
   raw
     .replace(/^.*:/, '')
@@ -242,6 +243,7 @@ export function about(p: Any): string {
   if (p.k === 'sold') return `sale:${coinKey(p.asset)}`;
   if (p.k === 'sell') return `sell:${coinKey(p.id)}`;
   if (p.k === 'swap') return `order:${coinKey(p.id)}`;
+  if (p.k === 'surewallet') return `order:${coinKey(p.ask.coin)}`;
   if (p.k === 'order') return `order:#${p.id}`;
   if (p.k === 'taken') return 'order:taken';
   if (p.k === 'markets') return 'markets';

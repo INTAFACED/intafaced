@@ -1,0 +1,251 @@
+// @vitest-environment happy-dom
+/** Orders from somebody's own wallet on both faces, with a service that is held in the hand. TEST figures. */
+import { act, type JSX } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Known, Live, Plug } from '../../plug.ts';
+import type { FromWallet, WalletAsk, WalletNow, WalletOrder, WalletOutcome, WalletReviewed } from '../../plug/from-wallet.ts';
+import { HouseIs, type House } from '../columns/kit.tsx';
+import type { Page } from '../columns/trail.ts';
+import { Opens } from '../phone/opens.ts';
+import { useSureWallet } from './acts.ts';
+import { GlassFromWallet, GlassSwap, GlassWalletOrder } from './glass.tsx';
+import { CoinWalletLines, PhoneFromWallet, PhoneSureWallet, PhoneSwap, PhoneWalletOrder } from './phone.tsx';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T,
+  live = <T,>(value: T): Live<T> => {
+    const now: Known<T> = { is: 'known', value, at: 0 };
+    return { read: () => now, watch: () => () => undefined };
+  },
+  nothing: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+  SOON = Date.now() + 3_600_000,
+  now: WalletNow = {
+    coins: ['ETH'],
+    wallet: 'ready',
+    have: { USDC: '100', ETH: '1' },
+    calls: { ETH: 'WETH' },
+    off: null,
+    late: null,
+    repeats: true,
+    most: { days: 90, times: 52 },
+    fee: '0',
+    gift: null,
+  },
+  order = (some: Partial<WalletOrder>): WalletOrder => ({
+    id: 'o1',
+    do: 'at price',
+    side: 'buy',
+    coin: 'ETH',
+    gives: { asset: 'USDC', amount: '50' },
+    least: { asset: 'ETH', amount: '0.025' },
+    price: '2000',
+    at: SOON - 7_200_000,
+    ends: SOON,
+    state: 'waits',
+    final: false,
+    words: null,
+    got: null,
+    may: ['stop'],
+    stopping: 'signature',
+    proof: null,
+    ...some,
+  }),
+  STOP: WalletAsk = { do: 'stop', side: 'sell', coin: 'ETH', give: '1', price: '1800', days: 30, opened: 1 },
+  reviewed = (ask: WalletAsk, some: Partial<WalletReviewed> = {}): WalletReviewed =>
+    partial<WalletReviewed>({
+      id: 'r1',
+      ask,
+      gives: { asset: 'ETH', amount: '1' },
+      least: { asset: 'USDC', amount: '1746' },
+      about: null,
+      price: '1746',
+      fee: '0',
+      network: null,
+      transactions: 2,
+      takes: { asset: 'ETH', amount: '0.0004' },
+      fuel: { asset: 'ETH', amount: '1' },
+      ends: SOON,
+      permits: [{ asset: 'ETH', most: '1', needed: '0', for: 'plans' }],
+      each: null,
+      asks: 2,
+      stop: null,
+      open: [],
+      until: Date.now() + 60_000,
+      ...some,
+    }),
+  wallet = (some: Partial<FromWallet>): FromWallet =>
+    partial<FromWallet>({
+      here: live(true),
+      now: live(now),
+      items: live([]),
+      permits: live([]),
+      aside: live([]),
+      look: () => [],
+      quote: async () => ({ about: '0.025', least: '0.0248' }),
+      ...some,
+    });
+let box: HTMLElement, root: Root, opened: (Page | null)[];
+beforeEach(() => {
+  box = document.body.appendChild(document.createElement('div'));
+  root = createRoot(box);
+  opened = [];
+});
+afterEach(() => {
+  act(() => root.unmount());
+  box.remove();
+});
+const asset = (symbol: string) =>
+  partial<NonNullable<ReturnType<NonNullable<Plug['daily']>['asset']>['read']>>({
+    id: symbol,
+    symbol,
+    name: symbol,
+    main: null,
+    own: null,
+    markets: [],
+  } as never);
+const plugOf = (fromWallet: FromWallet | undefined): Plug =>
+  partial<Plug>({
+    markets: live([]),
+    holdings: live([]),
+    positions: live([]),
+    orders: live([]),
+    fills: live([]),
+    who: live({ as: 'person', name: 'TEST', next: null } as never),
+    account: nothing,
+    quote: () => nothing,
+    daily: partial<NonNullable<Plug['daily']>>({ asset: (id) => live(asset(id) as never) }),
+    ...(fromWallet ? { fromWallet } : {}),
+  });
+async function show(plug: Plug, what: JSX.Element): Promise<void> {
+  const house = partial<House>({ plug, open: (_lane, _at, _id, page) => void opened.push(page) });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={house}>
+        <Opens.Provider value={(page) => void opened.push(page as Page | null)}>{what}</Opens.Provider>
+      </HouseIs.Provider>,
+    ),
+  );
+}
+const button = (words: string): HTMLButtonElement | undefined =>
+  [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith(words));
+const press = (words: string): Promise<void> => act(async () => button(words)!.click());
+
+// Catches: a choice that leads nowhere, for a coin the wallet can't trade or while its service is off, and an empty place in Money.
+test('the choice stands only where the wallet can trade that coin, and nothing of it stands anywhere without its service', async () => {
+  const swap = (id: string) => <PhoneSwap id={id} way="buy" from="wallet" at={0} alone={<i>TEST the form of today</i>} />;
+  for (const [it, id] of [
+    [undefined, 'ETH'],
+    [wallet({ here: live(false) }), 'ETH'],
+    [wallet({}), 'SOL'],
+  ] as const) {
+    await show(plugOf(it), swap(id));
+    expect(box.textContent).toBe('TEST the form of today');
+  }
+  await show(plugOf(wallet({})), swap('ETH'));
+  expect(button('From my wallet')?.getAttribute('aria-pressed')).toBe('true');
+  // It says where the money is: the card of the wallet beside it counts another network.
+  await show(plugOf(wallet({ items: live([order({})]) })), <PhoneFromWallet />);
+  expect(box.textContent).toContain('$100.00 and 1 ETH in it');
+  await show(
+    plugOf(wallet({ here: live(false), items: live([order({})]) })),
+    <>
+      <PhoneFromWallet />
+      <GlassFromWallet />
+    </>,
+  );
+  expect(box.textContent).toBe('');
+  await show(
+    plugOf(wallet({ items: live([order({}), order({ id: 'o2', state: 'stopped', final: true })]) })),
+    <CoinWalletLines coin="ETH" />,
+  );
+  expect(box.textContent!.match(/Buy ETH for \$50 at \$2,000/g)).toHaveLength(1);
+});
+
+// Catches: a person who allows a stop and thinks it is a guarantee, or doesn't know what leaves, what it costs, when it ends or how to end it.
+test('before a stop is signed it says what leaves, what comes back at least, what it costs, when it ends and that nothing is promised', async () => {
+  await show(plugOf(wallet({ review: async (ask) => reviewed(ask) })), <PhoneSureWallet ask={STOP} at={0} />);
+  await vi.waitFor(() => expect(button('Hold to sell')?.getAttribute('aria-disabled')).toBeNull());
+  const says = box.textContent!;
+  for (const words of [
+    'Sell 1 ETH if it falls to $1,800',
+    'You allow one sale: 1 ETH may leave your wallet once the price has fallen to $1,800.',
+    'It sells everything or nothing, and it is no guarantee',
+    'You get at least$1,746.00',
+    'The network takesabout 0.0004 ETH',
+    'It ends by itself',
+    'Permission for 1 ETH',
+    'You can stop it at any time, for a network fee.',
+    'You take the permission away in Money',
+    'In a wallet it is called WETH',
+  ])
+    expect(says).toContain(words);
+  expect(says).not.toMatch(/solver|slippage|approv|allowance/i);
+});
+
+// Catches: two orders out of one press, and a second press while nobody knows what became of the first.
+test('one press sends one order, also when it is pressed twice and when its answer is lost', async () => {
+  const answers: ((o: WalletOutcome) => void)[] = [],
+    send = vi.fn(() => new Promise<WalletOutcome>((ok) => answers.push(ok))),
+    done = vi.fn(),
+    review = async (ask: WalletAsk) => reviewed(ask);
+  function Press(): JSX.Element {
+    const s = useSureWallet(STOP, done);
+    return (
+      <button type="button" onClick={s.go}>
+        {s.ready && s.state === 'read' ? 'ready' : s.state}
+      </button>
+    );
+  }
+  await show(plugOf(wallet({ review, send })), <Press />);
+  await vi.waitFor(() => expect(button('ready')).toBeTruthy());
+  await act(async () => (button('ready')!.click(), button('ready')!.click()));
+  expect(send).toHaveBeenCalledTimes(1);
+  await act(async () => answers[0]!({ result: 'unanswered', item: 'o1', words: 'TEST nobody knows' }));
+  await press('sent');
+  expect([send.mock.calls.length, done.mock.calls]).toEqual([1, [['o1']]]);
+});
+
+// Catches: the same order placed a second time, because nobody said that the first one still has no answer.
+test('the same order from before that is still open comes first, and going on is a press of its own', async () => {
+  const send = vi.fn(async (): Promise<WalletOutcome> => ({ result: 'accepted', item: 'o9' })),
+    review = async (ask: WalletAsk) => reviewed(ask, { open: [order({ state: 'unsure' })] });
+  await show(plugOf(wallet({ review, send })), <PhoneSureWallet ask={STOP} at={0} />);
+  await vi.waitFor(() => expect(box.textContent).toContain('has no answer yet. It may still trade until'));
+  expect(button('Hold to sell')).toBeUndefined();
+  await press('Check it');
+  expect(opened).toEqual([{ k: 'fromwallet', id: 'o1' }]);
+  await press('Order it again anyway');
+  expect(button('Hold to sell')).toBeTruthy();
+  expect(send).not.toHaveBeenCalled();
+});
+
+// Catches: "try it again" while the first one may have gone through, and an order that nobody can be sure of told as done.
+test.each([
+  ['the phone', (id: string) => <PhoneWalletOrder id={id} at={0} />],
+  ['the Mac', (id: string) => <GlassWalletOrder id={id} />],
+] as const)('an order without an answer says so on %s, and only one that never arrived offers trying again', async (_face, page) => {
+  const items = live([
+    order({ id: 'lost', state: 'unsure', may: [] }),
+    order({ id: 'gone', state: 'not there', may: ['go on', 'rule out'] }),
+    order({ id: 'fresh', state: 'traded', got: { asset: 'ETH', amount: '0.025' }, may: [] }),
+  ]);
+  await show(plugOf(wallet({ items })), page('lost'));
+  expect(box.textContent).toContain('Not certain yet');
+  expect(box.textContent).toContain('don’t order it a second time');
+  expect(button('Hold to try it again')).toBeUndefined();
+  await show(plugOf(wallet({ items })), page('gone'));
+  expect(box.textContent).toContain('Trying again sends the very same order, so it can’t trade twice.');
+  expect(button('Hold to try it again')).toBeTruthy();
+  await show(plugOf(wallet({ items })), page('fresh'));
+  expect(box.textContent).toContain('Traded, not final yet');
+});
+
+// Catches: a weekly buy whose sum over all its times nobody was told, on the Mac's form.
+test('the form on the Mac says what all of a weekly buy take together, and reviews nothing before there is an amount', async () => {
+  await show(plugOf(wallet({})), <GlassSwap id="ETH" way="buy" from="wallet" />);
+  expect(button('Type how much')?.getAttribute('aria-disabled') ?? String(button('Type how much')?.disabled)).toBe('true');
+  await show(plugOf(wallet({})), <GlassSwap key="with" id="ETH" way="buy" from="wallet" amount="25" />);
+  await press('Regularly');
+  expect(box.textContent).toContain('$300');
+});

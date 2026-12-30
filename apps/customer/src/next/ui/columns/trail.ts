@@ -16,6 +16,7 @@ import type { Danger, Dec, Draft, Known, MarketId, Outcome, Plug, Position, Told
 import type { Asset } from '../../plug/markets.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
 import type { PayDraft } from '../../plug/pay.ts';
+import type { WalletAsk } from '../../plug/from-wallet.ts';
 import type { PersonOrder } from '../../plug/person.ts';
 import type { PayAsked } from '../pay/form.ts';
 
@@ -45,7 +46,14 @@ export type Page =
   | { k: 'order'; id: string }
   | { k: 'move'; id: string }
   | { k: 'line'; id: string }
-  | { k: 'swap'; id: string; way: 'buy' | 'sell'; amount?: string; /** The price it waits for. */ at?: Dec }
+  | {
+      k: 'swap';
+      id: string;
+      way: 'buy' | 'sell';
+      amount?: string;
+      /** The price it waits for. */ at?: Dec;
+      /** Where it is paid from, when that was said already. */ from?: 'wallet';
+    }
   | {
       k: 'trade';
       id: string;
@@ -84,6 +92,9 @@ export type Page =
   | ({ k: 'pay' } & PayAsked)
   | { k: 'surepay'; draft: PayDraft }
   | { k: 'paid'; id: string }
+  /** An order from their own wallet: its review, and the page of one. Without an `id`: all of them, and what the wallet allows. */
+  | { k: 'surewallet'; ask: WalletAsk }
+  | { k: 'fromwallet'; id?: string }
   /** Money that came as a link. */
   | { k: 'collect' }
   | { k: 'shift'; from: Where; to: Where; amount?: string }
@@ -124,6 +135,8 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   line: 'activity',
   order: 'activity',
   share: 'activity',
+  surewallet: 'activity',
+  fromwallet: 'activity',
   deal: 'deal',
   money: 'money',
   worth: 'money',
