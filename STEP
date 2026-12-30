@@ -1,7 +1,10 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'Test it anyway'}).click(); await t.draws(5);
-const yes = page.getByRole('button',{name:'Yes, test this'});
-if (await yes.count()) { if (!(await yes.isEnabled())) await page.getByRole('button',{name:'All the money'}).click(); await yes.click(); }
-await page.waitForTimeout(15000);
-await t.snap('23-second-result');
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,40)).slice(4,18));
+await page.getByRole('button',{name:'Let it trade anyway'}).click(); await t.draws(6);
+await page.getByLabel('It gets').fill('300');
+await page.getByLabel('One trade is worth').fill('300');
+await page.getByLabel('Stop after losing in a day').fill('30');
+await page.getByLabel('Stop after losing in all').fill('60');
+for (const c of await page.getByRole('checkbox').all()) await c.check({timeout:3000}).catch(()=>{});
+await t.draws(3); await t.snap('24-second-form');
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,40)).slice(4,12));
+print(await page.getByRole('button',{name:/^Let it trade/}).last().isEnabled());
