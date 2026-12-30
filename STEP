@@ -1,4 +1,7 @@
-await page.waitForTimeout(3000);
-print((await page.evaluate(()=>document.body.innerText)).slice(0,2500));
-print(await page.evaluate(()=>JSON.stringify([...document.querySelectorAll('textarea,input')].map(e=>e.placeholder||e.getAttribute('aria-label')))));
-await t.snap('lab');
+globalThis.log=[];
+await page.getByRole('button',{name:/Buy the dip/}).first().click(); await page.waitForTimeout(1500);
+const box = page.locator('textarea, input[placeholder^="Buy BTC"]').first();
+await page.getByRole('button',{name:'Read it back to me'}).click().catch(e=>print(e.message.slice(0,100)));
+await page.waitForTimeout(8000);
+print((await page.evaluate(()=>document.querySelector('main')?.innerText||document.body.innerText)).slice(0,2500));
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')).filter(Boolean).join(' / ')));
