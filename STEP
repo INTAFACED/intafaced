@@ -1,2 +1,6 @@
-print((await page.locator('input,textarea,[contenteditable]').evaluateAll((a)=>a.map((e)=>e.outerHTML.slice(0,200)))).join('\n'));
-print((await page.locator('[role=dialog],[role=listbox],[role=option]').allInnerTexts()).join('\n--\n').slice(0,1500));
+t = await home('phone');
+print('ASK', await t.ask('buy 0.1 eth at 1000'));
+await t.snap('p1-buy-line');
+const p = t.page ?? page;
+print((await p.getByRole('option').allInnerTexts()).slice(0,6).join(' || ').replace(/\n/g,' / '));
+print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n/g,' / ').slice(0,700));
