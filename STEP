@@ -1,10 +1,10 @@
-const { bee: b, cee: c, dee: d } = P.all;
-print('bill now:', await P.till(t, /75\.00|75/, 15000).catch((e) => e.message));
-await P.form(t, { amount: '5', to: ['bee'], every: 'Every week' }); await P.hold(t); print('4 weekly:', await P.till(t, /Arrived/));
-await P.does(t, 'Stop'); print('4 stopping:', await P.till(t, /Stopping|Stopped/i, 15000)); await t.snap('stopping');
-await P.form(t, { amount: '12.50', link: true }); await P.hold(t); print('5 link:', await P.till(t, /Not collected yet/)); print(P.show(await P.bal()));
-await P.does(t, 'Take back'); print('5 back:', await P.till(t, /way back|Back with/i, 60000));
-for (let i = 0; i < 100; i++) { if ((await P.bal()).ana === P.first.ana - 20_250_000n + 7_400_000n + 75_000_000n - 5_000_000n) break; await kit.wait(500); }
-const now = await P.bal(), want = { ana: P.first.ana - 20_250_000n + 7_400_000n + 75_000_000n - 5_000_000n, bee: P.first.bee + 20_250_000n - 25_000_000n + 5_000_000n, cee: P.first.cee - 7_400_000n - 25_000_000n, dee: P.first.dee - 25_000_000n };
-print('end', P.show(now)); print('wanted', P.show(want), JSON.stringify(Object.keys(want).map((k) => now[k] === want[k])));
-await t.go('/home'); await t.go('/money'); await kit.wait(1500); await t.snap('end'); 
+const { bee: b, cee: c } = P.all;
+const before = await P.bal();
+await P.form(t, { amount: '12.50', link: true }); await P.hold(t); print('link:', await P.till(t, /Not collected yet/));
+await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+await page.getByRole('button', { name: /Copy the link/ }).click();
+const url = await page.evaluate(() => navigator.clipboard.readText());
+await b.page.goto(url); await kit.wait(3000); print('bee sees:', await P.says(b), '| address still holds it:', b.page.url().includes('#pay'));
+await b.page.locator('.pay-mac .m-go').click(); print('bee got:', await P.till(b, /Collected|collected/, 40000));
+await c.page.goto(url); await kit.wait(3500); print('cee, too late:', await P.says(c)); await c.snap('too-late');
+const now = await P.bal(); print(P.show(now), 'bee +', Number(now.bee - before.bee) / 1e6, 'ana', Number(now.ana - before.ana) / 1e6);
