@@ -1432,6 +1432,12 @@ describe('a position', () => {
     expect(Number(await money(w, ann))).toBeGreaterThan(0);
   });
 
+  // Catches: an ordinary market in the list of those where only a close stop holds, or a missing one where it does.
+  it('names the widest stop that holds only where a trade has nothing but its own money behind it', () => {
+    const w = world();
+    expect(w.venue.widestStops()).toEqual({ 'xyz:TSLA': '2.7' });
+  });
+
   // Catches: a crash that takes more than an isolated position's own margin, or leaves a balance below zero.
   it('costs at most its own margin when isolated, and never leaves a debt on cross', async () => {
     const w = btc();
