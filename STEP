@@ -1,0 +1,3 @@
+globalThis.S=(ms)=>new Promise(k=>setTimeout(k,ms)); globalThis.tm={timeout:7000}; globalThis.ph=await home('phone'); globalThis.pp=ph.page??ph; print(Object.keys(ph).slice(0,30)); print(pp.url?.());
+globalThis.see=async(n=700,from=-1)=>{const s=(await pp.locator('body').innerText()).replace(/\s+/g,' '); return from<0?s.slice(-n):s.slice(from,from+n)}; globalThis.bb=async()=>pp.locator('button:visible,a:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\s+/g,' ').slice(0,40)));
+await pp.goto(kit.PUBLIC+'/trade',{waitUntil:'domcontentloaded'}); await S(2500); print(await see(500)); print((await bb()).slice(0,40));
