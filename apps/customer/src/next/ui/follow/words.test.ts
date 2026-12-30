@@ -10,6 +10,7 @@ import {
   gainWords,
   headOf,
   heldWords,
+  knownOf,
   partWords,
   rangeWords,
   reasonsOf,
@@ -155,6 +156,14 @@ it('nobody can say is a whole answer with its reason', () => {
   expect(`${why} ${next}`).not.toMatch(/error|failed|went wrong|try again/i);
   expect(wayOf(machine, terms)).toEqual([]);
   expect(factsOf(machine)).toEqual([]);
+});
+
+// Catches: "0 trades, last one none" beside "they trade so often that nobody tells of it any more".
+it('says no figure about a trader of whom nothing is told any more', () => {
+  const none = { from: 0, trades: 0, markets: 0, lastTradeAt: null, trader: { made: null, onYourMoney: null } };
+  expect(knownOf(none, 'too_little_known', 1)).toEqual([]);
+  expect(knownOf(none, 'no_trades', 1).map((one) => one.value)).toEqual(['Unknown', '0', '0', 'None']);
+  expect(knownOf({ ...none, trades: 9 }, 'too_little_known', 1)).toHaveLength(4);
 });
 
 // Catches: a wait that says nothing, and an early figure without whose it is.

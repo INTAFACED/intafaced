@@ -89,7 +89,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
         ) : a ? (
           <>
             <Answer follow={f} look={now} answer={a} />
-            {whole ? <Facts of={factsOf(whole)} /> : anyway ? <Anyway of={anyway} /> : null}
+            {whole ? <Facts of={factsOf(whole)} /> : anyway ? <Anyway of={anyway} why={a.cannot} /> : null}
           </>
         ) : null}
         {now && !f.begins ? <Acts key={now.id} follow={f} look={now} /> : null}

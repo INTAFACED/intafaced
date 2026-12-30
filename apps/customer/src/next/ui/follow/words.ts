@@ -386,8 +386,10 @@ export function certainWords(s: FollowSoFar, now: number): string {
   return `${theirsWords(s.trader)} That took ${many(s.trades, 'trade')} on ${many(s.markets, 'market')} since ${day(s.from)}${last}.`;
 }
 /** What is known of a trader about whom nobody can say more. */
-export function knownOf(s: FollowSoFar, now: number): readonly Fact[] {
+export function knownOf(s: FollowSoFar, why: FollowCannot | null, now: number): readonly Fact[] {
   const { made, onYourMoney } = s.trader;
+  // They trade so often that none of it is told of any more: "0 trades, last one none" would say the opposite.
+  if (why === 'too_little_known' && s.trades === 0) return [];
   return [
     {
       name: 'They made themselves',

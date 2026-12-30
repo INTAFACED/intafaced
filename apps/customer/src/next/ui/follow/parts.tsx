@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { cmp, sub, toPixel } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
-import type { FollowAnswer, FollowExample, FollowLook, FollowSoFar, FollowState } from '../../plug/follow.ts';
+import type { FollowAnswer, FollowCannot, FollowExample, FollowLook, FollowSoFar, FollowState } from '../../plug/follow.ts';
 import { moneyWrong, type Follow } from './state.ts';
 import {
   AHEAD,
@@ -335,7 +335,10 @@ export function Facts({ of }: { of: readonly Fact[] }): JSX.Element {
   );
 }
 /** Nobody can say more: what is known all the same, and what would have come off it. */
-export const Anyway = ({ of }: { of: FollowSoFar }): JSX.Element => <Facts of={knownOf(of, useNow(60_000))} />;
+export function Anyway({ of, why }: { of: FollowSoFar; why: FollowCannot | null }): JSX.Element | null {
+  const all = knownOf(of, why, useNow(60_000));
+  return all.length ? <Facts of={all} /> : null;
+}
 export const Bridge = ({ look, answer }: { look: FollowLook; answer: FollowAnswer }): JSX.Element => (
   <Way rows={wayOf(answer, look.terms)} label="From what they made to what you would have made" />
 );

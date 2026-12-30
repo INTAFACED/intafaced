@@ -47,7 +47,7 @@ export function FollowRoom({ plug, door }: FollowProps): JSX.Element {
   );
 }
 
-/** On a very wide screen a whole answer about a made-up trader stands beside the one that isn't there yet, so that nobody waits for a surprise. */
+/** While there is no answer, one about a made-up trader stands under it: the picture on a laptop, all of it on a very wide screen. Nobody waits for a surprise. */
 function Sample({ follow: f, part }: { follow: Follow; part: FollowPart }): JSX.Element | null {
   const look = known(useLive(part.example('holder'))),
     a = look?.state.is === 'ready' ? look.state.answer : null,
@@ -59,6 +59,7 @@ function Sample({ follow: f, part }: { follow: Follow; part: FollowPart }): JSX.
       </header>
       <Answer follow={made} look={look} answer={a} />
       <Facts of={factsOf(a)} />
+      <Worth answer={a} />
       <Bridge look={look} answer={a} />
     </Pane>
   ) : null;
@@ -104,7 +105,7 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
               </>
             ) : (
               <>
-                {anyway ? <Anyway of={anyway} /> : null}
+                {anyway ? <Anyway of={anyway} why={a.cannot} /> : null}
                 <Title>{AHEAD}</Title>
                 <Ahead look={now} />
               </>

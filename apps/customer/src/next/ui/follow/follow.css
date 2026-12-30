@@ -62,8 +62,27 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+/* While there is no answer the list keeps its own height, and the picture of a made-up one fills the rest. A low window has no room for it. */
 .glass .fo-sample {
   display: none;
+}
+@media (min-width: 1201px) and (min-height: 930px) {
+  .glass main.fo:has(> .fo-sample) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: 'top top top side' 'hero hero hero side' 'sample sample sample side';
+    & .fo-sample {
+      grid-area: sample;
+      display: flex;
+    }
+    & .fo-ahead {
+      grid-template-rows: repeat(4, auto);
+    }
+  }
+}
+@media (min-width: 1201px) and (max-width: 2599px) {
+  .glass .fo-sample > :is(.fo-answer, .fo-facts, .fo-chart) {
+    display: none;
+  }
 }
 .glass .fo-none {
   padding: 18px;
@@ -528,6 +547,9 @@
     padding: 11px 0;
     border-top: 1px solid var(--hair);
   }
+  & dd {
+    max-width: 84ch;
+  }
 }
 :is(.glass, .ph) .fo-chart {
   flex: 1;
@@ -754,13 +776,10 @@
     grid-template-rows: auto minmax(0, 1fr) 420px;
   }
   .glass main.fo:not(.whole) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 620px;
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas: 'top top side' 'hero sample side';
-  }
-  .glass main.fo:not(.whole) .fo-sample {
-    grid-area: sample;
-    display: flex;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 620px;
+    & .fo-ahead {
+      grid-template-rows: repeat(2, auto);
+    }
   }
   .glass main.fo.whole .fo-side {
     display: grid;
@@ -777,6 +796,19 @@
   .glass .fo-answer h2 {
     font-size: 34px;
     line-height: 42px;
+  }
+}
+@media (min-width: 2600px) and (min-height: 930px) {
+  .glass main.fo:has(> .fo-sample) {
+    & .fo-sample {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr);
+      grid-template-rows: auto auto auto minmax(0, 1fr);
+      grid-auto-flow: column;
+      & > .fo-way {
+        grid-area: 1 / 2 / -1 / 3;
+      }
+    }
   }
 }
 @media (max-width: 1500px) {
