@@ -1,7 +1,11 @@
-await t.go('/trade'); await t.draws(10);
-await page.getByRole('combobox').fill('sell all ETH',{timeout:4000});
+await page.getByRole('button',{name:'Buy',exact:true}).first().click({timeout:4000});
 await new Promise(r=>setTimeout(r,2000));
-await page.keyboard.press('Enter');
-await new Promise(r=>setTimeout(r,4000));
-await t.snap('sell-eth');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/Allow|Agree|agree|Hold|fee|Review|Sell/i.test(x)));
+await page.getByRole('textbox').last().fill('50',{timeout:4000});
+await new Promise(r=>setTimeout(r,2500));
+await page.getByRole('button',{name:/^Review/}).last().click({timeout:4000});
+await new Promise(r=>setTimeout(r,3500));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/Allow|Agree|agree|Hold|fee/i.test(x)));
+const h=page.getByRole('button',{name:/^Hold/}).last(); const b=await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await page.mouse.up();
+await new Promise(r=>setTimeout(r,6000));
+await t.snap('coin-bought');
+const x=await page.locator('body').innerText(); print(x.slice(x.lastIndexOf('Traded in 24h')).slice(0,500));
