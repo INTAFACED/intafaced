@@ -1,8 +1,11 @@
 var t=await home(); page=t.page; page.setDefaultTimeout(12000);
-await page.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(4000);
-await page.getByRole('button',{name:/RSI/}).filter({visible:true}).filter({hasNotText:'Not your idea'}).last().click(); await kit.wait(2500);
-await page.getByRole('button',{name:/Let it trade anyway/}).filter({visible:true}).first().click(); await kit.wait(2500);
-var f=page.getByRole('form',{name:'Let it trade by itself'}); print((await f.innerText()).replace(/\s+/g,' ').slice(0,3000));
+var f=page.getByRole('form',{name:'Let it trade by itself'});
+await f.getByRole('button',{name:'I know it lost money'}).click();
+for (const [k,v] of [['money','1000'],['each','500'],['day','20'],['total','50']]) await f.locator('input[aria-describedby="alone-about-'+k+'"]').fill(v);
+await kit.wait(1200); print((await f.innerText()).replace(/\s+/g,' ').slice(0,2600));
 for (const b of await f.getByRole('button').all()) print('B '+(await b.innerText()).slice(0,80)+' | '+(await b.isDisabled()));
-for (const b of await f.locator('input').all()) print('I '+await b.getAttribute('aria-label')+' '+await b.getAttribute('aria-describedby')+' '+await b.inputValue());
-await t.snap('a3');
+await t.snap('a4');
+var go=f.getByRole('button',{name:'Let it trade',exact:true}); if(!(await go.isDisabled())){ await go.click();
+for(var i=0;i<12;i++){await kit.wait(2500); var s=(await page.locator('main').innerText().catch(()=>'')).replace(/\s+/g,' '); print(i+' '+s.slice(0,350)); if(/See how|Stop it/.test(s)) break;
+ var d=page.getByRole('dialog').filter({visible:true}); if(await d.count()) print('DIALOG '+(await d.last().innerText()).replace(/\s+/g,' ').slice(0,300)); }
+await t.snap('a4b'); }
