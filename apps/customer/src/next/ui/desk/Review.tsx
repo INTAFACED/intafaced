@@ -110,7 +110,7 @@ function exitsOf({ market, stop, target }: Extract<Draft, { do: 'protect' }>) {
   if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop and target`;
   return stop === 'none' ? `Remove ${coin} stop, set target` : `Remove ${coin} target, set stop`;
 }
-/** Of an order that opens, which of the two it is: a futures trade, or the coin itself. On the button there is no room for it. */
+/** Keep the instrument type in both the heading and the last action, even when the ticker is identical. */
 const sortOf = (d: Draft, markets: readonly Market[] | undefined): string => {
   const kind = d.do === 'open' ? markets?.find((m) => m.id === d.market)?.kind : undefined;
   return kind === 'perp' ? ' futures' : kind === 'spot' ? ' spot' : '';
@@ -780,6 +780,7 @@ function Confirm({
         <button
           ref={go}
           className={'primary ' + (danger ? 'danger' : (opens?.side ?? ''))}
+          data-opening={d.do === 'open' || undefined}
           type="button"
           disabled={busy || turning || !awake || !!held || stale || !remaining || (!!wider && !acknowledged)}
           onKeyDown={(e) => {
@@ -792,7 +793,11 @@ function Confirm({
             'Sending…'
           ) : (
             <>
-              {d.do === 'protect' || d.do === 'protect all' ? pressed(whatGoes(d, v)) : <Confirms what={pressed(d)} side={!!opens} />}{' '}
+              {d.do === 'protect' || d.do === 'protect all' ? (
+                pressed(whatGoes(d, v))
+              ) : (
+                <Confirms what={pressed(d) + sortOf(d, val(listed))} side={!!opens} />
+              )}{' '}
               <kbd>{ENTER}</kbd>
             </>
           )}
