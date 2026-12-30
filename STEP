@@ -1,1 +1,35 @@
-print(JSON.stringify((await (await fetch('http://127.0.0.1:6262', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionReceipt', params: ['0xa1f367cd682ec9e9f1a1c43ce2e9b2a3724351f26e312f88014860a3b94e8598'] }) })).text())).replace(/0{40,}/g, '0..'));
+await t.long('BTC', 1000, { limit: 30000, stop: false });
+await t.long('ETH', 1000, { limit: 1400, stop: false });
+print('book before: ' + (await t.book()));
+const ph = await open('phone');
+let cut = 0;
+await ph.page.addInitScript(() => {
+  const real = window.fetch;
+  let cut = 0;
+  window.fetch = async (...a) => {
+    const at = String(a[0]?.url ?? a[0]);
+    if (!at.includes('/venue/submit') || cut++) return real(...a);
+    const r = await real(...a);
+    window.lostReply = r.status + ' ' + (await r.text()).slice(0, 120);
+    throw new TypeError('Failed to fetch');
+  };
+});
+await ph.go('/');
+await ph.page.reload();
+await ph.page.waitForTimeout(3000);
+print('search: ' + (await ph.ask('cancel all')).slice(0, 300));
+await ph.snap('search');
+await ph.page.getByRole('button', { name: 'Review', exact: true }).last().tap();
+const hold = ph.page.getByRole('button', { name: /^Hold to / }).last();
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-phone.mjs');
+await front.allow(ph.page.getByRole('dialog').last(), hold, new Set());
+print('review: ' + (await ph.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-700));
+await ph.snap('phone-review');
+await hold.click({ delay: 1200 });
+await ph.page.waitForTimeout(3000);
+print('at once: ' + (await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
+await ph.snap('phone-receipt');
+await ph.page.waitForTimeout(12000);
+print('later: ' + (await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
+await ph.snap('phone-later');
+print('reply dropped: ' + (await ph.page.evaluate(() => window.lostReply)) + ', book after: ' + (await t.book()));
