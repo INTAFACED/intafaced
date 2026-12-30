@@ -1,3 +1,4 @@
-const b = await kit.another(); globalThis.bee = b; print(b.who.handle);
-await t.go('/money'); await t.ask('pay @'+b.who.handle+' 30'); await page.waitForTimeout(2000); await t.snap('ask-pay');
-print((await page.locator('body').innerText()).slice(0,900));
+print(await t.out(300)); 
+await page.keyboard.press('Escape'); await t.go('/money'); await t.ask('pay @'+bee.who.handle+' 30'); await page.waitForTimeout(1500);
+await page.getByText('Open the form').click(); await page.waitForTimeout(2500); await t.snap('form');
+const d = page.getByRole('dialog').last(); print((await (await d.count()?d:page.locator('body')).innerText()).slice(0,1200));
