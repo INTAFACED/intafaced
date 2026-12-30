@@ -1283,7 +1283,8 @@ export const asksRisk = (text: string): boolean =>
   /\b(how much|what)\b.*\b((can|could|might|would|do) i|(can|could|might|would) my [\w-]+( (trades?|positions?|long|short))?) (still |\w+ly )?(lose|risk)\b(?!.*\bif\b)|\b(my|total|at) risk\b|\bam i risking\b|\bworst case\b|\bif (all |every |my )+stops? (fires?|hits?|get hit)\b|\bmax(imum)? loss\b|\bhow (risky|safe|much risk)\b/i.test(
     text,
   );
-/** "How much can I lose": from now on, to every stop. */
+const loseInCents = (v: Dec): Dec => round(v, 2, 'half-up');
+/** "How much can I lose": from now on, to every stop. Each part counts in whole cents, or the sum over the lines would be a cent beside them. */
 function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (!asksRisk(t)) return null;
   const no = noTrades(plug);
@@ -1302,7 +1303,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     unsafe: Line[] = [],
     held: { p: Position; change: Dec; fees: boolean }[] = [],
     also = a ? null : alsoIn(plug),
-    ideas = also?.ideas ?? [],
+    ideas = (also?.ideas ?? []).map((one) => (one.most === null ? one : { ...one, most: loseInCents(one.most) })),
     ideasLose = ideas.length ? ideasMost({ ideas }) : null,
     unpricedStops: Position[] = [],
     partly: Position[] = [],
@@ -1321,7 +1322,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     else if (c.is === 'fired') firing.push({ p, goes: stillGoes({ side: p.side, fired: p.fired! }, baseOf(plug, p.market), many) });
     else partly.push(p);
   }
-  const v = tot(held.map((x) => x.change)),
+  const v = tot(held.map((x) => loseInCents(x.change))),
     lying = countedIn(holdings.is === 'known' ? holdings.value : []).filter(
       (h) => h.asset !== 'USDC' && cmp(h.amount, '0') > 0 && (!a || h.asset === a.symbol),
     ),
@@ -1435,7 +1436,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         room[1]!,
         lose,
         ({ p, change }) => gain(`${baseOf(plug, p.market)} ${p.side}, to its ${stopNoun(p.side)}`, change),
-        (more, rest) => gain(`${more} trades, to their ${plOf(rest.map((x) => x.p))}`, tot(rest.map((x) => x.change))),
+        (more, rest) => gain(`${more} trades, to their ${plOf(rest.map((x) => x.p))}`, tot(rest.map((x) => loseInCents(x.change)))),
       ),
       ...upTo(
         room[4]!,

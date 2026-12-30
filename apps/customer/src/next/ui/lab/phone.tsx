@@ -311,7 +311,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             <Named words={t.name} coin={t.coin} />
           </p>
           {/* What the test found stands in the form, beside the yes to it. Said twice, it only pushes the amounts off the screen. */}
-          {knowOf(r, rows) ? <Heeds result={r} /> : <Answer test={t} result={r} name={name} />}
+          {knowOf(r, rows) ? <Heeds result={r} /> : <Answer test={t} result={r} name={name} lab={lab} brief />}
           <Start alone={alone} lab={lab} test={t} result={r} phone />
         </Pane>
         <Part name="How much its test could hurt" more={`with ${dollars(r.start)}`}>
@@ -332,7 +332,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           </p>
         ) : null}
         {t && r ? (
-          <Answer test={t} result={r} name={name} />
+          <Answer test={t} result={r} name={name} lab={lab} />
         ) : t?.state.is === 'failed' ? (
           <Failed words={t.state.words} ours={t.state.ours} lab={lab} />
         ) : (
