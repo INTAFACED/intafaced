@@ -35,14 +35,16 @@ const reconcile = async () => { const st = await state(); let c = u('10000'), fe
   for (const x of st.fills) { const n = u(x.price) * u(x.amount) / D; const v = n * (x.role === 'maker' ? 15n : 45n) / 100000n / M * M; const b = u(x.builderFee); if (u(x.venueFee) !== v) print('FEE DIFFERS', drop(x), s(v)); c += (x.side === 'sell' ? n : -n) - v - b; fees += v + b; }
   const net = st.fills.reduce((n, x) => n + (x.side === 'buy' ? 1n : -1n) * u(x.amount), 0n);
   print('RECONCILE fills', st.fills.length, 'net size', s(net), 'fees', s(fees), 'by hand', s(c), 'exchange free', st.free, 'equity', st.summary.equity ?? st.summary.accountValue ?? '?', 'positions', st.positions.length, 'orders', st.orders.length, 'funding', st.funding.length); return st; };
-print('lost request, settled as', await receipt()); await reconcile(); await t.snap('lost-request'); await esc();
-const row = page.getByRole('button', { name: 'Cancel SOL limit', exact: true }).filter({ visible: true }).first(); print('order still listed', await row.count());
-await page.evaluate(() => { const real = window.__realFetch ?? window.fetch; window.__realFetch = real; window.__lost = []; window.fetch = async (...a) => { const url = String(a[0]?.url ?? a[0]); const r = await real(...a); if (/\/venue\/submit$/.test(new URL(url, location.href).pathname)) { window.__lost.push(r.status); throw new TypeError('Failed to fetch'); } return r; }; });
-await row.click(); const yes = page.getByRole('dialog').getByRole('button', { name: /^Confirm/ }); await yes.waitFor({ timeout: 10000 }); print('review', await receipt());
-const s0 = __sent.filter((x) => x === 'submit').length; await yes.click();
-for (let i = 0; i < 40 && !(await page.evaluate(() => window.__lost.length)); i++) await kit.wait(50);
-await page.context().setOffline(true); print('answers lost', await page.evaluate(() => window.__lost)); 
-for (let i = 0; i < 2; i++) { await kit.wait(i ? 4000 : 300); print('offline', i, await receipt()); }
-await reconcile(); await page.evaluate(() => { window.fetch = window.__realFetch; }); await page.context().setOffline(false);
-let last = ''; for (let i = 0; i < 24; i++) { await kit.wait(500); const now = JSON.stringify(await receipt()); if (now !== last) print('online', (i + 1) * 0.5, 's', now); last = now; }
-print('submits', __sent.filter((x) => x === 'submit').length - s0); await t.snap('lost-answer'); await reconcile();
+await page.addInitScript(() => { const real = window.fetch.bind(window); window.__lost = []; window.__gate = null; window.fetch = async (...a) => { const p = new URL(String(a[0]?.url ?? a[0]), location.href).pathname; const mine = /\/venue\/submit$/.test(p); if (mine && window.__gate) await window.__gate; const r = await real(...a); if (mine && window.__lose) { window.__lost.push(r.status); throw new TypeError('Failed to fetch'); } return r; }; });
+await mark('150.02'); await page.reload(); await kit.settlePage?.(page).catch(() => {}); await kit.wait(1500);
+const r = await crossing({ cross: '150.01', back: '151', act: () => t.long('SOL', 175000, { limit: 150.03, stop: 150.01, leverage: 20 }) });
+print(r.got); r.seen.forEach((x) => print(x)); const st = await reconcile(); 
+if (st.orders.length === 2 && !st.positions.length) {
+  await page.getByRole('button', { name: 'Cancel SOL limit', exact: true }).filter({ visible: true }).first().click(); const yes = page.getByRole('dialog').getByRole('button', { name: /^Confirm/ }); await yes.waitFor({ timeout: 10000 }); print('review', await receipt());
+  await page.evaluate(() => { window.__lose = true; }); const s0 = __sent.filter((x) => x === 'submit').length; await yes.click();
+  for (let i = 0; i < 100 && !(await page.evaluate(() => window.__lost.length)); i++) await kit.wait(30);
+  await page.context().setOffline(true); print('answers lost', await page.evaluate(() => window.__lost)); 
+  let last = ''; const look = async (word, n) => { for (let i = 0; i < n; i++) { const now = JSON.stringify(await receipt()); if (now !== last) print(word, i * 0.5, 's', now); last = now; await kit.wait(500); } };
+  await look('offline', 10); await reconcile(); await t.snap('lost-answer'); await page.evaluate(() => { window.__lose = false; }); await page.context().setOffline(false); await look('online', 24);
+  print('submits', __sent.filter((x) => x === 'submit').length - s0); await t.snap('lost-answer-online'); await reconcile();
+}
