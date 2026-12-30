@@ -1,8 +1,9 @@
+import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { MemoryApprovalBook, payloadHash } from '../../admin/common.js';
-import { ALICE, BOB, openTradeDatabase, truncateTradeExceptOrderEvents } from '../../spot/__tests__/saga-trade-fixture.js';
+import { ALICE, BOB, truncateTradeExceptOrderEvents } from '../../spot/__tests__/saga-trade-fixture.js';
 import { principalFor } from '../../spot/testing.js';
 import { StrategyHaltDesk, type HaltOp } from './halts.js';
 import { SqlLiveRunStore } from './sql-store.js';
@@ -15,20 +16,16 @@ const REASON = 'TEST venue misprices BTC';
 const founder = (id: string) => principalFor(id, ['admin:read', 'admin:write']);
 
 let db: TestDatabase | undefined;
-let stop: () => Promise<void> = async () => undefined;
 const sql = () => {
   if (!db) throw new Error('database not ready');
   return db.sql;
 };
 
 beforeAll(async () => {
-  const opened = await openTradeDatabase();
-  db = opened.db;
-  stop = opened.stop;
+  db = await createTradeDatabase();
 }, 120_000);
 afterAll(async () => {
   await db?.drop();
-  await stop();
 }, 30_000);
 beforeEach(async () => {
   await truncateTradeExceptOrderEvents(sql());

@@ -1,3 +1,4 @@
+import { tradeAdminUrl } from '../trade-database.testkit.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,7 +75,7 @@ describe('VenueMarginSamples in-memory deduplication', () => {
       .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
       .sort()
       .map((f) => readFileSync(join(drizzle, f), 'utf8'));
-    const db = await createTestDatabase({ service: 'trade', migrations });
+    const db = await createTestDatabase({ url: await tradeAdminUrl(), service: 'trade', migrations });
     try {
       const samples = new VenueMarginSamples(db.sql);
       const account = accountOf();

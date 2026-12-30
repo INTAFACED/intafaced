@@ -1,3 +1,4 @@
+import { tradeAdminUrl } from '../trade-database.testkit.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
@@ -68,6 +69,7 @@ describe('Owned trading restrictions and identity decision handshake (real Postg
   const operators: LiveTradingOperatorPort = { check: async () => (allowed ? 'enabled' : 'denied') };
   beforeAll(async () => {
     db = await createTestDatabase({
+      url: await tradeAdminUrl(),
       service: 'trade',
       migrations: readdirSync(drizzle)
         .filter((f) => f.endsWith('.sql'))

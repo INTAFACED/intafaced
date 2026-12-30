@@ -1,3 +1,4 @@
+import { tradeAdminUrl } from '../trade-database.testkit.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -13,7 +14,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { createTestDatabase, resolveTestDatabaseUrl, type TestDatabase } from '@intafaced/db';
+import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import {
   decodeVenueWire,
@@ -765,8 +766,7 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
         .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
         .sort()
         .map((f) => readFileSync(join(DRIZZLE_DIR, f), 'utf8'));
-      const url = resolveTestDatabaseUrl(undefined, 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test');
-      db = await createTestDatabase({ service: 'trade', url, migrations });
+      db = await createTestDatabase({ url: await tradeAdminUrl(), service: 'trade', migrations });
       const parsedDb = new URL(db.url);
       pgProxy = await startPgProxy(parsedDb.hostname, Number(parsedDb.port || 5432));
 
