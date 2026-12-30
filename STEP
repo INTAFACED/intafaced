@@ -30,18 +30,10 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-await page.keyboard.press('Escape');
-await t.long('BTC', 1000, { stop: 47600 }).then(print, (e)=>print(String(e).slice(0,200)));
 await t.go('/');
-for (const q of ['stop everything','trading bot','backtest','protect my btc']) {
-  const f = page.getByRole('combobox',{name:/Search or say/});
-  await f.fill(q); await page.waitForTimeout(600);
+const f = page.getByRole('combobox',{name:/Search or say/});
+for (const q of ['trading bot','stop everything']) {
+  await f.click(); await f.fill(q); await page.waitForTimeout(1500);
   print(q, '=>', (await page.locator('[role=option]').allInnerTexts()).slice(0,4).map(x=>x.replace(/\n+/g,' | ')));
-  if (q==='stop everything') { await t.snap('n2-stop'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); print(page.url(), (await page.locator('main').last().innerText()).slice(0,300)); await t.go('/'); }
-  else { await f.fill(''); await page.keyboard.press('Escape'); }
+  await page.keyboard.press('Enter'); await page.waitForTimeout(2000); print(page.url()); await t.snap('n3-'+q.replace(' ','-')); await t.go('/');
 }
-const p = await home('phone'); await p.page.waitForTimeout(1500);
-const d = p.page.locator('.doors'); print('phone', await d.allInnerTexts());
-if (await d.count()) await d.scrollIntoViewIfNeeded(); 
-await p.snap('n1-phone-home');
-await p.page.getByRole('button',{name:'Protect your money'}).click(); await p.page.waitForTimeout(1500); print(p.page.url()); await p.snap('n1-phone-protect');
