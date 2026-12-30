@@ -10,6 +10,8 @@ import { z } from 'zod';
 import { EmbeddedWalletRefusedError, type EmbeddedWalletStore } from './embedded.js';
 
 const NODE_TIMEOUT_MS = 5_000;
+/** So long the network that a node says it is on is believed. After that it is asked again, so one that changes its network is noticed. */
+const BELIEVED_MS = 30_000;
 const MAX_KNOWN_WALLETS = 4_096;
 const NODE_URLS = z.record(z.string().regex(/^[1-9]\d{0,15}$/), z.string().url());
 
@@ -51,6 +53,7 @@ export interface WalletNodeReadDeps {
   readonly store: EmbeddedWalletStore;
   readonly nodes: () => WalletNodes;
   readonly post?: NodePost;
+  readonly now?: () => number;
 }
 
 export interface WalletNodeAnswer {
@@ -100,7 +103,8 @@ export function walletNodeReader(deps: WalletNodeReadDeps) {
   // cache positive hits only (bounded FIFO) and singleflight in-flight lookups so missing wallets are never cached.
   const knownWallets = new Set<string>();
   const findInFlight = new Map<string, Promise<boolean>>();
-  const checked = new Set<string>();
+  const now = deps.now ?? Date.now;
+  const checked = new Map<string, number>();
   const chainIdInFlight = new Map<string, Promise<void>>();
   const rpcInFlight = new Map<string, Promise<Omit<WalletNodeAnswer, 'chainId'>>>();
 
@@ -139,14 +143,15 @@ export function walletNodeReader(deps: WalletNodeReadDeps) {
 
   const ensureChainId = (chainId: number, url: string): Promise<void> => {
     const key = `${chainId}:${url}`;
-    if (checked.has(key)) return Promise.resolve();
+    const at = checked.get(key);
+    if (at !== undefined && now() - at < BELIEVED_MS) return Promise.resolve();
     const existing = chainIdInFlight.get(key);
     if (existing) return existing;
     const pending = (async () => {
       const id = await askOnce({ url, chainId, method: 'eth_chainId', params: [] });
       const answered = typeof id.result === 'string' && /^0x[0-9a-fA-F]{1,16}$/.test(id.result) ? Number(BigInt(id.result)) : null;
       if (answered !== chainId) throw down(chainId, `it is on chain ${answered ?? 'unknown'}`);
-      checked.add(key);
+      checked.set(key, now());
     })().finally(() => {
       if (chainIdInFlight.get(key) === pending) chainIdInFlight.delete(key);
     });

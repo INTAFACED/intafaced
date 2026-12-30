@@ -172,7 +172,7 @@ const view = async (w: World, who: Person): Promise<UserVenueAccountCopy> => {
 };
 /** Who had the trades of an account read, apart from the search for its costliest ten minutes, which our service does by itself for one it lends. */
 const askedFills = (fills: { mock: { calls: unknown[][] } }): unknown[] =>
-  fills.mock.calls.map(([, turn]) => turn).filter((turn) => turn !== 'replay');
+  fills.mock.calls.map(([, turn]) => turn).filter((turn) => turn !== 'replay' && turn !== 'ahead');
 /** Pastes an address and waits until nothing more happens by itself. */
 async function pasted(w: World, who: Person, address = PUBLIC): Promise<UserVenueAccountCopy> {
   await w.venue.readForCopy(who.account, { address });
