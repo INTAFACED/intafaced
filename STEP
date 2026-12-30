@@ -1,1 +1,2 @@
-t = PHT; page = PH; await page.goto(kit.PUBLIC + '/', { waitUntil: 'domcontentloaded' }); await S(4000); await hook(); await page.getByRole('button', { name: /Protect/ }).filter({ visible: true }).last().click(tm); await S(5000); print((await dlg(500))[0]);
+t = PHT; page = PH; globalThis.NETS = []; page.on('response', async (r) => { if (/api\/protocol/.test(r.url())) NETS.push(r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 260) + ' ' + (await r.text().catch(() => '')).slice(0, 900)); });
+await page.getByRole('button', { name: 'Money', exact: true }).last().click(tm); await S(4000); print((await btns()).slice(0, 30)); print(NETS.filter((x) => /ollar|rotected/.test(x)).slice(0, 5));
