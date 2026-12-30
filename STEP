@@ -1,6 +1,5 @@
-await kit.clock('2026-12-30T01:01:00Z'); await page.waitForTimeout(8000);
+await kit.clock('2026-12-30T03:02:00Z'); await page.waitForTimeout(20000);
 t = await home(); page = t.page;
 await page.goto(new URL('/trade/futures?layout=pro&place=positions', page.url()).href); await page.waitForTimeout(8000);
-await page.getByText('Funding', { exact: true }).locator('visible=true').first().click().catch(e => print(e.message.split('\n')[0])); await page.waitForTimeout(2000);
-let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Positions'), x.indexOf('Positions') + 500));
-await t.snap('funding');
+await page.getByText('Funding', { exact: true }).locator('visible=true').first().click(); await page.waitForTimeout(3000);
+let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Positions'), x.indexOf('Positions') + 200));
