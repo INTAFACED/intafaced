@@ -1,13 +1,6 @@
-const DESKS=['Open risk','Order flow','Execution','Scan','Portfolio','Pro desk'];
-const probe=()=>page.evaluate(()=>[...document.querySelectorAll('.boxTabs')].map(x=>{const more=x.querySelector('button[data-rest]'); if(!more||!more.getBoundingClientRect().width) return null; const r=more.getBoundingClientRect(), tr=x.getBoundingClientRect(); const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2); const head=x.closest('.head'); const whole=r.right<=tr.right+0.5&&r.left>=tr.left-0.5, ok=hit===more||more.contains(hit); const names=[...x.querySelectorAll('[role=tab]')].filter(b=>b.offsetWidth&&[b,...b.querySelectorAll('span')].some(e=>e.scrollWidth>e.clientWidth+1)).map(b=>b.innerText); return {t:head.innerText.replace(/\n/g,' ').slice(0,40),w:Math.round(head.getBoundingClientRect().width),whole,ok,names}}).filter(Boolean));
-for (const desk of DESKS) {
-  await page.setViewportSize({width:1140,height:800});
-  await page.keyboard.press('Escape'); await t.draws(6); await page.getByRole('button',{name:'Desks',exact:true}).click({timeout:5000}); await page.waitForTimeout(400); await t.draws(15);
-  await page.locator(':popover-open').getByText(desk,{exact:true}).click({timeout:5000});
-  for (const w of [1024,1140,1280,1710]) {
-    await page.setViewportSize({width:w,height:800}); await page.waitForTimeout(700); await t.draws(12);
-    const rows=await probe(); const bad=rows.filter(r=>!r.whole||!r.ok||r.names.length);
-    print(desk,w,`${rows.length} rows with +N`, bad.length?bad:'all whole and hit');
-    if(w===1024) await t.snap('desk-'+desk.replace(/ /g,'-'));
-  }
-}
+await page.keyboard.press('Escape'); await t.draws(6);
+await page.setViewportSize({width:1140,height:800});
+await page.getByRole('button',{name:'Desks',exact:true}).click({timeout:5000}); await page.waitForTimeout(400); await t.draws(15);
+await page.locator(':popover-open').getByText('Scan',{exact:true}).click({timeout:5000}); await page.waitForTimeout(800); await t.draws(20);
+await page.getByRole('button',{name:'Margin mode and leverage'}).click({timeout:5000}); await page.waitForTimeout(600); await t.draws(20); await t.snap('lev');
+print((await page.locator(':popover-open,[role=dialog]:visible').first().innerText({timeout:4000})).replace(/\n/g,' | '));
