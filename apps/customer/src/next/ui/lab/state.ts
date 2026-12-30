@@ -47,7 +47,8 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
   useLive(plug.nextDoor ?? NOT_YET);
   /** Known to be away. While nobody knows, nothing is said about it. */
   const away = labRuns(plug) === false;
-  const waits = known(useLive(lab.waits));
+  const waits = known(useLive(lab.waits)),
+    goes = known(useLive(lab.goes)) === true;
   const nameOf = (coin: string): string => markets?.find((m) => m.id === `${coin}-PERP`)?.name || coin;
 
   // What a visitor typed before they went to sign in comes back into the field, once, and nothing begins by it.
@@ -204,7 +205,7 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
     away,
     /** The test that was pressed takes longer than an answer does. */ waits: busy === null || busy === 'read' ? null : waits,
     /** Reading it takes longer: the lab doesn't know the coin yet. */ reads: busy === 'read' ? waits : null,
-    /** The same for a test they no longer stand at: it goes on, and comes into their list. */ goesOn: busy === null ? waits : null,
+    /** A test they no longer stand at: it goes on, and comes into their list. */ goesOn: busy === null && (goes || waits !== null),
     isVisitor: who?.as === 'visitor',
     draft,
     no,

@@ -6,7 +6,7 @@ import type { Principal } from '@intafaced/auth';
 import { TRPCError, type Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
 import { add, formatAmount, parseAmount as a, sub } from '@intafaced/ledger-client/money';
-import { subAccountTransferAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import { hasSubAccountReads, subAccountTransferAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { AccountInUse, assertMayTouch } from '../../venue/account-use.js';
 import { UserVenueDoorError } from '../../venue/user-venue-door.js';
@@ -146,6 +146,23 @@ describe('the door to strategies that trade by themselves', () => {
       await expect(caller.start({ ...start, orderValue: '900' })).rejects.toMatchObject({ code: 'CONFLICT' });
     },
   );
+
+  // Catches: a start that is signed step by step, and only then says that its stop can't hold in this market.
+  it('says before anything is signed that the stop is too wide where a trade has only its own money behind it', async () => {
+    const w = world({ market: { maxLeverage: 10, onlyIsolated: true } });
+    const caller = callerOf(w);
+    const wide = asked(w, { stopPercent: '5' });
+    await expect(caller.start(wide)).rejects.toMatchObject({
+      message: expect.stringMatching(
+        /^In BTC only the money set aside .* before a stop at 5% is met\. There a stop holds up to 2\.7%\. Nothing was started$/,
+      ),
+    });
+    expect(await caller.list({})).toEqual({ runs: [] });
+    expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
+    expect((await begin(w, caller, asked(w, { stopPercent: '2.7' }))).run.state).toBe('running');
+    const shared = world();
+    expect((await begin(shared, callerOf(shared), asked(shared, { stopPercent: '5' }))).run.state).toBe('running');
+  });
 
   // Catches: a run that takes a size nobody named, such as all the money the lab tested with.
   it('never starts without the size of a trade, and stores nothing', async () => {
@@ -792,6 +809,162 @@ describe('the door to strategies that trade by themselves', () => {
     expect(formatAmount((await w.look(account)).equity)).toBe('1000');
   });
 
+  // Catches: figures from before a move that arrived late, believed because its signature is older than they are.
+  it('signs nothing on figures from before a move that was signed earlier and arrived after them', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const last = await upTo(w, start, 'let_it_trade');
+    const account = await accountOf(w, start);
+    let arrive = async (): Promise<unknown> => fail('nothing was sent');
+    w.wire.submit = async (_prepared, forward) => {
+      arrive = forward;
+      return SILENCE;
+    };
+    await expect(byHandTo(w, account, '500')).rejects.toThrow('did not take');
+    w.wire.submit = null;
+    w.wait(19_000);
+    const old = await w.venue.accountSummary!({ ...w.main, subAccount: account });
+    w.wait(1_000);
+    await arrive();
+    w.wait(1_000);
+    const stale = reads(w, () => old);
+    expect(await refusedWith(caller.start(last))).toBe(UNREAD);
+    stale.mockRestore();
+    expect(await refusedWith(caller.start(last))).toBe(OVER);
+    await comesHome(w, start);
+  });
+
+  // Catches: a start that is ended half a second after the exchange took its money, because that was signed for more than a minute before.
+  it('waits for the figures from when the exchange took the move, not from when it was signed', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const move = await upTo(w, start, 'move_money');
+    w.wire.submit = async () => SILENCE;
+    expect(await refusedWith(caller.start(move))).toBe(UNREAD);
+    w.wire.submit = null;
+    w.wait(61_000);
+    const late = reads(w, (read) => ({ ...read, value: { ...read.value, equity: a('0') } }));
+    expect(await refusedWith(caller.start(move))).toBe(UNREAD);
+    late.mockRestore();
+    expect(moves(w)).toBe(1);
+    expect((await begin(w, caller, start)).run.state).toBe('running');
+  });
+
+  /** The exchange with a clock of its own: what it says about when is this much ahead of ours, for its figures and for its moves. */
+  const clockAhead = (w: SignalWorld, by: number) => {
+    const theirs = (at: Date) => new Date(at.getTime() + by);
+    if (!hasSubAccountReads(w.venue)) return fail('no accounts beside the main one');
+    const venue = w.venue;
+    const transfer = venue.transfer.bind(venue);
+    vi.spyOn(venue, 'transfer').mockImplementation(async (...it) => {
+      const read = await transfer(...it);
+      return { ...read, value: read.value && { ...read.value, settledAt: theirs(read.value.settledAt) } };
+    });
+    return reads(w, (read) => ({ ...read, reportedAt: theirs(read.reportedAt ?? read.asOf) }));
+  };
+  const CLOCKS = [5_000, 45_000, -2_000, -16_000, -45_000];
+
+  // Catches: a start that waits for ever, or asks twice, because the exchange's clock is some seconds behind ours.
+  it.each(CLOCKS)('starts in one go with an exchange whose clock is %d ms from ours', async (by) => {
+    const w = world();
+    clockAhead(w, by);
+    const { run } = await begin(w, callerOf(w), asked(w));
+    expect(run.state).toBe('running');
+    expect(formatAmount((await w.look(run.account)).equity)).toBe('1000');
+  });
+
+  // Catches: figures from before a move that pass for newer ones, because the exchange's clock is ahead of ours.
+  it.each(CLOCKS)('believes no figures from before a move with an exchange whose clock is %d ms from ours', async (by) => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    clockAhead(w, by);
+    const last = await upTo(w, start, 'let_it_trade');
+    const account = await accountOf(w, start);
+    const old = await w.venue.accountSummary!({ ...w.main, subAccount: account });
+    w.wait(1_000);
+    await byHandTo(w, account, '500');
+    w.wait(1_000);
+    const summary = w.venue.accountSummary!.bind(w.venue);
+    const stale = vi.spyOn(w.venue, 'accountSummary').mockImplementation(async (one) => (one.subAccount === null ? summary(one) : old));
+    expect(await refusedWith(caller.start(last))).toBe(UNREAD);
+    stale.mockRestore();
+    expect((await w.first.live.find(w.userId, start.runId))?.state).toBe('signing');
+  });
+
+  // Catches: figures without a time that pass for new ones, and a start that waits for ever because the exchange doesn't say when it made a move.
+  it.each([
+    { missing: 'the time of its figures', of: 'figures' },
+    { missing: 'when it made the move', of: 'moves' },
+  ])('waits until a move is a minute old where the exchange does not say $missing', async ({ of }) => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const last = await upTo(w, start, 'let_it_trade');
+    const account = await accountOf(w, start);
+    const none = <T extends object>(read: T) => ({ ...read, reportedAt: null });
+    if (of === 'figures') reads(w, none);
+    else if (hasSubAccountReads(w.venue))
+      vi.spyOn(w.venue, 'transfer').mockImplementation(async () => ({ ...(await w.venue.positions(w.main)), value: null }));
+    expect(await refusedWith(caller.start(last))).toBe(UNREAD);
+    w.wait(59_000);
+    expect(await refusedWith(caller.start(last))).toBe(UNREAD);
+    expect((await w.first.live.find(w.userId, start.runId))?.state).toBe('signing');
+    w.wait(1_000);
+    expect((await caller.start(last)).run).toMatchObject({ state: 'running' });
+    expect(formatAmount((await w.look(account)).equity)).toBe('1000');
+  });
+
+  // Catches: money of their own hand that lands between the question what lies there and the signature that follows from it.
+  it.each([
+    { step: 'move_money', isAnswered: true },
+    { step: 'move_money', isAnswered: false },
+    { step: 'let_it_trade', isAnswered: true },
+    { step: 'let_it_trade', isAnswered: false },
+  ] as const)('signs nothing at $step once money moved there after the question (answered: $isAnswered)', async ({ step, isAnswered }) => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const last = await upTo(w, start, step);
+    const account = await accountOf(w, start);
+    const { runs } = w.first;
+    const submit = runs.submit.bind(runs);
+    runs.submit = async (...it) => {
+      runs.submit = submit;
+      if (!isAnswered)
+        w.wire.submit = async (prepared, forward) => {
+          const said = await forward();
+          return prepared.intent.kind === 'sub_account_transfer' ? SILENCE : said;
+        };
+      await byHandTo(w, account, '500').catch(() => undefined);
+      w.wire.submit = null;
+      return submit(...it);
+    };
+    const so = moves(w);
+    expect(await refusedWith(caller.start(last))).toBe(UNREAD);
+    expect(moves(w)).toBe(so + 1);
+    expect((await w.first.live.find(w.userId, start.runId))?.state).toBe('signing');
+    // What lies there is asked once more with the next press, and it isn't what they said.
+    expect(await refusedWith(caller.start(last))).toBe(OVER);
+    expect((await w.venue.agents({ ...w.main, subAccount: account })).value).toEqual([]);
+    await comesHome(w, start);
+  });
+
+  // Catches: a start that nobody can finish because money went there and back again.
+  it('goes on with the money they said after some went there and back between the question and the signature', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const last = await upTo(w, start, 'let_it_trade');
+    const account = await accountOf(w, start);
+    await byHandTo(w, account, '5');
+    await byHandTo(w, account, '-5');
+    expect((await caller.start(last)).run).toMatchObject({ state: 'running' });
+    expect(formatAmount((await w.look(account)).equity)).toBe('1000');
+  });
+
   // Catches: a start that is ended because the exchange's figures come a moment after its move, or one that waits for ever for what isn't coming.
   it('waits a minute for a move that the exchange took and does not show yet, and then lets the money go', async () => {
     const w = world();
@@ -1197,7 +1370,7 @@ describe('the door to strategies that trade by themselves', () => {
         w.wait(1_000);
         const { prepared } = (await w.first.door.stored(w.person, sign!.actionKey))!;
         const second = { businessKey: `run-close:${runId}:9`, prepared, createdAt: w.now() };
-        const touch = db.sql.begin(async (tx) => assertMayTouch(tx, second, { at: w.now(), sentBy: null }));
+        const touch = db.sql.begin(async (tx) => assertMayTouch(tx, second, { at: w.now(), sentBy: null, movesSeen: null }));
         await expect(touch).rejects.toBeInstanceOf(AccountInUse);
       }
       w.wire.submit = async (_prepared, forward) => forward();

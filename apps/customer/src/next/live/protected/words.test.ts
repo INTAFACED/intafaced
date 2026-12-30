@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Someone } from '../../plug/protected';
+import { long } from '../../base/protected-said';
+import { endsOf } from '../../ui/you/kept/ends';
 import { problemOf } from './check';
 import { meaning, resting } from './words';
 
@@ -33,6 +35,25 @@ describe('what a choice of guardians means', () => {
     expect(said).toContain('The same 4 could also take your account.');
     expect(said).toContain('you and 2 of your friends stop it');
     expect(meaning({ guardians: friends(3), need: 2, overrule: 3 }, 86_400)).toContain('you and one of your friends stop it');
+  });
+  // Catches: "2 minutes" and "one minute" on one page, for one wait of 90 seconds (31 Dec 2026).
+  it('says one wait the same everywhere, and as long as it is', () => {
+    const waits = { slow: 90, recovery: 90, appeal: 90, overrule: 90, silence: 90, notice: 90 },
+      taken = endsOf({ dollarsADay: '500', friends: 3, need: 2, overrule: 3 }, waits).find((one) => one.id === 'taken')!;
+    expect(taken.who).toContain('within 90 seconds');
+    expect(meaning({ guardians: friends(3), need: 2, overrule: 3 }, 90)).toContain('They have 90 seconds for it');
+    const some = [1, 60, 100, 3600, 5400, 86_400, 90_000, 172_800, 100_000];
+    expect(some.map(long)).toEqual([
+      '1 second',
+      '1 minute',
+      '100 seconds',
+      '1 hour',
+      '90 minutes',
+      '1 day',
+      '25 hours',
+      '2 days',
+      '1 day 3 hours 46 minutes 40 seconds',
+    ]);
   });
   it('says that nobody gets out of a copied key that has the last word', () => {
     expect(meaning({ guardians: friends(3), need: 2, overrule: 0 }, 86_400)).toContain(

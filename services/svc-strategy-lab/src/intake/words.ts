@@ -275,7 +275,10 @@ const NO_SUBJECT =
 /** What the lab cannot do yet, said in a way that shows what to write instead. */
 const NOT_YET: readonly (readonly [RegExp, string])[] = [
   [/^(trailing|trail|trails)$/, 'this trailing stop could not be read. Say it as "3% trailing stop, and a stop of 5%"'],
-  [/^(risk|risking)$/, 'say how big each trade is, as "use 20% of my money". The lab does not work it out from what is at risk'],
+  [
+    /^(risk|risking)$/,
+    'say how big each trade is, as "use 20% of my money", or what it risks beside a stop in percent, as "stop 3%, risk 2% per trade"',
+  ],
   [
     /^limit$/,
     'the lab trades at the price there is, with the usual costs, and leaves no orders in the book. Say when to buy, as "when it falls to 58000"',
@@ -1244,8 +1247,8 @@ class Parser {
     };
     let left = both();
     while (this.joins('or', joined, found)) left = { op: 'or', a: left, b: both() };
-    if (joined.has('or') && (joined.has('only') || (joined.has('and') && joined.has(','))))
-      this.fail('with "and", "or" and a comma or a "but only if" it is not clear what belongs together. Put brackets around it', '');
+    if (joined.has('or') && (joined.has('only') || joined.has('and')))
+      this.fail('with "and" and "or" in one rule it is not clear what belongs together. Put brackets around it', '');
     return left;
   }
   /** "and" also begins new sentences ("and sell when ..."), so it joins only when a condition follows. */

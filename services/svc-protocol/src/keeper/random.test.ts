@@ -60,7 +60,8 @@ const SEEDS = storySeeds({
   count: Number(process.env.RUNS ?? 4),
   from: process.env.SEED,
   // Each found something: a word to somebody who was out by then, a payment that went twice, and an heir who was back and heard no more.
-  failed: [18, 23, 62_230_290_059],
+  // The third: the main key and the everyday wallet each sent the same payment, once an answer had got lost.
+  failed: [18, 23, 2_900_200, 62_230_290_059],
   about: [
     'services/svc-protocol/src/keeper',
     'services/svc-protocol/contracts/keeper',
@@ -160,6 +161,8 @@ class Story {
   constructor(
     private readonly r: Numbers,
     private readonly at: { keeper: Address; coin: Address; clients: DevChainClients; app: App & Words },
+    /** Where somebody's wallet now and then only signs, or isn't open. It has numbers of its own, so that the other stories stay as they are. */
+    private readonly swaps: Numbers | null = null,
   ) {
     const { keeper, coin, app } = at;
     this.about = r.one(['every day', 'lost', 'taken', 'heir']);
@@ -238,6 +241,12 @@ class Story {
       const { block, now } = await this.net.head();
       this.say(`${step}. ${what} [block ${block}, ${now}]`);
       count(what);
+      if (this.swaps?.maybe(0.2)) {
+        const by = this.swaps.one([this.ann, this.hal]);
+        by.has.set(this.swaps.one(['sends', 'sends', 'only signs', 'closed']));
+        count('the wallet changes');
+        this.say(`   the wallet of ${by.name}: ${by.has.read()}`);
+      }
       await work();
       await this.judge();
     }
@@ -986,17 +995,17 @@ describe.skipIf(!reachable)('random stories of protected money', () => {
     const all = [...seenIn.told].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([what, n]) => `${n} ${what}`);
     if (process.env.STORY) appendFileSync(process.env.STORY, `${all.join('\n')}\n`);
   });
+  // The chain forgets its blocks and not what still waits, and that isn't the next story's: with the same seed even the keys are the same.
+  const nothingWaits = () => tester().request<{ Parameters?: undefined; ReturnType: null }>({ method: 'anvil_dropAllTransactions' });
   beforeEach(async () => {
+    await nothingWaits();
     each = await tester().snapshot();
     forgetAll();
   });
   afterEach(async () => {
     await tester().setAutomine(true);
     await tester().revert({ id: each });
-    // The chain forgets its blocks and not what still waits, and that isn't the next story's.
-    const { pending, queued } = await tester().getTxpoolContent();
-    for (const { hash } of [pending, queued].flatMap((all) => Object.values(all)).flatMap((one) => Object.values(one)))
-      await tester().dropTransaction({ hash });
+    await nothingWaits();
   });
 
   // Catches: a judge that calls a payment wrong because its key only became the right one earlier in the same block, and one that lets any key pass there.
@@ -1082,7 +1091,7 @@ describe.skipIf(!reachable)('random stories of protected money', () => {
   it.each(SEEDS)(
     'seed %i: only what somebody confirmed goes out, once, and every word about it is true',
     async (seed) => {
-      const story = new Story(numbers(seed), at);
+      const story = new Story(numbers(seed), at, seed % 4 === 0 ? numbers(seed + 1) : null);
       try {
         await story.run();
         if (process.env.STORY) appendFileSync(process.env.STORY, `${story.log.join('\n')}\n`);

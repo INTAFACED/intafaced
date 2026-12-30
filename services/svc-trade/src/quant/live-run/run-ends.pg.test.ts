@@ -1,14 +1,19 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { parseAmount as a } from '@intafaced/ledger-client/money';
+import { principalFor } from '../../spot/testing.js';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { strategySwitch } from '../../venue/by-itself.js';
 import { EverythingOff } from './everything-off.js';
+import { StrategyHaltDesk } from './halts.js';
 import { ends } from './run-ends.js';
 import { moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 import type { LiveRunEndReason } from './store.js';
+
+const [FOUNDER, OTHER_FOUNDER] = ['33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444'];
 
 type Process = SignalWorld['first'];
 type Run = Awaited<ReturnType<SignalWorld['start']>>;
@@ -161,6 +166,65 @@ describe('however a run ends, an order that is on its way opens nothing any more
       await w.process().runs.tick();
       expect(await opened(w, run)).toEqual({ left, open: 0 });
     });
+
+  // Catches: a position that opens after the risk desk stopped a strategy, because its look had asked for that before. Restored, it trades again.
+  for (const how of ['this one', 'all of them'] as const)
+    it.each(['deciding', 'sending'] as const)(`opens nothing after ${how} was halted while an order is %s`, async (at) => {
+      const { w, run, left } = await about();
+      const { strategyId } = await recordOf(w, run);
+      const approvals = { consume: async () => ({ ok: true as const, approverId: OTHER_FOUNDER, requesterId: FOUNDER }) };
+      const { byItself } = w.first.door;
+      const desk = new StrategyHaltDesk({ sql: db.sql, approvals, byItself, now: w.now });
+      const [asks, confirms] = [
+        principalFor(FOUNDER, ['admin:read', 'admin:write']),
+        principalFor(OTHER_FOUNDER, ['admin:read', 'admin:write']),
+      ];
+      const [requestId, reason] = [randomUUID(), 'TEST the venue misprices BTC'];
+      const order = held(w, at);
+      const look = w.first.runs.tick();
+      await order.reached;
+      if (how === 'this one') await desk.halt(asks, { requestId, userId: run.userId, strategyId, reason });
+      else {
+        await desk.propose(asks, { requestId, op: 'halt_all', haltId: null, reason, approvalId: 'approval-1' });
+        await desk.confirm(confirms, { requestId, operationId: 'confirm-1' });
+      }
+      order.goes();
+      await look;
+      expect(await opened(w, run)).toEqual({ left, open: 0 });
+      expect((await w.state(run))?.state).toBe('running');
+      const restores = randomUUID();
+      await desk.propose(asks, { requestId: restores, op: 'restore_all', haltId: null, reason, approvalId: 'approval-2' });
+      await desk.confirm(confirms, { requestId: restores, operationId: 'confirm-2' });
+      w.wait(60_000);
+      await w.signal(run, 'long');
+      await w.first.runs.tick();
+      expect(await opened(w, run)).toEqual({ left: left + 1, open: 1 });
+    });
+
+  // Catches: "stopped" pressed in the moment in which a start begins to trade, and a strategy that trades on.
+  it.each(['before', 'during'] as const)('stops a start that is stopped $0 its last signature', async (when) => {
+    const w = signalWorld(db.sql);
+    worlds.push(w);
+    const request = w.asked(await w.account('1000'));
+    const run = { userId: w.userId, runId: request.runId, subAccount: request.subAccount };
+    const { next } = await w.first.runs.start(w.person, {}, request, 'DE');
+    if (!next?.prepared) throw new Error('nothing to sign');
+    const signature = await w.sign(next.prepared);
+    const stopping = w.process();
+    if (when === 'during') {
+      const terms = stopping.store.terms.bind(stopping.store);
+      vi.spyOn(stopping.store, 'terms').mockImplementationOnce(async (...asked) => {
+        await w.first.runs.submit(w.person, run.runId, next.actionKey, signature);
+        return terms(...asked);
+      });
+    }
+    const said = await stopping.runs.stop(w.person, run.runId, { seq: 1, positions: 'close' });
+    expect(said).toMatchObject({ state: when === 'during' ? 'stopped' : 'ended', endReason: 'user_stop' });
+    if (when === 'before') await expect(w.first.runs.submit(w.person, run.runId, next.actionKey, signature)).rejects.toThrow();
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    expect(await opened(w, run)).toEqual({ left: 0, open: 0 });
+  });
 
   // Catches: an order that was decided after the first "off" and before the end stood written. It had counted that "off" already.
   it('turns away an order that is decided while its end is being written', async () => {

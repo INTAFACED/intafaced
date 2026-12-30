@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { type Bench, BenchContext, Desk, useBench } from './Boxes';
 import { DeskBar } from './DeskBar';
 import { openRoom } from './window';
+import { WindowKeys } from './WindowKeys';
 
 interface Room {
   n: number;
@@ -69,6 +70,7 @@ function Inside({ room: { win, bench } }: { room: Room }) {
         </nav>
       </header>
       <Desk />
+      <WindowKeys win={win} />
     </>
   );
 }

@@ -1,9 +1,11 @@
 /** How each bad day ends for somebody whose money is protected, worked out of what they chose. The numbers are the contract's own. */
 import { round } from '../../../base/dec.ts';
+import { long } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Account, Offer, Request } from '../../../plug/protected.ts';
 import type { MarkOf } from '../bits.tsx';
 
+export { long };
 export interface Choice {
   /** Dollars a day that the everyday wallet can pay out. Null: not said yet. */
   readonly dollarsADay: Dec | null;
@@ -28,11 +30,6 @@ export interface End {
   readonly end: string;
 }
 export const DAY = 86_400;
-export function long(seconds: number): string {
-  const [n, unit] = seconds >= DAY ? [seconds / DAY, 'day'] : seconds >= 3600 ? [seconds / 3600, 'hour'] : [seconds / 60, 'minute'],
-    whole = Math.ceil(n);
-  return `${whole} ${unit}${whole === 1 ? '' : 's'}`;
-}
 /** The network's fee, for somebody to read: two digits that count, and never less than it can be. */
 export const atMost = (fee: Dec): Dec => round(fee, (/^0\.(0*)/.exec(fee)?.[1]?.length ?? 0) + 2, 'ceil');
 /** The same for what somebody has: never more than it is. */

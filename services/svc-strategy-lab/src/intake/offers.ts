@@ -253,6 +253,7 @@ class Search {
     if (tried === null) return;
     if ('draft' in tried) return this.finish(state, tried.draft);
     if ('lacks' in tried) return this.fill(state, tried.lacks);
+    if (tried.why.includes('belongs together')) this.brackets(state, tried.stopped.at);
     this.repair(state, tried.stopped);
   }
 
@@ -321,6 +322,34 @@ class Search {
         ours,
       });
     }
+  }
+
+  /** "A and B or C" can mean two things, and both are offered. */
+  private brackets(state: State, at: number): void {
+    const { words } = state;
+    const start = words.slice(0, at).findLastIndex((w) => /^(?:when|whenever|if|once|while)$/.test(w.text)) + 1;
+    const rule = words.slice(start, at);
+    const joins = rule.flatMap((w, i) => (/^(?:and|or)$/.test(w.text) ? [i] : []));
+    const [one, two] = joins;
+    if (start === 0 || one === undefined || two === undefined || joins.length > 2 || rule.some((w) => /^[(),;]$/.test(w.text))) return;
+    const line = words[start]?.line;
+    const inBrackets = (from: number, to: number): Word[] => [
+      ...words.slice(0, start + from),
+      ...asWords('(', line),
+      ...words.slice(start + from, start + to),
+      ...asWords(')', line),
+      ...words.slice(start + to),
+    ];
+    for (const [i, made] of [inBrackets(0, two), inBrackets(one + 1, rule.length)].entries())
+      this.push({
+        ...state,
+        words: made,
+        cost: state.cost + 0.4 + i / 10,
+        changed: [
+          ...state.changed,
+          'With "and" and "or" in one rule it can mean two things. The brackets show what belongs together here.',
+        ],
+      });
   }
 
   private repair(state: State, { at, acting, hasNoRule }: Stopped): void {

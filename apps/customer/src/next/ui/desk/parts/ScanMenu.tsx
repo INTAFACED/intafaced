@@ -98,6 +98,7 @@ function Ask({
 }) {
   const how = HOW[of],
     name = how.name(span),
+    rising = of === 'volumeChange',
     [typed, type] = useState<string | null>(null),
     bad = typed !== null && parse(typed) === null;
   return (
@@ -105,7 +106,7 @@ function Ask({
       <span>{name}</span>
       <span className="pick">
         <select
-          aria-label={`${name}: any, at least or at most`}
+          aria-label={rising ? 'Volume vs previous closed hour' : `${name}: any, at least or at most, above or below`}
           value={one?.way ?? ''}
           onChange={(e) => {
             type(null);
@@ -114,31 +115,43 @@ function Ask({
           }}
         >
           <option value="">Any</option>
-          <option value="least">At least</option>
-          <option value="most">At most</option>
+          {rising ? (
+            <option value="above">Rising</option>
+          ) : (
+            <>
+              <option value="least">At least</option>
+              <option value="most">At most</option>
+              <option value="above">Above</option>
+              <option value="below">Below</option>
+            </>
+          )}
         </select>
         <Icon name="down" size={11} />
       </span>
       {one && (
         <>
-          <label className="than">
-            {how.unit === '$M' && '$'}
-            <input
-              aria-label={`${name}, ${how.unit === '$M' ? 'millions of dollars' : how.unit === '×' ? 'times its usual hour' : 'percent'}`}
-              aria-invalid={bad || undefined}
-              title={bad ? `Not a number. ${amountOf(one)} still counts` : undefined}
-              inputMode="decimal"
-              autoComplete="off"
-              value={typed ?? String(one.than)}
-              onChange={(e) => {
-                type(e.target.value);
-                const than = parse(e.target.value);
-                if (than !== null && than !== one.than) put({ ...one, than });
-              }}
-              onBlur={() => type(null)}
-            />
-            {how.unit === '$M' ? 'M' : how.unit}
-          </label>
+          {rising ? (
+            <span />
+          ) : (
+            <label className="than">
+              {how.unit === '$M' && '$'}
+              <input
+                aria-label={`${name}, ${how.unit === '$M' ? 'millions of dollars' : how.unit === '×' ? 'times its usual hour' : how.unit === '' ? 'points' : 'percent'}`}
+                aria-invalid={bad || undefined}
+                title={bad ? `Not a number. ${amountOf(one)} still counts` : undefined}
+                inputMode="decimal"
+                autoComplete="off"
+                value={typed ?? String(one.than)}
+                onChange={(e) => {
+                  type(e.target.value);
+                  const than = parse(e.target.value);
+                  if (than !== null && than !== one.than) put({ ...one, than });
+                }}
+                onBlur={() => type(null)}
+              />
+              {how.unit === '$M' ? 'M' : how.unit}
+            </label>
+          )}
           <small title={count == null ? 'Not known yet' : `${count} meet this one by itself`}>{count ?? '–'}</small>
         </>
       )}
@@ -149,11 +162,12 @@ function Ask({
 function Choices({ set, scan, tally, take, close }: Props & { close: () => void }) {
   const bench = useBench(),
     charts = bench && settingsHere(bench.store),
-    { scans, edit, refresh } = useScans(),
+    { scans, edit, refresh, newest } = useScans(),
     from = scans.find((one) => one.id === scan),
     [name, call] = useState(from?.name ?? ''),
     [gone, went] = useState<{ one: Scan; at: number } | null>(null),
-    [loose, warn] = useState(false);
+    [loose, warn] = useState(false),
+    [notice, tell] = useState('');
   // While this is open it also shows what another tab saves.
   useEffect(refresh);
   const wish = nameOf(name),
@@ -162,8 +176,16 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
     stands = !!there && alike(there.set, set) && JSON.stringify(there.charts) === JSON.stringify(keep),
     does = !there ? 'Save' : stands ? 'Saved' : there.id === scan ? 'Update' : 'Replace';
   const ask = (next: Partial<Settled>) => take({ ...set, ...next, ...(scan ? { scan } : {}) });
+  const current = (one: Scan | undefined, byName = false) => {
+    const latest = newest();
+    const same = latest.find((x) => x.id === one?.id);
+    if (JSON.stringify(one) === JSON.stringify(same) && (!byName || called(latest, wish) === same)) return true;
+    refresh();
+    tell('Saved scans changed. Check the name and rules again.');
+    return false;
+  };
   const save = () => {
-    if (!wish || stands) return;
+    if (!wish || stands || there?.set.unsupported || !current(there, true)) return;
     const one: Scan = {
         id: there?.id ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
         name: there?.name ?? wish,
@@ -184,13 +206,17 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
               <button
                 type="button"
                 aria-pressed={one.id === scan}
-                title={one.set.when.map((x) => conditionWords(x, one.set.span)).join(' · ') || 'No conditions'}
+                aria-disabled={!!one.set.unsupported}
+                title={one.set.unsupported || one.set.when.map((x) => conditionWords(x, one.set.span)).join(' · ') || 'No conditions'}
                 onClick={() => {
+                  if (one.set.unsupported) return tell(one.set.unsupported);
+                  if (!current(one)) return;
                   take(opened(one));
                   close();
                 }}
               >
                 <span>{one.name}</span>
+                {one.set.unsupported && <small>Unsupported</small>}
                 {one.id === scan && <Icon name="check" size={12} />}
               </button>
               <button
@@ -199,6 +225,7 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
                 aria-label={`Remove ${one.name}`}
                 title={`Remove ${one.name}`}
                 onClick={() => {
+                  if (!current(one)) return;
                   went({ one, at: scans.indexOf(one) });
                   edit((all) => all.filter((x) => x.id !== one.id));
                 }}
@@ -209,6 +236,7 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
           ))}
         </div>
       )}
+      {notice && <small role="status">{notice}</small>}
       {gone && (
         <button
           type="button"
@@ -263,6 +291,24 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
             put={(next) => ask({ when: [...set.when.filter((x) => x.of !== of), ...(next ? [next] : [])] })}
           />
         ))}
+        <div className="ask">
+          <span>Charts</span>
+          <span className="pick">
+            <select
+              aria-label="Independent chart limit"
+              value={set.chartLimit ?? ''}
+              onChange={(e) => {
+                const { chartLimit, ...rest } = set;
+                if (e.target.value) ask({ chartLimit: 3 });
+                else if (chartLimit) take({ ...rest, ...(scan ? { scan } : {}) });
+              }}
+            >
+              <option value="">All</option>
+              <option value="3">Top 3</option>
+            </select>
+            <Icon name="down" size={11} />
+          </span>
+        </div>
       </div>
       <div className="scanSum">
         <small>
@@ -310,10 +356,11 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
             onChange={(e) => call(e.target.value)}
           />
         </div>
-        <button type="submit" disabled={!wish || stands}>
+        <button type="submit" disabled={!wish || stands || !!there?.set.unsupported}>
           {does}
         </button>
       </form>
+      {there?.set.unsupported && <small role="status">{there.set.unsupported} Choose another name.</small>}
       {loose && (
         <small role="status" className="warn">
           This browser keeps nothing, so the scan is gone when you leave the page.

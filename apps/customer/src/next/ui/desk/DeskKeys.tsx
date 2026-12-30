@@ -2,6 +2,7 @@
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { DeskEntry } from '../../base/desk-entry';
 import { base, useFeed, usePlug, useShell, useStored, val } from './core';
+import { chartInFocus } from './chart-focus';
 import { useStopMove } from './parts/StopKeys';
 import { defaults, keysOf, shortcut } from './shortcuts';
 
@@ -16,8 +17,6 @@ function editing(e: KeyboardEvent) {
     (e.target instanceof Element && !!e.target.closest('input,textarea,select,[contenteditable=true],[role=listbox]'))
   );
 }
-/** The chart with the keyboard, never one under a resting pointer: that must not retarget a trade. */
-const chartInFocus = () => document.activeElement?.closest<HTMLElement>('.summit .chart');
 /**
  * The market of that chart, for as long as it has the keyboard. The button that names it can take the keyboard without changing what it says, and so
  * can a window over the desk, where no key belongs to the desk until it is gone.

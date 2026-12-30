@@ -2,7 +2,7 @@ import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import { claimRow } from '@intafaced/db';
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { accountName, aloneWith, lastMoveOf, usesOf, type AccountBeside, type AccountUse } from '../../venue/account-use.js';
+import { accountName, aloneWith, movesOf, usesOf, type AccountBeside, type AccountMove, type AccountUse } from '../../venue/account-use.js';
 import { limitHeldBy, type DailyLossRecord } from '../../venue/daily-loss-limit-store.js';
 import { raises, sameLimits, tighter, type Exposure, type LimitRefusal, type Reserved, type RunLimits } from './run-limits.js';
 import type { LiveOrderKind, LiveOrderState, LiveRunEndReason, LiveRunState } from './store.js';
@@ -299,8 +299,8 @@ export class SignalStore {
     return usesOf(this.sql, where, at);
   }
 
-  async lastMoveOf(account: AccountBeside): Promise<Date | null> {
-    return lastMoveOf(this.sql, account);
+  async movesOf(account: AccountBeside): Promise<readonly AccountMove[]> {
+    return movesOf(this.sql, account);
   }
 
   /** Keeps an account for a start until its run stands. Only one that nobody else uses, and what a start left behind is nobody's. */
@@ -802,7 +802,9 @@ export class SignalStore {
       WHERE o.user_id = ${userId} AND o.run_id = ${runId} AND o.seq = ${seq} AND o.state = 'admitted' AND (o.reduce_only OR EXISTS (
         SELECT 1 FROM trade.quant_live_runs r WHERE r.user_id = o.user_id AND r.run_id = o.run_id AND r.state IN ('running', 'unknown'))
         AND NOT EXISTS (SELECT 1 FROM trade.quant_run_signals s
-          WHERE s.user_id = o.user_id AND s.run_id = o.run_id AND ${entryOf(this.sql)} = o.action_key AND ${hasNewer(this.sql)}))
+          WHERE s.user_id = o.user_id AND s.run_id = o.run_id AND ${entryOf(this.sql)} = o.action_key AND ${hasNewer(this.sql)})
+        AND NOT EXISTS (SELECT 1 FROM trade.quant_live_halts h JOIN trade.quant_live_runs r USING (user_id, strategy_id)
+          WHERE r.user_id = o.user_id AND r.run_id = o.run_id AND h.restored_at IS NULL))
       RETURNING o.seq`;
     return leaves.length > 0;
   }

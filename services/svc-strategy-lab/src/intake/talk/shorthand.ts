@@ -15,7 +15,7 @@ const AHEAD = '(?: (?:at|around|about|of|=|:|is))*';
 /** Whether a price is named anywhere, so that a number beside a stop could be one too. */
 function namesLevel(s: string, isLevel: (price: number) => boolean = () => true): boolean {
   const LEVEL = new RegExp(
-    `(?<!(?:${STOP}|${TAKE})${AHEAD} )\\b(?:at|above|below|under|over|beneath|breaks|hits|reaches|touches|crosses|buy|sell|short|long|cover|exit|enter|entry|to|than|>|<|>=|<=)(?: the)? (${NUMBER})( usd)?(?= (?:[.,;|)]|and|or|then|with|stop|take|target|buy|sell|short|long|go|cover|i|we|on|when|if|utc)(?: |$)|$)`,
+    `(?<!(?:${STOP}|${TAKE})${AHEAD} )\\b(?:at|above|below|under|over|beneath|breaks|hits|reaches|touches|crosses|buy|sell|short|long|cover|exit|enter|entry|to|than|near|around|support|resistance|level|price|zone|>|<|>=|<=)(?: (?:the|of|at|level))* (${NUMBER})( usd)?(?= (?:[.,;|)]|and|or|then|with|stop|take|target|buy|sell|short|long|go|cover|i|we|on|when|if|utc)(?: |$)|$)`,
     'g',
   );
   for (const found of s.matchAll(LEVEL)) {
@@ -67,7 +67,9 @@ export function inPercent(text: string, note: (words: string) => void): string {
   if (found.length === 0) return s;
   const numbers = found.map(([, name = '', , n = '']) => ({ isStop: new RegExp(`^${STOP}$`).test(name), n: Number(n) }));
   const hasPercent = new RegExp(`(?:${STOP}|${TAKE}|up|plus|makes|higher|gains)${AHEAD}(?: (?:it is|by))? ${NUMBER} %`).test(s);
-  if (numbers.some(({ isStop, n }) => n === 0 || n > (isStop ? 50 : 100)) || namesLevel(s, couldBePrices(numbers))) return s;
+  if (numbers.some(({ isStop, n }) => n === 0 || n > (isStop ? 50 : 100)) || namesLevel(s, couldBePrices(numbers)))
+    // "Buy above 20, stop 15, take 30": the 30 is a price to get out at.
+    return s.replace(new RegExp(`(?<=[,;.|] )take (?=${NUMBER}${ENDS})`, 'g'), 'target ');
   // "Stop 0.2" alone can be the price of a small coin.
   if (!hasPercent && numbers.every(({ n }) => n < 1)) return s;
   const isPriced = namesLevel(s);
@@ -285,6 +287,12 @@ const putsDollars = (text: string): string =>
         /\b(?:put|stick|throw|invest) (\d{2,6})(?: (?:in|into|on|to)) (\$?[\w\uE000]+)(?=\s+(?:when|if|once|whenever|every|each)\b)/gi,
         'buy $2 with $$$1',
       );
+/** "Volume is five times its average of the last 20 hours": the 20 hour average. */
+const volumeOverTime = (text: string): string =>
+  text.replace(
+    /\b(volume [^.;|,]{0,40}?)(?:the |its )?average (?:volume )?(?:of|over|from|in|for|during) (?:the )?(?:last|past|previous) (\w+)[ -](candle|bar|hour|day|week)s?\b/gi,
+    '$1its $2 $3 average',
+  );
 /** "Volume triples in an hour": against the hour before it. */
 const volumeGrows = (text: string): string =>
   text.replace(
@@ -293,10 +301,51 @@ const volumeGrows = (text: string): string =>
       `the volume is ${/^d/i.test(times) ? 2 : /^t/i.test(times) ? 3 : 4} times the previous candle's volume on the 1 ${span.toLowerCase()} chart`,
   );
 
+/** "The low of the previous 4h candle" is that of one candle, and not of the last 4 hours. */
+const lastOfThose = (text: string): string =>
+  text.replace(
+    /^(?!.*(?:chart|time ?frame|\bdaily\b))(.*)\b(low|high|open) of the (?:previous|last|prior) (\d+) ?-?(m|min|minutes?|h|hours?) (?:candle|bar)\b([^]*?)[.\s]*$/i,
+    (_, ...[before, what, n, unit = '', behind]: string[]) =>
+      `${before}${what} of the previous candle${behind}, on the ${n} ${/^h/i.test(unit) ? 'hour' : 'minute'} chart`,
+  );
+const TH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'fifteenth', 'twentieth'];
+const TH_N = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '15th', '20th'];
+/** "On the first of the month, sell on the tenth". */
+const datesInFigures = (text: string): string =>
+  /\bon the \w+ of (?:the|each|every) month\b/i.test(text)
+    ? text.replace(
+        new RegExp(`\\bon the (${TH.join('|')})(?=\\s*(?:of (?:the|each|every) month|[,.;]|$|and\\b))`, 'gi'),
+        (_, day: string) => `on the ${TH_N[TH.indexOf(day.toLowerCase())] ?? day}`,
+      )
+    : text;
 /** The same thing in words that both readers know. */
 export const sameThing = (text: string): string =>
-  volumeGrows(putsDollars(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text))))))))
+  volumeGrows(
+    volumeOverTime(datesInFigures(putsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text)))))))))),
+  )
     .replace(/(?<!\$)\bnear protocol\b/gi, '$$NEAR')
+    // "Sell at plus 2%" is the target.
+    .replace(
+      /\b(?:sell|exit|out|get out|close|cover)(?: it)? at plus (?=\d[\d.]* ?(?:%|percent)(?! ?(?:\/|or\b|and\b)))/gi,
+      'take profit at ',
+    )
+    .replace(/\b(?:a|one) (tenth|fifth) (?=of (?:my|the) (?:money|account|cash|capital|balance)\b)/gi, (_, part: string) =>
+      /^t/i.test(part) ? '10% ' : '20% ',
+    )
+    // "Buy at midnight and sell at 6am, every day": it is so each day anyway.
+    .replace(/(?<=\bat (?:\d|noon|midnight).*), ?(?:every day|each day|daily)(?=\s*(?:[,.;]|$))/gi, '')
+    // "When the market opens in New York".
+    .replace(
+      /\bwhen the (?:stock )?market (opens|closes) in (new york|london)\b/gi,
+      (_, does: string, city: string) => `at the ${city} ${/^o/i.test(does) ? 'open' : 'close'}`,
+    )
+    // "I only trade weekends".
+    .replace(/(?<=^|[,.:;] )(?:i )?only trade (?:on )?(weekends|weekdays)\s*[:.,;]\s*(.*?)[.\s]*$/i, '$2, only on $1')
+    // "Toncoin's price falls below 3".
+    .replace(
+      /\b(?!(?:yesterday|today|day|week|month|year|hour|candle|it|that|what|there|here|market)'s)(\w{3,})'s price (?=(?:is|falls|drops|rises|sinks|goes|gets|crosses|breaks|hits|touches|closes|surpasses|climbs|slips)\b)/gi,
+      '$1 ',
+    )
     // "If yesterday was red and today is green": two candles of a day.
     .replace(
       /\b(if|when|whenever) yesterday (?:was|closed) (?:a )?(red|green)(?: day)?,? and today (?:is |was |closes )?(?:a )?(red|green)(?: day)?(?=\s*(?:[.,;]|$|then\b|buy\b|sell\b|short\b|go\b))/gi,

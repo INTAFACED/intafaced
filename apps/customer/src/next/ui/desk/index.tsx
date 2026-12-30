@@ -68,6 +68,7 @@ import {
   type Place,
   type Popup,
 } from './core';
+import { searchChart, chartInFocus } from './chart-focus';
 import { DeskKeys } from './DeskKeys';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { ChartPreview } from './ChartPreview';
@@ -88,7 +89,6 @@ import { recordedOn } from '../../base/recorded';
 import { useOverdue } from './overdue';
 import { ticketDraft } from './waits/typed';
 import { DraftKeeper, makeDrafts } from './drafts';
-import { PriceFrom } from './PriceFrom';
 import { useWake } from '../glass/wake.ts';
 import './desk.css';
 import './search.css';
@@ -133,13 +133,26 @@ const EditModal = modalLater<ComponentProps<typeof import('./Review').Edit>>(() 
 const EditMarginModal = modalLater<ComponentProps<typeof import('./Review').EditMargin>>(() =>
   import('./Review').then((m) => m.EditMargin),
 );
+const PriceFromModal = modalLater<ComponentProps<typeof import('./PriceFrom').PriceFrom>>(() =>
+  import('./PriceFrom').then((m) => m.PriceFrom),
+);
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
 const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
 const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace').then((m) => m.Shortcuts));
 const NO_PROPS = {};
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
-function SearchModal({ shut, first, reader }: { shut: () => void; first: string; reader: ReturnType<typeof useDeskReader> }) {
+function SearchModal({
+  shut,
+  first,
+  reader,
+  chart,
+}: {
+  chart: ReturnType<typeof searchChart>;
+  shut: () => void;
+  first: string;
+  reader: ReturnType<typeof useDeskReader>;
+}) {
   const way = CommandsModal.useWay(true),
     [startedWaiting] = useState(!way.is),
     dismiss = useRef<(() => void) | null>(null),
@@ -177,7 +190,7 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
     type(text);
   }, [entry, first, reader]);
   if (way.is) {
-    const props = { initial: words, opening, ...reader };
+    const props = { initial: words, opening, chart, ...reader };
     if (!startedWaiting) return createElement(way.is, { shut, props });
     // Keep the native dialog (and the lock on the desk) across the handoff. Only its contents change.
     return (
@@ -424,7 +437,15 @@ function Top() {
           </>
         )}
       </nav>
-      <button className="search" aria-label="Search" data-goes="search" onClick={() => popup('search')}>
+      <button
+        className="search"
+        aria-label="Search"
+        data-goes="search"
+        onMouseDown={(e) => {
+          if (chartInFocus()) e.preventDefault();
+        }}
+        onClick={() => popup('search')}
+      >
         <Icon name="search" size={13} />
         <span>{asks ?? 'Search'}</span>
         <kbd>{cap('mod')}</kbd>
@@ -542,7 +563,13 @@ function Footer() {
       <button data-goes="watch" onClick={() => popup('watch')}>
         ↑ ↓ Markets
       </button>
-      <button data-goes="search" onClick={() => popup('search')}>
+      <button
+        data-goes="search"
+        onMouseDown={(e) => {
+          if (chartInFocus()) e.preventDefault();
+        }}
+        onClick={() => popup('search')}
+      >
         {keys('mod K')} Search
       </button>
       <DeskKeys />
@@ -784,7 +811,7 @@ function WorkspaceApp({
     if (looking?.words) tell(looking.words);
   }, [looking, tell]);
   const [modal, show] = useState<Dialog | null>(() => (recordOf(p) ? null : sharedAtStart())),
-    [command, seed] = useState('');
+    [command, seed] = useState<{ text: string; chart: ReturnType<typeof searchChart> }>({ text: '', chart: null });
   // A shared trade opens by itself, and never over something that is being looked at or reviewed.
   const came = useCame();
   useEffect(() => {
@@ -916,8 +943,11 @@ function WorkspaceApp({
     },
     [forgetQuestion],
   );
+  // The work area becomes inert before the native Search dialog can remember its opener.
+  const beforeSearch = useRef<HTMLElement | null>(null);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
+      beforeSearch.current = null;
       show(null);
       if (page !== 'desk') {
         if (!leave) {
@@ -938,9 +968,24 @@ function WorkspaceApp({
     [leave, enter],
   );
   const popup = useCallback((next: Popup | null, text = '') => {
-    seed(text);
+    if (next === 'search') {
+      const chart = searchChart(),
+        on = document.activeElement;
+      beforeSearch.current = chart && on instanceof HTMLElement ? on : null;
+      seed({ text, chart });
+    }
     show(next);
   }, []);
+  useLayoutEffect(() => {
+    if (modal === 'search') return;
+    const to = beforeSearch.current;
+    beforeSearch.current = null;
+    // A new dialog, a chosen destination or a replaced chart owns its own keys.
+    const chart = command.chart;
+    if (modal || under || !chart || !to || document.activeElement !== document.body || !document.contains(to)) return;
+    if (to.closest('[hidden],[inert]') || to.closest<HTMLElement>('[data-box]')?.dataset.box !== chart.id) return;
+    if (to.closest<HTMLElement>('.chart')?.dataset.market === chart.market) to.focus({ preventScroll: true });
+  }, [modal, command.chart, under]);
   const choose = useCallback(
     (from: { words: string; names: string }, market: string) => {
       // From one comparison to the next, the way back still leads to where they began.
@@ -1170,6 +1215,7 @@ function WorkspaceApp({
     // Once the desk is open and settled, warm Review, Search and the settings so Enter, ⌘K and the gear open with 0 ms wait (never fetched on Home).
     const t = setTimeout(() => {
       ReviewModal.near();
+      PriceFromModal.near();
       CommandsModal.near();
       SettingsModal.near();
     }, 400);
@@ -1207,7 +1253,7 @@ function WorkspaceApp({
                 </button>
               </Card>
             )}
-            {modal === 'search' && <SearchModal shut={shutModal} first={command} reader={reader} />}
+            {modal === 'search' && <SearchModal shut={shutModal} first={command.text} chart={command.chart} reader={reader} />}
             {modal === 'settings' && <SettingsModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}
@@ -1234,14 +1280,17 @@ function WorkspaceApp({
               ) : 'margin' in modal ? (
                 <EditMarginModal shut={shutModal} props={{ r: modal.margin }} />
               ) : 'pressed' in modal ? (
-                <PriceFrom
-                  {...modal.pressed}
-                  from={modal.from}
-                  keep={shutModal}
-                  take={() => {
-                    show(null);
-                    setPlace({ page: 'desk', market: modal.pressed.market });
-                    take(modal.pressed.price, modal.pressed.market, modal.pressed.side);
+                <PriceFromModal
+                  shut={shutModal}
+                  props={{
+                    ...modal.pressed,
+                    from: modal.from,
+                    keep: shutModal,
+                    take: () => {
+                      show(null);
+                      setPlace({ page: 'desk', market: modal.pressed.market });
+                      take(modal.pressed.price, modal.pressed.market, modal.pressed.side);
+                    },
                   }}
                 />
               ) : 'receipt' in modal ? (

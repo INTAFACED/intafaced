@@ -175,6 +175,7 @@ function tab(over: Partial<ProtectedDeps> = {}) {
     userId: still('ann'),
     everyday: still(WALLET),
     wallet: still(WALLET),
+    sends: still(true),
     sign: () => Promise.reject(new Error('not here')),
     pay: async (_, __, nonce) => {
       const hash = `0x${`${nonce}`.padStart(64, 'c')}`;

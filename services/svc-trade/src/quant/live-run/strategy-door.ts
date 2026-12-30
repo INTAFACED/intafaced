@@ -31,6 +31,7 @@ import {
   isTestVenue,
   subAccountTransferAssetOf,
   VenueRefusalError,
+  widestStopAlone,
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
@@ -38,7 +39,7 @@ import {
   type VenueIntent,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
-import { CLOSE_PREFIX, HOME_PREFIX, movesMoney, type AccountBeside, type AccountUse } from '../../venue/account-use.js';
+import { CLOSE_PREFIX, HOME_PREFIX, movesMoney, type AccountBeside, type AccountMove, type AccountUse } from '../../venue/account-use.js';
 import { AccountUsedError, type UserVenueDoor, UserVenueDoorError } from '../../venue/user-venue-door.js';
 import type { StoredVenueAction } from '../../venue/prepared-action-store.js';
 import type { EverythingNow, EverythingOff } from './everything-off.js';
@@ -80,8 +81,12 @@ const LAST_SIGNALS = 20;
 const LAST_WORDS = 50;
 const HUNDRED = parseAmount('100');
 
-/** How old the exchange's word about an account may be, and how long its figures may lack a move that it took. */
-const MONEY_LASTS_MS = 15_000;
+/**
+ * How far the exchange's clock may be from ours, and how old its word about an account may be. Two clocks never agree to the second, so this only
+ * finds a word that is far too old. Whether it is from before a move or after it, the exchange's own two times say.
+ */
+const CLOCKS_APART_MS = 60_000;
+/** How long the exchange's figures may lack a move that it took. */
 const ARRIVES_WITHIN_MS = 60_000;
 
 const movable = (value: Amount): Amount => {
@@ -181,7 +186,7 @@ const NOT_ANSWERED = [
 ] as const;
 const STILL_USED = [
   'quant.signal_account_in_use',
-  'a strategy still trades on that account or closes something. Stop it first',
+  'a strategy still trades on that account, closes something, or waits to hear what became of an order. Stop it if you haven’t, or ask again in a moment',
   409,
 ] as const;
 /** Null: nobody uses the account, so its money can go. */
@@ -327,6 +332,7 @@ export class StrategyDoor {
     // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
     const tested = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
+    if (!run || run.state === 'signing') await this.assertStopHolds(input);
     const strategy = tested?.strategy ?? null;
     const test = tested && testOut(tested, input);
     // What the lab holds against it, and trades far larger than its own, are told first, and take a yes to just that. Until then nothing is signed,
@@ -335,12 +341,13 @@ export class StrategyDoor {
     if (run && strategy !== null) await signals.store.keepStrategy(run, strategy);
     if (signed) {
       const asked = { venue: await this.deps.door.venue(), money: parseAmount(input.money) };
+      let movesSeen: number | undefined;
       if (signed.actionKey === liveApproveKey(STRATEGY, runId))
-        await this.assertExactly(principal, runId, { ...asked, step: 'let_it_trade' });
+        movesSeen = await this.assertExactly(principal, runId, { ...asked, step: 'let_it_trade' });
       // The same signature once more is the question what became of the move, and moves nothing new.
       if (signed.actionKey === liveFundKey(STRATEGY, runId) && !(await this.deps.door.stored(principal, signed.actionKey))?.signature)
-        await this.assertExactly(principal, runId, { ...asked, step: 'move_money' });
-      await this.sign(principal, runId, signed);
+        movesSeen = await this.assertExactly(principal, runId, { ...asked, step: 'move_money' });
+      await this.sign(principal, runId, { ...signed, movesSeen });
       run = await this.deps.runs.find(principal.userId, runId);
     }
     const owner = input.owner.toLowerCase();
@@ -384,15 +391,16 @@ export class StrategyDoor {
    * exchange can move at all, a millionth, is no difference: nobody could make it exact.
    *
    * `unknown`: an answer from before the last move there, or an old one, says nothing about now, and neither does one while a move has no answer.
-   * That ends by itself: a move is answered or can't go through any more, and the next reading is a new one.
+   * That ends by itself: a move is answered or can't go through any more, and the next reading is a new one. `movesSeen`: how many moves it counts, so
+   * that nothing is signed on it once there is another one.
    */
   private async moneyOn(
     principal: Principal,
     run: LiveRunRecord,
     { venue, money }: { readonly venue: UserVenue; readonly money: Amount },
-  ): Promise<'exactly' | 'unknown' | 'different'> {
+  ): Promise<{ readonly is: 'exactly'; readonly movesSeen: number } | { readonly is: 'unknown' | 'different' }> {
     const { door, signals, now } = this.deps;
-    if (!venue.accountSummary || !signals) return 'unknown';
+    if (!venue.accountSummary || !signals) return { is: 'unknown' };
     const key = liveFundKey(STRATEGY, run.runId);
     const answer = (await door.stored(principal, key))?.signature ? await door.answerOfMove(principal, key) : null;
     // The start itself trades on nothing yet, so what is on its way there is asked about too.
@@ -401,38 +409,83 @@ export class StrategyDoor {
       principal,
       uses.filter(({ is }) => is !== 'run'),
     );
-    if (answer === 'open' || (await signals.store.uses(run, now())).some(movesMoney)) return 'unknown';
+    if (answer === 'open' || (await signals.store.uses(run, now())).some(movesMoney)) return { is: 'unknown' };
     const read = await venue.accountSummary({ venueId: run.venueId, owner: run.owner, subAccount: run.subAccount });
-    const [at, asked] = [(read.reportedAt ?? read.asOf).getTime(), now().getTime()];
-    const last = (await signals.store.lastMoveOf(run))?.getTime() ?? 0;
+    const moves = await signals.store.movesOf(run);
     const move = await door.stored(principal, key);
     // Another press signed it while this one was reading.
-    if ((move?.signature ?? null) !== null && answer === null) return 'unknown';
-    if (at < last || asked - at > MONEY_LASTS_MS) return 'unknown';
+    if ((move?.signature ?? null) !== null && answer === null) return { is: 'unknown' };
+    if (!(await this.isAfter(moves, { venue, reportedAt: read.reportedAt ?? null }))) return { is: 'unknown' };
     const amount = move?.prepared.intent.kind === 'sub_account_transfer' ? move.prepared.intent.amount : ZERO;
     const isWhole = (there: Amount) => movable(max(sub(there, money), sub(money, there))) === ZERO;
     const { equity } = read.value;
-    if (isWhole(move && answer === null ? add(equity, amount) : equity)) return 'exactly';
+    if (isWhole(move && answer === null ? add(equity, amount) : equity)) return { is: 'exactly', movesSeen: moves.length };
     // The exchange took the move, and its figures can come a little after that. What still lacks a while later isn't coming.
-    if (answer === 'made' && isWhole(add(equity, amount)) && asked - last <= ARRIVES_WITHIN_MS) return 'unknown';
-    return 'different';
+    const last = Math.max(0, ...moves.map(({ at }) => at.getTime()));
+    if (answer === 'made' && isWhole(add(equity, amount)) && now().getTime() - last <= ARRIVES_WITHIN_MS) return { is: 'unknown' };
+    return { is: 'different' };
   }
 
-  /** Asked before each signature that follows from the money: the one that moves it, and the one that lets the run trade with it. */
+  /**
+   * Whether the exchange's figures are from after each of these moves. Its clock and ours are never held against each other for that: it says itself
+   * when it made a move, and when its figures are from. Where it says neither, they are only believed once the move is long over.
+   */
+  private async isAfter(
+    moves: readonly AccountMove[],
+    { venue, reportedAt }: { readonly venue: UserVenue; readonly reportedAt: Date | null },
+  ): Promise<boolean> {
+    const asked = this.deps.now().getTime();
+    if (reportedAt && Math.abs(asked - reportedAt.getTime()) >= CLOCKS_APART_MS) return false;
+    const from = (reportedAt ?? new Date(asked)).getTime();
+    const close = moves.filter(({ at }) => from - at.getTime() < CLOCKS_APART_MS);
+    if (close.length === 0) return true;
+    if (!reportedAt || !hasSubAccountReads(venue)) return false;
+    const made = await Promise.all(
+      close.map(({ owner, nonce }) =>
+        venue.transfer({ venueId: venue.venue.id, owner, subAccount: null }, nonce).catch((error: unknown) => {
+          if (error instanceof VenueRefusalError) return null;
+          throw error;
+        }),
+      ),
+    );
+    return made.every((one) => one?.value != null && one.value.settledAt <= reportedAt);
+  }
+
+  /**
+   * Asked before each signature that follows from the money: the one that moves it, and the one that lets the run trade with it. Its answer goes along
+   * with that signature.
+   */
   private async assertExactly(
     principal: Principal,
     runId: string,
     { venue, money, step }: { readonly venue: UserVenue; readonly money: Amount; readonly step: 'move_money' | 'let_it_trade' },
-  ): Promise<void> {
+  ): Promise<number | undefined> {
     const run = await this.deps.runs.find(principal.userId, runId);
-    if (run?.state !== 'signing') return;
+    if (run?.state !== 'signing') return undefined;
     const there = await this.moneyOn(principal, run, { venue, money });
-    if (there === 'exactly') return;
-    if (there === 'unknown') return refuse(...MONEY_UNREAD);
+    if (there.is === 'exactly') return there.movesSeen;
+    if (there.is === 'unknown') return refuse(...MONEY_UNREAD);
     // Over, and with it its account is nobody's: what lies there can come home, and the next start gets just what was said.
     const { moved } = await this.deps.runs.move(principal.userId, runId, ['signing'], { state: 'abandoned' });
     if (moved && step === 'move_money') refuse(...OTHER_MONEY);
     if (moved) refuse(...OTHER_MONEY_THERE);
+    return undefined;
+  }
+
+  /** Said before anybody signs or says yes: in some markets the exchange would close a trade by force before its stop is met. */
+  private async assertStopHolds({
+    symbol,
+    stopPercent,
+    orderValue,
+  }: Pick<StartInput, 'symbol' | 'stopPercent' | 'orderValue'>): Promise<void> {
+    const market = (await (await this.deps.door.venue()).markets(null)).value.find((one) => one.symbol === symbol);
+    const widest = market ? widestStopAlone(market, parseAmount(orderValue)) : null;
+    if (widest === null || compare(parseAmount(stopPercent), widest) <= 0) return;
+    const name = symbol.replace(/-PERP$/, '');
+    const wide = `In ${name} only the money set aside for a trade stands behind it, so the exchange can close it by force before a stop at ${stopPercent}% is met`;
+    const way =
+      widest === ZERO ? 'No stop is sure to hold there, so choose another market' : `There a stop holds up to ${formatAmount(widest)}%`;
+    refuse('quant.stop_too_wide', `${wide}. ${way}. Nothing was started`, 409);
   }
 
   /** What was tested. Null: signals come from outside, and no test of it was named. */
@@ -477,7 +530,11 @@ export class StrategyDoor {
     return tested;
   }
 
-  private async sign(principal: Principal, runId: string, { actionKey, signature }: Signed): Promise<void> {
+  private async sign(
+    principal: Principal,
+    runId: string,
+    { actionKey, signature, movesSeen }: Signed & { readonly movesSeen: number | undefined },
+  ): Promise<void> {
     const sent: VenueSignature = { ...signature, signedBy: signature.signedBy.toLowerCase() };
     if (actionKey === `${OPEN_ACCOUNT}${runId}` || actionKey === `${AGREE_FEE}${runId}`) {
       const { outcome } = await this.deps.door.submit(principal, actionKey, sent);
@@ -486,7 +543,7 @@ export class StrategyDoor {
     }
     // Sent again after the run began, or after it ended: that signature did its work, or has none left to do.
     if ((await this.deps.runs.find(principal.userId, runId))?.state !== 'signing') return;
-    const after = await this.deps.live.submit(principal, runId, actionKey, sent).catch((error: unknown) => {
+    const after = await this.deps.live.submit(principal, runId, actionKey, sent, movesSeen).catch((error: unknown) => {
       if (!(error instanceof AccountUsedError)) throw error;
       if (error.by === null) return refuse(IS_OVER, error.message, 409);
       return refuse(...(refusalOf([error.by]) ?? MOVE_NOT_ANSWERED));

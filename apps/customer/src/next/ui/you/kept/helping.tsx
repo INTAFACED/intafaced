@@ -8,10 +8,11 @@ import type { Helped } from '../../../plug/protected.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
+import { ONLY_OPEN_FRIEND } from '../../../base/protected-said.ts';
 import { Copy } from './copy.tsx';
 import { addressIn, linkBad, long } from './ends.ts';
 import { Heard, Order } from './order.tsx';
-import { Setting, startFrom } from './protect.tsx';
+import { CantSend, Setting, startFrom } from './protect.tsx';
 import { at } from './rescue.tsx';
 import { short } from './said.ts';
 
@@ -62,6 +63,7 @@ export function Helping({ id, phone, go }: { id: string | undefined; phone: bool
       {all.map((one) => (
         <One key={one.who.address} of={one} phone={phone} go={go} />
       ))}
+      <p className="y-say">{ONLY_OPEN_FRIEND}</p>
     </div>
   );
 }
@@ -83,6 +85,7 @@ function Named({ account }: { account: string }): JSX.Element {
         Somebody named you for their protected money. If they lose their key, you and their other friends bring them back. It costs you
         nothing, and nobody gets into your wallet by it.
       </p>
+      <p className="y-say">{ONLY_OPEN_FRIEND}</p>
       <dl className="k-what">
         <dt>Their account</dt>
         <dd>{short(account)}</dd>
@@ -133,13 +136,20 @@ function Heir({ of: { account }, phone, go }: { of: Helped; phone: boolean; go(a
     return <p className="y-say">It is being settled whose this account is. Until then you can’t ask for it.</p>;
   if (heir.opens === null)
     return account.now < heir.from ? (
-      <p className="y-say">You can ask for the account from {at(heir.from)}, if their main key does nothing until then.</p>
+      <>
+        <p className="y-say">You can ask for the account from {at(heir.from)}, if their main key does nothing until then.</p>
+        {offer.onlySigns ? <CantSend /> : null}
+      </>
     ) : (
       <>
         <p className="y-say">
-          Their main key has been silent for {long(heir.silence)}. Try to reach them first: they are told when you ask.
+          Their main key has been silent for {long(heir.silence)}. Try to reach them first: we can tell them only while their app is open.
         </p>
-        <Order order={{ do: 'inherit', account: account.address }} look="Ask for the account" hold="Hold to ask for it" phone={phone} />
+        {offer.onlySigns ? (
+          <CantSend />
+        ) : (
+          <Order order={{ do: 'inherit', account: account.address }} look="Ask for the account" hold="Hold to ask for it" phone={phone} />
+        )}
       </>
     );
   return account.now < heir.opens ? (
