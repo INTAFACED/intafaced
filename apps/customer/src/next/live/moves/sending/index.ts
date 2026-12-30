@@ -399,5 +399,10 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
     works: atWork.set,
     book: (address) => books(address.toLowerCase()),
   });
-  return { money: { preview, review, send, reply }, rows, verified: level, coins, start };
+  // The current account's rows omit deposits for an account that was set aside. Only look up a receipt by its original id, for this wallet.
+  function otherDeposit(get: Get, id: string) {
+    const one = get(mine)?.find((entry) => entry.id === id && entry.kind === 'deposit');
+    return one && one.sentAt !== null ? { tx: one.tx } : null;
+  }
+  return { money: { preview, review, send, reply }, rows, otherDeposit, verified: level, coins, start };
 }

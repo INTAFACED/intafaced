@@ -59,8 +59,8 @@ export const mine = derive((get): readonly Entry[] | null => {
   return address === null ? [] : get(written(address));
 });
 /**
- * The moves of the account that stands there now. A deposit goes to the one that stood there when it arrived, which can be another than the one it was
- * sent for: then nothing of it is on its way here, and the wallet's own list tells where it went.
+ * The moves of the account that stands here now. A deposit credited to a different account is never on its way here.
+ * The wallet still lists it, so its original receipt can follow the transaction.
  */
 export const its = derive((get): readonly Entry[] | null => {
   const [{ address }, all, elsewhere] = [get(owner), get(mine), paidElsewhere(get)];
