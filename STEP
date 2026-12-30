@@ -1,10 +1,9 @@
-const ph = await home('phone'); await ph.go('/home').catch(()=>{}); const p = ph.page;
-await p.getByRole('button',{name:'Your account'}).first().tap(); await p.waitForTimeout(3000);
-const sheet = p.getByRole('dialog').last();
-let txt = await p.locator('body').innerText();
-print((txt.match(/(Your answer about a trader is ready|A trader couldn.t be read)\n[^\n]*/g)), /push|notif/i.test(txt), txt.match(/[^\n]*(push|notif)[^\n]*/ig));
-print(await ph.snap('phone-account'));
-const lines = p.getByText('Your answer about a trader is ready');
-print('lines', await lines.count());
-if (!(await lines.count())) { const all = p.getByText(/What happened|All notices|See all/i); print(await all.allInnerTexts()); }
-else { await lines.last().tap(); await p.waitForTimeout(3000); print(p.url(), (await p.locator('body').innerText()).match(/0x\w{4}…\w{4}[^\n]*|Nobody can say[^\n]*/g)); print(await ph.snap('phone-from-notice')); }
+await t.go('/home'); await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(3000);
+const b = await page.locator('body').innerText();
+print(new Date().toISOString(), b.match(/(Your answer about a trader is ready|A trader couldn.t be read)\n[^\n]*/g));
+await t.go('/home'); await page.getByRole('button',{name:/^Follow a trader/}).first().click(); await page.waitForTimeout(2000);
+const f = page.getByLabel(/trader.s public address/i).or(page.getByRole('textbox',{name:/address/i})).first();
+await f.fill('0x31ca8395cf837de08b24da3f660e77761dfb974b');
+await page.getByRole('button',{name:'Look',exact:true}).click(); const at = Date.now();
+while (Date.now()-at < 60000 && /Reading their trades/.test(await page.locator('main').last().innerText()) || Date.now()-at < 3000) await page.waitForTimeout(2000);
+print('stayed', Math.round((Date.now()-at)/1000), 's', /Reading their trades/.test(await page.locator('main').last().innerText()) ? 'still reading' : 'ready');
