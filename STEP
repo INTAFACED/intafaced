@@ -1,3 +1,4 @@
-const all = await page.getByRole('button').allInnerTexts(); print(all.filter(x=>/trade|money|start|alone|itself/i.test(x)));
-const body = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print([...body.matchAll(/.{0,200}(by itself|Let it trade|practice money).{0,200}/g)].map(m=>m[0]).slice(0,4));
-await t.snap('lab');
+await page.getByRole('button',{name:'Let it trade by itself'}).click({timeout:8000}); await page.waitForTimeout(4000);
+await t.snap('start-form');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-16));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Let it trade').slice(1).join(' Let it trade ').slice(0,1200));
