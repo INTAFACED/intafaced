@@ -1,18 +1,7 @@
 t = await home('phone'); page = t.page;
-await page.evaluate(() => { localStorage.setItem('__cut', '1'); localStorage.removeItem('__cutlog'); });
-await page.addInitScript(() => {
-  if (window.__w3) return; window.__w3 = true;
-  const real = window.fetch.bind(window);
-  window.fetch = async (input, init) => {
-    const url = String(input?.url ?? input);
-    if (localStorage.getItem('__cut') && /\/venue\/(convert\/submit|orders\/by-client-id)/.test(url)) {
-      if (/submit/.test(url)) { const r = await real(input, init); await r.clone().text(); localStorage.setItem('__cutlog', 'lost after ' + r.status); }
-      throw new TypeError('Failed to fetch');
-    }
-    return real(input, init);
-  };
-});
-await page.reload(); await page.waitForTimeout(8000);
 await page.goto(new URL('/coin/SOL', page.url()).href); await page.waitForTimeout(6000);
-await t.snap('phone-sol');
-print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.innerText.replace(/\n+/g, ' ')).filter(Boolean).slice(-10)));
+await page.getByRole('button', { name: 'Buy', exact: true }).last().tap();
+await page.waitForTimeout(3000);
+const s = page.getByRole('dialog').last();
+await t.snap('phone-sol-buy');
+print(await s.evaluate((el) => [el.innerText.replace(/\n+/g, '|').slice(0, 400), [...el.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.innerText.replace(/\n+/g, ' ')).join(' / ')]));
