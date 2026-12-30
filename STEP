@@ -1,3 +1,7 @@
-await page.waitForTimeout(2000);
-print((await page.locator('body').innerText()).slice(0,900));
-await t.snap('money-after');
+await page.goto(kit.PUBLIC+'/coin/BTC'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Sell',exact:true}).filter({visible:true}).last().click(); await page.waitForTimeout(2000);
+let d=page.getByRole('dialog').last();
+print((await d.getByRole('button').allInnerTexts()).join(' | '));
+const all=d.getByRole('button',{name:/^All/}); if(await all.count()) await all.last().click(); await page.waitForTimeout(2000);
+await d.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
+print((await d.innerText()).split('Bitcoin\n').pop().slice(0,700));
