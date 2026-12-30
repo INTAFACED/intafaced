@@ -1,1 +1,2 @@
-print('alive', Object.keys(globalThis));
+const pg = globalThis.q.page;
+let s = await pg.locator('body').innerText(); print(s.slice(s.lastIndexOf('Sell Ethereum')));
