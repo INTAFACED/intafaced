@@ -164,6 +164,8 @@ export interface Row {
   acts?: readonly Act[];
   /** It was read from exactly the typed text: an answer, an alert, a move of money. */
   typed?: true;
+  /** The command has a payment route. Even a refusal belongs to it. */
+  moneyRoute?: true;
   /** The text only names several markets, and this row belongs to that: no other answer to the same names takes its place. */
   named?: true;
   /** Is the figure in the title good or bad for the person? Never the only sign: it carries + or − too. */
