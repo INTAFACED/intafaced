@@ -11,6 +11,7 @@ import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { veil } from '../../../base/veil';
 import { still } from '../../../base/known';
+import { usePart } from '../../../base/use-live';
 import type { Dec, Live, Market, MarketId, Position, Time, Trade } from '../../../plug';
 import type { Alert, Alerts } from '../../../plug/markets';
 import {
@@ -751,7 +752,11 @@ function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
     c = r.candle,
     s = useSlot(stage.state),
     plug = usePlug(),
-    q = useFeed(useMemo(() => plug.quote(m.id), [plug, m.id])),
+    // Stage supplies the candle. The quote only changes this row's freshness and whether the candle is still on its way.
+    q = usePart(
+      useMemo(() => plug.quote(m.id), [plug, m.id]),
+      () => stage.waits,
+    ),
     late = useLate(!c && s.is === 'loading');
   if (!c)
     return (
