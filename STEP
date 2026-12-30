@@ -1,4 +1,3 @@
-const b = globalThis.__b.page;
-await b.getByRole('button',{name:/^Pay \$6/}).click(); await kit.wait(4000); print('REVIEW: ' + await globalThis.__room(b));
-const h = b.getByRole('button',{name:/^Hold to pay/}); await h.hover(); await b.mouse.down(); await kit.wait(2300); await b.mouse.up(); await kit.wait(12000); print('PAID: ' + await globalThis.__room(b));
-await page.bringToFront(); await kit.wait(6000); print('A card: ' + await globalThis.__room(page)); await t.snap('ask-answered');
+await page.getByRole('button',{name:'Back',exact:true}).first().click().catch(()=>{}); await kit.wait(800); await globalThis.__form(); await page.getByRole('tab',{name:'Split'}).click(); await kit.wait(2000);
+const i = await page.locator('body').innerText(); print(i.slice(i.indexOf('\nPay\nAsk'), i.indexOf('Between you and others')).replace(/\n+/g,' / '));
+print(await page.locator('input:visible').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder)));
