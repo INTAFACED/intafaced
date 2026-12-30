@@ -1,5 +1,2 @@
-await page.getByRole('button',{name:'Close',exact:true}).last().click(); await t.draws(10);
-await page.getByRole('button',{name:/^Order from your own wallet/}).click({timeout:8000}); await t.draws(30);
-print(page.url().replace(/https:\/\/[^/]+/,''));
-print((await page.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(0,700));
-await t.snap('lap-wallet-order');
+const d = page.getByRole('dialog').last(); print(await d.count()? (await d.innerText()).replace(/\n+/g,' / ').slice(0,900) : 'no dialog');
+await t.snap('lap-wallet-order2');
