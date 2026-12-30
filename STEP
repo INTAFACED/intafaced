@@ -1,24 +1,9 @@
-t = await home('phone'); page = t.page;
-await t.go('/').catch(()=>{}); await page.waitForTimeout(1500);
-const need = page.locator('button.need');
-const list = async () => (await need.allInnerTexts()).map((x) => x.replace(/\n+/g, ' '));
-const shut = async () => { for (let i = 0; i < 5; i++) { const x = page.getByRole('button', { name: 'Close this page' }); if (!(await x.count())) break; await x.last().click().catch(() => {}); await page.waitForTimeout(500); } };
-const held = [];
-await page.route('**/api/v1/venue/submit', (r) => { print('submit kept waiting'); held.push(r); });
-const seen = page.waitForRequest('**/api/v1/venue/submit', { timeout: 60000 }).catch(() => null);
-const run = t.long('BTC', 150, { stop: false }).then((x) => 'done: ' + x, (e) => 'err: ' + e.message.slice(0, 80));
-await seen; await page.waitForTimeout(500);
-await shut(); await t.go('/').catch((e)=>print(e.message.slice(0,60))); await page.waitForTimeout(800);
-print('home', await list());
-const pend = need.filter({ hasText: 'no answer yet' });
-if (await pend.count()) {
-  await pend.first().click(); await page.waitForTimeout(500);
-  await t.snap('pending-open');
-  print('pending opens', ((await page.locator('body').innerText()).replace(/\n+/g,' | ')).slice(-300));
-}
-for (const r of held.splice(0)) await r.abort();
-await page.waitForTimeout(3800);
-print('open review then', ((await page.locator('body').innerText()).replace(/\n+/g,' | ')).slice(-260));
-await shut(); await t.go('/').catch(()=>{}); await page.waitForTimeout(800);
-print('left', await list());
-await page.unroute('**/api/v1/venue/submit');
+t = await home('laptop'); page = t.page;
+await t.go('/').catch(()=>{}); await page.waitForTimeout(1000);
+await page.getByRole('button', { name: 'Follow a trader' }).or(page.getByRole('link', { name: 'Follow a trader' })).first().click();
+await page.waitForTimeout(3000);
+const mask = (s) => s.replace(/0x[0-9a-fA-F]{3,}(\s*…\s*[0-9a-fA-F]+)?/g, '0x…').replace(/\n+/g, ' | ');
+print(mask(await page.locator('main').last().innerText()).slice(0, 900));
+const r = await page.request.post('https://api.hyperliquid.xyz/info', { data: { type: 'recentTrades', coin: 'HYPE' } });
+const rows = r.ok() ? await r.json() : [];
+print('public trades answer', r.status(), rows.length, 'distinct sides', new Set(rows.flatMap((x) => x.users ?? [])).size);
