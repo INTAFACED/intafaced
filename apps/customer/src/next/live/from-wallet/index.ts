@@ -308,7 +308,7 @@ const SCALE = 10n ** 18n;
 const slipped = (units: bigint, bps: number): bigint => (units * BigInt(10_000 - bps)) / 10_000n;
 const share = (bps: number): Dec => str((BigInt(bps) * SCALE) / 10_000n);
 
-const CANT_SEND = 'This wallet can only sign so far, and this has to be sent to the network. Another wallet that you connect can do it.';
+const CANT_SEND = 'Your wallet can’t send this yet. Another wallet that you connect can.';
 export function createFromWallet(deps: FromWalletDeps): FromWallet {
   const { api, userId, address } = deps,
     wait = deps.wait ?? ((ms: number) => new Promise<void>((go) => setTimeout(go, ms)));

@@ -611,8 +611,8 @@ describe('before anybody signs', () => {
     const only = stand({ sends: false });
     expect(known(only.it.now.read()).repeats).toBe(false);
     for (const ask of [swap(), weekly, stop]) {
-      expect(of(only, ask)).toMatchObject([{ words: expect.stringContaining('can only sign') }]);
-      expect(await only.it.review(ask)).toMatchObject({ refused: 'next.not_now', words: expect.stringContaining('can only sign') });
+      expect(of(only, ask)).toMatchObject([{ words: expect.stringContaining('can’t send this yet') }]);
+      expect(await only.it.review(ask)).toMatchObject({ refused: 'next.not_now', words: expect.stringContaining('can’t send this yet') });
     }
     const balances = EXAMPLES.wallet.empty.balances.map((b) => (isAt(b.token, USDC) ? { ...b, allowedForOrders: '500' } : b));
     const allowed = stand({ sends: false, view: { ...EXAMPLES.wallet.empty, balances } });
@@ -630,7 +630,7 @@ describe('before anybody signs', () => {
     };
     const late = stand({ sends: false, view, answer });
     expect(of(late, swap())).toEqual([]);
-    expect((await reviewed(late)).stop).toContain('can only sign');
+    expect((await reviewed(late)).stop).toContain('can’t send this yet');
     expect(only.pay).not.toHaveBeenCalled();
   });
   // Catches: a service, or whoever stands between, that has the wallet sign or allow something else than what is on the screen.
