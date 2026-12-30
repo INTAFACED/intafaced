@@ -13,6 +13,7 @@
     "@intafaced/exchange-contract": 1,
     "@intafaced/feature-kit": 1,
     "@intafaced/feature-test-kit": 6,
+    "@intafaced/follow-sum": 9,
     "@intafaced/i18n": 1,
     "@intafaced/ledger-client": 2,
     "@intafaced/market-data": 1,

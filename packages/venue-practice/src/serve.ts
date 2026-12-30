@@ -10,6 +10,7 @@ import { symbolOf, type ListedCoin } from './market.js';
 import { pastDoor } from './past-door.js';
 import { ratesOfMany } from './rates.js';
 import { PracticeStore } from './store.js';
+import { traderPast } from './trader-past.js';
 import { PracticeVenue } from './venue.js';
 
 /** Its own id: a person's account, orders and sessions on another exchange are never mixed with these. */
@@ -109,6 +110,7 @@ export async function startPracticeServer(
     took: (what, line) => log({ msg: `practice.${what}`, ...line }),
   });
 
+  let listed: readonly ListedCoin[] = store.listing();
   let again: NodeJS.Timeout | null = null;
   const wanted = options.coins === null ? null : new Set(options.coins);
   const listMarkets = async (): Promise<void> => {
@@ -117,6 +119,7 @@ export async function startPracticeServer(
       const markets = (await reader.markets()).filter((m) => wanted === null || wanted.has(m.coin)).map(listedOf);
       if (closed) return;
       store.keepListing(markets);
+      listed = markets;
       venue.list(markets);
       reader.watch(venue.coins());
     } catch (error) {
@@ -145,11 +148,18 @@ export async function startPracticeServer(
       return { sizeDecimals: venue.sizeDecimalsOf(coin), bid: px(best?.bids), ask: px(best?.asks) };
     },
   });
+  const followed = traderPast({
+    addresses,
+    prices: reader,
+    listed: () => listed,
+    book: (coin) => venue.book(symbolOf(coin), 1),
+    dexs: options.dexs,
+  });
   const asked = new Set<http.ServerResponse>();
   const server = http.createServer((req, res) => {
     asked.add(res);
     res.once('close', () => asked.delete(res));
-    if (!past(req, res)) answer(req, res);
+    if (!past(req, res) && !followed(req, res)) answer(req, res);
   });
   /** Until everybody who asked something has the answer. A stream has begun its own and never ends, so nobody waits for that. */
   const answered = async (): Promise<void> => {

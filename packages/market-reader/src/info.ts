@@ -14,6 +14,7 @@ const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = {
   past: 600,
   owed: 1_000,
   replay: 880,
+  follow: 880,
   later: 400,
 };
 /**
@@ -21,6 +22,11 @@ const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = {
  * busy account asks 300 to 720 (weighed for twelve accounts, 26 Dec 2026): with less it stood still for up to a minute in the middle.
  */
 const REPLAY_WEIGHT = 720;
+/**
+ * Months of a trader's past take 500 to 2,000. Whoever asks for them is told that it takes some minutes, and has the answer at once the next time.
+ * They have the ceiling of the replay lookups, which read forty markets ahead for some minutes after every start: below it nobody's months would begin.
+ */
+const FOLLOW_WEIGHT = 300;
 /**
  * What a full hour's funding may ask in a minute: six markets. On 26 Dec 2026 it went before everything with 180 of them, and no chart came
  * for four minutes. It may use the room above the charts, so a busy minute never stops it, and what it asks doesn't count among what makes
@@ -58,7 +64,7 @@ const BESIDE_WEIGHT = 560;
 const BESIDE_PAST_WEIGHT = 120;
 /** A chart that nobody asked for again in this time has been passed by: it is not read any more. */
 const WANTED_MS = 15_000;
-const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'owed', 'replay', 'later'];
+const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'owed', 'replay', 'follow', 'later'];
 
 /** External: the exchange answers at most this many rows to one read. */
 export const CANDLES_PER_READ = 5_000;
@@ -111,6 +117,7 @@ const nothingYet = (): Record<ReadTurn, Went> => ({
   past: nothing(),
   owed: nothing(),
   replay: nothing(),
+  follow: nothing(),
   later: nothing(),
 });
 
@@ -121,6 +128,7 @@ export class InfoLine {
   private readonly beside: MinuteBudget;
   private readonly owedBudget: MinuteBudget;
   private readonly replayBudget: MinuteBudget;
+  private readonly followBudget: MinuteBudget;
   private readonly bookBudget: MinuteBudget;
   private readonly waiting = new Set<Waiting>();
   private heldUntilMs = 0;
@@ -142,6 +150,7 @@ export class InfoLine {
     this.beside = new MinuteBudget(clock);
     this.owedBudget = new MinuteBudget(clock);
     this.replayBudget = new MinuteBudget(clock);
+    this.followBudget = new MinuteBudget(clock);
     this.bookBudget = new MinuteBudget(clock);
   }
 
@@ -155,8 +164,8 @@ export class InfoLine {
     if (signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
     const askedMs = this.clock();
     if (turn === 'replay' || turn === 'person') this.accountMs = askedMs;
-    if (turn === 'replay') {
-      await this.queue({ request: null, weight, askedMs, signal }, 'replay').answer;
+    if (turn === 'replay' || turn === 'follow') {
+      await this.queue({ request: null, weight, askedMs, signal }, turn).answer;
       return;
     }
     const most = turn === 'past' ? BESIDE_PAST_WEIGHT : BESIDE_WEIGHT;
@@ -256,15 +265,24 @@ export class InfoLine {
     const now = this.clock();
     const held = Math.max(0, this.heldUntilMs - now);
     if (this.unpaced) return held;
-    const lineWait = Math.max(held, this.budget.waitMs(weight, turn === 'later' ? this.mostLater(now) : MOST_WEIGHT[turn]));
+    const lineWait = Math.max(
+      held,
+      this.budget.waitMs(weight, turn === 'later' ? this.mostLater(now) : turn === 'follow' ? this.mostFollow(now) : MOST_WEIGHT[turn]),
+    );
     if (turn === 'owed') return Math.max(lineWait, this.owedBudget.waitMs(weight, OWED_WEIGHT));
     if (turn === 'replay') return Math.max(lineWait, this.replayBudget.waitMs(weight, REPLAY_WEIGHT));
+    if (turn === 'follow') return Math.max(lineWait, this.followBudget.waitMs(weight, FOLLOW_WEIGHT));
     return turn === 'person' && this.shouldPacePerson(weight) ? Math.max(lineWait, this.nextPacedMs - now) : lineWait;
   }
 
   private mostLater(now: number): number {
     if (now - this.accountMs < ACCOUNT_LEFT_MS) return LATER_BESIDE_ACCOUNT;
     return now - this.personMs < PEOPLE_LEFT_MS ? LATER_BESIDE_PEOPLE : MOST_WEIGHT.later;
+  }
+
+  /** Somebody who pastes an account needs most of a minute at once, so a trader's months wait until they have it. */
+  private mostFollow(now: number): number {
+    return now - this.accountMs < ACCOUNT_LEFT_MS ? FOLLOW_WEIGHT : MOST_WEIGHT.follow;
   }
 
   private bookGoes({ request, weight }: Waiting): boolean {
@@ -275,7 +293,7 @@ export class InfoLine {
   /** The best of each turn, the first turn first. */
   private next(): Waiting[] {
     const before = (a: Waiting, b: Waiting): boolean =>
-      a.turn === 'later' || a.turn === 'past' || a.turn === 'owed' || a.turn === 'replay'
+      a.turn === 'later' || a.turn === 'past' || a.turn === 'owed' || a.turn === 'replay' || a.turn === 'follow'
         ? a.wantedMs < b.wantedMs
         : a.wantedMs > b.wantedMs;
     const best = new Map<ReadTurn, Waiting>();
@@ -341,6 +359,7 @@ export class InfoLine {
       return;
     }
     if (one.turn === 'replay') this.replayBudget.spend(one.weight);
+    else if (one.turn === 'follow') this.followBudget.spend(one.weight);
     else if (one.turn === 'owed') this.owedBudget.spend(one.weight);
     else if (one.turn !== 'later') this.liveBudget.spend(one.weight);
     this.budget.spend(one.weight);
