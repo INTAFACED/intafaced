@@ -1,10 +1,10 @@
-const b = globalThis.__b, c = globalThis.__c, n = globalThis.__n;
-print('freed', await globalThis.__free(n.one), await globalThis.__free(n.cn));
-print('C->one', await globalThis.__rename(c, n.one));
-print('B->cn', await globalThis.__rename(b, n.cn));
-const p = await home('phone'); globalThis.__p = p;
-await p.page.goto('https://app.local-test.invalid/money'); await p.page.waitForTimeout(8000);
-await p.page.getByRole('button',{name:'Split',exact:true}).tap(); await p.page.waitForTimeout(3000);
-await p.snap('split-phone-1');
-print(await globalThis.__body(p, 500));
-print((await kit.pressable(p.page)).slice(-600));
+const n = globalThis.__n, p = globalThis.__p;
+await p.page.getByRole('textbox',{name:'The whole bill'}).fill('10');
+for (const name of [n.one, n.cn]) {
+  await p.page.getByRole('textbox',{name:'With'}).fill(name); await p.page.waitForTimeout(5000);
+  await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(2000);
+}
+await p.page.getByRole('textbox',{name:'For',exact:true}).fill('pizza'); await p.page.waitForTimeout(3000);
+await p.snap('split-warn-phone');
+print(await globalThis.__body(p, 800));
+print((await kit.pressable(p.page)).slice(-500));
