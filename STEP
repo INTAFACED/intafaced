@@ -53,7 +53,7 @@ async function sample(tester,width,mode,trace=false){
 print(kit.here.sha)
 for(const width of [1920,5120]){
  for(let i=0;i<3;i++){
-  const tester=await kit.openTester()
-  try{await sample(tester,width,'cold',i===0);await sample(tester,width,'warm',i===0)}finally{await tester.ctx.close()}
+ await sample(t,width,'cold',i===0)
+ await sample(t,width,'warm',i===0)
  }
 }
