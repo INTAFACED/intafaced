@@ -1,14 +1,1 @@
-const d = page.locator('dialog.window.ink'); const innerHeightGuess = 700;
-const seen = () => d.evaluate(el => { const s = el.querySelector('[aria-selected=true]'); if(!s) return null; const r=s.getBoundingClientRect(); let p=s.parentElement; while(p && p!==el && !(p.scrollHeight>p.clientHeight+2 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p=p.parentElement; const b=(p??el).getBoundingClientRect(), i = el.querySelector('input'); return { q: i.value, sel: [i.selectionStart,i.selectionEnd], row: s.innerText.replace(/\n/g,' ').slice(0,30), inView: r.top>=b.top-1 && r.bottom<=b.bottom+1, rowY: [Math.round(r.top),Math.round(r.bottom)], list: [Math.round(b.top), Math.round(b.bottom)], scrolled: p?.scrollTop, rows: el.querySelectorAll('[role=option]').length }; });
-const close = async () => { const v = page.viewportSize(); await page.mouse.click(v.width-40, v.height-300); await page.waitForTimeout(1500); print('after click outside: visible', await d.isVisible(), page.url().split('?')[1]); };
-for (const [w,h] of [[5120,1440],[1366,768]]) {
-  await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(1500);
-  await page.keyboard.press('Control+k'); await d.waitFor({state:'visible'}); await page.waitForTimeout(700);
-  await d.locator('input').first().fill('e'); await page.waitForTimeout(900);
-  for (let k=0;k<22;k++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(60); }
-  await page.waitForTimeout(700); print(w, 'before close', await seen()); await close();
-  await page.keyboard.press('Control+k'); await d.waitFor({state:'visible'}); await page.waitForTimeout(900);
-  print(w, 'reopened', await seen()); print(await t.snap('long-restored-'+w));
-  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(500); print(w, 'next arrow', await seen());
-  await d.locator('input').first().fill(''); await close();
-}
+print(await page.evaluate(() => { const host = document.querySelector('dialog.window')?.parentElement ?? document.querySelector('.boxes')?.parentElement ?? document.body; const d = document.createElement('dialog'); d.className='window ink'; const list = document.createElement('div'); list.style.cssText='height:100px;overflow:auto'; for (let i=0;i<30;i++){const r=document.createElement('div'); r.textContent='row '+i; r.style.height='20px'; list.append(r);} d.append(list); host.append(d); const closed = getComputedStyle(d).display; list.lastChild.scrollIntoView({block:'nearest'}); d.showModal(); const after = list.scrollTop; list.lastChild.scrollIntoView({block:'nearest'}); const whenOpen = list.scrollTop; d.close(); d.remove(); return { closedDisplay: closed, scrolledByCallWhileClosed: after, scrolledByCallWhileOpen: whenOpen }; }));
