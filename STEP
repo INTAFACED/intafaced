@@ -1,3 +1,5 @@
 page.setDefaultTimeout(20000);
-await page.locator('[data-menu="ticket2"]').click(); await page.waitForTimeout(700);
-print((await page.locator(':popover-open').allInnerTexts()).join(' / ').slice(0,600));
+await page.locator(':popover-open').getByText('Close',{exact:true}).click(); await page.waitForTimeout(1500);
+print(await page.locator('.orderForm').count());
+print(await page.locator('.study').evaluateAll(n=>n.map(x=>x.className+' :: '+x.innerText.slice(0,900))));
+await t.snap('one-ticket');
