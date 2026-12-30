@@ -1,11 +1,9 @@
 const h = 'trader_055ea19db4fe';
 const amount = () => page.getByRole('textbox', { name: /You ask for|Amount|split|You pay|total|bill/i }).or(page.locator('input[inputmode="decimal"]:visible')).first();
-const btn = () => page.locator('button:visible').filter({ hasText: /^(Ask @|Ask \d|Say how much|Choose a name|Ask$)/ }).last();
+const btn = () => page.locator('button:visible').filter({ hasText: /^(Ask @|Ask \d|Say how much)/ }).last();
 const run = async (label) => {
   for (const v of ['12.345', '12.3456', '0.001', '1.250', '12.34', '0', '']) {
-    const inputs = page.locator('input[inputmode="decimal"]:visible');
-    const n = await inputs.count();
-    await inputs.nth(n - 1).fill(v);
+    await page.locator('input[inputmode="decimal"]:visible').first().fill(v);
     await page.waitForTimeout(700);
     const b = btn();
     const words = (await b.count()) ? (await b.innerText()).replace(/\n/g, ' ') : '(no button)';
