@@ -1,2 +1,0 @@
-const cp = process.getBuiltinModule('node:child_process'), S = process.env.LOCAL_STACK_STATE;
-print(cp.spawnSync('bash', ['-c', `grep practice.minute ${S}/logs/test-venue.log | tail -n 6 | cut -c150-1500; grep -v practice.minute ${S}/logs/test-venue.log | tail -n 12 | cut -c1-300`], { encoding: 'utf8' }).stdout);
