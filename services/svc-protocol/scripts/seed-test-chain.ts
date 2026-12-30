@@ -28,6 +28,7 @@ import {
   type Hex,
 } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
+import { ensureSignedPayments } from '../src/chain/test-dollars.js';
 
 const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
 // LOCAL TEST the two support judges: anvil's public dev accounts 1 and 2.
@@ -173,6 +174,8 @@ async function seed(out: string) {
         const claimEscrow = await seedClaimLinkParts(clients());
         writeFileSync(out, `${JSON.stringify({ ...record, tokens: TEST_TOKENS, claimEscrow }, null, 2)}\n`);
       }
+      for (const symbol of await ensureSignedPayments(clients(), artifact('TestToken'), [TEST_TOKENS.USD, TEST_TOKENS.USDC]))
+        console.log(`${symbol}: takes signed payments now`);
       const accounts = await ensureAccountParts(clients(), out);
       if (accounts) console.log(`smart accounts: factory ${accounts.accountFactory}`);
       const venue = await ensureVenueParts(clients(), out);
