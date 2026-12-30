@@ -5,7 +5,7 @@ import { hexOf } from '@intafaced/feature-kit';
 import { throughout } from '@intafaced/feature-test-kit';
 import { parseTransaction } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, onTestFinished } from 'vitest';
 import type { Running } from '../src/server.js';
 import { Watch } from '../src/watch.js';
 import { signWith, until, usd, World, type Human } from './support/world.js';
@@ -41,9 +41,26 @@ const some = async (name: string): Promise<Human[]> => {
   return all;
 };
 
+// These tests share two running services. Restore inherited methods as well as own ones, even on a test timeout.
+function preserve<T extends object>(target: T, ...keys: (keyof T)[]) {
+  const saved = keys.map((key) => [key, Object.getOwnPropertyDescriptor(target, key)] as const);
+  const restore = () => {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(target, key, descriptor);
+      else Reflect.deleteProperty(target, key);
+    }
+  };
+  onTestFinished(restore);
+  return restore;
+}
+
 // Catches: two payments that are each as much as there is, both taken, and the second one eating the next money that comes in.
 it('what is there is promised once, by a payment or a link, whichever service is asked', async () => {
   const [people, bob] = [await some('pair'), await w.person('bob')];
+  let paused = true;
+  onTestFinished(async () => {
+    if (paused) await w.chain.automine(true);
+  });
   await w.chain.automine(false);
   for (const [i, one] of people.entries()) {
     const [first, second] = [await words(one, 'bob', '30'), i % 2 === 0 ? await words(one, 'bob', '30') : await link(one, '30')];
@@ -55,6 +72,7 @@ it('what is there is promised once, by a payment or a link, whichever service is
     expect((await w.ok(one, call.OVERVIEW_READ)).held).toBe('30');
   }
   await w.chain.automine(true);
+  paused = false;
   await w.chain.mine(1);
   await until('all of it to have left', () => Promise.all(people.map((p) => w.balance(p))), { good: (all) => all.every((x) => x === 0n) });
   expect((await w.balance(bob)) % usd(30)).toBe(0n);
@@ -86,6 +104,7 @@ it('only one of the two sends at a time', async () => {
   const numbers: number[] = [];
   for (const { network } of [w.app, other.running.app]) {
     const { client } = network;
+    preserve(client, 'sendRawTransaction');
     const real = client.sendRawTransaction;
     Object.assign(client, {
       sendRawTransaction: async (what: Parameters<typeof real>[0]) => {
@@ -109,7 +128,9 @@ it('says that there isn’t enough only once it knows what has left already', as
   // Neither service hears of a block for a moment.
   let letGo: () => void = () => undefined;
   const later = new Promise<void>((resolve) => (letGo = resolve));
+  onTestFinished(() => letGo());
   for (const { network } of [w.app, other.running.app]) {
+    preserve(network, 'head');
     const real = network.head.bind(network);
     Object.assign(network, { head: () => later.then(real) });
   }
@@ -141,7 +162,7 @@ it('says that there isn’t enough only once it knows what has left already', as
 it('both say that payments wait while the one that sends can’t get anything out, and that it is over once they go again', async () => {
   const [gil, ann] = [await w.person('gil', { dollars: 30 }), await w.person('ann')];
   const apps = [w.app, other.running.app];
-  const real = apps.map(({ network: { client } }) => client.sendRawTransaction);
+  const restore = apps.map(({ network }) => preserve(network.client, 'sendRawTransaction'));
   let tries = 0;
   const takesNothing = () => {
     tries++;
@@ -161,7 +182,7 @@ it('both say that payments wait while the one that sends can’t get anything ou
   expect([...heard]).toEqual(['waiting']);
   for (const url of [w.url, other.url])
     expect((await w.ask(gil, call.OVERVIEW_READ, { by: url })).json).toMatchObject({ standing: { service: 'waiting' } });
-  apps.forEach(({ network }, i) => Object.assign(network.client, { sendRawTransaction: real[i] }));
+  restore.forEach((undo) => undo());
   await until('it to arrive', () => w.balance(ann), { good: (x) => x === usd(10) });
   await until('both to say that it goes', both, { good: (say) => say.every((x) => x === 'on') });
 });
@@ -175,40 +196,46 @@ it.each([
   const apps = [w.app, other.running.app];
   let letGo: () => void = () => undefined;
   const later = new Promise<void>((resolve) => (letGo = resolve));
+  onTestFinished(() => letGo());
   let held: number | null = null;
   const sent = [0, 0];
+  const restore = apps.map(({ network }) => preserve(network.client, 'estimateGas', 'sendRawTransaction'));
   const real = apps.map(({ network: { client } }) => ({ estimateGas: client.estimateGas, sendRawTransaction: client.sendRawTransaction }));
-  apps.forEach(({ network: { client } }, i) =>
-    Object.assign(client, {
-      estimateGas: async (what: Parameters<typeof client.estimateGas>[0]) => {
-        if (held === null) {
-          held = i;
-          await later;
-        }
-        return real[i]!.estimateGas(what);
-      },
-      sendRawTransaction: (what: Parameters<typeof client.sendRawTransaction>[0]) => {
-        sent[i] = (sent[i] ?? 0) + 1;
-        return real[i]!.sendRawTransaction(what);
-      },
-    }),
-  );
-  await w.ok(hana, call.PAYMENT_SIGN, await words(hana, to, '10'));
-  const first = await until('one of them to begin', () => held, { good: (i) => i !== null });
-  // As when the line to the database breaks, or nothing was heard on it for too long.
-  const cut = await w.app.sql`
-    SELECT pg_terminate_backend(a.pid) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
-    WHERE l.locktype = 'advisory' AND l.granted AND a.application_name = 'svc-personal-pay' AND a.state LIKE 'idle in transaction%'`;
-  expect(cut).toHaveLength(1);
-  await until('the other one to pay it', () => w.balance(ivo), { good: (x) => x === usd(10) });
-  // A question that comes in meanwhile gets a new line, and the turn isn't on it.
-  const by = [w.url, other.url][first ?? 0]!;
-  await Promise.all(Array.from({ length: asks }, () => w.ok(hana, call.OVERVIEW_READ, { by })));
-  letGo();
-  const app = apps[first ?? 0]!;
-  await until('the first one to go on', () => app.sawAt, { good: (at) => at > Date.now() - 100 });
-  expect([sent[first ?? 0], sent[1 - (first ?? 0)]]).toEqual([0, 1]);
-  apps.forEach(({ network }, i) => Object.assign(network.client, real[i]));
+  try {
+    apps.forEach(({ network: { client } }, i) =>
+      Object.assign(client, {
+        estimateGas: async (what: Parameters<typeof client.estimateGas>[0]) => {
+          if (held === null) {
+            held = i;
+            await later;
+          }
+          return real[i]!.estimateGas(what);
+        },
+        sendRawTransaction: (what: Parameters<typeof client.sendRawTransaction>[0]) => {
+          sent[i] = (sent[i] ?? 0) + 1;
+          return real[i]!.sendRawTransaction(what);
+        },
+      }),
+    );
+    await w.ok(hana, call.PAYMENT_SIGN, await words(hana, to, '10'));
+    const first = await until('one of them to begin', () => held, { good: (i) => i !== null });
+    // As when the line to the database breaks, or nothing was heard on it for too long.
+    const cut = await w.app.sql`
+      SELECT pg_terminate_backend(a.pid) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+      WHERE l.locktype = 'advisory' AND l.granted AND a.application_name = 'svc-personal-pay' AND a.state LIKE 'idle in transaction%'`;
+    expect(cut).toHaveLength(1);
+    await until('the other one to pay it', () => w.balance(ivo), { good: (x) => x === usd(10) });
+    // A question that comes in meanwhile gets a new line, and the turn isn't on it.
+    const by = [w.url, other.url][first ?? 0]!;
+    await Promise.all(Array.from({ length: asks }, () => w.ok(hana, call.OVERVIEW_READ, { by })));
+    letGo();
+    const app = apps[first ?? 0]!;
+    await until('the first one to go on', () => app.sawAt, { good: (at) => at > Date.now() - 100 });
+    expect([sent[first ?? 0], sent[1 - (first ?? 0)]]).toEqual([0, 1]);
+  } finally {
+    letGo();
+    restore.forEach((undo) => undo());
+  }
   expect(await w.balance(hana)).toBe(usd(20));
 });
 
@@ -220,29 +247,31 @@ it('says that the network is away and waits a moment before it tries again, and 
   let goOn: () => void = () => undefined;
   const later = new Promise<void>((resolve) => (goOn = resolve));
   const away = () => Promise.reject(new Error('503 the node is away'));
-  const real = apps.map(({ network: { client } }) => client.estimateGas);
+  onTestFinished(() => goOn());
+  const restore = apps.flatMap(({ network }) => [preserve(network.client, 'estimateGas'), preserve(network, 'balance')]);
   let tries = 0;
-  for (const { network } of apps) Object.assign(network.client, { estimateGas: () => later.then(() => (tries++, away())) });
-  await w.ok(lea, call.PAYMENT_SIGN, pays);
-  await w.ok(lea, call.LINK_SIGN, its);
-  for (const { network } of apps) Object.assign(network, { balance: away });
-  goOn();
-  await until('both to have been tried', () => tries, { good: (n) => n >= 2 });
-  for (const by of [w.url, other.url]) {
-    const says = () => w.ok(lea, call.OVERVIEW_READ, { by });
-    const now = await until('it to say so', says, { good: ({ standing }) => standing.service === 'waiting', seconds: 10 });
-    expect([now.sent[0]?.waitsFor, now.links[0]?.waitsFor]).toEqual(['service', 'service']);
+  try {
+    for (const { network } of apps) Object.assign(network.client, { estimateGas: () => later.then(() => (tries++, away())) });
+    await w.ok(lea, call.PAYMENT_SIGN, pays);
+    await w.ok(lea, call.LINK_SIGN, its);
+    for (const { network } of apps) Object.assign(network, { balance: away });
+    goOn();
+    await until('both to have been tried', () => tries, { good: (n) => n >= 2 });
+    for (const by of [w.url, other.url]) {
+      const says = () => w.ok(lea, call.OVERVIEW_READ, { by });
+      const now = await until('it to say so', says, { good: ({ standing }) => standing.service === 'waiting', seconds: 10 });
+      expect([now.sent[0]?.waitsFor, now.links[0]?.waitsFor]).toEqual(['service', 'service']);
+    }
+    // Two of them, each once a second, and a round every 40 milliseconds.
+    const before = tries;
+    await throughout(2_000, () => undefined);
+    expect(tries - before).toBeGreaterThan(0);
+    expect(tries - before).toBeLessThanOrEqual(6);
+  } finally {
+    goOn();
+    restore.forEach((undo) => undo());
   }
-  // Two of them, each once a second, and a round every 40 milliseconds.
-  const before = tries;
-  await throughout(2_000, () => undefined);
-  expect(tries - before).toBeGreaterThan(0);
-  expect(tries - before).toBeLessThanOrEqual(6);
   // The control: the same network, and now it answers again.
-  apps.forEach(({ network }, i) => {
-    Object.assign(network.client, { estimateGas: real[i] });
-    Reflect.deleteProperty(network, 'balance');
-  });
   await until('it to arrive', () => w.balance(max), { good: (x) => x === usd(10) });
   await w.until('the link to be open', () => w.link(lea, its.at.code), 'open');
   for (const by of [w.url, other.url])
@@ -257,6 +286,7 @@ it('keeps its turn for as long as it sends, however slow the network is', async 
   const its = await words(jon, 'kai', '10');
   await w.ok(jon, call.PAYMENT_SIGN, its);
   const { client } = w.app.network;
+  preserve(client, 'estimateGas', 'sendRawTransaction');
   const { estimateGas, sendRawTransaction } = client;
   const turns: number[][] = [];
   const whoHasTheTurn = async () =>
