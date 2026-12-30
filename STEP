@@ -1,6 +1,3 @@
-const m=await home('phone'); const q=m.page;
-await m.go('/money'); await q.waitForTimeout(3000);
-await q.getByRole('button',{name:'Buy',exact:true}).first().tap(); await q.waitForTimeout(4000);
-let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(0,900)); await m.snap('buy');
-await q.getByText(/^Ethereum$/).filter({visible:true}).first().tap().catch(e=>print(e.message.slice(0,100))); await q.waitForTimeout(7000);
-s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print('ETH', s.slice(0,1500)); await m.snap('eth-phone');
+const m=await open('phone'); const q=m.page;
+await q.getByText('From my wallet',{exact:true}).filter({visible:true}).first().tap(); await q.waitForTimeout(7000);
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.indexOf('Buy Ethereum'),s.indexOf('Buy Ethereum')+1200)); await m.snap('from-wallet');
