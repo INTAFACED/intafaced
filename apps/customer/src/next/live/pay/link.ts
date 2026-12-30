@@ -46,11 +46,19 @@ function wasKept(): Held | null {
     return null;
   }
 }
-/** The keys of links that were made here, of everybody but `who`: whoever has such a key can collect that money. */
+/**
+ * What this part of the app keeps for whoever pays: the keys of their links, which can collect that money, and what they confirmed and nobody has
+ * answered yet, with its signatures and its note. It is there for a reload, and it goes with a sign-out. When they come back the service says what became
+ * of it. What it hasn't got is shown as made elsewhere, so nothing is paid a second time without being asked about; `pay-made` has to go as well for that.
+ */
+const PRIVATE = /^intafaced\.next\.(.+)\.pay-(?:links|waits|made)$/;
+/** Everybody's but that of `who`. */
 function sweep(who: string | null): void {
   try {
-    for (const key of Object.keys(localStorage))
-      if (/^intafaced\.next\..+\.pay-links$/.test(key) && key !== `intafaced.next.${who}.pay-links`) localStorage.removeItem(key);
+    for (const key of Object.keys(localStorage)) {
+      const whose = PRIVATE.exec(key)?.[1];
+      if (whose !== undefined && whose !== who) localStorage.removeItem(key);
+    }
   } catch {
     // Nothing is kept here at all.
   }

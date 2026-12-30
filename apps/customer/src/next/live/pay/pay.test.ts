@@ -307,6 +307,29 @@ describe('paying somebody', () => {
     expect((await reviewed(after)).open).toEqual([]);
   });
 
+  // Catches: somebody who signs out while a payment has no answer, comes back, finds nothing of it here, and pays it a second time.
+  it('finds what had no answer again after a sign-out, and asks before the same person is paid once more', async () => {
+    const s = stand((c) => (c.path.endsWith('/sign') || c.method === 'GET' ? LOST : null)),
+      first = await reviewed(s);
+    expect((await s.pay.send(first, [])).result).toBe('unanswered');
+    // Nothing is left here, and the service knows of it without a signature.
+    const its = payment(1, 'to_sign', { id: first.id, payBefore: new Date(Date.now() + 3e6).toISOString() }),
+      after = stand(
+        (c) => (c.path === `/v1/payments/${first.id}/words` ? { ok: true, data: { payment: its, paidTo, toSign: [toSign(1)] } } : null),
+        { ...emptyOverview, sent: [its] },
+      ),
+      again = await reviewed(after, draft({ opened: 8 }));
+    expect(again.open).toMatchObject([{ id: first.id, state: 'not there', may: ['finish'] }]);
+    expect(await after.pay.send(again, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
+    expect(after.sign).not.toHaveBeenCalled();
+    // Going on with it is the same payment: the same id and the same number, which the token takes once.
+    const same = await reviewed(after, { do: 'answer', item: first.id });
+    expect(same.id).toBe(first.id);
+    expect(await after.pay.send(same, [])).toMatchObject({ result: 'accepted' });
+    expect(signs(after).map((c) => c.path)).toEqual([`/v1/payments/${first.id}/sign`]);
+    expect(after.sign.mock.calls).toEqual(s.sign.mock.calls);
+  });
+
   it('offers no second answer to an ask whose payment has no answer yet', async () => {
     const id = itemsOf(overview, () => null).find((x) => x.may.includes('yes'))!.id,
       s = stand(
@@ -600,6 +623,38 @@ describe('a link', () => {
       stop();
     }
   });
+  // Catches: "you collected it" to whoever came second, whose wallet got nothing.
+  it('says that it was collected only to whoever has the money, also when the answer was lost', async () => {
+    const stop = open('sam').stop,
+      claim = claimTypedData(at, `0x${'cd'.repeat(32)}`, ME),
+      by = (me: boolean): Link => ({
+        ...linkForMe,
+        state: 'collected',
+        arrived: true,
+        can: [],
+        collectedBy: me ? { handle: 'sam', handleThen: null, me: true } : null,
+      });
+    try {
+      for (const me of [true, false]) {
+        const s = stand((c) =>
+          c.path.endsWith('/collect')
+            ? LOST
+            : c.path === `/v1/links/${linkForMe.code}`
+              ? { ok: true, data: { link: by(me), claim: null } }
+              : null,
+        );
+        s.came.set({ link: linkForMe, claim });
+        expect(await s.pay.collect()).toMatchObject(
+          me ? { result: 'accepted', item: linkForMe.id } : { result: 'refused', code: 'personal_pay.link_not_open' },
+        );
+        const [item] = itemsOf({ ...emptyOverview, links: [by(me)] }, () => null);
+        expect(item?.state).toBe(me ? 'collected' : 'ended');
+      }
+    } finally {
+      forgetLink();
+      stop();
+    }
+  });
   it('leaves the address at once, and its secret goes to nobody', async () => {
     history.replaceState(null, '', new URL(linkUrl(location.origin, linkForMe.code, secret)).pathname + `#pay=${linkForMe.code}.${secret}`);
     watchPayLinks(box<string | null | undefined>('sam'))();
@@ -669,13 +724,15 @@ describe('a link', () => {
   });
 
   // Catches: the key of a link that somebody made and nobody has collected yet, left behind in the browser after they signed out.
-  it('leaves no key of a link that was made here to the next person', () => {
-    localStorage.setItem('intafaced.next.sam.pay-links', JSON.stringify({ one: secret }));
+  // Catches: a signed payment and what it was for, readable in a browser that its owner has left.
+  it('leaves nothing of what they paid to whoever uses this browser next', () => {
+    const own = ['pay-links', 'pay-waits', 'pay-made'];
+    for (const name of own) localStorage.setItem(`intafaced.next.sam.${name}`, JSON.stringify({ one: secret }));
     localStorage.setItem('intafaced.next.sam.wallet', '"mine"');
     const who = box<string | null | undefined>(undefined),
       stop = watchPayLinks(who);
     who.set('sam');
-    expect(localStorage.getItem('intafaced.next.sam.pay-links')).toContain(secret);
+    for (const name of own) expect(localStorage.getItem(`intafaced.next.sam.${name}`)).toContain(secret);
     who.set(null);
     expect(left()).not.toContain('ab'.repeat(8));
     expect(localStorage.getItem('intafaced.next.sam.wallet')).toBe('"mine"');

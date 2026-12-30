@@ -128,9 +128,19 @@ export function ofLink(l: Link, url: string | null): PayItem | null {
   if (l.state === 'to_sign') return null;
   const mine = l.from.me,
     back = l.goes === 'back',
-    // In a wallet already: then it is there, and `final` says whether the network could still undo it.
-    state: PayState =
-      l.state !== 'leaving' ? LINK[l.state] : l.arrived ? (back ? 'back' : 'collected') : back ? 'going back' : 'collecting';
+    elses = !mine && !l.collectedBy?.me && !back && (l.state === 'collected' || l.state === 'leaving'),
+    // In a wallet already: then it is there, and `final` says whether the network could still undo it. In somebody else's it is over for whoever looks.
+    state: PayState = elses
+      ? 'ended'
+      : l.state !== 'leaving'
+        ? LINK[l.state]
+        : l.arrived
+          ? back
+            ? 'back'
+            : 'collected'
+          : back
+            ? 'going back'
+            : 'collecting';
   return {
     id: l.id,
     kind: 'link',
