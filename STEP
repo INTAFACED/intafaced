@@ -34,12 +34,8 @@ const view=st=>[st.positions.map(p=>[p.size,p.markPrice]),st.orders.map(o=>[o.si
 const receipt=async()=> (await d.count()?await kit.squash(d):'').slice(0,480);
 const ledger=async()=>{const st=await state();let q=0n,g=0n,fees=0n;for(const f of st.fills){const a=u(f.amount)*(f.side==='buy'?1n:-1n);q+=a;g-=a*u(f.price);fees+=u(f.venueFee)+u(f.builderFee)}
 print('totals',st.fills.length,s(q),s(g/D),s(fees),s(u('10000')+g/D-fees),st.free,st.summary.equity,st.funding.length,view(st),sent())};
-const checkout=(await import('node:child_process')).execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();print('app checkout',checkout);if(checkout!==kit.readStatus().sha)throw Error('checkout mismatch');
-const x=await state();await F.windowsAway(page);globalThis.__sent.length=0;await page.reload();await form().waitFor();await kit.wait(3300);const y=await state();print('after reload UI',await F.positionsShown(page),await F.ordersShown(page),await F.accountShown(page));print('unchanged',same(x.fills,y.fills),same(x.orders,y.orders),same(x.positions,y.positions),x.free===y.free,sent());
-{
-const st=await state();const output=st.fills.map(({filledAt,side,price,amount,venueFee,builderFee})=>[filledAt,side,price,amount,venueFee,builderFee]);print('ledger',output);print('account',drop(st.summary));print('balance',(await ask('/balances')).map(drop));await ledger();
-}
-const st=await state();const h=(await ask('/order-history',EPOCH)).map(x=>x.order);
-for(const o of h){const fills=st.fills.filter(f=>o.venueOrderId&&f.venueOrderId===o.venueOrderId||o.venueClientOrderId&&f.venueClientOrderId===o.venueClientOrderId);
-print(o.symbol,o.side,o.status,o.origin,o.amount,o.filled,o.reduceOnly,o.trigger?.price??'-',o.trigger?.state??'-',o.trigger?.triggeredAt??'-','parent index',o.parentClientOrderId?h.findIndex(x=>x.venueClientOrderId===o.parentClientOrderId):-1,'fills',fills.length,s(fills.reduce((a,f)=>a+u(f.amount),0n)))}
-print('final',kit.readStatus().sha,st.free,st.positions.length,st.orders.length,st.fills.length,st.funding.length);
+const st=await state(),h=(await ask('/order-history',EPOCH)).map(x=>x.order);
+const match=(f,o)=>!!((o.venueOrderId&&f.venueOrderId===o.venueOrderId)||(o.venueClientOrderId&&f.venueClientOrderId===o.venueClientOrderId));
+print('once',st.fills.every(f=>h.filter(o=>match(f,o)).length===1),'quantities',h.every(o=>st.fills.filter(f=>match(f,o)).reduce((a,f)=>a+u(f.amount),0n)===u(o.filled)));
+for(const o of h.filter(o=>o.origin==='take_profit'&&o.status==='filled'))print('target parent',Boolean(o.parentClientOrderId),Object.keys(o).filter(k=>/parent|link/i.test(k)&&o[k]!=null));
+await ledger()
