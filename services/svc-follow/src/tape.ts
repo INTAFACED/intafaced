@@ -1,4 +1,4 @@
-import { mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { div, mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { DAY_MS, HOUR_MS, type Bars, type Funding, type Fill, type Market, type Run, type Tape, type Terms } from '@intafaced/follow-sum';
 import type { AccountReading, BarReading, MarketReading } from './source.js';
 
@@ -213,6 +213,24 @@ export function tapeOf(
       ),
     },
   };
+}
+
+/** The hour of all these in which a price went farthest, from its lowest to its highest or the other way: 100 to 78 is 0.22, 78 to 100 is 0.282. */
+export function sharpestOf(
+  bars: Tape['bars'],
+  { fromMs, untilMs }: Span,
+): { readonly coin: string; readonly atMs: number; readonly part: Amount } | null {
+  let most: ReturnType<typeof sharpestOf> = null;
+  for (const [coin, lengths] of bars)
+    for (const { barMs, rows } of lengths) {
+      if (barMs !== HOUR_MS) continue;
+      for (const { openMs, open, high, low, close } of rows) {
+        if (openMs < fromMs || openMs >= untilMs || low <= ZERO) continue;
+        const part = div(high - low, close < open ? high : low, 'ceil');
+        if (most === null || part > most.part) most = { coin, atMs: openMs, part };
+      }
+    }
+  return most;
 }
 
 /** What holding cost is read in pieces of so many days at most, and between two of them somebody sees that it goes on. */

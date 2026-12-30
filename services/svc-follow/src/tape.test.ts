@@ -4,7 +4,7 @@ import { parseAmount as $ } from '@intafaced/ledger-client/money';
 import { expect, it } from 'vitest';
 import { Source, type AccountReading } from './source.js';
 import { gapsIn } from './store.js';
-import { barsFor, coinsOf, piecesOf, ratesFor } from './tape.js';
+import { barsFor, coinsOf, piecesOf, ratesFor, sharpestOf } from './tape.js';
 
 const UNTIL = 500 * DAY_MS;
 const WINDOW = { fromMs: UNTIL - 90 * DAY_MS, untilMs: UNTIL };
@@ -151,4 +151,29 @@ it('asks for the exchange’s rates in as few reads as it can, the most hours fi
   const many = Array.from({ length: 60 }, (_, n) => day(9, { coin: `C${n}`, hours: n + 1 }));
   const most = ratesFor(many, WINDOW);
   expect([most.length, most[0]?.coin]).toEqual([24, 'C59']);
+});
+
+// Catches: somebody told that prices in these markets hardly jumped, by an hour nobody asked about, by a shorter bar, or by a fall read as a smaller rise.
+it('finds the sharpest hour, down or up, and only in the time that was asked for', () => {
+  const at = (n: number) => UNTIL - n * HOUR_MS;
+  const row = (openMs: number, [open, high, low, close]: readonly string[]) => ({
+    openMs,
+    open: $(open!),
+    high: $(high!),
+    low: $(low!),
+    close: $(close!),
+  });
+  const hours = (...rows: ReturnType<typeof row>[]) => ({ barMs: HOUR_MS, rows });
+  const calm = row(at(9), ['100', '101', '99', '100']);
+  const fell = row(at(5), ['100', '100', '78', '80']);
+  const rose = row(at(4), ['80', '100', '80', '99']);
+  const span = { fromMs: at(20), untilMs: UNTIL };
+  expect(sharpestOf(new Map([['BTC', [hours(calm, fell)]]]), span)).toEqual({ coin: 'BTC', atMs: at(5), part: $('0.22') });
+  const all = new Map([
+    ['BTC', [hours(calm, fell)]],
+    ['HYPE', [hours(rose), { barMs: 60_000, rows: [row(at(3), ['1', '9', '1', '9'])] }]],
+  ]);
+  expect(sharpestOf(all, span)).toEqual({ coin: 'HYPE', atMs: at(4), part: $('0.25') });
+  expect(sharpestOf(all, { fromMs: at(20), untilMs: at(5) })).toEqual({ coin: 'BTC', atMs: at(9), part: $('0.020202020202020203') });
+  expect(sharpestOf(new Map(), span)).toBeNull();
 });

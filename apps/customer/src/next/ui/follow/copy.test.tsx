@@ -10,7 +10,7 @@ import type { FollowLook, FollowPart, FollowRow } from '../../plug/follow.ts';
 import type { FollowCopies, FollowCopy } from '../../plug/follow-copy.ts';
 import { FollowPhone } from './phone.tsx';
 import { FollowRoom } from './index.tsx';
-import { copyNow, holdsNothing, inCents, notYet, theirRow, upTo } from './copy-words.ts';
+import { copyNow, doesWords, holdsNothing, inCents, notYet, theirRow, upTo } from './copy-words.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const live = <T,>(value: T): Live<T> => {
@@ -290,6 +290,16 @@ it('page, copy and reasons add up as they stand there', () => {
 });
 
 // Catches: "Your copy $999.81" beside "It lost $219.86", and nobody says that the comparison ends an hour earlier.
+// Catches: a stop that reads as a promise, and somebody who learns only from their loss how far a price can jump past it.
+it('says before the yes that a jump goes past the stop, and how far one went', () => {
+  const { terms } = seen('a', 'holder'),
+    says = (sharpest: Parameters<typeof doesWords>[1]['sharpest']) => doesWords(terms, { mostLoss: '0.5', sharpest }).join(' ');
+  expect(says({ coin: 'HYPE', at: Date.UTC(2026, 11, 3, 14), part: '0.1312' })).toContain(
+    'it sells only where the jump ends. The sharpest hour in their markets while they traded was *13.2%* (HYPE, 3 Dec 2026), and the next jump can be larger.',
+  );
+  expect(says(null)).toContain('isn’t known');
+});
+
 it('says when the comparison lacks how the copy ended', () => {
   expect(upTo({ from: NOW - 7_200_000, until: NOW }, null)).not.toContain('how it ended');
   expect(upTo({ from: NOW - 7_200_000, until: NOW }, NOW + 60_000)).toContain('how it ended, is added after the next full hour');

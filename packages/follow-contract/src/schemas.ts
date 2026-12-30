@@ -201,6 +201,11 @@ export const answerSchema = z.object({
   worstFall: amount.nullable(),
   /** By the known prices it can't have been deeper than this in between. Show it with `worstFall` where the two differ. */
   worstFallAtMost: amount.nullable(),
+  /**
+   * The hour in which a price moved farthest while they traded it, as a part of the price: 0.13. A stop met on such a way sells where it can and not at
+   * its own price. Null: no price of an hour is known. Absent in answers from before.
+   */
+  sharpest: z.object({ market: z.string(), at: instantSchema, part: amount }).nullable().optional(),
   /** When the loss limit ended it. */
   stoppedAt: instantSchema.nullable(),
   /** When the exchange closed everything by force. */

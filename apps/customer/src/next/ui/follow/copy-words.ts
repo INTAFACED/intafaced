@@ -57,7 +57,7 @@ export function askFirst(a: FollowAnswer): { readonly says: string; readonly yes
   return null;
 }
 /** All that the yes is about, in sentences. A piece between two stars is lit. */
-export function doesWords(t: FollowTerms, mostLoss: Dec): readonly string[] {
+export function doesWords(t: FollowTerms, { mostLoss, sharpest }: Pick<FollowAnswer, 'mostLoss' | 'sharpest'>): readonly string[] {
   return [
     `It copies their *next* trades *as soon as it sees them*, mostly within seconds.${t.delaySeconds ? ` The answer counted with ${late(t.delaySeconds)}.` : ''} What they hold already is left alone.`,
     t.size === 'theirs'
@@ -65,7 +65,9 @@ export function doesWords(t: FollowTerms, mostLoss: Dec): readonly string[] {
       : `At most *${dollars(t.money)} in one market* and ${dollars(mul(t.money, '3', 'floor'))} in all, at any time.`,
     ...(t.stop === null ? [] : [`Every order has a stop *${percent(t.stop)} away*.`]),
     `Once *${dollars(mul(t.money, mostLoss, 'floor'))}* is lost it closes everything and ends for good.`,
-    `If a price jumps past a stop it can lose more than that, but never more than the *${dollars(t.money)}* it got.`,
+    // A stop is no promise: how far a price really went in one hour says what can lie beyond it.
+    `If a price jumps past a stop, it sells only where the jump ends. ${sharpest ? `The sharpest hour in their markets while they traded was *${percent(sharpest.part, { up: true })}* (${sharpest.coin}, ${day(sharpest.at)}), and the next jump can be larger.` : 'How far prices jumped in their markets isn’t known.'}`,
+    `So it can lose more than its limits say, but never more than the *${dollars(t.money)}* it got.`,
     'If it may have missed how they got out of a trade, it closes its own.',
   ];
 }
