@@ -23,6 +23,7 @@ import {
 } from '../../../features/protocol/plain';
 import type { KeeperCall, Start } from '../../../features/protocol/protected-account/keeper-viem';
 import { readNonce } from '../../../features/protocol/embedded-wallet/venue-deposit';
+import { peopleWalletSchema } from '@intafaced/personal-pay-contract';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { round } from '../../base/dec';
 import type { Dec, Known, Refused } from '../../plug';
@@ -30,6 +31,7 @@ import type {
   Account,
   Asked,
   Draft,
+  Found,
   Helped,
   MainKey,
   Offer,
@@ -49,6 +51,7 @@ import {
   BUSY,
   KEY_WORDS,
   LATE,
+  nobodyOf,
   MOVED_ON,
   no,
   NO_WALLET,
@@ -104,7 +107,7 @@ export interface Flight {
   readonly data: string;
 }
 export interface ProtectedDeps {
-  readonly api: () => Pick<ApiClient, 'call'>;
+  readonly api: () => Pick<ApiClient, 'call' | 'scopedRest'>;
   readonly userId: Store<string | null>;
   /** The wallet of this person, also while it isn't open. */
   readonly everyday: Store<string | null>;
@@ -126,6 +129,8 @@ export interface ProtectedDeps {
    */
   readonly names: Store<ReadonlyMap<string, string>>;
   readonly call: (address: string, name: string) => Promise<unknown>;
+  /** Whether payments between people run here, whose service knows where somebody's wallet is. */
+  readonly byName: Store<boolean>;
   /** Accounts they said are theirs, on a device that has neither a key of it nor its everyday wallet. */
   readonly theirs: Keeps<readonly string[]>;
   readonly draft: Keeps<Draft | null>;
@@ -881,6 +886,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
           everyday,
           everydayHere: same(everyday, get(wallet)),
           device: canHoldMainKey() ? 'can hold it' : 'can’t',
+          byName: get(deps.byName),
         },
       };
     }),
@@ -925,6 +931,31 @@ export function createProtected(deps: ProtectedDeps): Protected {
         },
       };
     }),
+    async find(typed): Promise<Found | Refused> {
+      const text = typed.trim(),
+        name = text.replace(/^@/, '');
+      if (/^0x/i.test(text) || !deps.byName.read()) {
+        const to = readAddress(text);
+        return 'refused' in to ? to : { who: { address: to.address, name: names.read().get(low(to.address)) ?? null }, odd: null };
+      }
+      if (!/^\w{3,32}$/.test(name)) return no('protected.name', 'This isn’t a name. It has 3 to 32 letters, digits and underscores.');
+      const user = userId.read(),
+        now = await deps.api().scopedRest('people-pay', `/v1/people/${name}/wallet`, peopleWalletSchema, { method: 'GET' });
+      if (userId.read() !== user) return OTHER;
+      if (!now.ok) return nobodyOf(now, name);
+      const { handle, address, changed } = now.data,
+        /** What they call this address themselves stays. An older @name doesn't. */
+        own = names.read().get(low(address));
+      return {
+        who: { address, name: own && !own.startsWith('@') ? own : `@${handle}` },
+        odd:
+          changed === null
+            ? null
+            : changed.what === 'renamed'
+              ? `@${changed.typed} is called @${handle} now.`
+              : `The name @${handle} belongs to somebody else than when you last had to do with it. Ask them first.`,
+      };
+    },
     async makeKey() {
       const { addressOfKey } = await chain();
       return keep(makeMainKey(addressOfKey));
