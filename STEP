@@ -1,9 +1,17 @@
-await page.getByRole('button',{name:/^Set it/}).first().click(); await page.waitForTimeout(2500);
-await t.snap('limit-set');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,60}(Day limit|limit).{0,120}/i)?.[0]);
-print(await t.long('BTC', 40000, { leverage: 10 }));
-await page.waitForTimeout(3000);
-print(await t.close('BTC', {}));
-await page.waitForTimeout(5000);
-await t.snap('after-close');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+const state = async (tag) => {
+  await t.go('/home'); await page.waitForTimeout(6000);
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
+  await page.keyboard.type('day limit'); await page.waitForTimeout(3000);
+  print(tag, 'SEARCH:', (await page.getByRole('option').allInnerTexts()).join(' / ').replace(/\s+/g,' '));
+  await t.snap(tag + '-search');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  const body = (await page.locator('body').innerText()).replace(/\s+/g,' ');
+  print(tag, 'HOME:', (body.match(/.{0,100}(Day limit|Daily limit).{0,120}/gi)||[]).join(' || '));
+  await t.snap(tag + '-home');
+};
+await state('reached');
+await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
+await page.keyboard.type('long btc 100'); await page.waitForTimeout(3000);
+print('ORDER:', (await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,200}(limit).{0,200}/i)?.[0]);
+await t.snap('reached-order');
+await page.keyboard.press('Escape');
