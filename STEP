@@ -1,7 +1,21 @@
-const seen = []; const f = (r) => { if (/candle/i.test(r.url())) seen.push([new URL(r.url()).pathname, !!r.serviceWorker?.()]); };
-page.context().on('request', f);
-await page.goto(new URL('/trade/futures?symbol=NEAR-PERP', page.url()).href);
+globalThis.got = {};
+const f = async (r) => { const u = new URL(r.url()); if (u.pathname === '/api/v1/venue/candles') { try { const j = await r.json(); globalThis.got[u.searchParams.get('symbol') + ' ' + u.searchParams.get('interval')] = j; } catch {} } if (u.pathname === '/api/v1/together') print('together', (r.request().postData() || u.search).slice(0, 200)); };
+page.on('response', f);
+await page.goto(new URL('/trade/futures?symbol=ARB-PERP', page.url()).href);
 await page.waitForTimeout(8000);
-page.context().off('request', f);
-print(seen.length, seen.slice(0, 5));
-print(await page.evaluate(async () => ({ sw: !!navigator.serviceWorker?.controller, res: performance.getEntriesByType('resource').filter((e) => /candle/i.test(e.name)).map((e) => new URL(e.name).pathname).slice(0, 3) })));
+page.off('response', f);
+print(Object.keys(globalThis.got));
+const saved = Date.now() - 6 * 3600e3; globalThis.hits = [];
+await page.route(/\/api\/v1\/venue\/candles/, async (route) => {
+  const u = new URL(route.request().url()); const j = globalThis.got[u.searchParams.get('symbol') + ' ' + u.searchParams.get('interval')];
+  if (!j || u.searchParams.get('symbol') !== 'ARB-PERP') return route.fallback();
+  globalThis.hits.push(u.search);
+  await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...j, value: j.value.filter((c) => Date.parse(c.openAt) <= saved), asOf: new Date(saved).toISOString(), catchingUp: true }) });
+});
+await page.goto(new URL('/trade/futures?symbol=ARB-PERP', page.url()).href);
+await page.waitForTimeout(12000);
+print('hits', globalThis.hits.length, globalThis.hits.slice(0, 3));
+print(await t.snap('held3-laptop'));
+await page.unrouteAll({ behavior: 'ignoreErrors' });
+await page.waitForTimeout(12000);
+print(await t.snap('held3-laptop-after'));
