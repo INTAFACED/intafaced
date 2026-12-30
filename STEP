@@ -1,10 +1,5 @@
-const n = globalThis.__n, p = globalThis.__p;
-await p.page.getByRole('textbox',{name:'The whole bill'}).fill('10');
-for (const name of [n.one, n.cn]) {
-  await p.page.getByRole('textbox',{name:'With'}).fill(name); await p.page.waitForTimeout(5000);
-  await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(2000);
-}
-await p.page.getByRole('textbox',{name:'For',exact:true}).fill('pizza'); await p.page.waitForTimeout(3000);
-await p.snap('split-warn-phone');
-print(await globalThis.__body(p, 800));
+const p = globalThis.__p;
+await p.page.getByRole('button',{name:/^Ask 2 people/}).tap(); await p.page.waitForTimeout(12000);
+await p.snap('split-refused-phone');
+print(await globalThis.__body(p, 700));
 print((await kit.pressable(p.page)).slice(-500));
