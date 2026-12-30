@@ -1,5 +1,3 @@
-await t.go('/money');
-await t.snap('money');
-print((await page.locator('body').innerText()).slice(0,2500));
-print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,900));
-print((await page.getByRole('link').allInnerTexts()).join(' | ').slice(0,900));
+await page.getByRole('button',{name:'Your account'}).or(page.getByRole('link',{name:'Your account'})).first().click(); await page.waitForTimeout(4000);
+await t.snap('account');
+print((await page.locator('body').innerText()).slice(0,3000));
