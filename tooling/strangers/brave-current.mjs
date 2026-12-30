@@ -380,6 +380,37 @@ async function warmSearch(page) {
     await measureSearch(page, 2, false, { block, arm, phase: 'idle' });
     await wait(350);
     await measureSearch(page, 1, false, { block, arm, phase: 'immediate' });
+    if (start === 6) {
+      await wait(350);
+      await page.keyboard.press('Control+k');
+      await page.locator('dialog[open] .cmdPanel input[role=combobox]:focus').waitFor({ timeout: 5000 });
+      await page.keyboard.type('so');
+      await wait(125);
+      await page.keyboard.type('l');
+      await wait(1200);
+      const card = page.locator('dialog[open] .cmdPanel button.pricecard').filter({ has: page.locator('b small', { hasText: /^SOL$/ }) });
+      const clicked = await card.click({ timeout: 2000 }).then(
+        () => true,
+        () => false,
+      );
+      const selected =
+        clicked &&
+        (await page
+          .waitForFunction(
+            () =>
+              !document.querySelector('dialog[open] .cmdPanel') &&
+              document.querySelector('[data-box=chart1] .chart')?.dataset.market === 'SOL-PERP',
+            null,
+            { timeout: 4000 },
+          )
+          .then(
+            () => true,
+            () => false,
+          ));
+      report('open price', JSON.stringify({ block, arm, clicked, selected }));
+      if (!selected) failures.push(arm + ' click');
+      if (await page.locator('dialog[open] .cmdPanel').isVisible()) await page.keyboard.press('Escape');
+    }
     const account = await page.locator('.topbar [data-goes=account]').count();
     report('block-end', JSON.stringify({ block, arm, plots, errors, account, ...feed }));
     if (!account || errors || !Object.values(feed).some(Boolean)) failures.push('desk ' + block);
@@ -541,7 +572,20 @@ async function measureSearch(page, turn, native, label) {
     if (observeCard) {
       const preview = sample.transitions?.some(([v]) => v.endsWith(' / ' + sample.query.toUpperCase() + ' / true'));
       const continuous = sample.states?.length === 1 && sample.states[0][0] === 'ok';
-      report('persistence', JSON.stringify({ turn, ...label, preview, continuous, sameCard: sample.sameCard, last: sample.latest }));
+      const actionable =
+        sample.latest === 'ok' &&
+        (await page
+          .locator('dialog[open] .cmdPanel button.pricecard')
+          .click({ trial: true, timeout: 1500 })
+          .then(
+            () => true,
+            () => false,
+          ));
+      report(
+        'persistence',
+        JSON.stringify({ turn, ...label, preview, continuous, sameCard: sample.sameCard, last: sample.latest, actionable }),
+      );
+      if (!actionable) failures.push(label.arm + ' actionability ' + turn);
       if (sample.latest === 'ok' && sample.sameCard !== true) failures.push('remounted ' + turn);
       if (sample.latest === 'ok' && turn % 6 === 0) {
         const week = page.locator('dialog[open] .cmdPanel .inkline .tabs button').filter({ hasText: /^1W$/ }).first();
@@ -579,8 +623,19 @@ async function measureSearch(page, turn, native, label) {
       !sample.after
     )
       failures.push('key or answer ' + turn);
-    for (let n = 0; n < 2 && (await page.locator('dialog[open] .cmdPanel').isVisible()); n++) await page.keyboard.press('Escape');
+    let presses = 0;
+    while (presses < 2 && (await page.locator('dialog[open] .cmdPanel').isVisible())) {
+      await page.keyboard.press('Escape');
+      presses++;
+    }
     await page.locator('dialog[open] .cmdPanel').waitFor({ state: 'hidden', timeout: 3000 });
+    if (observeCard) {
+      const restored = await page.evaluate(
+        () => !document.querySelector('.chartPreview') && !document.querySelector('dialog[open] .cmdPanel'),
+      );
+      report('escape', JSON.stringify({ turn, ...label, presses, restored }));
+      if (presses !== 1 || !restored) failures.push(label.arm + ' escape ' + turn);
+    }
     if (paired || (production && (investigate || sample.focus > 100 || sample.after > 100 || label?.phase === 'diagnostic'))) {
       const frames = await page.evaluate(() =>
         window.slowFrames.filter((f) => f.at + f.duration >= window.searchTrial.open && f.at <= window.searchTrial.lastFrame),

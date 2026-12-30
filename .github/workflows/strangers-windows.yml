@@ -29,8 +29,8 @@ concurrency:
 env:
   TURBO_TELEMETRY_DISABLED: 1
   # Both frontends are production TEST builds. Only the probes come from this branch.
-  PARENT_PRODUCT: 42e7bd8e364f3044572dd4a0e572521366ecbb96
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && 'c97f46e51b5a6e5eca599b3fa7ed4c5d0cefc307' || github.sha }}
+  PARENT_PRODUCT: 3a8fc8f6b6ebfac5571f31e6537837eac896ec52
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && '4514a2223c18ca67d6a439b40cea9ea45973a65c' || github.sha }}
 
 jobs:
   build-practice-js:
