@@ -1,4 +1,5 @@
-print(await t.out(500));
-await t.go('/money'); await t.draws(20);
+await kit.wait(25000); await t.draws(30);
 const x = await page.locator('body').innerText();
 print(x.slice(x.indexOf('From outside'), x.indexOf('Pay somebody')));
+print(x.slice(x.indexOf('What moved'), x.indexOf('Month by month')));
+await t.snap('money-after-out');
