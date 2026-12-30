@@ -1,1 +1,1 @@
-const p=t.page; print(await txt(p,'.fo-looks')); await ph.page.goto(new URL('/follow', ph.page.url()).href); await kit.wait(4000); print('phone', await txt(ph.page,'.fo-looks'));
+const p=t.page; print(await txt(p,'.fo-looks'))
