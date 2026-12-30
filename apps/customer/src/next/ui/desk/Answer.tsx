@@ -13,6 +13,7 @@ import { ENTER, keys } from '../../base/keys.ts';
 import { still } from '../../base/known.ts';
 import { notHere, notPaid, paidThen } from '../../base/paid-then.ts';
 import { LAST_TRADE, asksMissed, asksNext, asksSafe, dealNamed, lastNamed, namedIn, tradesNamed } from '../glass/stage-ask.ts';
+import { useAge } from '../../base/prices.ts';
 import { useAll } from '../../base/use-live.ts';
 import type { BOOKED, toldOf } from '../glass/stage-told.ts';
 import { useMissed } from './after/Away';
@@ -90,6 +91,8 @@ function Safe({ asked, clear }: { asked: string; clear: () => void }) {
     p.money?.moves ?? NEVER,
   ])
     useFeed<unknown>(feed);
+  // A price in it says of when it is once nothing arrives any more.
+  useAge(p.quotes);
   if (!home) return <div className="pending">Searching…</div>;
   const told = home === 'missing' ? null : home.toldOf(p, asked);
   return told ? <Said told={told} /> : <NoMatches asked={asked} clear={clear} />;
@@ -278,6 +281,7 @@ function Compare({ asked, clear, takes }: { asked: string; clear: () => void; ta
     board = useFeed<unknown>(p.daily?.board ?? NONE);
   const kinds = val(useFeed(p.markets));
   for (const feed of [p.quotes, p.daily?.assets ?? NEVER]) useFeed<unknown>(feed);
+  useAge(p.quotes);
   const told = home && home !== 'missing' ? home.toldOf(p, asked) : null,
     /** As they stood first: a price that turns the answer round never changes what Enter opens. */
     [first, hold] = useState<string | null>(null),

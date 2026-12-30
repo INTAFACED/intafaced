@@ -6,15 +6,20 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { still } from '../../base/known.ts';
 import { clockTime } from '../../base/shared.ts';
 import { cell } from '../../live/cell.ts';
-import type { Account, Known, Market, Plug, Quote, Who } from '../../plug.ts';
-import type { Asset, MarketsPart } from '../../plug/markets.ts';
+import type { Account, Draft, Known, Market, Plug, Preview, Quote, Said, Who } from '../../plug.ts';
+import type { Asset, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Times } from '../columns/times.tsx';
+import { DraftSum } from '../glass/sums.tsx';
 import { CoinSlim, PhoneCoin } from './coin.tsx';
 import { Top } from './forms.tsx';
+import { Dock } from './dock.tsx';
 import { PhoneHome } from './home.tsx';
 
 vi.mock('./candles.tsx', () => ({ PhoneCandles: () => null }));
+vi.stubGlobal('reportError', (e: unknown) => {
+  throw e;
+});
 vi.mock('./lens.tsx', () => ({ Lens: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -34,6 +39,8 @@ const btc = partial<Asset>({
   markets: ['BTC-PERP'],
   about: null,
 });
+const waits = still<never>({ is: 'loading' });
+const unread = { equity: null, free: null, marginUsed: null };
 const figures = partial<Quote>({ mark: '48816', change24h: '0.0169' });
 
 let box: HTMLElement, root: Root;
@@ -63,12 +70,18 @@ afterAll(() => {
   vi.restoreAllMocks();
 });
 
-function draw(what: ReactNode, first: Known<Quote> = { is: 'known', value: figures, at: NOON }, home = false) {
+function draw(
+  what: ReactNode | ((plug: Plug) => ReactNode),
+  first: Known<Quote> = { is: 'known', value: figures, at: NOON },
+  home = false,
+) {
   const quote = cell<Quote>(first),
     quotes = cell<Readonly<Record<string, Quote>>>({ is: 'known', value: {}, at: NOON });
   const plug = partial<Plug>({
     who: still(known(partial<Who>({ as: 'person', name: 'TEST', blocked: null }))),
-    markets: still(known([partial<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', kind: 'perp', priceStep: () => '1' })])),
+    markets: still(
+      known([partial<Market>({ id: 'BTC-PERP', base: 'BTC', name: 'Bitcoin', quote: 'USDC', kind: 'perp', priceStep: () => '1' })]),
+    ),
     quotes,
     quote: () => quote,
     lately: still(known({})),
@@ -85,7 +98,9 @@ function draw(what: ReactNode, first: Known<Quote> = { is: 'known', value: figur
     worth: () => still(known([])),
     change: () => still({ is: 'loading' }),
     watchlist: { ...still<readonly string[]>(known([])), set: vi.fn() },
-    preview: () => null as never,
+    preview: () => partial<Preview>({ problems: [], price: '48816', size: '0.01', before: unread, after: unread }),
+    book: () => still({ is: 'loading' }),
+    say: () => partial<Said>({ draft: null, parts: [], problems: [], next: [] }),
     previewChanges: still(known(0)),
     ...(home
       ? {}
@@ -93,12 +108,27 @@ function draw(what: ReactNode, first: Known<Quote> = { is: 'known', value: figur
           daily: partial<MarketsPart>({
             assets: still(known([btc])),
             asset: () => still(known(btc)),
-            board: still(known({ rows: {}, groups: [] })),
+            alerts: { ...waits, ways: waits } as never,
+            lists: waits as never,
+            inbox: waits as never,
+            board: still(
+              known({
+                rows: { BTC: partial<Figures>({ day: '0.0169', counts: true }) },
+                groups: [{ group: 'crypto', count: 3, rose: 2, fell: 1, middle: '0.0169', volume: '1' }],
+              }),
+            ),
+            find: (words) => (/btc|bitcoin/i.test(words) ? [partial<Found>({ asset: btc, why: null })] : []),
           }),
         }),
   });
   const times = new Times(plug, false);
-  act(() => root.render(<HouseIs.Provider value={partial<House>({ plug, times, open: vi.fn() })}>{what}</HouseIs.Provider>));
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, times, open: vi.fn() })}>
+        {typeof what === 'function' ? what(plug) : what}
+      </HouseIs.Provider>,
+    ),
+  );
   return {
     set: (next: Known<Quote>) =>
       act(() => {
@@ -179,5 +209,86 @@ it('names one minute everywhere when a last price still comes in offline', () =>
   page.set({ is: 'known', value: figures, at: last });
   const words = `Offline, prices of ${clockTime(last)}`;
   expect([...box.querySelectorAll('.c-aged')].map((one) => one.textContent)).toEqual([words, words]);
+  page.end();
+});
+
+/** Types into the phone's Search, as a keyboard does, and lets its files and its answer come. */
+async function types(words: string) {
+  const field = box.querySelector('input')!;
+  await act(async () => {
+    field.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, words);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.dynamicImportSettled();
+  });
+  await vi.waitFor(() => act(async () => expect(found()).toMatch(/48,816|Bitcoin|coins rose/)));
+}
+const found = () => box.querySelector('.found')?.textContent ?? '';
+const SEARCH = (plug: Plug) => (
+  <Dock
+    plug={plug}
+    open={vi.fn()}
+    under={false}
+    covered={false}
+    here={null}
+    room="home"
+    visit={vi.fn()}
+    box={{ current: box as HTMLDivElement }}
+  />
+);
+
+// Catches: "Bitcoin is at $48,816, up 1.69% in 24 hours. Price now $48,816" for as long as the phone is offline (#20800). It covers the room's own line.
+it.each([
+  ['BTC price', 'Bitcoin is at 48,816, up 1.69% in 24 hours', 'Bitcoin was at 48,816, up 1.69% in 24 hours'],
+  ['is btc up', 'Bitcoin is up 1.69% in 24 hours', 'Bitcoin was up 1.69% in 24 hours'],
+  ['why is btc up', 'Bitcoin is up 1.69% in 24 hours. The', 'Bitcoin was up 1.69% in 24 hours. The'],
+  ['which coin rose most', 'Bitcoin rose most in 24 hours', 'Bitcoin rose most in 24 hours'],
+  ['how is the market today', '2 of 3 coins rose in 24 hours', '2 of 3 coins rose in 24 hours'],
+  ['will btc go up', 'Nobody knows what Bitcoin will do', 'Nobody knows what Bitcoin will do'],
+])('the phone’s Search answers "%s" with the time of its price once that is old', async (words, fresh, old) => {
+  const page = draw(SEARCH);
+  await types(words);
+  expect(found()).toContain(fresh);
+  expect(found()).not.toContain('Offline');
+  const last = NOON + 10 * MIN,
+    says = `Offline, prices of ${clockTime(last)}`;
+  vi.setSystemTime(last);
+  page.set({ is: 'known', value: figures, at: last });
+  net(false);
+  for (const later of [0, 1, 5, 240]) {
+    if (later) {
+      vi.setSystemTime(last + later * MIN);
+      page.set({ is: 'old', value: figures, at: last });
+    }
+    expect(found()).toContain(old);
+    expect(found()).toContain(says);
+    expect(found()).not.toContain('Price now');
+  }
+  net(true);
+  expect(found()).toContain(`Prices of ${clockTime(last)}`);
+  page.set({ is: 'known', value: figures, at: Date.now() });
+  expect(found()).toContain(fresh);
+  expect(found()).not.toContain('rices of');
+  page.end();
+});
+
+// Catches: the list that "btc" finds shows a price beside each line, over the room's own line.
+it('says over the list of what Search found that its prices are old', async () => {
+  const page = draw(SEARCH);
+  await types('btc');
+  expect(note()).toBeNull();
+  net(false);
+  expect(note()).toBe(`Offline, prices of ${clockTime(NOON)}`);
+  net(true);
+  expect(note()).toBeNull();
+  page.end();
+});
+
+it('calls the price of a typed order by its time once it is old', () => {
+  const page = draw(<DraftSum draft={partial<Draft>({ do: 'open', market: 'BTC-PERP', side: 'long' }) as Draft} />);
+  expect(box.textContent).toContain('Price now');
+  net(false);
+  expect(box.textContent).not.toContain('Price now');
+  expect(box.textContent).toContain(`Offline, prices of ${clockTime(NOON)}`);
   page.end();
 });

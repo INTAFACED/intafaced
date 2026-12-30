@@ -13,6 +13,7 @@ import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
 import { asksLeverage, asksNoPast, asksPastWithdrawal, asksTaxes, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
+import { ageNow, useAge } from '../../base/prices.ts';
 import { useAll, useLive, usePart } from '../../base/use-live.ts';
 import type { Account, Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
@@ -30,7 +31,7 @@ import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notHere, notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
 import { asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
-import { whatIf } from './sums.tsx';
+import { Dated, whatIf } from './sums.tsx';
 
 const ASKS =
   /^(why|what|whats|how|hows|where|which|when|who|whos|did|do|does|am|are|is|can|could|should|will|would|have|has|was|were|explain|my (worst|best)|(worst|best) (day|trade))\b|\?\s*$/i;
@@ -192,9 +193,11 @@ export function useAskedTime(plug: Plug, text: string): object {
   // What the account answers with comes after the page: whoever asked before that hears when it is here.
   const here = useLive<unknown>((t && plug.rest?.answers) || NEVER),
     waits = !!plug.rest?.answers && here.is !== 'known';
+  // An answer with a price in it says of when that is, and has to hear of it although nothing arrives any more.
+  const aged = useAge((t && plug.quotes) || NEVER)?.say;
   const all = [here, time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before, deals, cut];
-  return useKept([...all, orders, quotes, alerts, moves, rates, traded, ways, may, lies, held], () =>
-    waits || leaves || costs || risk || last || deal || needsMe || mine || pays || past ? {} : time,
+  return useKept([...all, orders, quotes, alerts, moves, rates, traded, ways, may, lies, held, aged], () =>
+    aged || waits || leaves || costs || risk || last || deal || needsMe || mine || pays || past ? {} : time,
   );
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
@@ -339,6 +342,8 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     list = (none ? pool : right).slice(0, 6),
     first = list[0];
   if (!first) return null;
+  /** These moves are of the same prices, so they are as old as those. */
+  const old = ageNow(plug.quotes);
   const name = (a: { name: string | null; symbol: string }): string => a.name ?? a.symbol,
     // Shares count from New York's close and all else 24 hours, so a list with both says neither above them.
     when = span !== 'day' ? `in a ${span}` : list.every((x) => x.closed === first.closed) ? spanWords(first.closed) : 'today';
@@ -350,6 +355,7 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     go: null,
     page: [`Open ${name(first.a)}`, { k: 'coin', id: first.a.id }],
     common: !mine,
+    ...(old === null ? {} : { foot: old }),
     lines: list.map((x) => ({
       words: name(x.a),
       text: `${pct(String(x.v), 2)}${x.closed === null || when !== 'today' ? '' : ` ${NY_CLOSE}`}`,
@@ -515,7 +521,9 @@ function Lines({ x }: { x: Asked }): JSX.Element {
       <div className="a-told read">
         {x.market ? (
           <p>
-            <span>Price now</span>
+            <span>
+              <Dated id={x.market}>Price now</Dated>
+            </span>
             <i />
             <strong>
               <Price id={x.market} live />
