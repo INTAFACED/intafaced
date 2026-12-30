@@ -1,3 +1,17 @@
-await page.waitForTimeout(6000);
-await t.snap('pro-1440');
-print((await page.locator('body').innerText()).slice(0,3000));
+await page.getByRole('button',{name:/Allow trading/}).click();
+await page.waitForTimeout(5000);
+let body=await page.locator('body').innerText();
+const i=body.indexOf('Order\n'); print(body.slice(i,i+900));
+// command shortcuts
+await page.locator('body').click({position:{x:5,y:890}}).catch(()=>{});
+await page.keyboard.press('Control+K');
+await page.waitForTimeout(800);
+await page.keyboard.type('add depth');
+await page.waitForTimeout(1500);
+await t.snap('search-add-depth');
+print('--- SEARCH', (await page.getByRole('dialog').first().innerText().catch(e=>'no dialog')).slice(0,700));
+await page.keyboard.press('Enter');
+await page.waitForTimeout(3000);
+await t.snap('after-add-depth');
+body=await page.locator('body').innerText();
+print('depth panel heading present:', /Depth/.test(body));
