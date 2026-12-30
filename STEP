@@ -1,3 +1,4 @@
+await page.getByRole('button',{name:'Close',exact:true}).click().catch(()=>{}); await page.waitForTimeout(1500);
 await t.go('/money'); await page.getByRole('button',{name:/^EthereumETH/}).first().click(); await page.waitForTimeout(1500);
 await page.getByText('Sell',{exact:true}).last().click().catch(e=>print('sell tab '+e.message.slice(0,80))); await page.waitForTimeout(800);
 await page.getByText('From my wallet',{exact:true}).first().click().catch(()=>{}); await page.waitForTimeout(1500);
