@@ -1,5 +1,5 @@
 const show = async () => { const b = await kit.venueBook(user); return `pos ${b.positions.map(p=>p.size).join(',')||'none'} | orders ${b.orders.map(o=>`${o.side} rem ${o.remaining} @${o.trigger?.price ?? o.price}${o.trigger?' '+o.trigger.state:''}`).join(' ; ')||'none'}`; };
-await t.ask('cancel all orders'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.getByRole('button',{name:/Confirm cancel/}).click(); await page.waitForTimeout(2500);
+await page.getByRole('button', { name: 'Go back' }).click(); 
 await t.close('BTC').then(x=>print(x.slice(0,100))).catch(e=>print(String(e).slice(0,200))); await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
 print(await show());
 await t.ask('more dollars'); await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
