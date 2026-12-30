@@ -2527,7 +2527,8 @@ const REOPEN: Record<string, RegExp> = {
   'desk boxes of a visitor': /^(BTC|ETH|SOL|DOGE)\b/,
 };
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
-async function pressAll(page: string | null, screen: string): Promise<string[]> {
+/** `anew`: draws the screen as it was at first, for what came through one press and went with the next. */
+async function pressAll(page: string | null, screen: string, anew?: () => Promise<void>): Promise<string[]> {
   const mine = /\bline (l\d+)$/.exec(screen)?.[1];
   const wrong: string[] = [],
     reopen = REOPEN[screen],
@@ -2536,7 +2537,31 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     through = new Map<string, string>(),
     again = new Map<string, number>(),
     like = new Map<string, number>();
-  let last: string | undefined;
+  let last: string | undefined,
+    second = false;
+  const lost = new Set<string>();
+  /** Goes the way again that led to one that went away unpressed. */
+  const retrace = async (): Promise<HTMLElement | null | undefined> => {
+    const to = second && lost.size < 12 ? [...through].find(([x, y]) => y && !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0] : undefined;
+    if (to === undefined) return undefined;
+    lost.add(to);
+    const way: string[] = [];
+    for (let x = through.get(to); x && !way.includes(x); x = through.get(x)) way.unshift(x);
+    await anew!();
+    for (const x of way) {
+      await fill();
+      const b = pressable('').get(x);
+      if (!b) return null;
+      await press(b);
+      await act(async () => void vi.advanceTimersByTime(100));
+    }
+    opened.length = calls.length = 0;
+    await fill();
+    const b = pressable('').get(to);
+    if (!b) return null;
+    done.add((last = to));
+    return b;
+  };
   const next = async (): Promise<HTMLElement | undefined> => {
     for (let i = 0; i < 40; i++) {
       const now = pressable('');
@@ -2560,7 +2585,11 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       else {
         // One press in a window can close it with the others unpressed: it is opened once more.
         const by = [...through].find(([x, y]) => y && !done.has(x) && now.has(y) && (again.get(y) ?? 0) < 6)?.[1];
-        if (!by) return undefined;
+        if (!by) {
+          const b = await retrace();
+          if (b === null) continue;
+          return b;
+        }
         again.set(by, (again.get(by) ?? 0) + 1);
         done.delete(by);
       }
@@ -2610,6 +2639,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
   ];
   let had = count(),
     entered = false;
+  const walk = async (): Promise<void> => {
   for (let b = (await fill(), await next()); b && done.size < 300; await fill(), b = await next()) {
     const says = wordsOf(b),
       chosen = chosenOf(b),
@@ -2739,6 +2769,8 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     if ((sign === '+' && /\b(Lower|Less|Fewer|Smaller|Down)\b/i.test(says)) || (/^[−–-]$/.test(sign) && /\b(Raise|More|Higher|Bigger|Up)\b/i.test(says))) wrong.push(`“${says}” stands on “${sign}”`);
     if (!opened.length && !calls.length && !changed && chosen !== 'true' && !QUIET.test(says)) wrong.push(`“${says}” does nothing`);
   }
+  };
+  await walk();
   pressed.set(screen, done);
   // Another amount, or a price a little above or below the one of now, and it is awake.
   const near = Number(priceOf(page ?? 'ETH'));
@@ -2763,6 +2795,12 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
   }
   // One that takes too much is held to be sent, by another button in its place.
   if (!/too much/.test(screen)) for (const b of asleep) wrong.push(`“${wordsOf(b)}” stays dead, whatever is typed`);
+  if (anew) {
+    second = true;
+    asleep.clear();
+    await walk();
+    pressed.set(screen, done);
+  }
   return wrong;
 }
 /** What the screen shows: its words, and which buttons take a press. */
@@ -3348,11 +3386,15 @@ it.each(SCREENS)(
   '%s: what came late or was another before leads where it says, and no button is dead',
   async (_name, page, draw, before) => {
     product = _name.split(' ')[0]!;
+    const anew = async (): Promise<void> => {
+      await show(<b />);
+      await show(draw(plugOf()));
+    };
     boxesFull = _name === 'desk' || AS[_name] === 'desk';
     if (AS[_name]) {
       // Only what is new in this state is left to press.
       await show(draw(plugOf()));
-      expect(await pressAll(page, _name)).toEqual([]);
+      expect(await pressAll(page, _name, anew)).toEqual([]);
       met.screens++;
       return;
     }
@@ -3388,7 +3430,7 @@ it.each(SCREENS)(
     await act(async () => answer());
     await show(draw(plug));
     expect(shown()).toEqual(late);
-    expect([...wrong, ...(await pressAll(page, _name))]).toEqual([]);
+    expect([...wrong, ...(await pressAll(page, _name, anew))]).toEqual([]);
     met.screens++;
   },
 );
