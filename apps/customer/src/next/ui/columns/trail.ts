@@ -8,7 +8,7 @@ import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
 import { stopAction } from '../../base/stop-words.ts';
 import { isDec, plain as bare } from '../../base/dec.ts';
 import { oldSince, readAt } from '../../base/old.ts';
-import { leftFor } from './left.ts';
+import { leftFor, nameTold } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
 import type { Room, Visit } from '../../base/house.ts';
 import { nowhereOf, type Nowhere } from '../../base/nowhere.ts';
@@ -360,7 +360,7 @@ function sent(plug: Plug): Need[] {
     ...answered(plug, false).map((x) =>
       about(
         plug,
-        `told:${x.market}:${x.at}${x.review ? `:${x.review}` : ''}`,
+        nameTold(x),
         x.market,
         x.reached ? `an answer came at ${timeWords(x.at, { hour: '2-digit', minute: '2-digit' })}` : 'it didn’t go through',
         'See what became of it',
@@ -385,7 +385,7 @@ export const received = (plug: Plug): Need[] =>
     return {
       ...about(
         plug,
-        `told:${x.market}:${x.at}${x.review ? `:${x.review}` : ''}`,
+        nameTold(x),
         x.market,
         'order received',
         `${timeWords(x.at, { hour: '2-digit', minute: '2-digit' })}, ${did}`,

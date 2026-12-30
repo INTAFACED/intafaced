@@ -12,7 +12,7 @@ const DAYS = 3 * 86_400_000;
 const TOLD_FOR = 86_400_000;
 const nameOf = (d: Advice): string => `${d.kind}:${d.market ?? ''}`;
 /** Two answers can come for one market at the same moment: whoever read the first has not read the second. */
-function nameTold(x: Answer): string {
+export function nameTold(x: Answer): string {
   // These preferences already belong to one person. Keep the quote reference without copying their address.
   const press = x.review?.replace(/^convert:[^:]+:/, 'convert:');
   return `told:${x.market}:${x.at}${press ? `:${press}` : ''}`;
