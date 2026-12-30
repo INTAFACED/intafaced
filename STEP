@@ -2,9 +2,10 @@ const mock = async (p) => p.route('**/api/people-pay/v1/people/**', (r) => r.ful
 const drive = async (tt, name) => {
   const p = tt.page; await mock(p);
   const phone = name === 'phone', act = (l) => (phone ? l.tap() : l.click());
-  if (phone) await tt.go('/').catch(() => {});
-  const pay = p.getByRole('button', { name: /^Pay/ }).filter({ visible: true }).first();
-  if (!(await pay.isVisible().catch(() => false))) await tt.go('/money').catch((e) => print(name + ' ' + String(e).slice(0, 150)));
+  p.setDefaultTimeout(6000);
+  await tt.go('/money');
+  await p.waitForTimeout(1000);
+  const pay = p.getByRole('button', { name: /^(Pay|Send)/ }).filter({ visible: true }).first();
   await act(pay);
   await p.waitForTimeout(700);
   const main = () => p.getByRole('button', { name: /^(Ask|Say|Looking|Review)/ }).filter({ visible: true }).last();
@@ -25,4 +26,5 @@ const drive = async (tt, name) => {
     }
   }
 };
-await drive(t, 'laptop').catch(async (e) => { print('laptop: ' + String(e).slice(0, 400)); await t.snap('laptop-stuck'); print(await kit.pressable(t.page)); });
+const ph = await home('phone');
+await Promise.all([[t, 'laptop'], [ph, 'phone']].map(([tt, n]) => drive(tt, n).catch(async (e) => { print(n + ': ' + String(e).slice(0, 400)); print(await kit.pressable(tt.page)); await tt.snap(n + '-stuck'); })));
