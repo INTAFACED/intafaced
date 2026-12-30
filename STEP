@@ -1,6 +1,6 @@
 const c = t; const say = async () => kit.squash(c.page.locator('.side:visible').last()).catch(() => '(none)');
-await c.page.getByRole('button', { name: 'Sell', exact: true }).first().click(); await kit.wait(1500); await c.page.getByRole('button', { name: 'From my wallet' }).click(); await kit.wait(800);
-await c.page.locator('.side .big input:visible').fill('0.5'); await kit.wait(2500); await c.snap('macform'); print(await say());
+await c.page.getByRole('tab', { name: 'From my wallet' }).click(); await kit.wait(800);
+await c.page.getByRole('textbox', { name: 'You sell' }).fill('0.5'); await kit.wait(2500); await c.snap('macform'); print(await say());
 await c.page.getByRole('button', { name: /^Review/ }).last().click(); await kit.wait(4000); await c.snap('macsure'); print(await say());
-await c.page.getByRole('button', { name: /^Hold to sell/ }).last().click({ delay: 1300 }); await kit.wait(25000); await c.snap('macdone'); print(await say());
+await c.page.getByRole('button', { name: /^Hold to sell/ }).last().click({ delay: 1300 }); await kit.wait(28000); await c.snap('macdone'); print(await say());
 await c.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(c.page); await kit.wait(2500); await c.snap('macmoney');
