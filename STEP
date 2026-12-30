@@ -1,7 +1,7 @@
 t = await open('phone'); page = t.page;
-await t.snap('phone-position');
-await page.getByRole('button',{name:/^Target/}).last().click();
-await page.waitForTimeout(1500);
-print(await page.locator('input:visible').evaluateAll(es=>es.map((e,i)=>i+':'+e.value+':'+(e.getAttribute('aria-label')||''))));
-print((await page.getByRole('button').allInnerTexts()).filter(n=>/target|review|move|remove|save|set|%/i.test(n)).slice(-12));
-await t.snap('phone-target');
+await page.getByRole('button',{name:'10%'}).last().click();
+await page.waitForTimeout(2000);
+print((await page.getByRole('button').allInnerTexts()).slice(-6));
+const txt = await page.locator('body').innerText();
+print(txt.slice(-900));
+await t.snap('phone-target-changed');
