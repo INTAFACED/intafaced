@@ -1,6 +1,11 @@
-let found = new Set();
-page.on('response', async r => { const t = await r.text().catch(()=>''); for (const m of t.matchAll(/.{0,200}"unprotected".{0,300}/g)) found.add(m[0].replace(/0x[0-9a-fA-F]{40,}/g,'0x…')); });
-await page.reload(); await page.waitForTimeout(12000);
-print([...found].slice(0,3).join('\n----\n') || 'no unprotected field seen');
-const b = await kit.venueBook(user); print(b.positions.map(p=>p.size).join(), b.orders.map(o=>`${o.side} ${o.remaining} ${o.trigger?.price ?? o.price}`).join(' ; '));
-await t.snap('after-reload');
+const got = [];
+page.on('request', r => { if (r.url().includes('entryExits')) got.push(r); });
+await page.waitForTimeout(9000);
+const r = got[0];
+if (!r) print('no entryExits request seen');
+else {
+  const h = Object.fromEntries(Object.entries(r.headers()).filter(([k]) => !/^(:|host|content-length|cookie|origin|referer|sec-|user-agent|accept-encoding|connection|if-none)/i.test(k)));
+  const body = await page.evaluate(async ({u,h,m,b}) => (await fetch(u,{method:m,headers:h,body:b??undefined})).text(), {u:r.url(), h, m:r.method(), b:r.postData()});
+  print(r.url().split('/trpc/')[1]?.split('?')[0]);
+  print(body.replace(/0x[0-9a-fA-F]{40,}/g,'0x…').match(/.{0,100}(stop_loss|unprotected|"exits"|protections).{0,400}/g)?.slice(0,4).join('\n') ?? body.slice(0,800));
+}
