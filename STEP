@@ -1,6 +1,4 @@
-await t.go('/money'); 
-print(page.url());
-const nav = await page.locator('nav a, nav button').allInnerTexts(); print(nav);
-await page.keyboard.press('Control+k'); await t.draws?.(5);
-print((await page.locator('[role=dialog]').allInnerTexts()).join('\n').slice(0,1500));
-await page.keyboard.press('Escape');
+await t.go('/lab'); await t.draws?.(20);
+print(page.url(), (await page.locator('main, body').first().innerText()).slice(0,1200));
+print(await page.locator('textarea, input:visible').evaluateAll(es=>es.map(e=>[e.tagName,e.placeholder,e.getAttribute('aria-label')])));
+await t.snap('lab-start');
