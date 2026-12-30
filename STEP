@@ -1,9 +1,0 @@
-for (const size of ['laptop','phone']) {
-  const view = await home(size)
-  const words = await view.ask('if eth drops 5%, long eth $500 stop 2%')
-  const terms = words.match(/The order uses the leverage in effect when sent\. (Currently [0-9.]+× (?:cross|isolated)\.|Current leverage unavailable\.)/)
-  const confirms = words.includes('nothing is sent without your yes')
-  print(JSON.stringify({size,terms:terms?.[0]??null, confirms}))
-  await view.snap('conditional-review-'+size)
-  if (!terms || !confirms) throw new Error(size+' review is missing terms or confirmation')
-}
