@@ -1,5 +1,2 @@
-await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(1500);
-const box = page.getByRole('textbox',{name:'Your idea, in your own words or as Pine code'});
-await box.fill('Buy DOGE when the price is above 0.001, stop at 50%');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(6000);
-print((await page.locator('main.lab').innerText()).slice(0,1500));
+await page.getByRole('button',{name:'1 day'}).click(); await page.waitForTimeout(3000);
+print((await page.locator('main.lab').innerText()).match(/Days\n[^\n]+/)?.[0], (await page.locator('main.lab').innerText()).slice(0,500));
