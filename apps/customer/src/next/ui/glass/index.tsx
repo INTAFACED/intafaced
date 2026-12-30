@@ -333,7 +333,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
       <WouldIs.Provider value={would}>
         <Pool calm={some ? 0 : 0.8}>
           <div
-            className={`glass${covered ? ' staged' : room === 'home' ? (wide ? ' wide' : trail.length ? ' staged' : '') : (room === 'replay' || room === 'lab' || room === 'follow') && trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}
+            className={`glass surfaceControls${covered ? ' staged' : room === 'home' ? (wide ? ' wide' : trail.length ? ' staged' : '') : (room === 'replay' || room === 'lab' || room === 'follow') && trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}
             inert={covered}
           >
             <header className="bar">

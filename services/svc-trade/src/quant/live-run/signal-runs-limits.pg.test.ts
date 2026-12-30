@@ -258,6 +258,34 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     expect((await w.look(run.subAccount)).positions).toEqual([]);
   });
 
+  // Catches: a strategy that is ended for its silence, and what it holds closed, because our own process stood still in the middle of a look.
+  it.each(['before it noted that it looked', 'after that'])('counts no silence while a look stood still for hours %s', async (where) => {
+    const w = world();
+    const run = await w.start();
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    await looks(w, 2);
+    const { live, store } = w.first;
+    const [beat, limits] = [live.beat.bind(live), store.limits.bind(store)];
+    if (where === 'after that')
+      vi.spyOn(store, 'limits').mockImplementationOnce(async (...asked) => {
+        w.wait(5 * 60 * 60_000);
+        return limits(...asked);
+      });
+    else
+      vi.spyOn(live, 'beat').mockImplementationOnce(async (...asked) => {
+        w.wait(5 * 60 * 60_000);
+        return beat(...asked);
+      });
+    await w.first.runs.tick();
+    await w.first.runs.tick();
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+    expect((await w.look(run.subAccount)).positions).toHaveLength(1);
+    // From then on it is asked again, and its silence counts.
+    await looks(w, 17);
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'strategy_failed' });
+  });
+
   it('notices that a strategy went silent also while the exchange misses a look now and then', async () => {
     // Catches: a single look that fails and begins the count anew, so that whoever is silent is never noticed.
     const w = world();

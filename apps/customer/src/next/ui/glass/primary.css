@@ -14,7 +14,7 @@
   initial-value: 0;
 }
 /* Order reviews and directional confirmations use the desk's flat side controls. */
-:is(.glass, .ph)
+.surfaceControls
   :is(button, em):is(
     .press:not(.quiet, em),
     .main-do,

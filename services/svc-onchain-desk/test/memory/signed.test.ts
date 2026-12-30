@@ -105,6 +105,45 @@ it('one that CoW took, was called back and then ruled out needs nothing either',
   expect(await chain.balance(WETH.address, WALLET)).toBe(eth(0));
 });
 
+// Catches: "cancelled" on the page of an order that traded, while its money had moved. The contract forgets a trade once the order is ruled out after it.
+describe('one that traded, and was ruled out right after that', () => {
+  const tradesAndIsRuledOut = async () => {
+    const { uid } = await buys();
+    await desk.settle();
+    const { steps } = await desk.ruledOut(uid as Hex);
+    const { order, owner } = desk.book.signed.get(uid as Hex)!;
+    expect(chain.settleSigned(order, owner)).toBe(true);
+    const block = (await chain.latest()).hash;
+    chain.mine(1);
+    for (const s of steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    expect(await chain.filled(uid as Hex)).toEqual({ at: 'cancelled' });
+    return { uid, block };
+  };
+  const shown = async (uid: string) => (await desk.view(WALLET)).orders.find((o) => o.uid === uid);
+
+  it('traded, also before we counted its block', async () => {
+    const { uid } = await tradesAndIsRuledOut();
+    expect(await shown(uid)).toMatchObject({ state: 'filled', settled: false, mayStillTrade: false });
+    expect(await dollars()).toMatchObject({ neededForOrders: '0' });
+    await desk.settle();
+    expect(await shown(uid)).toMatchObject({ state: 'filled', fill: { sold: '100' } });
+  });
+
+  it('is over, and nobody says that it didn’t trade, while a node keeps its block back', async () => {
+    const { uid, block } = await tradesAndIsRuledOut();
+    chain.leftOut.set(block, Infinity);
+    expect(await shown(uid)).toMatchObject({
+      state: 'cancelled',
+      settled: false,
+      mayStillTrade: false,
+      note: expect.stringContaining('Whether it traded before you stopped it is still being looked up'),
+    });
+    chain.leftOut.delete(block);
+    await desk.settle();
+    expect(await shown(uid)).toMatchObject({ state: 'filled', fill: { sold: '100' } });
+  });
+});
+
 // Catches: an order that somebody signed in another app, dead because we set the permission it lives on to what our own orders need.
 describe('a permission that another app was given', () => {
   const others = (units: bigint) => desk.approve(USDC, WALLET, units, COW.vaultRelayer.address);

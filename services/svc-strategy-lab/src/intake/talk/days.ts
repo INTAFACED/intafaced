@@ -1,5 +1,6 @@
 import type { Expr, Interval, Rules } from '@intafaced/strategy-lab-contract';
 
+import { localIn } from '../../format/local-time.js';
 import { bellInWords } from '../../format/market-hours.js';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -10,7 +11,8 @@ const NAMES_TIME =
 /** "On Sunday if the whole week was red" looks back once, when the day begins: that stays a moment. */
 const WEEK_IS_OVER = /\bweek (?:was|is|has been|had been|closed|ended|finished)\b/;
 
-const isBell = (e: Expr): boolean => bellInWords(e) !== null;
+/** One moment made of more than one time of UTC: a stock market's bell, or an hour in another place. */
+const isBell = (e: Expr): boolean => bellInWords(e) !== null || localIn(e) !== null;
 const parts = (e: Expr): Expr[] => ('op' in e && e.op === 'and' && !isBell(e) ? [...parts(e.a), ...parts(e.b)] : [e]);
 const isClock = (e: Expr, of: 'minute' | 'weekday'): boolean =>
   'op' in e && e.op === '==' && 'clock' in e.a && e.a.clock === of && 'num' in e.b;
@@ -25,7 +27,7 @@ function standsThere(e: Expr): Expr {
   return { op: e.fn === 'crossover' ? '>' : '<', a: now, b: then };
 }
 const atItsTime = (e: Expr): Expr => {
-  if ('op' in e && e.op === 'or') return { ...e, a: atItsTime(e.a), b: atItsTime(e.b) };
+  if ('op' in e && e.op === 'or' && !isBell(e)) return { ...e, a: atItsTime(e.a), b: atItsTime(e.b) };
   const all = parts(e);
   return all.some((x) => isClock(x, 'minute') || isBell(x)) ? withParts(e, standsThere) : e;
 };
@@ -40,6 +42,28 @@ export function lookedAtThen(rules: Rules): Rules {
   }
   return made;
 }
+
+/** How many different times of a day these rules look at. An hour in New York is one, though it is two by UTC. */
+export function momentsIn(rules: Rules): number {
+  const found = new Set<string>();
+  const look = (e: Expr): void => {
+    const there = localIn(e);
+    if (there !== null) found.add(`${there.zone} ${String(there.minute)}`);
+    else if (isBell(e)) found.add(JSON.stringify(e));
+    else if (isClock(e, 'minute') && 'op' in e) found.add(JSON.stringify(e.b));
+    else if ('op' in e) for (const one of [e.a, e.b]) look(one);
+    else if ('not' in e) look(e.not);
+    else if ('of' in e) look(e.of);
+  };
+  for (const rule of [rules.enterLong, rules.enterShort, rules.exitLong, rules.exitShort]) if (rule !== undefined) look(rule);
+  return found.size;
+}
+
+/** "Only on Fridays, at 7 in the morning in Bali": that is still Thursday by UTC, so the day has to be said together with the time. */
+export const namesADayElsewhere = (rules: Rules): boolean =>
+  [rules.enterLong, rules.enterShort, rules.exitLong, rules.exitShort].some(
+    (e) => e !== undefined && parts(e).some((x) => !isBell(x) && 'op' in x && 'clock' in x.a && x.a.clock === 'weekday'),
+  );
 
 /** "Out at the end of the day" on candles of a day is the end of the next one: the one they went in on is over by then. */
 export const leavesADayLate = (rules: Rules, interval: Interval): boolean =>
