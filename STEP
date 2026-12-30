@@ -1,6 +1,5 @@
-const p = two.page;
-await p.getByRole('button', { name: /^ETH|Ethereum$/ }).or(p.getByRole('radio', { name: /ETH|Ethereum/ })).last().click(); await p.waitForTimeout(1500);
-await p.getByRole('textbox', { name: /^To/ }).first().fill(user); 
-await p.getByRole('textbox', { name: /^Amount/ }).fill('0.001'); await p.waitForTimeout(3000);
-await two.snap('two-ethform');
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-4).join(' || ').replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n/g,' '));
+const p = two.page; await p.goto('https://app.local-test.invalid/'); await p.waitForTimeout(6000);
+await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await p.waitForTimeout(1500);
+await p.getByRole('button', { name: 'To an address' }).click(); await p.waitForTimeout(1500);
+const d = p.getByRole('dialog').last();
+print((await d.locator('button,[role=radio],[role=tab]').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('title')||e.innerText).trim()))).join(' | '));
