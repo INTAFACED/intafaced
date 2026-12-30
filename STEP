@@ -1,5 +1,1 @@
-const p = await home('phone'); const pg = p.page;
-await pg.goto(new URL('/money',pg.url()).href); await pg.waitForTimeout(9000);
-const s=(await pg.locator('body').innerText()).replace(/\n+/g,' | ');
-const i=s.indexOf('From your wallet'); print(new Date().toISOString(), i<0?s.slice(0,900):s.slice(i,i+700));
-await pg.getByText('From your wallet').first().scrollIntoViewIfNeeded().catch(()=>{}); await p.snap('41-phone-money');
+const p = await open('phone'); await p.page.waitForTimeout(8*60_000); print(new Date().toISOString());
