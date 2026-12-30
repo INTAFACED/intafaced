@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:'Yes, test this'}).click({timeout:8000});
-await page.waitForTimeout(20000);
+await page.waitForTimeout(30000);
 await t.snap('result');
 print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-20));
 print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500));
