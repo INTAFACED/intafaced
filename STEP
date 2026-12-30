@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Markets',exact:true}).or(page.getByRole('link',{name:'Markets',exact:true})).first().click(); await page.waitForTimeout(3000);
-await page.keyboard.press('Escape');
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.getByRole('tab',{name:'Markets',exact:true}).click(); await page.waitForTimeout(3000);
 print(page.url()); await t.snap('markets');
 print(await page.evaluate(()=>[...document.querySelectorAll('button,[role=tab],th')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText||'').replace(/\n/g,' ').slice(0,20)).filter(Boolean).slice(0,60).join(' | ')));
