@@ -1,7 +1,4 @@
-if (!(await page.getByRole('button',{name:'I know it lost money'}).count())) { await page.getByRole('button',{name:'Let it trade anyway'}).first().click(); await page.waitForTimeout(2000); }
-await page.getByRole('button',{name:'I know it lost money'}).click(); await page.waitForTimeout(500);
-const boxes = page.getByRole('textbox'); const vals = ['200','50','20','50']; const n = await boxes.count();
-for (let i=0;i<4;i++) await boxes.nth(n-4+i).fill(vals[i]);
-await page.waitForTimeout(1500);
-const x = await page.locator('body').innerText(); const a = x.indexOf('It gets'); print(x.slice(a).replace(/\n+/g,' | ').slice(0,900));
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(s=>/itself|trade|know|Start|sign|yes|candle|hour|hold/i.test(s)));
+await page.getByRole('button',{name:'Let it trade',exact:true}).click();
+for (let i=0;i<8;i++) { await page.waitForTimeout(5000); const x = await page.locator('body').innerText(); if (/Trading by itself|It trades|Running|is running|Stop it now|Sign|sign/.test(x) && i>2) break; }
+const x = await page.locator('body').innerText(); const a = x.indexOf('What that means'); print(x.slice(a>0?a:x.indexOf('Test an idea')).replace(/\n+/g,' | ').slice(0,1600));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(s=>s && !/^(Home|Markets|Money|Activity|Your account|Desk)$/.test(s)).slice(0,14));
