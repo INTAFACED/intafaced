@@ -87,7 +87,7 @@ describe('plain words', () => {
     [`Buy BTC on the 1 hour chart when Mercury is in retrograde. ${REST}`, 'lab.not_understood', 'mercury'],
     [`Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA unless it rains. ${REST}`, 'lab.not_understood', 'unless'],
     [`Buy BTC on the 1 hour chart when the 20 EMA does not cross above the 50 EMA. ${REST}`, 'lab.not_understood', 'does not'],
-    [`Buy BTC on the 1 hour chart when the RSI is below 30. ${REST}`, 'lab.not_understood', 'length'],
+    [`Buy BTC on the 1 hour chart when the EMA is below 30. ${REST}`, 'lab.not_understood', 'length'],
     [`Buy BTC on the 1 hour chart when the price is above the 50 day average. ${REST}`, 'lab.not_understood', '1200 candles'],
     [`Buy BTC on the 2 hour chart when the price is above 10. ${REST}`, 'lab.not_understood', '1 and 4 hours'],
     [`Buy BTC and ETH on the 1 hour chart when the price is above 10. ${REST}`, 'lab.not_understood', 'one market'],
@@ -108,6 +108,9 @@ describe('plain words', () => {
   const extreme = (fn: string, of: string, n: string) => ({ of: { fn, args: [price(of), num(n)] }, ago: 1 });
   const above = (n: string) => is('>', close, num(n));
   const below = (n: string) => is('<', close, num(n));
+  const ago = (of: unknown, candles: number) => ({ of, ago: candles });
+  const times = (a: unknown, n: string) => is('*', a, num(n));
+  const lower = is('<', close, ago(close, 1));
   const START = 'BTC on the 1 hour chart. 3% stop. $200 per trade.';
 
   it.each([
@@ -135,6 +138,59 @@ describe('plain words', () => {
     ['when price >= 10 and price<20', is('and', is('>=', close, num('10')), below('20'))],
     ['when the 14 RSI is above 30 and it is below 70', is('and', is('>', rsi('14'), num('30')), is('<', rsi('14'), num('70')))],
     ['when price crosses back above the 50 SMA', { fn: 'crossover', args: [close, sma('50')] }],
+    ['when price is back above 3', { fn: 'crossover', args: [close, num('3')] }],
+    ['when price is 3% above the 50 SMA', is('>', close, times(sma('50'), '1.03'))],
+    ['when price is above 9 or below 3', is('or', above('9'), below('3'))],
+    // What happens, said as a thing.
+    ['on a 5% drop in a day', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
+    ['after a drop of 5% in 24h', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
+    ['on a 5% daily drop', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
+    ['when there is a 5% drop from its 20 bar high', { fn: 'crossunder', args: [close, times(extreme('highest', 'high', '20'), '0.95')] }],
+    ['on a golden cross', { fn: 'crossover', args: [sma('50'), sma('200')] }],
+    ['at a new 20 bar high', is('>', close, extreme('highest', 'high', '20'))],
+    ['when it closes lower 3 candles in a row', is('and', is('and', lower, ago(lower, 1)), ago(lower, 2))],
+    // Without a "when", and without saying what.
+    ['above 3', above('3')],
+    ['at RSI 30', is('<=', rsi('14'), num('30'))],
+    ['on RSI below 30', is('<', rsi('14'), num('30'))],
+    ['when RSI hits 30', is('<=', rsi('14'), num('30'))],
+    ['when price drops to 3', is('<=', close, num('3'))],
+    ['when price goes up to 3', is('>=', close, num('3'))],
+    ['when a candle closes above 3', above('3')],
+    // Other words for "and".
+    ['when price is above 3 but only if the 14 RSI is below 70', is('and', above('3'), is('<', rsi('14'), num('70')))],
+    ['when price is above 3 while the 14 RSI is below 70', is('and', above('3'), is('<', rsi('14'), num('70')))],
+    ['when price is above 3 with the 14 RSI below 70', is('and', above('3'), is('<', rsi('14'), num('70')))],
+    ['when price is above 3 with RSI below 70', is('and', above('3'), is('<', rsi('14'), num('70')))],
+    ['when price is above 9 or price is below 3 but only if the 14 RSI is below 70', 'brackets'],
+    ['when price is above 3 unless the 14 RSI is above 70', is('and', above('3'), { not: is('>', rsi('14'), num('70')) })],
+    ['when price is above 3 but not when the 14 RSI is above 70', is('and', above('3'), { not: is('>', rsi('14'), num('70')) })],
+    ['when price is above 9 or price is below 3 unless the 14 RSI is above 70', 'brackets'],
+    // As people say it, with simple forms and numbers in words.
+    ['when it drop 5% in a day', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
+    ['when it falls five percent on the day', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
+    ['when price fall below fifty', { fn: 'crossunder', args: [close, num('50')] }],
+    ['when price is above sixty five thousand', above('65000')],
+    ['when price is above the two hundred candle average', is('>', close, sma('200'))],
+    ['when price crosses the 50 SMA going up', { fn: 'crossover', args: [close, sma('50')] }],
+    ['when RSI crosses 30 from below', { fn: 'crossover', args: [rsi('14'), num('30')] }],
+    ['when price breaks out above 3', { fn: 'crossover', args: [close, num('3')] }],
+    ['when it bounces 3% from its 20 bar low', { fn: 'crossover', args: [close, times(extreme('lowest', 'low', '20'), '1.03')] }],
+    ['when it is 5% off its 20 bar high', is('<', close, times(extreme('highest', 'high', '20'), '0.95'))],
+    ['when volume is 3 times higher than usual', is('>=', price('volume'), times({ fn: 'sma', args: [price('volume'), num('20')] }, '3'))],
+    ['on a close above the 20 bar high', is('>', close, extreme('highest', 'high', '20'))],
+    ['on the 20 bar low', is('<=', close, extreme('lowest', 'low', '20'))],
+    ['when it falls 5-10% in a day', '5-10'],
+    ['with a limit order at 3', 'no orders in the book'],
+    // Never a price against an RSI, or a level from a side nobody named.
+    ['when price is above the 14 RSI', 'cannot be compared'],
+    ['when volume is above the 14 RSI', 'cannot be compared'],
+    ['when the 14 RSI is below 130', '0 to 100'],
+    ['at RSI 70', 'which side'],
+    ['at 3', 'which side'],
+    ['on a 5% drop', 'in what time'],
+    ['when it is down for 3 candles', 'in a row'],
+    ['with 5x leverage when price is above 3', 'without leverage'],
     ['when price is above 3 and close is above the 50 SMA', is('and', above('3'), is('>', close, sma('50')))],
     ['when price is above 3 and take profit at 9%', above('3')],
     ['when price is above 3 and a 9% target', above('3')],
@@ -148,23 +204,21 @@ describe('plain words', () => {
     // Words that would change the rule.
     ['when price is not above 3', 'not above 3'],
     ['only when price is above 3', 'only'],
-    ['when price is above 3 unless the volume is below 5', 'unless'],
+    ['when price is above 3 unless the volume is below 5', is('and', above('3'), { not: is('<', price('volume'), num('5')) })],
     ['when price is above 3 until the volume is below 5', 'until'],
     ['when price is above 3 except on Monday', 'except'],
     ['when price crosses above 3 twice', 'twice'],
     ['when price crosses above 3 again', 'again'],
-    ['when price is back above 3', 'coming back'],
     ['when price has crossed above 3', 'has crossed'],
     ['when price is above 3 for 5 bars', 'for 5 bars'],
     ['when price is above the low of the trade', 'of the trade'],
     ['when price is above 3 and every candle', 'after \\"and\\"'],
     ['when price is above 3 always', 'always'],
-    ['when price is above 3!', '!'],
+    ['when price is above 3!', above('3')],
     ['when either price is above 3 or price is below 2', 'either'],
     ['half when price is above 3', 'half'],
     ['1 contract when price is above 3', '1 contract'],
     // Percentages, units, second numbers, lists.
-    ['when price is 3% above the 50 SMA', '3 percent above'],
     ['when price is above the 50 SMA by 2%', 'by 2 percent'],
     ['when price rises 3%', '3 percent'],
     ['when the 14 RSI is above 70%', 'percent'],
@@ -172,7 +226,7 @@ describe('plain words', () => {
     ['when price is above 1,2345', '2345'],
     ['when price is above 50 SMA 20', '20'],
     ['when price is between 3 and 9', 'between'],
-    ['when price is above 9 or below 3', 'or below 3'],
+    ['when price crosses above 9 or below the', 'or below'],
     ['when the 14 RSI is below 30 or 20', '20'],
     ['when price crosses above or below the 50 SMA', 'or below'],
     ['when price is above 9, price is below 3', 'price is below 3'],
@@ -222,6 +276,76 @@ describe('plain words', () => {
     }
     expect(wrong).toEqual([]);
     if (one === undefined) expect(asked).toBeGreaterThan(5_000);
+  });
+
+  it.each([
+    ['when RSI is below 30, sell when it hits 50', { op: '>=', b: { num: '50' } }],
+    ['when RSI is below 30, sell at RSI 70', { op: '>=', b: { num: '70' } }],
+    ['when price is above 60000, sell at 58000', { op: '<=', b: { num: '58000' } }],
+    ['when price falls 5% in a day, sell at 65000', { op: '>=', b: { num: '65000' } }],
+    ['when it is 3% above the 50 SMA, sell when it touches the 50 SMA', { op: '<=', b: sma('50') }],
+    ['when it is 3% below the 50 SMA, sell when it is back at the 50 SMA', { op: '>=', b: sma('50') }],
+    ['when it touches the lower band, sell at the middle band', { op: '>=', b: sma('20') }],
+    ['when RSI is below 30 sell when above 70', { op: '>', a: rsi('14') }],
+    ['when price crosses above the 50 SMA, sell when it touches the 20 SMA', 'which side'],
+    ['when RSI is above 70, sell at RSI 70', 'which side'],
+    ['when price is above 3, sell at 5%', 'won or lost'],
+    ['when price is above 3, sell half at 5% profit', 'never in parts'],
+    ['when the 14 RSI is below 30, sell when it is above 65000', '0 to 100'],
+  ])('an exit comes from the side its entry left open, or it is asked: Buy %s', (text, exit) => {
+    const read = () => words(`${START} Buy ${text}.`);
+    if (typeof exit !== 'string') return expect(read().strategy.signal).toMatchObject({ exitLong: exit });
+    expect(`${refusal(read).detail}`).toContain(exit);
+  });
+
+  it.each([
+    ["when it's up 5% or down 3%", { takeProfitPercent: '5', stopPercent: '3' }, false],
+    ['at +5% or -3%', { takeProfitPercent: '5', stopPercent: '3' }, false],
+    ['at a 5% profit or a 3% loss', { takeProfitPercent: '5', stopPercent: '3' }, false],
+    ["when RSI is above 70 or it's up 5%", { takeProfitPercent: '5', stopPercent: '3' }, true],
+    ["when it's up 5% or after 3 days", { takeProfitPercent: '5', stopPercent: '3' }, true],
+  ])('whatever comes first ends the trade: sell %s', (text, settings, hasRule) => {
+    const { strategy } = words(`Buy BTC when price is above 3. Sell ${text}. 3% stop`);
+    expect(strategy).toMatchObject(settings);
+    expect('exitLong' in (strategy.signal as Rules)).toBe(hasRule);
+    // For a short, what goes down is won.
+    expect(words('Short BTC when price is above 3. Cover at 5% profit or 3% loss').strategy).toMatchObject({
+      takeProfitPercent: '5',
+      stopPercent: '3',
+    });
+  });
+
+  it.each([
+    ['BTC drops 5% in a day -> buy, up 3% -> sell, stop 4%', { stopPercent: '4', takeProfitPercent: '3' }],
+    ['btc -5% in a day buy, +3% sell, stop 4%', { stopPercent: '4', takeProfitPercent: '3' }],
+    [
+      "ok so when bitcoin falls like 5% in a day I buy it, and I sell once I've made 3 percent, stop 4%",
+      { stopPercent: '4', takeProfitPercent: '3' },
+    ],
+    [
+      "Can you buy bitcoin when it falls 5% in a day? Sell when it's up 3% from where I bought! Stop at -4%",
+      { stopPercent: '4', takeProfitPercent: '3' },
+    ],
+    ['put 100 dollars in btc when it falls 5% in a day, sell at 3% profit, stop 4%', { size: { usd: '100' }, takeProfitPercent: '3' }],
+    ['Buying weakness on BTC 1h: buy when it falls 5% in 24h, sell at 3% profit, stop 4%', { interval: '1h', takeProfitPercent: '3' }],
+    ['Long BTC on the 1H when it falls 5% in 24 hours. TP 3%, SL 4%.', { interval: '1h', takeProfitPercent: '3' }],
+    ['by btc when it falls 5% in a day, sell at 3% profit, stop 4%', { takeProfitPercent: '3' }],
+  ])('one idea, said in many ways: %s', (text, settings) => {
+    const { strategy } = words(text);
+    expect(strategy).toMatchObject({ coin: 'BTC', ...settings });
+    expect(strategy.signal).toEqual({
+      kind: 'rules',
+      inputs: [],
+      lines: [],
+      enterLong: { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] },
+    });
+  });
+
+  it('a title changes nothing and is said, and words that would change something are no title', () => {
+    const d = words('Trend following: buy ETH when price is above the 50 SMA, sell when it is below, stop 5%');
+    expect(d.notes.map((n) => n.why)).toContain('"trend following" was read as a title and changes nothing.');
+    for (const bad of ['Never do this: buy ETH when price is above 3, stop 5%', 'My 3 rules: buy ETH when price is above 3, stop 5%'])
+      expect([bad, refusal(() => words(bad)).code]).toEqual([bad, 'lab.not_understood']);
   });
 
   /** What the app offers whoever has no idea yet (apps/customer/src/next/ui/lab/words.ts). A press writes one into the field, and nothing else is said. */
@@ -678,7 +802,7 @@ describe('Pine blocks, options and small words', () => {
   it('reads back what was so earlier apart from a value of earlier', () => {
     const back = (when: string) => pine(script(`if ${when}\n    strategy.entry("L", strategy.long)`)).readBack.join(' ');
     expect(back('ta.crossover(close, open)[1]')).toContain('(the closing price crosses above the opening price) 1 candle earlier');
-    expect(back('ta.crossover(close, open[1])')).toContain('the closing price crosses above the opening price 1 candle earlier');
+    expect(back('ta.crossover(close, open[1])')).toContain('the closing price crosses above the opening price of the candle before');
   });
 
   it('asks for the side of the position', () => {
