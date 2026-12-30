@@ -1,6 +1,4 @@
-const p = await home('phone'); const pg = p.page;
-globalThis.p = pg;
-await pg.goto('https://app.local-test.invalid/coin/ETH'); await pg.waitForTimeout(9000);
-print((await pg.locator('body').innerText()).slice(0, 700));
-print((await pg.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<50).join(' | '));
-await p.snap('coin');
+const pg = globalThis.p.page;
+await pg.getByText('Ethereum', { exact: true }).first().click(); await pg.waitForTimeout(6000);
+print((await pg.locator('body').innerText()).slice(0, 900));
+await globalThis.p.snap('eth');
