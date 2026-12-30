@@ -1,9 +1,7 @@
-await bee.page.goto(kit.PUBLIC+'/money?y=2'); await bee.page.waitForTimeout(12000);
-let tx=await bee.page.locator('body').innerText(); print(tx.slice(tx.indexOf('What moved'), tx.indexOf('What moved')+300)); 
-await bee.page.getByRole('textbox',{name:'Search or say what to do'}).or(bee.page.getByRole('combobox',{name:'Search or say what to do'})).first().fill('pay '); await bee.page.waitForTimeout(2000);
-print((await bee.page.locator('body').innerText()).slice(0,400));
-await bee.page.keyboard.press('Escape'); 
-await bee.page.getByRole('button',{name:'Pay somebody'}).first().click(); await bee.page.waitForTimeout(3000);
-const d=await bee.page.locator('body').innerText(); print(d.slice(d.indexOf('People'), d.indexOf('People')+700));
-await bee.page.getByRole('textbox',{name:'To'}).or(bee.page.getByRole('combobox',{name:'To'})).first().click().catch(e=>print(e.message.slice(0,100))); await bee.page.waitForTimeout(1500);
-const d2=await bee.page.locator('body').innerText(); print('AFTER', d2.slice(d2.indexOf('People'), d2.indexOf('People')+700));
+const p=bee.page;
+print(await p.evaluate(()=>[...document.querySelectorAll('button,[role=option]')].filter(b=>b.offsetParent&&b.innerText.includes('trader_3a')).map(b=>b.outerHTML.slice(0,400))));
+const inp = p.locator('input').filter({hasNot:p.locator('x')});
+for (const i of await p.locator('input').all()) { if (await i.isVisible() && ((await i.getAttribute('aria-label'))??'').match(/^To|handle|name/i)) print('to'); }
+await p.getByLabel('To',{exact:true}).fill('trader_3a').catch(async e=>{print(e.message.slice(0,200))}); await p.waitForTimeout(2000);
+const d2=await p.locator('body').innerText(); print('AFTER', d2.slice(d2.indexOf('They get'), d2.indexOf('They get')+500));
+await t.snap('x');
