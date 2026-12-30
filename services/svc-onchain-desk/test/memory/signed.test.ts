@@ -172,3 +172,68 @@ describe('a permission that another app was given', () => {
     expect(await dollars()).toMatchObject({ orderApproval: 'shared' });
   });
 });
+
+// Catches: "it didn't trade" about an order whose money has left the wallet, because we had it down as called back or turned down and asked nobody any more.
+describe('an order that trades after it was called back or turned down', () => {
+  const NEVER = Infinity;
+  const traded = async (how: 'called back' | 'turned down' | 'open', { times = 0 } = {}) => {
+    if (how === 'turned down') desk.book.mood = 'refuses';
+    const { uid } = await buys(600);
+    await desk.settle();
+    desk.book.mood = 'takes';
+    if (how === 'called back') await desk.callBack(uid as Hex).then(() => desk.scan());
+    const { order, owner } = desk.signed.get(uid as Hex)!;
+    expect((await read(uid)).state).toBe(how === 'called back' ? 'cancelled' : how === 'turned down' ? 'refused' : 'open');
+    expect(chain.settleSigned(order, owner)).toBe(true);
+    const { hash } = await chain.latest();
+    if (times > 0) chain.leftOut.set(hash, times);
+    return uid;
+  };
+  it.each(['called back', 'turned down', 'open'] as const)('%s: it traded, before and after its time is over', async (how) => {
+    const uid = await traded(how);
+    const now = async () => (await desk.view(WALLET)).orders.find((o) => o.uid === uid);
+    expect(await now()).toMatchObject({ state: 'filled', mayStillTrade: false, settled: false });
+    // Its time is over, and the block of its trade isn't counted yet.
+    chain.goTo(chain.time + 700);
+    expect(await now()).toMatchObject({ state: 'filled', mayStillTrade: false, settled: false });
+    await final();
+    expect(await now()).toMatchObject({ state: 'filled', settled: true, fill: { sold: '100' } });
+  });
+  it.each(['called back', 'turned down', 'open'] as const)('%s: also when no node ever tells of it', async (how) => {
+    const uid = await traded(how, { times: NEVER });
+    chain.goTo(chain.time + 700);
+    await final();
+    expect(await read(uid)).toMatchObject({ state: 'filled', mayStillTrade: false, settled: false });
+    expect(await dollars()).toMatchObject({ neededForOrders: '0' });
+  });
+  it.each(['called back', 'turned down', 'open'] as const)('%s: and its amounts are found once a node tells', async (how) => {
+    const uid = await traded(how, { times: 12 });
+    chain.goTo(chain.time + 700);
+    for (let i = 0; i < 6; i += 1) await final();
+    expect(await read(uid)).toMatchObject({ state: 'filled', settled: true, fill: { sold: '100' } });
+  });
+  // The other way round: one that didn't trade is over for good once a final block says so, and nobody is asked about it any more.
+  it('and one that didn’t is over, and isn’t asked about for ever', async () => {
+    const { uid } = await buys(600);
+    await desk.settle();
+    await desk.callBack(uid as Hex);
+    await desk.scan();
+    chain.goTo(chain.time + 700);
+    expect((await desk.view(WALLET)).orders[0]).toMatchObject({ state: 'cancelled', mayStillTrade: false, settled: false });
+    await final();
+    for (let i = 0; i < 2; i += 1) await desk.scan();
+    expect(await read(uid)).toMatchObject({ state: 'cancelled', mayStillTrade: false, settled: true });
+    const [row] = await sql`SELECT untraded FROM signed_orders WHERE uid = ${uid}`;
+    expect(row).toEqual({ untraded: true });
+  });
+  // Catches: an order that ran out and is still needed for, because the network had rested and the last block of our copy was old by the clock.
+  it('and what ran out while the network rested is over with its first block', async () => {
+    await buys(DAY);
+    const { uid } = await buys(600);
+    await desk.settle();
+    await sql`UPDATE scan_cursor SET block_time = block_time - 3600`;
+    chain.goTo(chain.time + 700);
+    expect((await desk.view(WALLET)).orders.find((o) => o.uid === uid)).toMatchObject({ state: 'expired' });
+    expect(await dollars()).toMatchObject({ neededForOrders: '100', orderApproval: 'high' });
+  });
+});

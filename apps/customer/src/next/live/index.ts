@@ -448,7 +448,7 @@ const pay = payLater(
 );
 const walletRuns = runsNow('onchain'),
   goings = kept<readonly Going[]>('from-wallet-goings', []),
-  halts = kept<Readonly<Record<string, number>>>('from-wallet-halts', {});
+  halts = kept<Readonly<Record<string, string>>>('from-wallet-halts', {});
 const fromWallet = fromWalletLater(
   later(() =>
     import('./from-wallet').then(({ createFromWallet }) =>
