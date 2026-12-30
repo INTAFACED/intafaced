@@ -1,14 +1,22 @@
-page.setDefaultTimeout(6000);
-await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-print('review left', await d.count(), await see(), await bookNow());
-await list('ETH'); await list('BTC'); print('looked at ETH and back', await see());
-await form.locator('.orderAction button').last().click(); await page.waitForTimeout(1500);
-print('leverage step in review?', (await d.innerText()).split('\n').slice(-5));
-await d.getByRole('button', { name: /Confirm/ }).click(); await page.waitForTimeout(3500);
-print('receipt', (await d.innerText().catch(() => 'closed')).slice(0, 300));
-const b = await bookNow(); print('exchange', b.orders.length, b.orders.map((o) => [o.symbol, o.side, o.price, o.quantity ?? o.amount ?? o.remaining, o.reduceOnly, o.waitsForEntry]), b.positions.length);
-await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-print('ticket after', await see());
-await list('ETH'); await list('BTC'); print('looked away and back', await see());
-const c = await bookNow(); print('exchange still', c.orders.length, c.positions.length);
-await t.snap('sent');
+page.setDefaultTimeout(5000);
+await page.getByRole('button', { name: 'Open charts' }).click(); await page.waitForTimeout(1500);
+await form.getByRole('button', { name: 'limit' }).click();
+await f('Limit price').fill('58500');
+const chart = page.locator('[data-box="chart2"]');
+await chart.locator('[data-menu]').first().click(); await page.waitForTimeout(400);
+const items = await page.locator('[popover]:popover-open button, .boxMenu button').allTextContents(); print('menu', items.filter(Boolean).slice(0, 30));
+const pop = page.waitForEvent('popup', { timeout: 6000 }).catch((e) => null);
+await page.locator('button:visible').filter({ hasText: /own window/i }).first().click();
+const win = await pop; print('window', !!win);
+if (win) {
+  await win.waitForSelector('canvas'); await win.waitForTimeout(1500);
+  const b = await win.locator('canvas').first().boundingBox();
+  await win.mouse.click(b.x + b.width * 0.4, b.y + b.height * 0.4); await page.waitForTimeout(600);
+  print('asks in the desk', await page.locator('dialog[open]').innerText().catch(() => 'nothing'), 'in the window', await win.locator('dialog[open]').count());
+  print('BTC stands', await see());
+  await page.getByRole('button', { name: 'Change order to ETH' }).click(); await page.waitForTimeout(500);
+  print('after yes', await see(), await page.evaluate(() => document.activeElement?.closest('[data-label]')?.dataset.label ?? null));
+  await win.close(); await page.waitForTimeout(800);
+}
+await list('BTC'); print('BTC', await see());
+await t.snap('window');
