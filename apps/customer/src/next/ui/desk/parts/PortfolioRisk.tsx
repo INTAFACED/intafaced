@@ -37,7 +37,7 @@ import { aged, coverage, useNearLiquidation } from '../protection';
 import { byDanger, rowOf, stressOf, sumsOf, waitingIn, type Row, type Stress } from './portfolio-risk-sums';
 import { Linked } from './linked';
 import { useBusiest } from './busiest';
-import { rangeOf } from './scanner';
+import { rangeOf } from './scanner-rules';
 import { scannerFeed } from './scanner-feed';
 import { useVisits } from './TakeOver';
 import './portfolio-risk.css';

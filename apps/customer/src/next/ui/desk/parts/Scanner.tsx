@@ -32,7 +32,7 @@ import {
   type Row,
   type Sort,
   type Span,
-} from './scanner';
+} from './scanner-rules';
 import { scannerFeed } from './scanner-feed';
 import { ScanMenu, type Tally } from './ScanMenu';
 import {
