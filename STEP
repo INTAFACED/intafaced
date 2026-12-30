@@ -1,7 +1,6 @@
 page.setDefaultTimeout(8000);
-const two = globalThis.two = await page.context().newPage(); await two.setViewportSize({width:1440,height:900});
-await two.goto('https://app.local-test.invalid/home'); await two.waitForTimeout(6000);
-await two.getByRole('button',{name:/^Wallet orders/}).click(); await two.waitForTimeout(5000);
-print(two.url()); print((await two.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,900));
-print((await two.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,30)).filter(x=>/Take|Stop|Cancel|away|back|From|ETH|order/i.test(x)).slice(0,10));
-await two.screenshot({path:'/tmp/look-20596/gh/two-wallet.png'}).catch(()=>{});
+await page.bringToFront(); await t.go('/home'); await t.draws(4);
+await page.getByRole('button',{name:/^Order from your own wallet|^Wallet orders/}).click(); await t.draws(8);
+await t.snap('47-tab1');
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,30)).filter(x=>/ETH|Ethereum|order|away/i.test(x)).slice(0,12));
+print((await page.getByRole('tab').allInnerTexts()).join(' · '));
