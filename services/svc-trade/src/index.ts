@@ -279,10 +279,14 @@ const {
 const serverAgentKeys = new SqlServerAgentKeyStore(sql);
 const protectionTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const protectionFreeze = createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
+const protectionEngineMs = /^\d+$/.test(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
+  ? Number(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
+  : 0;
 const venueEntryExits = userVenue
   ? new VenueEntryExits({
       door: userVenue,
       store: new SqlEntryExitStore(sql),
+      watchPractice: protectionEngineMs > 0,
       keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
       notices: busEntryExitNotices(bus),
       closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
@@ -433,9 +437,6 @@ const venueProfitLocks = userVenue
       readEveryMs: env.TRADE_PROFIT_LOCK_READ_EVERY_MS,
     })
   : null;
-const protectionEngineMs = /^\d+$/.test(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
-  ? Number(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
-  : 0;
 if (venueProtections && protectionEngineMs > 0) {
   let busy = false;
   setInterval(() => {
