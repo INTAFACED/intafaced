@@ -3109,14 +3109,18 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   /** Goes the way again that led to one that went away unpressed. */
   const retrace = async (): Promise<HTMLElement | null | undefined> => {
     const to =
-      lost.size < (second ? 5 : 2)
+      lost.size < (second ? 5 : /guest/.test(screen) ? 0 : 6)
         ? [...through].find(([x]) => !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0]
         : undefined;
     if (to === undefined) return undefined;
     lost.add(to);
     const way: string[] = [];
     for (let x = through.get(to); x && !way.includes(x); x = through.get(x)) way.unshift(x);
+    const waits_ = [...asleep].map(wordsOf);
+    asleep.clear();
     await anew!();
+    for (const b of box.querySelectorAll<HTMLButtonElement>('button:disabled,button[aria-disabled=true]'))
+      if (waits_.includes(wordsOf(b))) asleep.add(b);
     for (const x of way) {
       await fill();
       const b = pressable('').get(x);
