@@ -1,17 +1,15 @@
-await page.unrouteAll({ behavior: 'ignoreErrors' });
-print(await t.out(8450));
+t = await home('phone'); const page = t.page;
 await t.go('/lab');
-const go = page.getByRole('button', { name: 'Go on where you stopped' }), f = page.locator('form.alone-start');
-if (!(await kit.vis(go)) && !(await kit.vis(f))) await page.locator('.lab-mine .lab-ideas button').first().click();
-if (!(await kit.vis(f))) await go.click();
-page.on('response', async (r) => { if (/strategyRuns\.start/.test(r.url())) print('ANSWER ' + r.status() + ' ' + ((await r.text().catch(() => '')).match(/quant\.\w+|"step":"\w+"/) ?? ['-'])[0]); });
-await f.getByRole('button', { name: 'Go on', exact: true }).click();
-const t0 = Date.now(); let last = '', shot = false;
-while (Date.now() - t0 < 75000) {
-  const now = (await kit.vis(f)) ? await kit.squash(f.locator('footer')) : 'NO FORM ' + (await kit.squash(page.locator('.lab-hero'))).slice(0, 200);
-  if (now !== last) print(Math.round((Date.now() - t0) / 1000) + 's ' + (last = now));
-  if (!shot && (await f.getByRole('alert').count())) { shot = true; await t.snap('said'); }
-  await kit.wait(200);
-}
-print('AFTER 75s alert: ' + (await kit.squash(f.getByRole('alert'))));
-await t.snap('later');
+const b = (n) => page.getByRole('button', { name: n }).filter({ visible: true }).first();
+const f = page.locator('form.alone-start');
+await b(/RSI/).click();
+await b(/^Let it trade (by itself|anyway)/).click();
+for (const [n, v] of [['It gets', '1500'], ['One trade is worth', '1000'], ['Stop after losing in a day', '200'], ['Stop after losing in all', '400']]) await f.getByRole('textbox', { name: n }).first().fill(v);
+await f.getByRole('button', { name: /^I know/ }).click();
+let cut = false;
+await page.route(/strategyRuns\.start/, async (r) => { if (/"actionKey":"algo:fund/.test(r.request().postData() ?? '')) cut = true; return cut ? r.abort('internetdisconnected') : r.continue(); });
+await f.getByRole('button', { name: 'Let it trade', exact: true }).click();
+await f.getByText('No answer came').waitFor({ timeout: 45000 });
+print('CUT ' + cut + ' ' + (await kit.squash(f.locator('footer'))));
+await page.unrouteAll({ behavior: 'ignoreErrors' });
+print(await t.out(700));
