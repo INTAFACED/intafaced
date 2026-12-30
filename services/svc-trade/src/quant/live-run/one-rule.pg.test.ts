@@ -124,6 +124,67 @@ describe('one rule for everything that is signed for an account', () => {
     expect(await standing(w, subAccount)).toEqual(its);
   });
 
+  it.each([{ closes: false }, { closes: true }])(
+    'gives a stopped run no permission that was made ready before that (closes: $closes)',
+    async ({ closes }) => {
+      // Catches: "Everything is off", and a moment later a new permission to trade that stands there for 90 days.
+      const w = world();
+      const subAccount = await w.account('1000');
+      const run = await w.begin(asked(w, subAccount));
+      await w.signal(run, 'long');
+      await w.first.runs.tick();
+      w.wait(85 * DAY);
+      w.price(60_000);
+      const its = [(await recordOf(w, run)).agentAddress];
+      const next = (await w.first.runs.renew(w.person, run.runId, null))!;
+      const late = heldUp(w.first);
+      const sent = w.first.runs
+        .renew(w.person, run.runId, { actionKey: next.actionKey, signature: await w.sign(next.prepared) })
+        .catch((error: unknown) => error);
+      await late.reached;
+      await w.process().signals.stop(await recordOf(w, run), 'user_stop', closes);
+      w.wait(10_000);
+      w.price(60_000);
+      late.goes();
+      expect(await sent).toMatchObject({ code: 'quant.live_request_invalid', status: 409 });
+      expect(await standing(w, subAccount)).toEqual(its);
+      // One that is asked for afterwards is good for closing, and for nothing else.
+      const after = await w.first.runs.renew(w.person, run.runId, null).catch((error: unknown) => error);
+      if (!closes) return void expect(after).toMatchObject({ code: 'quant.run_not_running' });
+      const { actionKey, prepared } = after as NonNullable<Awaited<ReturnType<typeof w.first.runs.renew>>>;
+      expect(actionKey).not.toBe(next.actionKey);
+      await w.first.runs.renew(w.person, run.runId, { actionKey, signature: await w.sign(prepared) });
+      expect(await standing(w, subAccount)).not.toEqual(its);
+      await w.first.runs.tick();
+      expect((await w.look(subAccount)).positions).toEqual([]);
+    },
+  );
+
+  it('gives a stopped run no permission once there is nothing left to close', async () => {
+    // Catches: one that was asked for to close something, and that arrives after the stop at the exchange or another process had closed it.
+    const w = world();
+    const subAccount = await w.account('1000');
+    const run = await w.begin(asked(w, subAccount));
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    w.wait(85 * DAY);
+    w.price(60_000);
+    const its = [(await recordOf(w, run)).agentAddress];
+    await w.first.signals.stop(await recordOf(w, run), 'user_stop', true);
+    w.wait(1_000);
+    const next = (await w.first.runs.renew(w.person, run.runId, null))!;
+    const late = heldUp(w.first);
+    const sent = w.first.runs
+      .renew(w.person, run.runId, { actionKey: next.actionKey, signature: await w.sign(next.prepared) })
+      .catch((error: unknown) => error);
+    await late.reached;
+    for (let look = 0; look < 2; look += 1) await w.process().runs.tick();
+    expect((await w.look(subAccount)).positions).toEqual([]);
+    late.goes();
+    expect(await sent).toMatchObject({ code: 'quant.live_request_invalid', status: 409 });
+    expect(await standing(w, subAccount)).toEqual(its);
+  });
+
   const ALL: Readonly<Record<VenueIntentKind, true>> = {
     place_order: true,
     place_orders: true,
