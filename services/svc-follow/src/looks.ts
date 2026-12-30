@@ -1,7 +1,7 @@
 import type { FollowAnswer, Terms } from '@intafaced/follow-contract';
 import { answer, DAY_MS, HOUR_MS } from '@intafaced/follow-sum';
 import type { Amount } from '@intafaced/ledger-client/money';
-import { answerOf, cannotAnswer, soFarOf, sumTerms } from './answer.js';
+import { answerOf, cannotAnswer, isTold, settledAnswer, soFarOf, sumTerms } from './answer.js';
 import { SourceError, type AccountReading, type BarReading, type MarketReading, type Source } from './source.js';
 import { gapsIn, TRADES_READ, type Kept, type Store, type Waiting } from './store.js';
 import { BAR_MS, BARS_KEPT, MARKETS_MOST, barsFor, coinsOf, piecesOf, tapeOf, type BarName, type WantedBars } from './tape.js';
@@ -128,12 +128,8 @@ export class Looks {
       look = await store.untold(this.freshSince())
     ) {
       const { now, untilMs, reading } = await this.first(look);
-      if (isTold(reading)) continue;
-      const cannot = cannotOf(reading);
-      await this.done(look, {
-        answer: cannotAnswer(cannot, look.terms, sumTerms(look.terms, { untilMs, appFeeBps })),
-        readAt: new Date(now),
-      });
+      const settled = settledAnswer(reading, look.terms, sumTerms(look.terms, { untilMs, appFeeBps }));
+      if (settled) await this.done(look, { answer: settled, readAt: new Date(now) });
     }
   }
 
@@ -162,9 +158,10 @@ export class Looks {
     if (kept === null) return;
     const { reading, untilMs, readAt } = kept;
     const terms = sumTerms(look.terms, { untilMs, appFeeBps });
-    if (!isTold(reading)) return this.done(look, { answer: cannotAnswer(cannotOf(reading), look.terms, terms), readAt });
     // This much is certain. Where nobody can say more, it is all there is.
-    await store.soFar(look.id, soFarOf(reading, terms));
+    if (isTold(reading)) await store.soFar(look.id, soFarOf(reading, terms));
+    const settled = settledAnswer(reading, look.terms, terms);
+    if (settled) return this.done(look, { answer: settled, readAt });
     const coins = coinsOf(reading, terms);
     const markets = coins.length === 0 ? [] : await this.markets(coins);
     const followed = coins.filter((coin) => markets.some((one) => one.coin === coin && one.exchangeFeeBps !== null));
@@ -225,17 +222,22 @@ export class Looks {
     return rows;
   }
 
-  /** Null: nobody wants it any more. */
+  /** Null: the first part has settled it already, or nobody wants it any more. */
   private async reading(look: Waiting): Promise<Kept | null> {
-    const { store, clock = Date.now } = this.options;
+    const { store, appFeeBps, clock = Date.now } = this.options;
     const before = await store.kept(look.person, look.address);
     if (before && clock() - before.readAt.getTime() < FRESH_MS && before.untilMs - before.fromMs >= look.terms.days * DAY_MS) return before;
     if (look.quick) throw new NeedsReading();
     await store.progress(look.id, 5);
     const { now, fromMs, untilMs, reading } = await this.first(look);
+    const settled = settledAnswer(reading, look.terms, sumTerms(look.terms, { untilMs, appFeeBps }));
+    if (settled) {
+      this.firsts.delete(look.id);
+      await this.done(look, { answer: settled, readAt: new Date(now) });
+      return null;
+    }
     await store.progress(look.id, TRADES_READ);
-    const isHeld = reading.fills.length > 0 || reading.open.length > 0;
-    const funding = isHeld ? await this.funding(look, { fromMs, untilMs }) : reading.funding;
+    const funding = await this.funding(look, { fromMs, untilMs });
     this.firsts.delete(look.id);
     // Nobody wants it any more.
     if (funding === undefined) return null;
@@ -273,9 +275,6 @@ export class Looks {
 }
 
 type Line = 'quick' | 'slow' | 'ahead';
-const cannotOf = ({ role }: AccountReading): 'trading_key' | 'never_used' => (role === 'trading key' ? 'trading_key' : 'never_used');
-/** Whether there is a trader at this address about whom anything can be told. */
-const isTold = ({ role, fills, worth }: AccountReading): boolean => role === 'account' && (fills.length > 0 || worth.length > 0);
 /** Ninety days at least, so that a shorter question and the usual one are answered from the same reading. */
 const daysRead = ({ days }: Terms): number => Math.max(days, 90);
 const nameOf = (error: unknown): string => (error instanceof Error ? error.name : 'unknown');
