@@ -1,0 +1,7 @@
+await t.go('/home'); await page.getByRole('button', { name: 'Open the desk' }).click(); await page.waitForTimeout(10000);
+const state = () => page.evaluate(() => { const f = document.querySelector('.study.fits'); if (!f) return null; const rows = [...f.querySelectorAll('tbody tr')]; return rows.filter((r) => [...r.querySelectorAll('button')].some((b) => b.disabled)).map((r) => r.querySelector('td b')?.innerText); });
+print('before, rows off:', await state());
+await t.ask('done 1m'); await page.keyboard.press('Enter'); const pressed = Date.now(); await page.waitForTimeout(2000);
+await page.keyboard.press('Control+Enter'); await page.waitForTimeout(2000); await page.keyboard.press('Escape');
+const until = pressed + 60_000; let last = '';
+while (Date.now() < until + 90_000) { const s = await state(); const k = JSON.stringify(s); if (k !== last) { print(((Date.now() - until) / 1000).toFixed(1) + 's after its end: ' + (s?.length) + ' rows off'); last = k; } if (s && s.length === 0 && Date.now() > until) break; await page.waitForTimeout(500); }
