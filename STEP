@@ -1,5 +1,5 @@
 const read = async(p)=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.getByText('From my wallet',{exact:true}).click();
-await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/Show that it.s your wallet/}).click();
+await page.waitForTimeout(10000);
 print((await read(page)).match(/From my wallet[\s\S]{0,700}/)?.[0]);
-await t.snap('eth-wallet');
+await t.snap('eth-wallet2');
