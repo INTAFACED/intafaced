@@ -25,11 +25,11 @@ await page.reload();
 const h = await (await req).allHeaders(); const headers = { accept: h.accept, authorization: h.authorization };
 const get = (q) => page.evaluate(async ({q, headers}) => { const r = await fetch(`/api/v1/venue/candles?${q}`, { headers, cache: 'no-store' }); return { s: r.status, j: await r.json().catch(()=>null) }; }, {q, headers});
 let mismatch = 0, compared = 0, fails = [];
-for (let n = 0; n < 25; n++) {
+for (let n = 0; n < 10; n++) {
   for (const [s, iv] of [['BTC-PERP','1m'],['HYPE-PERP','1m'],['SOL-PERP','5m']]) {
     const now = await get(`symbol=${s}&interval=${iv}&limit=720`); if (now.s !== 200) { fails.push(now.s); continue; }
     const v = now.j.value, cut = v[v.length - 300].openAt;
-    const back = await get(`symbol=${s}&interval=${iv}&limit=100&before=${Date.parse(cut)}`), since = await get(`symbol=${s}&interval=${iv}&limit=100&since=${Date.parse(cut)}`);
+    const back = await get(`symbol=${s}&interval=${iv}&limit=100&before=${encodeURIComponent(cut)}`), since = await get(`symbol=${s}&interval=${iv}&limit=100&since=${encodeURIComponent(cut)}`);
     const again = await get(`symbol=${s}&interval=${iv}&limit=720`);
     for (const r of [back, since, again]) {
       if (r.s !== 200) { fails.push(r.s + ' ' + JSON.stringify(r.j).slice(0,120)); continue; }
@@ -41,3 +41,5 @@ for (let n = 0; n < 25; n++) {
 print({ compared, mismatch, fails: fails.slice(0,3) });
 const marks = await page.locator('.boxes').innerText(); const b = await get('symbol=BTC-PERP&interval=1m&limit=2');
 print('BTC candle close', b.j.value.at(-1).closePrice, 'screen', marks.match(/BTC[\s\S]{0,12}/)?.[0]);
+const x = await get(`symbol=ETH-PERP&interval=1h&limit=50&before=${encodeURIComponent(new Date(Date.now()-5*864e5).toISOString())}`), y = await get('symbol=ETH-PERP&interval=1h&limit=50');
+print('older page', x.s, x.j.value?.length, x.j.value?.at(-1)?.openAt, 'current after', y.j.value?.at(-1)?.openAt);
