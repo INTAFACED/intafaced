@@ -1,4 +1,1 @@
-const cp = process.getBuiltinModule('node:child_process'); t = PHT; page = PH;
-const at = (await dlg(700))[0].match(/0x[0-9a-fA-F]{40}/)?.[0]; print(at, cp.execFileSync('node', ['tooling/scripts/local-test-chain.mjs', 'fund', at, 'usdc'], { encoding: 'utf8', timeout: 40000 }).slice(-200));
-await S(12000); print((await dlg(900))[0].slice(0, 400)); await asks(); count();
-await D().getByRole('button', { name: /^Send back/ }).last().click(tm); await S(2500); await shot('protect-6'); print((await dlg(1800))[0].slice(0, 900)); print(await page.locator('input:visible').evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || '') + '|' + x.placeholder + '|' + x.value)), (await btns()).slice(-14));
+t = PHT; page = PH; await page.goto(kit.PUBLIC + '/', { waitUntil: 'domcontentloaded' }); await S(4000); await hook(); await page.getByRole('button', { name: /Protect/ }).filter({ visible: true }).last().click(tm); await S(5000); print((await dlg(500))[0]);
