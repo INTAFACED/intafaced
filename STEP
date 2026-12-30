@@ -1,1 +1,1 @@
-const G=globalThis; for (const f of G.friends){ const pg=f.t.page; await G.at(pg,''); print((await pg.evaluate(()=>document.body.innerText)).match(/.*name[\s\S]{0,120}/gi)?.slice(0,4).join(' | ')); break; }
+const G=globalThis; for (const f of G.friends){ const pg=f.t.page; await G.at(pg,''); await pg.getByRole('button',{name:/Others can find me by it/}).or(pg.getByRole('switch',{name:/Others can find me by it/})).first().click(); await kit.wait(2500); print((await pg.evaluate(()=>document.body.innerText)).match(/Others can find me by it[\s\S]{0,60}/)?.[0]); }
