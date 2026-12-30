@@ -1,3 +1,10 @@
-await page.getByRole('button',{name:'What your wallet allows'}).click(); await page.waitForTimeout(5000);
+t = await home('phone'); page=t.page; await page.waitForTimeout(3000);
+await t.go('/money'); await page.waitForTimeout(8000);
+await t.snap('stale-money');
+let body=await page.locator('body').innerText(); const i=body.indexOf('From your wallet'); print(body.slice(i,i+500));
+const s=page.getByRole('button',{name:/^Sell 1\.25 ETH if it falls/}); await s.scrollIntoViewIfNeeded(); await s.click(); await page.waitForTimeout(4000);
+await t.snap('stale-stop');
+body=await page.locator('body').innerText(); print(body.split('\n').filter(l=>/too old|can’t sell|works again|Can’t trade/i.test(l)));
+await page.getByRole('button',{name:'What your wallet allows'}).click(); await page.waitForTimeout(4000);
 await t.snap('stale-place');
-const body=await page.locator('body').innerText(); const i=body.lastIndexOf('From your wallet'); print(body.slice(i,i+900));
+body=await page.locator('body').innerText(); print(body.split('\n').filter(l=>/too old|can’t sell|works again|Can’t trade|^Sell 1/i.test(l)));
