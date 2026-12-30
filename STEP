@@ -1,5 +1,5 @@
-const p = await home('phone');
-await p.page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await p.page.waitForTimeout(5000);
-await p.page.touchscreen.tap(200, 320); await p.page.waitForTimeout(1500);
-let x = await p.page.locator('body').innerText(); const i = x.indexOf('in 24h'); print((await p.page.getByRole('dialog').last().innerText()).slice(0, 700));
-await p.snap('touched-stop');
+await page.keyboard.press('Escape');
+await page.getByText('Open orders', { exact: false }).locator('visible=true').first().click().catch(()=>{}); await page.waitForTimeout(800);
+await page.getByRole('button', { name: 'Cancel all' }).click(); await page.waitForTimeout(1500);
+for (const b of await page.getByRole('button', { name: /^Cancel all|^Confirm|Cancel \d/ }).all()) print('btn', await b.innerText().catch(()=>''));
+print((await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,500));
