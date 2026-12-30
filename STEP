@@ -1,5 +1,5 @@
-globalThis.see = async (secs, re) => { const t0 = Date.now(); let was = ''; while (Date.now() - t0 < secs * 1000) { const s = await st(); if (s !== was) print(Date.now() - t0, s.slice(-330)); was = s; if (re?.test(s)) return true; await S(300); } return false; };
-count(); await b(/^Review/).click(tm); await S(2000); await holdIt(); await see(20, /Stop it/); print(count()); await shot('l-week');
-globalThis.cut = 0;
-await page.context().route(/embeddedWallet\.send/, async (route) => { if (route.request().method() === 'POST' && cut++ < 1) { await route.fetch(); return route.abort('connectionreset'); } return route.fallback(); });
-await b('Stop it').click(tm); await see(26, /Stopped|may still|awaited/); print('cut', cut, count()); await shot('l-week-cut');
+globalThis.tabs = (n) => page.getByRole('tab', { name: n, exact: true }).filter({ visible: true }).last();
+globalThis.HIST = []; page.on('framenavigated', (f) => { if (f === page.mainFrame()) HIST.push(new Date().toISOString().slice(14, 19) + ' ' + f.url().slice(-40)); });
+await page.evaluate(() => { window.TR = []; for (const k of ['pushState', 'replaceState', 'back', 'go']) { const o = history[k].bind(history); history[k] = (...a) => { TR.push(k + ' ' + JSON.stringify(a).slice(0, 160)); return o(...a); }; } window.addEventListener('popstate', (e) => TR.push('popstate ' + JSON.stringify(e.state))); });
+await page.locator('.stage.sheet').getByRole('button', { name: 'Buy', exact: true }).last().click(tm); await S(1000); await tabs('From my wallet').click(tm); await S(800); await tabs('Regularly').click(tm); await S(700); await page.locator('.stage.sheet input:visible').first().fill('50', tm);
+await see(44, null); print(HIST, await page.evaluate(() => TR));
