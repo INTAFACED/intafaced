@@ -1,2 +1,1 @@
-const fs = await import('node:fs'); const T = process.env.RUNNER_TEMP; const say = (f, n, re) => print(fs.readFileSync(T + f, 'utf8').split('\n').filter((l) => !re || re.test(l)).map((l) => l.replace(/0x[0-9a-f]{6,}/gi, '0x').slice(0,1500).replace(/^.*"line":/, "").replace(/"(person|past|first|owed)":\{[^}]*\},/g,"")).slice(-n).join('\n'));
-print(secs(), t0); say('/rooms/rooms/follow/service.log', 14, /warn|error|could|exchange|level":[45]/); print('--'); say('/stack-state/logs/test-venue.log', 22);
+print(secs(), await txt(t.page, '.fo-looks'));
