@@ -1,9 +1,17 @@
-const seen=[]; const log=r=>{ const d=r.postData()||''; if(/candle/i.test(d+r.url())) seen.push(r.method()+' '+r.url().slice(0,90)+' '+d.slice(0,130))};
-const ws=[];
-page.on('request',log);
-page.on('websocket',w=>{ w.on('framesent',f=>{ if(/candle/.test(f.payload)) ws.push('sent '+String(f.payload).slice(0,120))}); });
-await page.unrouteAll({behavior:'ignoreErrors'});
-await page.getByRole('button',{name:/^TAO /}).first().click();
-await page.waitForTimeout(5000);
-page.off('request',log);
-print(seen.slice(0,14).join('\n')||'none'); print(ws.slice(0,5).join('\n'));
+await page.getByRole('button',{name:'1h',exact:true}).first().click();
+globalThis.hits=[];
+await page.route(u=>/NEAR-PERP/.test(decodeURIComponent(u.href)) && /candles/.test(u.href), async r=>{ const u=decodeURIComponent(r.request().url()); globalThis.hits.push(u.split('/api/v1/')[1].slice(0,200));
+  if (/\/together\?/.test(u)) return r.fulfill({status:503,contentType:'application/json',body:'{"error":"down"}'});
+  if (/interval=1h&/.test(u)) return r.fallback();
+  if (/interval=1d&/.test(u)) { const res=await r.fetch(); const j=await res.json(); print('1d keys', JSON.stringify(j).slice(0,120)); const empty=o=>Array.isArray(o)?[]:o&&typeof o==='object'?Object.fromEntries(Object.entries(o).map(([k,v])=>[k,empty(v)])):o; return r.fulfill({response:res,json:empty(j)}); }
+  return r.fulfill({status:503,contentType:'application/json',body:'{"error":"down"}'}); });
+await page.getByRole('button',{name:/^NEAR /}).first().click();
+await page.waitForTimeout(6000);
+await t.snap('near-1h');
+await page.getByRole('button',{name:'4h',exact:true}).first().click(); await page.waitForTimeout(5000);
+await page.mouse.move(400,300); await page.waitForTimeout(800); await t.snap('near-4h-error');
+await page.mouse.move(5,5);
+await page.getByRole('button',{name:'1D',exact:true}).first().click(); await page.waitForTimeout(5000);
+await page.mouse.move(400,300); await page.waitForTimeout(800); await t.snap('near-1d-empty');
+await page.mouse.move(5,5);
+print(globalThis.hits.slice(0,12).join('\n')||'no hits');
