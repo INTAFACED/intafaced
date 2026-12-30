@@ -1,9 +1,13 @@
 globalThis.P = print;
-await ends(user, Date.now() - 6e4);
-await page.waitForTimeout(65000);
-await see(t, 'over', 1700);
-P(await kit.pressable(page));
-await page.getByRole('button', { name: 'Stop it and close', exact: true }).click();
-for (let i = 0; i < 10; i++) { await page.waitForTimeout(1000); P(i + ' ' + flat(await page.locator('.lab-hero').first().innerText()).slice(60, 700)); }
-await see(t, 'over-stopped', 1500);
+const subs = await X('/sub-accounts', acc(user)); P('BESIDE ' + JSON.stringify(subs).slice(0, 300));
+globalThis.SUB = (Array.isArray(subs) ? subs : []).map((s) => s.subAccount).at(-1);
+P('HOLDS ' + JSON.stringify((await book(user, SUB)).positions).slice(0, 200));
+await page.getByRole('button', { name: 'Close its trade and bring its money back', exact: true }).click();
+let last = '';
+for (let i = 0; i < 60; i++) { await page.waitForTimeout(400); const now = flat(await page.locator('.lab-hero').first().innerText()).slice(80, 700); if (now !== last) P(i + ' ' + now); last = now; if (/is back|came back/.test(now)) break; }
+await see(t, 'closed-and-back', 1500);
+P('AFTER ' + JSON.stringify(await book(user, SUB)).slice(0, 400));
+P('OWN ' + JSON.stringify(await book(user)).slice(0, 400));
+const all = await X('/fills', { ...acc(user, SUB), since: new Date(Date.now() - 72e5).toISOString() });
+P('FILLS ' + JSON.stringify(all).slice(0, 900));
 await runsOf(user);
