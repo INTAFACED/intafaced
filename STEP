@@ -131,16 +131,8 @@ await b('Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('c
 await fill('Size',btc?'731':'237');await fill('Limit price',btc?'49100':'1490');if(!await f.locator('[data-label="Auto-sell price"] input').isVisible()){await f.locator("label").filter({hasText:/^Auto-sell$/}).locator("input").check()}
 await fill('Auto-sell price',btc?'48950':'1420');await W(450);print('prepared',n,(await txt(f)).slice(0,760));
 };
-await kit.price('BTC',50000);await kit.price('ETH',3000);await kit.price('SOL',150);await page.setViewportSize({width:2200,height:1500});
-await page.goto('https://app.local-test.invalid/replay');await attach();await W(2900);
-const sample=page.getByRole('button',{name:/Try a recorded session|2.5 BTC long/}).first();
-await sample.waitFor({timeout:13000});print('recorded session',await txt(sample));await sample.click();
-await page.locator('.rp-desk-screen').waitFor({timeout:12000});await W(2000);
-print('simulation',await txt(page.locator('.rp-desk-quiet')));await report('00-replay-start');print('first ticket',(await txt(one)).slice(0,700));
-await pairSetup(true);await search('ETH','01-two-eth');const orig=await current();
-await enter('02-selection',0,'ETH','choose');check(await seen('03-review-hint','review'),'review selection prompt visible');await trace('reset');
-await size(1);await trace('direct size focus');await seen('04-size-selected');
-const w=await enter('05-explicit',1,'ETH','review',false,true);check(w.includes('0.159 ETH')&&w.includes('1,420'),'intended size and stop');await seen('06-escaped');await W(6200);await seen('07-later');
-await search('ETH','08-neutral');await askEdit('09-edit-hint');await trace('reset');await stack();await trace('stack events');await seen('10-sole-visible');await focusSize(2,'ETH');await trace('sole shortcut events');await seen('11-sole-focused');check(equal(orig,await current()),'both Replay drafts unchanged');
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP');await attach();await one.waitFor({timeout:13000});await W(1800);await K('Control+k');await page.keyboard.type('btc 15m',{delay:25});await W(950);const top=await txt(page.getByRole('option').filter({visible:true}).first());print('top',top);check(/^BTC 15m/i.test(top),'one chart');await K('Enter',1600);await pairSetup(false);await choice('ETH','12-eth');const orig=await current();
+await askEdit('13-edit-hint');await trace('reset');await size(1);await trace('direct size focus');await seen('14-direct-size');await put(1,'Size','283');await seen('15-edited');await W(6200);await seen('16-later');check(equal(orig.ticket2,(await current()).ticket2),'partner retained');const edited=await current();
+await closeComparison();await choice('ETH','17-repeat');await askEdit('18-edit-hint');await trace('reset');await stack();await trace('stack events');await seen('19-sole-visible');await focusSize(2,'ETH');await trace('sole shortcut events');await seen('20-sole-focused');await closeComparison();await seen('21-returned');check(equal(edited,await current()),'only intentional size changed');check(kit.readStatus().sha===sha,'pinned throughout');
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
