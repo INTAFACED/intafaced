@@ -34,7 +34,8 @@ const view=st=>[st.positions.map(p=>[p.size,p.markPrice]),st.orders.map(o=>[o.si
 const receipt=async()=> (await d.count()?await kit.squash(d):'').slice(0,480);
 const ledger=async()=>{const st=await state();let q=0n,g=0n,fees=0n;for(const f of st.fills){const a=u(f.amount)*(f.side==='buy'?1n:-1n);q+=a;g-=a*u(f.price);fees+=u(f.venueFee)+u(f.builderFee)}
 print('totals',st.fills.length,s(q),s(g/D),s(fees),s(u('10000')+g/D-fees),st.free,st.summary.equity,st.funding.length,view(st),sent())};
-const before=await state();print('before',view(before),await receipt());
-if(!before.orders.some(o=>o.side==='buy'&&o.price==='150.01'))return;
-await F.windowsAway(page);const act=F.cancel(page,'150.01');const r=await F.review(act);print('review',r);if(!r.sends||!/cancel/i.test(r.words))return;
-await yes.click();await kit.wait(1800);print('after',await receipt());await ledger();
+const a=await state();
+if(a.orders.some(o=>o.side==='buy'))throw Error('must cancel remainder first');
+print('before close',view(a));
+await set(146);await kit.wait(2500);await ledger();
+const b=await state();if(b.positions.length||b.orders.length)throw Error('residuals');
