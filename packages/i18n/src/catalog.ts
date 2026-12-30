@@ -230,13 +230,10 @@ export const en = {
     'A new main key was named for protected account {account}. It can take the account from {from}. If it is a mistake or a theft, the main key it has now can stop it before then.',
   'notify.protocol.protected_account.owner_overruled.title': 'The guardians are taking an account over',
   'notify.protocol.protected_account.owner_overruled.body':
-    'So many guardians of protected account {account} named a new main key that the one it has now can’t stop them alone. The new key can take the account from {from}. Until then nothing leaves it. If this is wrong, one of those guardians has to say so before then, and after that the main key can stop it.',
+    'So many guardians of protected account {account} named a new main key that the one it has now can’t stop them alone. The new key can take the account from {from}. Until then nothing leaves it. If this is wrong, the main key can stop it before then, but only together with so many guardians that the others are too few: open the account to see how many.',
   'notify.protocol.protected_account.claim_stopped.title': 'The guardians were stopped',
   'notify.protocol.protected_account.claim_stopped.body':
     'The main key of protected account {account} stopped the guardians. Until {from} nothing leaves the account. If the main key is stolen, more guardians have to sign for the new key before then: only enough of them together can overrule it. If all is well, there is nothing to do.',
-  'notify.protocol.protected_account.guardian_stood.title': 'A guardian stands with the main key',
-  'notify.protocol.protected_account.guardian_stood.body':
-    'A guardian of protected account {account} says that its main key is in the right hands. If the guardians were taking the account over, the main key may be able to stop it now: open the account to see.',
   'notify.protocol.protected_account.owner_changed.title': 'An account has a new main key',
   'notify.protocol.protected_account.owner_changed.body':
     'Protected account {account} has a new main key. The old keys can’t do anything there any more, and all that was asked for before is void. If guardians or an heir took it over, its limits, guardians, heir and everyday key from before are gone, and only what the new owner sets counts.',

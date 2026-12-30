@@ -2,15 +2,19 @@ import type { Address, Hex } from 'viem';
 import { getAddress } from 'viem';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
-import type { Keeper } from './look.js';
+import { standsNeeded, type Keeper } from './look.js';
 
 const { abi } = loadArtifact('AccountKeeper');
 
-/** What guardians sign: this account, for this new key, with this claim, until then. For the owner of now it is that they stand with them. */
+/**
+ * What guardians sign: this account, for this new key, with this claim, until then, and whether they want to overrule the main key. For the owner of now
+ * it is that they stand with them, in the claim that runs.
+ */
 export interface Recovery {
   readonly chainId: number;
   readonly account: Address;
   readonly newOwner: Address;
+  readonly overrules: boolean;
   readonly claim: string;
   readonly deadline: number;
 }
@@ -29,7 +33,13 @@ const MOST_AHEAD = 7 * 86_400;
 export const VOUCHES_EACH = 20;
 
 const address = z.string().transform((value) => getAddress(value));
-const stateSchema = z.object({ owner: address, guardians: z.array(address), threshold: z.number(), claims: z.bigint().transform(String) });
+const stateSchema = z.object({
+  owner: address,
+  guardians: z.array(address),
+  threshold: z.number(),
+  overrule: z.number(),
+  claims: z.bigint().transform(String),
+});
 const hexSchema = z.custom<Hex>((value) => typeof value === 'string' && /^0x[0-9a-fA-F]*$/.test(value));
 
 export interface Vouched {
@@ -48,10 +58,9 @@ export function vouching(store: VouchStore) {
   }
   async function vouched(at: Keeper, asked: Asked): Promise<Vouched> {
     const { state } = await read(at, asked);
-    if (state.threshold === 0) return NOTHING;
     const { claims: claim } = state;
-    // One guardian is enough to stand with the owner.
-    const threshold = asked.newOwner === state.owner ? 1 : state.threshold;
+    const threshold = asked.newOwner === state.owner ? standsNeeded(state) : asked.overrules ? state.overrule : state.threshold;
+    if (threshold === 0) return NOTHING;
     // Whoever is no guardian any more would spoil the others: the contract refuses all of them for one.
     const signatures = (await store.of({ ...asked, claim })).filter(({ signer }) => state.guardians.includes(signer));
     signatures.sort((a, b) => (a.signer.toLowerCase() < b.signer.toLowerCase() ? -1 : 1));
@@ -68,7 +77,7 @@ export function vouching(store: VouchStore) {
       const signs =
         asked.newOwner === state.owner
           ? ask('standDigest', [asked.account])
-          : ask('recoverDigest', [asked.account, asked.newOwner, BigInt(asked.deadline)]);
+          : ask('recoverDigest', [asked.account, asked.newOwner, asked.overrules, BigInt(asked.deadline)]);
       const digest = hexSchema.parse(await signs);
       // Also a guardian whose wallet is a contract, the way the contract itself asks it.
       const { signer, signature } = vouch;

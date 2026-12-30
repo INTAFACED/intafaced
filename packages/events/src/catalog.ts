@@ -516,7 +516,6 @@ export const PROTECTED_ACCOUNT_WARNINGS = [
   'owner_named',
   'owner_overruled',
   'claim_stopped',
-  'guardian_stood',
   'owner_changed',
   'heir_waits',
   'silence',
