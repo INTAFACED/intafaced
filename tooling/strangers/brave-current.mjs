@@ -24,8 +24,8 @@ const failures = [];
 const paired = process.argv[3] === 'paired';
 const inspectCard = process.argv[3] === 'preview';
 const investigate = process.argv[3] === 'investigate';
-const cadence = process.argv[2] === 'soak' && process.argv[3] === 'cadence';
-const endurance = cadence || (process.argv[2] === 'soak' && process.argv[3] === 'endurance');
+const tracing = process.argv[2] === 'soak' && process.argv[3] === 'layout';
+const endurance = tracing || (process.argv[2] === 'soak' && process.argv[3] === 'endurance');
 const production = process.argv[2] === 'soak' && (endurance || process.argv[3] === 'production' || investigate || inspectCard);
 const trace = (e) => [
   e.name,
@@ -122,7 +122,7 @@ async function chart(page) {
 }
 const digest = (body) => createHash('sha256').update(body).digest('hex');
 async function load(page, expected) {
-  if (production) expected = digest(fs.readFileSync('apps/customer/dist/index.html'));
+  if (production && expected === undefined) expected = digest(fs.readFileSync('apps/customer/dist/index.html'));
   const start = Date.now();
   const navigation = await page.goto(pro, { waitUntil: 'domcontentloaded' });
   if (expected) {
@@ -426,7 +426,10 @@ async function measureSearch(page, turn, native, label) {
   const input = 'dialog[open] .cmdPanel input[role=combobox]:focus';
   const query = turn % 2 ? 'eth' : 'sol';
   await page.evaluate(
-    ({ input, query, observeCard }) => {
+    ({ input, query, observeCard, instrument, capture }) => {
+      const stamp = (name) => {
+        if (capture) performance.mark('desk-probe-' + name);
+      };
       const m = (window.searchTrial = { keys: 0, inputs: 0, misdirected: 0, correctPrefix: true, trusted: true, query });
       const shown = (el) => {
         if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
@@ -440,7 +443,9 @@ async function measureSearch(page, turn, native, label) {
         m.lastFrame = performance.now();
         let exact = false;
         const sampleStart = performance.now();
+        if (el && m.focus == null) stamp('read');
         if (shown(el)) {
+          if (m.focus == null) stamp('visible');
           m.checkStart ??= sampleStart - m.open;
           m.focus ??= performance.now() - m.open;
           if (m.key && el.value.length) m.feedback ??= performance.now() - m.key;
@@ -497,6 +502,7 @@ async function measureSearch(page, turn, native, label) {
               const now = performance.now();
               m.first ??= now - m.key;
               if (m.prior) {
+                stamp('answer');
                 m.after = now - m.key;
                 m.afterLast = now - m.last;
                 m.card = symbol.textContent.trim();
@@ -512,7 +518,10 @@ async function measureSearch(page, turn, native, label) {
       window.addEventListener(
         'focusin',
         (e) => {
-          if (m.open && e.target.matches?.(input)) m.domFocus ??= performance.now() - m.open;
+          if (m.open && e.target.matches?.(input)) {
+            stamp('focus');
+            m.domFocus ??= performance.now() - m.open;
+          }
         },
         opts,
       );
@@ -520,10 +529,26 @@ async function measureSearch(page, turn, native, label) {
         'keydown',
         (e) => {
           if (e.ctrlKey && e.key.toLowerCase() === 'k') {
-            m.openAt = Date.now();
-            m.hovers = { area: !!document.querySelector('.workArea:hover'), pro: !!document.querySelector('.topbar .active:hover') };
             m.open = e.timeStamp;
             m.openDispatch = performance.now() - m.open;
+            stamp('open');
+            if (instrument) {
+              m.scene = {
+                openAt: Date.now(),
+                frame: window.plotTrial.frames,
+                foreground: document.hasFocus() && !document.hidden,
+                pro: document.querySelector('.topbar .active')?.ariaLabel === 'Pro desk',
+                boxes: document.querySelectorAll('[data-box]').length,
+                nodes: document.getElementsByTagName('*').length,
+                area: document.querySelector('.workArea')?.getElementsByTagName('*').length,
+                plots: document.querySelectorAll('.plot').length,
+                canvases: document.getElementsByTagName('canvas').length,
+                hover: !!document.querySelector('.workArea:hover'),
+                proHover: !!document.querySelector('.topbar .active:hover'),
+                inert: !!document.querySelector('.workArea')?.inert,
+                dialogs: document.querySelectorAll('dialog[open]').length,
+              };
+            }
             m.timings = [];
             m.prefixAt = [];
             m.released = [];
@@ -533,6 +558,7 @@ async function measureSearch(page, turn, native, label) {
           }
           if (!m.open || e.key.length !== 1 || e.ctrlKey) return;
           m.keys++;
+          stamp('letter');
           m.trusted &&= e.isTrusted;
           if (!e.target.matches?.(input)) m.misdirected++;
           m.key ??= e.timeStamp;
@@ -565,7 +591,7 @@ async function measureSearch(page, turn, native, label) {
         controller.abort();
       };
     },
-    { input, query, observeCard },
+    { input, query, observeCard, instrument: tracing, capture: label?.phase === 'trace' },
   );
   try {
     if (native) await nativeShortcut(page, query);
@@ -963,6 +989,115 @@ async function lifecycle(page, feed) {
   }
 }
 
+async function isolateSearch(page, feed, attempt) {
+  const root = fs.mkdtempSync(path.join(os.homedir(), 'search-builds-'));
+  const choice = path.join(process.env.LOCAL_STACK_STATE, 'customer-dist.json');
+  const builds = {};
+  for (const [arm, source] of Object.entries({ parent: 'search-parent', candidate: 'apps/customer/dist' })) {
+    const dir = path.join(root, arm);
+    fs.cpSync(source, dir, { recursive: true });
+    builds[arm] = { dir, hash: digest(fs.readFileSync(path.join(dir, 'index.html'))) };
+  }
+  assert.notEqual(builds.parent.hash, builds.candidate.hash);
+
+  const order = [0, 7, 3, 4, 5, 2, 6, 1];
+  const inverted = order.map((v) => v ^ 7);
+  const rows = [order, order.toReversed(), inverted, inverted.toReversed()];
+  const starts = { parent: 0, candidate: 0 };
+  for (const [index, arm] of ['parent', 'candidate', 'candidate', 'parent'].entries()) {
+    const block = index + 1;
+    const start = starts[arm];
+    await page.goto('about:blank');
+    report('block', block, arm);
+    fs.writeFileSync(choice, JSON.stringify({ path: builds[arm].dir }));
+    await load(page, builds[arm].hash);
+    assert.equal(await page.locator('[data-box]').count(), 30);
+    await page.waitForFunction(() => document.querySelector('.topbar [data-goes=account]'));
+    await chart(page);
+    await wait(2500);
+    const origin = await page.evaluate(() => performance.timeOrigin);
+    let turn = 0,
+      tick = 0;
+    const price = () => (++tick % 2 ? '60300' : '59900');
+    const run = async (phase, cycleFirst, idle, move) => {
+      const id = ++turn;
+      if (cycleFirst) {
+        await cycle(page);
+        await chart(page);
+      }
+
+      const before = await page.evaluate(() => ({ at: performance.now(), frames: window.plotTrial.frames }));
+
+      const prior = feed.marks;
+      const priorTrades = feed.trades;
+      const priorCandles = feed.candles;
+      const priorBook = feed.book;
+      await wait(idle);
+      const target = move ? price() : null;
+      const issued = Date.now();
+      const changing = target
+        ? mark(target).then(
+            () => Date.now() - issued,
+            () => -1,
+          )
+        : null;
+      try {
+        await measureSearch(page, id, false, { block, arm, phase, cycleFirst, idle, move });
+      } finally {
+        const sent = await changing;
+        const state = await page.evaluate(
+          ({ before, origin }) => ({
+            ...window.searchTrial.scene,
+            gap: window.searchTrial.open - before.at,
+            frames: window.searchTrial.scene?.frame - before.frames,
+            sameDoc: performance.timeOrigin === origin,
+          }),
+          { before, origin },
+        );
+        report(
+          'trial state',
+          JSON.stringify({
+            id,
+            phase,
+            cycleFirst,
+            idle,
+            move,
+            arm,
+            block,
+            target,
+            issued,
+            sent,
+            marks: feed.marks - prior,
+            trades: feed.trades - priorTrades,
+            candles: feed.candles - priorCandles,
+            book: feed.book - priorBook,
+            last: feed.lastBTC,
+            arrived: feed.lastAt,
+            ...state,
+          }),
+        );
+        if (!state.sameDoc || !state.foreground || !state.pro || state.boxes !== 30 || (move && (sent < 0 || feed.lastBTC !== target)))
+          failures.push('desk or mark ' + id);
+      }
+    };
+    for (let i = 0; i < 2; i++) await attempt('prime', () => run('prime', false, 350, false));
+    await cycle(page);
+    await chart(page);
+    await groups(page, 1);
+    // Same matrix and per-turn checks as the individual test. Keep the pointer where each action left it.
+    turn = 7 + start;
+    for (const row of rows.slice(start / 8, start / 8 + 2)) {
+      for (const mask of row)
+        await attempt(arm + ' matrix ' + mask, () => run('matrix', !!(mask & 4), mask & 2 ? 5000 : 350, !!(mask & 1)));
+    }
+    starts[arm] += 16;
+    const account = await page.locator('.topbar [data-goes=account]').count();
+    report('block-end', JSON.stringify({ block, arm, account, turn, tick, ...feed }));
+    if (!account || tick !== 8 || feed.errors) failures.push(arm + ' desk ' + block);
+  }
+  report('feed final', JSON.stringify(feed));
+}
+
 async function session(page, minutes) {
   let errors = 0,
     frames = 0;
@@ -979,7 +1114,7 @@ async function session(page, minutes) {
       try {
         const { ch, data } = JSON.parse(String(payload));
         if (ch === 'marks' && data?.marks?.['BTC-PERP']) {
-          feed.lastAt = Date.now();
+          if (tracing) feed.lastAt = Date.now();
           feed.lastSocket = socket;
           feed.lastBTC = String(data.marks['BTC-PERP']).replace(/\.0+$/, '');
         }
@@ -1041,6 +1176,11 @@ async function session(page, minutes) {
       await page.keyboard.press('Escape').catch(() => {});
     }
   };
+  if (tracing) {
+    await isolateSearch(page, feed, attempt);
+    assert.equal(errors, 0);
+    return;
+  }
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
   for (const phase of ['first', 'warm']) {
@@ -1072,10 +1212,7 @@ async function session(page, minutes) {
     failedTicks = 0,
     hold = false;
   const timer = setInterval(() => {
-    if (!hold) {
-      feed.lastIssued = Date.now();
-      mark(++ticks % 2 ? '60300' : '59900').catch(() => failedTicks++);
-    }
+    if (!hold) mark(++ticks % 2 ? '60300' : '59900').catch(() => failedTicks++);
   }, 30000);
   timer.unref();
   const from = Date.now();
@@ -1131,7 +1268,6 @@ async function session(page, minutes) {
       focused: document.hasFocus(),
       heapMiB: Math.round(performance.memory.usedJSHeapSize / 1048576),
       panels: document.querySelectorAll('[data-box]').length,
-      plots: document.querySelectorAll('.plot').length,
       overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
       account: !!document.querySelector('.topbar [data-goes=account]'),
       stuck: !!document.querySelector('.topbar')?.closest('[inert]'),
@@ -1149,7 +1285,6 @@ async function session(page, minutes) {
       errors
     )
       failures.push('session view ' + turns);
-    if (cadence && (sample.panels !== 30 || sample.plots !== 12)) failures.push('panel count ' + turns);
     if (turns > 1 && frames === priorFrames) failures.push('session socket ' + turns);
     if (turns > 1 && updates === priorUpdates) failures.push('no market updates ' + turns);
     priorUpdates = updates;
@@ -1161,15 +1296,6 @@ async function session(page, minutes) {
   report('mark ticks', ticks, 'failed', failedTicks);
   if (failedTicks || feed.marks < 10) failures.push('TEST stream');
   report('session complete', Math.floor((Date.now() - from) / 1000), 's', turns, 'cycles');
-  if (cadence) {
-    if (turns !== 4 || Date.now() - from < 900000 || ticks !== 30 || feed.errors) failures.push('cadence checks');
-    await attempt('Windows closing search', () => measureSearch(page, 5, true, { phase: 'closing' }));
-    await attempt('settled SOL click', () => openSettledPrice(page, turns, 'cadence'));
-    const same = await page.evaluate((t) => t === performance.timeOrigin && document.hasFocus() && !document.hidden, origin);
-    report('cadence verdict', JSON.stringify({ same, errors, ticks, failedTicks, turns, ...feed }));
-    if (!same || errors) failures.push('end state');
-    return;
-  }
   if (production) {
     if (turns !== 25 || Date.now() - from < 7200000) failures.push('session length');
     report('session verdict', JSON.stringify(failures));
@@ -1416,7 +1542,6 @@ async function run(test, dimensions) {
             if (test === 'search') await warmSearch(page);
             else if (process.argv[3] === 'lifecycle') await session(page, 'lifecycle');
             else if (process.argv[3] === 'return') await session(page, 'return');
-            else if (cadence) await session(page, 15);
             else await session(page, 120);
             for (const path of ['/positions', '/open-orders', '/order-history']) assert.equal((await ask(path)).length, 0);
             report('zero positions, open orders and order history');
