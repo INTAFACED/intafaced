@@ -52,6 +52,8 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
   - The turn is the key: which account stands there, and since when. A second press, another tab or a call sent again finds another turn and does nothing.
   - Nothing is left behind: with an open position, a waiting order, money on its way or an unpaid hour of funding, the account stays where it is.
   - What was signed for the account before never reaches the next one.
+  - A deposit belongs to the account that stood there when it was sent. So right before another account takes a place, the chain is read
+    up to that moment: what is in a block is credited first, what is sent holds the change back, and a chain that can't be read refuses it.
 - **More dollars while it goes on.** An account that runs can be given whole dollars on top, with positions and orders left as they are.
   They are a `grant:n` entry: money that came in, never profit, so no result, fee or daily loss changes with them. How many it had is part of the key, so
   two windows that saw the same account give it once.

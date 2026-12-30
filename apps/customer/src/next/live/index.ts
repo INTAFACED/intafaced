@@ -51,6 +51,8 @@ import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
+import { alone } from './moves/sending/alone';
+import { depositUnanswered } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
@@ -554,6 +556,8 @@ const runs = createRuns({
     const { address } = owner.read();
     if (address) reloadAccountReads(address);
   },
+  alone: (address, work) => alone(navigator.locks, address, work, true),
+  unanswered: depositUnanswered,
 });
 const { which, ...ownCopy } = createCopy({
   api: () => api.read(),

@@ -1,5 +1,6 @@
 import {
   createPublicClient,
+  createTestClient,
   createWalletClient,
   encodeFunctionData,
   http,
@@ -44,6 +45,16 @@ export interface ChainAccounts {
     readonly submittedAt: Date;
   }[];
   settleWithdrawal(account: UserVenueAccount, nonce: string, end: WithdrawalEnd): boolean;
+  /** Given once, when the watcher starts, to an exchange where another account can take the place of the one behind a wallet. */
+  follows?(chain: ChainNow): void;
+}
+
+export interface ChainNow {
+  /**
+   * Reads the chain up to this moment. When it ends, every deposit that is in a block is credited or tracked. True: one of this owner's is sent and in
+   * no block yet. It fails when the chain can't be read, because then nobody knows.
+   */
+  comingFrom(owner: string): Promise<boolean>;
 }
 
 const NOBODY = `0x${'0'.repeat(40)}`;
@@ -250,6 +261,12 @@ export interface ChainDepositsOptions {
   readonly log?: (line: Record<string, unknown>) => void;
 }
 
+/** Whether a transaction that is in no block yet pays this owner's dollars to the exchange: their own, or one that somebody sends for them. */
+function paysIn({ from, input }: { readonly from: string; readonly input: string }, owner: string, exchange: string): boolean {
+  const names = (address: string) => input.toLowerCase().includes(address.slice(2).toLowerCase());
+  return names(exchange) && (from.toLowerCase() === owner.toLowerCase() || names(owner));
+}
+
 /** 0.001 of the network's coin: enough for several transfers. */
 const FEE_COINS = 10n ** 15n;
 
@@ -260,6 +277,7 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
   }
   const transport = http(opts.rpcUrl);
   const client = createPublicClient({ transport }) as PublicClient;
+  const pool = createTestClient({ mode: 'anvil', transport });
   const depositAddress = opts.route.address as Address;
   const token = opts.route.token as Address;
   const prepareChain = async () => {
@@ -381,49 +399,72 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
     }, delayMs);
     timer.unref?.();
   };
+  /** Credits or tracks what is in a block by now. `whole`: nothing up to `head` is left unread. */
+  const scan = async () => {
+    let active = false;
+    if (!chainReady) {
+      await prepareChain();
+      chainReady = true;
+    }
+    // Left to itself the client gives the same number for four seconds.
+    const head = await client.getBlockNumber({ cacheTime: 0 });
+    if (head >= fromBlock) {
+      const logs = await client.getLogs({
+        address: token,
+        event: TRANSFER,
+        args: { to: depositAddress },
+        fromBlock,
+        toBlock: head,
+      });
+      if (logs.length > 0 || waiting.size > 0) active = true;
+      const { complete, nextFromBlock } = completeLogs(logs, fromBlock, head);
+      const fresh: DepositLog[] = complete.map((l) => ({
+        transactionHash: l.transactionHash as string,
+        logIndex: l.logIndex as number,
+        from: l.args.from ?? '',
+        to: l.args.to ?? '',
+        value: l.args.value ?? 0n,
+        removed: l.removed,
+        ...(l.blockNumber != null ? { blockNumber: l.blockNumber } : {}),
+      }));
+      const refOf = (l: DepositLog) => venueDepositRef(opts.route.chainId, l.transactionHash, l.logIndex);
+      for (const l of fresh) waiting.delete(refOf(l));
+      const result = creditDepositLogs(opts.sim, opts.route, [...waiting.values(), ...fresh], head);
+      const still = new Set(result.confirming);
+      for (const l of [...waiting.values(), ...fresh]) {
+        const ref = refOf(l);
+        if (still.has(ref)) waiting.set(ref, l);
+        else waiting.delete(ref);
+      }
+      if (waiting.size > 0) active = true;
+      if (result.credited.length) log({ msg: 'test-venue.deposit_credited', label: 'TEST', refs: result.credited });
+      if (result.notCredited.length) log({ msg: 'test-venue.deposit_below_minimum', label: 'TEST', refs: result.notCredited });
+      fromBlock = nextFromBlock;
+    }
+    return { head, active, whole: fromBlock === head + 1n };
+  };
+  /** One after the other: two at once would each go on from the same block. */
+  let last: Promise<unknown> = Promise.resolve();
+  const scanned = (): ReturnType<typeof scan> => {
+    const mine = last.then(scan);
+    last = mine.catch(() => undefined);
+    return mine;
+  };
+  const comingFrom = async (owner: string): Promise<boolean> => {
+    // The pool comes first: what leaves it after this look is in a block that the scan reads. One that waits for another number of its wallet
+    // (`queued`) isn't on its way and may never be, so nobody is held up by it.
+    const { pending } = await pool.getTxpoolContent();
+    const { whole } = await scanned();
+    if (!whole) throw new Error('the TEST chain could not be read to its end');
+    return Object.values(pending).some((sent) => Object.values(sent).some((one) => paysIn(one, owner, depositAddress)));
+  };
   const tick = async () => {
     if (running) return;
     running = true;
     let active = false;
     try {
-      if (!chainReady) {
-        await prepareChain();
-        chainReady = true;
-      }
-      const head = await client.getBlockNumber();
-      if (head >= fromBlock) {
-        const logs = await client.getLogs({
-          address: token,
-          event: TRANSFER,
-          args: { to: depositAddress },
-          fromBlock,
-          toBlock: head,
-        });
-        if (logs.length > 0 || waiting.size > 0) active = true;
-        const { complete, nextFromBlock } = completeLogs(logs, fromBlock, head);
-        const fresh: DepositLog[] = complete.map((l) => ({
-          transactionHash: l.transactionHash as string,
-          logIndex: l.logIndex as number,
-          from: l.args.from ?? '',
-          to: l.args.to ?? '',
-          value: l.args.value ?? 0n,
-          removed: l.removed,
-          ...(l.blockNumber != null ? { blockNumber: l.blockNumber } : {}),
-        }));
-        const refOf = (l: DepositLog) => venueDepositRef(opts.route.chainId, l.transactionHash, l.logIndex);
-        for (const l of fresh) waiting.delete(refOf(l));
-        const result = creditDepositLogs(opts.sim, opts.route, [...waiting.values(), ...fresh], head);
-        const still = new Set(result.confirming);
-        for (const l of [...waiting.values(), ...fresh]) {
-          const ref = refOf(l);
-          if (still.has(ref)) waiting.set(ref, l);
-          else waiting.delete(ref);
-        }
-        if (waiting.size > 0) active = true;
-        if (result.credited.length) log({ msg: 'test-venue.deposit_credited', label: 'TEST', refs: result.credited });
-        if (result.notCredited.length) log({ msg: 'test-venue.deposit_below_minimum', label: 'TEST', refs: result.notCredited });
-        fromBlock = nextFromBlock;
-      }
+      const { head, ...seen } = await scanned();
+      active = seen.active;
       if (opts.sim.pendingWithdrawals().length > 0) {
         active = true;
         const settled = await payPendingWithdrawals(opts.sim, opts.route, payer, paid, clock(), opts.settleAfterMs ?? 4000, (nonce, err) =>
@@ -439,6 +480,7 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
       delayMs = active ? baseMs : Math.min(delayMs * 2, maxIdleMs);
     }
   };
+  opts.sim.follows?.({ comingFrom });
   await tick();
   schedule();
   return () => {

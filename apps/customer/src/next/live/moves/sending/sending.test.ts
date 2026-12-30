@@ -374,6 +374,34 @@ describe('one confirmation takes money out once', () => {
     expect(w.paid).toEqual([]);
   });
 
+  // Catches: a deposit reviewed for one account and paid into the one that took its place in another tab or on another device since.
+  it('pays nothing in for an account that no longer stands there, or while nobody can say which one does', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    const stands = (account: string, seconds: number) =>
+      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(Date.now() + seconds * 1_000).toISOString() });
+    stands('1', 10);
+    const before = await reviewed(tab, into());
+    // this tab only hears of it because it asks
+    w.state.onDeposits = () => stands('2', 11);
+    expect(await tab.send(before)).toMatchObject({
+      result: 'refused',
+      words: 'Another account stands here now. Look again. Nothing left.',
+    });
+    w.state.onDeposits = null;
+    const next = await reviewed(tab, into());
+    w.state.deposits = false;
+    await tab.send(next);
+    expect(w.kept().find((one) => one.id === next.id)).toMatchObject({
+      is: 'sign',
+      why: 'Still reading the exchange. Try again in a moment.',
+    });
+    expect([w.state.prompts, w.chain.sent.length]).toEqual([0, 0]);
+    w.state.deposits = true;
+    await tab.reply(next.id, { signature: 'yes' });
+    expect([w.state.prompts, w.chain.sent.length]).toEqual([1, 1]);
+  });
+
   it('lets nothing out that was stopped, turned down, old, copied, or can’t be kept', async () => {
     const w = world();
     const tab = w.tab();

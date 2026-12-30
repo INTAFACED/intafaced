@@ -578,6 +578,15 @@ describe('nothing is lost and nothing happens twice', () => {
     expect(await allowed(w, who, asked, 'another account')).toMatchObject({ refused: 'has_traded', stands: asked.stands });
     expect(await coinsOf(w, who)).toEqual(mine.coins);
 
+    w.venue.follows({ comingFrom: async () => true });
+    expect(await allowed(w, who, asked)).toMatchObject({ refused: 'money_on_its_way', stands: asked.stands });
+    // Catches: a copy that takes a place by itself, right after its reading, while money is under way or nobody can say.
+    const fresh = person('by itself');
+    expect(await pasted(w, fresh)).toMatchObject({ refused: 'money_on_its_way', copy: null });
+    w.venue.follows({ comingFrom: async () => Promise.reject(new Error('away')) });
+    const other = person('nobody knows');
+    expect(await pasted(w, other)).toMatchObject({ copy: null, reading: { state: 'failed', failure: 'no_answer' } });
+    w.venue.follows({ comingFrom: async () => false });
     const copy = await allowed(w, who, asked);
     expect(copy).toMatchObject({ refused: null, traded: false, copy: { address: PUBLIC } });
     expect((await w.venue.accountSummary(who.account)).value.hasPlacedOrder).toBe(true);
@@ -592,6 +601,11 @@ describe('nothing is lost and nothing happens twice', () => {
 
     // Catches: money that arrived long ago told as still on its way, because the account that stands here never got it.
     expect([(await view(w, neighbour)).paidElsewhere, (await view(w, who)).paidElsewhere]).toEqual([[], [paid.ref]]);
+
+    // Catches: a deposit on its way to one account that lands on the other, because only a fresh start waited for it.
+    w.venue.follows({ comingFrom: async () => true });
+    expect(await cleared(w, who, copy, true)).toMatchObject({ refused: 'money_on_its_way', stands: copy.stands });
+    w.venue.follows({ comingFrom: async () => false });
 
     // What they do on the copy goes with it only when they say so.
     await send(w, who, buys('0.01'));

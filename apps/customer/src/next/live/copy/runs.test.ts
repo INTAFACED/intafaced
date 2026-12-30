@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { add, sub } from '../../base/dec.ts';
 import type { RunsNow } from '../../plug/runs';
+import { alone } from '../moves/sending/alone';
 import { createRuns } from './runs';
 
 /** Made up, like every account here. */
@@ -22,7 +23,7 @@ function service() {
     open: 0,
   });
   let [now, kept, nth, turn] = [fresh('1', '10000'), [] as (ReturnType<typeof fresh> & { keptAt: string })[], 0, 1];
-  const [sent, state] = [[] as string[], { lose: 0, holds: null as string | null }];
+  const [sent, state] = [[] as string[], { lose: 0, holds: null as string | null, moves: null as Promise<void> | null, unanswered: false }];
   const view = (refused: string | null = null) => ({
     stands: now.run,
     turn: `${now.run}-${turn}`,
@@ -56,6 +57,14 @@ function service() {
     if (path !== 'practiceRuns.get' && state.lose-- > 0) return { ok: false, reason: 'unreachable', message: '' };
     return { ok: true, data: view() };
   };
+  /** Another tab holds the lock until `moves` is over. */
+  const locks = {
+    async request(_name: string, { signal }: { signal: AbortSignal }, work: (lock: object) => Promise<unknown>) {
+      const over = new Promise((_, stop) => signal.addEventListener('abort', () => stop(new DOMException('waited', 'AbortError'))));
+      await Promise.race([state.moves, over]);
+      return work({});
+    },
+  };
   const page = () => {
     const [changed, came] = [vi.fn(), vi.fn()];
     const part = createRuns({
@@ -63,6 +72,8 @@ function service() {
       owner: { read: () => ({ address: ME, unknown: false }), watch: () => () => undefined },
       changed,
       came,
+      alone: (owner, work) => alone(locks as never, owner, work, true),
+      unanswered: () => state.unanswered,
     });
     const stop = part.now.watch(() => undefined);
     const now = (): RunsNow => {
@@ -130,6 +141,35 @@ it('begins again once, keeps the account from before, and brings it back', async
   expect(await back).toEqual({ result: 'done', words: 'That account is back, as you left it.' });
   expect(one.now()).toMatchObject({ now: { id: '1', start: '10000', worth: '10000' }, aside: [{ id: '2' }] });
   for (const each of [one, two]) each.stop();
+});
+
+// Catches: a deposit that another tab has just handed to the wallet for this account, and that lands on the one which took its place.
+it('waits for a deposit in another tab before it leaves an account, and adds dollars all the same', async () => {
+  const { page, sent, state } = service();
+  const one = page();
+  await pass(0);
+  let done = () => undefined as void;
+  state.moves = new Promise((end) => (done = end));
+  const held = one.part.begin('25000');
+  await pass(6_000);
+  expect(await held).toEqual({ result: 'refused', words: expect.stringContaining('Money is on its way') });
+  const waits = one.part.begin('25000');
+  await pass(1_000);
+  expect(sent).toEqual([]);
+  // the wallet never said whether it went out
+  state.unanswered = true;
+  done();
+  await pass(0);
+  expect(await waits).toEqual({ result: 'refused', words: expect.stringContaining('hasn’t said yet whether your last deposit went out') });
+  expect(sent).toEqual([]);
+  const more = one.part.add('5000');
+  await pass(0);
+  expect(await more).toMatchObject({ result: 'done' });
+  state.unanswered = false;
+  const now = one.part.begin('25000');
+  await pass(0);
+  expect(await now).toMatchObject({ result: 'done' });
+  one.stop();
 });
 
 // Catches: a press that says it failed, while it may have worked.
