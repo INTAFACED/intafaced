@@ -50,7 +50,10 @@ const PLAN: readonly (readonly [RegExp, Said | null])[] = [
     /^It was stopped, as far as we have read/,
     { words: 'It was stopped, as far as the network has been read. This page looks again once all of it was.' },
   ],
-  [/^You stopped it, but not in a final block/, { words: 'You stopped it. For a few minutes the network can still take that back.' }],
+  [
+    /^You stopped it, but not in a final block/,
+    { words: 'You stopped it. For about a quarter of an hour the network can still take that back.' },
+  ],
   [
     /^You cancelled (it|an order of it) on the chain/,
     other(
@@ -76,7 +79,7 @@ const PLAN: readonly (readonly [RegExp, Said | null])[] = [
 ];
 /** Of a stop its state says it. A repeated one still goes on then, as far as its state says. */
 const LAST_TRADED =
-  'All its times are over. For a few minutes the network can still take a trade back, and then it goes on. You can still stop it for good.';
+  'All its times are over. For about a quarter of an hour the network can still take a trade back, and then it goes on. You can still stop it for good.';
 /** The money and the permission are read from the figures themselves: they hold whatever the sentence says. */
 const lacks = (holds: string, allows: string, needs: string): Said | null =>
   less(holds, needs)
@@ -136,7 +139,7 @@ export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
         words: o.mayStillTrade
           ? `${why}. But they have your signature, so it could still trade until its time is over. Until then its money counts as needed. Make certain that it can’t trade, and that ends too.`
           : 'settled' in o && o.settled === false
-            ? `${why}. Its time is over, and in a few minutes it is certain that it didn’t trade.`
+            ? `${why}. Its time is over, and in about a quarter of an hour it is certain that it didn’t trade.`
             : `${why}. It didn’t trade, and your money never left your wallet.`,
       };
     }

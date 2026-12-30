@@ -22,6 +22,7 @@ import { isOld, oldSince } from '../../base/old.ts';
 import { ageNow } from '../../base/prices.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
+import { asksTaxes } from '../../base/command/question-words.ts';
 import type { Dec, Holding, Live, Plug, Position, Time, Trade } from '../../plug.ts';
 import type { Also } from '../../plug/also.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -2156,11 +2157,6 @@ function costs(plug: Plug, t: string): Asked | null {
   );
 }
 
-/** "Taxes", "tax report for 2026", "download my tax file". Money that is sent or set aside for them is another wish. */
-export const asksTaxes = (t: string): boolean =>
-  /\btax(?:es|able)?\b/i.test(t) &&
-  !/^(?:please )?(?:send|pay|move|transfer|withdraw|put|keep|set|add|buy|sell|remind|split|ask|protect)\b/i.test(t) &&
-  !/\$|\b(?!20\d\d\b)\d/.test(t);
 /** The year that was named, or the newest. Its page has the others, and the files. */
 function taxes(plug: Plug, t: string): Asked | null {
   const live = plug.money?.years;
@@ -2177,7 +2173,7 @@ function taxes(plug: Plug, t: string): Asked | null {
     `${y.id} for your taxes`,
     yearLines(y).map(([name, v]) => made(name, v, 2)),
     page,
-    /\b(owe|due|have to pay|must (?:i )?pay|how much tax)\b/.test(t)
+    /\b(owe|due|pay|paid|how much tax(?:es)?)\b/.test(t)
       ? 'What you owe on it depends on where you live, and isn’t worked out here.'
       : yearLacks(y),
   );

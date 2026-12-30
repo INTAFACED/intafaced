@@ -88,7 +88,6 @@ import { recordedOn } from '../../base/recorded';
 import { useOverdue } from './overdue';
 import { ticketDraft } from './waits/typed';
 import { DraftKeeper, makeDrafts } from './drafts';
-import { PriceFrom } from './PriceFrom';
 import { useWake } from '../glass/wake.ts';
 import './desk.css';
 import './search.css';
@@ -132,6 +131,9 @@ const PastReceiptModal = later<ComponentProps<typeof import('./Review').PastRece
 const EditModal = modalLater<ComponentProps<typeof import('./Review').Edit>>(() => import('./Review').then((m) => m.Edit));
 const EditMarginModal = modalLater<ComponentProps<typeof import('./Review').EditMargin>>(() =>
   import('./Review').then((m) => m.EditMargin),
+);
+const PriceFromModal = modalLater<ComponentProps<typeof import('./PriceFrom').PriceFrom>>(() =>
+  import('./PriceFrom').then((m) => m.PriceFrom),
 );
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
 const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
@@ -1170,6 +1172,7 @@ function WorkspaceApp({
     // Once the desk is open and settled, warm Review, Search and the settings so Enter, ⌘K and the gear open with 0 ms wait (never fetched on Home).
     const t = setTimeout(() => {
       ReviewModal.near();
+      PriceFromModal.near();
       CommandsModal.near();
       SettingsModal.near();
     }, 400);
@@ -1234,14 +1237,17 @@ function WorkspaceApp({
               ) : 'margin' in modal ? (
                 <EditMarginModal shut={shutModal} props={{ r: modal.margin }} />
               ) : 'pressed' in modal ? (
-                <PriceFrom
-                  {...modal.pressed}
-                  from={modal.from}
-                  keep={shutModal}
-                  take={() => {
-                    show(null);
-                    setPlace({ page: 'desk', market: modal.pressed.market });
-                    take(modal.pressed.price, modal.pressed.market, modal.pressed.side);
+                <PriceFromModal
+                  shut={shutModal}
+                  props={{
+                    ...modal.pressed,
+                    from: modal.from,
+                    keep: shutModal,
+                    take: () => {
+                      show(null);
+                      setPlace({ page: 'desk', market: modal.pressed.market });
+                      take(modal.pressed.price, modal.pressed.market, modal.pressed.side);
+                    },
                   }}
                 />
               ) : 'receipt' in modal ? (
