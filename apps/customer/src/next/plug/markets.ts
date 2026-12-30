@@ -275,6 +275,8 @@ export interface Message {
   market: MarketId | null;
   /** The letter to Support that it is about, one of `person.letters`. */
   letter?: string;
+  /** The answer about a trader that it is about, for the room "Follow a trader". */
+  look?: string;
   /** What closed, and what the whole trade earned, fees and funding included: "BTC stopped −$78.63". The result is `Trade.result`. Absent while it isn't known. */
   closed?: { by: 'stop' | 'target' | 'liquidation'; result: Dec };
   /**

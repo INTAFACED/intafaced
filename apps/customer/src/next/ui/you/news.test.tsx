@@ -117,3 +117,31 @@ it('shows how an order filled behind one press', async () => {
     'Nothing left after this fill',
   ]);
 });
+
+// Catches: "your answer is ready" that can't be pressed, or that opens another answer than its own.
+it('leads from an answer about a trader to that very answer', async () => {
+  const leave = vi.fn(),
+    open = vi.fn(),
+    list = [{ ...note('ready', 'news'), look: 'l2' }, note('other', 'news')],
+    now = { is: 'known' as const, value: partial<Inbox>({ list, unread: 2 }), at: 0 },
+    inbox = {
+      ...partial<NonNullable<Plug['daily']>['inbox']>({ mark: async () => ({ done: true as const }), older: async () => false }),
+      read: () => now,
+      watch: () => () => undefined,
+    },
+    house = partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({
+      leave,
+      plug: partial<Plug>({ daily: partial<NonNullable<Plug['daily']>>({ inbox }), follow: partial<NonNullable<Plug['follow']>>({}) }),
+    });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={house}>
+        <News open={open} />
+      </HouseIs.Provider>,
+    ),
+  );
+  const rows = [...document.querySelectorAll<HTMLButtonElement>('button.y-one')];
+  expect(rows.map((one) => one.querySelector('b')?.textContent)).toEqual(['Notice ready']);
+  await act(async () => rows[0]!.click());
+  expect([leave.mock.calls, open.mock.calls]).toEqual([[[{ room: 'follow', part: 'l2' }]], []]);
+});

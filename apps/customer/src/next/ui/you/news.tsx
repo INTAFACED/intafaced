@@ -2,10 +2,10 @@
  * What happened while they were away: every notice, newest first, day by day. A notice counts as read once it stood in sight for two seconds: one that
  * is filtered out, or further down, stays new. It keeps its mark for this visit, so that nobody loses what was new by looking.
  */
-import { memo, useEffect, useRef, useState, type JSX, type RefObject } from 'react';
+import { memo, useContext, useEffect, useRef, useState, type JSX, type RefObject } from 'react';
 import type { Message } from '../../plug/markets.ts';
 import type { Plug, Position } from '../../plug.ts';
-import { Face, day, hour, many, useKnown, usePlug } from '../columns/kit.tsx';
+import { Face, HouseIs, day, hour, many, useKnown, usePlug } from '../columns/kit.tsx';
 import { noticeWords } from '../columns/made.ts';
 import { Why } from '../columns/state.tsx';
 import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
@@ -91,6 +91,7 @@ function useSeen(box: RefObject<HTMLElement | null>, inbox: Inbox | undefined, u
 /** `most`: only the first few, for a page that has more to say. */
 export function News({ most, open }: { most?: number; open(page: Page): void }): JSX.Element {
   const plug = usePlug(),
+    { leave } = useContext(HouseIs),
     inbox = plug.daily?.inbox,
     box = useKnown(inbox),
     [kind, pick] = useState<Kind>('all'),
@@ -157,6 +158,7 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
                 page={pageOf(plug, m)}
                 base={m.market ? baseOf(plug, m.market) : null}
                 open={open}
+                look={leave && plug.follow && m.look ? () => leave({ room: 'follow', part: m.look! }) : null}
               />
             </div>
           );
@@ -194,6 +196,7 @@ const One = memo(function One({
   page,
   base,
   open,
+  look,
 }: {
   m: Message;
   words: string;
@@ -201,6 +204,7 @@ const One = memo(function One({
   page: Page | null;
   /** The coin it is about. */ base: string | null;
   open(page: Page): void;
+  /** Leads to the answer about a trader that it tells of. */ look: (() => void) | null;
 }): JSX.Element {
   const inside = (
     <>
@@ -222,8 +226,8 @@ const One = memo(function One({
   );
   return (
     <>
-      {page ? (
-        <button type="button" className="y-one" onClick={() => open(page)}>
+      {page || look ? (
+        <button type="button" className="y-one" onClick={() => (look ? look() : page && open(page))}>
           {inside}
         </button>
       ) : (

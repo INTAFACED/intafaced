@@ -16,6 +16,7 @@
     "@intafaced/config": "workspace:*",
     "@intafaced/contracts": "workspace:*",
     "@intafaced/db": "workspace:*",
+    "@intafaced/events": "workspace:*",
     "@intafaced/feature-kit": "workspace:*",
     "@intafaced/follow-contract": "workspace:*",
     "@intafaced/follow-sum": "workspace:*",
