@@ -1,0 +1,7 @@
+const seen = [];
+page.on('response', async (r) => { const u = r.url(); if (/embeddedWallet\.(open|close|send|handedIn)|client\/(signtx|sendtx)/.test(u)) seen.push(u.split('/').pop().split('?')[0] + ' ' + r.status()); });
+print('out', await t.out(500)); print(seen.splice(0).join(', '));
+print('back', await t.back(30)); print(seen.splice(0).join(', '));
+print('long', await t.long('BTC', 100, { leverage: 2 }));
+print('close', await t.close('BTC')); print(seen.splice(0).join(', '));
+await t.go('/money'); await t.snap('money');
