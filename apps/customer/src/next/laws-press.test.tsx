@@ -842,7 +842,7 @@ const inside = (name: string): symbol => Object.getOwnPropertySymbols(document.b
     inside('nodeArray'),
     Object.getOwnPropertySymbols(document.createTextNode('')).find((x) => x.description === 'data')!,
   ];
-type Raw = Element & Record<symbol, never>;
+type Raw = Element & Record<symbol, unknown>;
 /** Every element of the page by its tag, in the order of the page, and all of them under “*”. */
 const tagged = seenAt(new WeakMap<Element, [number, Map<string, HTMLElement[]>]>(), (where: Element): Map<string, HTMLElement[]> => {
   const all: HTMLElement[] = [],
@@ -1617,7 +1617,7 @@ const told = (press: LinePress, words: string, button: string, moment: Moment = 
   ...more,
 });
 /** The sentence that stands there now. */
-const spoken = cell<Known<OneLine | null>>(known(null));
+const spoken = cell<OneLine | null>(known(null));
 const NO_RULES = {
   dayLoss: null,
   pause: null,
@@ -1631,7 +1631,7 @@ const teller = (step?: string) =>
     rest: partial({
       rules: live(NO_RULES),
       do: async (x: unknown) => (calls.push(`rest ${JSON.stringify(x)}`), { result: 'done' }) as never,
-    }),
+    }) as never,
     lines: {
       on: true,
       now: spoken,
@@ -1736,7 +1736,7 @@ const recorder = (hour: ReplayScenarioPublic | null) =>
         calls.push(`ran ${DECIDED(decisionB)}`),
         { ok: false as const, words: 'TEST' }
       ),
-    }),
+    }) as never,
   }));
 const recorded = recorder(HOUR_WAS),
   unrecorded = recorder(null);
@@ -1802,7 +1802,10 @@ const crowd = but((p) => {
 });
 /** Who can look at an account of their own by its address. */
 const copier = but(() => ({
-  copy: partial({ now: live({ at: 'none' as const }), read: async (x: object) => (calls.push(`read ${JSON.stringify(x)}`), null) }),
+  copy: partial({
+    now: live({ at: 'none' as const }),
+    read: async (x: object) => (calls.push(`read ${JSON.stringify(x)}`), null),
+  }) as never,
 }));
 /** Who isn't signed in and is offered the recorded trade, or has done it already. */
 const guest = (p: Plug, done = false): Plug => {
@@ -2080,8 +2083,8 @@ const RECEIPTS: [string, Draft, Out][] = [
   ['a close of all', { do: 'close all' } as Draft, accepted({ parts: parts2('refused') })],
   ['a cancel of all', { do: 'cancel', orders: 'all' } as Draft, accepted({ parts: parts2('unanswered') })],
   ['a trade turned round', { do: 'flip', market: 'BTC-PERP' } as Draft, accepted({ left: { side: 'short', size: '2' } })],
-  ['a refusal', TAKEN, { result: 'refused', code: 'TEST', words: 'The exchange said no.' } as Out],
-  ['no answer', TAKEN, { result: 'unanswered', words: 'It may have gone out.' } as Out],
+  ['a refusal', TAKEN, { result: 'refused', code: 'TEST', words: 'The exchange said no.' } as never],
+  ['no answer', TAKEN, { result: 'unanswered', words: 'It may have gone out.' } as never],
 ];
 const hands = partial<Hands>({
   press: (market, price, side) => void opened.push({ market, price, side }),
@@ -2439,6 +2442,21 @@ const SCREENS: Screen[] = [
     [`mac ${x.k} that takes too much`, null, (p) => mac(<Stage trail={[x]} {...way0} />, switched(dipping(p)))],
     [`phone ${x.k} that takes too much`, null, (p) => mac(sheet(x), switched(dipping(p)))],
   ]),
+  [
+    'mac money in trading, none',
+    null,
+    (p) =>
+      mac(<MoneyRoom trail={[{ k: 'place', where: 'trading' }]} {...way0} />, {
+        ...p,
+        money: {
+          ...p.money!,
+          places: live([
+            { ...place('trading', 'Trading', '0'), read: 'known', mayLeave: '0', stuck: [] },
+            place('wallet', 'Your wallet', '60020'),
+          ] as never),
+        },
+      }),
+  ],
   ['mac money and what holds it', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, priceless(p))],
   ['phone money and what holds it', null, (p) => mac(<PhoneMoney />, priceless(p))],
   ['mac coin ETH after a late answer', 'ETH', (p) => mac(<Stage trail={[{ k: 'coin', id: 'ETH' }]} {...way0} />, priceless(p))],
@@ -2912,6 +2930,7 @@ const AS: Record<string, string> = {
   'mac trade that lost': 'mac deal BTC-PERP c2',
   'phone trade that lost': 'phone deal BTC-PERP c2',
   'mac money and what holds it': 'mac money',
+  'mac money in trading, none': 'mac money',
   'phone money and what holds it': 'phone money',
   'mac coin ETH after a late answer': 'mac coin ETH',
   'mac trade that hurts': 'mac trade BTC BTC-PERP long',
@@ -4165,6 +4184,16 @@ it('what a mouse chooses as it goes down, the keyboard chooses too', async () =>
     opened.length = 0;
     if (!(await changes(() => act(async () => b.click()))) && !opened.length) wrong.push(`Enter on “${says}” does nothing`);
   }
+  // The account opens at the first touch of a mouse, and for a key as well.
+  for (const how of ['mousedown', 'click']) {
+    wayBack();
+    await show(<b />);
+    await show(PRODUCTS[0]![1](frozen(plugOf())));
+    const b = box.querySelector<HTMLElement>('.me [data-goes=account]')!;
+    opened.length = 0;
+    const did = await changes(() => act(async () => void b.dispatchEvent(new MouseEvent(how, { bubbles: true, cancelable: true }))));
+    if (!did && !opened.length) wrong.push(`${how} on “${wordsOf(b)}” does nothing`);
+  }
   expect([wrong, same > 1]).toEqual([[], true]);
 });
 // Catches: a page that stopped or didn’t come, whose “Open it again” or “Close” does nothing; it is seen only when something broke.
@@ -4721,6 +4750,10 @@ it('the desk: a desk of one’s own is saved, renamed, opened, deleted and broug
   expect(await names()).toEqual(['Morning', 'Evening']);
   await does('Redo');
   expect(await names()).toEqual(['Noon', 'Evening']);
+  let went = 0;
+  vi.stubGlobal('open', () => void went++);
+  await does('Noon in its own window');
+  expect(went).toBe(1);
   await does('Delete Noon');
   expect(await names()).toEqual(['Evening']);
   await does(/^Noon Bring back/);
@@ -5370,6 +5403,21 @@ it.each(SEARCHES)('%s: the arrows walk through what the search found, and Enter 
     went.push(Math.abs(lit() - first));
   }
   expect([name, ...went]).toEqual([name, 1, 2, 1, 0, 1]);
+  // Under an answer that has a picture they go from trade to trade in it.
+  if (name === 'desk') {
+    await typeIn(field, 'what if everything falls 10%');
+    await settle();
+    const drawn = (): string => modal()!.querySelector('.inkbody')!.innerHTML,
+      seen = [drawn()];
+    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp']) {
+      await key(field, k);
+      seen.push(drawn());
+    }
+    expect([seen[1] !== seen[0], seen[2] !== seen[1], seen[3] === seen[1], seen[4] === seen[0]]).toEqual([true, true, true, true]);
+    await typeIn(field, 'sol');
+    await settle();
+    await key(field, on);
+  }
   const says = wordsOf(lines()[lit()]!);
   opened.length = 0;
   await key(field, 'Enter');
@@ -5498,7 +5546,14 @@ it.each([
           if (!first || !cell) continue;
           opened.length = 0;
           const did = await changes(() => act(async () => first.click())),
-            by = JSON.stringify(opened);
+            by = JSON.stringify(opened),
+            of = firstCoin(wordsOf(row!));
+          for (const d of opened as Dest[])
+            if (d.market && of && d.market.split('-')[0] !== of) wrong.push(`${kind}: “${wordsOf(row!).slice(0, 60)}” opens ${by}`);
+          for (const d of opened as Dest[])
+            if (d.market && d['room'] && d['room'] !== 'desk') wrong.push(`${kind}: “${wordsOf(row!).slice(0, 60)}” opens ${by}`);
+          // The desk stands on ETH already.
+          if (!did && by === '[]' && of && of !== 'ETH') wrong.push(`${kind}: “${wordsOf(first)}” does nothing`);
           opened.length = 0;
           if (!cell.isConnected) continue;
           if (by === '[]') {
@@ -5507,7 +5562,7 @@ it.each([
               by = 0;
             const own = (x: Element): boolean => Object.entries(x).some(([k, v]) => k.startsWith('__reactProps') && 'onClick' in Object(v));
             while (takes && !own(takes)) takes = takes.parentElement;
-            if (!takes || !did) continue;
+            if (!takes) continue;
             first.addEventListener('click', () => void by++);
             await act(async () => void cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
             if (by !== 1) wrong.push(`${kind}: “${wordsOf(row!).slice(0, 60)}” isn’t chosen by its row`);
