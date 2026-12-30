@@ -1,7 +1,6 @@
 page.setDefaultTimeout(20000);
-const ph = await open('phone'); const P=ph.page;
-await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(6000);
-const b=(await P.locator('body').innerText()).replace(/\n+/g,' | ');
-print('phone home still says:', /didn’t go through|never reached/.test(b), b.slice(0,300));
-await ph.snap('phone-home-after');
-print((await page.evaluate(()=>1)), kit.bookLine(await kit.venueBook(user)));
+await t.go('/trade/futures'); await page.waitForTimeout(3000);
+print(await t.close('TAO').catch(e=>e.message.slice(0,300)));
+await page.locator('dialog[open]').getByRole('button',{name:/Done/}).click().catch(()=>{});
+print(await t.close('BTC').catch(e=>e.message.slice(0,300)));
+await page.waitForTimeout(2000); print(kit.bookLine(await kit.venueBook(user)));
