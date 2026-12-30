@@ -1,13 +1,7 @@
-const p = await home('phone'); const pg = p.page;
-const state = () => pg.evaluate(() => {
-  const shown = (s) => [...document.querySelectorAll(s)].map((e) => getComputedStyle(e).display !== 'none');
-  return { projecting: !!document.querySelector('.home[data-projecting]'), pin: shown('.ph .pin'), feed: shown('.ph .feed'), ftB: !!document.querySelector('.ft-scale b'), wide: document.documentElement.scrollWidth > innerWidth };
-});
-const tab = pg.getByRole('button', { name: /^Home/ }).or(pg.getByRole('tab', { name: /^Home/ })).filter({ visible: true }).last();
-if (await tab.count()) await tab.tap(); await pg.waitForTimeout(1500); print('home again', await state(), pg.url().replace(/^https?:\/\/[^/]+/, ''));
-const c = pg.getByRole('combobox').filter({ visible: true }).first(); await c.tap(); await pg.waitForTimeout(600);
-const c2 = pg.getByRole('combobox').filter({ visible: true }).first(); await c2.fill('what if bitcoin falls 5%'); await pg.waitForTimeout(1500);
-await c2.press('Enter'); await pg.waitForTimeout(1800);
-print('projected', await state(), (await pg.locator('.ph').first().innerText()).replace(/\s+/g, ' ').slice(0, 200)); await p.snap('projected');
-const back = pg.getByRole('button', { name: 'Back to now' }).filter({ visible: true }).first();
-if (await back.count()) { await back.tap(); await pg.waitForTimeout(1500); print('back', await state()); await p.snap('back'); } else print('no Back to now', await pg.getByRole('button').filter({ visible: true }).allInnerTexts());
+const t2 = await home('laptop'); const pg = t2.page; await pg.setViewportSize({ width: 1440, height: 900 });
+for (const room of ['/markets', '/money', '/money/activity', '/home']) { await t2.go(room).catch((e) => print(room, e.message.split('\n')[0])); await pg.waitForTimeout(800); print(room, pg.url().replace(/^https?:\/\/[^/]+/, ''), (await pg.locator('.glass > main').innerText().catch(() => '?')).replace(/\s+/g, ' ').slice(0, 90)); }
+await pg.getByRole('button', { name: 'Open the desk' }).click(); await pg.waitForTimeout(3000); print('desk', pg.url().replace(/^https?:\/\/[^/]+/, '')); await t2.snap('desk');
+await pg.goto(pg.url().replace(/\/trade.*$/, '/home')); await pg.waitForTimeout(3000);
+const reads = []; pg.on('request', (r) => { if (/\/v1\/(wallets|desk)/.test(r.url())) reads.push(r.method() + ' ' + new URL(r.url()).pathname.replace(/0x[0-9a-fA-F]+/, 'W')); });
+await pg.goto(pg.url().replace(/\/home.*$/, '/coin/ETH')); await pg.waitForTimeout(6000);
+print((await pg.locator('.glass > main').innerText()).slice(0, 1200)); print([...new Set(reads)]); await t2.snap('eth');
