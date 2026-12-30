@@ -1,32 +1,5 @@
-await kit.room('onchain');
-globalThis.W = { l: t };
-const h = await open('phone'); W.h = h;
-W.rpc = async (method, params) => (await (await fetch('http://127.0.0.1:6262', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
-const U = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', E = '0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14';
-W.dec = (x, d) => { const s = BigInt(x || '0x0').toString().padStart(d + 1, '0'); return (s.slice(0, -d) + '.' + s.slice(-d)).replace(/\.?0+$/, ''); };
-W.me = (t.wallet?.()?.address ?? user).toLowerCase();
-const word = (a) => a.slice(2).toLowerCase().padStart(64, '0');
-W.chain = async () => { const bal = (tok) => W.rpc('eth_call', [{ to: tok, data: '0x70a08231' + word(W.me) }, 'latest']); const al = (tok, s) => W.rpc('eth_call', [{ to: tok, data: '0xdd62ed3e' + word(W.me) + word(s) }, 'latest']);
-  const R = '0xC92E8bdf79f0507f65a392b0ab4667716BFE0110', P = '0xd8088f0d57dB91AC6404FB3a9723A890100a6bB3';
-  return { usdc: W.dec(await bal(U), 6), weth: W.dec(await bal(E), 18), eth: W.dec(await W.rpc('eth_getBalance', [W.me, 'latest']), 18), allow: { usdcOrders: W.dec(await al(U, R), 6), ethOrders: W.dec(await al(E, R), 18), usdcPlans: W.dec(await al(U, P), 6), ethPlans: W.dec(await al(E, P), 18) }, feed: W.dec('0x' + (await W.rpc('eth_call', [{ to: '0x694AA1769357215DE4FAC081bf1f309aDC325306', data: '0xfeaf968c' }, 'latest'])).slice(66, 130), 8) }; };
-W.top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(() => '(no sheet)');
-W.side = async (x) => kit.squash(x.page.locator('.side, .stage').last()).catch(() => '(none)');
-W.said = (x) => x === W.h ? W.top(x) : W.side(x);
-globalThis.PR = print; const l = W.l;
-W.start = async (x, side) => { const p = x.page; await p.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(p); await kit.wait(2500);
-  if (x === W.h) { await p.getByRole('button', { name: side, exact: true }).first().tap(); await kit.wait(1500); await p.getByRole('button', { name: 'From my wallet' }).tap(); }
-  else { const go = p.locator('.s-do button:visible', { hasText: side }).first(); if (await go.count()) await go.click(); else await p.getByRole('tab', { name: side, exact: true }).click(); await kit.wait(1500); await p.locator('.side .lens button:visible', { hasText: 'From my wallet' }).click(); }
-  await kit.wait(1200); };
-W.said = async (x) => x === W.h ? W.top(x) : kit.squash(x.page.locator('.side').last()).catch(() => '(none)');
-W.tap = async (x, n) => { const b = x.page.getByRole('button', { name: n }).or(x.page.getByRole('tab', { name: n })).last(); return x === W.h ? b.tap() : b.click(); };
-W.fill = (x, n, v) => x.page.getByRole('textbox', { name: n }).last().fill(v);
-W.go = async (x, name, hold, secs = 16) => { await W.tap(x, /^Review/); await x.page.getByText('The network takes').first().waitFor({ timeout: 20000 }).catch(() => {}); await kit.wait(700); await x.snap(name + '-sure'); globalThis.PR(name, 'REVIEW', await W.said(x)); await x.page.getByRole('button', { name: hold }).last().click({ delay: 1300 }); await W.follow(x, name, secs); };
-W.follow = async (x, name, secs) => { let was = ''; for (let i = 0; i < secs; i += 2) { await kit.wait(2000); const s = await W.said(x); if (s !== was) globalThis.PR(name, i + 2, s); was = s; } await x.snap(name); };
-W.now = async (n) => globalThis.PR(n, 'CHAIN', JSON.stringify(await W.chain()));
-W.start = async (x, side) => { const p = x.page; await p.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(p); await kit.wait(2500);
-  if (x === W.h) { await p.getByRole('button', { name: side, exact: true }).first().tap(); await kit.wait(1500); await p.getByRole('button', { name: 'From my wallet' }).tap(); }
-  else { const go = p.locator('.s-do button:visible', { hasText: side }).first(), tab = p.getByRole('tab', { name: side, exact: true }); if (!(await go.count()) && !(await tab.count())) { await p.getByRole('button', { name: 'Ethereum', exact: true }).last().click(); await kit.wait(1200); } if (await go.count()) await go.click(); else await tab.click(); await kit.wait(1500); await p.locator('.side .lens button:visible', { hasText: 'From my wallet' }).click(); }
-  await kit.wait(1200); };
-W.page = async (x, words) => { await x.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(x.page); await kit.wait(2500); if (x === l) { const c = x.page.getByRole('button', { name: 'Close', exact: true }); if (await c.count()) { await c.first().click(); await kit.wait(1000); } } const b = x.page.locator((x === h ? '.from-wallet' : '.fw-between') + ' button', { hasText: words }).first(); await (x === h ? b.tap() : b.click()); await kit.wait(1500); return x === h ? W.top(x) : kit.squash(x.page.locator('.fw-item, .fw-place').last()); };
-const p = h.page; await p.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(p); await kit.wait(2500); await p.getByRole('button', { name: 'Buy', exact: true }).first().tap(); await kit.wait(1500); await p.getByRole('button', { name: 'From my wallet' }).tap(); await kit.wait(1200);
-await W.tap(h, 'Show that it’s your wallet'); await kit.wait(4500); await W.tap(h, /^Put .* in it/); await kit.wait(9000); print(await W.top(h)); await W.now('filled');
+globalThis.PR = print; const { l, h } = W; const say = (x) => x === h ? W.top(x) : kit.squash(x.page.locator('.side').last());
+const over = (x) => x.page.evaluate(() => [...document.querySelectorAll('.fw-sure .fct, .fw-sure .tell, .fw-item .fct, .side .tells > *')].filter((e) => { const b = e.getBoundingClientRect(); return [...e.children].some((c) => c.getBoundingClientRect().right > b.right + 1) || e.scrollWidth > e.clientWidth + 1; }).map((e) => e.textContent));
+const look = async (x, n, side, tab, fields) => { await W.start(x, side); if (tab) await W.tap(x, tab); for (const [k, v] of fields) await W.fill(x, k, v); await kit.wait(2500); await W.tap(x, /^Review/); await x.page.getByText('The network takes').first().waitFor({ timeout: 20000 }); await kit.wait(900); print(n, (await say(x)).match(/The network takes.*?It ends/)?.[0], 'runs over:', JSON.stringify(await over(x))); await x.snap(n); };
+for (const [x, n] of [[h, 'p'], [l, 'm']]) { await look(x, n + '-5', 'Buy', null, [[/You pay/, '5']]); await look(x, n + '-9000', 'Buy', null, [[/You pay/, '9000']]); await look(x, n + '-sell', 'Sell', null, [[/You sell/, '3.5']]); await look(x, n + '-weekly', 'Buy', 'Regularly', [[/You pay/, '40']]); await look(x, n + '-stop', 'Sell', 'If it falls', [[/You sell/, '1'], [/falls to/, '1500']]); }
+await h.page.setViewportSize({ width: 320, height: 640 }); await look(h, 'p-narrow-weekly', 'Buy', 'Regularly', [[/You pay/, '40']]);
