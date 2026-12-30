@@ -15,8 +15,9 @@ const trade = async (p) => {
   await p.getByRole('button', { name: /^(Stop it|Take it back)/ }).filter({ visible: true }).first().waitFor({ timeout: 40000 }); await p.waitForTimeout(500);
   print('it trades -> ' + await at(p));
 };
-const p = (await home('phone')).page; await lab(p);
-await idea(p, 0); await key(p, /New idea/, 600); await (await home('phone')).snap?.('phone-new');
-await idea(p, 0);
+const u = await open('phone'), p = u.page; await lab(p); await u.snap('phone-new');
+await idea(p, 0); await u.snap('phone-opened');
 await key(p, /Final check, once/, 500); await key(p, 'Not yet', 500);
-await trade(p);
+await trade(p); await u.snap('phone-runs');
+await key(p, 'See its test', 1500);
+await key(p, /See how it does/, 1000); await key(p, /Back/, 700); await u.snap('phone-back');
