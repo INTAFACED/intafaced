@@ -1,0 +1,5 @@
+await t.go('/pro').catch(e=>print(String(e).slice(0,200)));
+await page.waitForTimeout(3000);
+print(page.url().replace(/^https:\/\/[^/]+/,''));
+print((await page.locator('main').first().ariaSnapshot()).slice(0,6000));
+print(await t.snap('desk'));
