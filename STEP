@@ -1,3 +1,4 @@
+await globalThis.guest.setViewportSize({width:5120,height:1440}); await globalThis.guest.bringToFront(); await globalThis.guest.waitForTimeout(8000);
 const g = globalThis.guest, gate = globalThis.ggate, size = g.viewportSize();
 const setHidden = (h) => g.evaluate((h) => { const d = document, o = (value) => ({ configurable: true, value }); h ? Object.defineProperties(d, { hidden: o(true), visibilityState: o('hidden') }) : (delete d.hidden, delete d.visibilityState); d.dispatchEvent(new Event('visibilitychange')); if (!h) dispatchEvent(new Event('online')); }, h);
 const read = () => g.evaluate(() => { const lines = document.body.innerText.split('\n').map((l) => l.trim()).filter(Boolean); const i = Math.max(lines.indexOf('Watchlist'), 0); const at = lines.findIndex((l, k) => k >= i && /^(BTC|BTC-PERP|Bitcoin)$/.test(l)); const btc = lines.slice(at + 1, at + 6).find((l) => /^\$?[\d,]+(\.\d+)?$/.test(l)); return { btc, state: [...new Set(lines.filter((l) => /Prices of|Reconnect|Live prices|Offline|^Live$/.test(l)))].join(' | ') }; });
@@ -6,7 +7,7 @@ const t00 = Date.now(); const net = []; const isT = (r) => decodeURIComponent(r.
 g.on('requestfinished', async (r) => { if (isT(r)) { const res = await r.response().catch(() => null); net.push(['answered', Date.now() - t00, res?.status()]); } }); g.on('requestfailed', (r) => { if (isT(r)) net.push(['failed', Date.now() - t00, r.failure()?.errorText]); });
 g.on('request', count);
 const closeAll = async () => { for (const w of gate.live) await w.close().catch(() => {}); gate.live.clear(); };
-print(size, 'before', await read()); await g.bringToFront(); await g.screenshot({ path: `/tmp/look-20509/g-before-${size.width}.png`, timeout: 8000 }).catch((e) => print('shot', e.message.slice(0, 80)));
+print(size, 'before', await read()); await g.bringToFront(); await g.screenshot({ path: `/tmp/look-20509/g-before-${size.width}.png`, timeout: 20000 }).catch((e) => print('shot', e.message.slice(0, 80)));
 await g.bringToFront(); await setHidden(true); gate.off = true; await closeAll();
 const a0 = asked; await g.waitForTimeout(66000); print('reads asked while hidden', asked - a0);
 let release; const held = new Promise((r) => (release = r));
@@ -17,10 +18,10 @@ await setHidden(false);
 const seen = []; const t0 = Date.now();
 while (Date.now() - t0 < 2500) { const now = await read(); const last = seen.at(-1); if (!last || last.state !== now.state || last.btc !== now.btc) seen.push({ ms: Date.now() - t0, ...now }); await g.waitForTimeout(80); }
 print('while the price read is held', seen, 'reads asked', asked - a1);
-await g.screenshot({ path: `/tmp/look-20509/g-held-${size.width}.png` }).catch(() => {});
+await g.screenshot({ path: `/tmp/look-20509/g-held-${size.width}.png`, timeout: 20000 }).catch(() => {});
 release(); const t1 = Date.now(); const rec = []; while (Date.now() - t1 < 12000) { const now = await read(); const last = rec.at(-1); if (!last || last.state !== now.state || last.btc !== now.btc) rec.push({ ms: Date.now() - t1, ...now }); await g.waitForTimeout(80); } print('released at', t1 - t00, 'after release, stream still away', rec); print('net', net.slice(-12)); gate.off = false; await closeAll(); await g.waitForTimeout(8000);
 await g.unroute('**/api/v1/**', slow);
-print('after', await read()); await g.screenshot({ path: `/tmp/look-20509/g-after-${size.width}.png` }).catch(() => {});
+print('after', await read()); await g.screenshot({ path: `/tmp/look-20509/g-after-${size.width}.png`, timeout: 20000 }).catch(() => {});
 const a2 = asked; await setHidden(true); await g.waitForTimeout(3000); await setHidden(false); await g.waitForTimeout(700);
 print('short switch: ticker reads', asked - a2, await read());
 g.off('request', count); g.removeAllListeners('requestfinished'); g.removeAllListeners('requestfailed');
