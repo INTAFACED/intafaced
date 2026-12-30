@@ -1,0 +1,10 @@
+await kit.room('people-pay'); globalThis.Q = { urls: [] }; const h = await open('phone'); Q.h = h;
+await h.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: kit.PUBLIC }).catch((e) => print('perm', kit.why(e)));
+Q.top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(() => '(no sheet)');
+Q.make = async () => { const p = h.page; await p.goto(kit.PUBLIC + '/money'); await kit.settlePage(p); await kit.wait(1500);
+  await p.getByRole('button', { name: 'Pay', exact: true }).first().tap(); await kit.wait(900); const d = p.getByRole('dialog').last();
+  await d.getByRole('button', { name: 'By link' }).tap(); await d.getByRole('textbox').first().fill('1'); await kit.wait(1200); await d.locator('.f-go .go').tap(); 
+  await p.getByRole('button', { name: /^Hold to make/ }).last().waitFor(); await kit.wait(800); await p.getByRole('button', { name: /^Hold to make/ }).last().click({ delay: 1300 });
+  const c = p.getByRole('button', { name: /Copy/ }).last(); await c.waitFor({ timeout: 40000 }).catch(async () => print('no copy', await Q.top(h), await kit.pressable(p))); await c.tap(); await kit.wait(500);
+  const u = await p.evaluate(() => navigator.clipboard.readText()).catch((e) => 'ERR ' + e.message); Q.urls.push(u); return /#pay=/.test(u); };
+for (let i = 0; i < 2; i++) print(i, await Q.make()); await h.snap('made'); print(await Q.top(h));
