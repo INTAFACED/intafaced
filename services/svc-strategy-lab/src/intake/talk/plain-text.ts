@@ -257,8 +257,8 @@ export function plainText(text: string, names: CoinNames): string {
     /(?:(?:the )?(?:close|price) )?(?:< |> |at |= |: )*entry(?: price)? times (0|1)\.(\d{1,4})(?!\d)/g,
     (_, whole: string, part: string) => {
       const size = parseAmount(`0.${part}`);
-    const off = whole === '1' ? size : parseAmount('1') - size;
-    return `${whole === '1' ? 'profit' : 'loss'} ${formatAmount(off * 100n)} %`;
+      const off = whole === '1' ? size : parseAmount('1') - size;
+      return `${whole === '1' ? 'profit' : 'loss'} ${formatAmount(off * 100n)} %`;
     },
   );
   // "By BTC when ..."

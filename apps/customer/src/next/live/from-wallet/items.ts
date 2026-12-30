@@ -194,6 +194,12 @@ function raiseOf(w: WalletView, token: string, of: 'orders' | 'plans'): Pick<Wal
 export const sorted = (all: readonly WalletOrder[]): WalletOrder[] =>
   [...all].sort((a, b) => RANK(a) - RANK(b) || (b.at ?? b.ends) - (a.at ?? a.ends));
 
+/** Only where what the service names is what the orders on this page come to. */
+function cutTo(w: WalletView, token: string, of: Permit['for'], [needed, most]: readonly [Dec, Dec]): Dec | null {
+  const coin = tokenKnown(token),
+    all = coin ? takenBy(w, token, of) : null;
+  return coin && all !== null && parseUnits(needed, coin.decimals) === all && all < parseUnits(most, coin.decimals) ? needed : null;
+}
 export function permitsOf(desk: DeskView, w: WalletView): Permit[] {
   const known = !w.late;
   return w.balances.flatMap((b) => {
@@ -205,7 +211,15 @@ export function permitsOf(desk: DeskView, w: WalletView): Permit[] {
       ] as const
     ).flatMap(([kind, most, needed, how]) =>
       compare(dec(most) ?? ZERO, ZERO) > 0
-        ? [{ asset, most, needed: known && how !== 'unknown' && how !== 'shared' ? needed : null, for: kind }]
+        ? [
+            {
+              asset,
+              most,
+              needed: known && how !== 'unknown' && how !== 'shared' ? needed : null,
+              for: kind,
+              ...(known && how === 'shared' ? { others: { cut: cutTo(w, b.token, kind, [needed, most]) } } : {}),
+            },
+          ]
         : [],
     );
   });

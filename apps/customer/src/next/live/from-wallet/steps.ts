@@ -18,6 +18,7 @@ export function unitsOf(amount: Dec, decimals: number): bigint | null {
 }
 export const ofUnits = (units: bigint, decimals: number): Dec => str(units * 10n ** BigInt(18 - decimals));
 
+type Token = DeskView['tokens'][number];
 interface Approval {
   readonly token: string;
   readonly spender: string;
@@ -54,21 +55,20 @@ export const lowering = (steps: readonly Step[], coins: readonly string[], desk:
       a.units < BigInt(s.onlyIf!.result)
     );
   });
+/** What is allowed already, where a part of it may be for another app: then not all of it is for orders that they confirmed here. */
+function beforeOf(view: WalletView, token: Token, of: Permit['for']): Pick<Permit, 'before'> {
+  const b = view.balances.find((x) => same(x.token, token.address)),
+    [how, before] = of === 'orders' ? [b?.orderApproval, b?.allowedForOrders] : [b?.planApproval, b?.allowedForPlans];
+  return how === 'shared' && before !== undefined ? { before } : {};
+}
 /** The permissions these steps give. One that is set to nothing isn't one. */
-export const permitsIn = (steps: readonly Step[], desk: DeskView): Permit[] =>
+export const permitsIn = (steps: readonly Step[], desk: DeskView, view: WalletView): Permit[] =>
   steps.flatMap((s) => {
     const a = approvalIn(s),
       token = a && desk.tokens.find((t) => same(t.address, a.token));
-    return a && token && a.units > 0n
-      ? [
-          {
-            asset: coinOf(token.symbol),
-            most: ofUnits(a.units, token.decimals),
-            needed: null,
-            for: same(a.spender, desk.contracts.vaultRelayer) ? ('orders' as const) : ('plans' as const),
-          },
-        ]
-      : [];
+    if (!a || !token || a.units <= 0n) return [];
+    const of = same(a.spender, desk.contracts.vaultRelayer) ? 'orders' : 'plans';
+    return [{ asset: coinOf(token.symbol), most: ofUnits(a.units, token.decimals), needed: null, for: of, ...beforeOf(view, token, of) }];
   });
 
 /** Letters may be large or small, and the parts in any order. Everything else has to be the same. */

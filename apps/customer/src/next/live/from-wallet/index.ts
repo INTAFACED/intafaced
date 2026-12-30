@@ -185,7 +185,7 @@ const NOT_THERE = no(
 const BEHIND = 'Our service was away for a while and is reading what happened since. Until then nothing new can be ordered.';
 const STAYS = {
   ok: true,
-  words: 'It is stopped. Its permission may still be there. Open what your wallet allows, right here, and take away what nothing needs.',
+  words: 'It is stopped. Its permission may still be there. Open what your wallet allows, right here: there you can take it back.',
 } as const;
 /** Nothing is allowed that no order needs. */
 const TIGHT: readonly string[] = ['right', 'short', 'low'];
@@ -836,7 +836,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       takes: costs.takes,
       fuel: costs.fuel,
       ends: terms.endsAt * 1000,
-      permits: permitsIn(steps, r.desk),
+      permits: permitsIn(steps, r.desk, r.view),
       each,
       asks: steps.length + (order ? 1 : 0),
       stop: fuelShort
@@ -1510,6 +1510,24 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         step = permissionStep(token.address as Hex, { wallet: r.wallet as Hex, spender: spender as Hex, now: before, units, label: '' });
       return run(r, [step], { does: 'raise', token: token.address as Hex, of, units });
     }, asIs);
+  /** The same way down. What the rest is for is known to nobody here, so only the person can say that it isn't needed. */
+  const cut = (permit: Pick<Permit, 'asset' | 'for'>, to: Dec) =>
+    alone<{ ok: true } | Refused>(
+      async () => {
+        const r = await ready();
+        if ('refused' in r) return r;
+        const x = permitsOf(r.desk, r.view).find((one) => one.asset === permit.asset && one.for === permit.for),
+          token = x && tokenOf(r.desk, x.asset);
+        if (!x || !token) return GONE;
+        const [before, units] = [x.most, x.others?.cut ?? null].map((amount) => (amount === null ? null : unitsOf(amount, token.decimals)));
+        if (x.others?.cut !== to || before == null || units == null) return (again(), FIGURE_MOVED);
+        const spender = x.for === 'plans' ? r.desk.contracts.poller : r.desk.contracts.vaultRelayer,
+          step = permissionStep(token.address as Hex, { wallet: r.wallet as Hex, spender: spender as Hex, now: before, units, label: '' });
+        return run(r, [step], { does: 'cut', token: token.address as Hex, of: x.for, units });
+      },
+      asIs,
+      true,
+    );
   const bringBack = () =>
     alone<{ ok: true } | Refused>(async () => {
       const r = await ready();
@@ -1573,5 +1591,5 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return !g.ok ? refusalOf(g) : g.data.given ? { ok: true } : no('next.given', 'You got it today already.');
   }
 
-  return { here, now, items, permits, aside, prove, gift, look, quote, review, send, act, allow, raise, bringBack, endAll };
+  return { here, now, items, permits, aside, prove, gift, look, quote, review, send, act, allow, raise, cut, bringBack, endAll };
 }

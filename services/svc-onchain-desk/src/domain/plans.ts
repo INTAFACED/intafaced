@@ -60,7 +60,7 @@ import {
   type Plan,
 } from '../store/views.js';
 import { marketValue, pairOf } from './market.js';
-import { mayTradeAt, needs, NO_LIMIT, termsOf } from './orders.js';
+import { mayBeOthers, mayTradeAt, needs, NO_LIMIT, termsOf } from './orders.js';
 
 /** Time for a person to look, and to send two transactions, before the first part opens. */
 const HEAD_START = 600;
@@ -460,7 +460,7 @@ export async function endOfOther(
 
 /**
  * What CoW may fetch from the wallet, against what the running orders need. An order that never came, or that ended without trading,
- * leaves too much. One whose approval was taken away has too little. What another app may need is only ever raised.
+ * leaves too much. One whose approval was taken away has too little. What another app may need is only ever raised, or set to just that by a press of its own.
  */
 function approvalOf(
   plans: readonly Plan[],
@@ -517,10 +517,13 @@ export async function setApprovals(
           : `Lower what CoW Protocol may take to ${wire(token, target)} ${token.symbol}, ${what}`;
       steps.push(permissionStep(token.address, { wallet, spender, now: allowed, units: target, label }));
     };
+    const forSigned = needs(signed.open, token);
     change(COW.vaultRelayer.address, {
       allowed: forOrders,
-      needed: needs(signed, token),
-      shared: forOrders >= NO_LIMIT,
+      needed: forSigned,
+      shared:
+        forOrders >= NO_LIMIT ||
+        (await mayBeOthers(app.sql, { wallet, token, now: head.time, cancelled: signed.cancelled, spare: forOrders - forSigned })),
       what: 'for your swap and limit orders',
     });
     const is = approvalOf(plans, { token, allowed: forPlans, elsewhere });
@@ -790,6 +793,10 @@ async function viewAt(
     fetchesElsewhere(app, wallet, account),
   ]);
   const { plans } = accountOrders;
+  // What its owner ended on the chain, also before we counted it. One that only CoW dropped can still trade.
+  const cancelled = new Set(
+    orders.filter((o) => o.state === 'cancelled' && !o.mayStillTrade && BigInt(o.validTo) >= time).map((o) => o.uid),
+  );
   const late = at === 'stored' || behind(head) || cursor === null || head.number - cursor.number > BigInt(app.settings.confirmations);
   const balances = await Promise.all(
     (at === 'stored' ? [] : TOKENS).map(async (token) => {
@@ -803,7 +810,8 @@ async function viewAt(
       ]);
       // Added up out of the very list that is shown, by the rule that whoever reads it goes by. Two reads could disagree about one that just ended.
       const neededOrders = must(takenBy({ orders, plans: [] }, token.address, 'orders'), 'what the signed orders need');
-      return { token, mine, waiting, forOrders, forPlans, ofAccount, neededOrders, neededPlans: neededForPlans(plans, token) };
+      const others = await mayBeOthers(app.sql, { wallet, token, now: time, cancelled, spare: forOrders - neededOrders });
+      return { token, mine, waiting, forOrders, forPlans, ofAccount, neededOrders, others, neededPlans: neededForPlans(plans, token) };
     }),
   );
   // An approval is judged only when we have every order. One that was placed a moment ago is not in our copy yet, and whoever lowered the
@@ -889,7 +897,13 @@ async function viewAt(
       const backed = (is: 'right' | 'low' | 'high' | 'shared', needed: bigint) =>
         is === 'right' && needed > 0n && b.mine < b.neededOrders + b.neededPlans ? 'short' : is;
       const orderApproval =
-        b.forOrders === b.neededOrders ? 'right' : b.forOrders < b.neededOrders ? 'low' : b.forOrders >= NO_LIMIT ? 'shared' : 'high';
+        b.forOrders === b.neededOrders
+          ? 'right'
+          : b.forOrders < b.neededOrders
+            ? 'low'
+            : b.forOrders >= NO_LIMIT || b.others
+              ? 'shared'
+              : 'high';
       return {
         token: b.token.address,
         wallet: wire(b.token, b.mine),
