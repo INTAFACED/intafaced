@@ -1,5 +1,37 @@
-await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(2500);
-await page.evaluate(() => { const real = window.fetch; let cuts = 1; window.CUTS = []; window.fetch = async (...a) => { const u = String(a[0]?.url ?? a[0]); const r = await real(...a); if (/client\/sendtx/.test(u) && cuts-- > 0) { window.CUTS.push([r.status, (await r.text()).slice(0, 80)]); throw new TypeError('Failed to fetch'); } return r; }; });
-const screen = async (n) => { const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = w.search(/For your taxes/); print(n, w.slice(i > 0 ? i : -900).slice(0, 1100)); };
-try { print(String(await Promise.race([t.back(30), new Promise((r) => setTimeout(() => r('no end after 50s'), 50000))])).slice(0, 300)); } catch (e) { print('back', String(e).slice(0, 200)); }
-print(await page.evaluate(() => window.CUTS)); await screen('AFTER'); print(await t.snap('cut6'));
+const [SIZE, COIN, NAME] = ['laptop', 'DOGE', 'main-laptop'];
+const me = SIZE === 'laptop' ? t : await open('phone');
+const p = me.page;
+/** Everything the list says about a waiting test, from the first drawing of each page on. */
+await p.context().addInitScript(() => {
+  const seen = (globalThis.seenOfList = []);
+  const look = () => {
+    const words = document.body?.innerText ?? '';
+    const now = [/Not tested yet/, /(?:Your test|One more) is on its way\./, /None yet\./, /Reading your ideas/].map((r) => r.exec(words)?.[0]).filter(Boolean).join(' + ') || '(nothing)';
+    if (seen.at(-1)?.[1] !== now) seen.push([Math.round(performance.now()), now]);
+  };
+  new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true });
+});
+await me.go('/lab');
+await p.locator('.lab-say textarea').fill(`buy ${COIN} when it falls 5% in a day, sell when it is up 3%, stop at 4%`);
+await p.getByRole('button', { name: 'Read it back to me', exact: true }).click();
+const yes = p.getByRole('button', { name: 'Yes, test this', exact: true });
+await yes.waitFor({ timeout: 90_000 });
+await yes.click();
+await p.waitForFunction(() => Object.keys(localStorage).some((k) => k.endsWith('.lab-going') && localStorage.getItem(k) !== '[]'), null, { timeout: 20_000 });
+await kit.wait(1500);
+print('before the reload:', (await p.locator('.lab-longer').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 160));
+await p.reload();
+await p.getByText(/is on its way\.|Not tested yet/).first().waitFor({ timeout: 30_000 });
+await me.snap(`${NAME}-first-moment`);
+await kit.wait(9000);
+await me.snap(`${NAME}-later`);
+print(`${NAME}: the list after the reload, in ms:`, JSON.stringify(await p.evaluate(() => globalThis.seenOfList)));
+const other = await p.context().newPage();
+await other.goto('/lab');
+await other.getByText(/is on its way\.|Not tested yet/).first().waitFor({ timeout: 30_000 });
+await kit.wait(8000);
+print(`${NAME}: a second tab, in ms:`, JSON.stringify(await other.evaluate(() => globalThis.seenOfList)));
+await p.goto('/home');
+await p.close();
+await kit.wait(6000);
+print(`${NAME}: the second tab after the first was closed:`, JSON.stringify(await other.evaluate(() => globalThis.seenOfList)));
