@@ -1,6 +1,6 @@
 page.setDefaultTimeout(20000);
-print(await t.long('BTC', 300, { leverage: 25 }));
-await t.go('/');
+await page.getByText('BitcoinBTC').first().click().catch(e=>print(e.message.slice(0,100)));
 await page.waitForTimeout(3000);
-print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
-await t.snap('home-pos');
+print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+print('risk:', await page.locator('.risk').allInnerTexts());
+await t.snap('coin-btc');
