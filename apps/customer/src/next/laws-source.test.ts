@@ -9298,10 +9298,11 @@ ui/pay/form.ts
   # of the bill is nobody’s → left
   .amount → each
   .toggle → add#0:p
+  =asks → each
   =beginsLike → was
   =zero → from | amount
   The shares come to # more than the bill. → neg#0:left
-  for # → each
+  for # → asks
   usePayForm() useOn#1 → add#0:name
   usePayForm() useState#0 → amount
 ui/pay/glass.tsx
@@ -11331,8 +11332,6 @@ const RIGHT: readonly string[] = [
   // A page that no engine fills yet. Whoever fills it says here what isn't known, instead of a zero.
   "ui/glass/sums.tsx many(x.amount ?? '0', 5)",
   "ui/glass/sums.tsx many(x.left ?? '0', 5)",
-  // A real fault, found by this law: #20329. Whoever repairs it takes this line out.
-  "ui/pay/form.ts short(shares?.each.get(keyOf(to!)) ?? '0')",
   // A name of the code's own, and words that say what isn't there because it couldn't be read.
   "live/copy/look-only.ts 'no stop'",
   "live/risk/walk.ts 'no stop'",
