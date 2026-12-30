@@ -14,6 +14,9 @@ export const protectedWords = (
   return guardians.length > 0 ? `${much} is protected` : `${much} is in it, and no friend can bring you back`;
 };
 
+/** Said where the account is made, and at the account for as long as it is so. */
+export const UNWARNED = 'Our warnings about it aren’t on yet. They come on with the next thing your main key signs here, so do one soon.';
+
 /** Why nothing should be sent into it now: whoever gets the account gets that too. Null: nothing speaks against it. */
 export function closedWords({
   next,

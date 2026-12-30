@@ -1048,6 +1048,21 @@ describe('the door to strategies that trade by themselves', () => {
     expect((await caller.get({ runId: run.runId })).made).toMatchObject({ total: '0', worth: before.money });
   });
 
+  // Catches: a result told of a start that was stopped in its last moment and never traded.
+  it('tells nothing that a start made which was stopped right before it began', async () => {
+    const w = world();
+    const start = asked(w);
+    const { signals } = w.first;
+    const notes = signals.beginsWith.bind(signals);
+    vi.spyOn(signals, 'beginsWith').mockImplementation(async (r) => {
+      await notes(r);
+      await callerOf(w, { on: w.process() }).stopEverything({ positions: 'close' });
+    });
+    await begin(w, callerOf(w), start).catch(() => null);
+    expect((await w.first.store.terms({ userId: w.userId, runId: start.runId }))?.baseline).not.toBeNull();
+    expect(await callerOf(w).get({ runId: start.runId })).toMatchObject({ state: 'over', trades: false, madeInAll: null });
+  });
+
   // Catches: a result that takes the loss of the next run for what this one began with, and a gain that nobody made, kept for good.
   it.each([{ looks: 0 }, { looks: 1 }])(
     'keeps what a run began with, also when the next one traded there before anybody asked ($looks looks)',

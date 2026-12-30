@@ -4,7 +4,7 @@
  */
 import type { Dec, Draft, Market } from '../../plug.ts';
 import type { RestOrder } from '../../plug/rest.ts';
-import { A_DAY, entries, lasting, looser, moment, morning } from '../reviews.ts';
+import { A_DAY, entries, lasting, looser, moment, morning, opensAt } from '../reviews.ts';
 import { cmp, div, mul, neg, plain as clean, sign, sub } from '../dec.ts';
 import { dayLimits } from '../day-limit.ts';
 import { percent, price } from '../format.ts';
@@ -170,12 +170,20 @@ export function limitLine(s: Seen, text: string): Row | null {
     `counts from ${rules ? moment(rules.today.until, s.now()) : 'tomorrow'}${now ? '' : ', nothing changes today'}`;
   const note = rules && looser(rules, { do: 'rule', dayLoss: to }) ? `now ${has} · larger counts a day later` : later ? begins() : today();
   const part = over ? null : partOf(s, most),
-    when = later ? ' from tomorrow' : '';
-  return row('limit', `Day limit ${usdc(most)}${when}`, part ? `${note} · ${part}` : note, null, `${clean(most)}${when}`, {
-    // One that is passed already does what it says, and the ones that leave something of the day stand under it.
-    ...(over ? { next: fits } : {}),
-    acts: [{ id: 'review', title: 'Review', do: rest(s, { do: 'rule', dayLoss: to }, `Day limit ${usdc(most)}${when}`, 'Set it') }],
-  });
+    // "tomorrow" is how it is typed. The day of a limit often begins on this very one, so the title says when.
+    when = later ? ` from ${rules ? opensAt(rules.today.until, s.now()) : 'tomorrow'}` : '';
+  return row(
+    'limit',
+    `Day limit ${usdc(most)}${when}`,
+    part ? `${note} · ${part}` : note,
+    null,
+    `${clean(most)}${later ? ' from tomorrow' : ''}`,
+    {
+      // One that is passed already does what it says, and the ones that leave something of the day stand under it.
+      ...(over ? { next: fits } : {}),
+      acts: [{ id: 'review', title: 'Review', do: rest(s, { do: 'rule', dayLoss: to }, `Day limit ${usdc(most)}${when}`, 'Set it') }],
+    },
+  );
 }
 
 // ---------------------------------------------------------------- all waiting orders at once

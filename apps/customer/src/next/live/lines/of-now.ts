@@ -6,6 +6,7 @@
 import { cmp, round } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import { oldSince, readAt } from '../../base/old.ts';
+import { opensAt } from '../../base/reviews.ts';
 import { still } from '../../base/still.ts';
 import type { Known, Time } from '../../plug.ts';
 import type { Facts, Line } from '../../plug/lines.ts';
@@ -41,7 +42,7 @@ function ofDay(line: Line, facts: Facts): Line | null {
   const whole = cmp(round(limit.most, 0, 'floor'), limit.most) === 0;
   return {
     ...line,
-    words: `Reached the $${money(limit.most, { places: whole ? 0 : 2 })} limit you set today. ${limit.hard ? 'No new trades until tomorrow.' : 'Closing still works.'}`,
+    words: `Reached the $${money(limit.most, { places: whole ? 0 : 2 })} limit you set today. ${limit.hard && line.until !== null ? `No new trades until ${opensAt(line.until, facts.now)}.` : 'Closing still works.'}`,
     stake: limit.most,
     figures: [{ name: 'day_limit', amount: limit.most, unit: 'USDC' }],
   };

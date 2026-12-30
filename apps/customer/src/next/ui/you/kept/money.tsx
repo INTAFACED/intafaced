@@ -1,7 +1,7 @@
 /** Protected money as it is now: what is in it, what a stolen everyday wallet could take today, whatever waits, and everything that can be changed about it. */
 import { useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
-import { closedWords, protectedWords, restsWords } from '../../../base/protected-said.ts';
+import { closedWords, protectedWords, restsWords, UNWARNED } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Account, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -257,6 +257,11 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
     <div className="k-set" key={account.address}>
       <Which {...picked} />
       <Warnings account={account} phone={phone} go={go} />
+      {account.unwarned ? (
+        <p className="y-wrong" role="status">
+          {UNWARNED}
+        </p>
+      ) : null}
       {account.key === null || account.key === 'other' ? <FindKey account={account} /> : null}
       <TakeOver account={account} phone={phone} />
       <div className="k-now">

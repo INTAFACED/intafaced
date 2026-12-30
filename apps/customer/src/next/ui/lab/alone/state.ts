@@ -201,7 +201,7 @@ export function useAlone(plug: Plug) {
         missing: asksMore
           ? 'One of this idea stands already. Say that you want another one.'
           : form
-            ? missingIn(form, test, know, asksSize)
+            ? missingIn(form, test, know, of, asksSize)
             : null,
         /** Those of this test that stand already, begun here, in another tab or on another device. */ beside,
         /** They want another one beside those. */ more: !asksMore,

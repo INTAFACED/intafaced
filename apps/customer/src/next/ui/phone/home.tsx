@@ -31,6 +31,7 @@ import {
 import { heldOnly } from '../../base/if-moved.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
+import { opensAt } from '../../base/reviews.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
 import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, useRoomCard, type PushOfferState } from '../columns/one-line.ts';
 import { countedIn, inCents, madeInCents } from '../../base/total.ts';
@@ -815,6 +816,7 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
   const offered = isOpen(line.press) && line.press.open === 'day-limit' ? line.press : null;
   const limit = chosen && offered?.most === chosen.most && offered.from === chosen.from ? chosen : null;
   const confirmMost = limit?.most ?? null;
+  const begins = limit?.from ? ` from ${line.until === null ? 'tomorrow' : opensAt(line.until, Date.now())}` : '';
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const page = pageForLine(plug, line);
@@ -881,9 +883,7 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
       {confirmMost ? (
         <>
           <p className="words">
-            {before?.refused ??
-              before?.takes.join(' ') ??
-              `Set a daily loss limit of $${confirmMost}${limit?.from ? ' from tomorrow' : ''}. Closing always works.`}
+            {before?.refused ?? before?.takes.join(' ') ?? `Set a daily loss limit of $${confirmMost}${begins}. Closing always works.`}
           </p>
           {note ? <p className="words">{note}</p> : null}
           {!before?.refused ? (
@@ -891,7 +891,7 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
               className="need"
               press={() => void confirmLimit()}
               face={<Sign of="between" />}
-              name={busy ? 'Saving limit…' : `Confirm $${confirmMost} daily limit${limit?.from ? ' from tomorrow' : ''}`}
+              name={busy ? 'Saving limit…' : `Confirm $${confirmMost} daily limit${begins}`}
               mid={<em className="press">Confirm</em>}
             />
           ) : null}
