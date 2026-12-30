@@ -1,6 +1,11 @@
-const p=t.page;
-await t.snap('two-stops');
-await p.getByRole('button',{name:'Stop it, keep the trade'}).click(); await p.waitForTimeout(8000);
-print((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900)); await t.snap('kept');
-await t.go('/money'); await p.waitForTimeout(5000);
-print('MONEY', (await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,300));
+const m=await home('phone'); const q=m.page; const seen=[];
+q.on('request',r=>{ if(/strategyRuns\.(stop|bring|start)/i.test(r.url())&&r.method()!=='GET') seen.push(r.url().split('/').pop().slice(0,40)); });
+await m.go('/lab').catch(e=>print(e.message.slice(0,80))); await q.waitForTimeout(4000);
+if(await q.getByRole('button',{name:'Back',exact:true}).count()) print('already in run');
+print((await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900));
+const row=q.getByText(/Buy ETH on the 1 minute/).first(); if(await row.isVisible().catch(()=>false)) await row.click(); await q.waitForTimeout(3000);
+print((await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,700)); await m.snap('kept');
+const c=q.getByRole('button',{name:'Close its trade'}); if(await c.count()){ await c.tap(); await c.tap({timeout:1500}).catch(()=>print('second tap not possible')); }
+await q.waitForTimeout(10000);
+print(seen.join());
+print((await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,2200)); await m.snap('closed');
