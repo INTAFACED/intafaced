@@ -50,6 +50,8 @@ import { Lists } from './ui/desk/parts/Lists.tsx';
 import Desktop from './ui/desk/index.tsx';
 import { Head } from './ui/columns/kit.tsx';
 import { parts } from './ui/desk/parts/index.ts';
+import { Guard } from './ui/columns/guard.tsx';
+import { Waits } from './ui/columns/later.tsx';
 import { Bench } from './ui/desk/boxes/Boxes.tsx';
 import { TicketOptions } from './ui/desk/Settings.tsx';
 import { FirstSteps } from './ui/desk/FirstTrade.tsx';
@@ -3166,7 +3168,11 @@ async function sets(): Promise<string[]> {
         await settle();
         const now = pressable('');
         if (it() && it().value !== v) out.push(`“${says}” was set to ${v} and stands on ${it().value}`);
-        // What stands there only with this choice does something too.
+        // What stands there only with this choice does something too, and a time that is asked for can be given.
+        for (const f of here('input[type=datetime-local]') as HTMLInputElement[]) {
+          await put(f, '2027-01-05T10:00');
+          if (f.isConnected && f.value !== '2027-01-05T10:00') out.push(`the time stays ${f.value}`);
+        }
         for (const [k, b] of v === all[0] ? [] : now) {
           if (before.has(k) || before.has(kindOfRow(k)) || !b.isConnected || QUIET.test(wordsOf(b)) || /^Save$/.test(wordsOf(b))) continue;
           before.add(k).add(kindOfRow(k));
@@ -3755,6 +3761,69 @@ it('the desk: the list of units is walked with the arrows, and Enter takes the o
     await key(it(), 'Enter');
     expect([all(), wordsOf(it()).startsWith(words[k === 'Home' ? 0 : words.length - 1]!)]).toEqual([[], true]);
   }
+});
+// Catches: a choice that a mouse makes as it goes down and that Enter doesn’t make at all; every other press here begins with a mouse.
+it('what a mouse chooses as it goes down, the keyboard chooses too', async () => {
+  const wrong: string[] = [];
+  let early = 0;
+  for (const draw of [
+    (p: Plug) => mac(<GlassHome dock={null} under={false} />, p),
+    (p: Plug) => mac(<ActivityRoom trail={[]} {...way0} />, p),
+    (p: Plug) => mac(<MarketsRoom trail={[]} {...way0} />, p),
+    (p: Plug) => mac(<GlassAccount />, p),
+    (p: Plug) => mac(<Stage trail={[{ k: 'coin', id: 'BTC' }]} {...way0} />, p),
+  ]) {
+    const kinds = new Set<string>();
+    await show(<b />);
+    await show(draw(plugOf()));
+    for (let i = 0; i < here('button').length; i++) {
+      const b = (): HTMLElement => here('button')[i]!,
+        kind = `${b().parentElement!.className}|${b().className}`;
+      if (isAway(b()) || chosenOf(b()) === 'true' || kinds.has(kind)) continue;
+      const does = async (how: () => void): Promise<boolean> => {
+        opened.length = 0;
+        return (await changes(() => act(async () => how()))) || opened.length > 0;
+      };
+      if (!(await does(() => b().dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))))) continue;
+      kinds.add(kind);
+      early++;
+      await show(<b />);
+      await show(draw(plugOf()));
+      const says = wordsOf(b());
+      if (!(await does(() => b().click()))) wrong.push(`Enter on “${says}” does nothing`);
+      await show(<b />);
+      await show(draw(plugOf()));
+    }
+  }
+  expect([wrong, early > 1]).toEqual([[], true]);
+});
+// Catches: a page that stopped or didn’t come, whose “Open it again” or “Close” does nothing; it is seen only when something broke.
+it('a page that stopped or didn’t come can be opened again and closed', async () => {
+  const did: string[] = [];
+  let bad = true;
+  const Page = (): JSX.Element => {
+    if (bad) throw new Error('stopped');
+    return <i>It is here</i>;
+  };
+  vi.stubGlobal('reportError', () => undefined);
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  await show(
+    <Guard close={() => void did.push('closed')}>
+      <Page />
+    </Guard>,
+  );
+  // It starts again by itself once; after that somebody decides.
+  await settle();
+  await settle();
+  await press(button('Close', box));
+  bad = false;
+  await press(button('Open it again', box));
+  did.push(box.textContent!);
+  await show(<Waits way={{ failed: true, again: () => void did.push('again') }} shut={() => void did.push('shut')} />);
+  await press(button('Open it again', box));
+  await press(button('Close', box));
+  await press(box.querySelector<HTMLElement>('.later-veil')!);
+  expect(did).toEqual(['closed', 'It is here', 'again', 'shut', 'shut']);
 });
 // Catches: a line of the chart’s own menu that buys where it says sell, at another price than the one that was pointed at, or not at all, a drawing’s bar that does something else, and a line that an arrow moves the other way; the chart’s tests ask its sums and never open its menu.
 it('the desk: what the chart offers at a price happens at that price, and its lines go where the arrows say', async () => {
