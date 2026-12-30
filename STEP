@@ -1,3 +1,14 @@
-await page.locator('textarea').first().fill('Sell BTC when RSI is above 70 and buy when it is below 30, stop 3%');
-await page.getByRole('button', {name:/Read it back/}).first().click(); await t.draws(60); await kit.wait(5000); await t.draws(30);
-const a = await page.locator('body').innerText(); print(a.slice(a.indexOf('Desk\n'), a.indexOf('Desk\n')+1500)); await t.snap('read1');
+globalThis.say = async (text) => {
+  const no = page.getByRole('button', {name:/No, change the words/}); if (await no.count() && await no.first().isVisible()) { await no.first().click(); await t.draws(20); }
+  await page.locator('textarea').first().fill(text); await t.draws(10);
+  await page.getByRole('button', {name:/Read it back/}).first().click(); await t.draws(20); await kit.wait(2500); await t.draws(30);
+  const a = await page.locator('body').innerText(); let s = a.slice(a.indexOf('Pine code\n', a.indexOf('Desk\n'))+10, a.indexOf('Bitcoin, day by day'));
+  s = s.split('With what')[0].replace('This is what will be tested. Is it what you meant?\n','').replace(/\n+/g,' | ');
+  print('>> '+text+'\n   '+s.slice(0,600));
+};
+await say('Buy BTC when price is 5% below the 50 SMA, sell when it is above, stop 3%');
+await say('Buy BTC when price is 5% below the 50 SMA, sell when it is above it, stop 3%');
+await say('Entry: when the fast EMA (9) crosses over the slow EMA (21). Exit: when the fast EMA crosses under the slow EMA. BTC 1h, 3% stop');
+await say('what if i bought bitcoin each time it dropped 4% in a day and sold after 24 hours? stop 5%');
+await say('wait for eth to dip 6% in 24h then buy, sell for 4% profit, 6% stop');
+await say('Long AVAX when EMA9 > EMA21 > EMA50, exit when EMA9 < EMA21, stop 4%');
