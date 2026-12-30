@@ -2471,7 +2471,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     // What comes only through a press is held to the laws of a page as well.
     if (!opened.length && !calls.length) {
       const has = count();
-      if (has[0] > had[0]) wrong.push(...(await done()), ...(await fields()));
+      if (has[0] > had[0]) wrong.push(...(await saysDone()), ...(await fields()));
       if (has[1] > had[1]) wrong.push(...(await arrows()));
       if (has[2] > had[2]) wrong.push(...(await sets()));
       opened.length = calls.length = 0;
@@ -2846,7 +2846,7 @@ async function points(): Promise<string[]> {
   return out;
 }
 /** Where the keyboard’s own Enter says “done”, it is done: the field lets the letters go. */
-async function done(): Promise<string[]> {
+async function saysDone(): Promise<string[]> {
   const out: string[] = [];
   for (const f of here('input[enterkeyhint=done]') as HTMLInputElement[]) {
     if (!f.isConnected || f.form) continue;
@@ -3156,7 +3156,7 @@ it.each(SCREENS)(
     const holds = controls(),
       had = held.get(_name.split(' ')[0]!) ?? new Set();
     held.set(_name.split(' ')[0]!, new Set([...had, ...holds]));
-    const all = [clears, keys, ends, done, toNow, calendar, points];
+    const all = [clears, keys, ends, saysDone, toNow, calendar, points];
     if (holds.some((x) => !had.has(x))) {
       all.push(folds, choices, again, fields, pairs, arrows, sets);
       // On a page that only shows, nothing had to be chosen, so what is chosen first can go again.
@@ -3475,7 +3475,7 @@ it('the desk: what the bar of the chart is told is what the chart becomes', asyn
 it('the desk: Enter opens the ticket’s review, also where nobody stands in a field', async () => {
   boxesFull = true;
   await show(desktop(plugOf()));
-  const size = here('form.orderForm input[data-start]')[0] as HTMLInputElement;
+  const size = here('form.orderForm input[inputmode=decimal]').find((x) => /size|amount/i.test(wordsOf(x.closest('.field, div')!) + x.getAttribute('aria-label'))) as HTMLInputElement;
   await typeIn(size, '50');
   await settle();
   act(() => size.blur());
