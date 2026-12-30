@@ -10,6 +10,7 @@ import {
   type UserVenueAccount,
   type UserVenueMarket,
   type UserVenuePosition,
+  type VenueCandle,
   type VenueIntent,
   type VenuePerpetualPrice,
   type VenueSignature,
@@ -78,6 +79,7 @@ describe('HTTP transport field-level row deltas (userVenueHandler <-> HttpUserVe
     reportedAt: Date | null | undefined;
     marketsByAccount: Map<string, readonly UserVenueMarket[]>;
     perpPrices: readonly VenuePerpetualPrice[];
+    candles?: readonly VenueCandle[];
     positions?: readonly UserVenuePosition[];
   }) {
     const stats = { requests: 0, s304: 0, delta: 0, full: 0, deltaBytes: 0, fullBytes: 0, lastHeaders: {} as Record<string, unknown> };
@@ -100,6 +102,12 @@ describe('HTTP transport field-level row deltas (userVenueHandler <-> HttpUserVe
           ...(state.reportedAt !== undefined ? { reportedAt: state.reportedAt } : {}),
         });
       },
+      candles: async () => ({
+        venueId: 'delta-sim',
+        value: state.candles ?? Object.freeze([]),
+        asOf: state.now,
+        ...(state.reportedAt !== undefined ? { reportedAt: state.reportedAt } : {}),
+      }),
       perpetualPrices: async () =>
         Object.freeze({
           venueId: 'delta-sim',
@@ -148,6 +156,52 @@ describe('HTTP transport field-level row deltas (userVenueHandler <-> HttpUserVe
     const { port } = server.address() as { port: number };
     return { url: `http://127.0.0.1:${port}`, stats };
   }
+
+  // Catches: reusing a different window, losing an older correction or a timestamp, or sending the whole chart on each tick.
+  it('round-trips candles through full, unchanged, repaired and rolled windows', async () => {
+    const now = new Date('2026-12-29T04:00:00Z');
+    const bar = (i: number) =>
+      Object.freeze({
+        openAt: new Date(now.getTime() + i * 60_000),
+        openPrice: parseAmount('100'),
+        highPrice: parseAmount('102'),
+        lowPrice: parseAmount('99'),
+        closePrice: parseAmount('101'),
+        baseVolume: parseAmount('1.23'),
+      });
+    const state = {
+      now,
+      reportedAt: now,
+      marketsByAccount: new Map<string, readonly UserVenueMarket[]>(),
+      perpPrices: [],
+      candles: Object.freeze(Array.from({ length: 12 }, (_, i) => bar(i))),
+    };
+    const { url, stats } = await startMockServer(state);
+    const client = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5_000 });
+    const read = (symbol = 'BTC-PERP') => client.candles!(symbol, '1m', { limit: 12, soFar: true });
+    const first = await read();
+    expect(first.value).toEqual(state.candles);
+    state.now = new Date(now.getTime() + 2_000);
+    state.reportedAt = new Date(now.getTime() + 1_000);
+    expect(await read()).toMatchObject({ value: first.value, asOf: state.now, reportedAt: state.reportedAt });
+    expect(stats.s304).toBe(1);
+    state.candles = Object.freeze(
+      state.candles.map((row, i) =>
+        i === 3 ? { ...row, baseVolume: parseAmount('3.00000001') } : i === 11 ? { ...row, closePrice: parseAmount('100.12345678') } : row,
+      ),
+    );
+    const fixed = await read();
+    expect(fixed.value).toEqual(state.candles);
+    expect(fixed.value[2]).toBe(first.value[2]);
+    expect(stats.delta).toBe(1);
+    expect(stats.deltaBytes).toBeLessThan(stats.fullBytes);
+    const before = stats.full;
+    state.candles = Object.freeze([...state.candles.slice(1), bar(12)]);
+    expect((await read()).value).toEqual(state.candles);
+    expect(stats.full).toBe(before + 1);
+    expect((await read('ETH-PERP')).value).toEqual(state.candles);
+    expect(stats.full).toBe(before + 2);
+  });
 
   // Catches: changed fields, removed optional fields, added fields, missing vs null vs { known: false }, timestamps, and lastingWire reuse.
   it('round-trips changed, added, removed, null, unknown, and timestamp fields bit-identically with lastingWire row identity preserved', async () => {

@@ -41,7 +41,10 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
 
   const newPerson = (): PersonKey => ({ userId: randomUUID(), venueId: 'test-venue', owner: address() });
 
-  async function newRun(person: PersonKey, { limits = LIMITS, state = 'running' as LiveRunState } = {}): Promise<RunKey> {
+  async function newRun(
+    person: PersonKey,
+    { limits = LIMITS, state = 'running' as LiveRunState, subAccount = address() } = {},
+  ): Promise<RunKey> {
     const run = { userId: person.userId, runId: randomUUID() };
     await runs.insertOnce({
       ...run,
@@ -51,7 +54,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
       venueId: person.venueId,
       region: 'DE',
       owner: person.owner,
-      subAccount: address(),
+      subAccount,
       agentAddress: address(),
       asset: 'USDC',
       cap: a('2000'),
@@ -71,7 +74,8 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
       stoppedAt: null,
       stopSeq: null,
     });
-    await first.begin(termsFor(run), limits);
+    const begun = await first.begin(termsFor(run), limits, { venueId: person.venueId, subAccount });
+    if (begun !== 'stored') throw new Error(begun);
     return run;
   }
   const termsFor = (run: RunKey) => ({
@@ -290,10 +294,27 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
 
   // Catches: a start that is sent twice and quietly takes the limits of the second one.
   it('starts once, and says so when the same run is asked for with other terms', async () => {
-    const run = await newRun(newPerson());
-    expect(await second.begin(termsFor(run), LIMITS)).toBe('stored');
-    expect(await second.begin(termsFor(run), { ...LIMITS, totalLoss: a('501') })).toBe('different');
+    const on = { venueId: 'test-venue', subAccount: address() };
+    const run = await newRun(newPerson(), on);
+    expect(await second.begin(termsFor(run), LIMITS, on)).toBe('stored');
+    expect(await second.begin(termsFor(run), { ...LIMITS, totalLoss: a('501') }, on)).toBe('different');
     expect((await first.limits(run, T0))?.limits).toEqual(LIMITS);
+  });
+
+  // Catches: two runs on one account, where each takes the position of the other for its own.
+  it('gives an account to one run at a time, and to the next one only when nothing of the last is left', async () => {
+    const [person, subAccount] = [newPerson(), address()];
+    const run = await newRun(person, { subAccount });
+    await expect(newRun(person, { subAccount })).rejects.toThrow('in_use');
+    const one = await ask(first, opening(run, '1', '1'), person);
+    if (one.is !== 'admitted') throw new Error(one.is);
+    await first.stop(run, { reason: 'user_stop', at: T0, wantsFlat: true });
+    await expect(newRun(person, { subAccount })).rejects.toThrow('in_use');
+    await first.wantFlat(run, false);
+    await expect(newRun(person, { subAccount })).rejects.toThrow('in_use');
+    await first.settle(one.order, 'refused', T0);
+    const both = await Promise.allSettled([newRun(person, { subAccount }), newRun(person, { subAccount })]);
+    expect(both.filter((asked) => asked.status === 'fulfilled')).toHaveLength(1);
   });
 
   // Catches: the runs or limits of one person that answer to another.

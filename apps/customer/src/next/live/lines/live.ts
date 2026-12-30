@@ -45,6 +45,7 @@ import type { Leaving, Walk } from '../../plug/waits.ts';
 import { cell } from '../cell.ts';
 import { derive, type Get } from '../store.ts';
 import { leaveComes } from './leave.ts';
+import { ofNow } from './of-now.ts';
 import { SPEAKERS } from './speakers.ts';
 import {
   deliverBrowserNotice,
@@ -265,10 +266,11 @@ export function createLines(deps: LinesDeps): {
     const candidates = applyDeferred
       ? all.filter((candidate) => urgencyOf(candidate) === 'forced' || !deferredKeys.has(episodeKeyOf(candidate, facts.positions)))
       : all;
-    return chooseLine(
-      candidates.filter((candidate) => !isSilenced({ ...candidate, id: silenceKeyOf(candidate, facts.positions) }, silence, facts.now)),
-      facts.now,
+    const told = candidates.filter(
+      (candidate) => !isSilenced({ ...candidate, id: silenceKeyOf(candidate, facts.positions) }, silence, facts.now),
     );
+    // What goes to a closed app stays the warning it was: a page that can't read is no reason to take it back, or to send it a second time.
+    return chooseLine(applyDeferred ? told.map((candidate) => ofNow(candidate, facts)) : told, facts.now);
   };
 
   let lastKnown: Known<Line | null> = { is: 'known', value: null, at: 0 };

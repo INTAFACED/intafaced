@@ -1,0 +1,189 @@
+/**
+ * PEOPLE PAYING PEOPLE: money to somebody by the handle they chose in this app, asking for it, sharing a bill, repeating a payment, and a link that
+ * whoever has it collects. `plug.pay`, one optional field. Sending to an address stays where it is (`plug.money`).
+ *
+ * What moves money goes the way of every other move: seen once (`review`), confirmed once (`send`), sent once. Sending the same review again is the
+ * same payment, so a lost answer is asked for again and never doubled. Asking moves nothing, so it is one press; pressed twice it is one ask.
+ */
+import type { Dec, Live, Refused, Time } from '../plug.ts';
+
+export interface Payee {
+  /** What they are called now, without the @. */
+  handle: string;
+  /** What they were called when money last went between the two, when that is something else. Said before the press. */
+  was: string | null;
+  /** Another person has this handle now than the one who had it when it was last paid from here. */
+  other?: true;
+  /** Goes back with the payment: it says that the change above was read. */
+  saw?: string;
+  /** Nothing can arrive at theirs yet. A link reaches them all the same. */
+  noWallet?: true;
+  lastPaid: Time | null;
+}
+
+export type Every = 'day' | 'week' | 'month';
+/** What moves money, now or by itself later. `amount` is what they get. `opened`: when its form was opened, so one form is one payment. */
+export type PayDraft =
+  | { do: 'pay'; to: Payee; amount: Dec; note?: string; opened: Time }
+  | { do: 'repeat'; to: Payee; amount: Dec; note?: string; every: Every; times: number; opened: Time }
+  | { do: 'link'; amount: Dec; note?: string; days: number; opened: Time }
+  /** Pays what somebody asked for. */
+  | { do: 'answer'; item: string };
+/** One person is a request, several are a bill that is shared. */
+export interface AskDraft {
+  from: readonly { who: Payee; amount: Dec }[];
+  /** All of it. What the shares leave of it is the part of whoever asks. */
+  total: Dec;
+  note?: string;
+  opened: Time;
+}
+/** Why it can't be done now, where it belongs, or what somebody should know. */
+export interface PayProblem {
+  field: 'amount' | 'to' | 'account';
+  words: string;
+  weight: 'stops' | 'warns';
+}
+
+declare const sealedPay: unique symbol;
+export interface PayReviewed {
+  readonly [sealedPay]: true;
+  readonly id: string;
+  readonly draft: PayDraft;
+  /** Who gets it. Null: whoever opens the link. */
+  readonly to: Payee | null;
+  /** Of one payment, exactly what leaves and what arrives. */
+  readonly amount: Dec;
+  readonly note: string | null;
+  /** Null: nobody knows it, and the screen says so. */
+  readonly fee: Dec | null;
+  /** In dollars, what there is to pay with and what is left after all of it. Null: it couldn't be read. */
+  readonly have: { before: Dec; after: Dec } | null;
+  /** What has to be agreed to by name first, such as a payee who is called something else now. */
+  readonly must: readonly { id: string; words: string }[];
+  /** Payments to the same person that may still go out. The screen shows them before anything is signed, and going on takes `'pay anyway'`. */
+  readonly open: readonly PayItem[];
+  /** For a repeated one: each time it goes, and what it comes to. */
+  readonly times?: readonly Time[];
+  readonly total?: Dec;
+  /** For a link: until when it can be collected. For a payment: when nobody can take it any more if it didn't go. */
+  readonly ends: Time;
+  /** How often their own wallet will ask. Zero: the wallet INTAFACED made for them asks once for all of it. */
+  readonly asks: number;
+  readonly until: Time;
+}
+/** `item`: go on there, it says where the money is. */
+export type PayOutcome =
+  | { result: 'accepted'; item: string }
+  | { result: 'refused'; code: string; words: string }
+  /** Nobody knows yet, and `item` says so until its service does, also after a reload. Sending the review again asks what became of it before anything else. */
+  | { result: 'unanswered'; item: string; words: string };
+
+export type PayState =
+  /** Signed for a time that hasn't come. */
+  | 'planned'
+  | 'on its way'
+  /** It is there. `final` says whether anything can still change that. */
+  | 'arrived'
+  /** Nobody can say right now, so nothing is concluded. */
+  | 'unsure'
+  /** Asked to stop, and until that is certain it can still be paid. */
+  | 'stopping'
+  | 'stopped'
+  /** It didn't go, and it can't any more. */
+  | 'never left'
+  /**
+   * Nothing has left, because the service hasn't got it. `ends` says until when the first try can still come in. Null: it can't, the door turned it
+   * away. The only state in which trying it again is offered, and that is always the same payment.
+   */
+  | 'not there'
+  | 'asked'
+  | 'said no'
+  | 'taken back'
+  /** A link nobody collected yet, one that somebody is collecting, one that goes back, and one that is back. */
+  | 'waits'
+  | 'collecting'
+  | 'going back'
+  | 'collected'
+  | 'back'
+  | 'runs'
+  | 'ended';
+/** `yes`: opens the review of paying it. `again`: `Pay.again`. `finish`: opens the review of the same payment, that was made on another device. `no for good`: they can't ask this person again. */
+export type PayAct = 'yes' | 'no' | 'no for good' | 'remind' | 'take back' | 'stop' | 'again' | 'finish';
+/** One thing between people, from the first second to the last. */
+export interface PayItem {
+  id: string;
+  kind: 'payment' | 'ask' | 'bill' | 'repeat' | 'link';
+  /** `out`: from this person, the money or the request. */
+  way: 'in' | 'out';
+  /** Null: a bill, a link nobody collected, or somebody whose name can't be read. */
+  who: Payee | null;
+  /** For a bill: all of it. For a repeat: each time. */
+  amount: Dec;
+  note: string | null;
+  at: Time;
+  state: PayState;
+  /** Nothing can change it any more. */
+  final: boolean;
+  /** Why it isn't on its way although it is signed. */
+  waits: 'money' | 'service' | null;
+  /** Until when: an ask can be paid, a link can be collected. */
+  ends: Time | null;
+  /** What this person can do about it now. A screen offers these and works out nothing itself. */
+  may: readonly PayAct[];
+  /** For an ask of theirs: how often it was said again, and when it can be next. */
+  reminded?: { times: number; next: Time | null };
+  /** Its page on the network's own record. */
+  proof: string | null;
+  /** For a bill: one for each person, their own part, and what came in. */
+  parts?: readonly PayItem[];
+  mine?: Dec;
+  got?: Dec;
+  every?: Every;
+  /** For a repeat: each time, in order. */
+  each?: readonly { at: Time; state: PayState }[];
+  /** For a link that can still be collected, in the browser it was made in. Null: it was made in another one, and only that one has it. */
+  url?: string | null;
+}
+
+export interface PayNow {
+  /** In dollars, what can go now. Null: it couldn't be read. */
+  most: Dec | null;
+  /** Why nothing can go now. Null: it can. */
+  off: string | null;
+  /** Its links aren't switched on, so the screen doesn't offer one. */
+  links: boolean;
+}
+/** The link this page was opened with. */
+export interface PayCame {
+  /** Null: whoever has the link can read it, and it isn't there or it is over. */
+  item: PayItem | null;
+  from: Payee | null;
+  words: string | null;
+  can: boolean;
+}
+export interface Pay {
+  /** Whether its service runs. Until it does a screen looks complete without it: no empty place, no press that leads nowhere. */
+  here: Live<boolean>;
+  now: Live<PayNow>;
+  /** Who they paid or asked, or who paid or asked them, the last one first. */
+  people: Live<readonly Payee[]>;
+  /** By the whole handle. Null: nobody is called that. Each one counts against a daily number, so ask once somebody is done typing. */
+  find(handle: string): Promise<Payee | null | Refused>;
+  /** All of it, the newest first. */
+  items: Live<readonly PayItem[]>;
+  /** Made on another device and not signed as far as the service knows. In no list: only a payment to the same person leads there. */
+  elsewhere: Live<readonly PayItem[]>;
+  /** What is wrong with it from what is known this moment. Cheap: ask on every key press. */
+  look(draft: PayDraft): readonly PayProblem[];
+  review(draft: PayDraft): Promise<PayReviewed | Refused>;
+  send(reviewed: PayReviewed, agreed: readonly string[]): Promise<PayOutcome>;
+  /** For what isn't there: the same request once more, with the signature it already has. It asks what became of the first one before it goes out. */
+  again(item: string): Promise<PayOutcome>;
+  ask(draft: AskDraft): Promise<PayOutcome>;
+  act(item: string, what: Exclude<PayAct, 'yes' | 'again' | 'finish'>): Promise<{ ok: true } | Refused>;
+  /** Null: this page wasn't opened with one. */
+  came: Live<PayCame | null>;
+  collect(): Promise<PayOutcome>;
+  /** Puts the link away. */
+  forget(): void;
+}

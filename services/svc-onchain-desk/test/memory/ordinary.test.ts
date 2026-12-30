@@ -1,0 +1,375 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import type { Address, Hex } from 'viem';
+import { scheduleId, type PlanParams } from '../../src/cow/plan.js';
+import { scanOnce } from '../../src/chain/scanner.js';
+import type { Sql } from '../../src/store/db.js';
+import { answer, eth, invalidate, MemoryDesk, migrated, WETH } from './desk.js';
+import { accountOf, MemoryChain, uidOnChain } from './memory-chain.js';
+
+/** What happens with ordinary nodes, that answer late, twice, or not at all. */
+const WALLET: Address = '0x00000000000000000000000000000000000a11ce';
+const ACCOUNT = accountOf(WALLET);
+let sql: Sql;
+let chain: MemoryChain;
+let desk: MemoryDesk;
+beforeAll(async () => {
+  sql = await migrated(inject('postgres'));
+});
+afterAll(() => sql?.end());
+beforeEach(async () => {
+  chain = new MemoryChain(BigInt(Math.floor(Date.now() / 1000)));
+  desk = new MemoryDesk(chain, sql);
+  chain.give(WETH, WALLET, eth(5));
+  desk.setPrice(2_000);
+  chain.mine(3);
+  await desk.empty();
+  await desk.settle();
+});
+
+interface Stop {
+  id: Hex;
+  params: PlanParams;
+  schedule: Hex;
+}
+/** A stop, sent and not looked at yet. */
+async function placed(trigger = '1800'): Promise<Stop> {
+  const from = chain.newest;
+  const { steps, planId: id } = await desk.stop({ wallet: WALLET, sellAmount: '1', trigger, slippageBps: 300, validForSeconds: 86_400 });
+  for (const s of steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+  const created = (await chain.events(from + 1n, chain.newest)).find((e) => e.kind === 'created');
+  if (created?.kind !== 'created') throw new Error('no order');
+  return {
+    id,
+    params: created.params,
+    schedule: scheduleId({ funder: WALLET, handler: created.params.handler, account: ACCOUNT, salt: created.params.salt }),
+  };
+}
+async function uidOf({ params }: Stop): Promise<Hex> {
+  const asked = await chain.ask(ACCOUNT, params);
+  if (asked.at !== 'order') throw new Error(asked.reason);
+  return uidOnChain(asked.order, ACCOUNT);
+}
+const blocks = (count: number): void => {
+  for (let i = 0; i < count; i++) chain.goTo(chain.time + 12);
+};
+
+describe('4: a node that forgets what the contracts knew, as an ordinary one does after about 25 minutes', () => {
+  it('leaves the page usable while we catch up: what we had read, up to when, and how to end everything without us', async () => {
+    chain.keepsState = 128;
+    const stop = await placed();
+    await desk.settle();
+    const old = await placed('1700');
+    await desk.settle();
+    for (const s of (await desk.end(WALLET, old.id)).steps) chain.send(WALLET, s.to, s.data);
+    await desk.settle();
+    const before = await desk.view(WALLET);
+    expect(before).toMatchObject({ late: false, balances: [{}, { planApproval: 'right' }] });
+    blocks(450);
+
+    const view = await desk.view(WALLET);
+    expect(view).toMatchObject({ late: true, asOf: before.asOf, balances: [] });
+    expect(view.plans.find((p) => p.id === stop.id)).toMatchObject({ state: 'active', canStop: true });
+    expect(view.plans.find((p) => p.id === old.id)).toMatchObject({
+      state: 'stopped',
+      note: expect.stringContaining('as far as we have read'),
+    });
+    // The steps that need nobody of ours still end it.
+    for (const s of view.withoutUs.end) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    expect(await chain.planAgreed(ACCOUNT, stop.id)).toBe(false);
+    // Nothing is made on such a picture.
+    expect(await answer(desk.approvals(WALLET))).toBe('onchain_desk.still_counting');
+    await desk.settle();
+    expect(await desk.view(WALLET)).toMatchObject({ late: false, balances: [{}, { token: WETH.address }] });
+  });
+
+  it('does not say that a stop ran out when nobody can be asked whether it sold', async () => {
+    const stop = await placed();
+    await desk.settle();
+    chain.keepsState = 128;
+    desk.setPrice(1_790);
+    // It sells, and that trade was left out of what we read.
+    expect(chain.settle(await uidOf(stop), ACCOUNT, stop.params, stop.schedule)).toBe(true);
+    await desk.settle();
+    await sql`DELETE FROM fills`;
+    await sql`UPDATE scan_cursor SET block_time = block_time + 90000`;
+    blocks(450);
+    const plan = (await desk.view(WALLET)).plans.find((p) => p.id === stop.id);
+    expect(plan).toMatchObject({ parts: [{ state: 'open' }], note: expect.stringContaining('We cannot tell yet whether it traded') });
+  });
+
+  it('that does not answer at all: a customer whose orders we have still gets the page', async () => {
+    const stop = await placed();
+    await desk.settle();
+    const off = () => Promise.reject(new Error('no such block'));
+    Object.assign(chain, { latest: off, accountOf: off });
+    expect(await desk.view(WALLET)).toMatchObject({
+      late: true,
+      account: expect.stringMatching(new RegExp(ACCOUNT, 'i')),
+      plans: [{ id: stop.id }],
+    });
+    expect(await answer(desk.view('0x00000000000000000000000000000000000000bb'))).toBe('onchain_desk.chain_unavailable');
+  });
+});
+
+describe('7: we are a little behind', () => {
+  it.each([12, 3])('%s blocks: the page says that orders may be missing, and advises no lower approval', async (count) => {
+    const stop = await placed();
+    blocks(count);
+    const view = await desk.view(WALLET);
+    expect(view).toMatchObject({ late: true, plans: [], balances: [{}, { allowedForPlans: '1', planApproval: 'unknown' }] });
+    await desk.settle();
+    expect(await desk.view(WALLET)).toMatchObject({ late: false, plans: [{ id: stop.id }], balances: [{}, { planApproval: 'right' }] });
+  });
+
+  it('an order in the newest block: we are up to date, and still nothing is advised', async () => {
+    await placed();
+    const view = await desk.view(WALLET);
+    expect(view.balances[1]).toMatchObject({ allowedForPlans: '1', planApproval: 'unknown' });
+  });
+
+  it('with every order read, an approval that nothing uses is still named', async () => {
+    desk.approve(WETH, WALLET, eth(2));
+    await desk.settle();
+    expect((await desk.view(WALLET)).balances[1]).toMatchObject({ planApproval: 'high' });
+  });
+});
+
+describe('7: money that waits', () => {
+  it('is free only once the sale is final', async () => {
+    const stop = await placed();
+    chain.give(WETH, ACCOUNT, eth(0.5));
+    desk.setPrice(1_790);
+    expect(chain.settle(await uidOf(stop), ACCOUNT, stop.params, stop.schedule)).toBe(true);
+    await desk.settle();
+    expect(await desk.view(WALLET)).toMatchObject({ plans: [{ state: 'settling' }], balances: [{}, { account: '0.5', home: 'order' }] });
+    expect(await answer(desk.home(WALLET))).toBe('onchain_desk.nothing_waiting');
+    await desk.pass(1_000, 60);
+    expect(await desk.view(WALLET)).toMatchObject({ plans: [{ state: 'finished' }], balances: [{}, { home: 'free' }] });
+    expect(typeof (await answer(desk.home(WALLET)))).toBe('object');
+  });
+
+  it('is free only once the cancelling is final, or when the order is stopped', async () => {
+    const first = await placed();
+    await desk.settle();
+    const second = await placed('1750');
+    chain.give(WETH, ACCOUNT, eth(0.5));
+    desk.setPrice(1_740);
+    for (const stop of [first, second]) expect(desk.asAccount(WALLET, [invalidate(await uidOf(stop))]).ok).toBe(true);
+    await desk.settle();
+    expect((await desk.view(WALLET)).balances[1]).toMatchObject({ home: 'order' });
+    for (const s of (await desk.end(WALLET, first.id)).steps) chain.send(WALLET, s.to, s.data);
+    await desk.settle();
+    expect((await desk.view(WALLET)).balances[1]).toMatchObject({ home: 'order' });
+    await desk.pass(1_000, 60);
+    expect((await desk.view(WALLET)).balances[1]).toMatchObject({ home: 'free' });
+  });
+});
+
+describe('2: one of our nodes stands still for a quarter of an hour', () => {
+  it('a stop whose price has fallen is offered in the first round, whichever node answers', async () => {
+    for (let round = 0; round < 15; round++) {
+      const stop = await placed();
+      await desk.settle();
+      chain.standStill();
+      for (let i = 0; i < 15; i++) chain.goTo(chain.time + 60);
+      desk.setPrice(1_790);
+      await desk.settle();
+      const uid = await uidOf(stop);
+      chain.nodes = ['fine', 'still'];
+      // The first question may go to the one that stands still. After a good answer it can't take us back.
+      for (let i = 0; i < 40 && !desk.book.held.has(uid); i++) await desk.pass(1, 1);
+      expect(desk.book.held.has(uid)).toBe(true);
+      chain.nodes = ['still', 'still', 'still', 'fine'];
+      desk.book.held.clear();
+      let rounds = 0;
+      for (; rounds < 70 && !desk.book.held.has(uid); rounds++) await desk.pass(2, 2);
+      // It is offered again every minute, and only a round without any newer block may be lost.
+      expect(rounds).toBeLessThan(70);
+      chain.nodes = [];
+      for (const s of (await desk.end(WALLET, stop.id)).steps) chain.send(WALLET, s.to, s.data);
+      desk.setPrice(2_000);
+      await desk.settle();
+    }
+  });
+
+  it('a stop that was cancelled on the chain is never offered again', async () => {
+    const stop = await placed();
+    desk.setPrice(1_790);
+    await desk.pass(60);
+    const uid = await uidOf(stop);
+    expect(desk.book.held.has(uid)).toBe(true);
+    chain.standStill();
+    expect(desk.asAccount(WALLET, [invalidate(uid)]).ok).toBe(true);
+    await desk.pass(60);
+    desk.book.held.clear();
+    chain.nodes = ['fine', 'still'];
+    await desk.pass(900, 20);
+    expect(desk.book.held.has(uid)).toBe(false);
+  });
+});
+
+describe('1: a node that has a block and leaves out what was reported in it', () => {
+  it('once, in the middle of a stretch: the order is there all the same', async () => {
+    const from = chain.newest;
+    const stop = await placed();
+    blocks(15);
+    for (let n = from + 1n; n <= chain.newest; n++) chain.leftOut.set(chain.block_(n)!.hash, 1);
+    await desk.scan();
+    await desk.scan();
+    expect(await desk.view(WALLET)).toMatchObject({ late: false, plans: [{ id: stop.id, state: 'active' }] });
+  });
+
+  it('in the newest blocks: nothing is advised and nothing is made while that may be so', async () => {
+    Object.assign(desk.app.settings, { logsAgainMs: 60_000 });
+    await placed();
+    const { hash } = chain.block_(chain.newest)!;
+    chain.leftOut.set(hash, 5);
+    expect((await desk.view(WALLET)).balances[1]).toMatchObject({ planApproval: 'unknown' });
+    expect(await answer(desk.approvals(WALLET))).toBe('onchain_desk.still_counting');
+  });
+});
+
+it('6: a first look at a node that is behind its own final block begins nowhere, and the next one does', async () => {
+  await sql`TRUNCATE scan_cursor, scan_checkpoints`;
+  blocks(100);
+  const { latest } = chain;
+  const early = chain.block_(20n)!;
+  chain.latest = async () => early;
+  await scanOnce(desk.app, 60n);
+  expect(await sql`SELECT * FROM scan_cursor`).toHaveLength(0);
+  chain.latest = latest;
+  await scanOnce(desk.app, 60n);
+  expect(await sql`SELECT * FROM scan_cursor`).toHaveLength(1);
+});
+
+it('3: what a person does after a node on a dead branch, as README.md says: with these tables empty everything is read anew', async () => {
+  const [sold, open] = [await placed(), (await desk.settle(), await placed('1500'))];
+  desk.setPrice(1_790);
+  expect(chain.settle(await uidOf(sold), ACCOUNT, sold.params, sold.schedule)).toBe(true);
+  await desk.pass(1_000, 60);
+  await desk.settle();
+  const before = await desk.view(WALLET);
+  expect(before.plans.map((p) => p.state).sort()).toEqual(['active', 'finished']);
+  expect(before.plans.map((p) => p.id)).toContain(open.id);
+  await sql`TRUNCATE scan_cursor, scan_checkpoints, plans, elsewhere, schedules, fundings, fills, invalidated`;
+  // The final block is asked for once a minute.
+  await desk.pass(130);
+  await desk.settle();
+  const { plans, balances, late } = await desk.view(WALLET);
+  expect({ plans, balances, late }).toEqual({ plans: before.plans, balances: before.balances, late: false });
+});
+
+describe('the network replaces the blocks of ten minutes, and the new ones are younger by their own time', () => {
+  // The real network never goes back so far. A test chain does, and after that nothing may cling to a block that is gone.
+  async function replaced(blocksAfter: number, seconds: number, work: () => void | Promise<void>): Promise<void> {
+    const from = Number(chain.newest);
+    await work();
+    chain.rewind(BigInt(from), true);
+    chain.mine(blocksAfter, seconds);
+  }
+
+  it('a stop whose sale is gone is offered again within minutes', async () => {
+    const stop = await placed();
+    desk.setPrice(1_790);
+    await desk.pass(60);
+    const uid = await uidOf(stop);
+    expect(desk.book.held.has(uid)).toBe(true);
+    await replaced(40, 2, async () => {
+      expect(chain.settle(uid, ACCOUNT, stop.params, stop.schedule)).toBe(true);
+      await desk.pass(600, 60);
+    });
+    desk.book.held.clear();
+    await desk.pass(300, 20);
+    expect(desk.book.held.has(uid)).toBe(true);
+  });
+
+  it('the page says that we are catching up, and shows balances again when we have', async () => {
+    const stop = await placed();
+    await desk.settle();
+    desk.setPrice(1_790);
+    await desk.pass(60);
+    const uid = await uidOf(stop);
+    await replaced(40, 2, async () => {
+      expect(chain.settle(uid, ACCOUNT, stop.params, stop.schedule)).toBe(true);
+      await desk.pass(600, 60);
+    });
+    await desk.scan();
+    // Forty blocks are more than the page walks for one question.
+    expect(await desk.view(WALLET)).toMatchObject({ late: true, balances: [] });
+    await desk.scan();
+    expect(await desk.view(WALLET)).toMatchObject({ late: false, plans: [{ state: 'active' }] });
+  });
+});
+
+describe('we count on while somebody looks at the page', () => {
+  it.each([1, 25])(
+    'an order that is counted at that very moment, %s blocks after the last look, is never shown as stopped',
+    async (count) => {
+      const stop = await placed();
+      blocks(count);
+      // The position we had counted to is read first. Then the order is counted, and only then the orders are read.
+      const { accountOf: ask } = chain;
+      chain.accountOf = async (wallet) => {
+        chain.accountOf = ask;
+        await desk.scan();
+        return ask(wallet);
+      };
+      const { plans } = await desk.view(WALLET);
+      for (const p of plans) expect(p).toMatchObject({ id: stop.id, state: 'active' });
+      expect(await desk.view(WALLET)).toMatchObject({ plans: [{ id: stop.id, state: 'active' }] });
+    },
+  );
+});
+
+describe('an order that is due goes out within a few rounds', () => {
+  const due = async (): Promise<Hex> => {
+    const stop = await placed();
+    await desk.settle();
+    desk.setPrice(1_790);
+    return uidOf(stop);
+  };
+  const rounds = async (uid: Hex): Promise<number> => {
+    for (let i = 1; i <= 10; i++) {
+      await desk.pass(12, 12);
+      if (desk.book.held.has(uid)) return i;
+    }
+    return Infinity;
+  };
+
+  it('after a restart, a minute or two hours later, and also while everything since then is still to be counted', async () => {
+    for (const away of [0, 5, 90, 600]) {
+      desk.book.held.clear();
+      const uid = await due();
+      blocks(away);
+      if (away > 0) desk.setPrice(1_790);
+      desk.restart();
+      // The relay alone, before one more block is counted.
+      await desk.relay.tick();
+      await desk.relay.quiet();
+      expect(desk.book.held.has(uid), `${away} blocks later`).toBe(true);
+      desk.setPrice(2_000);
+      for (let i = 0; i < 12; i++) await desk.settle();
+      for (const plan of (await desk.view(WALLET)).plans.filter((p) => p.canStop))
+        for (const s of (await desk.end(WALLET, plan.id)).steps) chain.send(WALLET, s.to, s.data);
+      await desk.settle();
+    }
+  });
+
+  it.each([
+    ['the network goes on in time', false, 1],
+    ['the network goes on in time and we start anew', false, 1],
+    ['a test chain is set back in time', true, 40],
+  ])('after replaced blocks: %s', async (what, clockToo, longer) => {
+    const uid = await due();
+    await desk.pass(24, 12);
+    expect(desk.book.held.has(uid)).toBe(true);
+    const from = chain.newest;
+    await desk.pass(120, 12);
+    chain.rewind(from, clockToo);
+    chain.mine(12 + longer, 2);
+    if (what.includes('anew')) desk.restart();
+    desk.book.held.clear();
+    // It was offered a moment ago, and is offered again a minute after that at the latest.
+    expect(await rounds(uid)).toBeLessThanOrEqual(6);
+  });
+});

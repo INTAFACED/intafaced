@@ -1271,3 +1271,27 @@ describe('when one coin was bought or sold', () => {
     expect(title(plugOf({}, { trades: live([]), untold: live([]) }), 'my last SOL trade')).toBe('You have no closed SOL trade');
   });
 });
+
+// Catches: "1 losing trade, −$210.00 together" told as of now, long after the connection went.
+it('dates what open trades made when they were read last, and is of now again after', () => {
+  const rows = [
+      partial<Position>({ market: 'BTC-PERP', side: 'long', leverage: '5', profit: '-210', value: '5000' }),
+      partial<Position>({ market: 'BTC-PERP', side: 'short', leverage: '2', profit: '40', value: '100' }),
+    ],
+    at = new Date(2026, 11, 24, 14, 30).getTime(),
+    base = plugWith('1', {}),
+    fresh: Plug = { ...base, positions: live(rows) },
+    old: Plug = { ...base, positions: { ...live(rows), read: () => ({ is: 'old', value: rows, at }) } };
+  for (const [ask, sum] of [
+    ['Which trades lose money', '1 losing trade, −$210.00 together'],
+    ['my winning trades', '1 winning trade, +$40.00 together'],
+    ['open trades', '2 open trades, −$170.00 together'],
+  ] as const) {
+    expect(title(fresh, ask), ask).toBe(sum);
+    const then = asked(old, ask, false)!;
+    expect(then.title, ask).toMatch(/^Your trades (at 14:30|on 24 Dec): /);
+    expect(then.title, ask).toContain(sum);
+    expect(JSON.stringify(then), ask).toContain('can’t be confirmed');
+    expect(JSON.stringify(asked(fresh, ask, false)), ask).not.toContain('can’t be confirmed');
+  }
+});

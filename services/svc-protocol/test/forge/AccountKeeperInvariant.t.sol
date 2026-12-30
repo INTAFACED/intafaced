@@ -125,10 +125,12 @@ contract KeeperCrowd is KeeperKit {
 
     function take(uint8 who) external {
         address by = who % 3 == 0 ? fresh : who % 3 == 1 ? thief : keeper.accountOf(safe).next;
+        address heirBefore = keeper.accountOf(safe).heir;
         if (!_as(by, abi.encodeCall(AccountKeeper.take, (safe)))) return;
         ++recovered;
         if (_namedAt == 0) _wrong("a new owner nobody named");
         else if (_byFriends && block.timestamp - _namedAt < 3 days) _wrong("the friends were faster than the wait");
+        if (keeper.accountOf(safe).heir != (_byFriends ? address(0) : heirBefore)) _wrong("the wrong heir after a new owner");
         _namedAt = 0;
         _changed(by);
     }
@@ -171,7 +173,7 @@ contract KeeperCrowd is KeeperKit {
         AccountKeeper.Account memory a = keeper.accountOf(safe);
         (uint128 perDay, uint128 perPayee) = keeper.limitOf(safe, address(usd));
         (uint128 cap, bool own) = keeper.capOf(safe, address(usd), thief);
-        return keccak256(abi.encode(a.owner, a.daily, a.guardians, a.heir, a.next, perDay, perPayee, cap, own, usd.balanceOf(safe)));
+        return keccak256(abi.encode(a.owner, a.daily, a.guardians, a.heir, a.next, a.nextFrom, perDay, perPayee, cap, own, usd.balanceOf(safe)));
     }
 
     function _changed(address to) private {
@@ -246,11 +248,14 @@ contract AccountKeeperInvariantTest {
         _crowd.friends2(0, 0);
         _crowd.wait_(3 days, 1);
         _crowd.take(0);
+        _crowd.askSlowly(4);
+        _crowd.wait_(1 days, 1);
+        _crowd.askSlowly(4);
         for (uint256 i; i < 2; ++i) _crowd.wait_(95 days, 0);
         _crowd.inherit();
         _crowd.wait_(31 days, 0);
         _crowd.inherit();
-        require(_crowd.fast() == 2 && _crowd.slow() == 1 && _crowd.recovered() == 1 && _crowd.inherited() == 1, "it didn't");
+        require(_crowd.fast() == 2 && _crowd.slow() == 2 && _crowd.recovered() == 1 && _crowd.inherited() == 1, "it didn't");
         require(bytes(_crowd.broken()).length == 0, _crowd.broken());
     }
 }

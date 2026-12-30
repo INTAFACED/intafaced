@@ -506,6 +506,12 @@ it('reads perp positions across main and builder market lists over HTTP and trac
   const win = await reader.fillsByTime(ADDRESS, { fromMs: 1_000, untilMs: 20_000 }, { turn: 'replay' });
   expect(win.truncated).toBe(true);
   expect(win.lines).toHaveLength(2_000);
+
+  // A slice after the last ordinary fill is no place to read on from: the ordinary fills in between were never told.
+  exchange.answers.userTwapSliceFillsByTime = [{ fill: { ...usual, fee: '0.01', feeToken: 'USDC', tid: 9_999, oid: 9_999, time: 15_000 } }];
+  const both = await reader.fillsByTime(ADDRESS, { fromMs: 1_000, untilMs: 20_000 }, { turn: 'replay' });
+  expect(both.lines.at(-1)?.atMs).toBe(15_000);
+  expect(both.wholeBeforeMs).toBe(2_999);
 });
 
 // Catches: HTTP money/spot/states/marginMoves miscomputing margin cash effects for accountClassTransfer, send, vaults, staking, or withdrawals.

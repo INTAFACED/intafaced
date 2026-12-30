@@ -10,7 +10,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Live, Plug } from '../../plug.ts';
 import type { Line, Soon } from '../../plug/lines.ts';
 import type { Telling } from '../../plug/person.ts';
-import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote } from './alone.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote, useUnconfirmed } from './alone.ts';
 import { useKnown } from './kit.tsx';
 import { useWhy } from './state.tsx';
 import { coinOf, idOf, leadsTo, type Page } from './trail.ts';
@@ -78,7 +78,9 @@ export function useRoomCard(
   { trades, calm }: { trades: boolean; calm: boolean },
 ): { readonly title: string; readonly words: string; readonly read: boolean; readonly speaks: boolean } {
   const follows = useLive(plug.lines?.soon ?? NOTHING_FOLLOWS),
-    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
+    unread = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
+    unsure = useUnconfirmed(plug, trades),
+    why = unread ?? unsure,
     leaving = useKnown(plug.leaving),
     comes = !('value' in follows) || follows.value !== 'no',
     walk = useAlone(plug, trades && !why && !comes),

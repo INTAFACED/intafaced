@@ -198,17 +198,40 @@ type Db = Sql | TransactionSql;
 export class SignalStore {
   constructor(private readonly sql: Sql) {}
 
-  /** What the person chose, and their limits. The same start again changes nothing; other terms under the same run are not taken. */
-  async begin(terms: Omit<SignalTerms, 'baseline' | 'wantsFlat'>, limits: RunLimits): Promise<'stored' | 'different'> {
+  /**
+   * What the person chose, their limits, and the account, which no other run has until this one is over. The same start again changes nothing,
+   * and other terms under the same run are not taken.
+   */
+  async begin(
+    terms: Omit<SignalTerms, 'baseline' | 'wantsFlat'>,
+    limits: RunLimits,
+    account: { readonly venueId: string; readonly subAccount: string | null },
+  ): Promise<'stored' | 'different' | 'in_use'> {
     const { userId, runId } = terms;
-    await this.sql.begin(async (tx) => {
-      const made = await tx`
-        INSERT INTO trade.quant_signal_runs (user_id, run_id, symbol, interval_ms, order_value, stop_percent, source, test_id, created_at)
-        VALUES (${userId}, ${runId}, ${terms.symbol}, ${terms.intervalMs}, ${formatAmount(terms.orderValue)}, ${formatAmount(terms.stopPercent)},
-          ${terms.source}, ${terms.testId}, ${terms.createdAt})
-        ON CONFLICT DO NOTHING RETURNING run_id`;
-      if (made.length > 0) await this.addLimits(tx, terms, { version: 1, limits, setAt: terms.createdAt, effectiveAt: terms.createdAt });
-    });
+    const holds = `${account.venueId}:${account.subAccount ?? ''}`.toLowerCase();
+    if (!(await this.terms(terms))) {
+      const isFree = await this.sql.begin(async (tx) => {
+        await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.signal_run:${holds}`}, 0))`;
+        await tx`
+          UPDATE trade.quant_signal_runs s SET holds_account = NULL
+          FROM trade.quant_live_runs r
+          WHERE s.holds_account = ${holds} AND NOT s.wants_flat AND r.user_id = s.user_id AND r.run_id = s.run_id
+            AND r.state NOT IN ('signing', 'running', 'unknown') AND NOT EXISTS (
+              SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL)`;
+        const others = await tx`
+          SELECT run_id FROM trade.quant_signal_runs WHERE holds_account = ${holds} AND NOT (user_id = ${userId} AND run_id = ${runId})`;
+        if (others.length > 0) return false;
+        const made = await tx`
+          INSERT INTO trade.quant_signal_runs
+            (user_id, run_id, symbol, interval_ms, order_value, stop_percent, source, test_id, created_at, holds_account)
+          VALUES (${userId}, ${runId}, ${terms.symbol}, ${terms.intervalMs}, ${formatAmount(terms.orderValue)}, ${formatAmount(terms.stopPercent)},
+            ${terms.source}, ${terms.testId}, ${terms.createdAt}, ${holds})
+          ON CONFLICT DO NOTHING RETURNING run_id`;
+        if (made.length > 0) await this.addLimits(tx, terms, { version: 1, limits, setAt: terms.createdAt, effectiveAt: terms.createdAt });
+        return true;
+      });
+      if (!isFree) return 'in_use';
+    }
     const [stored, first] = [await this.terms(terms), await this.versions(this.sql, terms)];
     const same =
       stored !== null &&
@@ -379,6 +402,12 @@ export class SignalStore {
   async noteReached({ userId, venueId, owner }: PersonKey, at: Date): Promise<void> {
     await this.sql`
       UPDATE trade.quant_run_people SET reached_at = ${at} WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}`;
+  }
+
+  /** They began again. The loss of a day belongs to the accounts it was made on. */
+  async forgetReached({ userId, venueId, owner }: PersonKey): Promise<void> {
+    await this.sql`
+      UPDATE trade.quant_run_people SET reached_at = NULL WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}`;
   }
 
   // The orders

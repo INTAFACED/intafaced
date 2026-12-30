@@ -64,6 +64,9 @@ import { wireVenueAgents } from './venue/agents-wire.js';
 import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
 import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
+import { SignalRuns } from './quant/live-run/signal-runs.js';
+import { strategyOrderBound } from './quant/live-run/signal-start.js';
+import { SignalStore } from './quant/live-run/signal-store.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
 import { createIdentityFreezeRead } from './quant/live-run/ports.js';
 import { SqlLiveRunStore } from './quant/live-run/sql-store.js';
@@ -235,6 +238,7 @@ const {
   venueDelistingNotices,
   venueConverts,
   dailyLossStore,
+  personDays,
   coolDownStore,
   tradeLimitStore,
 } = userVenueWiring;
@@ -419,7 +423,9 @@ const urgentNoticeWatch = new UrgentNoticeWatch({
     (accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
       BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE),
 });
-const venueDailyLoss = userVenue ? new VenueDailyLossLimits({ door: userVenue, store: dailyLossStore, now: () => new Date() }) : null;
+const venueDailyLoss = userVenue
+  ? new VenueDailyLossLimits({ door: userVenue, store: dailyLossStore, now: () => new Date(), days: personDays })
+  : null;
 const venueCoolDowns = userVenue ? new VenueCoolDowns({ door: userVenue, store: coolDownStore, now: () => new Date() }) : null;
 const venueTradeLimits = userVenue ? new VenueTradeLimits({ door: userVenue, store: tradeLimitStore, now: () => new Date() }) : null;
 const venueRiskAlerts = userVenue
@@ -467,6 +473,7 @@ const ownRuleWatch =
         coolDowns: coolDownStore,
         keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
         now: () => new Date(),
+        days: personDays,
       })
     : null;
 if (ownRuleWatch && protectionEngineMs > 0) {
@@ -567,6 +574,20 @@ const quantHalts = new StrategyHaltDesk({
   approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
   now: () => new Date(),
 });
+const strategyRuns =
+  userVenue && env.TRADE_STRATEGY_RUNS === 'on' && agentAccountValues.asset !== null
+    ? new SignalRuns({
+        door: userVenue,
+        runs: new SqlLiveRunStore(sql),
+        store: new SignalStore(sql),
+        personLimits: dailyLossStore,
+        asset: agentAccountValues.asset,
+        worstPriceBps: agentAccountValues.bounds.worstPriceBps,
+        closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
+        largestOrder: strategyOrderBound(env.TRADE_STRATEGY_MAX_ORDER_NOTIONAL),
+        now: () => new Date(),
+      })
+    : null;
 const liveRuns = userVenue
   ? new LiveRuns({
       door: userVenue,
@@ -584,6 +605,7 @@ const liveRuns = userVenue
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       liveTier: (userId) => liveRunTier.tierOf(userId),
       halts: quantHalts,
+      signals: strategyRuns,
       now: () => new Date(),
     })
   : null;
@@ -724,7 +746,9 @@ export const appRouter = createTradeRouter(
           plans: ownAgentPlanStore,
         }),
         // The loss of a day belongs to the account it was made on. The one that comes back counts its own again.
-        turned: (whose) => dailyLossStore.forgetReached(whose, new Date(0)),
+        turned: async (whose) => {
+          await Promise.all([dailyLossStore.forgetReached(whose, new Date(0)), strategyRuns?.store.forgetReached(whose)]);
+        },
       }
     : null,
 );

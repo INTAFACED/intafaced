@@ -3,7 +3,7 @@
  * watches, also while no page is open, and then it asks. It gives control; a stop protects. What it waited for is read from the market's own candles, also
  * for the time nobody looked, and is always said with its moment.
  */
-import type { Dec, Draft, Live, MarketId, Preview, Refused, Time } from '../plug.ts';
+import type { Dec, Draft, Live, MarketId, Preview, Refused, Setting, Time } from '../plug.ts';
 
 export type CandleStep = '5m' | '15m' | '1h' | '4h' | '1d';
 /** `touch`: the price gets there. `close`: a candle of that length ends beyond the price; while it is still open nothing happens. */
@@ -49,6 +49,8 @@ export interface WaitLook {
   does: Preview | null;
   /** One sentence with the dollars: "Closes 0.125 BTC at 44,000 and brings −34.20 USDC." */
   effect: string;
+  /** Current terms for an opening futures order. Null when unread. The order takes the terms in force when sent. */
+  currentTerms?: Setting | null;
   /** It can only make a position smaller, so it may go out by itself. */
   leaves: boolean;
   /** What to know before saying yes, for example that a stop comes first. */

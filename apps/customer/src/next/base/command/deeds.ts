@@ -509,7 +509,9 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
               return 'n' in n ? work(() => change(n.n)) : n;
             }),
           ),
-          act('pause', paused ? 'Go on ringing' : 'Pause it', pause(!paused)),
+          ...(paused || a.state === 'watching' || a.state === 'blind'
+            ? [act('pause', paused ? 'Go on ringing' : 'Pause it', pause(!paused))]
+            : []),
           act('open', `Open ${base}`, { to: 'go', run: () => s.host.open(a.market) }),
           act(
             'remove',

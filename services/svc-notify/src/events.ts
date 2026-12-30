@@ -949,7 +949,11 @@ export async function subscribeNotificationEvents(
             kind: `protocol.protected_account.${payload.warning}`,
             titleKey: `notify.protocol.protected_account.${payload.warning}.title`,
             bodyKey: `notify.protocol.protected_account.${payload.warning}.body`,
-            params: { account: payload.account, from: payload.from === null ? '' : utcMinute(payload.from) },
+            params: {
+              account: `${payload.account.slice(0, 6)}…${payload.account.slice(-4)}`,
+              address: payload.account,
+              from: payload.from === null ? '' : utcMinute(payload.from),
+            },
             href: null,
             severity: 'critical',
             sourceSubject: protocolProtectedAccountWarned.subject,

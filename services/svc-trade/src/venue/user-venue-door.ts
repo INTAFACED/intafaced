@@ -3905,7 +3905,13 @@ export class UserVenueDoor {
     readonly prefetched?: PrefetchedRiskRecords | null | undefined;
   }): Promise<RiskAdmitted> {
     const { principal, venue, account, intent, caller } = check;
-    if (caller?.agentAccount) return new RiskAdmitted([]);
+    if (caller?.agentAccount) {
+      // An assistant and an own agent trade on accounts of their own. Where a day counts for the whole person, it counts for them too.
+      const { dailyLoss, strategyRuns } = this.deps;
+      if (!strategyRuns || !dailyLoss) return new RiskAdmitted([]);
+      const kindOf = (symbol: string) => this.marketKind(venue, symbol);
+      return new RiskAdmitted(await dailyLoss.admit({ principal, venue, account, intent, kindOf }));
+    }
     const prefetched = check.prefetched !== undefined ? check.prefetched : await this.prefetchRiskGuards(check);
     if (prefetched === null) return new RiskAdmitted([]);
     const ask = { principal, venue, account, intent, kindOf: (symbol: string) => this.marketKind(venue, symbol) };
@@ -4642,7 +4648,10 @@ export class UserVenueDoor {
   async orderByKey(principal: Principal, actionKey: string): Promise<VenueOrderByKey> {
     const key = (actionKey ?? '').trim();
     const row = key ? await this.deps.store.find(principal.userId, key) : null;
-    if (!row || row.prepared.intent.kind !== 'place_order') {
+    // A live run sends an entry together with its stop, under the key of the entry's action.
+    const isOrder =
+      row?.prepared.intent.kind === 'place_order' || (key.startsWith(LIVE_RUN_KEY_PREFIX) && row?.prepared.intent.kind === 'place_orders');
+    if (!row || !isOrder) {
       throw new UserVenueDoorError(`no order under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
     }
     return this.orderState(principal.userId, row);

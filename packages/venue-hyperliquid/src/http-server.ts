@@ -553,8 +553,8 @@ function serveEvents(req: http.IncomingMessage, res: http.ServerResponse, watch:
   res.once('close', done);
 }
 
-/** Market-list read paths eligible for row-delta retention and encoding. */
-const DELTA_ROW_PATHS: ReadonlySet<string> = new Set(['/markets', '/perpetual-prices', '/spot-now', '/spot-days']);
+/** Market and chart read paths eligible for row-delta retention and encoding. */
+const DELTA_ROW_PATHS: ReadonlySet<string> = new Set(['/candles', '/markets', '/perpetual-prices', '/spot-now', '/spot-days']);
 
 const EMPTY_BODY: Readonly<Record<string, unknown>> = Object.freeze({});
 

@@ -18,9 +18,12 @@ import {
   pastPricesOf,
   triggerChangeRule,
   venueClientOrderId,
+  quoteForPracticeAccount,
   builderFeeOnOrder,
   type AccountCopyForget,
   type PracticeRun,
+  type AccountsTogether,
+  type WithStrategies,
   type PracticeRunAdd,
   type PracticeRunBack,
   type PracticeRunStart,
@@ -118,7 +121,7 @@ import {
   type VenueSubmitOutcome,
   type VenueTradesListener,
 } from '@intafaced/venue-contracts';
-import { MarketReaderError, type ReadTurn } from '@intafaced/market-reader';
+import { MarketReaderError, type ReadTurn, type RealCandle } from '@intafaced/market-reader';
 import { keccak256, toHex } from 'viem';
 import { homeTermsAt, requestCaller, requestLane } from '@intafaced/venue-hyperliquid';
 import {
@@ -1136,19 +1139,59 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.asOf([...here], new Date(wholeToMs));
   }
 
+  // Keep only the last short page per chart. A deep history read stays on the ordinary path.
+  private readonly candlePages = new Map<string, { source: readonly RealCandle[]; value: readonly VenueCandle[] }>();
+
+  private candle(c: RealCandle): VenueCandle {
+    const { openMs } = c;
+    return Object.freeze({
+      // A Date itself stays mutable even if frozen.
+      get openAt() {
+        return new Date(openMs);
+      },
+      openPrice: parseAmount(c.open),
+      highPrice: parseAmount(c.high),
+      lowPrice: parseAmount(c.low),
+      closePrice: parseAmount(c.close),
+      baseVolume: parseAmount(c.volume),
+    });
+  }
+
   async candles(symbol: string, interval: VenueCandleInterval, query: number | VenueCandleQuery): Promise<AsOf<readonly VenueCandle[]>> {
     const { rows, wholeToMs } = await this.bars(symbol, interval, typeof query === 'number' ? { limit: query } : query);
-    return this.asOf(
-      rows.map((c) => ({
-        openAt: new Date(c.openMs),
-        openPrice: parseAmount(c.open),
-        highPrice: parseAmount(c.high),
-        lowPrice: parseAmount(c.low),
-        closePrice: parseAmount(c.close),
-        baseVolume: parseAmount(c.volume),
-      })),
-      wholeToMs === null ? undefined : new Date(wholeToMs),
-    );
+    const reportedAt = wholeToMs === null ? undefined : new Date(wholeToMs);
+    if (rows.length > 1_000)
+      return this.asOf(
+        rows.map((c) => this.candle(c)),
+        reportedAt,
+      );
+    const key = `${symbol}:${interval}`;
+    const kept = this.candlePages.get(key);
+    // Recheck every field, including older corrections and shifted windows. Snapshot the inputs
+    // because a history provider can update its rows in place.
+    const source = rows.map((c, i) => {
+      const old = kept?.source[i];
+      if (
+        old &&
+        old.openMs === c.openMs &&
+        old.open === c.open &&
+        old.high === c.high &&
+        old.low === c.low &&
+        old.close === c.close &&
+        old.volume === c.volume
+      )
+        return old;
+      return { ...c };
+    });
+    if (kept && kept.source.length === source.length && source.every((c, i) => c === kept.source[i]))
+      return this.asOf(kept.value, reportedAt);
+    const value = Object.freeze(source.map((c, i) => (kept && c === kept.source[i] ? kept.value[i] : undefined) ?? this.candle(c)));
+    this.candlePages.set(key, { source, value });
+    if (this.candlePages.size > 32) {
+      const oldest = this.candlePages.keys().next().value;
+      if (oldest !== undefined) this.candlePages.delete(oldest);
+    }
+    return this.asOf(value, reportedAt);
   }
 
   private async bars(
@@ -1187,7 +1230,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     // Read after the wait: the account may have changed meanwhile.
     const state = this.of(account);
     const coin = coinOf(intent.symbol);
-    if (coin !== null) return this.asOf(this.coinPreview(state, m, { intent, coin, far }));
+    if (coin !== null) {
+      this.checkQuoteAccount(state, intent);
+      return this.asOf(this.coinPreview(state, m, { intent, coin, far }));
+    }
     const waits = isTriggerEntry(intent);
     if (intent.trigger && !waits) this.refuse('not_offered', 'a stop or a target is not previewed: it fills only once its price is met');
     const { side, price } = intent;
@@ -1486,7 +1532,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     }
   }
 
+  private checkQuoteAccount(state: AccountState, order: PlaceUserOrderIntent): void {
+    if (!quoteForPracticeAccount(order.clientOrderKey, state.no))
+      this.refuse('venue_rejected', 'it was meant for the account you had before: review it again');
+  }
+
   private checkOne(state: AccountState, order: PlaceUserOrderIntent): void {
+    // Run at prepare and again in the synchronous transaction that applies it.
+    this.checkQuoteAccount(state, order);
     this.checkOrder(this.shownBy(order.symbol), order);
     this.checkBuilder(state, order);
     venueClientOrderId(this.venue.id, order.clientOrderKey);
@@ -1919,9 +1972,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const isolated = r.positions.filter((p) => p.mode === 'isolated');
     const maintenance = isolated.reduce((sum, p) => add(sum, p.maintenance), r.crossMaintenance);
     const free = atLeastZero(r.free);
+    const strategies = account.subAccount === null ? this.strategiesOf(s) : null;
     return this.priced(s, {
       asset: ASSET,
       equity: r.equity,
+      ...(strategies && { strategies }),
       hasPlacedOrder: this.store.hasPlacedOrder(s.owner),
       free,
       // the fee comes out of what arrives
@@ -2435,6 +2490,27 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     };
   }
 
+  /** Null: everything of theirs stands on the main account. */
+  private strategiesOf(main: AccountState): WithStrategies | null {
+    const seen = (state: AccountState): AccountsTogether => {
+      const worth = this.riskIn(state)?.equity ?? null;
+      return { worth, made: worth === null ? null : madeOf(state, worth), open: state.positions.size };
+    };
+    const beside = this.store
+      .subAccounts(main.no)
+      .map(({ no }) => seen(this.isLoaded(no) ? this.loaded(no) : this.store.aside(no)))
+      .filter(({ worth, made, open }) => worth !== ZERO || made !== ZERO || open > 0);
+    if (beside.length === 0) return null;
+    const plus = (a: Amount | null, b: Amount | null) => (a === null || b === null ? null : add(a, b));
+    const together = (all: readonly AccountsTogether[]): AccountsTogether =>
+      all.reduce((sum, one) => ({ worth: plus(sum.worth, one.worth), made: plus(sum.made, one.made), open: sum.open + one.open }), {
+        worth: ZERO,
+        made: ZERO,
+        open: 0,
+      });
+    return { accounts: beside.filter(({ worth }) => worth !== ZERO).length, ...together(beside), whole: together([seen(main), ...beside]) };
+  }
+
   private runTold({ state, before }: RunSeen): PracticeRun {
     const worth = this.riskIn(state)?.equity ?? null;
     return {
@@ -2446,6 +2522,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       made: worth === null ? null : madeOf(state, worth),
       coins: [...state.coins].sort(([a], [b]) => a.localeCompare(b)).map(([coin, size]) => ({ coin, size })),
       open: state.positions.size,
+      strategies: this.strategiesOf(state),
     };
   }
 

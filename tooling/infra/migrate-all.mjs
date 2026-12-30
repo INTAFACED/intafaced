@@ -12,7 +12,10 @@ const SERVICES = [
   ['svc-support', 'support'],
   ['svc-ops', 'ops', 'src/db/migrate.ts'],
   ['svc-payout-desk', 'payout_desk'],
+  ['svc-personal-pay', 'personal_pay'],
+  ['svc-onchain-desk', 'onchain_desk'],
   ['svc-partner-desk', 'partner_desk'],
+  ['svc-strategy-lab', 'strategy_lab'],
   ['svc-trader-record', 'trader_record'],
 ];
 

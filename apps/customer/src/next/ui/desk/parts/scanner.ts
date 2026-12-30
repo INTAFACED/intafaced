@@ -318,9 +318,10 @@ export function sorted(rows: readonly Row[], by: Sort, up: boolean): Row[] {
     })
     .map((one) => one.row);
 }
-/** The same places as before, for as long as a hand is over them. What is new stands at the end. */
-export function heldTo(rows: readonly Row[], ids: readonly MarketId[]): Row[] {
-  const by = new Map(rows.map((row) => [row.id, row])),
+/** The same places as before, for as long as a hand is over them. What is new stands at the end. `all`: also those that no
+ * longer match a scan, because a row that goes would move the ones under it. */
+export function heldTo(rows: readonly Row[], ids: readonly MarketId[], all: readonly Row[] = rows): Row[] {
+  const by = new Map(all.map((row) => [row.id, row])),
     was = new Set(ids);
   return [...ids.flatMap((id) => by.get(id) ?? []), ...rows.filter((row) => !was.has(row.id))];
 }

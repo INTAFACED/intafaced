@@ -13,7 +13,7 @@ import type {
   BorrowedBook,
   UserVenueAccountCopy,
 } from './account-copy.js';
-import type { PracticeRunAdd, PracticeRunBack, PracticeRunStart, UserVenuePracticeRuns } from './practice-runs.js';
+import type { PracticeRunAdd, PracticeRunBack, PracticeRunStart, UserVenuePracticeRuns, WithStrategies } from './practice-runs.js';
 import type {
   ReplayAddressResult,
   ReplayFrom,
@@ -742,6 +742,8 @@ export interface UserVenueAccountSummary {
   readonly hasPlacedOrder?: boolean;
   readonly asset: string;
   readonly equity: Amount;
+  /** Practice only, on a main account: the person's money that stands with their strategies. It is not in `equity`. Not there: none does. */
+  readonly strategies?: WithStrategies;
   /**
    * What the whole account is worth, given only where the venue's own record of its futures holds a part of it. `equity` says the same
    * wherever it is known. Not known where the venue names no such figure: then `equity` is that part.

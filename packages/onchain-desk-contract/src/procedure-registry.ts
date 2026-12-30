@@ -12,6 +12,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.QUOTES_CREATE,
   m_procedures.ORDERS_DRAFT,
   m_procedures.ORDERS_SUBMIT,
+  m_procedures.OUTCOME_READ,
   m_procedures.ORDER_READ,
   m_procedures.ORDER_CANCEL_START,
   m_procedures.ORDER_CANCEL,

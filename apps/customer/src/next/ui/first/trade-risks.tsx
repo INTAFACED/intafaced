@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { boxOf } from '../../base/size.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
 import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
+import { oldSince } from '../../base/old.ts';
 import { usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
@@ -39,7 +40,15 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
       (protectedTrades.is === 'known' &&
         (positions.length === 0 ||
           (current.is === 'known' && protectedTrades.value && plug.orders.read().is === 'known' && plug.dangers.read().is === 'known'))));
-  return { need, repairs, calm };
+  usePart<unknown, boolean>(plug.orders, () => true);
+  usePart<unknown, boolean>(plug.dangers, () => true);
+  /** As calm as it was when it was read last, and nobody can say now. The card stays, and says so. */
+  const unsure =
+    !repairs.size &&
+    positions !== null &&
+    positions.every((p) => p.guardsRead === 'old' || coverOf(p).is === 'whole') &&
+    oldSince(plug.positions, plug.orders, plug.dangers, positions.length ? plug.account : undefined) !== null;
+  return { need, repairs, calm, unsure };
 }
 
 function reasons(p: Position, dangers: readonly Danger[], track = false) {

@@ -461,17 +461,20 @@ export class MarketReader {
   }
 
   /**
-   * One stretch of the past, for a reader of ours that keeps it on its own disk. It goes out behind everything somebody looks at, and none of
-   * it stays in memory here: 5,000 bars are more than a whole market holds.
+   * One stretch of the past, for a reader of ours that keeps it on its own disk. Somebody waits for it, a minute or more, so it has the turn of
+   * a trader's months (`follow`): behind everything a person looks at, and not behind what nobody waits for, which after a start is hundreds
+   * of charts. None of it stays in memory here: 5,000 bars are more than a whole market holds.
    */
-  async pastCandles(q: CandleWindow & { readonly signal?: AbortSignal }): Promise<readonly RealCandle[]> {
+  async pastCandles(
+    q: CandleWindow & { readonly signal?: AbortSignal; readonly turn?: 'later' | 'follow' },
+  ): Promise<readonly RealCandle[]> {
     this.mustBeOpen();
-    const { interval, startMs, endMs, signal } = q;
+    const { interval, startMs, endMs, signal, turn = 'follow' } = q;
     const coin = coinOf(q.coin);
     checkWindow(startMs, endMs);
     if (endMs - startMs >= CANDLES_PER_READ * intervalMsOf(interval))
       throw new MarketReaderError('refused', `one read brings at most ${CANDLES_PER_READ} candles`);
-    const { answer } = this.info.ask({ type: 'candleSnapshot', coin, interval, startMs, endMs }, 'later', signal);
+    const { answer } = this.info.ask({ type: 'candleSnapshot', coin, interval, startMs, endMs }, turn, signal);
     return this.rowsOf('candles', await answer, candleOf);
   }
 
@@ -486,7 +489,7 @@ export class MarketReader {
     const { startMs, endMs, signal } = q;
     const coin = coinOf(q.coin);
     checkWindow(startMs, endMs);
-    const { answer } = this.info.ask({ type: 'fundingHistory', coin, startMs, endMs }, 'later', signal);
+    const { answer } = this.info.ask({ type: 'fundingHistory', coin, startMs, endMs }, 'follow', signal);
     const rows = this.rowsOf('funding rates', await answer, fundingOf);
     return { rows, isFull: rows.length >= FUNDINGS_PER_READ };
   }

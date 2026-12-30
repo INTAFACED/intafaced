@@ -305,6 +305,41 @@ it('keeps no part of a key, a phrase or an address, however the box is left, and
   expect(kept.at(-1)).not.toMatch(/winner|c0de|aBaB/i);
 });
 
+// Catches: on a laptop that two people use, the next one finding whom the one before paid, asked or split a bill with, and how much.
+it('keeps no line about paying somebody, however the box is left, and drops one kept before', () => {
+  const lines = ['pay @alice 50', 'request @bob 20', 'split 120 with ana, ben and leo', 'pay @alice'],
+    kept: string[] = [];
+  let now: unknown = {
+    uses: { 'page:money': { points: 1, at: 0, texts: ['pay @alice 50'] } },
+    words: [],
+    recent: [...lines, 'long btc 500'],
+    last: { row: 'line', act: 'review', text: 'request @bob 20' },
+  };
+  const store = {
+    read: () => ({ is: 'known', value: now, at: 0 }),
+    watch: () => () => undefined,
+    set: (next: unknown) => {
+      now = next;
+      kept.push(JSON.stringify(next));
+    },
+  };
+  const box = new Command({ ...plug, kept: () => store as never }, { here: () => null, open: () => undefined });
+  for (const typed of lines)
+    for (const leave of ['close', 'back'] as const) {
+      box.open();
+      box.type('');
+      box.type(typed);
+      if (box.read().rows[0]) box.mine.used(box.read().rows[0]!.id, typed);
+      box[leave]();
+      box.close();
+    }
+  box.open();
+  box.type('ethereum');
+  box.close();
+  expect(now).toMatchObject({ recent: ['ethereum', 'long btc 500'] });
+  expect(kept.at(-1)).not.toMatch(/alice|bob|ana/i);
+});
+
 // Catches: somebody who sets "if eth closes the hour below 1400, close it" instead of a stop and leaves, without having read that it only asks.
 it('says before a rule is set that nothing is sent without a yes', () => {
   const box = new Command(
