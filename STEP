@@ -1,10 +1,9 @@
 globalThis.P = print;
-P('CLOSE HALF ETH ' + (await t.close('ETH', { half: true }).catch((e) => 'x ' + e.message)));
-await page.goto(kit.PUBLIC + '/coin/ETH');
-await page.waitForTimeout(3000);
-P('COIN ' + flat(await page.locator('main').innerText()).slice(0, 1500));
-P('BTNS ' + (await page.getByRole('button').allInnerTexts()).map(flat).join(' ; ').slice(0, 1200));
-await t.snap('coin');
+await page.getByRole('button', { name: /^Auto-sell/ }).last().click();
+await page.waitForTimeout(2000);
+P('SHEET ' + flat(await page.getByRole('dialog').last().innerText().catch(() => 'no dialog')).slice(0, 900));
+P('BTNS ' + (await page.getByRole('button').allInnerTexts()).map(flat).slice(-14).join(' ; '));
+await t.snap('stop-sheet');
 P('NEXT ' + (await t.long('SOL', 500, { stop: false }).catch((e) => 'x ' + e.message)));
 await t.snap('next');
 P('AGREED ' + (await fee()));
