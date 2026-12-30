@@ -4291,20 +4291,64 @@ it.each(SCREENS.filter(([x]) => /^(desk|phone).*after money left$/.test(x)))('%s
   await typeIn(field, '7');
   expect(chosenOf(pick())).toBe('false');
   await press(pick());
-  expect([chosenOf(pick()), wordsOf(pick()).replace(/\D/g, '')]).toEqual(['true', field.value.replace(/\D/g, '')]);
+  expect([chosenOf(pick()), pick().getAttribute('aria-label')!.replace(/\D/g, '')]).toEqual(['true', field.value.replace(/\D/g, '')]);
 });
-// Catches: arrows that go the wrong way through the trades an answer draws, an Enter that opens another one, and a span of its price that isn't taken; the answer stands alone there, so no list of the search is walked.
-it('the desk: the arrows go from trade to trade in the picture of an answer, and Enter opens the one that is lit', async () => {
+// Catches: arrows that go the wrong way through the trades an answer draws; the answer stands alone there, so no list of the search is walked.
+it('the desk: the arrows go from trade to trade in the picture of an answer', async () => {
   await show(SEARCHES.find(([x]) => x === 'desk')![1](plugOf()));
-  const rows = (): HTMLElement[] => [...modal()!.querySelectorAll<HTMLElement>('.inkAnswer [data-row],.inkAnswer tbody tr,.inkAnswer .on')];
-  const seen: unknown[] = [];
-  for (const words of ['what if btc falls 10%?', 'what if btc falls 5%', 'what if everything falls 10%?']) {
-    const field = await ask('desk', words);
-    seen.push([words, rows().length, modal()!.querySelector('.inkbody')?.innerHTML.replace(/<svg.*?<\/svg>/g, '').slice(0, 700)]);
-    void field;
-    await leaveSearch('desk');
+  const field = await ask('desk', 'what if btc falls 10%?'),
+    lit = (): number => [...modal()!.querySelectorAll('[role=row][data-leads],.ap-row')].findIndex((x) => x.hasAttribute('data-on')),
+    end = modal()!.querySelectorAll('.ap-row').length - 1,
+    went: number[] = [];
+  expect(end).toBeGreaterThan(0);
+  for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp']) {
+    await key(field, k);
+    went.push(lit());
   }
-  expect(seen).toEqual([]);
+  expect(went).toEqual([0, 1, 0, -1, end]);
+  await leaveSearch('desk');
+});
+// Catches: a stop that is picked up by its key and doesn't go with the arrows, isn't let go by Escape or Tab, or whose Enter reviews nothing; only the keyboard gets there.
+it('the desk: a stop is picked up with S, goes with the arrows, and Escape, Tab and Enter do what they say', async () => {
+  await show(desktop(plugOf()));
+  const row = (): HTMLElement => document.querySelector<HTMLElement>('tr[data-market="BTC-PERP"]')!,
+    at = (): number | null => {
+      const x = document.querySelector('.stopResult b')?.textContent.replace(/[^\d.]/g, '');
+      return x ? Number(x) : null;
+    },
+    does = async (k: string): Promise<number | null> => {
+      await act(async () => row().focus());
+      await key(row(), k);
+      await settle();
+      return at();
+    };
+  const from = await does('s'),
+    up = await does('ArrowUp'),
+    same = await does('ArrowDown'),
+    down = await does('ArrowDown');
+  expect([from !== null, up! > from!, same === from, down! < from!]).toEqual([true, true, true, true]);
+  expect(await does('Escape')).toBeNull();
+  expect(await does('s')).toBe(from);
+  expect(await does('Tab')).toBeNull();
+  await does('s');
+  await does('ArrowUp');
+  await does('Enter');
+  expect([at(), wordsOf(modal() ?? document.createElement('b')).includes('BTC')]).toEqual([null, true]);
+});
+// Catches: a box that hangs on the hand after Escape and is dropped somewhere all the same.
+it('the desk: a box that is dragged goes back with Escape', async () => {
+  boxesFull = true;
+  await show(desktop(plugOf()));
+  const tab = here('[data-box] [role=tab]')[0]!,
+    drag = (): boolean => !!document.querySelector('[data-drag]'),
+    hand = (k: string, x: number): Promise<unknown> =>
+      act(async () => tab.dispatchEvent(new PointerEvent(k, { clientX: x, clientY: x, button: 0, buttons: 1, isPrimary: true, pointerId: 1, pointerType: 'mouse', bubbles: true, cancelable: true })));
+  await hand('pointerdown', 10);
+  await hand('pointermove', 300);
+  const held = drag();
+  await key(document.body, 'Escape');
+  expect([held, drag()]).toEqual([true, false]);
+  await hand('pointerup', 300);
 });
 const OFFERS = ['quick', 'idea', 'fline', 'commandFoot', 'inksearch', 'inkbody', 'a-none', 'fr', 'clear', 'look-do'];
 /** What a word of the search leads to, as the page that opens calls itself. */
