@@ -1,12 +1,10 @@
-await t.snap('protected-page-laptop');
-await page.reload(); await page.waitForTimeout(12000);
-let s = await page.locator('body').innerText();
-print(s.split('\n').filter(l=>/protected|everyday|stolen/i.test(l)).join(' | '));
-await t.snap('row-laptop');
-const pg = globalThis.__pg;
-await pg.reload(); await pg.waitForTimeout(12000);
-s = await pg.locator('body').innerText();
-print('PHONE: '+s.split('\n').filter(l=>/protected|everyday|stolen/i.test(l)).join(' | '));
-const r = pg.getByText(/could take \$300 today/).first(); if (await r.count()) await r.scrollIntoViewIfNeeded().catch(()=>{});
-await pg.screenshot({path:'/tmp/bl203/gh/row-phone.png'});
-print(await pg.locator('*:visible').evaluateAll(a=>a.filter(e=>/stolen everyday/i.test(e.textContent)&&e.children.length===0).map(e=>({t:e.textContent,cut:e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1}))));
+for (const [name,p] of [['laptop',page],['phone',globalThis.__pg]]) {
+  const c = p.getByRole('button',{name:'Close this page'}).first();
+  if (await c.count() && await c.isVisible()) await c.click(); else await p.keyboard.press('Escape');
+  await p.waitForTimeout(3000);
+  const row = p.getByRole('button',{name:/is protected/}).first();
+  if (!(await row.count())) { print(name+' no row; '+(await p.locator('body').innerText()).slice(0,500)); continue; }
+  print(name+': '+JSON.stringify(await row.innerText()));
+  print(await row.evaluate(e=>[...e.querySelectorAll('*'),e].filter(x=>x.scrollWidth>x.clientWidth+1&&getComputedStyle(x).overflow!=='visible').map(x=>x.textContent)));
+  await p.screenshot({path:'/tmp/bl203/gh/row2-'+name+'.png'});
+}
