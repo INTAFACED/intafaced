@@ -1,5 +1,6 @@
-await page.goBack().catch(()=>{}); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Activity'}).or(page.getByRole('link',{name:'Activity'})).first().click(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Close',exact:true}).first().click(); await page.waitForTimeout(1500);
+await t.go('/home'); await page.waitForTimeout(1500);
+await page.getByText('Activity',{exact:true}).first().click(); await page.waitForTimeout(6000);
 print(page.url());
 print((await page.locator('body').innerText()).slice(0,2500));
 await t.snap('activity');
