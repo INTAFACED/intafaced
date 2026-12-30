@@ -3,7 +3,7 @@ import { useState, type JSX } from 'react';
 import { useLive, useNow } from '../../base/use-live.ts';
 import type { FollowCopy } from '../../plug/follow-copy.ts';
 import { signWords, SIGNS } from '../lab/alone/words.ts';
-import { apartBy, copyHead, copyNow, COPY_TITLE, doesWords, heldRow } from './copy-words.ts';
+import { apartBy, copyHead, copyNow, COPY_TITLE, doesWords, heldRow, inCents } from './copy-words.ts';
 import type { Copying } from './copy-state.ts';
 import { dollars, spanWords, toneOf } from './words.ts';
 
@@ -258,8 +258,8 @@ function Beside({ copying: c, id }: { copying: Copying; id: string }): JSX.Eleme
     seen = useLive(live);
   if (seen.is === 'unknown') return <p>{seen.why}</p>;
   if (seen.is === 'loading' || seen.value.is === 'reading') return <p>Working it out from their trades and yours.</p>;
-  const b = seen.value;
-  if (b.is === 'cannot') return <p>{b.why}</p>;
+  if (seen.value.is === 'cannot') return <p>{seen.value.why}</p>;
+  const b = { ...seen.value, ...inCents(seen.value) };
   return (
     <>
       <dl className="fo-two">
