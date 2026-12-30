@@ -1,0 +1,17 @@
+// Shared head for every step: a short press limit and one reader of what the exchange holds.
+page.setDefaultTimeout(4000);
+const V = await import(process.cwd()+'/apps/customer/tests/real-app/venue.mjs');
+const rd = async (p,x)=>(await V.venueRecord(user,p,x)).value;
+const books = async ()=>{const [balances,positions,open,hist,fills]=await Promise.all([rd('/balances'),rd('/positions'),rd('/open-orders'),rd('/order-history'),rd('/fills',{since:new Date(0).toISOString()})]);return {balances,positions,open,hist,fills}};
+const brief = b=>({balances:b.balances.map(x=>[x.asset,x.free,x.locked]),positions:b.positions.length,open:b.open.length,orders:b.hist.length,fills:b.fills.length});
+const sheet = async ()=>{const d=page.getByRole('dialog').filter({visible:true});return (await d.count())?(await d.last().innerText()).replace(/\n+/g,' | '):null};
+const sha = async()=>kit.readStatus().sha;
+const body = async(n=2000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
+print('build', await sha(), brief(await books()));
+await page.goto('https://app.local-test.invalid/trade/futures'); await page.waitForTimeout(2500);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+const line = page.getByRole('combobox').filter({visible:true}).last();
+await line.fill('long eth $300 stop 2930'); await page.waitForTimeout(900);
+print('LINE', await sheet(), (await page.getByRole('option').allInnerTexts()).slice(0,6)); await t.snap('g7-line');
+await page.keyboard.press('Control+s'); await page.waitForTimeout(700); print('SAVE ASK', await sheet()); await t.snap('g7-save');
+print('fields', await page.getByRole('textbox').evaluateAll(x=>x.map(e=>[e.getAttribute('aria-label')||e.labels?.[0]?.innerText, e.value])));
