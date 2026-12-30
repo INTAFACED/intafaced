@@ -1,5 +1,4 @@
 const main = () => page.getByRole('main').last();
-globalThis.starts = 0;
-await main().getByRole('button',{name:'Go on',exact:true}).click({timeout:8000}); await page.waitForTimeout(30000);
-const s=(await main().innerText()).replace(/\n+/g,' | '); const k=s.search(/What your wallet may/); print('calls', globalThis.starts, s.slice(k, s.indexOf('Where the money went')));
-await t.snap('half-refused');
+const s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+for (const m of s.matchAll(/(turned down|reason given|not enough|more than you have|You have \$|is over|over since|never traded|frozen|went back|taken back|nothing moved|Nothing was)/gi)) print('…'+s.slice(Math.max(0,m.index-120), m.index+160));
+print((await main().locator('input').evaluateAll(e=>e.map(x=>x.value))).join(','));
