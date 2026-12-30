@@ -246,6 +246,16 @@ describe.each([
     expect(marks([{ ...worth[0]!, dollars: '1001' }, worth[2]!])).toBe(false);
   });
 
+  // Catches: a day on which it won drawn as if it had lost, below the line and out of its pane, because nobody can be sure of it and it has no colour.
+  it('a day that won goes up and one that lost goes down, whether anybody can be sure or not', () => {
+    const look = lookOf(EXAMPLES.holder);
+    if (look.state.is !== 'ready') throw new Error('no answer');
+    const starts = ['1200', '800'].map((left, i) => ({ from: Date.UTC(2026, 9, 2 + i), left, least: '700' })),
+      state = { ...look.state, answer: { ...look.state.answer, starts, verdict: 'unclear' as const, few: true } },
+      { at } = open(phone, { looks: [own('a', { ...look, state })], rows: [listed(EXAMPLES.holder, 'a')] });
+    expect([...at.querySelectorAll('.fo-starts button')].map((one) => [...one.classList])).toEqual([['rise'], ['down']]);
+  });
+
   // Catches: a wait without its length, or an early figure that reads like the answer.
   it('says how long it takes, that they may leave, and what is certain already', () => {
     const { answer: _, ...look } = EXAMPLES.holder;

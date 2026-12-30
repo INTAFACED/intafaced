@@ -475,7 +475,7 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
           <button
             key={one.from}
             type="button"
-            className={tones[i]}
+            className={`${drawn[i]! > 0 ? 'rise' : ''} ${tones[i]}`}
             aria-label={`Begun on ${shortDay(one.from)}: likely ${dollars(one.left)}, at worst ${dollars(one.least)}`}
             onPointerEnter={() => set(i)}
             onFocus={() => set(i)}

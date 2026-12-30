@@ -116,12 +116,11 @@ export function verdictWords(a: FollowAnswer): string {
   if (isLuck(a))
     return `${a.orders ? many(a.orders.closed, 'finished trade') : 'So few trades'} may just as well be luck. By ${a.orders?.closed === 1 ? 'it' : 'them'} your ${dollars(a.money)} would have become ${rangeWords(a.between)}${why ? `, and not even that is sure: ${why}` : ''}.`;
   if (why) {
+    if (a.verdict === 'less') return `A loss after every cost. Not all of it is sure: ${why}.`;
     const known =
-      a.verdict === 'less'
-        ? 'A loss after every cost, though nobody knows all of it'
-        : cmp(a.between.least, a.money) > 0
-          ? 'A gain by what is known, and nobody can say for sure'
-          : 'Perhaps a gain, perhaps a loss: nobody can say which';
+      cmp(a.between.least, a.money) > 0
+        ? 'A gain by what is known, and nobody can say for sure'
+        : 'Perhaps a gain, perhaps a loss: nobody can say which';
     return `${known}, because ${why}.`;
   }
   const better = a.inBitcoin === null ? 0 : cmp(a.between.least, a.inBitcoin) > 0 ? 1 : cmp(a.between.most, a.inBitcoin) < 0 ? -1 : 0,
@@ -294,7 +293,7 @@ export function factsOf(a: FollowAnswer): readonly Fact[] {
       ? {
           name: 'Begun on another day',
           value: `${won} of ${a.starts.length}`,
-          more: `days surely ended above ${dollars(a.money)}${a.few ? ', by the same few trades' : ''}`,
+          more: `days surely ended above ${dollars(a.money)}${a.few && won > 0 ? ', by the same few trades' : ''}`,
           heed: a.few || won * 2 < a.starts.length,
         }
       : { name: 'Begun on another day', value: 'Unknown', more: 'too few days to compare' },
@@ -464,7 +463,11 @@ export function knownOf(s: FollowSoFar, why: FollowCannot | null, now: number): 
       value: made === null ? 'Unknown' : percent(made, { plus: true }),
       more: onYourMoney === null ? 'the exchange’s record doesn’t say' : `${signed(onYourMoney)} on your money`,
     },
-    { name: 'Trades still told of', value: count(s.trades), more: `since ${day(s.from)}` },
+    {
+      name: why === 'too_little_known' ? 'Their newest trades' : 'Trades still told of',
+      value: count(s.trades),
+      more: `since ${day(s.from)}`,
+    },
     { name: 'Markets', value: count(s.markets), more: 'they traded on' },
     {
       name: 'Last trade',

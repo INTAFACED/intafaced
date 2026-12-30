@@ -3,7 +3,8 @@
   display: grid;
   gap: 11px;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 1fr) 372px;
-  grid-template-rows: auto minmax(0, 1fr) 270px;
+  /* A low window takes from the charts below, never from the way between the two results. */
+  grid-template-rows: max-content minmax(min-content, 1fr) minmax(200px, 270px);
   grid-template-areas: 'top top top side' 'hero hero hero side' 'days begun cost side';
 }
 .glass main.fo:not(.whole) {
@@ -92,7 +93,7 @@
 }
 .glass :is(.fo-hero, .fo-sample) > .fo-way {
   flex: 1;
-  min-height: 150px;
+  min-height: 176px;
   margin: 6px 18px 12px;
 }
 .glass .fo-quiet {
@@ -646,13 +647,15 @@
     background: rgba(var(--t3), 0.5);
     opacity: 0.85;
   }
-  & .up s {
+  /* Which way it went and whether that is sure are two things: a gain that nobody can be sure of goes up too, without a colour. */
+  & .rise s {
     top: auto;
     bottom: calc(100% - var(--zero));
+  }
+  & .up s {
     background: var(--up);
   }
   & .down s {
-    top: var(--zero);
     background: var(--down);
   }
   & button:is(:hover, :focus-visible) s {
