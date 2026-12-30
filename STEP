@@ -1,4 +1,6 @@
-const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1]; np.setDefaultTimeout(5000);
-await np.getByRole('button', { name: 'Send in', exact: true }).first().click(); await np.waitForTimeout(5000);
-const b = await np.locator('body').innerText(); print(b.slice(-700).replace(/0x[0-9a-fA-F]{20,}/g,'0x…'));
+const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1]; np.setDefaultTimeout(3000);
+const d = np.getByRole('dialog', { name: 'Protected money' });
+await d.getByRole('button', { name: 'Send in', exact: true }).click(); await np.waitForTimeout(3000);
+const top = np.getByRole('dialog').last();
+print((await top.innerText()).slice(0, 900).replace(/0x[0-9a-fA-F]{20,}/g,'0x…'));
 print(await np.locator('input:visible').evaluateAll(a => a.map(i => i.placeholder + '|' + (i.getAttribute('aria-label') || ''))));
