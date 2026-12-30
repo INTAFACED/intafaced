@@ -1,6 +1,6 @@
 const b = n => page.getByRole('button',{name:n}).filter({visible:true}).first();
-await b('Test these days without a final check').click(); await page.waitForTimeout(1500);
-await b('Yes, test this').click({timeout:5000});
+await b('Test it anyway').click(); await page.waitForTimeout(1500);
+if (await b('Yes, test this').isEnabled().catch(()=>false)) await b('Yes, test this').click();
 await page.waitForFunction(()=>/Let it trade/.test(document.body.innerText),null,{timeout:30000}).catch(()=>{});
 await page.waitForTimeout(1000);
 print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,500));
