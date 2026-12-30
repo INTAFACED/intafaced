@@ -23,7 +23,10 @@ export function HandOver({ id, phone, go }: { id: string | undefined; phone: boo
     <div className="k-set">
       <Warnings account={account} phone={phone} />
       {account.key !== 'main' ? (
-        <p className="y-say">The main key isn’t on this device. Open this link on the phone that holds it.</p>
+        <p className="y-say">
+          The account listens to a main key that isn’t on this device. Have you just handed it over? Then this phone has no say any more. If
+          not, open the link on the phone that holds the main key.
+        </p>
       ) : named ? (
         <p className="y-lead">
           Now open “Protected money” on your new phone and take it over there. Until then this phone still has the say.
