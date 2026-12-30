@@ -1,16 +1,12 @@
 page.setDefaultTimeout(20000);
-const risk = async(p=page)=> (await p.locator('.risk').allInnerTexts()).join(' ').replace(/\s+/g,' ');
-const url = page.url();
-const two = await page.context().newPage(); await two.goto(url); await two.waitForTimeout(6000);
-print('tab2 before:', await risk(two));
-await page.bringToFront();
-await page.getByRole('button',{name:'Leave it'}).click(); await page.waitForTimeout(1500);
-print('tab1 after leave:', JSON.stringify(await risk()));
-await two.bringToFront(); await two.waitForTimeout(1000); print('tab2 after:', JSON.stringify(await risk(two))); await two.close();
-await page.bringToFront(); await page.reload(); await page.waitForTimeout(7000);
-print('after reload:', JSON.stringify(await risk()), (await page.locator('body').innerText()).includes('No auto-close'));
-print(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('glass:left')).map(k=>[k.slice(0,11)+'…'+k.slice(11).length, Object.keys(JSON.parse(localStorage.getItem(k)))])));
-await t.snap('coin-tao-left');
-const ph = await home('phone'); await ph.page.goto(url); await ph.page.waitForTimeout(7000);
-print('phone:', JSON.stringify(await risk(ph.page)), (await ph.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600));
-await ph.snap('phone-tao');
+const ph = await home('phone'); const P = ph.page;
+await P.getByText('TAO3×').first().tap(); await P.waitForTimeout(4000);
+print(P.url(), (await P.locator('.risk').allInnerTexts()).join(' '), (await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600));
+await ph.snap('phone-tao-coin');
+print(await P.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('glass:left')).map(k=>Object.keys(JSON.parse(localStorage.getItem(k))))));
+await P.evaluate(()=>{Object.keys(localStorage).filter(k=>k.startsWith('glass:left')).forEach(k=>localStorage.removeItem(k))});
+await P.reload(); await P.waitForTimeout(7000);
+print('phone after forgetting:', (await P.locator('.risk').allInnerTexts()).join(' ').replace(/\s+/g,' '));
+const leave = P.getByRole('button',{name:'Leave it'});
+if (await leave.count()) { await leave.first().tap(); await P.waitForTimeout(1500); print('after tap:', JSON.stringify((await P.locator('.risk').allInnerTexts()).join(' '))); await P.reload(); await P.waitForTimeout(7000); print('after reload:', JSON.stringify((await P.locator('.risk').allInnerTexts()).join(' '))); }
+await ph.snap('phone-tao-left');
