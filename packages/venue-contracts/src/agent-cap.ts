@@ -14,6 +14,7 @@ import {
   type UserVenuePosition,
   type VenueSignature,
 } from './user-venue.js';
+import { entryWithExitsOf, entryWithExitsProblem } from './entry-exits.js';
 
 /**
  * External: A Hyperliquid agent key can trade its approved account only (never withdraw or approve) and has no amount limit of its own.
@@ -387,6 +388,16 @@ export type AgentCapVenue = Pick<UserVenue, 'markets' | 'balances' | 'openOrders
 
 export type AgentKeySign = (prepared: PreparedVenueAction) => Promise<VenueSignature>;
 
+/**
+ * An entry signed together with its own stop or target is judged by the entry. What goes with it only closes that entry, and commits nothing. Any
+ * other orders signed together stay as they are, and no agent signs those.
+ */
+function asEntry(prepared: PreparedVenueAction): PreparedVenueAction {
+  if (prepared.intent.kind !== 'place_orders') return prepared;
+  const group = entryWithExitsOf(prepared.intent.orders);
+  return group && entryWithExitsProblem(group) === null ? { ...prepared, intent: group.entry } : prepared;
+}
+
 export class CappedAgentSigner {
   readonly #signRaw: AgentKeySign;
   readonly #venue: AgentCapVenue;
@@ -428,7 +439,8 @@ export class CappedAgentSigner {
     this.#leverage.delete(key);
   }
 
-  async #checkAndSign(prepared: PreparedVenueAction, cap: AgentCap) {
+  async #checkAndSign(asked: PreparedVenueAction, cap: AgentCap) {
+    const prepared = asEntry(asked);
     const { account, intent } = prepared;
     const [markets, balances, openOrders, positions, storedPending] = await Promise.all([
       this.#venue.markets(account),
@@ -489,8 +501,8 @@ export class CappedAgentSigner {
       this.#priceMarks,
       intent.kind === 'place_order' ? intent.side : restingSide,
     );
-    const signature = await this.#signRaw(prepared);
-    assertSignatureMatches(prepared, signature);
+    const signature = await this.#signRaw(asked);
+    assertSignatureMatches(asked, signature);
     if (intent.kind === 'update_leverage') {
       this.#leverage.set(prepared.nonce, { symbol: intent.symbol, leverageBps: intent.leverageBps });
     } else if ((intent.kind === 'place_order' || intent.kind === 'amend_order') && prepared.venueClientOrderId !== null) {
