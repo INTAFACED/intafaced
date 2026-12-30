@@ -389,7 +389,13 @@ class Run {
       for (const plan of (await this.settled(), await c.view()).plans.filter((p) => p.canStop))
         await c.do((await w.ok<{ steps: Step[] }>('POST', `/v1/plans/${plan.id}/stop`, { wallet: c.address })).steps);
       await this.settled();
-      const answer = await w.call<{ steps: Step[] }>('POST', `/v1/wallets/${c.address}/withdrawal`, {});
+      const home = () => w.call<{ steps: Step[] }>('POST', `/v1/wallets/${c.address}/withdrawal`, {});
+      let answer = await home();
+      // Strangers and solvers go on meanwhile, so it may say "still being counted" once more. The page asks again then, and so do we, for a while.
+      await w.until('it to be counted', async () => {
+        if (answer.body.error?.code === 'onchain_desk.still_counting') answer = await home();
+        return answer.body.error?.code !== 'onchain_desk.still_counting';
+      });
       if (answer.status === 200) await c.do(answer.body.steps);
       else expect(answer.body.error?.code, JSON.stringify(answer.body)).toBe('onchain_desk.nothing_waiting');
     }
