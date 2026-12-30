@@ -92,6 +92,17 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+// Catches: on a visit that began at the desk, every way back faded all of its boxes in once more, as if somebody had just rearranged them.
+it('a desk that somebody comes back to stands, and no box of it comes in anew', async () => {
+  const moves = vi.fn(() => partial<Animation>({ pause() {}, cancel() {}, playState: 'paused', effect: null }));
+  Object.assign(HTMLElement.prototype, { animate: moves });
+  await show('visible');
+  await show('hidden');
+  await show('visible');
+  expect(moves).not.toHaveBeenCalled();
+  delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+});
+
 // Catches: every way back into the desk took each box out of the page and put it in again, which styled all of it anew and lost how far it was scrolled.
 it('finds every box in its place when the desk is opened again', async () => {
   await show('visible');

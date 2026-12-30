@@ -671,9 +671,10 @@ export function Desk() {
     store.measure(w, h);
   }, [store, w, h]);
   // React ends the effects of a parent before those of what stands in it, so every box can ask this as it goes.
-  const goes = useRef({ all: false }).current;
+  const goes = useRef({ all: false, back: false }).current;
   useLayoutEffect(() => {
     goes.all = false;
+    goes.back = true;
     return () => void (goes.all = true);
   }, [goes]);
   useLayoutEffect(() => {
@@ -727,7 +728,9 @@ export function Desk() {
     last.current = { now, brought: store.brought };
     const root = ref.current!,
       here = root.ownerDocument === document;
-    hand.glide.go(root, here && byHand && was.away === away, !gliding);
+    // Nor one that somebody comes back to: nothing on it changed place, but every box had said goodbye as it was left.
+    hand.glide.go(root, here && byHand && was.away === away, !gliding || goes.back);
+    goes.back = false;
   });
   useEffect(() => hand.glide.listen(ref.current!.ownerDocument.defaultView ?? window), [hand]);
   useLayoutEffect(() => {
