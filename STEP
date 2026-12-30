@@ -1,5 +1,7 @@
-print(await t.long('ETH', 100, { limit: 2900, stop: 2850 }));
-print(await t.short('ETH', 100, { limit: 3100, stop: 3150 }));
-await t.go('/trade/futures');
-await page.waitForTimeout(1500);
-await t.snap('pro-two-orders');
+for (const q of ['move all eth buy orders down 10','move all eth sell orders down 10','eth ask orders down 10','eth orders down 10','eth bids down +10','move all eth buy orders up down 10','move buy orders down 10']) {
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
+  await page.keyboard.press('Control+a'); await page.keyboard.type(q); await page.waitForTimeout(1200);
+  const txt = await page.evaluate(() => { const d=[...document.querySelectorAll('[role=dialog]')].filter(e=>e.offsetParent!==null||e.getClientRects().length).pop(); return d ? d.innerText.slice(0,500) : null; });
+  print('### ' + q); print(txt);
+}
