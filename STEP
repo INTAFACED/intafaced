@@ -1,5 +1,6 @@
-const b = page.getByRole('button',{name:'BTC leaders'});
-if(!await b.count()) { await page.getByRole('button',{name:'Scans and conditions'}).click(); await page.waitForTimeout(600); }
-await b.first().click(); await page.waitForTimeout(1500);
-print('ROWS', (await page.locator('.scanner').first().innerText()).replace(/\s+/g,' ').slice(0,700));
-await t.snap('leaders');
+await page.waitForTimeout(20000);
+const txt=(await page.locator('body').innerText()).replace(/\s+/g,' ');
+print(txt.match(/\d+ of \d+ match[^A-Z]{0,30}/)?.[0], txt.slice(txt.indexOf('Clear Saves'), txt.indexOf('Clear Saves')+400));
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+print('ROWS', (await page.locator('.scanner').first().innerText()).replace(/\s+/g,' ').slice(0,500));
+await t.snap('leaders2');
