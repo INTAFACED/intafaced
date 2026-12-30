@@ -1,14 +1,5 @@
-// TEST only: the app network's ETH balance answered as 0, so that ETH lies only in the own wallet.
-const zeroApp = async (pg) => pg.route(/test-wallet-provider\/client\/rpc/, async (r) => {
-  const b = JSON.parse(r.request().postData() || '{}');
-  if (b.method === 'eth_getBalance' && b.chainId === 84532) { return r.fulfill({ status: 200, contentType: 'application/json', body: '{"result":"0x0"}' }); }
-  return r.fallback();
-});
-const failOwn = async (pg) => pg.route(/\/api\/onchain\/v1\/wallets\/0x[0-9a-fA-F]{40}(\?.*)?$/, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"unavailable","message":"TEST"}}' }));
-const h = await home('laptop'); const pg = h.page; await pg.unrouteAll({ behavior: 'ignoreErrors' });
-const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
-await zeroApp(pg); await failOwn(pg); await pg.goto(base + '/home'); await pg.waitForTimeout(9000);
-const box = pg.getByRole('combobox', { name: 'Search or say what to do' });
-for (const [i, q] of ['what did i pay for my eth', 'how did my eth trades go'].entries()) { await box.click(); await box.fill(q); await pg.waitForTimeout(3000); await h.snap('paid-' + i); await pg.keyboard.press('Escape'); await pg.waitForTimeout(400); }
-await pg.unrouteAll({ behavior: 'ignoreErrors' });
-await t.close('BTC').then(print).catch((e) => print(e.message.split('\n')[0]));
+globalThis.who = kit.freshTester(); const b = await kit.openTester({ size: 'laptop' }); globalThis.tb = b;
+await kit.signUp(b, who); await kit.getFunded(b);
+await b.page.goto(b.page.url().replace(/^(https?:\/\/[^/]+).*$/, '$1') + '/money'); await b.page.waitForTimeout(3000);
+await b.page.getByRole('button', { name: 'Ask', exact: true }).filter({ visible: true }).last().click(); await b.page.waitForTimeout(3000);
+await b.snap('b-ask'); print('B is', who.handle, (await b.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300));
