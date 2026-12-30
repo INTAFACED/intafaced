@@ -1844,7 +1844,7 @@ const unreadable = but((p) => ({
   safeMoney: { ...worried(p).safeMoney!, status: cell<never>({ is: 'unknown', why: 'Your safe money can’t be read.' } as never), retry: () => void calls.push('retry') },
 }));
 /** Who may only look at a public account. */
-const watcher = but((p) => ({ look: async (x: string) => (calls.push(`look ${x}`), null) as never, examples: [{ name: 'An example', address: G }] as never }));
+const reader = but((p) => ({ look: async (x: string) => (calls.push(`look ${x}`), null) as never, examples: [{ name: 'An example', address: G }] as never }));
 /** Whose order is larger than what is free. */
 const tight = but((p) => ({
   preview: (d: Draft) => ({ ...p.preview(d), problems: [{ weight: 'stops', words: 'That is more than is free.', fits: '12' }] }) as never,
@@ -2199,7 +2199,7 @@ const SCREENS: Screen[] = [
   ['mac money on the widest screen', null, (p) => wide(mac(<MoneyRoom trail={[]} {...way0} />, p))],
   ['mac money that can’t be read', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, switched(unreadable(p)))],
   ['phone money that can’t be read', null, (p) => mac(<PhoneMoney />, switched(unreadable(p)))],
-  ['desk account of a visitor who may look', null, (p) => desk(<>{parts.filter((x) => x.kind === 'account').map(boxed)}</>, watcher(visitor(p)))],
+  ['desk account of a visitor who may look', null, (p) => desk(<>{parts.filter((x) => x.kind === 'account').map(boxed)}</>, reader(visitor(p)))],
   ['desk ticket of an order that is too large', 'ETH', (p) => desk(<>{parts.filter((x) => x.kind === 'ticket').map(boxed)}</>, tight(p))],
   ['desk markets beside each other', null, (p) => desk(boxed({ kind: 'relative' } as never), lively(p))],
   ['desk after a long night', null, (p) => desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, absent(but(() => ({ trades: live(['a', 'b', 'c', 'd', 'e'].map((x, i) => trade(x, ['SOL', 'ETH', 'BTC', 'DOGE', 'ARB'][i]!, i + 1, String(20 + i)))) }))(p)))],
