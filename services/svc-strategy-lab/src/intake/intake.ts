@@ -49,10 +49,21 @@ const DAYS: (typeof USUAL)[number] = {
 };
 const missingFrom = (...said: readonly Settings[]) => USUAL.filter(({ key }) => said.every((s) => s[key] === undefined));
 
-/** What the text says and what the form says, together. Where both speak they must agree. */
+/** The page always has a coin beside the words, chosen or only looked at. Whoever writes a coin means that one, and is told so. */
+const otherCoin = (text: Settings, form: Settings): Problem[] =>
+  text.coin === undefined || form.coin === undefined || text.coin === form.coin
+    ? []
+    : [
+        {
+          line: null,
+          text: '',
+          why: `You wrote ${text.coin}, so this is about ${text.coin} and not about ${form.coin}, the coin beside your words.`,
+        },
+      ];
+/** What the text says and what the form says, together. Where both speak they must agree. Only the coin is the one of the text. */
 function settled(text: Settings, form: Settings): Settings {
   for (const key of KEYS) {
-    if (text[key] !== undefined && form[key] !== undefined && canonical(text[key]) !== canonical(form[key])) {
+    if (key !== 'coin' && text[key] !== undefined && form[key] !== undefined && canonical(text[key]) !== canonical(form[key])) {
       const show = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v));
       throw new Refusal(
         'lab.contradiction',
@@ -137,7 +148,7 @@ function fromRead(
   const usual = missingFrom(read.settings, form).map((u) => (isByDay && u.key === DAYS.key ? DAYS : u));
   const settings = settled(read.settings, Object.assign({}, form, ...usual.map((u) => u.is)));
   return finish(strategyOf({ name: name ?? `${settings.coin} ${settings.interval} from words`, signal: read.rules, settings }), {
-    notes: [...read.notes, ...usual.map(({ why }) => ({ line: null, text: '', why }))],
+    notes: [...otherCoin(read.settings, form), ...read.notes, ...usual.map(({ why }) => ({ line: null, text: '', why }))],
     notNamed: usual.map((u) => u.key),
   });
 }
