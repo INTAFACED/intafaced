@@ -1,6 +1,6 @@
 const ph = await open('phone');
-await ph.page.getByRole('button',{name:'Worth',exact:true}).click({timeout:5000});
-await ph.page.locator('input:visible').last().fill('200',{timeout:5000});
+await ph.page.getByRole('button',{name:'None',exact:true}).click({timeout:4000});
+await ph.page.getByRole('textbox',{name:'Worth'}).fill('200',{timeout:4000});
 await ph.draws(60);
 await new Promise(r=>setTimeout(r,3000));
 await ph.page.getByRole('button',{name:'Review',exact:true}).last().click({timeout:5000});
