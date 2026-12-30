@@ -1811,6 +1811,8 @@ const winner = but((p) => {
     },
   };
 });
+/** Who can set themselves a limit. */
+const limited = but((p) => ({ rest: { ...teller()(p).rest!, asks: live([]) } as never }));
 /** Whose coin lies in the wallet and in trading. */
 const twice = but((p) => {
   const plug = seller(p),
@@ -3447,7 +3449,7 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 const WAITS =
   /^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
 /** What says itself why it waits, what would send something, and the picture that nobody can draw here. */
-const NEVER = /stands here|U Dollars|\|UDollars|\|(Undo|Redo)Alt|\|Review leverage\||Type how much|Choose who|It is set|\|–\||Hold to |active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
+const NEVER = /stands here|\|Saved\||U Dollars|\|UDollars|\|(Undo|Redo)Alt|\|Review leverage\||Type how much|Choose who|It is set|\|–\||Hold to |active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
 /** How often each law had something to look at: one that never has holds nothing. */
 const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, now: 0, clears: 0, sets: 0, ends: 0, answers: 0, rows: 0, points: 0, lines: 0, asked: 0 };
 // Catches: a button that opens another coin, order, move, line or person than it names, keeps the one from before, stays dead after what it waited for came, or a second press, Enter, Escape or an arrow that does something else; the types are right either way, and the tests of one screen press only their own buttons.
@@ -4302,7 +4304,7 @@ it.each([
   wayBack();
   const plug = plugOf(),
     more = Array.from({ length: 6 }, (_, i) => trade(`d${i}`, 'BTC', i + 1, '5'));
-  await show(draw({ ...plug, trades: live(more), money: { ...plug.money!, trades: live(more) }, ...{ reading: worried(plug).reading } } as Plug));
+  await show(draw({ ...plug, trades: live(more), money: { ...plug.money!, trades: live(more) }, ...{ reading: worried(plug).reading }, rest: { ...plug.rest!, asks: live([]) } } as unknown as Plug));
   const b = here('button').find((x) => /^How am I trading\?$/.test(wordsOf(x)));
   expect(b).toBeDefined();
   await press(b!);
@@ -4315,7 +4317,7 @@ it.each(SEARCHES.filter(([x]) => x !== 'desk'))('%s: what a sentence asks for is
   for (const how of ['Back', 'Escape', 'Enter', 'button']) {
     wayBack();
     await show(<b />);
-    await show(draw(switched(teller()(plugOf()))));
+    await show(draw(limited(plugOf())));
     const field = await ask(name, 'day limit 100');
     await key(field, 'Enter');
     await settle();
