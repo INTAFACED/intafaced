@@ -159,8 +159,11 @@ const RESULT = partial<LabResult>({
   trades: 20,
   trust: partial<NonNullable<LabResult['trust']>>({ verdict: 'nothing_against_it' }),
 });
-// Catches: the same start open in two tabs. It trades in one, and the other shows an empty form that would start a second one with new money.
-it('goes to the one that trades when another tab finished the same start', async () => {
+// Catches: the same start open twice. It trades in one place, and the other still says "Go on", or shows an empty form for a second one with new money.
+it.each([
+  ['another tab', true],
+  ['another device', false],
+])('goes to the one that trades when %s finished the same start', async (_, forgets) => {
   const ask = partial<AloneAsk>({ id: 'r', test: 't', money: '500', each: '200', limits: { ...RUN.limits }, bigger: false });
   let begun: AloneAsk | null = ask,
     list: Known<readonly AloneRun[]> = known([{ ...RUN, state: 'waiting' }]);
@@ -178,7 +181,7 @@ it('goes to the one that trades when another tab finished the same start', async
   await show(<Tab />);
   await act(async () => at.open('t'));
   expect(at.view).toEqual({ is: 'start', test: 't' });
-  begun = null;
+  if (forgets) begun = null;
   list = known([{ ...RUN, state: 'running' }]);
   await act(async () => heard.forEach((tell) => tell()));
   expect(at.view).toEqual({ is: 'run', id: 'r' });

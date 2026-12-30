@@ -104,8 +104,10 @@ export function useAlone(plug: Plug) {
   };
 
   const begunOf = (test: string): Form | null => {
-    const ask = part?.begun(test);
-    return ask && list?.find((one) => one.id === ask.id)?.state !== 'over' ? formOf(ask) : null;
+    const ask = part?.begun(test),
+      stands = ask && list?.find((one) => one.id === ask.id);
+    // Another device may have finished it, and this one still keeps what was typed.
+    return ask && (!stands || stands.state === 'waiting') ? formOf(ask) : null;
   };
   // The same start can be open in another tab. Once it trades there, its form here goes to it too, instead of standing there empty.
   const onForm = view?.is === 'start' ? view.test : null,
