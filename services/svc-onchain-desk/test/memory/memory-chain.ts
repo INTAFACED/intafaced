@@ -544,6 +544,9 @@ export class MemoryChain {
     if (left > 0) this.leftOut.set(hash, left - 1);
     return left > 0 ? [] : [...events];
   };
+  /** Whoever leaves a report out can't show the whole block either. */
+  everythingIn = async ({ hash }: { hash: Hex }): Promise<ChainEvent[] | null> =>
+    (this.leftOut.get(hash) ?? 0) > 0 ? null : [...this.at(hash).events];
   block_ = (which: bigint | Hex): Header | null => {
     const block = typeof which === 'bigint' ? this.blocks[Number(which)] : this.find(which);
     return block ? this.view(block) : null;

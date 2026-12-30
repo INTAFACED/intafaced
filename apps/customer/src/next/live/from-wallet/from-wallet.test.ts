@@ -276,7 +276,10 @@ function stand(
     account = ACCOUNT,
     ofAccount = 0n,
     placed: known_,
+    knows = () => Infinity,
   }: {
+    /** The highest block that the wallet's own node has. */
+    knows?: () => number;
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
     goings?: ReturnType<typeof keptOf<readonly Going[]>>;
     halts?: FromWalletDeps['halts'];
@@ -340,6 +343,7 @@ function stand(
     if (method === 'eth_gasPrice') return '0x3b9aca00';
     if (method === 'eth_getTransactionCount')
       return `0x${(chain.nonce + (params[1] === 'pending' ? (chain.waiting ?? 0) : 0)).toString(16)}`;
+    if (method === 'eth_getBlockByNumber' && params[0] !== 'latest' && Number(params[0]) > knows()) return null;
     if (method === 'eth_getBlockByNumber') return blockOf(params[0] === 'latest' ? Number(newest()) : Number(params[0]));
     if (method === 'eth_getTransactionReceipt')
       return chain.waiting || chain.lost ? null : { status: '0x1', blockNumber: newest(), logs: [] };
@@ -1136,9 +1140,11 @@ describe('sending', () => {
   });
   // Catches: the same thing bought twice, because the first answer got lost and the form was opened again.
   it('shows the one from before first when the same is ordered afresh', async () => {
-    const s = stand({ answer: (c) => (c.path.startsWith('/v1/orders') && c.path !== '/v1/orders/draft' ? LOST : null) });
+    const told = { begun: new Map(), away: new Set<string>() },
+      s = stand({ told, answer: (c) => (c.path.startsWith('/v1/orders') && c.path !== '/v1/orders/draft' ? LOST : null) });
     await s.it.send(await reviewed(s), []);
-    // An order's name comes out of its time, so any two digits it begins with have to become others.
+    // An order's name comes out of its time, so any two digits it begins with have to become others. The service was told the old name, and forgets it.
+    told.begun.clear();
     s.goings.set(known(s.goings.read()).map((g) => ({ ...g, id: g.id.replace(/^0x(..)/, (_, two) => (two === '66' ? '0x77' : '0x66')) })));
     const again = await reviewed(s, swap({ opened: 2 }));
     expect(again.open).toHaveLength(1);
@@ -2251,6 +2257,24 @@ describe('a network that rests between its blocks', () => {
     // The service is a few blocks further, and the network has the very same one there.
     says = upTo(0x1a5);
     expect(await sends()).toMatchObject({ result: 'accepted' });
+  });
+});
+
+describe('a wallet whose own node is behind ours', () => {
+  // Catches: "on its way" for good about nothing, because our service was always one block further than the wallet's node when it was asked.
+  it('orders as soon as that node has a block that an answer went up to, and not before', async () => {
+    const start = 0x1a0;
+    let [asked, behind] = [0, 1];
+    const s = stand({
+      // With every look both go on by a block. The node knows none that comes after its own newest one.
+      answer: (c) =>
+        c.path === `/v1/wallets/${ME}` ? { ok: true, data: { ...EXAMPLES.wallet.empty, ...upTo(start + behind + (asked += 1)) } } : null,
+      knows: () => start + asked,
+    });
+    expect(await s.it.send(await reviewed(s, weekly), [])).toMatchObject({ result: 'accepted' });
+    [asked, behind] = [0, 100];
+    localStorage.clear();
+    expect(await s.it.send(await reviewed(s, guard), [])).toMatchObject({ code: 'next.on_its_way' });
   });
 });
 
