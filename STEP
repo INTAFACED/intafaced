@@ -1,0 +1,24 @@
+const ideas = [
+  "Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%",
+  'Buy ETH on the 1 hour chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%',
+  'Buy BTC on the 4 hour chart when it closes above the highest high of the last 20 candles, take profit at 8%, stop at 4%',
+  'Buy SOL on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%',
+  'Short ETH on the 4 hour chart when the 20 SMA crosses below the 50 SMA, take profit at 6%, stop at 3%',
+];
+const origin = new URL(page.url()).origin;
+const vis = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
+let kept = false;
+for (const [i, words] of ideas.entries()) {
+  try {
+    await page.goto(`${origin}/lab`);
+    await page.locator('.lab-say textarea').fill(words);
+    await vis('Read it back to me').click();
+    await vis('Yes, test this').click({ timeout: 60000 });
+    const said = page.locator('.lab-answer');
+    await said.waitFor({ timeout: 150000 });
+    const text = (await said.innerText()).replace(/\s+/g, ' ');
+    const table = (await page.locator('.lab-costs').first().innerText().catch(() => 'no table')).replace(/\s+/g, ' ');
+    print(`${i}: ${text}\n   TABLE ${table}`);
+    if (!kept || /\.\d\d /.test(text)) { await t.both(new URL(page.url()).pathname + new URL(page.url()).search); kept = true; }
+  } catch (e) { print(`${i} FAILED ${String(e).slice(0, 300)} | ${(await page.locator('main').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 500)}`); }
+}
