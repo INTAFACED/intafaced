@@ -1,3 +1,7 @@
-const d = page.getByRole('dialog').filter({ hasText: 'Say how much' }).first();
-print(await d.evaluate(e => [...e.querySelectorAll('button,input,a,select')].filter(x=>x.getBoundingClientRect().width).map(x => x.tagName+':'+(x.getAttribute('aria-label')||x.getAttribute('placeholder')||x.textContent.trim()).slice(0,50)+(x.disabled?' [off]':'')).join(' | ')));
-await t.snap('pay-sheet');
+await page.keyboard.press('Escape');
+print(await t.out(100));
+await page.waitForTimeout(8000);
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
+await page.waitForTimeout(4000);
+const d = page.getByRole('dialog').filter({ hasText: 'They get' }).first();
+print((await d.innerText()).replace(/\s+/g,' '));
