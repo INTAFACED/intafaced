@@ -148,7 +148,7 @@ describe('1 and 5: an order that this desk could not have made', () => {
     ]);
     await desk.settle();
     expect(await answer(desk.stop({ wallet: WALLET, sellAmount: '1', trigger: '1800', slippageBps: 300, validForSeconds: 86_400 }))).toBe(
-      'onchain_desk.schedule_invalid',
+      'onchain_desk.stop_earlier_first',
     );
   });
 });

@@ -31,7 +31,9 @@ const WORDS: Readonly<Record<string, string>> = {
   plan_not_found: 'This isn’t here any more.',
   repeat_unavailable: 'Buying again and again isn’t possible from your wallet yet.',
   stop_unavailable: 'A stop isn’t possible from your wallet yet.',
-  schedule_invalid: 'It can’t repeat like that. Choose fewer times or a shorter time.',
+  schedule_invalid: 'It can’t be ordered like that. Change the amount, the price or how often, and review it again.',
+  stop_earlier_first:
+    'Something you ordered before can’t trade now, because its permission was taken away. A new order would start it again. Stop that one first, then order this.',
   nothing_waiting: 'There is nothing to bring back.',
   other_app: 'Another app may still use this money, so it stays there for now.',
   not_practice: 'There is none to get here.',
