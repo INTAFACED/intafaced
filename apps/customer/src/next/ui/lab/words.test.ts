@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { add, round, sub } from '../../base/dec.ts';
 import type { LabRates, LabResult } from '../../plug/lab.ts';
-import { chartIn, costRows, costsOf, offerIn } from './words.ts';
+import { chartIn, coinIn, costRows, costsOf, offerIn } from './words.ts';
 
 const RATES: LabRates = { fee: '4.5', app: '2.5', spread: '0.5', slips: '1', lateMs: 1000 };
 type Money = Pick<LabResult, 'gross' | 'net' | 'costs'>;
@@ -43,4 +43,13 @@ it('finds what the lab proposes, and the words it takes the place of', () => {
   expect(offerIn('How much money goes into each trade?')).toBeNull();
   expect(chartIn('Buy ZZZ on the daily chart when it falls 5%')).toBe('on the daily chart');
   expect(chartIn('Buy ZZZ when it falls 5% in a day')).toBeNull();
+});
+
+// Catches: the id "S" of pasted code taken for the coin S, so that the market was never sent and the lab asked for it without end (#20371).
+it('reads a coin from words, and never from code', () => {
+  const coins = ['BTC', 'S', 'SOL'],
+    code = '//@version=5\nstrategy("Cross", overlay=true)\nSOL = 1\nstrategy.exit("S", "L", stop=strategy.position_avg_price * 0.95)';
+  expect(coinIn(code, coins)).toBeNull();
+  expect(coinIn('Buy S when it falls 5% in a day', coins)).toBe('S');
+  expect(coinIn('Buy bitcoin when it falls 5% in a day', coins)).toBe('BTC');
 });
