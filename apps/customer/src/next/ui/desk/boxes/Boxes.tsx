@@ -159,7 +159,7 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
   useAskAtHand(p, () =>
     bench.store
       .soon(market)
-      .map((b) => p.candles(b.market, madeOf({ ...(partOf('chart')!.first as ChartChoice), ...(b.chosen as object) }.step))),
+      .map((b) => p.candles(b.market, madeOf({ ...(partOf('chart')!.first as ChartChoice), ...(b.chosen as object) }.step), 'chart')),
   );
   useEffect(() => bench.store.listen(), [bench]);
   useEffect(() => {

@@ -545,10 +545,11 @@ export const prints = (market: MarketId): Live<readonly Print[]> => {
  */
 const SLOW_MS: Partial<Record<string, number>> = { '4h': 60_000, '1d': 300_000, '1w': 300_000 };
 const inTurn = queue(4);
-function candleRead(symbol: string, step: string) {
-  const slow = SLOW_MS[step];
+function candleRead(symbol: string, step: string, chart = false) {
+  // The first watcher sets the read's channel and cadence. A slow history read must never park an open chart for a minute.
+  const slow = chart ? undefined : SLOW_MS[step];
   return read(
-    `venue-candles:${symbol}:${step}`,
+    `venue-candles:${symbol}:${step}${chart ? ':chart' : ''}`,
     (signal) => {
       const ask = () => venue.read().candles(symbol, step, CANDLES, signal);
       // The market in front waits for nobody: with four slow answers before it, its large chart stood empty beside four small ones. Another chart that
@@ -623,7 +624,8 @@ function candlesIn(one: Reading<{ value: VenueCandle[] }>): Answer<VenueCandle[]
   return !has(now) && now.missing === 'unread' && one.failure !== null && readNoAnswer(one.failure) ? { ...now, why: CANDLES_LATE } : now;
 }
 const candlesOf = perKeyLately((key): Live<readonly Candle[]> & { older(): Promise<boolean> } => {
-  const [symbol = '', step = ''] = key.split(' ');
+  const [symbol = '', step = '', use] = key.split(' ');
+  const keptKey = use ? `chart:${symbol} ${step}` : key;
   let before: readonly Candle[] = [];
   let source: readonly VenueCandle[] = [];
   let shown: readonly Candle[] = [];
@@ -636,18 +638,19 @@ const candlesOf = perKeyLately((key): Live<readonly Candle[]> & { older(): Promi
       return () => void listeners.delete(onChange);
     },
   };
-  const newest = candleRead(symbol, step);
+  const newest = candleRead(symbol, step, use === 'chart');
   const both = live<readonly Candle[]>(
     () => '',
     (get) => {
       const answer = candlesIn(get(newest));
       if (!has(answer)) {
         source = [];
-        const kept = keptCandles(key);
+        const kept = keptCandles(keptKey);
         return kept ? { value: kept.rows, at: kept.at, late: true } : answer;
       }
       return map(answer, (rows) => {
-        const front = SLOW_MS[step] ? get(near) : null;
+        // Only the exchange's own candle establishes the close of a chart. A quote can belong to a different bucket.
+        const front = !use && SLOW_MS[step] ? get(near) : null;
         const price = front?.is === 'known' && front.value === symbol ? asKnown(get(quote(symbol))) : null;
         const bars = chartRows(rows, source, shown);
         const now = upToNow(bars, price && has(price) && !price.late ? (price.value.last ?? price.value.mark) : null);
@@ -661,7 +664,7 @@ const candlesOf = perKeyLately((key): Live<readonly Candle[]> & { older(): Promi
         }
         source = rows;
         shown = now;
-        keepCandles(key, answer.at, now);
+        keepCandles(keptKey, answer.at, now);
         return before.length ? [...before, ...now] : now;
       });
     },
@@ -683,7 +686,9 @@ const candlesOf = perKeyLately((key): Live<readonly Candle[]> & { older(): Promi
   };
   return { ...both, older: () => (reading ??= page().finally(() => (reading = null))) };
 });
-export const candles = (market: MarketId, step: Step) => candlesOf(`${market} ${step}`);
+// Fast intervals already stream. Keep one subscription per market and interval across warm-up, comparisons and duplicate charts.
+export const candles = (market: MarketId, step: Step, use?: 'chart') =>
+  candlesOf(`${market} ${step}${use && SLOW_MS[step] ? ' chart' : ''}`);
 
 /** One read for a whole list: thirty small lines that each asked for their own candles used up what the exchange answers in a minute. */
 export const lately: Live<Readonly<Record<MarketId, readonly Candle[]>>> = live(everywhere, (get) =>
