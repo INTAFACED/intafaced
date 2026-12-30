@@ -1,9 +1,5 @@
-const p = await home('phone'); p.page.setDefaultTimeout(5000);
-for (const [n, x] of [
- ['days', 'BTC 1h. price gets above its highest high in the last 7 days, long it, stop 5%'],
- ['ema', 'BTC 1h. Buy when the price crosses above the 20 day EMA, stop 5%'],
- ['sma-up', 'Buy BTC when the 200 SMA gets crossed to the upside by the 50 SMA, stop 5%'],
- ['b2b', 'BTC. RSI under 30 is where I buy, I bail when we print back-to-back red candles, stop 5%'],
- ['money', 'Start with $10,000. Buy BTC when it falls 5% in a day, sell when it is up 3%, stop 4%'],
- ['above-high', 'Short SUI on 1h when it fails twice at the old top. Stop 1.5% above the high, target 6%.'],
-]) { const s = await readIdea(p.page, x, 'lab-'+n, p); const a = s.indexOf('This is what'); print(n, '=>', n==='above-high' ? s.slice(0,450) : s.slice(a, a+420), n==='money' ? (s.match(/Money it begins with · [^·]*/)||[''])[0] : ''); }
+page = t.page; page.setDefaultTimeout(5000);
+await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(6000);
+const d = await page.locator('body').innerText(); print(d.slice(d.indexOf('Follow'), d.indexOf('Follow')+900).replace(/\n+/g,' · '));
+print((await page.getByRole('button').allInnerTexts()).join(' | ').replace(/\n/g,' ').slice(0,700));
+await t.snap('follow-start');
