@@ -955,6 +955,10 @@ function moneyLine(s: Seen, text: string): Row | null {
       acts: draft && !off ? [{ id: 'review', title: 'Review', do: sendMoney(s, draft) }] : [],
     });
   if (!amount) return made(cap(verb), `${verb} 100`, 'How much?');
+  const shown = amount === 'all' ? `all ${coin}` : `${cash(amount, false, 8)} ${coin}`;
+  // "Withdraw 100 to": only the end of the sentence is missing yet.
+  if (behind !== undefined && !who && extra === undefined && (!tail || from))
+    return made(`${cap(verb)} ${shown}`, '', 'Add the recipient after “to”.');
   // Consume the whole instruction before offering any default route.
   if (
     (tail && !from) ||
@@ -964,7 +968,6 @@ function moneyLine(s: Seen, text: string): Row | null {
   ) {
     return made(cap(verb), '', 'Check the source and use “to” before the recipient.');
   }
-  const shown = amount === 'all' ? `all ${coin}` : `${cash(amount, false, 8)} ${coin}`;
   let draft: MoneyDraft, where: string;
   if (who && !to) {
     const people = val(money.people.read()) ?? [],
