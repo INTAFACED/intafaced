@@ -1,7 +1,23 @@
 await page.addInitScript(() => {
-  const inner = window.fetch; window.__log = [];
-  window.fetch = async (...a) => { const res = await inner(...a); const u = decodeURIComponent(String(a[0]?.url ?? a[0])); if (/candles/.test(u) && /BTC/.test(u)) res.clone().text().then((s) => window.__log.push([u.slice(0, 200), s.length, s.slice(0, 500)])).catch(() => {}); return res; };
+  const inner = window.fetch; window.__hits = 0; window.__bump = null; window.__rows = [];
+  const walk = (o) => {
+    if (Array.isArray(o) && o.length > 60 && o[0]?.highPrice !== undefined) {
+      if (Date.parse(o[1].openAt) - Date.parse(o[0].openAt) === 60000 && Number(o.at(-1).closePrice) > 10000) {
+        window.__hits++;
+        if (window.__bump) { const i = o.findIndex((c) => c.openAt === window.__bump.at); if (i >= 0) o[i] = { ...o[i], highPrice: window.__bump.high }; }
+        window.__rows = o.slice(-60).map((c) => [c.openAt, c.openPrice, c.highPrice, c.lowPrice, c.closePrice]);
+      }
+      return;
+    }
+    if (o && typeof o === 'object') for (const v of Object.values(o)) walk(v);
+  };
+  window.fetch = async (...a) => {
+    const res = await inner(...a);
+    if (!/candles/.test(decodeURIComponent(String(a[0]?.url ?? a[0])))) return res;
+    try { const j = await res.clone().json(); walk(j); return new Response(JSON.stringify(j), { status: res.status, headers: res.headers }); } catch { return res; }
+  };
 });
 await page.reload();
 await new Promise(r => setTimeout(r, 9000));
-print(await page.evaluate(() => JSON.stringify(window.__log.slice(0, 3))));
+print(await page.evaluate(() => ({ hits: window.__hits, n: window.__rows.length, last: window.__rows.at(-1) })));
+await t.snap('c1');
