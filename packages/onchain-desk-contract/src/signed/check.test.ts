@@ -159,6 +159,23 @@ describe('placing an order', () => {
     for (const [i, [given, how]] of all.entries()) expect(wrong(given, act), `${i}`).toBe(how);
   });
 
+  // Catches: a new order placed on the permission that another one needs, which then can’t trade any more.
+  it('leaves the others all that they need', () => {
+    const { calls, there, steps, act, token, units } = placing('repeat');
+    const more = { ...running, balances: running.balances.map((b) => ({ ...b, neededForPlans: '7', neededFromAccount: '7' })) };
+    expect(wrong(steps, act, more)).toBe('changed');
+    const all = units + usdc('7');
+    const enough = (inAccount: bigint) => [
+      allows(token, poller, all),
+      viaAccount([approve(token, vaultRelayer, inAccount), ...calls.slice(1)], { ...there, result: word(all) }),
+    ];
+    expect(wrong(enough(all), act, more)).toBeNull();
+    expect(wrong(enough(all - 1n), act, more)).toBe('changed');
+    // Nor is it placed on what is allowed now, when that isn't enough for both.
+    expect(wrong([viaAccount(calls, there)], act, more)).toBe('changed');
+    expect(wrong([viaAccount(calls)], act, more)).toBe('changed');
+  });
+
   it('a call that may fail, sends ETH or runs somebody’s code as its own is another one', () => {
     const { calls, there, steps, act } = placing('stop');
     const data = (change: object) =>
@@ -183,8 +200,16 @@ describe('placing an order', () => {
 
   it('a swap or a limit order takes one permission, for the one contract that needs it', () => {
     const act: Act = { does: 'order', token: USDC.address, units: usdc('500') };
-    expect(wrong([], act)).toBeNull();
     expect(wrong([allows(USDC.address, vaultRelayer, usdc('500'))], act)).toBeNull();
+    // Without it, it would trade on the permission of another one, or not at all. Only where enough is allowed nothing has to be sent.
+    expect(wrong([], act)).toBe('missing');
+    expect(wrong([], act, running)).toBe('missing');
+    const enough = { ...running, balances: running.balances.map((b) => ({ ...b, allowedForOrders: '1400' })) };
+    expect(wrong([], act, enough)).toBeNull();
+    // 900 are needed already. All of that stays allowed, and 500 more.
+    expect(wrong([allows(USDC.address, vaultRelayer, usdc('1400'), usdc('900'))], act, running)).toBeNull();
+    for (const units of ['500', '1399', '1401'])
+      expect(wrong([allows(USDC.address, vaultRelayer, usdc(units), usdc('900'))], act, running)).toBe('changed');
     for (const other of [poller, composable, settlement, accounts, NETWORK.ours.stopOrder, NOBODY])
       expect(wrong([allows(USDC.address, other, usdc('500'))], act)).toBe('other');
     expect(wrong([allows(USDC.address, vaultRelayer, usdc('501'))], act)).toBe('changed');
@@ -196,6 +221,23 @@ describe('placing an order', () => {
 });
 
 describe('ending an order', () => {
+  // Another repeated order of the same coin goes on, with six times 100 dollars to come.
+  const other = {
+    ...running.plans.find((p) => p.kind === 'repeat')!,
+    id: word(6n),
+    schedule: word(66n),
+    stillTakes: '600',
+    stillUses: '700',
+  };
+  const both: WalletView = {
+    ...running,
+    plans: [...running.plans, other],
+    balances: running.balances.map((b) =>
+      b.token === USDC.address
+        ? { ...b, allowedForPlans: '1700', neededForPlans: '1700', allowedFromAccount: '1800', neededFromAccount: '1800' }
+        : b,
+    ),
+  };
   const account = accountOf(running);
   const params = { handler: NETWORK.ours.repeatOrder, salt: SALT };
   const schedule = scheduleId({ funder: wallet, account, ...params });
@@ -206,7 +248,54 @@ describe('ending an order', () => {
   it('takes out this one and lowers what may be taken', () => {
     const calls = [removeCall(plan.id as Hex), revoke, approve(USDC.address, vaultRelayer, 0n)];
     expect(wrong([viaAccount(calls), allows(USDC.address, poller, 0n, usdc('1100'))], act, running)).toBeNull();
-    expect(wrong([], act, running)).toBeNull();
+    // The other one keeps what it needs.
+    const less = [removeCall(plan.id as Hex), revoke, approve(USDC.address, vaultRelayer, usdc('700'))];
+    expect(wrong([viaAccount(less), allows(USDC.address, poller, usdc('600'), usdc('1700'))], act, both)).toBeNull();
+    // Its permission may stay as it is. That can be set right by itself.
+    expect(wrong([viaAccount([removeCall(plan.id as Hex), revoke])], act, both)).toBeNull();
+  });
+
+  // Catches: "It is stopped" after nothing was sent, or only a permission; and another order that starves for it.
+  it('isn’t one that leaves it out, in whole or in part, or takes from another order', () => {
+    const [ends, lowers] = [
+      viaAccount([removeCall(plan.id as Hex), revoke]),
+      (to: string) => allows(USDC.address, poller, usdc(to), usdc('1700')),
+    ];
+    const all: [Step[], 'other' | 'changed' | 'missing'][] = [
+      [[], 'missing'],
+      [[lowers('600')], 'missing'],
+      [[viaAccount([removeCall(plan.id as Hex)])], 'missing'],
+      [[viaAccount([revoke]), lowers('600')], 'missing'],
+      [[viaAccount([approve(USDC.address, vaultRelayer, usdc('700'))])], 'missing'],
+      [[ends, lowers('599')], 'changed'],
+      [[viaAccount([removeCall(plan.id as Hex), revoke, approve(USDC.address, vaultRelayer, usdc('699'))])], 'changed'],
+      [[viaAccount([removeCall(plan.id as Hex), removeCall(plan.id as Hex), revoke])], 'other'],
+      [[viaAccount([removeCall(plan.id as Hex), revoke, removeCall(other.id as Hex)])], 'other'],
+    ];
+    for (const [i, [given, how]] of all.entries()) expect(wrong(given, act, both), `${i}`).toBe(how);
+    // Two that were pressed together are both in it.
+    expect(wrong([ends], { does: 'end', plans: [plan, { ...other, schedule: null }] }, both)).toBe('missing');
+    expect(
+      wrong([ends, viaAccount([removeCall(other.id as Hex)])], { does: 'end', plans: [plan, { ...other, schedule: null }] }, both),
+    ).toBeNull();
+    expect(wrong([], { does: 'end', plans: [] }, both)).toBe('changed');
+  });
+
+  // Catches: a permission for signed orders given back by "stop it", and one that is raised where it may only be lowered.
+  it('lowers afterwards only what was allowed for it, and never below what the others need', () => {
+    const lower: Act = { does: 'lower', plans: [plan] };
+    expect(wrong([allows(USDC.address, poller, usdc('600'), usdc('1700'))], lower, both)).toBeNull();
+    const all: [Step[], 'other' | 'changed' | 'missing'][] = [
+      [[], 'missing'],
+      [[allows(USDC.address, poller, usdc('599'), usdc('1700'))], 'changed'],
+      [[allows(USDC.address, poller, usdc('1700'), usdc('1700'))], 'changed'],
+      [[allows(USDC.address, poller, usdc('1700'), usdc('600'))], 'changed'],
+      [[allows(USDC.address, vaultRelayer, 0n, usdc('900'))], 'other'],
+      [[allows(USDC.address, poller, usdc('600'), usdc('1700')), allows(USDC.address, vaultRelayer, usdc('900'), 0n)], 'other'],
+      [[allows(WETH.address, poller, 0n, eth('1'))], 'other'],
+      [[viaAccount([approve(USDC.address, vaultRelayer, usdc('700'))])], 'other'],
+    ];
+    for (const [i, [given, how]] of all.entries()) expect(wrong(given, lower, both), `${i}`).toBe(how);
   });
 
   // Catches: "stop this" that ends another order, takes a coin, or allows more than before.
@@ -218,10 +307,10 @@ describe('ending an order', () => {
       [[viaAccount([removeManyCall])], 'other'],
       [[viaAccount([invalidateCall(EXAMPLES.orders.limit.uid as Hex)])], 'other'],
       [[viaAccount([revoke, transferCall(USDC.address, { to: wallet, units: 1n })])], 'other'],
-      [[viaAccount([revoke, approve(USDC.address, vaultRelayer, maxUint256)])], 'changed'],
+      [[viaAccount([removeCall(plan.id as Hex), revoke, approve(USDC.address, vaultRelayer, maxUint256)])], 'changed'],
       [[viaAccount([revoke, approve(WETH.address, vaultRelayer, 0n)])], 'other'],
       [[viaAccount([revoke, approve(USDC.address, poller, 0n)])], 'other'],
-      [[allows(USDC.address, poller, usdc('1100'), usdc('1100'))], 'other'],
+      [[viaAccount([removeCall(plan.id as Hex), revoke]), allows(USDC.address, poller, usdc('1100'), usdc('1100'))], 'changed'],
       [[allows(USDC.address, vaultRelayer, 0n, usdc('500'))], 'other'],
       [[allows(WETH.address, poller, 0n, eth('1'))], 'other'],
     ];
@@ -241,7 +330,7 @@ describe('ending an order', () => {
     expect(wrong([out(`${uid.slice(0, -2)}00` as Hex)], rule)).toBe('other');
     expect(wrong([out(uid), out(uid)], rule)).toBe('other');
     expect(wrong([{ ...out(uid), to: composable }], rule)).toBe('other');
-    expect(wrong([], rule)).toBe('other');
+    expect(wrong([], rule)).toBe('missing');
   });
 });
 
@@ -258,8 +347,29 @@ describe('setting permissions right', () => {
     ];
     const none = [allows(USDC.address, vaultRelayer, 0n), viaAccount([approve(WETH.address, vaultRelayer, 0n)])];
     expect(wrong(right, { does: 'allow', to: 'needed' }, view)).toBeNull();
-    expect(wrong(none, { does: 'allow', to: 'nothing' }, view)).toBeNull();
-    for (const step of right) expect(wrong([step], { does: 'allow', to: 'nothing' }, view)).toBe('changed');
+    const all = [
+      ...none.slice(0, 1),
+      allows(USDC.address, poller, 0n, usdc('1100')),
+      allows(WETH.address, poller, 0n, eth('1')),
+      viaAccount([approve(USDC.address, vaultRelayer, 0n), approve(WETH.address, vaultRelayer, 0n)]),
+    ];
+    expect(wrong(all, { does: 'allow', to: 'nothing' }, view)).toBeNull();
+    // Whatever is still allowed has to be in it. Where nothing is, there is nothing to send.
+    for (const i of all.keys())
+      expect(
+        wrong(
+          all.filter((_, n) => n !== i),
+          { does: 'allow', to: 'nothing' },
+          view,
+        ),
+        `${i}`,
+      ).toBe('missing');
+    expect(wrong([], { does: 'allow', to: 'nothing' }, empty)).toBeNull();
+    const high = { ...view, balances: view.balances.map((b) => (b.token === USDC.address ? { ...b, planApproval: 'high' as const } : b)) };
+    expect(wrong([right[0]!], { does: 'allow', to: 'needed' }, high)).toBe('missing');
+    expect(wrong(right, { does: 'allow', to: 'needed' }, high)).toBeNull();
+    for (const step of right)
+      expect(wrong([step], { does: 'allow', to: 'nothing' }, { ...empty, balances: empty.balances })).toBe('changed');
     for (const step of none) expect(wrong([step], { does: 'allow', to: 'needed' }, view)).toBe('changed');
     expect(wrong([viaAccount([approve(USDC.address, poller, usdc('9'))])], { does: 'allow', to: 'needed' }, view)).toBe('other');
     expect(wrong([viaAccount([transferCall(USDC.address, { to: wallet, units: 1n })])], { does: 'allow', to: 'needed' }, view)).toBe(
@@ -277,50 +387,75 @@ describe('bringing money home', () => {
   };
   const account = accountOf(view);
   const units = usdc('50');
-  const check = balanceCheck(NETWORK.ours.repeatOrder, { token: USDC.address, account, units });
+  const inWallet = balanceCheck(NETWORK.ours.repeatOrder, { token: USDC.address, account: wallet, units: usdc('9400') });
+  const check = [balanceCheck(NETWORK.ours.repeatOrder, { token: USDC.address, account, units }), inWallet];
   const home = transferCall(USDC.address, { to: wallet, units });
   const once = homeCall({ epoch: 3n, wallet, account });
   const act: Act = { does: 'bring home' };
 
   // Catches: "bring it back" that sends it somewhere else.
   it('goes to the wallet itself, all that waits, with the orders that ended', () => {
-    expect(wrong([viaAccount([once, check, home])], act, view)).toBeNull();
-    expect(wrong([viaAccount([once, check, removeCall(ended.id as Hex), home])], act, view)).toBeNull();
+    expect(wrong([viaAccount([once, ...check, home])], act, view)).toBeNull();
+    expect(wrong([viaAccount([once, ...check, removeCall(ended.id as Hex), home])], act, view)).toBeNull();
     const active = running.plans.find((p) => p.state === 'active' && p.sellToken === USDC.address)!;
     const all: [Call[], 'other' | 'changed'][] = [
-      [[check, transferCall(USDC.address, { to: NOBODY, units })], 'other'],
-      [[check, transferCall(USDC.address, { to: wallet, units: units - 1n })], 'changed'],
-      [[check, transferCall(USDC.address, { to: wallet, units: units + 1n })], 'changed'],
-      [[check, { ...home, callData: `${home.callData}00` }], 'other'],
+      [[...check, transferCall(USDC.address, { to: NOBODY, units })], 'other'],
+      [[...check, transferCall(USDC.address, { to: wallet, units: units - 1n })], 'changed'],
+      [[...check, transferCall(USDC.address, { to: wallet, units: units + 1n })], 'changed'],
+      [[...check, { ...home, callData: `${home.callData}00` }], 'other'],
       [
         [
           balanceCheck(NETWORK.ours.repeatOrder, { token: USDC.address, account, units: 1n }),
+          inWallet,
           transferCall(USDC.address, { to: wallet, units: 1n }),
         ],
         'changed',
       ],
       [[home], 'other'],
-      [[check, home, check, home], 'other'],
-      [[check, home, transferCall(WETH.address, { to: NOBODY, units: 1n })], 'other'],
-      [[check, removeCall(active.id as Hex), home], 'other'],
-      [[check, approve(USDC.address, NOBODY, units), home], 'other'],
-      [[check, home, { target: NOBODY, callData: '0x12345678' }], 'other'],
-      [[check], 'other'],
+      [[...check, home, ...check, home], 'other'],
+      [[...check, home, transferCall(WETH.address, { to: NOBODY, units: 1n })], 'other'],
+      [[...check, removeCall(active.id as Hex), home], 'other'],
+      [[...check, approve(USDC.address, NOBODY, units), home], 'other'],
+      [[...check, home, { target: NOBODY, callData: '0x12345678' }], 'other'],
+      [[...check], 'other'],
+      [[check[0]!, home], 'other'],
+      [[check[1]!, home], 'other'],
+      [[check[1]!, check[0]!, home], 'other'],
     ];
     for (const [i, [calls, how]] of all.entries()) expect(wrong([viaAccount([once, ...calls])], act, view), `${i}`).toBe(how);
-    expect(wrong([viaAccount([once, check, home]), viaAccount([once, check, home])], act, view)).toBe('other');
+    expect(wrong([viaAccount([once, ...check, home]), viaAccount([once, ...check, home])], act, view)).toBe('other');
     // Without the number that makes it good for one time, or with one of an order.
     const ofAnOrder = revokeCall({ handler: NETWORK.ours.stopOrder, salt: word(1n) }, { epoch: 3n, wallet, account });
-    for (const calls of [[check, home], [check, once, home], [ofAnOrder, check, home], [once, once, check, home], [once]])
+    for (const calls of [[...check, home], [...check, once, home], [ofAnOrder, ...check, home], [once, once, ...check, home], [once]])
       expect(wrong([viaAccount(calls)], act, view)).toBe('other');
     // Another order still needs some of it. That part stays, and the page has said how much comes.
     const partly = { ...view, balances: view.balances.map((b) => (b.token === USDC.address ? { ...b, free: '20' } : b)) };
     const some = transferCall(USDC.address, { to: wallet, units: usdc('20') });
-    expect(wrong([viaAccount([once, check, some])], act, partly)).toBeNull();
-    expect(wrong([viaAccount([once, check, home])], act, partly)).toBe('changed');
+    expect(wrong([viaAccount([once, ...check, some])], act, partly)).toBeNull();
+    expect(wrong([viaAccount([once, ...check, home])], act, partly)).toBe('changed');
     // Once the account lets CoW take less than one part, that order can't trade, and the page says so. It ends with the way home.
     const dead = { ...view, balances: view.balances.map((b) => ({ ...b, allowedFromAccount: '0' })) };
-    expect(wrong([viaAccount([once, check, removeCall(active.id as Hex), home])], act, dead)).toBeNull();
+    expect(wrong([viaAccount([once, ...check, removeCall(active.id as Hex), home])], act, dead)).toBeNull();
+  });
+
+  it('brings all of it that the page offers', () => {
+    const two = {
+      ...view,
+      balances: view.balances.map((b) =>
+        b.token === WETH.address ? { ...b, account: '1', free: '1', home: 'free' as const } : { ...b, home: 'free' as const },
+      ),
+    };
+    expect(wrong([viaAccount([once, ...check, home])], act, two)).toBe('missing');
+    const ether = [account, wallet].map((of) =>
+      balanceCheck(NETWORK.ours.repeatOrder, {
+        token: WETH.address,
+        account: of,
+        units: of === wallet ? parseUnits(two.balances[1]!.wallet, 18) : eth('1'),
+      }),
+    );
+    expect(
+      wrong([viaAccount([once, ...check, home, ...ether, transferCall(WETH.address, { to: wallet, units: eth('1') })])], act, two),
+    ).toBeNull();
   });
 
   it('nothing that can’t be read is sent', () => {

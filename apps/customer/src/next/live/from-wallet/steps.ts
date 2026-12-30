@@ -31,11 +31,29 @@ const NO = {
   other: 'This would do something with your wallet that you weren’t shown. Nothing was sent.',
   changed: 'Something in your wallet changed since you looked. Nothing was sent. Look at it again in a moment.',
 } as const;
-/** Null: these transactions do what was agreed to and nothing else. */
+/** What was asked for isn't in it, or not all of it. Then nothing goes out, and nobody reads that it was done. */
+const LACKS = 'What came back would leave out a part of it. Nothing was sent. Look here again in a moment.';
+const NOT_STOPPED =
+  'Nothing was stopped. What came back for it wouldn’t have ended this order, so nothing was sent. Look here again in a moment, and stop it then.';
+/** Null: these transactions do what was agreed to, all of it and nothing else. */
 export function refusedSteps(steps: readonly Step[], act: Act, who: { wallet: string; view: WalletView }): Refused | null {
   const wrong = wrongIn(steps, act, { wallet: who.wallet as `0x${string}`, view: who.view });
+  if (wrong === 'missing')
+    return act.does === 'end' ? { refused: 'next.not_stopped', words: NOT_STOPPED } : { refused: 'next.order_lacks', words: LACKS };
   return wrong && { refused: wrong === 'other' ? 'next.order_differs' : 'next.order_old', words: NO[wrong] };
 }
+/** Of these the ones that lower what may be fetched for what repeats and for stops, of these coins. The permission for signed orders is another one. */
+export const lowering = (steps: readonly Step[], coins: readonly string[], desk: DeskView): Step[] =>
+  steps.filter((s) => {
+    const a = approvalIn(s);
+    return (
+      a !== null &&
+      same(a.spender, desk.contracts.poller) &&
+      coins.some((c) => same(c, a.token)) &&
+      /^0x[0-9a-f]{64}$/i.test(s.onlyIf?.result ?? '') &&
+      a.units < BigInt(s.onlyIf!.result)
+    );
+  });
 /** The permissions these steps give. One that is set to nothing isn't one. */
 export const permitsIn = (steps: readonly Step[], desk: DeskView): Permit[] =>
   steps.flatMap((s) => {

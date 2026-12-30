@@ -45,7 +45,7 @@ import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { notesOf } from './notes';
 import { asideOf, coinsOf, DOLLARS, itemsOf, ofOrder, permitsOf, priceOf, same, sorted, tokenOf, coinOf } from './items';
-import { agrees, ofUnits, permitsIn, refusedSteps, unitsOf } from './steps';
+import { agrees, lowering, ofUnits, permitsIn, refusedSteps, unitsOf } from './steps';
 import { AWAY, refusalOf } from './words';
 
 const PATH = 'onchain';
@@ -144,6 +144,8 @@ const STAYS = {
   ok: true,
   words: 'It is stopped. A permission for it may still be there. Look at your permissions and set them right.',
 } as const;
+/** Nothing is allowed that no order needs. */
+const TIGHT: readonly string[] = ['right', 'short', 'low'];
 const DIFFERS = no('next.order_differs', 'What came back isn’t the order you typed. Nothing was signed.');
 const NO_NETWORK = no('next.no_network', 'Your wallet can’t reach the network this trades on. Nothing was sent.');
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
@@ -1033,19 +1035,54 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     again();
     return { ok: true };
   }
+  /** The wallet as the service has it at this moment. Null: it can't be asked. */
+  const fresh = async (r: Ready): Promise<Ready | null> => {
+    const v = await sure(() => call(deskSchemas.wallet, 'GET', `/v1/wallets/${r.wallet}`));
+    return v.ok ? { ...r, view: v.data } : null;
+  };
   /**
-   * The permission isn't what it was when the end of an order was drafted, because a part was fetched meanwhile. So it is drafted anew, for the coin
-   * of that order alone, and held against what the page would show now.
+   * Ends this one for good. When a part was fetched between the page and the draft, both are read once more: whoever wants to stop something shouldn't
+   * have to press twice for that. What has to be in it stays the same.
    */
-  async function lowers(r: Ready, plans: readonly { readonly sellToken: string }[]): Promise<{ ok: true; words?: string } | Refused> {
+  async function ends(r: Ready, id: string): Promise<{ ok: true; words?: string } | Refused> {
+    let now = r;
+    for (let n = 0; ; n += 1) {
+      const plans = now.view.plans.filter((p) => p.id === id);
+      if (!plans.length) return GONE;
+      if (n > 0 && plans.every((p) => !p.canStop)) {
+        again();
+        return no('next.over', 'It has ended already. Nothing was sent.');
+      }
+      const d = await draftSteps(`/v1/plans/${id}/stop`, { wallet: r.wallet, ...after(r.wallet) });
+      if (changed(r)) return OTHER;
+      if ('refused' in d) return d;
+      const act = { does: 'end', plans } as const,
+        wrong = refusedSteps(d.steps, act, now);
+      if (!wrong || wrong.refused === 'next.order_differs' || n >= 2) return run(now, d.steps, act);
+      if (n > 0) await wait(COUNTS_MS);
+      const next = await fresh(r);
+      if (changed(r)) return OTHER;
+      if (!next) return run(now, d.steps, act);
+      now = next;
+    }
+  }
+  /**
+   * The permission isn't what it was when the end of an order was drafted, because a part was fetched meanwhile. So it is drafted anew and held against
+   * what the page would show now. It may only be lowered, only for the coin of that order, and never below what the others need.
+   */
+  async function lowers(r: Ready, plans: Extract<Act, { does: 'end' }>['plans']): Promise<{ ok: true; words?: string } | Refused> {
     for (let n = 0; n < 3; n += 1) {
       const d = await draftSteps(`/v1/wallets/${r.wallet}/approval`, { to: 'needed', ...after(r.wallet) }),
-        v = await sure(() => call(deskSchemas.wallet, 'GET', `/v1/wallets/${r.wallet}`));
+        now = await fresh(r);
       if (changed(r)) return OTHER;
-      if ('refused' in d || !v.ok) break;
-      const steps = d.steps.filter((s) => plans.some((p) => same(p.sellToken, s.to))),
-        now = { ...r, view: v.data },
-        act = { does: 'allow', to: 'needed' } as const;
+      if ('refused' in d || !now) break;
+      const coins = plans.map((p) => p.sellToken),
+        steps = lowering(d.steps, coins, r.desk),
+        act = { does: 'lower', plans } as const;
+      if (!steps.length && now.view.balances.every((b) => !coins.some((c) => same(c, b.token)) || TIGHT.includes(b.planApproval))) {
+        again();
+        return { ok: true };
+      }
       if (!refusedSteps(steps, act, now)) {
         const sent = await run(now, steps, act);
         if (!('refused' in sent)) return sent;
@@ -1079,11 +1116,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
     }
     if (x.do === 'repeat' || x.do === 'stop') {
-      const plans = r.view.plans.filter((p) => p.id === id);
-      if (!plans.length) return GONE;
-      const d = await draftSteps(`/v1/plans/${id}/stop`, { wallet: r.wallet, ...after(r.wallet) });
-      if (changed(r)) return OTHER;
-      return 'refused' in d ? d : run(r, d.steps, { does: 'end', plans });
+      return ends(r, id);
     }
     const c = await sure(() => post(deskSchemas.cancellation, `/v1/orders/${id}/cancellation`));
     if (changed(r)) return OTHER;

@@ -567,6 +567,8 @@ export function planView(plan: Plan, note: string | null): PlanView {
     atLeast: wire(plan.buy, terms.kind === 'stop' ? terms.leastAmount : terms.leastPerPart),
     endsAt: must(parts.at(-1), 'the last part').to,
     feeBps: feeIn(plan.document),
+    stillTakes: wire(plan.sell, remaining(plan)),
+    stillUses: wire(plan.sell, inUse(plan)),
     state: plan.canTrade
       ? 'active'
       : plan.settling

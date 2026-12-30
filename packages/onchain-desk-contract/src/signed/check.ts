@@ -26,8 +26,9 @@ import {
 } from './plans.js';
 
 /**
- * What a person agreed to, as far as their wallet has to send something for it. Every transaction is opened down to its last call and made anew from
- * this alone. Only what comes out the same, byte for byte, may go to the wallet.
+ * What a person agreed to, as far as their wallet has to send something for it. Every transaction is opened down to its last call. Of each act it is
+ * written down what has to be in it, starting from the thing that was pressed, and what may come along with which figure. Whatever isn't written there
+ * may not go to the wallet, and neither may an act that lacks a part.
  */
 export type Act =
   /** The permission that a swap or a limit order needs. `units`: what the order sells. */
@@ -43,7 +44,9 @@ export type Act =
       readonly terms: (appData: Hex) => Hex;
     }
   /** Ends these repeated orders and stops for good. */
-  | { readonly does: 'end'; readonly plans: readonly Pick<PlanView, 'id' | 'schedule' | 'sellToken'>[] }
+  | { readonly does: 'end'; readonly plans: readonly Ended[] }
+  /** Only lowers what may still be taken from the wallet for these, after they were ended. */
+  | { readonly does: 'lower'; readonly plans: readonly Ended[] }
   /** Makes one signed order impossible. */
   | { readonly does: 'rule out'; readonly uid: Hex }
   /** Sets what may be taken to what the running orders need, or to nothing. */
@@ -51,6 +54,7 @@ export type Act =
   /** Brings home what waits in the order account. */
   | { readonly does: 'bring home' };
 
+type Ended = Pick<PlanView, 'id' | 'schedule' | 'sellToken'>;
 interface Placed<T> {
   readonly id: Hex;
   readonly fee: Fee;
@@ -76,8 +80,11 @@ export const placesStop = ({ id, fee, terms }: Placed<StopTerms>): Act => ({
   terms: (appData) => encodeStop({ ...terms, appData }),
 });
 
-/** `other`: there is something in it that this doesn't take. `changed`: it is that very thing, with a figure that isn't the one the person read. */
-export type Wrong = 'other' | 'changed';
+/**
+ * `other`: there is something in it that this doesn't take. `changed`: it is that very thing, with a figure that isn't the one the person read.
+ * `missing`: what was agreed to isn't in it, or not all of it.
+ */
+export type Wrong = 'other' | 'changed' | 'missing';
 interface Who {
   readonly wallet: Address;
   readonly view: WalletView;
@@ -90,7 +97,7 @@ interface Asked extends Who {
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 /** An approval this large was given without a limit, by another app. */
 const NO_LIMIT = 1n << 255n;
-const { vaultRelayer, poller, accounts } = NETWORK.cow;
+const { vaultRelayer, poller, accounts, composable } = NETWORK.cow;
 const tokenAt = (address: string) => NETWORK.tokens.find((t) => same(t.address, address));
 
 /** Every contract, coin and price feed is the one that is written down here. The service names them too, and may be wrong or somebody else. */
@@ -170,6 +177,7 @@ function figuresOf(view: WalletView, token: string) {
     orders: of(b.allowedForOrders, b.neededForOrders, b.orderApproval),
     plans: of(b.allowedForPlans, b.neededForPlans, b.planApproval),
     account: of(b.allowedFromAccount, b.neededFromAccount, b.accountApproval),
+    holds: units(b.wallet),
     waits: units(b.account),
     free: units(b.free),
   };
@@ -183,15 +191,18 @@ export function wrongIn(steps: readonly Step[], act: Act, { wallet, view }: Who)
     if (steps.some((s) => s.value !== '0')) return 'other';
     switch (act.does) {
       case 'order':
-        return ofOrder(steps, act, who);
+        return holds(steps, ordering(act, who), who);
       case 'plan':
         return ofPlan(steps, act, who);
       case 'end':
-        return ofEnd(steps, act, who);
+        return holds(steps, ending(act.plans, who), who);
+      case 'lower':
+        return holds(steps, lowering(act.plans, who), who);
       case 'rule out':
+        if (steps.length === 0) return 'missing';
         return only?.onlyIf === null && exact(asCall(only), invalidateCall(act.uid)) ? null : 'other';
       case 'allow':
-        return ofAllow(steps, act, who);
+        return holds(steps, allowing(act.to, who), who);
       case 'bring home':
         return ofHome(steps, who);
     }
@@ -201,20 +212,148 @@ export function wrongIn(steps: readonly Step[], act: Act, { wallet, view }: Who)
   }
 }
 
-/** One permission for one new order: at least what it takes, and at most what the running ones need on top of that. */
-function grows(a: Approval, { base }: { base: bigint }, act: { token: Address; units: bigint }): Wrong | null {
-  if (!same(a.token, act.token)) return 'other';
-  return a.units >= act.units && a.units <= base + act.units ? null : 'changed';
+/** One thing that a transaction changes, by the name of what it changes. A permission has the figure it is set to, and the wallet's own the one before. */
+interface Change {
+  readonly of: string;
+  readonly by: 'wallet' | 'account';
+  readonly units: bigint;
+  readonly before: bigint | null;
+}
+type Purse = 'orders' | 'plans' | 'account';
+const permission = (purse: Purse, token: string): string => `${purse} ${lowerHex(hexOf(token))}`;
+const removal = (id: string): string => `ends ${lowerHex(hexOf(id))}`;
+const revocation = (schedule: string): string => `fetches nothing for ${lowerHex(hexOf(schedule))}`;
+
+/** All that these transactions change. Null: there is something in them that is none of this. */
+function changesIn(steps: readonly Step[], { wallet, view: { account } }: Asked): readonly Change[] | null {
+  const all: Change[] = [];
+  for (const step of steps) {
+    const a = approvalOf(step, wallet);
+    if (a !== null) {
+      all.push({ of: permission(same(a.spender, poller) ? 'plans' : 'orders', a.token), by: 'wallet', units: a.units, before: a.before });
+      continue;
+    }
+    const calls = step.onlyIf === null ? callsIn(step) : null;
+    if (calls === null) return null;
+    for (const call of calls) {
+      const of = changeIn(call, { wallet, account });
+      if (of === null) return null;
+      all.push({ units: 0n, before: null, ...of, by: 'account' });
+    }
+  }
+  return all;
+}
+function changeIn(call: Call, { wallet, account }: { wallet: Address; account: Address }): { of: string; units?: bigint } | null {
+  if (same(call.target, composable)) {
+    const { functionName, args } = decodeFunctionData({ abi: COMPOSABLE_ABI, data: call.callData });
+    return functionName === 'remove' && exact(call, removeCall(args[0])) ? { of: removal(args[0]) } : null;
+  }
+  if (same(call.target, poller)) {
+    const { functionName, args } = decodeFunctionData({ abi: POLLER_ABI, data: call.callData });
+    if (functionName !== 'revokeFromShed') return null;
+    const [handler, , , salt, epoch] = args;
+    const right = exact(call, revokeCall({ handler, salt }, { epoch, wallet, account }));
+    return right ? { of: revocation(scheduleId({ funder: wallet, handler, account, salt })) } : null;
+  }
+  const a = approvalIn(call);
+  return a !== null && same(a.spender, vaultRelayer) ? { of: permission('account', a.token), units: a.units } : null;
 }
 
-function ofOrder(steps: readonly Step[], act: Extract<Act, { does: 'order' }>, { wallet, view }: Asked): Wrong | null {
-  const [first, ...more] = steps;
-  if (first === undefined) return null;
-  const a = approvalOf(first, wallet);
-  if (more.length > 0 || a === null || !same(a.spender, vaultRelayer)) return 'other';
-  const is = figuresOf(view, act.token);
-  return is === null ? 'changed' : grows(a, { base: is.orders.needed }, act);
+/** What one act says of each thing it touches. `must`: without it, it isn't that act. `right`: the figures it may have. */
+interface Said {
+  readonly must: boolean;
+  readonly right: (change: Change) => boolean;
 }
+type Statement = ReadonlyMap<string, Said>;
+const always = (): boolean => true;
+
+/** Everything that was said has to be there, once, and nothing else. What the order account does comes before what the wallet lowers after it. */
+function holds(steps: readonly Step[], says: Statement | null, who: Asked): Wrong | null {
+  if (says === null) return 'changed';
+  const changes = changesIn(steps, who);
+  if (changes === null || new Set(changes.map((c) => c.of)).size < changes.length || changes.some((c) => !says.has(c.of))) return 'other';
+  const there = (of: string) => changes.some((c) => c.of === of);
+  if ([...says].some(([of, { must }]) => must && !there(of))) return 'missing';
+  return changes.every((c) => says.get(c.of)?.right(c)) ? null : 'changed';
+}
+
+/** One signed order more: what all of them need together with it, no more and no less. Then none of them trades on the permission of another. */
+function ordering({ token, units }: Extract<Act, { does: 'order' }>, { view }: Asked): Statement | null {
+  const is = figuresOf(view, token)?.orders;
+  if (is === undefined) return null;
+  const all = is.needed + units;
+  return new Map([[permission('orders', token), { must: is.allowed < all, right: (c) => c.units === all }]]);
+}
+/** The others that sell this coin and still go on. What they take stays allowed, from the wallet and from the order account. */
+function othersNeed(view: WalletView, token: string, ended: readonly Ended[]): { wallet: bigint; account: bigint } | null {
+  const is = tokenAt(token);
+  if (is === undefined) return null;
+  const all = view.plans.filter((p) => same(p.sellToken, token) && !ended.some((e) => same(e.id, p.id)));
+  const sum = (of: 'stillTakes' | 'stillUses') => all.reduce((n, p) => n + parseUnits(p[of], is.decimals), 0n);
+  return { wallet: sum('stillTakes'), account: sum('stillUses') };
+}
+/** The coins these sold, each with what the others need of it. Null: one of them isn't known. */
+function coinsOf(plans: readonly Ended[], view: WalletView) {
+  const all = [...new Set(plans.map((p) => lowerHex(hexOf(p.sellToken))))].map((token) => ({
+    token,
+    need: othersNeed(view, token, plans),
+  }));
+  return all.flatMap(({ token, need }) => (need === null ? [] : [{ token, need }]));
+}
+const lowers = (need: bigint, before: bigint | null, units: bigint): boolean => before !== null && units < before && units >= need;
+
+/**
+ * Each of them by name, out of the order account and out of what is fetched from the wallet. What may be taken for their coin may be lowered with it, down
+ * to what the others still need.
+ */
+function ending(plans: readonly Ended[], { view }: Asked): Statement | null {
+  if (plans.length === 0) return null;
+  const says = new Map<string, Said>();
+  for (const { id, schedule } of plans) {
+    says.set(removal(id), { must: true, right: always });
+    if (schedule !== null) says.set(revocation(schedule), { must: true, right: always });
+  }
+  for (const { token, need } of coinsOf(plans, view)) {
+    const allowed = figuresOf(view, token)?.account.allowed ?? 0n;
+    says.set(permission('account', token), { must: false, right: (c) => lowers(need.account, allowed, c.units) });
+    says.set(permission('plans', token), { must: false, right: (c) => lowers(need.wallet, c.before, c.units) });
+  }
+  return says;
+}
+function lowering(plans: readonly Ended[], { view }: Asked): Statement {
+  return new Map(
+    coinsOf(plans, view).map(({ token, need }) => [
+      permission('plans', token),
+      { must: true, right: (c) => lowers(need.wallet, c.before, c.units) },
+    ]),
+  );
+}
+/** Every permission that isn't what it should be, set to the figure on the page or to nothing. One that another app may need is left alone in the first. */
+function allowing(to: 'needed' | 'nothing', { view }: Asked): Statement {
+  const says = new Map<string, Said>();
+  for (const b of view.balances) {
+    const is = figuresOf(view, b.token);
+    if (is === null) continue;
+    for (const [purse, how] of [
+      ['orders', b.orderApproval],
+      ['plans', b.planApproval],
+      ['account', b.accountApproval],
+    ] as const) {
+      const { allowed, needed } = is[purse];
+      says.set(
+        permission(purse, b.token),
+        to === 'nothing'
+          ? { must: allowed > 0n, right: (c) => c.units === 0n }
+          : { must: how === 'low' || how === 'high', right: (c) => c.units === needed },
+      );
+    }
+  }
+  return says;
+}
+
+/** One permission for one new repeated order or stop: what the others need and what it takes, and what another app may need on top of that. */
+const grows = (units: bigint, { needed, base }: { needed: bigint; base: bigint }, act: { units: bigint }): boolean =>
+  units >= needed + act.units && units <= base + act.units;
 
 function ofPlan(steps: readonly Step[], act: Extract<Act, { does: 'plan' }>, { wallet, view }: Asked): Wrong | null {
   const last = steps.at(-1);
@@ -223,12 +362,12 @@ function ofPlan(steps: readonly Step[], act: Extract<Act, { does: 'plan' }>, { w
   if (last === undefined || steps.length > 2) return 'other';
   if (is === null) return 'changed';
   const a = first && approvalOf(first, wallet);
-  if (first !== null && (a === null || !same(a.spender, poller))) return 'other';
-  const wrong = a && grows(a, is.plans, act);
-  if (wrong) return wrong;
-  // It is placed only while the permission for it is there.
+  if (first !== null && (a === null || !same(a.spender, poller) || !same(a.token, act.token))) return 'other';
+  if (a !== null && !grows(a.units, is.plans, act)) return 'changed';
+  // It is placed only while the permission for it is there, and that is enough for the others too.
   const there = asksFor(last, act.token, { wallet, spender: poller });
   if (last.onlyIf !== null ? there === null || (a !== null && there !== a.units) : a !== null) return 'other';
+  if (there === null ? is.plans.allowed < NO_LIMIT : !grows(there, is.plans, act)) return 'changed';
 
   const calls = callsIn(last);
   if (calls === null || calls.length > 3) return 'other';
@@ -246,65 +385,8 @@ function ofPlan(steps: readonly Step[], act: Extract<Act, { does: 'plan' }>, { w
   );
   if (!same(right, last.data) || !same(planId(params), act.id)) return 'other';
   if (allows === null) return is.account.allowed >= NO_LIMIT ? null : 'changed';
-  return grows(allows, is.account, act);
-}
-
-function ofEnd(steps: readonly Step[], { plans }: Extract<Act, { does: 'end' }>, { wallet, view }: Asked): Wrong | null {
-  const account = view.account;
-  const sold = (token: string) => plans.some((p) => same(p.sellToken, token));
-  const ends = (call: Call): Wrong | null => {
-    if (plans.some((p) => exact(call, removeCall(hexOf(p.id))))) return null;
-    if (same(call.target, poller)) {
-      const { functionName, args } = decodeFunctionData({ abi: POLLER_ABI, data: call.callData });
-      if (functionName !== 'revokeFromShed') return 'other';
-      const [handler, , , salt, epoch] = args;
-      const its = scheduleId({ funder: wallet, handler, account, salt });
-      const right = exact(call, revokeCall({ handler, salt }, { epoch, wallet, account }));
-      return right && plans.some((p) => p.schedule !== null && same(p.schedule, its)) ? null : 'other';
-    }
-    const a = approvalIn(call);
-    if (a === null || !same(a.spender, vaultRelayer) || !sold(a.token)) return 'other';
-    return a.units < (figuresOf(view, a.token)?.account.allowed ?? 0n) ? null : 'changed';
-  };
-  for (const step of steps) {
-    const a = approvalOf(step, wallet);
-    if (a !== null) {
-      // Ending something never allows more. The network is asked for the earlier one just before it goes out.
-      if (!same(a.spender, poller) || !sold(a.token) || a.units >= a.before) return 'other';
-      continue;
-    }
-    const calls = step.onlyIf === null ? callsIn(step) : null;
-    if (calls === null) return 'other';
-    for (const call of calls) {
-      const wrong = ends(call);
-      if (wrong) return wrong;
-    }
-  }
-  return null;
-}
-
-function ofAllow(steps: readonly Step[], { to }: Extract<Act, { does: 'allow' }>, { wallet, view }: Asked): Wrong | null {
-  const sets = (a: Approval, of: 'orders' | 'plans' | 'account'): Wrong | null => {
-    const needed = to === 'nothing' ? 0n : figuresOf(view, a.token)?.[of].needed;
-    return a.units === needed ? null : 'changed';
-  };
-  for (const step of steps) {
-    const a = approvalOf(step, wallet);
-    if (a !== null) {
-      const wrong = sets(a, same(a.spender, poller) ? 'plans' : 'orders');
-      if (wrong) return wrong;
-      continue;
-    }
-    const calls = step.onlyIf === null ? callsIn(step) : null;
-    if (calls === null) return 'other';
-    for (const call of calls) {
-      const inside = approvalIn(call);
-      if (inside === null || !same(inside.spender, vaultRelayer)) return 'other';
-      const wrong = sets(inside, 'account');
-      if (wrong) return wrong;
-    }
-  }
-  return null;
+  if (!same(allows.token, act.token)) return 'other';
+  return grows(allows.units, is.account, act) ? null : 'changed';
 }
 
 /** Of each coin all that waits and no running order needs, to the wallet itself, with the orders for it that ended or can't trade any more. */
@@ -322,15 +404,17 @@ function ofHome(steps: readonly Step[], { wallet, view }: Asked): Wrong | null {
     return view.plans.filter((p) => same(p.sellToken, token) && (p.state !== 'active' || dead(p.sellPerPart)));
   };
   const home = new Set<string>();
-  let checked: { token: Address; units: bigint } | null = null;
+  /** The amounts that have to be there still, in the order account and in the wallet: whatever an order fetched meanwhile has left the wallet. */
+  const checked: { token: Address; of: Address; units: bigint }[] = [];
   const ended: Call[] = [];
   for (const call of calls) {
     if (same(call.target, NETWORK.ours.repeatOrder)) {
       const { functionName, args } = decodeFunctionData({ abi: REPEAT_ABI, data: call.callData });
-      if (functionName !== 'requireBalance' || checked !== null) return 'other';
+      if (functionName !== 'requireBalance') return 'other';
       const [token, , units] = args;
-      if (!exact(call, balanceCheck(NETWORK.ours.repeatOrder, { token, account, units }))) return 'other';
-      checked = { token, units };
+      const of = [account, wallet][checked.length];
+      if (of === undefined || !exact(call, balanceCheck(NETWORK.ours.repeatOrder, { token, account: of, units }))) return 'other';
+      checked.push({ token, of, units });
       continue;
     }
     const token = tokenAt(call.target)?.address;
@@ -339,14 +423,18 @@ function ofHome(steps: readonly Step[], { wallet, view }: Asked): Wrong | null {
       continue;
     }
     const is = figuresOf(view, token);
-    if (checked === null || !same(checked.token, token) || home.has(token)) return 'other';
+    if (checked.length !== 2 || checked.some((c) => !same(c.token, token)) || home.has(token)) return 'other';
     const { functionName, args } = decodeFunctionData({ abi: TOKEN_ABI, data: call.callData });
     if (functionName !== 'transfer' || !exact(call, transferCall(token, { to: wallet, units: args[1] }))) return 'other';
     if (!ended.every((c) => over(token).some((p) => exact(c, removeCall(hexOf(p.id)))))) return 'other';
-    if (checked.units !== is?.waits || args[1] !== is.free) return 'changed';
+    if (checked[0]?.units !== is?.waits || checked[1]?.units !== is?.holds || args[1] !== is?.free) return 'changed';
     home.add(token);
     ended.length = 0;
-    checked = null;
+    checked.length = 0;
   }
-  return home.size > 0 && checked === null && ended.length === 0 ? null : 'other';
+  if (home.size === 0 || checked.length > 0 || ended.length > 0) return 'other';
+  // What the page offers comes home whole.
+  return view.balances.every((b) => b.home !== 'free' || figuresOf(view, b.token)?.free === 0n || [...home].some((t) => same(t, b.token)))
+    ? null
+    : 'missing';
 }

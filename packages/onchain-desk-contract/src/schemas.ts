@@ -230,6 +230,9 @@ export const planSchema = z.object({
   endsAt: secondsSchema,
   /** The fee this order carries. It cannot be changed afterwards. Null if the order was made without us. */
   feeBps: bpsSchema.nullable(),
+  /** What it can still take out of the wallet, and out of the order account with that. Whoever ends another order leaves so much allowed for this one. */
+  stillTakes: chainAmountSchema,
+  stillUses: chainAmountSchema,
   state: planStateSchema,
   /** As with a signed order: it is over or stopped for good, and nothing the network does wakes it. Only with this is it over. */
   settled: z.boolean(),
