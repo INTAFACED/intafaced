@@ -1,8 +1,6 @@
 t = PHT; page = PH;
-globalThis.hook = () => page.evaluate(() => { if (window.__asks) return; window.__asks = []; for (const k of ['get', 'create']) { const was = CredentialsContainer.prototype[k]; CredentialsContainer.prototype[k] = function (o) { window.__asks.push(k + ' ' + (o?.publicKey?.extensions?.prf ? 'main key' : 'wallet')); return was.call(this, o); }; } });
-globalThis.asks = () => page.evaluate(() => (window.__asks ?? []).splice(0));
-globalThis.D = () => page.locator('dialog, [role=dialog]').filter({ visible: true }).last();
-const { createRequire } = process.getBuiltinModule('node:module');
-const ac = createRequire(process.cwd() + '/services/svc-protocol/package.json')('viem/accounts');
-globalThis.FR = [1, 2, 3].map(() => ac.privateKeyToAccount(ac.generatePrivateKey()));
-await hook(); await b('Make my main key').click(tm); await S(5000); await shot('protect-2'); print(await dlg(3000), await asks(), count());
+globalThis.names = ['One', 'Two', 'Three'];
+await D().getByRole('button', { name: 'Add', exact: true }).first().click(tm); await S(900);
+for (let i = 0; i < 3; i++) { await page.getByRole('textbox', { name: /^A friend/ }).last().fill(FR[i].address, tm); await page.getByRole('textbox', { name: 'What you call them' }).last().fill('Friend ' + names[i], tm); await S(300); await D().getByRole('button', { name: 'Add', exact: true }).first().click(tm); await S(1300); }
+print((await dlg(900))[0]); await b('$200').click(tm).catch(() => print('no 200')); await S(500);
+await b('Look at it once more').click(tm); await S(4500); await shot('protect-3'); print(await dlg(4000), await asks(), count());
