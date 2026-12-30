@@ -1,7 +1,15 @@
-await page.getByText('BTC', { exact: true }).first().click();  // watchlist: ticket to BTC
-await page.waitForTimeout(1500);
-const boxes = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.x > 740 && r.x < 960 && r.y > 75 && r.y < 390; }).map((b) => { const r = b.getBoundingClientRect(); return [b.innerText.replace(/\n/g, ' '), b.getAttribute('aria-label'), Math.round(r.x), Math.round(r.y)]; }));
-print(boxes);
-await page.mouse.click(760, 87);
-await page.waitForTimeout(1500);
-print(await t.snap('second-pick'));
+await page.keyboard.press('Escape');
+await page.mouse.click(829, 87);
+await page.waitForTimeout(800);
+await page.getByRole('menuitem', { name: /^4h|4 hours/i }).first().click({ timeout: 4000 }).catch(async () => { await page.getByText(/^4h$/).last().click(); });
+await page.waitForTimeout(1000);
+await page.mouse.click(761, 373);
+await page.waitForTimeout(800);
+await page.keyboard.type('ETH');
+await page.waitForTimeout(800);
+await page.keyboard.press('Enter');
+await page.waitForTimeout(3000);
+const size = page.getByPlaceholder(/lose/i).first();
+await size.fill('25').catch(async () => { await page.getByText('How much can you lose?').click(); await page.keyboard.type('25'); });
+await page.waitForTimeout(1000);
+print(await t.snap('setup'));
