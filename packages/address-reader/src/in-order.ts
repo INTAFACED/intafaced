@@ -27,34 +27,38 @@ function chained(fills: readonly RealFill[], held: Amount | undefined): readonly
   for (let last = path.at(-1); last; last = path.at(-1)) {
     const next = from.get(last.at)?.pop();
     if (next) path.push({ at: next.before + fillDelta(next), by: next });
-    else if (path.pop()?.by) way.push(last.by as RealFill);
+    else {
+      path.pop();
+      if (last.by) way.push(last.by);
+    }
   }
   way.reverse();
-  const fits = way.every((fill, i) => i === 0 || (way[i - 1] as RealFill).before + fillDelta(way[i - 1] as RealFill) === fill.before);
-  return fits && way.length === fills.length ? way : null;
+  let is = begin;
+  for (const fill of way) {
+    if (fill.before !== is) return null;
+    is += fillDelta(fill);
+  }
+  return way.length === fills.length ? way : null;
 }
 
 /** The oldest first, and those of one market and one millisecond as they were made. */
 export function orderSameMsFills(lines: readonly RealFill[]): RealFill[] {
-  const sorted = [...lines].sort((a, b) => a.atMs - b.atMs);
+  const moments = new Map<number, Map<string, RealFill[]>>();
+  for (const fill of [...lines].sort((a, b) => a.atMs - b.atMs)) {
+    const coins = moments.get(fill.atMs) ?? new Map<string, RealFill[]>();
+    moments.set(fill.atMs, coins);
+    const there = coins.get(fill.coin);
+    if (there) there.push(fill);
+    else coins.set(fill.coin, [fill]);
+  }
   const held = new Map<string, Amount>();
-  for (let i = 0; i < sorted.length;) {
-    let end = i;
-    const places = new Map<string, number[]>();
-    for (; end < sorted.length && sorted[end]?.atMs === sorted[i]?.atMs; end += 1) {
-      const { coin } = sorted[end] as RealFill;
-      const there = places.get(coin);
-      if (there) there.push(end);
-      else places.set(coin, [end]);
-    }
-    for (const [coin, at] of places) {
-      const told = at.map((n) => sorted[n] as RealFill);
-      const made = (at.length > 1 ? chained(told, held.get(coin)) : null) ?? told;
-      made.forEach((fill, n) => (sorted[at[n] as number] = fill));
+  const all: RealFill[] = [];
+  for (const coins of moments.values())
+    for (const [coin, told] of coins) {
+      const made = (told.length > 1 ? chained(told, held.get(coin)) : null) ?? told;
+      for (const fill of made) all.push(fill);
       const last = made.at(-1);
       if (last) held.set(coin, last.before + fillDelta(last));
     }
-    i = end;
-  }
-  return sorted;
+  return all;
 }
