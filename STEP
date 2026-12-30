@@ -1,2 +1,3 @@
-t=await home('laptop'); const p=t.page; await t.go('/money'); await t.draws(20);
-print(p.url()); print('BUTTONS', (await p.locator('main button:visible, main a:visible').allInnerTexts()).filter(Boolean).slice(0,60));
+t=await home('laptop'); const p=t.page; await p.waitForTimeout(3000);
+print((await p.locator('main, body').first().innerText()).slice(0,1200));
+print('BUTTONS', (await p.locator('button:visible, a:visible').allInnerTexts()).filter(Boolean).slice(0,70).join(' | ').replace(/\n/g,' '));
