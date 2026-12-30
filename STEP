@@ -1,0 +1,146 @@
+const sha='e42b992a3375f02251d066cf09948e7dbce59180';
+if(kit.HOST!=='app.local-test.invalid'||kit.readStatus().sha!==sha||new URL(page.url()).hostname!==kit.HOST)throw Error('isolated tester only');
+page.setDefaultTimeout(6500);
+const V=await import(process.cwd()+'/apps/customer/tests/real-app/venue.mjs');
+const rd=async(p,x)=>(await V.venueRecord(user,p,x)).value;
+const read=async()=>{const [b,p,o,h,f]=await Promise.all([rd('/balances'),rd('/positions'),rd('/open-orders'),rd('/order-history'),rd('/fills',{since:new Date(0).toISOString()})]);return {balances:b.map(x=>[x.asset,x.free,x.locked]),positions:p.length,open:o.length,orders:h.length,fills:f.length}};
+const W=ms=>page.waitForTimeout(ms),K=async(k,ms=520)=>{await page.keyboard.press(k);await W(ms)};
+const one=page.locator('form.orderForm:visible').first(), dial=page.locator('dialog[open]').last();
+const txt=async el=>(await el.innerText()).replace(/\n+/g,' | ');
+const chartInfo=()=>page.evaluate(()=>[...document.querySelectorAll('.box[data-box]')].filter(x=>x.querySelector('canvas')).map(e=>[e.querySelector('.boxMore')?.getAttribute('aria-label'),...Array.from(e.querySelectorAll('canvas')).map(c=>[c.clientWidth,c.clientHeight,c.parentElement.className])]));
+const draft=()=>one.evaluate(f=>({market:f.getAttribute('aria-label'),fields:[...f.querySelectorAll('input')].filter(x=>x.offsetParent).map(x=>[x.closest('[data-label]')?.dataset.label??x.closest('label')?.innerText,x.type==='checkbox'?x.checked:x.value]),pressed:[...f.querySelectorAll('[aria-pressed=true],[aria-selected=true],[aria-checked=true],[aria-label="Size in"]')].map(x=>x.innerText)}));
+const snapshot=async(name)=>{print(name,await draft(),await page.evaluate(()=>({url:location.pathname+location.search,back:document.querySelector('[data-goes=comparison]')?.innerText,focus:(document.activeElement?.getAttribute('aria-label')??document.activeElement?.innerText)?.slice(0,28),answer:document.querySelector('.inkAnswer')?.innerText?.replace(/\n+/g,' | '),query:document.querySelector('dialog[open] [role=combobox]')?.value})));await t.snap(name)};
+const field=l=>one.locator('[data-label="'+l+'"] input'), btn=name=>one.getByRole('button',{name,exact:true});
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b), check=(test,why)=>{print(test?'PASS':'FAIL',why);if(!test)throw Error(why)};
+const sent=[];const track=r=>{const p=new URL(r.url()).pathname;if(r.method()==='POST'&&/order|submit|exchange|replay\/run|venue\/(prepare|submit)/i.test(p))sent.push(p)};page.on('request',track);
+const before=await read();print('before',sha,before);
+try {
+const chart=c=>page.locator('.box[data-box]').filter({has:page.locator('[aria-label="'+c+' 15m box"]')}).locator('.plot').first();
+const pick=async(c,y=.64,button='left')=>{const plot=chart(c);const box=await plot.boundingBox();await plot.click({button,position:{x:Math.round(box.width*.55),y:Math.round(box.height*y)}});await W(800);print('pick',c,await dial.isVisible()?await txt(dial):'no question')};
+const quote=async()=>{await one.getByRole('combobox',{name:'Size in'}).click();await one.locator('[data-unit="quote"]').click();await W(350)};
+const expectMarket=async c=>check((await draft()).market==='Order for '+c+'-PERP','ticket on '+c);
+const compare=async()=>{await K('Control+k');await page.keyboard.type('compare btc eth',{delay:25});await page.locator('.inkBoth button').first().waitFor();await W(800);print('compare',await txt(page.locator('.inkAnswer')))};
+const back=page.locator('[data-goes=comparison]');
+const repeat=async()=>{await page.locator('.inkBoth button').first().waitFor();await W(600);check(await dial.getByRole('combobox').inputValue()==='compare btc eth'&&await dial.getByRole('combobox').evaluate(e=>document.activeElement===e),'same comparison and keyboard focus restored')};
+const values=async(c,size,price,stop)=>{await expectMarket(c);const v=Object.fromEntries((await draft()).fields);check(v.Size===size&&v['Limit price']===price&&v[c==='ETH'?'Auto-sell price':'Auto-close price']===stop,c+' size, limit, and stop restored')};
+// The exchange sees no order, even in case a key ever wrongly fires Confirm. Count any attempts as failures.
+const blocked=[];
+const deny=async route=>{blocked.push(new URL(route.request().url()).pathname);await route.abort('blockedbyclient')};
+const postURL=/\/api\/v1\/(venue\/(submit|prepare)|replay\/run)(?:\?.*)?$/;
+await page.route(postURL,deny);
+const inspected=async()=>page.evaluate(()=>{
+const a=document.activeElement,f=a?.closest('form'),modal=document.querySelector('dialog[open]');
+return {focus:[a?.tagName,a?.getAttribute('aria-label')||a?.closest('[data-label]')?.dataset.label||a?.innerText?.slice(0,24),f?.getAttribute('aria-label'),a?.selectionStart,a?.selectionEnd],dialog:modal?.getAttribute('aria-label'),forms:[...document.querySelectorAll('form.orderForm')].filter(f=>f.getClientRects().length).map(f=>f.getAttribute('aria-label')),charts:[...document.querySelectorAll('.box[data-box] .chart[data-market]')].map(e=>[e.closest('[data-box]').dataset.box,e.dataset.market,e.closest('[data-box]').querySelector('.boxMore')?.getAttribute('aria-label')]),back:document.querySelector('[data-goes=comparison]')?.innerText};
+});
+const attach=async()=>page.evaluate(()=>{
+if(window.__recordKeys)return;
+const events=[];window.__recordKeys=events;
+const note=s=>events.push([Math.round(performance.now()),s]);
+const target=e=>(e.closest("[data-box]")?.dataset.box??"-")+" "+e.tagName+':'+(e.getAttribute('aria-label')||e.closest('[data-label]')?.dataset.label||e.innerText?.slice(0,18)||'').replaceAll('\n',' ');
+document.addEventListener('keydown',e=>{if(!['Enter','Escape','q','Q','b','B','s','S','1','2','3','4','5','6','7','8','9'].includes(e.key))return;const t=target(e.target);const n=events.length;note('down '+e.key+' '+(e.repeat?'repeat ':'')+t);queueMicrotask(()=>{if(events[n]&&e.defaultPrevented)events[n][1]+=' prevented'})},true);
+document.addEventListener('keyup',e=>{if(e.key==='Enter')note('up Enter')},true);
+document.addEventListener('click',e=>{if(e.target.closest('dialog[open] .confirmFoot'))note('CONFIRM CLICK')},true);
+document.addEventListener('submit',e=>note('form submit '+target(e.target)),true);
+document.addEventListener('focusin',e=>{if(e.target.closest('dialog[open],.orderForm'))note('focused '+target(e.target))},true);
+document.addEventListener('pointerdown',e=>note('pointerdown '+target(e.target)),true);
+document.addEventListener('pointerup',e=>note('pointerup '+target(e.target)),true);
+let last='';let tell='';
+const frame=()=>{const message=document.querySelector('.notice')?.innerText||'';if(message!==tell){if(/ticket.*edit|ticket.*review/.test(tell)&&!message)note('selection hint gone');tell=message;if(/ticket.*edit|ticket.*review/.test(tell))note('notice '+tell)}const now=[[...document.querySelectorAll("form.orderForm")].map(f=>f.getAttribute("aria-label")).join("+"),document.querySelector('dialog[open]')?.getAttribute('aria-label'),document.querySelector('.inkBoth')?'comparison':'',document.querySelector('dialog[open] .confirmFoot button:enabled')?'enabled':''].join(' ');if(now!==last){last=now;note('frame '+now)}requestAnimationFrame(frame)};requestAnimationFrame(frame);
+});
+await attach();const trace=async label=>{const events=await page.evaluate(()=>window.__recordKeys.splice(0));const first=events[0]?.[0]??0;print(label,events.map(([n,v])=>[n-first,v]));check(!events.some(([n,v])=>v==='CONFIRM CLICK')&&!sent.length&&!blocked.length,'no confirm clicks or exchange requests');return events};
+const holdEnter=async(count=14)=>{await page.keyboard.down('Enter');try{await W(360);for(let i=0;i<count;i++){await page.keyboard.down('Enter');await W(75)}}finally{await page.keyboard.up('Enter')}await W(200)};
+const forms=()=>page.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>{const b=f.closest('[data-box]'),r=f.getBoundingClientRect();return {id:b?.dataset.box,market:f.getAttribute('aria-label'),link:b.querySelector('.ring')?.dataset.link,shown:!!f.getClientRects().length,xy:[Math.round(r.x),Math.round(r.y)],pressed:[...f.querySelectorAll('[aria-pressed=true],[aria-label="Size in"]')].map(x=>x.innerText),values:[...f.querySelectorAll('[data-label] input')].map(e=>[e.closest('[data-label]')?.dataset.label,e.value]),action:f.querySelector('.orderAction button.cta')?.innerText?.slice(0,42),focus:f.contains(document.activeElement)?document.activeElement.closest('[data-label]')?.dataset.label:null}}));
+const report=async tag=>{print(tag,await forms(),await inspected());await t.snap(tag)};
+const ID=n=>'ticket'+n, menu=n=>page.locator('[data-menu="'+ID(n)+'"]:visible'), form=n=>page.locator('[data-box="'+ID(n)+'"] form.orderForm:visible');
+const setMarket=async(n,c,own)=>{await menu(n).click();await page.getByRole('button',{name:own?'Alone':/^Group 1, with the order/}).filter({visible:true}).click();await W(400);if(!await page.getByRole('button',{name:'Change market',exact:true}).filter({visible:true}).isVisible())await menu(n).click();await page.getByRole('button',{name:'Change market',exact:true}).filter({visible:true}).click();await page.getByRole('textbox',{name:'Find market'}).fill(c);await W(300);await page.locator('.pickRow:visible').first().click();await W(700);check((await form(n).getAttribute('aria-label'))==='Order for '+c+'-PERP','selected '+c+' on '+n)};
+const setDraft=async(n,c)=>{const f=form(n),short=c==='BTC',b=name=>f.getByRole('button',{name,exact:true}),fill=async(l,v)=>f.locator('[data-label="'+l+'"] input').fill(v);check((await f.getAttribute('aria-label'))==='Order for '+c+'-PERP','typing on '+c);
+await b(short?'Sell / Short':'Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('combobox',{name:'Size in'});if(!/USDC/.test(await txt(u))){await u.click();await page.locator('[data-unit="quote"]:visible').click()}await W(350);
+await fill('Size',short?'731':'237');await fill('Limit price',short?'51234':'2901');await fill(short?'Auto-close price':'Auto-sell price',short?'53789':'2803');await W(450)};
+try{
+const order=c=>'Order for '+c+'-PERP';
+const reviewOf=async()=>await dial.isVisible()?await txt(dial):'';
+const toast=()=>page.evaluate(()=>document.body.innerText.match(/(?:Choose the|Open the) (?:ETH|BTC)(?:-PERP)? ticket[^.\n]*\./)?.[0]??null);
+const neutral=async()=>check((await inspected()).focus[0]==='BODY'&&!await dial.isVisible(),'neutral page focus');
+const choice=async(c,tag,held=false)=>{await compare();const picks=await page.locator('.inkBoth button').allInnerTexts();const i=picks.findIndex(x=>x.includes('Open '+c));check(i>=0,'choice available '+c);await trace('prior');if(held&&i===0)await holdEnter();else await K(i?'Control+Enter':'Enter',620);await neutral();const e=await trace(tag+' selection');check(!e.some(([,s])=>s.startsWith('form submit'))&&await back.isVisible(),'market change only');await report(tag)};
+const closeComparison=async()=>{await K('Escape',500);await repeat();await K('Escape',240);await K('Escape',400);check(!await dial.isVisible(),'left comparison')};
+const search=async(c,tag)=>{await K('Control+k');await page.keyboard.type(c.toLowerCase(),{delay:20});await W(950);print('search',await txt(dial));check((await txt(dial)).includes('Open '+c),'market offered '+c);await trace('prior');await K('Enter',620);await neutral();await trace(tag+' selection');await report(tag)};
+const enter=async(tag,n,c,mode,held=false,focus=false)=>{
+if(!focus)await neutral();else check((await forms()).some(x=>x.id===ID(n)&&x.focus==='Size'),'deliberate Size focus on '+n);
+await trace('prior');if(held)await holdEnter();else await K('Enter',mode==='review'?950:400);
+const frames=await trace(tag+' events ms'),submits=frames.map(x=>x[1]).filter(s=>s.startsWith('form submit'));const words=await reviewOf(),msg=await toast();
+print(tag,'submits',submits,'prompt',msg,'review',words.slice(0,560),await inspected());await t.snap(tag);
+if(held)check(frames.filter(([,s])=>s.includes('repeat ')).length===14,'14 repeated keydowns');
+if(mode==='choose'||mode==='open'){check(!submits.length&&!words,'no local submission or review');check(msg?.toLowerCase().startsWith(mode+' the '+c.toLowerCase()),'specific prompt for '+mode+' '+c);return}
+check(submits.length===1&&submits[0].includes(ID(n)+' FORM:'+order(c)),'only '+ID(n)+' '+c+' received submit');
+if(mode==='review'){check(words.startsWith('Review')&&words.includes('Buy '+c+' futures'),'review matches '+c);await K('Escape',480);check(!await dial.isVisible(),'left review');return words}
+check(!words,'no dialog before permission');
+};
+const focusSize=async(n,c)=>{await neutral();await K('Shift+KeyQ',320);const f=await forms();print('shortcut',await inspected());check(f.some(x=>x.id===ID(n)&&x.market===order(c)&&x.focus==='Size'),'Shift+Q selects matching field')};
+const size=async n=>{await form(n).locator('[data-label="Size"] input').click();await W(160)};
+const fillDesk=async(n,on=true)=>{await menu(n).click();await page.getByRole('button',{name:on?/^Fill the desk/:/^Back to the desk/}).click();await W(780)};
+const edits=['1','2','3','4','5','6','7','8','9','s','b','Shift+KeyS','Shift+KeyB','Shift+KeyQ'];
+const typed=x=>[x.market,x.pressed.slice(0,3).map(k=>k.toLowerCase()),x.values];
+const current=async()=>Object.fromEntries((await forms()).map(x=>[x.id,typed(x)]));
+const put=async(n,l,v)=>{const q=form(n).locator('[data-label="'+l+'"] input');await q.click();await page.keyboard.press('Control+a');await page.keyboard.type(v,{delay:26});await W(170);check(await q.inputValue()===v,'typed '+l+' '+v+' in '+n)};
+const distinct=async(replay=false)=>{const prepare=replay?choose:setDraft;await prepare(1,'ETH');await prepare(2,'ETH');const first=(await current()).ticket1;await put(2,'Size','321');await put(2,'Limit price',replay?'1510':'2910');await put(2,'Auto-sell price',replay?'1440':'2840');check(equal(first,(await current()).ticket1),'editing second leaves first');const second=(await current()).ticket2;await put(1,'Size','239');await put(1,'Size','237');check(equal(second,(await current()).ticket2),'editing first leaves second')};
+const protect=async(tag,c='ETH',mode='choose')=>{
+await neutral();const orig=await current();print(tag,'original',orig);await trace('prior');
+for(const k of ['Shift+KeyQ',...edits]){
+await K(k,240);const now=await current(),a=await inspected(),msg=await toast();print(tag,k,a.focus[0],msg,equal(orig,now)?'unchanged':now);
+check(equal(orig,now)&&a.focus[0]==='BODY'&&!a.dialog,'no change or focus move for '+k);
+if(k==='Shift+KeyQ'){check(msg?.toLowerCase().startsWith(mode+' the '+c.toLowerCase())&&msg.includes('edit'),'named '+mode+' instruction');await t.snap(tag+'-q')}
+}
+const log=await trace(tag+' shortcut events');check(!log.some(([,s])=>s.includes('focused ticket')||s.startsWith('form submit')),'no transient ticket focus or submit');
+await enter(tag+'-enter',0,c,mode,true);check(equal(orig,await current()),'no draft mutation after held Enter')};
+const byID=async n=>(await forms()).find(x=>x.id===ID(n));
+const stable=x=>[x.market,x.values];
+const changes=async(n,tag)=>{
+await neutral();const other=await byID(3-n);print(tag,'prior',await forms());await trace('prior');
+for(const key of edits.slice(0,-1)){
+const before=await byID(n);await K(key,320);const after=await byID(n),mate=await byID(3-n);print(tag,key,typed(after),mate&&stable(mate), (await inspected()).focus[0]);
+if(other)check(mate&&equal(stable(other),stable(mate))&&(!mate.shown||equal(typed(other),typed(mate))),'other draft stable '+key);
+check(!await dial.isVisible(),'no dialog on '+key);
+if(/[1-9]/.test(key))check(!equal(before.values,after.values)||!equal(before.pressed,after.pressed),'unique size update '+key);
+else {const side=key.toLowerCase().endsWith('s')?'short':'long',kind=key.startsWith('Shift')?'limit':'market',p=after.pressed.join(' ').toLowerCase();check(p.includes(side)&&p.includes(kind),'correct side and kind '+key)}
+}
+await focusSize(n,'ETH');const e=await trace(tag+' shortcut events');check(!e.some(([,s])=>s.includes('focused '+ID(3-n))||s.startsWith('form submit')),'no other focus or local submission');await report(tag+'-after')
+};
+const tab=n=>page.locator('[data-tab="'+ID(n)+'"]:visible');
+const stack=async()=>{const b=page.locator('.box[data-box="ticket2"]:visible'), dest=await page.locator('.box[data-box="ticket1"]:visible').boundingBox();
+const pt=await b.evaluate(e=>{const r=e.getBoundingClientRect();for(let y=r.y+5;y<r.y+33;y+=5)for(let x=r.x+12;x<r.right-8;x+=5){const h=document.elementFromPoint(x,y);if(h?.closest('[data-tab],.head,.tools,.strip')&&(!h.closest('button,select,input,label,[popover]')||h.closest('[data-tab]')))return [x,y,h.className]}});
+print('tab drag',pt,dest);check(!!pt,'found handle');await page.mouse.move(pt[0],pt[1]);await page.mouse.down();try{await page.mouse.move(dest.x+dest.width*.48,dest.y+dest.height*.45,{steps:24});await W(300);print('target',await page.locator('.landing:visible').allInnerTexts());check(!!await page.locator('.landing[data-onto=true]:visible').count(),'tab drop target')}finally{await page.mouse.up()}await W(850);check(await tab(1).isVisible()&&await tab(2).isVisible(),'true sibling tabs')};
+const explicit=async(tag,n)=>{const words=await enter(tag,n,'ETH','review',true,true);check(n===1?words.includes('0.159 ETH')&&words.includes('1,420'):words.includes('0.2125 ETH')&&words.includes('1,440'),'explicit size and stop for '+ID(n))};
+const pair=async tag=>{await search('ETH',tag);const orig=await current();await protect(tag);await burst(tag);for(const n of [1,2]){await size(n);await explicit(tag+'-input-'+n,n);check(equal(orig,await current()),'both drafts unchanged after review '+n)}};
+const reopen=async(n,tag)=>{const orig=await current();check(!(await byID(n)).shown&&!!(await byID(3-n)).shown,'sibling hidden');await trace('prior');await tab(n).click();await W(750);await report(tag);const frames=await trace(tag+' reopening');check(!frames.some(([,s])=>s.includes('focused ticket')||s.startsWith('form submit')),'no delayed focus or review');check((await byID(n)).shown&&!(await byID(3-n)).shown&&equal(orig,await current()),'both drafts retained on tab change')};
+const burst=async tag=>{
+const orig=await current();await neutral();await trace('prior');
+for(const k of ['Shift+KeyQ','Enter','Shift+KeyQ','5','s','Shift+KeyB','Enter'])await page.keyboard.press(k);
+await W(620);const frames=await trace(tag+' buffered');print(tag,'after burst',await toast(),await current());check(!frames.some(([,s])=>s.includes('focused ticket')||s.startsWith('form submit')||s.includes('Review ·'))&&equal(orig,await current())&&!await dial.isVisible()&&(await inspected()).focus[0]==='BODY','no transient, unintended focus or draft change in burst');
+};
+const seen=async(tag,mode=null)=>{
+ const state=await page.evaluate(()=>[...document.querySelectorAll('.notice')].map(e=>[e.innerText,e.checkVisibility({opacityProperty:true,visibilityProperty:true})]));
+ const msg=await toast();const ok=mode?!!(msg?.includes('ETH-PERP')&&msg.includes(mode)&&state.some(([s,v])=>v&&s.includes(msg))):!msg&&!state.some(([s,v])=>v&&s.includes('ETH-PERP ticket'));
+ print(ok?'CLEAR-CHECK PASS':'CLEAR-CHECK FAIL',tag,'expected',mode,'actual',state,await inspected());await t.snap(tag);return ok;
+};
+const askEdit=async tag=>{await neutral();await trace('before edit');await K('Shift+KeyQ',400);await trace(tag+' shortcut events');await neutral();check(await seen(tag,'edit'),'edit hint displayed')};
+const pairSetup=async replay=>{await setMarket(1,'ETH',false);await menu(1).click();await page.getByRole('button',{name:/^Duplicate/}).click();await W(950);await setMarket(2,'ETH',true);await distinct(replay);check((await forms()).filter(x=>x.shown&&x.market===order('ETH')).length===2,'two ETH drafts')};
+const choose=async(n,c)=>{
+const f=form(n),b=name=>f.getByRole('button',{name,exact:true}),fill=async(l,v)=>f.locator('[data-label="'+l+'"] input').fill(v);
+const btc=c==='BTC';check((await f.getAttribute('aria-label'))==='Order for '+c+'-PERP','editing '+c);
+await b('Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('combobox',{name:'Size in'});if(!/USDC/.test(await txt(u))){await u.click();await page.locator('[data-unit="quote"]:visible').click()}await W(350);
+await fill('Size',btc?'731':'237');await fill('Limit price',btc?'49100':'1490');if(!await f.locator('[data-label="Auto-sell price"] input').isVisible()){await f.locator("label").filter({hasText:/^Auto-sell$/}).locator("input").check()}
+await fill('Auto-sell price',btc?'48950':'1420');await W(450);print('prepared',n,(await txt(f)).slice(0,760));
+};
+await kit.price('BTC',50000);await kit.price('ETH',3000);await kit.price('SOL',150);await page.setViewportSize({width:2200,height:1500});
+await page.goto('https://app.local-test.invalid/replay');await attach();await W(2900);
+const sample=page.getByRole('button',{name:/Try a recorded session|2.5 BTC long/}).first();
+await sample.waitFor({timeout:13000});print('recorded session',await txt(sample));await sample.click();
+await page.locator('.rp-desk-screen').waitFor({timeout:12000});await W(2000);
+print('simulation',await txt(page.locator('.rp-desk-quiet')));await report('00-replay-start');print('first ticket',(await txt(one)).slice(0,700));
+await pairSetup(true);await search('ETH','01-two-eth');const orig=await current();
+await enter('02-selection',0,'ETH','choose');check(await seen('03-review-hint','review'),'review selection prompt visible');await trace('reset');
+await size(1);await trace('direct size focus');await seen('04-size-selected');
+const w=await enter('05-explicit',1,'ETH','review',false,true);check(w.includes('0.159 ETH')&&w.includes('1,420'),'intended size and stop');await seen('06-escaped');await W(6200);await seen('07-later');
+await search('ETH','08-neutral');await askEdit('09-edit-hint');await trace('reset');await stack();await trace('stack events');await seen('10-sole-visible');await focusSize(2,'ETH');await trace('sole shortcut events');await seen('11-sole-focused');check(equal(orig,await current()),'both Replay drafts unchanged');
+}finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
+}finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
