@@ -1,6 +1,17 @@
 try{const f=t.f,wait=kit.wait,s=kit.squash,k=page.keyboard,btn=(name,within=page)=>within.getByRole('button',{name,exact:true}).filter({visible:true}).first();page.setDefaultTimeout(5500);
-await wait(1200)
-t.modal=async()=>({dialog:await page.locator('dialog[open], [role=dialog]:visible').evaluateAll(xs=>xs.map(x=>x.innerText.slice(0,180))),visible:await t.view(),clicks:await page.locator('dialog[open] button:visible,[role=dialog]:visible button:visible').allInnerTexts()})
-await t.command('unstar ETH',/stop watching/i,print)
-print('stage',await t.modal())
+t.dismiss=async()=>{for(let i=0;i<5&&await page.locator("dialog[open], [role=dialog]:visible").count();i++){await k.press('Escape');await wait(250)}}
+t.find=async(query,re,log)=>{
+await t.dismiss()
+await wait(350)
+await k.press('Control+k')
+const field=page.getByRole('combobox').filter({visible:true}).last()
+await field.fill(query)
+await wait(650)
+const option=page.getByRole('option').filter({hasText:re}).first()
+log('choice',await field.inputValue(),await s(option))
+if(await option.isVisible()){await option.click();await wait(1400);return true}
+log('fallback',(await s(page.locator('.found:visible'))).slice(0,100));return false
+}
+await t.find('unstar ETH',/stop watching/i,print)
+print('action',await t.modal())
 }catch(e){print('step',e.message.split('\n')[0].slice(0,160))}
