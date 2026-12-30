@@ -16,5 +16,15 @@ const face=await s(b('Margin mode and leverage'));if(!face.includes(mode)||!face
 await ticket.getByRole('combobox',{name:'Size in'}).click();await ticket.locator('[role=option][data-unit=base]').click();await ticket.getByRole('textbox',{name:'Size',exact:true}).fill(size);
 await ticket.getByRole('checkbox',{name:'Auto-sell',exact:true}).setChecked(!!stop);if(stop)await ticket.getByRole('textbox',{name:'Auto-sell price',exact:true}).fill(String(stop));if(target){if(await b('+ Target',ticket).isVisible())await b('+ Target',ticket).click();await ticket.getByRole('textbox',{name:'Target price'}).fill(String(target))}await wait(700);
 const review=ticket.getByRole('button',{name:/^Review/});if(await review.isVisible()&&await review.isEnabled()){await review.click();await wait(800);const words=(await s(d)).replaceAll(',','');print(face,words.slice(0,185));if(words.includes(size+' '+coin)&&(stop?words.includes('Auto-sell at '+stop):words.includes('no auto-sell'))&&(!target||words.includes('Target at '+target)))return await send('Confirm buy '+coin);print(words)}else print('review disabled',await review.isDisabled(),(await s(ticket)).slice(0,650));return false};
-const p=await book(),eth=p.positions[0];if(!eth||eth.size!=='0.1'||eth.marginMode!=='isolated'||eth.entryPrice!=='3000.1'||p.orders.length!==(limit?0:2)){await state();return}await kit.price('ETH',limit===59?2430:limit===70?2200:3060);await state();await orderHistory();await match();await reload();await check();await history();if(!limit){await kit.price('ETH',2850);await state();await kit.price('ETH',3000);if((await fills()).length===2)await buy('BTC','0.005',58000,63000)}
+const btc=x=>x.symbol==='BTC-PERP',snapshot=async()=>{const p=await book();return JSON.stringify([p.positions.filter(btc),p.orders.filter(btc)])},original=await snapshot();
+if((await fills()).length!==3||JSON.parse(original)[1].length!==2)return;
+for(const price of [2200,2450,2430]){
+if((await book()).positions.length!==1||original!==await snapshot())break;
+if(price!==2200)await kit.price('ETH',3000);
+await go(desk);
+if(!await buy('ETH','0.1',false,3150))break;
+const p=await book(),eth=p.positions.find(x=>x.symbol==='ETH-PERP');if(!eth||eth.marginMode!=='isolated'||eth.entryPrice!=='3000.1'||p.orders.length!==3||original!==await snapshot())break;
+await kit.price('ETH',price);print('mark',price,'BTC unchanged',original===await snapshot());await state();await orderHistory(3);await match();await reload();print('same BTC after reload',original===await snapshot());await history();
+}
+if(original===await snapshot()&&(await fills()).length===9){print((await s(await tab('Open orders'))).slice(0,365));const before=await book();await kit.price('BTC',58000);const h=await read('order-history');print('BTC original exits',before.orders.map(x=>describe(h.find(y=>y.order.venueOrderId===x.venueOrderId).order)));await reload();await state(true);await check();await history(true)}
 }finally{page.off('response',hear)}
