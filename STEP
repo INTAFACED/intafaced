@@ -1,5 +1,4 @@
-t = await home('laptop'); page = t.page; await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(6000);
-const txt = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
-print(page.url()); print((await txt()).slice(-900));
-await t.snap('l-account-empty');
+const txt = (await page.locator('body').innerText()).replace(/\s+/g,' ');
+const i = txt.indexOf('Your account'); 
+print(txt.match(/.{0,150}protected.{0,150}/gi));
+await t.snap('l-account-empty2');
