@@ -1,8 +1,12 @@
-const p = (await open('phone')).page;
-const cdp = await p.context().newCDPSession(p);
+const ph = await open('phone'); const ctx = ph.page.context();
+const { credentials } = await ph.keep();
+const a = await ctx.newPage(); a.setDefaultTimeout(30000);
+const cdp = await ctx.newCDPSession(a);
 await cdp.send('WebAuthn.enable');
-try { const a = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version:'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } }); print('added'); } catch(e) { print(e.message.slice(0,200)); }
-await p.getByText('Make my main key',{exact:true}).click();
-await p.waitForTimeout(9000);
-await (await open('phone')).snap('p-key2');
-print((await p.locator('body').innerText()).replace(/\n+/g,'\n').slice(-900));
+const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version:'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } });
+for (const credential of credentials) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential });
+await a.goto(new URL('/money', ph.page.url()).href); await a.waitForTimeout(8000);
+const box = a.getByRole('combobox', { name: 'Search or say what to do' });
+await box.click(); await box.fill('protect my money'); await a.waitForTimeout(3000); await box.press('Enter'); await a.waitForTimeout(5000);
+await a.getByText('Make my main key',{exact:true}).click(); await a.waitForTimeout(12000);
+print((await a.locator('body').innerText()).replace(/\n+/g,'\n').split('Activity').pop().slice(0,1500));
