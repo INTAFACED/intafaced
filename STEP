@@ -1,7 +1,12 @@
-print(await t.long('ETH', 3560, {stop:false}).catch(e=>String(e).slice(0,300)));
-print(String(await kit.venueMoney(user)));
-await kit.price('ETH',2000); await kit.wait(6000);
-print('free', String(await kit.venueMoney(user)), (await kit.venueBook(user)).positions.length);
+const pane=page.locator('.m-form'), to='0x'+'7'.repeat(8)+'1234567890abcdef1234567890abcdef';
+await page.goto('https://app.local-test.invalid/money/move?do=send'); await kit.wait(5000);
+await pane.getByRole('button',{name:/^New/}).first().click(); await pane.getByPlaceholder('0x…').fill(to); await pane.getByPlaceholder('0',{exact:true}).fill('144');
+await pane.getByRole('button',{name:'Trading',exact:true}).or(pane.getByRole('radio',{name:'Trading'})).or(pane.getByRole('tab',{name:'Trading'})).first().click().catch(()=>{}); await kit.wait(1500);
+await page.locator('.m-go:not([aria-disabled=true]):not([disabled])').click();
+const hold=pane.locator('button.hold'); await hold.waitFor();
+for(const end=Date.now()+45000;;await kit.wait(300)){ const four=page.locator('.four input'); if(await four.count() && !(await four.inputValue())) await four.fill(to.slice(-4)); for(const box of await page.locator('.m-check').all()) if(!(await box.locator('input').isChecked())) await box.locator('input').check({force:true}); if((await hold.getAttribute('aria-disabled'))!=='true') break; if(Date.now()>end) throw Error('off'); }
+await hold.click({delay:1300}); await kit.wait(12000);
+print('free', String(await kit.venueMoney(user)));
 await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await kit.wait(9000);
 await t.snap('wiped-desk');
 print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,80}(Too little|Add money).{0,80}/)?.[0]);
