@@ -1,8 +1,4 @@
-page.setDefaultTimeout(5000);
-await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-let h = page.getByRole('button',{name:/Hold to buy/});
-if (!await h.count()) { print('review closed by Escape'); return; }
-const r = await h.boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
-await page.waitForTimeout(9000);
-await t.snap('swap-after');
-let b = await page.locator('body').innerText(); const i=b.indexOf('Ethereum\n\nETH, coin'); print(b.slice(-1500));
+page.setDefaultTimeout(4000);
+await t.snap('after-escape');
+let b = await page.locator('body').innerText(); print(b.slice(0,120)); const i=b.indexOf('It lands'); print(i<0?'no form':b.slice(i-200,i+500));
+print((await page.locator('button:visible').allInnerTexts()).join(' | ').replace(/\n/g,' ').slice(-500));
