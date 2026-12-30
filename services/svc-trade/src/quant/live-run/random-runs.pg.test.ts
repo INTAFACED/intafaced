@@ -1569,12 +1569,13 @@ class Story {
     const place = (await this.judge.stored()).find((one) => one.run_id === runId)?.place;
     const shown: Sign[] = [];
     for (let looks = r.whole(1, run.follows ? 5 : 3); looks > 0; looks -= 1) {
-      const mayWait = place !== undefined && (await this.judge.isCloseOnItsWay(place));
+      const mayWait = place !== undefined && ((await this.judge.isCloseOnItsWay(place)) || (await this.judge.isOpeningOnItsWay(place)));
       const answer = await this.asks(`close ${short(runId)} themselves`, () => caller.bringBack({ runId, closes: true }));
       if (!('no' in answer) && answer.is.sign) shown.push(answer.is.sign);
       else if ('no' in answer && !this.isShaky && !mayWait && (await this.holds(run)))
         this.must(false, `they can't close what ${short(runId)} holds: ${answer.no}`);
       await this.pass(r.one([SECOND, 20 * SECOND])!);
+      await this.tick();
       // At another price the order they were shown closes nothing any more, and they are shown another one.
       if (looks > 1 && r.is(0.5)) await this.price(r.one([-0.01, 0.01])!);
     }
