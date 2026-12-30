@@ -1,11 +1,7 @@
-const p = await open('phone'); const ctx = p.page.context();
-const np = await ctx.newPage(); np.setDefaultTimeout(12000);
-const c = await ctx.newCDPSession(np); await c.send('WebAuthn.enable');
-await c.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
-await np.goto(p.page.url()); await np.waitForTimeout(7000);
-print(np.url().replace(/0x[0-9a-fA-F]+/g,'0x…'));
-let m = np.getByRole('button', { name: 'Make my main key' });
-if (!(await m.count())) { const b = np.getByRole('button', { name: /Protect your money/ }).first(); if (await b.count()) { await b.click(); await np.waitForTimeout(5000); } }
-if (await m.count()) { await m.first().click(); await np.waitForTimeout(8000); }
-const t_ = await np.locator('body').innerText(); print(t_.slice(-1500));
-globalThis.np = np;
+const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1]; np.setDefaultTimeout(6000);
+print('pages', pages.length);
+await np.getByRole('button', { name: /Protect your money Now whoever/ }).first().click(); await np.waitForTimeout(4000);
+const m = np.getByRole('button', { name: 'Make my main key' });
+print('make', await m.count());
+if (await m.count()) { await m.first().click(); await np.waitForTimeout(6000); }
+print((await np.locator('body').innerText()).slice(-1300));
