@@ -1,7 +1,7 @@
 const q=__p.page; q.setDefaultTimeout(5000);
-await q.getByText('Ethereum',{exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(1500);
-await q.getByText('From my wallet',{exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(800);
-await __p.snap('phone-wallet-form');
-print((await q.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n/g,' ').slice(-600));
-print(await q.getByRole('textbox').filter({visible:true}).count(), 'textboxes');
-let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(-600));
+await q.getByRole('textbox').filter({visible:true}).first().fill('30'); await q.waitForTimeout(2000);
+await q.getByRole('button',{name:/^Review/}).filter({visible:true}).first().click(); await q.waitForTimeout(1800);
+await __p.snap('phone-swap-review');
+await __phold(); await q.waitForTimeout(12000);
+await __p.snap('phone-swap-after');
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.lastIndexOf('Buy ETH for $30')-100).slice(0,600));
