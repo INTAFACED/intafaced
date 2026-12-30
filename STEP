@@ -1,3 +1,6 @@
+await page.getByRole('button',{name:/Buy/}).filter({hasText:'Buy'}).first().click().catch(e=>print(e.message));
+await page.waitForTimeout(3000);
 print(page.url());
-await t.snap('home');
-print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('buy');
+const d = page.getByRole('dialog').last();
+print(await d.count() ? (await d.innerText()).slice(0,1500) : (await page.locator('body').innerText()).slice(0,1800));
