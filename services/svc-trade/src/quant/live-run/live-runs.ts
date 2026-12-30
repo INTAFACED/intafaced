@@ -33,6 +33,7 @@ import { AccountFreezeUnavailable, StrategySourceUnavailable, type AccountFreeze
 import type { HaltView, StrategyHaltRead } from './halts.js';
 import { holdsPermission, isPermissionEnding, RunPermissions, type PermissionAsked, type PermissionSigned } from './run-permission.js';
 import type { Held, RunHands, SignalRuns } from './signal-runs.js';
+import { ends, turnAway } from './run-ends.js';
 import { signalStartOf, type SignalStart } from './signal-start.js';
 import {
   liveApproveKey,
@@ -43,6 +44,7 @@ import {
   planOnWire,
   type LiveOrderKind,
   type LiveOrderRecord,
+  type LiveRunEndReason,
   type LiveRunEvent,
   type LiveRunPlanBlock,
   type LiveRunRecord,
@@ -1193,23 +1195,18 @@ export class LiveRuns {
   async stop(principal: Principal, runIdRaw: unknown, req: Record<string, unknown>): Promise<LiveRunView> {
     const r0 = await this.run(principal.userId, runIdRaw);
     const seq = seqOf(req.seq);
+    if (await this.deps.signals?.store.terms(r0)) {
+      if (STOPPABLE.includes(r0.state)) await this.deps.signals?.stop(r0, 'user_stop', req.positions !== 'keep');
+      return this.view(await this.run(r0.userId, r0.runId), null, await this.isTest());
+    }
+    await turnAway(this.deps.door.byItself, r0);
     return this.locked(r0, async () => {
       const r = (await this.deps.store.find(r0.userId, r0.runId))!;
       if (!STOPPABLE.includes(r.state)) return this.view(r, null, await this.isTest());
-      if (await this.deps.signals?.store.terms(r)) {
-        await this.deps.signals?.stop(r, 'user_stop', req.positions !== 'keep');
-        return this.view(await this.run(r.userId, r.runId), null, await this.isTest());
-      }
       try {
         const n = await this.cancelOpen(principal, r, liveStopKey(r.runId, seq));
         this.workers.delete(this.id(r));
-        const moved = await this.deps.store.move(r.userId, r.runId, STOPPABLE, {
-          state: 'stopped',
-          endReason: 'user_stop',
-          stoppedAt: this.deps.now(),
-          stopSeq: seq,
-        });
-        await this.deps.door.byItself.off(r.userId, switchOf(r));
+        const moved = await this.endsBlocks(r, { state: 'stopped', endReason: 'user_stop', stopSeq: seq });
         if (moved.moved)
           await this.log(moved.run, 'stopped', `Stopped by you: ${n} open order${n === 1 ? '' : 's'} cancelled; the position is kept.`);
         return this.view(moved.run, null, await this.isTest());
@@ -1321,6 +1318,15 @@ export class LiveRuns {
     const r0 = await this.run(principal.userId, runIdRaw);
     const seq = seqOf(req.seq);
     await this.assertNotFrozen(r0, 'a liquidation');
+    const { signals } = this.deps;
+    const isSignals = signals && (await signals.store.terms(r0)) !== null;
+    if (isSignals && r0.state !== 'flat' && r0.state !== 'signing' && r0.state !== 'abandoned') {
+      // The ticks close it and go on until it is flat, so a second press sends nothing of its own.
+      if (!(await signals.stop(r0, 'liquidated', true))) await signals.store.wantFlat(r0, true);
+      const run = await this.run(r0.userId, r0.runId);
+      return { run: this.view(run, null, await this.isTest()), orders: await this.deps.store.orders(r0.userId, r0.runId) };
+    }
+    if (STOPPABLE.includes(r0.state)) await turnAway(this.deps.door.byItself, r0);
     return this.locked(r0, async () => {
       let r = (await this.deps.store.find(r0.userId, r0.runId))!;
       if (r.state === 'flat')
@@ -1331,23 +1337,11 @@ export class LiveRuns {
       if (r.state === 'signing' || r.state === 'abandoned')
         fail('quant.run_not_running', `run ${r.runId} never ran, so there is nothing to liquidate`, 409);
       const venue = await this.venue();
-      const { signals } = this.deps;
-      if (await signals?.store.terms(r)) {
-        // The ticks close it and go on until it is flat, so a second press sends nothing of its own.
-        if (!(await signals?.stop(r, 'liquidated', true))) await signals?.store.wantFlat(r, true);
-        r = await this.run(r.userId, r.runId);
-        return { run: this.view(r, null, isTestVenue(venue.venue)), orders: await this.deps.store.orders(r.userId, r.runId) };
-      }
       if (STOPPABLE.includes(r.state)) {
         try {
           const n = await this.cancelOpen(principal, r, liveStopKey(r.runId, seq));
           this.workers.delete(this.id(r));
-          const moved = await this.deps.store.move(r.userId, r.runId, STOPPABLE, {
-            state: 'stopped',
-            endReason: 'user_stop',
-            stoppedAt: this.deps.now(),
-            stopSeq: seq,
-          });
+          const moved = await this.endsBlocks(r, { state: 'stopped', endReason: 'user_stop', stopSeq: seq });
           r = moved.run;
           if (moved.moved) await this.log(r, 'stopped', `Stopped to liquidate: ${n} open order${n === 1 ? '' : 's'} cancelled.`);
         } catch (error) {
@@ -1405,6 +1399,15 @@ export class LiveRuns {
       }
       return { run: this.view(r, null, isTestVenue(venue.venue)), orders: sent };
     });
+  }
+
+  /** The end of a run of saved orders. One that trades on signals ends in `SignalRuns.stop`. Both go through the same door. */
+  private endsBlocks(
+    r: LiveRunRecord,
+    end: { readonly state: 'stopped' | 'ended'; readonly endReason: LiveRunEndReason; readonly stopSeq?: number },
+  ) {
+    const { door, store, now } = this.deps;
+    return ends(door.byItself, r, () => store.move(r.userId, r.runId, STOPPABLE, { ...end, stoppedAt: now() }));
   }
 
   private async revokePermission(r: LiveRunRecord): Promise<LiveRunRecord> {
@@ -1586,13 +1589,12 @@ export class LiveRuns {
   private async freezeStop(r: LiveRunRecord): Promise<void> {
     this.workers.delete(this.id(r));
     // It has nothing at the exchange but its stop, which stays. So nothing is waited for: a freeze that is lifted again starts nobody's strategy.
-    if (await this.isSignals(r)) {
+    if (this.deps.signals && (await this.isSignals(r))) {
       this.heldFor.delete(this.id(r));
-      const over = await this.frozenOver(r);
-      if (over.moved)
-        await this.log(over.run, 'stopped', 'Stopped by the account freeze. What is open stays open, with its stop at the exchange.');
-      return void (await this.revokePermission(over.run));
+      await this.deps.signals.stop(r, 'account_frozen', false);
+      return void (await this.revokePermission(await this.run(r.userId, r.runId)));
     }
+    await turnAway(this.deps.door.byItself, r);
     let n: number;
     try {
       n = await this.cancelOpen(ownerPrincipal(r.userId, 'none'), r, `algo:stop:${r.runId}:freeze`);
@@ -1606,7 +1608,7 @@ export class LiveRuns {
       return;
     }
     this.heldFor.delete(this.id(r));
-    const moved = await this.frozenOver(r);
+    const moved = await this.endsBlocks(r, { state: 'stopped', endReason: 'account_frozen' });
     if (moved.moved)
       await this.log(
         moved.run,
@@ -1616,50 +1618,55 @@ export class LiveRuns {
     await this.revokePermission(moved.run);
   }
 
-  /** One that trades on signals ends as every other stop of it does: what has not left is turned away, and every signal is answered. */
-  private async frozenOver(r: LiveRunRecord): Promise<{ readonly moved: boolean; readonly run: LiveRunRecord }> {
-    const [stoppedAt, reason] = [this.deps.now(), 'account_frozen' as const];
-    const { signals, store } = this.deps;
-    if (!signals || !(await signals.store.terms(r)))
-      return store.move(r.userId, r.runId, STOPPABLE, { state: 'stopped', endReason: reason, stoppedAt });
-    const moved = await signals.store.stop(r, { reason, at: stoppedAt, wantsFlat: false });
-    return { moved, run: await this.run(r.userId, r.runId) };
-  }
-
+  /**
+   * Every run of this person ends, whatever else fails and whoever holds a lock: the look that holds it can be about to send. A run of saved orders
+   * has orders at the exchange that are taken back first, so it waits for its turn, and what it was about to send is turned away until then.
+   */
   async applySelfFreeze(userId: string): Promise<{ readonly runs: number }> {
     const runs = await this.deps.store.listForUser(userId);
-    const waiting: string[] = [];
-    for (const r of runs) {
-      await this.locked(r, async () => {
-        const run = await this.deps.store.find(r.userId, r.runId);
-        if (!run) return;
-        if (STOPPABLE.includes(run.state)) {
-          await this.freezeStop(run);
-          if (STOPPABLE.includes((await this.run(run.userId, run.runId)).state)) waiting.push(run.runId);
-          return;
-        }
-        if (run.state === 'signing') {
-          const moved = await this.deps.store.move(run.userId, run.runId, ['signing'], {
-            state: 'ended',
-            endReason: 'account_frozen',
-            permission: 'revoked',
-            stoppedAt: this.deps.now(),
-          });
-          this.workers.delete(this.id(run));
-          if (moved.moved)
-            await this.log(
-              moved.run,
-              'permission_revoked',
-              'The account freeze ended this run before it started: its agent permission is not asked for any more. Start a new run after you unfreeze.',
-            );
-          return;
-        }
-        if (run.permission === 'active') await this.revokePermission(run);
-      });
-    }
+    const each = await Promise.allSettled(runs.map((r) => this.freezeRun(r)));
+    const [failed] = each.filter((one) => one.status === 'rejected');
+    if (failed) throw failed.reason;
     // The word of a freeze comes again until all of it is done, also when the freeze is lifted by then.
+    const waiting = runs.filter((_r, at) => each[at]?.status === 'fulfilled' && each[at].value === 'waits').map(({ runId }) => runId);
     if (waiting.length > 0) throw new Error(`the freeze waits for the venue to cancel the orders of ${waiting.join(', ')}`);
     return { runs: runs.length };
+  }
+
+  private async freezeRun({ userId, runId }: LiveRunRecord): Promise<'done' | 'waits'> {
+    if ((await this.run(userId, runId)).state === 'signing') {
+      const moved = await this.deps.store.move(userId, runId, ['signing'], {
+        state: 'ended',
+        endReason: 'account_frozen',
+        permission: 'revoked',
+        stoppedAt: this.deps.now(),
+      });
+      this.workers.delete(this.id(moved.run));
+      if (moved.moved) {
+        await this.log(
+          moved.run,
+          'permission_revoked',
+          'The account freeze ended this run before it started: its agent permission is not asked for any more. Start a new run after you unfreeze.',
+        );
+        return 'done';
+      }
+    }
+    // Read once more: a start can have begun to trade in just that moment.
+    const run = await this.run(userId, runId);
+    if (!STOPPABLE.includes(run.state)) {
+      if (run.permission === 'active') await this.revokePermission(run);
+      return 'done';
+    }
+    if (await this.isSignals(run)) {
+      await this.freezeStop(run);
+      return 'done';
+    }
+    await turnAway(this.deps.door.byItself, run);
+    return this.locked(run, async () => {
+      const now = await this.run(userId, runId);
+      if (STOPPABLE.includes(now.state)) await this.freezeStop(now);
+      return STOPPABLE.includes((await this.run(userId, runId)).state) ? 'waits' : 'done';
+    });
   }
 
   private async step(r: LiveRunRecord, tier: Principal['tier']): Promise<void> {
@@ -1740,10 +1747,9 @@ export class LiveRuns {
       `Reconciler read ${read} order${read === 1 ? '' : 's'} from the venue by their client order ids; ${ordersNow.length} on record.`,
     );
     if (run.restarts >= run.restartAttempts) {
-      const moved = await this.deps.store.move(run.userId, run.runId, ['unknown'], {
+      const moved = await this.endsBlocks(run, {
         state: 'ended',
         endReason: 'attempts_exhausted',
-        stoppedAt: now,
       });
       if (moved.moved)
         await this.log(
