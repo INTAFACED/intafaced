@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        machine: [70540008, 70960219]
+        machine: [70960219]
     env:
       TURBO_TELEMETRY_DISABLED: 1
       MACHINE: ${{ matrix.machine }}
@@ -47,7 +47,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/stories"
           sed -i 's/    this.log.push(what);/    this.log.push(what); if (process.env.LIVE) appendFileSync(process.env.LIVE, `${what}\n`);/' src/quant/live-run/random-runs.pg.test.ts
           sed -i 's/const FAILED = .*/const FAILED: number[] = [];/' src/quant/live-run/random-runs.pg.test.ts
-          for n in 1 2 3 4; do
+          sed -i 's/one.of !== this.standsStill/true/; s/ENDS_WITHIN_MS = 5 * MINUTE/ENDS_WITHIN_MS = 40_000/' src/quant/live-run/random-runs.pg.test.ts
+          for n in 1 2; do
             LIVE=$RUNNER_TEMP/stories/$n.live RUNS=3 SEED=$MACHINE GO_ON=1 RUNS_LOG=$RUNNER_TEMP/stories/$n.log timeout 400 ../../node_modules/.bin/vitest run --reporter=dot \
               src/quant/live-run/random-runs.pg.test.ts > "$RUNNER_TEMP/stories/$n.out" 2>&1 && echo "$n ended" || echo "$n: $?" &
           done; wait

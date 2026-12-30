@@ -31,6 +31,7 @@ import {
   isTestVenue,
   subAccountTransferAssetOf,
   VenueRefusalError,
+  widestStopAlone,
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
@@ -331,6 +332,7 @@ export class StrategyDoor {
     // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
     const tested = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
+    if (!run || run.state === 'signing') await this.assertStopHolds(input);
     const strategy = tested?.strategy ?? null;
     const test = tested && testOut(tested, input);
     // What the lab holds against it, and trades far larger than its own, are told first, and take a yes to just that. Until then nothing is signed,
@@ -468,6 +470,22 @@ export class StrategyDoor {
     if (moved && step === 'move_money') refuse(...OTHER_MONEY);
     if (moved) refuse(...OTHER_MONEY_THERE);
     return undefined;
+  }
+
+  /** Said before anybody signs or says yes: in some markets the exchange would close a trade by force before its stop is met. */
+  private async assertStopHolds({
+    symbol,
+    stopPercent,
+    orderValue,
+  }: Pick<StartInput, 'symbol' | 'stopPercent' | 'orderValue'>): Promise<void> {
+    const market = (await (await this.deps.door.venue()).markets(null)).value.find((one) => one.symbol === symbol);
+    const widest = market ? widestStopAlone(market, parseAmount(orderValue)) : null;
+    if (widest === null || compare(parseAmount(stopPercent), widest) <= 0) return;
+    const name = symbol.replace(/-PERP$/, '');
+    const wide = `In ${name} only the money set aside for a trade stands behind it, so the exchange can close it by force before a stop at ${stopPercent}% is met`;
+    const way =
+      widest === ZERO ? 'No stop is sure to hold there, so choose another market' : `There a stop holds up to ${formatAmount(widest)}%`;
+    refuse('quant.stop_too_wide', `${wide}. ${way}. Nothing was started`, 409);
   }
 
   /** What was tested. Null: signals come from outside, and no test of it was named. */

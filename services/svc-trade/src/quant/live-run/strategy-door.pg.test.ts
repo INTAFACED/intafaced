@@ -147,6 +147,23 @@ describe('the door to strategies that trade by themselves', () => {
     },
   );
 
+  // Catches: a start that is signed step by step, and only then says that its stop can't hold in this market.
+  it('says before anything is signed that the stop is too wide where a trade has only its own money behind it', async () => {
+    const w = world({ market: { maxLeverage: 10, onlyIsolated: true } });
+    const caller = callerOf(w);
+    const wide = asked(w, { stopPercent: '5' });
+    await expect(caller.start(wide)).rejects.toMatchObject({
+      message: expect.stringMatching(
+        /^In BTC only the money set aside .* before a stop at 5% is met\. There a stop holds up to 2\.7%\. Nothing was started$/,
+      ),
+    });
+    expect(await caller.list({})).toEqual({ runs: [] });
+    expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
+    expect((await begin(w, caller, asked(w, { stopPercent: '2.7' }))).run.state).toBe('running');
+    const shared = world();
+    expect((await begin(shared, callerOf(shared), asked(shared, { stopPercent: '5' }))).run.state).toBe('running');
+  });
+
   // Catches: a run that takes a size nobody named, such as all the money the lab tested with.
   it('never starts without the size of a trade, and stores nothing', async () => {
     const w = world();
