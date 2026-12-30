@@ -182,7 +182,12 @@ export function picksFor(what: Field, form: Form, test: LabTest, room: Room, tes
   else if (what === 'each') {
     const same = money && tested.each && round(div(mul(money, tested.each, 'floor'), tested.money, 'floor'), 2, 'floor');
     // The same amount under two names would light up twice.
-    all = [...of(money).slice(1).filter((one) => one.value !== same), ...(same ? [{ name: 'As in its test', value: same }] : [])];
+    all = [
+      ...of(money)
+        .slice(1)
+        .filter((one) => one.value !== same),
+      ...(same ? [{ name: 'As in its test', value: same }] : []),
+    ];
   } else
     all = one ? LOSSES[what].map((n) => ({ name: `${n} losing ${n === 1 ? 'trade' : 'trades'}`, value: mul(one, String(n), 'ceil') })) : [];
   return all.filter(
