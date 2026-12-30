@@ -1,4 +1,14 @@
-const ph = await open('phone');
-await ph.page.unrouteAll({behavior:'ignoreErrors'}).catch(()=>{});
-await ph.page.close().catch(()=>{});
-print('closed', Object.keys(ph), typeof ph.browser);
+t.lower = async (route) => { try { const r = await route.fetch({timeout:8000}); if(r.status()===304) return await route.fulfill({response:r}); let b = await r.text();
+  b = b.replace(/("builder":\{"address":"0x[0-9a-fA-F]+","feeBps":)"2\.5"/g,'$1"0.5"').replace(/"value":"2\.5","asOf"/g,'"value":"0","asOf"');
+  await route.fulfill({response:r, body:b}); } catch { await route.continue().catch(()=>{}); } };
+await page.route(/\/(together|builder-fee-approval|venue\/status)(\?|$)/, t.lower);
+await page.reload(); await new Promise(r=>setTimeout(r,8000));
+await t.go('/trade'); await t.draws(15);
+await page.getByRole('option',{name:/^Solana/}).click({timeout:5000});
+await page.getByRole('button',{name:'Long',exact:true}).first().click({timeout:4000});
+await new Promise(r=>setTimeout(r,1500));
+await page.getByRole('textbox',{name:'Worth'}).fill('100',{timeout:4000});
+await new Promise(r=>setTimeout(r,2500));
+await page.getByRole('button',{name:/^Review/}).last().click({timeout:4000});
+await new Promise(r=>setTimeout(r,3000));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/Allow|Agree|agree|Hold|fee/i.test(x)));
