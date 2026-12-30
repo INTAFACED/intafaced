@@ -698,6 +698,47 @@ export async function readWallet(app: App, text: string): Promise<WalletView> {
   return viewAt(app, { wallet, account, head: cursor, cursor, at: 'stored', newer: null });
 }
 
+/**
+ * What there is to say about the prices that each waiting stop goes by. The contract sells nothing while one of them is too old, however far the market
+ * falls. Whoever relies on a stop has to know that, and also that it was so while they were away.
+ */
+async function pricesFor(
+  app: App,
+  { plans, time, at }: { plans: readonly Plan[]; time: bigint; at: Hex },
+): Promise<(plan: Plan) => string | null> {
+  const stops = plans.filter((p) => p.terms.kind === 'stop' && p.canTrade);
+  const of = new Map(
+    await Promise.all(
+      TOKENS.filter((t) => stops.some((p) => p.sell === t || p.buy === t)).map(async (token) => {
+        const fresh = (await app.chain.price(token, time, at)) !== null;
+        // Only what it is now has to be known. The rest is said when somebody can tell.
+        return [token, { fresh, gap: fresh ? await app.chain.gap(token, time, at).catch(() => null) : null }] as const;
+      }),
+    ),
+  );
+  const gaps = [...of.values()].flatMap(({ gap }) => (gap === null ? [] : [gap]));
+  const began = new Map(
+    gaps.length === 0
+      ? []
+      : await app.chain.headers(stops.map((p) => p.block)).then(
+          (all) => stops.flatMap((p, i) => (all[i] ? [[p, all[i].time] as const] : [])),
+          () => [],
+        ),
+  );
+  return (plan) => {
+    if (!stops.includes(plan)) return null;
+    const both = [of.get(plan.sell), of.get(plan.buy)];
+    if (both.some((x) => x?.fresh === false))
+      return 'There is no price now that is new enough to go by, so this stop cannot sell, however far the market falls. It works again by itself with the next price.';
+    const since = began.get(plan);
+    const [last] = both
+      .flatMap((x) => (x?.gap && since !== undefined && since < x.gap.to ? [x.gap] : []))
+      .sort((a, b) => Number(b.to - a.to));
+    if (last === undefined || since === undefined) return null;
+    return `This stop works again. From ${day(Number(most(last.from, since)))} to ${day(Number(last.to))} there was no price new enough to go by, so it could not sell.`;
+  };
+}
+
 /** `newer`: the blocks after our copy up to the newest one, when that is linked to it. */
 async function viewAt(
   app: App,
@@ -746,6 +787,7 @@ async function viewAt(
   const all =
     judged.every((is) => is.plans === 'right' && is.account === 'right') ||
     (!late && newer !== null && (await nothingIn(app, { wallet, account, blocks: newer }).catch(() => false)));
+  const prices = at === 'stored' ? null : await pricesFor(app, { plans, time, at });
   const note = (plan: Plan): string | null => {
     if (at === 'stored') {
       if (plan.unsure) return 'We cannot tell yet whether it traded. Do not place it again before we have caught up.';
@@ -772,14 +814,15 @@ async function viewAt(
       return `The money that was fetched for this order is no longer there, or not all of it, so it cannot trade. ${again}`;
     if (!plan.fetches)
       return 'CoW fetches no more money for this order. Whatever waits in your order account can still trade. Stop it to end it for good.';
-    if (remaining(plan) === 0n) return null;
+    const old = prices?.(plan) ?? null;
+    if (remaining(plan) === 0n) return old;
     if (b.forPlans < plan.perPart)
       return `CoW Protocol may take only ${wire(plan.sell, b.forPlans)} ${plan.sell.symbol} now, so the next part cannot trade. Set the approval right below your balances, or stop this order.`;
     if (b.mine < plan.perPart)
       return `The wallet holds only ${wire(plan.sell, b.mine)} ${plan.sell.symbol} now, so the next part cannot trade.`;
     if (b.forPlans < b.neededPlans)
       return `CoW Protocol may take ${wire(plan.sell, b.forPlans)} ${plan.sell.symbol}, and your running orders need ${wire(plan.sell, b.neededPlans)}. The last parts cannot trade. Set the approval right below your balances, or stop an order.`;
-    return null;
+    return old;
   };
   const notes = strays.map(
     (t) => `${t.sold} ${t.symbol} were sold from your order account by an order we cannot name. Transaction ${t.tx}.`,

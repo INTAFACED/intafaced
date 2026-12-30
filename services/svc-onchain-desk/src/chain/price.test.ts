@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { encodeAbiParameters, toHex, type Hex } from 'viem';
-import { Chain } from './chain.js';
+import { Chain, gapIn } from './chain.js';
 import { TOKENS } from './network.js';
 
 /** What we make of a feed that answers in ways the local one cannot. */
@@ -43,5 +43,22 @@ describe('a Chainlink price', () => {
     round = { answer, at };
     decimals = units;
     expect(await chain.price(token!, NOW)).toBe(expected);
+  });
+});
+
+describe('a gap between the prices of a feed', () => {
+  it.each<[string, bigint[], { from: bigint; to: bigint } | null]>([
+    ['is from the end of the one to the next', [99_000n, 98_000n, 90_000n, 89_000n], { from: 97_200n, to: 98_000n }],
+    ['is none when each came in time', [99_000n, 98_000n, 91_000n], null],
+    ['is the last one of several', [99_000n, 90_000n, 80_000n], { from: 97_200n, to: 99_000n }],
+    ['is found behind prices that came in time', [100_000n, 95_000n, 90_000n, 60_000n], { from: 67_200n, to: 90_000n }],
+    ['isn’t looked for beyond a round that nobody knows', [99_000n, 98_000n, 0n, 1_000n], null],
+    ['isn’t looked for beyond the first', [99_000n], null],
+  ])('%s', (_what, times, is) => {
+    expect(gapIn(times, 7_200n, 100_000n)).toEqual(is);
+  });
+  it('is said for a day', () => {
+    expect(gapIn([90_000n, 80_000n], 7_200n, 176_400n)).not.toBeNull();
+    expect(gapIn([90_000n, 80_000n], 7_200n, 176_401n)).toBeNull();
   });
 });
