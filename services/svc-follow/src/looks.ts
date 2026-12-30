@@ -2,7 +2,7 @@ import type { Terms } from '@intafaced/follow-contract';
 import { answer, DAY_MS, HOUR_MS } from '@intafaced/follow-sum';
 import type { Amount } from '@intafaced/ledger-client/money';
 import { answerOf, cannotAnswer, sumTerms } from './answer.js';
-import { SourceError, type BarReading, type Source } from './source.js';
+import { SourceError, type BarReading, type MarketReading, type Source } from './source.js';
 import { gapsIn, type Kept, type Store, type Waiting } from './store.js';
 import { BAR_MS, barsFor, coinsOf, tapeOf, type BarName, type WantedBars } from './tape.js';
 
@@ -25,38 +25,67 @@ export interface LooksOptions {
 
 const pause = (): Promise<void> => new Promise((go) => setImmediate(go));
 
-/** Works through the looks that wait, one after the other. A stop in the middle loses nothing: the next start goes on with the same one. */
+/** A quick look that needs something nobody has read yet. */
+class NeedsReading extends Error {}
+
+/**
+ * Works through the looks that wait, in two lines: one for traders that have to be read, which takes minutes, and one for another question about a
+ * trader who has been read already. Each goes one after the other. A stop in the middle loses nothing: the next start goes on with the same one.
+ */
 export class Looks {
   private readonly stopped = new AbortController();
-  private running: Promise<void> | null = null;
+  private readonly running = new Map<boolean, Promise<void>>();
+  /** Lines that somebody joined while they were being worked through. */
+  private readonly joined = new Set<boolean>();
+  /** The fee and the gap of a market hold for as long as a reading does, so another question waits for nobody. */
+  private readonly known = new Map<string, { readonly atMs: number; readonly market: MarketReading }>();
   private again: NodeJS.Timeout | null = null;
 
   constructor(private readonly options: LooksOptions) {}
 
   /** Somebody asked for one, or the service has just started. */
   wake(): void {
-    if (this.running || this.stopped.signal.aborted) return;
-    this.running = this.work()
-      .catch((error: unknown) => this.later(error))
-      .finally(() => (this.running = null));
+    for (const quick of [true, false]) {
+      if (this.stopped.signal.aborted) return;
+      if (this.running.has(quick)) {
+        this.joined.add(quick);
+        continue;
+      }
+      const work = this.work(quick)
+        .catch((error: unknown) => {
+          this.joined.delete(quick);
+          this.later(error);
+        })
+        .finally(() => {
+          this.running.delete(quick);
+          // Whoever came after the last look was taken and before the line was closed is served as well.
+          if (this.joined.delete(quick)) this.wake();
+        });
+      this.running.set(quick, work);
+    }
+  }
+
+  freshSince(): Date {
+    return new Date((this.options.clock ?? Date.now)() - FRESH_MS);
   }
 
   async stop(): Promise<void> {
     this.stopped.abort();
     if (this.again) clearTimeout(this.again);
-    await this.running;
+    await Promise.all(this.running.values());
   }
 
   private later(error: unknown): void {
     if (this.stopped.signal.aborted) return;
     this.options.warn(error instanceof SourceError ? error.message : `a look could not be worked out: ${nameOf(error)}`);
+    if (this.again) clearTimeout(this.again);
     this.again = setTimeout(() => this.wake(), AGAIN_MS);
     this.again.unref();
   }
 
-  private async work(): Promise<void> {
+  private async work(quick: boolean): Promise<void> {
     const { store } = this.options;
-    for (let look = await store.next(); look && !this.stopped.signal.aborted; look = await store.next()) {
+    for (let look = await store.next(quick); look && !this.stopped.signal.aborted; look = await store.next(quick)) {
       if (look.tries >= TRIES) {
         await store.fail(look.id, 'Their past could not be read just now. Try again in some minutes.');
         continue;
@@ -65,6 +94,11 @@ export class Looks {
         await this.one(look);
       } catch (error) {
         if (this.stopped.signal.aborted) return;
+        if (error instanceof NeedsReading) {
+          await store.needsReading(look.id);
+          this.wake();
+          continue;
+        }
         await store.tried(look.id);
         throw error;
       }
@@ -72,8 +106,7 @@ export class Looks {
   }
 
   private async one(look: Waiting): Promise<void> {
-    const { store, source, appFeeBps } = this.options;
-    const { signal } = this.stopped;
+    const { store, appFeeBps } = this.options;
     const kept = await this.reading(look);
     const { reading, untilMs, readAt } = kept;
     const terms = sumTerms(look.terms, { untilMs, appFeeBps });
@@ -82,7 +115,7 @@ export class Looks {
       return store.finish(look.id, { answer: cannotAnswer(cannot, look.terms, terms), readAt });
     }
     const coins = coinsOf(reading, terms);
-    const markets = coins.length === 0 ? [] : await source.markets(coins, signal);
+    const markets = coins.length === 0 ? [] : await this.markets(coins);
     const followed = coins.filter((coin) => markets.some((one) => one.coin === coin && one.exchangeFeeBps !== null));
     const wanted = barsFor(reading, followed, terms);
     const bars = new Map<string, Map<BarName, readonly BarReading[]>>();
@@ -90,12 +123,28 @@ export class Looks {
       // Somebody who deletes a look meanwhile doesn't wait for anything any more, and those behind it do.
       if (!(await store.isWanted(look.id))) return;
       const lengths = bars.get(one.coin) ?? new Map<BarName, readonly BarReading[]>();
-      bars.set(one.coin, lengths.set(one.bar, await this.bars(one)));
+      bars.set(one.coin, lengths.set(one.bar, await this.bars(one, look.quick)));
       await store.progress(look.id, 40 + Math.floor((55 * (at + 1)) / wanted.length));
     }
     const { tape, gapsUnknown } = tapeOf(reading, markets, bars);
     const got = await answer(tape, terms, { delaysMs: DELAYS_MS, pause });
     await store.finish(look.id, { answer: answerOf(got, { tape, terms: look.terms, sum: terms, gapsUnknown }), readAt });
+    // Another question about the same trader that waited goes on at once.
+    this.wake();
+  }
+
+  private async markets(coins: readonly string[]): Promise<readonly MarketReading[]> {
+    const { source, clock = Date.now } = this.options;
+    const atMs = clock();
+    const fresh = (coin: string) => {
+      const known = this.known.get(coin);
+      return known && atMs - known.atMs < FRESH_MS ? known.market : null;
+    };
+    const missing = coins.filter((coin) => fresh(coin) === null);
+    const read = missing.length === 0 ? [] : await source.markets(missing, this.stopped.signal);
+    // One without a live book just now is asked for again the next time.
+    for (const market of read) if (market.gapBps !== null || market.exchangeFeeBps === null) this.known.set(market.coin, { atMs, market });
+    return coins.flatMap((coin) => fresh(coin) ?? read.find((one) => one.coin === coin) ?? []);
   }
 
   private async reading(look: Waiting): Promise<Kept> {
@@ -104,6 +153,7 @@ export class Looks {
     const untilMs = Math.floor(now / HOUR_MS) * HOUR_MS;
     const before = await store.kept(look.person, look.address);
     if (before && now - before.readAt.getTime() < FRESH_MS && before.untilMs - before.fromMs >= look.terms.days * DAY_MS) return before;
+    if (look.quick) throw new NeedsReading();
     await store.progress(look.id, 5);
     const fromMs = untilMs - daysRead(look.terms) * DAY_MS;
     const reading = await source.account({ address: look.address, startMs: fromMs, endMs: untilMs }, this.stopped.signal);
@@ -114,10 +164,11 @@ export class Looks {
   }
 
   /** Past prices are everybody's, so only what nobody has asked for before is read. */
-  private async bars({ coin, bar, fromMs, untilMs }: WantedBars): Promise<readonly BarReading[]> {
+  private async bars({ coin, bar, fromMs, untilMs }: WantedBars, quick: boolean): Promise<readonly BarReading[]> {
     const { store, source } = this.options;
     const kept = await store.bars(coin, bar);
     const { ask, restart } = gapsIn(kept, { fromMs, untilMs }, bar);
+    if (quick && ask.length > 0) throw new NeedsReading();
     let rows = restart || !kept ? [] : [...kept.rows];
     for (const span of ask) {
       const got = await source.bars(

@@ -109,6 +109,10 @@ export const unknownNames = [
   'funding',
   'few_trades',
   'their_result',
+  /** How much money they had when they opened a position: money came or left, and nothing says when. */
+  'their_money',
+  /** How deep it fell between two looks. */
+  'falls_between',
 ] as const;
 
 const said = <const T extends readonly [string, ...string[]]>(names: T) => z.object({ what: z.enum(names), words: z.string() });
@@ -119,7 +123,7 @@ export const answerSchema = z.object({
   until: instantSchema,
   /**
    * `more` and `less`: whether the follower ends with more or less than they had, with every price of the delay at its best and at its worst alike.
-   * `unclear`: the delay decides it. `cannot`: nobody can say, and `left` is null.
+   * `unclear`: the delay decides it, or a size that nobody knows (`guessed`). `cannot`: nobody can say, and `left` is null.
    */
   verdict: z.enum(['more', 'less', 'unclear', 'cannot']),
   cannot: z.enum(cannotNames).nullable(),
@@ -127,7 +131,7 @@ export const answerSchema = z.object({
   says: z.array(z.string()),
   money: amount,
   left: amount.nullable(),
-  /** The least and the most, by how the price moved while the follower was late. Never show `left` without them. */
+  /** The least and the most, by how the price moved while the follower was late and by the sizes nobody knows. Never show `left` without them. */
   between: z.object({ least: amount, most: amount }).nullable(),
   trader: z.object({
     /** What they made themselves by the exchange's own record, as a part of what they had. Null: it doesn't say. */
@@ -150,15 +154,19 @@ export const answerSchema = z.object({
       limited: count,
     })
     .nullable(),
-  /** The deepest fall from the highest point before it, as a part of that point. */
+  /** Positions whose size rests on a guess about how much money the trader had, and what the other guess would have left. Null: none. */
+  guessed: z.object({ positions: count, otherLeft: amount }).nullable(),
+  /** The deepest fall from the highest point before it, as a part of that point: looked at every hour, after every order and after every payment. */
   worstFall: amount.nullable(),
+  /** By the known prices it can't have been deeper than this in between. Show it with `worstFall` where the two differ. */
+  worstFallAtMost: amount.nullable(),
   /** When the loss limit ended it. */
   stoppedAt: instantSchema.nullable(),
   /** The same with other delays. */
   delays: z.array(z.object({ seconds: count, left: amount, least: amount })),
   /** The same, begun on other days of that time. */
   starts: z.array(z.object({ from: instantSchema, left: amount })),
-  /** With this much at the start nine of ten of their trades are large enough to copy. */
+  /** With this much at the start nine of ten trades that opened or added were copied: tried with the same sum. Null: no such amount was found. */
   enough: amount.nullable(),
   worth: z.array(z.object({ at: instantSchema, dollars: amount })),
   /** All that was taken as given. */

@@ -125,9 +125,9 @@ it('reads a trader once: another question, and another person with the same mark
   const asked = exchange.asked.length;
   const more = await ready('anna', (await create('anna', HOLDER, { terms: { money: '5000', delaySeconds: 60 } })).id);
   expect(more.answer?.money).toBe('5000');
-  expect(exchange.asked.slice(asked)).toEqual(['markets']);
+  expect(exchange.asked.slice(asked)).toEqual([]);
   await ready('boris', (await create('boris', HOLDER)).id);
-  expect(exchange.asked.slice(asked + 1)).toEqual([`account ${HOLDER}`, 'markets']);
+  expect(exchange.asked.slice(asked)).toEqual([`account ${HOLDER}`]);
   await ready('anna', (await create('anna', HOLDER, { again: true })).id);
   expect(exchange.asked.filter((one) => one.startsWith('account'))).toHaveLength(3);
 });
@@ -206,6 +206,35 @@ it('deleting takes the reading with it, also in the middle, and lets the next on
   expect((await ready('boris', his.id)).answer?.verdict).toBe('less');
   const people = await sql<{ person: string }[]>`SELECT person FROM looks UNION ALL SELECT person FROM readings`;
   expect(new Set(people.map(({ person }) => person))).toEqual(new Set([door.account('boris')]));
+});
+
+// Catches: a second question that takes minutes, because somebody else's trader is being read just then.
+it('another question about a trader who was read already waits for nobody', async () => {
+  const { create, ready } = service();
+  await ready('anna', (await create('anna', HOLDER)).id);
+  exchange.hold();
+  await create('boris', SCALPER);
+  await until('the other trader to be read', () => exchange.asked.includes('bars DOGE 1h'), { good: Boolean, seconds: 20, everyMs: 10 });
+  const other = await create('anna', HOLDER, { terms: { money: '5000' } });
+  expect(other.progress?.before).toBe(0);
+  expect((await ready('anna', other.id)).answer?.money).toBe('5000');
+});
+
+// Catches: a question that was taken for a quick one and never gets the prices it needs, or holds up the quick ones behind it.
+it('a quick question that needs more prices after all gets them in the other line', async () => {
+  const { create, ready } = service();
+  await ready('anna', (await create('anna', HOLDER, { terms: { days: 20 } })).id);
+  exchange.hold();
+  const more = await create('anna', HOLDER);
+  await until('its prices to be asked for', async () => (await sql`SELECT 1 FROM looks WHERE id = ${more.id} AND NOT quick`).length, {
+    good: Boolean,
+    seconds: 20,
+    everyMs: 10,
+  });
+  const quick = await ready('anna', (await create('anna', HOLDER, { terms: { days: 20, money: '3000' } })).id);
+  expect(quick.answer?.money).toBe('3000');
+  exchange.letGo();
+  expect((await ready('anna', more.id)).answer).toEqual(EXAMPLES.holder.answer);
 });
 
 // Catches: one person filling the line for all the others.

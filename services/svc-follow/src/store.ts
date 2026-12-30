@@ -3,6 +3,7 @@ import { overSafeLine } from '@intafaced/db';
 import { answerSchema, termsSchema, type FollowAnswer, type Look, type Terms } from '@intafaced/follow-contract';
 import postgres from 'postgres';
 import { readingSchema, type AccountReading, type BarReading } from './source.js';
+import { DAY_MS } from '@intafaced/follow-sum';
 import { BAR_MS, type BarName, type Span } from './tape.js';
 
 export type Sql = postgres.Sql;
@@ -16,6 +17,7 @@ interface LookRow {
   readonly terms: unknown;
   readonly state: Look['state'];
   readonly percent: number;
+  readonly quick: boolean;
   readonly why: string | null;
   readonly answer: unknown;
   readonly asked_at: Date;
@@ -27,6 +29,7 @@ export interface Waiting {
   readonly address: string;
   readonly terms: Terms;
   readonly tries: number;
+  readonly quick: boolean;
 }
 export interface Kept extends Span {
   readonly readAt: Date;
@@ -48,15 +51,19 @@ export class Store {
   }
 
   /** Null: they asked for as many as one person may in an hour. Two requests at once can't both be the last one. */
-  async add(person: string, { address, terms, perHour }: { address: string; terms: Terms; perHour: number }): Promise<Look | null> {
+  async add(
+    person: string,
+    { address, terms, perHour, freshSince }: { address: string; terms: Terms; perHour: number; freshSince: Date },
+  ): Promise<Look | null> {
     return this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`follow:${person}`}, 0))`;
       const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`
         SELECT count(*)::int AS n FROM looks WHERE person = ${person} AND asked_at > now() - interval '1 hour'`;
       if (n >= perHour) return null;
       const [row] = await tx<LookRow[]>`
-        INSERT INTO looks (id, person, address, terms, state)
-        VALUES (${randomUUID()}, ${person}, ${address}, ${tx.json(plain(terms))}, 'reading') RETURNING *`;
+        INSERT INTO looks (id, person, address, terms, state, quick)
+        VALUES (${randomUUID()}, ${person}, ${address}, ${tx.json(plain(terms))}, 'reading', EXISTS (SELECT 1 FROM readings
+          WHERE person = ${person} AND address = ${address} AND read_at > ${freshSince} AND until_ms - from_ms >= ${terms.days * DAY_MS})) RETURNING *`;
       return row ? this.shown(row, tx) : null;
     });
   }
@@ -94,11 +101,13 @@ export class Store {
   }
 
   /** Whoever has the fewest looks before their own goes first, so a person with ten of them holds up nobody with one. */
-  async next(): Promise<Waiting | null> {
+  async next(quick: boolean): Promise<Waiting | null> {
     const [row] = await this.sql<(LookRow & { tries: number })[]>`
-      SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn FROM looks WHERE state = 'reading') w
-      ORDER BY turn, asked_at, id LIMIT 1`;
-    return row ? { id: row.id, person: row.person, address: row.address, terms: termsSchema.parse(row.terms), tries: row.tries } : null;
+      SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn
+        FROM looks WHERE state = 'reading' AND quick = ${quick}) w ORDER BY turn, asked_at, id LIMIT 1`;
+    if (!row) return null;
+    const { id, person, address, tries } = row;
+    return { id, person, address, terms: termsSchema.parse(row.terms), tries, quick };
   }
 
   async progress(id: string, percent: number): Promise<void> {
@@ -108,9 +117,15 @@ export class Store {
     await this.sql`UPDATE looks SET tries = tries + 1 WHERE id = ${id}`;
   }
   async finish(id: string, { answer, readAt }: { answer: FollowAnswer; readAt: Date }): Promise<void> {
+    // Whoever asked another question about the same trader meanwhile needs no turn of their own any more.
     await this.sql`
-      UPDATE looks SET state = 'ready', percent = 100, answer = ${this.sql.json(plain(answer))}, read_at = ${readAt}
-      WHERE id = ${id} AND state = 'reading'`;
+      WITH done AS (UPDATE looks SET state = 'ready', percent = 100, answer = ${this.sql.json(plain(answer))}, read_at = ${readAt}
+        WHERE id = ${id} AND state = 'reading' RETURNING person, address)
+      UPDATE looks l SET quick = true FROM done WHERE l.person = done.person AND l.address = done.address AND l.state = 'reading' AND l.id <> ${id}`;
+  }
+  /** Something has to be read for it after all. */
+  async needsReading(id: string): Promise<void> {
+    await this.sql`UPDATE looks SET quick = false WHERE id = ${id}`;
   }
   async fail(id: string, why: string): Promise<void> {
     await this.sql`UPDATE looks SET state = 'failed', why = ${why} WHERE id = ${id} AND state = 'reading'`;
@@ -157,9 +172,9 @@ export class Store {
       // How many go first is told, and never whose they are.
       const [{ n } = { n: 0 }] = await sql<{ n: number }[]>`
         SELECT count(*)::int AS n FROM (SELECT id, asked_at, row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn
-          FROM looks WHERE state = 'reading') w
+          FROM looks WHERE state = 'reading' AND quick = ${row.quick}) w
         WHERE (w.turn, w.asked_at, w.id) < (SELECT o.turn, o.asked_at, o.id FROM (SELECT id, asked_at,
-          row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn FROM looks WHERE state = 'reading') o WHERE o.id = ${row.id})`;
+          row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn FROM looks WHERE state = 'reading' AND quick = ${row.quick}) o WHERE o.id = ${row.id})`;
       before = n;
     }
     return {

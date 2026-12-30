@@ -20,6 +20,8 @@ export const readingSchema = z.object({
   open: z.array(z.object({ coin: z.string(), size: amount })),
   funding: z.array(z.object({ coin: z.string(), size: amount, amount, atMs: z.number(), hours: z.number().int().positive() })).nullable(),
   worth: z.array(z.object({ atMs: z.number(), worth: amount, made: amount })),
+  /** Money that came or left without a trade, as far back as the exchange tells of it. */
+  moves: z.array(z.object({ atMs: z.number(), worth: amount })),
 });
 const marketsSchema = z.array(
   z.object({

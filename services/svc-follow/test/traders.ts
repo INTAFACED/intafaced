@@ -127,7 +127,7 @@ export function trader(habit: Habit): Past {
   });
   const known = <T extends { readonly atMs: number }>(rows: readonly T[]): T[] => rows.filter(({ atMs }) => atMs >= (knownFrom ?? 0));
   return {
-    reading: { knownFromMs: knownFrom, role: 'account', fills: known(fills), open: held, funding: known(funding), worth },
+    reading: { knownFromMs: knownFrom, role: 'account', fills: known(fills), open: held, funding: known(funding), worth, moves: [] },
     markets: [
       ...habit.markets.map(({ coin, lotDecimals, gapBps }) => ({ coin, lotDecimals, exchangeFeeBps: '4.5', gapBps })),
       ...(habit.elsewhere ? [{ coin: 'xyz:GOLD', lotDecimals: 2, exchangeFeeBps: null, gapBps: null }] : []),

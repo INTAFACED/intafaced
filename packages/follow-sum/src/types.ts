@@ -149,7 +149,7 @@ export interface Run {
   readonly stoppedAtMs: number | null;
   /** The deepest fall from the highest point before it, as a part of that point: at each full hour, after each order and after each payment. */
   readonly worstFall: Amount;
-  /** The same with everything that was open at the worst price of each bar, all at once. Nobody can say more than that it was no deeper. */
+  /** By the known prices it can't have been deeper than this between two of those looks: from the best price of every bar down to the worst one, all at once. */
   readonly worstFallInside: Amount;
   /** Positions whose size rests on a guess, because nobody knows how much money the trader had just then. */
   readonly guessed: number;

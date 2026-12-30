@@ -22,6 +22,7 @@ const reading = (fills: AccountReading['fills'], open: AccountReading['open'] = 
   open,
   funding: [],
   worth: [],
+  moves: [],
 });
 
 // Catches: a trader with a hundred tiny markets who takes the readers half an hour, and a large one that is left out for it.

@@ -49,10 +49,11 @@ export function buildApp({ store, looks, unset, signedIn, perHour, logLevel, log
     const address = input.address.trim().toLowerCase();
     const { terms = termsSchema.parse({}), again } = input;
     if (unset !== null) throw new Refusal(unset, UNSET[unset]);
-    const same = again ? null : await store.same(me, { address, terms, since: new Date(Date.now() - FRESH_MS) });
+    const since = new Date(Date.now() - FRESH_MS);
+    const same = again ? null : await store.same(me, { address, terms, since });
     if (same) return same;
     if (again) await store.letGo(me, address);
-    const look = await store.add(me, { address, terms, perHour });
+    const look = await store.add(me, { address, terms, perHour, freshSince: looks?.freshSince() ?? since });
     if (look === null)
       throw new Refusal('follow.too_many_requests', 'You asked for many of these in the last hour. Try again a little later.');
     looks?.wake();

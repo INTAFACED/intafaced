@@ -37,6 +37,7 @@ export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
               open: [],
               funding: [],
               worth: [],
+              moves: [],
             })
           : name === 'markets'
             ? (Array.isArray(body.coins) ? body.coins : []).flatMap((coin) => coins.get(String(coin))?.one ?? [])

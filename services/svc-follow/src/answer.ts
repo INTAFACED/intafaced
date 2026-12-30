@@ -34,6 +34,8 @@ export function percent(part: Amount): string {
   const size = tenths < 0n ? -tenths : tenths;
   return `${tenths < 0n ? '−' : ''}${size / 10n}${size % 10n === 0n ? '' : `.${size % 10n}`}%`;
 }
+/** The same for a loss: never shown smaller than it was. */
+const percentLost = (part: Amount): string => percent(part + ((SCALE / 1_000n - (part % (SCALE / 1_000n))) % (SCALE / 1_000n)));
 const many = (n: number, one: string, more = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : more}`;
 const seconds = (n: number): string => (n >= 60 && n % 60 === 0 ? many(n / 60, 'minute') : many(n, 'second'));
 
@@ -94,7 +96,9 @@ export function cannotAnswer(
     began: null,
     paid: null,
     orders: null,
+    guessed: null,
     worstFall: null,
+    worstFallAtMost: null,
     stoppedAt: null,
     delays: [],
     starts: [],
@@ -113,18 +117,20 @@ export interface Rests {
 }
 
 function says(got: Answer, { sum, terms }: Rests, steps: FollowAnswer['steps']): string[] {
-  const { follower, between, theyMade, starts } = got;
+  const { follower, between, theyMade, starts, guessed } = got;
   const { money } = sum;
+  // Named only where it changes the answer.
+  const isGuess = guessed !== null && dollars(guessed.otherLeft) !== dollars(follower.left);
   const days = Math.round((got.untilMs - got.fromMs) / DAY_MS);
   const out: string[] = [];
   const start = `Following them with ${dollars(money)} for ${many(days, 'day')} would have left you`;
   if (got.verdict === 'unclear')
     out.push(
-      `${start} between ${dollars(between.least)} and ${dollars(between.most)} after costs. The delay alone decides whether that is a gain.`,
+      `${start} between ${dollars(between.least)} and ${dollars(between.most)} after costs. ${isGuess ? 'The delay, and how much money they had when they traded, decide' : 'The delay alone decides'} whether that is a gain.`,
     );
   else
     out.push(
-      `${start} ${dollars(follower.left)} after costs, and between ${dollars(between.least)} and ${dollars(between.most)} depending on what the price did in the ${terms.delaySeconds === 0 ? 'same moment' : seconds(terms.delaySeconds)} before your order.`,
+      `${start} ${dollars(follower.left)} after costs, and between ${dollars(between.least)} and ${dollars(between.most)} depending on what the price did in the ${terms.delaySeconds === 0 ? 'same moment' : seconds(terms.delaySeconds)} before your order${isGuess ? ' and on how much money they had when they traded, which nobody knows for sure' : ''}.`,
     );
   if (got.few) out.push(`That rests on only ${many(follower.closed, 'finished trade')}. It may just as well be luck.`);
   if (theyMade !== null)
@@ -147,7 +153,10 @@ function says(got: Answer, { sum, terms }: Rests, steps: FollowAnswer['steps']):
       `Begun on ${starts.length} different days of that time, ${won === 0 ? 'none' : won} would have left you with more than you had.`,
     );
   }
-  out.push(`On the way you would have been down ${percent(follower.worstFall)} from the highest point.`);
+  const [fell, atMost] = [percentLost(follower.worstFall), percentLost(follower.worstFallInside)];
+  out.push(
+    `On the way you would have been down ${fell} from the highest point${fell === atMost ? '' : `, and for a moment perhaps ${atMost}`}.`,
+  );
   return out;
 }
 
@@ -179,7 +188,8 @@ function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
     {
       what: 'gap',
       value: range(gaps),
-      words: 'You buy and sell at once, so each order costs half the gap between buyers and sellers. It is as wide as just now.',
+      words:
+        'You buy and sell at once, so each order costs half the gap between buyers and sellers. It is as wide as when we last looked, at most six hours ago.',
     },
     {
       what: 'exchange_fee',
@@ -269,12 +279,22 @@ function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['
     gapsUnknown > 0 && {
       what: 'gap_unknown',
       count: gapsUnknown,
-      words: `${many(gapsUnknown, 'market')} had no live prices just now, so the widest gap of the others counts there.`,
+      words: `${many(gapsUnknown, 'market')} had no live prices, so the widest gap of the others counts there.`,
     },
     (tape.funding === null || follower.fundingUnknown > 0) && {
       what: 'funding',
       count: follower.fundingUnknown,
       words: `What holding cost isn’t known for ${many(follower.fundingUnknown, 'hour')}, and counts as nothing.`,
+    },
+    got.guessed !== null && {
+      what: 'their_money',
+      count: got.guessed.positions,
+      words: `How much money they had when they opened ${many(got.guessed.positions, 'position')}: money came or left, and nothing says when. The other possible amount would have left you ${dollars(got.guessed.otherLeft)}.`,
+    },
+    got.cannot === null && {
+      what: 'falls_between',
+      count: null,
+      words: `How deep you were down between two looks. We look every hour, after every order and after every payment. With every price in between at its worst at once it was ${percentLost(follower.worstFallInside)}.`,
     },
     got.theyMade === null && {
       what: 'their_result',
@@ -320,7 +340,9 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
       tooSmall: follower.tooSmall,
       limited: follower.limited,
     },
+    guessed: got.guessed === null ? null : { positions: got.guessed.positions, otherLeft: formatAmount(got.guessed.otherLeft) },
     worstFall: formatAmount(follower.worstFall),
+    worstFallAtMost: formatAmount(follower.worstFallInside),
     stoppedAt: follower.stoppedAtMs === null ? null : new Date(follower.stoppedAtMs).toISOString(),
     delays: got.delays.map(({ delayMs, left, least }) => ({
       seconds: delayMs / 1_000,

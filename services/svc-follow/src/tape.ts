@@ -111,6 +111,7 @@ export function tapeOf(
       open: reading.open.map(({ coin, size }) => ({ coin, size: parseAmount(size) })),
       funding: reading.funding?.map((row) => ({ ...row, size: parseAmount(row.size), amount: parseAmount(row.amount) })) ?? null,
       worth: reading.worth.map(({ atMs, worth, made }) => ({ atMs, worth: parseAmount(worth), made: parseAmount(made) })),
+      moves: reading.moves.map(({ atMs, worth }) => ({ atMs, worth: parseAmount(worth) })),
       markets: known,
       bars: new Map(
         [...bars].map(([coin, lengths]) => [

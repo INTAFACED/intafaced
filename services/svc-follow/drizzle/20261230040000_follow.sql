@@ -12,6 +12,8 @@ CREATE TABLE follow.looks (
   why text,
   answer jsonb,
   tries smallint NOT NULL DEFAULT 0,
+  -- Everything it needs has been read already, so it doesn't wait behind those that have to be read.
+  quick boolean NOT NULL DEFAULT false,
   asked_at timestamptz NOT NULL DEFAULT now(),
   read_at timestamptz,
   CHECK ((state = 'ready') = (answer IS NOT NULL)),

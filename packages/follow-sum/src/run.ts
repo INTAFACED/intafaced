@@ -115,7 +115,7 @@ export function run({ tape, coins, fills, theirMoney }: Ready, terms: Terms, { c
   const days: { atMs: number; worth: Amount }[] = [];
   let [orders, traded, closed, closedWithGain, tooSmall, limited, fundingUnknown] = [0, ZERO, 0, 0, 0, 0, 0];
   let stoppedAtMs: number | null = null;
-  let [peak, worstFall, worstFallInside, guessed] = [money, ZERO, ZERO, 0];
+  let [peak, peakInside, worstFall, worstFallInside, guessed] = [money, money, ZERO, ZERO, 0];
   const grew = { theirs: 0, copied: 0 };
   /** Up to here the prices of what is open have been looked through. */
   let seenMs = fromMs;
@@ -147,20 +147,26 @@ export function run({ tape, coins, fills, theirMoney }: Ready, terms: Terms, { c
     return all;
   };
 
-  /** Before anything changes: how deep it can have been since the last look, with every open position at the worst price of its bars. */
+  /**
+   * Before anything changes: how deep it can have been since the last look. Every open position at the worst price of its bars at once, from the
+   * highest point there can have been, with every one at its best. In which order the prices came inside a bar nobody knows.
+   */
   const lookInside = (atMs: number): void => {
     if (atMs <= seenMs) return;
-    let all = cash();
+    let [worst, best] = [cash(), cash()];
     let isOpen = false;
     for (const [coin, one] of mine) {
       if (one.held === ZERO) continue;
       isOpen = true;
       const inside = coins.get(coin)?.prices.between(seenMs, atMs);
       const last = mark(coin, one, atMs);
-      all += mul(one.held, inside ? (one.held > ZERO ? min(inside.low, last) : max(inside.high, last)) : last, 'floor');
+      const [low, high] = inside ? [min(inside.low, last), max(inside.high, last)] : [last, last];
+      worst += mul(one.held, one.held > ZERO ? low : high, 'floor');
+      best += mul(one.held, one.held > ZERO ? high : low, 'ceil');
     }
     seenMs = atMs;
-    if (isOpen) worstFallInside = max(worstFallInside, div(peak - all, peak, 'ceil'));
+    peakInside = max(peakInside, max(peak, best));
+    if (isOpen) worstFallInside = max(worstFallInside, div(peakInside - worst, peakInside, 'ceil'));
   };
   const look = (atMs: number): Amount => {
     const worth = worthNow(atMs);
