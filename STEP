@@ -1,11 +1,6 @@
-await page.locator('.lab-again').getByRole('button',{name:'Compare'}).first().click(); await page.waitForTimeout(2500);
-print(await page.locator('.lab-side').innerText().then(x=>x.slice(0,900)));
-await page.getByRole('button',{name:'Close',exact:true}).click().catch(()=>{});
-const stop=page.locator('.lab-again').getByRole('textbox',{name:/Stop/}).first();
-if(await stop.count()){ await stop.fill('6'); } else { const inputs=page.locator('.lab-again input'); print('inputs',await inputs.count()); await inputs.nth(2).fill('6'); }
-await page.getByRole('button',{name:'Test again'}).click(); await page.waitForTimeout(6000);
-print((await page.locator('.lab-hero').innerText()).slice(0,700));
-print(await page.locator('.lab-again').innerText());
-print('IDEAS', await page.locator('.lab-ideas').innerText());
-await page.locator('.lab-again').getByRole('button',{name:'Delete this idea'}).click(); await page.waitForTimeout(600);
-print('--CONFIRM', await page.getByRole('group',{name:'Delete this idea'}).innerText()); await t.snap('delete-ask');
+await page.getByRole('button',{name:'Keep it'}).click();
+for (const r of ['Try 1','Try 2','Try 3','Final check']){
+  await page.locator('.lab-again button.item',{hasText:r}).first().click(); await page.waitForTimeout(3000);
+  print(r,'::', (await page.locator('.lab-hero header').innerText()).replace(/\n/g,' | '), ' / ', (await page.locator('.lab-hero').innerText()).match(/Just holding \w+[^.]*\./)?.[0]);
+}
+await page.locator('.lab-ideas').scrollIntoViewIfNeeded(); await t.snap('ideas-list');
