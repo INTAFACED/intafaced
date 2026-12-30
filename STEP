@@ -1,0 +1,4 @@
+print(page.url());
+await t.snap('open');
+print(await page.evaluate(() => performance.getEntriesByType('resource').map(e=>e.name.replace(location.origin,'')).filter(n=>/\.js($|\?)/.test(n)).join(' ')));
+print(await page.evaluate(() => [...document.querySelectorAll('button')].map(b=>(b.getAttribute('aria-label')||b.innerText).trim().replace(/\s+/g,' ')).filter(Boolean).slice(0,60).join(' | ')));
