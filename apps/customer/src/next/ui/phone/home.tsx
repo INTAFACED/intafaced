@@ -71,6 +71,7 @@ import {
   whole,
 } from '../columns/kit.tsx';
 import { Beside } from '../columns/beside.tsx';
+import { Doors } from '../columns/doors.tsx';
 import { Brings, useShares, soon, swapped, useSoonLines } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
@@ -635,6 +636,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           ))}
         </Pane>
       ) : null}
+      {visits || reading || first.previewing ? null : <Doors phone open={(p) => open(p, -1)} />}
       <div className="home-end" />
     </div>
   );

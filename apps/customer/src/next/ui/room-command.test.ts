@@ -455,3 +455,84 @@ it.each([false, true])('shares Lab and Stop what trades by itself under availabi
   expect(watching.c.read().rows.some((r) => r.id === 'place:alone')).toBe(false);
   watching.c.close();
 });
+
+// Catches: "stop everything" + Enter opening the stop of one trade while others go on by themselves, and Protected money that only its builder can find.
+it.each([false, true])('leads "stop everything" and "protected money" there first, whatever is open (phone: %s)', (phone) => {
+  const here = live(true),
+    accounts = live<readonly unknown[]>([]),
+    protectedPart = partial<NonNullable<Plug['protected']>>({ here, accounts: accounts as never }),
+    trade = partial<Position>({
+      market: 'BTC-PERP',
+      side: 'long',
+      size: '0.01',
+      entry: '100000',
+      mark: '100000',
+      value: '1000',
+      profit: '0',
+      leverage: '2',
+      stop: null,
+      target: null,
+      guardsRead: 'known',
+      guards: [],
+    }),
+    btc = partial<Market>({
+      id: 'BTC-PERP',
+      base: 'BTC',
+      name: 'Bitcoin',
+      kind: 'perp',
+      group: 'crypto',
+      open: true,
+      sizeStep: '0.00001',
+      priceStep: () => '1',
+    }),
+    { c, visit, plug } = boxOf('person', phone, {
+      lab: {} as never,
+      alone: {} as never,
+      markets: live([btc]),
+      positions: live([trade]),
+      nextDoor: live([{ name: 'lab' }]),
+      protected: protectedPart,
+    });
+  for (const line of [
+    'stop everything',
+    'Stop everything!',
+    'please stop everything now',
+    'stop it all',
+    'stop all',
+    'kill switch',
+    'turn everything off',
+  ]) {
+    c.type(line);
+    const { rows } = c.read();
+    expect(rows[0], line).toMatchObject({ id: 'place:alone' });
+    expect(
+      rows.filter((r) => r.id === 'place:alone'),
+      line,
+    ).toHaveLength(1);
+    expect(asked(plug, line, understood(rows), rows[0]), line).toBeNull();
+  }
+  for (const line of ['protected money', 'Protect your money', 'protect my money', 'how do I protect my money?', 'protection']) {
+    c.type(line);
+    const { rows } = c.read();
+    expect(rows[0], line).toMatchObject({ id: 'place:kept', title: 'Protected money' });
+    expect(asked(plug, line, understood(rows), rows[0]), line).toBeNull();
+  }
+  c.run(c.read().rows[0]!);
+  expect(visit.mock.calls.at(-1)?.[0]).toEqual({ room: 'account', part: 'kept:protect' });
+  // The stop of one trade stays what it was.
+  c.open();
+  c.type('protect my btc');
+  expect(c.read().rows[0]?.id).not.toBe('place:kept');
+  for (const line of ['bot', 'my ideas', 'trading bot', 'let an idea trade', 'backtest']) {
+    c.type(line);
+    expect(c.read().rows[0], line).toMatchObject({ id: 'place:lab' });
+  }
+  c.close();
+  // Switched off, nobody is led there.
+  const off = boxOf('person', phone, {
+    protected: partial<NonNullable<Plug['protected']>>({ here: live(false), accounts: accounts as never }),
+  });
+  off.c.type('protected money');
+  expect(off.c.read().rows.some((r) => r.id === 'place:kept')).toBe(false);
+  off.c.close();
+});

@@ -27,6 +27,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Walk } from '../../plug/waits.ts';
 import { Beside } from '../columns/beside.tsx';
+import { Doors } from '../columns/doors.tsx';
 import { Brings, shareText, useShares, soon, swapped, useSoonLines, waitingFor, type Soon } from '../columns/home.tsx';
 import {
   costOf,
@@ -479,6 +480,7 @@ function GlassBody({
               ) : null}
             </div>
             {reading?.snapshot ? null : <Beside press={() => open('', { k: 'money' })} />}
+            {reading ? null : <Doors open={(p) => open('', p)} />}
           </Pane>
         )}
         {few ? reading ? <Movers busy /> : <Offer has={coins.map((h) => h.asset)} /> : null}

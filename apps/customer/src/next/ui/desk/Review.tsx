@@ -1961,7 +1961,8 @@ export function Review({
     title = late
       ? late.some((one) => one.reached)
         ? 'Exchange answered'
-        : 'Declined'
+        : // It may simply never have arrived, and then nobody declined it.
+          'Didn’t go through'
       : out
         ? out.result === 'accepted'
           ? 'Receipt'

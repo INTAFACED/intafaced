@@ -85,6 +85,21 @@ describe('a press without an answer', () => {
     expect(answersTo(answer.presses, told.slice(1)), 'one of them still waits').toBeUndefined();
   });
 
+  // Catches: a cancellation that never arrived sending the reader to settings while the order can still fill.
+  it('points to orders and fills when a cancellation never reached the exchange', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    const id = await rests(tab, BTC, '45000');
+    x.faults.set(BTC, 'cut before');
+    const { made, answer } = await press(tab, { do: 'cancel', market: BTC, orders: [id] });
+    expect(answer).toMatchObject({ result: 'unanswered', presses: [made.id] });
+    const [told] = await heard(tab);
+    expect(told).toMatchObject({ review: made.id, reached: false });
+    expect(told!.words).toMatch(
+      /^Your cancellation in BTC at \d\d:\d\d never reached the exchange\. Check Open orders and History for fills\.$/,
+    );
+  });
+
   // Catches: "did reach the exchange" of a cancel that never arrived, because its order had filled and so no longer waited.
   it('never says that a cancel arrived when its order filled instead', async () => {
     const x = exchange();

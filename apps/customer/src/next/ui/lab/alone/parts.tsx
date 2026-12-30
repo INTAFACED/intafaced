@@ -1,5 +1,5 @@
 /** The pieces of an idea that trades by itself, shared by the desktop and the phone: the offer, the form, how it does, and what stops it. */
-import { useEffect, useMemo, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
@@ -51,6 +51,14 @@ import {
 const land = (to: HTMLElement | null): void => {
   if (to && (document.activeElement ?? document.body) === document.body) to.focus({ preventScroll: true });
 };
+/** Where a press leaves no words behind, what came of it is the headline. */
+function useLanding(busy: string | null): void {
+  const was = useRef(busy);
+  useEffect(() => {
+    if (was.current !== null && busy === null) land(document.querySelector<HTMLElement>('.lab-answer h2[tabindex="-1"]'));
+    was.current = busy;
+  }, [busy]);
+}
 const Said = ({ alone, at }: { alone: Alone; at: string }): JSX.Element | null =>
   alone.said?.at === at ? (
     <p ref={land} tabIndex={-1} className={alone.said.good ? 'alone-said' : 'alone-said warn'} role={alone.said.good ? 'status' : 'alert'}>
@@ -591,6 +599,7 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
   const busy = alone.busy === `stop:${run.id}`,
     holds = run.holds === null || run.holds.length > 0,
     back = `back:${run.id}`;
+  useLanding(alone.busy);
   if (run.state === 'over') {
     if (run.closing) return null;
     const stands = run.made && round(run.made.worth, 2, 'floor'),
@@ -720,7 +729,8 @@ export function AloneList({ alone, most = 4, stops = true }: { alone: Alone; mos
         <RunLine key={one.id} alone={alone} run={one} />
       ))}
       {others.length && stops ? <p className="words">Also: {others.map((one) => one.words).join(', ')}.</p> : null}
-      {now?.off || !stops ? null : (
+      {/* It opens the page that stops things. On that page it would be a second "Stop everything" that stops nothing. */}
+      {now?.off || !stops || alone.view?.is === 'all' ? null : (
         <button type="button" className="item lab-words" onClick={() => alone.look({ is: 'all' })}>
           Stop everything
         </button>
@@ -738,6 +748,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
     busy = alone.busy === 'all',
     walletBusy = alone.busy === 'wallet',
     wallet = plug.fromWallet;
+  useLanding(alone.busy);
   // What the wallet signs is made from these, and they are read only while somebody looks at them.
   useLive(wallet?.now ?? NOT_YET);
   useLive(wallet?.here ?? NOT_YET);

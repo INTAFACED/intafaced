@@ -70,7 +70,8 @@ const LOOK_MS = 10_000;
 const RETRY_MS = 3_000;
 /** What it makes, while somebody looks at it. A trade closes at the exchange, so a page that is slower than this shows an amount that is over. */
 const RUNS_MS = 4_000;
-const RESULT_MS = 8_000;
+/** As often, or the page counts a trade as open whose money it already shows. */
+const RESULT_MS = RUNS_MS;
 /** A line beside a total, on pages that are open all day. A press here asks at once. */
 const MONEY_MS = 60_000;
 /** Between a signature and the next one the exchange has to answer. */

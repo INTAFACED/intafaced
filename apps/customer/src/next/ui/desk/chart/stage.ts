@@ -2729,6 +2729,11 @@ export class Stage implements Drawn {
               : 'crosshair';
   }
 
+  /** Give the keyboard back to this chart when a drawing control goes away. */
+  focus(): void {
+    this.sheets[2]?.focus({ preventScroll: true });
+  }
+
   /** Walks the candles and the prices by keyboard. True when the key was ours. */
   key(e: { key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }): boolean {
     const command = e.metaKey || e.ctrlKey;

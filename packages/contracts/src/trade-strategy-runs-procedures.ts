@@ -315,7 +315,8 @@ export const STRATEGY_RUNS_START = defineProcedure({
       .default([]),
     /**
      * What they were shown and said yes to. It counts for this test alone, and so for its idea, which never changes once it was tested. `verdict`: what
-     * the lab holds against it. `size`: the amounts they want although they are far larger than the tested ones. Null: they said yes to nothing.
+     * the lab holds against it. `size`: the amounts they were shown. The yes counts for just those, and far larger ones than the tested ones need it.
+     * Null: they said yes to nothing.
      */
     yes: z
       .strictObject({

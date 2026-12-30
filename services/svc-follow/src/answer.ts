@@ -267,8 +267,12 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
   }
   if (starts.length > 0) {
     const won = starts.filter(({ isGain }) => isGain).length;
+    // One that ends above by all that is known, and isn't sure, is neither a won day nor a lost one.
+    const known = starts.filter(({ least }) => least > money).length;
     out.push(
-      `Begun on ${starts.length} different days of that time, ${won === 0 ? 'none' : won} would surely have left you with more than you had.`,
+      known > won
+        ? `Begun on ${starts.length} different days of that time, ${known} would have left you with more than you had by what is known, and ${won === 0 ? 'none' : `only ${won}`} of them surely.`
+        : `Begun on ${starts.length} different days of that time, ${won === 0 ? 'none' : won} would surely have left you with more than you had.`,
     );
   }
   const [fell, atMost] = [percentLost(follower.worstFall), percentLost(follower.worstFallInside)];
