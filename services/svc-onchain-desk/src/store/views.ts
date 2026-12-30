@@ -9,6 +9,7 @@ import { digestInUid, onTheWire, orderUid, uidOf } from '../cow/order.js';
 import { orderOfStop, readTerms, type PlanParams, type Terms } from '../cow/plan.js';
 import { wire } from '../money.js';
 import { must } from '../must.js';
+import { atOneMoment } from './db.js';
 import { together } from './together.js';
 
 const token = (address: string): Token => {
@@ -71,32 +72,35 @@ const endsSoon = (state: OrderState): string | null =>
  * when the two disagree: the chain can take blocks back, and then an order that had run out is open again.
  */
 export async function orderViews(app: App, by: { uid: string } | { wallet: Address }): Promise<OrderView[]> {
-  const rows = await app.sql<
-    (Partial<FillRow> & {
-      uid: Hex;
-      wallet: Address;
-      kind: 'swap' | 'limit';
-      sell_token: Address;
-      buy_token: Address;
-      sell_units: string;
-      buy_units: string;
-      valid_to: bigint;
-      state: OrderState;
-      note: string | null;
-      created_at: Date;
-      gone_block: bigint | null;
-      over: boolean;
-    })[]
-  >`
+  // From one moment: were a trade written down between the two, the contract would be asked at its block about a row that doesn't have it yet.
+  const { rows, cursor } = await atOneMoment(app.sql, async (tx) => ({
+    rows: await tx<
+      (Partial<FillRow> & {
+        uid: Hex;
+        wallet: Address;
+        kind: 'swap' | 'limit';
+        sell_token: Address;
+        buy_token: Address;
+        sell_units: string;
+        buy_units: string;
+        valid_to: bigint;
+        state: OrderState;
+        note: string | null;
+        created_at: Date;
+        gone_block: bigint | null;
+        over: boolean;
+      })[]
+    >`
     SELECT o.uid, o.wallet, o.kind, o.sell_token, o.buy_token, o.sell_units::text AS sell_units, o.buy_units::text AS buy_units, o.valid_to,
            o.state, o.note, o.created_at, f.sold::text AS sold, f.bought::text AS bought, f.block_number AS fill_block, f.tx_hash AS fill_tx,
            i.block_number AS gone_block, o.valid_to < COALESCE((SELECT max(block_time) FROM scan_cursor), 0) AS over
     FROM signed_orders o LEFT JOIN fills f ON f.uid = o.uid LEFT JOIN invalidated i ON i.uid = o.uid
-    WHERE ${'uid' in by ? app.sql`o.uid = ${by.uid}` : app.sql`o.wallet = ${by.wallet}`}
+    WHERE ${'uid' in by ? tx`o.uid = ${by.uid}` : tx`o.wallet = ${by.wallet}`}
     -- What can still trade comes first: it must never be hidden by a hundred newer ones.
     ORDER BY f.uid IS NULL AND i.uid IS NULL AND o.valid_to >= COALESCE((SELECT max(block_time) FROM scan_cursor), 0) DESC, o.created_at DESC
-    LIMIT 100`;
-  const cursor = await readCursor(app.sql);
+    LIMIT 100`,
+    cursor: await readCursor(tx),
+  }));
   const final = cursor?.final ?? 0n;
   const says = await askedAgain(
     app,
@@ -192,7 +196,7 @@ const windows = (terms: Terms): { from: number; to: number }[] =>
       }));
 
 /** Every order that is not over counts, however old. Of the others the newest are shown. */
-const MOST_RUNNING = 500;
+export const MOST_RUNNING = 500;
 const MOST_OVER = 50;
 /** So many parts that were offered or paid for, and have no trade, are looked up on the chain, the newest ones. */
 const ASKED_AGAIN = 5;
@@ -211,6 +215,8 @@ interface PlanRow {
   readonly block_number: bigint;
   /** Its schedule was ended, as far as we have read. */
   readonly revoked: boolean | null;
+  /** A final block has proven that it is over for good, and it was not made again since. */
+  readonly ended: boolean;
 }
 
 /** The block at which the chain is asked. `stored`: it is not asked at all, and only what we had read counts. */
@@ -245,6 +251,7 @@ export async function ordersOf(
   const now = block.time;
   const select = (over: boolean, limit: number) => app.sql<PlanRow[]>`
     SELECT p.plan, p.handler, p.salt, p.static_input, p.tx_hash, p.block_number,
+           COALESCE(p.over_at >= GREATEST(p.block_number, p.made_again), false) AS ended,
            (SELECT s.schedule FROM schedules s WHERE s.account = p.account AND s.plan = p.plan AND s.wallet = ${wallet} ORDER BY s.epoch DESC LIMIT 1) AS schedule,
            (SELECT s.revoked_block IS NOT NULL FROM schedules s WHERE s.account = p.account AND s.plan = p.plan AND s.wallet = ${wallet} ORDER BY s.epoch DESC LIMIT 1) AS revoked
     FROM plans p WHERE p.account = ${account} AND p.block_number <= ${block.number} AND ${over ? app.sql`p.ends_at < ${now}` : app.sql`p.ends_at >= ${now}`}
@@ -261,7 +268,7 @@ export async function ordersOf(
   const final = cursor && (await hashesOf(app.sql, [cursor.final])).get(cursor.final);
   const reads = planReads(app.sql, account);
   const rows = [...running, ...over];
-  const read: { plan?: Plan; other?: Other }[] = [];
+  const read: { plan?: Plan; other?: Other; proven?: Hex }[] = [];
   // A few at a time and in their order: each of them asks the node as well.
   for (let i = 0; i < rows.length; i += PLANS_AT_ONCE)
     read.push(
@@ -269,12 +276,17 @@ export async function ordersOf(
         rows.slice(i, i + PLANS_AT_ONCE).map(async (row) => {
           const plan = await readPlan(app, { reads, wallet, account, row, now, cursor, final: final ?? null, spendable, at });
           // Nothing is left out in silence: what cannot be read or written down is shown as an order from elsewhere.
-          if (plan !== null && planSchema.safeParse(planView(plan, null)).success) return { plan };
+          if (plan !== null && planSchema.safeParse(planView(plan, null)).success)
+            return plan.settled && !row.ended ? { plan, proven: row.plan } : { plan };
           const agreed = at === 'stored' || (await app.chain.planAgreed(account, row.plan, at));
           return agreed ? { other: { id: row.plan, params: row, tx: row.tx_hash } } : {};
         }),
       )),
     );
+  // Written down, so that whoever was told so isn't told otherwise when no node can be asked.
+  const proven = read.flatMap((r) => r.proven ?? []);
+  if (proven.length > 0 && cursor !== null)
+    await app.sql`UPDATE plans SET over_at = GREATEST(over_at, ${cursor.final}) WHERE account = ${account} AND plan = ANY(${proven})`;
   const plans = read.flatMap((r) => r.plan ?? []);
   const others = read.flatMap((r) => r.other ?? []);
   const elsewhere = await madeElsewhere(app, account, at);
@@ -422,7 +434,7 @@ async function readPlan(
   const settling = over && parts.some((p) => p.state === 'filled' && p.fill?.settled !== true);
   const agreed =
     (!over || settling || parts.some((p) => p.state === 'cancelled')) &&
-    (at === 'stored' ? row.revoked !== true : await app.chain.planAgreed(account, row.plan, at));
+    (at === 'stored' ? row.revoked !== true && !row.ended : await app.chain.planAgreed(account, row.plan, at));
   const canTrade = !over && agreed;
   const fetches = canTrade && row.schedule !== null && (at === 'stored' || (await app.chain.schedule(row.schedule, at)).wallet === wallet);
   const canSpend = (spendable.get(sell.address) ?? 0n) >= perPart;

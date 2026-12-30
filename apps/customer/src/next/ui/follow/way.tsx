@@ -20,7 +20,7 @@ export function Way({ rows, label }: { rows: readonly WayRow[]; label: string })
       {rows.map((r) => (
         <li
           key={r.key}
-          className={`${r.key === 'theirs' || r.key === 'yours' || r.key === 'bitcoin' ? `end ${r.key}` : 'step'} ${r.tone}`}
+          className={`${r.key === 'theirs' || r.key === 'yours' || r.key === 'bitcoin' ? `end ${r.key}` : `step${toPixel(r.from) < 0 && toPixel(r.to) < 0 ? ' under' : ''}`} ${r.tone}`}
           style={ends(r.range?.least ?? r.from, r.range?.most ?? r.to)}
         >
           <span className="name">{r.name}</span>

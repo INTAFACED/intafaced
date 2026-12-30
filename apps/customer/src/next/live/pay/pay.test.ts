@@ -379,6 +379,29 @@ describe('paying somebody', () => {
     expect(await s.pay.send(r, [r.must[0]!.id])).toMatchObject({ result: 'accepted' });
   });
 
+  // Catches: somebody who has a friend's old name asks for money, and it is paid like a request of that friend.
+  it('has it agreed to for a request too, and says so in the list', async () => {
+    const changed = { what: 'other_person' as const, typed: 'nina', sawChange: 'seen' },
+      ask = payment(20, 'asked', { kind: 'ask', can: ['pay', 'decline'], changed }),
+      s = stand(
+        (c) =>
+          c.path === `/v1/payments/${ask.id}/words`
+            ? c.body['sawChange'] === 'seen'
+              ? { ok: true, data: { payment: ask, toSign: [word('20')] } }
+              : { ok: false, reason: 'error', message: '', code: 'personal_pay.name_changed' }
+            : c.path === `/v1/payments/${ask.id}`
+              ? { ok: true, data: ask }
+              : null,
+        { ...emptyOverview, toAnswer: [ask] },
+      );
+    expect(known(s.pay.items.read())[0]?.who).toMatchObject({ handle: 'nina', other: true });
+    const r = await reviewed(s, { do: 'answer', item: ask.id });
+    expect(r.must).toHaveLength(1);
+    expect(await s.pay.send(r, [])).toMatchObject({ result: 'refused', code: 'next.not_agreed' });
+    expect(s.sign).not.toHaveBeenCalled();
+    expect(await s.pay.send(r, [r.must[0]!.id])).toMatchObject({ result: 'accepted' });
+  });
+
   it('counts out what is signed away already', async () => {
     // 100 in the wallet, 60 on their way
     const s = stand(undefined, overview);

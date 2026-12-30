@@ -45,7 +45,7 @@ export const draftReplySchema = z.strictObject({
   notes: z.array(problemSchema),
   /** What this person never said. Good enough for a test; a run with money has to ask for each of them and never takes the filled-in value. */
   notNamed: notNamedSchema.optional(),
-  /** The first UTC day a test of this can begin on. `notes` says it when the coin has not been traded for longer. */
+  /** The first UTC day a test of this can begin on. `notes` says it when the coin has not been traded for longer. Missing: not known yet, and no reason to wait. */
   earliest: day.optional(),
   /** Roughly how long the first test waits for this coin's past prices. 0: they are here. `notes` says it in words. */
   waitSeconds: count.optional(),

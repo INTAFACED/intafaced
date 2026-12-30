@@ -32,8 +32,10 @@ import {
 } from './practice.testkit.js';
 import { freshFiles } from './fresh-file.testkit.js';
 import { pastOf } from './past.js';
+import { recordedOnce } from './recorded-once.testkit.js';
 import type { PublicReads } from './venue.js';
 
+recordedOnce();
 const freshFile = freshFiles();
 /** A world on a file of its own. */
 const world = (over: Parameters<typeof worldIn>[0] = {}): World => worldIn({ path: freshFile(), ...over });

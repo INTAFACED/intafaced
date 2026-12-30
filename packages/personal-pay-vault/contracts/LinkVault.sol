@@ -52,6 +52,9 @@ contract LinkVault {
     bytes32 private constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
 
+    /// Half the order of the curve. Every signature has a second form above it, which anybody can work out and no wallet makes.
+    uint256 private constant HALF_ORDER = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
+
     IUsdc public immutable token;
     /// The longest a link may stay open, in seconds. After that its money can always be sent back.
     uint256 public immutable maxLifetime;
@@ -156,7 +159,7 @@ contract LinkVault {
 
     /// Zero when the signature is not one. No link has the zero address as its key or sender.
     function recover(bytes32 hash, bytes calldata signature) private pure returns (address) {
-        if (signature.length != 65) return address(0);
+        if (signature.length != 65 || uint256(bytes32(signature[32:64])) > HALF_ORDER) return address(0);
         return ecrecover(hash, uint8(signature[64]), bytes32(signature[0:32]), bytes32(signature[32:64]));
     }
 

@@ -210,6 +210,7 @@ export function Finds({
     }
     // What isn't offered here is never done by an Enter either.
     if (!r || endsHere(r)) return;
+    if (r.thing.is === 'line' && r.thing.said.draft?.do === 'open' && cmd.c.turned(r)) return cmd.c.wait();
     const p = cmd.lead(r);
     if (p) {
       open(p, 99);

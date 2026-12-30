@@ -18,13 +18,15 @@ const sql = openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX);
 const log = (message: string, detail?: unknown): void => app.log.warn({ detail }, message);
 const venue = new Venue(settings.historyUrl);
 const history = new History(sql, venue);
-const coins = new Coins(venue, log);
+const coins = new Coins(venue, async () => (await sql<{ coin: string }[]>`SELECT DISTINCT coin FROM coins_began`).map((r) => r.coin), log);
 const tests = new Tests({ sql, appFee: settings.appFee, perHour: env.LAB_TESTS_PER_HOUR, log });
 const app = buildApp({ sql, settings, history, coins, tests, wants: new Wants(venue) });
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 
-const ahead = new Ahead(history, env.LAB_READY_COINS?.split(',') ?? [], log);
+void coins.read();
+const readCoins = setInterval(() => void coins.read(), 300_000);
+const ahead = new Ahead({ history, listed: coins, coins: env.LAB_READY_COINS?.split(',') ?? [], log });
 const readAhead = (): void => void ahead.round();
 const everyHour = setInterval(readAhead, 3_600_000);
 readAhead();
@@ -38,6 +40,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     void (async () => {
       clearInterval(lookForTests);
       clearInterval(everyHour);
+      clearInterval(readCoins);
       ahead.stop();
       tests.stop();
       await app.close();

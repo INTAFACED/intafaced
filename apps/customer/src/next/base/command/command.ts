@@ -426,6 +426,7 @@ export class Command {
     this.cool();
     const none = (): void => {},
       off = [this.plug.quote(id).watch(none), this.plug.book(id).watch(none)];
+    for (const setting of this.host.tradeSettings?.(id) ?? []) off.push(setting.watch(() => this.refresh()));
     this.warm = { id, off };
   }
   private cool(): void {

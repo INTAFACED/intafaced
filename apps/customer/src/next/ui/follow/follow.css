@@ -390,6 +390,8 @@
 .glass .fo-way {
   --foot: 40px;
   --head: 22px;
+  /* Room for the words under a bar that hangs below nothing. */
+  --tail: 17px;
   display: flex;
   & li {
     position: relative;
@@ -401,7 +403,7 @@
   }
   & i {
     position: absolute;
-    inset: var(--head) 0 var(--foot);
+    inset: var(--head) 0 calc(var(--foot) + var(--tail));
   }
   & i::before {
     content: '';
@@ -422,9 +424,13 @@
     position: absolute;
     left: 50%;
     translate: -50% 0;
-    bottom: calc(var(--foot) + (100% - var(--foot) - var(--head)) * var(--b) + 3px);
+    --plot: calc(100% - var(--foot) - var(--tail) - var(--head));
+    bottom: calc(var(--foot) + var(--tail) + var(--plot) * max(var(--b), var(--zero)) + 3px);
     font-size: 12.5px;
     line-height: 17px;
+  }
+  & .under .n {
+    bottom: calc(var(--foot) + var(--tail) + var(--plot) * var(--a) - 20px);
   }
   & .end .n {
     font-size: 14px;

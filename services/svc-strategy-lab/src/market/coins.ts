@@ -1,32 +1,35 @@
+import { AT_ONCE_MS, within } from './history.js';
 import type { Venue } from './venue.js';
-
-const FRESH_MS = 300_000;
 
 /** The names of all markets there are, so that somebody can write any of them. A coin that was listed today is known minutes later. */
 export class Coins {
   private known: readonly string[] = [];
-  private readAt = 0;
   private reading: Promise<void> | null = null;
 
   constructor(
     private readonly venue: Pick<Venue, 'coins'>,
+    /** The names we have from before. */
+    private readonly before: () => Promise<readonly string[]>,
     private readonly log: (message: string, detail: unknown) => void,
   ) {}
 
-  /** When the list cannot be read, the last one, or none: the reader of words knows the biggest coins by itself. */
+  /** Whoever wrote an idea does not wait for the exchange: it is the last list, or the names from before while there is none. */
   async listed(): Promise<readonly string[]> {
-    if (Date.now() - this.readAt < FRESH_MS) return this.known;
+    if (this.known.length === 0) await within(AT_ONCE_MS, this.read());
+    return this.known.length > 0 ? this.known : this.before();
+  }
+
+  /** Asked again every few minutes. An empty list is that of an exchange that has just started. */
+  async read(): Promise<void> {
     this.reading ??= this.venue
       .coins()
       .then(
         (coins) => {
-          this.known = coins;
-          this.readAt = Date.now();
+          if (coins.length > 0) this.known = coins;
         },
         (error: unknown) => this.log('the list of coins was not read', error instanceof Error ? error.message : String(error)),
       )
       .finally(() => (this.reading = null));
-    await this.reading;
-    return this.known;
+    return this.reading;
   }
 }

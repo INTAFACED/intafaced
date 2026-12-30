@@ -1,8 +1,10 @@
 /** The plainest words of somebody who has never been here, typed into the search of Home and of the phone. */
 import { expect, it, vi } from 'vitest';
+import { did } from '../base/command/did.ts';
+import { marginStore, pickIn } from '../base/ticket-terms.ts';
 import { around } from '../base/around.ts';
 import { FIRST } from '../base/recorded.ts';
-import type { Account, Live, Plug, Position } from '../plug.ts';
+import type { Account, Live, Market, Plug, Position } from '../plug.ts';
 import type { CopyNow, CopyPart } from '../plug/copy.ts';
 import { createRoomCommand } from './room-command.ts';
 
@@ -32,8 +34,16 @@ const boxOf = (as: 'visitor' | 'person', phone: boolean, more: Partial<Plug> = {
     }),
     { c, lead } = createRoomCommand({ plug, here: () => null, go, visit, onColours: () => undefined, phone });
   c.open();
-  return { c, visit, go, lead };
+  return { c, visit, go, lead, plug };
 };
+
+// Catches: a second plug for the room reader hid the last action made on the real account.
+it.each([false, true])('undo knows the last change made outside search (phone: %s)', (phone) => {
+  const { c, plug } = boxOf('person', phone);
+  did(plug, { words: 'Changed the stop', undo: { words: 'the stop change', do: { to: 'stay', run: () => undefined } } });
+  c.type('undo');
+  expect(c.read().rows[0]).toMatchObject({ id: 'step:undo', title: 'Undo the stop change' });
+});
 
 // Catches: typing "what needs me" on Home opened the tour when it appeared among the suggestions.
 it('only opens the tour when the person chooses it', () => {
@@ -222,4 +232,100 @@ it.each([false, true])('follow a trader is offered only while its service answer
   expect(runs.visit.mock.calls.at(-1)?.[0]).toEqual({ room: 'follow' });
   expect(found(boxOf('person', phone, { follow, nextDoor: live([{ name: 'lab' }]) }), 'follow a trader')).toBeUndefined();
   expect(found(boxOf('person', phone, { follow }), 'follow a trader')).toBeUndefined();
+});
+
+// Catches: the line on Home and phone opening at the exchange's 20× instead of the ticket's 4×.
+it.each([false, true])('typed and spoken trades carry the ticket terms from the suggestion to review (phone: %s)', (phone) => {
+  const market = 'ETH-PERP',
+    line = 'long eth $300 stop 2930',
+    draft = {
+      do: 'open',
+      market,
+      side: 'long',
+      size: { in: 'quote', amount: '300' },
+      kind: 'market',
+      stop: '2930',
+      target: 'none',
+    } as const,
+    send = vi.fn();
+  const { c, go, lead, plug } = boxOf('person', phone, {
+    markets: live([
+      partial<Market>({
+        id: market,
+        base: 'ETH',
+        name: 'Ethereum',
+        quote: 'USDC',
+        group: 'crypto',
+        kind: 'perp',
+        open: true,
+        maxLeverage: 10,
+        priceStep: () => '0.1',
+      }),
+    ]),
+    preview: () => ({ problems: [] }) as never,
+    quote: () => live({ mark: '3000', change24h: '0' }) as never,
+    setting: () => live({ leverage: '20', marginMode: 'isolated' }),
+    say: () => ({ draft, problems: [], parts: [{ text: 'eth', means: 'ETH' }], next: [] }),
+    send,
+  });
+  c.type(line);
+  const row = () => c.read().rows[0]!;
+  expect(lead(row())).toMatchObject({ k: 'sure', draft: { ...draft, leverage: '1', marginMode: 'isolated' } });
+  pickIn(marginStore(plug), market, { leverage: '4', marginMode: 'cross' });
+  expect(c.turned(row())).toBe(true);
+  c.run(row());
+  expect(go).not.toHaveBeenCalled();
+  for (const spoken of [false, true]) {
+    if (spoken) c.say(line);
+    expect(row().note).toContain('4× cross');
+    expect(lead(row())).toMatchObject({ k: 'sure', draft: { ...draft, leverage: '4', marginMode: 'cross' } });
+    expect(send).not.toHaveBeenCalled();
+  }
+  c.close();
+});
+
+// Catches: a visitor or a closed wallet waited forever on an account that only review could help them open.
+it.each([false, true])('a trade can reach sign-in and wallet setup without guessing terms (phone: %s)', (phone) => {
+  const market = 'ETH-PERP',
+    draft = {
+      do: 'open',
+      market,
+      side: 'long',
+      kind: 'market',
+      size: { in: 'quote', amount: '300' },
+      stop: '2930',
+      target: 'none',
+    } as const;
+  for (const as of ['visitor', 'person'] as const) {
+    const send = vi.fn();
+    const { c, lead } = boxOf(as, phone, {
+      markets: live([
+        partial<Market>({
+          id: market,
+          base: 'ETH',
+          name: 'Ethereum',
+          quote: 'USDC',
+          kind: 'perp',
+          open: true,
+          maxLeverage: 10,
+          priceStep: () => '0.1',
+        }),
+      ]),
+      positions: { read: () => ({ is: 'unknown', why: 'Sign in or open your wallet.' }), watch: () => () => {} },
+      who: live({
+        as,
+        name: null,
+        blocked: as === 'visitor' ? 'Sign in to trade.' : 'Open your wallet.',
+        ...(as === 'person' ? { next: { words: 'Open your wallet', wallet: true as const, start: async () => {} } } : {}),
+      }),
+      quote: () => live({ mark: '3000', change24h: '0' }) as never,
+      preview: () => ({ problems: [] }) as never,
+      say: () => ({ draft, problems: [], parts: [{ text: 'eth', means: 'ETH' }], next: [] }),
+      send,
+    });
+    c.type('long eth $300 stop 2930');
+    expect(lead(c.read().rows[0])).toEqual({ k: 'sure', draft, said: 'long eth $300 stop 2930' });
+    expect(send).not.toHaveBeenCalled();
+    c.close();
+  }
 });

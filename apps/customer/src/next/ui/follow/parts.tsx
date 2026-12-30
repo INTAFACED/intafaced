@@ -502,11 +502,11 @@ export function Costs({ look, answer: a }: { look: FollowLook; answer: FollowAns
 export function Paid({ answer: a }: { answer: FollowAnswer }): JSX.Element | null {
   if (!a.paid || !a.orders) return null;
   const all: readonly (readonly [string, string])[] = [
-    ['Your orders', count(a.orders.sent)],
-    ['Bought and sold in all', dollars(a.orders.dollars)],
     ['The exchange’s fees', dollars(a.paid.exchange)],
     ['INTAFACED’s fees', dollars(a.paid.app)],
     heldWords(a.paid.funding),
+    ['Your orders', count(a.orders.sent)],
+    ['Bought and sold in all', dollars(a.orders.dollars)],
     ['Their trades too small for you', count(a.orders.tooSmall)],
     ...(a.enough === null ? [] : [['To copy nine of ten', `from ${dollars(a.enough)}`] as const]),
   ];
