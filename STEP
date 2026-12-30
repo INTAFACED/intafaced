@@ -1,5 +1,6 @@
-t=await home('laptop'); const p=t.page;
-await t.go('/money'); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:/^EthereumETH/}).first().click(); await p.waitForTimeout(5000);
-let s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(0,600)); await t.snap('eth-lap');
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | ').slice(0,900));
+const p=t.page;
+await p.getByRole('button',{name:/^EthereumETH/}).first().click(); await p.waitForTimeout(6000); await t.snap('eth-lap2');
+await t.go('/'); await p.waitForTimeout(3000);
+const e=p.getByText('ETH',{exact:true}).filter({visible:true}); print('eth texts',await e.count()); await e.first().click().catch(x=>print(x.message.slice(0,80))); await p.waitForTimeout(6000);
+let s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(0,1500)); await t.snap('eth-lap3');
+print((await p.getByText(/From my wallet|From your wallet/).count()));
