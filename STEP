@@ -1,8 +1,6 @@
-await page.getByRole('button',{name:/^Review · short/}).click(); await page.waitForTimeout(3500);
+await page.getByRole('button',{name:'Cancel all',exact:true}).click(); await page.waitForTimeout(3000);
+print(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,900))));
+await t.snap('cancel-all-resting');
 await page.getByRole('button',{name:/Confirm/}).click(); await page.waitForTimeout(6000);
-print(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,500))));
-await t.snap('receipt-short');
-await page.getByRole('button',{name:/^Done/}).click(); await page.waitForTimeout(1500);
-await page.getByText('Open orders',{exact:false}).first().click(); await page.waitForTimeout(2000);
-print(await page.getByRole('button').evaluateAll(a=>a.map(e=>(e.innerText||e.getAttribute('aria-label')||'').replace(/\s+/g,' ')).filter(x=>/cancel|close all/i.test(x))));
-await t.snap('open-orders');
+print(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,900))));
+await t.snap('cancel-all-done');
