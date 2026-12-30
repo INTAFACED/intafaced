@@ -62,7 +62,8 @@ function settle(): void {
   if (held && held.by === null && who !== null) keep({ ...held, by: who });
   else if (held && held.by !== who) keep(null);
 }
-function catchIt(): boolean {
+/** Takes a link out of the address, before anything is made from the address: the way back after a sign-in would carry it to a server. */
+export function catchPayLink(): boolean {
   if (!location.hash.startsWith(MARK)) return false;
   const link = readLink(location.hash.slice(MARK.length));
   history.replaceState(history.state, '', location.pathname + location.search);
@@ -76,10 +77,10 @@ export function watchPayLinks(who: Whose): () => void {
       tellAll();
     },
     came = (): void => {
-      if (catchIt()) look();
+      if (catchPayLink()) look();
     };
   whose = who;
-  if (!catchIt()) held = wasKept();
+  if (!catchPayLink()) held = wasKept() ?? held;
   settle();
   window.addEventListener('hashchange', came);
   const off = who.watch(look);
