@@ -1,7 +1,1 @@
-const p = await open('phone'); const pg = p.page;
-const b = pg.getByRole('button', { name: /Protect your money/ }).first();
-await b.click(); await pg.waitForTimeout(8000);
-let body = await pg.locator('body').innerText(); print(body.slice(-600));
-const m = pg.getByRole('button', { name: 'Make my main key' });
-if (await m.count()) { await m.first().click(); await pg.waitForTimeout(12000); }
-body = await pg.locator('body').innerText(); const i = body.lastIndexOf('Protect your money'); print('---', body.slice(i, i+1800)); await p.snap('phone-key');
+print(page.url().replace(/0x[0-9a-f]+/gi,'0x…'))
