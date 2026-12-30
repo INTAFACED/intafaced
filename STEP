@@ -1,8 +1,5 @@
-await kit.price('ETH',3000);
-await page.goto('https://app.local-test.invalid/uc/account'); await kit.wait(5000); await page.getByText('The money here').first().click(); await kit.wait(2000);
-await page.getByRole('button',{name:'Begin again with $10,000'}).click(); await kit.wait(6000);
 await page.goto('https://app.local-test.invalid/home'); await kit.wait(5000);
-print(await t.long('ETH', 250400, {stop:false}).catch(e=>String(e).slice(0,300)));
+print(await t.long('ETH', 249600, {stop:false}).catch(e=>String(e).slice(0,300)));
 let b=await kit.venueBook(user); print(b.positions[0]?.margin, String(await kit.venueMoney(user)));
 await kit.price('ETH',2500); await kit.wait(6000);
 print('free', String(await kit.venueMoney(user)));
