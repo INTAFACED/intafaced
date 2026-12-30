@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Open the desk'}).click();
-await page.waitForTimeout(8000); print(page.url()); await t.snap('desk');
-print((await page.locator('body').innerText()).slice(0,2500));
+print(page.url());
+const seen = [];
+const h = ws => { ws.on('framereceived', f => { const s=String(f.payload); if (/candle/i.test(s.slice(0,200)) && seen.length<4) seen.push(ws.url()+' :: '+s.slice(0,500)); }); };
+page.on('websocket', h);
+print(await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/candle|info|ws|hyper|exchange/i.test(n)).slice(0,20).join('\n')));
