@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import type { Account, Asked, Offer, Protected, Request } from '../../../plug/protected.ts';
 import type { Plug } from '../../../plug.ts';
+import type { Money, MoneyDraft, MoneyReviewed, Move, Way } from '../../../plug/money.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { KeptSheet, KeptTrouble } from './index.tsx';
+import { SendIn } from './send-in.tsx';
 import { visitAt } from '../../../places.ts';
 import { pageAt } from '../../columns/trail.ts';
 import { endsOf, linkHelp, linkTo, proposed, requestOf } from './ends.ts';
@@ -298,5 +300,80 @@ describe('friends by name', () => {
     expect(document.querySelectorAll('.k-off')).toHaveLength(0);
     await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Add @ana')!.click());
     expect(document.querySelectorAll('.k-off')).toHaveLength(1);
+  });
+});
+
+describe('dollars from the wallet into the account', () => {
+  const way = partial<Way>({ id: 'out', from: 'wallet', to: 'somebody', asset: 'USDC', most: '900', network: 'Base Sepolia', off: null }),
+    offer = partial<Offer>({ waits, dollar: 'USDC' }),
+    mine = (more: Partial<Account> = {}) => account({ address: `0x${'9'.repeat(36)}acc1`, network: 'Base Sepolia', key: 'main', ...more }),
+    reviewed = (network: string) =>
+      Object.assign({} as MoneyReviewed, {
+        preview: partial<MoneyReviewed['preview']>({ arrives: '250', way: { ...way, network } }),
+        must: [
+          { must: 'last four', words: 'Type its last four characters.' },
+          { must: 'accept', id: 'contract', words: 'This address is a contract.' },
+          { must: 'accept', id: 'terms', words: 'I am not in a region without this service.' },
+        ],
+      });
+  const open = async (of: Account, network = 'Base Sepolia') => {
+    const review = vi.fn<(draft: MoneyDraft) => Promise<MoneyReviewed>>(async () => reviewed(network)),
+      send = vi.fn<Money['send']>(async () => ({ result: 'accepted', move: 'm1' })),
+      money = partial<Money>({ ways: is([way]), review, send, move: () => is(partial<Move>({ state: 'arrived' })) }),
+      plug = partial<Plug>({
+        money,
+        protected: partial<Protected>({ here: is(true), offer: is(offer), key: is(null), mine: is([]), accounts: some(of) }),
+      });
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <SendIn account={of} offer={offer} phone={false} />
+        </HouseIs.Provider>,
+      ),
+    );
+    return { review, send };
+  };
+  const type = async (text: string) => {
+    const field = document.querySelector<HTMLInputElement>('input.k-field')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  const press = () => act(async () => document.querySelector<HTMLButtonElement>('button')!.click());
+  const hold = () => document.querySelector<HTMLButtonElement>('button')!;
+
+  // Catches: dollars that go to another address than this account, and a rule somebody has to agree to that they never see.
+  it('goes to this account and no other, and still asks for what everybody is asked for', async () => {
+    const { review, send } = await open(mine());
+    await type('250');
+    await press();
+    expect(review).toHaveBeenCalledWith({ do: 'send', asset: 'USDC', amount: '250', from: 'wallet', to: mine().address });
+    expect(document.body.textContent).toContain('I am not in a region');
+    expect(document.body.textContent).not.toContain('is a contract');
+    expect(hold().disabled || hold().getAttribute('aria-disabled') === 'true').toBe(true);
+    await act(async () => document.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
+    await act(async () => hold().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), 5_000);
+    expect(send.mock.calls[0]![1]).toEqual({ lastFour: 'acc1', accept: ['contract', 'terms'] });
+    expect(document.body.textContent).toContain('It is in, and protected.');
+  });
+  // Catches: dollars sent on a network where this account doesn’t stand, where they are lost.
+  it('sends nothing on another network', async () => {
+    const { send } = await open(mine(), 'Arbitrum');
+    await type('250');
+    await press();
+    expect(document.body.textContent).toContain('on Base Sepolia only');
+    expect(hold().textContent).toBe('Look at it once more');
+    expect(send).not.toHaveBeenCalled();
+  });
+  // Catches: somebody filling an account up for whoever is taking it, or sending more than they have.
+  it('offers nothing while somebody is to take the account, and no more than there is', async () => {
+    await open(mine());
+    await type('901');
+    expect(hold().disabled || hold().getAttribute('aria-disabled') === 'true').toBe(true);
+    await open(mine({ next: partial<NonNullable<Account['next']>>({ by: 'guardians' }) }));
+    expect(document.querySelector('input.k-field')).toBeNull();
+    expect(document.body.textContent).toContain('Send nothing in');
   });
 });
