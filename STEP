@@ -1,51 +1,44 @@
-await kit.room("onchain");
-// The app's own next questions carry the header and the wallet; both stay on this machine.
-const seen = {};
-const onReq = (q) => { if (q.url().includes('/api/') && q.headers().authorization) seen.auth = q.headers().authorization; };
-const onRes = async (r) => { if (r.url().includes('embeddedWallet.status')) { const t = await r.text().catch(() => ''); const m = /"wallet":(\{[^{}]*\})/.exec(t); if (m) seen.wallet = JSON.parse(m[1]); seen.raw = t.replace(/"signerTicket":"[^"]*"/g, '"signerTicket":"…"').slice(0, 900); } };
-page.on('request', onReq); page.on('response', onRes);
+// Days, a coin of a few months and the newest one, on real prices, as the signed-in test person, through the app's own front door.
+print('room on port', await kit.room('lab'));
+let header = null;
+page.on('request', (r) => { const h = r.headers().authorization; if (h) header = h; });
 await page.reload();
-for (let i = 0; i < 60 && !(seen.auth && seen.wallet); i++) await page.waitForTimeout(500);
-const inPage = (method, path, body, headers) => page.evaluate(async ([m, p, b, h]) => {
-  const r = await fetch(p, { method: m, headers: { ...h, ...(b === undefined ? {} : { 'content-type': 'application/json' }) }, ...(b === undefined ? {} : { body: JSON.stringify(b) }) });
-  const t = await r.text(); let j; try { j = JSON.parse(t) } catch { j = t.slice(0, 400) }
-  return { s: r.status, b: j };
-}, [method, path, body, headers ?? {}]);
-const api = (method, path, body) => inPage(method, '/api/onchain' + path, body, { authorization: seen.auth });
-const W = seen.wallet?.address;
-const prov = (what, body) => inPage('POST', '/__test-wallet-provider/client/' + what, body);
-const act = (what, payload) => prov(what, { walletId: seen.wallet.providerWalletId, payload, ticket: seen.wallet.signerTicket });
-const rpc = async (method, params) => (await prov('rpc', { method, params, chainId: 11155111 })).b?.result ?? null;
-const USDC = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', WETH = '0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14';
-const need = (r, what) => { if (r.s !== 200) throw new Error(what + ' ' + r.s + ' ' + JSON.stringify(r.b).slice(0, 400)); return r.b; };
-const retry = async (what, f, tries = 40) => { for (let i = 0; ; i++) { const r = await f(); if (r.s === 200 || i >= tries || r.b?.code !== 'onchain_desk.still_counting') return need(r, what); await page.waitForTimeout(1500); } };
-const receipt = async (hash) => { for (let i = 0; i < 60; i++) { const r = await rpc('eth_getTransactionReceipt', [hash]); if (r) return r; await page.waitForTimeout(1000); } throw new Error('no receipt ' + hash); };
-const sent = [];
-const send = async (steps) => { let block = 0; for (const s of steps) {
-  if (s.onlyIf) { const now = await rpc('eth_call', [{ to: s.onlyIf.to, data: s.onlyIf.data }, 'latest']); if (now !== s.onlyIf.result) throw new Error('out of date: ' + s.label); }
-  const nonce = Number(await rpc('eth_getTransactionCount', [W, 'latest']));
-  const r = await act('sendtx', { transaction: { chainId: 11155111, to: s.to, data: s.data, value: '0x0', nonce } });
-  if (r.s !== 200) throw new Error('sendtx ' + r.s + JSON.stringify(r.b));
-  const got = await receipt(r.b.hash); if (got.status !== '0x1') throw new Error('failed: ' + s.label);
-  sent.push(r.b.hash); block = Number(got.blockNumber); print('sent: ' + s.label + ' in block ' + block); } return block; };
-const sign = async (typedData) => need(await act('signtyped', { typedData }), 'sign').signature;
-const word = (a) => a.slice(2).toLowerCase().padStart(64, '0');
-const has = async (t, who = W) => BigInt(await rpc('eth_call', [{ to: t, data: '0x70a08231' + word(who) }, 'latest']));
-const allow = async (t, who) => BigInt(await rpc('eth_call', [{ to: t, data: '0xdd62ed3e' + word(W) + word(who) }, 'latest']));
-const units = (x, d) => { const [a, b = ''] = String(x).split('.'); return BigInt(a) * 10n ** BigInt(d) + BigInt(b.padEnd(d, '0') || '0'); };
-const view = async () => need(await api('GET', `/v1/wallets/${W}`), 'view');
-const short = (v) => ({ late: v.late, countedTo: v.countedTo, balances: v.balances.map((b) => ({ t: b.token === USDC ? 'USDC' : 'WETH', w: b.wallet, a: b.account, o: b.allowedForOrders + '/' + b.neededForOrders, p: b.allowedForPlans + '/' + b.neededForPlans, home: b.home })), orders: v.orders.map((o) => [o.kind, o.state, o.sellAmount, o.atLeast, o.fill && { sold: o.fill.sold, bought: o.fill.bought, tx: o.fill.transaction?.slice(0, 12) }, o.note]), plans: v.plans.map((p) => [p.kind, p.state, p.trigger, p.atLeast, p.partsFilled + '/' + p.partsInAll, p.parts.map((x) => [x.number, x.state, x.fill && { sold: x.fill.sold, bought: x.fill.bought }])]) });
-const proof = need(await api('POST', `/v1/wallets/${W}/proof`), 'proof');
-print({ beforeProof: await api('GET', `/v1/wallets/${W}`).then((r) => [r.s, r.b.code]) });
-need(await api('POST', `/v1/wallets/${W}/prove`, { at: proof.at, signature: await sign(proof.typedData) }), 'prove');
-const X = '0x68219a50A2Afac8384FA746D9Cc8baE08E25eADD';
-print({ foreignWallet: await api('GET', `/v1/wallets/${X}`).then((r) => [r.s, r.b.code]), foreignOrder: await api('GET', `/v1/orders/0x${'ab'.repeat(56)}`).then((r) => [r.s, r.b.code]), signedOut: await inPage('GET', `/api/onchain/v1/wallets/${W}`).then((r) => [r.s, r.b.code]) });
-need(await api('POST', `/v1/wallets/${W}/practice-money`), 'money');
-for (let i = 0; i < 20 && (await has(WETH)) === 0n; i++) await page.waitForTimeout(1000);
-const d = await retry('draft', () => api('POST', '/v1/orders/draft', { wallet: W, sellToken: USDC, buyToken: WETH, sellAmount: '900', atLeast: '0.31', validForSeconds: 86400 }));
-await send(d.steps);
-need(await api('POST', '/v1/orders', { wallet: W, order: d.order, signature: await sign(d.typedData) }), 'submit');
-for (let i = 0; i < 30; i++) { if ((await view()).orders[0].state === 'open') break; await page.waitForTimeout(1000); }
-const c = need(await api('POST', `/v1/orders/${d.uid}/cancellation`), 'cancellation');
-const x = need(await api('POST', `/v1/orders/${d.uid}/cancel`, { signature: await sign(c.typedData) }), 'cancel');
-print({ state: x.state, mayStillTrade: x.mayStillTrade });
+for (let i = 0; i < 60 && !header; i += 1) await kit.wait(500);
+if (!header) throw new Error('the page never asked anything as the signed-in person');
+const ask = (method, path, body) => page.evaluate(async ({ method, path, body, auth }) => {
+  const r = await fetch('/api/lab' + path, { method, headers: { authorization: auth, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  return { status: r.status, body: await r.json().catch(() => null) };
+}, { method, path, body, auth: header });
+/** Asks again while the past is being fetched, as the app does, and tells what it says. */
+const patient = async (what, method, path, body, most) => {
+  const began = Date.now();
+  let told = 0;
+  for (;;) {
+    const r = await ask(method, path, body);
+    const secs = Math.round((Date.now() - began) / 1000);
+    if (r.status !== 503 || r.body?.code !== 'lab.collecting') return { ...r, secs };
+    if (Date.now() - told > 60_000) { told = Date.now(); print(`${what}: after ${secs} s it says "${r.body.error.message}" (${r.body.waitSeconds})`); }
+    if (secs > most) return { ...r, secs };
+    await kit.wait(4000);
+  }
+};
+const costs = { venueFeeBps: '4.5', spreadBps: '0.5', slippageBps: '1', delayMs: 2000 };
+const TODAY = '2026-12-30';
+const go = async (coin, chart, interval, most) => {
+  const what = `${coin} on ${chart}`;
+  const mine = (await ask('GET', '/v1/ideas')).body.ideas.find((i) => i.name === what);
+  if (mine) return print(`${what}: is there already, ${JSON.stringify(mine.tries)}`);
+  const text = `Buy ${coin} on the ${chart} chart when the 8 EMA crosses above the 21 EMA. Sell when it crosses below. Use a 5% stop and 100% of my money.`;
+  const d = await patient(what, 'POST', '/v1/drafts', { from: 'words', text }, 120);
+  if (d.status !== 200) return print(`${what}: NO after ${d.secs} s: ${d.body?.code} ${d.body?.error?.message}`);
+  print(`${what}: read back after ${d.secs} s, earliest ${d.body.earliest}, wait ${d.body.waitSeconds}, notes ${JSON.stringify(d.body.notes.map((n) => n.why))}`);
+  const m = await patient(what, 'GET', `/v1/markets/${coin}`, undefined, 120);
+  const from = m.body.earliest.find((e) => e.interval === interval).day;
+  const yes = await ask('POST', `/v1/drafts/${d.body.draftId}/confirm`, { hash: d.body.hash });
+  const idea = await patient(what, 'POST', '/v1/ideas', { name: what, coin, interval, from, to: TODAY }, most);
+  if (idea.status !== 200) return print(`${what}: NO IDEA after ${idea.secs} s: ${JSON.stringify(idea.body).slice(0, 400)}`);
+  let t = (await ask('POST', `/v1/ideas/${idea.body.ideaId}/tests`, { strategyId: yes.body.strategyId, money: '1000', costs })).body;
+  while (t.state === 'running') { await kit.wait(1000); t = (await ask('GET', `/v1/tests/${t.testId}`)).body; }
+  print(`${what}: DONE after ${idea.secs} s of waiting. ${t.from?.slice(0, 10)} to ${t.to?.slice(0, 10)}, ${t.data?.candles} candles, ${t.state} ${JSON.stringify(t.failure)}, ${t.money?.trades} trades, net ${t.money?.net}, funding ${t.money?.funding}, coin ${t.money?.coinPercent}%, ${t.trust?.verdict}: ${t.trust?.says}`);
+};
+await go('BTC', '1 day', '1d', 460);
