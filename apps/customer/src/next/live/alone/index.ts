@@ -25,7 +25,7 @@ import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneStep } from '
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { wrongWith, type Allowed } from './may-sign';
-import { AWAY, isLost, OTHER, SILENT, wordsOf } from './said';
+import { AWAY, isLost, OTHER, SILENT, UNSAID, wordsOf } from './said';
 import { moneyOf, nowOf, resultOf, runOf } from './shape';
 
 type Signature = z.input<typeof strategyRunSignedSchema>;
@@ -185,7 +185,10 @@ export function createAlone(deps: AloneDeps): AlonePart {
         source: 'strategy',
         testId: ask.test,
         named: ask.named.map((one) => (one === 'candle' ? 'interval' : 'size')),
-        acceptsVerdict: ask.accepts ?? null,
+        yes:
+          (ask.accepts ?? null) === null && !ask.bigger
+            ? null
+            : { testId: ask.test, verdict: ask.accepts, size: ask.bigger ? { money: ask.money, orderValue: ask.each } : null },
         limits: {
           maxOrder: ask.each,
           maxOpen: ask.limits.open,
@@ -204,7 +207,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
       if (changed()) return no(OTHER, begun);
       if (!answer.ok) {
         // The same call with the same signature is the question "did that work?".
-        if (isLost(answer)) {
+        if (isLost(answer) || answer.code === UNSAID) {
           const ms = AGAIN_MS[misses++];
           if (ms === undefined) return { is: 'unanswered', words: SILENT };
           await wait(ms);
@@ -220,7 +223,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
       misses = 0;
       const { run, sign, test } = answer.data;
       begun ||= run !== null || (sign !== null && sign.step !== 'open_account');
-      if (test?.needsYes) return { is: 'asks', verdict: test.verdict, says: test.says, begun };
+      if (test?.needsYes) return { is: 'asks', verdict: test.verdict, says: test.says, big: test.isSizeFar, begun };
       if (run?.state === 'over') {
         drop(ask.id);
         return no(run.ended ? `It is over already. ${run.ended.words}` : 'It is over already. Begin it again from its test.');

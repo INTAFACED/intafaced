@@ -36,6 +36,8 @@ export interface AloneAsk {
   readonly named: readonly LeftOpen[];
   /** The lab's verdict about the test that they read and said yes to, by its name. Null: they said yes to none. */
   readonly accepts: string | null;
+  /** They read that one trade is far larger here than in the test, and want just these amounts. */
+  readonly bigger: boolean;
   readonly limits: AloneLimits;
 }
 
@@ -44,8 +46,11 @@ export type AloneStarted =
   | { readonly is: 'trades'; readonly id: string }
   /** `begun`: something of it stands already, and the same press goes on from there. */
   | { readonly is: 'no'; readonly words: string; readonly begun: boolean }
-  /** The lab holds something against the test that they haven't said yes to. Nothing was signed for this press. */
-  | { readonly is: 'asks'; readonly verdict: string; readonly says: string; readonly begun: boolean }
+  /**
+   * There is something they haven't said yes to: what the lab holds against the test, or trades far larger than its own (`big`). Nothing was signed
+   * for this press.
+   */
+  | { readonly is: 'asks'; readonly verdict: string; readonly says: string; readonly big: boolean; readonly begun: boolean }
   /** Nobody knows. The same press asks again and does nothing twice. */
   | { readonly is: 'unanswered'; readonly words: string };
 

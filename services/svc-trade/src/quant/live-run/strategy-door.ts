@@ -162,17 +162,31 @@ const heldOut = (open: readonly Held[] | null) =>
 
 /** The one verdict that needs no yes. */
 const NOTHING_AGAINST_IT = 'nothing_against_it';
+/** Trades worth this many times more than the tested ones, in dollars or against the money, are another thing than what was tested. */
+const FAR = parseAmount('2');
+const isSizeFar = (tested: Tested, { money, orderValue }: { readonly money: Amount; readonly orderValue: Amount }): boolean => {
+  const most = mul(tested.orderValue, FAR);
+  return compare(orderValue, most) > 0 || compare(mul(orderValue, tested.money, 'ceil'), mul(most, money, 'floor')) > 0;
+};
+const isSame = (one: string, other: string): boolean => compare(parseAmount(one), parseAmount(other)) === 0;
 const testOut = (
-  { verdict, says, money, orderValue, takeProfitPercent }: Tested,
-  accepted: string | null,
-): NonNullable<Started['test']> => ({
-  verdict,
-  says,
-  needsYes: verdict !== NOTHING_AGAINST_IT && verdict !== accepted,
-  money: formatAmount(money),
-  orderValue: formatAmount(orderValue),
-  takeProfitPercent: takeProfitPercent && formatAmount(parseAmount(takeProfitPercent)),
-});
+  tested: Tested,
+  { testId, money, orderValue, yes }: Pick<StartInput, 'testId' | 'money' | 'orderValue' | 'yes'>,
+): NonNullable<Started['test']> => {
+  const said = yes?.testId === testId ? yes : null;
+  const isFar = isSizeFar(tested, { money: parseAmount(money), orderValue: parseAmount(orderValue) });
+  const isVerdictFine = tested.verdict === NOTHING_AGAINST_IT || said?.verdict === tested.verdict;
+  const isSizeFine = !isFar || (!!said?.size && isSame(said.size.money, money) && isSame(said.size.orderValue, orderValue));
+  return {
+    verdict: tested.verdict,
+    says: tested.says,
+    needsYes: !isVerdictFine || !isSizeFine,
+    isSizeFar: isFar,
+    money: formatAmount(tested.money),
+    orderValue: formatAmount(tested.orderValue),
+    takeProfitPercent: tested.takeProfitPercent && formatAmount(parseAmount(tested.takeProfitPercent)),
+  };
+};
 
 /** The typed data exactly as the wallet has to sign it. */
 const toSign = (step: ToSign['step'], actionKey: string, { digest, typedData }: PreparedVenueAction): ToSign => ({
@@ -213,8 +227,9 @@ export class StrategyDoor {
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
     const tested = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
     const strategy = tested?.strategy ?? null;
-    const test = tested && testOut(tested, input.acceptsVerdict);
-    // What the lab holds against it is told first, and it takes a yes to just that. Until then nothing is signed, sent or stored.
+    const test = tested && testOut(tested, input);
+    // What the lab holds against it, and trades far larger than its own, are told first, and take a yes to just that. Until then nothing is signed,
+    // sent or stored.
     if (test?.needsYes) return { run: run && (await this.get(principal, runId)), sign: null, test };
     if (run && strategy !== null) await signals.store.keepStrategy(run, strategy);
     if (signed) {
@@ -244,10 +259,10 @@ export class StrategyDoor {
       const fee = await this.feeToAgree(principal, { venue, account: { ...main, subAccount }, runId, symbol: input.symbol });
       if (fee) return { run: await this.get(principal, runId), sign: fee, test };
     }
-    // One that was signed and has no answer yet goes out once more as it is. It can only count once.
-    if (view.next?.signed) await this.again(principal, view.next.actionKey);
-    const after = view.next?.signed ? (await this.begin(principal, asked, { region, venue })).view : view;
-    const next = after.next && !after.next.signed ? after.next : null;
+    // One that was signed and has no answer yet goes out once more as it is. It can only count once, and the press that brought it sent it just now.
+    if (view.next?.signed && view.next.actionKey !== signed?.actionKey) await this.again(principal, view.next.actionKey);
+    const { next } = view.next?.signed ? (await this.begin(principal, asked, { region, venue })).view : view;
+    if (next?.signed) return refuse(...NOT_ANSWERED);
     if (next?.actionKey === liveApproveKey(STRATEGY, runId))
       await this.assertFunded(principal, runId, { venue, money: parseAmount(input.money) });
     return {
@@ -284,7 +299,7 @@ export class StrategyDoor {
 
   /** What was tested. Null: signals come from outside, and no test of it was named. */
   private async mayTakeOver(
-    { testId, source, named, symbol, intervalMs, stopPercent }: Omit<StartInput, 'signed' | 'acceptsVerdict'>,
+    { testId, source, named, symbol, intervalMs, stopPercent }: Omit<StartInput, 'signed' | 'yes'>,
     forwarded: Readonly<Record<string, string>>,
   ): Promise<Tested | null> {
     if (testId === null) {
