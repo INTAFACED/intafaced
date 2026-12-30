@@ -1,3 +1,8 @@
 const read = () => page.evaluate(() => (document.body.innerText.match(/O\s*\n?[\d,.]+\s*\n?H\s*\n?[\d,.]+\s*\n?L\s*\n?[\d,.]+\s*\n?C\s*\n?[\d,.]+/) || ['none'])[0].replace(/\n/g, ' '));
-for (let x = 430; x < 520; x += 3) { await page.mouse.move(x, 420); await new Promise(r => setTimeout(r, 120)); const h = await read(); if (h.startsWith('O 48,248 ')) { print('x', x, h); globalThis.__x = x; break; } }
-await t.snap('c3');
+const find = async (o, from, to) => { for (let x = from; x < to; x += 3) { await page.mouse.move(x, 420); await new Promise(r => setTimeout(r, 90)); const h = await read(); if (h.startsWith(`O ${o} `)) return h; } return 'not found'; };
+await page.evaluate(() => { window.__bump = { ...window.__bump, high: '48256' }; });
+const h0 = await page.evaluate(() => window.__hits);
+await page.context().setOffline(true); await new Promise(r => setTimeout(r, 4000)); await page.context().setOffline(false);
+for (let i = 0; i < 20 && (await page.evaluate(() => window.__hits)) === h0; i++) await new Promise(r => setTimeout(r, 1000));
+await new Promise(r => setTimeout(r, 1500));
+print('hits', h0, await page.evaluate(() => window.__hits), 'down:', await find('48,248', 410, 520));
