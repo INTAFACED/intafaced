@@ -1,4 +1,19 @@
 const G = globalThis.__proof;
-for (let n = 0; n < 34; n += 1) { if (await page.locator('.fo-offer').count()) break; await G.wait(2500); }
-print('answer:', (await G.say(page, '.fo-hero')).slice(0, 1500));
-await t.snap('r-answer');
+G.press = (p, name) => p.locator('main.fo').getByRole('button', { name, exact: true }).filter({ visible: true }).first().click();
+if (await page.locator('.fo-offer').getByRole('button', { name: 'Stop 10% away' }).count()) await page.locator('.fo-offer').getByRole('button', { name: 'Stop 10% away' }).click();
+for (let n = 0; n < 60; n += 1) { await G.wait(1000); if (await page.locator('.fo-offer').getByRole('button', { name: 'Follow them' }).count()) break; }
+print('offer:', await G.say(page, '.fo-offer'));
+await page.locator('.fo-offer').getByRole('button', { name: 'Follow them' }).click(); await G.wait(600);
+print('form:', await G.say(page, 'form.fo-copy')); await t.snap('2-yes');
+const knows = page.locator('form.fo-copy .picks button'); if (await knows.count()) await knows.first().click();
+const began = Date.now(); await page.locator('form.fo-copy button[type=submit]').click();
+let last = '';
+while (Date.now() < began + 45_000) {
+  const now = (await page.locator('form.fo-copy li[aria-current=step]').innerText({ timeout: 200 }).catch(() => '')) + ' | ' + (await page.locator('form.fo-copy footer').innerText({ timeout: 200 }).catch(() => '')).replace(/\n+/g, ' / ');
+  if (now !== last) print(Date.now() - began, 'ms', now); last = now;
+  if (await page.locator('.fo-copy h3', { hasText: 'Your copy' }).count()) break;
+  if (/said|Go on/.test(now) && Date.now() > began + 25_000) break;
+  await G.wait(150);
+}
+await G.wait(1500);
+print('after', Date.now() - began, 'ms:', await G.say(page, '.fo-copy')); await t.snap('3-begun');
