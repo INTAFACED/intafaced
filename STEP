@@ -20,9 +20,9 @@ const detailed=original.replace('await mount(views);',`
 const {Session}=await import('node:inspector/promises');const session=new Session();session.connect();await session.post('Profiler.enable');await session.post('Profiler.start');
 await mount(views);`).replace('if (process.env.TOLD',`
 const {profile}=await session.post('Profiler.stop');session.disconnect()
-const sums=new Map(),calls=new Map()
+const sums=new Map(),calls=new Map(profile.nodes.map(n=>[n.id,n]))
 function count(id){
-const n=profile.nodes[id-1];const name=n.callFrame.url.split('/').at(-1)+':'+n.callFrame.functionName+':'+n.callFrame.lineNumber;
+const n=calls.get(id);const name=n.callFrame.url.split('/').at(-1)+':'+n.callFrame.functionName+':'+n.callFrame.lineNumber;
 const val=n.hitCount+(n.children??[]).reduce((a,i)=>a+count(i),0)
 if(name.includes('laws-told')||name.includes('Element.js:')||name.includes('react-dom')||name.includes('Node.js:')||name.includes('QuerySelector')||name.includes('services.ts')) sums.set(name,(sums.get(name)||0)+val)
 return val}
@@ -31,5 +31,5 @@ for(const [name,c] of [...sums].sort((a,b)=>b[1]-a[1]).slice(0,75))console.log('
 if (process.env.TOLD`)
 
 try {
-run('cpu','UTC',detailed)
+run('corrected','UTC',detailed)
 } finally {writeFileSync(path,original);writeFileSync(cfg,config)}
