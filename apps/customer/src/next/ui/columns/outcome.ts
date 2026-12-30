@@ -1,6 +1,7 @@
 /** What a move of money comes to, written once: who got how much, and what it cost them. Its page, the lists and the way there all read these words. */
 import { carried } from '../../base/carried.ts';
 import { cmp, isZero } from '../../base/dec.ts';
+import { A_LINK, YOUR_LINK } from '../../base/pay-said.ts';
 import type { Dec } from '../../plug.ts';
 import type { End, Move, MoneyPreview, Way } from '../../plug/money.ts';
 import { costs, exact } from './cents.ts';
@@ -22,13 +23,11 @@ export const sumIn = (asset: string, x: Dec): string => (asset === 'USDC' ? exac
 const AT = { wallet: 'your wallet', trading: 'trading', spending: 'Spending' } as const;
 /** An end as it stands in the middle of a sentence. */
 export const endWords = (e: End): string =>
-  e.where === 'somebody'
-    ? (e.name ?? short(e.address))
-    : e.where === 'outside'
-      ? e.address
-        ? short(e.address)
-        : 'an outside address'
-      : AT[e.where];
+  e.where === 'somebody' || e.where === 'outside'
+    ? e.name === YOUR_LINK || e.name === A_LINK
+      ? e.name.toLowerCase()
+      : (e.name ?? (e.address ? short(e.address) : 'an outside address'))
+    : AT[e.where];
 const big = (w: string): string => (w.startsWith('0x') ? w : w.charAt(0).toUpperCase() + w.slice(1));
 
 /** "including the $1.00 fee". A wallet pays its network in that network's own coin, which no amount here holds. */
@@ -90,14 +89,17 @@ export function moveAmounts(m: Move): MoveAmount[] {
 export function outcomeOf(m: Move): Outcome {
   const out = m.to.where === 'somebody' || m.to.where === 'outside',
     to = m.elsewhere ? 'another account of yours' : endWords(m.to),
-    there = `${out ? 'at' : 'in'} ${to}`,
+    link = m.to.where === 'somebody' && m.to.name === YOUR_LINK,
+    there = `${out && !link ? 'at' : 'in'} ${to}`,
     from = endWords(m.from),
     left = sumIn(m.asset, m.amount),
     got = m.arrives === null ? null : sumIn(m.asset, m.arrives),
     sum = sumIn(m.asset, carried(m)),
     sentFrom = m.from.where === 'outside' ? 'Sent to you' : `Left ${from}`,
     /** Somebody else is paid. Between two places of their own it only leaves one of them. */
-    paid = m.to.where === 'somebody',
+    paid = m.to.where === 'somebody' && !link,
+    /** Somebody they know by name, or a link: whom it came from says more than where it lies. */
+    whose = m.kind === 'receive' && m.from.where === 'outside' && m.from.name !== undefined,
     gone = m.kind === 'receive' ? `From ${from}` : `${paid ? `You paid ${left}` : `${left} left ${from}`}${feeWords(m)}`,
     should =
       got === null
@@ -113,7 +115,7 @@ export function outcomeOf(m: Move): Outcome {
         return { lead: sentFrom, figure: left, under: `It arrived. How much of it isn’t known`, line: `${left} to ${to}, arrived` };
       return paid
         ? { lead: `${big(to)} received`, figure: got, under: gone, line: `${big(to)} received ${got}` }
-        : { lead: `Arrived ${there}`, figure: got, under: gone, line: `${got} arrived ${there}` };
+        : { lead: `Arrived ${there}`, figure: got, under: gone, line: whose ? `${got} from ${from}` : `${got} arrived ${there}` };
     case 'moving':
       if (got === null)
         return { lead: hasLeft(m) ? sentFrom : `Leaving ${liesIn(m)}`, figure: left, under: should, line: `${left} to ${to}` };

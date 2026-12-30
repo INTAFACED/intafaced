@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ADDRESS_WATCHES_NAMESPACE, type AddressWatchesValue } from '@intafaced/contracts/protocol-watch-preferences';
 import type { Answer, Store } from '../store';
 import { ago, hash, iso, month, none, NOW, passed } from './month.testkit';
-import { betweenIn, movedOf, namedIn, YOUR_LINK, type Left } from './moved';
+import { YOUR_LINK } from '../../base/pay-said';
+import { betweenIn, movedOf, namedIn, type Left } from './moved';
 import { movesOf, peopleOf } from './moves';
 import { createNames, type NamesRecord } from './names';
 
@@ -120,6 +121,17 @@ describe('what a person calls somebody', () => {
       'USDC sent to your link|To your link',
       `USDC sent|To ${ANNA.slice(0, 6)}…${ANNA.slice(-4)}`,
     ]);
+    expect(movesOf(moved, NOW).find((one) => one.kind === 'receive')).toMatchObject({ from: { where: 'outside', name: YOUR_LINK } });
     expect(peopleOf(moved).map((one) => one.address)).toEqual([ANNA]);
+    // After a reload the transaction that filled a link is known no more, only the address that holds the money of all of them.
+    const later = betweenIn(
+      movedOf({
+        ...none,
+        passed: [passed('out', 'USDC', '20', 3, hash('b'), { with: LINKS }), passed('in', 'USDC', '20', 2, hash('c'), { with: LINKS })],
+      }),
+      { [LINKS]: YOUR_LINK },
+    );
+    expect(later.map((one) => one.words).sort()).toEqual(['USDC received from a link', 'USDC sent to your link']);
+    expect(peopleOf(later)).toEqual([]);
   });
 });

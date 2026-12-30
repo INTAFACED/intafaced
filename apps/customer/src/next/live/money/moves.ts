@@ -28,7 +28,11 @@ function ends(one: Moved): { from: End; to: End } {
     const still = one.where !== one.to ? one.where : null;
     return { from: { where: out?.where ?? still ?? 'wallet' }, to: { where: one.to } };
   }
-  if (one.kind === 'in') return { from: { where: 'outside', address: one.other }, to: { where: one.where ?? 'wallet' } };
+  if (one.kind === 'in')
+    return {
+      from: { where: 'outside', address: one.other, ...(one.name ? { name: one.name } : {}) },
+      to: { where: one.where ?? 'wallet' },
+    };
   const lost = one.row && 'landing' in one.row;
   const from: End = { where: lost ? 'wallet' : (one.where ?? 'wallet') };
   return {
