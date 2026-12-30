@@ -1,13 +1,11 @@
-await page.locator('.lab textarea:visible').fill("Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%");
-await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.waitForTimeout(6000);
-let txt=await page.locator('.lab').first().innerText();
-print(txt.slice(txt.indexOf('With what')-400, txt.indexOf('With what')+450));
+await page.getByRole('button',{name:'New idea'}).first().click(); await page.waitForTimeout(1500);
+await page.locator('.lab textarea:visible').fill("Short BTC on the 1 hour chart when the 20 EMA crosses below the 50 EMA, buy back when it crosses above, stop at 5%");
+await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(6000);
 await page.getByRole('button',{name:'Yes, test this'}).click();
+let txt='';
 for(let i=0;i<40;i++){ await page.waitForTimeout(6000); txt=await page.locator('.lab').first().innerText(); if(/Was it more than luck/.test(txt)) break; }
-await t.snap('loser');
 const c=page.getByRole('button',{name:/more checks passed/}); if(await c.count()) await c.click();
+await t.snap('loser2');
 txt=await page.locator('.lab').first().innerText();
-print(txt.slice(0,800));
+print(txt.slice(0,600));
 print(txt.slice(txt.indexOf('Was it more'), txt.indexOf('How much it can hurt')));
-print(txt.slice(txt.indexOf('The same idea on other')));
