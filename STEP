@@ -1,8 +1,10 @@
-await b.page.bringToFront(); await b.page.getByRole('button',{name:/^Take \$3\.07/}).click(); await kit.wait(15000);
-print((await b.page.locator('body').innerText()).split('Buy').slice(-1)[0].slice(-400));
-await b.snap('collect-after');
-await b.go('/money'); await kit.wait(2000);
-await b.page.getByRole('button',{name:/^Pay somebody/}).first().click(); await kit.wait(1500);
-await b.snap('B-people');
-await page.bringToFront(); await t.go('/money'); await page.getByRole('button',{name:/^Pay somebody/}).first().click(); await kit.wait(1500);
-await t.snap('A-people');
+const bp = await kit.sameAt('phone', b, who); globalThis.bp=bp;
+await bp.go('/money'); await kit.wait(2000);
+await bp.page.getByRole('button',{name:/^Pay somebody/}).first().tap().catch(async()=>{await bp.page.getByRole('button',{name:/^(Pay|Send)\b/}).first().tap()}); await kit.wait(2000);
+await bp.snap('people');
+const box = bp.page.getByPlaceholder(/@handle|name/i).filter({visible:true}).first();
+print(await box.count());
+const aName = (await bp.page.locator('body').innerText()).match(/@trader_[0-9a-f]+/)?.[0]; print('A named on B phone: '+Boolean(aName)); globalThis.aName=aName;
+await box.fill(aName); await kit.wait(2500);
+await bp.snap('search-name');
+print((await bp.page.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,700));
