@@ -1,5 +1,5 @@
 const t2 = await open('phone'); const p = t2.page;
-await p.getByLabel('You pay').fill('100'); await p.getByLabel('At or below, a price').fill('1200');
+await p.getByRole('textbox', { name: 'You pay' }).fill('100'); await p.getByRole('textbox', { name: 'At or below, a price' }).fill('1200');
 await p.waitForTimeout(3000);
 await p.getByRole('button', { name: /^Review/ }).last().click({ timeout: 6000 });
 await p.waitForTimeout(5000);
