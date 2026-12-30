@@ -254,7 +254,7 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
         .filter((w) => !marketBy(s, names, w))
         .join(' ') || said;
   if (!m) return row('moves', title(kind), `btc ${kind} ${up} 0.1%`, said ? strange(odd) : 'Which market?', t, {});
-  if (conflicting) return row('moves', title(`${m.base} ${kind}`), next[0]!, 'Two directions in one line. Which one?', t, { next });
+  if (conflicting) return row('moves', `Move ${m.base} ${kind}`, '', 'Two directions in one line. Which one?', t, {});
   if (twice) return row('moves', title(`${m.base} ${kind}`), next[0]!, 'Two steps in one line. Which one?', t, { next });
   if (!by || sign(by.amount) <= 0) return row('moves', title(`${m.base} ${kind}`), next[0]!, 'By how much?', t, { next });
   const draft: Draft = {
