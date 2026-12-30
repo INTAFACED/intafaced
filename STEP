@@ -1,1 +1,1 @@
-const p=t.page; print('field length', (await p.locator('.fo-field input').inputValue()).length, await p.evaluate(()=>[...document.querySelectorAll('.fo [role=alert],.fo [aria-live],.fo .wrong,.fo-wrong,[role=status]')].map(e=>e.className+': '+e.innerText.slice(0,150)).join(' || '))); await t.snap('H-wrong');
+const p=t.page; await p.keyboard.press('Enter'); await kit.wait(1200); print((await txt(p,'.fo-top')).slice(0,500), '| looks', (await txt(p,'.fo-looks')).split('$1,000').length-1); await t.snap('H-wrong2');
