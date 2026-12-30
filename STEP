@@ -1,7 +1,7 @@
 page.setDefaultTimeout(6000);
 const d = () => page.getByRole('dialog').last();
-const txt = async (n=700) => (await d().innerText()).replace(/\n+/g,' | ').split('From its top | – | ').pop().slice(-n);
-print('ALLOWS: ' + (await txt(1200)).split('What it allows').pop().slice(0,400));
-await d().getByRole('button', { name: /Sell 0.5 ETH if/ }).click(); await page.waitForTimeout(2500);
-await d().getByRole('button', { name: 'Stop it', exact: true }).click(); await page.waitForTimeout(14000);
-print('STOP: ' + await txt(600)); await t.snap('stop-stopped');
+const txt = async (n=1000) => (await d().innerText()).replace(/\n+/g,' | ').split('From its top | – | ').pop().slice(-n);
+await d().getByRole('button', { name: /What your wallet allows/ }).click(); await page.waitForTimeout(2500);
+print('ALLOWS: ' + (await txt(1300)).split('From your wallet').pop().slice(0,700));
+await d().getByRole('button', { name: /Take everything away/ }).click(); await page.waitForTimeout(16000);
+print('AFTER: ' + (await txt(1300)).split('From your wallet').pop().slice(0,900)); await t.snap('took-all');
