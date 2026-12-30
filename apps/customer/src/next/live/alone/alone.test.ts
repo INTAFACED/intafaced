@@ -350,9 +350,20 @@ it('goes on with the same start after a refusal that lifts, and lets go of it on
   let frozen = true;
   one.world.answers = (path) =>
     path === 'strategyRuns.start' && one.world.at === 3 && frozen
-      ? { ok: false, reason: 'error', status: 400, message: 'you froze this account', code: 'quant.strategy_refused' }
+      ? {
+          ok: false,
+          reason: 'error',
+          status: 400,
+          message: 'you froze this account, so INTAFACED takes no action for you: a signed step is refused and the run stays as it is.',
+          code: 'quant.strategy_refused',
+        }
       : undefined;
-  expect(await start()).toEqual({ is: 'no', words: 'You froze this account.', begun: true });
+  expect(await start()).toEqual({
+    is: 'no',
+    words:
+      'Your account is frozen, so nothing trades for you. Open it again in your account. Once that is settled, go on from here, or take it back.',
+    begun: true,
+  });
   expect(one.alone.begun('test-1')).toEqual(ASK);
   frozen = false;
   expect(await start()).toEqual({ is: 'trades', id: RUN });

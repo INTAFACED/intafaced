@@ -46,4 +46,17 @@ const sentence = (words: string): string => {
   const said = words.trim();
   return said ? `${said[0]!.toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? '' : '.'}` : 'That was turned down. Nothing was started.';
 };
-export const wordsOf = ({ code, message }: Failure): string => (code !== undefined && SAID[code]) || sentence(message);
+/** Our service's one name for every "no" without a name of its own. Its text is written for us, so a person gets the freeze in plain words and else the reason as a reason. */
+const REFUSED = 'quant.strategy_refused';
+const FROZEN = 'Your account is frozen, so nothing trades for you. Open it again in your account.';
+const refused = (message: string): string =>
+  /^you froze this account\b/i.test(message.trim())
+    ? FROZEN
+    : message.trim()
+      ? `That was turned down. The reason given: ${sentence(message)}`
+      : 'That was turned down, and no reason was given.';
+export const wordsOf = ({ code, message }: Failure): string =>
+  code === REFUSED ? refused(message) : (code !== undefined && SAID[code]) || sentence(message);
+/** The same for a start of which something stands already: what they can do now. */
+export const wordsAtStart = (no: Failure, begun: boolean): string =>
+  begun && no.code === REFUSED ? `${wordsOf(no)} Once that is settled, go on from here, or take it back.` : wordsOf(no);

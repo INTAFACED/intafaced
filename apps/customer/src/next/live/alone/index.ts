@@ -25,7 +25,7 @@ import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneStep } from '
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { wrongWith, type Allowed } from './may-sign';
-import { AWAY, isLost, OTHER, OVER, SILENT, UNASKED, UNSAID, wordsOf } from './said';
+import { AWAY, isLost, OTHER, OVER, SILENT, UNASKED, UNSAID, wordsAtStart, wordsOf } from './said';
 import { moneyOf, nowOf, resultOf, runOf } from './shape';
 
 type Signature = z.input<typeof strategyRunSignedSchema>;
@@ -223,7 +223,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
           drop(ask.id);
           return no(wordsOf(answer));
         }
-        return no(wordsOf(answer), begun);
+        return no(wordsAtStart(answer, begun), begun);
       }
       unheard.delete(mine);
       misses = 0;
