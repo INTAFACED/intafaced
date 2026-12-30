@@ -1,3 +1,2 @@
-await t.snap('eth-desk'); await page.getByRole('button',{name:'Buy',exact:true}).first().click(); await kit.wait(2000); await t.snap('eth-desk-buy');
-const s=await form(); print(s.slice(s.indexOf('Ethereum'), s.indexOf('Ethereum')+100));
-print(await page.locator('[role=radio],[role=tab]').evaluateAll(x=>x.map(y=>y.innerText).filter(v=>/wallet|trading|now|price|regular/i.test(v))));
+const d=page.getByRole('dialog',{name:'Ethereum'}); await d.getByRole('button',{name:'Buy',exact:true}).first().click(); await kit.wait(2500); await t.snap('eth-desk-buy');
+print((await d.innerText()).slice(-900));
