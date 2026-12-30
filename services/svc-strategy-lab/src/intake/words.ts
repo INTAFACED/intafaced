@@ -75,10 +75,14 @@ class NotUnderstood extends Error {
     readonly line: number,
     readonly words: string,
     message: string,
-    /** The word it stopped at. Null: `words` names exactly what is meant. */
-    readonly at: number | null = null,
   ) {
     super(message);
+  }
+  /** The words are all that follows from this one on. Null: they name exactly what is meant. */
+  from: number | null = null;
+  startingAt(from: number): this {
+    this.from = from;
+    return this;
   }
 }
 /** Longer than any phrase. Somebody who pastes a page gets its beginning back. */
@@ -317,7 +321,7 @@ class Parser {
 
   /** Where it stopped, for whoever looks for the nearest thing that can be read. */
   get stopped(): Stopped {
-    return { at: this.r.at, acting: this.acting, hasNoRule: this.hasNoRule };
+    return { at: this.r.at, acting: this.acting, hasNoRule: this.hasNoRule, from: null };
   }
   /** After an action nothing says when. */
   private hasNoRule = false;
@@ -410,11 +414,12 @@ class Parser {
   }
 
   private fail(why: string, words?: string): never {
-    throw new NotUnderstood(this.r.line, words ?? this.r.rest(), why, words === undefined ? this.r.at : null);
+    if (words !== undefined) throw new NotUnderstood(this.r.line, words, why);
+    throw new NotUnderstood(this.r.line, this.r.rest(), why).startingAt(this.r.at);
   }
   /** For what reaches too far back, or speaks of whole days. Where no candle length was named, days are tried then. */
   private failShort(why: string): never {
-    throw new (this.interval === undefined ? NeedsDays : NotUnderstood)(this.r.line, this.r.rest(), why, this.r.at);
+    throw new (this.interval === undefined ? NeedsDays : NotUnderstood)(this.r.line, this.r.rest(), why).startingAt(this.r.at);
   }
   private failUnknown(): never {
     if (
@@ -2009,13 +2014,22 @@ function intervalOf(ms: number): Interval | null {
 /** `listed`: the names of all markets there are. What cannot be read is read once more with its spelling put right, and a note says so. */
 export function readWords(text: string, given: Settings = {}, listed: readonly string[] = []): FromWords {
   const names = new CoinNames(listed);
-  const first = readOnce(wordsIn(text, names), given, names, text);
+  const read = (their: string): FromWords => {
+    const words = wordsIn(their, names);
+    const { stopped, ...got } = readOnce(words, given, names);
+    const problems = got.problems.map((p) => {
+      const quote = stopped.from === null ? asTheyWrote(p.text, text) : unreadIn(words, stopped.from, { text, names });
+      return { ...p, text: quote, why: p.why.replace(`"${p.text}"`, () => `"${quote}"`) };
+    });
+    return { ...got, problems };
+  };
+  const first = read(text);
   // "By BTC when it falls ..." has no mistake in its grammar, and yet nothing in it buys.
   const opens = ({ rules }: FromWords): boolean => rules !== null && ('enterLong' in rules || 'enterShort' in rules);
   if (first.problems.length === 0 && opens(first)) return first;
   const { text: better, notes } = spelled(text, listed);
   if (notes.length === 0) return first;
-  const second = readOnce(wordsIn(better, names), given, names, text);
+  const second = read(better);
   if (second.problems.length > 0 ? !second.needsDays : !opens(second)) return first;
   return { ...second, notes: [...notes, ...second.notes] };
 }
@@ -2024,6 +2038,8 @@ export interface Stopped {
   readonly at: number;
   readonly acting: string | undefined;
   readonly hasNoRule: boolean;
+  /** From here on nothing was read. Null: the problem names its words itself. */
+  readonly from: number | null;
 }
 /** The text as the reader sees it: small letters, "5 percent" for "5%", a full stop at the end of each line. */
 export const wordsIn = (text: string, names: CoinNames): readonly Word[] => split(names.mark(text));
@@ -2039,13 +2055,7 @@ export function unreadIn(
   return asTheyWrote(unread.map((w) => unmarked(w.text)).join(' '), text);
 }
 
-/** `text`: what they wrote, where the problem is shown to them. Without it a problem only holds the reader's own words. */
-export function readOnce(
-  words: readonly Word[],
-  given: Settings,
-  names: CoinNames,
-  text?: string,
-): FromWords & { readonly stopped: Stopped } {
+export function readOnce(words: readonly Word[], given: Settings, names: CoinNames): FromWords & { readonly stopped: Stopped } {
   const parser = new Parser(words, given, names);
   try {
     const read = parser.run();
@@ -2054,9 +2064,7 @@ export function readOnce(
     return { ...read, problems: [], notes, needsDays: false, stopped: parser.stopped };
   } catch (error) {
     if (!(error instanceof NotUnderstood)) throw error;
-    const quote =
-      text === undefined ? error.words : error.at === null ? asTheyWrote(error.words, text) : unreadIn(words, error.at, { text, names });
-    const problems = [{ line: error.line, text: quote, why: error.message.replace(`"${error.words}"`, () => `"${quote}"`) }];
-    return { rules: null, settings: {}, problems, notes: [], needsDays: error.needsDays, stopped: parser.stopped };
+    const problems = [{ line: error.line, text: error.words, why: error.message }];
+    return { rules: null, settings: {}, problems, notes: [], needsDays: error.needsDays, stopped: { ...parser.stopped, from: error.from } };
   }
 }
