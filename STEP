@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/^Done/}).click().catch(()=>{});
-print(await t.close('ETH'));
-const keys = await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/margin|pref|setting|lever/i.test(k)).map(([k,v])=>[k.replace(/0x[0-9a-f]+/i,'x'),v.slice(0,300)]));
-print(keys);
+t = await home('phone'); page = t.page;
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(4000);
+print(page.url(), await page.getByRole('button',{name:'Margin mode and leverage',exact:true}).count());
+print(await t.snap('phone-futures'));
