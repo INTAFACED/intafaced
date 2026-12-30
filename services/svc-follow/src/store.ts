@@ -36,6 +36,12 @@ export interface Kept extends Span {
   readonly readAt: Date;
   readonly reading: AccountReading;
 }
+export interface End {
+  readonly answer: FollowAnswer;
+  readonly readAt: Date;
+  /** How long its last round took, where all of it had to be read. */
+  readonly tookMs?: number | null;
+}
 type Funding = NonNullable<AccountReading['funding']>;
 /** The first part of what is read for a look, and as many pieces of what holding cost as are there. */
 export interface Begun extends Kept {
@@ -121,6 +127,7 @@ export class Store {
   async forgetOld(days: number): Promise<void> {
     await this.sql.begin(async (tx) => {
       await tx`DELETE FROM looks WHERE asked_at < now() - make_interval(days => ${days})`;
+      await tx`DELETE FROM took WHERE at < now() - interval '1 day'`;
       await tx`DELETE FROM readings r WHERE NOT EXISTS (SELECT 1 FROM looks l WHERE l.person = r.person AND l.address = r.address)`;
     });
   }
@@ -171,12 +178,17 @@ export class Store {
       SELECT (extract(epoch FROM min(try_at) - now()) * 1000)::float8 AS ms FROM looks WHERE state = 'reading' AND quick = ${quick}`;
     return row?.ms ?? null;
   }
-  async finish(id: string, { answer, readAt }: { answer: FollowAnswer; readAt: Date }): Promise<void> {
+  async finish(id: string, { answer, readAt, tookMs = null }: End): Promise<void> {
     // Whoever asked another question about the same trader meanwhile needs no turn of their own any more.
     await this.sql`
       WITH let_go AS (DELETE FROM first_readings WHERE look = ${id}), done AS (UPDATE looks SET state = 'ready', percent = 100, answer = ${this.sql.json(plain(answer))}, read_at = ${readAt}
-        WHERE id = ${id} AND state = 'reading' RETURNING person, address)
+        WHERE id = ${id} AND state = 'reading' RETURNING person, address, spent_ms),
+        told AS (INSERT INTO took (ms) SELECT spent_ms + ${tookMs}::int FROM done WHERE ${tookMs}::int IS NOT NULL)
       UPDATE looks l SET quick = true FROM done WHERE l.person = done.person AND l.address = done.address AND l.state = 'reading' AND l.id <> ${id}`;
+  }
+  /** How long it was read, without what it waited for others. */
+  async spent(id: string, ms: number): Promise<void> {
+    await this.sql`UPDATE looks SET spent_ms = spent_ms + ${ms} WHERE id = ${id}`;
   }
   /** It goes on after everybody who has had fewer rounds. */
   async letOthersGo(id: string): Promise<void> {
@@ -252,6 +264,7 @@ export class Store {
 
   private async shown(row: LookRow, sql: postgres.ISql = this.sql): Promise<Look> {
     let before = 0;
+    let lately: NonNullable<Look['progress']>['lately'] = null;
     if (row.state === 'reading') {
       // How many go first is told, and never whose they are.
       const [{ n } = { n: 0 }] = await sql<{ n: number }[]>`
@@ -260,6 +273,11 @@ export class Store {
         WHERE (w.rounds, w.turn, w.asked_at, w.id) < (SELECT o.rounds, o.turn, o.asked_at, o.id FROM (SELECT id, asked_at, rounds,
           row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn FROM looks WHERE state = 'reading' AND quick = ${row.quick}) o WHERE o.id = ${row.id})`;
       before = n;
+      // As little is told of the last ones: how long they took, and never whose they were. Another question about a trader who is read takes a moment.
+      if (!row.quick)
+        [lately = null] = await sql<NonNullable<typeof lately>[]>`
+          SELECT count(*)::int AS looks, min(ms) / 1000 AS least, ceil(max(ms) / 1000.0)::int AS most
+          FROM (SELECT ms FROM took WHERE at > now() - interval '1 day' ORDER BY at DESC LIMIT 5) t HAVING count(*) > 0`;
     }
     const answer = row.answer === null ? null : opened(Object(row.answer));
     return {
@@ -272,6 +290,7 @@ export class Store {
           ? {
               percent: row.percent,
               before,
+              lately,
               words:
                 before > 0 && row.percent === 0
                   ? `Waiting for ${before === 1 ? 'one look' : `${before} looks`} before this one.`

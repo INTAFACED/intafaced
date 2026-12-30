@@ -1,9 +1,9 @@
-import type { FollowAnswer, Terms } from '@intafaced/follow-contract';
+import type { Terms } from '@intafaced/follow-contract';
 import { answer, DAY_MS, HOUR_MS, untoldDays, type Run } from '@intafaced/follow-sum';
 import type { Amount } from '@intafaced/ledger-client/money';
 import { answerOf, cannotAnswer, hasOthers, isTold, settledAnswer, soFarOf, sumTerms } from './answer.js';
 import { SourceError, type AccountReading, type BarReading, type MarketReading, type Source } from './source.js';
-import { gapsIn, TRADES_READ, type Kept, type Store, type Waiting } from './store.js';
+import { gapsIn, TRADES_READ, type End, type Kept, type Store, type Waiting } from './store.js';
 import {
   BAR_MS,
   BARS_KEPT,
@@ -165,9 +165,12 @@ export class Looks {
         continue;
       }
       this.asks = 0;
+      const began = performance.now();
       try {
-        await this.one(look);
+        await this.one(look, began);
       } catch (error) {
+        // What this round took counts, whoever ended it.
+        if (!quick) await store.spent(look.id, since(began));
         if (this.stopped.signal.aborted) return;
         if (error instanceof LetsOthersGo) {
           await store.letOthersGo(look.id);
@@ -238,7 +241,7 @@ export class Looks {
     return read;
   }
 
-  private async one(look: Waiting): Promise<void> {
+  private async one(look: Waiting, began: number): Promise<void> {
     const { store, appFeeBps } = this.options;
     const kept = await this.reading(look);
     if (kept === null) return;
@@ -267,11 +270,15 @@ export class Looks {
     if (told === undefined) return;
     const { tape } = tapeOf(told, markets, bars);
     const got = await answer(tape, terms, { delaysMs: DELAYS_MS, pause, isWhole: !hasOthers(told) });
-    await this.done(look, { answer: answerOf(got, { tape, reading: told, terms: look.terms, sum: terms, gapsUnknown, bitcoin }), readAt });
+    await this.done(look, {
+      answer: answerOf(got, { tape, reading: told, terms: look.terms, sum: terms, gapsUnknown, bitcoin }),
+      readAt,
+      ...(look.quick ? {} : { tookMs: since(began) }),
+    });
   }
 
   /** Another question about the same trader that waited goes on at once. */
-  private async done(look: Waiting, end: { readonly answer: FollowAnswer; readonly readAt: Date }): Promise<void> {
+  private async done(look: Waiting, end: End): Promise<void> {
     await this.options.store.finish(look.id, end);
     this.wake();
   }
@@ -399,4 +406,5 @@ export class Looks {
 type Line = 'quick' | 'slow' | 'ahead';
 /** Ninety days at least, so that a shorter question and the usual one are answered from the same reading. */
 const daysRead = ({ days }: Terms): number => Math.max(days, 90);
+const since = (began: number): number => Math.round(performance.now() - began);
 const nameOf = (error: unknown): string => (error instanceof Error ? error.name : 'unknown');

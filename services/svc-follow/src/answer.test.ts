@@ -88,6 +88,35 @@ it('says that the loss limit ended it for certain only where it did at both ends
   expect(text('952')).toContain('Your loss limit would most likely have ended it on');
 });
 
+// Catches: "none of 12 days would surely have left you with more" and not a word that by all that is known every one of them did (a real trader).
+it('a day that ended above by what is known, and isn’t sure, is told as that', () => {
+  const text = (days: readonly (readonly [least: string, isGain: boolean])[]) => {
+    const starts = days.map(([least, isGain]) => ({ fromMs: 0, left: $('1500'), least: $(least), isGain }));
+    return says(Object.assign(gotWith('800'), { starts }), market, []).find((one) => one.startsWith('Begun'));
+  };
+  expect(
+    text([
+      ['1444', false],
+      ['1200', false],
+      ['990', false],
+    ]),
+  ).toBe('Begun on 3 different days of that time, 2 would have left you with more than you had by what is known, and none of them surely.');
+  expect(
+    text([
+      ['1444', true],
+      ['1200', false],
+      ['990', false],
+    ]),
+  ).toContain('2 would have left you with more than you had by what is known, and only 1 of them surely.');
+  expect(
+    text([
+      ['1444', true],
+      ['990', false],
+    ]),
+  ).toBe('Begun on 2 different days of that time, 1 would surely have left you with more than you had.');
+  expect(text([['1000', false]])).toContain('none would surely');
+});
+
 // Catches: a gain told larger or a loss told smaller than it was, by the rounding of a sentence.
 it('rounds against whoever hopes', () => {
   expect(['1048.079', '-0.001', '1234567.5'].map((text) => dollars($(text)))).toEqual(['$1,048.07', '−$0.01', '$1,234,567.50']);

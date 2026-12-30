@@ -238,8 +238,18 @@ export const lookSchema = z.object({
   address: z.string(),
   terms: takenTermsSchema,
   state: z.enum(['reading', 'ready', 'failed']),
-  /** While it is being read: how much of it is there, in parts of a hundred, and how many looks go first. */
-  progress: z.object({ percent: z.number().int().min(0).max(100), before: count, words: z.string() }).nullable(),
+  /**
+   * While it is being read: how much of it is there, in parts of a hundred, and how many looks go first. `lately`: the newest few that had to be
+   * read, and how many seconds the quickest and the longest of them took once it was their turn. Null: there was none within a day.
+   */
+  progress: z
+    .object({
+      percent: z.number().int().min(0).max(100),
+      before: count,
+      words: z.string(),
+      lately: z.object({ looks: count.min(1), least: count, most: count }).nullable(),
+    })
+    .nullable(),
   /** Once their trades are there: while the rest is being read, and beside an answer that nobody can say more. */
   soFar: soFarSchema.nullable(),
   /** Why it failed, in words. */
