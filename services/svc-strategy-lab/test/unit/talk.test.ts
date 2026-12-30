@@ -90,6 +90,34 @@ describe('a sentence read wrongly is worse than one not read', () => {
     ['Buy BTC when RSI holds beneath 30, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
     ['Buy SOL at 20:00 UTC on Fridays, stop 5%', 'Buy SOL on friday at 20:00, stop 5%'],
     ['Buy BTC when RSI is below 30, Monday to Friday only, stop 5%', 'Buy BTC when RSI is below 30, only on weekdays, stop 5%'],
+    // Which line crosses which, also when it is said the other way round.
+    [
+      'Buy BTC when the 200 SMA gets crossed to the upside by the 50 SMA, stop 5%',
+      'Buy BTC when the 50 SMA crosses above the 200 SMA, stop 5%',
+    ],
+    [
+      'BTC 1h. Short when the 21 EMA is crossed from above by the 9 EMA, stop 5%',
+      'BTC 1h. Short when the 9 EMA crosses below the 21 EMA, stop 5%',
+    ],
+    [
+      'BTC 1h. Give me a short on the 9 EMA cross down past the 21 EMA, stop 5%',
+      'BTC 1h. Short when the 9 EMA crosses below the 21 EMA, stop 5%',
+    ],
+    ['BTC 1h. Buy when stoch %K crosses to >20, stop 5%', 'BTC 1h. Buy when stoch %K crosses above 20, stop 5%'],
+    ['Buy BTC on rsi>30 cross from <30, stop 5%', 'Buy BTC when RSI is above 30 and RSI crosses above 30, stop 5%'],
+    ['BTC 1h. Buy at 95% of the 20 SMA, stop 5%', 'BTC 1h. Buy when price is 5% below the 20 SMA, stop 5%'],
+    [
+      'BTC. RSI under 30 is where I buy, I bail when we print back-to-back red candles, stop 5%',
+      'Buy BTC when RSI is below 30, sell after 2 red candles in a row, stop 5%',
+    ],
+    [
+      'BTC. Would it work to buy when RSI is below 30, sell every Friday at 00:00 UTC, stop 5%',
+      'Buy BTC when RSI is below 30, sell every Friday at 00:00 UTC, stop 5%',
+    ],
+    [
+      'RSI below 30 buys ETH on 4h candles, RSI above 70 sells it, stop 5%',
+      'Buy ETH on 4h candles when RSI is below 30, sell when RSI is above 70, stop 5%',
+    ],
     ['BTC 1h. S: rsi(14) > 75. stop 5%', 'BTC 1h. Short when RSI is above 75. stop 5%'],
     ['Get in long on BTC whenever RSI holds beneath 30, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
     ['Buy BTC when RSI is below 30, close at the end of 12 bars, stop 5%', 'Buy BTC when RSI is below 30, sell after 12 bars, stop 5%'],
@@ -140,6 +168,10 @@ describe('a sentence read wrongly is worse than one not read', () => {
     ['Buy BTC when price falls 5% in a while, stop 5%', ''],
     ['Buy BTC when price is above 3. 3% stop of the candle', ''],
     ['Buy ETH when Elon tweets, stop 5%', ''],
+    // A number or a line nobody took in, and a way out that is there from the beginning.
+    ['Take a long on BTC if the 50 EMA goes from above price to below it, stop 5%', ''],
+    ['BTC 1d. 50 and 200 SMAs, long the golden cross and exit on the death cross or on the golden cross, stop 5%', ''],
+    ['BTC 1h. So the nine EMA, uh, once it goes down through the twenty one EMA I would short, stop 5%', ''],
     ['Buy ETH when RSI is below 30 and Elon tweets, stop 5%', ''],
     ['Do not buy ETH when RSI is above 70, stop 5%', ''],
   ])('%s', (text, reason) => {
@@ -163,6 +195,13 @@ describe('a sentence read wrongly is worse than one not read', () => {
   // Said in an order the grammar does not know. Every word is still accounted for, and one word more is refused.
   it.each([
     ['my entry trigger is RSI under 30 on BTC, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
+    // Days are days, also on candles of an hour.
+    [
+      'BTC 1h. price gets above its highest high in the last 7 days, long it, stop 5%',
+      'BTC 1h. Buy when the close is above the highest high of the previous 7 days, stop 5%',
+    ],
+    ['BTC 1h. a fresh 7 day low it prints, there I buy, stop 5%', 'BTC 1h. Buy at a new 7 day low, stop 5%'],
+    ['BTC 1h. for a long I need price above its 20 day ema, stop 5%', 'BTC 1h. Buy when price is above the 480 EMA, stop 5%'],
     ['BTC: 95 percent of the 20 SMA or less is where I buy, stop 5%', 'Buy BTC when price is 5% below the 20 SMA, stop 5%'],
     ['SOL. RSI goes from under 30 to over 30, enter long, stop 5%', 'Buy SOL when RSI crosses above 30, stop 5%'],
     ['ETH 4h. A buy as the supertrend turns up from down, stop 5%', 'ETH 4h. Buy when the supertrend turns green, stop 5%'],
@@ -175,6 +214,32 @@ describe('a sentence read wrongly is worse than one not read', () => {
     for (const more of ['unless it rains', 'until wednesday', 'not', '77', 'frobnicate'])
       expect(why(say.replace(', stop', ` ${more}, stop`)), more).not.toBe(`it was read as: ${meaning(plainly)}`);
   });
+
+  // `talk/gist.ts` writes its units once, without an "s": `talk/plain-text.ts` has taken the "s" off before.
+  it.each([
+    [
+      'BTC 1h. Buy when it closes above the last 10 candles high, stop 5%',
+      'BTC 1h. Buy when it closes above the last 10 candle high, stop 5%',
+    ],
+    ['BTC 1h. there I buy, a new 7 days low it prints, stop 5%', 'BTC 1h. there I buy, a new 7 day low it prints, stop 5%'],
+    [
+      'BTC 1h. price under its lowest low of 20 candles, long it, stop 5%',
+      'BTC 1h. Buy when the close is below the lowest low of the previous 20 candles, stop 5%',
+    ],
+    ['Short SOL after 3 days higher closes, stop 5%', 'Short SOL after 3 day higher closes, stop 5%'],
+    ['BTC 1h. 3 red candles in a row, there I buy, stop 5%', 'BTC 1h. Buy after 3 red candle in a row, stop 5%'],
+  ])('one or many, it means the same: %s', (many, one) => expect(meaning(many)).toBe(meaning(one)));
+
+  // Catches: "Start with $10,000" as $10,000 in each trade.
+  it.each(['Start with $10,000', 'Start with $10,000 and reinvest profits', 'starting capital $10,000', 'starting balance: 10000 usd'])(
+    '%s is the money in the account, and no size',
+    (start) => {
+      const { strategy } = words(`Buy BTC when RSI is below 30, stop 3%. ${start}.`);
+      expect(strategy.size).toEqual({ percentOfMoney: '100' });
+    },
+  );
+  it('and "with $500" beside a "start" is a size', () =>
+    expect(words('start with BTC, buy when RSI is below 30, with $500, stop 3%').strategy.size).toEqual({ usd: '500' }));
 
   it('the price at the open, the highest low and a closing high are not the usual ones', () => {
     expect(meaning('Buy BTC when the open is above the 6 EMA, stop 5%')).toContain('the opening price is above');

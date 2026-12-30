@@ -356,8 +356,12 @@ export function answered(plans: readonly Plan[], answers: readonly Outcome[], re
     }
     const odd = one.parts?.find((part) => part.state !== 'done');
     // What became of each step, never what was meant: between the two the position can change.
-    if (!closes)
-      return one.parts?.length ? one.parts.map((part) => ({ ...part, market })) : { market, words: plans[i]!.words, state: 'done' };
+    if (!closes) {
+      if (one.parts?.length) return one.parts.map((part) => ({ ...part, market }));
+      // A cancel says on its step that it is done. The plan's own words are still what was asked for.
+      const cancel = plans[i]!.steps.find((step) => step.do === 'act' && step.asked);
+      return { market, words: cancel?.words ?? plans[i]!.words, state: 'done' };
+    }
     const all = plans[i]!.steps.find((step) => step.do === 'order');
     const size = sizeOf(plans[i]!) ?? one.filled;
     const name = `${coinOf(market)} ${all?.do === 'order' && all.intent.side === 'sell' ? 'long' : 'short'}`;

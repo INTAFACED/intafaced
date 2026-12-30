@@ -2767,8 +2767,8 @@ live/orders/plan.ts
   at # off your → trigger.price | order.trigger
   at # or better → price ×2
   at # then has no → price
-  at # → trigger.price | trigger
-  at #. → price ×2 | trigger.price | trigger
+  at # → trigger.price ×2 | trigger ×2 | price
+  at #. → price
   bareWords() dec#0 → covers
   from # to → trigger.price | order.trigger
   if the order gets in at # → price

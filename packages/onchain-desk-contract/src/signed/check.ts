@@ -583,7 +583,9 @@ function ofHome(steps: readonly Step[], { wallet, view }: Asked): Wrong | null {
     if (checked.length !== 2 || checked.some((c) => !same(c.token, token)) || home.has(token)) return 'other';
     const { functionName, args } = decodeFunctionData({ abi: TOKEN_ABI, data: call.callData });
     if (functionName !== 'transfer' || !exact(call, transferCall(token, { to: wallet, units: args[1] }))) return 'other';
-    if (is === null || !addsUp(view, token)) return 'changed';
+    // Only what the page offers. Of any other coin nobody read which orders end with it.
+    const offered = view.balances.some((b) => same(b.token, token) && b.home === 'free');
+    if (is === null || !offered || !addsUp(view, token)) return 'changed';
     const ends = view.plans
       .filter((p) => same(p.sellToken, token) && endsWithHome(p, is.account.allowed))
       .map((p) => removeCall(hexOf(p.id)));

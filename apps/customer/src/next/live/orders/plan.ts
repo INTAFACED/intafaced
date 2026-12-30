@@ -721,12 +721,9 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   const attached = attachedEndedWords(f, wanted, rests);
   const attachedAcross = attachedEndedWords(f, wanted, rests, true);
   const bareWaiting = waitingExitParentWords(wanted, others, coin);
-  const words = [
-    ids.length > 1
-      ? [`Cancel ${ids.length} ${coin} orders.`, ...keeps].join(' ')
-      : rests[0]
-        ? restWords(rests[0])
-        : `Cancel your ${coin} ${isExit(wanted[0]!) ? kindOf(wanted[0]!.trigger!.role) : 'order'} at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}.`,
+  const single = `${coin} ${isExit(wanted[0]!) ? kindOf(wanted[0]!.trigger!.role) : 'order'} at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}`;
+  /** What else follows from it: said in the review, and again once it is done. */
+  const follows = [
     ...attached,
     ...bareWaiting,
     ...(draft.orders === 'all' && position && left.length > 0
@@ -741,14 +738,25 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
             `Your ${stopNoun(position?.side)}s then cover ${shown(str(then!.closes))} of ${shown(str(then!.of))} ${coin}. The rest has no ${stopNoun(position?.side)}.`,
           ]
         : []),
+  ];
+  const words = [
+    ids.length > 1
+      ? [`Cancel ${ids.length} ${coin} orders.`, ...keeps].join(' ')
+      : rests[0]
+        ? restWords(rests[0])
+        : `Cancel your ${single}.`,
+    ...follows,
   ].join(' ');
   const holds = keepSteps(f, rests);
   const { sums, frees } = givesBack(f, wanted);
-  /** Each exit it keeps gets an answer of its own, so the cancel answers for itself alone. */
+  /** What the receipt says once it is done, never the instruction. Each exit it keeps gets an answer of its own, so the cancel answers for itself alone. */
   const cancelled = (some: readonly string[]) => {
-    if (some.length !== ids.length || (holds.length > 0 && some.length > 1))
-      return some.length === 1 ? `1 ${coin} order is cancelled.` : `${some.length} ${coin} orders are cancelled.`;
-    return holds.length > 0 ? `${shown(wanted[0]!.remaining)} ${coin} at ${shown(wanted[0]!.price)} is cancelled.` : words;
+    const counted = some.length === 1 ? `1 ${coin} order is cancelled.` : `${some.length} ${coin} orders are cancelled.`;
+    if (some.length !== ids.length || (holds.length > 0 && some.length > 1)) return counted;
+    if (holds.length > 0) return `${shown(wanted[0]!.remaining)} ${coin} at ${shown(wanted[0]!.price)} is cancelled.`;
+    // More can fill on the way, so a part that filled gets no amount here.
+    const done = some.length > 1 ? counted : `${rests[0] ? 'The rest of your' : 'Your'} ${single} is cancelled.`;
+    return [done, ...follows].join(' ');
   };
   const wantedWaiting = new Set(
     wanted.filter((o) => o.waitsForEntry && isExit(o)).map((o) => o.venueClientOrderId ?? o.venueOrderId ?? ''),
