@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
+import { openSize, pageSize } from '../../../base/size.ts';
 import type { Candle, Known, Live, Market, Plug, Quote } from '../../../plug.ts';
 import type { Hands } from '../parts.ts';
 import { Stage, type Ears } from './stage.ts';
@@ -114,5 +115,45 @@ it('has the width of its own box while the whole desk is shown smaller, and is m
     await vi.waitFor(() => expect(widths()).toEqual([749, 749, 749]));
   } finally {
     stage.end();
+  }
+});
+
+// Catches: the page capturing the chart's zoom keys before the focused canvas hears them.
+it('zooms only the focused chart and returns the keys to the page on blur', () => {
+  const host = document.body.appendChild(document.createElement('div')),
+    end = openSize('chart-test', { sharp: 1, plain: 1 }),
+    { stage, sheets } = stands(host),
+    canvas = sheets[2],
+    zoom = vi.spyOn(stage, 'zoom'),
+    press = (key: string, extra: KeyboardEventInit = {}) =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra }));
+  Object.defineProperties(host, { clientWidth: { value: 750 }, clientHeight: { value: 500 } });
+  host.getBoundingClientRect = () => new DOMRect(0, 0, 750, 500);
+  host.append(...sheets);
+  canvas.tabIndex = 0;
+  canvas.setAttribute('aria-roledescription', 'chart');
+  canvas.addEventListener('keydown', (e) => {
+    if (stage.key(e)) e.preventDefault();
+  });
+  try {
+    stage.frame(16);
+    canvas.focus();
+    expect(document.activeElement).toBe(canvas);
+    for (const key of ['=', '+', '-']) expect(press(key)).toBe(false);
+    expect(press('=', { ctrlKey: true })).toBe(true);
+    expect(press('-', { metaKey: true })).toBe(true);
+    expect(zoom.mock.calls).toEqual([[1.25], [1.25], [0.8]]);
+    expect(pageSize.read()).toBe(1);
+    canvas.blur();
+    press('-');
+    expect(pageSize.read()).toBe(0.98);
+    press('=');
+    expect(pageSize.read()).toBe(1);
+    expect(zoom).toHaveBeenCalledTimes(3);
+  } finally {
+    stage.end();
+    pageSize.step(0);
+    end();
+    host.remove();
   }
 });
