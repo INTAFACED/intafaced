@@ -829,7 +829,18 @@ export const activityFile = ({ lines, sums, gaps }: Activity): string =>
       one.effect ?? 'not known',
       one.state,
     ]),
-    ['', 'Total', '', '', '', '', sums?.fees ?? 'not known', sums?.net ?? 'not known', ''],
+    // the column above it, added up: `sums.fees` is a change of the total, below zero, and leaves out what lies beside a copied account
+    [
+      '',
+      'Total',
+      '',
+      '',
+      '',
+      '',
+      sums ? str(sumOf(lines.flatMap((one) => dec(one.fee) ?? []))) : 'not known',
+      sums?.net ?? 'not known',
+      '',
+    ],
     ...gaps.map((gap) => ['', gap]),
   ]);
 type Shared = { readonly trade: Omit<Trade, 'result'> };

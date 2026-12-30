@@ -374,6 +374,28 @@ describe('the list of what happened', () => {
     ]);
   });
 
+  // Catches: rows whose fees are above zero over a Total of the same size below it (#20607).
+  it.each(['all', 'trades', 'money'] as const)('ends the file with the sum of the fees above it: %s', (what) => {
+    const aside: Row = {
+      ...rows.find((one) => one.group === 'money')!,
+      id: 'beside',
+      order: undefined,
+      aside: true,
+      fee: '0.25',
+      cost: 0n,
+    };
+    const text = activityFile(ask({ what }, [...rows, aside] as Row[]));
+    const table = text
+      .trimEnd()
+      .split('\r\n')
+      .map((row) => (row.match(/("([^"]|"")*"|[^,]*)(,|$)/g) ?? []).map((one) => one.replace(/,$/, '')));
+    const fee = table[0]!.indexOf('"Fee, USD"');
+    const total = table.findIndex((row) => row[1] === 'Total');
+    const fees = table.slice(1, total).map((row) => row[fee]!);
+    expect(fees.some((one) => Number(one) > 0)).toBe(true);
+    expect(table[total]![fee]).toBe(sum(fees));
+  });
+
   it('writes no cell that a spreadsheet would run', () => {
     const line = { ...ask({}).lines[0]!, words: '=HYPERLINK("x")', more: '-cmd', amount: '-30' };
     const text = activityFile({ lines: [line], sums: sumsOf([]), gaps: [], more: false });
