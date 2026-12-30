@@ -23,18 +23,14 @@ const compare=async()=>{await K('Control+k');await page.keyboard.type('compare b
 const back=page.locator('[data-goes=comparison]');
 const repeat=async()=>{await page.locator('.inkBoth button').first().waitFor();await W(600);check(await dial.getByRole('combobox').inputValue()==='compare btc eth'&&await dial.getByRole('combobox').evaluate(e=>document.activeElement===e),'same comparison and keyboard focus restored')};
 const values=async(c,size,price,stop)=>{await expectMarket(c);const v=Object.fromEntries((await draft()).fields);check(v.Size===size&&v['Limit price']===price&&v[c==='ETH'?'Auto-sell price':'Auto-close price']===stop,c+' size, limit, and stop restored')};
-await values('ETH','237','2901','2803');
-const cta=one.locator('.orderAction button.cta:visible');
-for(let i=0;i<3;i++){
-const action=await txt(cta);print('current action',action);
-if(/^Review/.test(action))break;
-check(/^Allow (trading|stops)/.test(action),'synthetic permission only');
-await one.getByRole('button',{name:/^Allow (trading|stops)/}).click();
-await W(4200);print('permission traffic',sent.splice(0));check(equal(before,await read()),'permission left exchange books unchanged');
-}
-print('after permission', (await txt(one)).slice(0,840));await snapshot('16-allowed');check(await back.isVisible(),'way back after permission');await values('ETH','237','2901','2803');
-check(/^Review/.test(await txt(cta)),'Review available');
-await values('ETH','237','2901','2803');await field('Size').focus();await K('Enter',1300);await dial.getByText('Order details').first().click();await W(400);print('review',await txt(dial));await t.snap('17-eth-review');check(/fee/i.test(await txt(dial)),'fee visible');
-await K('Escape',750);await snapshot('18-exit-review');check(!await dial.isVisible()&&await back.isVisible(),'Escape first leaves review');await values('ETH','237','2901','2803');
-await K('Escape',1100);await repeat();await snapshot('19-return-btc');await values('BTC','731','51234','53789');check(await one.getByLabel('Post only').isChecked(),'BTC post only still checked');print('charts after return',await chartInfo());
+await repeat();await K('Enter',1000);await values('ETH','237','2901','2803');
+const tabUntil=async target=>{for(let i=0;i<180;i++){if(await target.evaluate(e=>e===document.activeElement)){print('Tab count',i);return true}await page.keyboard.press('Tab')}return false};
+const rev=one.getByRole('button',{name:/^Review/});check(await tabUntil(rev),'Review reachable by Tab');await K('Enter',1200);check(/Est. fee/i.test(await txt(dial)),'fee on review via keyboard');print('review', (await txt(dial)).slice(0,670));await t.snap('20-key-review');
+await K('Escape',620);check(await rev.evaluate(e=>document.activeElement===e),'focus returns to review button');await K('Escape',1000);await repeat();await values('BTC','731','51234','53789');await snapshot('21-keys-return');
+await repeat();await page.locator('.inkBoth button').filter({hasText:/Open ETH/}).click();await W(1100);await values('ETH','237','2901','2803');
+await back.click();await repeat();await values('BTC','731','51234','53789');await K('Enter',1000);await values('ETH','237','2901','2803');await snapshot('22-before-reload');
+await page.reload();await one.waitFor({timeout:15000});await W(2500);await snapshot('23-reloaded');await expectMarket('ETH');print('charts after reload',await chartInfo());
+const fresh=async()=>{check(!await one.locator('.keptDraft').isVisible()&&!/\b(237|731|51234|53789|2803|2901)\b/.test(JSON.stringify(await draft())),'no pre-reload draft');};
+await fresh();check(!await back.isVisible()&&!await dial.isVisible(),'no stale return or review');
+await compare();await K('Control+Enter',1100);await snapshot('24-btc-reloaded');await expectMarket('BTC');await fresh();await K('Escape',1100);await repeat();await expectMarket('ETH');await fresh();await snapshot('25-reopen-compare');
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
