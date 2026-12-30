@@ -1,9 +1,4 @@
-const { h, b, c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
-{ const x = c, p = c.page; await p.getByRole('button', { name: /^Pay somebody/ }).first().click(); await kit.wait(1000);
-  await p.getByRole('textbox', { name: 'They get' }).last().fill('20'); const to = p.getByRole('textbox', { name: 'To' }).last(); await to.fill(P.nh); await p.getByRole('button', { name: new RegExp('@' + P.nh) }).first().waitFor(); await to.press('Enter'); await kit.wait(800); }
-P.posts = { b: [], c: [] };
-for (const k of ['b', 'c']) { const x = P[k], p = x.page;
-  await p.route(/people-pay\/v1\/.*\/sign$/, async (r) => { P.posts[k].push(r.request().url().replace(/.*people-pay/, '')); return P.posts[k].length === 1 ? r.abort() : r.continue(); });
-  await p.getByRole('button', { name: /^Bring .* from trading first/ }).last().click(); await kit.wait(1500);
-  const rv = p.getByRole('button', { name: 'Review', exact: true }).last(); if (await rv.count()) await rv.click(); await kit.wait(2500);
-  await p.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1300 }); await kit.wait(2500); await x.snap('coming'); print(k, 'coming', p.url(), await kit.pressable(p)); }
+const { b, c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
+{ const x = c, p = c.page; await p.getByRole('button', { name: /^Review/ }).last().click(); await kit.wait(2500);
+  await p.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1300 }); await kit.wait(15000); await x.snap('coming'); print('c coming', p.url(), await kit.pressable(p)); }
+await b.page.getByRole('button', { name: 'Close this page' }).last().click(); await kit.wait(1500); await b.snap('there'); print('b', await top(b), await kit.pressable(b.page));
