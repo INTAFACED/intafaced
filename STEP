@@ -1,4 +1,9 @@
-const p=ap.page; await p.bringToFront(); await p.goto('https://app.local-test.invalid/lab'); await kit.wait(4000);
-await p.getByRole('button',{name:/^Buy BTC when it falls.*1 try|^Buy BTC when it falls.*Too little/}).last().tap(); await kit.wait(6000);
+const p=ap.page; await p.bringToFront();
+await p.getByRole('button',{name:'Let it trade by itself'}).tap(); await kit.wait(3000);
+const tap = async n=>p.getByRole('button',{name:n,exact:true}).first().tap({timeout:4000}).then(()=>true,()=>false);
+print(await tap('I know that is too little to go by'), await tap('Every hour is right'), await tap('Let it trade'));
+await kit.wait(2000);
 print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
-await ap.snap('idea-phone');
+for (const [n,v] of [['It gets','150'],['One trade is worth','75'],['Stop after losing in a day','15'],['Stop after losing in all','30']]) await p.getByRole('textbox',{name:new RegExp('^'+n)}).first().fill(v).catch(e=>print('no '+n));
+await kit.wait(1500); await ap.snap('start-phone');
+print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
