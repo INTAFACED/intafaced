@@ -1,10 +1,7 @@
 var t=await home(); page=t.page; page.setDefaultTimeout(9000);
 var T=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
-await page.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3000);
-print('LAB '+(await T()).slice(700,1700));
+if(!user?.password) print('no user.password; keys '+Object.keys(user||{}).join());
 await page.getByRole('combobox',{name:/Search/}).first().click(); await kit.wait(700); await page.keyboard.type('freeze my account'); await kit.wait(1500); await page.keyboard.press('Enter'); await kit.wait(2500);
-var h=page.getByRole('button',{name:/Hold to freeze/}).filter({visible:true}).first(); await h.scrollIntoViewIfNeeded(); await kit.wait(500);
-print(JSON.stringify(await h.evaluate(e=>({html:e.outerHTML.slice(0,300),par:e.closest('form,section,div').innerText.slice(0,500),r:e.getBoundingClientRect(),top:document.elementFromPoint(e.getBoundingClientRect().x+20,e.getBoundingClientRect().y+10)?.outerHTML.slice(0,200)}))));
-await h.focus(); await page.keyboard.down('Enter'); await kit.wait(2500); await page.keyboard.up('Enter'); await kit.wait(500); print('A '+(await h.innerText().catch(()=>'gone')));
-if(await h.count()){var b=await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:4}); await page.mouse.down(); await kit.wait(3000); await page.mouse.up();}
-await kit.wait(4000); print('NOW '+(await T()).slice(0,900)); await t.snap('b4');
+await page.locator('input[type="password"]').filter({visible:true}).first().fill(user.password);
+var h=page.getByRole('button',{name:/Hold to freeze/}).filter({visible:true}).first(); await h.click({delay:1500}); await kit.wait(6000);
+print('NOW '+(await T()).slice(0,900)); await t.snap('b5'); print(page.url());
