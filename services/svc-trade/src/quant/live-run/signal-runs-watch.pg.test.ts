@@ -32,6 +32,13 @@ describe('what ends a strategy is looked at every time', () => {
     expect((await w.look(run.subAccount)).positions).toHaveLength(1);
     return run;
   };
+  const tighten = async (w: SignalWorld, run: Run, to: { readonly totalLoss?: string; readonly dailyLoss?: string }) => {
+    const held = (await w.first.store.limits(run, w.now()))?.limits;
+    if (!held) throw new Error('no limits');
+    const { totalLoss = held.totalLoss, dailyLoss = held.dailyLoss } = to;
+    const read = (value: string | typeof held.totalLoss) => (typeof value === 'string' ? a(value) : value);
+    await w.first.store.changeLimits(run, { ...held, totalLoss: read(totalLoss), dailyLoss: read(dailyLoss) }, w.now());
+  };
   const ends = async (w: SignalWorld, run: Run) => {
     await tick(w, 3);
     return { ...(await w.state(run)), holds: (await w.look(run.subAccount)).positions.length };
@@ -55,8 +62,9 @@ describe('what ends a strategy is looked at every time', () => {
   // Catches: half a minute in which nobody looks while a limit is nearly used up.
   it('looks again within seconds once half of the limit is lost', async () => {
     const w = world();
-    await w.setPersonLimit('50');
+    await w.setPersonLimit('200');
     const run = await holding(w, WIDE);
+    await w.setPersonLimit('50');
     w.price(58_000);
     w.wait(31_000);
     await tick(w);
@@ -110,7 +118,8 @@ describe('what ends a strategy is looked at every time', () => {
 
     // Catches: one figure that is missing, and with it every other reason to stop goes unseen.
     it('still closes at its loss in total', async () => {
-      const { w, run } = await overnight({ limits: { totalLoss: '60' }, signal: { source: 'alert', stopPercent: '9' } });
+      const { w, run } = await overnight({ signal: { source: 'alert', stopPercent: '9' } });
+      await tighten(w, run, { totalLoss: '60' });
       w.price(56_000);
       expect(await ends(w, run)).toEqual({ state: 'stopped', endReason: 'total_loss', holds: 0 });
     });
@@ -151,12 +160,10 @@ describe('what ends a strategy is looked at every time', () => {
   // Catches: an order whose end can't be read, and its run watches no limit until it can.
   it('still closes at its limit while the end of an order can not be read', async () => {
     const w = world();
-    const run = await holding(w, { limits: { dailyLoss: '40' }, signal: { stopPercent: '9' } });
-    const settled = vi.spyOn(w.first.store, 'unsettled').mockRejectedValue(new Error('TEST: no answer'));
+    const run = await holding(w, { signal: { stopPercent: '9' } });
+    await tighten(w, run, { dailyLoss: '40' });
+    vi.spyOn(w.first.store, 'unsettled').mockRejectedValue(new Error('TEST: no answer'));
     w.price(56_500);
-    await tick(w);
-    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'daily_loss' });
-    settled.mockRestore();
-    expect(await ends(w, run)).toMatchObject({ holds: 0 });
+    expect(await ends(w, run)).toEqual({ state: 'stopped', endReason: 'daily_loss', holds: 0 });
   });
 });

@@ -174,11 +174,7 @@ export class SignalRuns {
       return void (await this.stop(r, 'service_away', true));
     try {
       const venue = await this.deps.door.venue();
-      // An order whose end can't be read holds back what opens, and no limit.
-      const settled = await this.settleEarlier(r, hands).then(
-        (isSettled) => ({ isSettled, error: null }),
-        (error: unknown) => ({ isSettled: false, error }),
-      );
+      const settled = await this.settledEarlier(r, hands);
       const { isSettled } = settled;
       const open = await this.openOf(venue, r);
       await this.deps.runs.beat(r.userId, r.runId, now, { ticks: r.strategyState.ticks + 1 });
@@ -333,7 +329,7 @@ export class SignalRuns {
       const isNear = compare(mul(lost(whole.day), TWO), limit) >= 0;
       this.personSeen.set(id, { limit, next: now + (isNear ? PERSON_NEAR_MS : PERSON_EVERY_MS) });
     }
-    return reachedAt !== null && reachedAt >= (r.startedAt ?? r.createdAt);
+    return reachedAt !== null && reachedAt > (r.startedAt ?? r.createdAt);
   }
 
   /** When their limit was first seen reached today, whether the desk saw it or a run. */
@@ -619,6 +615,14 @@ export class SignalRuns {
     return true;
   }
 
+  /** An order whose end can't be read holds back what opens. It holds back no limit, and nothing that closes. */
+  private async settledEarlier(r: LiveRunRecord, hands: RunHands): Promise<{ readonly isSettled: boolean; readonly error: unknown }> {
+    return this.settleEarlier(r, hands).then(
+      (isSettled) => ({ isSettled, error: null }),
+      (error: unknown) => ({ isSettled: false, error }),
+    );
+  }
+
   /**
    * What became of every order whose end isn't known. An entry is only ever asked about. A close is sent again too, as the same signed order,
    * which the exchange takes once. False: at least one is still open, so nothing new is sent.
@@ -697,10 +701,14 @@ export class SignalRuns {
   private async finish(r: LiveRunRecord, terms: SignalTerms, hands: RunHands): Promise<void> {
     try {
       const venue = await this.deps.door.venue();
-      const isSettled = await this.settleEarlier(r, hands);
-      if (!terms.wantsFlat) return;
+      const { isSettled, error } = await this.settledEarlier(r, hands);
+      if (!terms.wantsFlat) {
+        if (error !== null) throw error;
+        return;
+      }
       const open = await this.openOf(venue, r);
       for (const one of open) await this.close(r, one, { venue, hands, key: `${endKey(r.runId)}:${one.symbol}`, kind: 'liquidate' });
+      if (error !== null) throw error;
       if (open.length > 0 || !isSettled) return;
       await this.store.wantFlat(r, false);
       await this.log(r, 'flat', 'Nothing of this run is open any more.');
