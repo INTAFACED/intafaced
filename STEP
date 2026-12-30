@@ -37,9 +37,9 @@ const view = async () => need(await api('GET', `/v1/wallets/${W}`), 'view');
 const short = (v) => ({ late: v.late, countedTo: v.countedTo, balances: v.balances.map((b) => ({ t: b.token === USDC ? 'USDC' : 'WETH', w: b.wallet, a: b.account, o: b.allowedForOrders + '/' + b.neededForOrders, p: b.allowedForPlans + '/' + b.neededForPlans, home: b.home })), orders: v.orders.map((o) => [o.kind, o.state, o.sellAmount, o.atLeast, o.fill && { sold: o.fill.sold, bought: o.fill.bought, tx: o.fill.transaction?.slice(0, 12) }, o.note]), plans: v.plans.map((p) => [p.kind, p.state, p.trigger, p.atLeast, p.partsFilled + '/' + p.partsInAll, p.parts.map((x) => [x.number, x.state, x.fill && { sold: x.fill.sold, bought: x.fill.bought }])]) });
 const node = async (method, params) => { const r = await fetch('http://127.0.0.1:6262', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }); return (await r.json()).result; };
 let v = await view();
-for (let i = 0; i < 200; i++) { v = await view(); const r = v.plans.find((p) => p.kind === 'repeat'); if (r.partsFilled >= 1) break; await page.waitForTimeout(2000); }
+for (let i = 0; i < 200; i++) { v = await view(); const r = v.plans.find((p) => p.kind === 'repeat'); if (r.partsFilled >= 2) break; await page.waitForTimeout(2000); }
 print(short(v)); print(v.plans.find((p) => p.kind === 'repeat').parts);
-const T = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55aa4df523b3e', me = W.slice(2).toLowerCase();
+const T = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef', me = W.slice(2).toLowerCase();
 for (const [name, t, d] of [['USDC', USDC, 6], ['WETH', WETH, 18]]) {
   const logs = await node('eth_getLogs', [{ address: t, topics: [T], fromBlock: '0x1', toBlock: 'latest' }]);
   const mine = logs.map((l) => [l.topics[1].endsWith(me) ? -1n : l.topics[2].endsWith(me) ? 1n : 0n, BigInt(l.data)]).filter(([s]) => s !== 0n);
