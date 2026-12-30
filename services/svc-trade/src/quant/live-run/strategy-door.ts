@@ -36,7 +36,7 @@ import type { RunLimits } from './run-limits.js';
 import { holdsPermission, isPermissionEnding } from './run-permission.js';
 import { runLimitsSchema } from './signal-start.js';
 import { ENDED_BECAUSE, type Held, type SignalRuns } from './signal-runs.js';
-import type { SignalStore } from './signal-store.js';
+import { startOf, type SignalStore } from './signal-store.js';
 import { liveApproveKey, liveFundKey, type LiveRunRecord, type LiveRunStore } from './store.js';
 
 type StartInput = z.output<(typeof STRATEGY_RUNS_START)['input']>;
@@ -149,8 +149,9 @@ const STILL_USED = [
   'a strategy still trades on that account or closes something. Stop it first',
   409,
 ] as const;
-/** Null: nobody uses the account. */
-const refusalOf = (uses: readonly AccountUse[]): readonly [LiveRunCode, string, number] | null => {
+/** Null: nobody uses the account, so its money can go. */
+const refusalOf = (all: readonly AccountUse[]): readonly [LiveRunCode, string, number] | null => {
+  const uses = all.filter(({ is }) => is !== 'permission');
   if (uses.length === 0) return null;
   return uses.some(({ is }) => is === 'run') ? STILL_USED : MOVE_NOT_ANSWERED;
 };
@@ -476,12 +477,12 @@ export class StrategyDoor {
   private async openedFor(principal: Principal, given: GivenFor, subAccount: string): Promise<{ readonly subAccount: string }> {
     const { main, held } = given;
     const uses = await held.store.uses({ userId: principal.userId, venueId: main.venueId }, held.at);
-    const others = uses.filter((one) => one.subAccount === subAccount && !(one.is === 'start' && one.who === held.runId));
+    const others = uses.filter((one) => one.subAccount === subAccount && !(one.is === 'start' && one.who === startOf(held.runId)));
     if (others.length === 0 && (await this.mayHave(given, subAccount)).fits)
       return (await this.holdFor(held, { ...main, subAccount })) === 'held' ? { subAccount } : refuse(...IN_USE_NOW);
     const free = await this.freeAccount(principal, given);
     if (free) return { subAccount: free };
-    return others.some(({ is }) => is !== 'run') ? refuse(...IN_USE_NOW) : refuse(...GIVEN_AWAY);
+    return others.some(({ is }) => is === 'move' || is === 'start') ? refuse(...IN_USE_NOW) : refuse(...GIVEN_AWAY);
   }
 
   private holdFor({ store, ...by }: HeldFor, account: AccountBeside) {
@@ -946,7 +947,7 @@ export class StrategyDoor {
     const ofRuns = new Set(uses.filter(({ is }) => is === 'run').map(({ subAccount }) => subAccount));
     await Promise.all(
       uses
-        .filter(({ is, subAccount }) => is === 'move' && !ofRuns.has(subAccount))
+        .filter(({ is, subAccount }) => (is === 'move' || is === 'permission') && !ofRuns.has(subAccount))
         .map(({ who }) => this.deps.door.answerOfMove(principal, who)),
     );
   }

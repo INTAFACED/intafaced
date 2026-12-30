@@ -127,6 +127,18 @@ it('stays out of what its own stop has closed until the trader begins anew', () 
   expect(decided(next, mine('0'), TWENTY).want).toBe($('2'));
 });
 
+// Catches: a stop between two trades of theirs. Nobody asked in between, and the copy buys back what it lost because the trader sold a part, or added.
+it('buys nothing back that it lost between two trades of theirs', () => {
+  for (const next of [trade('sell', '10', '50'), trade('buy', '10', '50')])
+    expect(decided(heard(opened(), next, 2), mine('0'), TWENTY)).toMatchObject({ want: ZERO, follows: false, why: 'closed_here' });
+  // Half of it is gone. What is left goes down with theirs, and is never filled up while they sell.
+  const less = heard(opened(), trade('sell', '10', '50'), 2);
+  expect(decided(less, mine('2.5'), TWENTY)).toMatchObject({ want: $('2.5'), why: 'closed_here' });
+  expect(decided(heard(opened(), trade('sell', '40', '50'), 2), mine('2.5'), TWENTY).want).toBe($('1'));
+  // On the other side it is a new one of theirs, and is copied as any other.
+  expect(decided(heard(opened(), trade('sell', '100', '50'), 2), mine('0'), TWENTY).want).toBe(-$('5'));
+});
+
 // Catches: a copy that keeps what it holds although nobody knows whether the trader still holds the same.
 it('closes what it holds when nobody can say what the trader did in between', () => {
   const lost = decided(missed(opened(), $('50'), { atMs: 9, n: 2 }), mine('5'), TWENTY);

@@ -11,7 +11,7 @@ import { HouseIs, type House } from '../columns/kit.tsx';
 import { While as OnPhone } from '../phone/home.tsx';
 import { asked } from './asked.tsx';
 import { While as OnLaptop } from './home.tsx';
-import { became, useSince } from './since.ts';
+import { became, sinceUnknown, useSince } from './since.ts';
 import { AwayIs } from './stage-lists.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -51,6 +51,20 @@ test('the copy names only its own coins while the daily change is known as one s
     holdings: cell<readonly Holding[]>({ is: 'known', value: [wallet, btc], at: 0 }),
   });
   expect(became(plug, '1D', null)).toMatchObject({ coins: '4', unread: [{ asset: 'BTC' }] });
+});
+
+// Catches: a day's move of coins that came minutes ago left out of the sum in silence (beta, 31 Dec 2026).
+test('names the coins whose beginning nobody knows, and only those', () => {
+  const lie = (...all: Partial<Holding>[]) =>
+    cell<readonly Holding[]>({ is: 'known', value: all.map((one) => partial<Holding>(one)), at: 0 });
+  const eth = { asset: 'ETH', name: 'Ethereum', where: 'orders', value: '9500' } as const;
+  expect(
+    sinceUnknown(made('4'), lie(eth, { asset: 'USDC', where: 'orders', value: '10000' }, { asset: 'BTC', where: 'trading', value: '104' })),
+  ).toBe('Ethereum in your wallet for orders isn’t in this sum: since when you have it isn’t recorded.');
+  expect(sinceUnknown(made('4'), lie({ asset: 'USDC', where: 'orders', value: '10000' }))).toBeNull();
+  expect(sinceUnknown(made('4'), lie(eth, { asset: 'WBTC', name: 'Bitcoin', where: 'protected', value: '5' }))).toBe(
+    'Ethereum and Bitcoin in your wallet for orders and your protected money aren’t in this sum: since when you have them isn’t recorded.',
+  );
 });
 
 // Catches: "Reading what changed…" in an empty card for as long as one list was slow, where the day of a minute ago was known (25 Dec 2026).

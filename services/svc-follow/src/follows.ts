@@ -59,6 +59,14 @@ interface HeardRow {
   readonly want: string | null;
   readonly why: Follow['trades'][number]['why'];
 }
+export interface Followed {
+  readonly id: string;
+  readonly address: string;
+  readonly terms: Terms;
+  readonly sinceMs: number;
+  /** The exchange's number of each trade of theirs since then, by the number it has here, and why it wasn't copied as it was. */
+  readonly fills: ReadonlyMap<string, { readonly fill: string; readonly why: HeardRow['why'] }>;
+}
 /** Without the zeros the table fills up with. */
 const exact = (text: string): string => formatAmount(parseAmount(text));
 /** Whether it rests on so few finished trades that it may be luck. */
@@ -94,8 +102,10 @@ export class Follows {
   }
 
   /** Why nobody can follow this trader, whatever the past says. Null: somebody can. */
-  static cannot({ answer, soFar, readAt }: Look): string | null {
+  static cannot({ answer, soFar, readAt, terms }: Look): string | null {
     if (answer?.cannot && NEVER.has(answer.cannot)) return answer.says[0] ?? 'Nobody can follow this address.';
+    if (terms.atStart === 'join')
+      return 'This answer takes over what they hold already. A copy waits for their next trades, so ask for that first.';
     const daysTo = (from: string, until: string): number => Math.max(1, (Date.parse(until) - Date.parse(from)) / 86_400_000);
     const isTooMany =
       (answer?.orders && answer.orders.sent + answer.orders.tooSmall > TRADES_A_DAY * daysTo(answer.from, answer.until)) ||
@@ -150,6 +160,22 @@ export class Follows {
         hold: one.want === null ? null : exact(one.want),
         why: one.why,
       })),
+    };
+  }
+
+  /** What the sum over the same days needs to know of one of theirs. Null: there is no such one, or it hasn't begun. */
+  async followed(person: string, id: string): Promise<Followed | null> {
+    const { sql } = this.options;
+    const [row] = await sql<Row[]>`SELECT id, address, terms, live, over FROM follows WHERE id = ${id} AND person = ${person}`;
+    if (!row?.live) return null;
+    const heard = await sql<{ n: number; fill: string; why: HeardRow['why'] }[]>`
+      SELECT n, fill, why FROM heard WHERE follow = ${id} AND fill IS NOT NULL`;
+    return {
+      id,
+      address: row.address,
+      terms: row.terms,
+      sinceMs: readLive(row.live).sinceMs,
+      fills: new Map(heard.map(({ n, fill, why }) => [`follow:${id}:${n}`, { fill, why }])),
     };
   }
 
@@ -290,9 +316,9 @@ export class Follows {
       if (was?.readMs !== live?.readMs) return;
       const got = was ? next(was, now, trades) : { live: firstOf(now), heard: [] };
       if (got === null) return;
-      for (const { n, coin, side, price, size, atMs, want, why } of got.heard)
-        await tx`INSERT INTO heard (follow, n, coin, side, price, size, traded_at, want, why)
-          VALUES (${id}, ${n}, ${coin}, ${side}, ${formatAmount(price)}, ${formatAmount(size)}, ${new Date(atMs)}, ${want === null ? null : formatAmount(want)}, ${why})`;
+      for (const { n, fill, coin, side, price, size, atMs, want, why } of got.heard)
+        await tx`INSERT INTO heard (follow, n, fill, coin, side, price, size, traded_at, want, why)
+          VALUES (${id}, ${n}, ${fill}, ${coin}, ${side}, ${formatAmount(price)}, ${formatAmount(size)}, ${new Date(atMs)}, ${want === null ? null : formatAmount(want)}, ${why})`;
       await tx`UPDATE follows SET live = ${tx.json(plain(keptLive(got.live)))} WHERE id = ${id}`;
       if (isEmptied(got.live)) await tx`UPDATE follows SET over = 'emptied', over_at = now() WHERE id = ${id}`;
     });

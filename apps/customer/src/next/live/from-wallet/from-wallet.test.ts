@@ -9,10 +9,12 @@ import {
   ONCHAIN_DESK_PROCEDURES,
   type DeskView,
   type OrderView,
+  type PlanView,
   type Step,
   type WalletView,
 } from '@intafaced/onchain-desk-contract';
 import {
+  accountCall,
   allowanceCall,
   approve as approveCall,
   cancellationToSign,
@@ -35,7 +37,9 @@ import {
   transferCall,
   type Call as Call_,
 } from '@intafaced/onchain-desk-contract/signed';
+import { formatUnits, parseUnits } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { madePlan, madeWallet } from '@intafaced/onchain-desk-contract/sample';
 import type { ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
 import type { Known, Live, Plug } from '../../plug';
@@ -88,6 +92,8 @@ const upTo = (height: number, branch = 0): Pick<WalletView, 'countedTo' | 'count
   countedTo: height,
   countedHash: blockOf(height, branch).hash,
 });
+/** Under which the network knows this order. */
+const ruleOf = ({ params }: PlanView) => ({ handler: params!.handler as Address, salt: params!.salt as Address });
 /** A permission as the service drafts it: it goes out only while the earlier one is there. */
 const approve = (token: string, spender: string, units: bigint): Step => ({
   label: 'TEST permission',
@@ -102,10 +108,23 @@ const { poller, vaultRelayer } = desk.contracts,
   ACCOUNT = EXAMPLES.wallet.empty.account.toLowerCase() as Address,
   THEIRS: Address = `0x${'9'.repeat(40)}`,
   SALT: Address = `0x${'77'.repeat(32)}`;
-/** What the service answers to an honest draft of a repeated order or a stop. `change`: one thing in the rule itself that nobody typed. */
+/** What the other orders in this wallet need of one coin. A new permission is on top of that. */
+const besides = (view: WalletView | null, token: unknown) => {
+  const b = view?.balances.find((x) => isAt(x.token, String(token))),
+    of = (text = '0') => parseUnits(text, isAt(USDC, String(token)) ? 6 : 18);
+  return {
+    orders: of(b?.neededForOrders),
+    plans: of(b?.neededForPlans),
+    account: of(b?.accountApproval === 'shared' ? b.allowedFromAccount : b?.neededFromAccount),
+  };
+};
 /** By the number of each order that was drafted: the rule that has to stand in the transaction for the network to know it. */
 const inIt = new Map<string, string>();
-function planOf(body: Record<string, unknown>, change: { rule?: object; calls?: readonly Call_[]; salt?: Address } = {}) {
+/** What the service answers to an honest draft of a repeated order or a stop. `change`: one thing in the rule itself that nobody typed. */
+function planOf(
+  body: Record<string, unknown>,
+  change: { rule?: object; calls?: readonly Call_[]; salt?: Address; view?: WalletView | null } = {},
+) {
   const [seconds, stops] = [Math.floor(Date.now() / 1000), body['trigger'] !== undefined],
     token = body['sellToken'] as Address,
     handler = desk.contracts[stops ? 'stopOrder' : 'repeatOrder'] as Address,
@@ -144,8 +163,17 @@ function planOf(body: Record<string, unknown>, change: { rule?: object; calls?: 
           ...change.rule,
         }),
     params = { handler, salt, staticInput },
+    others = besides(change.view ?? null, token),
     calls = [
-      ...startCalls({ params, epoch: 0n, wallet: ME as Address, account: ACCOUNT, sellToken: token, allow: units }),
+      ...startCalls({
+        params,
+        epoch: 0n,
+        wallet: ME as Address,
+        account: ACCOUNT,
+        sellToken: token,
+        // One without a limit was given by another app, and stays.
+        allow: others.account >= 1n << 255n ? null : others.account + units,
+      }),
       ...(change.calls ?? []),
     ];
   inIt.set(planId(params).slice(2), staticInput.slice(2).toLowerCase());
@@ -161,19 +189,19 @@ function planOf(body: Record<string, unknown>, change: { rule?: object; calls?: 
         },
     ...(stops ? {} : { leastPerPart: least, firstAt: seconds }),
     steps: [
-      approve(token, poller, units),
+      approve(token, poller, others.plans + units),
       {
         label: 'TEST place it',
         to: desk.contracts.accounts,
         data: throughAccount(calls),
         value: '0' as const,
-        onlyIf: { to: token, data: allowance(token, poller), result: `0x${hex(units)}` },
+        onlyIf: { to: token, data: allowance(token, poller), result: `0x${hex(others.plans + units)}` },
       },
     ],
   };
 }
 /** What the service answers to an honest draft. `change`: one thing in the order that nobody typed, with a number that fits it. */
-function draftOf(body: Record<string, unknown>, change: Partial<CowOrderWire> = {}) {
+function draftOf(body: Record<string, unknown>, change: Partial<CowOrderWire> = {}, view: WalletView | null = null) {
   const [from, to] = body['sellToken'] === USDC ? [6, 18] : [18, 6],
     validTo = Math.floor(Date.now() / 1000) + (body['validForSeconds'] as number),
     units = unitsOf(body['sellAmount'] as string, from)!,
@@ -201,7 +229,7 @@ function draftOf(body: Record<string, unknown>, change: Partial<CowOrderWire> = 
     } as Record<string, unknown>,
     order,
     typedData: orderToSign(order),
-    steps: [approve(body['sellToken'] as string, vaultRelayer, units)],
+    steps: [approve(body['sellToken'] as string, vaultRelayer, besides(view, body['sellToken']).orders + units)],
   };
 }
 /** Whether the service would read what is sent, by its own record of that call. It refuses an empty `{}` where a call takes nothing. */
@@ -240,6 +268,8 @@ function stand(
     again = () => undefined,
     alone = async (_wallet, work) => ({ done: await work() }),
     told = { begun: new Map(), away: new Set() },
+    account = ACCOUNT,
+    ofAccount = 0n,
   }: {
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
     goings?: ReturnType<typeof keptOf<readonly Going[]>>;
@@ -266,6 +296,10 @@ function stand(
     alone?: FromWalletDeps['alone'];
     /** What the service was told of orders that were begun, by all browsers of this person. */
     told?: { begun: Map<string, BegunView>; away: Set<string> };
+    /** The order account that the network names for this wallet. */
+    account?: Address;
+    /** What CoW may take out of that account. */
+    ofAccount?: bigint;
   } = {},
   /** `waiting`: transactions that are in no block yet. `block`: the newest one. */
   chain: { nonce: number; there: Set<string>; gas: bigint | null; waiting?: number; block?: number; lost?: boolean } = {
@@ -313,6 +347,8 @@ function stand(
           ? IS_THERE
           : NOT_YET;
       }
+      if (data === accountCall(ME as Address).callData.toLowerCase()) return `0x${account.slice(2).padStart(64, '0')}`;
+      if (data.includes(`dd62ed3e${account.slice(2).padStart(64, '0')}`)) return `0x${hex(ofAccount)}`;
       const last = there
         .filter((x) => x.startsWith(to) && data === allowance(to, `0x${x.split(' ')[1]?.slice(34, 74)}`))
         .at(-1)
@@ -334,8 +370,8 @@ function stand(
   };
   const usual = ({ path, body }: Call): ApiResult<unknown> => {
     if (path === '/v1/quotes') return { ok: true, data: { ...quote, sellAmount: body['sellAmount'] } };
-    if (path === '/v1/orders/draft') return { ok: true, data: draftOf(body) };
-    if (path === '/v1/plans/repeat' || path === '/v1/plans/stop') return { ok: true, data: planOf(body) };
+    if (path === '/v1/orders/draft') return { ok: true, data: draftOf(body, {}, mine.read()) };
+    if (path === '/v1/plans/repeat' || path === '/v1/plans/stop') return { ok: true, data: planOf(body, { view: mine.read() }) };
     if (path === '/v1/orders') return { ok: true, data: EXAMPLES.orders.limit };
     if (path === `/v1/wallets/${ME}/begun`) {
       const id = String(body['id']);
@@ -786,15 +822,11 @@ describe('before anybody signs', () => {
   // Catches: "stop everything" that takes away a stop which protects a coin, or moves one.
   it('ends with one transaction what buys by itself, and never a stop that protects', async () => {
     const running = EXAMPLES.wallet.running,
-      rule = { handler: desk.contracts.repeatOrder as Address, salt: SALT },
-      buys = {
-        ...running.plans.find((p) => p.kind === 'repeat')!,
-        schedule: scheduleId({ funder: ME as Address, account: ACCOUNT, ...rule }),
-        canStop: true,
-      },
+      buys = { ...running.plans.find((p) => p.kind === 'repeat')!, canStop: true },
+      rule = ruleOf(buys),
       protects = running.plans.find((p) => p.kind === 'stop')!,
       // One that is over is still listed, and nothing can end it any more.
-      gone = { ...buys, id: `0x${'9'.repeat(64)}`, state: 'finished' as const, canStop: false },
+      gone = madePlan({ ...buys, state: 'finished' as const, stillTakes: '0', stillUses: '0', canStop: false }, `0x${'9'.repeat(64)}`),
       theirs = { id: `0x${'8'.repeat(64)}`, handler: null, transaction: null },
       view: WalletView = { ...running, plans: [buys, gone, protects], elsewhere: [theirs] },
       press = async (elsewhere: boolean, calls: Call_[]) => {
@@ -862,6 +894,48 @@ describe('before anybody signs', () => {
     ];
     for (const s of proofs) expect(await s.it.prove()).toHaveProperty('refused', 'next.order_differs');
     for (const s of [...others, ...proofs]) expect(s.sign).not.toHaveBeenCalled();
+  });
+  // Catches: money fetched into somebody else's order account, or "it is stopped" about an order that lives in another one, because the service named it.
+  it('goes by the order account that the network names, and by what that one really allows', async () => {
+    const elsewhere = `0x${'5'.repeat(40)}` as Address,
+      { empty, running } = EXAMPLES.wallet;
+    for (const ask of [weekly, guard]) {
+      const s = stand({ view: { ...empty, account: elsewhere } });
+      expect(await s.it.review(ask), ask.do).toMatchObject({ refused: 'next.order_differs' });
+      expect(s.pay).not.toHaveBeenCalled();
+    }
+    // Another app may use the account as well: a new permission goes on top of what is there, so that has to be there.
+    const shared = (allowedFromAccount: string): WalletView => ({
+      ...empty,
+      balances: empty.balances.map((b) => (b.token === WETH ? { ...b, allowedFromAccount, accountApproval: 'shared' as const } : b)),
+    });
+    const lies = stand({ view: shared('9') });
+    expect(await lies.it.review(guard)).toMatchObject({ refused: 'next.order_differs' });
+    for (const units of [9n * 10n ** 18n, 2n ** 256n - 1n]) {
+      const honest = stand({ view: shared(formatUnits(units, 18)), ofAccount: units });
+      expect(await honest.it.review(guard), `${units}`).not.toHaveProperty('refused');
+    }
+    // Whoever stops one is told so only of an order in their own account.
+    const plan = running.plans.find((p) => p.kind === 'repeat')!,
+      end = {
+        label: 'TEST end it',
+        to: desk.contracts.accounts,
+        data: throughAccount([
+          removeCall(plan.id as Address),
+          revokeCall(ruleOf(plan), { epoch: 0n, wallet: ME as Address, account: ACCOUNT }),
+        ]),
+        value: '0' as const,
+        onlyIf: null,
+      };
+    for (const own of [true, false]) {
+      const s = stand({
+        view: running,
+        account: own ? ACCOUNT : elsewhere,
+        answer: (c) => (c.path.endsWith('/stop') ? { ok: true, data: { steps: [end] } } : null),
+      });
+      expect(await s.it.act(plan.id, 'stop')).toMatchObject(own ? { ok: true } : { refused: 'next.order_differs' });
+      expect(s.pay).toHaveBeenCalledTimes(own ? 1 : 0);
+    }
   });
   // Catches: contracts, coins or a network that only the answer of a server vouches for.
   it('works only with the contracts it knows itself', async () => {
@@ -980,19 +1054,24 @@ describe('sending', () => {
     const { empty, running } = EXAMPLES.wallet,
       [repeats, stops] = [running.plans.find((p) => p.kind === 'repeat')!, running.plans.find((p) => p.kind === 'stop')!],
       same: WalletAsk = { ...weekly, give: repeats.sellPerPart, times: repeats.partsInAll },
-      s = stand({ view: { ...empty, plans: running.plans } }),
+      s = stand({ view: madeWallet(empty, { plans: running.plans }) }),
       r = await reviewed(s, same);
     expect(r.open.map((x) => x.id)).toEqual([repeats.id]);
     expect(await s.it.send(r, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
     expect(s.pay).not.toHaveBeenCalled();
     const beside = async (change: Partial<typeof repeats>) =>
-      (await reviewed(stand({ view: { ...empty, plans: [{ ...repeats, ...change }] } }), same)).open;
+      (await reviewed(stand({ view: madeWallet(empty, { plans: [madePlan({ ...repeats, ...change })] }) }), same)).open;
     expect(await beside({})).toHaveLength(1);
     const daily = repeats.parts.map((p) => ({ ...p, from: p.from - (p.number - 1) * 6 * 86_400 }));
-    for (const other of [{ sellPerPart: '7' }, { partsInAll: 13 }, { parts: daily }, { state: 'stopped' as const }])
+    for (const other of [
+      { sellPerPart: '7', stillTakes: '77', stillUses: '77' },
+      { partsInAll: 13 },
+      { parts: daily },
+      { state: 'stopped' as const, stillTakes: '0', stillUses: '0' },
+    ])
       expect(await beside(other)).toEqual([]);
     const stop: WalletAsk = { do: 'stop', side: 'sell', coin: 'ETH', give: stops.sellPerPart, price: stops.trigger!, days: 30, opened: 1 };
-    expect((await reviewed(stand({ view: { ...empty, plans: running.plans } }), stop)).open.map((x) => x.id)).toEqual([stops.id]);
+    expect((await reviewed(stand({ view: madeWallet(empty, { plans: running.plans }) }), stop)).open.map((x) => x.id)).toEqual([stops.id]);
   });
   // Catches: the network paid twice, or a weekly buy made twice, because the wallet broke off.
   it('goes on with a transaction whose answer got lost, under the same number or not at all', async () => {
@@ -1027,11 +1106,8 @@ describe('sending', () => {
   // Catches: “stopped”, and what the order was allowed to take stays, because a part of it was fetched while the wallet was asking.
   it('lowers the permission of a stopped order afresh when a part was fetched meanwhile, and says so when it can’t', async () => {
     const view = EXAMPLES.wallet.running,
-      rule = { handler: desk.contracts.repeatOrder as Address, salt: SALT },
-      plan = {
-        ...view.plans.find((p) => p.kind === 'repeat')!,
-        schedule: scheduleId({ funder: ME as Address, account: ACCOUNT, ...rule }),
-      },
+      plan = view.plans.find((p) => p.kind === 'repeat')!,
+      rule = ruleOf(plan),
       before: WalletView = { ...view, plans: [plan, ...view.plans.filter((p) => p.id !== plan.id)] },
       over: WalletView = {
         ...view,
@@ -1097,11 +1173,8 @@ describe('sending', () => {
   // Catches: “waits” and a button to stop it for ten more seconds after it was stopped, because only the end of its permission went wrong.
   it('asks for the list at once when an order was ended and its permission wasn’t', async () => {
     const view = EXAMPLES.wallet.running,
-      rule = { handler: desk.contracts.repeatOrder as Address, salt: SALT },
-      plan = {
-        ...view.plans.find((p) => p.kind === 'repeat')!,
-        schedule: scheduleId({ funder: ME as Address, account: ACCOUNT, ...rule }),
-      },
+      plan = view.plans.find((p) => p.kind === 'repeat')!,
+      rule = ruleOf(plan),
       again = vi.fn(),
       ends: Step = {
         label: 'TEST end it',
@@ -1282,7 +1355,7 @@ describe('signing out', () => {
   // Catches: the same limit order twice after a sign-out, though the first one stands in the list.
   it('says first that the same signed order waits already', async () => {
     const waits = { ...EXAMPLES.orders.limit, state: 'open' as const, wallet: ME },
-      s = stand({ view: { ...EXAMPLES.wallet.empty, orders: [waits] } }),
+      s = stand({ view: madeWallet(EXAMPLES.wallet.empty, { orders: [waits] }) }),
       [mine] = known(s.it.items.read()),
       same: WalletAsk = { ...dip, side: mine!.side, coin: mine!.coin, give: mine!.gives.amount, price: mine!.price! };
     const r = await s.it.review(same);
@@ -1352,10 +1425,12 @@ describe('signing out', () => {
     // The draft names the block up to which everything has to be counted.
     expect(counts.calls.find((c) => c.path === '/v1/plans/repeat')?.body).toMatchObject({ after: 0x1a0 });
     const { plans: p, wallet: w } = EXAMPLES,
-      come = stand({ answer: (c) => (c.path === `/v1/wallets/${ME}` ? { ok: true, data: { ...w.empty, plans: [p.weekly] } } : null) });
+      come = stand({
+        answer: (c) => (c.path === `/v1/wallets/${ME}` ? { ok: true, data: madeWallet(w.empty, { plans: [p.weekly] }) } : null),
+      });
     expect(await come.it.review(weekly)).toMatchObject({ refused: 'next.on_its_way', words: expect.stringContaining('just arrived') });
     // Once it stands in their list, another one is their own decision.
-    come.mine.set({ ...w.empty, plans: [p.weekly] });
+    come.mine.set(madeWallet(w.empty, { plans: [p.weekly] }));
     expect(await come.it.review(weekly)).not.toHaveProperty('refused');
   });
 });
@@ -1464,15 +1539,18 @@ const browser = ({
           alone: (wallet, work) => alone(locks, wallet, work, waits),
           answer: (c) => {
             if (c.path.startsWith('/v1/plans/') && c.method === 'POST')
-              return { ok: true, data: missing(planOf(c.body, { salt: `0x${`${n}`.repeat(64)}` })) };
+              return { ok: true, data: missing(planOf(c.body, { salt: `0x${`${n}`.repeat(64)}`, view: s.mine.read() })) };
             // Each was drafted at its own second.
             if (c.path === '/v1/orders/draft')
-              return { ok: true, data: missing(draftOf({ ...c.body, validForSeconds: Number(c.body['validForSeconds']) + n })) };
+              return {
+                ok: true,
+                data: missing(draftOf({ ...c.body, validForSeconds: Number(c.body['validForSeconds']) + n }, {}, s.mine.read())),
+              };
             if (c.path === `/v1/wallets/${ME}/approval`) return { ok: true, data: { steps: permits ? takesAll() : [] } };
             if (c.path === `/v1/wallets/${ME}`) {
               const counted = chain.block - (theirs.has(chain.block) ? 1 : 0),
                 plans = came.plans.filter((_, at) => [...theirs][at]! <= counted);
-              return { ok: true, data: { ...now(), ...(lists ? { ...came, plans } : {}), ...upTo(counted) } };
+              return { ok: true, data: { ...madeWallet({ ...now(), ...(lists ? { ...came, plans } : {}) }), ...upTo(counted) } };
             }
             if (c.path !== '/v1/orders') return null;
             const uid = orderUid((c.body as { order: CowOrderWire }).order, ME as Address);
@@ -1499,7 +1577,7 @@ const browser = ({
       if (isAt(desk.contracts.accounts, tx.to))
         came.plans = [
           ...came.plans,
-          { ...EXAMPLES.plans[isStop(tx.data) ? 'stop' : 'weekly'], id: `0x${hex(BigInt(came.plans.length + 1))}` },
+          madePlan(EXAMPLES.plans[isStop(tx.data) ? 'stop' : 'weekly'], `0x${hex(BigInt(came.plans.length + 1))}`),
         ];
       return luck() < 0.2 ? { is: 'lost' } : { is: 'sent', hash: `0x${'ab'.repeat(32)}` };
     });
@@ -1696,7 +1774,8 @@ describe('two tabs of one browser', () => {
       expect(b.all()).toBe(1);
       expect([two.sign.mock.calls.length, two.pay.mock.calls.length]).toEqual([0, 0]);
       // It stands in their list now, so another one is their own decision.
-      if (lists) two.mine.set({ ...EXAMPLES.wallet.empty, ...b.came });
+      if (lists) b.chain.block += 1;
+      if (lists) two.mine.set(madeWallet({ ...EXAMPLES.wallet.empty, ...b.came }));
       expect(known(two.it.items.read())).not.toEqual([]);
       await reviewed(two, ask);
     }
@@ -2054,7 +2133,7 @@ describe('a network that rests between its blocks', () => {
     });
     b.chain.block += 1;
     // Then it stands in their list. The network goes on resting.
-    another.mine.set({ ...EXAMPLES.wallet.empty, ...b.came });
+    another.mine.set(madeWallet({ ...EXAMPLES.wallet.empty, ...b.came }));
     expect(await another.it.send(await reviewed(another, other), [])).toMatchObject({ result: 'accepted' });
     expect(b.all()).toBe(2);
   });
@@ -2397,7 +2476,7 @@ describe('what is said of it', () => {
   });
   // Catches: advice to end a permission that a waiting order still lives on.
   it('knows which permission nothing needs, and advises nothing while it reads', () => {
-    expect(permitsOf(desk, EXAMPLES.wallet.ended)).toContainEqual({ asset: 'USDC', most: '1000', needed: '500', for: 'orders' });
+    expect(permitsOf(desk, EXAMPLES.wallet.ended)).toContainEqual({ asset: 'USDC', most: '1500', needed: '1000', for: 'orders' });
     expect(permitsOf(desk, EXAMPLES.wallet.late)).toEqual([]);
     const s = stand({ view: EXAMPLES.wallet.late });
     expect(known(s.it.now.read()).off).toContain('away');
@@ -2584,7 +2663,9 @@ describe(`${SEEDS.length} random rounds, the last from seed ${SEEDS.at(-ROUNDS)}
         localStorage.clear();
         const b = browser({ permits: true }),
           ask = anyAsk(r),
-          sleeps = r.whole(1, 24);
+          sleeps = r.whole(1, 24),
+          // Now and then nobody ends anything, whatever the dice say: then the order goes on after all. Without enough of those the rest would prove little.
+          quiet = sleeps % 6 === 1;
         let [moment, ready] = [0, false];
         let wakes: (() => void) | null = null;
         const [two, three] = [b.tab(2), b.tab(3)],

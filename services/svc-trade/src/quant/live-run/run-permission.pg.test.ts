@@ -249,6 +249,36 @@ describe('the permission under which a strategy trades', () => {
     expect((await w.venue.agents({ venueId: 'practice', owner: w.owner, subAccount: account })).value).toHaveLength(1);
   });
 
+  // Catches: a strategy that says it trades while the exchange refuses whatever it sends, a way out included.
+  it('says it when the permission is gone before its time, and goes on with one signature', async () => {
+    const { w, caller, run, account, next, get } = await running(1);
+    const { runId } = run;
+    const [agent] = (await w.venue.agents({ venueId: 'practice', owner: w.owner, subAccount: account })).value;
+    await w.press({ kind: 'revoke_agent', agentAddress: agent!.address }, account);
+    const minutes = async (more: number) => {
+      for (let look = 0; look < more; look += 1) {
+        w.wait(MINUTE);
+        w.price(60_000);
+        await w.first.runs.tick();
+      }
+    };
+    await minutes(6);
+    expect(await get()).toMatchObject({ state: 'running', permission: { isOver: true, mayRenew: true }, open: [{ stop: {} }] });
+    const { sign } = await caller.renew({ runId });
+    expect((await caller.renew({ runId, signed: await signed(w, sign!) })).run.permission).toMatchObject({
+      isOver: false,
+      mayRenew: false,
+    });
+    await next('flat');
+    expect((await w.look(account)).positions).toEqual([]);
+    // One look that doesn't show it is not enough, and one that nobody answers says nothing.
+    const agents = vi.spyOn(w.venue, 'agents').mockResolvedValueOnce({ venueId: 'practice', asOf: w.now(), value: [] });
+    await minutes(3);
+    agents.mockRejectedValue(new Error('TEST: nobody answers'));
+    await minutes(8);
+    expect(await get()).toMatchObject({ permission: { isOver: false } });
+  });
+
   // Catches: "it is being closed" from a strategy that can't, and a renewal for one that is over.
   it('says that its person has to close what it holds when it is stopped after it ended', async () => {
     const { w, caller, run, pass, get } = await running(80);

@@ -36,6 +36,7 @@ import { later } from './later';
 import { followLater } from './follow-later';
 import type { AloneAsk } from '../plug/alone';
 import { aloneLater } from './alone/later';
+import type { LabGoing } from './lab';
 import { createAlso, withAlso } from './also';
 import { labLater } from './lab-later';
 import { nextDoor } from './next-door';
@@ -1031,6 +1032,25 @@ const oneLine = createLines({
 /** Whether it had something to say, for the place that is kept for it at the next visit. */
 const said = remembered('said', createSaid(oneLine.lines, safeMoney.status));
 
+const goingTests = kept<readonly LabGoing[]>('lab-going', []);
+const labEngine = later(async () => {
+  const { createLab } = await import('./lab');
+  return createLab({
+    api: () => api.read(),
+    userId,
+    going: goingTests,
+    read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
+    answered,
+    again: reloadVenueReads,
+  });
+});
+/** A test they said yes to waits for its past prices: it goes on in whatever room they open the app, and not only in its own. */
+const wakesLab = (): void => {
+  if (userId.read() !== null && waitsNow(goingTests.read()).length) void labEngine.get().catch(() => undefined);
+};
+userId.watch(wakesLab);
+wakesLab();
+
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
@@ -1121,18 +1141,7 @@ const plug: Plug = {
   ),
   alone: byItself,
   also,
-  lab: labLater(
-    later(async () => {
-      const { createLab } = await import('./lab');
-      return createLab({
-        api: () => api.read(),
-        userId,
-        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
-        answered,
-        again: reloadVenueReads,
-      });
-    }),
-  ),
+  lab: labLater(labEngine),
   follow: followLater(
     later(async () => {
       const { createFollow } = await import('./follow');

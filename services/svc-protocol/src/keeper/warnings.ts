@@ -206,6 +206,8 @@ export interface WarningDeps {
   readonly behind?: bigint;
 }
 
+/** A node keeps at least so many blocks as they were. */
+const KEPT_BLOCKS = 100n;
 /** How many answers of that size one round takes. */
 const READS = 100;
 const HOUR = 3_600;
@@ -244,7 +246,15 @@ export class ProtectedAccountWarnings {
     const last = head.block - (this.deps.behind ?? 0n);
     const changed = this.unchecked.get(chainId) ?? new Set(rows.map((row) => row.account.toLowerCase()));
     this.unchecked.set(chainId, changed);
-    await this.events({ rows, changed }, last, (from, to) => chain.logs(keeper, from, to));
+    await this.events({ rows, changed }, last, {
+      logs: (from, to) => chain.logs(keeper, from, to),
+      // An older node may not know any more how it was that long ago, and then they rather hear a word too many.
+      stood: (account, block) =>
+        chain.account(keeper, account, block).catch((err: unknown) => {
+          if (last - block < KEPT_BLOCKS) throw err;
+          return null;
+        }),
+    });
 
     // Whoever an event took out of the account has just heard of it, and hears no more. As it was at that block, so that nobody goes before their last word.
     const out = new Set<Followed>();
@@ -279,17 +289,35 @@ export class ProtectedAccountWarnings {
   private async events(
     { rows, changed }: { readonly rows: readonly Followed[]; readonly changed: Set<string> },
     last: bigint,
-    logs: (from: bigint, to: bigint) => Promise<readonly KeeperLog[]>,
+    {
+      logs,
+      stood,
+    }: {
+      readonly logs: (from: bigint, to: bigint) => Promise<readonly KeeperLog[]>;
+      readonly stood: (account: Address, block: bigint) => Promise<AccountState | null>;
+    },
   ) {
+    /** As it was before that block and as it was after it. Somebody whom neither names has nothing to do with what happened in it. */
+    const about = new Map<string, Promise<readonly (AccountState | null)[]>>();
+    const around = (account: Address, block: bigint) => {
+      const known = about.get(`${account}:${block}`) ?? Promise.all([stood(account, block - 1n), stood(account, block)]);
+      about.set(`${account}:${block}`, known);
+      return known;
+    };
+    const wasIn = async (row: Followed, block: bigint): Promise<boolean> => {
+      const [states, held] = await Promise.all([around(row.account, block), this.held(row)]);
+      return states.some((state) => state === null || isIn(state, held));
+    };
     let from = rows.reduce((least, row) => (row.seenBlock < least ? row.seenBlock : least), rows[0]?.seenBlock ?? last) + 1n;
     for (let read = 0; read < READS && from <= last; read++) {
       const to = from + BLOCKS - 1n < last ? from + BLOCKS - 1n : last;
       for (const log of await logs(from, to)) {
-        changed.add(String(log.args.safe).toLowerCase());
+        const safe = String(log.args.safe).toLowerCase();
+        changed.add(safe);
         const word = warningOf(log);
         if (!word) continue;
         for (const row of rows)
-          if (row.account.toLowerCase() === String(log.args.safe).toLowerCase() && row.seenBlock < log.block)
+          if (row.account.toLowerCase() === safe && row.seenBlock < log.block && (await wasIn(row, log.block)))
             await this.say(row, log.key, word);
       }
       // Said first, noted after: stopped in between, the same words go out again under the same keys.

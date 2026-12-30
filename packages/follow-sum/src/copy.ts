@@ -31,6 +31,8 @@ export interface Copied {
   readonly grew: { readonly before: Amount; readonly theirMoney: Amount | null; readonly came: Amount } | null;
   /** What to hold since then. Null: not worked out yet. */
   readonly want: Amount | null;
+  /** What was to be held after the last trade of theirs that was worked out before this one. Whoever holds less has lost it without the trader. */
+  readonly meant: Amount;
   readonly why: WhyNot | null;
 }
 
@@ -52,6 +54,7 @@ export const begins = (theirs: Amount, atMs: number, price: Amount): Copied => (
   price,
   grew: null,
   want: ZERO,
+  meant: ZERO,
   why: theirs === ZERO ? null : 'before_you',
 });
 
@@ -61,11 +64,11 @@ const after = ({ side, size, before }: Pick<Trade, 'side' | 'size' | 'before'>):
 export function heard(one: Copied, trade: Trade, n: number): Copied {
   const theirs = after(trade);
   const { price, atMs, theirMoney, came } = trade;
-  const now = { ...one, theirs, price, atMs, n };
+  const now = { ...one, theirs, price, atMs, n, meant: one.want ?? one.meant };
   if (theirs === ZERO) return { ...now, follows: true, part: null, adds: null, grew: null, want: ZERO, why: null };
   // On the other side now: that is a new position, also for whoever came in the middle of the old one.
   if (trade.before === ZERO || isTurn(trade.before, theirs))
-    return { ...now, follows: true, part: null, adds: null, grew: { before: ZERO, theirMoney, came }, want: null, why: null };
+    return { ...now, follows: true, part: null, adds: null, grew: { before: ZERO, theirMoney, came }, want: null, meant: ZERO, why: null };
   if (!one.follows) return { ...now, want: ZERO };
   if (abs(theirs) <= abs(trade.before)) return { ...now, want: null };
   // Several trades between two questions: what they had before the first of them stays, and so does what the last one is a part of.
@@ -107,6 +110,8 @@ export function decided(one: Copied, mine: Mine, terms: Pick<Terms, 'share' | 'm
   if (one.want !== null) return one;
   const leave = (why: WhyNot): Copied => ({ ...one, follows: false, part: null, adds: null, grew: null, want: ZERO, why });
   if (market === null) return leave('no_market');
+  // It was there and is gone, and nobody asked between that and their next trade.
+  if (one.part !== null && one.meant !== ZERO && held === ZERO) return leave('closed_here');
   let { part, adds } = one;
   if (one.grew) {
     const { before, theirMoney, came } = one.grew;
@@ -131,8 +136,18 @@ export function decided(one: Copied, mine: Mine, terms: Pick<Terms, 'share' | 'm
     { have: () => have, others: mine.others, terms, counts: ALL },
   );
   const isBigger = abs(to) > abs(held) || isTurn(held, to);
+  // Part of it is gone without the trader. That they make theirs smaller now is no reason to buy it back.
+  const isLost = isBigger && one.grew === null && abs(held) < abs(one.meant);
   // Too late to add: what is there stays as it is. Whoever turned is closed all the same.
-  const want = isBigger && !mine.mayOpen ? (isTurn(held, to) ? ZERO : held) : to;
-  const why = want !== to ? 'too_late' : isLimited ? 'limited' : isTooSmall || (to === ZERO && copied === ZERO) ? 'too_small' : null;
+  const want = isLost ? held : isBigger && !mine.mayOpen ? (isTurn(held, to) ? ZERO : held) : to;
+  const why = isLost
+    ? 'closed_here'
+    : want !== to
+      ? 'too_late'
+      : isLimited
+        ? 'limited'
+        : isTooSmall || (to === ZERO && copied === ZERO)
+          ? 'too_small'
+          : null;
   return { ...one, part: { money: part.money, worth: part.worth }, adds, grew: null, want, why };
 }

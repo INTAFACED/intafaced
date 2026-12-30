@@ -9,6 +9,8 @@ export const FUND_PREFIX = 'algo:fund:';
 export const HOME_PREFIX = 'own:move:back:';
 /** An order of theirs that closes what a run left open. It can still arrive for a while, so it has its account like a move. */
 export const CLOSE_PREFIX = 'run-close:';
+/** The permissions of strategies. All of them have one name, so a new one takes the place of whichever stands on the account. */
+const PERMISSION_PREFIX = 'algo:deploy:signals:';
 
 /** A start that was given an account this long ago and went no further is gone, and its process with it. */
 const GIVEN_FOR_MS = 60_000;
@@ -21,12 +23,14 @@ export interface AccountBeside {
 
 /**
  * Whose an account is right now. `run`: a run trades on it, waits for a signature, or has something left to close or to hear about. `move`: money for
- * it or from it was signed for, or an order that closes what is left there, and nobody knows yet what became of that. `start`: it is being given to a run that doesn't stand yet.
+ * it or from it was signed for, or an order that closes what is left there, and nobody knows yet what became of that. `permission`: a strategy's
+ * permission to trade there was signed for, and may still arrive: then it would take the place of the next one's. Money isn't held back by it.
+ * `start`: it is being given to a run that doesn't stand yet.
  */
 export interface AccountUse {
   readonly subAccount: string;
-  readonly is: 'run' | 'move' | 'start';
-  /** The run, the key of the move, or the run that is being started. */
+  readonly is: 'run' | 'move' | 'permission' | 'start';
+  /** The run, the key of the move or of the permission, or the run that is being started. */
   readonly who: string;
 }
 
@@ -42,7 +46,7 @@ export class AccountInUse extends Error {
   }
 }
 
-const UseRow = z.object({ sub_account: z.string(), is: z.enum(['run', 'move', 'start']), who: z.string() });
+const UseRow = z.object({ sub_account: z.string(), is: z.enum(['run', 'move', 'permission', 'start']), who: z.string() });
 
 /** Of a run `s` with its record `r`: it trades, waits for a signature, or has something left to close or to hear about. */
 export const mayStillSend = (db: Db) => db`(r.state IN ('signing', 'running', 'unknown') OR s.wants_flat OR EXISTS (
@@ -72,6 +76,11 @@ export async function usesOf(
         UNION ALL
         SELECT lower(prepared #>> '{account,subAccount}'), 'move', business_key FROM trade.user_venue_actions
         WHERE kind = 'place_order' AND starts_with(business_key, 'run-close:') AND venue_id = ${venueId}
+          AND ${one === null ? db`user_id = ${person}` : db`lower(prepared #>> '{account,subAccount}') = ${one}`}
+          AND signature IS NOT NULL AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true'
+        UNION ALL
+        SELECT lower(prepared #>> '{account,subAccount}'), 'permission', business_key FROM trade.user_venue_actions
+        WHERE kind = 'approve_agent' AND starts_with(business_key, ${PERMISSION_PREFIX}) AND venue_id = ${venueId}
           AND ${one === null ? db`user_id = ${person}` : db`lower(prepared #>> '{account,subAccount}') = ${one}`}
           AND signature IS NOT NULL AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true'
         UNION ALL
@@ -114,7 +123,7 @@ export async function assertMayMove(
   if (ofRun !== null && (await tx`SELECT run_id FROM trade.quant_signal_runs WHERE run_id::text = ${ofRun}`).length === 0) return;
   const account = { venueId, subAccount };
   await aloneWith(tx, account);
-  const uses = (await usesOf(tx, account, at)).filter(({ is, who }) => !(is === 'move' && who === key));
+  const uses = (await usesOf(tx, account, at)).filter(({ is, who }) => is !== 'permission' && !(is === 'move' && who === key));
   const other = uses.find(({ is, who }) => !(is === 'run' && who === ofRun));
   if (other) throw new AccountInUse(other);
   if (ofRun !== null && uses.length === 0) throw new AccountInUse(null);

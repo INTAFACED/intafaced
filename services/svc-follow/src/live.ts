@@ -32,6 +32,8 @@ export interface Live {
 }
 export interface Heard {
   readonly n: number;
+  /** The exchange's own number of the trade. */
+  readonly fill: string;
   readonly coin: string;
   readonly side: 'buy' | 'sell';
   readonly price: Amount;
@@ -141,7 +143,7 @@ export function next(
       };
       one = heard(one, trade, n + mine.length + 1);
       past.push(one.theirs);
-      mine.push({ n: one.n, coin, side, price: trade.price, size: trade.size, atMs, want: one.want, why: one.why });
+      mine.push({ n: one.n, fill: id, coin, side, price: trade.price, size: trade.size, atMs, want: one.want, why: one.why });
       known.set(id, atMs);
     }
     if (isBroken || !past.includes(is)) {
@@ -175,6 +177,11 @@ const copiedSchema = z.object({
   price: Money,
   grew: z.object({ before: Money, theirMoney: Money.nullable(), came: Money }).nullable(),
   want: Money.nullable(),
+  // What an earlier version wrote down doesn't have it. Then nothing counts as lost until the trader's next trade.
+  meant: z
+    .string()
+    .default('0')
+    .transform((value) => parseAmount(value)),
   why: z.enum(['before_you', 'too_small', 'limited', 'money_unknown', 'too_late', 'closed_here', 'missed', 'no_market']).nullable(),
 });
 const liveSchema = z.object({
@@ -201,6 +208,7 @@ export const keptLive = ({ coins, prices, known, theirMoney, ...live }: Live) =>
       theirs: formatAmount(one.theirs),
       price: formatAmount(one.price),
       want: maybe(one.want),
+      meant: formatAmount(one.meant),
       part: one.part && cut(one.part),
       adds: one.adds && { ...cut(one.adds), atMs: one.adds.atMs },
       grew: one.grew && {

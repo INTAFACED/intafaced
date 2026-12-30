@@ -120,6 +120,8 @@ export const protectedAccountCheckSchema = z.discriminatedUnion('is', [
   z.object({
     is: z.literal('good'),
     nonce: z.number().int().nonnegative(),
+    /** So many that this key sent before are with the network and in no block yet. `nonce` comes after them. */
+    ahead: z.number().int().nonnegative(),
     gas: units,
     maxFeePerGas: units,
     maxPriorityFeePerGas: units,
