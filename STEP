@@ -1,3 +1,4 @@
-const p=t.page;
-const x=await p.locator('body').innerText(); const i=x.lastIndexOf('every week'); print(x.slice(Math.max(0,i-300)).slice(0,1500));
-print('BUTTONS', (await p.locator('button:visible').allInnerTexts()).filter(Boolean).slice(-5).join(' | ').replace(/\n/g,' '));
+t=await home('laptop'); const p=t.page; await t.go('/money'); await t.draws(10);
+await p.getByRole('button',{name:/Buy ETH for \$100, 12 times/}).first().click({timeout:8000}); await p.waitForTimeout(4000);
+const x=await p.locator('body').innerText(); const i=x.lastIndexOf('From your wallet'); print(x.slice(i).slice(0,900));
+print('BUTTONS', (await p.locator('button:visible').allInnerTexts()).filter(Boolean).slice(-8).join(' | ').replace(/\n/g,' '));
