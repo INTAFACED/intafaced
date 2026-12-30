@@ -1,7 +1,7 @@
-const seen = [];
-const on = async (r) => { const u = r.url(); if (/onchain|rpc|11155111|wallet|turnkey|6262|8545|order/i.test(u)) { let body = r.request().postData() ?? ''; let res = ''; try { res = (await r.text()).slice(0,160); } catch {} seen.push(`${r.status()} ${u.replace(/^https?:\/\/[^/]+/,'').slice(0,90)} ${body.slice(0,100)} => ${res}`); } };
+const seen = new Set();
+const on = async (r) => { const u = r.url(); if (/embeddedWallet\.|__test-wallet/i.test(u)) { const b = r.request().postData() ?? decodeURIComponent(u.split('input=')[1] ?? ''); if (/Receipt|Transaction|send|chainId%|11155111|blockNumber|Count/i.test(b)) { let res=''; try { res = (await r.text()).slice(0,140) } catch {} seen.add(`${r.status()} ${u.replace(/^https?:\/\/[^/]+/,'').replace(/\?.*/,'')} ${b.slice(0,170)} => ${res}`); } } };
 page.on('response', on);
-await page.waitForTimeout(12000);
+await page.waitForTimeout(10000);
 page.off('response', on);
-print(seen.length, seen.slice(0,30).join('\n'));
-print((await page.locator('button:visible').allInnerTexts()).slice(-3));
+print([...seen].slice(0,14).join('\n'));
+print((await page.locator('button:visible').allInnerTexts()).slice(-2));
