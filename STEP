@@ -1,7 +1,9 @@
 const say = async () => (await page.locator('body').innerText());
-await page.getByRole('button',{name:/Choose somebody else/}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'By link'}).first().click(); await page.waitForTimeout(1500);
-await page.getByPlaceholder('0', { exact: true }).fill('10'); await page.getByPlaceholder('Say what it is for').fill('tickets'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Choose a person'}).click(); await page.waitForTimeout(1500);
+await page.getByPlaceholder('Their @handle').fill(HB); await page.waitForTimeout(3000);
+await page.getByText(/you never paid them/).first().click(); await page.waitForTimeout(1500);
+await page.getByPlaceholder('0', { exact: true }).fill('5'); await page.getByPlaceholder('Say what it is for').fill('gym');
+await page.getByRole('button',{name:'Every week'}).click(); await page.waitForTimeout(1500);
 await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(6000);
 print((await say()).split('Save it as a file')[1]);
 await page.getByRole('button',{name:'Back',exact:true}).first().click(); await page.waitForTimeout(2500);
