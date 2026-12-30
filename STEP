@@ -1,2 +1,6 @@
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(5000);
-for (let k=0;k<3;k++){ const txt=(await page.locator('body').innerText()).replace(/\s+/g,' '); const s=txt.slice(txt.indexOf('Order book'), txt.indexOf('Order book')+900); print(s.slice(0,s.indexOf('Positions'))); await page.waitForTimeout(3000); }
+const txt=(await page.locator('body').innerText()).replace(/\s+/g,' '); const s=txt.slice(txt.indexOf('Price Size Total')+17); const [ask,size]=s.split(' '); print('best ask', ask, size);
+const price=Number(ask.replace(/,/g,'')), want=Math.min(200000, Math.max(20000, Math.round((Number(size.replace(/,/g,''))+1.5)*price)));
+print('want', want);
+print(await t.long('BTC', want, { limit: price, leverage: 25, stop: price-600 }).catch(e=>'ERR '+String(e).slice(0,600)));
+await t.snap('partial-receipt');
+print((await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,900));
