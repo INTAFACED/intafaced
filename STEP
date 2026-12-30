@@ -6,10 +6,9 @@ const badge=async()=>print((await page.getByRole('button').allTextContents()).fi
 const reload=async()=>{await page.reload();await kit.settlePage(page);await wait(1300);await badge();await state()};
 
 try{
-const pre=await kit.venueBook(user),f0=await read('fills',past);if(pre.positions.length!==1||pre.orders.length!==1||pre.positions[0].symbol!=='BTC-PERP'){print('PRECONDITION FAILED');return}
-await go('/trade/futures?symbol=ETH-PERP&layout=pro&place=positions');const ticket=page.getByRole('form',{name:'Order for ETH-PERP',exact:true});await ticket.waitFor();await b('Buy / Long',ticket).click();await b('market',ticket).click();await ticket.getByRole('textbox',{name:'Size',exact:true}).fill('0.1');await wait(900);
-let submits=0;const log=r=>{if(/submit|prepare/i.test(r.url()))submits++};page.on('request',log);
-print('ticket at limit',(await s(ticket)).slice(-420));for(const r of await ticket.getByRole('button',{name:/Review|Buy|Allow|opens/}).all())print('button',await s(r),'enabled',await r.isEnabled(),'aria',await r.getAttribute('aria-disabled'));
-print(await t.snap('03-refused'));page.off('request',log);
-await kit.price('SOL',134);print('SOL through canceled price: book same',JSON.stringify(pre)===JSON.stringify(await kit.venueBook(user)),'fills same',JSON.stringify(f0)===JSON.stringify(await read('fills',past)),'order requests',submits);await kit.price('SOL',150);
+const pre=await kit.venueBook(user),ord=pre.orders[0];if(pre.positions.length!==1||pre.positions[0].symbol!=='BTC-PERP'||pre.orders.length!==1||!ord.reduceOnly||ord.trigger?.price!=='58000'){print('PRECONDITION FAILED');return}
+await kit.price('BTC',58000);const h=(await read('order-history')).map(x=>x.order);print('original BTC stop',describe(h.find(o=>o.venueOrderId===ord.venueOrderId)));
+await go(desk);await wait(1300);await badge();await state();print('orders in history',h.map(x=>[x.symbol,x.side,x.origin,x.status,x.filled,x.cancelReason]));
+print('final',kit.readStatus(),await page.evaluate(()=>document.documentElement.dataset.try??'no preview'),await page.getByRole('tab').allTextContents());
+await page.getByRole('tab',{name:'History'}).click();await wait(450);const pane=page.getByRole('tab',{name:'History'}).locator('xpath=ancestor::section[1]');await b('Orders',pane).click();await wait(600);print(await s(pane));print(await t.snap('04-final-history'));
 }finally{page.off('response',hear)}
