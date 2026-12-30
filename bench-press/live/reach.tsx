@@ -4115,6 +4115,52 @@ it('the desk: what the bar of the chart is told is what the chart becomes', asyn
   if (box.querySelectorAll(`.legend ${own}`).length !== many - 1) wrong.push('“Remove” keeps it');
   expect(wrong).toEqual([]);
 });
+// Catches: a scan that opens, clears, saves, removes or brings back another one than its button names; its list goes with the first choice, so a press on each never sees the rest.
+it('the desk: a scan of one’s own is opened, cleared, saved, removed and brought back by its name', async () => {
+  await show(desk(<>{parts.filter((x) => x.kind === 'scanner').map(boxed)}</>, scanning(plugOf())));
+  const face = (): string => wordsOf(here('.scanFace')[0]!),
+    menu = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-open-popover]'),
+    does = async (says: string | RegExp): Promise<void> => {
+      if (!menu()) await press(here('.scanFace')[0]!);
+      await settle();
+      await press(button(says, menu()!));
+      await settle();
+    },
+    list = async (): Promise<string[]> => {
+      if (!menu()) await press(here('.scanFace')[0]!);
+      await settle();
+      return here('.scanList button[aria-pressed]').map(wordsOf);
+    };
+  for (const name of ['Fast', 'Quiet']) {
+    await does(name);
+    expect([face().includes(name), menu()]).toEqual([true, null]);
+  }
+  await does('Clear');
+  expect([face().includes('Quiet'), here('.scanList button[aria-pressed=true]').length]).toEqual([false, 0]);
+  const field = here('input[aria-label="Name of this scan"]')[0] as HTMLInputElement;
+  await typeIn(field, 'Mine');
+  await act(async () => field.form!.requestSubmit());
+  await settle();
+  expect([face().includes('Mine'), (await list()).length]).toEqual([true, 3]);
+  await does('Remove Quiet');
+  expect((await list()).some((x) => x.includes('Quiet'))).toBe(false);
+  await does('Bring back Quiet');
+  expect((await list()).filter((x) => x.includes('Quiet')).length).toBe(1);
+});
+// Catches: an account to look at that opens another one, and a “Leave view” that stays; whose money is shown is not asked here, only where the buttons lead.
+it('the desk: a public account opens by its name or address, and “Leave view” leads back', async () => {
+  await show(desktop(onlooker(plugOf())));
+  await press(button(/^Trading account\b/));
+  await settle();
+  calls.length = 0;
+  const field = here('input[aria-label="Public address"]')[0] as HTMLInputElement,
+    typed = '0x' + 'c'.repeat(40);
+  await typeIn(field, typed);
+  await act(async () => field.form!.requestSubmit());
+  await settle();
+  for (const says of ['A large account', 'A quiet account', 'Leave view']) await press(button(says, modal()!));
+  expect(calls).toEqual([typed, '0x' + 'a'.repeat(40), '0x' + 'b'.repeat(40), 'back'].map((x) => `look ${x}`));
+});
 // Catches: an Enter that no longer opens the review although the ticket shows it on its button; whoever chose a side with a key stands in no field.
 it('the desk: Enter opens the ticket’s review, also where nobody stands in a field', async () => {
   boxesFull = true;
