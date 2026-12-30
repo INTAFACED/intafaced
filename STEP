@@ -1,6 +1,4 @@
 const p = await open('phone'); p.page.setDefaultTimeout(5000);
-await p.page.unrouteAll({behavior:'ignoreErrors'});
-const read = async () => { const d = await p.page.locator('body').innerText(); let i=d.indexOf('Can come back'); return i<0 ? '(no come-back block) '+d.slice(d.indexOf('From your wallet'), d.indexOf('From your wallet')+500) : d.slice(i, i+600); };
-print('BEFORE', await read());
-const b = p.page.getByRole('button',{name:'Bring it back to my wallet'}).first();
-if (await b.count()) { await b.click(); await p.page.waitForTimeout(8000); print('AFTER', await read()); await p.snap('pressed-phone'); }
+let d = await p.page.locator('body').innerText(); print(d.split('\n').filter(x=>/nothing was|Other orders|can still trade|Nothing was|press again/i.test(x)));
+print((d.match(/On our own network:[^\n]*/)||[''])[0]);
+await p.page.getByRole('button',{name:'Bring it back to my wallet'}).first().scrollIntoViewIfNeeded(); await p.snap('moved-phone');
