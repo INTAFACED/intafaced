@@ -1,23 +1,12 @@
-const menu=async(pg,box)=>{await pg.locator(`${box} button[aria-label="Order box"], ${box} button[aria-label="Chart box"]`).first().click(); await pg.waitForTimeout(500)};
-const tk=async()=>page.evaluate(()=>[...document.querySelectorAll('.workArea form.orderForm')].map(f=>f.dataset.seat+' '+f.closest('.ticket').dataset.market+' '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join('/')));
-print('ticket before', await tk());
-// a chart in its own window, in another group, on ETH
-await page.locator('.workArea button[aria-label="Chart box"]').first().click();
-const p=page.context().waitForEvent('page'); p.catch(()=>{});
-await page.getByRole('button',{name:'Own window Alt O'}).click(); const w=await p; await w.waitForTimeout(1500);
-await w.locator('button[aria-label="Chart box"]').click(); await w.waitForTimeout(500);
-await w.getByRole('button',{name:'Group 2, New group'}).click(); await w.waitForTimeout(800);
-await w.locator('button[aria-label$="change market or group"]').first().click(); await w.waitForTimeout(800);
-await w.getByRole('textbox',{name:'Find market'}).fill('ETH'); await w.keyboard.press('Enter'); await w.waitForTimeout(1500);
-print('popup', (await w.locator('body').innerText()).replace(/\n/g,' ').slice(0,120));
-// the ticket joins that group
-await page.locator('.workArea button[aria-label="Order box"]').first().click(); await page.waitForTimeout(500);
-print((await page.locator(':popover-open').allInnerTexts()).join('|').slice(0,100).replace(/\n/g,' '));
-await page.getByRole('button',{name:/^Group 2/}).click(); await page.waitForTimeout(2000);
-print('ticket after join', await tk());
-await t.snap('group-follow');
-// and keeps following it
-await w.locator('button[aria-label$="change market or group"]').first().click(); await w.waitForTimeout(800);
-await w.getByRole('textbox',{name:'Find market'}).fill('SOL'); await w.keyboard.press('Enter'); await w.waitForTimeout(2000);
-print('ticket after popup -> SOL', await tk());
-await w.close(); await page.waitForTimeout(1000);
+const posts=[]; page.context().on('request',r=>{ if(r.method()!=='GET') posts.push(r.method()+' '+new URL(r.url()).pathname) });
+const search=async q=>{await page.keyboard.press('Control+k'); const d=page.locator('dialog[open]'); await d.waitFor(); await page.waitForTimeout(800); await page.keyboard.type(q,{delay:40}); await page.waitForTimeout(1500); return (await d.innerText()).replace(/\n/g,' | ').slice(0,260)};
+await page.evaluate(()=>document.activeElement?.blur());
+// put the ticket's market to ETH from Search, then ask for the lab
+print('eth:', await search('ETH')); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+print(page.url(), await page.evaluate(()=>document.querySelector('.workArea .ticket')?.dataset.market));
+print('idea:', await search('test an idea'));
+await t.snap('search-idea');
+await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+print(page.url()); print((await page.locator('body').innerText()).replace(/\n/g,' | ').slice(0,900));
+await t.snap('lab-from-desk');
+print('posts',[...new Set(posts)]);
