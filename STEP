@@ -1,6 +1,12 @@
-await P.open(t); const kept = page.locator('.pay-mac').getByRole('button', { name: /Choose somebody else|×/ }).first(); if (await kept.count()) await kept.click().catch(() => undefined); await t.page.reload();
-const { bee: b, cee: c } = P.all; P.l0 = await P.bal();
-await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
-const make = async (amount) => { await P.form(t, { amount, link: true }); await P.hold(t); print('link:', await P.till(t, /Not collected yet/)); await page.getByRole('button', { name: /Copy the link/ }).click(); const url = await page.evaluate(() => navigator.clipboard.readText()); return { url, page: t.page.url() }; };
-P.links = []; const seen = page.waitForResponse((r) => /\/links/.test(r.url()) && r.request().method() === 'GET').catch(() => null);
-P.links.push(await make('9.30')); await t.page.reload(); P.made = Date.now(); P.links.push(await make('12.50')); P.links.reverse(); print('two links made at', new Date(P.made).toISOString(), P.show(await P.bal()));
+// The first one ends 7 days after it was made. The clock goes to its last minute; both are collected around their end.
+const { bee: b, cee: c } = P.all; const url = P.links[0].url, late = P.links[1].url;
+await c.page.goto(late); await kit.wait(2500); print('cee opens the second one early:', await P.says(c));
+const ends = (P.ends ??= P.made + 7 * 86_400_000);
+await kit.clock(new Date(ends - 57_000).toISOString()); print('clock:', new Date().toISOString());
+await b.page.goto(url); await b.page.locator('.pay-mac .m-go').waitFor({ timeout: 25000 }).catch(() => undefined); print('bee sees:', await P.says(b));
+for (let n = 1; n < 12; n++) {
+  await b.page.locator('.pay-mac .m-go').click(); await kit.wait(1500);
+  const y = await P.till(b, /ollected|yours|can’t|isn’t|over/, 40000); print('bee pressed', n, 'at', new Date().toISOString(), y);
+  if (!/right now/.test(y)) break; await kit.wait(2500);
+}
+print('bee in the end:', await P.till(b, /Collected|Yours|Arrived|yours once/, 30000)); await b.snap('last-minute');
