@@ -1,6 +1,2 @@
-globalThis.PA = await home('phone'); await PA.go('/money'); await PA.settle(); await kit.wait(3000);
-globalThis.pseen = []; PA.page.on('response', r => { if (/\/withdraw|\/remind|\/stop/.test(r.url())) pseen.push(r.request().method()+' '+new URL(r.url()).pathname.replace(/[0-9a-f-]{20,}/g,'<id>')+' '+r.status()+' empty='+(r.request().postData()==='{}')); });
-await PA.snap('money');
-await PA.page.getByRole('button', {name:/phone take back/}).first().click(); await kit.wait(4000);
-await PA.snap('takeback-open');
-print(await PA.page.getByRole('dialog').last().innerText().then(s=>s.replace(/\n+/g,' | ')).catch(async e=>(await PA.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900)));
+await t.snap('a-after-asks');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Month by month')[1]?.slice(0,1500));
