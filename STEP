@@ -1,0 +1,6 @@
+page.setDefaultTimeout(20000);
+await t.go('/trade/futures').catch(async()=>{ await page.goto('https://app.local-test.invalid/trade/futures'); });
+await page.waitForTimeout(4000);
+print(page.url());
+await t.snap('desk');
+print((await page.locator('body').innerText()).slice(0,1500));
