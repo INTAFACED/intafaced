@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Danger, Known, Plug, Told } from '../../plug.ts';
+import type { Danger, Hold, Known, Plug, Told } from '../../plug.ts';
 import { useOn } from './kept.ts';
 
 type Advice = Pick<Danger, 'kind' | 'market'>;
@@ -11,11 +11,17 @@ type Context = Pick<Plug, 'noticeScope'> & Partial<Pick<Plug, 'mode' | 'replayAt
 const DAYS = 3 * 86_400_000;
 const TOLD_FOR = 86_400_000;
 const nameOf = (d: Advice): string => `${d.kind}:${d.market ?? ''}`;
+// Keep the quote reference without copying the account's address into a row id or a preference.
+function pressSuffix(review: string | undefined): string {
+  return review ? `:${review.replace(/^convert:[^:]+:/, 'convert:')}` : '';
+}
+/** Pending presses can share a market and a timestamp too. */
+export function nameHeld(x: Hold): string {
+  return `held:${x.market}:${x.since}${pressSuffix(x.review)}`;
+}
 /** Two answers can come for one market at the same moment: whoever read the first has not read the second. */
 export function nameTold(x: Answer): string {
-  // These preferences already belong to one person. Keep the quote reference without copying their address.
-  const press = x.review?.replace(/^convert:[^:]+:/, 'convert:');
-  return `told:${x.market}:${x.at}${press ? `:${press}` : ''}`;
+  return `told:${x.market}:${x.at}${pressSuffix(x.review)}`;
 }
 /** Only advice can be left. A trade without a stop, or one close to its end, stays in sight. */
 export const mayLeave = (d: Pick<Danger, 'kind'>): boolean =>

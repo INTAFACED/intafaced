@@ -132,6 +132,11 @@ const NOT_TAKEN = [
   'the exchange did not take what you signed for this start, so nothing of it trades. Start it again as a new one',
   409,
 ] as const;
+const GIVEN_AWAY = [
+  IS_OVER,
+  'the account you opened for this start went to another strategy meanwhile, so nothing was started and no money moved. Start it again as a new one',
+  409,
+] as const;
 const NOT_ANSWERED = [
   'quant.live_plan_unavailable',
   'the exchange has not said yet whether it took what you signed. Ask again in a moment, there is nothing new to sign',
@@ -208,6 +213,14 @@ const refusedBecause = (error: unknown): string | null => {
   if (error instanceof VenueRefusalError) return error.refusal.detail;
   return error instanceof LiveRunError || error instanceof UserVenueDoorError ? error.message : null;
 };
+
+/** What an account is looked for: whose, for which start, and how much it may hold. */
+interface GivenFor {
+  readonly venue: UserVenue;
+  readonly main: UserVenueAccount;
+  readonly money: Amount;
+  readonly held: HeldFor;
+}
 
 interface AskedAs {
   readonly region: string;
@@ -428,12 +441,13 @@ export class StrategyDoor {
     const asked = await door.stored(principal, key);
     if (asked?.signature) {
       const outcome = await this.answerTo(principal, asked);
-      if (outcome.is === 'taken' && outcome.venueRef) return this.givenTo(held, main, outcome.venueRef.toLowerCase());
+      const itsOwn = { venue, main, money, held };
+      if (outcome.is === 'taken' && outcome.venueRef) return this.openedFor(principal, itsOwn, outcome.venueRef.toLowerCase());
       if (outcome.is === 'refused') return refuse(...NOT_TAKEN);
       // It went through, and only its answer got lost: then it stands in the exchange's own list under the name it was given.
       const [listed, own] = await Promise.all([venue.subAccounts(main), door.ownSubAccounts(principal, main)]);
       const opened = listed.value.find((one) => one.name.trim() === name && own.has(one.subAccount.toLowerCase()));
-      return opened ? this.givenTo(held, main, opened.subAccount.toLowerCase()) : refuse(...NOT_ANSWERED);
+      return opened ? this.openedFor(principal, itsOwn, opened.subAccount.toLowerCase()) : refuse(...NOT_ANSWERED);
     }
     if (!asked) {
       const free = await this.freeAccount(principal, { venue, main, money, held });
@@ -450,23 +464,41 @@ export class StrategyDoor {
     return { sign: toSign('open_account', key, prepared) };
   }
 
-  /** Until the run stands, nobody moves money from this account. */
-  private async givenTo(held: HeldFor, main: UserVenueAccount, subAccount: string): Promise<{ readonly subAccount: string }> {
-    return (await this.holdFor(held, { ...main, subAccount })) === 'held' ? { subAccount } : refuse(...IN_USE_NOW);
+  /** The account that this start opened. Until its answer was known another start may have been given it: then this one takes any other, or is over. */
+  private async openedFor(principal: Principal, given: GivenFor, subAccount: string): Promise<{ readonly subAccount: string }> {
+    const { main, held } = given;
+    const uses = await held.store.uses({ userId: principal.userId, venueId: main.venueId }, held.at);
+    const others = uses.filter((one) => one.subAccount === subAccount && !(one.is === 'start' && one.who === held.runId));
+    if (others.length === 0 && (await this.mayHave(given, subAccount)).fits)
+      return (await this.holdFor(held, { ...main, subAccount })) === 'held' ? { subAccount } : refuse(...IN_USE_NOW);
+    const free = await this.freeAccount(principal, given);
+    if (free) return { subAccount: free };
+    return others.some(({ is }) => is !== 'run') ? refuse(...IN_USE_NOW) : refuse(...GIVEN_AWAY);
   }
 
   private holdFor({ store, ...by }: HeldFor, account: AccountBeside) {
     return store.hold(account, by);
   }
 
+  /** Nothing is open there, and it holds no more than was asked for. */
+  private async mayHave({ venue, main, money }: GivenFor, id: string) {
+    if (!venue.accountSummary) return { id, equity: ZERO, fits: false };
+    const account = { ...main, subAccount: id };
+    const [positions, orders, summary] = await Promise.all([
+      venue.positions(account),
+      venue.openOrders(account),
+      venue.accountSummary(account),
+    ]);
+    const { equity } = summary.value;
+    const isEmpty = positions.value.length === 0 && orders.value.length === 0;
+    return { id, equity, fits: isEmpty && !isNegative(equity) && compare(equity, money) <= 0 };
+  }
+
   /** The one with the most money of those that don't hold more than was asked for, so that a run never gets more than its person said. */
-  private async freeAccount(
-    principal: Principal,
-    { venue, main, money, held }: { venue: UserVenue; main: UserVenueAccount; money: Amount; held: HeldFor },
-  ): Promise<string | null> {
+  private async freeAccount(principal: Principal, given: GivenFor): Promise<string | null> {
+    const { venue, main, held } = given;
     const { door, signals } = this.deps;
-    if (!hasSubAccountReads(venue) || !signals || !venue.accountSummary) return null;
-    const summary = venue.accountSummary.bind(venue);
+    if (!hasSubAccountReads(venue) || !signals) return null;
     const mine = { userId: principal.userId, venueId: main.venueId };
     const uses = await signals.store.uses(mine, held.at);
     const [listed, own] = await Promise.all([
@@ -476,14 +508,8 @@ export class StrategyDoor {
     ]);
     const busy = new Set((await signals.store.uses(mine, held.at)).map((one) => one.subAccount));
     const idle = listed.value.map((one) => one.subAccount.toLowerCase()).filter((id) => own.has(id) && !busy.has(id));
-    const read = await Promise.all(
-      idle.map(async (id) => {
-        const account = { ...main, subAccount: id };
-        const [positions, orders, { value }] = await Promise.all([venue.positions(account), venue.openOrders(account), summary(account)]);
-        return { id, equity: value.equity, isEmpty: positions.value.length === 0 && orders.value.length === 0 };
-      }),
-    );
-    const fits = read.filter((one) => one.isEmpty && !isNegative(one.equity) && compare(one.equity, money) <= 0);
+    const read = await Promise.all(idle.map((id) => this.mayHave(given, id)));
+    const fits = read.filter((one) => one.fits);
     // One that somebody is at by now is left alone, and the next one is as good.
     for (const { id } of fits.toSorted((x, y) => compare(y.equity, x.equity)))
       if ((await this.holdFor(held, { ...main, subAccount: id })) === 'held') return id;
@@ -528,7 +554,10 @@ export class StrategyDoor {
     const stored = await this.deps.door.stored(principal, liveFundKey(STRATEGY, runId));
     if (stored) return stored.prepared.intent.kind === 'sub_account_transfer' ? formatAmount(stored.prepared.intent.amount) : null;
     if ((await this.deps.runs.find(principal.userId, runId)) || !venue.accountSummary) return null;
-    const missing = movable(sub(money, (await venue.accountSummary(account)).value.equity));
+    const { equity } = (await venue.accountSummary(account)).value;
+    // More came in since it was picked. The next press looks for one that fits.
+    if (compare(equity, money) > 0) refuse(...IN_USE_NOW);
+    const missing = movable(sub(money, equity));
     return compare(missing, ZERO) > 0 ? formatAmount(missing) : null;
   }
 

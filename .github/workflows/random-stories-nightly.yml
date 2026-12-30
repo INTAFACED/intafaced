@@ -51,7 +51,7 @@ jobs:
           PART: ${{ matrix.part }}
         run: |
           set -o pipefail
-          export SEED=$(( GITHUB_RUN_ID % 80000 * 1000000 + PART * 10000 ))
+          first=$(( GITHUB_RUN_ID % 80000 * 1000000 + PART * 10000 ))
           if [ "$OF" = app ]; then
             export ROUNDS=8000
             cd apps/customer && test=(src/next/live/from-wallet/from-wallet.test.ts -t 'random rounds' --testTimeout=1200000)
@@ -59,7 +59,7 @@ jobs:
             export RUNS=150
             cd services/svc-onchain-desk && test=(test/memory/random.test.ts -t 'random runs')
           fi
-          pnpm exec vitest run "${test[@]}" 2>&1 | tee "$RUNNER_TEMP/said.txt"
+          env "SEED=$first" pnpm exec vitest run "${test[@]}" 2>&1 | tee "$RUNNER_TEMP/said.txt"
       - name: Which ones failed
         if: failure()
         env:

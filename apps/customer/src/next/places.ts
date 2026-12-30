@@ -20,6 +20,7 @@ const PATHS: Readonly<Record<Exclude<Room, 'coin' | 'deal'>, string>> = {
   help: '/help',
   door: '/login',
   replay: '/replay',
+  follow: '/follow',
   lab: '/lab',
 };
 /** The door for somebody who has no account yet. The two short ones stand in invitations that were sent out. */
@@ -133,6 +134,7 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
     return what && KEPT.has(what) ? { room: 'account', part: `kept:${what}:${params.get('of') ?? ''}` } : { room: 'account' };
   }
   if (path === PATHS.replay) return { room: 'replay' };
+  if (path === PATHS.follow) return { room: 'follow' };
   if (path === PATHS.lab) {
     const market = new URLSearchParams(search).get('symbol');
     return { room: 'lab', ...(market ? { market } : {}) };
@@ -196,6 +198,7 @@ export const ROOM_AUTH: Readonly<Record<Room, 'public' | 'private'>> = {
   door: 'public',
   deal: 'private',
   replay: 'public',
+  follow: 'public',
   lab: 'public',
 };
 const DRAWN: ReadonlySet<Room> = new Set<Room>([
@@ -209,6 +212,7 @@ const DRAWN: ReadonlySet<Room> = new Set<Room>([
   'door',
   'deal',
   'replay',
+  'follow',
   'lab',
 ]);
 /** Where a room really is: one that nothing here draws opens what its address opens. */

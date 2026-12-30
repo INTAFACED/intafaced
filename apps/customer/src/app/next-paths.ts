@@ -25,6 +25,7 @@ export const NEXT_PATHS: readonly string[] = [
   '/uc/safe',
   '/uc/safe/compromised',
   '/replay',
+  '/follow',
   '/lab',
   ...DESK_PATHS,
 ];
