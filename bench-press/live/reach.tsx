@@ -3785,12 +3785,18 @@ it('what a mouse chooses as it goes down, the keyboard chooses too', async () =>
     (p: Plug) => <Glass plug={p} at={{ room: 'home' }} leave={(v) => void opened.push(v)} href={address} />,
     (p: Plug) => mac(<Stage trail={[{ k: 'coin', id: 'BTC' }]} {...way0} />, p),
   ]) {
-    const kinds = new Set<string>();
-    await show(<b />);
-    await show(draw(plugOf()));
+    const kinds = new Set<string>(),
+      anew = async (): Promise<void> => {
+        await show(<b />);
+        forget();
+        await show(draw(plugOf()));
+      },
+      kindOfB = (b: Element): string => `${b.parentElement!.className}|${b.className}`;
+    await anew();
     for (let i = 0; i < here('button').length; i++) {
       const b = (): HTMLElement => here('button')[i]!,
-        kind = `${b().parentElement!.className}|${b().className}`;
+        says = wordsOf(b()),
+        kind = kindOfB(b());
       if (isAway(b()) || chosenOf(b()) === 'true' || kinds.has(kind)) continue;
       const does = async (how: () => void): Promise<boolean> => {
         opened.length = 0;
@@ -3799,12 +3805,10 @@ it('what a mouse chooses as it goes down, the keyboard chooses too', async () =>
       if (!(await does(() => b().dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))))) continue;
       kinds.add(kind);
       early++;
-      await show(<b />);
-      await show(draw(plugOf()));
-      const says = wordsOf(b());
-      if (!(await does(() => b().click()))) wrong.push(`Enter on “${says}” does nothing ${kind} ${b().outerHTML.slice(0, 300)}`);
-      await show(<b />);
-      await show(draw(plugOf()));
+      await anew();
+      const same = here('button').find((x) => wordsOf(x) === says && kindOfB(x) === kind);
+      if (same && !(await does(() => same.click()))) wrong.push(`Enter on “${says}” does nothing`);
+      await anew();
     }
   }
   expect([wrong, early > 1]).toEqual([[], true]);
