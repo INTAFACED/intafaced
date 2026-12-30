@@ -631,7 +631,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     const etagKey = reads ? `${path}\u0000${bodyJson}` : null;
     const startEpoch = accountKey === null ? 0 : (this.accountEpochs.get(accountKey) ?? 0);
     const cached = etagKey === null || noDelta ? undefined : this.etagReads.get(etagKey);
-    const canDelta = MARKET_LISTS_KEPT.has(path) && !noDelta;
+    // Whole-row patches for candles let the server fall back to a full page when the window rolls.
+    const canDelta = (MARKET_LISTS_KEPT.has(path) || path === '/candles') && !noDelta;
     const wantDelta = canDelta && cached !== undefined && Array.isArray(cached.value);
     let res: ReadAnswer;
     try {
@@ -641,7 +642,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
           'content-type': 'application/json',
           ...(lane === null ? {} : { [VENUE_LANE_HEADER]: lane }),
           ...(cached ? { 'if-none-match': cached.etag } : {}),
-          ...(wantDelta ? { 'x-venue-rows-delta': '2' } : {}),
+          ...(wantDelta ? { 'x-venue-rows-delta': path === '/candles' ? '1' : '2' } : {}),
         },
         body: bodyJson,
         signal: AbortSignal.timeout(timeoutMs),
