@@ -1,15 +1,4 @@
 globalThis.P = print;
-await pp.getByRole('button', { name: /Partly our idea/ }).first().tap();
-await pp.waitForTimeout(3500);
-await say('taken'); await names(); await scr();
-const yes = pp.getByRole('button', { name: 'Yes, test this' });
-if (await yes.count()) {
-  P('YES ' + JSON.stringify(await yes.boundingBox()));
-  const t0 = Date.now();
-  await yes.tap();
-  await pp.waitForTimeout(1500);
-  await say('testing');
-  await pp.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 400000 });
-  P('TEST took ' + (Date.now() - t0));
-  await say('answer'); await names(); await scr();
-}
+await pp.getByRole('button', { name: 'Let it trade by itself' }).tap();
+await say('offer'); await names(); await scr();
+P('BOXES ' + JSON.stringify(await pp.getByRole('textbox').evaluateAll((all) => all.filter((x) => x.checkVisibility()).map((x) => [x.getAttribute('aria-label') || x.labels?.[0]?.innerText, x.value, x.inputMode, Math.round(x.getBoundingClientRect().top)]))));
