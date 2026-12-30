@@ -1,5 +1,2 @@
-await page.getByRole('button',{name:'I know it lost money'}).click({timeout:5000});
-for (const [n,v] of [['It gets','500'],['One trade is worth','200'],['Stop after losing in a day','40'],['Stop after losing in all','100']]) await page.getByRole('textbox',{name:n}).or(page.getByLabel(n,{exact:true})).first().fill(v,{timeout:5000});
-await page.waitForTimeout(1500); await page.getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(25000);
-await t.snap('let-3');
-const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(x.indexOf('Desk /')+6).slice(0,900));
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(3000);
+print(await t.long('BTC', 1000, { stop: 46500 }).catch(e=>'ERR '+e.message.slice(0,300)));
