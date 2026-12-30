@@ -1,3 +1,4 @@
+t = await home("phone"); page = t.page;
 // A stand-in for the passkey feature the test browser lacks: only requests that ask for it are answered here, sign-in stays as it is.
 const fake = () => {
   if (window.__prf) return; window.__prf = true;
@@ -22,5 +23,5 @@ const fake = () => {
   };
 };
 await page.context().addInitScript(fake); await page.evaluate(fake);
-await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:/Protect your money/}).first().click(); await page.waitForTimeout(2000); await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(6000);
 print('AFTER KEY', (await page.locator('body').innerText()).split('Protect your money').pop().slice(0,1800));
