@@ -1,1 +1,1 @@
-print(new Date().toISOString(), globalThis.busy);
+print(new Date().toISOString(), globalThis.busy, JSON.stringify(globalThis.done.slice(5)));
