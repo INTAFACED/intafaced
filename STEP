@@ -1,8 +1,7 @@
-const read = () => page.evaluate(() => (document.body.innerText.match(/O\s*\n?[\d,.]+\s*\n?H\s*\n?[\d,.]+\s*\n?L\s*\n?[\d,.]+\s*\n?C\s*\n?[\d,.]+/) || ['none'])[0].replace(/\n/g, ' '));
-const find = async (o, from, to) => { for (let x = from; x < to; x += 3) { await page.mouse.move(x, 420); await new Promise(r => setTimeout(r, 90)); const h = await read(); if (h.startsWith(`O ${o} `)) return h; } return 'not found'; };
-await page.evaluate(() => { window.__bump = { ...window.__bump, high: '48256' }; });
+await page.mouse.move(100, 300);
 const h0 = await page.evaluate(() => window.__hits);
-await page.context().setOffline(true); await new Promise(r => setTimeout(r, 4000)); await page.context().setOffline(false);
-for (let i = 0; i < 20 && (await page.evaluate(() => window.__hits)) === h0; i++) await new Promise(r => setTimeout(r, 1000));
-await new Promise(r => setTimeout(r, 1500));
-print('hits', h0, await page.evaluate(() => window.__hits), 'down:', await find('48,248', 410, 520));
+await page.context().setOffline(true); await new Promise(r => setTimeout(r, 12000)); await page.context().setOffline(false);
+await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('online')); });
+for (let i = 0; i < 30 && (await page.evaluate(() => window.__hits)) === h0; i++) await new Promise(r => setTimeout(r, 1000));
+await new Promise(r => setTimeout(r, 1000));
+print('hits', h0, await page.evaluate(() => window.__hits), await page.evaluate(() => window.__rows.find(r => r[0].endsWith('T19:33:00.000Z'))));
