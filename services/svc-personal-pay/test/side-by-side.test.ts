@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import * as call from '@intafaced/personal-pay-contract';
 import { hexOf } from '@intafaced/feature-kit';
+import { throughout } from '@intafaced/feature-test-kit';
 import { parseTransaction } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Running } from '../src/server.js';
+import { Watch } from '../src/watch.js';
 import { signWith, until, usd, World, type Human } from './support/world.js';
 
 /** Two services of ours on one database and with one key for the fees, as while a new version takes over from the old one. */
@@ -132,4 +135,105 @@ it('says that there isn’t enough only once it knows what has left already', as
   setTimeout(letGo, 500);
   expect((await answer).status).toBe(200);
   await until('the rest to arrive', () => w.balance(fred), { good: (x) => x === usd(30) });
+});
+
+// Catches: "all is well" from the service that isn't sending, or between two tries, while nothing that is signed gets out.
+it('both say that payments wait while the one that sends can’t get anything out, and that it is over once they go again', async () => {
+  const [gil, ann] = [await w.person('gil', { dollars: 30 }), await w.person('ann')];
+  const apps = [w.app, other.running.app];
+  const real = apps.map(({ network: { client } }) => client.sendRawTransaction);
+  let tries = 0;
+  const takesNothing = () => {
+    tries++;
+    return Promise.reject(new Error('the node takes nothing right now'));
+  };
+  for (const { network } of apps) Object.assign(network.client, { sendRawTransaction: takesNothing });
+  await w.ok(gil, call.PAYMENT_SIGN, await words(gil, 'ann', '10'));
+  const both = () => apps.map(({ sends }) => sends);
+  await until('both to know it', both, { good: (say) => say.every((x) => x === 'waiting') });
+  // From here to the third try after it, and all that is said in between.
+  const [heard, enough] = [new Set<unknown>(), tries + 3];
+  const listen = () => {
+    both().forEach((x) => heard.add(x));
+    return tries;
+  };
+  await until('three more tries', listen, { good: (n) => n >= enough });
+  expect([...heard]).toEqual(['waiting']);
+  for (const url of [w.url, other.url])
+    expect((await w.ask(gil, call.OVERVIEW_READ, { by: url })).json).toMatchObject({ standing: { service: 'waiting' } });
+  apps.forEach(({ network }, i) => Object.assign(network.client, { sendRawTransaction: real[i] }));
+  await until('it to arrive', () => w.balance(ann), { good: (x) => x === usd(10) });
+  await until('both to say that it goes', both, { good: (say) => say.every((x) => x === 'on') });
+});
+
+// Catches: a service that lost its turn while the network was slow, and sends all the same beside the one that has it now.
+it('sends nothing once another one has the turn', async () => {
+  const [hana, ivo] = [await w.person('hana', { dollars: 30 }), await w.person('ivo')];
+  const apps = [w.app, other.running.app];
+  let letGo: () => void = () => undefined;
+  const later = new Promise<void>((resolve) => (letGo = resolve));
+  let held: number | null = null;
+  const sent = [0, 0];
+  const real = apps.map(({ network: { client } }) => ({ estimateGas: client.estimateGas, sendRawTransaction: client.sendRawTransaction }));
+  apps.forEach(({ network: { client } }, i) =>
+    Object.assign(client, {
+      estimateGas: async (what: Parameters<typeof client.estimateGas>[0]) => {
+        if (held === null) {
+          held = i;
+          await later;
+        }
+        return real[i]!.estimateGas(what);
+      },
+      sendRawTransaction: (what: Parameters<typeof client.sendRawTransaction>[0]) => {
+        sent[i] = (sent[i] ?? 0) + 1;
+        return real[i]!.sendRawTransaction(what);
+      },
+    }),
+  );
+  await w.ok(hana, call.PAYMENT_SIGN, await words(hana, 'ivo', '10'));
+  const first = await until('one of them to begin', () => held, { good: (i) => i !== null });
+  // As when the line to the database breaks, or nothing was heard on it for too long.
+  const cut = await w.app.sql`
+    SELECT pg_terminate_backend(a.pid) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+    WHERE l.locktype = 'advisory' AND l.granted AND a.application_name = 'svc-personal-pay' AND a.state LIKE 'idle in transaction%'`;
+  expect(cut).toHaveLength(1);
+  await until('the other one to pay it', () => w.balance(ivo), { good: (x) => x === usd(10) });
+  letGo();
+  const app = apps[first ?? 0]!;
+  await until('the first one to go on', () => app.sawAt, { good: (at) => at > Date.now() - 100 });
+  expect([sent[first ?? 0], sent[1 - (first ?? 0)]]).toEqual([0, 1]);
+  apps.forEach(({ network }, i) => Object.assign(network.client, real[i]));
+  expect(await w.balance(hana)).toBe(usd(20));
+});
+
+// Catches: a turn that is over in the middle, because each step of it took long and nothing was said meanwhile.
+it('keeps its turn for as long as it sends, however slow the network is', async () => {
+  const [jon, kai] = [await w.person('jon', { dollars: 30 }), await w.person('kai')];
+  await Promise.all([w.running?.watch.stop(), other.running.watch.stop()]);
+  const its = await words(jon, 'kai', '10');
+  await w.ok(jon, call.PAYMENT_SIGN, its);
+  const { client } = w.app.network;
+  const { estimateGas, sendRawTransaction } = client;
+  const turns: number[][] = [];
+  const whoHasTheTurn = async () =>
+    (await w.app.sql`SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted`).map(({ pid }) => Number(pid));
+  let sent = 0;
+  Object.assign(client, {
+    estimateGas: async (what: Parameters<typeof estimateGas>[0]) => {
+      // Four times as long as a turn may be silent.
+      turns.push(...(await throughout(2_500, whoHasTheTurn)));
+      return estimateGas(what);
+    },
+    sendRawTransaction: (what: Parameters<typeof sendRawTransaction>[0]) => {
+      sent++;
+      return sendRawTransaction(what);
+    },
+  });
+  const { relayer } = JSON.parse(readFileSync(w.env.PERSONAL_PAY_RELAYER_KEY_FILE ?? '', 'utf8'));
+  await new Watch(w.app, privateKeyToAccount(relayer), { silence: 600 }).look();
+  expect(turns[0]).toHaveLength(1);
+  expect(new Set(turns.flat()).size).toBe(1);
+  expect(turns.every((x) => x.length === 1)).toBe(true);
+  expect(sent).toBe(1);
+  expect(await w.balance(kai)).toBe(usd(10));
 });

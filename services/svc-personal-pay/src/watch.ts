@@ -3,6 +3,7 @@ import { lowerHex, messageOf } from '@intafaced/feature-kit';
 import { claimCall, giveBackCall, openCall, takeBackCall } from '@intafaced/personal-pay-vault';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import type { App } from './app.js';
+import type { Db } from './db.js';
 import type { Head, Network, Trace } from './network.js';
 import { linkTermsOf, termsOf, type LinkRow, type PaymentRow } from './rows.js';
 
@@ -11,6 +12,21 @@ export type StopPoint = 'written' | 'sent';
 interface Call {
   readonly to: Address;
   readonly data: Hex;
+}
+/** Fails once this service doesn't have the turn to send any more. */
+type Still = () => Promise<void>;
+/** What is written down about it, before it goes out and afterwards. */
+interface Steps {
+  readonly still: Still;
+  /** False: it must not go out any more. */
+  readonly write: (tx: Hex) => Promise<boolean>;
+  readonly sent: () => PromiseLike<unknown>;
+  readonly fail: (why: string) => Promise<void>;
+}
+class TurnLost extends Error {
+  constructor() {
+    super('another service of ours may be sending by now');
+  }
 }
 /** Read side by side, so that one round stays short. */
 const AT_ONCE = 100;
@@ -21,14 +37,20 @@ const AT_ONCE = 100;
  */
 export class Watch {
   private going = true;
-  /** Something in this round couldn't go out because of us or the network, and not because of whoever signed it. */
+  /** The contract for links couldn't be made because of us or the network. */
   private stuck = false;
   private round: Promise<void> = Promise.resolve();
+  private readonly stopAt: (point: StopPoint) => void;
+  /** Whoever sends and isn't heard of for this long loses its turn, in milliseconds. */
+  private readonly silence: number;
   constructor(
     private readonly app: App,
     private readonly relayer: PrivateKeyAccount | null,
-    private readonly stopAt: (point: StopPoint) => void = () => undefined,
-  ) {}
+    how: { stopAt?: ((point: StopPoint) => void) | undefined; silence?: number } = {},
+  ) {
+    this.stopAt = how.stopAt ?? (() => undefined);
+    this.silence = how.silence ?? 120_000;
+  }
 
   start(): void {
     this.round = this.run();
@@ -56,6 +78,8 @@ export class Watch {
     const asked = Date.now();
     await this.lookAtPayments(head);
     await this.lookAtLinks(head);
+    // Whoever has made the contract, everyone sees it.
+    if (!app.links && (await app.network.hasVault())) [app.links, this.stuck] = [true, false];
     // Only once everything was read: until then nobody is told anything newer.
     app.head = head;
     app.sawAt = asked;
@@ -121,30 +145,61 @@ export class Watch {
   }
 
   /**
-   * One service at a time, whoever is first in this round. The lock goes with its connection, so one that dies lets go of it, and one that nobody hears
-   * from any more loses it after two minutes.
+   * One service at a time, whoever is first in this round. The lock goes with its connection, so one that dies lets go of it. Whoever has it says so on
+   * that connection for as long as it sends, however slow the network is, and one that can't say it any more sends nothing: another one may have begun.
    */
   private async send(head: Head): Promise<void> {
     const { app, relayer } = this;
     if (relayer === null) return;
-    await app.sql.begin(async (tx) => {
-      await tx`SET LOCAL idle_in_transaction_session_timeout = '120s'`;
-      const [lock] = await tx<{ mine: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended('personal-pay:sending', 0)) AS mine`;
-      if (lock?.mine) await this.sendAll(head, relayer);
-      else app.sends = 'on';
-    });
+    let work: Promise<void> | undefined;
+    try {
+      await app.sql.begin(async (tx) => {
+        // The number is ours, from the settings.
+        await tx.unsafe(`SET LOCAL idle_in_transaction_session_timeout = '${this.silence}ms'`);
+        const [lock] = await tx<{ mine: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended('personal-pay:sending', 0)) AS mine`;
+        if (lock?.mine) await (work = this.inTurn(tx, (still) => this.sendAll(head, relayer, still)));
+      });
+    } finally {
+      // The lock can be gone before the work has noticed. The next round waits for it, so that one service never sends side by side with itself.
+      await work?.catch(() => undefined);
+    }
+    app.sends = await this.howItGoes();
+  }
+  private async inTurn(tx: Db, work: (still: () => Promise<void>) => Promise<void>): Promise<void> {
+    let lost = false;
+    const still = async () => {
+      if (!lost) await tx`SELECT 1`.catch(() => (lost = true));
+      if (lost) throw new TurnLost();
+    };
+    const beat = setInterval(() => void still().catch(() => undefined), this.silence / 6);
+    try {
+      await work(still);
+    } finally {
+      clearInterval(beat);
+    }
+  }
+  /**
+   * Whether what is signed goes out, as the last try of any of our services found it. So one that isn't sending says what the one that is knows. A try
+   * that is long over says nothing about now.
+   */
+  private async howItGoes(): Promise<'on' | 'waiting'> {
+    const { sql, settings } = this.app;
+    const tried = (table: 'payments' | 'links') =>
+      sql`SELECT sent_at, problem FROM ${sql(table)} WHERE outcome IS NULL AND sent_at > now() - ${settings.PERSONAL_PAY_RETRY_SECONDS * 3 + 30} * interval '1 second'`;
+    const [last] = await sql<{ problem: string | null }[]>`
+      SELECT problem FROM (${tried('payments')} UNION ALL ${tried('links')}) tried ORDER BY sent_at DESC LIMIT 1`;
+    return this.stuck || last?.problem === 'network' ? 'waiting' : 'on';
   }
   /**
    * Sends what is signed, one after the other. Sending twice is harmless: the token takes each number once and the contract pays each link once, so the
    * worst that a crash at any point costs is a fee.
    */
-  private async sendAll(head: Head, relayer: PrivateKeyAccount): Promise<void> {
+  private async sendAll(head: Head, relayer: PrivateKeyAccount, still: Still): Promise<void> {
     const { app } = this;
     const { sql, network } = app;
     const retry = app.settings.PERSONAL_PAY_RETRY_SECONDS;
     const due = sql`(sent_at IS NULL OR sent_at < now() - ${retry} * interval '1 second')`;
-    this.stuck = false;
-    if (!app.links) await this.makeVault(relayer);
+    if (!app.links) await this.makeVault(relayer, still);
     const payments = await sql<PaymentRow[]>`
       SELECT * FROM payments WHERE outcome IS NULL AND seen IS NULL AND signature IS NOT NULL AND valid_before > ${head.time} AND ${due}
         AND (stop_signature IS NOT NULL OR valid_after < ${head.time}) ORDER BY signed_at LIMIT 50`;
@@ -157,12 +212,14 @@ export class Watch {
         relayer,
         { to: network.at.token, data },
         {
+          still,
           // Never a payment that was stopped a moment ago: this row says so before anything goes out.
           write: async (tx) =>
             (
-              await sql`UPDATE payments SET sent_tx = ${tx}, sent_at = now(), problem = NULL
+              await sql`UPDATE payments SET sent_tx = ${tx}, sent_at = now()
             WHERE id = ${p.id} AND outcome IS NULL AND (stop_asked_at IS NOT NULL) = ${stops !== null} RETURNING id`
             ).length === 1,
+          sent: () => sql`UPDATE payments SET problem = NULL WHERE id = ${p.id} AND outcome IS NULL`,
           fail: async (why) => {
             const problem = stops === null && (await network.balance(p.from_wallet)) < BigInt(p.units) ? 'money' : why;
             await sql`UPDATE payments SET sent_at = now(), problem = ${problem} WHERE id = ${p.id} AND outcome IS NULL`;
@@ -177,29 +234,27 @@ export class Watch {
       if (what === null) continue;
       const back = l.back_signature !== null;
       await this.submit(relayer, what, {
+        still,
         // Never one that was taken back a moment ago.
         write: async (tx) =>
           (
-            await sql`UPDATE links SET sent_tx = ${tx}, sent_at = now(), problem = NULL
+            await sql`UPDATE links SET sent_tx = ${tx}, sent_at = now()
             WHERE id = ${l.id} AND outcome IS NULL AND (back_signature IS NOT NULL) = ${back} RETURNING id`
           ).length === 1,
+        sent: () => sql`UPDATE links SET problem = NULL WHERE id = ${l.id} AND outcome IS NULL`,
         fail: async (why) => {
           const problem = l.seen === null && !back && (await network.balance(l.from_wallet)) < BigInt(l.units) ? 'money' : why;
           await sql`UPDATE links SET sent_at = now(), problem = ${problem} WHERE id = ${l.id} AND outcome IS NULL`;
         },
       });
     }
-    app.sends = this.stuck ? 'waiting' : 'on';
   }
 
   /** Written down before it goes out. Whatever becomes of it, the next rounds ask the network and not our memory. */
-  private async submit(
-    relayer: PrivateKeyAccount,
-    call: Call,
-    { write, fail }: { write: (tx: Hex) => Promise<boolean>; fail: (why: string) => Promise<void> },
-  ): Promise<void> {
+  private async submit(relayer: PrivateKeyAccount, call: Call, { still, write, sent, fail }: Steps): Promise<void> {
     const { app } = this;
     const { client, at } = app.network;
+    await still();
     try {
       const [gas, fees, nonce] = await Promise.all([
         client.estimateGas({ account: relayer.address, ...call }),
@@ -216,27 +271,31 @@ export class Watch {
         maxFeePerGas: fees.maxFeePerGas * 2n,
         maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
       });
+      // The network may have been slow to answer, and whoever has the turn by now takes the same number.
+      await still();
       if (!(await write(keccak256(raw)))) return;
       this.stopAt('written');
       await client.sendRawTransaction({ serializedTransaction: raw });
       this.stopAt('sent');
+      // Only now is a trouble of before over.
+      await sent();
     } catch (err) {
+      if (err instanceof TurnLost) throw err;
       const refused = /revert/i.test(messageOf(err));
-      if (!refused) this.stuck = true;
       app.log.warn({ err: messageOf(err).slice(0, 300) }, 'something could not be sent yet');
       await fail(refused ? 'refused' : 'network').catch(() => undefined);
     }
   }
 
   /** The contract for links can only have one address, and anybody may put it there. The first to need it does. */
-  private async makeVault(relayer: PrivateKeyAccount): Promise<void> {
-    const { app } = this;
-    if (await app.network.hasVault()) {
-      app.links = true;
-      return;
-    }
-    const { to, data } = app.network.vaultMaking();
-    await this.submit(relayer, { to, data }, { write: async () => true, fail: async () => undefined });
+  private async makeVault(relayer: PrivateKeyAccount, still: Still): Promise<void> {
+    const { to, data } = this.app.network.vaultMaking();
+    this.stuck = false;
+    await this.submit(
+      relayer,
+      { to, data },
+      { still, write: async () => true, sent: async () => undefined, fail: async (why) => void (this.stuck = why === 'network') },
+    );
   }
 }
 
