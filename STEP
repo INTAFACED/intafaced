@@ -1,2 +1,4 @@
-for (const role of ['tab','radio','switch','link']) print(role, await page.getByRole(role,{name:/^(Sell|At a price|Now|Regularly)$/}).count());
-print(await page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.children.length===0&&/^Sell$/.test(e.textContent.trim())).map(e=>e.tagName+'.'+e.parentElement.tagName+'.'+e.parentElement.getAttribute('role')+' '+(e.offsetParent!==null))));
+await page.getByRole('tab',{name:'Sell',exact:true}).first().click();
+await page.waitForTimeout(3000);
+const txt=await page.locator('body').innerText(); const j=txt.indexOf('From my wallet'); print(txt.slice(j-120,j+900));
+print((await page.getByRole('tab').allInnerTexts()).join('|'));
