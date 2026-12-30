@@ -101,7 +101,7 @@ export const boxOf = (n: Now, id: Id): Box | undefined => (id[0] === '@' ? n.awa
 
 export class Store {
   // A detached panel stays in this store. A whole desk in another window has its own tickets, even for identical box ids.
-  private readonly rooms: { open: Set<Store>; next: number };
+  private readonly rooms: { desks: Set<Store>; next: number };
   private readonly prefix: string;
   // Normally the same ticket survives a new arrangement. If two layouts have shown it side by side,
   // closing the detached one must not silently replace the other draft. Keep the second key until the desk closes.
@@ -161,7 +161,7 @@ export class Store {
     initialArea?: { w: number; h: number },
     came?: Came,
   ) {
-    this.rooms = from?.opener.rooms ?? { open: new Set<Store>(), next: 0 };
+    this.rooms = from?.opener.rooms ?? { desks: new Set<Store>(), next: 0 };
     this.prefix = from ? 'room:' + ++this.rooms.next + ':' : '';
     this.kinds = kinds;
     this.kept = kept;
@@ -201,7 +201,7 @@ export class Store {
   brought = 0;
   /** Another tab, or the account that has only now answered. */
   listen(): () => void {
-    this.rooms.open.add(this);
+    this.rooms.desks.add(this);
     const stop =
       this.kept?.watch(() => {
         const raw = val(this.kept!.read());
@@ -221,7 +221,7 @@ export class Store {
         });
       }) ?? (() => {});
     return () => {
-      this.rooms.open.delete(this);
+      this.rooms.desks.delete(this);
       stop();
     };
   }
@@ -721,7 +721,7 @@ export class Store {
   joined(link: Link, but: Id | null, showing = false): boolean {
     if (this.joinedHere(link, but, showing)) return true;
     // Group markets are shared across open desks. Only exclude the initiating panel in its own window.
-    for (const other of this.rooms.open) if (other !== this && other.joinedHere(link, null, showing)) return true;
+    for (const other of this.rooms.desks) if (other !== this && other.joinedHere(link, null, showing)) return true;
     return false;
   }
   private joinedHere(link: Link, but: Id | null, showing: boolean): boolean {
