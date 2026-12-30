@@ -27,23 +27,18 @@ describe('a sentence that is not understood gets ideas near it', () => {
   // As somebody wrote it, the nearest idea in plain words, and what has to be named beside it.
   it.each([
     [
-      'BTC 4h, 10/30 ema cross, stop 3%',
-      'on the 4 hour chart buy BTC when the 10 EMA crosses above the 30 EMA, stop 3%',
-      '10 EMA crossing above the 30 EMA',
-    ],
-    [
-      'Buy BTC when it falls 5% in a day, but not on weekends. Sell when it is up 3%. Stop 4%',
+      'Buy BTC when it falls 5% in a day, but not on holidays. Sell when it is up 3%. Stop 4%',
       'buy BTC when it falls 5% in a day, take profit at 3%, stop 4%',
-      '“not on weekends”',
+      '“not on holidays”',
     ],
     ['Buy BTC with 3x leverage when it falls 5% in a day, stop 4%', 'buy BTC when it falls 5% in a day, stop 4%', 'the leverage'],
     [
-      'Buy BTC at 80k with a stop at 76k and target at 90k',
+      'Buy BTC at 80k with a stop at 76k and target at 90k, but not on holidays',
       'buy BTC when the price falls to 80000, stop 5%, take profit at 12.5%',
       '76000 is about 5% away from 80000',
     ],
     [
-      'Get into SUI at 3.20 and out at 3.80, stop at 3',
+      'Get into SUI at 3.20 and out at 3.80, stop at 3, but not on holidays',
       'buy SUI when the price falls to 3.20, sell when the price rises to 3.80, stop 6.2%',
       '3 is about 6.2% away from 3.20',
     ],
@@ -53,16 +48,6 @@ describe('a sentence that is not understood gets ideas near it', () => {
       'target of 5%',
     ],
     ["Don't buy BTC when RSI is above 70, stop 5%", 'buy BTC when the 14 RSI is at or below 70, stop 5%', 'whenever it is at or below 70'],
-    [
-      'Sell everything when BTC falls below its 200 day average, buy back when it is above',
-      'on the 1 day chart buy BTC when the price is above the 200 SMA, sell when the price crosses below the 200 SMA, stop 5%',
-      'begins with nothing bought',
-    ],
-    [
-      'Buy ETH 1h when MACD histogram turns positive, stop 1.5%, tp 3%',
-      'on the 1 hour chart buy ETH when the MACD crosses above the signal line, stop 1.5%, take profit at 3%',
-      'histogram',
-    ],
     ['buy pepe if it doubles volume, 10% stop', 'buy $kPEPE when the volume is above 2 times the average volume, stop 10%', 'as kPEPE'],
     [
       'Buy the first time BTC trades 3% below its 24 hour high. Sell at 2% profit. Stop loss 3%.',
@@ -120,6 +105,13 @@ describe('a sentence that is not understood gets ideas near it', () => {
     }
   });
 
+  it('a stop at a price stays that price, and only how far away it may be at most is asked', () => {
+    const text = 'Buy BTC at 80k with a stop at 76k and target at 90k';
+    expect(offersFor(text)).toMatchObject([{ kind: 'almost', text: `${text}. At most 10% away.` }]);
+    expect(read(`${text}. At most 10% away.`).strategy.stopPercent).toBe('10');
+    expect(read(`${text}. At most 10% away.`).readBack.join(' ')).toContain('the closing price is below 76000');
+  });
+
   it('only words get offers, and what is understood gets none', () => {
     expect(offersFor({ from: 'pine', text: '//@version=6\nstrategy("x")\nplot(foo)' })).toEqual([]);
     expect(read('buy BTC when it falls 5% in a day, stop 4%').strategy.coin).toBe('BTC');
@@ -144,7 +136,7 @@ describe('an offer never passes for something else', () => {
     ['buy BTC when the price drops by at least 6% and recovers by 1%, sell at 2%, stop 4%', /falls 1%/],
     ['Buy BTC if it dips 5% but only during US hours, stop 3%', /in an hour/],
     // What a comparison is about is never lost.
-    ['Buy BTC if ADX is below 30 and close is below the lower band, stop 3%', /price is below 30/],
+    ['Buy BTC if ADX is below 30 and close is below the lower band, but not on holidays, stop 3%', /price is below 30/],
     ['long btc if rsi goes from below 30 to above 30, stop 4%', /price crosses above 30/],
     ['buy sol when rsi is strong, above 60, and rising, stop 4%', /price is above 60/],
     // "RSI 4h" is no RSI over 4 candles.
@@ -167,12 +159,32 @@ describe('an offer never passes for something else', () => {
     for (const offer of offers) expect(offer.text).not.toMatch(never);
   });
 
+  // Catches: "in $500 steps" as $500 per trade, 06:00 as a price of 6, "at 3% move the stop" as a target of 3%.
+  it.each([
+    ['Test a neutral grid on BTC from 50k to 70k in $500 steps', /\$500|per trade/],
+    ['Long LINK on a daily close through $20 with a $19.20 stop, size it so a stop costs 1% of a $15k account', /per trade|15000/],
+    ['Scale out of my Bitcoin in thirds at 80, 90 and 100 thousand dollars', /per trade|profit/],
+    ['when i am profit 3% move stop to my enter and let go until 8 for eth', /profit at 3/],
+    ['buying ETH at 06:00 UTC whenever it is red since midnight UTC and closing at 18:00 UTC the same day', /price is [a-z ]*(?:06|18)\b/],
+  ])('%s: no number in it stands for something else', (text, wrong) => {
+    const offers = offersFor(text);
+    expect(offers.length).toBeGreaterThan(0);
+    for (const offer of offers) expect(offer.text).not.toMatch(wrong);
+  });
+  it('and a size that is one stays', () => {
+    for (const said of [
+      'buy $500 of SOL when the moon is full',
+      'when the moon is full buy SOL, $500 per trade',
+      'SOL when the moon is full, use $500',
+    ])
+      expect(offersFor(said)[0]?.text, said).toContain('$500 per trade');
+  });
   it('nobody is told that they did not say what they said', () => {
     expect(told(offersFor('Buy ETH if it falls 8% from where it was on Sunday, stop 5%'))).not.toContain('You did not say in what time');
     expect(told(offersFor('Buy BTC if it is up 3% but not more than 6% in a day, stop 5%'))).not.toContain('You did not say');
     expect(told(offersFor('buy near when near is near its low, stop 5%'))).not.toContain('no coin in your words');
     // They named a stop the lab could not read, or wanted none.
-    expect(told(offersFor('Buy SOL with stop at the low of the last candle when it crosses the 50 EMA upwards'))).toContain(
+    expect(told(offersFor('Buy SOL with stop at the last order block when it crosses the 50 EMA upwards'))).toContain(
       'could not read your stop',
     );
     expect(told(offersFor('Buy BTC when it falls 5% in a day, sell when it is up 3%, no stop'))).toContain('You want no stop');
@@ -222,8 +234,22 @@ describe('every offer can be tapped', () => {
   });
 
   it('what was filled in without their words still counts as not named', () => {
-    const [offer] = offersFor('Buy BTC when it falls 5% in a day, but not on weekends. Stop 4%');
+    const [offer] = offersFor('Buy BTC when it falls 5% in a day, but not on holidays. Stop 4%');
     expect(read(offer?.text ?? '').notNamed).toEqual(['interval', 'size']);
+  });
+});
+
+describe('an offer never calls something theirs that it is not', () => {
+  it.each([
+    ['ETH 4h: buy when close is above the 20 bar high, risk 1% of equity per trade, take half off at 2R, stop 5%', 'risk'],
+    ['Buy DOGE when it is up 5% in an hour and the moon is full, then trail a stop 3% behind it', 'follows the price'],
+    ['Short ADA on 4h when it rallies while whales are selling, stop 2% above the 200 EMA, take profit 8%', 'measured from a line'],
+    ['Buy $200 of ETH every time it drops 4% in 24 hours, sell when it is up 10% from my average price, stop 5%', 'nothing is added'],
+  ])('%s', (text, about) => {
+    const offers = offersFor(text);
+    expect(offers.length).toBeGreaterThan(0);
+    for (const offer of offers) expect(offer.changed.join(' '), offer.text).toContain(about);
+    for (const offer of offers) expect(offer.text).not.toMatch(/1% of my money/);
   });
 });
 
@@ -233,8 +259,11 @@ describe('found on the way', () => {
       enterLong: { op: 'and', a: { b: { num: '1.5' } }, b: { b: { num: '2.5' } } },
     });
   });
-  it('the RSI of a chart is asked about and never one over so many candles', () => {
+  it('the RSI of a chart is that of its candles and never one over so many hours', () => {
     for (const text of ['buy BTC when RSI 4h is below 30, stop 5%', 'buy BTC when the 4 hour RSI is below 30, stop 5%'])
-      expect(() => read(text)).toThrow(/on the 4 hour chart/);
+      expect(read(text).strategy).toMatchObject({
+        interval: '4h',
+        signal: { enterLong: { op: '<', a: { fn: 'rsi', args: [{ price: 'close' }, { num: '14' }] } } },
+      });
   });
 });

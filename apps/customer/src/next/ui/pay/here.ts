@@ -11,8 +11,12 @@ export function usePay(): Pay | null {
   const pay = usePlug().pay;
   return useKnown(pay?.here) ? pay! : null;
 }
-/** What asks for an answer of theirs. */
-export const useAsksMe = (): readonly PayItem[] => (useKnown(usePlug().pay?.items) ?? []).filter(needsMe);
+/** What asks for an answer of theirs, and what was pressed here and never sent. */
+export function useAsksMe(): readonly PayItem[] {
+  const pay = usePlug().pay,
+    asked = (useKnown(pay?.items) ?? []).filter(needsMe);
+  return [...asked, ...(useKnown(pay?.elsewhere) ?? []).filter((x) => x.cut)];
+}
 /**
  * Opens a link that came as soon as it is read, and puts it away once they close its page. A used one is shown once. It never collects by itself.
  * `under`: the door lies over the page. Whoever comes through it finds the link open behind it, so it waits until the door has gone.

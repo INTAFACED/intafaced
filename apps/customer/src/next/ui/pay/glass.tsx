@@ -44,6 +44,7 @@ import {
   needsMe,
   owedOf,
   saysOf,
+  stateOf,
   runsSay,
   short,
   STATE,
@@ -498,7 +499,7 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
     [no, sayNo] = useState(false);
   if (!x) return <p className="m-note">{x === null ? 'This isn’t here any more.' : 'Reading it.'}</p>;
   const says = saysOf(x),
-    [state, tone] = x.way === 'out' && x.kind === 'ask' ? answerOf(x) : STATE[x.state],
+    [state, tone] = x.way === 'out' && x.kind === 'ask' ? answerOf(x) : stateOf(x),
     means = meansOf(x);
   return (
     <div className="m-form review pay-mac pay-paid">
@@ -603,7 +604,7 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
             </button>
           )
         ) : null}
-        {(['remind', 'take back', 'stop'] as const)
+        {(['remind', 'take back', 'stop', 'drop'] as const)
           .filter((k) => x.may.includes(k) && (k !== 'remind' || (x.reminded?.next ?? 0) <= Date.now()))
           .map((k) => (
             <button key={k} type="button" className="m-copy" disabled={!!a.busy} onClick={() => void a.act(x.id, k)}>

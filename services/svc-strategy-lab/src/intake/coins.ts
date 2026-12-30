@@ -3,6 +3,12 @@ const NICKNAMES: Readonly<Record<string, string>> = {
   bitcoin: 'BTC',
   btc: 'BTC',
   ethereum: 'ETH',
+  etherum: 'ETH',
+  etherium: 'ETH',
+  bitcon: 'BTC',
+  bittcoin: 'BTC',
+  bitcoins: 'BTC',
+  solona: 'SOL',
   ether: 'ETH',
   eth: 'ETH',
   solana: 'SOL',
@@ -58,7 +64,7 @@ const ORDINARY = new Set(
 );
 
 /** Stands before the name of a coin that stood out in the text. The reader turns everything into small letters, and this stays. */
-const MARK = '\u0001';
+const MARK = '\uE000';
 /** The words without it, for whoever wrote them. */
 export const unmarked = (text: string): string => text.replaceAll(MARK, '');
 
@@ -69,8 +75,12 @@ export type CoinFound = { readonly coin: string } | { readonly ask: string; read
 export class CoinNames {
   private readonly bySmall: ReadonlyMap<string, string>;
 
+  /** As the exchange writes them. */
+  readonly all: readonly string[];
+
   constructor(listed: readonly string[]) {
     // A market of another exchange inside this one is called "xyz:GOLD". It has other fees, so the lab does not test it.
+    this.all = listed;
     this.bySmall = new Map(listed.filter((name) => /^[A-Za-z0-9]{1,20}$/.test(name)).map((name) => [name.toLowerCase(), name]));
   }
 

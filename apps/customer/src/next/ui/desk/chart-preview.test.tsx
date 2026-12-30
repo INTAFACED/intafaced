@@ -4,18 +4,31 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Market } from '../../plug';
+import { useFrame } from './parts';
 import { ChartPreview, PreviewCanvas, usePreviewMarket } from './ChartPreview';
 
 const desk = vi.hoisted(() => ({
   boxes: { small: { link: 1 }, big: { link: 1 }, hidden: { link: 1 }, independent: { link: 2 } },
 }));
 vi.mock('./boxes/Boxes', () => ({ useDesk: () => ({ desk }) }));
-vi.mock('./chart', () => ({ chartPart: { first: {}, view: ({ market }: { market: string }) => <span>{market}</span> } }));
+vi.mock('./chart', () => ({
+  chartPart: {
+    first: {},
+    view: function Chart({ market }: { market: string }) {
+      return (
+        <>
+          <header>{useFrame()?.mark}</header>
+          <span>{market}</span>
+        </>
+      );
+    },
+  },
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root, dialog: HTMLDialogElement;
 const reads = vi.fn();
-const market = (id: string) => ({ id, base: id }) as Market;
+const market = (id: string) => ({ id, base: id.split('-')[0], kind: id.endsWith('-SPOT') ? 'spot' : 'perp' }) as Market;
 function Shown() {
   return <output>{usePreviewMarket()?.id}</output>;
 }
@@ -88,7 +101,7 @@ it('measures the largest visible group-one chart on opening and changes only the
   await tick(119);
   expect(dialog.querySelector('.chartPreview')).toBeNull();
   await tick(1);
-  expect(dialog.querySelector('#big .chartPreview')?.textContent).toBe('ETH');
+  expect(dialog.querySelector('#big .chartPreview span')?.textContent).toBe('ETH');
   await show('SOL');
   await tick(120);
   expect(dialog.querySelector('output')?.textContent).toBe('SOL');
@@ -109,10 +122,42 @@ it('uses page pixels on resize, changes host, and clears placement when no linke
   document.querySelector<HTMLElement>('[data-box=big]')!.hidden = true;
   await resize();
   await tick(120);
-  expect(dialog.querySelector('#small .chartPreview')?.textContent).toBe('ETH');
+  expect(dialog.querySelector('#small .chartPreview span')?.textContent).toBe('ETH');
   document.querySelector<HTMLElement>('[data-box=small]')!.hidden = true;
   await resize();
   expect(dialog.classList.contains('besideChart')).toBe(false);
   expect(dialog.style.left).toBe('');
   expect(dialog.querySelector('.chartPreview')).toBeNull();
+});
+
+// Catches a synchronous layout forced between two writes when opening a fixed-height result list.
+it('reads the list height with the charts, but measures a wrapped answer at its final width', async () => {
+  vi.stubGlobal('innerHeight', 500);
+  const widths: string[] = [];
+  Object.defineProperty(dialog, 'offsetHeight', {
+    get: () => {
+      widths.push(dialog.style.width);
+      return dialog.querySelector('.inkAnswer') ? 450 : 420;
+    },
+  });
+  await show('ETH');
+  expect(widths).toEqual(['']);
+  expect(dialog.style.top).toBe('40px');
+  dialog.appendChild(document.createElement('div')).className = 'inkAnswer';
+  dialog.style.width = '';
+  await act(async () => void window.dispatchEvent(new Event('resize')));
+  expect(widths).toEqual(['', '710px']);
+  expect(dialog.style.top).toBe('38px');
+});
+
+// Catches the chart keeping the same heading when Search moves between a future and the coin with the same ticker.
+it('distinguishes two ETH instruments on the preview itself', async () => {
+  const name = () => dialog.querySelector('#big .chartPreview header b')?.textContent;
+  await show('ETH-PERP');
+  await tick(120);
+  expect(name()).toBe('ETH Perp');
+  await show('ETH-SPOT');
+  await tick(120);
+  expect(name()).toBe('ETH Spot');
+  expect(dialog.querySelector('#big .chartPreview span')?.textContent).toBe('ETH-SPOT');
 });

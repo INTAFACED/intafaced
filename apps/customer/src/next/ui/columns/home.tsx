@@ -1,5 +1,7 @@
 /** Shared helpers for what comes next, what everything is made of, and what happened. */
+import type { Also } from '../../plug/also.ts';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
+import { withOf } from '../pay/words.ts';
 import { nameOf as walletName, waitsWell } from '../from-wallet/words.ts';
 import { coinAtStops } from '../../base/if-moved.ts';
 import { stopRisk } from '../../base/held.ts';
@@ -11,7 +13,7 @@ import type { Alerts } from '../../plug/markets.ts';
 import type { Gap, Move } from '../../plug/money.ts';
 import { arrived, listed } from './cents.ts';
 import { memo, type JSX } from 'react';
-import { add, apportion, cmp, isZero, mul, toPixel } from '../../base/dec.ts';
+import { add, apportion, cmp, isZero, mul, neg, toPixel } from '../../base/dec.ts';
 import { countedIn, inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
 import { still } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -35,7 +37,7 @@ import {
   waitingOrder,
 } from './kit.tsx';
 import { Word, useAt } from './times.tsx';
-import { baseOf, coinOf, idOf, known, type Page } from './trail.ts';
+import { baseOf, coinOf, idOf, known, placePage, type Page } from './trail.ts';
 
 /** Coins in their own colour, so that the bar and the logos below it say the same. */
 const COLORS: Record<string, string> = {
@@ -98,6 +100,9 @@ function useOtherLines(plug: Plug): void {
   usePart(plug.money?.gaps ?? (NONE as never), (all: readonly Gap[]) => all.some((g) => g.id === 'trading' && !g.aside));
   usePart(plug.fromWallet?.items ?? (NONE as never), (all: readonly WalletOrder[]) =>
     JSON.stringify(all.filter((x) => x.stuck || waitsWell(x)).map((x) => [x.id, x.state, x.stuck?.is, x.price, x.times?.next])),
+  );
+  usePart(plug.also ?? (NONE as never), (all: Also) =>
+    JSON.stringify([all.pays.map((x) => [x.id, x.amount, x.each?.length]), all.ideas.map((x) => [x.run.id, x.run.holds]), all.unread]),
   );
   usePart(plug.owned ?? (NONE as never), (coins: readonly Owned[]) =>
     JSON.stringify(coins.map((x) => [x.market, x.asset, x.stopsRead, x.stop?.trigger, x.stop?.covers, x.failed?.stop])),
@@ -171,7 +176,8 @@ export function waitingFor(plug: Plug, timed = false) {
 }
 
 /** A transfer with no arrival time still waits for an arrival, never a price. */
-export const byTime = (x: Soon): boolean => x.page.k === 'move' || x.id === 'funding' || (x.page.k === 'fromwallet' && !x.at);
+export const byTime = (x: Soon): boolean =>
+  x.page.k === 'move' || x.page.k === 'paid' || x.id === 'funding' || (x.page.k === 'fromwallet' && !x.at);
 /** Everything that will happen without anybody touching it: first what has a time, then the prices, the nearest first. */
 export function soon(plug: Plug): Soon[] {
   const out: Soon[] = [],
@@ -291,6 +297,38 @@ export function soon(plug: Plug): Soon[] {
       brings: null,
     });
   }
+  const also = known(plug.also?.read());
+  // The next time of a payment that repeats.
+  for (const x of also?.pays ?? []) {
+    const next = x.each?.find((one) => one.at > Date.now())?.at;
+    if (next)
+      out.push({
+        id: `pay:${x.id}`,
+        near: -1e12 + next / 1e3,
+        market: null,
+        face: <Sign of="person" />,
+        name: `Pays ${withOf(x)}`,
+        page: { k: 'paid', id: x.id },
+        until: next,
+        brings: neg(x.amount),
+      });
+  }
+  // What an idea holds is no trade of the account, and its exit stands at the exchange like any other.
+  for (const { run } of also?.ideas ?? [])
+    for (const [i, one] of (run.holds ?? []).entries()) {
+      const market = assets?.find((a) => a.symbol === one.coin)?.main ?? null;
+      if (one.stop && market)
+        out.push({
+          id: `idea:${run.id}:${i}`,
+          near: far(market, one.stop.at),
+          market,
+          face: face(market),
+          name: `Your idea’s ${one.coin} ${stopNoun(one.side)}`,
+          page: placePage('ideas'),
+          at: one.stop.at,
+          brings: neg(one.stop.loss),
+        });
+    }
   return out.sort((a, b) => a.near - b.near);
 }
 /** What it brings from now, so with every price: the lists around it draw again only for another line. */

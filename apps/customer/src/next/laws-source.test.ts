@@ -4734,7 +4734,7 @@ ui/columns/home.tsx
   swapped() cash#0 → usd
   target → target
   tradeAhead() → target.ahead | target | ahead
-  useOtherLines() map#0 → price ×2 | stop.trigger | stop ×2 | stop.covers | failed.stop
+  useOtherLines() map#0 → amount | each | price ×2 | stop.trigger | stop ×2 | stop.covers | failed.stop
   useShares() usePart#1 → everything
   useSoonLines() map#0 → size ×2 | filled | price | trigger | stop.trigger | stop ×3 | stop.covers | stop.bare | target.trigger | target | carry | fired.left
 ui/columns/kept.ts
@@ -7306,10 +7306,10 @@ ui/from-wallet/form.ts
   .prices → abs#0:n
   .setTimes → max·2 | min#0:most | min#1:n
   .together → mul·floor | mul#0:give
-  =amount → have
+  =amount → have | add#0:n | add#1:amount
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark | mul#1:div·half-up
   =have → have
-  =here → here ×2
+  =here → here ×2 | have
   =key → give
   =mark → mark
   =typed → round·floor | round#0:mul·floor | mul#0:have | mul#1:part
@@ -8881,8 +8881,8 @@ ui/glass/stage-told.ts
   comes() pct#0 → top.below
   comes() says#1 → many·5 | pct·0
   comes() usd#0 → value
-  couldLose() gain#1 → change
-  couldLose() map#0 → change ×2
+  couldLose() gain#1 → neg#0:most | change
+  couldLose() map#0 → neg#0:most | change ×2
   days() usd#0 → cents | abs#0:v
   dealIn() say#0 → plain#0:words
   everMade() endedOf#0 → lost
@@ -11141,6 +11141,7 @@ ui/columns/nearest.ts → 1 | 0
 ui/columns/no-stop.ts → 0 | 2
 ui/columns/one-line.ts → 4 | 3
 ui/columns/outcome.ts → 1 | 8
+ui/columns/paper.tsx → 0 | 1
 ui/columns/record.tsx → 5 | 6
 ui/columns/rest.tsx → 1 | 3
 ui/columns/stands.ts → 3 | 1
@@ -11243,7 +11244,7 @@ ui/from-wallet/words.ts → 7 | 7
 ui/glass/activity-best.tsx → 0 | 5
 ui/glass/activity-clock.ts → 1 | 0
 ui/glass/activity-days.tsx → 9 | 3
-ui/glass/activity-list.tsx → 1 | 4
+ui/glass/activity-list.tsx → 1 | 3
 ui/glass/activity-look.ts → 0 | 1
 ui/glass/activity-story.tsx → 0 | 3
 ui/glass/activity.tsx → 1 | 1
@@ -11262,7 +11263,7 @@ ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 12
 ui/glass/money-form.tsx → 2 | 18
-ui/glass/money-lately.tsx → 0 | 5
+ui/glass/money-lately.tsx → 0 | 4
 ui/glass/money-picture.tsx → 0 | 9
 ui/glass/money-routes.tsx → 4 | 1
 ui/glass/money.tsx → 15 | 5

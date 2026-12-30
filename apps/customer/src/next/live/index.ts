@@ -36,6 +36,7 @@ import { later } from './later';
 import { followLater } from './follow-later';
 import type { AloneAsk } from '../plug/alone';
 import { aloneLater } from './alone/later';
+import { createAlso, withAlso } from './also';
 import { labLater } from './lab-later';
 import { nextDoor } from './next-door';
 import { replayLater } from './replay-later';
@@ -554,6 +555,35 @@ asksProtected({
 });
 
 asksIdeas(ideaReads);
+const byItself = countsIdeas(
+  aloneLater(
+    later(async () => {
+      const { createAlone } = await import('./alone');
+      return createAlone({
+        api: () => api.read(),
+        userId,
+        address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+        venue: () => {
+          const up = access.status();
+          if (!up || up.chainId === null) return null;
+          return { id: up.venue.id, chainId: up.chainId, fee: up.builder && { to: up.builder.address, mostBps: up.builder.feeBps } };
+        },
+        sign,
+        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
+        again: reloadVenueReads,
+        wallets: derive((get) => {
+          const rooms = get(nextDoor);
+          return rooms.is === 'known' ? rooms.value.some((one) => one.name === 'onchain') : null;
+        }),
+        walletActs: kept<boolean>('alone-wallet-acts', false),
+        asks: kept<readonly AloneAsk[]>('alone-asks', []),
+        endWallet: (elsewhere) => fromWallet.endAll(elsewhere),
+      });
+    }),
+  ),
+);
+const also = createAlso({ alone: byItself, fromWallet, pay });
+const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
 
 const FUEL_MS = 15_000;
 asksOrdersWallet({
@@ -987,7 +1017,7 @@ const oneLine = createLines({
   places: liveMoney.places,
   gaps: money.gaps,
   rules: ownRules.rules,
-  leaving: risk.leaving,
+  leaving,
   worstDay: liveWorstDay,
   stops: risk.sharedStops,
   silence: safeMoneyStore.silence,
@@ -1051,8 +1081,8 @@ const plug: Plug = {
   events: account.events,
   dangers: liveDangers,
   dangersWith: risk.dangersWith,
-  leaving: risk.leaving,
-  walkAway: risk.walkAway,
+  leaving,
+  walkAway,
   lines: oneLine.lines,
   stopSold: createStopSold(soldFrom),
   shared,
@@ -1089,33 +1119,8 @@ const plug: Plug = {
     later(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner))),
     owner,
   ),
-  alone: countsIdeas(
-    aloneLater(
-      later(async () => {
-        const { createAlone } = await import('./alone');
-        return createAlone({
-          api: () => api.read(),
-          userId,
-          address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
-          venue: () => {
-            const up = access.status();
-            if (!up || up.chainId === null) return null;
-            return { id: up.venue.id, chainId: up.chainId, fee: up.builder && { to: up.builder.address, mostBps: up.builder.feeBps } };
-          },
-          sign,
-          read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
-          again: reloadVenueReads,
-          wallets: derive((get) => {
-            const rooms = get(nextDoor);
-            return rooms.is === 'known' ? rooms.value.some((one) => one.name === 'onchain') : null;
-          }),
-          walletActs: kept<boolean>('alone-wallet-acts', false),
-          asks: kept<readonly AloneAsk[]>('alone-asks', []),
-          endWallet: (elsewhere) => fromWallet.endAll(elsewhere),
-        });
-      }),
-    ),
-  ),
+  alone: byItself,
+  also,
   lab: labLater(
     later(async () => {
       const { createLab } = await import('./lab');

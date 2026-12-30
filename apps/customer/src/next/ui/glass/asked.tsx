@@ -29,7 +29,7 @@ import { asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn } from './st
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notHere, notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
-import { asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
+import { asksRisk, asksTaxes, asksToWalk, notKnown, toldOf } from './stage-told.ts';
 import { whatIf } from './sums.tsx';
 
 const ASKS =
@@ -133,11 +133,13 @@ export function useAskedTime(plug: Plug, text: string): object {
         ? (plug.walkAway ?? plug.leaving)
         : /\bif\b/i.test(t)
           ? plug.money?.gaps
-          : /\balerts?\b/i.test(t)
-            ? plug.daily?.alerts
-            : /\borders?\b/i.test(t)
-              ? plug.orders
-              : undefined;
+          : asksTaxes(t)
+            ? plug.money?.years
+            : /\balerts?\b/i.test(t)
+              ? plug.daily?.alerts
+              : /\borders?\b/i.test(t)
+                ? plug.orders
+                : undefined;
   // A stop, a missing wallet or a fresh position can arrive without changing the search results.
   const time = useLive<unknown>(source ?? NEVER),
     comes = asksNext(t),
