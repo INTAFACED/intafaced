@@ -524,7 +524,7 @@ function atPrice(s: Seen, names: Shelf, t: string): Said | null {
       rate: true,
       more,
     };
-  return { ...after(s, names, { [m.id]: to }, `${m.base} at ${at(m, to)}, ${share(gap)}`, undefined, here), more };
+  return { ...after(s, names, { [m.id]: to }, `${m.base} at ${at(m, to)}, ${share(gap)}${since(s, m)}`, undefined, here), more };
 }
 
 function fact(s: Seen, names: Shelf, t: string): Said | null {
@@ -900,21 +900,22 @@ function alertLine(s: Seen, names: Shelf, text: string): Row | null {
 // ---------------------------------------------------------------- money, and changing one coin into another
 
 const PLACE: readonly [RegExp, Where, string][] = [
-  [/\bwallet\b/, 'wallet', 'your wallet'],
-  [/\b(trading|futures|account|desk|margin)\b/, 'trading', 'trading'],
-  [/\b(spending|card)\b/, 'spending', 'spending'],
+  [/^wallet$/, 'wallet', 'your wallet'],
+  [/^(?:(?:trading|futures|margin)(?: account)?|account|desk)$/, 'trading', 'trading'],
+  [/^(?:spending(?: account)?|card)$/, 'spending', 'spending'],
 ];
 function moneyLine(s: Seen, text: string): Row | null {
   const money = s.plug.money,
     t = text.trim(),
-    a = new RegExp(String.raw`^(move|transfer|deposit|withdraw|send|pay|take out)\s+(?:(all|everything|max)|(${NUM}))?\s*(.*)$`, 'i').exec(
-      t,
-    );
+    a = new RegExp(
+      String.raw`^(move|transfer|deposit|withdraw|send|pay|take out)\s+(?:(all|everything|max)\b|(${NUM}\b))?\s*(.*)$`,
+      'i',
+    ).exec(t);
   // "move stop btc 44200" is a trade.
   if (!money || !a || (!a[2] && !a[3] && !/^(deposit|withdraw|send|transfer|pay|take out)\b/i.test(t)) || (!a[2] && !a[3] && a[4]))
     return null;
   const verb = a[1]!.toLowerCase(),
-    rest = a[4]!,
+    rest = a[4]!.trim(),
     made = (title: string, note: string, off: string | null, draft?: MoneyDraft): Row => ({
       id: 'money',
       title,
@@ -924,21 +925,38 @@ function moneyLine(s: Seen, text: string): Row | null {
       off,
       means: `money|${JSON.stringify(draft ?? null)}`,
       typed: true,
-      acts: draft ? [{ id: 'review', title: 'Review', do: sendMoney(s, draft) }] : [],
+      acts: draft && !off ? [{ id: 'review', title: 'Review', do: sendMoney(s, draft) }] : [],
     });
-  const amount = a[2] ? ('all' as const) : num(a[3] ?? ''),
-    asset = /^([a-z][a-z0-9]{1,9})\b(?!\s*$)?/i.exec(rest.replace(/^(of|my)\s+/i, ''))?.[1],
-    coin =
-      asset && !/^(to|from|into|out|in|of|the|my)$/i.test(asset) && !PLACE.some(([re]) => re.test(asset))
-        ? asset.toUpperCase().replace(/^(USD|DOLLARS?)$/, 'USDC')
-        : 'USDC';
+  const amount = a[2] ? ('all' as const) : num(a[3] ?? '');
   if (!amount) return made(cap(verb), `${verb} 100`, 'How much?');
-  const [, before = '', behind = ''] = /^(.*?)(?:\b(?:to|into)\b\s*(.*))?$/i.exec(rest) ?? [],
-    place = (x: string) => PLACE.find(([re]) => re.test(x.toLowerCase()));
-  const shown = amount === 'all' ? `all ${coin}` : `${cash(amount, false, 8)} ${coin}`,
-    from = place(before),
-    to = place(behind),
-    who = behind.trim();
+  // Margin commands belong to the position. A blocked payment must never become a trade.
+  if (/^(withdraw|take out)$/.test(verb) && /^margin(?:\s+from\s+(?:my\s+)?[\w:/-]+)?$/i.test(rest) && !/0x/i.test(rest)) return null;
+  const place = (x: string) => {
+    const label = x
+      .toLowerCase()
+      .trim()
+      .replace(/^(?:(?:my|the)\s+)?(?:own\s+)?/, '')
+      .replace(/\s+/g, ' ');
+    return PLACE.find(([re]) => re.test(label));
+  };
+  const [before = '', behind, extra] = rest.split(/\b(?:to|into)\b/i);
+  const source = before.trim().replace(/^(?:of\s+)?(?:my\s+)?/i, '');
+  const asset = !place(source) && !/^from\b/i.test(source) ? /^([a-z][a-z0-9]{1,9})(?:\s+|$)/i.exec(source)?.[1] : undefined;
+  const coin = asset?.toUpperCase().replace(/^(USD|DOLLARS?)$/, 'USDC') ?? 'USDC';
+  const tail = source.slice(asset?.length ?? 0).trim();
+  const from = place(tail.replace(/^from\s+/i, '')),
+    who = behind?.trim() ?? '',
+    to = place(who);
+  // Consume the whole instruction before offering any default route.
+  if (
+    (tail && !from) ||
+    (behind !== undefined && !who) ||
+    extra !== undefined ||
+    (who && !to && /\b0x/i.test(who) && !/^0x[0-9a-f]{40}$/i.test(who))
+  ) {
+    return made(cap(verb), '', 'Check the source and use “to” before the recipient.');
+  }
+  const shown = amount === 'all' ? `all ${coin}` : `${cash(amount, false, 8)} ${coin}`;
   let draft: MoneyDraft, where: string;
   if (who && !to) {
     const people = val(money.people.read()) ?? [],
@@ -953,7 +971,7 @@ function moneyLine(s: Seen, text: string): Row | null {
         known.length > 1 ? `${known.length} people are called that.` : 'Paste an address, or type a name you gave somebody.',
       );
     draft = { do: 'send', asset: coin, amount, from: from?.[1] ?? 'wallet', to: address };
-    where = `to ${people.find((p) => p.address.toLowerCase() === address.toLowerCase())?.name ?? `${address.slice(0, 6)}…${address.slice(-4)}`}`;
+    where = `from ${PLACE.find((p) => p[1] === draft.from)![2]} to ${people.find((p) => p.address.toLowerCase() === address.toLowerCase())?.name ?? `${address.slice(0, 6)}…${address.slice(-4)}`}`;
   } else {
     if (verb === 'send' || verb === 'pay') return made(`Send ${shown}`, '', 'To whom?');
     const target = to?.[1] ?? (verb === 'withdraw' || verb === 'take out' ? 'wallet' : 'trading'),

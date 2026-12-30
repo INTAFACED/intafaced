@@ -2609,3 +2609,58 @@ it('leaves trading permission out of suggestions and typed results only while fr
     box.close();
   }
 });
+
+// Catches: a leftover recipient becoming a withdrawal to the owner's wallet, or a blocked payment turning into a trade.
+it('requires a complete route and keeps a refused payment on that route', () => {
+  const address = '0x' + '1'.repeat(40);
+  const preview = vi.fn(() => partial<ReturnType<NonNullable<Plug['money']>['preview']>>({ problems: [] }));
+  const box = new Command(
+    basePlug({
+      money: { ...basePlug().money!, preview },
+      say: () => ({ draft: { do: 'withdraw', asset: 'USDC', amount: '100', to: address }, parts: [], problems: [], next: [] }),
+    }),
+    { here: () => ETH.id, open: () => undefined },
+  );
+  const choose = (words: string) => {
+    box.type(words);
+    return box.read().rows[0];
+  };
+  box.open();
+  for (const words of [
+    `withdraw 100 ${address}`,
+    'withdraw 100 to',
+    'withdraw 100 0x123',
+    `withdraw 100 to my wallet ${address}`,
+    `withdraw 100 from trading to ${address} to my wallet`,
+  ]) {
+    expect(choose(words), words).toMatchObject({ id: 'money', off: expect.stringContaining('recipient'), acts: [] });
+  }
+  expect(preview).not.toHaveBeenCalled();
+  expect(choose('withdraw 100')).toMatchObject({ id: 'money', off: null });
+  expect(preview).toHaveBeenLastCalledWith({ do: 'move', asset: 'USDC', amount: '100', from: 'trading', to: 'wallet' });
+  expect(choose(`withdraw 100 usdc from trading to ${address}`)).toMatchObject({
+    id: 'money',
+    off: null,
+    title: expect.stringContaining('from trading'),
+  });
+  expect(preview).toHaveBeenLastCalledWith({ do: 'send', asset: 'USDC', amount: '100', from: 'trading', to: address });
+  preview.mockReturnValue({ ...preview(), problems: [{ weight: 'stops', field: 'amount', words: 'Not enough in this wallet' }] });
+  expect(choose(`withdraw 100 to ${address}`)).toMatchObject({ id: 'money', off: 'Not enough in this wallet', acts: [] });
+  expect(preview).toHaveBeenLastCalledWith({ do: 'send', asset: 'USDC', amount: '100', from: 'wallet', to: address });
+});
+
+// Catches: the percentage used an old mark without saying so when a position was open.
+it('keeps the age of the price beside a scenario with a current position', () => {
+  const old = partial<Quote>({ mark: '1500' });
+  const row = answer('eth at 1600', {
+    quote: () => ({ ...live(old), read: () => ({ is: 'old', value: old, at: Date.now() - 120000 }) }),
+    whatIf: () => ({
+      equity: null,
+      change: '100',
+      openProfit: '100',
+      free: null,
+      positions: [{ market: ETH.id, profit: '100', ends: null }],
+    }),
+  });
+  expect(row?.note).toMatch(/price .+ old/);
+});

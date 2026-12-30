@@ -284,6 +284,13 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   if (ACCOUNT.test(t)) return [];
   const hit = DEEDS.find(([, re]) => re.test(t));
   if (!hit) return [];
+  // Never turn a withdrawal with a stray address into a transfer to the person's own wallet.
+  if (
+    hit[0] === 'withdraw' &&
+    /\b0x/i.test(text) &&
+    (!to || !/\b(?:to|into)\s+0x[0-9a-f]{40}[.!?]?\s*$/i.test(text) || /\b0x/i.test(text.replace(to, '')))
+  )
+    return [];
   const [said, re] = hit,
     // "Withdraw 50 to 0x…" goes to whoever has that address.
     deed = to && said === 'withdraw' ? 'send' : said,
