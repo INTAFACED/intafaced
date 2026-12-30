@@ -1,11 +1,6 @@
-const posts=[];
-page.on('request', r=>{ if (r.method()!=='GET' && /\/api\//.test(r.url())) posts.push(r.method()+' '+new URL(r.url()).pathname); });
-globalThis.__p = posts;
 let lost = 0;
-await page.route(u=>/\/api\/.*orders?/.test(u.pathname), async (route)=>{ const r=route.request(); if (r.method()==='POST') { lost++; try { await route.fetch(); } catch(e) {} return route.abort('connectionreset'); } return route.continue(); });
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(4000);
-try { print(await t.long('ETH', 100, { stop: 2850 })); } catch(e) { print('ERR '+e.message.slice(0,700)); }
-print('lost posts: '+lost+' '+posts.join(', '));
+await page.route(u=>u.pathname==='/api/v1/venue/submit', async (route)=>{ lost++; try { await route.fetch(); } catch(e) {} return route.abort('connectionreset'); });
+try { print(await t.long('ETH', 100, { stop: 2860 })); } catch(e) { print('ERR '+e.message.slice(0,700)); }
+print('lost: '+lost);
 print('book: '+await t.book());
-await t.snap('unanswered-order');
-await page.unroute(u=>true);
+await t.snap('unanswered-order2');
