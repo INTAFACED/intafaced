@@ -1,2 +1,1 @@
-await page.goto(new URL('/lab', page.url()).href); await t.draws(60); await page.waitForTimeout(3000); await t.snap('lab'); print(page.url()); print((await page.locator('body').innerText()).slice(0,2500));
-print(await page.locator('textarea,input').evaluateAll(e=>e.map(x=>x.tagName+' '+(x.getAttribute('aria-label')||x.placeholder||x.id))));
+const box = page.locator('textarea'); await box.fill("On a 5% drop in a day buy BTC, take 3% or cut it at 2%"); await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(3000); await t.snap('r1'); print((await page.locator('main').last().innerText()).slice(0,1800));
