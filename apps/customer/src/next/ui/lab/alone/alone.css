@@ -468,6 +468,7 @@
   }
   & .picks .press {
     width: auto;
+    padding-inline: 12px;
     flex: none;
     height: 28px;
     margin: 0;
@@ -512,8 +513,10 @@
     cursor: pointer;
     text-decoration: underline transparent;
     text-underline-offset: 3px;
-    &:hover {
-      text-decoration-color: var(--w3);
+    @media (hover: hover) {
+      &:hover {
+        text-decoration-color: var(--w3);
+      }
     }
   }
   & li > span {
