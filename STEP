@@ -1,60 +1,9 @@
-const verify=(b,m)=>{if(!b)throw Error(m)};
-const hit=key=>page.keyboard.press(key);
-const ask=async(text)=>{
-  await hit('Control+k');
-  const input=page.locator('.cmdPanel input[role=combobox]:visible').first();
-  await input.fill(text,{timeout:10000});
-  const results=page.locator('.cmdPanel [role=option]:visible');
-  await results.first().waitFor({timeout:6000});
-  await page.waitForTimeout(240);
-  const rows=await results.evaluateAll(rs=>rs.map(r=>[r.querySelector('.k-title')?.innerText,r.dataset.is]));
-  print(text,rows.slice(0,3));
-  return rows;
-};
-const away=async()=>{
-  await hit('Escape');
-  await page.locator('.cmdPanel:visible').waitFor({state:'hidden',timeout:5000});
-};
-for(const [width,height] of [[1710,980],[5120,1440]]){
-  print(width,height);
-  await page.setViewportSize({width,height});
-  await page.goto(new URL('/trade/futures?symbol=BTC-PERP',page.url()).href);
-  const size=page.locator('form.orderForm:visible').first().getByRole('textbox',{name:'Size',exact:true});
-  await size.fill('123',{timeout:30000});
-  for(const coin of ['BTC','LINK']){
-    const list=await ask(coin);
-    verify(list[0][1]==='market' && list[0][0].includes(coin),coin+' market first');
-    if(coin==='LINK')verify(list.some(([name])=>name==='Link panels'),'also offer link help');
-    await away();
-  }
-  for(const text of ['link panels','link widgets','widget','add widget','panel']){
-    const list=await ask(text);
-    verify(list[0][0]===(text.startsWith('link')?'Link panels':'Add a panel'),'first match for '+text);
-    if(text==='link panels')await t.snap('links-'+width);
-    if(text!=='panel')await away();
-  }
-  await hit('Enter');
-  const choices=page.locator('.deskAdd .addGrid button:visible');
-  await choices.first().waitFor({timeout:5000});
-  const items=await choices.evaluateAll(bs=>bs.map(b=>{
-    const small=b.querySelector('small'),r=b.getBoundingClientRect(),s=small.getBoundingClientRect();
-    return [b.querySelector('b').innerText,small.innerText,s.bottom<=r.bottom+1&&s.right<=r.right+1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1];
-  }));
-  print(items);
-  await t.snap('add-'+width);
-  verify(items.length===20&&items.every(([,why,fits])=>why&&fits),'All 20 notes fit');
-  const focused=()=>page.evaluate(()=>document.activeElement?.querySelector('b')?.textContent);
-  verify(await focused()===items[0][0],'focus the first choice');
-  await hit('ArrowRight');
-  verify(await focused()===items[1][0],'ArrowRight');
-  await hit('ArrowDown');
-  verify(await focused()===items[3][0],'ArrowDown');
-  await hit('Escape');
-  await choices.first().waitFor({state:'hidden',timeout:5000});
-  const depth=await ask('add depth');
-  verify(depth[0][0]==='Add Depth','Add Depth');
-  await hit('Enter');
-  await page.locator('[data-box^=depth]:visible').first().waitFor({timeout:8000});
-  verify(await size.inputValue()==='123' && !(await page.locator('dialog[open]').count()),'preserved size and no review');
-  print('Add menu, keyboard, Esc and Add Depth passed',width);
-}
+// The hour of the first funding rate of every listed coin, which is when trading there began.
+const ask = async (body) => { for (let i = 0; i < 12; i += 1) { try { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }); if (r.ok) return await r.json(); } catch {} await kit.wait(7000); } throw new Error('no answer'); };
+const meta = await ask({ type: 'meta' });
+const names = meta.universe.filter((u) => !u.isDelisted).map((u) => u.name);
+const mine = names.filter((_, i) => i % 3 === 2);
+print('listed', names.length, 'mine', mine.length);
+const out = [];
+for (const coin of mine) { const f = await ask({ type: 'fundingHistory', coin, startTime: 0 }); out.push(`${coin}:${f[0] ? Math.round(f[0].time / 3600000) : 'none'}:${f.length}`); await kit.wait(2400); }
+for (let i = 0; i < out.length; i += 20) print('BEGAN', out.slice(i, i + 20).join(' '));
