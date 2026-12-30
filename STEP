@@ -1,16 +1,61 @@
-const p = globalThis.ph.page;
-await ph.go('/money'); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'Pay',exact:true}).filter({visible:true}).first().tap();
-await p.waitForTimeout(2500);
-await p.getByRole('button',{name:'By link'}).filter({visible:true}).tap({timeout:8000});
-await p.waitForTimeout(1500);
-await p.getByRole('textbox',{name:/They get|Amount|You give|link/}).filter({visible:true}).first().fill('1.19',{timeout:8000}).catch(async e=>{ print(kit.why(e)); });
-await p.waitForTimeout(1500);
-await p.getByRole('button',{name:/^Review/}).tap({timeout:8000});
-await p.waitForTimeout(6000);
-await ph.snap('ph-link-review');
-await hold(p); await p.waitForTimeout(12000);
-await ph.snap('ph-link-made');
-await p.getByRole('button',{name:'Take back',exact:true}).tap(); await p.waitForTimeout(25000);
-await ph.snap('ph-link-back');
-print(globalThis.psigns.slice(-4).map(s=>s.replace(/\/links\/[^/]+/,'/links/…')));
+await page.goto('/trade/futures?symbol=BTC-PERP');
+const chart = page.locator('canvas[role="application"]').first();
+await chart.waitFor({ timeout: 45000 });
+await page.waitForTimeout(3000);
+const panel = page.locator('[aria-label="Draw"] + [popover]').first();
+const face = page.locator('[aria-label="Draw"]').first();
+const show = async () => {
+  if (!(await panel.isVisible())) await face.click();
+  await panel.waitFor({ timeout: 5000 });
+};
+const hide = async () => {
+  if (await panel.isVisible()) await face.click();
+  await page.waitForTimeout(300);
+};
+const count = async () => {
+  await show();
+  const n = /Remove all (\d+)/.exec(await panel.innerText())?.[1] ?? '0';
+  await hide();
+  return n;
+};
+const choose = async (name) => {
+  await show();
+  await panel.getByRole('button', { name }).first().click();
+  await page.waitForTimeout(400);
+  await hide();
+};
+await choose(/^Level/);
+const b = await chart.boundingBox();
+await page.mouse.click(b.x + b.width * 0.4, b.y + b.height * 0.35);
+await page.waitForTimeout(400);
+await page.getByRole('button', { name: 'Copy', exact: true }).first().click();
+await page.waitForTimeout(400);
+print(`level and its copy: ${await count()}`);
+await t.snap('1-two-drawings');
+await choose(/^Remove all/);
+print(`after Remove all: ${await count()}`);
+await t.snap('2-removed');
+await choose(/^Undo/);
+const back = await count();
+print(`after Undo by button: ${back}`);
+await t.snap('3-undo-by-button');
+if (back === '2') {
+  await choose(/^Remove all/);
+  print(`removed again: ${await count()}`);
+  await chart.focus();
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(400);
+  print(`after Undo by key: ${await count()}`);
+  await t.snap('4-undo-by-key');
+  await chart.focus();
+  await page.keyboard.press('Control+Shift+z');
+  await page.waitForTimeout(400);
+  print(`after Redo by key: ${await count()}`);
+  await chart.focus();
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await chart.waitFor({ timeout: 45000 });
+  await page.waitForTimeout(3000);
+  print(`after Undo and a reload: ${await count()}`);
+}
