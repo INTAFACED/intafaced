@@ -1,10 +1,14 @@
-var q=await home('phone'); var p=q.page; p.setDefaultTimeout(9000);
-var T=async()=>(await p.locator('body').innerText()).replace(/\s+/g,' ');
-await p.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3500);
-print('LAB '+(await T()).slice(600,1500));
-await p.getByRole('button',{name:/You stopped it|over|Stopped/i}).filter({visible:true}).first().click(); await kit.wait(2000);
-print('RUN '+(await T()).slice(0,2300));
-var b=p.getByRole('button',{name:/^Bring its/}).filter({visible:true}).first(); print(await b.innerText().catch(()=>'no back')); await b.click().catch(()=>{});
-for(var i=0;i<8;i++){await kit.wait(2500); var s=await T(); if(!/Bring its/.test(s)) break;}
-print('BACK '+(await T()).slice(0,500)+' … '+(await T()).slice(-900)); await q.snap('a9back');
-await p.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3500); print('MONEY '+(await T()).slice(0,900));
+var t=await home(); page=t.page; page.setDefaultTimeout(9000);
+globalThis.T=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
+await page.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3000);
+await page.getByRole('button',{name:/try/}).filter({visible:true}).filter({hasText:'RSI'}).last().click(); await kit.wait(2000);
+print((await page.getByRole('button',{name:/trade/i}).filter({visible:true}).allInnerTexts()).join(' | ').slice(0,300));
+await page.getByRole('button',{name:/Let it trade/}).filter({visible:true}).first().click(); await kit.wait(1500);
+var f=page.getByRole('form',{name:'Let it trade by itself'});
+await f.getByRole('button',{name:'I know it lost money'}).click();
+for (const [k,v] of [['money','1000'],['each','500'],['day','20'],['total','50']]) await f.locator('input[aria-describedby="alone-about-'+k+'"]').fill(v);
+await kit.wait(800); await f.getByRole('button',{name:'Let it trade',exact:true}).click();
+for(var i=0;i<16;i++){await kit.wait(2000); if(/It trades by itself since/.test(await T())) break;}
+print(i+' '+(await T()).slice(60,900));
+for(var i=0;i<22;i++){await kit.wait(3000); if(/It holds 0/.test(await T())) break;}
+print(i+' '+(await T()).slice(200,700));
