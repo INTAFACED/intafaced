@@ -1,8 +1,19 @@
-await page.setViewportSize({width:5120,height:1440});
-await page.getByRole('button',{name:'Open the desk'}).first().click();
-await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Desks',exact:true}).click();
-await page.getByText('Pro desk',{exact:true}).first().click();
-await page.waitForTimeout(5000);
-print(page.url(), await page.evaluate(()=>({panels:document.querySelectorAll('.panel').length, canvas:document.querySelectorAll('canvas').length, sheets:[...document.styleSheets].map(s=>(s.href||'inline').split('/').pop())})));
-print(await t.snap('pro'));
+const sizes=[[5120,1440,true],[1710,980,false],[1440,900,false]];
+for(const [w,h,cold] of sizes){
+ await page.setViewportSize({width:w,height:h});
+ if(cold){ await page.reload(); await page.waitForTimeout(6000); }
+ const runs=[];
+ for(const word of ['sol','eth','btc']){
+  await page.keyboard.press('Control+k'); await page.keyboard.type(word);
+  await page.waitForTimeout(1500);
+  const s=await page.evaluate(()=>{const a=document.activeElement, d=[...document.querySelectorAll('dialog[open]')]; const x=document.elementFromPoint(20,innerHeight-60);
+    const opts=[...document.querySelectorAll('dialog[open] [role=option]')].slice(0,3).map(o=>o.innerText.replace(/\s+/g,' ').slice(0,45));
+    return {dialogs:d.length, modal:d.every(e=>e.matches(':modal')), focus:a.tagName+' '+(a.getAttribute('role')||''), value:a.value, inDialog:!!a.closest('dialog'), behindHit: x?.closest('dialog')?'dialog':x?.tagName, canvases:document.querySelectorAll('canvas').length, opts}});
+  if(word==='sol') print(await t.snap('search-'+w));
+  runs.push(s);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(700);
+  if(await page.locator('dialog[open]').count()){ await page.keyboard.press('Escape'); await page.waitForTimeout(700); runs.push('needed second Escape') }
+  runs.push({after:await page.evaluate(()=>({dialogs:document.querySelectorAll('dialog[open]').length, focus:document.activeElement.tagName+' '+(document.activeElement.getAttribute('aria-label')||'')}))});
+ }
+ print(w+'x'+h, JSON.stringify(runs));
+}
