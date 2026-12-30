@@ -1,2 +1,4 @@
-print((await say(1500, 'Send to this address')).slice(0, 700)); 
-await holdIt(); for (let i = 0; i < 12; i++) { await S(1500); const s = (await say(1500, 'Back ')).slice(0, 330); if (s !== globalThis.w) print(s); globalThis.w = s; if (/Arrived|It arrived/.test(s)) break; } print(count()); await t.snap('sent'); print(await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').match(/All your money.{0,200}/)?.[0]));
+const f = page.locator('input:visible'); print(await f.evaluateAll((e) => e.map((x) => x.type + '|' + (x.getAttribute('aria-label') || '') + '|' + x.placeholder)));
+await page.locator('input[type=checkbox]').last().check({ timeout: 3000 }).catch(async () => page.getByText('I am not located in').last().click(tm)); 
+await page.keyboard.press('Tab'); const four = page.getByLabel(/last four/i).last(); await four.fill('bEEF', { timeout: 3000 }).catch((e) => print(kit.why(e))); await S(800); await t.snap('four');
+await holdIt(); for (let i = 0; i < 14; i++) { await S(1500); const s = (await say(1500, 'Back ')).slice(0, 330); if (s !== globalThis.w) print(s); globalThis.w = s; if (/Arrived|It arrived/.test(s)) break; } print(count()); await t.snap('sent'); print(await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').match(/All your money.{0,200}/)?.[0]));
