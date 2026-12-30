@@ -1,6 +1,4 @@
-await t.go('/home'); await t.go('/money'); await kit.wait(2000);
-await page.getByRole('button',{name:/Ethereum.*Buy|^Buy/}).filter({hasText:/Ethereum/}).first().click({timeout:4000}).catch(()=>{});
-if(!/ETH/i.test(page.url())){ await page.goto('https://app.local-test.invalid/trade/spot?symbol=ETH-USDC'); await kit.wait(5000); }
-print(page.url().replace('https://app.local-test.invalid','')); await t.snap('eth');
+await t.snap('trade'); 
+print((await form()).slice(0,900));
+await page.getByRole('button',{name:'Buy',exact:true}).first().click(); await kit.wait(3000); await t.snap('trade-buy');
 print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>y&&y.length<60).join(' | ')));
-print(await page.getByRole('radio').evaluateAll(x=>x.map(y=>y.innerText||y.getAttribute('aria-label')||y.labels?.[0]?.innerText)));
