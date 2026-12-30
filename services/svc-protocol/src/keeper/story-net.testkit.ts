@@ -3,7 +3,9 @@ import {
   createTestClient,
   decodeEventLog,
   decodeFunctionData,
+  decodeFunctionResult,
   encodeAbiParameters,
+  encodeFunctionData,
   erc20Abi,
   getAddress,
   http,
@@ -274,8 +276,8 @@ export class StoryNet {
     const at = blockNumber === undefined ? {} : { blockNumber };
     return this.client.readContract({ address: this.deps.keeper, abi, functionName, args, ...at });
   }
-  async most(functionName: 'limitOf' | 'capOf', args: readonly unknown[], block?: bigint) {
-    const [first, second] = pair.parse(await this.read(functionName, args, block));
+  async most(functionName: 'limitOf' | 'capOf', args: readonly unknown[]) {
+    const [first, second] = pair.parse(await this.read(functionName, args));
     return { first, second };
   }
   holds(who: Address, blockNumber?: bigint): Promise<bigint> {
@@ -329,13 +331,35 @@ export class StoryNet {
     if (fact.ok) await this.judged(fact);
     this.facts.push(fact);
   }
+  /** What the contract said right before it: after the block before, and after whatever else came first in its own block. */
+  private async justBefore(fact: Fact, functionName: string, args: readonly unknown[]): Promise<unknown> {
+    const first = this.facts.filter((one) => one.block === fact.block);
+    if (first.length === 0) return this.read(functionName, args, fact.block - 1n);
+    const to = this.deps.keeper;
+    const [block] = await this.client.simulateBlocks({
+      blockNumber: fact.block - 1n,
+      blocks: [
+        {
+          blockOverrides: { number: fact.block, time: BigInt(fact.time) },
+          calls: [
+            ...first.map(({ from, data }) => ({ account: from, to, data })),
+            { to, data: encodeFunctionData({ abi, functionName, args }) },
+          ],
+        },
+      ],
+    });
+    const said = block?.calls ?? [];
+    if (String(said.slice(0, -1).map(({ status }) => status === 'success')) !== String(first.map(({ ok }) => ok)))
+      throw new Error(`block ${fact.block} went another way when it was played again`);
+    return decodeFunctionResult({ abi, functionName, data: said.at(-1)?.data ?? '0x' });
+  }
   /** Money, and the account itself, only go by a rule that stood when they went. */
   private async judged(fact: Fact): Promise<void> {
     const wrong = (why: string) => new Error(`${fact.name} in block ${fact.block}: ${why}`);
     for (const { name, args } of fact.told) {
       if (!['Paid', 'Left', 'OwnerChanged'].includes(name)) continue;
       const safe = address.parse(args.safe);
-      const before = await this.state(safe, fact.block - 1n);
+      const before = stateSchema.parse(await this.justBefore(fact, 'accountOf', [safe]));
       const rests = fact.time < before.frozenUntil;
       const waited = (): boolean => {
         const mine = this.of(safe);
@@ -356,11 +380,10 @@ export class StoryNet {
       } else {
         const [token, to, amount] = [address.parse(args.token), address.parse(args.to), z.bigint().parse(args.amount)];
         if (rests || (fact.from !== before.owner && fact.from !== before.daily)) throw wrong('this key couldn’t pay then');
-        const day = await this.most('limitOf', [safe, token], fact.block - 1n);
-        const each = await this.most('capOf', [safe, token, to], fact.block - 1n);
-        if (this.spent(safe, { token, since: fact.time - DAY }) + amount > day.first) throw wrong('more than the limit of a day');
-        if (this.spent(safe, { token, since: fact.time - DAY, to }) + amount > each.first)
-          throw wrong('more than the limit of a day to one');
+        const [day] = pair.parse(await this.justBefore(fact, 'limitOf', [safe, token]));
+        const [each] = pair.parse(await this.justBefore(fact, 'capOf', [safe, token, to]));
+        if (this.spent(safe, { token, since: fact.time - DAY }) + amount > day) throw wrong('more than the limit of a day');
+        if (this.spent(safe, { token, since: fact.time - DAY, to }) + amount > each) throw wrong('more than the limit of a day to one');
       }
     }
   }
