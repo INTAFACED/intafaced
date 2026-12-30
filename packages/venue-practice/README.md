@@ -54,6 +54,10 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
   - What was signed for the account before never reaches the next one.
   - A deposit belongs to the account that stood there when it was sent. So right before another account takes a place, the chain is read
     up to that moment: what is in a block is credited first, what is sent holds the change back, and a chain that can't be read refuses it.
+- **Accounts beside the main one** (`create_sub_account`, `sub_account_transfer`), so that a strategy trades on dollars of its own. One begins with nothing.
+  What moves between the two is one write of both accounts (`changeBoth`), an `own_move:` entry on each and a profit on neither.
+  - Orders, positions, limits and trading keys of the two never mix, and only the owner's wallet moves dollars. They leave for a wallet from the main account alone.
+  - Each belongs to the account it was opened from. A fresh start or a copy waits until nothing is open beside it, and whoever goes back finds them there.
 - **More dollars while it goes on.** An account that runs can be given whole dollars on top, with positions and orders left as they are.
   They are a `grant:n` entry: money that came in, never profit, so no result, fee or daily loss changes with them. How many it had is part of the key, so
   two windows that saw the same account give it once.

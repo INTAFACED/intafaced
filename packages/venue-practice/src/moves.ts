@@ -60,6 +60,25 @@ export function give(
   tx.arrivals.push({ arrivalId: `granted:${tx.state.no}-${nth}`, kind: 'transfer_in', asset, amount, arrivedAt: tx.now });
 }
 
+/** From one account of a person to another of theirs. It is money that went or came on both and a profit on neither. */
+export function moveOwn(
+  from: AccountChange,
+  to: AccountChange,
+  { nonce, asset, amount, places }: { readonly nonce: string; readonly asset: string; readonly amount: Amount; readonly places: OwnPlaces },
+): void {
+  const moved = { moveId: `own-move:${nonce}`, with: 'sub_account', asset, amount, movedAt: from.now } as const;
+  from.put('own_move', moved.moveId, -amount);
+  to.put('own_move', moved.moveId, amount);
+  from.ownMoves.push({ ...moved, direction: 'out', place: places.to });
+  to.ownMoves.push({ ...moved, direction: 'in', place: places.from });
+}
+
+/** The addresses the two accounts are known by. */
+interface OwnPlaces {
+  readonly from: string;
+  readonly to: string;
+}
+
 /** What reaches the wallet. */
 export const arrivesOf = (w: Withdrawn): Amount => {
   const kept = w.networkFee.known ? w.networkFee.value : ZERO;

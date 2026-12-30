@@ -15,6 +15,7 @@ import {
   type UserVenueLiquidation,
   type UserVenueMarginChange,
   type UserVenueOrderRecord,
+  type UserVenueOwnMove,
   type UserVenueWithdrawal,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
@@ -55,6 +56,8 @@ CREATE INDEX IF NOT EXISTS actions_at ON actions (at);
 CREATE TABLE IF NOT EXISTS points (account INTEGER NOT NULL, at INTEGER NOT NULL, value TEXT NOT NULL, pnl TEXT NOT NULL, PRIMARY KEY (account, at)) STRICT;
 CREATE TABLE IF NOT EXISTS copies (account INTEGER PRIMARY KEY, before INTEGER NOT NULL, body TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS runs (account INTEGER PRIMARY KEY, kept_at INTEGER, since INTEGER) STRICT;
+CREATE TABLE IF NOT EXISTS sub_accounts (id TEXT PRIMARY KEY, account INTEGER NOT NULL UNIQUE, main INTEGER NOT NULL, name TEXT NOT NULL, UNIQUE (main, name)) STRICT;
+CREATE TABLE IF NOT EXISTS own_moves (account INTEGER NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, id)) STRICT;
 CREATE TABLE IF NOT EXISTS copy_charts (account INTEGER PRIMARY KEY, points TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS pasts (account INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS past_fills (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
@@ -64,7 +67,8 @@ CREATE TABLE IF NOT EXISTS builders (builder TEXT PRIMARY KEY, earned TEXT NOT N
 `;
 
 export interface Entry {
-  readonly kind: 'start' | 'grant' | 'fill' | 'funding' | 'covered' | 'forfeit' | 'coin' | 'deposit' | 'withdrawal' | 'returned' | 'copy';
+  readonly kind:
+    'start' | 'grant' | 'fill' | 'funding' | 'covered' | 'forfeit' | 'coin' | 'deposit' | 'withdrawal' | 'returned' | 'copy' | 'own_move';
   /** The business key of this movement. The same key on the same account is refused, so nothing is ever booked twice. */
   readonly ref: string;
   readonly amount: Amount;
@@ -75,6 +79,14 @@ export interface CoinEntry {
   readonly coin: string;
   readonly ref: string;
   readonly amount: Amount;
+}
+
+/** An account beside the main one of the same person. `main` is the number of the account it was opened from, and it goes where that one goes. */
+export interface SubAccount {
+  readonly id: string;
+  readonly no: number;
+  readonly main: number;
+  readonly name: string;
 }
 
 export type Withdrawn = UserVenueWithdrawal & { readonly requestedAt: Date; readonly destination: string };
@@ -91,6 +103,9 @@ export interface Change {
   readonly coinEntries: readonly CoinEntry[];
   readonly arrivals: readonly UserVenueArrival[];
   readonly withdrawals: readonly Withdrawn[];
+  readonly ownMoves: readonly UserVenueOwnMove[];
+  /** Opened by this very change, with nothing in it. */
+  readonly opens: { readonly state: AccountState; readonly sub: SubAccount } | null;
   readonly orders: readonly PlacedOrder[];
   readonly fills: readonly UserVenueFill[];
   readonly fundings: readonly UserVenueFundingPayment[];
@@ -380,11 +395,34 @@ export class PracticeStore {
 
   open(owner: string, at: Date): AccountState {
     const state = this.atomic(() => this.opened(newAccount(this.nextNo(), owner, at)));
-    this.versions.set(state.no, 0);
-    this.snapshots.set(state.no, { booked: ZERO, coins: new Map(), ownMargins: new Map() });
-    this.seqs.set(state.no, { entry: 0, coin: 0, fill: 0 });
-    this.forgetLists(state.no);
+    this.isNew(state.no);
     return state;
+  }
+
+  private isNew(no: number): void {
+    this.versions.set(no, 0);
+    this.snapshots.set(no, { booked: ZERO, coins: new Map(), ownMargins: new Map() });
+    this.seqs.set(no, { entry: 0, coin: 0, fill: 0 });
+    this.forgetLists(no);
+  }
+
+  /** The accounts beside this one, the first opened first. */
+  subAccounts(main: number): SubAccount[] {
+    return this.rows('SELECT id, account, name FROM sub_accounts WHERE main = ? ORDER BY account', main).map((r) => ({
+      id: text(r, 'id'),
+      no: whole(r, 'account'),
+      main,
+      name: text(r, 'name'),
+    }));
+  }
+
+  ownMoves(no: number): UserVenueOwnMove[] {
+    return this.rows('SELECT body FROM own_moves WHERE account = ? ORDER BY at, id', no).map((r) => thaw(text(r, 'body')));
+  }
+
+  ownMove(no: number, id: string): UserVenueOwnMove | null {
+    const r = this.row('SELECT body FROM own_moves WHERE account = ? AND id = ?', no, id);
+    return r ? thaw(text(r, 'body')) : null;
   }
 
   private opened(state: AccountState): AccountState {
@@ -745,6 +783,7 @@ export class PracticeStore {
   /** What is kept in memory follows, once it is on disk. */
   private took(change: Change, version: number, committed: WrittenChange): void {
     const { no } = change.state;
+    if (change.opens) this.isNew(change.opens.state.no);
     this.versions.set(no, version + 1);
     this.snapshots.set(no, committed.snapshot);
     this.seqs.set(no, committed.seqs);
@@ -807,6 +846,13 @@ export class PracticeStore {
     }
     for (const a of change.arrivals)
       this.run('INSERT INTO arrivals (account, id, at, body) VALUES (?, ?, ?, ?)', no, a.arrivalId, a.arrivedAt.getTime(), freeze(a));
+    for (const m of change.ownMoves)
+      this.run('INSERT INTO own_moves (account, id, at, body) VALUES (?, ?, ?, ?)', no, m.moveId, m.movedAt.getTime(), freeze(m));
+    if (change.opens) {
+      const { state: opened, sub: beside } = change.opens;
+      this.opened(opened);
+      this.run('INSERT INTO sub_accounts (id, account, main, name) VALUES (?, ?, ?, ?)', beside.id, beside.no, beside.main, beside.name);
+    }
     for (const w of change.withdrawals)
       this.run(
         'INSERT INTO withdrawals (account, nonce, pending, at, body) VALUES (?, ?, ?, ?, ?) ON CONFLICT (account, nonce) DO UPDATE SET pending = excluded.pending, body = excluded.body',

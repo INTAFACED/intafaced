@@ -6,6 +6,7 @@ import type {
   UserVenueLiquidation,
   UserVenueMarginChange,
   UserVenueOrder,
+  UserVenueOwnMove,
   VenueMarginMode,
 } from '@intafaced/venue-contracts';
 import type { AccountState, FarBooks, OpenLiquidation, PlacedOrder, Position } from './account.js';
@@ -73,6 +74,8 @@ export class AccountChange {
   coinEntries: CoinEntry[] = [];
   arrivals: UserVenueArrival[] = [];
   withdrawals: Withdrawn[] = [];
+  ownMoves: UserVenueOwnMove[] = [];
+  opens: Change['opens'] = null;
   fills: UserVenueFill[] = [];
   fundings: UserVenueFundingPayment[] = [];
   /** What of a late payment no longer reached the account, from which moment on. */
@@ -149,6 +152,8 @@ export class AccountChange {
       this.coinEntries.length === 0 &&
       this.arrivals.length === 0 &&
       this.withdrawals.length === 0 &&
+      this.ownMoves.length === 0 &&
+      this.opens === null &&
       this.fills.length === 0 &&
       this.fundings.length === 0 &&
       this.marginChanges.length === 0 &&
@@ -175,6 +180,8 @@ export class AccountChange {
       this.coinEntries.length = 0;
       this.arrivals.length = 0;
       this.withdrawals.length = 0;
+      this.ownMoves.length = 0;
+      this.opens = null;
       this.fills.length = 0;
       this.fundings.length = 0;
       this.unreached.length = 0;
@@ -193,8 +200,8 @@ export class AccountChange {
 
   /** Does all of `work`, or none of it. */
   attempt<T>(work: () => T): T {
-    const { entries, coinEntries, arrivals, withdrawals, fills, fundings, unreached, marginChanges, taken } = this;
-    const lists: unknown[][] = [entries, coinEntries, arrivals, withdrawals, fills, fundings, unreached, marginChanges, taken];
+    const { entries, coinEntries, arrivals, withdrawals, ownMoves, fills, fundings, unreached, marginChanges, taken } = this;
+    const lists: unknown[][] = [entries, coinEntries, arrivals, withdrawals, ownMoves, fills, fundings, unreached, marginChanges, taken];
     const lengths = lists.map((list) => list.length);
     const kept = {
       state: cloneAccountState(this.state),
@@ -204,6 +211,7 @@ export class AccountChange {
       ended: new Map(this.ended),
       joined: new Map(this.joined),
       dirty: this.dirty,
+      opens: this.opens,
     };
     try {
       return work();
@@ -230,6 +238,8 @@ export class AccountChange {
       coinEntries: this.coinEntries,
       arrivals: this.arrivals,
       withdrawals: this.withdrawals,
+      ownMoves: this.ownMoves,
+      opens: this.opens,
       orders,
       fills: this.fills,
       fundings: this.fundings,
