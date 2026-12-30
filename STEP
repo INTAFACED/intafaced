@@ -1,5 +1,8 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button',{name:/Test an idea/}).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/Trades by itself|On SOL/}).first().click(); await page.waitForTimeout(2500);
-await t.snap('trading');
-const x=await page.locator('body').innerText(); print(x.slice(0,1400));
+await page.getByRole('button',{name:'Stop it and close'}).click(); await page.waitForTimeout(400);
+print('buttons now', (await page.locator('button:visible').allInnerTexts()));
+const confirm = page.getByRole('button',{name:/^(Yes|Stop it and close|Stop and close|Stop)/}).last();
+await confirm.click({timeout:2000}).catch(()=>{});
+const t0=Date.now(), seen=[]; let shot=0;
+while(Date.now()-t0<25000){ const x=await page.locator('body').innerText().catch(()=>''); const s=x.split('\n').filter(l=>/has (made|lost)|It (made|lost|broke|has)|closed no trade|closed \d|clos|Too early|Stopped|came back|back to|holds/i.test(l)).join(' | '); if(seen.at(-1)!==s){seen.push(s); print(((Date.now()-t0)/1000).toFixed(1),s); if(shot<3) await t.snap('closing'+(shot++));} await page.waitForTimeout(100); }
+const x=await page.locator('body').innerText(); print(x.slice(0,1500));
