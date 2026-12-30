@@ -1,0 +1,30 @@
+// The app's own next questions carry the header and the wallet; both stay on this machine.
+const seen = {};
+const onReq = (q) => { if (q.url().includes('/api/') && q.headers().authorization) seen.auth = q.headers().authorization; };
+const onRes = async (r) => { if (r.url().includes('embeddedWallet.status')) { const t = await r.text().catch(() => ''); const m = /"wallet":(\{[^{}]*\})/.exec(t); if (m) seen.wallet = JSON.parse(m[1]); seen.raw = t.replace(/"signerTicket":"[^"]*"/g, '"signerTicket":"…"').slice(0, 900); } };
+page.on('request', onReq); page.on('response', onRes);
+await page.reload();
+for (let i = 0; i < 60 && !(seen.auth && seen.wallet); i++) await page.waitForTimeout(500);
+const inPage = (method, path, body, headers) => page.evaluate(async ([m, p, b, h]) => {
+  const r = await fetch(p, { method: m, headers: { ...h, ...(b === undefined ? {} : { 'content-type': 'application/json' }) }, ...(b === undefined ? {} : { body: JSON.stringify(b) }) });
+  const t = await r.text(); let j; try { j = JSON.parse(t) } catch { j = t.slice(0, 400) }
+  return { s: r.status, b: j };
+}, [method, path, body, headers ?? {}]);
+const api = (method, path, body) => inPage(method, '/api/onchain' + path, body, { authorization: seen.auth });
+const W = seen.wallet?.address;
+const prov = (what, body) => inPage('POST', '/__test-wallet-provider/client/' + what, body);
+const act = (what, payload) => prov(what, { walletId: seen.wallet.providerWalletId, payload, ticket: seen.wallet.signerTicket });
+const rpc = async (method, params) => (await prov('rpc', { method, params, chainId: 11155111 })).b?.result ?? null;
+print({ wallet: W, keys: Object.keys(seen.wallet ?? {}), raw: seen.wallet ? undefined : seen.raw, auth: !!seen.auth });
+print({ chain: await rpc('eth_chainId', []), block: await rpc('eth_blockNumber', []) });
+const pr = await api('POST', `/v1/wallets/${W}/proof`);
+print(pr);
+const sg = await act('signtyped', { typedData: pr.b.typedData });
+print({ s: sg.s, keys: Object.keys(sg.b ?? {}), b: sg.s === 200 ? undefined : sg.b });
+if (sg.s === 200) print(await api('POST', `/v1/wallets/${W}/prove`, { at: pr.b.at, signature: sg.b.signature }));
+print(await api('POST', `/v1/wallets/${W}/practice-money`));
+print(await api('POST', `/v1/wallets/${W}/practice-money`));
+const q = await api('POST', '/v1/quotes', { wallet: W, sellToken: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', buyToken: '0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14', sellAmount: '1000', slippageBps: 50 });
+print(q);
+const v = await api('GET', `/v1/wallets/${W}`);
+print(v);
