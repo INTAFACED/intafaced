@@ -1,3 +1,5 @@
-await t.snap('01-home');
-await t.go('/money').catch(e=>print(e.message));
-print((await page.locator('main, body').first().innerText()).slice(0,1500));
+await page.getByRole('button',{name:/Somebody new/}).first().click().catch(async e=>{print(e.message); await page.getByText('Somebody new').first().click()});
+await page.waitForTimeout(2000);
+await t.snap('02-somebody-new');
+print((await page.locator('main, body').first().innerText()).slice(0,900));
+print((await page.locator('input').evaluateAll(a=>a.map(i=>[i.getAttribute('aria-label')||i.placeholder||i.name, i.type]))));
