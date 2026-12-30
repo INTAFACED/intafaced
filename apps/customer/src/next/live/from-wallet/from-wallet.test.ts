@@ -2583,8 +2583,8 @@ function dice(seed: number) {
   return { next, whole, one: <T>(list: readonly [T, ...T[]]): T => list[whole(0, list.length - 1)] ?? list[0] };
 }
 type Dice = ReturnType<typeof dice>;
-const rounds = async (play: (r: Dice) => Promise<void>): Promise<void> => {
-  for (const seed of SEEDS)
+const rounds = async (play: (r: Dice) => Promise<void>, seeds: readonly number[] = SEEDS): Promise<void> => {
+  for (const seed of seeds)
     await play(dice(seed)).catch((err: unknown) => {
       throw new Error(`seed ${seed}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     });
@@ -2721,14 +2721,13 @@ describe(`${SEEDS.length} random rounds, the last from seed ${SEEDS.at(-ROUNDS)}
   it('send nothing more from a tab that slept through a stop or a sign-out, whatever the other tabs did meanwhile', async () => {
     let [slept, stopped, went] = [0, 0, 0];
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      await rounds(async (r) => {
+    const plays =
+      ({ quiet }: { quiet: boolean }) =>
+      async (r: Dice): Promise<void> => {
         localStorage.clear();
         const b = browser({ permits: true }),
           ask = anyAsk(r),
-          sleeps = r.whole(1, 24),
-          // Now and then nobody ends anything, whatever the dice say: then the order goes on after all. Without enough of those the rest would prove little.
-          quiet = sleeps % 6 === 1;
+          sleeps = r.whole(1, 24);
         let [moment, ready] = [0, false];
         let wakes: (() => void) | null = null;
         const [two, three] = [b.tab(2), b.tab(3)],
@@ -2793,7 +2792,11 @@ describe(`${SEEDS.length} random rounds, the last from seed ${SEEDS.at(-ROUNDS)}
         // What lay with the sleeping tab's wallet already had its number.
         const numbers = others.flatMap((x) => x.pay.mock.calls.map(([, , number]) => number));
         expect(new Set(numbers).size, `a number for each transaction: ${numbers.join(' ')}`).toBe(numbers.length);
-      });
+      };
+    try {
+      await rounds(plays({ quiet: false }));
+      // Beside all of those some in which nobody ends anything, so that the order goes on after all. Else it might as well never go on.
+      await rounds(plays({ quiet: true }), SEEDS.slice(-Math.ceil(ROUNDS / 5)));
     } finally {
       vi.useRealTimers();
     }
