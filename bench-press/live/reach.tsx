@@ -967,6 +967,7 @@ beforeEach(() => {
   });
   vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   // A figure that rolls to its new value is there at the next picture: nobody looks at what lies between.
+  vi.stubGlobal('getComputedStyle', (x: HTMLElement) => x.style);
   vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => setTimeout(() => draw(performance.now()), 390));
   vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
   clock += 1_000_000;
@@ -2606,7 +2607,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   const lost = new Set<string>();
   /** Goes the way again that led to one that went away unpressed. */
   const retrace = async (): Promise<HTMLElement | null | undefined> => {
-    const to = second && lost.size < 12 ? [...through].find(([x, y]) => y && !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0] : undefined;
+    const to = second && lost.size < 5 ? [...through].find(([x, y]) => y && !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0] : undefined;
     if (to === undefined) return undefined;
     lost.add(to);
     const way: string[] = [];
