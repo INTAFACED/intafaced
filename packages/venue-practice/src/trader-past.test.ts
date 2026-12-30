@@ -50,12 +50,13 @@ const history = (all: readonly RealFill[], { newest, most, keeps = all.length }:
   return { asked, reads };
 };
 
+const PRICES: TraderPastOptions['prices'] = { pastCandles: async () => [], pastFunding: async () => ({ rows: [], isFull: false }) };
 let server: http.Server;
 afterEach(() => new Promise((done) => server.close(done)));
 async function door(options: Partial<TraderPastOptions>) {
   const past = traderPast({
     addresses: null,
-    prices: { pastCandles: async () => [] },
+    prices: PRICES,
     listed: () => [] as readonly ListedCoin[],
     book: () => Promise.reject(new Error('no book')),
     dexs: [],
@@ -226,9 +227,24 @@ it('no refusal names the address, and whoever asks for somebody outside this mac
 it('past prices go out in the small share of this reader, and without the bar that is still open', async () => {
   const asked: unknown[] = [];
   const bar = { openMs: END - DAY, open: '1', high: '3', low: '0.5', close: '2', volume: '9' };
-  const ask = await door({ prices: { pastCandles: async (q) => (asked.push(q), [bar]) } });
+  const ask = await door({ prices: { ...PRICES, pastCandles: async (q) => (asked.push(q), [bar]) } });
   expect((await ask('bars', { coin: 'BTC', interval: '1h', startMs: END - DAY, endMs: END })).body).toEqual([
     [END - DAY, '1', '3', '0.5', '2'],
   ]);
   expect(asked).toMatchObject([{ coin: 'BTC', interval: '1h', startMs: END - DAY, endMs: END - 1, turn: 'follow' }]);
+});
+
+// Catches: a page of rates cut off in the middle and told as if it were all, so that the hours behind it count as nothing.
+it('what a long paid a short each hour is told as the exchange wrote it down, and never a page that was cut off', async () => {
+  const asked: unknown[] = [];
+  const rows = [{ timeMs: END - 3_600_000, rate: '-0.0000077877', premium: null }];
+  const past = (isFull: boolean): Partial<TraderPastOptions> => ({
+    prices: { ...PRICES, pastFunding: async (q) => (asked.push(q), { rows, isFull }) },
+  });
+  const question = { coin: 'xyz:BOT', startMs: END - DAY, endMs: END };
+  const ask = await door(past(false));
+  expect((await ask('rates', question)).body).toEqual([{ coin: 'xyz:BOT', atMs: END - 3_600_000, rate: '-0.0000077877' }]);
+  expect(asked).toMatchObject([question]);
+  server.close();
+  expect((await (await door(past(true)))('rates', question)).status).toBe(400);
 });

@@ -8,6 +8,7 @@ import type { TestDatabase } from '@intafaced/db';
 import { formatAmount, parseAmount as a, sub } from '@intafaced/ledger-client/money';
 import type { PreparedVenueAction } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
+import { UserVenueDoorError } from '../../venue/user-venue-door.js';
 import { EverythingOff } from './everything-off.js';
 import type { AsksStill, StillActs } from './still-acts.js';
 import { labTests, type LabTests } from './lab-tests.js';
@@ -678,6 +679,34 @@ describe('the door to strategies that trade by themselves', () => {
     expect(formatAmount((await w.look(account)).equity)).toBe('0');
     const homeward = w.sent.filter(({ intent }) => intent.kind === 'sub_account_transfer' && intent.direction === 'out_of_sub_account');
     expect(homeward).toHaveLength(1);
+    expect((await w.first.runs.start(w.person, {}, w.asked(account), 'DE')).state).toBe('signing');
+  });
+
+  // Catches: a second press in the moment before the first one's signature is stored, that lets the account go under it or asks for one more signature.
+  it('takes several presses at the same moment as one, and asks for nothing more to sign', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { runId, account, back } = await over(w, caller);
+    const [sends, goesOn] = [moment(), moment()];
+    const submit = w.first.door.submit.bind(w.first.door);
+    let presses = 0;
+    w.first.door.submit = async (...args) => {
+      presses += 1;
+      if (presses > 1) throw new UserVenueDoorError('TEST: being sent now', 'idempotency.in_progress', 409);
+      sends.now();
+      await goesOn.is;
+      return submit(...args);
+    };
+    const first = caller.bringBack(back);
+    await sends.is;
+    await expect(caller.bringBack(back)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    await expect(w.first.runs.start(w.person, {}, w.asked(account), 'DE')).rejects.toMatchObject({ code: 'quant.signal_account_in_use' });
+    goesOn.now();
+    expect(await first).toEqual({ amount: null, sign: null });
+    w.first.door.submit = submit;
+    // Whoever was told to ask again does, and then the account is free.
+    expect(await caller.bringBack(back)).toEqual({ amount: null, sign: null });
+    expect(await caller.bringBack({ runId })).toEqual({ amount: null, sign: null });
     expect((await w.first.runs.start(w.person, {}, w.asked(account), 'DE')).state).toBe('signing');
   });
 

@@ -1,4 +1,14 @@
-import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
 import { DeskEntry } from '../../base/desk-entry';
 import { pageSize } from '../../base/size';
 import { base, Icon, Pair, useFeed, usePlug, useShell, useStored, val } from './core';
@@ -79,6 +89,47 @@ export function Keys() {
     </Card>
   );
 }
+/** The chart with the keyboard, never one under a resting pointer: that must not retarget a trade. */
+const chartInFocus = () => document.activeElement?.closest<HTMLElement>('.summit .chart');
+/**
+ * The market of that chart, for as long as it has the keyboard. The button that names it can take the keyboard without changing what it says, and so
+ * can a window over the desk, where no key belongs to the desk until it is gone.
+ */
+function useChartInFocus(market: string, button: RefObject<HTMLButtonElement | null>) {
+  const [id, set] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    // A chart also takes another market, or leaves the desk, without a word from the focus.
+    const changes = new MutationObserver(changed),
+      desk = document.querySelector('.summit .workArea'),
+      wakes = new MutationObserver(changed);
+    if (desk) wakes.observe(desk, { attributeFilter: ['inert'] });
+    function look() {
+      const chart = chartInFocus();
+      changes.disconnect();
+      if (chart)
+        for (let at = document.activeElement; at; at = at.parentElement)
+          changes.observe(at, { childList: true, attributeFilter: ['data-market'] });
+      set(chart?.dataset.market ?? null);
+    }
+    function changed() {
+      if (!desk?.hasAttribute('inert') && (!button.current || document.activeElement !== button.current)) look();
+    }
+    const moved = (e: FocusEvent) => {
+      // On its way to another place, which says so itself.
+      if (e.type === 'focusin' || !e.relatedTarget) changed();
+    };
+    look();
+    document.addEventListener('focusin', moved);
+    document.addEventListener('focusout', moved);
+    return () => {
+      changes.disconnect();
+      wakes.disconnect();
+      document.removeEventListener('focusin', moved);
+      document.removeEventListener('focusout', moved);
+    };
+  }, [market, button]);
+  return id;
+}
 export function DeskKeys() {
   const { market, review, popup, prepare, tell } = useShell(),
     p = usePlug(),
@@ -89,6 +140,9 @@ export function DeskKeys() {
     { takers } = useStopMove();
   const timer = useRef<number | null>(null),
     [holding, set] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null),
+    chart = useChartInFocus(market, button),
+    named = chart ?? market;
   const stop = useCallback(() => {
     if (timer.current != null) window.clearTimeout(timer.current);
     timer.current = null;
@@ -113,8 +167,7 @@ export function DeskKeys() {
     const chord = shortcut(e),
       action = chord && Object.keys(keys).find((k) => keys[k] === chord);
     if (!action || (action !== 'Shortcuts' && (e.ctrlKey || e.altKey || e.metaKey))) return;
-    // Keyboard focus chooses a chart. A resting pointer on another market must not retarget a trade.
-    const id = document.activeElement?.closest<HTMLElement>('.summit .chart')?.dataset.market ?? market;
+    const id = button.current && document.activeElement === button.current ? named : (chartInFocus()?.dataset.market ?? market);
     e.preventDefault();
     if (action === 'Close market') {
       start(id);
@@ -172,23 +225,26 @@ export function DeskKeys() {
     };
     // Another market, other keys or a switch lets go of a key that is held.
   }, [market, keyMap, enabled, start, stop, popup, prepare]);
-  if (p.mode === 'watching' || (!holding && !val(positions)?.some((r) => r.market === market))) return null;
+  if (p.mode === 'watching' || (!holding && !val(positions)?.some((r) => r.market === named))) return null;
   return (
     <button
+      ref={button}
       className={'dangerAction ' + (holding ? 'holding warn' : '')}
       onPointerDown={(e) => {
-        if (e.button === 0) start(market);
+        if (e.button === 0) start(named);
+      }}
+      onMouseDown={(e) => {
+        // A press leaves the keyboard in the chart, so that the next one means the same market.
+        if (chart) e.preventDefault();
       }}
       onPointerCancel={stop}
       onPointerUp={stop}
       onPointerLeave={stop}
       onClick={(e) => {
-        if (!e.detail) review({ do: 'close', market, share: '1', kind: 'market', orders: 'cancel' });
+        if (!e.detail) review({ do: 'close', market: named, share: '1', kind: 'market', orders: 'cancel' });
       }}
     >
-      {holding
-        ? 'Release to cancel'
-        : (enabled ? 'Hold ' + keys['Close market'] : 'Hold') + ' to review closing ' + base(holding ?? market)}
+      {holding ? 'Release to cancel' : (enabled ? 'Hold ' + keys['Close market'] : 'Hold') + ' to review closing ' + base(named)}
     </button>
   );
 }

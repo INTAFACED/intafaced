@@ -10,7 +10,7 @@ import { useKnown, usePlug, cash } from '../../columns/kit.tsx';
 import { dateWords, timeWords } from '../../columns/locale.ts';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
-import { DAY, linkOf, linkTo, long } from './ends.ts';
+import { addressIn, DAY, linkBad, linkTo, long } from './ends.ts';
 import { Heard, Order } from './order.tsx';
 import { Setting, short, Square, startFrom } from './protect.tsx';
 
@@ -205,7 +205,17 @@ export function Circle({ account, asked }: { account: Account; asked: Asked | nu
 }
 
 /** What to do now. On the Mac beside the picture, on the phone the whole sheet. */
-export function Rescue({ old, phone, go }: { old: Old; phone?: boolean; go(act: Act): void }): JSX.Element {
+export function Rescue({
+  old,
+  of,
+  phone,
+  go,
+}: {
+  old: Old;
+  /** The account, where the link that led here says it. */ of?: string | undefined;
+  phone?: boolean;
+  go(act: Act): void;
+}): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
     account = useKnown(part?.account) ?? null,
@@ -225,22 +235,28 @@ export function Rescue({ old, phone, go }: { old: Old; phone?: boolean; go(act: 
     return 'refused' in seen ? seen : part!.send(seen);
   };
   if (!part || !offer) return <p className="y-say">It isn’t offered here.</p>;
-  if (!account) return <Which follow={(it) => work(() => part.follow(it))} said={said} busy={busy} />;
+  if (!account) return <Which first={addressIn(of) ?? ''} follow={(it) => work(() => part.follow(it))} said={said} busy={busy} />;
   return <Steps {...{ old, phone: phone ?? false, offer, account, mine, said, busy, part, go }} held={key} work={work} press={press} />;
 }
 function Which({
+  first,
   follow,
   said,
   busy,
 }: {
+  first: string;
   follow(address: string): Promise<void>;
   said: Refused | ProtectedOutcome | null;
   busy: boolean;
 }): JSX.Element {
-  const [address, set] = useState('');
+  const [address, set] = useState(first);
   return (
     <div className="k-set">
-      <p className="y-lead">Which account is it? A friend can read its address to you: it stands in their app under “People you help”.</p>
+      <p className="y-lead">
+        {first
+          ? 'This is the account your link names. Go on if it is yours.'
+          : 'Which account is it? A friend can send you its link: it stands in their app under “People you help”.'}
+      </p>
       <input
         className="k-field"
         value={address}
@@ -334,7 +350,7 @@ function Steps({
               {busy ? 'Your phone asks you…' : 'Make a new main key'}
             </Press>
           ) : (
-            <Square of={linkOf(old === 'lost' ? 'key lost' : 'key taken')} label="A code that opens this on your phone" />
+            <Square of={linkBad(old === 'lost' ? 'key lost' : 'key taken', account.address)} label="A code that opens this on your phone" />
           )}
         </>
       ) : it.step === 'friends' && asked && mine ? (
@@ -401,8 +417,8 @@ async function shutAll(
   return wrong ?? { result: 'done', words: 'Nothing leaves by the limit any more.' };
 }
 export const Letters = ({ of }: { of: string }): JSX.Element => (
-  <p className="k-letters" aria-label={of.split('').join(' ')}>
-    {of.match(/.{1,4}/g)?.map((four, i) => (
+  <p className="k-letters" aria-label={of.replaceAll('-', '').split('').join(' ')}>
+    {of.split('-').map((four, i) => (
       <span key={i}>{four}</span>
     ))}
   </p>

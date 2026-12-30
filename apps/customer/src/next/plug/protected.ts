@@ -110,9 +110,12 @@ export interface Account {
   readonly happened: readonly Happened[];
   readonly whole: boolean;
 }
-/** An account of somebody else that names this person's wallet. */
+/** An account of somebody else that names this person's wallet, as a guardian, as the heir, or as both. */
 export interface Helped {
-  readonly as: 'guardian' | 'heir';
+  /** Whose it is, by the address of the account, as this person calls them. */
+  readonly who: Someone;
+  readonly guardian: boolean;
+  readonly heir: boolean;
   readonly account: Account;
 }
 /** Before there is an account: what it would stand on. */
@@ -169,8 +172,8 @@ export interface LimitDraft {
 }
 /** All that is set, said at once. */
 export interface Settings {
-  /** The everyday wallet. */
-  readonly everyday: string;
+  /** The everyday wallet. Null: none yet. Only an heir begins like that, because the wallet they come with owns it from then on. */
+  readonly everyday: string | null;
   readonly limits: readonly LimitDraft[];
   readonly guardians: readonly Someone[];
   readonly need: number;
@@ -178,6 +181,12 @@ export interface Settings {
   readonly overrule: number;
   readonly heir: Someone | null;
   readonly silence: number;
+}
+/** What somebody typed of a set-up that isn't there yet. */
+export interface Draft {
+  readonly aDay: Dec;
+  readonly guardians: readonly Someone[];
+  readonly heir: Someone | null;
 }
 export type ProtectedOrder =
   | ({ do: 'protect' } & Settings)
@@ -214,8 +223,8 @@ export interface ProtectedReviewed {
   readonly signs: 'main key' | 'everyday wallet';
   /** The most the network takes for it, in its own coin. */
   readonly fee: { readonly asset: string; readonly amount: Dec };
-  /** The main key has too little of that coin, so the everyday wallet gives it this first. */
-  readonly gift: { readonly asset: string; readonly amount: Dec } | null;
+  /** What the everyday wallet gives the main key of that coin. `first`: it has too little for this one. Else it is filled up afterwards, if that wallet can. */
+  readonly gift: { readonly asset: string; readonly amount: Dec; readonly first: boolean } | null;
   /** What this choice of guardians can do for the person and against them, with its numbers. It stands above the button. Null: nothing about it changes. */
   readonly means: string | null;
   /** Seconds until it counts, after this press and before a second one. Null: at once. */
@@ -238,6 +247,12 @@ export interface Protected {
   readonly key: Live<MainKey | null>;
   /** What the main key on this device has for the network's fee. Without it nothing can be stopped, so it is said before it is needed. */
   readonly fuel: Live<{ readonly asset: string; readonly has: Dec; readonly low: boolean }>;
+  /**
+   * It stays on this device until the account is there. Each friend's address is fetched out of another app, and a phone may start this page anew
+   * meanwhile. Null: nothing was typed.
+   */
+  readonly draft: Live<Draft | null>;
+  keep(draft: Draft): void;
   /** Asks the device twice, and only a key that comes back the same is kept. */
   makeKey(): Promise<MainKey | Refused>;
   /** One that is on this device already, though this browser doesn't remember it. */
@@ -247,6 +262,8 @@ export interface Protected {
   send(reviewed: ProtectedReviewed, step?: (words: string) => void): Promise<ProtectedOutcome>;
   /** Somebody who lost their sign-in too says which account it was. */
   follow(address: string): Promise<true | Refused>;
+  /** Somebody told this person that they are a guardian or the heir of this account. It is kept only if it really names a wallet of theirs. */
+  help(address: string, name: string): Promise<true | Refused>;
   /**
    * A new key that is on this device asks the guardians to bring its owner back, and the main key asks them to stand with it. `lost`: nobody has the
    * old key, so fewer guardians and a shorter wait do. `taken`: somebody else has it, and could stop those few.

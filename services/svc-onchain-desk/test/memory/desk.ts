@@ -6,7 +6,7 @@ import { placesRepeat, placesStop, wrongIn, type Act } from '@intafaced/onchain-
 import { decodeFunctionData, encodeFunctionData, getAddress, keccak256, parseUnits, toHex, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { App } from '../../src/app.js';
-import type { Chain } from '../../src/chain/chain.js';
+import { lower, type Chain } from '../../src/chain/chain.js';
 import { COW, TOKENS, type Token } from '../../src/chain/network.js';
 import { fromAny } from '../../src/chain/way.js';
 import { SETTLEMENT_ABI, TOKEN_ABI } from '../../src/cow/abi.js';
@@ -173,6 +173,10 @@ export class MemoryDesk {
   readonly book = new MemoryBook();
   relay!: Relay;
   readonly app: App;
+  /** Every order that this person ever signed, also one that never got to CoW. */
+  readonly signed = new Map<Hex, { order: CowOrderWire; owner: Address }>();
+  /** Told of every draft that the screen lets through, with what the person agreed to and what they read. */
+  heard: (made: { steps: readonly Step[]; act: Act; wallet: Address; view: WalletView }) => Promise<void> = async () => undefined;
 
   constructor(
     readonly chain: MemoryChain,
@@ -257,7 +261,7 @@ export class MemoryDesk {
   hand = async (): Promise<void> => {
     if (this.chain.people.size === 0) return;
     await this.sql`UPDATE signed_orders SET next_try_at = now()`;
-    await placeOnce(this.app);
+    await this.round(() => placeOnce(this.app).then(() => undefined));
   };
   private async round(work: () => Promise<void>): Promise<void> {
     await work().catch((err: unknown) => {
@@ -299,6 +303,7 @@ export class MemoryDesk {
     const agreed = view === null || view.late ? null : act(made, view);
     const wrong = agreed && view && wrongIn(made.steps, agreed, { wallet, view });
     if (wrong) throw new Error(`the screen would refuse this step as ${wrong}: ${JSON.stringify(made.steps)}`);
+    if (agreed && view) await this.heard({ steps: made.steps, act: agreed, wallet, view });
     return made;
   }
   repeat = (input: Omit<Parameters<typeof draftRepeat>[1], 'sellToken' | 'buyToken'>) =>
@@ -369,7 +374,9 @@ export class MemoryDesk {
     for (const step of draft.steps)
       if (!(await this.holds(step)) || !this.chain.send(wallet, step.to, step.data).ok)
         throw new Error('the permission did not go through');
-    return submitOrder(this.app, { wallet, order: draft.order, signature: await signs(draft.typedData) });
+    const signature = await signs(draft.typedData);
+    this.signed.set(draft.uid, { order: draft.order, owner: lower(wallet) });
+    return submitOrder(this.app, { wallet, order: draft.order, signature });
   }
   /** Calls it back with a signature. It costs nothing, and whoever has the order already is not asked. */
   async callBack(uid: Hex): Promise<OrderView> {

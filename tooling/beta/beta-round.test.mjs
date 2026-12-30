@@ -722,6 +722,12 @@ test('the jobs the beta waits for exist, and the short walk runs on main on the 
     const waits = short.steps.findIndex((s) => s.env?.ARTIFACT === artifact);
     const taken = short.steps.findIndex((s) => s.uses?.startsWith('actions/download-artifact@') && s.with.name === artifact);
     assert.ok(waits >= 0 && waits < taken, `${artifact} is waited for before it is taken`);
+    // Catches: a walk that never started, because the download asked a list that didn't know the file yet, seconds after the wait saw it (#20442).
+    assert.match(
+      String(short.steps[taken].with['github-token']),
+      /secrets\.GITHUB_TOKEN/,
+      `${artifact} is taken from the list the wait reads`,
+    );
     const { run } = short.steps[waits];
     assert.ok(run.includes(`select(.name == "${build.name}")`) && run.includes('artifacts?name=$ARTIFACT'));
     assert.match(run, /exit 1/);

@@ -58,11 +58,13 @@ function heirWrong(heir: Someone | null, silence: number, not: readonly (string 
 
 export function problemOf(order: ProtectedOrder, account: Account | null, { key, wallet, silence }: Hands): Refused | null {
   if (order.do === 'protect' || order.do === 'take') {
-    const day = readAddress(order.everyday);
-    if ('refused' in day) return day;
     // An heir takes it with the wallet that is open here, and that one owns it from then on.
-    const owner = order.do === 'take' && order.account !== undefined ? wallet : key;
-    if (same(order.everyday, owner)) return no('protected.same_key', 'The everyday wallet and the main key can’t be the same.');
+    const inherits = order.do === 'take' && order.account !== undefined,
+      owner = inherits ? wallet : key,
+      day = order.everyday === null && inherits ? null : readAddress(order.everyday ?? '');
+    if (day && 'refused' in day) return day;
+    if (order.everyday !== null && same(order.everyday, owner))
+      return no('protected.same_key', 'The everyday wallet and the main key can’t be the same.');
     if (order.limits.length === 0) return no('protected.no_limit', 'Say first how much a day may leave.');
     const own = [order.everyday, owner];
     return guardiansWrong(order, own) ?? heirWrong(order.heir, order.silence, own, silence);
@@ -89,7 +91,13 @@ export function problemOf(order: ProtectedOrder, account: Account | null, { key,
       if (order.wallet === null) return null;
       const to = readAddress(order.wallet);
       if ('refused' in to) return to;
-      const not = [account.address, key, account.heir?.who.address ?? null, ...account.guardians.map((one) => one.address)];
+      const not = [
+        account.address,
+        key,
+        account.key === 'wallet' ? wallet : null,
+        account.heir?.who.address ?? null,
+        ...account.guardians.map((one) => one.address),
+      ];
       return not.some((x) => same(x, order.wallet))
         ? no('protected.not_everyday', 'A key, a guardian or the heir of this account can’t be its everyday wallet.')
         : null;

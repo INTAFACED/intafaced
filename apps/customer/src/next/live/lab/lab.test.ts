@@ -235,6 +235,22 @@ it('waits for a coin’s past and asks the same again', async () => {
   expect(slow.sent('/tests')).toEqual([]);
 });
 
+// Catches: the wait for a coin's past ends with "isn't answering" because the lab was away for one of its questions (#20448).
+it('waits on when one question in between is turned away at the door', async () => {
+  vi.useFakeTimers();
+  const { lab, sent } = labOf(({ path }, nth) =>
+    path !== '/v1/drafts' || nth > 2
+      ? undefined
+      : nth === 1
+        ? refused('lab.collecting')
+        : { ok: false, reason: 'uncertain', message: 'away', sent: false },
+  );
+  const read = lab.read(SAID);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect((await read).ok).toBe(true);
+  expect(sent('/v1/drafts')).toHaveLength(3);
+});
+
 // Catches: whoever used up the hour is told to wait for a test that isn't running, and waiting for it never helps.
 it('says that the hour is used up, and when it goes on', async () => {
   vi.useFakeTimers({ now: new Date(2026, 11, 30, 14, 20, 30) });
