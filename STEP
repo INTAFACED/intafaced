@@ -1,0 +1,5 @@
+await t.long('BTC', 1000);
+print(page.url());
+await t.go('/home'); await t.snap('home');
+print((await page.locator('.glass').first().innerText()).slice(0,1500));
+print(await page.evaluate(() => ({door: !!document.querySelector('.door[data-saying]'), say: document.querySelector('.door-say')?.textContent, who: document.querySelector('.glass > .bar .who')?.textContent})));
