@@ -5388,9 +5388,9 @@ it('the desk: Escape leads from the recorded hour back to now, and one that didn
     await show(<b />);
     await show(desktop(recorder(hour)(plugOf())));
     await act(async () => takeOver(FIRST));
+    for (let n = 0; n < 40; n++) await act(waits.turn);
     await settle();
-    await settle();
-    expect(`${here('.timeWaits').map(wordsOf)} | ${here('.otherTime').length} | ${calls}`).toBe('x');
+    expect(`${location.href} ${sessionStorage.length} ${here('.timeWaits').map(wordsOf)} | ${here('.otherTime').length} | ${calls}`).toBe('x');
   }
 });
 // Catches: a “Back” of the search that keeps the question, and a search that stays closed under what is typed after Escape; each search has its own.
