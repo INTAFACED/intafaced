@@ -1,5 +1,1 @@
-// What a second one says, looked at every two seconds, from the moment of the press.
-const any = t.page.getByRole('button', { name: /Pay again anyway/ });
-await P.form(t, { amount: '1.11', note: 'two' }); await P.till(t, /gets/); await kit.wait(800); if (await any.count()) await any.click();
-P.chain('STOP'); const began = Date.now(); let was = '';
-try { await P.hold(t); for (; Date.now() - began < 20000; await kit.wait(1000)) { const y = (await P.says(t)).slice(0, 130); if (y !== was) print(Math.round((Date.now() - began) / 1000), 's', y); was = y; } } finally { P.chain('CONT'); print(Math.round((Date.now() - began) / 1000), 's network back'); }
+let was = ''; const began = Date.now(); for (; Date.now() - began < 45000; await kit.wait(1000)) { const y = (await P.says(t)).slice(0, 130); if (y !== was) print(new Date().toISOString().slice(14, 19), y); was = y; }
