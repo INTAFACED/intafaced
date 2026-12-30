@@ -1,0 +1,16 @@
+// Phone head: a signed-in phone, one reader of what the exchange holds, and what stands on the screen.
+const V = await import(process.cwd()+'/apps/customer/tests/real-app/venue.mjs');
+const rd = async (p,x)=>(await V.venueRecord(user,p,x)).value;
+const books = async ()=>{const [balances,positions,open,hist,fills]=await Promise.all([rd('/balances'),rd('/positions'),rd('/open-orders'),rd('/order-history'),rd('/fills',{since:new Date(0).toISOString()})]);return {balances,positions,open,hist,fills}};
+const brief = b=>({balances:b.balances.map(x=>[x.asset,x.free,x.locked]),positions:b.positions.length,open:b.open.length,orders:b.hist.length,fills:b.fills.length});
+const b0=await books(); const ph=await home('phone'); const q=ph.page; q.setDefaultTimeout(6000);
+const sends=[]; q.on('request',r=>{if(r.method()==='POST'&&/order|submit|exchange|agree|allow/i.test(r.url()))sends.push(new URL(r.url()).pathname)});
+const W=ms=>q.waitForTimeout(ms);
+const st=()=>q.evaluate(()=>{const a=document.activeElement;return {path:location.pathname,typed:document.querySelector('.dock input')?.value,answer:document.querySelector('.found .ans b')?.textContent??null,buttons:[...document.querySelectorAll('.found button')].map(b=>b.innerText.replace(/\n+/g,' ')),sheets:[...document.querySelectorAll('.sh.on')].map(x=>x.dataset.page+':'+(x.getAttribute('aria-label')||'')),focus:a?`${a.tagName}:${(a.getAttribute('aria-label')||a.innerText||'').slice(0,40).replace(/\n/g,' ')}`:null}});
+const at=async(name,ms=900)=>{await W(ms);print(name,JSON.stringify(await st()));};
+const compare=async(words='compare btc eth')=>{const f=q.locator('.dock input');await f.tap();await f.fill(words);await q.locator('.found .ans b').waitFor();await W(500);};
+const shut=()=>q.locator('.sh.on').last().getByRole('button',{name:'Close this page'}).tap();
+const end=async()=>{const b=await books();print('BOOKS SAME',JSON.stringify(b0)===JSON.stringify(b),JSON.stringify(brief(b)),'SENDS',JSON.stringify(sends));};
+await q.goto('https://app.local-test.invalid/home'); await W(1200);
+await compare('which did better this week, btc or eth?'); await at('WEEK',200); await q.locator('.found [data-other]').tap(); await W(900); await shut(); await at('WEEK BACK'); await ph.snap('week');
+await q.locator('.found-veil').tap({position:{x:180,y:120}}); await W(400); await q.locator('.dock .rooms').getByRole('button',{name:'Markets'}).tap(); await at('ANOTHER ROOM'); await end();
