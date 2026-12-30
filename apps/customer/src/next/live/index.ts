@@ -1061,11 +1061,6 @@ const wakesLab = (): void => {
 };
 userId.watch(wakesLab);
 wakesLab();
-// Another tab writes the same list: what waits there is on its way here too.
-if (typeof window !== 'undefined')
-  window.addEventListener('storage', ({ key: of }) => {
-    if (of === null || of.endsWith('.lab-going')) goingTests.look();
-  });
 
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */

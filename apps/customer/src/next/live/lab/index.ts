@@ -533,6 +533,10 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
   userId.watch(() => goesOnAfterReload());
   // Said yes to in another tab, while this one was open.
   going?.watch(() => goesOnAfterReload((one) => !met.has(one.strategy)));
+  if (typeof window !== 'undefined')
+    window.addEventListener('storage', ({ key: of }) => {
+      if (of === null || of.endsWith('.lab-going')) going?.look?.();
+    });
 
   /** What a test tested, read anew: its idea, its strategy and what it was charged. */
   async function behind(
