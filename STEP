@@ -1,9 +1,11 @@
-const p = await open('phone'); const pg = p.page;
-const c = await pg.context().newCDPSession(pg); await c.send('WebAuthn.enable');
-const { authenticatorId } = await c.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } }).catch(e => ({ authenticatorId: e.message.slice(0, 120) }));
-const src = await pg.evaluate(() => typeof PublicKeyCredential);
-print('added', String(authenticatorId).slice(0, 80), src);
-const m = pg.getByRole('button', { name: 'Make my main key' });
-if (await m.count()) { await m.first().click(); await pg.waitForTimeout(10000); }
-const b = await pg.locator('body').innerText(); print(b.slice(b.lastIndexOf('Protect your money')).slice(0, 1500));
-await p.snap('phone-key3');
+const p = await open('phone'); const ctx = p.page.context();
+const np = await ctx.newPage(); np.setDefaultTimeout(12000);
+const c = await ctx.newCDPSession(np); await c.send('WebAuthn.enable');
+await c.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
+await np.goto(p.page.url()); await np.waitForTimeout(7000);
+print(np.url().replace(/0x[0-9a-fA-F]+/g,'0x…'));
+let m = np.getByRole('button', { name: 'Make my main key' });
+if (!(await m.count())) { const b = np.getByRole('button', { name: /Protect your money/ }).first(); if (await b.count()) { await b.click(); await np.waitForTimeout(5000); } }
+if (await m.count()) { await m.first().click(); await np.waitForTimeout(8000); }
+const t_ = await np.locator('body').innerText(); print(t_.slice(-1500));
+globalThis.np = np;
