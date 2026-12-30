@@ -1,8 +1,12 @@
-const b = globalThis.B;
-await b.page.getByRole('button',{name:/^Pay \$12\.34/}).click(); await kit.wait(3500); await b.snap('b-ask-review');
-print('PAGE', await kit.within(5000, kit.pressable(b.page),'x'));
-const h = b.page.getByRole('button',{name:/Hold to pay/}); if(await h.count()){ await h.hover(); await b.page.mouse.down(); await kit.wait(2500); await b.page.mouse.up(); }
-await kit.wait(20000); await b.snap('b-ask-paid');
-const s = await kit.squash(b.page.locator('body')); print('B:', (s.match(/.{0,60}(Arrived|Paid|On its way|Not certain).{0,200}/)||[''])[0]); print('B wallet', (s.match(/Your wallet.{0,20}/)||[''])[0]);
-await t.go('/home'); await t.go('/money'); await kit.wait(6000); await t.snap('a-got');
-const a = await kit.squash(page.locator('body')); print('A between', (a.match(/Between you and others.{0,300}/)||[''])[0]); print('A wallet', (a.match(/Your wallet.{0,20}/)||[''])[0]);
+const b = globalThis.B; const bn='trader_ebeda0044485';
+globalThis.form = async (who, tab) => { await who.go('/home'); await who.go('/money'); await kit.wait(1500); await who.page.getByRole('heading',{name:/Pay somebody/}).first().click(); await kit.wait(1200); const f = who.page.locator('.pay-mac'); await f.getByRole('tab',{name:tab}).click(); return f; };
+globalThis.pick = async (f, n) => { const i = f.locator('.m-line input').first(); await i.fill(n); await kit.wait(2500); await i.press('Enter'); await kit.wait(500); };
+// ask 5, say no
+let f = await globalThis.form(t,'Ask'); await f.locator('input[data-main]').fill('5'); await globalThis.pick(f,bn); await f.locator('button.m-go').click(); await kit.wait(3000);
+await b.go('/home'); await kit.wait(5000); await b.page.getByRole('button',{name:/asks you/}).first().click(); await kit.wait(1500);
+await b.page.getByRole('button',{name:'Say no'}).click(); await kit.wait(4000); await b.snap('b-said-no');
+print('B after no', ((await kit.squash(b.page.locator('body'))).match(/.{0,80}Said no.{0,200}/)||['?'])[0]);
+await t.go('/home'); await t.go('/money'); await kit.wait(6000); print('A', ((await kit.squash(page.locator('body'))).match(/Between you and others.{0,200}/)||['?'])[0]);
+// split 30.01
+f = await globalThis.form(t,'Split'); await f.locator('input[data-main]').fill('30.01'); await globalThis.pick(f,bn); await f.getByPlaceholder('Dinner').fill('dinner test'); await kit.wait(800); await t.snap('a-splitform'); print('SPLIT', await kit.squash(f)); await f.locator('button.m-go').click(); await kit.wait(4000); await t.snap('a-split-made');
+print('after', ((await kit.squash(page.locator('body'))).match(/.{0,80}(of 1 paid|No answer yet).{0,200}/)||['?'])[0]);
