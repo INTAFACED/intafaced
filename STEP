@@ -1,6 +1,5 @@
-await page.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__c = x; }; });
-await page.getByRole('button',{name:/Copy the link/}).click(); await page.waitForTimeout(1000);
-globalThis.lk = await page.evaluate(()=>window.__c); print('copied', Boolean(globalThis.lk), /#pay=/.test(globalThis.lk??''));
-await bee.page.goto(globalThis.lk); await bee.page.waitForTimeout(8000);
-let tx=await bee.page.locator('body').innerText(); print(tx.slice(tx.indexOf('People')>0?0:0, 200)); print(await bee.page.evaluate(()=>({path:location.pathname, hash:location.hash.length})));
-print(tx.match(/.{0,100}(collect|Collect)[\s\S]{0,200}/)?.[0]);
+const p=bee.page;
+print(await p.evaluate(()=>[location.pathname, !!sessionStorage.getItem('if.pay.link')]));
+await p.keyboard.press('Escape'); await p.waitForTimeout(3000);
+await bee.snap('after-open');
+print((await p.locator('body').innerText()).slice(0,900));
