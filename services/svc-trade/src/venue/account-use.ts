@@ -96,12 +96,28 @@ export async function usesOf(
     .map(({ sub_account: subAccount, is, who }) => ({ subAccount, is, who }));
 }
 
-/** When money was last signed to or from this account, whoever asked for it. What an account held before that says nothing about now. */
-export async function lastMoveOf(db: Db, { venueId, subAccount }: AccountBeside): Promise<Date | null> {
-  const [row] = await db<{ at: Date | null }[]>`
-    SELECT max(signed_at) AS at FROM trade.user_venue_actions
-    WHERE kind = 'sub_account_transfer' AND venue_id = ${venueId} AND lower(prepared #>> '{intent,subAccount}') = ${subAccount.toLowerCase()}`;
-  return row?.at ?? null;
+/** Money that was signed to or from an account. `at`: when the exchange last said something about it, or when it was signed, by our clock. */
+export interface AccountMove {
+  readonly key: string;
+  readonly nonce: string;
+  readonly owner: string;
+  readonly signedAt: Date;
+  readonly at: Date;
+}
+
+const MoveRow = z.object({ key: z.string(), nonce: z.string(), owner: z.string(), signed_at: z.date(), at: z.date() });
+
+/** All that moved money here or still can, whoever asked for it. What an account held before one of them says nothing about now. */
+export async function movesOf(db: Db, { venueId, subAccount }: AccountBeside): Promise<readonly AccountMove[]> {
+  const rows = await db`
+    SELECT business_key AS key, prepared ->> 'nonce' AS nonce, prepared #>> '{account,owner}' AS owner, signed_at,
+      GREATEST(signed_at, submitted_at) AS at
+    FROM trade.user_venue_actions
+    WHERE kind = 'sub_account_transfer' AND venue_id = ${venueId} AND lower(prepared #>> '{intent,subAccount}') = ${subAccount.toLowerCase()}
+      AND signature IS NOT NULL AND NOT coalesce(last_outcome @> '{"definite":true,"accepted":false}'::jsonb, false)`;
+  return MoveRow.array()
+    .parse(rows)
+    .map(({ signed_at: signedAt, ...move }) => ({ ...move, signedAt }));
 }
 
 export const accountName = ({ venueId, subAccount }: AccountBeside): string => `${venueId}:${subAccount}`.toLowerCase();
@@ -183,7 +199,7 @@ const sameAccount = (one: string, other: string): boolean => one.toLowerCase() =
 export async function assertMayTouch(
   tx: TransactionSql,
   signing: Signing,
-  { at, sentBy }: { readonly at: Date; readonly sentBy: Decision | null },
+  { at, sentBy, movesSeen }: { readonly at: Date; readonly sentBy: Decision | null; readonly movesSeen: number | null },
 ): Promise<void> {
   const { businessKey: key, prepared } = signing;
   const { intent, venueId, account: from } = prepared;
@@ -217,7 +233,28 @@ export async function assertMayTouch(
   if (!its) return;
   const isThere = only === 'gets' ? uses.length > 0 : mayGetPermission(its, signing.createdAt);
   if (!isThere || !sameAccount(its.sub_account, subAccount)) throw new AccountInUse(null);
+  if (only === 'trades' && RENEWS.test(key)) return;
+  const newer = await movedSince(tx, signing, { account, movesSeen });
+  if (newer) throw new AccountInUse({ subAccount, is: 'move', who: newer });
 }
+
+const RENEWS = /:approve:\d+$/;
+
+/**
+ * Money that was signed for there after its person was told what lies there, so what they sign now stands on figures that are gone. `movesSeen`: how
+ * many moves those figures count. Without that number: whatever was signed since this was made ready, but for the run's own money.
+ */
+async function movedSince(
+  tx: TransactionSql,
+  { businessKey, createdAt }: Signing,
+  { account, movesSeen }: { readonly account: AccountBeside; readonly movesSeen: number | null },
+): Promise<string | null> {
+  const moves = await movesOf(tx, account);
+  const newest = moves.reduce<AccountMove | null>((last, one) => (last && last.signedAt > one.signedAt ? last : one), null);
+  if (movesSeen !== null) return moves.length === movesSeen ? null : (newest?.key ?? businessKey);
+  return moves.find(({ key, signedAt }) => signedAt > createdAt && !key.startsWith(FUND_PREFIX))?.key ?? null;
+}
+
 /** It was made ready for what lay there then. Since that, another close or another move home was signed, so it could do the same a second time. */
 async function isPassedBy(
   tx: TransactionSql,

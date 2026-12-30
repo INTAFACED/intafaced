@@ -582,6 +582,7 @@ const liveRunTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_
 const quantHalts = new StrategyHaltDesk({
   sql,
   approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
+  byItself: userVenue?.byItself ?? null,
   now: () => new Date(),
 });
 const strategiesMayTrade = env.TRADE_STRATEGY_RUNS === 'on';
