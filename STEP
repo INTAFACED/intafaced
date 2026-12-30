@@ -1,15 +1,5 @@
-const b = page.context().browser();
-const out = [];
-for (const [name, vp] of [['phone', { width: 390, height: 844 }], ['laptop', { width: 1440, height: 900 }], ['wide', { width: 2560, height: 1300 }]]) {
-  const ctx = await b.newContext({ viewport: vp });
-  const g = await ctx.newPage();
-  const seen = [];
-  g.on('response', async (r) => { if (r.url().includes('chart-candles')) { try { const j = await r.json(); seen.push([new URL(r.url()).searchParams.get('symbol') + ' ' + new URL(r.url()).searchParams.get('interval'), j.value?.length, j.catchingUp ?? null]); } catch {} } });
-  await g.goto(new URL(name === 'phone' ? '/trade/futures' : '/trade/futures?symbol=ETH-PERP', page.url()).href);
-  await g.waitForTimeout(12000);
-  const txt = await g.locator('body').innerText();
-  print(name, g.url().replace(/^https:\/\/[^/]+/, ''), 'noCandles:', /No candles yet/.test(txt), 'late:', /late|as of|old/i.test(txt), seen.filter((s) => /ETH|BTC/.test(s[0])).slice(0, 4));
-  await g.bringToFront();
-  await g.screenshot({ path: `/tmp/bl-pics/gh/guest-${name}.png`, timeout: 60000 }).catch((e) => print(String(e).slice(0, 80)));
-  await ctx.close();
-}
+await t.go('/trade/futures?symbol=ETH-PERP').catch(async (e) => { print(String(e).slice(0,100)); await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href); });
+await page.waitForTimeout(8000);
+const txt = await page.locator('body').innerText();
+print(page.url().replace(/^https:\/\/[^/]+/, ''), 'noCandles:', /No candles yet/.test(txt));
+print(await t.snap('eth-signedin'));
