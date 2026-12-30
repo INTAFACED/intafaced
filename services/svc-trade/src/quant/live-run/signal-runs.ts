@@ -161,7 +161,10 @@ export class SignalRuns {
   /** When each run asked last, and whether its answer is still on its way. */
   private readonly asked = new Map<string, { readonly at: number; isOpen: boolean }>();
   private readonly unanswered = new Set<string>();
-  /** When a look at a run last ended before its strategy could be asked. */
+  /**
+   * When a look at a run last ended before its strategy could be asked. The first look here counts as one: how long nobody had asked before that, only
+   * whoever looked then knew.
+   */
   private readonly notAsked = new Map<string, number>();
 
   constructor(private readonly deps: SignalRunsDeps) {
@@ -189,7 +192,8 @@ export class SignalRuns {
     if (now.getTime() - (r.heartbeatAt ?? r.startedAt ?? r.createdAt).getTime() > AWAY_MS)
       return void (await this.stop(r, 'service_away', true));
     let mayAsk = false;
-    if (now.getTime() - (r.heartbeatAt ?? now).getTime() > UNSEEN_MS) this.notAsked.set(r.runId, now.getTime());
+    if (!this.notAsked.has(r.runId) || now.getTime() - (r.heartbeatAt ?? now).getTime() > UNSEEN_MS)
+      this.notAsked.set(r.runId, now.getTime());
     try {
       const venue = await this.deps.door.venue();
       const settled = await this.settledEarlier(r, hands);

@@ -220,7 +220,10 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     { what: 'its permission was gone', by: 'the same process' },
     { what: 'its permission was gone', by: 'another process' },
     { what: 'the exchange was away', by: 'the same process' },
+    { what: 'the exchange was away', by: 'another process' },
     { what: 'no process looked at it', by: 'another process' },
+    // The first one looked, and was gone before the strategy answered it. What it knew of the time before went with it.
+    { what: 'no process looked at it', by: 'the second of two processes' },
   ])('counts no silence while $what, looked at by $by afterwards, and counts it again from then on', async ({ what, by }) => {
     const w = world();
     const run = await w.start();
@@ -241,7 +244,11 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
       expect((await w.first.live.find(run.userId, run.runId))?.agentAddress).not.toBe(r.agentAddress);
     }
     w.wait(10_000);
-    const { runs } = by === 'another process' ? w.process() : w.first;
+    if (by === 'the second of two processes') {
+      await w.process().runs.tick();
+      w.wait(2_000);
+    }
+    const { runs } = by === 'the same process' ? w.first : w.process();
     await runs.tick();
     expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
     expect((await w.look(run.subAccount)).positions).toHaveLength(1);
