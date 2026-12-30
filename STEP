@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:'Sign out',exact:true}).last().click(); await page.waitForTimeout(8000);
-print(page.url().replace(/.*intafaced.test|.*invalid/,''), (await page.locator('body').innerText()).slice(0,300));
-const l = await home('laptop'); await l.go('/money'); await l.page.waitForTimeout(6000);
-print('AFTER', (await l.page.locator('body').innerText()).match(/Between you and others[\s\S]{0,500}/)?.[0]);
-print(await l.snap('laptop-after-signin'));
+const l = await home('laptop'); const p = l.page;
+await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(2000);
+print(await l.snap('account-menu'));
+const bs = p.getByRole('button',{name:'Sign out',exact:true}); print(await bs.count(), await bs.evaluateAll(a=>a.map(e=>{const r=e.getBoundingClientRect(); return [Math.round(r.x),Math.round(r.y),Math.round(r.width), e.closest('[inert]')!==null]})));
