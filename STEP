@@ -1,4 +1,6 @@
-await page.getByRole('button', { name: 'At a price', exact: true }).first().evaluate(b=>b.click()).catch(async()=>page.getByText('At a price', { exact: true }).first().evaluate(b=>b.click()));
-await page.waitForTimeout(1500);
-const inputs = await page.locator('input').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>[e.getAttribute('aria-label'), e.placeholder, e.value, e.closest('label')?.innerText?.slice(0,60)]));
-print(inputs);
+await page.getByRole('textbox', { name: /You pay/ }).first().fill('100').catch(()=>page.locator('input[placeholder="0"]').first().fill('100'));
+await page.locator('input').last().fill('1200');
+await page.waitForTimeout(4000);
+const x = await page.locator('body').innerText();
+print(x.slice(x.indexOf('It lands in your own wallet'), x.indexOf('It lands in your own wallet')+1200));
+print((await page.getByRole('button').allInnerTexts()).filter(s=>/review|allow|buy|order|sign|check|wait/i.test(s)));
