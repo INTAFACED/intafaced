@@ -1,7 +1,5 @@
-const q = globalThis.q; await q.bringToFront();
-await q.goto('https://app.local-test.invalid/uc/account'); await q.waitForTimeout(9000);
-const txt = async () => (await q.locator('body').innerText()).replace(/\s+/g,' ');
-print((await txt()).slice(0,900));
-const rows = q.locator('button').filter({hasText:/protected/i});
-print(await rows.allInnerTexts());
-await q.screenshot({path:'/tmp/w207/gh/q-account-empty.png', animations:'disabled'}).catch(e=>print(e.message.slice(0,100)));
+t = await home('laptop'); page = t.page; await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(6000);
+const txt = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
+print(page.url()); print((await txt()).slice(-900));
+await t.snap('l-account-empty');
