@@ -504,21 +504,24 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         <span className="direction">{m.kind !== 'spot' ? side : side === 'long' ? 'buy' : 'sell'}</span>
       </>
     );
-  const { popup, review, go: walk, tell } = useShell(),
+  const { popup, review, go: walk, tell, prepare } = useShell(),
     guest = useGuest(),
     carried = useRef(t.heard?.instruction ?? null);
   const carryOut = useEffectEvent(() => {
     if (!instruction || instruction.market !== m.id || instruction === carried.current || t.p.mode === 'watching') return;
     carried.current = instruction;
     const { action, example } = instruction;
-    if (instruction.ticket && instruction.ticket !== seat) return;
-    // A market change can bring a second ticket into view between the key and this layout effect.
-    const { matching } = visibleTickets(m.id);
-    if (matching.length > 1) {
-      if (matching[0] === form.current) tell(`Choose the ${called(m.id)} ticket you want to edit.`, false, 'ticket');
-      return;
+    if (instruction.ticket) {
+      if (instruction.ticket !== seat) return;
+    } else {
+      // A market change can bring a second ticket into view between the key and this layout effect.
+      const { matching } = visibleTickets(m.id);
+      if (matching.length && matching[0] !== form.current) return;
+      if (matching.length > 1) {
+        prepare(instruction);
+        return;
+      }
     }
-    if (matching.length && matching[0] !== form.current) return;
     if (example) {
       t.reduceTo(false);
       t.sideChange(example.side);
@@ -536,8 +539,9 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     if (action.startsWith('Size ')) {
       if (byRisk) tell('Choose a risk percentage under Size.', false, 'ticket');
       else t.setPct(div(action.slice(5, -1), '100', 'half-up'));
-    } else if (action === 'Focus size') focusSize(form.current);
-    else {
+    } else if (action === 'Focus size') {
+      if (!instruction.stay) focusSize(form.current);
+    } else {
       t.reduceTo(false);
       t.ladderTo(false);
       t.sideChange(action.startsWith('Buy') ? 'long' : 'short');
@@ -780,7 +784,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           <small>{byRisk ? 'Risk · % of equity' : '% of available ' + m.quote + ' as order value · Max with leverage'}</small>
         )}
         {byRisk ? (
-          <div className="chips">
+          <div className="chips" data-size-chips>
             {(byLoss ? LOSS_SHARES : RISKS).map(([word, share]) => (
               <button
                 title={word + ' of equity'}
@@ -809,7 +813,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             </button>
           </div>
         ) : (
-          <div className="chips">
+          <div className="chips" data-size-chips>
             {t.options.sizes.map((s) => (
               <button
                 type="button"
