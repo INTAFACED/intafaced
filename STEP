@@ -1,15 +1,2 @@
-const read = async (text, show=true) => {
-  const box = page.locator('textarea').first(); await box.fill(text);
-  const t0 = Date.now();
-  const [r] = await Promise.all([page.waitForResponse(r=>/\/api\/lab\/v1\/drafts/.test(r.url()) && r.request().method()==='POST',{timeout:60000}), page.getByRole('button',{name:'Read it back to me'}).first().click()]);
-  const j = await r.json().catch(()=>null);
-  print('ms', Date.now()-t0, r.status(), 'sent', r.request().postData(), '->', j?.code ?? '', j?.error?.message ?? '', j?.strategy?.coin ?? '', 'earliest=', j?.earliest);
-  if (show) { await t.draws?.(10); const s=await page.locator('body').innerText(); const i=s.indexOf('Test an idea\nYour'); print(s.slice(s.indexOf('Your idea'), s.indexOf('Your idea')+900)); }
-};
-await read('Buy BTC when it falls 5% in a day, sell when it\'s up 3%, stop at 4%');
-const sel = page.locator('label:text-is("Market") + select');
-print('market selects', await sel.count());
-await sel.first().selectOption('ETH');
-await t.draws?.(20);
-await read('Buy near when it falls 5% in a day, sell when it\'s up 3%, stop at 4%');
-await t.snap('near-asks-other-coin');
+const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('Your idea'), s.indexOf('Your idea')+1800));
+print(await page.locator('select').evaluateAll(es=>es.map(e=>[e.value, e.labels?.[0]?.innerText])));
