@@ -1,1 +1,0 @@
-globalThis.PR = print; const { l, h } = W; print(await W.top(h)); const b = await W.rpc('eth_getBlockByNumber', ['latest', false]); print(new Date(Number(b.timestamp) * 1000).toISOString(), new Date().toISOString());
