@@ -1,9 +1,4 @@
-await hold(PA.page, /Hold to pay/); await kit.wait(20000);
-await PA.snap('repeat-on');
-const d = PA.page.getByRole('dialog').last();
-print(await d.innerText().then(s=>s.replace(/\n+/g,' | ')));
-pseen.length = 0;
-await d.getByRole('button', {name:'Stop', exact:true}).click(); await kit.wait(8000);
-await PA.snap('repeat-stop');
-print(await PA.page.getByRole('dialog').last().innerText().then(s=>s.replace(/\n+/g,' | ')));
-print(pseen.join(' ; '));
+await kit.clock(new Date(Date.now() + 25*3600e3).toISOString());
+await moneyRoom(t).catch(e=>print(kit.why(e)));
+await t.snap('a-tomorrow');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Between you and others')[1]?.slice(0,900));
