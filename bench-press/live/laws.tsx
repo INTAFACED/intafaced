@@ -4859,7 +4859,9 @@ it.each(SEARCHES.filter(([x]) => x !== 'phone'))('%s: speaking starts and stops 
     await settle();
     did.push(on());
   }
-  const tongue = (): HTMLElement => button(/Speech language/),
+  // The Mac offers it while the search is open.
+  if (name === 'Mac') await ask(name, 'e');
+  const tongue = (): HTMLElement => box.querySelector<HTMLElement>('.voiceLang,.voice-lang') ?? document.querySelector<HTMLElement>('.voiceLang')!,
     was = wordsOf(tongue());
   await press(tongue());
   await settle();
@@ -4870,7 +4872,7 @@ it.each(SEARCHES.filter(([x]) => x !== 'phone'))('%s: speaking starts and stops 
   await typeIn(field, 'btc');
   await settle();
   did.push(on());
-  expect([name, did, heard.map((x) => x.split(' ')[0])]).toEqual([name, [true, false, true, true, false], []]);
+  expect([name, did, heard.map((x) => x.split(' ')[0]), new Set(heard.filter((x) => x.startsWith('start'))).size]).toEqual([name, [true, false, true, true, false], ['start', 'stop', 'start', 'stop'], 2]);
 });
 // Catches: a “Back” of the search that keeps the question, and a search that stays closed under what is typed after Escape; each search has its own.
 it.each(SEARCHES)('%s: the search goes one step back, and opens again under what is typed', async (name, draw) => {
