@@ -1,6 +1,2 @@
-const btn = page.getByRole('button',{name:/Save the way home|Saved/}).first();
-const [dl] = await Promise.all([page.waitForEvent('download',{timeout:15000}), btn.click()]);
-const fs = await import('node:fs'); const txt = fs.readFileSync(await dl.path(),'utf8');
-const datas = [...txt.matchAll(/^Data: (0x[0-9a-f]+)/gmi)].map(m=>m[1]);
-const n=(d,s)=>d.split(s).length-1;
-print(datas.map((d,i)=>`step ${i+1}: ${d.length/2|0} bytes, remove=${n(d,'95bc2673')}, approve=${n(d,'095ea7b3')}`).join('; '));
+await t.go('/lab'); await t.draws(20);
+const s=(await page.locator('main.lab').innerText()); print(s.slice(s.indexOf('Your ideas'), s.indexOf('Your ideas')+600)); print('---'); print(s.slice(0,500));
