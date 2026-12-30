@@ -1,15 +1,8 @@
-const box=page.locator('textarea').first();
-await box.fill("Buy BTC when it falls 5% in a day, sell when it's up 3%"); await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.getByText('Something is still missing').waitFor({timeout:30000});
-await page.getByPlaceholder('Add it here').fill('a 4% stop'); await page.getByRole('button',{name:'Add',exact:true}).click();
-await page.getByRole('button',{name:'Yes, test this'}).waitFor({timeout:30000});
-print('FIELD', await box.inputValue());
-await page.getByRole('button',{name:'Yes, test this'}).click();
-await page.getByText('Where the money went').waitFor({timeout:120000}); await page.getByText('What is left').waitFor({timeout:120000});
+await page.getByRole('button',{name:'Open these days'}).dblclick(); 
+for(let i=0;i<40;i++){ await page.waitForTimeout(3000); if(/Final check/.test(await page.locator('.lab-again').innerText())) break; }
+await page.waitForTimeout(3000);
 print((await page.locator('.lab-hero').innerText()));
-print((await page.locator('.lab-luck').innerText()).slice(0,600));
 print((await page.locator('.lab-again').innerText()));
-// final check
-await page.getByRole('button',{name:'Final check, once'}).click(); await page.waitForTimeout(600);
-print('--BEFORE', await page.locator('.lab-hero').innerText().then(x=>x.split('Kept back')[1]));
-await t.snap('final-before');
+await t.snap('final-after');
+// back to tries, final must not offer again
+const t1=page.locator('.lab-again button.item',{hasText:'Try 2'}).first(); if(await t1.count()){ await t1.click(); await page.waitForTimeout(3000); print('--try2', (await page.locator('.lab-hero').innerText()).split('Kept back')[1] ?? (await page.locator('.lab-hero').innerText()).slice(-400)); }
