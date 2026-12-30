@@ -1,9 +1,4 @@
-const seen=[]; page.on('response', async (r)=>{ if(/protocol\/trpc/.test(r.url())) seen.push(r.status()+' '+r.url().slice(22,200)+' '+(await r.text().catch(()=>'')).slice(0,300)); });
-await page.reload(); await kit.wait(6000);
-print(seen.join('\n')||'never asked');
-const fs = await import('node:fs'); const path = await import('node:path');
-print(kit.here.state, fs.readdirSync(kit.here.state).join(' '));
-for (const f of fs.readdirSync(kit.here.state)) if (/chain/.test(f)&&fs.statSync(path.join(kit.here.state,f)).size<90000) { const s=fs.readFileSync(path.join(kit.here.state,f),'utf8'); print(f, /accountKeeper[^,]*/.exec(s)?.[0]); }
-print(await page.evaluate(() => Object.keys(localStorage).join(' ')));
-const { execSync } = await import('node:child_process');
-print(execSync("for p in $(pgrep -f svc-protocol); do tr '\\0' '\\n' < /proc/$p/environ | grep -a 'KEEPERS'; done; true").toString().slice(0,500));
+print(await page.evaluate(() => { const t=document.body.innerText; const i=t.search(/two keys|protect/i); return i+' '+t.slice(Math.max(0,i-200),i+900); }));
+await page.goto(kit.PUBLIC+'/uc/account?kept=protect'); await kit.wait(5000);
+print(page.url()); print((await page.evaluate(() => document.querySelector('[role=dialog]')?.innerText ?? 'no sheet')).slice(0,1500));
+await t.snap('protect-link');
