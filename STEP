@@ -1,6 +1,5 @@
-t = await home('phone'); page = t.page;
-await t.go('/trade').catch(()=>{});
+await page.getByRole('button',{name:/^Bitcoin/}).first().click();
 await page.waitForTimeout(3000);
-print((await page.getByRole('button').allInnerTexts()).filter(n=>n.trim()).slice(0,60));
-print((await page.locator('body').innerText()).slice(0,1500));
-await t.snap('phone-desk');
+print((await page.getByRole('button').allInnerTexts()).filter(n=>n.trim()));
+print((await page.locator('body').innerText()).slice(0,1800));
+await t.snap('phone-btc');
