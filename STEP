@@ -1,5 +1,4 @@
 page.setDefaultTimeout(8000);
-const ticket = async () => { const s = await page.locator('body').innerText(); const i = s.lastIndexOf('It lands in'); return s.slice(i > 0 ? i : -1200, (i > 0 ? i : 0) + 1400); };
-await page.locator('input[placeholder="0"]:visible').fill('100');
-await page.getByRole('button', { name: 'Regularly' }).or(page.getByRole('tab', { name: 'Regularly' })).or(page.getByRole('radio', { name: 'Regularly' })).first().click(); await page.waitForTimeout(4000);
-print(await ticket()); await t.snap('weekly-ticket');
+const tail = async (n=1400) => (await page.locator('body').innerText()).slice(-n);
+await page.getByRole('button', { name: /^Review/ }).filter({visible:true}).first().click(); await page.waitForTimeout(6000);
+print(await tail(1500)); await t.snap('weekly-review');
