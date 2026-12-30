@@ -1,4 +1,4 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByText('Sell 1 ETH if it falls to $1,900').first().click(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Stop it',exact:true}).click(); await page.waitForTimeout(8000);
-const x=await page.locator('body').innerText(); print(x.slice(x.lastIndexOf('Sell 1 ETH if it falls to $1,900'), x.lastIndexOf('Sell 1 ETH if it falls to $1,900')+250));
+t = await home('phone'); page = t.page;
+await t.go('/money'); await page.waitForTimeout(6000);
+await page.getByText('What it allows',{exact:true}).first().scrollIntoViewIfNeeded(); await page.getByText('What it allows',{exact:true}).first().click(); await page.waitForTimeout(3000);
+await t.snap('panel'); const x=await page.locator('body').innerText(); const i=x.indexOf('Can come back'); print(i<0?('none: '+x.slice(x.lastIndexOf('From your wallet'),x.lastIndexOf('From your wallet')+700)):x.slice(Math.max(0,i-700), i+500));
