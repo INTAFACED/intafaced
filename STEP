@@ -1,45 +1,23 @@
-// It trades by itself. While a position is open trading is killed at once and stays away for 25 seconds; then it starts again.
 const G = globalThis.__proof;
-const { spawnSync } = process.getBuiltinModule('node:child_process');
-const of = { venueId: G.venue ?? (G.venue = (await (await fetch(`${kit.here.exchange}/venue`)).json()).venue.id), owner: user, subAccount: G.account };
-G.of = of;
-const at = () => new Date().toISOString().slice(11, 23);
-const books = async () => {
-  const [positions, orders, summary] = await Promise.all([
-    G.exchange('/positions', { account: of }),
-    G.exchange('/open-orders', { account: of }),
-    G.exchange('/account-summary', { account: of }),
-  ]);
-  return { held: positions.map((p) => `${p.side} ${p.size}`).join(), stops: orders.length, equity: summary.equity };
-};
-const until = Date.now() + 8 * 60_000;
-let was = '';
-while (Date.now() < until) {
-  const now = await books();
-  const line = `${now.held} stops ${now.stops}`;
-  if (line !== was) print(at(), line, 'worth', now.equity);
-  was = line;
-  if (!G.killed && now.held && G.turns >= 2) {
-    const records = JSON.parse(G.fs.readFileSync(`${kit.here.state}/run/processes.json`, 'utf8'));
-    const pid = records.trade?.pid;
-    process.kill(pid, 'SIGKILL');
-    G.killed = at();
-    print(at(), 'KILLED trading, process', pid, 'holding', now.held);
-    await G.wait(25_000);
-    const back = spawnSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'revive', 'trade'], { encoding: 'utf8', env: process.env });
-    print(at(), 'started again', back.status, `${back.stdout}${back.stderr}`.trim().slice(-400));
-  }
-  if (now.held && now.held !== G.last) G.turns = (G.turns ?? 0) + 1;
-  if (now.held) G.last = now.held;
-  const run = await G.trade('get', { runId: G.start.runId }, true).catch((e) => e.message.slice(0, 160));
-  if (typeof run === 'string') print(at(), run);
-  else if (run.state === 'over') {
-    print(at(), 'OVER', run.ended, run.made);
-    G.over = true;
-    break;
-  }
-  await G.wait(2500);
+const source = 'function onBar(bar, { position }) {\n  return position === "long" ? "short" : "long";\n}\n';
+G.settings = { coin: 'BTC', interval: '1m', size: { usd: '4500' }, stopPercent: '0.3' };
+let draft;
+for (let go = 0; !draft; go += 1) {
+  draft = await G.lab('/drafts', { from: 'code', name: 'TEST turns every minute', text: source, settings: G.settings }).catch((e) => {
+    if (go > 20) throw e;
+    print(e.message.slice(0, 200));
+    return G.wait(8000);
+  });
 }
-const run = await G.trade('get', { runId: G.start.runId }, true);
-print(run.state, run.ended, run.made, 'signals', run.signals);
-print(run.log);
+print('draft', draft.readBack, 'notNamed', draft.notNamed, 'waits', draft.waitSeconds);
+const strategy = await G.lab(`/drafts/${draft.draftId}/confirm`, { hash: draft.hash });
+const day = (ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+const end = Date.now() + 8 * 60_000;
+let idea;
+while (!idea) idea = await G.lab('/ideas', { name: 'TEST turns every minute', coin: 'BTC', interval: '1m', from: day(2), to: day(1), withoutHeldBack: true }).catch((e) => (/: 503 /.test(e.message) && Date.now() < end ? G.wait(10000) : Promise.reject(e)));
+G.test = await G.lab(`/ideas/${idea.ideaId}/tests`, {
+  strategyId: strategy.strategyId,
+  money: '10000',
+  costs: { venueFeeBps: '4.5', spreadBps: '0.5', slippageBps: '1', delayMs: 2000 },
+});
+print('test', JSON.stringify(G.test).slice(0, 500));
