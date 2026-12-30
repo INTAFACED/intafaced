@@ -1,12 +1,5 @@
-await globalThis.fx.send('Fetch.disable').catch(() => {});
-globalThis.wire = []; globalThis.last = { key: null, block: true };
-globalThis.onres = async (r) => { if (!/strategyRuns\.start/.test(r.url())) return; const text = await r.text().catch(() => ''); const next = text.match(/"actionKey":"([^"]+)"/)?.[1]; const step = text.match(/"step":"([a-z_]+)"/)?.[1]; if (step === 'let_it_trade') globalThis.last.key = next; const sent = r.request().postData() || ''; globalThis.wire.push({ status: r.status(), signed: sent.match(/digest[\\"]*:[\\"]*([^\\",}]+)/)?.[1]?.slice(-8) ?? null, next: step ?? null, err: r.status() >= 400 ? text.slice(0, 300) : undefined }); };
-page.on('response', globalThis.onres);
-const c = await page.context().newCDPSession(page); globalThis.fx2 = c;
-c.on('Fetch.requestPaused', async (e) => { const body = e.request.postData || ''; const k = globalThis.last.key; if (globalThis.last.block && k && body.includes(k)) { globalThis.wire.push({ blockedBeforeService: true }); return c.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionAborted' }).catch(() => {}); } await c.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {}); });
-await c.send('Fetch.enable', { patterns: [{ urlPattern: '*strategyRuns.start*', requestStage: 'Request' }] });
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
-await page.waitForTimeout(45000);
-print(wire);
-const s = await page.locator('body').innerText(); const i = s.indexOf('What your wallet may be asked for');
-print(s.slice(i, i + 600).replace(/\n+/g, ' / '));
+globalThis.last.block = false;
+await t.go('/home'); await page.waitForTimeout(2000);
+await page.keyboard.press('Control+K'); await page.waitForTimeout(700); await page.keyboard.type('freeze my account'); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+await t.snap('freeze');
