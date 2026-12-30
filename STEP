@@ -1,2 +1,1 @@
-print(await page.evaluate(()=>['watchlist1','scanner1'].map(id=>{const e=document.querySelector(`[data-box="${id}"]`); const r=e.getBoundingClientRect(); return [id, Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height), getComputedStyle(e).visibility, e.innerText.slice(0,120).replace(/\s+/g,' '), e.closest('[inert]')?'inert':'']})));
-await t.snap('where2');
+print(await page.evaluate(()=>[...document.querySelectorAll('[data-box="scanner1"] button, [data-box="scanner1"] summary')].slice(0,14).map(b=>[b.getAttribute('aria-label')||'', b.innerText.replace(/\s+/g,' ').slice(0,30), b.className.slice(0,30), b.offsetParent!==null])));
