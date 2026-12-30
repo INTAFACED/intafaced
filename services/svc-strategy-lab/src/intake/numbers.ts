@@ -79,9 +79,8 @@ export function hourWithoutPlace(theirs: string): string | null {
 export const WHICH_HOUR =
   'the lab cannot know which hour that is. Say it in UTC or with its place, as "at 8:00 UTC" or "at 8:00 New York time"';
 
-/** A price in these rules that is no price in the words they were read from, as the 8 of "at 8 my time". */
-export function priceThatIsNone(theirs: string, rules: Rules): string | null {
-  const kinds = kindsOf(theirs);
+/** The numbers these rules hold the price against. */
+function levelsIn(rules: Rules): string[] {
   const isPrice = (e: Expr | undefined): boolean => e !== undefined && 'price' in e && e.price !== 'volume';
   const levels: string[] = [];
   const look = (e: Expr | undefined): void => {
@@ -92,8 +91,21 @@ export function priceThatIsNone(theirs: string, rules: Rules): string | null {
     for (const one of [a, b, 'not' in e ? e.not : undefined, 'of' in e ? e.of : undefined]) look(one);
   };
   for (const rule of [rules.enterLong, rules.enterShort, rules.exitLong, rules.exitShort]) look(rule);
+  return levels;
+}
+
+/** "At support 40, stop at 38": a number taken as percent that lies so near to a price of theirs that it is one too. */
+export function percentThatIsAPrice(notes: readonly string[], rules: Rules): string | null {
+  const taken = notes.flatMap((note) => /^"[^"]* (\d+(?:\.\d+)?)" is read as [\d.]+%, because /.exec(note)?.slice(1) ?? []);
+  const levels = levelsIn(rules).map(Number);
+  return taken.find((n) => levels.some((level) => Number(n) > level / 2 && Number(n) < level * 2)) ?? null;
+}
+
+/** A price in these rules that is no price in the words they were read from, as the 8 of "at 8 my time". */
+export function priceThatIsNone(theirs: string, rules: Rules): string | null {
+  const kinds = kindsOf(theirs);
   return (
-    levels.find((level) => {
+    levelsIn(rules).find((level) => {
       const its = kinds.get(formatAmount(parseAmount(level)));
       return its !== undefined && [...its].every((kind) => kind === 'hour' || kind === 'share' || kind === 'count');
     }) ?? null
