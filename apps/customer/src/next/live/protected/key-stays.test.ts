@@ -83,6 +83,8 @@ let follows: Record<string, unknown>[];
 let signs: { primaryType: string; message: Record<string, unknown> }[];
 let whileSigning: () => void;
 let watches: boolean;
+/** Our service knows no wallet of theirs that this very signature doesn't show. */
+let stranger: boolean;
 
 const good: ProtectedAccountCheck = {
   is: 'good',
@@ -93,6 +95,9 @@ const good: ProtectedAccountCheck = {
   has: '0',
   costs: '1800000000000',
 };
+class Refusal {
+  constructor(readonly code: string) {}
+}
 function service(path: string, input: Record<string, unknown> | undefined): unknown {
   switch (path) {
     case 'protectedAccount.where':
@@ -111,6 +116,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
     case 'protectedAccount.follow':
       if (path.endsWith('follow')) {
         if (!watches) throw new Error('our service is away');
+        if (stranger && !input?.shown) return new Refusal('protocol.protected_account_not_in_it');
         follows.push({ ...input, by: user });
       }
       return {
@@ -222,7 +228,17 @@ beforeEach(() => {
   device.use();
   wallets = { open: WALLET, known: WALLET };
   [more, changes] = [{}, []];
-  [user, keys, asking, claim, follows, signs, whileSigning, watches] = ['somebody', {}, [], '1', [], [], () => undefined, true];
+  [user, keys, asking, claim, follows, signs, whileSigning, watches, stranger] = [
+    'somebody',
+    {},
+    [],
+    '1',
+    [],
+    [],
+    () => undefined,
+    true,
+    false,
+  ];
   [left, sent, state, nextCheck, landed, gas] = [[], [], null, null, 'done', 10n ** 18n];
   const storage = {
     getItem: () => null,
@@ -249,8 +265,19 @@ beforeEach(() => {
       left.push(`asked ${decodeURIComponent(url.href)} ${textOf(how)} ${textOf(said)}`);
       const answers = decodeURIComponent(url.pathname.split('/trpc/')[1] ?? '')
         .split(',')
-        .map((path, at) => ({ result: { data: service(path, batch ? record(record(said)[at]) : record(said)) } }));
-      return Response.json(batch ? answers : answers[0]);
+        .map((path, at) => {
+          const data = service(path, batch ? record(record(said)[at]) : record(said));
+          return data instanceof Refusal
+            ? {
+                error: {
+                  message: 'as the service says it',
+                  code: -32_003,
+                  data: { code: 'FORBIDDEN', httpStatus: 403, intafacedCode: data.code },
+                },
+              }
+            : { result: { data } };
+        });
+      return Response.json(batch ? answers : answers[0], { status: answers.some((one) => 'error' in one) ? 403 : 200 });
     },
   });
   const deps: ProtectedDeps = {
@@ -489,6 +516,20 @@ describe('whose account it is', () => {
     state = stateOf(other, other, [WALLET, SHOP, other]);
     expect(await plug.help(SAFE, 'Nora')).toBe(true);
     expect(left).toContain(`called ${SAFE} Nora`);
+  });
+  // Catches: a friend with a wallet of their own in this browser, whom our service has never seen it with and turns away from an account that names them.
+  it('lets a wallet that our service doesn’t know say whose it is, and asks nobody else for that', async () => {
+    await known(plug.offer);
+    state = stateOf(other, other, [WALLET, SHOP, other]);
+    expect(await plug.help(SAFE, '')).toBe(true);
+    expect(signs).toEqual([]);
+    stranger = true;
+    expect(await plug.help(SAFE, '')).toBe(true);
+    expect(signs).toEqual([{ primaryType: 'Warn', message: { person: 'somebody' } }]);
+    expect(follows.at(-1)).toMatchObject({ account: SAFE, shown: { key: WALLET } });
+    // One that isn't open can't sign, and then the answer says what is missing.
+    wallets = { open: null, known: WALLET };
+    expect(await plug.help(SAFE, '')).toMatchObject({ refused: 'protected.not_shown' });
   });
   // The heir comes with the wallet that is open, has no main key, and names no wallet for every day yet.
   it('goes to the heir by the wallet that is open, and no main key signs', async () => {

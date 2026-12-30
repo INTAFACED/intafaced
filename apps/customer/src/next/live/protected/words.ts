@@ -67,6 +67,11 @@ export const ASKED_ANEW = no(
   'protected.asked_anew',
   'The account has changed since this page was read, so your word would have been for something else. Nothing was signed. Read it once more.',
 );
+/** The account names it, and our service has only their word that it is theirs. */
+export const NOT_SHOWN = no(
+  'protected.not_shown',
+  'Our service doesn’t know this wallet as yours yet, so it can’t warn you. Open it here, try again and sign when it asks. That signature says only whose it is.',
+);
 export const MOVED_ON = no(
   'next.moved_on',
   'Something went out from here since then. Look at what happened first, then do it again if you still want it.',

@@ -58,6 +58,7 @@ import {
   LATE,
   nobodyOf,
   MOVED_ON,
+  NOT_SHOWN,
   no,
   NO_WALLET,
   NOT_HERE,
@@ -375,6 +376,19 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (!shown || !has(at) || !at.value) return;
     if (has(now) && oneOf(now.value, account)?.keys.some((one) => same(one, shown.key))) return;
     await api().follow({ chainId: at.value.chainId, account, shown });
+  }
+  /**
+   * Follows an account that names the wallet which is open here. A wallet that somebody only connected in this browser is unknown to our service, so it
+   * signs once whose it is, and nobody is asked for that who doesn't have to be.
+   */
+  async function followAs(user: string, { chainId, keeper }: Pick<Ready, 'chainId' | 'keeper'>, account: string) {
+    const first = await api().follow({ chainId, account }),
+      key = wallet.read();
+    if (first.ok || first.code !== 'protocol.protected_account_not_in_it' || key === null || userId.read() !== user) return first;
+    const typedData = (await chain()).warnAsked({ chainId, keeper, person: user }),
+      out = await deps.sign({ kind: 'typedData', typedData }, chainId);
+    if (out.status !== 'signed' || userId.read() !== user) return first;
+    return api().follow({ chainId, account, shown: { key, signature: out.signature } });
   }
   function refresh(): void {
     const user = userId.read(),
@@ -1138,9 +1152,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         all = wallets((one) => one.read()).filter((one) => one !== null);
       if ('refused' in to) return to;
       if (!has(at) || !at.value) return UNREAD;
+      const user = userId.read();
+      if (user === null) return OTHER;
       if (all.length === 0) return NO_WALLET;
       const { chainId } = at.value,
-        user = userId.read(),
         now = await api().look({ chainId, account: to.address, tokens: [] });
       if (userId.read() !== user) return OTHER;
       if (!now.ok) return refusalOf(now);
@@ -1151,9 +1166,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           'protected.not_named',
           `This account doesn’t name your wallet ${all[0]}. Tell your friend: on the bad day they would count on a wallet that isn’t yours.`,
         );
-      const kept = await api().follow({ chainId, account: to.address });
+      const kept = await followAs(user, at.value, to.address);
       if (userId.read() !== user) return OTHER;
-      if (!kept.ok) return refusalOf(kept);
+      if (!kept.ok) return kept.code === 'protocol.protected_account_not_in_it' ? NOT_SHOWN : refusalOf(kept);
       // A name that is refused, because somebody else has it here, costs the name and never the account.
       if (name.trim()) await deps.call(to.address, name.trim());
       refresh();
@@ -1233,10 +1248,13 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       if (!kept.ok) return refuse(refusalOf(kept));
       // From now on they hear what becomes of it. That it failed changes nothing about their word.
       if (userId.read() !== user) return { result: 'done', words: 'Signed.' };
-      await api().follow({ chainId: request.chainId, account: request.account });
+      const heard = await followAs(user, at.value, request.account);
       refresh();
       deps.again(`next-protected-vouched:${user}:${textOf(request)}`);
-      return { result: 'done', words: 'Signed. Your friend sees it on their device now.' };
+      return {
+        result: 'done',
+        words: `Signed. Your friend sees it on their device now.${heard.ok ? '' : ' What becomes of it you hear from them: our own warnings didn’t start for you.'}`,
+      };
     },
   };
 }

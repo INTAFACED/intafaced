@@ -250,11 +250,13 @@ export class ProtectedAccountWarnings {
     const out = new Set<Followed>();
     for (const account of new Set(rows.map((row) => row.account))) {
       if (!changed.has(account.toLowerCase())) continue;
-      const state = await chain.account(keeper, account, last);
-      for (const row of rows) if (row.account === account && !isIn(state, await this.held(row))) out.add(row);
+      // Who began to follow after that block may have been named after it too, or the account is that new: they are looked at once the block is theirs.
+      const old = rows.filter((row) => row.account === account && row.seenBlock <= last);
+      const state = old.length > 0 ? await chain.account(keeper, account, last) : null;
+      for (const row of old) if (state && !isIn(state, await this.held(row))) out.add(row);
+      if (rows.every((row) => row.account !== account || old.includes(row))) changed.delete(account.toLowerCase());
     }
     for (const row of out) await this.deps.store.remove(row);
-    changed.clear();
 
     // A silence lasts months on a real account and minutes on a test one: look often enough for either.
     if (head.at < (this.silenceAt.get(chainId) ?? 0)) return;

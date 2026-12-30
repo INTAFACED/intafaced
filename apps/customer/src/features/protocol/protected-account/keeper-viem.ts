@@ -198,7 +198,7 @@ export const standingTyped = ({ account, claim, deadline, ...at }: Omit<Recovery
   message: { account: getAddress(account), claim, deadline: String(deadline) },
 });
 
-/** What the main key signs so that our service warns this person about its accounts. It can do nothing else, and for nobody else. */
+/** What a key signs so that our service warns this person about its accounts: the main key, or a wallet it doesn't know yet. It can do nothing else. */
 export const warnTyped = ({ person, ...at }: { chainId: number; keeper: string; person: string }) =>
   ({
     domain: domainOf(at),
@@ -206,6 +206,11 @@ export const warnTyped = ({ person, ...at }: { chainId: number; keeper: string; 
     primaryType: 'Warn',
     message: { person },
   }) as const;
+/** The same as a wallet from outside takes it. */
+export const warnAsked = (of: Parameters<typeof warnTyped>[0]) => {
+  const typed = warnTyped(of);
+  return { ...typed, types: { EIP712Domain: DOMAIN, Warn: [...typed.types.Warn] } };
+};
 export async function showKey(key: Uint8Array, of: Parameters<typeof warnTyped>[0]) {
   const main = privateKeyToAccount(bytesToHex(key));
   return { key: main.address, signature: await main.signTypedData(warnTyped(of)) };

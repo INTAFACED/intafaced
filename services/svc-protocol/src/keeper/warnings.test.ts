@@ -42,6 +42,8 @@ function setup() {
     down: false,
     /** Only what stands in the account can't be read. */ away: false,
     refuse: false,
+    behind: 0n,
+    /** The block that made the account. */ made: 0n,
     said: [] as Warning[],
     errors: [] as number[],
     reads: [] as string[],
@@ -58,9 +60,9 @@ function setup() {
       return world.logs.filter((log) => log.block >= from && log.block <= to);
     },
     madeIn: async () => 90n,
-    account: async (_, account) => {
+    account: async (_, account, block = world.block) => {
       if (world.away) throw new Error('away');
-      return account === MINE || account === THEIRS ? world.state : { ...world.state, owner: zeroAddress };
+      return (account === MINE || account === THEIRS) && block >= world.made ? world.state : { ...world.state, owner: zeroAddress };
     },
   };
   const warnings = () =>
@@ -77,6 +79,7 @@ function setup() {
         world.said.push(warning);
       },
       onError: (_, chainId) => world.errors.push(chainId),
+      behind: world.behind,
     });
   const happens = (name: string, args: Record<string, unknown>, block: bigint) =>
     world.logs.push({ name, args, block, key: `0x${block}:0` });
@@ -324,6 +327,25 @@ describe('who may hear of an account', () => {
     world.block = 103n;
     await w.tick();
     expect(world.said).toHaveLength(2);
+    expect(await store.of(ALICE)).toEqual([]);
+  });
+
+  // Catches: an owner who set it up a moment ago and is taken for a stranger, because the round looks at a block from before their account was there.
+  it('is still in it when the account is newer than the block that is looked at', async () => {
+    const { world, store, warnings, happens } = setup();
+    [world.behind, world.made] = [3n, 99n];
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    await w.tick();
+    expect(await store.of(ALICE)).toHaveLength(1);
+    // Somebody who was taken off right after they began is looked at too, once their block is far enough behind.
+    world.state = { ...world.state, guardians: [] };
+    happens('GuardiansSet', { safe: MINE }, 101n);
+    world.block = 102n;
+    await w.tick();
+    expect(await store.of(ALICE)).toHaveLength(1);
+    world.block = 104n;
+    await w.tick();
     expect(await store.of(ALICE)).toEqual([]);
   });
 
