@@ -89,7 +89,16 @@ export function attachLiveRunRoutes(
   app.post(LIVE_RUNS_PATH, privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write', false);
     if (!principal) return;
-    return answer(reply, async (r) => r.start(principal, forwardedOf(req), body(req), deps.regionOf(req)));
+    return answer(reply, async (r) => {
+      const asked = body(req);
+      if ('signal' in asked)
+        throw new LiveRunError(
+          'quant.signal_start_elsewhere',
+          'a strategy that trades on signals is started from its own screen, where its test is looked at first; nothing was stored',
+          409,
+        );
+      return r.start(principal, forwardedOf(req), asked, deps.regionOf(req));
+    });
   });
 
   app.get<Run>(`${LIVE_RUNS_PATH}/:id`, privateRead, async (req, reply) => {

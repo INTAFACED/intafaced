@@ -53,6 +53,7 @@ export type LiveRunCode =
   | 'quant.live_disabled'
   | 'quant.signal_runs_off'
   | 'quant.signal_account_in_use'
+  | 'quant.signal_start_elsewhere'
   | 'quant.signal_order_bound'
   | 'quant.not_eligible'
   | 'quant.heartbeat_interval_unset'
@@ -225,6 +226,8 @@ export interface LiveRunDetail extends LiveRunView {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 const TEN_THOUSAND = parseAmount('10000');
+/** One name for every strategy on an account: the permission of the next one takes the place of the last one's, so they never add up. */
+const SIGNAL_AGENT = 'strategy';
 const TWO = parseAmount('2');
 const STOPPABLE: readonly LiveRunState[] = ['running', 'unknown'];
 
@@ -462,6 +465,15 @@ export class LiveRuns {
     }
 
     const version = signal ? { name: signal.name, blocks: [] } : await this.orderBlocks(forwarded, { strategyId, strategyVersion });
+    const agentAddress = agentAddressFor(seed, principal.userId, `quant-live:${runId}`);
+    // Nothing about an account is read or kept before its wallet is known to be this person's.
+    if (signal)
+      await this.deps.door.assertOwnerConnected(principal, owner, {
+        kind: 'approve_agent',
+        agentAddress,
+        agentName: SIGNAL_AGENT,
+        validUntil: null,
+      });
     const plan: LiveRunPlanBlock[] = version.blocks.map((b) => ({ side: b.side, symbol: b.symbol, qty: parseAmount(b.qty) }));
 
     const venue = await this.venue();
@@ -493,6 +505,13 @@ export class LiveRuns {
       );
     }
     const now = this.deps.now();
+    // The door looks at the wallet once more here. Only what it lets through takes the account.
+    if (signal)
+      await this.askPermission(
+        principal,
+        { strategyId, runId, owner, subAccount, agentAddress },
+        { agentName: SIGNAL_AGENT, validUntil: agentValidUntil(now, venue.venue.agentValidityMaxMs) },
+      );
     const stored = await this.deps.store.insertOnce({
       userId: principal.userId,
       runId,
@@ -503,7 +522,7 @@ export class LiveRuns {
       region,
       owner,
       subAccount,
-      agentAddress: agentAddressFor(seed, principal.userId, `quant-live:${runId}`),
+      agentAddress,
       asset: v.asset,
       cap,
       plan,
@@ -636,23 +655,33 @@ export class LiveRuns {
           stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
             ? stored.prepared.intent.validUntil
             : agentValidUntil(r.createdAt, venue.venue.agentValidityMaxMs);
-        // One name for every strategy on an account: the permission of the next one takes the place of the last one's, so they never add up.
-        const agentName = isSignals ? 'strategy' : `algo-${r.runId.slice(0, 8)}`;
-        const answer = await this.deps.door.prepare(
-          principal,
-          {
-            owner: r.owner,
-            subAccount: r.subAccount,
-            signer: { role: 'owner', address: r.owner },
-            intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName, validUntil },
-            actionKey: approveKey,
-          },
-          { liveRun: true },
-        );
+        const answer = await this.askPermission(principal, r, {
+          agentName: isSignals ? SIGNAL_AGENT : `algo-${r.runId.slice(0, 8)}`,
+          validUntil,
+        });
         next = { actionKey: answer.actionKey, prepared: answer.prepared, signed: answer.signed };
       }
     }
     return { ...this.view(r, next, await this.isTest()), funding: funded.funding };
+  }
+
+  /** Asked for again under the same run, it is the same permission. */
+  private async askPermission(
+    principal: Principal,
+    r: Pick<LiveRunRecord, 'strategyId' | 'runId' | 'owner' | 'subAccount' | 'agentAddress'>,
+    { agentName, validUntil }: { readonly agentName: string; readonly validUntil: Date },
+  ) {
+    return this.deps.door.prepare(
+      principal,
+      {
+        owner: r.owner,
+        subAccount: r.subAccount,
+        signer: { role: 'owner', address: r.owner },
+        intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName, validUntil },
+        actionKey: liveApproveKey(r.strategyId, r.runId),
+      },
+      { liveRun: true },
+    );
   }
 
   private async funding(
