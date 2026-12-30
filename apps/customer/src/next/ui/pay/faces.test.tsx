@@ -253,6 +253,7 @@ test.each([
 });
 
 // Catches: "send eth 0.5" read as fifty cents for whoever is called eth.
+// Catches: a move between their own places read as a payment to somebody.
 test('a sentence opens the filled-in form, and an address or a place of their own stays what it was', () => {
   const doge = partial<Asset>({
       id: 'DOGE',
@@ -278,6 +279,10 @@ test('a sentence opens the filled-in form, and an address or a place of their ow
   expect(formsOf(plug, 'pay @sol 20')[0]?.page).toMatchObject({ k: 'pay', names: ['sol'], amount: '20' });
   expect(formsOf(plug, 'ask sol for 20')[0]?.page).toMatchObject({ k: 'pay', way: 'ask' });
   for (const other of [
+    'send $100 to my wallet',
+    'send 100 usdc to my wallet',
+    'send 50 to trading account',
+    'pay my wallet 50',
     'send eth 0.5',
     'send usdc 50',
     'give 2 to doge',

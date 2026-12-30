@@ -279,7 +279,8 @@ function payOf(plug: Plug, words: string): Opens | null {
   const { way, amount, names, note, every, link, me } = said,
     calls = new Set((known(plug.money?.people.read()) ?? []).flatMap((p) => (p.name ? [p.name.toLowerCase()] : [])));
   if (way === 'pay' && !names.length && !link) return null;
-  if (way === 'pay' && names.some((n) => isCoin(plug, n, words))) return null;
+  // A handle is one word. "My wallet", "trading account" or "the landlord" is a place of their own, or somebody whom the form for sending asks about.
+  if (way === 'pay' && names.some((n) => /\s/.test(n) || isCoin(plug, n, words))) return null;
   if (way === 'pay' && names.length === 1 && calls.has(names[0]!.toLowerCase())) return null;
   if (names.length > 1 && way === 'pay') return null;
   const who = listOf(names.map((n) => `@${n}`)),
