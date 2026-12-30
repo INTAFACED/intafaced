@@ -1,5 +1,5 @@
-await page.getByRole('textbox',{name:/bill/i}).fill('12'); await kit.wait(500);
-const pick = page.getByRole('button',{name:/^T? ?@?trader_2d5afdc6ae4f$/}); if (await pick.count()) await pick.last().click(); await kit.wait(800);
-await page.getByRole('textbox',{name:'For',exact:true}).fill('Dinner'); await kit.wait(500);
-const i = await page.locator('body').innerText(); print(i.slice(i.indexOf('\nPay\nAsk'), i.indexOf('Between you and others')).replace(/\n+/g,' / '));
-print((await page.locator('button:visible').allInnerTexts()).filter(x=>/ask|split|say|review/i.test(x)).join(' | ').replace(/\s+/g,' '));
+await page.getByRole('button',{name:/^Ask @trader_2d5afdc6ae4f for \$6/}).click(); await kit.wait(4000); print('SPLIT: ' + await globalThis.__room(page)); await t.snap('split');
+const b = globalThis.__b.page; await b.bringToFront(); await b.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(3000);
+await b.getByRole('button',{name:/asks you.*Dinner/i}).click(); await kit.wait(3000); print('B CARD: ' + await globalThis.__room(b));
+await b.getByRole('button',{name:'Say no'}).click(); await kit.wait(4000); print('B SAID NO: ' + await globalThis.__room(b));
+await page.bringToFront(); await kit.wait(7000); print('A: ' + await globalThis.__room(page));
