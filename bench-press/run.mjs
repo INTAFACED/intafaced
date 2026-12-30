@@ -29,10 +29,15 @@ function vitest(app, args, name) {
         }
       } catch {}
       rmSync(json, { force: true });
-      done({ code, s: Math.round((Date.now() - began) / 100) / 10, tests, failed, slow, tail: code && !failed.length ? log.slice(-1500) : undefined, sums: log.match(/Duration.*/)?.[0] });
+      done({ code, s: Math.round((Date.now() - began) / 100) / 10, tests, failed, slow, tail: code && !failed.length ? log.slice(0, 1500) + ' … ' + log.slice(-500) : undefined, sums: log.match(/Duration.*/)?.[0] });
     });
   });
 }
+const sound = async (name, r) => {
+  // Only against a green run that really tested something does a red one say anything.
+  if (r.code || r.tests < 100) { say({ mode: 'unchanged', pass: name, ...r }); console.error('unchanged code is not green', r.tail ?? ''); process.exit(1); }
+  return r;
+};
 const results = [], keep = () => writeFileSync(`out/shard-${me}.json`, JSON.stringify(results, null, 1));
 const say = (r) => { results.push(r); keep(); console.log(JSON.stringify({ ...r, slow: undefined, failed: r.failed?.map((f) => f.test).slice(0, 4) })); };
 if (plan.profile && me === 0) {
@@ -40,7 +45,7 @@ if (plan.profile && me === 0) {
   execFileSync('node_modules/.bin/vitest', ['run', LAWS, '--pool=forks', `--execArgv=--cpu-prof`, `--execArgv=--cpu-prof-dir=${process.cwd()}/out/prof`], { cwd: APP, stdio: 'inherit' });
 }
 if (plan.time) {
-  await vitest(APP, [LAWS], 'warm');
+  await sound('warm', await vitest(APP, [LAWS], 'warm'));
   for (let i = 0; i < 3; i++) say({ mode: 'alone', ...(await vitest(APP, [LAWS], 'x')) });
   for (let i = 0; i < plan.time; i++) {
     const order = (i + me) % 2 ? ['with', 'without'] : ['without', 'with'];
@@ -50,10 +55,10 @@ if (plan.time) {
 const mine = (plan.faults ?? []).filter((_, i) => i % plan.shards === me);
 if (mine.length) {
   const lanes = plan.lanes ?? 1, apps = [APP];
-  await vitest(APP, [LAWS], 'warm');
+  if (!plan.passes.some((p) => p.args.includes(LAWS))) await sound('warm', await vitest(APP, [LAWS], 'warm'));
   for (let l = 1; l < lanes; l++) { cpSync(APP, `apps/customer${l}`, { recursive: true, verbatimSymlinks: true }); apps.push(`apps/customer${l}`); }
   // The unchanged code first: only against a green one does red say anything.
-  for (const p of plan.passes) { writeFileSync(`${APP}/${LAWS}`, lawsOf[p.name]); say({ mode: 'unchanged', pass: p.name, ...(await vitest(APP, p.args, 'clean')) }); }
+  for (const p of plan.passes) { writeFileSync(`${APP}/${LAWS}`, lawsOf[p.name]); say({ mode: 'unchanged', pass: p.name, ...(await sound(p.name, await vitest(APP, p.args, 'clean'))) }); }
   await Promise.all(apps.map(async (app) => {
     for (let f; (f = mine.shift()); ) {
       const at = `${app}/src/next/ui/${f.file}`, was = readFileSync(at, 'utf8');
