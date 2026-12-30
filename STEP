@@ -1,8 +1,5 @@
 const pg = globalThis.pg;
-const b = pg.getByRole('button',{name:'Hold to protect'});
-await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox();
-await pg.mouse.move(r.x+r.width/2, r.y+r.height/2); await pg.mouse.down(); await pg.waitForTimeout(3000); await pg.mouse.up();
-await pg.waitForTimeout(25000);
-await pg.screenshot({path:'/tmp/protected.png'});
-const all = await pg.locator('body').innerText(); print(all.slice(-2500));
-print((await pg.getByRole('button').allInnerTexts()).slice(-14).join(' | '));
+await pg.getByRole('button',{name:/A day out of it/}).last().click(); await pg.waitForTimeout(3000);
+await pg.screenshot({path:'/tmp/limit.png'});
+let all = await pg.locator('body').innerText(); print(all.slice(-900));
+print((await pg.getByRole('button').allInnerTexts()).slice(-8).join(' | '));
