@@ -825,7 +825,7 @@ const dayBegan = perKey((of) =>
   }),
 );
 /** How long after a trade the exchange's record of a new account can still come to hold it. */
-const CATCHES_UP = 120_000;
+const CATCHES_UP = 600_000;
 /** Whether a moment is over. It says so by itself when it is, also where no price and no answer comes meanwhile. */
 const isOver = perKey((at): Store<boolean> => {
   const left = () => Number(at) - Date.now();

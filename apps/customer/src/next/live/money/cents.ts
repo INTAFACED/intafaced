@@ -33,7 +33,7 @@ export function shared(parts: readonly Part[], whole: Scaled): Scaled[] {
       if (of === ZERO || (of > ZERO ? next < ZERO : next > ZERO)) continue;
       const off = step > ZERO ? sub(of, out[at]!) : sub(out[at]!, of);
       const turns = cents(of) === ZERO || next === ZERO;
-      const before = best === null || (turns !== best.turns ? best.turns : last !== best.last ? last < best.last : off > best.off);
+      const before = best === null || (turns !== best.turns ? best.turns : last !== best.last ? last < best.last : off < best.off);
       if (before) best = { at, turns, last, off };
     }
     if (best === null) break;

@@ -18,7 +18,7 @@ import { changeOf, inCents, type Made, type Moment, type Past } from './past';
 const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MINUTE = 60_000;
 /** Until then a list can still bring something that happened before midnight, so the month still runs. */
-const CLOSES_AFTER = 10 * MINUTE;
+const CLOSES_AFTER = 0 * MINUTE;
 /** So long the price of midnight itself can still come. After that the month ends with the last moment that is known. */
 const WAITS_FOR_MIDNIGHT = 120 * MINUTE;
 

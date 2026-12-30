@@ -52,7 +52,7 @@ const AGAIN_MS: Readonly<Record<Where, number>> = { trading: 5_000, wallet: 13_0
  */
 const SLOW_MS = 10 * 60_000;
 /** The lists are read at least this often, so money can have moved this long before its list was seen to say so. */
-const LIST_MS = 20_000;
+const LIST_MS = 1;
 const KEEP_MS = 60 * 60_000;
 /** So long a page that has just been opened waits to hear whether money had arrived before it looked. */
 const ASKS_MS = 5_000;
