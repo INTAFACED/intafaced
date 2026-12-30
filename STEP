@@ -1,8 +1,7 @@
 page.setDefaultTimeout(20000);
-await t.go('/trade/futures').catch(e=>print(e.message.slice(0,200)));
-await page.waitForTimeout(2000);
-print(await t.short('TAO', 300, { leverage: 3, stop: false }).catch(e=>e.message.slice(0,600)));
-await t.go('/'); await page.waitForTimeout(4000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+const body = async()=> (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+await page.getByText('Short 3×, $300').first().click().catch(e=>print(e.message.slice(0,100)));
+await page.waitForTimeout(3000);
+print(page.url(), (await body()).slice(0,1200));
 print('risk:', await page.locator('.risk').allInnerTexts());
-await t.snap('home-two');
+await t.snap('coin-tao');
