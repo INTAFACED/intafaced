@@ -1,6 +1,6 @@
-const p = await home('phone'); const pg = p.page;
+const p = await open('phone'); const pg = p.page;
+await p.go('/lab'); await p.draws(20);
+await pg.getByRole('button',{name:/^Buy ETH when it falls 5%/}).last().click({timeout:8000});
+await pg.locator('.lab-answer').first().waitFor({timeout:20000});
 await pg.getByRole('button',{name:/^Let it trade by itself/}).first().click({timeout:8000}); await p.draws(40);
-const know = pg.getByRole('button',{name:/I know that is too little/}).or(pg.getByRole('checkbox',{name:/I know/})).or(pg.getByText('I know that is too little to go by'));
-await know.first().click({timeout:6000}).catch(()=>print('no know box'));
-const s=(await pg.locator('main').last().innerText()).replace(/\n+/g,' / '); print(s.slice(0,1200));
-print(await pg.locator('main input').evaluateAll(es=>es.map(e=>[e.type,e.value,e.closest('label')?.innerText])));
+print((await pg.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(0,1500));
