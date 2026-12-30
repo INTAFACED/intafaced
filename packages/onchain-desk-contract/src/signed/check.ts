@@ -305,13 +305,18 @@ function ofAllow(steps: readonly Step[], { to }: Extract<Act, { does: 'allow' }>
   return null;
 }
 
-/** Of each coin all that waits, to the wallet itself, with the orders for it that ended. */
+/** Of each coin all that waits, to the wallet itself, with the orders for it that ended or can't trade any more. */
 function ofHome(steps: readonly Step[], { wallet, view }: Asked): Wrong | null {
   const account = view.account;
   const [step] = steps.length === 1 ? steps : [];
   const calls = step?.onlyIf === null ? callsIn(step) : null;
   if (calls === null) return 'other';
-  const over = (token: string) => view.plans.filter((p) => p.state !== 'active' && same(p.sellToken, token));
+  // It ended, or the account lets CoW take less than one part of it, so it can't trade and the page says so.
+  const over = (token: string) => {
+    const [is, coin] = [figuresOf(view, token), tokenAt(token)];
+    const dead = (part: string) => is !== null && coin !== undefined && is.account.allowed < parseUnits(part, coin.decimals);
+    return view.plans.filter((p) => same(p.sellToken, token) && (p.state !== 'active' || dead(p.sellPerPart)));
+  };
   const home = new Set<string>();
   let checked: { token: Address; units: bigint } | null = null;
   const ended: Call[] = [];

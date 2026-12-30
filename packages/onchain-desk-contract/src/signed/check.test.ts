@@ -305,6 +305,9 @@ describe('bringing money home', () => {
     ];
     for (const [i, [calls, how]] of all.entries()) expect(wrong([viaAccount(calls)], act, view), `${i}`).toBe(how);
     expect(wrong([viaAccount([check, home]), viaAccount([check, home])], act, view)).toBe('other');
+    // Once the account lets CoW take less than one part, that order can't trade, and the page says so. It ends with the way home.
+    const dead = { ...view, balances: view.balances.map((b) => ({ ...b, allowedFromAccount: '0' })) };
+    expect(wrong([viaAccount([check, removeCall(active.id as Hex), home])], act, dead)).toBeNull();
   });
 
   it('nothing that can’t be read is sent', () => {
