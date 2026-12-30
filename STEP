@@ -1,14 +1,11 @@
 const tk = page.locator('.boxHost').filter({has: page.getByRole('button',{name:'Buy / Long'})}).first();
-const state = async () => ({ fields: await tk.evaluate(e=>[...e.querySelectorAll('input,select')].map(x=>(x.getAttribute('aria-label')||x.closest('[data-label]')?.getAttribute('data-label')||x.closest('label')?.innerText)+'='+(x.type==='checkbox'?x.checked:x.value)).join(' | ')), ladder: await tk.getByRole('button',{name:'− Ladder'}).count(), note: await page.evaluate(()=>(document.body.innerText.match(/Ladder unchanged[^\n]*/)||[])[0]||null), focus: await page.evaluate(()=>{const a=document.activeElement; return a?.closest('[data-label]')?.getAttribute('data-label')||a?.getAttribute('aria-label')||a?.tagName}) });
-print('before', await state());
-await page.getByTitle(/^Ask · Limit at/).nth(3).click(); await page.waitForTimeout(900);
-print('after ask', await state()); print(await t.snap('ladder-ask'));
-await page.waitForTimeout(6000);
-await page.getByTitle(/^Bid · Limit at/).nth(3).click(); await page.waitForTimeout(900);
-print('after bid', await state());
-// a clicked price equal to an end of the ladder
-const bid = page.getByTitle(/^Bid · Limit at/).nth(6);
-const price = (await bid.getAttribute('title')).replace(/.*at /,'').replace(/,/g,'');
-await tk.locator('[data-label="From"] input').fill(price); await page.waitForTimeout(100);
-await page.getByTitle(new RegExp('Limit at '+price+'$')).click(); await page.waitForTimeout(900);
-print('rung-equal', price, await state()); print(await t.snap('ladder-rung'));
+const state = async () => ({ fields: await tk.evaluate(e=>[...e.querySelectorAll('input,select')].map(x=>(x.getAttribute('aria-label')||x.closest('[data-label]')?.getAttribute('data-label')||x.closest('label')?.innerText)+'='+(x.type==='checkbox'?x.checked:x.value)).join(' | ')), ladder: await tk.getByRole('button',{name:'− Ladder'}).count(), note: await page.evaluate(()=>(document.body.innerText.match(/Ladder unchanged[^\n]*/)||[])[0]||null), focus: await page.evaluate(()=>{const a=document.activeElement; return a?.closest('[data-label]')?.getAttribute('data-label')||a?.getAttribute('aria-label')||a?.innerText?.slice(0,30)}) });
+await page.waitForTimeout(8000); print('note gone?', (await state()).note);
+await page.mouse.click(500,520); await page.waitForTimeout(900);
+print('chart click', await state()); print(await t.snap('ladder-chart'));
+await page.mouse.click(837,400); await page.waitForTimeout(900);
+print('chart axis click', await state());
+await tk.getByRole('button',{name:'− Ladder'}).click(); await page.waitForTimeout(800);
+print('ladder off', await state());
+await page.getByTitle(/^Bid · Limit at/).nth(5).click(); await page.waitForTimeout(900);
+print('single', (await page.getByTitle(/^Bid · Limit at/).nth(5).getAttribute('title')), await state()); print(await t.snap('single'));
