@@ -24,6 +24,7 @@ const sh = (cmd, args, opts = {}) => {
 /** The beta's own settings, read from the version being walked, with a name that leads nowhere and wallets at the TEST provider. */
 async function settings() {
   const { stackEnv } = await app('tooling/beta/beta-host.mjs');
+  const { partSettings } = await app('tooling/beta/beta-rooms-list.mjs');
   const { ownPrices } = JSON.parse(readFileSync('.walk/START', 'utf8'));
   const env = {
     ...stackEnv({ state: process.env.LOCAL_STACK_STATE }, {}, false, null),
@@ -32,8 +33,7 @@ async function settings() {
     LOCAL_STACK_PG_DURABLE: '0',
     // Also those that wait before the beta may have them: here is where they pass.
     LOCAL_STACK_ROOMS: 'all',
-    LOCAL_STACK_PROTECTED_ACCOUNT: 'on',
-    LOCAL_STACK_STRATEGY_RUNS: 'on',
+    ...partSettings('all'),
     BETA_PUSH_GATEWAY: 'off',
   };
   delete env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS;
