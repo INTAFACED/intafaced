@@ -279,8 +279,8 @@ export function Longer({
       <p role="status">
         {reads ? (
           <>
-            <b>Looking up since when {name} is traded.</b> That happens only once, and <Left until={wait.until} /> Nothing is tested yet.
-            You can look around the app meanwhile: your words wait here.
+            <b>Looking up how long {name} has been traded.</b> That happens only once, and <Left until={wait.until} /> Nothing is tested
+            yet. You can look around the app meanwhile: your words wait here.
           </>
         ) : wait.for === 'past' ? (
           <>

@@ -194,8 +194,14 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
   const marketsOf = own('markets', LAB_MARKETS, 'testId');
   const whose = (get: Get): string => get(userId) ?? '';
 
-  /** Tests that are over. They never change again, so they are asked for once. */
+  /** Tests that are over. They never change again, so they are asked for once. Only one that broke on our side runs again, under its own number. */
   const over = new Map<string, TestReply>();
+  /** How many ran again. Whoever looks at a test rests on it, because nothing else tells them. */
+  const ranAgain = { times: 0, tell: new Set<() => void>() };
+  const runsAgain: Store<number> = {
+    read: () => ranAgain.times,
+    watch: (tell) => (ranAgain.tell.add(tell), () => void ranAgain.tell.delete(tell)),
+  };
   const MOST_OVER = 60;
   const came = (user: string, t: TestReply): void => {
     if (t.state === 'running') return;
@@ -229,6 +235,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
   const testNow = (get: Get, id: string): Answer<TestReply> => {
     const user = get(userId);
     if (user === null) return SIGN_IN;
+    get(runsAgain);
     const done = over.get(`${user} ${id}`);
     return done ? { value: done, at: Date.now() } : answered(get(running(`${user} ${id}`)));
   };
@@ -299,9 +306,13 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
 
   /** What a new test changes in what is already on the page. */
   function began(user: string, t: TestReply, coin: string): LabAnswer<LabStarted> {
-    // One that broke on our side runs again under its own number: what was kept of it isn't so any more.
-    over.delete(`${user} ${t.testId}`);
+    const hadBroken = over.get(`${user} ${t.testId}`)?.state === 'failed' && t.state !== 'failed';
+    if (hadBroken) over.delete(`${user} ${t.testId}`);
     came(user, t);
+    if (hadBroken) {
+      ranAgain.times++;
+      for (const tell of ranAgain.tell) tell();
+    }
     elsewhereCoin.set(t.testId, coin);
     again(keyOf(user, 'test', t.testId), keyOf(user, 'ideas'), keyOf(user, 'tests', t.ideaId), keyOf(user, 'strategies'));
     return { ok: true, value: { test: t.testId, idea: t.ideaId, repeated: t.repeated } };

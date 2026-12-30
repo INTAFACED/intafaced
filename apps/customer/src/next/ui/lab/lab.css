@@ -1117,8 +1117,10 @@
       flex: 1;
     }
   }
-  & .lab-longer {
+  & .lab-back .lab-longer {
     order: -2;
+  }
+  & .lab-longer {
     grid-template-columns: 1fr auto;
     align-items: center;
     & p {

@@ -58,7 +58,11 @@ function labOf(answers: (call: Call, nth: number) => ApiResult<unknown> | undefi
   const read = <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>): Store<Reading<T>> => {
     const go = (): void =>
       void load(new AbortController().signal).then((answer) => {
-        kept.get(key)!.of = answer.ok ? { data: answer.data, failure: null, at: 1 } : ({ data: null, failure: answer, at: 1 } as never);
+        const next = answer.ok ? { data: answer.data, failure: null, at: 1 } : ({ data: null, failure: answer, at: 1 } as never),
+          one = kept.get(key)!;
+        // Like the app's own reader: the same answer once more is no change, and nobody is told.
+        if (JSON.stringify(one.of) === JSON.stringify(next)) return;
+        one.of = next;
         for (const tell of told) tell();
       });
     if (!kept.has(key)) {
