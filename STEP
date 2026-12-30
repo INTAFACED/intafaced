@@ -1,1 +1,1 @@
-print(await one("Buy BTC if yesterday was a red day, sell after 24 hours, stop 4%"));
+print(await one('Buy NEAR on the 15 minute chart when the 14 RSI is below 30, sell when it is above 55, stop 5%'));
