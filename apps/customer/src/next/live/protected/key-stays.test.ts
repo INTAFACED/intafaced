@@ -656,10 +656,18 @@ describe('one press is one transaction', () => {
     expect(await known(plug.offer)).toMatchObject({ onlySigns: true });
     const lacks = { refused: 'protected.no_fee', words: expect.stringContaining('connect another one that can') as string };
     expect(await plug.review({ do: 'stop', account: SAFE })).toMatchObject(lacks);
-    // With enough for this one the main key does it all, also what the everyday wallet would have paid out, and nothing is promised to it.
+    // With enough for this one the main key does it all, and nothing is promised to it. What the everyday wallet pays waits for that one: a payment that
+    // either of them could send would go out twice after an answer that got lost.
     nextCheck = { ...good, has: good.costs };
     expect(await plug.review({ do: 'stop', account: SAFE })).toMatchObject({ signs: 'main key', gift: null });
-    expect(await press({ do: 'pay', account: SAFE, asset: 'ETH', amount: '0.1', to: WALLET })).toMatchObject({ result: 'done' });
+    const quick = { do: 'pay', account: SAFE, asset: 'ETH', amount: '0.1', to: WALLET } satisfies ProtectedOrder;
+    expect(await press(quick)).toMatchObject({ refused: 'protected.only_signs' });
+    expect(await press({ ...quick, slowly: true })).toMatchObject({ result: 'done' });
+    expect([sent.length, paid().length]).toEqual([1, 0]);
+    for (const open of [SHOP, null]) {
+      wallets = { open, known: WALLET };
+      expect(await press(quick)).toMatchObject({ refused: 'protected.not_everyday_here' });
+    }
     expect([sent.length, paid().length]).toEqual([1, 0]);
     // Another wallet took its place between the look and the press.
     wallets = { open: WALLET, known: WALLET };

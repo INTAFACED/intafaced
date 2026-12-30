@@ -57,6 +57,7 @@ import {
   MOVED_ON,
   NOT_SHOWN,
   ONLY_SIGNS,
+  NOT_EVERYDAY,
   DEARER,
   OTHER_NAME,
   UNLIKE,
@@ -749,8 +750,13 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       return account.next?.by === 'main key' && same(account.next.key, key?.address ?? null)
         ? { call: { do: 'accept', safe }, by: 'main key', waits: null }
         : NOT_HERE;
-    // The main key can pay it too, where the wallet can't.
-    if (order.do === 'pay' && !order.slowly && account.everydayHere && (deps.sends.read() || account.key !== 'main'))
+    /*
+     * While an account names an everyday wallet, that one alone pays at once. The main key could too, but each of the two counts its own transactions:
+     * a payment without an answer from the one, pressed again with the other, would go out twice (seed 2900200).
+     */
+    if (order.do === 'pay' && !order.slowly && account.everyday !== null && !account.everydayHere)
+      return account.key === 'main' || account.key === 'wallet' ? NOT_EVERYDAY : NOT_HERE;
+    if (order.do === 'pay' && !order.slowly && account.everydayHere)
       return paid('pay', order, mineOf.view, safe, { by: 'everyday wallet', waits: null }, reads(get, at.chainId));
     if (account.key !== 'main' && account.key !== 'wallet') return NOT_HERE;
     if (order.do === 'alive') return { call: { do: 'alive', safe }, by, waits: null };

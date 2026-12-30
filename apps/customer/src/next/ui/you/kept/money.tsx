@@ -452,8 +452,10 @@ function Change({
     asks = pays && known === null,
     to = known ?? (/^0x[0-9a-f]{40}$/i.test(other) ? other : null),
     tooMuch = pays && typed && coin !== undefined && to !== null && cmp(amount, coin.left) > 0,
+    /** At once the everyday wallet alone pays, where there is one. Elsewhere the main key asks for it. */
+    asked = pays && signs && (tooMuch || (account.everyday !== null && (!account.everydayHere || offer.onlySigns === true))),
     order: ProtectedOrder = pays
-      ? { do: 'pay', ...of, asset, amount, to: to ?? '', ...(tooMuch && signs ? { slowly: true as const } : {}) }
+      ? { do: 'pay', ...of, asset, amount, to: to ?? '', ...(asked ? { slowly: true as const } : {}) }
       : { do: 'limit', ...of, asset, aDay: amount, perPayee: amount };
   return (
     <>
@@ -491,8 +493,8 @@ function Change({
       />
       <p className="y-say">
         {pays
-          ? tooMuch && signs
-            ? `That is more than today’s limit. Your main key asks for it, and after ${long(offer.waits.slow)} you confirm it here once more.`
+          ? asked
+            ? `${tooMuch ? 'That is more than today’s limit.' : account.everydayHere ? 'Your everyday wallet can’t send this yet.' : 'Your everyday wallet isn’t open here.'} Your main key asks for it, and after ${long(offer.waits.slow)} you confirm it here once more.`
             : `${asks ? 'No everyday wallet is named, so say where it goes, and never to one that was stolen.' : `It goes to your ${account.everyday ? 'everyday wallet' : 'wallet that is open here'}.`} More than today’s limit needs your main key and ${long(offer.waits.slow)}.`
           : `Less counts at once. More counts after ${long(offer.waits.slow)}, so that there is time to stop a thief who raises it.`}
       </p>

@@ -57,6 +57,10 @@ export const LATE = no('next.too_late', 'This stood open for too long. Look at i
 export const UNREAD = no('next.unread', 'The network can’t be read right now. Nothing was sent. Try again in a moment.');
 export const NOT_HERE = no('next.not_here', 'The main key isn’t on this device. Open INTAFACED on the one that holds it.');
 export const ONLY_SIGNS = no('protected.only_signs', CANT_SEND);
+export const NOT_EVERYDAY = no(
+  'protected.not_everyday_here',
+  'The everyday wallet of this account pays this, and it isn’t the one that is open here. Open it first.',
+);
 export const NO_WALLET = no('next.no_wallet', 'Open your everyday wallet first: it signs.');
 export const SENDING = no('next.still_sending', 'Something you confirmed is still on its way. Wait until it is through.');
 export const CLAIMED = no(

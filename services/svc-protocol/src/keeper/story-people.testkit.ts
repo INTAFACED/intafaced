@@ -158,6 +158,8 @@ export class Person {
   /** Every main key that was ever theirs, or that they got hold of, in small letters. */
   readonly keys = new Set<string>();
   tabs: Tab[] = [];
+  /** The wallet in their browser: it sends, it only signs, or it isn't open. */
+  readonly has = box<'sends' | 'only signs' | 'closed'>('sends');
   constructor(
     readonly name: string,
     at: number,
@@ -320,7 +322,14 @@ export class Tab {
       api: () => client,
       userId: person.session,
       everyday: mine(person.address),
-      wallet: mine(person.address.toLowerCase()),
+      wallet: {
+        read: () => (person.session.read() === null || person.has.read() === 'closed' ? null : person.address.toLowerCase()),
+        watch: (tell: () => void) => {
+          const stops = [person.session.watch(tell), person.has.watch(tell)];
+          return () => stops.forEach((stop) => stop());
+        },
+      },
+      sends: { read: () => person.has.read() === 'sends', watch: person.has.watch },
       sign: this.sign,
       pay: this.pay,
       reach: async () => (method: string, params: unknown[]) => this.node(method, params),
@@ -394,6 +403,8 @@ export class Tab {
     const no = { is: 'no', refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing left.' };
     await this.world.net.later(r.whole(0, 3));
     if (net.luck() < 0.05) return no;
+    if (this.person.has.read() !== 'sends')
+      return { is: 'no', refused: 'wallet.unsupported', words: 'Your wallet can’t send this. Nothing left.' };
     const data = isHex(call.data) ? call.data : '0x';
     const fees = { gas: 3_000_000n, maxFeePerGas: 3_000_000_000n, maxPriorityFeePerGas: 1n };
     const tx = {
