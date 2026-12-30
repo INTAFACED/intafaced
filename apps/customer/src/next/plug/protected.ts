@@ -223,8 +223,8 @@ export interface ProtectedReviewed {
   readonly signs: 'main key' | 'everyday wallet';
   /** The most the network takes for it, in its own coin. */
   readonly fee: { readonly asset: string; readonly amount: Dec };
-  /** The main key has too little of that coin, so the everyday wallet gives it this first. */
-  readonly gift: { readonly asset: string; readonly amount: Dec } | null;
+  /** What the everyday wallet gives the main key of that coin. `first`: it has too little for this one. Else it is filled up afterwards, if that wallet can. */
+  readonly gift: { readonly asset: string; readonly amount: Dec; readonly first: boolean } | null;
   /** What this choice of guardians can do for the person and against them, with its numbers. It stands above the button. Null: nothing about it changes. */
   readonly means: string | null;
   /** Seconds until it counts, after this press and before a second one. Null: at once. */
