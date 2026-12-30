@@ -12,9 +12,7 @@ g.hold = async (p, name) => { const h=p.getByRole('button',{name}).last(); await
 g.until = async (f, s=60) => { for(let i=0;i<s*2;i++){ if(await f()) return true; await g.kitt.wait(500);} return false; };
 g.dlg = async (p, n=1200) => g.oneLine(await p.locator('[role=dialog], dialog[open]').last().innerText().catch(e=>'(no dialog)'), n);
 g.payForm = async (tt, amount, name, note) => { const p=tt.page; if(!await p.getByRole('textbox',{name:'They get $'}).count()){ await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await g.kitt.wait(1200);} await p.getByRole('textbox',{name:'They get $'}).fill(String(amount)); await p.getByRole('textbox',{name:'To',exact:true}).fill('@'+name); await g.kitt.wait(2500); await p.getByRole('button',{name:new RegExp('@'+name)}).last().click(); if(note) await p.getByRole('textbox',{name:'For'}).fill(note); await g.kitt.wait(900); };
-await page.getByRole('button',{name:/Put \$10,000 and 5 ETH/}).click(); await kit.wait(6000); print('GIFT', (await g.dlg(page,1400)).slice(480)); await t.snap('L30-gift');
-const U='0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', W='0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14';
-g.erc = async (tok,who,dec,port=6262)=>{ const r=await g.rpc(port,'eth_call',[{to:tok,data:'0x70a08231'+who.slice(2).padStart(64,'0')},'latest']); return r.result?Number(BigInt(r.result))/10**dec:JSON.stringify(r); };
-g.wal = async ()=>({usdc:await g.erc(U,user,6), weth:await g.erc(W,user,18), eth:await g.eth(user,6262)});
-print('chain', await g.wal());
-await page.getByRole('textbox',{name:/You pay/}).fill('200'); await kit.wait(3500); print('QUOTE', (await g.dlg(page,1600)).slice(480)); print(await kit.pressable(page).then(x=>x.slice(-300))); await t.snap('L30-quote');
+await page.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click(); await kit.wait(3500); print('REVIEW', (await g.dlg(page,2200)).slice(330)); await t.snap('L31-review');
+print(await kit.pressable(page).then(x=>x.slice(-300)));
+const h=page.getByRole('button',{name:/^Hold to/}); if(await kit.vis(h.last())){ await g.hold(page,/^Hold to/); const t0=Date.now(); await kit.wait(1500); print('sent', (await g.dlg(page,1600)).slice(330));
+ await g.until(async()=>(await g.wal()).usdc<10000,60); print('ms',Date.now()-t0, await g.wal()); await kit.wait(3000); print('after', (await g.dlg(page,1600)).slice(330)); await t.snap('L31-traded'); }
