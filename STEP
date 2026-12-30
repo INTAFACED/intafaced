@@ -1,6 +1,8 @@
 page.setDefaultTimeout(20000);
-await page.getByText('BitcoinBTC').first().click().catch(e=>print(e.message.slice(0,100)));
-await page.waitForTimeout(3000);
-print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+await t.go('/trade/futures').catch(e=>print(e.message.slice(0,200)));
+await page.waitForTimeout(2000);
+print(await t.short('TAO', 300, { leverage: 3, stop: false }).catch(e=>e.message.slice(0,600)));
+await t.go('/'); await page.waitForTimeout(4000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
 print('risk:', await page.locator('.risk').allInnerTexts());
-await t.snap('coin-btc');
+await t.snap('home-two');
