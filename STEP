@@ -1,5 +1,8 @@
 const p = await home('laptop'), pg = p.page;
-await pg.getByRole('button',{name:/Test an idea/}).first().click(); await pg.waitForTimeout(3000); await p.snap('lab-empty');
-print(new URL(pg.url()).pathname);
-print((await pg.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500));
-print(await pg.evaluate(()=>[...document.querySelectorAll('textarea,input')].map(e=>e.tagName+':'+(e.getAttribute('aria-label')||'')+':'+(e.placeholder||''))));
+await pg.getByRole('button',{name:/Test an idea/}).first().click(); await pg.waitForTimeout(1500);
+const area = pg.locator('textarea').first();
+const read = async (s, shot) => { await area.fill(s); await pg.getByRole('button',{name:'Read it back to me'}).click(); await pg.waitForTimeout(3500); if (shot) await p.snap(shot); const x = (await pg.locator('body').innerText()).replace(/\n+/g,' / '); const i = x.indexOf('Test an idea'), j = x.indexOf('Your ideas'); print('## '+s+' => '+x.slice(x.indexOf('Read it back', i)>0?i:i, j>i?j:i+1500).replace(/Or begin with one of these.*/,'').slice(12,900)); };
+await read('yo i wanna buy sol whenever it dumps 5% in a day and sell once im up 6%, stop 3%','lab-1');
+await read('buy SOL every monday and sell friday','lab-2');
+await read('risk 2% per trade, target 2R','lab-3');
+await read('ADA 1d RSI<30 buy, RSI>65 sell, SL 8%','lab-4');
