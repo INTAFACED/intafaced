@@ -1,5 +1,11 @@
-const st = globalThis.__st, room = globalThis.__room;
-await page.getByRole('textbox',{name:/^They get/}).fill('5'); await kit.wait(800); print(await st(page));
-if (await page.getByRole('button',{name:/^Review/}).count()===0) { await page.getByRole('button',{name:/^T @trader_2d5afdc6ae4f/}).first().click(); await kit.wait(800); await page.getByRole('textbox',{name:/^They get/}).fill('5'); await kit.wait(800); print(await st(page)); }
-await page.getByRole('button',{name:'Once',exact:true}).click(); await kit.wait(500);
-await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(2500); print('REVIEW ONCE: ' + await room(page)); await t.snap('once-while-repeat-goes');
+const room = globalThis.__room, st = globalThis.__st;
+const two = await t.ctx.newPage(); await two.goto(page.url()); await kit.wait(7000); await two.getByRole('button',{name:'Pay somebody'}).click(); await kit.wait(1500);
+const fill = async (p, every) => { const amt = p.getByRole('textbox',{name:/^They get/}); 
+  if (!(await p.getByRole('button',{name:/Choose somebody else/}).count())) { await p.getByPlaceholder('Their @handle').or(p.getByLabel('Their @handle')).first().fill(globalThis.__bh); await kit.wait(1200); await p.getByRole('button',{name:/^T? ?@trader_2d5afdc6ae4f/}).first().click(); await kit.wait(800); }
+  await amt.fill('7'); await p.getByRole('button',{name:every,exact:true}).click(); await kit.wait(800); };
+await page.bringToFront(); await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(800); await globalThis.__form();
+await fill(page, 'Every week'); await fill(two, 'Once');
+await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(3000);
+await globalThis.__hold();
+await two.bringToFront(); await two.getByRole('button',{name:/^Review/}).click(); await kit.wait(900); print('TWO at once: ' + await room(two)); await two.screenshot({path:'/tmp/two-onway.png'}).catch(()=>{}); await kit.wait(4000); print('TWO 4s later: ' + await room(two));
+globalThis.__two = two;
