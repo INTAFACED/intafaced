@@ -122,13 +122,6 @@ await b('Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('c
 await fill('Size',btc?'731':'237');await fill('Limit price',btc?'49100':'1490');if(!await f.locator('[data-label="Auto-sell price"] input').isVisible()){await f.locator("label").filter({hasText:/^Auto-sell$/}).locator("input").check()}
 await fill('Auto-sell price',btc?'48950':'1420');await W(450);print('prepared',n,(await txt(f)).slice(0,760));
 };
-await page.goto('https://app.local-test.invalid/replay');await attach();await W(2900);
-const sample=page.getByRole('button',{name:/Try a recorded session|2.5 BTC long/}).first();
-await sample.waitFor({timeout:13000});print('recorded session',await txt(sample));await sample.click();
-await page.locator('.rp-desk-screen').waitFor({timeout:12000});await W(2000);
-print('simulation',await txt(page.locator('.rp-desk-quiet')));await report('08-replay-start');print('first ticket',(await txt(one)).slice(0,700));
-await setMarket(1,'ETH',false);await choose(1,'ETH');await search('ETH','20-solo-eth');await focusSize(1,'ETH');await explicit('21-solo-eth',1);
-await menu(1).click();await page.getByRole('button',{name:/^Duplicate/}).click();await W(1000);await setMarket(2,'ETH',true);await distinct(true);
-await pair('22-first-linked');
+await setMarket(1,'ETH',true);await setMarket(2,'ETH',false);await distinct(true);await pair('23-second-linked');await report('24-two-visible');
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
