@@ -1,6 +1,10 @@
-await t.go('/coin/ETH').catch(async()=>{ await page.goto(new URL('/coin/ETH', page.url()).href) }); await page.waitForTimeout(8000);
-await page.getByRole('button', { name: /^Buy$/ }).last().click(); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: 'From my wallet' }).or(page.getByRole('tab', { name: 'From my wallet' })).or(page.getByRole('radio', { name: 'From my wallet' })).first().click(); await page.waitForTimeout(4000);
-await page.getByText('At a price', {exact:true}).last().click(); await page.waitForTimeout(1500);
-print((await page.locator('input:visible').evaluateAll(a => a.map(x => [x.getAttribute('aria-label'), x.value]))));
-const txt = await page.locator('body').innerText(); const i = txt.lastIndexOf('From my wallet'); print(txt.slice(i, i+1200));
+const inputs = page.locator('input:visible'); const n = await inputs.count(); await inputs.nth(n-2).fill('100');
+await page.getByText('−3%', {exact:true}).last().click(); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(12000);
+await t.snap('limit-review');
+let txt = await page.locator('body').innerText(); let i = txt.lastIndexOf('From its top'); print(txt.slice(i, i+1500));
+const b = page.getByRole('button', { name: /^Hold to/ }).last();
+const bb = await b.boundingBox(); await page.mouse.move(bb.x + bb.width/2, bb.y + bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(15000);
+await t.snap('limit-sent');
+txt = await page.locator('body').innerText(); i = txt.lastIndexOf('From its top'); print('--- SENT\n'+txt.slice(i, i+1200));
