@@ -83,10 +83,13 @@ await b('Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('c
 await fill('Size',btc?'731':'237');await fill('Limit price',btc?'49100':'1490');if(!await f.locator('[data-label="Auto-sell price"] input').isVisible()){await f.locator("label").filter({hasText:/^Auto-sell$/}).locator("input").check()}
 await fill('Auto-sell price',btc?'48950':'1420');await W(450);print('prepared',n,(await txt(f)).slice(0,760));
 };
-await setMarket(1,'ETH',false);await setMarket(2,'ETH',true);await choose(1,'ETH');await choose(2,'ETH');const replace=async(l,v)=>form(2).locator('[data-label="'+l+'"] input').fill(v);
-await replace('Size','321');await replace('Limit price','1510');await replace('Auto-sell price','1440');await W(470);await search('ETH','42-first-group-1');
-await enter('43-two-eth',0,'ETH','choose');await K('Shift+KeyQ',300);await trace('focus order');await report('44-first-linked-shortcut');
-const f=(await forms()).find(x=>x.focus==='Size');if(f){const n=Number(f.id.slice(-1));const w=await enter('45-from-shortcut',n,'ETH','review',false,true);print('automatic draft',f.id,f.link,f.values,w.slice(0,90))}
-await report('46-last');print('end',kit.readStatus().sha,await page.evaluate(()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,platform:navigator.platform})));check(kit.readStatus().sha===sha,'pinned throughout');
+await kit.price('BTC',50000);await kit.price('ETH',3000);await kit.price('SOL',150);
+await page.setViewportSize({width:2200,height:1500});await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');await attach();await one.waitFor({timeout:13000});await W(1800);await K('Control+k');await page.keyboard.type('btc 15m',{delay:25});await W(950);
+const top=await txt(page.getByRole('option').filter({visible:true}).first());print('top',top);check(/^BTC 15m/i.test(top),'one chart');await K('Enter',1600);
+if((await forms()).filter(x=>x.shown).length===1){await menu(1).click();await page.getByRole('button',{name:/^Duplicate/}).click();await W(950)}
+await setMarket(1,'ETH',false);await setMarket(2,'ETH',true);await setDraft(1,'ETH');await setDraft(2,'ETH');
+await form(2).locator('[data-label="Size"] input').fill('321');await form(2).locator('[data-label="Limit price"] input').fill('2910');await form(2).locator('[data-label="Auto-sell price"] input').fill('2840');await W(440);
+await choice('ETH','47-local-two-eth');await enter('48-choose',0,'ETH','choose');await K('Shift+KeyQ',340);await trace('local focus order');await report('49-automatic-focus');
+print('end',kit.readStatus().sha);check(kit.readStatus().sha===sha&&kit.HOST==='app.local-test.invalid','isolated build unchanged');
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
