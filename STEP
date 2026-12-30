@@ -1,12 +1,16 @@
-globalThis.PR = print; const { l } = W; let h = W.h; W.held = []; W.raw = null;
-W.grab = async () => { for (let i = 0; i < 3000; i++) { const c = (await W.rpc('txpool_content', []))?.pending ?? {}; const tx = Object.entries(c).filter(([a]) => a.toLowerCase() === W.me).flatMap(([, x]) => Object.values(x))[0]; if (tx) { const raw = await W.rpc('eth_getRawTransactionByHash', [tx.hash]); await W.rpc('anvil_dropTransaction', [tx.hash]); W.raw = raw; W.held.push('held'); return; } await new Promise((g) => setTimeout(g, 5)); } W.held.push('nothing came'); };
-W.pend = (x) => x.page.route(/wallet-provider\/client\/rpc/, async (r) => { const b = JSON.parse(r.request().postData() ?? '{}'); if (!W.raw || b.method !== 'eth_getTransactionCount' || b.params[1] !== 'pending') return r.fallback(); const n = Number(await W.rpc('eth_getTransactionCount', [W.me, 'latest'])); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: '0x' + (n + 1).toString(16) }) }); });
-W.keys = (x) => x.page.evaluate(() => Object.keys(localStorage).filter((k) => /wallet/.test(k)).map((k) => k.replace(/[0-9a-f-]{20,}/g, '…') + ' ' + localStorage.getItem(k).length + (/signature":"0x/.test(localStorage.getItem(k)) ? ' HOLDS A SIGNATURE' : '')));
-W.out = async (x) => { await x.go('/account'); await kit.wait(1500); await x.page.getByRole('button', { name: /^Sign out$/ }).last().click(); await kit.wait(2000); const o = x.page.getByRole('button', { name: 'Sign out', exact: true }); if (await o.count()) { await o.last().click(); await kit.wait(3500); } };
-await W.pend(l); let n = 0; await h.page.route(/wallet-provider\/client\/sendtx/, async (r) => { n++; if (n === 2) void W.grab(); return r.continue(); });
-await W.start(h, 'Buy'); await W.tap(h, 'Regularly'); await W.fill(h, 'You pay', '40'); await kit.wait(800); const P = globalThis.PR; globalThis.PR = () => {}; await W.go(h, 'p-weekly', /^Hold to buy/, 8); globalThis.PR = P; print(n, W.held, (await W.said(h)).slice(0, 300));
-await W.out(h); print('after sign-out', await W.keys(h)); W.h = await home('phone'); h = W.h; await W.pend(h); W.sent = 0; await h.page.route(/wallet-provider\/client\/sendtx/, async (r) => { W.sent++; return r.fallback(); }); await kit.wait(1500);
-W.said = async (x) => x === W.h ? W.top(x) : kit.squash(x.page.locator('.fw-item, .fw-place, .side').last()).catch(() => '(none)');
-await W.start(h, 'Buy'); await W.tap(h, 'Regularly'); await W.fill(h, 'You pay', '40'); await kit.wait(800); await W.tap(h, /^Review/); await kit.wait(6000); print('phone', await W.said(h)); await h.snap('p-refused');
-await W.start(l, 'Buy'); await W.tap(l, 'Regularly'); await W.fill(l, /You pay/, '40'); await kit.wait(1200); await W.tap(l, /^Review/); await kit.wait(6000); print('mac', await kit.squash(l.page.locator('.side').last())); await l.snap('m-refused');
-print('sent after signing in', W.sent, !!W.raw);
+globalThis.PR = print; const { l, h } = W;
+W.side = () => kit.squash(l.page.locator('.side').last()); W.has = (x) => x === h ? W.top(x) : W.side();
+await W.rpc('eth_sendRawTransaction', [W.raw]); W.raw = null; await kit.wait(9000);
+for (const [x, n] of [[h, 'p'], [l, 'm']]) { await W.start(x, 'Buy'); await W.tap(x, 'Regularly'); await W.fill(x, /You pay/, '40'); await kit.wait(1000); await W.tap(x, /^Review/); await kit.wait(6000); print(n, (await W.has(x)).slice(0, 600)); await x.snap(n + '-second'); }
+print(W.P()); await W.now('weekly in');
+W.find = (o) => o && typeof o === 'object' ? (typeof o.validTo === 'number' ? o.validTo : Object.values(o).map(W.find).find(Boolean)) : null;
+W.to = async (t) => { const b = await W.rpc('eth_getBlockByNumber', ['latest', false]); if (Number(b.timestamp) >= t) return 'later already'; await W.rpc('evm_setNextBlockTimestamp', [t]); await W.rpc('evm_mine', []); };
+for (const [x, n, give] of [[h, 'p', '25'], [l, 'm', '35']]) {
+  await x.page.route(/onchain\/v1\/orders$/, async (r) => { if (r.request().method() !== 'POST') return r.fallback(); const to = W.find(r.request().postDataJSON()); await W.to(to - 63); const a = await r.fetch(); await W.to(to - 57); W.log = [a.status(), to]; return r.fulfill({ response: a }); });
+  await W.start(x, 'Buy'); await W.fill(x, /You pay/, give); await kit.wait(2500); await W.tap(x, /^Review/); await x.page.getByRole('button', { name: /^Hold to/ }).last().waitFor(); await kit.wait(900); await x.page.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1300 });
+  let was = ''; for (let i = 0; i < 12; i++) { await kit.wait(2000); const s = await (x === h ? W.top(x) : kit.squash(x.page.locator('.fw-item, .side').last())); if (s !== was) print(n, i * 2, s.slice(0, 900)); was = s; if (/Turned down/.test(s)) break; }
+  await x.snap(n + '-turned'); print(JSON.stringify(W.log));
+  print(n, 'opened anew', await W.page(x, 'for $' + give)); await x.snap(n + '-turned-item'); print(JSON.stringify(W.view.balances[0]), JSON.stringify(W.view.orders.map((o) => [o.state, o.note, o.mayStillTrade, o.settled])));
+  if (await x.page.getByRole('button', { name: /^Make certain/ }).count()) { await W.tap(x, /^Make certain/); let w = ''; for (let i = 0; i < 14; i++) { await kit.wait(1500); const s = await (x === h ? W.top(x) : kit.squash(x.page.locator('.fw-item').last())); if (s !== w) print(n, 'ruling', i * 1.5, s.slice(0, 700)); w = s; } await x.snap(n + '-ruled'); }
+  print(JSON.stringify(W.view.balances[0]), JSON.stringify(W.view.orders.map((o) => [o.state, o.note, o.mayStillTrade, o.settled]))); await W.now(n);
+}
