@@ -1,6 +1,6 @@
-await page.getByText('What it allows').click().catch(e=>print('no',String(e).slice(0,100))); await page.waitForTimeout(4000);
-await t.snap('allows-before');
-let body=await page.locator('body').innerText(); print(body.slice(body.lastIndexOf('What it allows')).slice(0,600));
-const k=page.getByRole('button',{name:'Take away what nothing needs'});
-print('needless button',await k.count());
-if(await k.count()){ await k.click(); await page.waitForTimeout(25000); body=await page.locator('body').innerText(); print(body.slice(body.lastIndexOf('What it allows')).slice(0,600)); await t.snap('allows-after'); }
+await t.go('/home').catch(()=>{}); await page.waitForTimeout(1000);
+for(let i=0;i<3;i++){ const c=page.getByRole('button',{name:'Close',exact:true}); if(await c.count()) { await c.last().click(); await page.waitForTimeout(800);} }
+await page.getByRole('button',{name:'Desk',exact:true}).click(); await page.waitForTimeout(8000);
+await t.snap('desk');
+print((await page.locator('body').innerText()).slice(0,2000));
+print(await page.getByRole('textbox').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder||e.name)));
