@@ -1,2 +1,9 @@
-await t.snap('veil');
-print((await page.locator('[role=dialog], .veil ~ *').allInnerTexts()).join(' | ').slice(0,800));
+await page.getByRole('button',{name:'Close'}).click();
+await page.getByText('Ethereum',{exact:true}).first().click(); await t.draws?.(20);
+print(page.url());
+await page.keyboard.press('Control+k'); await page.keyboard.type('test an idea'); await t.draws?.(10);
+print((await page.getByRole('option').allInnerTexts()).slice(0,4));
+await page.keyboard.press('Enter'); await t.draws?.(20);
+print(page.url()); const s=await page.locator('body').innerText(); print(s.match(/On [A-Za-z ]+, unless[^.]*\./)?.[0] ?? '-', await page.locator('textarea').first().inputValue());
+await page.locator('textarea').first().fill('Buy near when it falls 5% in a day'); 
+const s2=await page.locator('body').innerText(); print(s2.match(/On [A-Za-z ]+, unless[^.]*\./)?.[0] ?? '-');
