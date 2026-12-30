@@ -1,8 +1,6 @@
-await page.getByRole('button',{name:'Close'}).click().catch(()=>{});
-await page.getByRole('button',{name:'Open the desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
-await page.waitForTimeout(5000);
-print(page.url());
-await t.snap('desk2');
-print(await page.evaluate(()=>[...document.querySelectorAll('.workArea [data-box]')].map(e=>e.dataset.box+(e.querySelector('form.orderForm')?' FORM '+e.querySelector('.ticket')?.dataset.market:''))));
-print(await page.locator('[data-box="ticket1"]').innerText().catch(e=>e.message));
-print(await page.locator('[data-box="ticket1"] button').evaluateAll(bs=>bs.map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\n/g,' ')+'|'+(b.title||''))));
+await page.locator('[data-box="ticket1"] button[aria-label="Order box"]').click();
+await page.waitForTimeout(1000);
+await t.snap('boxmenu');
+print(await page.locator('[role=menu], :popover-open, dialog[open]').allInnerTexts());
+await page.keyboard.press('Escape');
+print(await page.locator('header, .deskBar, footer').allInnerTexts());
