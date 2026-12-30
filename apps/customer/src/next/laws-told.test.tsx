@@ -2969,7 +2969,7 @@ If it gets there, your SOL makes → +$186.63
 If the auto-close fires, # → +2.6%
 If the auto-close only fills at # → 159.58 | −$192.46
 If the auto-sell at # fires → 3,025.0 | −$123.45
-If the auto-sell fires, # → −2.0% | −$12.98 | −2.2% | −$74.90 | −$60.93 | −$59.23 | −$1.18
+If the auto-sell fires, # → −2.0% | −$12.91 | −2.2% | −$74.90 | −$60.93 | −$59.23 | −$1.18
 If the auto-sell only fills at # @ desk sure → 2,979.9 | −$36.83 | 46,629 | −$116.24 | 2,772.0 | −$61.74
 If the auto-sell only fills at # @ glass if → 2,979.9 | −$36.83 | 46,629 | −$116.24 | 2,772.0 | −$61.74
 If the auto-sell only fills at # @ phone sure → 2,979.9 | −$36.83 | 46,629 | −$116.24 | 2,772.0 | −$61.74
@@ -3974,7 +3974,7 @@ Bid @ desk a → 3,127.3 | −1% | 3,096.1 | −$7.85
 Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +2.53%
 Brought, all costs inside → +$83.94
-Buy # BTC at market, at no more than #. The added # BTC gets your auto @ desk sure → 0.02971 50,488 0.02971 47,100 $102.26 $95.21 50,251 46,629, $116.24 0.19971
+Buy # BTC at market, at no more than #. The added # BTC gets your auto @ desk sure → 0.02971 50,488 0.02971 47,100 $102.26 $95.21 50,251 46,629, $116.24 0.19971 5×
 Chainlink @ glass home → −3.18% | 1.1×
 Change by trade → −$267.97 | +$511.62
 Change from now → −$535.50 | +$347.99 | +$892.50 | −$380.88
@@ -4031,7 +4031,7 @@ If every price rises # → 14%
 If it fires, your SOL makes @ glass exit → −$1.09
 If it fires, your SOL makes @ phone exit → −$1.09
 If it gets there, you make → +$186.63
-If the auto-sell fires, # → −2.0% | −$12.98
+If the auto-sell fires, # → −2.0% | −$12.91
 If the auto-sell only fills at # @ desk sure → 2,979.9 | −$36.83 | 46,629 | −$116.24 | 2,772.0 | −$61.74
 In a day @ glass trade → −$17.22 | +$14.11
 In a week @ glass trade → +$1.61 | +$32.60
@@ -4254,7 +4254,7 @@ Bid @ desk a → 3,127.3 | −1% | 3,096.1 | −$7.85
 Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +2.53%
 Brought, all costs inside → +$83.94
-Buy # BTC at market, at no more than #. The added # BTC gets your auto @ desk sure → 0.02971 50,488 0.02971 47,100 $102.26 $95.21 50,251 46,629, $116.24 0.19971
+Buy # BTC at market, at no more than #. The added # BTC gets your auto @ desk sure → 0.02971 50,488 0.02971 47,100 $102.26 $95.21 50,251 46,629, $116.24 0.19971 5×
 Chainlink @ glass home → −3.18% | 1.1×
 Change stop at # → 157.00
 Day @ glass coin → −3.1% | +2.0%
@@ -4302,7 +4302,7 @@ Highest ever @ glass home → 70,350
 If it fires, your SOL makes @ glass exit → −$1.09
 If it fires, your SOL makes @ phone exit → −$1.09
 If it gets there, you make → +$186.63
-If the auto-sell fires, # → −2.0% | −$12.98
+If the auto-sell fires, # → −2.0% | −$12.91
 If the auto-sell only fills at # @ desk sure → 2,979.9 | −$36.83 | 46,629 | −$116.24 | 2,772.0 | −$61.74
 In a day @ glass trade → −$17.22 | +$14.11
 In a week @ glass trade → +$1.61 | +$32.60
