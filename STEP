@@ -1,6 +1,0 @@
-t = await home('phone'); page=t.page;
-const body=async()=>(await page.locator('body').innerText()).replace(/0x[0-9a-fA-F]{3,}…[0-9a-fA-F]+/g,'0x…').slice(0,1100);
-if (!page.url().endsWith('/lab')) await t.go('/lab'); await t.draws?.(20);
-await page.getByRole('button',{name:'Stop everything'}).first().click(); await t.draws?.(20); await page.waitForTimeout(6000);
-print(await body()); print((await page.getByRole('button').allInnerTexts()).filter(Boolean)); await t.snap('phone-stop-page');
-const b=page.getByRole('button',{name:/End .*signature/}); if (await b.count()) { await b.first().click(); await page.waitForTimeout(35000); print(await body()); await t.snap('phone-stop-after'); }
