@@ -1,10 +1,8 @@
-await page.getByRole('option',{name:/^Solana/}).click({force:true,timeout:3000});
-await new Promise(r=>setTimeout(r,2000));
 await page.getByRole('button',{name:'Long',exact:true}).first().click({timeout:4000});
 await new Promise(r=>setTimeout(r,1500));
 await page.getByRole('textbox',{name:'Worth'}).fill('100',{timeout:4000});
 await new Promise(r=>setTimeout(r,2500));
 await page.getByRole('button',{name:/^Review/}).last().click({timeout:4000});
-await new Promise(r=>setTimeout(r,3000));
+await new Promise(r=>setTimeout(r,3500));
 print((await page.getByRole('button').allInnerTexts()).filter(x=>/Allow|Agree|agree|Hold|fee/i.test(x)));
 await t.snap('lower-ask');
