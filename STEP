@@ -1,0 +1,16 @@
+const zone = async (one) => (await one.page.context().newCDPSession(one.page)).send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Makassar' });
+await zone(t);
+print(await page.evaluate(() => new Date().toString()));
+print(await t.ask('day limit 2'));
+const box = page.getByRole('dialog', { name: 'Search and do anything' });
+await box.getByRole('option').filter({ hasText: 'Day limit' }).first().click();
+await box.getByRole('button', { name: /^Set it/ }).click({ delay: 1200 });
+await page.waitForTimeout(2500);
+print((await box.innerText().catch(() => 'closed')).replace(/\s+/g, ' ').slice(0, 400));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+print(await t.long('BTC', 5000, { stop: false }));
+await kit.price('BTC', 59950);
+await page.waitForTimeout(9000);
+await t.go('/home'); await page.waitForTimeout(3000);
+print((await page.locator('.one-line-pane, .needs').allInnerTexts()).join(' | ').replace(/\s+/g, ' '));
+await t.snap('home-reached');
