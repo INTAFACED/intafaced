@@ -1,3 +1,9 @@
-print(page.url().replace(/https?:\/\/[^/]+/,''));
-print(await page.evaluate(()=>[...document.querySelectorAll('input,textarea,[role=combobox]')].map(e=>`${e.tagName} ${e.getAttribute('aria-label')} ${e.placeholder} ${e.offsetParent!==null}`).join(' | ')));
-await t.snap('home');
+const box = page.getByRole('combobox', { name: 'Search or say what to do' }).or(page.getByRole('textbox', { name: 'Search or say what to do' }));
+for (const line of ['withdraw 100 to', 'withdraw', 'deposit 100', 'deposit', 'send 100']) {
+  await t.go('/home').catch(()=>{});
+  await box.first().click(); await box.first().fill(line); await page.waitForTimeout(2500);
+  const txt = await page.evaluate(() => [...document.querySelectorAll('[role=listbox],[role=dialog]')].filter(e=>e.offsetParent!==null||e.getClientRects().length).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,400)).join(' || '));
+  print(line, '=>', txt);
+  await t.snap('a-'+line.replace(/ /g,'-'));
+  await page.keyboard.press('Escape'); await box.first().fill('').catch(()=>{}); await page.keyboard.press('Escape');
+}
