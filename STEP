@@ -1,9 +1,6 @@
-await page.setViewportSize({width:390,height:844});
-let s = page.getByRole('dialog').last();
-if (!await s.isVisible().catch(()=>false)) { await page.getByRole('button',{name:'Long',exact:true}).last().click(); s = page.getByRole('dialog').last(); }
-await s.getByRole('button',{name:'Worth',exact:true}).click();
-await s.getByRole('textbox',{name:'Worth'}).fill('600');
-await s.getByRole('button',{name:'At a price',exact:true}).click();
-await s.getByRole('textbox',{name:/^At or (below|above), a price$/}).fill('1500'); await page.waitForTimeout(1500);
-print((await s.innerText()).replace(/\n+/g,' | ').match(/Leverage.*?Target|If the auto-sell.*?You can use[^|]*/g)); print(await t.snap('limit-1500'));
-print(await s.getByRole('textbox',{name:/^Auto-sell, a price$/}).inputValue().catch(e=>e.message.slice(0,80)));
+await page.setViewportSize({width:1440,height:900});
+await t.go('/trade/futures'); await page.waitForTimeout(2000);
+const box = page.getByRole('combobox',{name:'Search, trade or do anything'});
+await page.keyboard.press('Control+k');
+for (const q of ['protected money','protect your money','how do I protect my money?','protected account','protect my BTC']) { await box.fill(q); await page.waitForTimeout(1500); print(q, '=>', (await page.getByRole('listbox').first().innerText()).replace(/\n+/g,' | ').slice(0,200)); }
+print(await t.snap('protected-desk'));
