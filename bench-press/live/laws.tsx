@@ -3098,7 +3098,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   /** Goes the way again that led to one that went away unpressed. */
   const retrace = async (): Promise<HTMLElement | null | undefined> => {
     const to =
-      lost.size < (second ? 5 : /guest/.test(screen) ? 0 : 6)
+      lost.size < (second ? 5 : /guest/.test(screen) ? 0 : /^desk( after .*)?$/.test(screen) ? 1 : 6)
         ? [...through].find(([x]) => !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0]
         : undefined;
     if (to === undefined) return undefined;
@@ -3244,7 +3244,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         }
       }
       // One that leads to the field finds the keyboard elsewhere.
-      if (/^Use my own trades/.test(says)) act(() => (document.activeElement as HTMLElement).blur());
+      if (says.startsWith('Use my own trades')) act(() => (document.activeElement as HTMLElement).blur());
       // A press that puts the keyboard somewhere did something too.
       const from = document.activeElement as HTMLElement,
         went = (): boolean =>
@@ -3363,7 +3363,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
       if (over && !opened.length && !calls.length && modal() && !modal()!.contains(b) && !over[1].test(wordsOf(modal()!)))
         wrong.push(`“${says}” opens “${wordsOf(modal()!).slice(0, 60)}”`);
       if (/^(Esc )?Open\b/.test(says) && inside && !modal() && !opened.length && !calls.length) wrong.push(`“${says}” closes the window`);
-      if (/couldn’t be read$/.test(says) && b.getAttribute('aria-expanded') === 'true') {
+      if (says.endsWith('couldn’t be read') && b.getAttribute('aria-expanded') === 'true') {
         await key(b, 'Escape');
         if (b.getAttribute('aria-expanded') === 'true') wrong.push(`Escape keeps “${says}” open`);
       }
@@ -5021,25 +5021,40 @@ it('Mac: Enter with Ctrl takes the other answer, and “Keep it so” does what 
   const after = async (words: string, more: KeyboardEventInit | null): Promise<string> => {
     const field = await ask('Mac', words);
     if (more) await key(field, 'Enter', more);
-    else await press(here('.price-keep')[0]!);
+    else await press(here('.price-keep,[data-both]')[0]!);
     await settle();
     const out = `${url()} ${inSight()}`;
     await leaveSearch('Mac');
     return out;
   };
-  for (const [words, first, other] of [
-    ['btc or eth?', '/coin/BTC', '/coin/ETH'],
-    ['eth', '/coin/ETH', '/home'],
-  ] as const)
-    expect([words, (await after(words, {})).split(' ')[0], (await after(words, { ctrlKey: true })).split(' ')[0]]).toEqual([
-      words,
-      first,
-      other,
-    ]);
+  const led = async (words: string, more: KeyboardEventInit | null): Promise<string> => (await after(words, more)).split(' ')[0]!;
+  expect([await led('eth', {}), await led('eth', { ctrlKey: true })]).toEqual(['/coin/ETH', '/home']);
+  // Of two coins the second one has a button, too.
+  expect([await led('btc or eth?', {}), await led('btc or eth?', { ctrlKey: true }), await led('btc or eth?', null)]).toEqual([
+    '/coin/BTC',
+    '/coin/ETH',
+    '/coin/ETH',
+  ]);
   const falls = 'what if everything falls 10%',
     was = `${url()} ${inSight()}`,
     kept = await after(falls, {});
   expect([kept !== was, await after(falls, null)]).toEqual([true, kept]);
+});
+// Catches: an amount kept apart that stays after it was given up, and a key of the desk that no longer brings the last words back; neither has a button that shows it everywhere.
+it('what is kept apart can be given up, and the desk’s key brings the search back', async () => {
+  for (const page of [<MoneyRoom key="m" trail={[]} {...way0} />, <PhoneMoney key="p" />]) {
+    await show(mac(page, switched(worried(plugOf()))));
+    const change = button(/^Change$/),
+      form = change.closest('section')!;
+    await press(change);
+    calls.length = 0;
+    await press([...form.querySelectorAll<HTMLElement>('form button')].at(-1)!);
+    expect(calls).toEqual(['safe off']);
+  }
+  await show(desktop(plugOf()));
+  await key(document.body, '.', { ctrlKey: true });
+  await settle();
+  expect(modal()?.querySelector('input[role=combobox]')).toBeTruthy();
 });
 // Catches: a distance under the stop or the target that writes nothing, the same as its neighbour or into the other field; they stand there only while the field has the keyboard.
 it('the desk: each distance under a field writes its own price there', async () => {
