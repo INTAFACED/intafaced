@@ -1,2 +1,4 @@
-await page.mouse.move(845,87); await page.mouse.click(845,87); await page.waitForTimeout(1500);
-await t.snap('interval-menu3');
+await page.mouse.click(854,255); await page.waitForTimeout(1200);
+// ZEC interval arrow
+await page.mouse.move(838,373); await page.mouse.click(838,373); await page.waitForTimeout(1200);
+await t.snap('zec-menu');
