@@ -416,12 +416,15 @@ async function readPlan(
   const fetches = canTrade && row.schedule !== null && (at === 'stored' || (await app.chain.schedule(row.schedule, at)).wallet === wallet);
   const canSpend = (spendable.get(sell.address) ?? 0n) >= perPart;
   const document = await reads.document(terms.appData);
-  // Each part that ended did so in a final block, or the account doesn't agree to the order there any more.
+  // Each part that ended did so in a final block, or the account doesn't agree to the order there any more. A stop is one and the same order from its
+  // first second to its last, so cancelling that is the end of it. A part of a repeated order gives another one as soon as the price moves.
   const finalTime = Number(cursor?.finalTime ?? 0n);
-  const overForGood =
-    parts.every((p) =>
-      p.state === 'missed' ? p.to < finalTime : p.state === 'filled' ? p.fill?.settled === true : p.state === 'cancelled',
-    ) && !undone;
+  const overForGood = parts.every(
+    (p) =>
+      (p.state === 'filled' && p.fill?.settled === true) ||
+      (p.state === 'missed' && p.to < finalTime) ||
+      (p.state === 'cancelled' && (p.to < finalTime || (terms.kind === 'stop' && !undone))),
+  );
   const stoppedForGood = async (): Promise<boolean> =>
     at !== 'stored' &&
     !agreed &&

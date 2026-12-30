@@ -701,6 +701,8 @@ async function viewAt(
     }
     if (plan.settling)
       return 'It traded, but not in a final block yet. If the network takes that back, the order goes on. You can still stop it for good.';
+    if (!plan.canTrade && plan.agreed && plan.terms.kind === 'repeat' && !plan.settled)
+      return 'You cancelled an order of it on the chain. When the price moves, it gives a new one that can trade. Stop it here to rule that out.';
     if (!plan.canTrade && plan.agreed)
       return `You cancelled it on the chain, ${plan.settled ? 'so nothing more of it can trade' : 'but not in a final block yet'}. CoW can still fetch its money into your order account. Stop it here to rule that out.`;
     const ranOut = plan.parts.every(isOver) && !plan.parts.every((p) => p.state === 'cancelled');
