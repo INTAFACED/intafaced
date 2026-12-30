@@ -1,4 +1,6 @@
 page.setDefaultTimeout(4000);
-await page.getByText(/It traded|Bought|Done|It ran out/).first().waitFor({timeout:30000}).catch(()=>{});
-await t.snap('swap-done');
-let b = await page.locator('body').innerText(); const i=b.lastIndexOf('Buy ETH for $100'); print(b.slice(i,i+900)); print(b.slice(b.indexOf('What you own'), b.indexOf('What you own')+200));
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Buy$/}).filter({visible:true}).first().click(); 
+await page.waitForTimeout(2500);
+await t.snap('form2');
+let b = await page.locator('body').innerText(); const i=b.indexOf('It lands'); print(i<0?b.slice(-900):b.slice(i-200,i+600));
