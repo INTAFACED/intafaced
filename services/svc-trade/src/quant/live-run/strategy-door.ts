@@ -23,7 +23,7 @@ import {
   type VenueIntent,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
-import { HOME_PREFIX, type AccountBeside, type AccountUse } from '../../venue/account-use.js';
+import { CLOSE_PREFIX, HOME_PREFIX, type AccountBeside, type AccountUse } from '../../venue/account-use.js';
 import { AccountUsedError, type UserVenueDoor, UserVenueDoorError } from '../../venue/user-venue-door.js';
 import type { StoredVenueAction } from '../../venue/prepared-action-store.js';
 import type { EverythingNow, EverythingOff } from './everything-off.js';
@@ -158,14 +158,13 @@ const limitsOut = (limits: RunLimits): z.input<typeof strategyRunLimitsSchema> =
   ordersPerMinute: limits.ordersPerMinute,
   markets: [...limits.markets],
 });
-const heldOut = (open: readonly Held[] | null) =>
-  open &&
-  open.map(({ symbol, side, size, stop }) => ({
-    symbol,
-    side,
-    size: formatAmount(size),
-    stop: stop && { at: formatAmount(stop.at), loss: formatAmount(stop.loss) },
-  }));
+const oneHeld = ({ symbol, side, size, stop }: Held) => ({
+  symbol,
+  side,
+  size: formatAmount(size),
+  stop: stop && { at: formatAmount(stop.at), loss: formatAmount(stop.loss) },
+});
+const heldOut = (open: readonly Held[] | null) => open && open.map(oneHeld);
 
 /** The one verdict that needs no yes. */
 const NOTHING_AGAINST_IT = 'nothing_against_it';
@@ -609,6 +608,7 @@ export class StrategyDoor {
       isOnItsWay,
       isClosing: state === 'over' && terms.wantsFlat,
       open: heldOut(open),
+      needsThem: state === 'over' && r.permission === 'revoked' && (open?.length ?? 0) > 0,
       ended: r.endReason && { why: r.endReason, words: ENDED_BECAUSE[r.endReason] },
       symbol: terms.symbol,
       intervalMs: terms.intervalMs,
@@ -764,7 +764,7 @@ export class StrategyDoor {
       largestOrder: largest === null ? null : formatAmount(largest),
       isOff,
       tradesNothing,
-      runs: runs.map(({ runId, name, trades, isOnItsWay, isClosing, isCertain, open }) => ({
+      runs: runs.map(({ runId, name, trades, isOnItsWay, isClosing, isCertain, open, needsThem }) => ({
         runId,
         name,
         trades,
@@ -772,6 +772,7 @@ export class StrategyDoor {
         isClosing,
         isCertain,
         open: heldOut(open),
+        needsThem,
       })),
       others: others.map((one) => ({ ...one })),
       unread: [...unread],
@@ -781,17 +782,20 @@ export class StrategyDoor {
     };
   }
 
-  /** The money of a run that is over goes back to their own account. Whoever asks again gets the same move, not a second one. */
+  /**
+   * The money of a run that is over goes back to their own account. Whoever asks again gets the same move, not a second one. What is still open there
+   * is closed first when they say so, one position to a signature: a run can have lost its permission before it could close, and then nobody else can.
+   */
   async bringBack(
     principal: Principal,
-    { runId, signed }: z.output<(typeof STRATEGY_RUNS_BRING_BACK)['input']>,
+    { runId, signed, closes }: z.output<(typeof STRATEGY_RUNS_BRING_BACK)['input']>,
   ): Promise<z.input<(typeof STRATEGY_RUNS_BRING_BACK)['output']>> {
     const { signals, door, asset } = this.deps;
     const r = await this.deps.runs.find(principal.userId, runId.toLowerCase());
     if (!signals || !asset || !r || !(await signals.store.terms(r))) return refuse('quant.run_not_found', 'you have no such run', 404);
     const venue = await door.venue();
     const account = { venueId: r.venueId, owner: r.owner, subAccount: r.subAccount };
-    if (signed && !(await this.movesHome(principal, account)).some(({ businessKey }) => businessKey === signed.actionKey))
+    if (signed && !(await this.askedOf(principal, account)).some(({ businessKey }) => businessKey === signed.actionKey))
       return refuse('quant.live_request_invalid', 'that signature is for something else', 400);
     await this.sendHome(principal, { store: signals.store, venue, account }, signed);
     // What is there is read first, and whose it is after it: whatever began in between is seen, and nothing is offered of what is somebody's.
@@ -799,7 +803,7 @@ export class StrategyDoor {
     const [positions, { value }] = await Promise.all([venue.positions(account), venue.accountSummary(account)]);
     const isUsed = refusalOf(await signals.store.uses(account, this.deps.now()));
     if (isUsed) return refuse(...isUsed);
-    if (positions.value.length > 0) return refuse(...STILL_OPEN);
+    if (positions.value.length > 0) return closes ? this.closing(principal, r, { signals, venue }) : refuse(...STILL_OPEN);
     const moves = await this.movesHome(principal, account);
     const amount = movable(value.equity);
     if (compare(amount, ZERO) <= 0) return { amount: null, sign: null };
@@ -829,6 +833,38 @@ export class StrategyDoor {
       },
     });
     return { amount: formatAmount(amount), sign: this.unnamed(key, prepared) };
+  }
+
+  private async closing(
+    principal: Principal,
+    r: LiveRunRecord,
+    { signals, venue }: { readonly signals: SignalRuns; readonly venue: UserVenue },
+  ): Promise<z.input<(typeof STRATEGY_RUNS_BRING_BACK)['output']>> {
+    const { door } = this.deps;
+    const account = { venueId: r.venueId, owner: r.owner, subAccount: r.subAccount };
+    const [open, held] = [(await venue.positions(account)).value, await signals.holds(r)];
+    const position = open.find(({ symbol }) => held.some((one) => one.symbol === symbol));
+    const shown = held.find((one) => one.symbol === position?.symbol);
+    if (!position || !shown) return refuse('quant.live_plan_unavailable', 'what is open there changed just now. Ask again', 503);
+    const prefix = `${CLOSE_PREFIX}${r.runId}:`;
+    const key = `${prefix}${(await door.storedByPrefix(principal, prefix)).length + 1}`;
+    const { prepared } = await door.prepare(principal, {
+      owner: r.owner,
+      subAccount: r.subAccount,
+      signer: { role: 'owner', address: r.owner },
+      intent: await signals.closedByThem(r, position, key),
+    });
+    return { amount: null, sign: this.unnamed(key, prepared), closing: oneHeld({ ...shown, size: position.size }) };
+  }
+
+  /** What a signature for this account can be for: a move home, or an order that closes. */
+  private async askedOf(principal: Principal, account: UserVenueAccount & AccountBeside): Promise<readonly StoredVenueAction[]> {
+    const closes = await this.deps.door.storedByPrefix(principal, CLOSE_PREFIX);
+    const isHere = ({ prepared: { venueId, account: of } }: StoredVenueAction) =>
+      venueId === account.venueId &&
+      of.owner.toLowerCase() === account.owner.toLowerCase() &&
+      of.subAccount?.toLowerCase() === account.subAccount.toLowerCase();
+    return [...(await this.movesHome(principal, account)), ...closes.filter(isHere)];
   }
 
   /** Every move home from this account, whichever of its runs it was asked for. The money there is one sum. */
@@ -873,7 +909,7 @@ export class StrategyDoor {
     if (!uses.some(({ is }) => is === 'run')) {
       await this.askForAnswers(principal, uses);
       uses = await others();
-      const again = uses.filter(({ is, who }) => is === 'move' && who.startsWith(HOME_PREFIX));
+      const again = uses.filter(({ is, who }) => is === 'move' && (who.startsWith(HOME_PREFIX) || who.startsWith(CLOSE_PREFIX)));
       if (again.length > 0) {
         for (const { who } of again) {
           const stored = await door.stored(principal, who);
@@ -886,7 +922,7 @@ export class StrategyDoor {
     const isUsed = refusalOf(uses);
     if (isUsed) return refuse(...isUsed);
     if (!signed) return;
-    if ((await venue.positions(account)).value.length > 0) return refuse(...STILL_OPEN);
+    if (!signed.actionKey.startsWith(CLOSE_PREFIX) && (await venue.positions(account)).value.length > 0) return refuse(...STILL_OPEN);
     try {
       const { outcome } = await door.submit(principal, signed.actionKey, signed.signature);
       if (outcome.definite && !outcome.accepted) throw new VenueRefusalError(outcome.refusal);
