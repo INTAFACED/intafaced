@@ -1,9 +1,10 @@
-const w=page.context().pages().find(p=>p!==page);
-const fill=async(pg,a,b)=>{const f=pg.locator('form.orderForm'); await f.locator('button',{hasText:/^limit$/}).click(); await pg.waitForTimeout(500); const i=f.locator('input:not([type=checkbox]):visible'); await i.nth(0).fill(a); await i.nth(1).fill(b);};
-await fill(page,'45000','200'); await fill(w,'46000','300');
-const all=async()=>{const out=[]; for (const pg of page.context().pages()) out.push(...await pg.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>(f.ownerDocument.querySelector('.deskWindow')?'OUT ':'MAIN ')+f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')))); return JSON.stringify(out)};
-print('drafted', await all());
-// layout change while one ticket is out
-await page.getByRole('button',{name:'Trading',exact:true}).first().click(); await page.waitForTimeout(2000);
-print('layout Trading', await all());
-await t.snap('layout-trading');
+// put the second ticket back, then drop it, so each layout has one ticket
+let w=page.context().pages().find(p=>p!==page);
+await w.close(); await page.waitForTimeout(2000);
+const all=async()=>{const out=[]; for (const pg of page.context().pages()) out.push(...await pg.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>(f.ownerDocument.querySelector('.deskWindow')?'OUT ':'MAIN ')+f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')+(f.offsetParent?'':' (hidden)')))); return JSON.stringify(out)};
+print('returned (on Trading)', await all(), 'windows', page.context().pages().length);
+await page.getByRole('button',{name:'Open charts',exact:true}).first().click(); await page.waitForTimeout(2000);
+print('Open charts', await all());
+await page.locator('[data-box="ticket2"] button[aria-label="Order box"]').click();
+await page.getByRole('button',{name:'Close Alt W'}).click(); await page.waitForTimeout(1000);
+print('after closing ticket2', await all());
