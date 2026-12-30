@@ -18,8 +18,6 @@ g.d1 = (p)=>p.locator('[role=dialog], dialog[open]').last();
 g.protect = async (tt, friends, print) => { const p=tt.page, kit=g.kitt; await p.goto('https://app.local-test.invalid/uc/account?kept=protect&of=200-3'); await tt.settle(); await kit.wait(2000); await g.prf(tt); await p.getByRole('button',{name:'Make my main key'}).tap(); await kit.wait(4000);
  for (const n of friends) { await p.getByRole('textbox',{name:/^A friend/}).fill('@'+n); await kit.wait(600); await g.d1(p).getByRole('button',{name:'Add',exact:true}).first().tap(); await kit.wait(2500); }
  await p.getByRole('button',{name:'Look at it once more'}).tap(); await p.getByRole('button',{name:/^Hold to protect/}).waitFor(); await kit.wait(1000); await g.hold(p,/^Hold to protect/); const t0=Date.now(); await g.until(async()=>!/Hold to protect/.test(await g.dlg(p,5000)),60); print('protect took ms',Date.now()-t0); await kit.wait(1500); };
-g.bph = await kit.sameAt('phone', g.b, g.b.who, {shotName:x=>`second-phone-${x}.webp`});
-const mine=(await g.see(page)).match(/trader_[0-9a-f]+/)?.[0]; print('A is', mine); g.aname=mine||'trader_022bbfd8d517';
-await g.protect(g.bph,[g.aname,g.c.handle,g.d.handle],print);
-print(await g.dlg(g.bph.page,2500)); print(await kit.pressable(g.bph.page)); await g.bph.snap('P51-done');
-print('B chain', await g.usdc(g.b.user), await g.eth(g.b.user), 'orders-chain nonce', (await g.rpc(6262,'eth_getTransactionCount',[g.b.user,'latest'])).result);
+const p=g.bph.page; await p.getByRole('button',{name:'Send in',exact:true}).tap(); await kit.wait(1500); print('SENDIN', await g.dlg(p,900)); print(await kit.pressable(p)); await g.bph.snap('P52-in');
+const b=p.getByRole('textbox').filter({visible:true}).first(); await b.fill('12'); await kit.wait(1200); print(await kit.pressable(p));
+const r=p.getByRole('button',{name:/^(Look at it once more|Review|Send|Hold)/}).filter({visible:true}).last(); print('press', await r.innerText()); await r.tap(); await kit.wait(3000); print('REV', (await g.dlg(p,1600)).slice(-900)); print(await kit.pressable(p)); await g.bph.snap('P52-review');
