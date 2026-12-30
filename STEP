@@ -1,4 +1,2 @@
-const G=globalThis,b=G.ben.p,W=(pg)=>pg.getByRole('dialog').last(); while(Date.now()-G.to<200000 && !(await W(b).getByRole('button',{name:'Look at it once more'}).count())) await kit.wait(2000);
-const box=W(b).locator('.k-friends').first(); print('friends now '+(await box.innerText()).slice(0,200)); 
-await W(b).getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(5000); await G.hold(W(b),'Hold to take it back'); await kit.wait(1500); await G.over(b); await kit.wait(5000); print('OWN BACK '+(await G.sheet(b)).slice(0,500));
-await G.at(b,'?kept=protect'); await G.pick(b,'Ana'); await W(b).getByRole('button',{name:/^Main key/}).click(); await kit.wait(1500); await G.shot(b,'e3-one-key-for-both'); print('MAIN KEY '+(await G.sheet(b)).slice(0,1100)); await W(b).getByRole('button',{name:'Make it the main key of this account'}).click(); await kit.wait(4500); await G.hold(W(b),'Hold to ask for it'); await kit.wait(1500); await G.over(b); G.tm=Date.now(); print('ASKED '+(await G.sheet(b)).slice(0,700));
+const G=globalThis,b=G.ben.p,W=(pg)=>pg.getByRole('dialog').last(); while(Date.now()-G.tm<66000) await kit.wait(2000);
+await G.at(b,'?kept=protect'); await G.pick(b,'Ana'); print('BUTTONS '+(await W(b).getByRole('button').allInnerTexts()).join(' | ')); print((await G.sheet(b)).slice(0,700));
