@@ -1,6 +1,4 @@
-globalThis.PR = print; const { l, h } = W; const S = [];
-// a stop on each size, and the second transaction of its end is lost on the way out of the wallet
-for (const x of [h, l]) { x.sends = 0; x.cut = false; await x.page.route(/__test-wallet-provider\/client/, async (r) => { const b = r.request().postData() ?? ''; if (/sendTransaction|eth_sendTransaction/.test(b)) { x.sends++; S.push((x === h ? 'phone ' : 'mac ') + x.sends + (x.cut ? ' cut-armed' : '')); if (x.cut && x.sends === 2) return r.abort(); } return r.continue(); }); }
-await W.start(h, 'Sell'); await W.tap(h, 'If it falls'); await W.fill(h, 'You sell', '1'); await W.fill(h, /falls to/, '2700'); await kit.wait(800); await W.go(h, 'p-stopA', /^Hold to sell/, 12);
-h.sends = 0; h.cut = true; await W.now('before end'); await W.tap(h, 'Stop it'); await W.follow(h, 'p-stays', 24); print(S); await W.now('ended, permission left');
-print('phone place', await W.page(h, 'What it allows')); await h.snap('p-stays-place');
+globalThis.PR = print; const { l, h } = W;
+h.sends=0; h.cut=false; W.seen = []; h.page.on('request', (r) => { if (r.method() === 'POST') { const b = r.postData() ?? ''; if (/ransaction|sign/i.test(b)) W.seen.push(r.url().replace(/^https:\/\/[^/]*/, '').slice(0, 90) + ' ' + (/"(?:method|operation|type)":"([^"]+)"/.exec(b)?.[1] ?? '') + ' ' + b.length); } });
+await W.start(h, 'Sell'); await W.tap(h, 'If it falls'); await W.fill(h, 'You sell', '1'); await W.fill(h, /falls to/, '2700'); await kit.wait(800); await W.go(h, 'p-stopB', /^Hold to sell/, 12);
+print(W.seen);
