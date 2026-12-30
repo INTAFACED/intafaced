@@ -44,6 +44,13 @@ const sound = async (name, r) => {
 };
 const results = [], keep = () => writeFileSync(`out/shard-${me}.json`, JSON.stringify(results, null, 1));
 const say = (r) => { results.push(r); keep(); console.log(JSON.stringify({ ...r, slow: undefined, failed: r.failed?.map((f) => f.test).slice(0, 4) })); };
+if (plan.reach && me === 0) {
+  const was = readFileSync(`${APP}/${LAWS}`, 'utf8');
+  writeFileSync(`${APP}/${LAWS}`, readFileSync('.bench/bench-press/reach.tsx', 'utf8'));
+  process.env.REACH = `${process.cwd()}/out/reach.json`;
+  say({ mode: 'reach', ...(await vitest(APP, [LAWS], 'reach')) });
+  writeFileSync(`${APP}/${LAWS}`, was);
+}
 if (plan.profile && me === 0) {
   mkdirSync('out/prof', { recursive: true });
   execFileSync('node_modules/.bin/vitest', ['run', LAWS, '--pool=forks', `--execArgv=--cpu-prof`, `--execArgv=--cpu-prof-dir=${process.cwd()}/out/prof`], { cwd: APP, stdio: 'inherit' });
