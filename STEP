@@ -1,8 +1,6 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:new RegExp(bh)}).first().click().catch(async()=>page.getByText('you never paid them').first().click());
-await page.waitForTimeout(1500);
-const amt = page.locator('input[inputmode="decimal"]:visible').first();
-await amt.click(); await amt.fill('20'); await page.waitForTimeout(2500);
-await t.snap('04-pay-filled');
-const y = await page.locator('main, body').first().innerText(); const i = y.search(/\nPay\nAsk/); print(y.slice(i, i+500));
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.filter(s=>/pay|hold|review|say|confirm|put|type/i.test(s))));
+await page.getByText(/Bring \$21 from trading first/).first().click();
+await page.waitForTimeout(3000);
+await t.snap('05-bring');
+let y = await page.locator('main, body').first().innerText(); print(y.slice(0,900));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.filter(s=>/hold|review|move|bring|confirm|withdraw/i.test(s))));
