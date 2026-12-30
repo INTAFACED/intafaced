@@ -1381,6 +1381,8 @@ export interface Plug {
   copy?: CopyPart;
   /** Fresh dollars where the money isn't real, and the accounts from before: `plug/runs.ts`. Absent everywhere else. */
   runs?: import('./plug/runs.ts').RunsPart;
+  /** Our rooms beside the app that run right now: `plug/next-door.ts`. */
+  nextDoor?: Live<readonly import('./plug/next-door.ts').NextDoor[]>;
   /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */
   rest?: Pick<Rest, 'find' | 'told' | 'asks'> & Partial<Rest>;
 

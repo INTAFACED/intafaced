@@ -1,0 +1,55 @@
+/** Our pages beside the app that Search and the account can open: what each does, in a few words. One that doesn't run isn't offered. */
+import type { Live } from '../plug.ts';
+import type { NextDoor } from '../plug/next-door.ts';
+import type { Place } from './command/rows.ts';
+
+export interface PageNextDoor {
+  readonly name: string;
+  readonly title: string;
+  readonly does: string;
+  readonly open: () => void;
+}
+const PAGES = [
+  {
+    name: 'record',
+    title: 'A trader’s record',
+    does: 'what a public address really made, after every fee',
+    called: ['track record', 'trader record'],
+    also: 'proof verify history address results signed csv pdf tax file',
+  },
+  {
+    name: 'payouts',
+    title: 'Payout desk',
+    does: 'a whole list of people, sent at once from your own wallet',
+    called: ['payout', 'payouts', 'payroll'],
+    also: 'salary wages team many people list bulk firm usdc',
+  },
+  {
+    name: 'desks',
+    title: 'Partner desk',
+    does: 'your group trades, and you earn a part of the fee',
+    called: ['partner', 'partners', 'partner link'],
+    also: 'earn commission refer referral affiliate invite community leader',
+  },
+] as const;
+
+/** An answer that is no longer sure offers nothing: a press would open a page that isn't there. */
+const those = (rooms: Live<readonly NextDoor[]> | undefined) => {
+  const now = rooms?.read();
+  const all = now?.is === 'known' ? now.value : [];
+  return PAGES.flatMap((one) => {
+    const page = all.find((room) => room.name === one.name)?.page;
+    return page ? [{ ...one, open: () => void window.open(page, '_blank', 'noopener,noreferrer') }] : [];
+  });
+};
+export const pagesNextDoor = (rooms: Live<readonly NextDoor[]> | undefined): readonly PageNextDoor[] => those(rooms);
+export const placesNextDoor = (rooms: Live<readonly NextDoor[]> | undefined): readonly Place[] =>
+  those(rooms).map(({ name, title, does, called, also, open }) => ({
+    id: `next-door-${name}`,
+    title,
+    called,
+    also,
+    now: () => does,
+    kind: 'room',
+    go: open,
+  }));
