@@ -1,13 +1,3 @@
-const pg = (await home('phone')).page;
-const state = () => pg.evaluate(() => {
-  const vis=(e)=>e.getClientRects().length;
-  const a=document.activeElement;
-  const sheets=[...document.querySelectorAll('[role=dialog],dialog[open]')].filter(vis).map(d=>d.innerText.replace(/\s+/g,' ').slice(0,90));
-  return {path:location.pathname, q:document.querySelector('label.say input')?.value, focus:a===document.body?'body':a.tagName+':'+(a.textContent||a.getAttribute('aria-label')||'').replace(/\s+/g,' ').slice(0,40), answer:document.body.innerText.includes('did better'), sheets};
-});
-await pg.locator('label.say input').first().tap().catch(()=>{});
-await pg.locator('label.say input').first().fill('compare btc eth'); await kit.wait(2500);
-print('cmp', await state());
-await pg.getByRole('button',{name:'Open Ethereum'}).tap(); await kit.wait(2500);
-print('coin', await state());
-await t.snap('x'); 
+const h = await home('phone'), pg = h.page;
+await h.snap('coin');
+print(await pg.evaluate(() => [...document.querySelectorAll('[role=dialog] button, dialog button')].filter(e=>e.getClientRects().length).map(b=>(b.textContent||'').trim()+'|'+(b.getAttribute('aria-label')||'')).slice(0,20)));
