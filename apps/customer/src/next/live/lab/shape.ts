@@ -102,6 +102,15 @@ export function daysFor(
   return from ? { from, to: utcDay(now) } : null;
 }
 
+/** The idea whose closed days a test of these days would show. The lab refuses that and names nobody. The earliest is the one that surely stands in the way. */
+export const keeperOf = (ideas: readonly IdeaReply[], coin: string, days: Days): IdeaReply | null =>
+  ideas
+    .filter(
+      ({ coin: its, heldBack }) =>
+        its === coin && heldBack.state === 'closed' && heldBack.from.slice(0, 10) < days.to && heldBack.to.slice(0, 10) > days.from,
+    )
+    .sort((a, b) => at(a.heldBack.from) - at(b.heldBack.from))[0] ?? null;
+
 export const draftOf = (d: DraftReply, rates: LabRates | null, days: Days | null, cannot: string | null): LabDraft => ({
   id: d.draftId,
   name: d.strategy.name,

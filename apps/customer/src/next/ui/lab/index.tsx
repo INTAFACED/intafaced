@@ -268,7 +268,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
       <Pane className="lab-hero">
         <header className="lab-top">
           <button type="button" className="back-to" onClick={() => lab.fresh()}>
-            New idea
+            {lab.hasLater ? 'What you wrote' : 'New idea'}
           </button>
           <p>
             {t ? <q>{t.name}</q> : null}

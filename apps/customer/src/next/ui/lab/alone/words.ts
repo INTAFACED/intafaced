@@ -158,6 +158,38 @@ export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<F
   else if (total && day && cmp(total, day) < 0) wrong.total = 'At least what it may lose in a day.';
   return wrong;
 }
+const SHARES: readonly (readonly [part: Dec, name: string])[] = [
+  ['0.1', 'A tenth'],
+  ['0.25', 'A quarter'],
+  ['0.5', 'Half'],
+];
+const LOSSES: Readonly<Record<'day' | 'total', readonly number[]>> = { day: [1, 2, 3], total: [3, 5, 10] };
+export interface Quick {
+  readonly name: string;
+  readonly value: Dec;
+}
+/**
+ * Amounts for a thumb, each worked out from what they have or already said, so that nobody has to invent four numbers. None is chosen for them, and one
+ * that would stand there as wrong isn't offered.
+ */
+export function picksFor(what: Field, form: Form, test: LabTest, room: Room, tested: Tested): readonly Quick[] {
+  const [money, each] = [amountIn(form.typed.money), amountIn(form.typed.each)],
+    one = each && lossOf(each, test),
+    of = (whole: Dec | null): Quick[] =>
+      whole === null ? [] : SHARES.map(([part, name]) => ({ name, value: round(mul(whole, part, 'floor'), 2, 'floor') }));
+  let all: readonly Quick[];
+  if (what === 'money') all = of(room.leaves);
+  else if (what === 'each') {
+    const same = money && tested.each && round(div(mul(money, tested.each, 'floor'), tested.money, 'floor'), 2, 'floor');
+    all = [...of(money).slice(1), ...(same ? [{ name: 'As in its test', value: same }] : [])];
+  } else
+    all = one ? LOSSES[what].map((n) => ({ name: `${n} losing ${n === 1 ? 'trade' : 'trades'}`, value: mul(one, String(n), 'ceil') })) : [];
+  return all.filter(
+    ({ value }) => sign(value) > 0 && wrongIn({ ...form, typed: { ...form.typed, [what]: value } }, test, room)[what] === undefined,
+  );
+}
+/** Whether what stands in a field is this amount, however it was written. */
+export const isPicked = (typed: string, value: Dec): boolean => amountIn(typed) === value;
 /** How many times larger than in its test a trade may be before that is asked about, in dollars and against the money. The service counts the same. */
 const FAR = '2';
 export interface Tested {

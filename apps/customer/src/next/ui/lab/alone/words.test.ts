@@ -19,6 +19,7 @@ import {
   madeOf,
   missingIn,
   opensAt,
+  picksFor,
   roomWords,
   whyNot,
   wrongIn,
@@ -152,6 +153,23 @@ describe('its limits', () => {
     expect(wrongIn(form('901', '200', '20', '100'), TEST, ROOM)).toHaveProperty('money');
     expect(wrongIn(form('500', '5001', '900', '400'), TEST, ROOM)).toHaveProperty('each');
     expect(wrongIn(form('500', '200', '20', '500'), TEST, ROOM)).toHaveProperty('total');
+  });
+  // Catches: an amount offered for a press that the form then calls wrong, or a limit named after more losing trades than it lets through.
+  it('offers only amounts that work, worked out from what they have', () => {
+    const tested = { money: '1000', each: '1000' },
+      of = (what: 'money' | 'each' | 'day' | 'total', typed: Form) =>
+        Object.fromEntries(picksFor(what, typed, TEST, ROOM, tested).map((one) => [one.name, one.value]));
+    expect(of('money', form('', '', '', ''))).toEqual({ 'A tenth': '90', 'A quarter': '225', Half: '450' });
+    expect(of('each', form('500', '', '', ''))).toEqual({ 'A quarter': '125', Half: '250', 'As in its test': '500' });
+    expect(of('day', form('500', '200', '', ''))).toEqual({
+      '1 losing trade': '8.88',
+      '2 losing trades': '17.76',
+      '3 losing trades': '26.64',
+    });
+    expect(roomWords('26.64', '200', TEST)).toBe('Room for 3 losing trades.');
+    // Under the day's limit, and as much as it gets, are no limits in all.
+    expect(of('total', form('80', '200', '30', ''))).toEqual({ '5 losing trades': '44.4' });
+    for (const what of ['each', 'day', 'total'] as const) expect(of(what, form('', '', '', ''))).toEqual({});
   });
   // Catches: a limit that sounds roomy and lets a single losing trade through, or a count that rounds up to one it doesn't allow.
   it('says how many losing trades they allow', () => {

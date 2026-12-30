@@ -24,6 +24,7 @@ import {
   FIELDS,
   headOf,
   holdingOf,
+  isPicked,
   keptOf,
   kindsOf,
   bigWords,
@@ -37,6 +38,7 @@ import {
   namedOf,
   opensAt,
   paceOf,
+  picksFor,
   roomWords,
   sentence,
   signWords,
@@ -122,7 +124,20 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
 const said = (...all: readonly (string | null | undefined)[]): string => all.filter(Boolean).join(' ');
 
 /** Nothing is filled in for them. What their amounts come to stands beside them while they type. */
-export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; test: LabTest; result: LabResult }): JSX.Element | null {
+export function Start({
+  alone,
+  lab,
+  test,
+  result,
+  phone = false,
+}: {
+  alone: Alone;
+  lab: Lab;
+  test: LabTest;
+  result: LabResult;
+  /** A thumb types slowly, so every amount has a few to press. */
+  phone?: boolean;
+}): JSX.Element | null {
   const { form, know, begun, room, waits, wrong, means, far, wants, ready, missing, set, candle, bigger, knows, go, at } = alone.form(
       test,
       knowOf(result, known(lab.rows) ?? []),
@@ -193,6 +208,21 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
               <small id={`alone-about-${what}`} className={wrong[what] ? 'warn' : ''} role={wrong[what] ? 'alert' : undefined}>
                 {wrong[what] ?? hints[what]}
               </small>
+              {phone && !begun ? (
+                <span className="picks" role="group" aria-label={name}>
+                  {picksFor(what, form, test, room, { money: result.start, each: test.asRun?.each ?? null }).map((one) => (
+                    <button
+                      key={one.name}
+                      type="button"
+                      aria-pressed={isPicked(typed[what], one.value)}
+                      disabled={busy}
+                      onClick={() => set(what, one.value)}
+                    >
+                      {one.name}
+                    </button>
+                  ))}
+                </span>
+              ) : null}
             </div>
           ))}
           {left.includes('candle') ? (

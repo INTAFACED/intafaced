@@ -1342,11 +1342,14 @@ class Parser {
         : r.take('below|under|beneath|<') || r.take('less|lower than')
           ? false
           : null;
-    if (up === null && FEELING.test(r.peek()))
-      this.fail('say it in numbers, as "when it is down 5% in a day" or "when the RSI is below 30"');
+    // "Drops a lot": only these two words are asked about, because the answer takes their place in the sentence.
+    const howMuch = r.peek() === 'a' && /^(lot|bit|little)$/.test(r.peek(1)) ? `a ${r.peek(1)}` : undefined;
+    if (up === null && (howMuch !== undefined || FEELING.test(r.peek())))
+      this.fail('say it in numbers, as "when it is down 5% in a day" or "when the RSI is below 30"', howMuch);
     if (up === null && (touches || (crosses && isNumber(r.peek())))) this.failSide();
     if (up === null && /^[.,;]?$/.test(r.peek())) r.at = from;
-    if (up === null) return this.fail('the lab expected "crosses above", "crosses below", "is above" or "is below"');
+    if (up === null)
+      return this.fail('say above or below what, or how far, as "when the price is above 65000" or "when it is up 5% in a day"');
     if (crosses && orEqual) {
       r.at = at;
       this.fail('the lab crosses only "above" or "below"');
