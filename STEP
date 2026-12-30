@@ -1,2 +1,7 @@
-const d = page.getByRole('dialog'); print('dialogs', await d.count());
-print((await (await d.count()? d.last() : page.locator('main.lab, main').last()).innerText()).replace(/\n+/g,' / ').slice(0,900));
+const p = await home('phone'); const pg = p.page;
+await p.go('/lab'); await p.draws(20);
+await pg.locator('main textarea').last().fill("Buy ETH when it falls 5% in a day, sell when it's up 3%");
+await pg.getByRole('button',{name:'Read it back to me'}).click();
+await pg.getByText('Only its stop is missing').waitFor({timeout:30000});
+print((await pg.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(0,600));
+await p.snap('onlystop');
