@@ -1,4 +1,7 @@
 page.setDefaultTimeout(10000);
-await page.goto(new URL('/follow', page.url()).href);
-await page.waitForTimeout(25000);
-print((await page.locator('body').innerText()).slice(280,700).replace(/\n+/g,' / '));
+const ask = async (a) => { await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(3000); await page.getByPlaceholder(/trader’s public address/).fill(a); await page.getByRole('button', { name: 'Look', exact: true }).click(); };
+const lead = async () => print((await page.locator('[role=status]').allInnerTexts()).join(' | ').replace(/\n+/g,' / '), '||', (await page.locator('body').innerText()).slice(300,520).replace(/\n+/g,' / '));
+await ask(user); await page.waitForTimeout(5000); await lead();
+await t.snap('follow-own');
+await ask('0x31ca8395cf837de08b24da3f660e77761dfb974b'); await page.waitForTimeout(4000); await lead();
+await t.snap('follow-second-wait');
