@@ -1,6 +1,0 @@
-await page.getByLabel(/Auto-close price/).fill('49500');
-await page.getByLabel(/Target price/).fill('46000'); await page.waitForTimeout(1500);
-let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Buy / Long'), x.indexOf('Position at price')));
-await page.getByRole('button', { name: /Review/ }).locator('visible=true').last().click(); await page.waitForTimeout(1500);
-await t.snap('ladder-review');
-print('---REVIEW', await page.getByRole('dialog').last().innerText());
