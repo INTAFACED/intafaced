@@ -8,7 +8,6 @@ import type {
   MarketsReply,
   Problem,
   Settings,
-  Strategy,
   StrategyReply,
   TestReply,
   marketReplySchema,
@@ -219,7 +218,8 @@ export function testOf(
   t: TestReply,
   of: Pick<StrategyReply, 'strategy' | 'readBack'>,
   coin: string,
-  /** What the idea was when somebody first said it in these words. */ first: Strategy | null,
+  /** What the idea was when somebody first said it in these words. */ first: StrategyReply | null,
+  /** What they typed, while this page still knows it. */ typed: string | undefined,
   failed: (code: string) => string | null,
 ): LabTest {
   const result = t.state === 'done' ? resultOf(t) : null;
@@ -231,9 +231,10 @@ export function testOf(
     coin,
     step: of.strategy.interval,
     name: of.strategy.name,
+    words: typed ?? (first?.from === 'words' && !first.strategy.name.endsWith('…') ? first.strategy.name : null),
     says: of.readBack,
     numbers: numbersOf(of.strategy),
-    apart: (first && apart(of.strategy, first)) || [],
+    apart: (first && apart(of.strategy, first.strategy)) || [],
     from: at(t.from),
     until: at(t.to),
     rates: {

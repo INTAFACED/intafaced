@@ -41,6 +41,13 @@ const SAID: Readonly<Record<RefusalCode, string>> = {
 export const AWAY = 'Testing isn’t answering right now. Everything else works. Try again in a minute.';
 /** Asked and not answered: it may have been tested. The lab knows the same question again, so asking it once more is no second try. */
 export const LOST = 'The answer got lost on the way. Press again to get it. That doesn’t count as another try.';
+/** Its own first words are the best name an idea has: they find it again in the list. The lab keeps 80 letters of them. */
+export function nameOf(words: string): string {
+  const all = words.trim().replace(/\s+/g, ' ');
+  if (all.length <= 80) return all;
+  const cut = all.slice(0, 79);
+  return `${(/^(.*\S)\s/.exec(cut)?.[1] ?? cut).replace(/[,;:.]+$/, '')}…`;
+}
 export const DOOR = 'Sign in to test an idea.';
 export const OTHER: LabNo = { ok: false, words: 'Another account is open now. Say the idea again there.' };
 const isCode = (code: string | undefined): code is RefusalCode => code !== undefined && code in SAID;

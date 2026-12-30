@@ -153,6 +153,8 @@ export interface LabTest {
   readonly coin: LabCoin;
   readonly step: LabStep;
   readonly name: string;
+  /** What they typed, to change it. Null: only a piece of it is known any more, or it was code. */
+  readonly words: string | null;
   readonly says: readonly string[];
   readonly numbers: readonly LabNumber[];
   /** The numbers that aren't those of its `name` any more, because somebody changed them since. */

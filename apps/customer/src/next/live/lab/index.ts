@@ -29,7 +29,7 @@ import type { Live } from '../../plug';
 import type { LabAnswer, LabNo, LabPart, LabRates, LabStarted, LabTest } from '../../plug/lab';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { DOOR, noOf, OTHER, readable, wordsOf } from './said';
+import { DOOR, nameOf, noOf, OTHER, readable, wordsOf } from './said';
 import { costsOf, daysFor, draftOf, elsewhereOf, ideaOf, ratesOf, rowsOf, settingsOf, START, testOf, unsetIn, type Days } from './shape';
 import { changed, isSame } from './numbers';
 
@@ -61,6 +61,8 @@ interface Kept {
   readonly days: Days | null;
   readonly rates: LabRates | null;
   readonly mine: readonly IdeaReply[];
+  /** What they typed for it. */
+  readonly typed?: string;
   /** What was already done for it when an answer was lost on the way, so that a second press goes on from there. */
   strategy?: StrategyReply;
   idea?: IdeaReply;
@@ -170,10 +172,10 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
   };
 
   /** The idea as it was first said in these words: whatever has the same name since came from it by changing a number. */
-  const firstOf = (all: readonly StrategyReply[], { name, interval }: Strategy): Strategy | null =>
+  const firstOf = (all: readonly StrategyReply[], { name, interval }: Strategy): StrategyReply | null =>
     all
       .filter((one) => one.strategy.name === name && one.strategy.interval === interval)
-      .reduce<StrategyReply | null>((a, b) => (a && a.confirmedAt <= b.confirmedAt ? a : b), null)?.strategy ?? null;
+      .reduce<StrategyReply | null>((a, b) => (a && a.confirmedAt <= b.confirmedAt ? a : b), null);
   /** The coin a test ran on. One on another market has that market's name nowhere but in the list of its idea's markets. */
   const elsewhereCoin = new Map<string, string>();
   const coinOf = (get: Get, t: TestReply, strategy: Strategy): string => {
@@ -183,6 +185,8 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
     return (has(list) && list.value.ideas.find((one) => one.ideaId === t.ideaId)?.coin) || strategy.coin;
   };
 
+  /** What somebody typed for a strategy they said yes to. The lab keeps only what it understood. */
+  const typed = new Map<string, string>();
   const test = perKey((id): Live<LabTest> =>
     live(
       (get) => `${whose(get)} ${id}`,
@@ -197,7 +201,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
         if (!of) return LOADING;
         const coin = coinOf(get, t, of.strategy);
         return {
-          value: testOf(t, of, coin, firstOf(list.value.strategies, of.strategy), wordsOf),
+          value: testOf(t, of, coin, firstOf(list.value.strategies, of.strategy), typed.get(`${whose(get)} ${t.strategyId}`), wordsOf),
           at: now.at,
           ...(now.late ? { late: true } : {}),
         };
@@ -211,7 +215,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
   const isOther = (user: string): boolean => userId.read() !== user;
   const door: LabNo = { ok: false, words: DOOR, door: true };
 
-  async function readIn(user: string, body: unknown): Promise<LabAnswer<Kept>> {
+  async function readIn(user: string, body: unknown, typedFor?: string): Promise<LabAnswer<Kept>> {
     const draft = await ask(LAB_DRAFT, {}, body);
     if (isOther(user)) return OTHER;
     if (!draft.ok) return noOf(draft);
@@ -226,6 +230,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
       rates: ratesOf(market.data),
       mine: mine.data.ideas,
       days: daysFor(mine.data.ideas, market.data, coin, interval, Date.now()),
+      ...(typedFor ? { typed: typedFor } : {}),
     };
     drafts.set(draft.data.draftId, kept);
     return { ok: true, value: kept };
@@ -246,6 +251,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
     if (isOther(user)) return OTHER;
     if (!yes.ok) return noOf(yes);
     kept.strategy = yes.data;
+    if (kept.typed) typed.set(`${user} ${yes.data.strategyId}`, kept.typed);
     return { ok: true, value: yes.data };
   }
   async function send(
@@ -317,9 +323,9 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
       const user = userId.read();
       if (user === null) return door;
       const said = settingsOf(settings),
-        // Its own first words are the best name an idea has: they find it again in the list. Pine brings a name of its own.
-        name = by === 'words' ? text.trim().replace(/\s+/g, ' ').slice(0, 80) : undefined;
-      const kept = await readIn(user, { from: by, text, ...(name ? { name } : {}), ...(said ? { settings: said } : {}) });
+        // Pine brings a name of its own.
+        name = by === 'words' ? nameOf(text) : undefined;
+      const kept = await readIn(user, { from: by, text, ...(name ? { name } : {}), ...(said ? { settings: said } : {}) }, text.trim());
       return kept.ok ? { ok: true, value: draftOf(kept.value.draft, kept.value.rates, kept.value.days, cannot(kept.value)) } : kept;
     },
     async confirm(id, how = {}) {
@@ -363,7 +369,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
       const { t, of, idea } = was.value,
         next = changed(of.strategy, numbers);
       if (!next) return { ok: false, words: wordsOf('lab.format_invalid')! };
-      const kept = await readIn(user, { from: 'format', text: JSON.stringify(next) });
+      const kept = await readIn(user, { from: 'format', text: JSON.stringify(next) }, typed.get(`${user} ${of.strategyId}`));
       if (!kept.ok) return kept;
       // They said yes to these numbers by typing them. Anything else that came back is another idea, and would have to be read first.
       if (!isSame(kept.value.draft.strategy, next)) return { ok: false, words: wordsOf('lab.hash_wrong')! };
