@@ -1,5 +1,5 @@
 import type { ProtectedAccountPlace } from '@intafaced/contracts/protocol-protected-account-procedures';
-import { getAddress, type Hex } from 'viem';
+import { getAddress, keccak256, type Hex } from 'viem';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
 import { checkCall, handIn, handInLimit, landed, wrongWith } from './hand-in.js';
@@ -18,7 +18,8 @@ const addresses = z.array(z.string().transform((value) => getAddress(value)));
 export interface UseDeps extends LookDeps {
   readonly places: () => Promise<readonly ProtectedAccountPlace[]>;
   readonly vouches: VouchStore;
-  readonly mayHandIn?: (userId: string) => boolean;
+  /** `hash`: of the signed transaction, so that the same one again counts once. */
+  readonly mayHandIn?: (userId: string, hash: string) => boolean;
 }
 type On = { chainId: number };
 type Asked = On & { account: string; newOwner: string; overrules: boolean; deadline: number };
@@ -69,7 +70,15 @@ export function protectedAccountUse({ places, open, since, vouches, mayHandIn = 
         const raw = hexOf(signed);
         const wrong = await wrongWith(raw, chainId, keeper);
         if (wrong) throw no(wrong);
-        if (!mayHandIn(userId)) throw no('so many were handed in within an hour that this one has to wait');
+        // An answer of its own: that somebody is over the limit says nothing against a transaction that may be on its way already.
+        if (!mayHandIn(userId, keccak256(raw)))
+          throw new Refused(
+            refusal(
+              'TOO_MANY_REQUESTS',
+              'protocol.protected_account_too_many',
+              'so many were handed in within an hour that this one has to wait.',
+            ),
+          );
         const sent = await handIn(client, raw);
         if ('refused' in sent) throw no(sent.refused);
         return sent;

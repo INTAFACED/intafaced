@@ -386,6 +386,12 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       signatures.map((one) => one.signer),
       signatures.map((one) => one.signature),
     ]);
+    // Once they have run out by the network's own clock, the contract takes none, and nobody is told that enough have signed.
+    const inTime = await tester().snapshot();
+    await later(BigInt(deadline - (await look()).now));
+    expect(await use.vouched(recovery)).toEqual({ claim: null, threshold: 2, signatures: [] });
+    expect(await handedIn(newOwner, recover)).toBe('not allowed');
+    await tester().revert({ id: inTime });
     expect(await handedIn(newOwner, recover)).toBe('done');
     expect((await look()).state?.next).toMatchObject({ owner: newOwner.address, byGuardians: true });
     expect(await handedIn(key, call('pay', [safe, coin, shop, 1n]))).toBe('disputed');

@@ -69,6 +69,8 @@ export function vouching(store: VouchStore) {
     const { claims: claim } = state;
     const threshold = asked.newOwner === state.owner ? standsNeeded(state) : asked.overrules ? state.overrule : state.threshold;
     if (threshold === 0) return NOTHING;
+    // The contract takes none of them any more, so nobody may believe that enough have signed.
+    if (Number((await at.client.getBlock()).timestamp) >= asked.deadline) return { ...NOTHING, threshold };
     const kept = (await store.of({ ...asked, claim })).filter(({ signer }) => state.guardians.includes(signer));
     // A guardian whose wallet is a contract can answer otherwise than when they signed. Whoever doesn't count any more isn't counted here either.
     const hash = kept.length > 0 ? await digestOf(now, asked) : '0x';
