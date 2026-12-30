@@ -507,6 +507,12 @@ export class Stage implements Drawn {
     if (this.quote && !this.quote.last) this.remark();
     if (whole) this.redraw();
     else this.lay('live');
+    if (!this.shown.length && this.feed.list.length) this.firstFrame();
+  }
+  /** Present the first candle with the controls, or as soon as the feed arrives. Subsequent ticks share the frame loop. */
+  firstFrame(): void {
+    if (!this.attached || !this.feed.list.length || this.ears.beside?.()) return;
+    this.frame(this.win.performance.now());
   }
   private lengthBefore = 0;
   private firstBefore: Time = 0;
