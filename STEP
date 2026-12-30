@@ -1,5 +1,6 @@
 t = await home('phone'); page = t.page; await page.waitForTimeout(2000);
-await page.getByRole('tab',{name:'Activity'}).first().click({timeout:8000}).catch(e=>print(e.message.split('\n')[0]));
+await t.snap('phone-home');
+await page.getByText('Activity',{exact:true}).last().tap({timeout:8000}).catch(e=>print(e.message.split('\n').slice(0,8).join(' ')));
 await page.waitForTimeout(6000);
 await t.snap('phone-activity');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1600));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
