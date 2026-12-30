@@ -276,7 +276,8 @@ function GlassBody({
     doorsHigh = listFrame + more.length * 30 + 11,
     roomy = !more.length || room >= ownHeight + BESIDE + doorsHigh,
     // What they could buy gives way first: it fills what is left.
-    offers = !more.length || !roomy || room >= ownHeight + BESIDE + doorsHigh + 11 + listFrame + 3 * 34;
+    offers =
+      !more.length || !roomy || room >= listFrame + (coins.length + dollars.length) * 30 + BESIDE + doorsHigh + 11 + listFrame + 3 * 34;
   return (
     <div
       className={`home${reading ? ' ft-reading' : ''}${reading?.snapshot ? ' ft-look' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`}
