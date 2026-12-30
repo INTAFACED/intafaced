@@ -1,5 +1,7 @@
-await t.go('/money');
-await page.getByRole('button', { name: /^Ethereum/ }).first().click();
+await page.getByRole('button', { name: '0.01 ETH in your wallet' }).click();
 await t.draws(40);
-await t.snap('g-eth');
-print(await page.locator('button:visible').allInnerTexts());
+await t.snap('g-eth-sell');
+const txt = await page.locator('body').innerText();
+const i = txt.indexOf('From your wallet');
+print(txt.slice(Math.max(0,i-600), i+900));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.slice(-30)));
