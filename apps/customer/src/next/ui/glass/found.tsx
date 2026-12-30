@@ -66,7 +66,7 @@ import { Dot, Track } from './parts.tsx';
 import { useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
-import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
+import { DraftSum, EndsFoot, Makes, MoneySum, Pair, PriceNow, WhatSum, whatIf } from './sums.tsx';
 import { createRoomCommand } from '../room-command.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import { ENTER, keys } from '../../base/keys.ts';
@@ -1156,7 +1156,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {v.value ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
-        {v.price ? <Pair name="Price now">{priced(m, v.price)}</Pair> : null}
+        {v.price ? <Pair name={<PriceNow id={market} />}>{priced(m, v.price)}</Pair> : null}
         {v.earns ? (
           <Pair name="It brings" t={tone(v.earns.amount)}>
             {makes(v.earns.amount)}

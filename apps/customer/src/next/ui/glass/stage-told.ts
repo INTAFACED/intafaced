@@ -19,6 +19,7 @@ import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { boughtGain, madeBy, madeSince, sinceWords } from '../../base/made.ts';
 import { isOld, oldSince } from '../../base/old.ts';
+import { ageNow } from '../../base/prices.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Holding, Live, Plug, Position, Time, Trade } from '../../plug.ts';
@@ -425,7 +426,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         )
       : say(
           noneOf(x, a),
-          trade.length ? trade : [says('Price now', price(plug, a))],
+          trade.length ? trade : [priceLine(plug, a)],
           coin(a),
           x.unread.length ? `${leftOut(x.unread)} Try again in a moment.` : (x.inOwn ?? undefined),
         );
@@ -1872,8 +1873,17 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
 }
 
 // ---------------------------------------------------------------- one coin, two, or the whole market
-const price = (plug: Plug, a: Asset): string =>
-  priced(marketsBy(plug).get(a.main) ?? null, known(plug.quote(a.main).read())?.mark ?? known(plug.quotes.read())?.[a.main]?.mark);
+/** `old`: what stands in place of "Price now" once that price isn't of now, in the words of the room's top line. An answer covers that line (#20800). */
+function priceOf(plug: Plug, a: Asset): { price: string; old: string | null } {
+  const own = plug.quote(a.main),
+    mark = known(own.read())?.mark,
+    last = mark ?? known(plug.quotes.read())?.[a.main]?.mark;
+  return { price: priced(marketsBy(plug).get(a.main) ?? null, last), old: last ? ageNow(mark ? own : plug.quotes) : null };
+}
+function priceLine(plug: Plug, a: Asset): Line {
+  const { price, old } = priceOf(plug, a);
+  return says(old ?? 'Price now', price);
+}
 function changed(plug: Plug, a: Asset): DayMove {
   const row = known(plug.daily?.board?.read())?.rows[a.id],
     all = [dayOf(known(plug.quote(a.main).read())), dayOf(known(plug.quotes.read())?.[a.main]), dayIn(row)];
@@ -1886,7 +1896,7 @@ function facts(plug: Plug, a: Asset): { lines: Line[]; f: ReturnType<typeof rowO
     { move, closed } = changed(plug, a);
   return {
     f,
-    lines: [says('Price now', price(plug, a)), share(headOf(closed), move), share('In a week', f?.week), share('In a month', f?.month)],
+    lines: [priceLine(plug, a), share(headOf(closed), move), share('In a week', f?.week), share('In a month', f?.month)],
   };
 }
 const rowOf = (plug: Plug, a: Asset) => known(plug.daily?.board?.read())?.rows[a.id] ?? null;
@@ -1931,14 +1941,16 @@ function whyOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const x = facts(plug, a),
     { move: v, closed } = changed(plug, a),
     g = known(plug.daily?.board?.read())?.groups.find((y) => y.group === a.group),
-    times = Number(x.f?.times ?? 0);
+    times = Number(x.f?.times ?? 0),
+    { old } = priceOf(plug, a);
   return say(
     v === null
       ? `How ${nameOf(a)} moved in the last 24 hours isn’t known now`
-      : `${nameOf(a)} is ${Number(v) < 0 ? 'down' : 'up'} ${pct(v, 2, false).replace('−', '')} ${spanWords(closed)}. The reason isn’t known here`,
+      : `${nameOf(a)} ${old ? 'was' : 'is'} ${Number(v) < 0 ? 'down' : 'up'} ${pct(v, 2, false).replace('−', '')} ${spanWords(closed)}. The reason isn’t known here`,
     [
       ...(times ? [says('Against a usual day', times >= 1.5 ? `${times.toFixed(1)} times as far` : 'like any day')] : []),
       ...(g ? [says(`Of all ${GROUPS[g.group]?.toLowerCase() ?? 'markets'}`, `${g.rose} rose, ${g.fell} fell`)] : []),
+      ...(old ? x.lines.slice(0, 1) : []),
       ...x.lines.slice(2),
     ],
     coin(a),
@@ -1987,7 +1999,8 @@ function versus(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
         says('A usual day', `${a.symbol} ±${pct(fa?.usual, 1, false)}, ${b.symbol} ±${pct(fb?.usual, 1, false)}`),
       ],
       coin(first),
-      '',
+      // Both prices are of the same list, and the other one stands under this with its own.
+      priceOf(plug, first).old ?? '',
     ),
     also: coin(first === a ? b : a),
   };
@@ -2029,7 +2042,8 @@ function howIs(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
   const other = s === 'lost' || (s && !s.back),
     dark = v === null || v === undefined,
     way = `${Number(v) < 0 ? 'down' : 'up'} ${pct(v, 2, false).replace('−', '')} ${span}`,
-    now = price(plug, a),
+    { price: now, old } = priceOf(plug, a),
+    is = old ? 'was' : 'is',
     asksPrice = !s && /\b(price|prices|cost|much|worth|trading)\b/.test(t);
   return say(
     other
@@ -2037,8 +2051,8 @@ function howIs(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
       : asksPrice && now === '–'
         ? `The price of ${nameOf(a)} isn’t known now`
         : dark
-          ? `${asksPrice ? `${nameOf(a)} is at ${now}. ` : ''}How ${asksPrice ? 'it' : nameOf(a)} moved ${span} isn’t known now`
-          : `${nameOf(a)} is ${asksPrice ? `at ${now}, ` : ''}${way}`,
+          ? `${asksPrice ? `${nameOf(a)} ${is} at ${now}. ` : ''}How ${asksPrice ? 'it' : nameOf(a)} moved ${span} isn’t known now`
+          : `${nameOf(a)} ${is} ${asksPrice ? `at ${now}, ` : ''}${way}`,
     x.lines,
     coin(a),
     other ? 'The chart on its page shows every day.' : '',

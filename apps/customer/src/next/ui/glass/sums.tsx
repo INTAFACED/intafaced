@@ -5,8 +5,9 @@ import { inOurWords } from '../../base/command/our-words.ts';
 import { add, neg, round, sub } from '../../base/dec.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
+import { useAge } from '../../base/prices.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
+import type { Dec, Draft, MarketId, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
 import { cash, many, marketsBy, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
@@ -48,7 +49,12 @@ export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: 
   return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: after.startsWith('-') ? '0' : after };
 }
 
-export const Pair = ({ name, children, t }: { name: string; children: ReactNode; t?: string }): JSX.Element => (
+/** The label of a price: once it isn't of now it says of when it is, in the words of the room's top line (#20800). `id`: its market, or none for the whole list. */
+export function PriceNow({ id }: { id?: MarketId | null }): JSX.Element {
+  const plug = usePlug();
+  return <>{useAge(id ? plug.quote(id) : plug.quotes)?.say ?? 'Price now'}</>;
+}
+export const Pair = ({ name, children, t }: { name: ReactNode; children: ReactNode; t?: string }): JSX.Element => (
   <div>
     <dt>{name}</dt>
     <dd className={t}>{children}</dd>
@@ -96,7 +102,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         ) : null}
         {v.value && what !== 'protect' ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
         {v.price && what !== 'protect' ? (
-          <Pair name={'kind' in draft && draft.kind === 'limit' ? 'Your price' : 'Price now'}>{priced(m, v.price)}</Pair>
+          <Pair name={'kind' in draft && draft.kind === 'limit' ? 'Your price' : <PriceNow id={market} />}>{priced(m, v.price)}</Pair>
         ) : null}
         {v.earns ? (
           <Pair name="It brings" t={tone(v.earns.amount)}>
@@ -169,7 +175,7 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
           <Pair name="You sell">
             {many(x.amount ?? '0', 5)} {x.asset}
           </Pair>
-          <Pair name="Price now">{x.price ? many(x.price, 6) : '–'}</Pair>
+          <Pair name={<PriceNow />}>{x.price ? many(x.price, 6) : '–'}</Pair>
           <Pair name="You get" t="up">
             {gets(x.gets)}
           </Pair>

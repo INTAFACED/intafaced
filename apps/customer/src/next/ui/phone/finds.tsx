@@ -37,6 +37,7 @@ import { turn } from '../glass/tuner-state.ts';
 import { useWould } from '../glass/would.ts';
 import { toOwnTrades } from '../replay/own-trades.ts';
 import { createRoomCommand } from '../room-command.ts';
+import { Aged } from './aged.tsx';
 import type { Again } from './compared.ts';
 import { Answer, Ideas } from './dock-first.tsx';
 import type { Line, Search } from './dock-line.ts';
@@ -255,6 +256,7 @@ export function Finds({
               plug,
             ).slice(0, 8),
     /** Only lines stand there: with an answer above them it is no list to choose from. */ lists = !one && rows.length > 0,
+    /** One of the lines has its price beside it. */ priced = rows.map((r) => r.thing).find((t) => t.is === 'market')?.market.id,
     active = lists && on ? `${LIST}-${rows.indexOf(on)}` : null;
   const press = (e: KeyboardEvent): void => {
     if (e.key === 'Enter') {
@@ -318,6 +320,8 @@ export function Finds({
       : null;
   return createPortal(
     <>
+      {/* The list covers the room's own line. It grows upwards from the field, so what that line says of the prices stands right over the field, always in view. */}
+      {priced ? <Aged id={priced} told /> : null}
       {asking ? (
         <Answer
           title={plain(asking.title)}
