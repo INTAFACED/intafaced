@@ -37,6 +37,7 @@ import {
   draftOf,
   elsewhereOf,
   ideaOf,
+  keeperOf,
   ratesOf,
   rowsOf,
   settingsOf,
@@ -73,6 +74,8 @@ const RUNS_MS = 900;
 /** Reading an idea and testing it both take the lab longer than a price does. */
 const WAITS_MS = 60_000;
 const COLLECTING: RefusalCode = 'lab.collecting';
+/** Another idea of theirs still keeps some of these days closed. */
+const PROTECTED: RefusalCode = 'lab.held_back_protected';
 const AGAIN_MS = 2_000;
 /**
  * The first past of a coin takes minutes, and each answer to this question some seconds. It is counted in questions and not by the clock, because a
@@ -482,7 +485,10 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
         if (made.ok) idea = made.data;
         else if (how.stop?.aborted) return STOPPED;
         // Still fetching is an answer, though it comes as one that may have done something: no idea was made.
-        else if (made.reason !== 'uncertain' || made.code === COLLECTING || lost === MOST_LOST) return noOf(made);
+        else if (made.code === PROTECTED) {
+          const keeps = keeperOf(kept.mine, coin, days);
+          return { ...noOf(made), ...(keeps ? { keeps: ideaOf(keeps) } : {}) };
+        } else if (made.reason !== 'uncertain' || made.code === COLLECTING || lost === MOST_LOST) return noOf(made);
         else {
           // The answer got lost, after minutes of waiting perhaps. Whether the idea was made stands in their list, so no second one is.
           await sleep(AGAIN_MS);
