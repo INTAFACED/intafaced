@@ -97,11 +97,12 @@ export class Pause implements Steps {
   private count = 0;
   /** What it was about to do. Null: it never came that far. */
   stoodAt: string | null = null;
-  constructor(private readonly at: number) {}
+  /** `at`: which step it is, or the first one of this name. */
+  constructor(private readonly at: number | string) {}
 
   async step<T>(name: string, does: () => PromiseLike<T>): Promise<T> {
     this.count += 1;
-    if (this.count === this.at) {
+    if (this.stoodAt === null && (this.count === this.at || name === this.at)) {
       this.stoodAt = name;
       this.came.now();
       await this.goes.is;
@@ -425,7 +426,7 @@ export function signalWorld(
       return sub(add(sum, paid), add(f.venueFee, f.builderFee));
     }, given);
   };
-  const setPersonLimit = (limit: string) =>
+  const setPersonLimit = (limit: string, mode: 'blocking' | 'advisory' = 'blocking') =>
     personLimits.update({ userId, venueId: 'practice', owner }, () => ({
       userId,
       venueId: 'practice',
@@ -435,7 +436,7 @@ export function signalWorld(
       updatedAt: now(),
       active: {
         limit: a(limit),
-        mode: 'blocking' as const,
+        mode,
       },
       pending: null,
       reachedAt: null,

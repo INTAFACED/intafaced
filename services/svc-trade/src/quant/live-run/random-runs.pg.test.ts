@@ -704,11 +704,13 @@ class Story {
     await this.pass(1);
   }
   private async ownLimit() {
-    await this.limitsThemselves(this.r.one(['20', '100', '300'])!);
+    await this.limitsThemselves(this.r.one(['20', '100', '300', '300'])!);
   }
   private async limitsThemselves(limit: string) {
-    this.say(`their own limit for the day: ${limit}`);
-    await this.w.setPersonLimit(limit);
+    // The desk only warns of some limits. Nobody is there to read that when an idea trades, so it holds an idea back like any other.
+    const mode = this.r.one(['blocking', 'advisory'] as const)!;
+    this.say(`their own limit for the day: ${limit}, ${mode}`);
+    await this.w.setPersonLimit(limit, mode);
     this.judge.limit = a(limit);
     this.judge.changed();
     await this.pass(1);
@@ -844,10 +846,15 @@ class Story {
   }
 
   /** Another process does something and stands still at one step of it. Meanwhile other things happen, and then it goes on. */
-  private async meanwhileHeld(does: (on: Process) => Promise<unknown>, others: () => Promise<unknown>, most = 12): Promise<void> {
-    const [held, { on, isBusy }] = [new Pause(this.r.whole(1, most)), this];
+  private async meanwhileHeld(
+    does: (on: Process) => Promise<unknown>,
+    others: () => Promise<unknown>,
+    { most = 12, only }: { readonly most?: number; readonly only?: MyRun } = {},
+  ): Promise<void> {
+    // An order is let through in a transaction. Whatever happens right before that is what its figures can't know.
+    const [held, { on, isBusy }] = [new Pause(this.r.is(0.4) ? 'transaction' : this.r.whole(1, most)), this];
     this.isBusy = true;
-    this.on = this.process({ death: held });
+    this.on = this.process({ death: held, ...(only && { only: () => this.numberOf(only) }) });
     // Whatever it begins with is asked of the process that is on right now.
     const work = does(this.on);
     this.on = on;
@@ -862,6 +869,9 @@ class Story {
       await work;
       this.isBusy = isBusy;
     }
+  }
+  private numberOf({ asked: { runId } }: MyRun) {
+    return { userId: this.w.userId, runId };
   }
   private async looksIn(on: Process): Promise<void> {
     await on.runs.tick();
@@ -905,7 +915,7 @@ class Story {
         await this.tick(2);
         await this.pass(r.whole(0, 9) * SECOND);
       },
-      8,
+      { most: 8 },
     );
   }
 
@@ -922,11 +932,13 @@ class Story {
     await this.limitsThemselves(formatAmount(add(add(await this.judge.lostToday(), larger), mul(larger, a('0.4')))));
     await this.tells(one, 'long');
     await this.tells(other, r.one(['long', 'short'] as const)!);
+    const beside = this.process({ only: () => this.numberOf(other) });
     await this.meanwhileHeld(
       (on) => this.looksIn(on),
-      () => this.tick(),
-      18,
+      () => this.looksIn(beside),
+      { most: 10, only: one },
     );
+    await this.nextDay();
   }
 
   /** Their limit is reached with something that they hold themselves, and then the price comes back. */
@@ -948,9 +960,15 @@ class Story {
     await this.tick();
     await this.price(mark / this.mark - 1);
     const next = await this.startWhole({ orderValue: '300', stopPercent: '1' });
-    if (next.key === null || next.over !== null) return;
-    await this.hears(next, r.one(['long', 'short'] as const)!);
+    if (next.key !== null && next.over === null) await this.hears(next, r.one(['long', 'short'] as const)!);
     await this.tick(2);
+    await this.nextDay();
+  }
+
+  /** A limit that was reached holds everything back until the day turns. So that a story goes on, it mostly turns soon. */
+  private async nextDay() {
+    const now = this.w.now().getTime();
+    if (this.r.is(0.6)) await this.pass(dayOf(now) + DAY - now + this.r.whole(1, 90) * SECOND);
   }
 
   /** Something is open at midnight, and nobody has the price of that moment. */
