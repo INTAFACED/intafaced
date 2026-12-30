@@ -1,6 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.locator('textarea:visible').first().fill('Buy SOL on the 5 minute chart when the price is above 5, sell when the price is above 150, stop at 10%');
+await page.locator('textarea:visible').first().fill('Buy SOL on the 5 minute chart when the price is above 40, sell when the price is above 90, stop at 10%');
 await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(2500);
-print((await page.locator('body').innerText()).slice(0,700));
-await page.getByRole('button',{name:'Yes, test this'}).click({timeout:5000}); await page.waitForTimeout(12000);
+await page.getByRole('button',{name:'Yes, test this'}).click({timeout:5000}); await page.waitForTimeout(10000);
 const x=await page.locator('body').innerText(); print(x.slice(0,900));
