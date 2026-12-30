@@ -1,9 +1,11 @@
-await page.getByRole('button',{name:/Receipt/}).first().click();
-await page.waitForTimeout(2000);
-const read=async(l)=>print(l, (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
-await read('past');
-await page.context().setOffline(true);
-for (const ms of [2000,8000,20000]) { await page.waitForTimeout(ms); await read('offline+'+ms); }
-await t.snap('10-past-offline');
-await page.context().setOffline(false);
-for (const ms of [3000,8000]) { await page.waitForTimeout(ms); await read('online+'+ms); }
+await page.getByRole('button',{name:'Done'}).last().click().catch(()=>{});
+const read=()=>page.evaluate(()=>[...document.querySelectorAll('[aria-label$=" box"]')].filter(e=>e.getClientRects().length).map(e=>e.getAttribute('aria-label').replace(/ box$/,'')).filter(x=>x!=='Add a').join(','));
+let i=0;
+for (const q of ['btc 1m 15m 4h with scanner, depth and trade flow','btc 1m 15m 4h with history','btc 1m 15m without depth and market bar with scanner','btc 1m with order flow','btc 5m without link']){
+  await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
+  await page.keyboard.type(q,{delay:5}); await page.waitForTimeout(1500);
+  const txt=(await page.getByRole('dialog').first().innerText()).replace(/\s+/g,' ').slice(0,160);
+  print(q,'||',txt);
+  if (i<3){ await page.keyboard.press('Enter'); await page.waitForTimeout(3000); print(await read()); await t.snap('11-q'+i);} else { await t.snap('11-q'+i); await page.keyboard.press('Escape'); }
+  i++;
+}
