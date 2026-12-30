@@ -32,6 +32,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       says: [
         'Following them with $1,000 for 90 days would have left you $1,048.07 after costs, and between $1,044.42 and $1,049.82 depending on what the price did in the 10 seconds before your order.',
         'They themselves made 31.4%, which is $314.26 on your money.',
+        'The same money in Bitcoin, bought once and left alone, would have become $920.40.',
         'What took the most on the way to you: what they made with money and markets you can’t follow, $209.79.',
         'Begun on 12 different days of that time, 12 would have left you with more than you had.',
         'On the way you would have been down 11.7% from the highest point.',
@@ -46,6 +47,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         made: '0.314265708034062289',
         onYourMoney: '314.265708034062289',
       },
+      inBitcoin: '920.406554503150306374',
       steps: [
         {
           step: 'not_followed',
@@ -669,6 +671,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       says: [
         'Following them with $1,000 for 90 days would have left you $824.70 after costs, and between $818.53 and $827.80 depending on what the price did in the 10 seconds before your order.',
         'They themselves made 16%, which is $160.65 on your money.',
+        'The same money in Bitcoin, bought once and left alone, would have become $920.40.',
         'What took the most on the way to you: the exchange’s fee, $149.95.',
         'Begun on 12 different days of that time, none would have left you with more than you had.',
         'On the way you would have been down 17.6% from the highest point.',
@@ -683,6 +686,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         made: '0.160651120630822627',
         onYourMoney: '160.651120630822627',
       },
+      inBitcoin: '920.406554503150306374',
       steps: [
         {
           step: 'not_followed',
@@ -1303,6 +1307,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         made: null,
         onYourMoney: null,
       },
+      inBitcoin: null,
       steps: [],
       began: null,
       paid: null,

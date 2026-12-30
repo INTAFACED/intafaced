@@ -36,6 +36,9 @@ export interface Kept extends Span {
   readonly reading: AccountReading;
 }
 
+/** What the first answers didn't say yet. They stay as they were given, and still open. */
+const LATER: Partial<FollowAnswer> = { inBitcoin: null };
+
 const plain = (value: unknown): postgres.JSONValue => JSON.parse(JSON.stringify(value));
 
 /** All that is kept. Every question about a look or a trader names the person, so nobody meets another one's. */
@@ -196,7 +199,7 @@ export class Store {
             }
           : null,
       why: row.why,
-      answer: row.answer === null ? null : answerSchema.parse(row.answer),
+      answer: row.answer === null ? null : answerSchema.parse({ ...LATER, ...Object(row.answer) }),
       askedAt: row.asked_at.toISOString(),
       readAt: row.read_at?.toISOString() ?? null,
     };

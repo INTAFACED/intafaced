@@ -132,6 +132,16 @@ it('reads a trader once: another question, and another person with the same mark
   expect(exchange.asked.filter((one) => one.startsWith('account'))).toHaveLength(3);
 });
 
+// Catches: an answer somebody was given last week that can't be opened any more, because answers say more now.
+it('an answer from before Bitcoin stood in it still opens, alone and in the list', async () => {
+  const { ask, create, ready } = service();
+  const { id } = await create('anna', HOLDER);
+  const { answer } = await ready('anna', id);
+  await sql`UPDATE looks SET answer = answer - 'inBitcoin' WHERE id = ${id}`;
+  expect(lookSchema.parse((await ask('anna', 'GET', `/v1/looks/${id}`)).body).answer).toEqual({ ...answer, inBitcoin: null });
+  expect(await ask('anna', 'GET', '/v1/looks')).toMatchObject({ status: 200, body: { looks: [{ id }] } });
+});
+
 // Catches: one person finding out what another one looked at, or that they did.
 it('a look belongs to one person, and to everybody else it is not there', async () => {
   const { ask, create, ready } = service();
