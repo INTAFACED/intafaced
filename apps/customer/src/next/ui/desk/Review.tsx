@@ -1013,7 +1013,8 @@ function Receipt({
     d.kind !== 'limit' ||
     (answer.result === 'accepted' && sealed.preview.size && cmp(later?.size ?? answer.filled, sealed.preview.size) === 0);
   if (closedByExit || (fresh && !pos && stood === 'open')) stands('gone');
-  else if (complete && pos && stood === null) stands('open');
+  // A reversal closes one position on its way: only the one on the other side is its own.
+  else if (complete && pos && stood === null && !(d.do === 'flip' && pos.side === beforeSide)) stands('open');
   const staleSide = val(positions)?.find((r) => r.market === market)?.side;
   const receiptSide = coinStop
     ? ('coin' as const)
@@ -1100,12 +1101,15 @@ function Receipt({
   const waitingStop =
     rest && orders.is === 'known' && orders.value.some((o) => o.market === rest.market && o.role === 'stop' && o.waitsFor === rest.id);
   /**
-   * What filled is closed again, and the rest still waits with its stop behind it. Never kept: the rest can open a new position. The first look at the
-   * account may have left before the fill, so one look without a position says nothing yet: a later one has to say the same.
+   * What filled is closed again, and the rest still waits with its stop behind it. Or a reversal closed the old position and nothing is open now. Never
+   * kept: a new position can still show. The first look at the account may have left before the fill, or between the two orders of a reversal, so one look
+   * without a position says nothing yet: a later one has to say the same.
    */
-  const empty = partial && d.do === 'open' && fresh && !pos && !!rest && !!waitingStop ? positions.at : null;
+  const empty = fresh && !pos && (d.do === 'flip' || (partial && d.do === 'open' && !!rest && !!waitingStop)) ? positions.at : null;
   if (empty === null ? none !== null : none === null || empty < none) sees(empty);
-  const ended = !reads && empty !== null && none !== null && empty > none;
+  const twice = !reads && empty !== null && none !== null && empty > none;
+  const ended = twice && d.do === 'open',
+    /** Nothing is open after the reversal, so there is no stop to speak of. */ nothing = twice && d.do === 'flip';
   /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
   const became = filled ? becameOf(d, out, made.record, undefined) : null;
   /** Something of the trade went and the rest is still there, or nobody knows that yet: then the receipt is about both. */
@@ -1247,9 +1251,11 @@ function Receipt({
       )}
       {!less && !coinStop && ((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip') && (
         <div className="facts">
-          <Pair name={over && !waiting ? 'Position' : stopCap(receiptSide)}>
+          <Pair name={(over && !waiting) || nothing ? 'Position' : stopCap(receiptSide)}>
             {over && !waiting ? (
               'Closed since this order'
+            ) : nothing ? (
+              'None open'
             ) : waiting ? (
               d.stop === 'none' && !sealed.preview.cover?.taken ? (
                 'Not requested'
