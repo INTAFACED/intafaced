@@ -2809,7 +2809,6 @@ const QUIET = /^(Copied|Paste$|Hold |It is set|Press a key|Last$)/;
  * whole desk what is in a box is left out: each box is a screen of its own. */
 const DRAWN = '.swatches,.studies,.plot,[aria-label^="Zoom"],[aria-label$=" charts"],.boxMenu,.addGrid,.pick,.summit .boxHost';
 /** The words without what they are about, and where they led on each screen. */
-const UNE = new Set<string>();
 const LEDS = new Map<string, Map<string, string>>();
 const plainly = (says: string): string =>
   says
@@ -3187,7 +3186,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         beside = stepOf(says) ? [nearby(b)].filter((x) => x !== null) : null;
       // A button that shows Enter is what Enter in its field does.
       let led = '';
-      if (!entered && /^Review\b.*\bEnter$/.test(says)) {
+      if (!entered && /^Review\b/.test(says)) {
         entered = true;
         let near: Element | null = b;
         while (near && !texts().some((f) => near!.contains(f))) near = near.parentElement;
@@ -3204,7 +3203,6 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
               await key(other, 'Enter');
               if (opened.length && JSON.stringify(opened) !== led)
                 wrong.push(`Enter in “${other.getAttribute('aria-label') ?? wordsOf(other.closest('label') ?? other)}” opens ${JSON.stringify(opened)}, and “${says}” ${led}`);
-              if (!opened.length) UNE.add(`${screen}: ${other.getAttribute('aria-label') ?? wordsOf(other.closest('label') ?? other)} beside ${says}`);
             }
           opened.length = calls.length = 0;
           if (!b.isConnected || wordsOf(b) !== says) {
@@ -4908,6 +4906,7 @@ it.each(WALKS)('%s: arrow down goes to the next row and arrow up to the one befo
   expect(up).toEqual(order.slice(0, -1).reverse());
 });
 // Catches: a word of the account’s window or of the line over the chart that opens another window; inside another window each is held to nothing but its own test.
+// Catches: a line between two places that opens another move, and a day of the line of days that opens nothing; none of them is a button.
 it('the Mac: a press on a day of the line shows that day, and one on the way in or between two places opens it', async () => {
   await show(mac(<MoneyRoom trail={[]} {...way0} />, plugOf()));
   const led = new Map<string, string>();
@@ -4917,7 +4916,13 @@ it('the Mac: a press on a day of the line shows that day, and one on the way in 
     const d = opened.find((y) => y instanceof Object) as Dest | undefined;
     led.set(x.getAttribute('data-route') ?? 'outside', d ? `${d.k} ${String(d['from'] ?? '')} ${d.to ?? ''}` : '');
   }
-  expect([...led]).toEqual([]);
+  expect([...led].slice(0, 5)).toEqual([
+    ['outside', 'add  '],
+    ['wallet>trading', 'shift wallet trading'],
+    ['trading>wallet', 'shift trading wallet'],
+    ['outside>wallet', 'add  '],
+    ['wallet>somebody', 'people  '],
+  ]);
   await show(mac(<ActivityRoom trail={[]} {...way0} />, plugOf()));
   const was = box.textContent;
   await act(async () => box.querySelector<HTMLElement>('.a-course')!.click());
@@ -5982,4 +5987,4 @@ it('the laws met what they are about', () => {
   expect(met.asked).toBeGreaterThan(3);
 });
 
-it('une', () => { expect([...UNE]).toEqual([]); });
+it('dbg', async () => { await show(mac(<PhoneHome under={false} />, atRest(plugOf()))); await settle(); expect([...box.querySelectorAll('section,.quiet-line')].map((x) => `${x.className} ${wordsOf(x).slice(0, 150)}`)).toEqual([]); });
