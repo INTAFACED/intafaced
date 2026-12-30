@@ -27,11 +27,14 @@ const REPLAY_WEIGHT = 720;
  * Months of a trader's past take 500 to 2,000. Whoever asks for them is told that it takes some minutes, and has the answer at once the next time.
  * What is looked up ahead (`ahead`) stops at 560, so that all of this share is always left above it. On 30 Dec 2026 it went before them as if somebody
  * waited for it: 2,600 after every start, and for four to five minutes nobody's months moved.
- *
- * While something of `ahead` stands in the line, whoever waits for these months has its room first: they had 300 of minutes in which 230 went to what
- * nobody had asked for, and a trader in 65 markets took twenty minutes (seen on the beta, 31 Dec 2026).
  */
 const FOLLOW_WEIGHT = 300;
+/**
+ * While something of `ahead` stands in the line. It fills what others leave below its own ceiling, so what goes to these months comes out of its part and
+ * all turns together go no higher. With the small share a trader in 65 markets took twenty minutes, while as much again went to what nobody had asked for
+ * (seen on the beta, 31 Dec 2026).
+ */
+const FOLLOW_BEFORE_AHEAD_WEIGHT = 540;
 /** While nobody has opened a chart or an account for two minutes. All turns together still stop at `MOST_WEIGHT.follow` for them. */
 const FOLLOW_ALONE_WEIGHT = 600;
 /**
@@ -290,11 +293,7 @@ export class InfoLine {
     const lineWait = Math.max(held, this.budget.waitMs(weight, this.mostNow(turn, now)));
     if (turn === 'owed') return Math.max(lineWait, this.owedBudget.waitMs(weight, OWED_WEIGHT));
     if (turn === 'replay') return Math.max(lineWait, this.replayBudget.waitMs(weight, REPLAY_WEIGHT));
-    if (turn === 'follow') {
-      const ownShare = Math.max(lineWait, this.followBudget.waitMs(weight, this.shareOfFollow(now)));
-      if (ownShare === 0 || ![...this.waiting].some((one) => one.turn === 'ahead')) return ownShare;
-      return Math.min(ownShare, Math.max(held, this.budget.waitMs(weight, this.mostNow('ahead', now))));
-    }
+    if (turn === 'follow') return Math.max(lineWait, this.followBudget.waitMs(weight, this.shareOfFollow(now)));
     return turn === 'person' && this.shouldPacePerson(weight) ? Math.max(lineWait, this.nextPacedMs - now) : lineWait;
   }
 
@@ -315,7 +314,8 @@ export class InfoLine {
   }
 
   private shareOfFollow(now: number): number {
-    return now - Math.max(this.personMs, this.accountMs) < PEOPLE_LEFT_MS ? FOLLOW_WEIGHT : FOLLOW_ALONE_WEIGHT;
+    if (now - Math.max(this.personMs, this.accountMs) >= PEOPLE_LEFT_MS) return FOLLOW_ALONE_WEIGHT;
+    return [...this.waiting].some((one) => one.turn === 'ahead') ? FOLLOW_BEFORE_AHEAD_WEIGHT : FOLLOW_WEIGHT;
   }
 
   private bookGoes({ request, weight }: Waiting): boolean {

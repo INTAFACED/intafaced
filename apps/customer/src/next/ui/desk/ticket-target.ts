@@ -23,7 +23,7 @@ export interface TicketChoice {
   typing(): boolean;
 }
 /** The ticket for `market` that holds `target`, or null. A window of its own has its own `Element`, so none is asked for by name. */
-export function ticketChoice(target: EventTarget | null, market: string): TicketChoice | null {
+export function ticketChoice(target: EventTarget | null, market: string, forWhat: 'price' | 'shortcut'): TicketChoice | null {
   const el = target as Partial<Element> | null,
     panel = el?.closest?.<HTMLElement>('.ticket'),
     form = panel?.querySelector<HTMLFormElement>('form.orderForm'),
@@ -33,7 +33,12 @@ export function ticketChoice(target: EventTarget | null, market: string): Ticket
     submits = !!button?.matches('[type=submit]');
   return {
     seat,
-    acts: !!button && (submits || !form.contains(button) || !!button.closest('.cta,.keptDraft,.nearExit,.orderForm>.chips')),
+    acts:
+      !!button &&
+      (submits ||
+        !form.contains(button) ||
+        !!button.closest('.cta,.keptDraft,.nearExit,.orderForm>.chips:not([data-size-chips])') ||
+        (forWhat === 'price' && !!button.closest('[data-size-chips]'))),
     clicks: (key) => (button ? key === ' ' || !submits : !!el.matches?.(key === ' ' ? '[type=checkbox],select' : 'select')),
     typing: () => {
       const at = form.ownerDocument.activeElement;

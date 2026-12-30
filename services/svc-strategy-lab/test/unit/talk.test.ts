@@ -309,6 +309,9 @@ describe('a sentence read wrongly is worse than one not read', () => {
     'Buy BTC when RSI is below 30 and go short, stop 4%',
     'Buy ETH when RSI is below 30, exit when 8 < 21, stop 2%',
     'Buy ETH when ATR is above 50, stop 2%',
+    'BTC buy when RSI is below 30, then sell, stop 3%',
+    'Buy SOL 1h when volume is higher than the previous day, stop 3%',
+    "BTC 1h buy when it closes in the bottom 10% of the day's range, sell after 3 hours, stop 3%",
     'Sell all my ETH if it drops below 3000, stop 5%',
     'Buy SOL after the 2nd red day, stop 5%',
     'Short BTC. Buy when RSI is below 30. Stop 4%',
@@ -455,6 +458,17 @@ describe('what was not said is filled in openly, or asked for', () => {
     ],
     ['Buy DOGE when the 9 EMA crosses above the 21 EMA and volume exceeds its 20 bar average, stop 3%', 'the volume is above'],
     ['Short XRP 15m if price drops below VWAP and stays below VWAP for 3 candles, stop 1%', '2 candles earlier'],
+    ['BTC 1d buy when RSI is below 30, sell at the next close, stop 3%', 'when it has held the long position for 1 candle'],
+    ['SOL buy when atr(14) / close > 0.02, stop 3%', 'is above 2. '],
+    ['Buy SOL when volume is higher than the previous day, stop 3%', 'the volume 1 candle earlier'],
+    ['Buy ETH 4h on an outside bullish bar, stop 4%', 'the low is below the low of the candle before'],
+    ['Buy BTC 15m when the last 3 closes are ascending, hold 4 candles, stop 2%', '2 candles in a row'],
+    ['SOL buy when close > close[5] * 1.05, stop 3%', 'more than 5% above'],
+    ['BTC daily: go short on a death cross, get out at the first oversold reading on RSI 14, stop 5%', 'over 14 candles is below 30'],
+    [
+      'coin: AAVE\ntf: 4h\nentry_long: close > donchian_high(18) AND macd_hist(12,26,9) > 0\nexit_long: close < ema(18)\nstop_loss: 4.5%\nleverage: 1x',
+      'histogram (12, 26, 9) is above 0). Leave the long position when',
+    ],
     ['Buy BTC when MACD is over zero and fading, stop 4%', '26 candles) 1 candle earlier'],
     ['Opening range breakout: buy SOL when price crosses above 150, stop 5%, fees: 0.05% per side', 'crosses above 150'],
     ['Buy SOL when RSI crosses above 60, TrailingStop: 8%, stop 5%', 'more than 8% below the highest price since the entry'],
@@ -490,6 +504,55 @@ describe('what was not said is filled in openly, or asked for', () => {
       takeProfitPercent: '6',
     });
     expect(() => words('yo i wanna buy sol whenever it dumps 5% in a day, stop 4%', { stopPercent: '3' })).toThrow(Refusal);
+  });
+  // #20713: small talk where a condition stands was left out without a word, and somebody would think it was tested.
+  it.each([
+    ['Buy SOL when the RSI is below 30 and everyone is long, stop 4%', 'everyone is long'],
+    ['Buy SOL when the RSI is below 30 and it feels right to me, stop 4%', 'it feels right to me'],
+    ['Buy SOL when the RSI is below 30 or everyone is long, stop 4%', 'everyone is long'],
+    ['Buy SOL when the RSI is below 30 while everyone is long, stop 4%', 'everyone is long'],
+    ['Buy SOL when the RSI is below 30, everyone is long, stop 4%', 'everyone is long'],
+    ['Buy SOL when the RSI is below 30 and everyone is short, stop 4%', 'everyone is short'],
+    ['Buy SOL when everyone is long and the RSI is below 30, stop 4%', 'everyone is long'],
+    ['There is momentum and the RSI is below 30, then buy SOL, stop 4%', 'There is momentum'],
+    ['Buy SOL when the RSI is below 30 with momentum, stop 4%', 'momentum'],
+    ['Buy SOL when the RSI is below 30 and the futures are popular, stop 4%', 'the futures are popular'],
+    ['Buy SOL when the RSI is below 30 and the trend is bullish, stop 4%', 'the trend is bullish'],
+    ['Buy SOL when the RSI is below 30 and it is low, stop 4%', 'it is low'],
+    ['Buy SOL when the RSI is below 30, stop 4%, sell when the RSI is above 70 and everyone loves it', 'everyone loves it'],
+  ])('%s: refused, and the words are quoted', (text, quoted) => {
+    const problems = (): readonly { readonly text: string }[] => {
+      try {
+        words(text);
+      } catch (error) {
+        if (error instanceof Refusal) return error.more.problems ?? [];
+        throw error;
+      }
+      return [];
+    };
+    expect(problems()).toEqual([expect.objectContaining({ text: expect.stringContaining(quoted) })]);
+  });
+  it.each([
+    ['Buy SOL when the RSI is below 30, my friend swears by it, stop 4%', 'my friend swears by it'],
+    ['Buy SOL when the RSI is below 30, stop 4% and everyone loves it', 'everyone loves it'],
+  ])('%s: a remark beside the idea is named and left', (text, remark) => {
+    const { notes, readBack: lines } = words(text);
+    expect(notes.map((n) => n.why)).toContain(`Taken as a remark that changes nothing: "${remark}".`);
+    expect(lines.join(' ')).toContain('Buy (go long) when the RSI of the closing price over 14 candles is below 30.');
+  });
+  it.each([
+    'and see what happens',
+    'and tell me how much I would make',
+    'and keep it simple',
+    'and please test it',
+    'or so',
+    'with default settings',
+    'and let it run',
+    'and that is a good signal',
+  ])('"%s" behind a condition asks for nothing more', (tail) => {
+    const plain = words('Buy SOL when the RSI is below 30, stop 4%');
+    const { strategy, notes } = words(`Buy SOL when the RSI is below 30 ${tail}, stop 4%`);
+    expect({ strategy, notes }).toEqual({ strategy: plain.strategy, notes: plain.notes });
   });
   it('a long story is read or refused within a moment', () => {
     for (const text of [

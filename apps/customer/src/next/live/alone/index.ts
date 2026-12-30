@@ -163,13 +163,20 @@ export function createAlone(deps: AloneDeps): AlonePart {
       refresh();
     });
 
+  /** One of this idea stands that they didn't see here. */
+  const standsWords = (state: Listed['state']): string =>
+    `This idea ${state === 'running' ? 'trades by itself already' : 'was begun already and waits for your wallet'}: you started it in another tab or on another device. Nothing more was started.`;
+  /** That they want another one beside those that stand was said with the first press, and it goes for the whole start. */
+  const besideOf = (ask: AloneAsk): readonly string[] => ask.beside ?? asks().find((one) => one.id === ask.id)?.beside ?? [];
   /** Null: nothing else of this test stands, here or on another device, and this one is written down. */
   async function isOnlyOne(ask: AloneAsk, changed: () => boolean): Promise<AloneStarted | null> {
     const isBegun = asks().some((one) => one.id === ask.id);
     // Another tab may have begun one for this test since this form was opened. Its number stays the only one, or its money would have no way on.
     deps.asks.look();
     const other = asks().find((one) => one.test === ask.test && one.id !== ask.id);
-    if (!other) keep(ask);
+    const beside = besideOf(ask),
+      whole: AloneAsk = beside.length > 0 ? { ...ask, beside } : ask;
+    if (!other) keep(whole);
     if (isBegun) return null;
     // One that finished in another tab, or was begun on another device, is asked for now. The list on this page can be older than that.
     const stands = await api().call(STRATEGY_RUNS_LIST, {});
@@ -184,16 +191,12 @@ export function createAlone(deps: AloneDeps): AlonePart {
           true,
         );
       // Another device finished that one, and this browser never heard of it.
-      keep(ask);
+      keep(whole);
     }
     const first = stands.data.runs.find(
-      (one) => one.testId === ask.test && one.state !== 'over' && one.runId !== ask.id && !ask.beside?.includes(one.runId),
+      (one) => one.testId === ask.test && one.state !== 'over' && one.runId !== ask.id && !beside.includes(one.runId),
     );
-    return first
-      ? no(
-          `This idea ${first.state === 'running' ? 'trades by itself already' : 'was begun already and waits for your wallet'}: you started it in another tab or on another device. Nothing more was started.`,
-        )
-      : null;
+    return first ? no(standsWords(first.state)) : null;
   }
 
   const signing = createSigning({ userId, address, venue: deps.venue, sign: deps.sign, wait });
@@ -207,6 +210,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         again: 'Begin it again from its test.',
         first: (changed) => isOnlyOne(ask, changed),
         drop: () => drop(ask.id),
+        stands: standsWords,
         call: (owner, signed) =>
           api().call(STRATEGY_RUNS_START, {
             runId: ask.id,
@@ -219,6 +223,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
             stopPercent: ask.stop,
             source: 'strategy',
             testId: ask.test,
+            another: besideOf(ask).length > 0,
             named: ask.named.map((one) => (one === 'candle' ? 'interval' : 'size')),
             yes:
               (ask.accepts ?? null) === null && !ask.bigger

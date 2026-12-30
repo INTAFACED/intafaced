@@ -24,6 +24,24 @@ function meant(text: string) {
 const told = (offers: readonly Offer[]): string => offers.flatMap((o) => o.changed).join(' ');
 
 describe('a sentence that is not understood gets ideas near it', () => {
+  // #20713: ME, PEOPLE and NEAR are markets too, and small talk with such a word in it was never left out.
+  it.each([
+    ['Buy SOL when the RSI is below 30 and it feels right to me, stop 4%', 'SOL', 'Left out “it feels right to me”'],
+    ['Buy SOL when the RSI is below 30 and people are fearful, stop 4%', 'SOL', 'Left out “people are fearful”'],
+    ['Buy near when the RSI is below 30 and it feels right to me, stop 4%', 'NEAR', '“near” is taken as the coin NEAR'],
+  ])('%s: a word that is a market too', (text, coin, changed) => {
+    try {
+      draftOrOffers({ from: 'words', text }, [...LISTED, 'ME', 'PEOPLE']);
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      const [first] = error.more.offers ?? [];
+      expect(first?.text).toContain(`Buy ${coin} when the 14 RSI is below 30.`);
+      expect(first?.changed.join(' ')).toContain(changed);
+      return;
+    }
+    throw new Error('understood');
+  });
+
   // As somebody wrote it, the nearest idea in plain words, and what has to be named beside it.
   it.each([
     [

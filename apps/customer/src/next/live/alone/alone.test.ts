@@ -120,7 +120,7 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS, browser: 
     rooms = cell<boolean | null>(true),
     acts = cell<Known<boolean>>(known(false)),
     asks = cell<Known<readonly AloneAsk[]>>(known([]));
-  const view = (state: string) => ({ runId: RUN, state, account: ACCOUNT, ended: null });
+  const view = (runId: unknown, state: string) => ({ runId, state, account: ACCOUNT, ended: null });
   const call = async (record: { path: string }, input: Record<string, unknown>): Promise<ApiResult<unknown>> => {
     calls.push({ path: record.path, input });
     if (record.path === 'strategyRuns.start') {
@@ -131,7 +131,7 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS, browser: 
     if (other) return other;
     if (record.path === 'strategyRuns.start') {
       const sign = steps[world.at] ?? null;
-      return { ok: true, data: { run: world.at === 0 ? null : view(sign ? 'waiting' : 'running'), sign } };
+      return { ok: true, data: { run: world.at === 0 ? null : view(input['runId'], sign ? 'waiting' : 'running'), sign } };
     }
     return { ok: true, data: world.ours };
   };
@@ -355,10 +355,35 @@ it('starts one when two tabs press at once, and another one only for somebody wh
   expect(startsOf(there)).toEqual([]);
   there.world.answers = null;
   expect(await there.alone.start({ ...second, beside: [RUN] }, () => undefined)).toEqual({ is: 'trades', id: SECOND });
+  expect(startsOf(there).every(({ another }) => another === true)).toBe(true);
   // The first one ended on another device, and this browser still keeps what was typed for it. That is no reason to start none again.
   const later = tradesOf(STEPS, { asks: [ASK] });
   later.world.ours = { runs: [ENDED] };
   expect(await later.alone.start(second, () => undefined)).toEqual({ is: 'trades', id: SECOND });
+});
+
+// Catches: "it trades" with a page that shows nothing, on the device whose press came second, and a wish for another one that a reload forgot.
+it('shows the one that stands when another device was quicker, and keeps the wish for another one through a reload', async () => {
+  const OTHER_RUN = '9b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d',
+    browser = { asks: [] as readonly AloneAsk[] },
+    slower = tradesOf(STEPS, browser);
+  slower.world.answers = (path, nth) =>
+    path === 'strategyRuns.start' && nth === 2
+      ? { ok: true, data: { run: { runId: OTHER_RUN, state: 'running', account: ACCOUNT, ended: null }, sign: null } }
+      : undefined;
+  expect(await slower.alone.start(ASK, () => undefined)).toMatchObject({
+    is: 'no',
+    begun: false,
+    words: expect.stringContaining('trades by itself already'),
+  });
+  expect(startsOf(slower).map(({ another }) => another)).toEqual([false, false]);
+  expect(browser.asks).toEqual([]);
+  const before = tradesOf(STEPS, browser);
+  before.say.sign = (nth) => (nth === 3 ? { status: 'rejected' } : null);
+  expect(await before.alone.start({ ...ASK, beside: [OTHER_RUN] }, () => undefined)).toMatchObject({ is: 'no', begun: true });
+  const after = tradesOf(STEPS, browser);
+  expect(await after.alone.start(ASK, () => undefined)).toEqual({ is: 'trades', id: RUN });
+  expect(startsOf(after).every(({ another }) => another === true)).toBe(true);
 });
 
 // Catches: the money moved a second time, because "Go on" couldn't ask anybody for a moment and the press after it began with a number of its own.

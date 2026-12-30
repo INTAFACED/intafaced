@@ -1763,6 +1763,16 @@ export class Phrases {
           'An engulfing candle is read the usual way: its body covers the whole body of the candle before, which went the other way.';
         return isBull ? said(bull, bear, how) : said(bear, bull, how);
       }
+      const outside = this.take(
+        '(?:(bullish|green|bull|up)|(bearish|red|bear|down)) outside (?:candle|bar|day)|outside (?:(bullish|green|bull|up)|(bearish|red|bear|down)) (?:candle|bar|day)|outside (?:candle|bar|day)',
+      );
+      if (outside !== null) {
+        const wide = line.and(line.above(h, line.ago(h, 1)), line.below(l, line.ago(l, 1)));
+        const [bull, bear] = [line.and(wide, line.above(c, o)), line.and(wide, line.below(c, o))];
+        const how = 'An outside candle has a higher high and a lower low than the candle before.';
+        if ((outside[1] ?? '') !== '' || (outside[3] ?? '') !== '') return said(bull, bear, how);
+        return (outside[2] ?? '') !== '' || (outside[4] ?? '') !== '' ? said(bear, bull, how) : said(wide, wide, how);
+      }
       if (this.has('inside (?:bar|candle|day)')) {
         const inside = line.and(line.below(h, line.ago(h, 1)), line.above(l, line.ago(l, 1)));
         return said(inside, inside, 'An inside candle has a lower high and a higher low than the candle before.');
@@ -2817,6 +2827,11 @@ export class Phrases {
         '(?:closes?|closing|closed|finishes|finishing|ends) (?:in|within|at) (?:the )?(?:(top|upper|highest)|(bottom|lower|lowest)) (?:<n> %|(half|third|quarter))(?: part)? of (?:(?:its|the|that|day|days|daily|candle|own|total|whole|entire) )*range',
       );
       if (part !== null) {
+        // The range of a day is that of a candle only where the candles are days.
+        if (/\b(?:day|days|daily) (?:own |total |whole |entire )*range$/.test(need(part[0]).trim()) && this.interval !== '1d') {
+          this.speaksOfDays = true;
+          return this.fail('to look at the range of a day it needs candles of one day');
+        }
         const share100 = part[3] || (part[4] === 'half' ? '50' : part[4] === 'quarter' ? '25' : null);
         if (share100 === null) return this.fail('say the part in percent, as "in the top 30% of its range"');
         const size = line.times(line.minus(h, l), share(share100, true).replace(/^1/, '0'));
@@ -3034,7 +3049,7 @@ export class Phrases {
       // "A red candle closes below the 20 EMA" is one candle that does both.
       if (
         made.is === 'so' &&
-        /\b(?:(?:red|green|bullish|bearish|engulfing|doji) (?:candle|bar|one)|hammer|shooting star|pin bar|engulfing|doji) $/.test(
+        /\b(?:(?:red|green|bullish|bearish|engulfing|doji) (?:candle|bar|one)|hammer|shooting star|pin bar|engulfing|doji|outside (?:candle|bar|day)) $/.test(
           this.s.slice(0, this.at),
         )
       ) {

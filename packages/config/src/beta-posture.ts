@@ -37,6 +37,32 @@ export class BetaPostureError extends Error {
   }
 }
 
+/** Settings that name several nodes at once: JSON {"<chainId>": "<node URL>"}. */
+const NODE_URLS_KEY = /_(?:NODE|RPC)_URLS$/;
+
+/** What is wrong inside such a setting. Whatever can't be read is wrong as well, since nobody can say where it leads. */
+function nodeUrlsIssue(value: string): string | null {
+  let nodes: unknown;
+  try {
+    nodes = JSON.parse(value);
+  } catch {
+    nodes = null;
+  }
+  if (typeof nodes !== 'object' || nodes === null || Array.isArray(nodes)) return 'is not JSON {"<chainId>": "<node URL>"}';
+  for (const [chainId, node] of Object.entries(nodes)) {
+    if (!/^[1-9]\d*$/.test(chainId) || !BETA_TESTNET_CHAIN_IDS.has(Number(chainId)))
+      return 'names a chain that is not a public TEST network (a mainnet route)';
+    let url: URL;
+    try {
+      url = new URL(String(node).trim());
+    } catch {
+      return 'names a node without a URL';
+    }
+    if (isMainnetHost(url.hostname)) return 'points at a mainnet endpoint (a mainnet route)';
+  }
+  return null;
+}
+
 export function betaPostureIssues(env: Env = process.env): string[] {
   const raw = env[BETA_POSTURE_ENV];
   if (typeof raw !== 'string' || raw.trim() === '') return [];
@@ -56,6 +82,11 @@ export function betaPostureIssues(env: Env = process.env): string[] {
       if (!Number.isInteger(id) || !BETA_TESTNET_CHAIN_IDS.has(id)) {
         issues.push(`${key} names a chain that is not a public TEST network (a mainnet route)`);
       }
+      continue;
+    }
+    if (NODE_URLS_KEY.test(key)) {
+      const wrong = nodeUrlsIssue(v);
+      if (wrong) issues.push(`${key} ${wrong}`);
       continue;
     }
     if (BANK_ROUTE_KEY.test(key)) {

@@ -382,7 +382,9 @@ export async function answer(
   // Both amounts of money that can have stood behind their trades are followed. Where only one of them more than doubles the follower's, and leaves
   // twice as much as the other, that end is a guess and the one figure anybody would remember. So it is no answer at all.
   const [lesser, larger] = otherSize ? [min(follower.left, otherSize.left), max(follower.left, otherSize.left)] : [ZERO, ZERO];
-  const isAnySize = larger > 2n * money && larger > 2n * lesser;
+  // The same goes for a range that begins with a loss and ends at ten times as much: with their size a guess, stops and margin make it wider still.
+  const isWild = otherSize !== null && between.least < money && between.most > 2n * money && between.most > 10n * between.least;
+  const isAnySize = isWild || (larger > 2n * money && larger > 2n * lesser);
   const cannot: Cannot | null =
     settledBy(tape, asked) ??
     (holes * HOLES > inTime.length - other.length || isMuch(holesAre) || (lost !== null && isMuch(lost))
