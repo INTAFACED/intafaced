@@ -1,37 +1,18 @@
-// A weekly payment, the wallet's orders ended with one signature, and the payments' service gone for a moment.
 const G = globalThis.__proof;
-const crypto = process.getBuiltinModule('node:crypto');
-const friend = await kit.another('laptop', 'friend');
-let theirs;
-const fp = friend.page ?? friend.p;
-fp.on('request', (r) => { const b = r.headers().authorization; if (b?.startsWith('Bearer ')) theirs = b; });
-await fp.reload();
-for (let n = 0; n < 30 && !theirs; n += 1) await G.wait(1000);
-const me = await fp.evaluate(async (bearer) => (await fetch('/api/identity/trpc/me', { headers: { authorization: bearer } })).json(), theirs);
-const handle = me.result?.data?.handle;
-print('friend is called', handle);
-const id = crypto.randomUUID();
-let made;
-for (let go = 0; !made; go += 1)
-  made = await G.room('/api/people-pay/v1/repeats', { id, to: handle, amount: '10', note: 'TEST rent', every: 'week', times: 3 }).catch((e) => { if (go === 0) print(e.message.slice(0, 200)); if (go > 25) throw e; return G.wait(5000); });
-const { toSign } = made;
-const signatures = [];
-for (const one of toSign) signatures.push({ id: one.id, signature: await G.sign(one.typedData.types, one.typedData) });
-print('repeat', (await G.room(`/api/people-pay/v1/repeats/${id}/sign`, { signatures })).state);
-print('STOP with both', await G.trade('stopEverything', { positions: 'close' }));
-const end = await G.room(`${G.w}/acting/end`, {});
-print('ends', end.ends.length, 'transactions', end.steps.length);
-await G.send(end.steps);
-await G.wait(4000);
-const paid = await G.trade('stopEverything', { positions: 'close' });
-print('STOP, the wallet ended', paid);
-const words = await G.room(`/api/people-pay/v1/repeats/${id}/stop-words`, "post");
-const stops = [];
-for (const one of words.toSign) stops.push({ id: one.id, signature: await G.sign(one.typedData.types, one.typedData) });
-print('payment', (await G.room(`/api/people-pay/v1/repeats/${id}/stop`, { signatures: stops })).state);
-for (let look = 0; look < 40; look += 1) {
-  const now = await G.trade('now', {}, true);
-  if (look === 0 || now.isOff) print('now', now);
-  if (now.isOff) break;
+const { execFileSync } = process.getBuiltinModule('node:child_process');
+const pidOf = (port) => Number(/pid=(\d+)/.exec(execFileSync('ss', ['-ltnpH', `sport = :${port}`], { encoding: 'utf8' }))?.[1]);
+await G.trade('now', {}, true).catch(async () => { delete G.bearer; await page.reload(); await G.wait(8000); });
+const short = ({ isOff, tradesNothing, unread, stillActs }) => ({ isOff, tradesNothing, unread, stillActs: stillActs.map((s) => [s.kind, s.isStopping]) });
+print('now', short(await G.trade('now', {}, true)));
+const pid = pidOf(4039);
+process.kill(pid, 'SIGSTOP');
+const from = Date.now();
+try { print('wallets hang', short(await G.trade('stopEverything', { positions: 'close' })), Date.now() - from, 'ms'); } finally { process.kill(pid, 'SIGCONT'); }
+await G.wait(3000);
+print('again', short(await G.trade('stopEverything', { positions: 'close' })));
+for (let look = 0; look < 80; look += 1) {
+  const now = await G.trade('now', {}, true).catch(() => null);
+  if (now?.isOff) { print('OFF after', look * 5, 's', short(now)); break; }
+  if (look === 79) print('still', now && short(now));
   await G.wait(5000);
 }
