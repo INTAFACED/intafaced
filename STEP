@@ -1,23 +1,15 @@
-const sweep = async () => page.evaluate(() => {
-  const hand = document.querySelector('.money .hand');
-  const all = [...hand.querySelectorAll('button, input, a, [role=button], [role=tab]')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(e).visibility !== 'hidden'; });
-  const covered = [];
-  for (const e of all) {
-    e.scrollIntoView({ block: 'center' });
-    const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-    if (!hit || !(e === hit || e.contains(hit) || hit.contains(e) && hit.closest('button,a,label') )) covered.push((e.innerText || e.getAttribute('aria-label') || e.tagName).slice(0, 30).replace(/\n/g, ' ') + ' <- ' + (hit?.className || hit?.tagName));
-  }
-  hand.scrollTop = 0; document.scrollingElement.scrollTop = 0;
-  const boxes = [...hand.children].map(e => `${e.className.replace('pane ', '')}:${Math.round(e.getBoundingClientRect().height)}/${e.scrollHeight}`);
-  return { tried: all.length, covered, boxes, col: `${hand.clientHeight}/${hand.scrollHeight}` };
-});
 await t.go('/money');
+await page.setViewportSize({ width: 1366, height: 768 });
 await page.getByRole('button', { name: /Pay somebody/ }).first().click();
 await t.draws(30);
-for (const [w, h] of [[1366,768],[1440,900],[1280,720],[1920,1080],[1100,900],[1000,800]]) {
-  await page.setViewportSize({ width: w, height: h });
-  await t.draws(30);
-  print(`${w}x${h} ${JSON.stringify(await sweep())}`);
-  await t.snap(`g-pay-${w}`);
+const hand = page.locator('.money .hand');
+const form = await page.locator('.money .m-hand').boundingBox();
+await page.mouse.move(form.x + 150, form.y + 150); await page.mouse.wheel(0, 2000); await t.draws(30);
+print('wheel over form ' + await hand.evaluate(e => `${e.scrollTop}/${e.scrollHeight - e.clientHeight} page=${document.scrollingElement.scrollTop}`));
+await t.snap('g-pay-scrolled-1366');
+for (const [name, sel] of [['link', '.pay-between .pay-list button'], ['order', '.fw-between .fw-list button']]) {
+  await t.go('/money'); await page.getByRole('button', { name: /Pay somebody/ }).first().click(); await t.draws(30);
+  const row = page.locator(sel).first();
+  await row.click({ timeout: 8000 }); await t.draws(30);
+  print(name + ' row opened: ' + (await hand.innerText()).slice(0, 260).replace(/\n/g, ' | '));
 }
-await page.setViewportSize({ width: 1440, height: 900 });
