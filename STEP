@@ -1,9 +1,8 @@
-await page.getByRole('button', { name: 'Make certain that it can’t trade' }).first().evaluate(b=>b.click());
-await page.waitForTimeout(15000);
-await page.getByRole('button', { name: /What (it|your wallet) allows/ }).last().evaluate(b=>b.click()).catch(()=>{});
-await page.waitForTimeout(2000);
-let x = await page.locator('body').innerText();
-if (!/another app/.test(x)) { await t.go('/money'); await page.waitForTimeout(3000); const w = page.getByRole('button', { name: /What it allows/ }); if (await w.count()) await w.first().evaluate(b=>b.click()); await page.waitForTimeout(2000); x = await page.locator('body').innerText(); }
-print('allowed', await allowed(), x.match(/[^\n]*(Stopped|Up to \$|another app|Nothing needs|For orders)[^\n]*/g));
-print((await page.getByRole('button').allInnerTexts()).filter(s=>/take|allow only|certain/i.test(s)));
-await t.snap('after-certain');
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByText('Test an idea', { exact: true }).first().click().catch(async()=>{ await t.go('/'); await page.waitForTimeout(1500); await page.getByText('Test an idea', { exact: true }).first().click(); });
+await page.waitForTimeout(3000);
+await page.getByText('On BTC · Trading', { exact: false }).first().click().catch(async()=>page.getByText(/close is above 1/).first().click());
+await page.waitForTimeout(5000);
+const x = await page.locator('body').innerText();
+print(x.slice(x.indexOf('Desk'), x.indexOf('Desk')+500), x.match(/Lost today[\s\S]{0,80}/)?.[0]);
+await t.snap('running-with-trade');
