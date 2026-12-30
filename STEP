@@ -1,4 +1,2 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-const seen=new Map(); const f=r=>{const u=new URL(r.url()); if(/api|trpc|rest|info|exchange/i.test(u.pathname)) { const k=r.method()+' '+u.pathname+(r.postData()?' '+r.postData().replace(/0x[0-9a-fA-F]+/g,'0x').slice(0,60):''); seen.set(k,(seen.get(k)||0)+1);} };
-page.on('request',f); await page.waitForTimeout(12000); page.off('request',f);
-print([...seen].map(([k,v])=>v+'x '+k).join('\n'));
+const got=[]; const f=async r=>{ if(r.url().includes('/api/v1/together')){ const u=new URL(r.url()); let body=''; try{body=await r.text()}catch{} got.push(decodeURIComponent(u.search).replace(/0x[0-9a-fA-F]+/g,'0x').slice(0,300)+' => '+body.replace(/0x[0-9a-fA-F]+/g,'0x').slice(0,400)); } };
+page.on('response',f); await page.waitForTimeout(9000); page.off('response',f); print(got.slice(0,4).join('\n\n'));
