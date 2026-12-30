@@ -1,8 +1,7 @@
 const p = await open('phone'); const q = p.page;
-await q.goto(new URL('/money', q.url()).href); await q.waitForTimeout(25000);
+await q.goto(new URL('/activity', q.url()).href); await q.waitForTimeout(15000);
 let s = await q.locator('body').innerText();
-print('A', s.slice(s.indexOf('Money you moved'), s.indexOf('Money you moved')+400));
-await q.getByRole('button', { name: /Money you moved/ }).first().click({timeout:8000}).catch(e=>print('no press'));
-await q.waitForTimeout(8000);
-s = await q.locator('body').innerText();
-print('B', s.slice(-700));
+print(s.slice(0, 1200));
+await t.go('/activity'); await page.waitForTimeout(8000);
+print('LAPTOP', (await page.locator('body').innerText()).slice(0, 1000));
+await t.snap('activity-laptop');
