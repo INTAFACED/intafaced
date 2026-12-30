@@ -1,7 +1,2 @@
-t=await home('phone'); const p=t.page; await t.go('/lab'); await t.draws(20);
-const ae=()=>p.evaluate(()=>{const e=document.activeElement;return e?`${e.tagName}.${e.className} tab=${e.getAttribute('tabindex')}`:'none'});
-const key=async(name,w=2000)=>{const b=p.getByRole('button',{name}).first(); await b.focus({timeout:8000}); await p.keyboard.press('Enter'); await p.waitForTimeout(w); await t.draws(30);};
-await key(/1 try/,2500); await key(/Let it trade by itself/); print('FORM', await ae());
-const ins=p.locator('form.alone-start input'); const vals=['20000','100','150','100']; for (let i=0;i<4;i++) await ins.nth(i).fill(vals[i],{timeout:5000}); await ins.nth(3).press('Tab'); await t.draws(30);
-print(await p.evaluate(()=>[...document.querySelectorAll('form.alone-start input')].map(i=>`${i.value} invalid=${i.getAttribute('aria-invalid')} [${(document.getElementById(i.getAttribute('aria-describedby'))||{}).textContent||''}]`)));
-await t.snap('wrong');
+t=await home('laptop'); const p=t.page; await t.go('/money'); await t.draws(20);
+print(p.url()); print('BUTTONS', (await p.locator('main button:visible, main a:visible').allInnerTexts()).filter(Boolean).slice(0,60));
