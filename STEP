@@ -1,1 +1,1 @@
-print(Object.keys(kit).join(" ")); print(Object.keys(t).join(" "))
+print(String(kit.another)); print(String(kit.comeIn).slice(0,600)); print(String(kit.nameHere).slice(0,600))
