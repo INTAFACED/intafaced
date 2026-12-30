@@ -1,6 +1,7 @@
 import { hexOf } from '@intafaced/feature-kit';
 import { afterAll, beforeAll, beforeEach, expect, inject, it } from 'vitest';
 import type { Address } from 'viem';
+import { readWallet } from '../../src/domain/plans.js';
 import { placeOnce } from '../../src/domain/place.js';
 import { scanOnce } from '../../src/chain/scanner.js';
 import type { Sql } from '../../src/store/db.js';
@@ -210,4 +211,35 @@ it('a block that is shown completely and holds nothing holds nobody up', async (
   await desk.scan();
   expect((await upTo()).all).toBe(true);
   expect(await sql`SELECT 1 FROM doubtful_blocks`).toHaveLength(0);
+});
+
+// Catches: a second one of the same order, because the network took blocks back while the answer was made: it named a block after the order, and left it out.
+it('names no block of a line that was given up while the answer was made', async () => {
+  const [{ at } = { at: 0n }] = await sql<{ at: bigint }[]>`SELECT block_number AS at FROM scan_cursor`;
+  await weekly();
+  chain.mine(3);
+  const { accountOf, headers } = chain;
+  Object.assign(chain, {
+    // How far we are has been looked up, and right after that the order is counted.
+    accountOf: async (wallet: Address) => {
+      Object.assign(chain, { accountOf });
+      await desk.scan();
+      Object.assign(chain, {
+        // The blocks up to the newest one are read, and then the network has others from there on.
+        headers: async (numbers: readonly bigint[]) => {
+          Object.assign(chain, { headers });
+          const read = await headers(numbers);
+          chain.rewind(at, true);
+          chain.mine(9);
+          await desk.scan();
+          return read;
+        },
+      });
+      return accountOf(wallet);
+    },
+  });
+  const said = await readWallet(desk.app, WALLET);
+  expect(said.plans).toEqual([]);
+  expect(said.countedTo).toBe(Number(at));
+  expect(chain.accountOf === accountOf && chain.headers === headers).toBe(true);
 });

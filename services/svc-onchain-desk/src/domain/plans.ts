@@ -807,7 +807,7 @@ async function viewAt(
   // our copy may not have gone over to another branch meanwhile.
   const quiet = await nothingIn(app, { wallet, account, read, signed: true });
   const after = quiet ? await readCursor(app.sql) : null;
-  const same = after !== null && [cursor?.hash, head.hash, ...(newer ?? []).flatMap((b) => [b.parent, b.hash])].includes(after.hash);
+  const same = after !== null && [head.hash, ...(newer ?? []).flatMap((b) => [b.parent, b.hash])].includes(after.hash);
   const counted = known ?? (same ? head : cursor);
   const prices = at === 'stored' ? null : await pricesFor(app, { plans, time, at });
   const reason = (plan: Plan): string | null => {
