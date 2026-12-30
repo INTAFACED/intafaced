@@ -1,18 +1,10 @@
-await page.getByRole('button', { name: 'Every 1 hour is right' }).click();
-await page.waitForTimeout(300);
-print(await page.locator('.alone-means').innerText());
-await t.snap('form-ready', { type: 'png' });
-globalThis.p0 = Date.now();
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
-let last = '';
-for (let i = 0; i < 400; i++) {
-  const says = (await page.locator('.alone-signs li.on, .alone-said, .lab.trading .lab-answer h2').allInnerTexts().catch(() => [])).join(' / ');
-  if (says !== last) print(((Date.now() - p0) / 1000).toFixed(1) + 's: ' + says);
-  last = says;
-  if (await page.locator('main.lab.trading').count() || await page.locator('.alone-said').count()) break;
-  await page.waitForTimeout(150);
-}
-await page.waitForTimeout(4000);
-print(await page.locator('main.lab').innerText());
-await t.snap('run', { type: 'png' });
+await page.keyboard.press('Control+k');
+await page.waitForTimeout(400);
+await page.keyboard.type('stop everything');
+await page.waitForTimeout(900);
+await t.snap('search', { type: 'png' });
+await page.keyboard.press('Enter');
+await page.waitForTimeout(2500);
+print(await page.locator('main.lab').innerText().catch(() => 'no lab'));
+await t.snap('all', { type: 'png' });
 print(errors.join('; '));
