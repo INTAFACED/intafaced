@@ -1,4 +1,5 @@
-const l = await open('laptop'); const [p,q] = l.page.context().pages(); await q.close(); await p.bringToFront();
-await p.goto(new URL('/money', p.url()).href, {timeout:30000}); await p.waitForTimeout(12000);
-print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,500));
-const s = await p.locator('body').innerText(); print(s.match(/Dollars in your wallet[^$]*\$[\d,.]+/)?.[0], (s.split('What moved lately')[1]??'').replace(/\n+/g,' | ').slice(0,600));
+const l = await open('laptop'); const [p] = l.page.context().pages();
+await p.waitForTimeout(8000);
+const s = await p.locator('body').innerText(); print((s.split('What moved lately')[1]??'').replace(/\n+/g,' | ').slice(0,200));
+await p.reload(); await p.waitForTimeout(12000);
+const s2 = await p.locator('body').innerText(); print('after reload', (s2.split('What moved lately')[1]??'').replace(/\n+/g,' | ').slice(0,200));
