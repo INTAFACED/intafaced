@@ -2528,6 +2528,21 @@ describe('what is said of it', () => {
       words: expect.stringMatching(/^The price it goes by is too old right now.*Your permission isn’t enough/),
     });
     expect(short.notes).toEqual([expect.stringMatching(/^Your stop can’t sell right now/)]);
+    // Catches: "It works again by itself" over a stop whose money is missing too.
+    expect(old.stop.words).toContain('works again by itself');
+    expect(short.stop.words).not.toContain('by itself');
+    const poor = itemsOf(
+      desk,
+      {
+        ...running,
+        plans: running.plans.flatMap((p) => (p.kind === 'stop' ? [{ ...p, note: old.said }] : [])),
+        balances: running.balances.map((b) => ({ ...b, wallet: '0' })),
+      },
+      Date.now(),
+    )[0]!;
+    expect(poor.stuck).toMatchObject({ is: 'money', has: '0' });
+    expect(poor.words).toContain('sells nothing');
+    expect(poor.words).not.toContain('by itself');
     const again = of(
       'This stop works again. From 2026-12-30 09:12 UTC to 2026-12-30 11:03 UTC there was no price new enough to go by, so it could not sell.',
     );
