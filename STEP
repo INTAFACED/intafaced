@@ -1,8 +1,5 @@
-await page.keyboard.press('Escape');
-print(await t.out(100).catch(e=>String(e.message).slice(0,300)));
-await t.go('/money'); await page.getByRole('button',{name:/^Pay somebody/}).first().click(); await kit.wait(1500);
-await page.getByRole('button',{name:'By link',exact:true}).click(); await kit.wait(500);
-await page.locator('input[aria-label="0"], input').filter({visible:true}).first().fill('3');
+await page.keyboard.press('Escape'); await kit.wait(800);
+await page.getByPlaceholder('0',{exact:true}).filter({visible:true}).first().fill('3.07');
 await kit.wait(800);
-print(await page.getByRole('button').filter({visible:true}).allInnerTexts().then(a=>a.slice(-12).join(' | ')));
-await t.snap('A-link-form');
+const btns = await page.getByRole('button').filter({visible:true}).allInnerTexts(); print(btns.slice(-8).join(' | '));
+await t.snap('A-link-form2');
