@@ -566,7 +566,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     if (user === null) return SIGN_IN;
     if (ours.open.get(id)?.made) return COMING;
     const done = ({ status }: Pick<PriceAlert, 'status'>): Done =>
-      paused === (status !== 'active')
+      status === (paused ? 'stopped' : 'active')
         ? { done: true }
         : no('over', paused ? 'It can’t be paused now.' : 'Its time is over. Set a new one.');
     const answer = await outcomeOf(user, setPriceAlertActive(api(), id, !paused, user));
@@ -579,7 +579,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
       return done(answer.ok.alert);
     }
     const now = answer.rows.find((one) => one.id === id);
-    return now && paused === (now.status !== 'active') ? { done: true } : LOST;
+    return now && now.status === (paused ? 'stopped' : 'active') ? { done: true } : LOST;
   }
 
   const leaving = new Map<string, Promise<Done>>();
