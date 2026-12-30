@@ -1,7 +1,7 @@
 page = PH; const st = () => PH.evaluate(() => { const e = [...document.querySelectorAll('.stage.sheet')].pop(); return (e?.getAttribute('aria-label') || '') + ': ' + (e ? e.innerText.replace(/\s+/g, ' ').replace(/^.*From its top –?/, '') : document.body.innerText.slice(0, 200)); });
 const see = async (secs, re) => { const t0 = Date.now(); let was = ''; while (Date.now() - t0 < secs * 1000) { const s = await st(); if (s !== was) print(Date.now() - t0, s.slice(0, 420)); was = s; if (re?.test(s)) return true; await S(300); } return false; };
-count(); await b('What your wallet allows').click(tm); await S(2500); print((await st()).slice(0, 500));
-await PH.evaluate(() => { const real = navigator.credentials.get.bind(navigator.credentials); let n = 1; navigator.credentials.get = async (o) => { if (n-- > 0) throw new DOMException('no', 'NotAllowedError'); return real(o); }; });
-await b(/^Take/).click(tm); await S(1800); await holdIt().catch(() => print('nothing to hold')); await S(3000); print('CANCELLED:', (await st()).slice(0, 700)); print(count());
-print(await SQL`SELECT status, * FROM protocol.wallet_sends`.catch((e) => String(e).slice(0, 200)));
+const tab = (n) => PH.getByRole('tab', { name: n, exact: true }).filter({ visible: true }).last();
+await PH.goto(kit.PUBLIC + '/coin/ETH', { waitUntil: 'domcontentloaded' }); await S(2500); count();
+await PH.evaluate(() => { const c = CredentialsContainer.prototype; const real = c.get; let n = 0; window.GETS = 0; c.get = function (o) { n += 1; window.GETS = n; if (n === 2) return Promise.reject(new DOMException('no', 'NotAllowedError')); return real.call(this, o); }; });
+await PH.locator('.stage.sheet').getByRole('button', { name: 'Buy', exact: true }).last().click(tm); await S(1000); await tab('From my wallet').click({ timeout: 3000 }).catch(() => {}); await S(800); await tab('At a price').click(tm); await S(800); await PH.locator('.stage.sheet input:visible').first().fill('50', tm); await S(1500); await b(/^Review/).click(tm); await S(2300); await holdIt(); await S(5000); print('CANCELLED:', await PH.evaluate(() => window.GETS), (await st()).slice(0, 900)); print(count());
 print(await SQL`SELECT * FROM protocol.wallet_sends`.catch((e) => String(e).slice(0, 200))); await shot('d-cancel');
