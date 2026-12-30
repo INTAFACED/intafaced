@@ -3135,7 +3135,7 @@ Loss @ phone trade → 25% | 50% | 75% | 0.5% | 1% | 2%
 Loss at the auto-sell → 0.5% | 1% | 2% | 3%
 Low @ desk book → 149.90 | 3,021.9
 Low @ desk whole → 48,620
-Made by your trades since ~ → +$10.33 | 1
+Your trades and fees since ~ → +$10.33 | 1
 Made you in #h → +$1.97
 Margin → $513.72 | $7,524.83
 Margin + fee @ desk a → $488.76 | $0.27 | $497.25 | $0.28 | $499.78 | $0.13
@@ -3524,7 +3524,7 @@ Trading @ glass send → $13,290.67
 Trading @ glass shift → $13,290.67
 Trading account @ desk whole → $13,290.67
 Trading account @ phone sure → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
-Trading made, ~ to today → +$10.33
+Trades and fees, ~ to today → +$10.33
 Trading to your wallet costs # and takes ~ → $1.00
 Trading, can leave now → $6,543.21
 Trading: # → $13,290.67
@@ -4976,7 +4976,7 @@ Long @ phone coin → 5 | +$331.50 | +39.4% | 8 | −$330.79 | −42.2% | 1.4 | 
 Long @ phone home → $5,942 | $4,539 | 8 | −$330.79 | −42.2% | 1.4 | +$83.94 | 1.5 | −$53.20 | 3.5 | +$74.80 | +$32.30 | −$62.20 | +$85.30 | +$36.80 | −$71.20 | +$95.80 | +$41.30 | −$80.20 | +$106.30 | +$45.80 | −$89.20 | +$116.80 | +$50.30 | −$98.20 | +$127.30 | +$54.80
 Long @ phone own → $5,942 | $4,539
 Lost # since ~, past the # limit you set. No new trades until tomorrow → $544.67 $500
-Made by your trades since ~ → −$320.85 | 1
+Your trades and fees since ~ → −$320.85 | 1
 Margin → $513.72
 Margin + fee @ desk a → $6,693.08 | $32.71
 Margin + fee @ desk ticket → $96.90 | $0.27
@@ -5175,8 +5175,8 @@ Trading @ desk account → $13,003.34
 Trading @ desk answer → −$24.35 | −$22.06
 Trading @ glass home → $13,003.34
 Trading @ glass money → $13,003.34
-Trading made, ~ to today → −$320.85
-Trading made, ~ to ~ → +$504.40
+Trades and fees, ~ to today → −$320.85
+Trades and fees, ~ to ~ → +$504.40
 Trading, can leave now → $7,000.55
 Trading: # → $13,003.34
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
@@ -5791,7 +5791,7 @@ Long @ phone home → $1,005
 Long @ phone own → $1,005
 Long @ phone there → 0.2134
 Lost # since ~, past the # limit you set. Closing still works. → $31.45 $25
-Made by your trades since ~ → −$20.63 | 1
+Your trades and fees since ~ → −$20.63 | 1
 Margin + fee @ desk a → $4,232.76 | $2.33
 Margin + fee @ desk ticket → $49.91 | $0.03
 Margin + fee @ desk whole → $422.61 | $0.24
@@ -5929,7 +5929,7 @@ Trading @ desk account → $5,397.48
 Trading @ desk answer → −$2.29 | −$0.67
 Trading @ glass home → $5,397.48
 Trading @ glass money → $5,397.48
-Trading made, ~ to today → −$20.63
+Trades and fees, ~ to today → −$20.63
 Trading, can leave now → $4,256.40
 Trading: # → $5,397.48
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
@@ -6278,7 +6278,7 @@ Leaves → $250.00
 Leverage → 4 | 8
 Litecoin @ glass home → +1.62% | 0.6×
 Litecoin @ glass markets → +1.62%
-Made by your trades since ~ → $0.00
+Your trades and fees since ~ → $0.00
 Margin + fee @ desk whole → $11.56 | $0.01
 Margin used @ desk account → $0.00
 Mark @ desk a → 3,127.4
@@ -6340,7 +6340,7 @@ Trading @ asked how → $0.00
 Trading @ asked my → $0.00
 Trading @ desk account → $0.00
 Trading @ glass money → $0.00
-Trading today → $0.00
+Trades and fees today → $0.00
 Trading, can leave now → $0.00
 Trading: # → $0.00
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
