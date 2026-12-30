@@ -373,7 +373,7 @@ class Parser {
         .some((w) => CLOCK.test(w))
     )
       this.fail(
-        'the lab goes by prices, not by the day of the week or the time of day. Say what the price does, as "when it falls 5% in a day"',
+        'the lab cannot place this day or time. Say it as "buy on Monday at 14:00 UTC, sell on Friday at 20:00 UTC", or "only on weekdays"',
       );
     for (const word of [this.r.peek(), this.r.peek(1), this.r.peek(2)]) for (const [is, why] of NOT_YET) if (is.test(word)) this.fail(why);
     return this.fail('the lab does not know these words here');
@@ -1290,7 +1290,9 @@ class Parser {
       r.at = from;
       return this.fail('it is not clear what "it" is. Name the line or the price');
     };
-    const left = owned ?? it?.left ?? (isIt ? UNNAMED : this.value());
+    // "The low is below the average and it closes above it": what closes is the price, and no low.
+    const isClose = it !== undefined && 'price' in it.left && it.left.price !== 'volume' && /^close[sd]?$/.test(r.peek());
+    const left = owned ?? (isClose ? { price: 'close' as const } : it?.left) ?? (isIt ? UNNAMED : this.value());
     if (left === null) {
       r.at = from;
       if (r.peek() === 'funding') this.fail('the lab goes by prices and volume. It counts funding as a cost, but no rule can look at it');

@@ -27,6 +27,8 @@ interface Act {
   readonly at?: number;
   /** "Fade it": against the way it went. */
   readonly fades?: boolean;
+  /** "Hold it as long as ...": it ends when that is no longer so. */
+  readonly whilst?: boolean;
   /** Said with "sell", which speaks of what was bought. */
   readonly sells?: boolean;
 }
@@ -48,6 +50,8 @@ class Talk extends Phrases {
   stop: { readonly n: string; readonly sign: boolean | null } | null = null;
   target: { readonly n: string; readonly sign: boolean | null } | null = null;
   trail: string | null = null;
+  /** The gain from which on the stop follows the price. */
+  trailFrom: string | null = null;
   /** A stop that is a line and no percentage. */
   stopAt: { readonly level: Value } | { readonly atrs: string; readonly n: string } | null = null;
   furthest: string | null = null;
@@ -244,15 +248,30 @@ class Talk extends Phrases {
       this.isExitLine = true;
       return true;
     }
+    const begins = this.take(
+      '(?:(?:and|then|but) )*(?:once|when|after|if|at|as soon as)(?: (?:(?:it|its|is|i am|im|we are|the trade|the position|price|up|down|in|profit|by|reaches|hits|at|a|plus|goes|gets to|has made|made|of) )*)?<n> %(?: (?:up|down|profit|in profit|of profit|gain|in the green))*(?: (?:,|then|i|we|start|starts|begin|begins|to|activate|turn on|use|a|the))*(?= (?:<n> % )?(?:trailing|trail|trails)(?: |$))',
+    );
     const got =
       this.take(
-        '(?:(?:with|and|or|use|using|put|set|place|keep|have|add|plus|but|a|an|the|my|its|exit|sell|by|on|via|just|then|out|get|hit|stopped|when|until|i|let it run|with only|only) )*(?:trailing|trail|trails)(?: (?:it|the|a|my|stop|stop loss|loss|exit|by|of|at|is|behind|:|=|with|position|an|out|like|just|say|let us say|about))* <n> %(?: (?:from|below|under|off|the|high|highest|peak|top|price|it|gets|after|i|buy|since|entry|behind|stop|reached|trailing|loss|away|close|of|its|best))*',
+        '(?:(?:with|and|or|use|using|put|set|place|keep|have|add|plus|but|a|an|the|my|its|exit|sell|by|on|via|just|then|out|get|hit|stopped|when|until|i|let it run|with only|only|start|starts|starting|begin) )*(?:trailing|trail|trails)(?: (?:it|the|a|my|stop|stop loss|loss|exit|by|of|at|is|behind|:|=|with|position|an|out|like|just|say|let us say|about))* <n> %(?: (?:from(?! (?:[a-z]+ ){0,4}<n> %)|below|under|off|the|high|highest|peak|top|price|it|gets|after(?! (?:[a-z]+ ){0,4}<n> %)|i|buy|since|entry|behind|stop|reached|trailing|loss|away|close|of|its|best))*',
       ) ??
       this.take(
         '(?:(?:with|and|or|use|using|put|set|place|keep|have|add|plus|but|a|an|the|my|its|just|then|on|by) )*<n> % (?:trailing|trail)(?: (?:stop loss|stop|behind it|below|from|the|high|highest|close|since|entry|peak|exit|until it gets stopped out|until stopped out|to let it run|on it|loss))*',
       );
     if (got !== null) {
       this.trail = this.once(this.trail, need(got[1]), 'trailing stops');
+      const { trailFrom } = this;
+      const then =
+        begins ??
+        this.take(
+          '(?:(?:but|and|only|starting|start|activated|active) )*(?:once|when|after|if|at|from|as soon as)(?: (?:(?:it|its|is|i am|im|we are|the trade|the position|price|up|down|in|profit|by|reaches|hits|at|a|plus|goes|gets to|has made|made|of|first) )*)?<n> %(?: (?:up|down|profit|in profit|of profit|gain|in the green))*(?= (?:[.,;|)]|and))',
+        );
+      if (then !== null) {
+        const isWon = /\b(?:profit|plus|gain|green|made)\b/.test(need(then[0]));
+        if (!isWon && !(this.sides.short && !this.sides.long ? /\bdown\b/ : /\bup\b/).test(need(then[0])))
+          return this.fail('say from when the stop follows the price, as "once it is up 5%"');
+        this.trailFrom = this.once(trailFrom, need(then[1]), 'starts of the trailing stop');
+      }
       return true;
     }
     return (
@@ -834,8 +853,13 @@ class Talk extends Phrases {
           `${I}(?:stay|stays|be|remain|sit|hold|holding|keep|own|am|is|only hold|holding|in)(?: (?:only|just|the))*(?: (?:long|in|<coin>|it|in the market|invested|a long|a position|in <coin>|long <coin>|in it|on|only|the coin))* (?:as long as|while|only when|only while|only if|whenever|when|if|so long as)`,
         );
     if (holds !== null) {
-      const isShort = /\bshort\b/.test(need(holds[0]));
-      return this.made({ enter: true, long: !isShort, holds: true });
+      const words = need(holds[0]);
+      const said = /\bshort\b/.test(words) ? false : /\blong\b/.test(words) ? true : null;
+      // "Buy when A, hold it as long as B": out as soon as B is no longer so, and nothing B has to be for going in.
+      const { lastAct, lastItem } = this;
+      if (lastAct?.enter === true && !lastAct.holds && lastItem?.is !== 'act' && this.items.some((i) => i.is === 'cond'))
+        return { ...this.made({ enter: false, long: said }), whilst: true };
+      return this.made({ enter: true, long: said ?? !(this.sides.short && !this.sides.long), holds: true });
     }
     const short = this.take(
       `${I}(?:short|shorting|shorted|sell short|short sell|sell <coin> short|selling short|sell it short|go short|flip to short|flip short|close(?: it| the long)? and (?:go|open|flip)(?: a)? short|switch to short|go to short|open (?:a )?short|bet against|short selling)(?: (?:the|a|an|this))*(?: open| close(?! (?:if|when|at|on|after|the|it|once)))?${WORDS}${ENTRY}`,
@@ -862,7 +886,7 @@ class Talk extends Phrases {
     );
     if (until !== null) return this.lastAct === undefined ? null : this.made({ enter: false, long: null });
     const sell = this.take(
-      `${I}(?:sell|selling|sold|sells|exit|exits|exiting|get out|getting out|go out|gtfo|out|(?<!\\b(?:on|a|the|daily|hour|minute|at|candle|its|every|each|any) )close(?! (?:is|above|below|over|under|crosses|falls|returns|gets|goes|>|<|of|price|near|in the|up|down|higher|lower|back))|closing(?! (?:price|above|below|over|under|high|low|in|up|down))|closed|flatten|flat|abort|liquidate|dump it|dump|unload|offload|cash out|take it out|leave|bail(?: out)?|step aside|go to cash|move to cash|back to cash|exit to cash|to cash|cash|off|scratch|sit in cash|stay in cash|be in cash|hold cash|sit out|book it|take profits?|get rid|done|im done|i am done|get flat|go flat|be flat|get me out|trade out|quit|cut|end|get stopped out|im out|pull out|take off)(?: (?:the|a|an|this|some|more|of))*${OUT}${ENTRY}(?: (?:for (?:a )?(?:profit|gain|win)|once|as soon as|out of it|to cash|and go flat|and go to cash|into cash|position|and take profits?|and take the profit|and wait|and repeat|for cash))*`,
+      `${I}(?:sell|selling|sold|sells|exit|exits|exiting|get out|getting out|go out|gtfo|out|(?<!\\b(?:on|a|the|daily|hour|minute|at|candle|its|every|each|any) )close(?! (?:is|above|below|over|under|crosses|falls|returns|gets|goes|>|<|of|price|near|in the|up|down|higher|lower|back))|closing(?! (?:price|above|below|over|under|high|low|in|up|down))|closed|flatten|flat|abort|liquidate|dump it|dump|unload|offload|cash out|take it out|leave|bail(?: out)?|step aside|go to cash|move to cash|back to cash|exit to cash|to cash|cash|off|scratch|sit in cash|stay in cash|be in cash|hold cash|sit out|book it|take profits?|get rid|done|im done|i am done|get flat|go flat|be flat|get me out|trade out|quit|cut|end(?! of)|get stopped out|im out|pull out|take off)(?: (?:the|a|an|this|some|more|of))*${OUT}${ENTRY}(?: (?:for (?:a )?(?:profit|gain|win)|once|as soon as|out of it|to cash|and go flat|and go to cash|into cash|position|and take profits?|and take the profit|and wait|and repeat|for cash))*`,
     );
     if (sell !== null) {
       const words = need(sell[0]);
@@ -993,12 +1017,19 @@ class Talk extends Phrases {
     return this.attempt(() => {
       if (lastAct === undefined) return null;
       const before = this.s.slice(0, this.at);
+      const { lastItem } = this;
+      // "Sell after the RSI has been above 70 for 3 candles", with nothing between the rule and its "for".
+      const goesOn =
+        !lastAct.enter &&
+        lastItem?.is === 'cond' &&
+        (lastItem.end === this.at ? this.sees('for') : before.endsWith(' for ') && lastItem.end === this.at - 'for '.length);
       if (
-        lastAct.enter &&
-        this.lastItem?.is === 'cond' &&
-        before.endsWith(' for ') &&
-        !/\b(?:hold|holding|keep|held|stay|ride)\b[^.;|]*$/.test(before) &&
-        this.sees('(?:(?:a|an|about|the next|only|just|at least) )*(?:<n> )?(?:candle|minute|hour|day|week|month)')
+        goesOn ||
+        (lastAct.enter &&
+          lastItem?.is === 'cond' &&
+          before.endsWith(' for ') &&
+          !/\b(?:hold|holding|keep|held|stay|ride)\b[^.;|]*$/.test(before) &&
+          this.sees('(?:(?:a|an|about|the next|only|just|at least) )*(?:<n> )?(?:candle|minute|hour|day|week|month)'))
       )
         this.fail(
           'it is not clear whether you hold it that long, or whether the rule has to be so that long. Say "hold it for ..." or "stays above ... for ..."',
@@ -1029,6 +1060,16 @@ class Talk extends Phrases {
       const words = need(got[0]);
       const n = got[1] || '';
       const unit = need(got[2]);
+      // "3 candles after the RSI goes above 70" counts from there, and not from the entry.
+      if (/\bafter $/.test(words)) {
+        let follows = false;
+        this.attempt(() => {
+          this.has('(?:the|when|its|it|a|an)');
+          follows = this.group() !== null;
+          return null;
+        });
+        if (follows) this.fail('the lab counts candles from the entry, or in a row up to now, and not from another moment before');
+      }
       if (/^(close|open)$/.test(unit) && !/next/.test(words)) return null;
       if (n === '' && !/\b(?:a|an|one|next|another|full)\b/.test(words)) return null;
       if (!holds && !hasWhen && !/\b(?:after|later|next|in|within|max|elapsed)\b/.test(words)) return null;
@@ -1164,6 +1205,16 @@ function opposite(cond: Cond): Cond | null {
     return of.every((c) => c !== null) ? { is: cond.is, of } : null;
   }
   return null;
+}
+/** What is so as soon as this is not: "above 45" becomes "at or below 45". */
+function noLonger(cond: Cond): Cond {
+  if (cond.is === 'not') return cond.of;
+  if (cond.is === 'all' || cond.is === 'any') return { is: cond.is === 'all' ? 'any' : 'all', of: cond.of.map(noLonger) };
+  if (cond.is === 'compared' && cond.c.up !== null && !cond.c.crosses)
+    return { is: 'compared', c: { ...cond.c, up: !cond.c.up, orEqual: cond.c.orEqual !== true } };
+  if (cond.is === 'compared' && cond.c.crosses)
+    throw new Unclear('', 'a crossing is over at once. Say what has to stay so, as "hold it while the RSI is above 45"');
+  return { is: 'not', of: cond };
 }
 /** The low where the high was, and the lower band where the upper one was. */
 function mirrorOf(v: Value): Value | null {
@@ -1489,7 +1540,8 @@ class Builder {
       this.fail('it goes long and short, so say which one this ends, as "close the long when ...", or "exit both when ..."');
     if (a.long !== null && !this.entries.has(a.long))
       this.fail(`it says when to leave a ${a.long ? 'long' : 'short'} position, but never opens one`);
-    const [cond] = a.conds;
+    const [said] = a.conds;
+    const cond = said !== undefined && a.whilst === true ? noLonger(said) : said;
     if (cond === undefined) {
       if (
         this.entries.size < 2 &&
@@ -1721,7 +1773,7 @@ class Builder {
     return 'num' in level.e ? level.e : { atEntry: level.e };
   }
   private trails(): void {
-    const { trail, trailAtrs, trailLine, evenAtR } = this.t;
+    const { trail, trailFrom, trailAtrs, trailLine, evenAtR } = this.t;
     if (evenAtR !== null && (this.stop === null || this.t.stopAt !== null))
       this.fail('say it in percent, as "move the stop to the entry once it is up 2%"');
     const breakEven =
@@ -1734,13 +1786,13 @@ class Builder {
         const away = Number(trailAtrs.atrs) === 1 ? range : line.times(range, trailAtrs.atrs);
         this.exit(long, long ? line.below(line.CLOSE, line.minus(best, away)) : line.above(line.CLOSE, line.plus(best, away)));
       }
-      if (trail !== null)
-        this.exit(
-          long,
-          long
-            ? line.below(line.CLOSE, line.times(best, share(trail, false)))
-            : line.above(line.CLOSE, line.times(best, share(trail, true))),
-        );
+      if (trail !== null) {
+        const fell = long
+          ? line.below(line.CLOSE, line.times(best, share(trail, false)))
+          : line.above(line.CLOSE, line.times(best, share(trail, true)));
+        const was: Expr = { op: long ? '>=' : '<=', a: best, b: line.times({ held: 'entry' }, share(trailFrom ?? '0', long)) };
+        this.exit(long, trailFrom === null ? fell : line.and(was, fell));
+      }
       if (breakEven !== null) {
         const entry: Expr = { held: 'entry' };
         const was: Expr = { op: long ? '>=' : '<=', a: best, b: line.times(entry, share(breakEven, long)) };
@@ -1752,7 +1804,7 @@ class Builder {
       this.lacksFurthest = this.stop === null;
     }
     if (trail === null) return;
-    this.stop ??= trail;
+    if (trailFrom === null) this.stop ??= trail;
     this.note('The trailing stop follows the best price since the entry and is looked at each time a candle closes.');
   }
   private rewards(): void {
@@ -2112,6 +2164,29 @@ const NAMED: readonly (readonly [RegExp, RegExp])[] = [
 const eitherOf = (e: Expr): string[] =>
   'op' in e && e.op === 'or' && 'b' in e ? [...eitherOf(e.a), ...eitherOf(e.b)] : [JSON.stringify(e)];
 const MONEY_FIRST = 'What the test starts with is set beside it, and not in the words.';
+/** Two times of a clock joined by an "and". */
+function isNever(e: Expr): boolean {
+  const both = (x: Expr): Expr[] => ('op' in x && x.op === 'and' && 'b' in x ? [...both(x.a), ...both(x.b)] : [x]);
+  if ('op' in e && e.op === 'or' && 'b' in e) return isNever(e.a) || isNever(e.b);
+  const times = both(e).flatMap((x) =>
+    'op' in x && x.op === '==' && 'b' in x && 'clock' in x.a ? [[x.a.clock, JSON.stringify(x.b)] as const] : [],
+  );
+  // Nor does a price rise 5% and fall 5% over the same candles.
+  const ways = both(e).flatMap((x) => {
+    if (!('fn' in x) || !/^cross(?:over|under)$/.test(x.fn)) return [];
+    const [, to] = x.args;
+    return to !== undefined && 'op' in to && 'ago' in to.a ? [[x.fn, JSON.stringify(to.a)] as const] : [];
+  });
+  if (ways.some(([way, of]) => way === 'crossover' && ways.some(([other, its]) => other === 'crossunder' && its === of))) return true;
+  return times.some(([clock, at], i) => times.slice(i + 1).some(([other, then]) => other === clock && then !== at));
+}
+/** The same rule on both sides of an "and" or an "or". */
+function isTwice(e: Expr): boolean {
+  if (!('op' in e) || !('b' in e) || (e.op !== 'and' && e.op !== 'or')) return false;
+  const all = (x: Expr): Expr[] => ('op' in x && x.op === e.op && 'b' in x ? [...all(x.a), ...all(x.b)] : [x]);
+  const [of, texts] = [all(e), new Set(all(e).map((x) => JSON.stringify(x)))];
+  return texts.size < of.length || of.some(isTwice);
+}
 const PERIOD = 'The days it is tested on are chosen beside the test, and not in the words.';
 /** Every number somebody says stands in what was understood, as itself or as what it comes to: "5%" as 0.95, "2 day" as 48 candles of an hour. */
 function numbersHeld(s: string, understood: string): void {
@@ -2126,20 +2201,22 @@ function numbersHeld(s: string, understood: string): void {
     .replace(/\b(?:start|starting|started|begin|beginning|initial)(?: [a-z:=]+){0,3} \d[\d.]* usd\b/g, (start) =>
       understood.includes(MONEY_FIRST) ? '' : start,
     )
+    .replace(/\b\d\d? ?(?:am|pm)\b/g, '')
     .replace(/\bstochastic \( [^)]*\)/g, '');
   for (const [, said = '', unit = ''] of told.matchAll(
-    /(?<![\w.:/])(\d+(?:\.\d+)?)(?![\d.:/]*[:/]\d)(?: (minute|hour|day|week|month|am|pm|utc))?/g,
+    /(?<![\w.:/])(\d+(?:\.\d+)?)(?![\d.:/]*[:/]\d)(?: (minute|hour|day|week|month|am|pm|utc|%|percent))?/g,
   )) {
     const n = parseAmount(said);
+    const isShare = unit === '%' || unit === 'percent';
     if (n <= parseAmount('1') || /^(?:am|pm|utc)$/.test(unit)) continue;
     const isThere =
       has(n) ||
       has(n - parseAmount('1')) ||
       has(n / 100n) ||
-      has((HUNDRED + n) / 100n) ||
-      (n < HUNDRED && has((HUNDRED - n) / 100n)) ||
-      has(HUNDRED - n > 0n ? HUNDRED - n : n) ||
+      (isShare && has((HUNDRED + n) / 100n)) ||
+      (isShare && n < HUNDRED && (has((HUNDRED - n) / 100n) || has(HUNDRED - n))) ||
       (unit !== '' &&
+        !isShare &&
         [2n, 4n, 5n, 6n, 7n, 12n, 15n, 24n, 28n, 30n, 42n, 60n, 96n, 168n, 180n, 288n, 672n, 720n, 1_440n].some(
           (k) => has(n * k) || has(n * k - parseAmount('1')) || (n % k === 0n && has(n / k)),
         ));
@@ -2177,6 +2254,94 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
   ])
     if (enter !== undefined && exit !== undefined && eitherOf(exit).some((one) => eitherOf(enter).includes(one)))
       throw new Unclear('', 'it would go out for the same reason as it goes in');
+  if (
+    /\b(?:hold|holding|keep|keeping|stay|staying|remain|ride|riding|sit)(?: (?:on|in|it|them|this|that|the|my|position|trade|long|short|invested|only|just|to))* (?:as long as|so long as|while|until)\b/.test(
+      s,
+    ) &&
+    rules.exitLong === undefined &&
+    rules.exitShort === undefined
+  )
+    throw new Unclear('', 'it is not clear what ends the trade');
+  // It is never Monday and Wednesday at once, nor eight and ten.
+  if ([rules.enterLong, rules.exitLong, rules.enterShort, rules.exitShort].some((rule) => rule !== undefined && isNever(rule)))
+    throw new Unclear('', 'these two are never so at the same moment. Say what comes first, or what happens at each');
+  // "Above both" is two things. Somebody may well say one thing twice, too, as "double the volume, yes, twice the average".
+  if (
+    /\bboth\b/.test(s) &&
+    [rules.enterLong, rules.exitLong, rules.enterShort, rules.exitShort].some((rule) => rule !== undefined && isTwice(rule))
+  )
+    throw new Unclear('', 'it says the same thing twice, so one of the two is not understood');
+  // "Below the 50" beside averages is the average of 50 candles, and no price of 50.
+  for (const [, n = ''] of s.matchAll(/\bthe (\d{1,3})(?= (?:[.,;|)]|and|or|then|stop|buy|sell|exit|close|on|with|for|line)(?: |$))/g))
+    if (new RegExp(`"b":\\{"num":"${n}"\\}`).test(all) && !/\b(?:rsi|stochastic|adx|mfi|cci|williams|level)\b/.test(s))
+      throw new Unclear(`the ${n}`, `say whether ${n} is a price, as "${n} dollars", or an average, as "${n} EMA"`);
+  // "Drops less than 5%" is not a drop of 5%.
+  if (
+    /\b(?:drop|drops|dropped|fall|falls|fell|dip|dips|rise|rises|gain|gains|jump|jumps|move|moves|lose|loses|lost|down|up|climbs?|pumps?|dumps?)(?: (?:by|is|of|it|only))* (?:less than|at most|no more than|not more than|up to|under|<) \d[\d.]* ?%/.test(
+      s,
+    )
+  )
+    throw new Unclear('', 'a move of less than that is no rule the lab knows. Say how far it has to go at least, as "falls 5% in a day"');
+  if (
+    /(?<!\b(?:stop|sl|risk)\b[^.;,|]*)\b(?:less than|at most|no more than|not more than|<) \d[\d.]* ?% (?:above|below|over|under|off|from|higher|lower)\b/.test(
+      s,
+    )
+  )
+    throw new Unclear('', 'the lab does not know this kind of nearness. Say "within 2% of the 50 EMA"');
+  if (
+    /% (?:(?:for|on) )?\d+ (?:day|candle|hour|week)(?: \w+)? ?(?:in a row|straight|running|consecutive|back to back)|% (?:each|every|per) (?:day|candle|hour) for\b/.test(
+      s,
+    )
+  )
+    throw new Unclear(
+      '',
+      'the lab does not know a move of so many percent several times in a row. Say how far over the whole time, as "up 15% in 3 days"',
+    );
+  // "Hold 3 days, then sell if the RSI is above 50": not before, and only if. Two ways out would be something else.
+  if (
+    /\b(?:hold|holding|wait|after)(?: (?:it|for|at least|the|position|trade))* \d+ (?:candle|minute|hour|day|week|month)(?: ,)?(?: (?:and|then))+ (?:i |we )?(?:sell|exit|close|cover|get out)(?: (?:it|only|but))* (?:if|when|once)\b/.test(
+      s,
+    ) ||
+    /\b(?:sell|exit|close|cover|get out)\b(?:(?! or\b)[^.;,|])* (?:if|when|once)\b(?:(?! or\b)[^.;,|])* after \d+ (?:candle|minute|hour|day|week|month)\b/.test(
+      s,
+    )
+  )
+    throw new Unclear(
+      '',
+      'it is not clear whether the time and the rule both have to be so. Say "sell after 3 days, or when the RSI is above 50"',
+    );
+  if (
+    (/\btrail\w*\b[^.;|]*\b(?:after|once|when|from)\b[^.;|]* % (?:up|down|profit|in profit|gain)\b/.test(s) ||
+      /\b(?:once|when|after|as soon as|at)\b(?: [a-z]+){0,5} \d[\d.]* ?%(?: (?:up|down|profit|in|gain|,|then|i|we|start|starts|begin|a|the|to|use|activate))*(?: \d[\d.]* ?%)? trail/.test(
+        s,
+      )) &&
+    !all.includes('"held":"entry"')
+  )
+    throw new Unclear('', 'it is not clear from when on the stop follows the price. Say it as "trail by 2% once it is up 5%"');
+  // Whoever goes short where the price "falls to" a line, or long where it "fails at" one, does not say from which side it comes.
+  if (
+    isShort
+      ? /\b(?:drops?|falls?|dips?|comes? down)(?: back)?(?: down)? to (?:the |its )?(?:\d+ )?(?:day |hour )?(?:ema|sma|wma|hma|vwap|average)\b/.test(
+          s,
+        )
+      : /\bfails? at\b/.test(s)
+  )
+    throw new Unclear('', 'say from which side it comes, as "when it falls below the 50 EMA"');
+  if (/\b(?:target|profit|tp)\b[^.;|]* % (?:, )?(?:and )?then (?:i |we )?(?:start )?trail/.test(s))
+    throw new Unclear(
+      '',
+      'it is not clear whether you sell there or only then let the stop follow. Say it as "trail by 3% once it is up 10%"',
+    );
+  if (/\bcross(?:es|ing|ed)?(?: back)? (?:up(?:wards?)? (?:below|under|beneath)|down(?:wards?)? (?:above|over)) \d/.test(s))
+    throw new Unclear('', 'it is not clear which way it crosses');
+  // "Buy 3% below the 20 EMA and sell 3% above it": above the line, and not above the entry.
+  if (
+    settings.takeProfitPercent !== undefined &&
+    /\b(?:ema|sma|wma|hma|vwap|average|band|line|high|low)\b[^.;|]*\b(?:sell|exit|out|close|cover|target|profit)\b[^.;|]* % (?:above|over|below|under) (?:it|that|this)\b/.test(
+      s,
+    )
+  )
+    throw new Unclear('', 'it is not clear above or below what you want to get out: the line, or the price you bought at');
   if (/\bcrossed\b[^.;,]*\bby\b/.test(s))
     throw new Unclear('crossed by', 'say it the other way round, as "the 50 EMA crosses above the 200 EMA"');
   const frame = settings.interval ?? assumed;
