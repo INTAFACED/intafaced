@@ -1,0 +1,2 @@
+try { P.chain('CONT'); } catch (e) { print(String(e).slice(0, 100)); }
+print(P.show(await P.bal()), '|', await P.says(t).catch((e) => String(e).slice(0, 200)));
