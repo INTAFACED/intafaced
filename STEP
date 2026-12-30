@@ -1,1 +1,4 @@
-print((await page.locator('body').innerText()).slice(0,1800));
+const body=async()=>(await page.locator('body').innerText()).replace(/0x[0-9a-fA-F]{3,}…[0-9a-fA-F]+/g,'0x…').slice(0,1500);
+await page.getByRole('button',{name:'End all 2 with one signature'}).click(); await page.waitForTimeout(4000);
+print(await body()); print((await page.getByRole('button').allInnerTexts()).filter(Boolean));
+await t.snap('stop-pressed');
