@@ -1,5 +1,6 @@
-const d=()=>page.locator('[role=dialog]').last(), body=async()=>(await d().innerText()).replace(/\n+/g,' / ').split('From its top / – / ')[1]?.slice(0,900);
-await page.getByRole('button',{name:'Change it'}).click(); await page.waitForTimeout(1000);
-await page.getByRole('textbox',{name:/Sells if it falls to/}).fill('1423.2'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(8000);
-print(await body()); await t.snap('stop-same');
+const d=()=>page.locator('[role=dialog]').last(), body=async()=>(await d().innerText()).replace(/\n+/g,' / ').split('From its top / – / ')[1]?.slice(0,1200);
+await page.getByRole('button',{name:'Check it'}).click(); await page.waitForTimeout(2000);
+let n=0; await page.route('**/client/sendtx', async (route)=>{ n++; if(n>=2){ print('second transaction refused'); return route.fulfill({status:503,contentType:'application/json',body:'{}'}); } return route.continue(); });
+const t0=Date.now(); await page.getByRole('button',{name:'Stop it'}).click(); let last='';
+for (let k=0;k<30;k++){ await page.waitForTimeout(1000); const s=await body(); const key=s.split(' / ').slice(1,4).join('|'); const c=page.getByRole('button',{name:'Stop it'}); const off=await c.count()? String(await c.isDisabled()):'gone'; const now=key+' stopBtnDisabled='+off; if(now!==last){print(((Date.now()-t0)/1000).toFixed(1)+'s '+now); last=now;} }
+print(await body()); print('sends',n); await t.snap('stop-half'); await page.unroute('**/client/sendtx');
