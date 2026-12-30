@@ -1,3 +1,6 @@
 const d = page.getByRole('dialog').last();
-print(await page.getByRole('dialog').count(), (await page.getByRole('dialog').allInnerTexts()).join(' || ').replace(/\n+/g,' / ').slice(-700));
-await t.snap('lap-prove');
+await d.getByRole('button',{name:'Put $10,000 and 5 ETH in it'}).click({timeout:8000});
+await d.getByText('There is no ETH in your wallet').waitFor({state:'hidden',timeout:35000}).catch(()=>print('still empty'));
+await d.getByRole('button',{name:'If it falls',exact:true}).or(d.getByRole('radio',{name:'If it falls'})).or(d.getByRole('tab',{name:'If it falls'})).first().click({timeout:8000}); await t.draws(20);
+print((await d.innerText()).replace(/\n+/g,' / ').split('From my wallet')[1].slice(0,700));
+print(await d.locator('input').evaluateAll(es=>es.map(e=>[e.getAttribute('aria-label'),e.value])));
