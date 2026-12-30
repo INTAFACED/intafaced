@@ -255,6 +255,7 @@ const SUB_ACCOUNTS = 50;
 const SUB_ACCOUNT_NAME_MAX = 60;
 /** Stands before the id in the owner of an account beside a main one. No wallet is called that, so nobody reaches it as an account of their own. */
 const BESIDE = 'beside:';
+const OWN_MOVE = 'own-move:';
 const NOT_IN_PRACTICE: Readonly<Partial<Record<VenueIntent['kind'], string>>> = {
   usd_send: STAYS,
   market_margin_transfer: STAYS,
@@ -1604,6 +1605,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       const beside = this.besideOf(main, intent.subAccount);
       const places = { main: prepared.account.owner.toLowerCase(), beside: intent.subAccount.toLowerCase() };
       const into = intent.direction === 'into_sub_account';
+      const asked = intent.moveKey.trim();
+      const before = this.store.ownMoveAsked(no, asked);
+      if (before) return this.movedAlready(no, { before, prepared, intent, digest });
       return this.changeBoth([no, beside.no], (mainTx, besideTx) => {
         const [from, to] = into ? [mainTx, besideTx] : [besideTx, mainTx];
         const leaves = atLeastZero(this.leavesOf(from.state, this.riskNow(from.state)));
@@ -1614,6 +1618,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           );
         moveOwn(from, to, {
           nonce,
+          asked,
           asset: ASSET,
           amount: intent.amount,
           places: into ? { from: places.main, to: places.beside } : { from: places.beside, to: places.main },
@@ -1631,6 +1636,34 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         return refused;
       });
     }
+  }
+
+  /** The same wish signed again, as after an answer that was lost: it is told what became of the first one, and nothing moves. */
+  private movedAlready(
+    no: number,
+    {
+      before,
+      prepared,
+      intent,
+      digest,
+    }: {
+      readonly before: UserVenueOwnMove;
+      readonly prepared: PreparedVenueAction;
+      readonly intent: SubAccountTransferIntent;
+      readonly digest: string;
+    },
+  ): VenueSubmitOutcome {
+    const same =
+      before.amount === intent.amount &&
+      before.place === intent.subAccount.toLowerCase() &&
+      (before.direction === 'out') === (intent.direction === 'into_sub_account');
+    if (!same) this.refuse('venue_rejected', 'this move was already made with other terms: a new one has a key of its own');
+    const venueRef = before.moveId.slice(OWN_MOVE.length);
+    return this.change(no, (tx) => {
+      const outcome = { definite: true, accepted: true, venueRef, order: null, asOf: this.clock() } as const;
+      tx.action = { nonce: prepared.nonce, digest, outcome };
+      return outcome;
+    });
   }
 
   /** The markets whose live book and price this action is judged by: those it is about, and those the account stands in. A cancel needs none. */
@@ -1724,7 +1757,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         const main = tx.state.no;
         const id = keccak256(toHex(`${this.venue.id}\u0000${this.store.epoch}\u0000${main}\u0000${nonce}`)).slice(0, 42);
         const no = this.store.nextNo();
-        tx.opens = { state: newAccount(no, `${BESIDE}${id}`, tx.now), sub: { id, no, main, name: intent.name.trim() } };
+        // Our fee was allowed for the person's trades, wherever they stand. Trading keys and limits are the new account's own.
+        const opened = { ...newAccount(no, `${BESIDE}${id}`, tx.now), builderApprovals: new Map(tx.state.builderApprovals) };
+        tx.opens = { state: opened, sub: { id, no, main, name: intent.name.trim() } };
         tx.dirty = true;
         return { definite: true, accepted: true, venueRef: id, order: null, asOf: this.clock() };
       }
@@ -2536,11 +2571,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async transfer(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueTransfer | null>> {
     const main = this.mainOf(account);
-    const move = this.store.ownMove(main.no, `own-move:${nonce}`);
+    // one that was signed again answers with the move that the first one made
+    const outcome = this.store.action(main.no, nonce)?.outcome;
+    const ref = outcome?.definite && outcome.accepted ? outcome.venueRef : nonce;
+    const move = this.store.ownMove(main.no, `${OWN_MOVE}${ref}`);
     if (!move) return this.about(main, null);
     const { asset, amount, place, movedAt } = move;
     const direction = move.direction === 'out' ? 'into_sub_account' : 'out_of_sub_account';
-    return this.about(main, { nonce, subAccount: place, direction, asset, amount, status: 'done', settledAt: movedAt });
+    return this.about(main, { nonce: ref ?? nonce, subAccount: place, direction, asset, amount, status: 'done', settledAt: movedAt });
   }
 
   async insuranceFund(): Promise<AsOf<MaybeKnown<UserVenueInsuranceFund>>> {

@@ -64,13 +64,20 @@ export function give(
 export function moveOwn(
   from: AccountChange,
   to: AccountChange,
-  { nonce, asset, amount, places }: { readonly nonce: string; readonly asset: string; readonly amount: Amount; readonly places: OwnPlaces },
+  {
+    nonce,
+    asked,
+    asset,
+    amount,
+    places,
+  }: { readonly nonce: string; readonly asked: string; readonly asset: string; readonly amount: Amount; readonly places: OwnPlaces },
 ): void {
   const moved = { moveId: `own-move:${nonce}`, with: 'sub_account', asset, amount, movedAt: from.now } as const;
-  from.put('own_move', moved.moveId, -amount);
-  to.put('own_move', moved.moveId, amount);
-  from.ownMoves.push({ ...moved, direction: 'out', place: places.to });
-  to.ownMoves.push({ ...moved, direction: 'in', place: places.from });
+  // Booked under the wish itself, so that the books refuse a second one too.
+  from.put('own_move', `own-move:${asked}`, -amount);
+  to.put('own_move', `own-move:${asked}`, amount);
+  from.ownMoves.push({ asked, move: { ...moved, direction: 'out', place: places.to } });
+  to.ownMoves.push({ asked, move: { ...moved, direction: 'in', place: places.from } });
 }
 
 /** The addresses the two accounts are known by. */

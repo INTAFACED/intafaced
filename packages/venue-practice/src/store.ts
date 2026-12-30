@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS points (account INTEGER NOT NULL, at INTEGER NOT NULL
 CREATE TABLE IF NOT EXISTS copies (account INTEGER PRIMARY KEY, before INTEGER NOT NULL, body TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS runs (account INTEGER PRIMARY KEY, kept_at INTEGER, since INTEGER) STRICT;
 CREATE TABLE IF NOT EXISTS sub_accounts (id TEXT PRIMARY KEY, account INTEGER NOT NULL UNIQUE, main INTEGER NOT NULL, name TEXT NOT NULL, UNIQUE (main, name)) STRICT;
-CREATE TABLE IF NOT EXISTS own_moves (account INTEGER NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, id)) STRICT;
+CREATE TABLE IF NOT EXISTS own_moves (account INTEGER NOT NULL, id TEXT NOT NULL, asked TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, id), UNIQUE (account, asked)) STRICT;
 CREATE TABLE IF NOT EXISTS copy_charts (account INTEGER PRIMARY KEY, points TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS pasts (account INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS past_fills (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
@@ -103,7 +103,8 @@ export interface Change {
   readonly coinEntries: readonly CoinEntry[];
   readonly arrivals: readonly UserVenueArrival[];
   readonly withdrawals: readonly Withdrawn[];
-  readonly ownMoves: readonly UserVenueOwnMove[];
+  /** `asked`: the key of the person's own wish. The same wish is done once, however often it is signed. */
+  readonly ownMoves: readonly { readonly asked: string; readonly move: UserVenueOwnMove }[];
   /** Opened by this very change, with nothing in it. */
   readonly opens: { readonly state: AccountState; readonly sub: SubAccount } | null;
   readonly orders: readonly PlacedOrder[];
@@ -418,6 +419,11 @@ export class PracticeStore {
 
   ownMoves(no: number): UserVenueOwnMove[] {
     return this.rows('SELECT body FROM own_moves WHERE account = ? ORDER BY at, id', no).map((r) => thaw(text(r, 'body')));
+  }
+
+  ownMoveAsked(no: number, asked: string): UserVenueOwnMove | null {
+    const r = this.row('SELECT body FROM own_moves WHERE account = ? AND asked = ?', no, asked);
+    return r ? thaw(text(r, 'body')) : null;
   }
 
   ownMove(no: number, id: string): UserVenueOwnMove | null {
@@ -846,8 +852,15 @@ export class PracticeStore {
     }
     for (const a of change.arrivals)
       this.run('INSERT INTO arrivals (account, id, at, body) VALUES (?, ?, ?, ?)', no, a.arrivalId, a.arrivedAt.getTime(), freeze(a));
-    for (const m of change.ownMoves)
-      this.run('INSERT INTO own_moves (account, id, at, body) VALUES (?, ?, ?, ?)', no, m.moveId, m.movedAt.getTime(), freeze(m));
+    for (const { asked, move } of change.ownMoves)
+      this.run(
+        'INSERT INTO own_moves (account, id, asked, at, body) VALUES (?, ?, ?, ?, ?)',
+        no,
+        move.moveId,
+        asked,
+        move.movedAt.getTime(),
+        freeze(move),
+      );
     if (change.opens) {
       const { state: opened, sub: beside } = change.opens;
       this.opened(opened);

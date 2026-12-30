@@ -91,6 +91,21 @@ it('moves nothing twice and nothing that is not free', async () => {
   refOf(await send(w, who, move(sub, '50', 'out_of_sub_account')));
 });
 
+// Catches: dollars that move twice because the answer to the first signature was lost and the same wish was signed again.
+it('does one wish once, however often it is signed', async () => {
+  const w = world();
+  const who = person('again');
+  const sub = await open(w, who);
+  const wish = move(sub, '1000');
+  const first = refOf(await send(w, who, wish));
+  const second = await signed(w, who, wish);
+  expect(refOf(await w.venue.submit(second.prepared, second.signature))).toBe(first);
+  expect([await money(w, who), await money(w, sub)]).toEqual(['9000', '1000']);
+  expect((await w.venue.transfer(who.account, second.prepared.nonce)).value).toMatchObject({ nonce: first, amount: a('1000') });
+  expect(await send(w, who, { ...wish, amount: a('5') } as VenueIntent)).toMatchObject(refusedWith('venue_rejected'));
+  expect([await money(w, who), await money(w, sub)]).toEqual(['9000', '1000']);
+});
+
 // Catches: two writes where there has to be one. The second half of this move can't be written, so the first must not stay either.
 it('takes nothing from the one when the other can not be written', async () => {
   const w = world();
@@ -105,7 +120,9 @@ it('takes nothing from the one when the other can not be written', async () => {
     });
     w.live('BTC', { bid: '60000', ask: '60010' });
   };
-  between(`INSERT INTO own_moves (account, id, at, body) SELECT account, 'own-move:${prepared.nonce}', 0, '{}' FROM sub_accounts`);
+  between(
+    `INSERT INTO own_moves (account, id, asked, at, body) SELECT account, 'own-move:${prepared.nonce}', 'x', 0, '{}' FROM sub_accounts`,
+  );
   await expect(w.venue.submit(prepared, signature)).rejects.toThrow('UNIQUE');
   expect([await money(w, who), await money(w, sub)]).toEqual(['10000', '0']);
   between('DELETE FROM own_moves');

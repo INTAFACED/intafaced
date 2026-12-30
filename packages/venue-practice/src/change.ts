@@ -6,7 +6,6 @@ import type {
   UserVenueLiquidation,
   UserVenueMarginChange,
   UserVenueOrder,
-  UserVenueOwnMove,
   VenueMarginMode,
 } from '@intafaced/venue-contracts';
 import type { AccountState, FarBooks, OpenLiquidation, PlacedOrder, Position } from './account.js';
@@ -74,7 +73,7 @@ export class AccountChange {
   coinEntries: CoinEntry[] = [];
   arrivals: UserVenueArrival[] = [];
   withdrawals: Withdrawn[] = [];
-  ownMoves: UserVenueOwnMove[] = [];
+  ownMoves: Change['ownMoves'][number][] = [];
   opens: Change['opens'] = null;
   fills: UserVenueFill[] = [];
   fundings: UserVenueFundingPayment[] = [];
