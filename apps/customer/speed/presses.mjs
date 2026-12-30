@@ -164,8 +164,9 @@ export function observePress() {
         if (one !== pending || one.error) return;
         const ms = performance.now() - one.at;
         if (answer) one.answered ??= ms;
-        if (answer && ready && state(one.spec).every(Boolean)) one.stands = ms;
-        else if (ms >= 5000) one.error = one.answered === null ? 'ignored' : 'never ready';
+        // A busy frame can hold this callback past the deadline, even when it finally paints the right screen.
+        if (ms >= 5000) one.error = one.answered === null ? 'ignored' : 'never ready';
+        else if (answer && ready && state(one.spec).every(Boolean)) one.stands = ms;
         else requestAnimationFrame(frame);
       }, 0);
     };
