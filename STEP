@@ -1,4 +1,4 @@
-await page.getByText('Sell 1 ETH if it falls to $3,200').first().click(); await page.waitForTimeout(3000);
-await t.snap('order-open');
-let x=(await page.locator('body').innerText()); let i=x.lastIndexOf('Sell 1 ETH if it falls to $3,200'); print(x.slice(i,i+900));
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.trim().replace(/\n/g,' ')).filter(s=>/stop|bring|hold|home/i.test(s)).join(' | ')));
+await page.getByRole('button',{name:'Stop it',exact:true}).click(); await page.waitForTimeout(5000);
+await t.snap('stop-review');
+const dump=async()=>{ const x=(await page.locator('[role=dialog]').last().innerText().catch(async()=>page.locator('body').innerText())); print(x.slice(-1100)); };
+await dump();
