@@ -1673,7 +1673,7 @@ const crowd = but((p) => {
     markets: live([...markets, ...all]),
     quotes: live({ ...quotes, ...Object.fromEntries(all.map((m) => [m.id, quotes['ARB-PERP']!])) }),
     quote: once((m) => live(quotes[m] ?? quotes['ARB-PERP']!)),
-    positions: live(all.filter((m) => m.kind === 'perp').slice(0, 30).map((m) => position(m.base, 'long'))),
+    positions: live(all.filter((m) => m.kind === 'perp').slice(0, 45).map((m) => position(m.base, 'long'))),
     daily: p.daily!,
   };
 });
@@ -1789,6 +1789,35 @@ const repaired = but((p) => ({
     { kind: 'funding', market: 'BTC-PERP', words: 'BTC costs a lot to hold', cost: null, title: 'BTC costs a lot', fix: null },
   ] as never),
 }));
+/** Who closed a trade with a win while their safe money is whole: the rest may go there too. */
+const winner = but((p) => {
+  const safe = worried(p).safeMoney!,
+    status = safe.status.read();
+  return {
+    safeMoney: {
+      ...safe,
+      status: live({ ...(status.is === 'known' ? status.value : {}), covered: true, shortfall: '0', moveOffer: null } as never),
+      line: live({ moment: 'win', words: 'You made $50.00. Keep some of it?', button: 'Move $130 to your wallet', press: SAFE_MOVE } as never),
+    },
+  };
+});
+/** Whose coin lies in the wallet and in trading. */
+const twice = but((p) => {
+  const plug = seller(p),
+    all = plug.holdings!.read();
+  return { ...plug, holdings: live([...(all.is === 'known' ? all.value : []), ...(all.is === 'known' ? all.value.filter((h) => h.asset === 'DOGE').map((h) => ({ ...h, where: 'trading' })) : [])] as never) };
+});
+/** Whose list of what happened is longer than one page, and has more behind it. */
+const longer = but((p) => {
+  const many = Array.from({ length: 70 }, (_, i) => ({ ...lines[0]!, id: `x${i}`, at: NOW - (i + 1) * HOUR }));
+  return {
+    activity: ((...x: Parameters<NonNullable<Plug['activity']>>) => {
+      const was = p.activity!(...x),
+        now = was.read();
+      return { ...was, ...live({ ...(now.is === 'known' ? now.value : {}), lines: many, rows: many, more: true }), older: async () => void calls.push('older') };
+    }) as never,
+  };
+});
 /** Whose move would leave less than their bills outside trading. */
 const dipping = but((p) => ({
   safeMoney: {
@@ -2060,6 +2089,23 @@ const SCREENS: Screen[] = [
     [`mac coin ${id} in danger`, id, (p) => mac(<Stage trail={[{ k: 'coin', id }]} {...way0} />, repaired(p))],
     [`phone coin ${id} in danger`, id, (p) => mac(sheet({ k: 'coin', id }), repaired(p))],
   ]),
+  ...(['mac', 'phone'] as const).flatMap((where): Screen[] => {
+    const at = (x: Page, p: Plug): JSX.Element => mac(where === 'mac' ? <Stage trail={[x]} {...way0} /> : sheet(x), p);
+    return [
+      [`${where} sale of what lies in two places`, 'DOGE', (p) => at({ k: 'swap', id: 'DOGE', way: 'sell' }, twice(p))],
+      [`${where} money after a win`, null, (p) => mac(where === 'mac' ? <MoneyRoom trail={[]} {...way0} /> : <PhoneMoney />, switched(winner(p)))],
+      [`${where} activity that goes on`, null, (p) => mac(where === 'mac' ? <ActivityRoom trail={[]} {...way0} /> : <PhoneActivity />, longer(p))],
+    ];
+  }),
+  ...(
+    [
+      ['of a borrowed account', borrower],
+      ['of somebody else', onlooker],
+      ['that can look', looker],
+      ['of a frozen account', frozen],
+    ] as [string, (p: Plug) => Plug][]
+  ).map(([whose, plug]): Screen => [`desk boxes ${whose}`, null, (p) => desk(<>{parts.filter((x) => x.kind !== 'chart').map(boxed)}</>, plug(p))]),
+  ['desk after a trade that lost', null, (p) => desktop(replayed(but(() => ({ trades: live([trade('c8', 'BTC', 0, '-25'), ...trades]) }))(p)))],
   ['mac trade that is open', 'BTC', (p) => mac(<Stage trail={[{ k: 'deal', market: 'BTC-PERP', id: null } as never]} {...way0} />, p)],
   ['phone trade that is open', 'BTC', (p) => mac(sheet({ k: 'deal', market: 'BTC-PERP', id: null } as never), p)],
   ['mac money in trading and what holds it', null, (p) => mac(<MoneyRoom trail={[{ k: 'place', where: 'trading' }]} {...way0} />, priceless(p))],
@@ -2370,7 +2416,7 @@ const pressable = seenAt(new Map<'', [number, Map<string, HTMLElement>]>(), (): 
     if (isAway(b) || isDrawn(b)) continue;
     const words = nameOfButton(b),
       off = (b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true';
-    (off ? slept : awake).add(kindOfRow(words));
+    (off ? slept : awake).add(`${product} ${kindOfRow(words)}`);
     if (off) continue;
     const n = met.get(words) ?? 0;
     met.set(words, n + 1);
@@ -2380,6 +2426,7 @@ const pressable = seenAt(new Map<'', [number, Map<string, HTMLElement>]>(), (): 
 });
 const nameOfButton = (b: Element): string => `${b.className}|${b.textContent}|${b.getAttribute('aria-label') ?? ''}`;
 /** What was ever seen waiting, and what was ever seen awake, on any screen in any state. */
+let product = '';
 const slept = new Set<string>(),
   awake = new Set<string>();
 const LIVE = 'button:not([disabled],[aria-disabled=true]),[role=button]';
@@ -2455,6 +2502,15 @@ const AS: Record<string, string> = {
   'desk of an old receipt': 'desk positions',
   'desk without its stop': 'desk positions',
   'desk after a night': 'desk positions',
+  ...Object.fromEntries(
+    ['mac', 'phone'].flatMap((x) => [
+      [`${x} sale of what lies in two places`, `${x} sale out of the wallet`],
+      [`${x} money after a win`, `${x} money that isn’t safe`],
+      [`${x} activity that goes on`, `${x} activity`],
+    ]),
+  ),
+  ...Object.fromEntries(['of a borrowed account', 'of somebody else', 'that can look', 'of a frozen account'].map((x) => [`desk boxes ${x}`, 'desk boxes'])),
+  'desk after a trade that lost': 'desk',
   'desk ticket after money left': 'desk ticket',
   'mac trade after money left': 'mac trade BTC BTC-PERP long',
   'phone trade after money left': 'phone trade BTC BTC-PERP long',
@@ -2515,20 +2571,55 @@ const REOPEN: Record<string, RegExp> = {
   'mac money in trading, none': /^Add money/,
   'desk boxes of a visitor': /^(BTC|ETH|SOL|DOGE)\b/,
 };
+/** A button by its words and the part of the screen it stands in: “Add” of the bills isn’t “Add” of the money. */
+const standsIn = (words: string, b: Element): string => `${words} in ${b.parentElement?.className ?? ''}`;
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
-async function pressAll(page: string | null, screen: string): Promise<string[]> {
+/** `anew`: draws the screen as it was at first, for what came through one press and went with the next. */
+async function pressAll(page: string | null, screen: string, anew?: () => Promise<void>): Promise<string[]> {
   const mine = /\bline (l\d+)$/.exec(screen)?.[1];
   const wrong: string[] = [],
     reopen = REOPEN[screen],
-    done = new Set<string>([...(pressed.get(AS[screen] ?? screen.replace(/^columns/, 'mac')) ?? [])].filter((k) => !reopen?.test(k.split('|').slice(1).join(' ').trim()))),
+    /** What was pressed in the state this one is another of, with the part of the screen it stood in. */
+    knew =
+      AS[screen] === 'desk boxes'
+        ? new Set([...pressed].flatMap(([k, v]) => (k.startsWith('desk ') ? [...v] : [])))
+        : pressed.get(AS[screen] ?? screen.replace(/^columns/, 'mac')),
+    known = new Set([...(knew ?? [])].filter((k) => !reopen?.test(k.split('|').slice(1).join(' ').trim()))),
+    placed = new Set<string>(knew ?? []),
+    done = new Set<string>(),
     /** What came only through a press, by that press. */
     through = new Map<string, string>(),
     again = new Map<string, number>(),
     like = new Map<string, number>();
-  let last: string | undefined;
+  let last: string | undefined,
+    second = false;
+  const lost = new Set<string>();
+  /** Goes the way again that led to one that went away unpressed. */
+  const retrace = async (): Promise<HTMLElement | null | undefined> => {
+    const to = second && lost.size < 12 ? [...through].find(([x, y]) => y && !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0] : undefined;
+    if (to === undefined) return undefined;
+    lost.add(to);
+    const way: string[] = [];
+    for (let x = through.get(to); x && !way.includes(x); x = through.get(x)) way.unshift(x);
+    await anew!();
+    for (const x of way) {
+      await fill();
+      const b = pressable('').get(x);
+      if (!b) return null;
+      await press(b);
+      await act(async () => void vi.advanceTimersByTime(100));
+    }
+    opened.length = calls.length = 0;
+    await fill();
+    const b = pressable('').get(to);
+    if (!b) return null;
+    done.add((last = to));
+    return b;
+  };
   const next = async (): Promise<HTMLElement | undefined> => {
     for (let i = 0; i < 40; i++) {
       const now = pressable('');
+      for (const [k, b] of now) if (known.has(standsIn(k, b))) done.add(k);
       for (const k of now.keys()) if (last && !done.has(k) && !through.has(k)) through.set(k, last);
       // A long list is one list in the code: its first two lines say it for all.
       // What chooses or filters comes last: it can take away what still has to be pressed.
@@ -2549,7 +2640,11 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       else {
         // One press in a window can close it with the others unpressed: it is opened once more.
         const by = [...through].find(([x, y]) => y && !done.has(x) && now.has(y) && (again.get(y) ?? 0) < 6)?.[1];
-        if (!by) return undefined;
+        if (!by) {
+          const b = await retrace();
+          if (b === null) continue;
+          return b;
+        }
         again.set(by, (again.get(by) ?? 0) + 1);
         done.delete(by);
       }
@@ -2566,7 +2661,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     const up = [...asleep].filter((b) => !(b.disabled || b.getAttribute('aria-disabled') === 'true'));
     for (const b of up) {
       asleep.delete(b);
-      awake.add(kindOfRow(nameOfButton(b)));
+      awake.add(`${product} ${kindOfRow(nameOfButton(b))}`);
     }
     return up;
   };
@@ -2599,7 +2694,9 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
   ];
   let had = count(),
     entered = false;
+  const walk = async (): Promise<void> => {
   for (let b = (await fill(), await next()); b && done.size < 300; await fill(), b = await next()) {
+    placed.add(standsIn(last!, b));
     const says = wordsOf(b),
       chosen = chosenOf(b),
       want = named(b, page);
@@ -2711,7 +2808,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     if ((opened.length === 1 && opened[0] instanceof Object) || calls.length === 1) {
       const w = plainly(says),
         d = opened.length ? kindOf(opened[0] as Dest) : calls[0]!.split(' ')[0]!;
-      if (w.length > 1 && d && !/recorded|ten minutes|receipt|without money|too much/.test(screen)) (LEDS.get(w) ?? LEDS.set(w, new Map()).get(w)!).set(screen, d);
+      if (w.length > 1 && d && !/recorded|ten minutes|receipt|without money|too much|somebody else|can look/.test(screen)) (LEDS.get(w) ?? LEDS.set(w, new Map()).get(w)!).set(screen, d);
     }
     const ends = STANDS.find(([w]) => w.test(says))?.[1],
       stand = here('[aria-label=From],[aria-label=To]').map((x) =>
@@ -2728,7 +2825,9 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     if ((sign === '+' && /\b(Lower|Less|Fewer|Smaller|Down)\b/i.test(says)) || (/^[−–-]$/.test(sign) && /\b(Raise|More|Higher|Bigger|Up)\b/i.test(says))) wrong.push(`“${says}” stands on “${sign}”`);
     if (!opened.length && !calls.length && !changed && chosen !== 'true' && !QUIET.test(says)) wrong.push(`“${says}” does nothing`);
   }
-  pressed.set(screen, done);
+  };
+  await walk();
+  pressed.set(screen, placed);
   // Another amount, or a price a little above or below the one of now, and it is awake.
   const near = Number(priceOf(page ?? 'ETH'));
   for (const v of asleep.size ? ['1', near * 1.05, near * 0.95, '123456'] : [])
@@ -2752,6 +2851,12 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
   }
   // One that takes too much is held to be sent, by another button in its place.
   if (!/too much/.test(screen)) for (const b of asleep) wrong.push(`“${wordsOf(b)}” stays dead, whatever is typed`);
+  if (anew) {
+    second = true;
+    asleep.clear();
+    await walk();
+    pressed.set(screen, placed);
+  }
   return wrong;
 }
 /** What the screen shows: its words, and which buttons take a press. */
@@ -2981,12 +3086,22 @@ async function sets(): Promise<string[]> {
         what === 'select'
           ? [...it().querySelectorAll('option')].filter((o) => !o.disabled).map((o) => o.value)
           : [it().min, it().max].map((v) => String(Number(v)));
+      const before = new Set([...pressable('').keys()].flatMap((k) => [k, kindOfRow(k)]));
       // The first one comes last, so that everything stands as before.
       for (const v of [...all.slice(1, 4), all[0]!]) {
+        if (!it()) break;
         await put(it(), v);
         await settle();
-        pressable('');
+        const now = pressable('');
         if (it() && it().value !== v) out.push(`“${says}” was set to ${v} and stands on ${it().value}`);
+        // What stands there only with this choice does something too.
+        for (const [k, b] of v === all[0] ? [] : now) {
+          if (before.has(k) || before.has(kindOfRow(k)) || !b.isConnected || QUIET.test(wordsOf(b)) || /^Save$/.test(wordsOf(b))) continue;
+          before.add(k).add(kindOfRow(k));
+          opened.length = calls.length = 0;
+          if (chosenOf(b) === null && !(await press(b)) && !opened.length && !calls.length) out.push(`“${wordsOf(b)}” does nothing`);
+          if (!it()) break;
+        }
       }
     }
   // Colours are kept for the next visit.
@@ -3322,7 +3437,7 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 const WAITS =
   /^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
 /** What says itself why it waits, what would send something, and the picture that nobody can draw here. */
-const NEVER = /stands here|U Dollars|\|UDollars|\|(Undo|Redo)Alt|\|Review leverage\||Type how much|Choose who|It is set|\|–\||Hold to |^active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
+const NEVER = /stands here|\|Saved\||U Dollars|\|UDollars|\|(Undo|Redo)Alt|\|Review leverage\||Type how much|Choose who|It is set|\|–\||Hold to |active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
 /** How often each law had something to look at: one that never has holds nothing. */
 const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, now: 0, clears: 0, sets: 0, ends: 0, answers: 0, rows: 0, points: 0, lines: 0, asked: 0 };
 // Catches: a button that opens another coin, order, move, line or person than it names, keeps the one from before, stays dead after what it waited for came, or a second press, Enter, Escape or an arrow that does something else; the types are right either way, and the tests of one screen press only their own buttons.
@@ -3336,11 +3451,16 @@ const held = new Map<string, Set<string>>();
 it.each(SCREENS)(
   '%s: what came late or was another before leads where it says, and no button is dead',
   async (_name, page, draw, before) => {
+    product = _name.split(' ')[0]!;
+    const anew = async (): Promise<void> => {
+      await show(<b />);
+      await show(draw(plugOf()));
+    };
     boxesFull = _name === 'desk' || AS[_name] === 'desk';
     if (AS[_name]) {
       // Only what is new in this state is left to press.
       await show(draw(plugOf()));
-      expect(await pressAll(page, _name)).toEqual([]);
+      expect(await pressAll(page, _name, anew)).toEqual([]);
       met.screens++;
       return;
     }
@@ -3376,7 +3496,7 @@ it.each(SCREENS)(
     await act(async () => answer());
     await show(draw(plug));
     expect(shown()).toEqual(late);
-    expect([...wrong, ...(await pressAll(page, _name))]).toEqual([]);
+    expect([...wrong, ...(await pressAll(page, _name, anew))]).toEqual([]);
     met.screens++;
   },
 );
@@ -4164,13 +4284,41 @@ const SEARCHES: [string, (p: Plug) => JSX.Element][] = [
 ];
 /** Questions about one's own account, and what can be done about each. */
 const QUESTIONS = ['how did my last sol trade go?', 'how did my btc trades go?', 'what comes next?', 'how did my week go?', 'btc or eth?', 'is my money safe?', 'what did i pay in fees?', 'eth'];
+// Catches: “How am I trading?” that asks something else or nothing; on a page alone nobody listens to it.
+it.each([
+  ['Mac', (p: Plug) => <Glass plug={p} at={{ room: 'activity' }} leave={(v) => void opened.push(v)} href={address} />],
+  ['phone', (p: Plug) => <Phone plug={p} at={{ room: 'activity' }} leave={(v) => void opened.push(v)} href={address} />],
+] as [string, Draw][])('%s: “How am I trading?” is asked in the search', async (_name, draw) => {
+  wayBack();
+  const plug = plugOf(),
+    more = Array.from({ length: 6 }, (_, i) => trade(`d${i}`, 'BTC', i + 1, '5'));
+  await show(draw({ ...plug, trades: live(more), money: { ...plug.money!, trades: live(more) }, ...{ reading: worried(plug).reading }, rest: { ...plug.rest!, asks: live([]) } } as unknown as Plug));
+  const b = here('button').find((x) => /^How am I trading\?$/.test(wordsOf(x)));
+  expect(b).toBeDefined();
+  await press(b!);
+  await settle();
+  expect([...document.querySelectorAll('input')].map((x) => x.value)).toContain('How am I trading?');
+});
+// Catches: a press beside an open page that doesn't shut it, although the page says nothing.
+it.each(PRODUCTS)('%s: a press beside an open page shuts it', async (_name, draw) => {
+  wayBack();
+  await show(draw(plugOf()));
+  await press(here('button').find((x) => /^Add\b/.test(wordsOf(x)))!);
+  await settle();
+  const was = !!lies(),
+    veil = [...document.querySelectorAll<HTMLElement>('.veil,.sh-veil')].at(-1)!;
+  await act(async () => veil.click());
+  await settle();
+  await act(async () => void vi.advanceTimersByTime(600));
+  expect([was, !!lies()]).toEqual([true, false]);
+});
 // Catches: an answer to a question whose buttons lead to another page than they name, or nowhere; the search's other laws take only its first button.
 it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what it names', async (name, draw) => {
   wayBack();
   await show(draw(plugOf()));
   const wrong: string[] = [],
     seen = new Set<string>(),
-    all = (): HTMLElement[] => here(name === 'desk' ? '.inkAnswer button' : '.a-more button,.a-read button,.look-do button').filter((x) => name !== 'desk' || modal()?.contains(x));
+    all = (): HTMLElement[] => here(name === 'desk' ? '.inkAnswer button,.pricecard' : '.a-more button,.a-read button,.look-do button').filter((x) => name !== 'desk' || modal()?.contains(x));
   for (const words of QUESTIONS) {
     await ask(name, words);
     const many = all().length;
