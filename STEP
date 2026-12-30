@@ -1,1 +1,1 @@
-const d = await t.page.locator('body').innerText(); print(d.slice(d.indexOf('Stop 25% away'), d.indexOf('Stop 25% away')+700).replace(/\n+/g,' · '));
+const d = await t.page.locator('body').innerText(); print(d.slice(d.indexOf('Your result'), d.indexOf('Your result')+200).replace(/\n+/g,' · '));
