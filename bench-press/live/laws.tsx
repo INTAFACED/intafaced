@@ -4182,7 +4182,7 @@ it('what a mouse chooses as it goes down, the keyboard chooses too', async () =>
   for (const how of ['mousedown', 'click']) {
     wayBack();
     await show(<b />);
-    await show(PRODUCTS[0]![1](plugOf()));
+    await show(PRODUCTS[0]![1](frozen(plugOf())));
     const b = box.querySelector<HTMLElement>('.me [data-goes=account]')!,
       was = location.href;
     opened.length = 0;
