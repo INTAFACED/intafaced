@@ -1,7 +1,0 @@
-const pg = page;
-await pg.getByRole('button',{name:'Yes, test this'}).click(); await pg.waitForTimeout(30000);
-const b = (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-print(b.slice(0,2500));
-print('BTN', (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
-print('MENTIONS', (b.match(/.{0,80}(by itself|run it|start|practice|strategy).{0,80}/gi)||[]).join(' || '));
-await t.snap('lab-result');
