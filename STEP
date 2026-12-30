@@ -1,5 +1,5 @@
 const p = await home('phone'); const pg = p.page;
-await pg.getByRole('button', { name: /Your account|You\b/ }).first().click().catch(async e=>{print('no account btn');}); await pg.waitForTimeout(2500);
-print((await pg.locator('body').innerText()).slice(0,600));
-await pg.getByRole('button', { name: /Protect your money/ }).first().click(); await pg.waitForTimeout(8000);
-print('---', (await pg.locator('body').innerText()).slice(-1500)); await p.snap('phone-protect');
+const b = pg.getByRole('button', { name: /Protect your money Now whoever/ });
+if (!(await b.count())) { await pg.getByRole('button', { name: /Your account/ }).first().click(); await pg.waitForTimeout(2000); }
+await b.first().click(); await pg.waitForTimeout(8000);
+print((await pg.locator('body').innerText()).slice(-1800)); await p.snap('phone-protect');
