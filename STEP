@@ -1,8 +1,8 @@
-globalThis.x=1;
-await page.getByRole('button', {name:/^Close/}).filter({hasText:'Close'}).last().click(); await page.waitForTimeout(1500);
-const read = () => page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.offsetParent&&/Limit price|lose/.test(i.getAttribute('aria-label')||i.labels?.[0]?.textContent||'')).map(i=>i.value).join(' / '));
-print('before '+await read());
-const spread = await page.getByText(/^Spread/).first().boundingBox();
-await page.mouse.click(1000, spread.y + 47); await page.waitForTimeout(800);
-print('one ticket, after press '+await read());
-await t.snap('one');
+await page.getByRole('button', {name:'Add a box'}).first().click(); await page.waitForTimeout(1000);
+const src = await page.getByRole('button', {name:/^Order\s*Buy, sell/}).first().boundingBox();
+const book = await page.getByText('Order book', {exact:true}).filter({visible:true}).first().boundingBox();
+await page.mouse.move(src.x+src.width/2, src.y+src.height/2); await page.mouse.down();
+await page.mouse.move(src.x-40, src.y+40, {steps:5});
+await page.mouse.move(book.x+book.width/2+20, book.y+book.height/2, {steps:25}); await page.waitForTimeout(500);
+await t.snap('drag'); await page.mouse.up(); await page.waitForTimeout(2000);
+await t.snap('tabbed');
