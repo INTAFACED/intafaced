@@ -5,23 +5,6 @@ const key = async (p, name, ms = 1500) => { const b = find(p, name); await b.wai
 const answered = (p) => p.locator('main.lab .lab-answer h2 b').filter({ visible: true }).first().waitFor({ timeout: 60000 });
 const lab = async (p) => { await p.goto(new URL(p.url()).origin + '/lab'); await p.locator('.lab-say textarea').waitFor({ timeout: 20000 }); await p.waitForTimeout(1000); };
 const idea = async (p, i) => { const b = p.locator('main.lab .lab-ideas .lab-idea, main.lab.ph-x .lab-idea').filter({ visible: true }); const c = (await b.count()) ? b : p.locator('main.lab .lab-idea').filter({ visible: true }); await c.nth(i).focus(); const n = (await c.nth(i).innerText()).replace(/\s+/g, ' ').slice(0, 45); await p.keyboard.press('Enter'); await p.waitForTimeout(1200); print(`  idea ${i}: ${n}  ->  ${await at(p)}`); };
-const trade = async (p) => {
-  await key(p, /^Let it trade( by itself| anyway)?$/, 800);
-  const pick = p.locator('.alone-start .alone-asks .picks button').filter({ visible: true }); for (let i = 0; i < await pick.count(); i++) await pick.nth(i).click();
-  const f = (n, v) => p.getByRole('textbox', { name: n }).fill(v);
-  await f('It gets', '150'); await f('One trade is worth', '15'); await f('Stop after losing in a day', '15'); await f('Stop after losing in all', '30');
-  await p.waitForTimeout(500);
-  await find(p, 'Let it trade').focus(); await p.keyboard.press('Enter');
-  await p.getByRole('button', { name: /^(Stop it|Take it back)/ }).filter({ visible: true }).first().waitFor({ timeout: 40000 }); await p.waitForTimeout(500);
-  print('it trades -> ' + await at(p));
-};
-const run = async (p, back) => {
-  await key(p, back, 700);
-};
-await key(page, 'See its test', 1500); await t.snap('laptop-its-test');
-await key(page, /See how it does/, 1000); await key(page, 'Back', 700);
-print('list line in Trading by itself:'); 
-if (await find(page, 'New idea').count()) await key(page, 'New idea', 600);
-const line = page.locator('.alone-list .lab-idea').filter({ visible: true }).first(); await line.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(1000); print('  running idea from the list -> ' + await at(page));
-await key(page, 'Back', 700);
-await key(page, 'Stop everything', 800); await key(page, 'Back', 700);
+await page.locator('.lab-say textarea').fill('Buy BTC when it feels right'); await key(page, 'Read it back to me', 100);
+await page.locator('main.lab :is(.lab-asks, .lab-back)').first().waitFor({ timeout: 30000 }); await page.waitForTimeout(400); print('asked back -> ' + await at(page)); await t.snap('laptop-asks');
+await lab(page); await idea(page, 0); await idea(page, 0).catch(() => {});
