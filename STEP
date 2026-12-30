@@ -1,4 +1,7 @@
-await page.getByRole('row').filter({ hasText: 'Long BTC, 0.01' }).getByRole('button',{name:'Review'}).click();
-await page.waitForTimeout(3000);
-print(await t.snap('ready-review'));
-print((await page.locator('body').innerText()).split('\n').filter(l=>/×|leverage|isolated|cross|Confirm|margin|Valid/i.test(l)).slice(0,20));
+await page.getByRole('button',{name:/^Confirm/}).click();
+await page.waitForTimeout(8000);
+await page.getByRole('tab',{name:/Positions/}).click().catch(()=>page.getByText('Positions',{exact:true}).first().click());
+await page.waitForTimeout(2000);
+print(await t.snap('position'));
+const txt=await page.locator('body').innerText();
+print(txt.slice(txt.indexOf('Positions'), txt.indexOf('Positions')+600));
