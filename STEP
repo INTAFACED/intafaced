@@ -1,1 +1,1 @@
-const p=t.page; print(secs(), await txt(p,'.fo-looks')); await p.locator('.fo-looks button').nth(2).click(); await kit.wait(1500); print((await txt(p,'.fo-hero')).slice(0,900)); await t.snap('f5-machine')
+const p=t.page; print(secs(), await txt(p,'.fo-looks')); await p.locator('.fo-looks button').nth(1).click(); await kit.wait(1500); print((await txt(p,'.fo-hero')).slice(0,900))
