@@ -1,1 +1,2 @@
-const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(x.indexOf('Desk /')+6).slice(0,160)); print((await page.locator('button:visible').allInnerTexts()).filter(b=>/trade|try/i.test(b)).map(b=>b.slice(0,60)));
+const y = page.getByRole('button',{name:'Yes, test this'}); if (await y.count()) await y.click(); await page.waitForTimeout(55000);
+const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(x.indexOf('Desk /')+6).slice(0,160)); print(/Fetching/.test(x)?'still fetching':'', (await page.locator('button:visible').allInnerTexts()).filter(b=>/trade|1 try/i.test(b)).map(b=>b.slice(0,60)));
