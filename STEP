@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'Isolated',exact:true}).or(page.getByRole('radio',{name:'Isolated'})).or(page.getByRole('tab',{name:'Isolated'})).first().click(); await kit.wait(800);
-await page.getByRole('button',{name:'5×',exact:true}).first().click().catch(()=>{}); await kit.wait(800);
-await t.snap('isolated');
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/isolated|cross|set|save|done|confirm|apply|use/i.test(x)));
+await page.getByRole('button',{name:'Apply now'}).click(); await kit.wait(2500);
+print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/isolated|cross|allow|confirm|hold/i.test(x)));
+const size=page.locator('input').filter({hasNot:page.locator('x')});
+print(await size.evaluateAll(els=>els.map(e=>e.getAttribute('aria-label')||e.placeholder||e.value).slice(0,12)));
+await t.snap('ticket-isolated');
