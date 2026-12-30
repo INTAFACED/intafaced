@@ -194,4 +194,6 @@ export interface FromWallet {
   /** Takes every permission away that isn't needed, or all of them: then nothing that waits can trade. */
   allow(to: 'needed' | 'nothing'): Promise<{ ok: true } | Refused>;
   bringBack(): Promise<{ ok: true } | Refused>;
+  /** Ends whatever still buys by itself from the open wallet, in one transaction. `elsewhere`: also what other apps ordered there. Stops of ours stay. */
+  endAll(elsewhere: boolean): Promise<{ ok: true } | Refused>;
 }

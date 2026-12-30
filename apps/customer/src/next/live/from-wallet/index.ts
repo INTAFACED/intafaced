@@ -988,6 +988,14 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (changed(r)) return OTHER;
       return 'refused' in d ? d : run(r, d.steps);
     }, BUSY);
+  const endAll = (elsewhere: boolean) =>
+    alone(async (): Promise<{ ok: true } | Refused> => {
+      const r = ready();
+      if ('refused' in r) return r;
+      const d = await draftSteps(`/v1/wallets/${r.wallet}/acting/end`, { ...after(r.wallet), ...(elsewhere ? { elsewhere } : {}) });
+      if (changed(r)) return OTHER;
+      return 'refused' in d ? d : run(r, d.steps);
+    }, BUSY);
 
   async function prove(): Promise<{ ok: true } | Refused> {
     const [user, wallet] = [userId.read(), address.read()],
@@ -1020,5 +1028,5 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return !g.ok ? refusalOf(g) : g.data.given ? { ok: true } : no('next.given', 'You got it today already.');
   }
 
-  return { here, now, items, permits, aside, prove, gift, look, quote, review, send, act, allow, bringBack };
+  return { here, now, items, permits, aside, prove, gift, look, quote, review, send, act, allow, bringBack, endAll };
 }

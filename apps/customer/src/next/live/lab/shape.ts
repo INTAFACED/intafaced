@@ -226,7 +226,7 @@ export const textOf = ({ from, text }: Pick<StrategyReply, 'from' | 'text'>): st
 export const isPretend = (data: CandleSource): boolean => data.network === 'pretend';
 export function testOf(
   t: TestReply,
-  of: Pick<StrategyReply, 'strategy' | 'readBack' | 'from' | 'text'>,
+  of: Pick<StrategyReply, 'strategy' | 'readBack' | 'from' | 'text' | 'notNamed'>,
   coin: string,
   /** What the idea was when somebody first said it in these words. */ first: StrategyReply | null,
 ): LabTest {
@@ -253,6 +253,14 @@ export function testOf(
       slips: t.costs.slippageBps,
       lateMs: t.costs.delayMs,
     },
+    asRun:
+      coin === of.strategy.coin
+        ? {
+            stop: of.strategy.stopPercent,
+            // An answer that doesn't say what was named is taken as one that named nothing.
+            open: (of.notNamed ?? ['interval', 'size']).map((one) => (one === 'interval' ? 'candle' : 'size')),
+          }
+        : null,
     madeUp: isPretend(t.data),
     notAPromise: t.notAPromise,
     state: t.state === 'running' ? { is: 'running' } : result ? { is: 'done', result } : { is: 'failed', ...failedAs(t.failure?.code) },
