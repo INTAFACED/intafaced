@@ -1,10 +1,2 @@
-const pg = globalThis.pg;
-await pg.getByRole('button',{name:'Switch it off'}).last().click(); await pg.waitForTimeout(3000);
-const h = pg.getByRole('button',{name:/^Hold/}).last();
-if (await h.count()) { await h.scrollIntoViewIfNeeded(); const r = await h.boundingBox(); print(await h.innerText()); await pg.mouse.move(r.x+r.width/2, r.y+r.height/2); await pg.mouse.down(); await pg.waitForTimeout(3000); await pg.mouse.up(); }
-await pg.waitForTimeout(45000);
-let all = await pg.locator('body').innerText(); const i = all.lastIndexOf('Send back'); print(all.slice(i,i+900));
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(6000);
-all = await page.locator('body').innerText(); const k = all.indexOf('What happened'); print(all.slice(k,k+1500));
-await t.snap('notices');
+await t.go('/money'); await page.waitForTimeout(8000);
+let all = await page.locator('body').innerText(); const i = all.indexOf('Only you have the key'); print(all.slice(i,i+120)); print(all.slice(0,200)); const m = all.indexOf('What moved lately'); print(all.slice(m,m+400));
