@@ -1,3 +1,5 @@
+import { usePay } from '../pay/here.ts';
+import { BetweenYou } from '../pay/between.tsx';
 import { dayIn } from '../../base/day.ts';
 import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { useFirst } from '../first/entry.ts';
@@ -55,7 +57,7 @@ import {
   whole,
 } from '../columns/kit.tsx';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote, type SafeNote } from '../columns/alone.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, type SafeNote } from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
@@ -182,6 +184,7 @@ function GlassBody({
   const [box, size] = useSize<HTMLDivElement>('before paint', 'home');
   const [own, { h: room }] = useSize<HTMLDivElement>('observed', 'own');
   const scenario = useScenario();
+  const pay = usePay();
   const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
   const lastVisit = useLastVisit(),
     /** Also where nothing was open at the last visit: what stands under the trades is then known just as well (#19886). */
@@ -277,7 +280,7 @@ function GlassBody({
               {(
                 [
                   ['Add', 'in', { k: 'add' }],
-                  ['Send', 'person', { k: 'people' }],
+                  pay ? ['Pay', 'person', { k: 'pay' }] : ['Send', 'person', { k: 'people' }],
                   ['Withdraw', 'out', { k: 'shift', from: 'trading', to: 'wallet' }],
                   ['Buy', 'wallet', { k: 'markets', buy: true }],
                 ] as [string, string, Page][]
@@ -297,6 +300,7 @@ function GlassBody({
       <div className="aside">
         {visits ? null : (
           <>
+            {reading ? null : <BetweenYou mine most={3} />}
             {oneLineMode ? (
               <>
                 {/* Nothing stands before an unanswered order or a transfer waiting on a code/signature, and nothing has to be put off first. */}
@@ -575,12 +579,14 @@ function LineRoom(of: { trades: boolean; calm: boolean }): JSX.Element {
 /** Only subscribe to the summary when the calm card actually needs its sentence. */
 function CalmLeaving({ why, walk, safe }: { why: string | null; walk: Walk | null; safe: SafeNote }): JSX.Element {
   const plug = usePlug(),
-    leaving = useKnown(why ? undefined : plug.leaving);
+    leaving = useKnown(why ? undefined : plug.leaving),
+    asked = useAsked(plug);
   return (
     <p className="words">
       {why ??
         safe.words +
-          ((leaving && staysWords(leaving, walk)) ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) +
+          ((leaving && staysWords(leaving, walk)) ??
+            (plug.money ? `Nothing ${asked ? 'else' : 'of yours'} waits.` : 'None of your trades needs you.')) +
           aloneBut(walk)}
     </p>
   );
@@ -696,7 +702,8 @@ function Needs({ all, place = false }: { all: readonly Need[]; place?: boolean }
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
     trades = (known(plug.positions.read()) ?? []).length > 0,
     walk = useAlone(plug, trades && !all.length && !why),
-    safe = useSafeNote(plug);
+    safe = useSafeNote(plug),
+    asked = useAsked(plug);
   if (all.length)
     return (
       <Pane className={`needs warm${place ? ' one-line-pane' : ''}`} needs label="Needs you">
@@ -713,7 +720,7 @@ function Needs({ all, place = false }: { all: readonly Need[]; place?: boolean }
   const starts = !trades && todo.length > 0 && !why && plug.positions.read().is === 'known' && plug.holdings.read().is === 'known';
   return (
     <Pane className={`needs calm${place ? ' one-line-pane' : ''}`} label="What needs you">
-      <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? aloneTitle(trades, walk, safe) : 'Where to begin'}</Title>
+      <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? aloneTitle(trades, walk, safe, asked) : 'Where to begin'}</Title>
       <div className="list">
         {!starts ? (
           <CalmLeaving why={why} walk={walk} safe={safe} />
