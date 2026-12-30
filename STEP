@@ -1,8 +1,4 @@
-t = await home('laptop'); page=t.page;
-await t.go('/'); await t.draws?.(10);
-await page.getByText('Ethereum',{exact:true}).first().click().catch(e=>print('no eth row'));
-await t.draws?.(20); print(page.url());
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean));
-await page.getByRole('button',{name:/^Buy/}).first().click(); await t.draws?.(20);
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean));
-await t.snap('buy-eth');
+const d=page.getByRole('dialog',{name:'Ethereum'});
+await d.getByRole('button',{name:'Buy',exact:true}).click(); await t.draws?.(20);
+print((await page.getByRole('dialog').last().innerText()).slice(0,1200));
+await t.snap('buy-eth-form');
