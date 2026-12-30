@@ -1,12 +1,6 @@
-t = await open('phone'); page = t.page;
-const field = page.getByRole('textbox').last();
-const marks = () => page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(20%|30%|50%|Most)$/.test(b.textContent)).map(b=>b.textContent+(b.getAttribute('aria-pressed')==='true'?'*':'')).join(' '));
-await page.getByRole('button',{name:'30%, put into this trade'}).click(); await page.waitForTimeout(700);
-print('picked', await field.inputValue(), await marks());
-// the liquidation tag at the foot of the sheet's chart, where the picture above shows it (390 pt wide)
-const box = await page.getByRole('button',{name:'30%, put into this trade'}).boundingBox();
-const vw = page.viewportSize(); const k = vw.width/1170*1;
-const x = 1025*(vw.width/1170), y = box.y + (1757-1120)*(vw.width/1170);
-print(vw, x, y);
-await page.mouse.move(x,y); await page.mouse.down(); await page.mouse.move(x,y-50,{steps:10}); await page.mouse.up(); await page.waitForTimeout(900);
-print('dragged', await field.inputValue(), await marks()); await t.snap('p-drag3');
+t = await open('laptop'); page = t.page;
+const seen = [];
+page.on('websocket', ws => ws.on('framereceived', f => { const s = String(f.payload); if (seen.filter(x=>x[0]==='ws').length<4 && /mark/i.test(s)) seen.push(['ws', ws.url().replace(/\?.*/,''), s.slice(0,300)]); }));
+page.on('response', r => { const u=r.url(); if (/venue|ticker|market/i.test(u)) seen.push(['http', u.replace(/^https?:\/\/[^/]+/,'').slice(0,120)]); });
+await page.reload(); await page.waitForTimeout(45000);
+print(seen.slice(0,40));
