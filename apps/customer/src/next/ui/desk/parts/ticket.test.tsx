@@ -1242,6 +1242,26 @@ test('a limit that would trade at once gets its auto-sell and its distances from
   expect(priceField('Auto-sell price').value).toBe('95');
 });
 
+// Catches: picking a new price silently removing the trader's maker-only constraint.
+test('changing a limit from the book keeps Post only through review until explicitly cleared', async () => {
+  const render = await showTicket();
+  await press('limit');
+  await act(async () => tick('Post only')!.click());
+  for (const price of ['99.95', '99.9', '99.95']) {
+    await render({ limit: { market: market.id, price } });
+    expect(tick('Post only')!.checked).toBe(true);
+    expect(review).not.toHaveBeenCalled();
+  }
+  await send();
+  expect(review).toHaveBeenCalledTimes(1);
+  expect(review.mock.lastCall?.[0]).toMatchObject({ kind: 'limit', lasts: 'maker only' });
+  await act(async () => tick('Post only')!.click());
+  await render({ limit: { market: market.id, price: '99.9' } });
+  await send();
+  expect(review.mock.lastCall?.[0]).toMatchObject({ kind: 'limit', lasts: 'rests' });
+  expect(sendToExchange).not.toHaveBeenCalled();
+});
+
 // Catches: an order that was meant to wait and takes the market's price (#5686).
 test('Post only stands beside Stop and Target on a limit order, and is what goes out', async () => {
   await showTicket();
