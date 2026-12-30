@@ -411,7 +411,21 @@ class Search {
     const [before, after] = [words[from - 1]?.text ?? '.', words[to]?.text ?? '.'];
     if (out.some((w) => /^[.;]$/.test(w.text)) || out.slice(1).some((w) => w.text === ',')) return;
     const rest = [...words.slice(0, from), ...words.slice(to)];
-    const isCoin = (w: Word): boolean => this.asked.names.find(w.text) !== null;
+    // "It feels right to me", "whales told me": ME is a market too, and among other words, behind no order, it is no coin.
+    // Only where the coin is plain without it: "buy near when ..." still means NEAR.
+    const isNamed = rest.some((w) => 'coin' in (this.asked.names.find(w.text) ?? {}));
+    const others = out.filter((w) => !JOINT.test(w.text) && this.asked.names.find(w.text) === null);
+    const isWord = (w: Word): boolean => {
+      const [coin, first] = [this.asked.names.find(w.text), out.find((x) => !JOINT.test(x.text))];
+      return (
+        isNamed &&
+        coin !== null &&
+        'ask' in coin &&
+        others.length > 1 &&
+        !isActing(first === w ? before : (out[out.indexOf(w) - 1]?.text ?? ''))
+      );
+    };
+    const isCoin = (w: Word): boolean => this.asked.names.find(w.text) !== null && !(out.includes(w) && isWord(w));
     // "Pepe" is a coin, only written otherwise. "Near" can be an ordinary word.
     const isCoinAsked = out.some((w) => {
       const coin = this.asked.names.find(w.text);
