@@ -1,8 +1,6 @@
-const has = async () => { const b = await page.locator('body').innerText(); return { list: b.includes('What trades without you'), path: new URL(page.url()).pathname }; };
-for (const size of ['laptop', 'phone']) {
-  t = await home(size); page = t.page; await t.go('/'); await page.waitForTimeout(1500);
-  await t.ask('stop everything'); await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
-  print(size, 'list', await has());
-  try { await t.ask('test an idea'); await page.keyboard.press('Enter'); await page.waitForTimeout(6000); print(size, 'from the list, test an idea', await has()); await t.snap('s6-idea-from-list'); }
-  catch (e) { print(size, 'could not ask from the list', String(e.message).slice(0, 150)); }
-}
+t = await home(); page = t.page; await t.go('/'); await page.waitForTimeout(1500);
+await t.ask('set a daily loss limit of $500');
+await page.waitForTimeout(3000); await t.snap('s7-limit-ask');
+await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.snap('s8-limit-sheet');
+print((await page.locator('body').innerText()).split('\n').filter((l) => /limit|loss|lost|day|hold|review/i.test(l)).slice(0, 25).join(' | '));
+print((await page.getByRole('button').allInnerTexts()).filter((s) => /limit|hold|review|confirm|set/i.test(s)));
