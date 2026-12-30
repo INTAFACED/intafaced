@@ -1,6 +1,17 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestClient, encodeEventTopics, encodeFunctionData, getAddress, http, parseEther, toHex, type Address, type Hex } from 'viem';
+import {
+  createTestClient,
+  encodeEventTopics,
+  encodeFunctionData,
+  getAddress,
+  http,
+  parseEther,
+  toFunctionSelector,
+  toHex,
+  type Address,
+  type Hex,
+} from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -836,7 +847,12 @@ class Story {
     const { net } = this;
     net.quiet = true;
     await net.blocksOn(5);
-    await this.warnings.tick();
+    await this.warnings.tick().catch(async (err: unknown) => {
+      // This chain can lose how a block was that it was turned back to. Then the service's next round asks for a newer one. Any other error is a fault.
+      if (!String(err).includes('BlockOutOfRangeError')) throw err;
+      await net.blocksOn(10);
+      await this.warnings.tick();
+    });
     await this.judge();
     const { block } = await net.head();
     const all = net.facts.flatMap((fact) => fact.told.map((told) => ({ fact, told })));
@@ -981,6 +997,56 @@ describe.skipIf(!reachable)('random stories of protected money', () => {
     const { pending, queued } = await tester().getTxpoolContent();
     for (const { hash } of [pending, queued].flatMap((all) => Object.values(all)).flatMap((one) => Object.values(one)))
       await tester().dropTransaction({ hash });
+  });
+
+  // Catches: a judge that calls a payment wrong because its key only became the right one earlier in the same block, and one that lets any key pass there.
+  it.each([
+    ['takes a payment by the key that was named right before it', false],
+    ['refuses the same payment by any other key', true],
+  ])('the judge goes through a block one by one, and %s', async (_, planted) => {
+    const { keeper, coin } = at;
+    const [owner, daily, stranger] = [1, 2, 3].map((n) => privateKeyToAccount(toHex(0x5afe00 + n, { size: 32 })));
+    if (!owner || !daily || !stranger) throw new Error('nobody is there');
+    // The chain itself refuses such a payment. So the plant is in what the judge reads: somebody else sent it.
+    const pays = toFunctionSelector('pay(address,address,address,uint256)');
+    const lies = async (...asked: Parameters<typeof fetch>): Promise<Response> => {
+      const said = await (await realFetch(...asked)).text();
+      return new Response(
+        said.replace(/\{[^{}]*\}/g, (tx) =>
+          tx.includes(`"input":"${pays}`) ? tx.replace(/"from":"0x\w+"/, `"from":"${stranger.address}"`) : tx,
+        ),
+      );
+    };
+    globalThis.fetch = planted ? lies : realFetch;
+    const net = new StoryNet({ url: rpcUrl, keeper, coin, r: numbers(1), trouble: 0 });
+    globalThis.fetch = realFetch;
+    const send = async (by: typeof owner, to: Address, { code, nonce, tip }: { code: Hex; nonce: number; tip: bigint }) => {
+      const fees = { gas: 2_000_000n, maxFeePerGas: 3_000_000_000n, maxPriorityFeePerGas: tip };
+      expect(await net.give(await by.signTransaction({ type: 'eip1559', chainId: chain.id, to, data: code, nonce, ...fees }))).toBeNull();
+    };
+    const call = (functionName: string, args: readonly unknown[]) => encodeFunctionData({ abi, functionName, args });
+    for (const { address } of [owner, daily]) await tester().setBalance({ address, value: parseEther('1') });
+
+    const limit = { perDay: 500n * USDT, perPayee: 500n * USDT };
+    const rest = { heir: nobody, silence: 0, guardians: [], threshold: 0, overrule: 0, tokens: [coin], limits: [limit] };
+    await send(owner, keeper, { code: call('make', [{ daily: nobody, ...rest }, 1n]), nonce: 0, tip: 1n });
+    await net.settled();
+    await net.walk();
+    const safe = getAddress(String(net.facts.flatMap(({ told }) => told).find(({ name }) => name === 'Made')?.args.safe));
+    const mint = encodeFunctionData({ abi: token.abi, functionName: 'mint', args: [safe, 1000n * USDT] });
+    await send(owner, coin, { code: mint, nonce: 1, tip: 1n });
+    await net.settled();
+
+    await net.stand();
+    await send(owner, keeper, { code: call('setDaily', [safe, daily.address]), nonce: 2, tip: 2n });
+    await send(daily, keeper, { code: call('pay', [safe, coin, daily.address, 100n * USDT]), nonce: 0, tip: 1n });
+    await net.go();
+    await net.settled();
+    if (planted) return void (await expect(net.walk()).rejects.toThrow('this key couldn’t pay then'));
+    await net.walk();
+    const [named, paid] = net.facts.slice(-2);
+    expect([named?.name, named?.ok, paid?.name, paid?.ok]).toEqual(['setDaily', true, 'pay', true]);
+    expect(paid?.block, 'both are in one block').toBe(named?.block);
   });
 
   // Catches: the faults that sit between two right things, such as a lost answer, a second press and a claim that came in the meantime.
