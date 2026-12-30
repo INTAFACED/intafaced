@@ -1,2 +1,1 @@
-print(await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').match(/All your money.{0,200}/)?.[0]));
-await b('Back').click({ timeout: 2000 }).catch(() => {}); await S(800); await b(/^Pay somebody/).click(tm); await S(2000); print(await kit.pressable(page).then((x) => x.slice(-900))); await t.snap('pay'); print((await say(900, 'People')).slice(0, 700));
+await b('To an address').click(tm); await S(1500); await t.snap('addr'); print(await page.locator('input:visible, textarea:visible').evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || x.id || '') + '|' + x.placeholder + '|' + x.value))); print((await say(1200, 'People')).slice(0, 800));
