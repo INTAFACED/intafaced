@@ -1,21 +1,6 @@
 const fs_=()=>page.locator('.workArea form.orderForm');
-globalThis.v=1;
-const vals=()=>page.evaluate(()=>[...document.querySelectorAll('.workArea form.orderForm')].map(f=>f.dataset.seat+' '+[...f.querySelectorAll('input:not([type=checkbox])')].map(i=>i.value).join(',')));
-for (const [i,loss,lim] of [[0,'50','40000'],[1,'80','41000']]) {
-  const inp=fs_().nth(i).locator('input:not([type=checkbox]):visible');
-  await inp.nth(0).fill(loss);
-  await inp.nth(1).fill(lim);
-}
+const vals=()=>page.evaluate(()=>[...document.querySelectorAll('.workArea form.orderForm')].map(f=>f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')));
+for (const i of [0,1]) { await fs_().nth(i).getByRole('button',{name:'Limit',exact:true}).or(fs_().nth(i).getByRole('tab',{name:'Limit',exact:true})).first().click(); await page.waitForTimeout(500); }
 print(await vals());
-await t.snap('two-drafts');
-await page.locator('[data-box="book1"]').click({position:{x:60,y:150}});
-await page.waitForTimeout(800);
-const state=async k=>print(k, await vals(), (await page.locator('.summit [role=status]:visible, .summit [role=alert]:visible, [data-toast]:visible').allInnerTexts()).filter(Boolean), (await page.locator('dialog[open]').allInnerTexts()).map(x=>x.slice(0,200)));
-await state('book');
-for (const k of ['b','s','Shift+Q','Enter']) {
-  await page.evaluate(()=>document.activeElement?.blur());
-  await page.keyboard.press(k);
-  await page.waitForTimeout(900);
-  await state(k);
-}
-await t.snap('after-keys');
+for (const i of [0,1]) print((await fs_().nth(i).innerText()).replace(/\n/g,' ').slice(0,400));
+await t.snap('limits');
