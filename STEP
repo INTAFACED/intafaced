@@ -1,8 +1,11 @@
-const g = globalThis;
-const t0=Date.now();
-await page.getByRole('button',{name:'Let it trade',exact:true}).click();
-for (let i=0;i<60;i++){ await kit.wait(1000); const s=await g.see(page,'main.lab'); if (/Trades by itself|main.*trading/i.test(s) && await page.locator('main.lab.trading').count()) break; const a=await page.getByRole('alert').allInnerTexts(); if(a.length){print('alert',a);break;} }
-print('ms',Date.now()-t0); await t.settle(); print(g.oneLine(await g.see(page,'main.lab'),2500)); await t.snap('L08-running');
-print(await kit.pressable(page));
-await g.money('L08');
-print('free usdc on own account', String(await kit.venueMoney(user)));
+const g = globalThis; g.P = print; g.kitt = kit;
+g.sumsOf = (s) => { const rows=s.split('\n').map(x=>x.trim()); const hits=[]; rows.forEach((x,i)=>{ if(/\$[\d,]+(\.\d\d)?/.test(x)) hits.push((/^[+−-]?\$/.test(x)||x.length<14 ? (rows[i-1]||'').slice(0,48)+' => ' : '')+x.slice(0,170)); }); return hits; };
+g.money = async (label, tt=t, rooms=['/home','/money','/uc/account','/lab','/trade/futures'], most=26) => { const p=tt.page;
+  for (const r of rooms) { try { await tt.go(r); await tt.settle(); await g.kitt.wait(900);
+    const s=await g.see(p); g.P('== '+label+' '+tt.size+' '+r+'\n   '+g.sumsOf(s).slice(0,most).join('\n   ')); await tt.snap(label+r.replace(/\W/g,'-')); } catch(e){ g.P('!! '+r+' '+g.kitt.why(e)); } } };
+g.taps ??= new Map();
+if (!page.__tap) { page.__tap = true; page.on('response', async r => { const u=r.url(); if(!/\/api\/|trpc/.test(u)) return; try { g.taps.set(u.replace(/^https?:\/\/[^/]+/,'').split('?')[0], (await r.text())); } catch {} }); }
+g.venue = async (route, owner, body={}) => { const base=kit.here.exchange; const v=(await (await fetch(base+'/venue')).json()).venue.id; const r=await fetch(base+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:{venueId:v,owner,subAccount:null},...body})}); return r.json(); };
+g.rpc = async (port, method, params=[]) => (await (await fetch('http://127.0.0.1:'+port,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json());
+await g.money('L09');
+print([...g.taps.keys()].join('\n'));
