@@ -140,6 +140,8 @@ function act(does: () => unknown): unknown {
     return is;
   });
 }
+const T0 = performance.now.bind(performance), SPENT = new Map<string, [number, number]>();
+const spend = async <T,>(k: string, f: () => Promise<T>): Promise<T> => { const t = T0(); const r = await f(); const x = SPENT.get(k) ?? [0, 0]; SPENT.set(k, [x[0] + T0() - t, x[1] + 1]); return r; };
 const NOW = Date.UTC(2026, 11, 24, 12),
   HOUR = 3_600_000;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -2450,12 +2452,9 @@ async function changes(act: () => Promise<unknown>): Promise<boolean> {
   look();
   return moved;
 }
-const TC = [0, 0, 0, 0, 0, 0], TT = [0, 0, 0, 0, 0, 0];
-const settle = async (): Promise<void> => {
-  // Where nothing waits for time, only the clock goes on.
-  { const n = vi.getTimerCount(); TC[Math.min(n, 5)]!++; if (n) { const t = performance.now(); await act(async () => void vi.advanceTimersByTime(400)); TT[Math.min(n, 5)]! += performance.now() - t; for (const [k] of [[1]]) void k; } }
-  if (vi.getTimerCount()) await act(async () => void vi.advanceTimersByTime(400));
-  else vi.advanceTimersByTime(400);
+const settle = (): Promise<void> => spend('settle', settle0);
+const settle0 = async (): Promise<void> => {
+  await act(async () => void vi.advanceTimersByTime(400));
   // What the app fetches takes its turn, though it is here already.
   for (let i = 0; i < 5000 && /Opening…/.test(box.textContent!); i++) await act(() => new Promise((then) => setImmediate(then)));
 };
@@ -3569,17 +3568,17 @@ it.each(SCREENS)(
     boxesFull = _name === 'desk' || AS[_name] === 'desk';
     if (AS[_name]) {
       // Only what is new in this state is left to press.
-      await show(draw(plugOf()));
-      expect(await pressAll(page, _name, anew)).toEqual([]);
+      await spend('as show ' + product, () => show(draw(plugOf())));
+      expect(await spend('pressAll as ' + product, () => pressAll(page, _name, anew))).toEqual([]);
       met.screens++;
       return;
     }
     // What was asked for came late, and everything on the screen came alive with it…
     first = 'loading';
-    await show(draw(plugOf()));
+    await spend('main show ' + product, () => show(draw(plugOf())));
     await act(async () => answer());
     await settle();
-    const late = shown();
+    const late = await spend('shown', async () => shown());
     const asleep = [...box.querySelectorAll('button:disabled,button[aria-disabled=true]')].filter((b) => !isAway(b)).map(wordsOf);
     // With everything known a button waits only for a hand.
     expect(asleep.filter((w) => !WAITS.test(w))).toEqual([]);
@@ -3596,17 +3595,17 @@ it.each(SCREENS)(
       // On a page that only shows, nothing had to be chosen, so what is chosen first can go again.
       if (/activity|markets$/.test(_name)) all.unshift(again);
     }
-    for (const law of all) wrong.push(...(await law()));
+    for (const law of all) wrong.push(...(await spend('law ' + law.name + ' ' + product, law)));
     await act(async () => root.render(null));
     forget();
     // …and with another account's lists and another coin before it, nothing of those stays.
     first = 'another';
     const plug = plugOf();
-    await show((before ?? draw)(plug));
+    await spend('main show ' + product, () => show((before ?? draw)(plug)));
     await act(async () => answer());
-    await show(draw(plug));
+    await spend('main show ' + product, () => show(draw(plug)));
     expect(shown()).toEqual(late);
-    expect([...wrong, ...(await pressAll(page, _name, anew))]).toEqual([]);
+    expect([...wrong, ...(await spend('pressAll full ' + product, () => pressAll(page, _name, anew)))]).toEqual([]);
     met.screens++;
   },
 );
@@ -4680,8 +4679,8 @@ async function ask(name: string, words: string): Promise<HTMLInputElement> {
     name === 'desk'
       ? modal()!.querySelector<HTMLInputElement>('input[role=combobox]')!
       : (here('input[aria-label="Search or say what to do"]')[0] as HTMLInputElement);
-  await typeIn(field, words);
-  await settle();
+  await spend('ask type', async () => { await typeIn(field, words); });
+  await spend('ask settle', settle);
   // Whoever hears the page is told that the list is there.
   const list = !!document.querySelector('[role=listbox] [role=option]');
   if (words === 'btc' && name !== 'desk') expect([words, field.getAttribute('aria-expanded')]).toEqual([words, String(list)]);
@@ -4691,7 +4690,7 @@ async function ask(name: string, words: string): Promise<HTMLInputElement> {
 async function leaveSearch(name: string): Promise<void> {
   if (name === 'desk') while (modal()) await escape();
   else {
-    while (lies()) await back();
+    while (lies()) await spend('back', back);
     await escape();
     await escape();
     act(() => (document.activeElement as HTMLElement).blur());
@@ -4945,7 +4944,7 @@ it.each(SEARCHES)('%s: whatever the search offers does what it is called', async
         like = done.get(kind) ?? 0;
       if (done.has(what) || like > (rows[i] ? 1 : 0)) continue;
       done.set(what, 1).set(kind, like + 1);
-      const field = await ask(name, words),
+      const field = await spend('S ask ' + name, () => ask(name, words)),
         b = offers()[i];
       if (!b) {
         wrong.push(`“${words}” offers less the second time`);
@@ -4954,8 +4953,8 @@ it.each(SEARCHES)('%s: whatever the search offers does what it is called', async
       const says = wordsOf(b),
         line = b.closest('.a-none') ? says : (b.querySelector('b')?.textContent ?? '');
       opened.length = 0;
-      if (!(await press(b)) && !opened.length) wrong.push(`“${says}” does nothing`);
-      await settle();
+      if (!(await spend('S press ' + name, () => press(b))) && !opened.length) wrong.push(`“${says}” does nothing`);
+      await spend('S settle ' + name, settle);
       const over = `${field.value} ${wordsOf((name === 'desk' ? modal() : lies()) ?? document.createElement('b'))}`;
       if (b.matches('.idea') || line === says) {
         if (field.value !== line) wrong.push(`“${says}” asks “${field.value}”`);
@@ -4976,7 +4975,7 @@ it.each(SEARCHES)('%s: whatever the search offers does what it is called', async
             wrong.push(`“${says}” opens “${over.slice(0, 80)}”`);
         }
       }
-      await leaveSearch(name);
+      await spend('S leave ' + name, () => leaveSearch(name));
     }
   }
   expect(wrong).toEqual([]);
@@ -5105,4 +5104,6 @@ it('the laws met what they are about', () => {
   expect(met.asked).toBeGreaterThan(5);
 });
 
-it('DBG', () => { expect([TC.join(), TT.map(Math.round).join()]).toEqual(['none']); });
+it('DBG', () => {
+  expect([...SPENT].sort((a, b) => b[1][0] - a[1][0]).filter(([k]) => /^S |back|ask/.test(k)).map(([k, [t, n]]) => `${k} ${n}x ${Math.round(t)}`)).toEqual(['none']);
+});
