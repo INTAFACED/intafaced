@@ -220,6 +220,7 @@ export class Follows {
       const all = new Map(known.coins);
       const { terms } = locked;
       const rules = {
+        money: parseAmount(terms.money),
         share: parseAmount(terms.share),
         mostLeverage: parseAmount(terms.mostLeverage),
         mostPerMarket: parseAmount(terms.mostPerMarket),
