@@ -5372,6 +5372,8 @@ worth @ phone trade → $4,590.00
 ~, ~ to ~, ~, held ~ @ phone deal → −$279.64
 ~, ~ · the whole trade, after fees → +$83.94
 `;
+// No ETH position remains in calm(). What fits uses its own 1× again. The 3,127.5 ask plus 50 bps, rounded down
+// to the tick, gives 3,143.1. At the $500 cap that buys 0.1590 ETH, so margin is $499.75. The previous 8× gave $62.47.
 const TRUE_CALM = `
  @ glass alert → 45,225 | 1.2
  @ glass exit → 49,748 | 148.18
@@ -5654,7 +5656,7 @@ ETH · Amount → +$18.31 | −$0.69
 ETH · Distance → 67.3%
 ETH · Interval → 1
 ETH · Liquidation → 1,023.1
-ETH · Margin @ desk whole → $62.47
+ETH · Margin @ desk whole → $499.75
 ETH · Rate → +0.0017%
 Entry #. Arrows move it, Enter reviews. → 49,800
 Entry @ desk holding → 49,800 | 0.02
