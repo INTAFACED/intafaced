@@ -1,1 +1,3 @@
-const G=globalThis,p=G.phone.p; for(const f of G.friends){const b=f.t.page.getByRole('button',{name:/Others can find me by it/}); const st=await b.locator('.y-switch').getAttribute('aria-label'); if(st==='off'){await b.click(); await kit.wait(2500);} f.name=(await f.t.page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>/the name others see/.test(b.innerText))?.innerText))?.split('\n')[0]; print(f.name+' '+await b.locator('.y-switch').getAttribute('aria-label'));}
+const G=globalThis,p=G.phone.p, H=G.friends.map((f)=>f.name);
+print('A '+await G.type('@'+H[0])); await G.shot(p,'2-first'); print('B '+await G.type(H[1])); print('C '+await G.type('@'+H[1]));  print('D '+await G.type(H[2])); await G.shot(p,'3-three');
+const heir=p.locator('.k-friends').nth(1).getByRole('textbox').first(); await heir.fill('@'+H[0]); await heir.press('Enter'); await kit.wait(2500); await G.shot(p,'4-heir'); print((await G.sheet(p)).slice(0,1500));
