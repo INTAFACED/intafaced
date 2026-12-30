@@ -1,4 +1,4 @@
-const DESKS=['Trading','Open charts','Chart focus','Scalping','Timeframes','Four markets'];
+const DESKS=['Open risk','Order flow','Execution','Scan','Portfolio','Pro desk'];
 const probe=()=>page.evaluate(()=>[...document.querySelectorAll('.boxTabs')].map(x=>{const more=x.querySelector('button[data-rest]'); if(!more||!more.getBoundingClientRect().width) return null; const r=more.getBoundingClientRect(), tr=x.getBoundingClientRect(); const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2); const head=x.closest('.head'); const whole=r.right<=tr.right+0.5&&r.left>=tr.left-0.5, ok=hit===more||more.contains(hit); const names=[...x.querySelectorAll('[role=tab]')].filter(b=>b.offsetWidth&&[b,...b.querySelectorAll('span')].some(e=>e.scrollWidth>e.clientWidth+1)).map(b=>b.innerText); return {t:head.innerText.replace(/\n/g,' ').slice(0,40),w:Math.round(head.getBoundingClientRect().width),whole,ok,names}}).filter(Boolean));
 for (const desk of DESKS) {
   await page.setViewportSize({width:1140,height:800});
