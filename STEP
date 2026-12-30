@@ -1,7 +1,7 @@
-await page.getByRole('button',{name:/Test an idea/}).first().click({timeout:8000}); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Test an idea See/}).click({timeout:8000}); await page.waitForTimeout(3000);
 await page.getByText('Follow the trend').first().click({timeout:8000}); await page.waitForTimeout(2000);
 await page.getByRole('button',{name:/Read it back/}).first().click({timeout:5000}).catch(()=>{});
 await page.waitForTimeout(3000);
 await page.getByRole('button',{name:'Yes, test this'}).click({timeout:8000});
-await page.getByText(/Some of the prices|Let it trade|trade by itself|practice money, inside/i).first().waitFor({timeout:40000}).catch(()=>{});
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1400,-300));
+await page.getByText(/Some of the prices|Let it trade|trade by itself|practice money, inside/i).first().waitFor({timeout:35000}).catch(()=>{});
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1400,-200));
