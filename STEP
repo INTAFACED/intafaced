@@ -1,24 +1,25 @@
-const p = await open('phone');
-await p.go('/');
-await p.ask('BTC price');
-await p.snap('1-online');
-const say = async (w) => print(w, (await p.page.locator('.found').last().innerText()).replace(/\s+/g, ' '), '| top:', (await p.page.locator('.feed').first().innerText().catch(() => '-')).replace(/\s+/g, ' '));
-await say('online');
-await p.page.context().setOffline(true);
-let was = 0;
-for (const s of [1, 12, 34, 50]) { await p.page.waitForTimeout((s - was) * 1000); was = s; await say(`offline ${s}s`); }
-await p.snap('2-offline-50');
-await p.ask('btc');
-await say('offline list');
-await p.snap('3-offline-list');
-await p.ask('compare btc eth');
-await say('offline compare');
-await p.snap('4-offline-compare');
-await p.ask('long 100 of btc');
-await say('offline order');
-await p.snap('5-offline-order');
-await p.ask('BTC price');
-await p.page.context().setOffline(false);
-await p.page.waitForTimeout(12000);
-await say('back');
-await p.snap('6-back');
+const [SIZE, COIN, NAME] = ['phone', 'LINK', 'main-phone'];
+const me = SIZE === 'laptop' ? t : await open('phone');
+const p = me.page;
+await me.go('/lab');
+let n = 0;
+const said = [];
+await p.context().route('**/api/lab/v1/ideas', async (route) => {
+  if (route.request().method() !== 'POST') return route.continue();
+  n++;
+  // The third question for the idea meets a sign-in that just ran out, as the front door says it.
+  if (n === 3) { said.push('401'); return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'auth.unauthenticated', message: 'sign in first' }) }); }
+  const r = await route.fetch(); said.push(String(r.status())); return route.fulfill({ response: r });
+});
+await p.locator('.lab-say textarea').fill(`buy ${COIN} when it falls 5% in a day, sell when it is up 3%, stop at 4%`);
+await p.getByRole('button', { name: 'Read it back to me', exact: true }).click();
+const yes = p.getByRole('button', { name: 'Yes, test this', exact: true });
+await yes.waitFor({ timeout: 90_000 });
+await yes.click();
+const kept = () => Object.keys(localStorage).some((k) => k.endsWith('.lab-going') && localStorage.getItem(k) !== '[]');
+await p.waitForFunction(kept, null, { timeout: 20_000 });
+await p.reload();
+for (let i = 0; i < 40 && n < 5; i++) await kit.wait(1000);
+await kit.wait(1000);
+print(`${NAME}: answers to the question for the idea: ${said.join(' ')}; still kept: ${await p.evaluate(kept)}; the list: ${(await p.locator('body').innerText()).match(/Not tested yet|(?:Your test|One more) is on its way/)?.[0]}`);
+await me.snap(`${NAME}-expired`);
