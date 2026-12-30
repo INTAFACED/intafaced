@@ -1,4 +1,9 @@
 const q=__p.page; q.setDefaultTimeout(4000);
-await q.getByRole('button',{name:/^Ethereum \d/}).filter({visible:true}).first().click(); await q.waitForTimeout(1800);
-await __p.snap('phone2-ethpage');
-print((await q.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(x=>x.getAttribute('aria-label')||x.innerText.replace(/\n/g,' ')))).slice(-12).join(' | '));
+await q.getByRole('button',{name:'Sell',exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(1200);
+await q.getByText('From my wallet',{exact:true}).filter({visible:true}).last().click();
+await q.getByText('If it falls',{exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(600);
+await q.getByRole('textbox').filter({visible:true}).first().fill('1'); await q.getByText('−10%',{exact:true}).filter({visible:true}).first().click(); await q.waitForTimeout(1500);
+await q.getByRole('button',{name:/^Review/}).filter({visible:true}).first().click(); await q.waitForTimeout(1800);
+await __phold(); await q.waitForTimeout(20000);
+await __p.snap('phone2-falls');
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.lastIndexOf('Sell 1 ETH if it falls to')).slice(0,500));
