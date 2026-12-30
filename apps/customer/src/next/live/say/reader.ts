@@ -5,6 +5,7 @@
  *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
  */
 import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
+import { roundScaled } from '../../../data/decimal';
 import { AT_ONCE, laterIn } from '../../base/command/lines';
 import { shelf } from '../../base/command/markets';
 import { plain } from '../../base/command/match';
@@ -35,7 +36,7 @@ import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
 import { wished } from '../../base/command/wished';
 import { corrects, eitherIn } from './restate';
-import { normalizeSpoken, type SpokenOutcome } from './spoken';
+import { MARGIN_SIZE, normalizeSpoken, type SpokenOutcome } from './spoken';
 
 export interface SayOptions {
   readonly pasted?: boolean;
@@ -1762,6 +1763,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     return done({ do: 'margin', market: m.id, change: margin, amount: text(size.n) });
   }
   if (aboutMargin) {
+    if (verb === 'open' && (size?.unit === '%' || risk?.unit === '%' || share !== null)) return no('size', MARGIN_SIZE);
     if (!p) return nothing();
     return no('size', `Put margin into ${m.base}, or take some out?`, `add 100 margin to ${coin}`, `take 100 margin out of ${coin}`);
   }
@@ -1950,7 +1952,14 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
   const may = size?.unit === '%' && !risk ? (free?.free(m, lev, side === 'long' ? 'long' : 'short') ?? null) : null;
   if (size?.unit === '%' && !risk && may === null)
     return no('size', 'What you can use isn’t known right now, so a part of it can’t be worked out.');
-  if (risk) how = { in: 'risk', amount: text(risk.unit === '%' ? round(mul(free!.equity, risk.n / 100n), 2) : risk.n) };
+  const part = risk ?? size;
+  if (!spot && part?.unit === '%') {
+    if (part.n > 100n * ONE) return no('size', 'Choose up to 100%.');
+    const percent = part.uses.find((one) => one.unit === '%');
+    if (percent) percent.means = risk ? 'Risk · % of equity' : 'Order value · % of available ' + m.quote;
+  }
+  if (risk)
+    how = { in: 'risk', amount: text(risk.unit === '%' ? roundScaled(mul(free!.equity, risk.n / 100n, 'floor'), 2, 'down') : risk.n) };
   else if (size && may !== null) how = { in: 'quote', amount: text(round(mul(may, size.n / 100n), 2)) };
   else if (size && size.unit === '$') how = { in: 'quote', amount: text(size.n) };
   // Nobody means cents.
@@ -1981,6 +1990,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     how = { in: 'quote', amount: text(size.n) };
     t0!.means = 'size in dollars';
   }
+  if (how && !spot && part?.unit === '%' && parse(how.amount) <= 0n) return no('size', 'Choose a share worth at least one cent.');
   if (!how && !riskSaid && !spot && stopAim && stopAim !== 'none' && s.lastRisk) {
     how = { in: 'risk', amount: text(s.lastRisk) };
     problems.push({ field: 'size', words: `You named no size, so this uses your last risk of $${num(s.lastRisk, 2)}.`, weight: 'warns' });

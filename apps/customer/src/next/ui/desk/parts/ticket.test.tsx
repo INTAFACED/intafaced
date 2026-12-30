@@ -618,6 +618,36 @@ test.each([
   expect(lines).toEqual([words]);
 });
 
+test.each(['USDC', 'X', '% max'])('the 50% button always sizes order value from available funds, even after %s', async (unit) => {
+  left = { account: live({ ...account, free: '10004.88' }) };
+  await showTicket();
+  if (unit !== 'USDC') await slideTo(unit);
+  expect(document.body.textContent).toContain('% of available USDC as order value');
+  await press('50%');
+  expect(sizeIn().textContent).toBe('USDC');
+  expect(box().value).toBe('5002.44');
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'quote', amount: '5002.44' });
+  expect(sendToExchange).not.toHaveBeenCalled();
+});
+
+test('a typed percentage follows the chosen basis and Max always freezes the same quote amount', async () => {
+  await showTicket();
+  await act(async () => box().focus());
+  await typeIntoFocus('50%');
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'quote', amount: '500' });
+  await slideTo('% max');
+  await typeIntoFocus('50%');
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'free', amount: '0.5' });
+  await press('Max');
+  expect(sizeIn().textContent).toBe('USDC');
+  expect(box().value).toBe('497.24');
+  await slideTo('Risk');
+  await typeIntoFocus('1%');
+  expect(box().value).toBe('12.34');
+});
 test('the ticket asks for exactly what was typed, and Max and a risk are never rounded up', async () => {
   await showTicket();
   await act(async () => {
@@ -1330,7 +1360,7 @@ test('a click leaves the units open for a second click, and a press elsewhere pu
   await showTicket();
   await pointer('pointerdown', sizeIn());
   await pointer('pointerup', sizeIn());
-  expect(units().map((one) => one.textContent)).toEqual(['USDC', 'X', '% free', 'Risk']);
+  expect(units().map((one) => one.textContent)).toEqual(['USDC', 'X', '% max', 'Risk']);
   expect(sizeIn().getAttribute('aria-expanded')).toBe('true');
   await pointer('pointerdown', document.body);
   expect(units()).toEqual([]);

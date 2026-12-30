@@ -234,6 +234,11 @@ export function usePlan(m: Market) {
     sizeText = size ?? (first && unit === 'quote' && !usual.waits ? first : '');
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
+  // The same quote budget as a bare percentage in Search. Freeze the amount, not a moving share of buying power.
+  function orderValue(share: Dec) {
+    unitTo('quote');
+    sizeTo(free == null ? '' : round(mul(free, share, 'half-up'), 2, 'half-up'));
+  }
   function typeSize(raw: string) {
     // A late first-trade answer must never reinterpret an amount already being edited.
     if (preference.enabled) unitTo(unit);
@@ -241,6 +246,12 @@ export function usePlan(m: Market) {
       // As a risk it is a part of the equity, as the buttons under the field count it. Never silently another unit.
       if ((unit === 'risk' || byLoss) && !reduce) {
         if (a && a.equity !== null) sizeTo(round(mul(a.equity, div(raw.slice(0, -1), '100', 'floor'), 'floor'), 2, 'floor'));
+        return;
+      }
+      if (!reduce && m.kind === 'perp' && !ladder && unit !== 'percent') {
+        const pct = raw.slice(0, -1);
+        if (cmp(pct, '100') > 0) sizeTo(raw);
+        else orderValue(div(pct, '100', 'floor'));
         return;
       }
       if (!reduce) unitTo('percent');
@@ -351,7 +362,12 @@ export function usePlan(m: Market) {
       return;
     }
     if (!a) return;
-    if (unit === 'percent') {
+    if (m.kind === 'perp' && !ladder) {
+      if (s !== '1') {
+        orderValue(s);
+        return;
+      }
+    } else if (unit === 'percent') {
       unitTo('percent');
       sizeTo(times(s, '100'));
       return;

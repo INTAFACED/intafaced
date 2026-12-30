@@ -103,6 +103,22 @@ const look: Look = {
 const read = (line: string, o: Here) => say(account(o), look, listed, line, o.here ?? null, { pasted: o.pasted === true });
 const name = (line: string): string => line.replace(/\n/g, ' / ');
 
+it('sizes a leveraged order as a share of available dollars, independent of leverage and equity', () => {
+  const money = { equity: parse('12345.99'), free: () => parse('10004.88') };
+  const draft = (line: string) => say({ ...account({ as: 'new' }), money }, look, listed, line, null, {}).draft;
+  for (const leverage of ['1', '5']) {
+    expect(draft(`long sol 50% ${leverage}x no stop`)).toMatchObject({ size: { in: 'quote', amount: '5002.44' } });
+  }
+  expect(draft('long sol risk 1% 5x stop 2%')).toMatchObject({ size: { in: 'risk', amount: '123.45' } });
+  for (const basis of ['notional', 'of available funds', 'of free margin']) {
+    expect(draft(`long sol risk 1% ${basis} 5x stop 2%`), basis).toBeNull();
+  }
+  expect(draft('long sol 50% notional 5x no stop')).toMatchObject({ size: { in: 'quote', amount: '5002.44' } });
+  for (const part of ['50% margin', '50% of my free margin', 'half of available margin', 'risk 1% of free margin', '101%', '0.00001%']) {
+    expect(draft(`long sol ${part} 5x no stop`), part).toBeNull();
+  }
+});
+
 const entry = 'entry';
 const sorted = (x: unknown): unknown =>
   Array.isArray(x)
@@ -659,7 +675,7 @@ describe('is right, and has to stay right', () => {
     do: 'open',
     market: 'BTC-PERP',
     side: 'long',
-    size: { in: 'risk', amount: '292.13' },
+    size: { in: 'risk', amount: '292.12' },
     kind: 'market',
     stop: '44100',
     target: 'none',

@@ -13,6 +13,8 @@ import { FOREIGN_WORDS } from '../../base/foreign-money';
 import { compileSpokenNumbers } from './numbers-spoken';
 import { corrects, eitherIn, restated } from './restate';
 
+export const MARGIN_SIZE = 'Margin and order value differ with leverage. Enter the order value in dollars or use % max on the ticket.';
+
 const FOREIGN_AMOUNT = new RegExp(`(?:[€£¥₹₩]\\s*\\d|\\b\\d+(?:\\.\\d+)?\\s*(?:${FOREIGN_WORDS})\\b)`, 'i');
 
 export interface DictationFix {
@@ -2285,6 +2287,14 @@ function scanSafetyVetoes(
   lookup: ReturnType<typeof marketLookup>,
 ): Omit<Extract<SpokenOutcome, { kind: 'veto' }>, 'meant'> | null {
   const low = postCorrectionText.toLowerCase();
+
+  // The chatter filter may otherwise drop the very words that change what the percentage buys.
+  if (/\b(?:risk|risking)\s+\d+(?:\.\d+)?%\s+(?:of\s+)?(?:(?:my|the)\s+)?(?:notional|free|available|margin)\b/i.test(rawBeforeRewrite)) {
+    return { kind: 'veto', field: 'size', words: 'Risk uses equity. Give a risk in dollars or a percentage of equity.', next: [] };
+  }
+  if (/\b(?:half|quarter|third|\d+(?:\.\d+)?%)\s+(?:of\s+)?(?:(?:my|the)\s+)?(?:available|free)\s+margin\b/i.test(rawBeforeRewrite)) {
+    return { kind: 'veto', field: 'size', words: MARGIN_SIZE, next: [] };
+  }
 
   // 1. Foreign currency attached to a number OR non-US dollar currency anywhere in raw input (checked on BOTH pre-number and post-number text!)
   const fx =
