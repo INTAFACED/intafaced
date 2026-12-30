@@ -1,8 +1,7 @@
 page.setDefaultTimeout(20000);
-await t.go('/trade/futures').catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(3000);
-const posts=[];
-await page.route('**/*', async r=>{ const q=r.request(); const u=new URL(q.url()); if (q.method()==='POST' && /order/i.test(u.pathname)) { posts.push(u.pathname); return r.abort('connectionreset'); } return r.fallback(); });
-print(await t.long('ETH', 100, {stop:false}).catch(e=>e.message.slice(0,600)));
-print('posts', posts);
-for (let i=0;i<8;i++){ await page.waitForTimeout(5000); const d=(await page.locator('dialog[open]').allInnerTexts()).join(' ').replace(/\s+/g,' '); print(i, d.slice(0,250), '| notices:', (await page.locator('.notice').allInnerTexts()).join(' / ')); if (/never|did not|didn’t|didn't|not placed|nothing/i.test(d)) break; }
-await t.snap('lost-order');
+await page.unrouteAll({behavior:'ignoreErrors'});
+const posts=[]; const on=q=>{ if(q.method()!=='GET') posts.push(q.method()+' '+new URL(q.url()).host+new URL(q.url()).pathname+' '+(q.postData()||'').slice(0,60)); }; page.on('request',on);
+await page.locator('dialog[open]').getByRole('button',{name:/Done/}).click().catch(()=>{});
+print(await t.close('ETH').catch(e=>e.message.slice(0,500)));
+page.off('request',on);
+print([...new Set(posts)].slice(0,30));
