@@ -1,11 +1,13 @@
 try{const f=t.f,wait=kit.wait,s=kit.squash,k=page.keyboard,btn=(name,within=page)=>within.getByRole('button',{name,exact:true}).filter({visible:true}).first();page.setDefaultTimeout(5500);
-await wait(1500)
-await f.fillTicket(page,{market:'ETH-PERP',side:'short',size:'0.1',price:'3050',stop:'3090'})
-await wait(1000)
+await wait(1300)
+const before=await t.fingerprint(),b=await t.state()
+if(b.fills.length===2&&b.orders.length===1&&b.positions[0].size==='0.2'&&await t.confirm(f.theTrade(page),[/0\.1 ETH/,/3,050/,/3,090/,/22\.85/],print)){
+print('resting',await t.state())
 print('ticket',await s(t.form))
-const check=await f.review(f.theTrade(page));print('review only',check.sends,check.words.replace(/\s+/g,' ').slice(0,590))
+const edit=await f.anotherStop(page,'ETH-PERP','3090')
+print('position', (await s(page.locator('dialog[open]'))).slice(0,430))
 await f.windowsAway(page)
-print('still',await t.state())
-print('positions',await f.positionsShown(page))
-print('history headers',await page.locator('section.ledger:visible .head').allInnerTexts())
+await t.confirm(f.cancel(page,'3050'),[/cancel/i,/ETH/],print)
+print('restored',before===await t.fingerprint(),await t.state())
+}
 }catch(e){print('step',e.message.split('\n')[0].slice(0,160))}
