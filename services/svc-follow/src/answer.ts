@@ -37,7 +37,7 @@ export function percent(part: Amount): string {
   return `${tenths < 0n ? '−' : ''}${size / 10n}${size % 10n === 0n ? '' : `.${size % 10n}`}%`;
 }
 /** The same for a loss: never shown smaller than it was. */
-const percentLost = (part: Amount): string => percent(part + ((SCALE / 1_000n - (part % (SCALE / 1_000n))) % (SCALE / 1_000n)));
+export const percentLost = (part: Amount): string => percent(part + ((SCALE / 1_000n - (part % (SCALE / 1_000n))) % (SCALE / 1_000n)));
 const many = (n: number, one: string, more = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : more}`;
 const seconds = (n: number): string => (n >= 60 && n % 60 === 0 ? many(n / 60, 'minute') : many(n, 'second'));
 
@@ -130,7 +130,7 @@ function inBitcoin({ fromMs, untilMs }: Answer, { sum, bitcoin }: Rests): Amount
   return start && end ? (sum.money * end) / start : null;
 }
 
-function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): string[] {
+export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): string[] {
   const { sum, terms } = rests;
   const { follower, between, theyMade, starts, guessed } = got;
   const { money } = sum;
@@ -159,9 +159,14 @@ function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): string[]
   // What makes the two results differ the most, down and up. A cent of a hundred dollars explains nothing.
   const by = steps.map(({ step, amount }) => ({ step, amount: parseAmount(amount) })).sort((a, b) => (a.amount < b.amount ? -1 : 1));
   const [took, spared] = [by[0], by.at(-1)];
-  if (took && -took.amount * 100n > money) out.push(`What took the most on the way to you: ${TAKES[took.step]}, ${dollars(-took.amount)}.`);
-  if (spared && spared.amount * 100n > money)
-    out.push(`What spared you the most: ${SPARES[spared.step] ?? TAKES[spared.step]}, ${dollars(spared.amount)}.`);
+  // Then the amounts between the two results only say how the way was cut, and this is what matters.
+  if (got.theirTrades <= ZERO) out.push('Copied one to one and without your limits, their trades would have used up all your money.');
+  else {
+    if (took && -took.amount * 100n > money)
+      out.push(`What took the most on the way to you: ${TAKES[took.step]}, ${dollars(-took.amount)}.`);
+    if (spared && spared.amount * 100n > money)
+      out.push(`What spared you the most: ${SPARES[spared.step] ?? TAKES[spared.step]}, ${dollars(spared.amount)}.`);
+  }
   if (follower.stoppedAtMs !== null)
     out.push(`Your loss limit would have ended it on ${new Date(follower.stoppedAtMs).toISOString().slice(0, 10)}.`);
   if (starts.length > 0) {
