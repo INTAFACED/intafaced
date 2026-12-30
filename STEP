@@ -1,53 +1,26 @@
-// The words come back after a reload, and the lab stops in the middle of a test.
-const cp = await import('node:child_process');
-const run = (c) => {
-  try {
-    return cp.execSync(c).toString().trim();
-  } catch (e) {
-    return 'code ' + e.status;
-  }
-};
-await page.reload();
-await page.waitForTimeout(6000);
-print('ideas after a reload: ' + (await page.locator('.lab-ideas').innerText().catch(() => 'none')));
-await page.locator('.lab-ideas .lab-idea').first().click();
-await page.getByRole('button', { name: 'Change the words' }).first().click();
-await page.waitForTimeout(500);
-print('words back: ' + (await page.locator('.lab-say textarea').inputValue()));
-await page.locator('.lab-say textarea').fill("Buy BTC when it falls 3% in a day, sell when it's up 2%, stop at 4%");
-await page.keyboard.press('Enter');
-await page.getByRole('button', { name: 'Yes, test this' }).waitFor({ timeout: 30000 });
-globalThis.wire = [];
-let killed = '';
-page.on('response', (r) => {
-  const p = new URL(r.url()).pathname;
-  if (/ideas|tests|strateg/.test(p)) globalThis.wire.push(at() + ' ' + r.request().method() + ' ' + r.status() + ' ' + p.replace(/[0-9a-f-]{30,}/g, 'id'));
-});
-page.on('request', (r) => {
-  if (killed || r.method() !== 'POST' || !/\/ideas\/[^/]+\/tests$/.test(new URL(r.url()).pathname)) return;
-  killed = 'sent ' + at();
-  // A moment for the row to be written, then the service goes.
-  setTimeout(() => {
-    killed += ', stopped ' + at() + ' ' + run("pkill -9 -f 'svc-strategy-la[b]/dist/index.js'");
-  }, 120);
-});
+// On the real lab: other coins, a changed number, side by side, the one final check, and the delete.
+const s = () => page.locator('main.lab').innerText();
+const say = async (what) => print('--- ' + what + ' ' + at());
 globalThis.t0 = Date.now();
-await page.getByRole('button', { name: 'Yes, test this' }).click();
-await page.waitForTimeout(3500);
-print(killed + '; the page says: ' + (await page.locator('.lab-longer, .lab-asks, .lab-answer').first().innerText().catch(() => 'nothing')));
-await t.snap('stopped', { type: 'png' });
-let last = '';
-for (let i = 0; i < 150; i++) {
-  if (await page.locator('main.lab.answered .lab-answer:not(.waits)').count()) break;
-  if (await page.locator('.lab-asks').count()) break;
-  const says = (await page.locator('.lab-longer, .lab-answer').first().innerText({ timeout: 300 }).catch(() => '')).replace(/\s+/g, ' ');
-  if (says.replace(/\d+:\d\d/, '') !== last) print(at() + ': ' + says.slice(0, 200));
-  last = says.replace(/\d+:\d\d/, '');
-  if (i === 12) await t.snap('stopped-later', { type: 'png' });
-  await page.waitForTimeout(1000);
-}
-await page.waitForTimeout(1000);
-print('then ' + at() + ': ' + (await page.locator('.lab-asks, .lab-answer').first().innerText().catch(() => 'nothing')).slice(0, 500));
-await t.snap('after-stop', { type: 'png' });
-print(globalThis.wire.join('\n'));
+await page.locator('.lab-asks').count();
+await page.getByRole('button', { name: 'ETH', exact: true }).first().click();
+await page.waitForTimeout(12000);
+await t.snap('other-coin', { type: 'png' });
+await say('ETH pressed'); print((await page.locator('main.lab').innerText()).match(/The same idea on other coins[\s\S]{0,400}/)?.[0]);
+const box = page.getByRole('textbox', { name: /Take profit/ }).first();
+await box.fill('3');
+await page.getByRole('button', { name: 'Test again' }).click();
+const t1 = Date.now();
+await page.waitForFunction(() => /now with/.test(document.querySelector('main.lab')?.innerText ?? '') && !document.querySelector('.lab-answer.waits'), null, { timeout: 60000 });
+print('changed number answered in ' + (Date.now() - t1) / 1000 + 's');
+await page.waitForTimeout(800);
+await t.snap('changed', { type: 'png' });
+await page.getByRole('button', { name: 'Compare' }).first().click();
+await page.waitForTimeout(1500);
+await t.snap('beside', { type: 'png' });
+await page.getByRole('button', { name: 'Final check, once' }).click();
+await page.waitForTimeout(700);
+await t.snap('final-ask', { type: 'png' });
+print((await s()).match(/Kept back[\s\S]{0,500}/)?.[0]);
+print('buttons: ' + (await page.locator('main.lab button').allInnerTexts()).join(' | '));
 print(globalThis.errors.join('|') || 'no errors');
