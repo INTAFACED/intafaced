@@ -1,4 +1,1 @@
-const main = () => page.getByRole('main').last();
-await main().getByRole('button',{name:/On BTC · Over/}).first().click({timeout:8000}); await page.waitForTimeout(4000);
-print('OVER', (await main().innerText()).replace(/\n+/g,' | ').slice(0,400));
-print((await main().innerText()).replace(/\n+/g,' | ').match(/What it did \| \d\d:\d\d.{0,300}/)?.[0]);
+print(String(await t.back()).slice(0,200));
