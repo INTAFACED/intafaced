@@ -1,3 +1,4 @@
 const p=await home('phone'); await p.page.goto('https://app.local-test.invalid/money/activity'); await kit.wait(6000);
-await p.page.getByText('0.0994 ETH at 2,430').first().click(); await kit.wait(2500); await p.snap('liq-detail');
-print((await p.page.locator('[role=dialog]').allInnerTexts()).join(' ').replace(/\s+/g,' ').slice(0,600));
+await p.page.getByText('0.0994 ETH at 2,430').first().click(); await kit.wait(2000);
+await p.page.getByText('This trade, from its first order on').click(); await kit.wait(4000); await p.snap('liq-timeline');
+print((await p.page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,200}(force|liquidat).{0,200}/i)?.[0] || 'no word force/liquidat; ' + (await p.page.locator('[role=dialog]').allInnerTexts()).join(' ').replace(/\s+/g,' ').slice(0,500));
