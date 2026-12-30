@@ -30,6 +30,7 @@ import {
   type SignalStore,
   type SignalTerms,
 } from './signal-store.js';
+import { holdsPermission } from './run-permission.js';
 import type { LiveRunEndReason, LiveRunRecord, LiveRunStore } from './store.js';
 import {
   accountNow,
@@ -189,6 +190,8 @@ export class SignalRuns {
       const { isSettled } = settled;
       const open = await this.openOf(venue, r);
       await this.deps.runs.beat(r.userId, r.runId, now, { ticks: r.strategyState.ticks + 1 });
+      // It can neither open nor close. What is open keeps its stop, and whatever its limits say is done as soon as it has a permission again.
+      if (!holdsPermission(r, now)) return void (await this.waitsForPermission(r, terms, { venue, open, hands }));
       // What closes goes on also while the figures of the day can't be read. What opens reads them itself, or doesn't open.
       const watched = await this.watch(r, terms, { venue, isSettled });
       if (watched.ends) return void (await this.stop(r, watched.ends, true));
@@ -204,6 +207,20 @@ export class SignalRuns {
       if (isGone(error)) return this.accountIsGone(r);
       await this.told(r, error);
     }
+  }
+
+  /** An opening is answered. A way out isn't lost: it is done with the next permission, or by the stop at the exchange before that. */
+  private async waitsForPermission(
+    r: LiveRunRecord,
+    terms: SignalTerms,
+    at: { venue: UserVenue; open: readonly UserVenuePosition[]; hands: RunHands },
+  ): Promise<void> {
+    await this.store.turnAway(r, { at: this.deps.now(), outcome: 'not opened: its permission to trade has run out' });
+    await this.follow(r, terms, at);
+    await this.toldOnce(
+      r,
+      'Its permission to trade has run out. It opens and closes nothing until you give it a new one. What is open keeps its stop.',
+    );
   }
 
   /** It trades no more from this moment on. `closes`: what is open is closed as well, however long that takes. */
@@ -537,6 +554,7 @@ export class SignalRuns {
     if (signal.isOvertaken) return 'not opened: a way out came in after it';
     const held = open.find((one) => one.symbol === terms.symbol);
     if ((held?.side ?? 'flat') === signal.target) return held ? 'held' : 'flat';
+    if (!holdsPermission(r, this.deps.now())) return null;
     if (held) {
       const key = signalOrderKey(r.runId, signal.candle, 'close');
       // An alert can be held back on its way. One that is too old to open says nothing about now, unless it only wants out or already began.
@@ -812,7 +830,7 @@ export class SignalRuns {
   /** A stopped run goes on until nothing of it is open or unanswered. So an order that fills while it is being stopped is closed too. */
   private async finish(r: LiveRunRecord, terms: SignalTerms, hands: RunHands): Promise<void> {
     try {
-      if (terms.wantsFlat && r.permission === 'revoked') {
+      if (terms.wantsFlat && !holdsPermission(r, this.deps.now())) {
         await this.store.wantFlat(r, false);
         await this.log(r, 'needs_you', 'It can’t close what is open, because its permission is gone. Close it with your own wallet.');
         return;
@@ -892,10 +910,12 @@ export class SignalRuns {
 
   /** Something could not be read or done. It is said once, and tried again. */
   private async told(r: LiveRunRecord, error: unknown): Promise<void> {
-    const why = messageOf(error);
-    if (this.trouble.get(r.runId) === why) return;
-    this.trouble.set(r.runId, why);
-    await this.log(r, 'waits', `It opens nothing right now: ${why}. A position keeps its stop at the exchange.`);
+    await this.toldOnce(r, `It opens nothing right now: ${messageOf(error)}. A position keeps its stop at the exchange.`);
+  }
+  private async toldOnce(r: LiveRunRecord, words: string): Promise<void> {
+    if (this.trouble.get(r.runId) === words) return;
+    this.trouble.set(r.runId, words);
+    await this.log(r, 'waits', words);
   }
 }
 
