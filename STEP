@@ -1,10 +1,15 @@
 page.setDefaultTimeout(6000);
-for (let i = 0; i < 3 && /Allow/.test((await see()).action); i++) { await form.locator('.orderAction button').last().click(); await page.waitForTimeout(2500); }
-print('action', (await see()).action);
-globalThis.bookNow = async () => (await kit.venueBook(user).catch((e) => String(e)));
-const h = await t.holdBack('place', {}).catch((e) => String(e)); print('hold back', typeof h === 'string' ? h.slice(0, 300) : Object.keys(h));
-globalThis.h = h;
-await form.locator('.orderAction button').last().click(); await page.waitForTimeout(1800);
-print('review', (await page.locator('dialog[open]').innerText()).replace(/\n+/g, ' | ').slice(0, 900));
-print('buttons', await page.locator('dialog[open] button').allTextContents());
-await t.snap('review');
+h.letGo?.();
+const before = await bookNow(); print('exchange before', before.orders?.length, before.positions?.length);
+if (!(await page.locator('dialog[open]').count())) { await form.locator('.orderAction button').last().click(); await page.waitForTimeout(1500); }
+const confirm = page.locator('dialog[open] button').filter({ hasText: /^Confirm/ });
+if (!(await confirm.count()) || await confirm.isDisabled()) print('review waits', await page.locator('dialog[open]').innerText());
+await page.evaluate(() => { const b = [...document.querySelectorAll('dialog[open] button')].find((x) => /^Confirm/.test(x.textContent)); b.click(); setTimeout(() => document.querySelector('dialog[open]')?.dispatchEvent(new Event('cancel', { cancelable: true })), 0); });
+await page.waitForTimeout(1500);
+print('dialog', await page.locator('dialog[open]').innerText().then((x) => x.slice(0, 300), () => 'closed'));
+print('said', await page.locator('[role=status]:visible, [role=alert]:visible').allInnerTexts());
+const after = await bookNow(); print('exchange after', after.orders?.length, after.positions?.length);
+if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape');
+await page.waitForTimeout(400);
+await list('ETH'); print('ETH', await see()); await list('BTC'); print('BTC back', await see());
+await t.snap('stopped');
