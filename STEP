@@ -1,5 +1,5 @@
 const p=await home('phone'); const pg=p.page;
-await pg.getByRole('button',{name:'Sell',exact:true}).last().click(); await pg.waitForTimeout(3000);
+await pg.getByRole('button',{name:/^Ethereum \d/}).first().click(); await pg.waitForTimeout(4000); await pg.getByRole('button',{name:'Sell',exact:true}).last().click(); await pg.waitForTimeout(3000);
 if (await pg.getByText('From my wallet').count()) await pg.getByText('From my wallet').first().click(); await pg.waitForTimeout(3000);
 await pg.getByText('If it falls',{exact:true}).last().click(); await pg.waitForTimeout(1500);
 await pg.getByRole('button',{name:'25%'}).click(); await pg.waitForTimeout(2000); await p.snap('ph-sell');
