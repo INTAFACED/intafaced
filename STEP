@@ -1,7 +1,3 @@
-await page.goto('https://app.local-test.invalid/trade/futures?from=film&layout=pro&place=positions').catch(e=>print(String(e).slice(0,200)));
-print(page.url().replace(/\?.*/,''));
-await page.setViewportSize({width:1440,height:900});
-await t.draws(5).catch(()=>{});
-await page.waitForTimeout(8000);
+await page.waitForTimeout(6000);
 await t.snap('pro-1440');
-print((await page.locator('body').innerText()).slice(0,2500));
+print((await page.locator('body').innerText()).slice(0,3000));
