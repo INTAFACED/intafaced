@@ -1,0 +1,6 @@
+await page.goto(new URL(page.url()).origin + '/lab');
+await page.locator('.lab-say textarea').fill("Buy ETH on the 1 hour chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%");
+const press = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click({ timeout: 40000 });
+await press('Read it back to me');
+await press('Yes, test this');
+print('started');
