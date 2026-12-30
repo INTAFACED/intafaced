@@ -35,20 +35,28 @@ await wait(700)
 print({receipt,declined:await has(/Declined/)})
 return receipt
 }
-stage='new review'
-if(!await guarded()||fillsFor(await own()).length)return print('not ready')
-await go('/trade/futures?symbol='+t.coin+'-PERP')
-const review=await t.long(t.coin,40,{stop:false,send:false})
-const size=await page.locator('[data-label="Size"] input').first().inputValue({timeout:2500})
-const quote=await page.locator('[data-label="Size"]').first().innerText()
-print({requested:Number(size)===40,quote:/USD/.test(quote),ticker:review.includes(t.coin)})
-if(!review.includes(t.coin)||Number(size)!==40||!/USD/.test(quote))return
-await submit(false)
-const after=await own(), p=positionFor(after), f=fillsFor(after)
-print({filled:f.length,oneOrder:new Set(f.map(x=>x.venueClientOrderId)).size===1,local:onlyNew(after),matched:!!p&&p.side==='long'&&kit.units(p.size)===f.reduce((a,b)=>a+kit.units(b.amount),0n),ownOrder:after.copy.traded,distinct:onlyHere(after)})
-if(p&&f.length){t.mySize=p.size;t.entry=f.map(x=>x.fillId)}
-stage='home'
+const check=s=>{
+const f=fillsFor(s), entries=f.filter(x=>x.side==='buy'),exits=f.filter(x=>x.side==='sell')
+const sum=xs=>xs.reduce((a,b)=>a+kit.units(b.amount),0n)
+const signed=x=>x==null?0n:String(x).startsWith('-')?-kit.units(String(x).slice(1)):kit.units(x)
+const net=f.reduce((a,b)=>a+signed(b.settledPnl??b.realisedPnl)-signed(b.venueFee)-signed(b.builderFee),0n)
+print({sameCopy:onlyHere(s),entryPersisted:entries.length===t.entry.length&&entries.every(x=>t.entry.includes(x.fillId)),localTimes:onlyNew(s),entryOrders:new Set(entries.map(x=>x.venueClientOrderId)).size,exitOrders:new Set(exits.map(x=>x.venueClientOrderId)).size,filledOnce:new Set(f.map(x=>x.fillId)).size===f.length,balanced:sum(entries)===sum(exits)&&sum(entries)===kit.units(t.mySize),flatMarket:freeMarket(s,t.coin),netUnits:exits.length?String(net):null})
+}
+stage='verify reload'
+await page.reload({waitUntil:'domcontentloaded'})
+await wait(3500)
+const s=await own()
+print({persisted:await has(/Opened by you:.*DOGE/i),samePosition:positionFor(s)?.size===t.mySize,entryID:fillsFor(s).some(f=>t.entry.includes(f.fillId)),history:await has(/Since this copy|Earlier history unavailable/),copy:onlyHere(s)})
+if(!await guarded()||positionFor(s)?.size!==t.mySize||fillsFor(s).some(f=>!t.entry.includes(f.fillId)))return
+stage='close review'
+await go('/trade/futures?symbol='+t.coin+'-PERP&layout=pro&place=positions')
+const review=await t.close(t.coin,{send:false})
+if(!review.includes(t.coin))return print('market mismatch')
+await submit(true)
+check(await own())
+stage='check closed'
 await go('/home')
-await wait(2900)
-print({onCopy:await has(/Your copy/),ownLabel:await has(new RegExp('Opened by you:.*'+t.coin,'i')),history:await has(/Since this copy|Earlier history unavailable/),clears:await btn(/^Clear$/).count()})
+await wait(2300)
+check(await own())
+print({noLiveLabel:!await has(/Opened by you:.*DOGE/i),clears:await btn(/^Clear$/).count()})
 }catch(e){print({stoppedAt:stage,timeout:e.name==='TimeoutError'})}
