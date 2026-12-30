@@ -367,7 +367,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   assert.equal(onBeta(all).length, all.length - 2);
   const page = [{ name: 'x', host: 'x.intafaced.com', port: 1, waitsOnBeta: 'why' }];
   assert.equal(pagesBeside('https://beta.intafaced.com', 'on', page), '');
-  assert.equal(pagesBeside('https://app.local-test.invalid', 'all', page), 'x=https://x.local-test.invalid|http://127.0.0.1:1');
+  assert.equal(pagesBeside('https://app.local-test.invalid', 'all', page), 'https://app.local-test.invalid,x=http://127.0.0.1:1');
 });
 
 // Catches: another room that can speak to the beta's services, and a room that doesn't start because that one word isn't there yet.

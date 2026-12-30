@@ -329,11 +329,13 @@ export const walletNodesWith = (known, which = process.env.LOCAL_STACK_ROOMS, ro
  * What svc-edge reads to say which pages people can open now (`services/svc-edge/src/rooms-door.ts`). Beside the beta each stands under its own
  * name, and beside an app at another address, as on a walk's machine, under the same word there. An app without a public address offers none.
  */
-export const pagesBeside = (publicOrigin, which = process.env.LOCAL_STACK_ROOMS, rooms = ROOMS) =>
-  beside(publicOrigin ? rooms : [], which)
+export const pagesBeside = (publicOrigin, which = process.env.LOCAL_STACK_ROOMS, rooms = ROOMS) => {
+  // Only the loopback URLs are upstreams. The browser links are siblings of the app, named by the room.
+  const pages = beside(publicOrigin ? rooms : [], which)
     .filter(({ host }) => host)
     .map(({ name, host, port }) => {
-      const zone = new URL(publicOrigin).hostname.replace(/^[^.]+/, '');
-      return `${name}=https://${host.replace(/\..*$/, zone)}|http://127.0.0.1:${port}`;
-    })
-    .join(',');
+      if (host.split('.')[0] !== name) throw new Error(`The page for ${name} must use its own name`);
+      return `${name}=${here(port)}`;
+    });
+  return pages.length ? [publicOrigin, ...pages].join(',') : '';
+};

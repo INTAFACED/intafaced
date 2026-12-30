@@ -81,7 +81,7 @@ const schema = baseEnvSchema
         .string()
         .optional()
         .refine((v) => pageRooms(v) !== null, {
-          message: 'EDGE_PAGE_ROOMS takes name=https://its.page|http://where-it-answers, with a comma between two',
+          message: 'EDGE_PAGE_ROOMS takes the app origin and named local probes, or explicit page and probe pairs',
         }),
 
       EDGE_BODY_LIMIT_BYTES: z.coerce
