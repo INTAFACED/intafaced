@@ -45,12 +45,15 @@ import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
+import type { Going } from './from-wallet';
+import { fromWalletLater } from './from-wallet/later';
 import { createLasts, type Counted } from './lasts';
 import { createLines, createSoldLine, createStopSold, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
+import { nodeFor, pay as payFrom } from './moves/sending/pay';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { alone } from './moves/sending/alone';
@@ -81,11 +84,12 @@ import {
   userId,
   venue,
   venueStatus,
+  wallet,
   walletNow,
   type Reading,
 } from './services';
 import { sharedLater } from './shared-link';
-import { derive, has, lazyLive, LOADING, map, perKey, type Answer, type Get } from './store';
+import { derive, has, lazyLive, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
 import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
@@ -391,6 +395,42 @@ const shared = sharedLater(
       }),
     ),
   ),
+);
+
+const runsNow = (name: string): Store<boolean> =>
+  derive((get) => {
+    const rooms = get(nextDoor);
+    return rooms.is === 'known' && rooms.value.some((one) => one.name === name);
+  });
+const waitsNow = <T>(k: Known<readonly T[]>): readonly T[] => ('value' in k ? k.value : []);
+const walletRuns = runsNow('onchain'),
+  goings = kept<readonly Going[]>('from-wallet-goings', []);
+const fromWallet = fromWalletLater(
+  later(() =>
+    import('./from-wallet').then(({ createFromWallet }) =>
+      createFromWallet({
+        api: () => api.read(),
+        userId,
+        address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+        sign,
+        node: nodeFor,
+        async reach(address, chainId) {
+          if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
+          return nodeFor(address, chainId);
+        },
+        pay: payFrom,
+        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
+        again: reloadVenueReads,
+        goings,
+        runs: walletRuns,
+        price: (coin) => {
+          const now = market.quotes.read();
+          return 'value' in now ? ((now.value[`${coin}-USDC`] ?? now.value[`${coin}-PERP`])?.mark ?? null) : null;
+        },
+      }),
+    ),
+  ),
+  derive((get) => get(userId) !== null && (get(walletRuns) || waitsNow(get(goings)).length > 0)),
 );
 
 /** What our service watches for this person: price alerts, and orders that wait. Both are one list, read once. */
@@ -877,6 +917,7 @@ const plug: Plug = {
   lines: oneLine.lines,
   stopSold: createStopSold(soldFrom),
   shared,
+  fromWallet,
   holds: orders.holds,
   told: orders.told,
   became: orders.became,
