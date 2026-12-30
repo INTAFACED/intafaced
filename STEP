@@ -1,3 +1,3 @@
-globalThis.b2=await home('laptop'); globalThis.p2=b2.page; await p2.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(6000); print(await wal());
-await p2.getByRole('button',{name:/Buy ETH for \$30, 12 times/}).filter({visible:true}).last().click(tm); await S(1200); await p2.getByRole('button',{name:'Put it away',exact:true}).filter({visible:true}).last().click(tm); await S(4000); print('put away:', await wal()); await b2.snap('m4-away');
-await p2.reload(); await S(6000); print('reloaded:', await wal());
+const allows=async()=>{const s=await body(p2); const i=s.lastIndexOf('What it allows'); return s.slice(i,i+420)};
+await p2.getByRole('button',{name:/What it allows/}).filter({visible:true}).last().click(tm).catch(async()=>{ await p2.getByText('What it allows',{exact:true}).filter({visible:true}).last().click(tm) }); await S(1500); print(await allows()); await b2.snap('m5-allows');
+const b=p2.locator('button:visible').filter({hasText:/no order needs|Take away what|Lower/i}).last(); print('button', await b.count(), await b.innerText().catch(()=>'')); if(await b.count()){ await b.click(tm); await S(8000); print(await allows()); await b2.snap('m6-lowered') }
