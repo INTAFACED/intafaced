@@ -1072,7 +1072,9 @@ export function find(s: Seen, words: string): readonly Group[] {
     ((!fallbackLine.off && fallbackLine.thing.said.draft) || (s.spoken?.() && fallbackLine.thing.said.next.length > 0)),
   );
   const typedNow = typedConflict || lineWins ? null : typedDirect,
-    line = typedConflict ? null : lineWins ? fallbackLine : typedNow ? null : lineRow(s, text, names);
+    rawLine = typedConflict ? null : lineWins ? fallbackLine : typedNow ? null : lineRow(s, text, names),
+    matchedOrderRef = rawLine?.off ? list(s.plug.orders).some((o) => orderRefFit(typed, o) !== null) : false,
+    line = matchedOrderRef ? null : rawLine;
   if (line?.id === 'step:none') return [{ title: 'Trade', rows: [line] }];
   // Spoken disambiguation: show ONLY the question heading (e.g. "$50 or $15?") and its human-readable answers,
   // with NO duplicate disabled line row and NO unrelated search noise.

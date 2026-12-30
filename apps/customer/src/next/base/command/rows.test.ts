@@ -2527,6 +2527,10 @@ it('finds an open order in Search by its venue or client order reference, with o
   expect(find('cancel 172ed2f2-1-2').map((r) => [r.id, r.note])).toEqual([
     ['order:0x12d1e36c2b657b65ee01b524e03aa3be', '2 at 2,850.0 · waiting · 172ed2f2-1-2'],
   ]);
+  // Typing "cancel <order-ref>" should not show a refused trade-line row above the matched order.
+  box.open();
+  box.type('cancel 172ed2f2-1-2');
+  expect(box.read().rows.map((r) => r.id)).toEqual(['order:0x12d1e36c2b657b65ee01b524e03aa3be']);
   expect(find('0x74bce15001dc7da59c020bd73e7e84f6').map((r) => r.id)).toEqual(['order:0x74bce15001dc7da59c020bd73e7e84f6']);
   expect(find('74bce150').map((r) => r.id)).toEqual(['order:0x74bce15001dc7da59c020bd73e7e84f6']);
   // Short strings under 4 characters must not spuriously match hex references.
