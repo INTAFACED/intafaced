@@ -1,1 +1,2 @@
-await S(7000); print(Date.now()-t1,(await say()).slice(15,600)); print(log.join("\n")); print(JSON.stringify(counts)); await t.snap("m3-stop");
+globalThis.toLimit=async(p,amount='100')=>{ await toWallet(p); await p.getByText('At a price',{exact:true}).last().click(tm); await S(400); print(await p.locator('input:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||'')+'|'+x.placeholder+'|'+x.value))); };
+await toLimit(page); print((await say()).slice(15,700)); await t.snap('m4-form');
