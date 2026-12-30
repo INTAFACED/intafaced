@@ -1,9 +1,7 @@
-const pages=globalThis.f1.browser.contexts().flatMap(c=>c.pages());
-let n=0; const names=[];
-for(const pg of pages){ const find=pg.getByRole('button',{name:/Others can find me by it/}); if(!(await find.count())) continue;
- const nm=await pg.getByRole('button',{name:/the name others see/}).first().innerText().catch(()=>null); if(!nm) continue;
- const state=()=>find.first().evaluate(e=>e.querySelector('.y-switch')?.getAttribute('aria-label'));
- for(let k=0;k<3 && await state()!=='on';k++){ await find.first().click(); await pg.waitForTimeout(3000); }
- if(await state()==='on'){ names.push(nm.match(/trader_\w+/)[0]); n++; } }
-globalThis.names=[...new Set(names)];
-print('contexts',pages.length,'findable',globalThis.names.length);
+const pg=globalThis.pp;
+const s=()=>pg.getByRole('dialog').last();
+const box=s().getByRole('textbox');
+const said=[];
+for(const n of globalThis.names){ await box.first().fill('@'+n); await s().getByRole('button',{name:'Add'}).first().tap(); await pg.waitForTimeout(4500); const t=await s().innerText(); said.push((t.match(/(Nobody here[^\n]*|[^\n]*so far)/g)||[]).join(' / ').replace(/trader_\w+/g,'friend')); }
+print(said.join('\n'));
+print(await s().getByRole('button',{name:'Look at it once more'}).isEnabled());
