@@ -890,7 +890,7 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
     { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 20, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 20 }] },
   ];
 
-  async function practiceEntry(mode: 'rapid' | 'lost' | 'offline' | 'refuse' | 'stale') {
+  async function practiceEntry(mode: 'rapid' | 'lost' | 'offline' | 'refuse' | 'stale' | 'rest', older = '0', loseClose = false) {
     let clockMs = TEST_NOW_MS;
     const practiceStore = new PracticeStore(':memory:');
     const practice = new PracticeVenue({
@@ -958,6 +958,11 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
                 await target.submit(prepared, sig);
                 return { definite: false as const, reason: 'connection_lost' as const };
               }
+            }
+            if (loseClose && prepared.intent.kind === 'place_order' && prepared.intent.reduceOnly && !prepared.intent.trigger) {
+              loseClose = false;
+              await target.submit(prepared, sig);
+              return { definite: false as const, reason: 'connection_lost' as const };
             }
             if (mode === 'refuse' && prepared.intent.kind === 'cancel_order') {
               cancelCalls += 1;
@@ -1070,8 +1075,21 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
         accepted: true,
       });
 
+      if (older !== '0') {
+        const opened = await door.prepare(person, {
+          owner,
+          signer: { role: 'owner', address: owner },
+          intent: plain({ clientOrderKey: `order:${owner}:${ETH}:older`, amount: a(older) }),
+        });
+        expect((await door.submit(person, opened.actionKey, await signOwner(opened.prepared))).outcome).toMatchObject({
+          accepted: true,
+          order: { filled: a(older) },
+        });
+        clockMs += 25;
+      }
+
       // Place a 1 ETH limit buy entry at 3000 with an attached stop-loss at 2850, while only 0.5 ETH is on the ask book so it partially fills 0.5!
-      setMarket('2999', '3000', '3000', '0.5');
+      setMarket('2999', mode === 'rest' ? '3001' : '3000', '3000', '0.5');
       const baseKey = `order:${owner}:${ETH}:takeback`;
       const bundle: PlaceUserOrdersIntent = {
         kind: 'place_orders',
@@ -1155,6 +1173,76 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
       throw err;
     }
   }
+
+  // Catches: signing a stop after its mark passed, or selling an older position on a retry. The initial stop fires before the engine reads the burst.
+  it.each([
+    { rebound: false, older: '0', loseClose: false },
+    { rebound: true, older: '0.2', loseClose: true },
+  ])('closes only this entry through a fast crossing, rebound=$rebound', async ({ rebound, older, loseClose }) => {
+    const t = await practiceEntry('rapid', older, loseClose);
+    try {
+      const sales = async () =>
+        (await t.practice.fills(t.acct, new Date(0))).value.filter((f) => f.side === 'sell').map((f) => formatAmount(f.amount));
+      t.trade('0.1');
+      t.trade('0.15');
+      t.advance(1);
+      t.setMarket('2840', '2841', '2840', '0.025');
+      if (rebound) {
+        t.advance(2);
+        t.setMarket('3000', '3001', '3000');
+      }
+      expect(await sales()).toEqual(['0.5']);
+      await vi.waitFor(async () => expect(await sales()).toEqual(['0.5', '0.275']));
+      for (let i = 0; i < 3; i++) {
+        t.advance(1000);
+        t.setMarket('2999', '3001', '2840');
+        await t.exits.tick();
+      }
+      expect(await sales()).toEqual(['0.5', '0.275']);
+      expect((await t.practice.positions(t.acct)).value[0]?.size ?? ZERO).toBe(a(older));
+      expect((await t.practice.openOrders(t.acct)).value.filter(exitProtectsNow)).toHaveLength(0);
+    } finally {
+      t.practiceStore.close();
+    }
+  });
+
+  // Catches: using a cached market list while the position is already past its stop, even before a first partial stop exists.
+  it('uses the current practice mark for the first fill inside the market cache window', async () => {
+    const t = await practiceEntry('rest');
+    try {
+      expect((await t.practice.positions(t.acct)).value).toHaveLength(0);
+      await t.practice.markets(null);
+      t.trade('0.1');
+      t.advance(1);
+      t.setMarket('2840', '2841', '2840', '0.025');
+      await vi.waitFor(async () => expect((await t.practice.positions(t.acct)).value).toHaveLength(0));
+      expect((await t.practice.fills(t.acct, new Date(0))).value.filter((f) => f.side === 'sell').map((f) => f.amount)).toEqual([
+        a('0.125'),
+      ]);
+    } finally {
+      t.practiceStore.close();
+    }
+  });
+
+  // Catches: applying an earlier crossing to a later fill of the same entry, or marking that later fill covered without placing its stop.
+  it('arms a separate stop for a new fill after the rebound', async () => {
+    const t = await practiceEntry('rapid');
+    try {
+      t.trade('0.1');
+      t.advance(1);
+      t.setMarket('2840', '2841', '2840', '0.025');
+      t.advance(2);
+      t.setMarket('3000', '3001', '3000');
+      t.trade('0.15');
+      await vi.waitFor(() => t.check('0.15'));
+      expect((await t.practice.fills(t.acct, new Date(0))).value.filter((f) => f.side === 'sell').map((f) => f.amount)).toEqual([
+        a('0.5'),
+        a('0.125'),
+      ]);
+    } finally {
+      t.practiceStore.close();
+    }
+  });
 
   // Catches: later fills waiting for the next five-second read. Counting the attached stop or checking only after a full fill hides it.
   it('covers each new practice fill between ticks, then retires every part when the native stop takes over', async () => {

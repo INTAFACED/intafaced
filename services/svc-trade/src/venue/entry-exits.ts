@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { compare, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, compare, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import type { EventBus } from '@intafaced/events';
 import type { entryExitSchema } from '@intafaced/contracts/trade-entry-exits-procedures';
@@ -72,6 +72,7 @@ interface ClosedPart {
 }
 
 interface Covered {
+  readonly lastTriggerId: string | null;
   readonly covered: Amount;
   readonly closed: readonly ClosedPart[];
   readonly sent: number;
@@ -369,7 +370,9 @@ export class VenueEntryExits {
     }
     let approved = true;
     for (const { row, part, due } of open) {
-      const did = await inOrderLane(() => this.protect(row, { venue, account, entry, due, n: part.sent + 1, refused: part.refused }));
+      const did = await inOrderLane(() =>
+        this.protect(row, { venue, account, entry, due, lastTriggerId: part.lastTriggerId, n: part.sent + 1, refused: part.refused }),
+      );
       if (did === 'closed') return approved;
       if (did === 'unapproved') approved = false;
     }
@@ -465,6 +468,7 @@ export class VenueEntryExits {
     const numberOf = (key: string) => Number(key.slice(partPrefix(row).length + 1).split(':')[0]);
     const parts = stored.map((part) => ({ part, n: numberOf(part.businessKey) })).sort((x, y) => x.n - y.n);
     let covered = ZERO;
+    let lastTriggerId: string | null = null;
     const closed: ClosedPart[] = [];
     let refused: RefusedPart | null = null;
     for (const { part } of parts) {
@@ -492,9 +496,10 @@ export class VenueEntryExits {
       refused = null;
       const through = sub(parseAmount(part.businessKey.slice(part.businessKey.lastIndexOf(':') + 1)), sub(intent.amount, done));
       if (!intent.trigger) closed.push({ from: covered, to: through });
+      else if (practice) lastTriggerId = venueClientOrderId(row.venueId, part.businessKey);
       covered = max(covered, through);
     }
-    return { covered, closed, sent: parts.at(-1)?.n ?? 0, refused };
+    return { lastTriggerId, covered, closed, sent: parts.at(-1)?.n ?? 0, refused };
   }
 
   private async done(actor: Principal, intent: PlaceUserOrderIntent, order: UserVenueOrder | null): Promise<Amount | null> {
@@ -504,9 +509,39 @@ export class VenueEntryExits {
     return last && known(last) ? last.filled : null;
   }
 
+  /** A practice mark can rebound before we read it. Only the already approved stop of this entry
+   * proves it fired. The venue records fills in sequence, including a book fill at the very same millisecond. */
+  private async crossedThrough(
+    row: EntryExit,
+    { venue, account }: { venue: UserVenue; account: UserVenueAccount },
+    id: string,
+  ): Promise<Amount> {
+    const stop = (await venue.orderByClientId(account, id)).value;
+    if (!stop?.reduceOnly || stop.symbol !== row.symbol || stop.side !== row.side || stop.filled === ZERO) return ZERO;
+    const trigger = stop.trigger;
+    if (trigger?.state !== 'triggered' || trigger.role !== row.kind || trigger.price !== row.triggerPrice || !trigger.triggeredAt)
+      return ZERO;
+    const entryCloid = venueClientOrderId(row.venueId, row.entryKey);
+    let through = ZERO;
+    for (const fill of (await venue.fills(account, row.createdAt)).value) {
+      if (fill.symbol !== row.symbol) continue;
+      if (fill.venueClientOrderId === id) return through;
+      if (fill.venueClientOrderId === entryCloid && fill.filledAt <= trigger.triggeredAt) through = add(through, fill.amount);
+    }
+    return ZERO;
+  }
+
   private async protect(
     row: EntryExit,
-    at: { venue: UserVenue; account: UserVenueAccount; entry: UserVenueOrder; due: Amount; n: number; refused: RefusedPart | null },
+    at: {
+      venue: UserVenue;
+      account: UserVenueAccount;
+      entry: UserVenueOrder;
+      due: Amount;
+      lastTriggerId: string | null;
+      n: number;
+      refused: RefusedPart | null;
+    },
   ): Promise<Protected> {
     const { venue, account, entry, due, n, refused } = at;
     const fail = async (why: string) => {
@@ -525,8 +560,16 @@ export class VenueEntryExits {
       return 'done';
     }
     this.positionGone.delete(row.id);
-    const amount = min(due, position.size);
-    await uncovered(amount);
+    // The practice listing caches a mark for a second. The position carries the mark used by the engine now.
+    const practiceStop = venue.venue.practice && row.kind === 'stop_loss' && row.triggerSource === 'mark';
+    const liveCross = practiceStop && crossed(row, position.markPrice);
+    const covered = sub(entry.filled, due);
+    const hit = practiceStop && !liveCross && at.lastTriggerId ? await this.crossedThrough(row, at, at.lastTriggerId) : ZERO;
+    const rebound = hit > covered;
+    const through = rebound ? min(hit, entry.filled) : entry.filled;
+    const outstanding = min(due, position.size);
+    const amount = min(sub(through, covered), outstanding);
+    await uncovered(outstanding);
     const scope = { userId: row.userId, venueId: row.venueId, owner: row.owner, kind: 'protections' as const };
     if (!(await this.deps.keys.statusOnVenue({ userId: row.userId, kind: 'protections', venue, account })).approved) return 'unapproved';
     const signing = await this.deps.keys.signingKeyFor(scope, { venue });
@@ -537,7 +580,7 @@ export class VenueEntryExits {
     if (!market) return fail(`${venue.venue.displayName} no longer lists ${row.symbol}`);
     // Practice refuses a stop while prices are away. Keep the amount due, including when the feed drops during signing.
     if (venue.venue.practice && market.status === 'cancel_only') return 'done';
-    const mark = passedMark(row, market);
+    const mark = practiceStop ? (liveCross ? position.markPrice : rebound ? row.triggerPrice : null) : passedMark(row, market);
     const passed = mark !== null;
     if (refused && !(passed && (refused.trigger || ranPast(row.side, mark, refused.price)))) return fail(refused.why);
     const from = mark ?? row.triggerPrice;
@@ -559,7 +602,7 @@ export class VenueEntryExits {
       reduceOnly: true,
       ...(passed ? {} : { trigger: { price: row.triggerPrice, source: row.triggerSource, role: row.kind } }),
       parentClientOrderKey: null,
-      clientOrderKey: `${partPrefix(row)}:${n}:${formatAmount(entry.filled)}`,
+      clientOrderKey: `${partPrefix(row)}:${n}:${formatAmount(through)}`,
       builderFee: null,
     };
     let refusal: string;
@@ -576,7 +619,11 @@ export class VenueEntryExits {
       if (outcome.accepted) {
         const done = await this.done(admitted.actor, intent, outcome.order);
         if (done !== ZERO) {
-          if (done !== null) await this.deps.store.setUnprotected(row.id, sub(amount, done), this.deps.now());
+          if (done !== null) {
+            await this.deps.store.setUnprotected(row.id, sub(outstanding, done), this.deps.now());
+            // A later fill in this same read was never through its stop. Protect it separately after this close is recorded.
+            if (through < entry.filled) void this.check(row);
+          }
           return passed ? 'closed' : 'done';
         }
         refusal = NOTHING_FILLED;
@@ -627,9 +674,12 @@ function refusedPart(row: EntryExit, intent: PlaceUserOrderIntent, detail: strin
 
 function passedMark(row: EntryExit, market: UserVenueMarket | undefined): Amount | null {
   if (row.triggerSource !== 'mark' || !market?.mark.known) return null;
-  const mark = market.mark.value;
+  return crossed(row, market.mark.value) ? market.mark.value : null;
+}
+
+function crossed(row: EntryExit, mark: Amount): boolean {
   const above = (row.kind === 'take_profit') === (row.side === 'sell');
-  return (above ? compare(row.triggerPrice, mark) <= 0 : compare(row.triggerPrice, mark) >= 0) ? mark : null;
+  return above ? compare(row.triggerPrice, mark) <= 0 : compare(row.triggerPrice, mark) >= 0;
 }
 
 const ranPast = (side: 'buy' | 'sell', mark: Amount, worst: Amount) =>
