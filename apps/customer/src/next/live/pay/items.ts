@@ -124,11 +124,13 @@ const LINK: Record<Exclude<Link['state'], 'to_sign' | 'leaving'>, PayState> = {
   missed: 'never left',
   unclear: 'unsure',
 };
+/** Its money is its sender's again, or on its way there. Then it is nobody else's, whoever had signed for it. */
+export const isBack = (l: Link): boolean => l.goes === 'back' || l.state === 'returned' || l.state === 'missed';
 export function ofLink(l: Link, url: string | null): PayItem | null {
   if (l.state === 'to_sign') return null;
   const mine = l.from.me,
-    back = l.goes === 'back',
-    elses = !mine && !l.collectedBy?.me && !back && (l.state === 'collected' || l.state === 'leaving'),
+    back = isBack(l),
+    elses = !mine && (back || (!l.collectedBy?.me && (l.state === 'collected' || l.state === 'leaving'))),
     // In a wallet already: then it is there, and `final` says whether the network could still undo it. In somebody else's it is over for whoever looks.
     state: PayState = elses
       ? 'ended'
@@ -145,16 +147,16 @@ export function ofLink(l: Link, url: string | null): PayItem | null {
     id: l.id,
     kind: 'link',
     way: mine ? 'out' : 'in',
-    who: mine ? (l.collectedBy ? payee(l.collectedBy) : null) : payee(l.from),
+    who: mine ? (l.collectedBy && !back ? payee(l.collectedBy) : null) : payee(l.from),
     amount: l.amount,
-    note: l.note || null,
+    note: (!elses && l.note) || null,
     at: time(l.createdAt),
     state,
     final: l.final,
     waits: l.waitsFor,
     ends: time(l.openUntil),
     may: l.can.includes('take_back') ? ['take back'] : [],
-    proof: l.transaction?.url ?? null,
+    proof: elses ? null : (l.transaction?.url ?? null),
     ...(mine ? { url } : {}),
   };
 }

@@ -62,9 +62,11 @@ export function openSays(x: PayItem): string {
     ? `${what} is on its way already.`
     : x.state === 'unsure'
       ? `${what} may be on its way. Nobody can say yet.`
-      : x.ends
-        ? `${what} may still go out${untilOf(x)}.`
-        : `${what} didn’t get through. You can try that one again.`;
+      : x.state === 'arrived'
+        ? `${sum(x.amount)}${x.note ? ` for ${x.note}` : ''} reached ${at(x.who)} just now.`
+        : x.ends
+          ? `${what} may still go out${untilOf(x)}.`
+          : `${what} didn’t get through. You can try that one again.`;
 }
 /** Under the state on its own page: what it means for the person who reads it. */
 export function meansOf(x: PayItem): string | null {
@@ -91,7 +93,11 @@ export function meansOf(x: PayItem): string | null {
     case 'waits':
       return x.ends ? `Whoever has the link can collect it until ${fullDay(x.ends)}. After that it comes back to you.` : null;
     case 'collecting':
-      return 'It can’t be taken back any more.';
+      return x.way === 'in'
+        ? 'It is yours once the network has it. Until then it could still go back.'
+        : 'It can’t be taken back any more.';
+    case 'ended':
+      return x.kind === 'link' ? `It can’t be collected any more: somebody else has it, or it went back to ${at(x.who)}.` : null;
     default:
       return null;
   }
