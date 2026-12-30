@@ -1,2 +1,5 @@
-await page.getByRole('button', { name: /@trader_87b54b097ba9 asks you/ }).first().click(); await t.draws(30);
-print((await page.locator('body').innerText()).split(/\nSave it as a file\n/).slice(-1)[0].slice(0, 900)); print((await kit.pressable(page)).slice(-250)); await t.snap('a-ask-page');
+await page.getByRole('button', { name: /^Pay \$11/ }).click(); await t.draws(40); await kit.wait(2500); await t.draws(20);
+print(await side()); await t.snap('a-answer-review');
+if (await page.getByRole('button', { name: 'Hold to pay' }).count()) { await hold('Hold to pay'); await kit.wait(20000); await t.draws(30); print(await side()); }
+print('--- B asks again'); print(await askFrom('11', 'Lunch'));
+await B.page.getByRole('textbox', { name: 'For', exact: true }).count() && 0;
