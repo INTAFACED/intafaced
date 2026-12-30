@@ -1,25 +1,28 @@
-t = await open('phone');
-const ctx = t.page.context(), p = await ctx.newPage();
-globalThis.phone2 = p;
-const cdp = await ctx.newCDPSession(p);
-globalThis.cdp2 = cdp;
-await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
-p.setDefaultTimeout(20000);
-await p.goto(new URL('/', t.page.url()).href);
-await p.getByRole('button', { name: /Protect your money/ }).last().click();
-await p.waitForTimeout(1500);
-const inner = p.getByRole('button', { name: /Protect your money.*all of it/ });
-if (await inner.isVisible().catch(() => false)) await inner.click();
-await p.getByRole('button', { name: 'Make my main key' }).click();
-await p.getByLabel(/^A friend:/).waitFor({ timeout: 30000 });
+const p = globalThis.phone2, box = p.locator('.k-friends').first();
 for (const [n, name] of [['1','Ana'],['2','Ben'],['3','Cem']]) {
-  await p.getByLabel(/^A friend:/).fill('0x' + (n + 'a').repeat(20));
-  await p.getByLabel('What you call them').first().fill(name);
-  await p.getByRole('button', { name: 'Add', exact: true }).first().click();
-  await p.getByRole('button', { name: `Take ${name} off` }).waitFor();
+  await box.getByLabel(/^A friend:/).fill('0x' + (n + 'a').repeat(20));
+  await box.getByLabel('What you call them').fill(name);
+  await box.getByRole('button', { name: 'Add', exact: true }).click();
+  await box.getByRole('button', { name: `Take ${name} off` }).waitFor();
 }
 await p.getByRole('button', { name: 'Look at it once more' }).click();
-await p.getByRole('button', { name: 'Hold to protect' }).waitFor({ timeout: 30000 }).catch(() => {});
-print((await p.locator('.k-set').last().innerText()).slice(0, 2200));
-print('refused so far', globalThis.refused);
+const hold = p.getByRole('button', { name: 'Hold to protect' });
+await hold.waitFor({ timeout: 30000 });
+print((await p.locator('.k-order').last().innerText()).slice(0, 900));
+// Every text that ever stands there about warnings, with its moment.
+await p.evaluate(() => {
+  const t0 = performance.now(); window.__seen = [];
+  const look = () => { const text = document.body.innerText, on = /warnings about it aren.t on yet/.test(text), kept = /Nothing is in it yet/.test(text), k = `${on}|${kept}`;
+    if (window.__last !== k) { window.__last = k; window.__seen.push({ ms: Math.round(performance.now() - t0), says: on, page: kept }); } };
+  new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true }); look();
+});
+await hold.scrollIntoViewIfNeeded();
+await hold.focus();
+await p.keyboard.down('Enter');
+await p.waitForTimeout(2500);
+await p.keyboard.up('Enter');
+await p.getByText(/warnings about it aren.t on yet/).waitFor({ timeout: 60000 }).catch((e) => print('NOT SEEN', e.message.split('\n')[0]));
+print('refused', globalThis.refused, await p.evaluate(() => window.__seen));
+print(p.url());
+print((await p.locator('.k-set').last().innerText()).slice(0, 700));
+await p.screenshot({ path: `${kit.here.out}/after-protect.png` });
