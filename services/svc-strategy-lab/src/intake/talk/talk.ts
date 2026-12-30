@@ -1,4 +1,4 @@
-import { allDay } from './days.js';
+import { allDay, leavesADayLate } from './days.js';
 import { atTheBell, inPercent, inTheMiddle, withVolume } from './shorthand.js';
 import { gistOf } from './gist.js';
 import { HUNDRED_PERCENT, type Said } from './said.js';
@@ -2260,6 +2260,11 @@ function readOnce(
           'this market trades a thousand coins at a time, so its price is 1,000 times higher. Name the coin as the exchange does, with a "k" before it, and its price',
         );
       const day = allDay(said.rules, { s, interval, notes: said.notes });
+      if (leavesADayLate(day.rules, interval))
+        throw new Doubt(
+          '',
+          'this is looked at when a day ends, so it goes in at the end of a day and cannot leave on that same day. Say "sell after 1 day", or a rule that is seen by the hour, as "when it is up 3% in 4 hours"',
+        );
       return {
         said: { ...said, rules: day.rules, notes: [...notes, ...day.notes] },
         named: [...t.named],

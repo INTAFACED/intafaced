@@ -150,6 +150,12 @@ describe('ideas in ordinary words', () => {
     ],
     ['buy sui on the way up through 4 dollars, stop 6%, trail 6%', ['crosses above 4.']],
     ['buy btc when rsi is under 35 on weekends, stop 3', ['it is Saturday or Sunday']],
+    ['short xrp for 24 hours whenever it rallies 8% in a day, stop 5%', ['Sell short when', 'held the short position for 24 candles']],
+    [
+      'if doge does 10% in an hour sell it short, stop 5%',
+      ['Sell short when the closing price is more than 10% above where it was 1 candle'],
+    ],
+    ["buy avax if the drop from yesterday's high is more than 7%, stop 4%", ['more than 7% below the high of the candle before']],
   ])('%s', (text, parts) => {
     const back = said(text);
     for (const part of parts) expect(back).toContain(part);
@@ -319,6 +325,15 @@ describe('days', () => {
     expect(said(text)).toContain('it is Monday and the stock market in New York opens');
     expect(said(text)).toContain('it is Friday and the stock market in New York closes');
   });
+  // On candles of a day it goes in as the day ends, so "the end of the day" would be a whole day later.
+  it.each([
+    "long btc after it broke yesterday's high, exit end of day, stop 2%",
+    "buy btc when it closes above yesterday's high, sell at midnight, stop 2%",
+  ])('the end of a day that is already over is asked about: %s', (text) => expect(() => read(text)).toThrow(Refusal));
+  it('seen by the hour, the end of the day is the same day', () =>
+    expect(said('buy sol when it is down 5% in a day, sell at the end of the day, stop 2%')).toContain(
+      'Leave the long position when it is 00:00 UTC',
+    ));
   it('a week that is over is looked at once, when the day begins', () =>
     expect(said('buy btc on sunday if the whole week was red, sell on wednesday, stop 5%')).toContain(
       '(it is Sunday and it is 00:00 UTC) and',

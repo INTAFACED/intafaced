@@ -289,6 +289,21 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   // "When it's the lowest in 30 days".
   [/\b(it is|its) the (highest|lowest) (?=(?:in|of|for|over) )/g, '$1 at its $2 '],
   [/\bon the way (up|down) through (?=\$?\d)/g, 'when it crosses $1 through '],
+  // "If DOGE does 10% in an hour".
+  [
+    /\b(if|when|once|whenever) (it|\uE000?[a-z]\w*) (?:does|makes|puts on|adds) (?:a |plus )?(\d[\d.]* %) (?=(?:in|within|over) )/g,
+    '$1 $2 is up $3 ',
+  ],
+  // "The drop from yesterday's high is more than 7%".
+  [
+    /\b(if|when|once|whenever) the (?:drop|fall|decline|distance) from ((?:the |its )?[^.,;|%\d]{3,40}?) is (?:more than|over|above|bigger than|at least) (\d[\d.]* %)/g,
+    '$1 it is more than $3 below $2',
+  ],
+  // "Short XRP for 24 hours whenever it rallies": how long it is held.
+  [
+    /\b(buy|short|long) (\uE000?[a-z]\w*) for (\d+ (?:hour|day|week|candle)) ((?:when|if|once|whenever|after) [^|]*?)(?= [.,;|]|$)/g,
+    '$1 $2 $4 , hold for $3',
+  ],
   // "7% below this week's high".
   [/\b(?:the|this|its) weeks? (high|low)\b/g, 'the $1 of the week'],
   [/\b(high|low) of this week\b/g, '$1 of the week'],

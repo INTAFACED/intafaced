@@ -17,6 +17,16 @@ const isClock = (e: Expr, of: 'minute' | 'weekday'): boolean =>
 const joined = ([first, ...more]: readonly Expr[]): Expr | null =>
   first === undefined ? null : more.reduce<Expr>((a, b) => ({ op: 'and', a, b }), first);
 
+/** "Out at the end of the day" on candles of a day is the end of the next one: the one they went in on is over by then. */
+export const leavesADayLate = (rules: Rules, interval: Interval): boolean =>
+  interval === '1d' &&
+  [rules.exitLong, rules.exitShort].some((e) => {
+    const all = e === undefined ? [] : parts(e);
+    return (
+      all.some((x) => isClock(x, 'minute')) && !all.some((x) => 'op' in x && x.op === '==' && 'clock' in x.a && x.a.clock !== 'minute')
+    );
+  });
+
 /**
  * "Buy when the RSI is below 30, only on Fridays" holds all Friday long. A day alone is a moment, the one it begins with, but
  * beside another rule it is a day.
