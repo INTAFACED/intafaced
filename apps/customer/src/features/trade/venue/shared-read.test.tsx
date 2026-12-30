@@ -15,6 +15,7 @@ import {
   onLookAgain,
   readAhead,
   reconcileCanceledOrders,
+  refreshForAlert,
   reloadAfterOrder,
   reloadAllVenueReads,
   speaksForNow,
@@ -61,6 +62,23 @@ const flush = () => act(async () => void (await Promise.resolve()));
 const tick = () => act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS)));
 
 describe('a read that several panels share', () => {
+  it('a price alert refreshes only this user’s idle lists and never interrupts a slow read', async () => {
+    const keys = ['next-watched:ann', 'next-rang:ann', 'next-inbox:ann', 'next-watched:ben', 'next-alert-quota:ann'];
+    const calls = keys.map(() => vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: 1 })));
+    const stops = keys.map((key, i) => venueRead(key, calls[i]!, 10000).subscribe(() => undefined));
+    try {
+      refreshForAlert('ann');
+      await flush();
+      expect(calls.map((one) => one.mock.calls.length)).toEqual([1, 1, 1, 1, 1]);
+      refreshForAlert('ann');
+      refreshForAlert('ann');
+      await flush();
+      expect(calls.map((one) => one.mock.calls.length)).toEqual([2, 2, 2, 1, 1]);
+    } finally {
+      for (const stop of stops) stop();
+    }
+  });
+
   // Catches: an order leaving the balance, its own prices or a failed chart behind when another market keeps its existing clock.
   it('refreshes the account and both markets of the traded coin and leaves the next chart update due on time', async () => {
     let price = '1.23000001';
