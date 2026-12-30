@@ -1,3 +1,4 @@
+import { atTheBell, inPercent, inTheMiddle, withVolume } from './shorthand.js';
 import { gistOf } from './gist.js';
 import { HUNDRED_PERCENT, type Said } from './said.js';
 import { INTERVAL_MS, exprSchema, type Expr, type Interval, type Rules, type Settings } from '@intafaced/strategy-lab-contract';
@@ -1964,7 +1965,12 @@ class Builder {
     if (risk === null) return size === null ? {} : { size };
     if (size !== null) return this.fail('say either the size of a trade or what is risked in it');
     const farthest = this.stop ?? this.beside;
-    if (farthest === null) return {};
+    if (farthest === null) {
+      this.note(
+        `How big a trade is follows from the ${'usd' in risk ? `$${risk.usd}` : `${risk.percent}%`} you risk, once the stop is known.`,
+      );
+      return {};
+    }
     if (this.t.stopAt !== null)
       this.note(
         `Your stop is a line, so how far away it is differs each time. The size is worked out from the furthest it can be, ${farthest}%: a trade never loses more than you said, and often less.`,
@@ -2190,7 +2196,11 @@ function readOnce(
   }: { readonly names: CoinNames; readonly withStories: boolean; readonly isGist?: boolean | 'in their words' },
 ): Said {
   const notes: string[] = [];
-  const plain = plainText(text, names).replace(
+  const note = (words: string): void => {
+    if (!notes.includes(words)) notes.push(words);
+  };
+  const short = inPercent(withVolume(atTheBell(inTheMiddle(plainText(text, names)), note), note), note);
+  const plain = short.replace(
     // "Below -20 or 3% stop loss" are a level and a stop.
     /(?<= )(?<!(?:below|above|under|over|minus|plus|to|<|>|<=|>=|=|rsi|ema|sma) )(\d+(?:\.\d+)?)(?: %)? or (\d+(?:\.\d+)?) %(?! (?:trailing|hard|fixed) )/g,
     (_, a: string, b: string) => {
@@ -2263,8 +2273,8 @@ function readOnce(
   } else if (named === undefined && given.interval === undefined && got.days) {
     assumed = '1d';
     const inDays = once(assumed);
-    // "Up 3% in one hour, and sold after 2 days" is seen on candles of an hour.
-    if (inDays.finer !== null && got.said !== undefined) assumed = '1h';
+    // "Up 3% in one hour, and sold after 2 days" is seen on candles of an hour, and so is "the high of the last 24 hours".
+    if (got.said !== undefined && (inDays.finer !== null || /\d hour/.test(s))) assumed = '1h';
     else got = inDays;
   } else if (named === undefined && given.interval === undefined && got.finer !== null) {
     // "Falls 2% in 15 minutes" cannot be seen on candles of an hour.
