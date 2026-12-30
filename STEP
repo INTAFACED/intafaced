@@ -17,46 +17,32 @@ const onlyHere=s=>copied(s)&&s.copy.copy.copiedAt===t.copyDate&&s.copy.copy.past
 const guarded=async()=>onlyHere(await own())&&!await btn(/Leave this account/).count()
 const fillsFor=s=>s.fills.filter(f=>f.symbol===t.coin+'-PERP')
 const positionFor=s=>s.book.positions.find(f=>f.symbol===t.coin+'-PERP')
-const yes=page.locator('dialog.review .confirmFoot').getByRole('button',{name:/^Confirm /i})
-const success=page.locator('dialog.review[aria-label=Receipt]')
-const submit=async close=>{
-const label=await yes.innerText({timeout:4000})
-const words=await page.locator('dialog.review').innerText()
-const rightSide=close?/close|sell/i.test(label):/long|buy/i.test(label)
-const market=words.includes(t.coin)
+stage='result'
 const s=await own()
-const asExpected=close?positionFor(s)?.side==='long'&&positionFor(s).size===t.mySize:freeMarket(s,t.coin)&&!fillsFor(s).length
-print({rightSide,market,asExpected})
-if(!rightSide||!market||!asExpected||!await guarded())return false
-stage=close?'send close':'send entry'
-await yes.click({timeout:3500})
-const receipt=await visible(success,12000)
-await wait(700)
-print({receipt,declined:await has(/Declined/)})
-return receipt
-}
-const check=s=>{
-const f=fillsFor(s), entries=f.filter(x=>x.side==='buy'),exits=f.filter(x=>x.side==='sell')
-const sum=xs=>xs.reduce((a,b)=>a+kit.units(b.amount),0n)
-const signed=x=>x==null?0n:String(x).startsWith('-')?-kit.units(String(x).slice(1)):kit.units(x)
-const net=f.reduce((a,b)=>a+signed(b.settledPnl??b.realisedPnl)-signed(b.venueFee)-signed(b.builderFee),0n)
-print({sameCopy:onlyHere(s),entryPersisted:entries.length===t.entry.length&&entries.every(x=>t.entry.includes(x.fillId)),localTimes:onlyNew(s),entryOrders:new Set(entries.map(x=>x.venueClientOrderId)).size,exitOrders:new Set(exits.map(x=>x.venueClientOrderId)).size,filledOnce:new Set(f.map(x=>x.fillId)).size===f.length,balanced:sum(entries)===sum(exits)&&sum(entries)===kit.units(t.mySize),flatMarket:freeMarket(s,t.coin),netUnits:exits.length?String(net):null})
-}
-stage='verify reload'
-await page.reload({waitUntil:'domcontentloaded'})
-await wait(3500)
-const s=await own()
-print({persisted:await has(/Opened by you:.*DOGE/i),samePosition:positionFor(s)?.size===t.mySize,entryID:fillsFor(s).some(f=>t.entry.includes(f.fillId)),history:await has(/Since this copy|Earlier history unavailable/),copy:onlyHere(s)})
-if(!await guarded()||positionFor(s)?.size!==t.mySize||fillsFor(s).some(f=>!t.entry.includes(f.fillId)))return
-stage='close review'
-await go('/trade/futures?symbol='+t.coin+'-PERP&layout=pro&place=positions')
-const review=await t.close(t.coin,{send:false})
-if(!review.includes(t.coin))return print('market mismatch')
-await submit(true)
-check(await own())
-stage='check closed'
+if(!await guarded()||!freeMarket(s,t.coin))return print('copy changed')
+const f=fillsFor(s)
+const fee=f.reduce((a,x)=>a+kit.units(x.venueFee)+kit.units(x.builderFee),0n)
+const pnl=f.reduce((a,x)=>a+(x.realisedPnl?.startsWith('-')?-kit.units(x.realisedPnl.slice(1)):kit.units(x.realisedPnl??'0')),0n)
+print({feeUnits:String(fee),pnlUnits:String(pnl),onlySinceCopy:onlyNew(s),fills:f.length,twoOrders:new Set(f.map(x=>x.venueClientOrderId)).size===2})
+await go('/money/activity')
+const list=page.getByRole('region',{name:'What happened',exact:true})
+const trades=list.getByRole('tab',{name:'Trades',exact:true})
+if(await visible(trades,10000)){
+await trades.click({timeout:5000})
+const row=list.getByRole('button').filter({hasText:t.coin})
+await visible(row,10000)
+await wait(1600)
+const result=row.filter({hasText:/[−-]\$0\.02/})
+print({matches:await result.count(),rows:await row.count(),historySince:await has(/Since this copy|Earlier history unavailable/),copyLabel:await has(/copied|copy|borrowed/i)})
+if(await result.count()===1){await result.click({timeout:3000});await wait(1000);print({whole:await has(/The whole trade/),buy:await has(/Bought/),sell:await has(/Sold/)})}
+}else print('trades unavailable')
+stage='confirm clearing'
 await go('/home')
-await wait(2300)
-check(await own())
-print({noLiveLabel:!await has(/Opened by you:.*DOGE/i),clears:await btn(/^Clear$/).count()})
+const clear=page.locator('.ft-source').getByRole('button',{name:'Clear',exact:true})
+if(await visible(clear)&&await guarded()&&(await own()).copy.traded){
+await clear.click({timeout:3500})
+const asks=await visible(btn(/^Restore account$/))
+print({asks,keep:await btn(/^Keep$/).count(),copyRemains:onlyHere(await own()),warn:await has(/You have traded on this copy/)})
+if(asks){await page.locator('.ft-source').getByRole('button',{name:'Keep',exact:true}).click({timeout:4000});await wait(700);print({kept:onlyHere(await own()),clearAgain:await clear.count()})}
+}
 }catch(e){print({stoppedAt:stage,timeout:e.name==='TimeoutError'})}
