@@ -1,0 +1,5 @@
+await t.go('/money');
+await t.snap('money');
+print(await page.locator('.hand').innerText());
+print(await page.locator('.vessel.wallet').innerText());
+print(await page.evaluate(() => [...document.querySelectorAll('button')].map(b => b.innerText.replace(/\n/g,' ')).filter(x => /pay|people|send|split|ask/i.test(x))));
