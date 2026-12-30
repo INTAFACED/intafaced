@@ -129,7 +129,18 @@ export function useCommand(plug: Plug, host: Host) {
     return () => cancelAnimationFrame(frame);
   }, [command, reviewed]);
   const chosen = useCallback<RefCallback<HTMLElement>>((el) => {
-    if (el && !el.closest('dialog:not([open])')) el.scrollIntoView({ block: 'nearest' });
+    if (!el) return;
+    const show = (): void => el.scrollIntoView({ block: 'nearest' });
+    const closed = el.closest('dialog:not([open])');
+    if (!closed) return show();
+    // Nothing scrolls in a closed dialog. The remembered row is shown once it opens, still before the first paint.
+    const opening = new MutationObserver(() => {
+      if (!closed.hasAttribute('open')) return;
+      opening.disconnect();
+      show();
+    });
+    opening.observe(closed, { attributes: true, attributeFilter: ['open'] });
+    return () => opening.disconnect();
   }, []);
 
   const rowId = (i: number): string => `${id}row${i}`,
