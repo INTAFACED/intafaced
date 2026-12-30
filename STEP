@@ -1,6 +1,5 @@
-await p2.page.goto('about:blank'); await p2.page.goto(new URL('/money', link).href); await p2.draws(60); await kit.wait(5000); await p2.draws(40);
-await p2.page.getByRole('tab', {name:'People'}).click(); await p2.draws(20);
-await p2.page.getByRole('tab', {name:'Ask'}).click(); await p2.draws(20);
-await p2.page.getByText('You ask for').first().click(); await p2.page.keyboard.type('1.11');
-await p2.page.locator('input[placeholder*="handle" i], input[placeholder*="@"]').first().fill(h1); await p2.draws(30); await p2.page.locator('input[placeholder*="handle" i], input[placeholder*="@"]').first().press('Enter').catch(()=>{}); await p2.draws(40); await kit.wait(1500);
-print(await panel(p2)); await p2.snap('ask-typed');
+await p2.page.getByRole('button', {name:/^Ask @.* for \$1\.11/}).first().click(); await p2.draws(60); await kit.wait(4000);
+print(await tail(p2,'',500)); await p2.snap('ask-sent');
+await t.go('/money'); await t.draws(30); await page.getByRole('button', {name:'Back'}).first().click().catch(()=>{}); await t.draws(30);
+await page.getByRole('tab', {name:'People'}).click().catch(()=>{}); await t.draws(30); await kit.wait(5000); await t.draws(30);
+const a = await page.locator('body').innerText(); print('PAYER', a.slice(a.indexOf('Between you and others'), a.indexOf('Between you and others')+400)); await t.snap('ask-got');
