@@ -272,6 +272,23 @@ test.each([
   expect(says()[0]).toMatch(/^Hold to pay/);
 });
 
+// Catches: "you opened it on another device" to somebody who only signed out and in, and "try it again" where nothing can be tried again.
+test.each([
+  ['the phone', PhonePaid],
+  ['the Mac', GlassPaid],
+] as const)('what nobody here knows the end of says until when it may still go, on %s', async (_face, Paid) => {
+  const loose = { way: 'out', state: 'not there', ends: Date.now() + 1e6 } as const,
+    paid = item({ ...loose, id: 'p1', kind: 'payment', may: ['finish'] }),
+    link = item({ ...loose, id: 'l2', kind: 'link', who: null, may: [] });
+  await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="p1" at={0} />);
+  expect(box.textContent).toMatch(
+    /opened here before you signed out, or on another device.* until .* Finish this one instead of a new one/,
+  );
+  await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="l2" at={0} />);
+  expect(box.textContent).toMatch(/may still go out, until .* After that nothing leaves for it\./);
+  expect(box.textContent).not.toMatch(/try it again|Finish/);
+});
+
 // Catches: "nothing was signed" beside figures and a hold that look as if it could still go, and a second press on what nobody read again.
 test.each([
   ['the phone', PhoneSurePay],

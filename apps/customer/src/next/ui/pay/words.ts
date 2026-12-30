@@ -78,9 +78,12 @@ export function meansOf(x: PayItem): string | null {
     case 'unsure':
       return 'Nobody can say yet whether it arrived. Don’t pay it a second time: this page asks again by itself, and says so as soon as it is known.';
     case 'not there':
-      return x.may.includes('finish')
-        ? `You opened it on another device. If you confirmed it there, it may still go out${untilOf(x)}. Finish this one instead of a new one: it can never go twice.`
-        : `The connection broke. ${x.ends ? `It may still go out${untilOf(x)}. ` : 'It never got through. '}If you try it again, it is the very same one, so it can never go twice.`;
+      // One that went out from here has its signature, and may be tried again. Of any other nobody here knows whether it was confirmed.
+      return x.may.includes('again')
+        ? `The connection broke. ${x.ends ? `It may still go out${untilOf(x)}. ` : 'It never got through. '}If you try it again, it is the very same one, so it can never go twice.`
+        : x.may.includes('finish')
+          ? `It was opened here before you signed out, or on another device. If you confirmed it, it may still go out${untilOf(x)}. Finish this one instead of a new one: it can never go twice.`
+          : `It was opened here before you signed out, or on another device. If you confirmed it, it may still go out${untilOf(x)}. After that nothing leaves for it.`;
     case 'stopping':
       return 'Until the network confirms the stop, it can still be paid.';
     case 'asked':
