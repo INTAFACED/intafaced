@@ -1,0 +1,246 @@
+/**
+ * Test an idea: somebody says a trading idea, hears back what was understood, and sees what it would have done after every cost. Every amount and
+ * every share comes from the service as exact text. Only the points of a drawn line are plain numbers.
+ */
+import type { Dec, Live, Step, Time } from '../plug.ts';
+
+/** "BTC": the coin as the service names it. */
+export type LabCoin = string;
+export type LabStep = Exclude<Step, '1w'>;
+
+/** One place in what somebody wrote, and what there is to say about it. `about`: their own words; null when it is about something that isn't there. */
+export interface LabRemark {
+  readonly line: number | null;
+  readonly about: string | null;
+  readonly why: string;
+}
+/**
+ * A refusal in words for a person. `away`: nobody answered. `door`: signing in comes first. `asks`: what wasn't understood, or is missing; it is asked,
+ * and never guessed. `seen`: these days were looked at before, so they can only be tested without a final check.
+ */
+export interface LabNo {
+  readonly ok: false;
+  readonly words: string;
+  readonly away?: true;
+  readonly door?: true;
+  readonly seen?: true;
+  readonly asks?: readonly LabRemark[];
+}
+export type LabAnswer<T> = { readonly ok: true; readonly value: T } | LabNo;
+
+/** What every trade is charged, in hundredths of a percent. Null: nobody has said it, and then nothing can be tested. */
+export interface LabRates {
+  readonly fee: Dec;
+  readonly app: Dec | null;
+  readonly spread: Dec | null;
+  /** How much worse than the price each order is filled, and how late it arrives: what the test assumes, and says. */
+  readonly slips: Dec;
+  readonly lateMs: number;
+}
+/** What the pasted code can't say itself, and what a sentence left out. */
+export interface LabSettings {
+  readonly coin?: LabCoin;
+  readonly step?: LabStep;
+  /** How much of the money goes into each trade, in percent. */
+  readonly part?: Dec;
+  readonly stop?: Dec;
+  readonly target?: Dec;
+}
+/** An idea as it was understood. Nothing is tested before somebody says that this is it. */
+export interface LabDraft {
+  readonly id: string;
+  readonly name: string;
+  readonly coin: LabCoin;
+  readonly step: LabStep;
+  readonly says: readonly string[];
+  /** What it left out, or does otherwise than they may think. */
+  readonly notes: readonly LabRemark[];
+  readonly rates: LabRates | null;
+  /** The days it will be tested on. The last stretch of them stays closed for the final check. */
+  readonly from: Time | null;
+  readonly until: Time;
+  /** Why it can't be tested now although it was understood. */
+  readonly cannot: string | null;
+}
+
+/** One number of the idea that can be changed and tested again. */
+export interface LabNumber {
+  readonly key: string;
+  readonly name: string;
+  readonly value: Dec;
+  readonly unit: '%' | '$' | 'candles' | '';
+}
+export interface LabPoint {
+  readonly t: Time;
+  readonly v: number;
+}
+export interface LabTrade {
+  readonly n: number;
+  readonly side: 'long' | 'short';
+  readonly inAt: Time;
+  readonly outAt: Time;
+  readonly entry: Dec;
+  readonly exit: Dec;
+  /** After its own costs. */
+  readonly net: Dec;
+  readonly ended: 'rule' | 'stop' | 'target' | 'turned' | 'end';
+}
+export type LabVerdict =
+  'broken' | 'lost_money' | 'too_little' | 'maybe_luck' | 'fragile' | 'failed_held_back' | 'not_known' | 'nothing_against_it';
+export interface LabCheck {
+  readonly name: string;
+  readonly state: 'good' | 'watch' | 'bad' | 'not_known';
+  readonly says: string;
+}
+export interface LabResult {
+  readonly start: Dec;
+  readonly end: Dec;
+  /** After every cost. */
+  readonly net: Dec;
+  /** In percent of the start: "-21.4". */
+  readonly netPercent: Dec;
+  /** Before any cost. What the costs below take from it is exactly `net`. */
+  readonly gross: Dec;
+  readonly costs: {
+    readonly fee: Dec;
+    readonly app: Dec;
+    readonly spread: Dec;
+    readonly slips: Dec;
+    readonly late: Dec;
+    /** Below zero: it was received. */
+    readonly funding: Dec;
+  };
+  /** The coin itself from the first day to the last, without costs: in percent, and what that makes of the same money. */
+  readonly coinPercent: Dec;
+  readonly held: Dec;
+  readonly fallPercent: Dec;
+  readonly fall: Dec | null;
+  readonly trades: number;
+  readonly won: number;
+  /** The most losses one after another, and what they took. */
+  readonly row: { readonly trades: number; readonly usd: Dec } | null;
+  /** Whether it was more than luck, as far as anybody can tell from this. */
+  readonly trust: {
+    readonly verdict: LabVerdict;
+    readonly says: string;
+    readonly checks: readonly LabCheck[];
+    /** Of 100 versions that traded as often and as long, but began at random moments, so many did at least as well. Null: nobody can tell. */
+    readonly luckIn100: number | null;
+  } | null;
+  /** How much can be lost, every figure as a positive one. Null: it isn't known. */
+  readonly hurts: {
+    /** The longest it stayed under an earlier high, and whether it still does. */
+    readonly underMs: number;
+    readonly stillUnder: boolean;
+    /** One trade that ends at its stop, and one whose price jumps five times as far. */
+    readonly stop: Dec | null;
+    readonly jump: Dec | null;
+    /** With its days in another order, one of 20 histories fell at least this much. */
+    readonly shuffled: { readonly usd: Dec; readonly percent: Dec } | null;
+  } | null;
+  readonly skipped: { readonly count: number; readonly why: string | null };
+  readonly line: readonly LabPoint[];
+  /** The same money in the coin, without any cost of buying it. Null: it can't be drawn; `held` still says how it ended. */
+  readonly hold: readonly LabPoint[] | null;
+  readonly list: readonly LabTrade[];
+}
+export interface LabTest {
+  readonly id: string;
+  readonly idea: string;
+  readonly kind: 'try' | 'final';
+  /** Their how manieth try on this market it was. */
+  readonly nr: number;
+  readonly coin: LabCoin;
+  readonly step: LabStep;
+  readonly name: string;
+  readonly says: readonly string[];
+  readonly numbers: readonly LabNumber[];
+  /** The numbers that aren't those of its `name` any more, because somebody changed them since. */
+  readonly apart: readonly LabNumber[];
+  readonly from: Time;
+  readonly until: Time;
+  readonly rates: LabRates;
+  /** The prices are made up. The page says so. */
+  readonly madeUp: boolean;
+  readonly notAPromise: string;
+  readonly state:
+    { readonly is: 'running' } | { readonly is: 'failed'; readonly words: string } | { readonly is: 'done'; readonly result: LabResult };
+}
+/** The days that nobody has looked at. They can be opened once. `spoiled`: another idea has shown some of them since. */
+export interface LabKept {
+  readonly from: Time;
+  readonly until: Time;
+  readonly state: 'closed' | 'opened' | 'spoiled' | 'none';
+  readonly openedAt: Time | null;
+}
+export interface LabIdea {
+  readonly id: string;
+  readonly name: string;
+  readonly coin: LabCoin;
+  readonly step: LabStep;
+  readonly from: Time;
+  readonly until: Time;
+  readonly kept: LabKept;
+  readonly tries: { readonly idea: number; readonly market: number; readonly elsewhere: number };
+}
+/** One test in the list of an idea. */
+export interface LabRow {
+  readonly id: string;
+  readonly kind: 'try' | 'final';
+  readonly nr: number;
+  readonly at: Time;
+  readonly state: 'running' | 'done' | 'failed';
+  readonly netPercent: Dec | null;
+  readonly trades: number | null;
+  readonly verdict: LabVerdict | null;
+  /** The numbers that set it apart from the try before it. Null: the idea itself was said in another way. */
+  readonly apart: readonly LabNumber[] | null;
+}
+/** The same idea on several markets. The first is where it was tried first. */
+export interface LabElsewhere {
+  readonly rows: readonly {
+    readonly test: string;
+    readonly coin: LabCoin;
+    readonly net: Dec;
+    readonly netPercent: Dec;
+    readonly coinPercent: Dec;
+    readonly trades: number;
+    readonly verdict: LabVerdict;
+  }[];
+  /** Where it was tried and has no answer: it failed there, or still runs. */
+  readonly without: readonly LabCoin[];
+  readonly says: readonly string[];
+}
+
+/** A test that began. `repeated`: exactly this was tested before, so it is that same test and no new try. */
+export interface LabStarted {
+  readonly test: string;
+  readonly idea: string;
+  readonly repeated: boolean;
+}
+
+export interface LabPart {
+  /** The past of a coin nobody asked for yet is on its way, and whatever was pressed waits for it. */
+  readonly collects: Live<boolean>;
+  /** This person's own, the newest first. */
+  readonly ideas: Live<readonly LabIdea[]>;
+  /** Every test of one idea, the newest first. */
+  tests(idea: string): Live<readonly LabRow[]>;
+  test(id: string): Live<LabTest>;
+  elsewhere(test: string): Live<LabElsewhere>;
+  /** Reads an idea back. It tests nothing. */
+  read(ask: { readonly text: string; readonly by: 'words' | 'pine'; readonly settings: LabSettings }): Promise<LabAnswer<LabDraft>>;
+  /**
+   * Tests what somebody said yes to, on $1,000. `idea`: it is a changed version of that one, so it counts as one more try of it. `nothingKept`:
+   * they were told that these days hold no final check any more, and want to see them all the same.
+   */
+  confirm(draft: string, how?: { readonly idea?: string; readonly nothingKept?: true }): Promise<LabAnswer<LabStarted>>;
+  /** The idea of this test with other numbers, by their `key`: one more try. */
+  again(test: string, numbers: Readonly<Record<string, Dec>>): Promise<LabAnswer<LabStarted>>;
+  /** The one look at the days kept back, with exactly what this test tested. It can't be taken back. */
+  final(test: string): Promise<LabAnswer<LabStarted>>;
+  /** What this test tested, on another market. */
+  also(test: string, coin: LabCoin): Promise<LabAnswer<LabStarted>>;
+  /** Lets it trade by itself. Absent until there is an engine for it, and then no screen offers it. */
+  run?(test: string): Promise<LabAnswer<{ readonly id: string }>>;
+}

@@ -166,6 +166,9 @@ importers:
       '@intafaced/money-math':
         specifier: workspace:*
         version: link:../../packages/money-math
+      '@intafaced/strategy-lab-contract':
+        specifier: workspace:*
+        version: link:../../packages/strategy-lab-contract
       '@intafaced/ui':
         specifier: workspace:*
         version: link:../../packages/ui

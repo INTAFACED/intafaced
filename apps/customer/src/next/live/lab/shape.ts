@@ -1,0 +1,268 @@
+/** What the lab's service says, as the screen's plug takes it. Pure, and every figure stays the service's own text. */
+import type {
+  CandleSource,
+  DraftReply,
+  ElsewhereRequest,
+  IdeaReply,
+  Interval,
+  MarketsReply,
+  Problem,
+  Settings,
+  Strategy,
+  StrategyReply,
+  TestReply,
+  marketReplySchema,
+  testsReplySchema,
+} from '@intafaced/strategy-lab-contract';
+import type { z } from 'zod';
+import { chartValue } from '../../../shared/chart-value';
+import { dec, ratio, roundScaled, str, times } from '../../../data/decimal';
+import { utcDay } from '../../../shared/time';
+import { apart, numbersOf } from './numbers';
+import type {
+  LabDraft,
+  LabElsewhere,
+  LabIdea,
+  LabPoint,
+  LabRates,
+  LabRemark,
+  LabResult,
+  LabRow,
+  LabSettings,
+  LabStep,
+  LabTest,
+  LabTrade,
+} from '../../plug/lab';
+
+type MarketReply = z.infer<typeof marketReplySchema>;
+type TestsReply = z.infer<typeof testsReplySchema>;
+
+/** Every idea is tested with this much, in dollars: an amount anybody can hold beside their own. */
+export const START = '1000';
+/** What the test assumes of every order, beyond what the exchange charges: it is filled this much worse, and arrives this late. The page says both. */
+const SLIPS_BPS = '1';
+const LATE_MS = 2_000;
+const HUNDRED = dec('100')!;
+
+/** The app counts eighteen places. What the service says beyond them is cut, towards zero, and no screen writes that small. */
+const fig = (said: string): string => said.replace(/(\.\d{18})\d+$/, '$1');
+const at = (iso: string): number => Date.parse(iso);
+const remark = ({ line, text, why }: Problem): LabRemark => ({ line, about: text.trim() || null, why });
+
+export const ratesOf = (m: MarketReply): LabRates => ({
+  fee: m.venueFeeBps,
+  app: m.appFeeBps,
+  spread: m.spreadBps,
+  slips: SLIPS_BPS,
+  lateMs: LATE_MS,
+});
+/** Null: one of them isn't known, so nothing may be tested. INTAFACED's own fee isn't sent: the service knows it. */
+export const costsOf = (r: LabRates): ElsewhereRequest['costs'] | null =>
+  r.spread === null || r.app === null ? null : { venueFeeBps: r.fee, spreadBps: r.spread, slippageBps: r.slips, delayMs: r.lateMs };
+export function unsetIn(r: LabRates): string | null {
+  if (r.app === null) return 'INTAFACED’s own fee isn’t set yet, and without it the answer would be too good. So this can’t be tested yet.';
+  return r.spread === null
+    ? 'How far buyers and sellers stand apart on this coin isn’t known right now, so it can’t be tested honestly.'
+    : null;
+}
+
+export const settingsOf = (s: LabSettings): Settings | undefined => {
+  const all: Settings = {
+    ...(s.coin ? { coin: s.coin } : {}),
+    ...(s.step ? { interval: s.step } : {}),
+    ...(s.part ? { size: { percentOfMoney: s.part } } : {}),
+    ...(s.stop ? { stopPercent: s.stop } : {}),
+    ...(s.target ? { takeProfitPercent: s.target } : {}),
+  };
+  return Object.keys(all).length ? all : undefined;
+};
+
+// ---- the days
+
+export interface Days {
+  readonly from: string;
+  readonly to: string;
+}
+/**
+ * The days an idea is tested on: all there are. A second idea on the same coin takes the days of the first, because the lab keeps the last stretch of
+ * those closed, and a day later "all there are" would reach into it and be refused.
+ */
+export function daysFor(
+  ideas: readonly IdeaReply[],
+  market: Pick<MarketReply, 'earliest'>,
+  coin: string,
+  step: Interval,
+  now: number,
+): Days | null {
+  const same = ideas.find((one) => one.coin === coin && one.interval === step);
+  if (same)
+    return { from: same.test.from.slice(0, 10), to: (same.heldBack.state === 'none' ? same.test.to : same.heldBack.to).slice(0, 10) };
+  const from = market.earliest.find((one) => one.interval === step)?.day;
+  return from ? { from, to: utcDay(now) } : null;
+}
+
+export const draftOf = (d: DraftReply, rates: LabRates | null, days: Days | null, cannot: string | null): LabDraft => ({
+  id: d.draftId,
+  name: d.strategy.name,
+  coin: d.strategy.coin,
+  step: d.strategy.interval,
+  says: d.readBack,
+  notes: d.notes.map(remark),
+  rates,
+  from: days && at(days.from),
+  until: days ? at(days.to) : Date.now(),
+  cannot,
+});
+
+// ---- ideas and tests
+
+export const ideaOf = (one: IdeaReply): LabIdea => ({
+  id: one.ideaId,
+  name: one.name,
+  coin: one.coin,
+  step: one.interval as LabStep,
+  from: at(one.test.from),
+  until: at(one.test.to),
+  kept: {
+    from: at(one.heldBack.from),
+    until: at(one.heldBack.to),
+    state: one.heldBack.state,
+    openedAt: one.heldBack.openedAt && at(one.heldBack.openedAt),
+  } as LabIdea['kept'],
+  tries: { idea: one.tries.thisIdea, market: one.tries.thisMarket, elsewhere: one.tries.elsewhere },
+});
+export function rowsOf({ tests }: TestsReply, strategies: readonly StrategyReply[]): LabRow[] {
+  const byId = new Map(strategies.map((one) => [one.strategyId, one.strategy])),
+    inTime = [...tests].sort((a, b) => at(a.startedAt) - at(b.startedAt)),
+    tries = inTime.filter((one) => one.kind === 'try');
+  return inTime
+    .map((one): LabRow => {
+      const before = tries[tries.indexOf(one) - 1],
+        [now, was] = [byId.get(one.strategyId), before && byId.get(before.strategyId)];
+      return {
+        id: one.testId,
+        kind: one.kind,
+        nr: one.tryNumber,
+        at: at(one.startedAt),
+        state: one.state,
+        netPercent: one.netPercent,
+        trades: one.trades,
+        verdict: one.verdict,
+        apart: now && was && one.kind === 'try' ? apart(now, was) : [],
+      };
+    })
+    .reverse();
+}
+
+const ENDED = { signal: 'rule', stop: 'stop', target: 'target', turned: 'turned', end: 'end' } as const;
+const tradeOf = (one: TestReply['trades'][number]): LabTrade => ({
+  n: one.n,
+  side: one.side,
+  inAt: at(one.openedAt),
+  outAt: at(one.closedAt),
+  entry: fig(one.openPrice),
+  exit: fig(one.closePrice),
+  net: fig(one.net),
+  ended: ENDED[one.exit],
+});
+/** What the coin's own percent makes of the money, to the cent. A half goes up, as the service's own cents do. */
+export function heldOf(start: string, coinPercent: string): string {
+  const share = ratio(dec(coinPercent)!, HUNDRED)!;
+  return str(roundScaled(times(dec(start)!, share), 2));
+}
+function resultOf(t: TestReply): LabResult | null {
+  if (!t.money) return null;
+  const m = Object.fromEntries(Object.entries(t.money).map(([k, v]) => [k, typeof v === 'string' ? fig(v) : v])) as typeof t.money;
+  const row = t.loss?.seen.longestLosingRow,
+    line = (of: (p: TestReply['curve'][number]) => string | undefined): LabPoint[] =>
+      t.curve.flatMap((p) => {
+        const v = of(p);
+        return v === undefined ? [] : [{ t: at(p.at), v: chartValue(v) }];
+      }),
+    hold = line((p) => p.held);
+  return {
+    start: m.start,
+    end: m.end,
+    net: m.net,
+    netPercent: m.netPercent,
+    gross: m.gross,
+    costs: { fee: m.venueFees, app: m.appFees, spread: m.spread, slips: m.slippage, late: m.delay, funding: m.funding },
+    coinPercent: m.coinPercent,
+    held: heldOf(m.start, m.coinPercent),
+    fallPercent: m.deepestFallPercent,
+    fall: t.loss ? fig(t.loss.seen.deepestFall.usd) : null,
+    trades: m.trades,
+    won: m.won,
+    row: row ? { trades: row.trades, usd: fig(row.usd) } : null,
+    trust: t.trust && {
+      verdict: t.trust.verdict,
+      says: t.trust.says,
+      checks: t.trust.checks,
+      luckIn100: t.trust.luckIn100 ?? null,
+    },
+    hurts: t.loss && {
+      underMs: t.loss.seen.longestUnderMs,
+      stillUnder: t.loss.seen.stillUnder,
+      stop: t.loss.oneTrade && fig(t.loss.oneTrade.atStop.usd),
+      jump: t.loss.oneTrade && fig(t.loss.oneTrade.atFiveTimes.usd),
+      shuffled: t.loss.wholeTest && { usd: fig(t.loss.wholeTest.oneIn20.usd), percent: fig(t.loss.wholeTest.oneIn20.percent) },
+    },
+    skipped: { count: t.skippedCount, why: t.skipped[0]?.why ?? null },
+    line: line((p) => p.money),
+    // A line to look at. Its end is written from the service's own figure.
+    hold: hold.length > 1 ? hold : null,
+    list: t.trades.map(tradeOf),
+  };
+}
+export const isPretend = (data: CandleSource): boolean => data.network === 'pretend';
+export function testOf(
+  t: TestReply,
+  of: Pick<StrategyReply, 'strategy' | 'readBack'>,
+  coin: string,
+  /** What the idea was when somebody first said it in these words. */ first: Strategy | null,
+  failed: (code: string) => string | null,
+): LabTest {
+  const result = t.state === 'done' ? resultOf(t) : null;
+  return {
+    id: t.testId,
+    idea: t.ideaId,
+    kind: t.kind,
+    nr: t.tryNumber,
+    coin,
+    step: of.strategy.interval,
+    name: of.strategy.name,
+    says: of.readBack,
+    numbers: numbersOf(of.strategy),
+    apart: (first && apart(of.strategy, first)) || [],
+    from: at(t.from),
+    until: at(t.to),
+    rates: {
+      fee: t.costs.venueFeeBps,
+      app: t.costs.appFeeBps,
+      spread: t.costs.spreadBps,
+      slips: t.costs.slippageBps,
+      lateMs: t.costs.delayMs,
+    },
+    madeUp: isPretend(t.data),
+    notAPromise: t.notAPromise,
+    state:
+      t.state === 'running'
+        ? { is: 'running' }
+        : result
+          ? { is: 'done', result }
+          : { is: 'failed', words: failed(t.failure?.code ?? '') ?? 'The test stopped before it had an answer. Try it again.' },
+  };
+}
+export const elsewhereOf = (m: MarketsReply): LabElsewhere => ({
+  rows: m.markets.map(({ testId, coin, net, netPercent, coinPercent, trades, verdict }) => ({
+    test: testId,
+    coin,
+    net: fig(net),
+    netPercent: fig(netPercent),
+    coinPercent: fig(coinPercent),
+    trades,
+    verdict,
+  })),
+  without: m.withoutResult,
+  says: m.says,
+});
