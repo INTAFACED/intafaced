@@ -1,5 +1,3 @@
-globalThis.held2=[]; globalThis.hold2=false; await p2.route('**/*', async r=>{ const b=r.request().postData()||''; if(hold2 && /eth_getTransactionReceipt/.test(b)){ held2.push(r); return } await r.continue().catch(()=>{}) });
-await review(p2,'30'); hold2=true; await holdIt(p2); await S(3500); print('held', held2.length);
-const x=await p2.context().newPage(); await x.setViewportSize({width:1440,height:900}); await x.goto(kit.PUBLIC+'/uc/account',{waitUntil:'domcontentloaded'}); await S(2500);
-await x.getByRole('button',{name:'Sign out',exact:true}).filter({visible:true}).last().click(tm); await S(900); await x.getByRole('button',{name:/^(Sign out|Yes)/}).filter({visible:true}).last().click(tm); await S(2500);
-hold2=false; held2.splice(0).forEach(r=>r.continue().catch(()=>{})); await S(3000);
+globalThis.b2=await home('laptop'); globalThis.p2=b2.page; await p2.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(6000); print(await wal());
+await p2.getByRole('button',{name:/Buy ETH for \$30, 12 times/}).filter({visible:true}).last().click(tm); await S(1200); await p2.getByRole('button',{name:'Put it away',exact:true}).filter({visible:true}).last().click(tm); await S(4000); print('put away:', await wal()); await b2.snap('m4-away');
+await p2.reload(); await S(6000); print('reloaded:', await wal());
