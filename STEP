@@ -1,10 +1,36 @@
-t = await home('laptop'); page=t.page;
-const s = await page.context().newCDPSession(page); await s.send('Emulation.setTimezoneOverride',{timezoneId:'Asia/Makassar'});
-await page.reload(); await page.waitForTimeout(8000); await t.go('/money'); await page.waitForTimeout(8000);
-const show=async()=>(await page.locator('body').innerText()).split('\n').filter(l=>/too old|works again|can’t sell|^Waits|^Sell 1/i.test(l));
-print(await show());
-await page.getByRole('button',{name:/^Sell 1\.25 ETH if it falls/}).click(); await page.waitForTimeout(3000);
-await t.snap('after-stop'); print(await show());
-await page.getByRole('button',{name:'What your wallet allows'}).click(); await page.waitForTimeout(3000);
-await t.snap('after-place'); print(await show());
-await s.send('Emulation.setTimezoneOverride',{timezoneId:''});
+const line = async (p, re) => ((await p.locator('body').innerText()).replace(/\s+/g, ' ').match(re) ?? ['NOT THERE'])[0];
+const lap = await home('laptop');
+await lap.go('/uc/account?kept=protect');
+await lap.page.getByRole('heading', { name: /^A stolen everyday/ }).waitFor({ timeout: 20000 });
+print('LAPTOP OFFER:', await line(lap.page, /A stolen everyday.{0,260}/));
+await lap.snap('offer');
+const ph = await open('phone'); await ph.go('/uc/account');
+const page = await ph.ctx.newPage(); page.setDefaultTimeout(15000);
+const cdp = await ph.ctx.newCDPSession(page);
+await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } });
+const at = ph.page.url().replace(/[?].*/, ''); await ph.page.close().catch(() => {}); ph.page = page; await page.goto(at);
+await ph.go('/uc/account?kept=protect');
+await page.getByRole('button', { name: 'Make my main key' }).tap();
+const friend = page.getByLabel(/^A friend:/);
+await friend.waitFor({ timeout: 30000 });
+for (const n of ['a1', 'b2', 'c3']) {
+  await friend.fill('0x' + n.repeat(20));
+  await page.getByRole('button', { name: 'Add', exact: true }).first().tap();
+  await page.waitForTimeout(1500);
+  const yes = page.getByRole('button', { name: /^Add ./ });
+  if (await yes.count()) await yes.first().tap();
+}
+const again = page.getByRole('button', { name: 'Look at it once more' }); if (await again.count()) { await again.first().tap(); await page.waitForTimeout(4000); }
+const hold = page.getByRole('button', { name: /Hold to protect/ });
+await hold.scrollIntoViewIfNeeded();
+const b = await hold.boundingBox();
+await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.getByText(/A stolen everyday/).first().waitFor({ timeout: 60000 }).catch(async () => print('PHONE SAYS', (await page.locator('body').innerText()).slice(-900)));
+print('PHONE KEPT:', await line(page, /A stolen everyday.{0,60}/));
+await ph.snap('kept-phone');
+for (const [t, name] of [[ph, 'row-phone'], [lap, 'row-laptop']]) {
+  await t.go('/uc/account'); await t.page.getByText(/A stolen everyday/).first().waitFor({ timeout: 30000 }).catch(() => {});
+  await t.page.getByText(/A stolen everyday/).first().scrollIntoViewIfNeeded().catch(() => {});
+  print(name, await line(t.page, /A stolen everyday.{0,40}/)); await t.snap(name);
+}
