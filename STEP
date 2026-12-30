@@ -1,7 +1,6 @@
-for (const name of ['One that gained, and so would you','One that gained, and you would have lost','One nobody can say anything about']) {
-  await page.getByRole('button', {name}).click(); await page.waitForTimeout(1500);
-  print('== '+name);
-  print((await page.locator('dl.fo-list').allInnerTexts()).map(s=>s.replace(/\n/g,' | ')));
-  print((await page.locator('body').innerText()).split('A made-up trader, to show what you get')[1]?.slice(0,500));
-  await t.snap('ex-'+name.slice(-10).replace(/\W/g,''));
-}
+t = await home('phone'); page = t.page;
+await t.go('/follow').catch(e=>print('go: '+e.message.slice(0,100)));
+if (!page.url().includes('follow')) { await page.goto(new URL('/follow', page.url()).href); }
+await page.waitForTimeout(5000);
+print(page.url()); print((await page.locator('body').innerText()).slice(0,900));
+await t.snap('phone-follow');
