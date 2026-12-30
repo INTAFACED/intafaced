@@ -38,6 +38,9 @@ import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
 import { keeperPlaces, keepersFromSetting } from './keeper/where.js';
 import { ProtectedAccountWarnings, watchedChain } from './keeper/warnings.js';
 import { postgresFollowStore } from './keeper/warnings.pg.js';
+import { keeperClient } from './keeper/look.js';
+import { protectedAccountUse } from './keeper/use.js';
+import { postgresVouchStore } from './keeper/vouch.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
 import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
@@ -60,6 +63,8 @@ for (const tableName of [
   'embedded_wallets',
   'second_wallets',
   'test_gifts',
+  'followed_accounts',
+  'recovery_signatures',
 ]) {
   const [table] = await db.sql<Array<{ exists: boolean }>>`
     SELECT EXISTS (
@@ -130,14 +135,22 @@ const keeperNodeOf = (chainId: number) =>
   (walletNodes.kind === 'set' ? walletNodes.urls.get(chainId) : undefined) ??
   (chainId === env.PROTOCOL_CHAIN_ID ? env.PROTOCOL_RPC_URL : undefined);
 const protectedAccountPlaces = keeperPlaces({ keepers: keepersFromSetting(env.PROTOCOL_ACCOUNT_KEEPERS), nodeOf: keeperNodeOf });
+const keeperNode = (chainId: number): string => {
+  const url = keeperNodeOf(chainId);
+  if (!url) throw new Error(`no node is set for chain ${chainId}`);
+  return url;
+};
+const followStore = postgresFollowStore(db.sql);
+const protectedAccountUses = protectedAccountUse({
+  places: protectedAccountPlaces,
+  open: (chainId) => keeperClient(keeperNode(chainId)),
+  since: (chainId, account) => followStore.since(chainId, account),
+  vouches: postgresVouchStore(db.sql),
+});
 const protectedAccountWarnings = new ProtectedAccountWarnings({
   places: protectedAccountPlaces,
-  store: postgresFollowStore(db.sql),
-  open: (chainId) => {
-    const url = keeperNodeOf(chainId);
-    if (!url) throw new Error(`no node is set for chain ${chainId}`);
-    return watchedChain(url);
-  },
+  store: followStore,
+  open: (chainId) => watchedChain(keeperNode(chainId)),
   publish: async (warning) => {
     await bus.publish('protocolProtectedAccountWarned', warning, { idempotencyKey: warning.warningKey });
   },
@@ -213,7 +226,7 @@ export const appRouter = createProtocolRouter({
     nodes: () => walletNodes,
   },
   testGifts,
-  protectedAccounts: { places: protectedAccountPlaces, warnings: protectedAccountWarnings },
+  protectedAccounts: { places: protectedAccountPlaces, warnings: protectedAccountWarnings, use: protectedAccountUses },
 });
 export type AppRouter = typeof appRouter;
 

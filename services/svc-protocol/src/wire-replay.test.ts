@@ -328,8 +328,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = 'adde89f1c449b8d5c6a865e322eea689fbafd94785bc7e1d7d1b69741b34d4a2';
-const EXPECTED_INPUTS_SHA256 = 'f2428d72fd2fff859dbf9e3461644326a6bc70997fd6b003d9aa88797103bef6';
+const EXPECTED_CALLERS_SHA256 = '8b0a728f3c33d3d492521956a9bb6476772ab231c8a70e809f092272a90d4e44';
+const EXPECTED_INPUTS_SHA256 = '624d3c60d9059b1efeb774592a7050d3427f7ef57c362d27f1d3d3e53169b3f9';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'amm.pairs': '7c31eb100f7966230e736fc8e284ccbbb402d142b7629a3e8bd4988269c65e60',
   buildSessionGrant: '0b1641097fea5ffe5cb64daae37d83320053f57b1eef4fb195c464b781e8f36b',
@@ -363,9 +363,16 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'pqAccount.withdrawalAddressSend': 'c658fcb7880aaae8ce08e50daa1b1932d8602955f6922abf4e81760f0a58d18b',
   'pqAccount.withdrawalAddresses': 'b9c9006563ab50fb77c2cc1ad6590e7c377ee41e1ce69663cc232611013ec43c',
   predictAddress: 'c9390fd3921731e34b1294ec53840125b9dbcdc62cee0ec0bfeb11324458b899',
+  'protectedAccount.check': '8b73ddeabba6096ab3963b08c810121a01f2204a1fed4c0eb6a1d5dc775b4209',
   'protectedAccount.follow': 'c3030e5bed39d588bbf88c22c610cad92426231dc60ee1fd54e849ec78650d3a',
   'protectedAccount.followed': 'c349287d8c3dd2eda0cae551c928ec62dcf5fc93fd4df75f6f364724e41475ba',
+  'protectedAccount.held': '4d0dc5c67bff1fdb934de09d11f00077c401932b0a65d277d1df55cae91c3c5d',
+  'protectedAccount.landed': '6f72c880fbf6d9de5f9fc980e16756695d252dbd8b541e055b246bd2ea9d2b28',
+  'protectedAccount.look': '41796b493685b41a03e6112a0250729a4471c362e0c59215c2ad1a5e3dcdc2dd',
+  'protectedAccount.send': 'd488a4ad75c05a2b7c181565c3c4555bf585bc03a28d178357b558fe880d089f',
   'protectedAccount.unfollow': 'c149c53dc7212698e6693204913dc56bd839b05918f0e5107450f517bdb49eb7',
+  'protectedAccount.vouch': '2bb5f32375ead50aca1510a8e1f4665d3d3d566be9c4f5e57fabe664f6455c13',
+  'protectedAccount.vouched': 'cdeaab1b11aacea3b2f3f5748c4f549ca157d7156ca7b1502ee9ceba1f513f0e',
   'protectedAccount.where': '2e8d0b6579c0d72bca94494d2739f5cba956e7b7e8cdff63137c084bad894dd6',
   'representation.accept': '87fd15739ee19fc96c2889ce588acfaa22c2ec8a9ba6fa580a2453f20b679bde',
   'representation.status': 'e3b60bdc8baaf188aae1c8414808e0d05a8c7b3ce0e211d74c48834366315b7e',

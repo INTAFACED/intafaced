@@ -1,0 +1,245 @@
+/** Reading a protected account, handing in what the person's own key signed, and collecting what guardians sign. None of it can move money without them. */
+import { z } from 'zod';
+import { defineProcedure } from './procedure.js';
+
+const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
+const hex = z.string().regex(/^0x(?:[0-9a-fA-F]{2})*$/);
+const hash = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
+/** In the smallest units of the token, written out: a million dollars has more digits than a number keeps. */
+const units = z.string().regex(/^\d{1,78}$/);
+const chainId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+/** Seconds since 1970, by the network's own clock: every wait is counted by that one. */
+const time = z.number().int().nonnegative();
+
+/** What the owner's key can ask for, and what the contract says happened. The zero address as a token is the network's own coin. */
+const act = {
+  pay: z.object({ what: z.literal('pay'), token: address, to: address, amount: units }),
+  limit: z.object({ what: z.literal('limit'), token: address, perDay: units, perPayee: units }),
+  cap: z.object({ what: z.literal('cap'), token: address, payee: address, perDay: units }),
+  guardians: z.object({ what: z.literal('guardians'), guardians: z.array(address), threshold: z.number().int().nonnegative() }),
+  /** Null: nobody. */
+  heir: z.object({ what: z.literal('heir'), heir: address.nullable(), silence: time }),
+  owner: z.object({ what: z.literal('owner'), owner: address }),
+  leave: z.object({ what: z.literal('leave'), to: address }),
+};
+export const protectedAccountAskSchema = z.discriminatedUnion('what', [
+  act.pay,
+  act.limit,
+  act.cap,
+  act.guardians,
+  act.heir,
+  act.owner,
+  act.leave,
+  /** A call this build doesn't know. Say that something waits, never that nothing does. */
+  z.object({ what: z.literal('unknown') }),
+]);
+export type ProtectedAccountAsk = z.infer<typeof protectedAccountAskSchema>;
+
+const happened = { at: time, tx: hash };
+export const protectedAccountChangeSchema = z.discriminatedUnion('what', [
+  act.limit.extend(happened),
+  act.cap.extend(happened),
+  act.guardians.extend(happened),
+  act.heir.extend(happened),
+  act.leave.extend(happened),
+  z.object({ what: z.literal('made'), owner: address, ...happened }),
+  z.object({ what: z.literal('daily'), daily: address.nullable(), ...happened }),
+  z.object({ what: z.literal('paid'), token: address, to: address, amount: units, by: address, ...happened }),
+  z.object({ what: z.literal('asked'), from: time, asked: protectedAccountAskSchema, ...happened }),
+  z.object({ what: z.literal('stopped'), ...happened }),
+  z.object({ what: z.literal('named'), owner: address, from: time, byGuardians: z.boolean(), ...happened }),
+  z.object({ what: z.literal('heir waits'), heir: address, from: time, ...happened }),
+  z.object({ what: z.literal('taken'), before: address, owner: address, ...happened }),
+]);
+export type ProtectedAccountChange = z.infer<typeof protectedAccountChangeSchema>;
+
+export const protectedAccountStateSchema = z.object({
+  owner: address,
+  daily: address.nullable(),
+  guardians: z.array(address),
+  /** How many of them it takes. Zero: there are none. */
+  threshold: z.number().int().nonnegative(),
+  heir: address.nullable(),
+  silence: time,
+  lastSeen: time,
+  /** When the heir may take it. Null: no notice was given. */
+  heirFrom: time.nullable(),
+  /** A new key is named and may still take the account. While it is by the guardians, the everyday key rests. */
+  next: z.object({ owner: address, from: time, until: time, byGuardians: z.boolean() }).nullable(),
+  /** Goes up when a recovery starts, stops or ends. It is part of what guardians sign. */
+  round: units,
+});
+export type ProtectedAccountState = z.infer<typeof protectedAccountStateSchema>;
+
+export const protectedAccountTokenSchema = z.object({
+  token: address,
+  /** As the token calls itself, which proves nothing about it. Null: it doesn't say. */
+  symbol: z.string().max(24).nullable(),
+  decimals: z.number().int().min(0).max(36).nullable(),
+  /** Null: it couldn't be read, which is never zero. */
+  holds: units.nullable(),
+  perDay: units,
+  perPayee: units,
+  /** What the everyday key can still pay out of the day's limit, to however many addresses. */
+  left: units,
+  caps: z.array(z.object({ payee: address, perDay: units })),
+});
+export type ProtectedAccountToken = z.infer<typeof protectedAccountTokenSchema>;
+
+export const protectedAccountViewSchema = z.object({
+  now: time,
+  /** Null: no protected account has that address. */
+  state: protectedAccountStateSchema.nullable(),
+  tokens: z.array(protectedAccountTokenSchema),
+  /** What was asked for and can still be carried out: the same `call` again once `from` has come. */
+  waiting: z.array(z.object({ id: hash, from: time, until: time, call: hex, asked: protectedAccountAskSchema })),
+  /** The newest first. */
+  changes: z.array(protectedAccountChangeSchema),
+  /** False: older changes, or caps of single payees, may be missing here. */
+  whole: z.boolean(),
+});
+export type ProtectedAccountView = z.infer<typeof protectedAccountViewSchema>;
+
+/** Why the contract would refuse a call now. `too soon` says from when it won't, `over limit` how much would still go. */
+export const protectedAccountCheckSchema = z.discriminatedUnion('is', [
+  z.object({
+    is: z.literal('good'),
+    nonce: z.number().int().nonnegative(),
+    gas: units,
+    maxFeePerGas: units,
+    maxPriorityFeePerGas: units,
+    /** What this key holds of the network's own coin, and the most that this call can cost it. */
+    has: units,
+    costs: units,
+  }),
+  z.object({ is: z.literal('refused'), why: z.enum(['not yours', 'not allowed', 'not paid', 'unknown']) }),
+  z.object({ is: z.literal('refused'), why: z.literal('too soon'), from: time }),
+  z.object({ is: z.literal('refused'), why: z.literal('over limit'), left: units }),
+]);
+export type ProtectedAccountCheck = z.infer<typeof protectedAccountCheckSchema>;
+
+const base = {
+  service: 'svc-protocol',
+  module: 'protocol',
+  transport: 'trpc',
+  access: { caller: 'scope', scope: 'protocol:read', module: 'protocol', plane: 'protocol', person: true },
+} as const;
+/** The network or its contract can't be read now. After a `send` it can still have gone out: ask `landed`. */
+const AWAY = { 'protocol.protected_account_unavailable': 'PRECONDITION_FAILED' } as const;
+const [CHAIN, ACCOUNT, KEY] = [84_532, '0x00000000000000000000000000000000000a11ce', '0x0000000000000000000000000000000000000b0b'];
+const SHORT = '0x12';
+
+export const PROTOCOL_PROTECTED_ACCOUNT_LOOK = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.look',
+  kind: 'query',
+  path: 'protectedAccount.look',
+  refusals: AWAY,
+  /** `tokens`: those the app knows, so that one that was sent in before it had a limit is seen too. */
+  input: z.object({ chainId, account: address, tokens: z.array(address).max(10) }),
+  output: protectedAccountViewSchema,
+  samples: [
+    { verdict: 'accept', input: { chainId: CHAIN, account: ACCOUNT, tokens: [] } },
+    { verdict: 'refuse', input: { chainId: CHAIN, account: SHORT, tokens: [] } },
+  ],
+});
+
+/** The accounts this key owns now. */
+export const PROTOCOL_PROTECTED_ACCOUNT_HELD = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.held',
+  kind: 'query',
+  path: 'protectedAccount.held',
+  refusals: AWAY,
+  input: z.object({ chainId, owner: address }),
+  output: z.object({ accounts: z.array(address) }),
+  samples: [
+    { verdict: 'accept', input: { chainId: CHAIN, owner: KEY } },
+    { verdict: 'refuse', input: { chainId: CHAIN, owner: SHORT } },
+  ],
+});
+
+/** Tries a call to the contract without sending it, and says what sending it takes. */
+export const PROTOCOL_PROTECTED_ACCOUNT_CHECK = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.check',
+  kind: 'query',
+  path: 'protectedAccount.check',
+  refusals: AWAY,
+  input: z.object({ chainId, from: address, data: hex.max(8_192) }),
+  output: protectedAccountCheckSchema,
+  samples: [
+    { verdict: 'accept', input: { chainId: CHAIN, from: KEY, data: '0x12345678' } },
+    { verdict: 'refuse', input: { chainId: CHAIN, from: KEY, data: '0x123' } },
+  ],
+});
+
+/** Hands on a transaction the person's own key signed, to our contract and nowhere else. The same one twice goes in once. */
+export const PROTOCOL_PROTECTED_ACCOUNT_SEND = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.send',
+  kind: 'mutation',
+  path: 'protectedAccount.send',
+  refusals: { ...AWAY, 'protocol.protected_account_call_refused': 'BAD_REQUEST' },
+  input: z.object({ chainId, signed: hex.max(16_384) }),
+  output: z.object({ hash }),
+  samples: [
+    { verdict: 'accept', input: { chainId: CHAIN, signed: '0x02' } },
+    { verdict: 'refuse', input: { chainId: CHAIN, signed: '' } },
+  ],
+});
+
+export const PROTOCOL_PROTECTED_ACCOUNT_LANDED = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.landed',
+  kind: 'query',
+  path: 'protectedAccount.landed',
+  refusals: AWAY,
+  input: z.object({ chainId, hash }),
+  /** `unseen`: the network doesn't know it, now. */
+  output: z.object({ state: z.enum(['unseen', 'waiting', 'done', 'failed']) }),
+  samples: [
+    { verdict: 'accept', input: { chainId: CHAIN, hash: `0x${'ab'.repeat(32)}` } },
+    { verdict: 'refuse', input: { chainId: CHAIN, hash: SHORT } },
+  ],
+});
+
+/** One request to bring somebody back: which account, to which new key, and until when the signatures count. */
+const recovery = z.object({ chainId, account: address, newOwner: address, deadline: time });
+const RECOVERY = { chainId: CHAIN, account: ACCOUNT, newOwner: KEY, deadline: 1_800_000_000 };
+const vouched = z.object({
+  /** Null: no such account, or its guardians sign for nothing now. */
+  round: units.nullable(),
+  threshold: z.number().int().nonnegative(),
+  /** Only of those who are guardians now, and for this round. Ascending by signer, as the contract takes them. */
+  signatures: z.array(z.object({ signer: address, signature: hex })),
+});
+
+export const PROTOCOL_PROTECTED_ACCOUNT_VOUCHED = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.vouched',
+  kind: 'query',
+  path: 'protectedAccount.vouched',
+  refusals: AWAY,
+  input: recovery,
+  output: vouched,
+  samples: [
+    { verdict: 'accept', input: RECOVERY },
+    { verdict: 'refuse', input: { ...RECOVERY, newOwner: SHORT } },
+  ],
+});
+
+/** Keeps a guardian's signature for whoever asked. Anything that isn't one is refused, so nobody fills the list with noise. */
+export const PROTOCOL_PROTECTED_ACCOUNT_VOUCH = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.vouch',
+  kind: 'mutation',
+  path: 'protectedAccount.vouch',
+  refusals: { ...AWAY, 'protocol.protected_account_not_a_guardian': 'FORBIDDEN' },
+  input: recovery.extend({ signer: address, signature: hex.max(4_096) }),
+  output: vouched,
+  samples: [
+    { verdict: 'accept', input: { ...RECOVERY, signer: KEY, signature: '0x00' } },
+    { verdict: 'refuse', input: { ...RECOVERY, signer: SHORT, signature: '0x00' } },
+  ],
+});

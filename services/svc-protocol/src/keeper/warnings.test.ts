@@ -44,6 +44,7 @@ function setup() {
       world.reads.push(`${from}-${to}`);
       return world.logs.filter((log) => log.block >= from && log.block <= to);
     },
+    madeIn: async () => 90n,
     account: async (_, account) => (account === MINE || account === THEIRS ? world.state : { ...world.state, owner: zeroAddress }),
   };
   const warnings = () =>
