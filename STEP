@@ -1,0 +1,5 @@
+var t=await home(); page=t.page; page.setDefaultTimeout(9000);
+var T=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
+await page.getByRole('combobox',{name:/Search/}).first().click(); await kit.wait(600); await page.keyboard.type('protected money'); await kit.wait(1500); await page.keyboard.press('Enter'); await kit.wait(3500);
+print(page.url()); var d=page.getByRole('dialog').filter({visible:true}); print((await d.count()?(await d.last().innerText()).replace(/\s+/g,' '):await T()).slice(0,2500)); await t.snap('a1');
+for (const b of await page.getByRole('button').filter({visible:true}).all()) print('B '+(await b.innerText()).replace(/\s+/g,' ').slice(0,80));
