@@ -1,10 +1,6 @@
 const lp = await open('laptop'); const p = lp.page; p.setDefaultTimeout(6000);
-for (const [n, v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await p.getByRole('textbox', { name: n }).fill(v);
-await p.waitForTimeout(3000);
-await p.getByRole('button', { name: /^Let it trade/ }).click(); await p.waitForTimeout(12000);
-let s = await p.locator('body').innerText(); const k = s.search(/What it may use|Trading by itself|It may use|It is trading/); print(s.slice(Math.max(0,k-300), k+400).replace(/\n+/g,' | '));
-await lp.snap('idea-on');
-await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(4000);
-await p.getByRole('button', { name: 'Your account' }).first().click(); await p.waitForTimeout(5000);
-const d = p.getByRole('dialog'); s = (await d.count()) ? await d.last().innerText() : await p.locator('body').innerText(); print('ACCOUNT: ' + s.slice(0,800).replace(/\n+/g,' | '));
-await lp.snap('account');
+await p.goto(new URL('/money', p.url()).href); await p.waitForTimeout(5000);
+await p.getByRole('tab', { name: 'Add money' }).click().catch(e=>print(e.message.slice(0,100))); await p.waitForTimeout(1500);
+await p.getByRole('button', { name: /or more to this account/ }).first().click(); await p.waitForTimeout(5000);
+const s = await p.locator('body').innerText(); const k = s.search(/You have .* here/); print(s.slice(Math.max(0,k-200), k+600).replace(/\n+/g,' | '));
+await lp.snap('money-here');
