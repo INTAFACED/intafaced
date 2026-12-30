@@ -643,6 +643,7 @@ const personPresses = (caller: DoorCaller): boolean =>
 const approvalBase = (key: string) => key.replace(/:\d+$/, '');
 
 const IDEMPOTENCY_KEY_MAX = 255;
+const SIGNED_CANCELS_READ = 1_000;
 const SEND_CLAIM_MS = 30_000;
 const ORDER_KEYS_PAGE = 500;
 const EXITS_SETTLE_MS = 60_000;
@@ -4070,6 +4071,16 @@ export class UserVenueDoor {
 
   async storedByPrefix(principal: Principal, prefix: string): Promise<readonly StoredVenueAction[]> {
     return this.deps.store.listByPrefix(principal.userId, prefix);
+  }
+
+  /** The cancels signed for one account in one market since then, whoever pressed them, also those whose answer was lost. */
+  async signedCancels(ask: {
+    readonly userId: string;
+    readonly account: UserVenueAccount;
+    readonly symbol: string;
+    readonly since: Date;
+  }): Promise<readonly StoredVenueAction[]> {
+    return this.deps.store.signedInMarket({ ...ask, until: null, kinds: ['cancel_order', 'cancel_orders'], limit: SIGNED_CANCELS_READ });
   }
 
   async pendingAgentActions(userId: string, account: UserVenueAccount): Promise<AgentCapPending> {
