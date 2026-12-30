@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Known, Live, Market, Plug, Quote } from '../../../plug.ts';
 import { Engine, Shell } from '../core.tsx';
 import { FrameContext } from '../parts';
-import { Bench, Desk, useBench } from './Boxes.tsx';
+import { Bench, BenchContext, Desk, useBench } from './Boxes.tsx';
 import type { Box } from './desks.ts';
 import { KINDS, marks } from './kinds.ts';
 
@@ -78,7 +78,18 @@ const Hold = (): null => {
   bench = useBench();
   return null;
 };
-function Page({ plug }: { plug: Plug }): JSX.Element {
+function ScanWindow(): JSX.Element {
+  const main = useBench(),
+    [scan] = useState(() => main.second('scan'));
+  return (
+    <BenchContext.Provider value={scan}>
+      <div data-second>
+        <Desk />
+      </div>
+    </BenchContext.Provider>
+  );
+}
+function Page({ plug, scan }: { plug: Plug; scan: boolean }): JSX.Element {
   const [market, turn] = useState('BTC-PERP');
   const go = (page: string, id?: string): void => {
     went.push(`${page} ${id}`);
@@ -90,15 +101,16 @@ function Page({ plug }: { plug: Plug }): JSX.Element {
         <Bench>
           <Hold />
           <Desk />
+          {scan && <ScanWindow />}
         </Bench>
       </Shell.Provider>
     </Engine.Provider>
   );
 }
-const opens = async (): Promise<void> => {
+const opens = async (scan = false): Promise<void> => {
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
-  await act(async () => root!.render(<Page plug={plugOf()} />));
+  await act(async () => root!.render(<Page plug={plugOf()} scan={scan} />));
 };
 const box = (kind: string, link: Box['link'] = 1, market: string | null = null): Box => ({ kind, link, market, chosen: undefined });
 /** One desk of their own: an order and a chart on BTC, a second chart for research, and the list. */
@@ -164,6 +176,51 @@ afterEach(async () => {
   if (root) await act(async () => root!.unmount());
   root = undefined;
   vi.restoreAllMocks();
+});
+
+// Catches: a separate Scan desk with no group marks silently moving a prepared order in the first window.
+it('names the shared order in a fresh Scan window and waits for an explicit switch', async () => {
+  await opens(true);
+  const scan = document.querySelector('[data-second] [data-panel="scanner1"]')!,
+    order = panel('ticket1'),
+    size = order.querySelector('input')!,
+    eth = scan.querySelector('[data-coin=ETH]'),
+    mark = scan.querySelector<HTMLElement>('.boxMark')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size, '777');
+    size.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(mark.textContent).toContain('Order · BTC');
+  await press(eth);
+  const question = () => document.querySelector('[data-second] dialog[open]');
+  expect(question()?.textContent).toContain('from BTC-PERP to ETH-PERP');
+  expect(went).toEqual([]);
+  await press(question()?.querySelector('[data-start]'));
+  expect(question()).toBeNull();
+  expect([order.dataset.shows, size.value, size.isConnected, went]).toEqual(['BTC-PERP', '777', true, []]);
+
+  await aim(mark, 'Group 2');
+  await press(eth);
+  expect(question()).toBeNull();
+  expect(scan.getAttribute('data-shows')).toBe('ETH-PERP');
+  expect([order.dataset.shows, size.value, size.isConnected, went]).toEqual(['BTC-PERP', '777', true, []]);
+
+  await aim(mark, 'Group 1');
+  await press(eth);
+  expect(went).toEqual([]);
+  await press(question()?.querySelector('.primary'));
+  expect(question()).toBeNull();
+  expect([order.dataset.shows, went]).toEqual(['ETH-PERP', ['desk ETH-PERP']]);
+});
+
+// Catches: a second window offering to switch the order after the first already moved on.
+it('drops an unanswered switch if the main order changes', async () => {
+  await opens(true);
+  await press(document.querySelector('[data-second] [data-panel="scanner1"] [data-coin=ETH]'));
+  expect(document.querySelector('dialog[open]')).toBeTruthy();
+  await press(panel('chart1').querySelector('[data-coin=SOL]'));
+  expect(document.querySelector('dialog[open]')).toBeNull();
+  expect(went).toEqual(['desk SOL-PERP']);
 });
 
 // Catches: a list whose menu offers no other group, so a look at another market takes the market, the size and the stop of a half-written order away.
