@@ -48,11 +48,6 @@ describe('a sentence that is not understood gets ideas near it', () => {
       'target of 5%',
     ],
     ["Don't buy BTC when RSI is above 70, stop 5%", 'buy BTC when the 14 RSI is at or below 70, stop 5%', 'whenever it is at or below 70'],
-    [
-      'Sell everything when BTC falls below its 200 day average, buy back when it is above',
-      'on the 1 day chart buy BTC when the price is above the 200 SMA, sell when the price crosses below the 200 SMA, stop 5%',
-      'begins with nothing bought',
-    ],
     ['buy pepe if it doubles volume, 10% stop', 'buy $kPEPE when the volume is above 2 times the average volume, stop 10%', 'as kPEPE'],
     [
       'Buy the first time BTC trades 3% below its 24 hour high. Sell at 2% profit. Stop loss 3%.',
@@ -141,7 +136,7 @@ describe('an offer never passes for something else', () => {
     ['buy BTC when the price drops by at least 6% and recovers by 1%, sell at 2%, stop 4%', /falls 1%/],
     ['Buy BTC if it dips 5% but only during US hours, stop 3%', /in an hour/],
     // What a comparison is about is never lost.
-    ['Buy BTC if ADX is below 30 and close is below the lower band, stop 3%', /price is below 30/],
+    ['Buy BTC if ADX is below 30 and close is below the lower band, but not on holidays, stop 3%', /price is below 30/],
     ['long btc if rsi goes from below 30 to above 30, stop 4%', /price crosses above 30/],
     ['buy sol when rsi is strong, above 60, and rising, stop 4%', /price is above 60/],
     // "RSI 4h" is no RSI over 4 candles.
@@ -164,6 +159,26 @@ describe('an offer never passes for something else', () => {
     for (const offer of offers) expect(offer.text).not.toMatch(never);
   });
 
+  // Catches: "in $500 steps" as $500 per trade, 06:00 as a price of 6, "at 3% move the stop" as a target of 3%.
+  it.each([
+    ['Test a neutral grid on BTC from 50k to 70k in $500 steps', /\$500|per trade/],
+    ['Long LINK on a daily close through $20 with a $19.20 stop, size it so a stop costs 1% of a $15k account', /per trade|15000/],
+    ['Scale out of my Bitcoin in thirds at 80, 90 and 100 thousand dollars', /per trade|profit/],
+    ['when i am profit 3% move stop to my enter and let go until 8 for eth', /profit at 3/],
+    ['buying ETH at 06:00 UTC whenever it is red since midnight UTC and closing at 18:00 UTC the same day', /price is [a-z ]*(?:06|18)\b/],
+  ])('%s: no number in it stands for something else', (text, wrong) => {
+    const offers = offersFor(text);
+    expect(offers.length).toBeGreaterThan(0);
+    for (const offer of offers) expect(offer.text).not.toMatch(wrong);
+  });
+  it('and a size that is one stays', () => {
+    for (const said of [
+      'buy $500 of SOL when the moon is full',
+      'when the moon is full buy SOL, $500 per trade',
+      'SOL when the moon is full, use $500',
+    ])
+      expect(offersFor(said)[0]?.text, said).toContain('$500 per trade');
+  });
   it('nobody is told that they did not say what they said', () => {
     expect(told(offersFor('Buy ETH if it falls 8% from where it was on Sunday, stop 5%'))).not.toContain('You did not say in what time');
     expect(told(offersFor('Buy BTC if it is up 3% but not more than 6% in a day, stop 5%'))).not.toContain('You did not say');

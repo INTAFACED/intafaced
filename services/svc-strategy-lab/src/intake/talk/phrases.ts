@@ -953,7 +953,9 @@ export class Phrases {
     )
       return this.fail('it is not clear whether this number is the price or the line named before it. Say which');
     if (last === null || last.left.is === 'price') return PRICE;
-    return right.is === 'number' ? last.left : PRICE;
+    if (right.is !== 'number') return PRICE;
+    if ('num' in right.e) this.note(`"${right.e.num}" is read as the line named before it, and not as a price.`);
+    return last.left;
   }
   private side(): boolean | null {
     if (this.has('from (?:below|under|underneath|beneath)')) return true;
@@ -1790,16 +1792,26 @@ export class Phrases {
       if (at === null) return null;
       this.timeframe();
       if (this.sees('%')) return null;
+      // "Goes up to 3" comes from below.
+      const way = /\b(?:up to|rises? to|rallies? (?:in)?to|up)\b/.test(need(got[0]))
+        ? true
+        : /\b(?:falls? to|drops? to|dips? (?:in)?to|down|pull\w* ?backs?|retrace\w*)\b/.test(need(got[0]))
+          ? false
+          : null;
       const from = this.side();
       const bounced = this.has('(?:(?:and|then) )*(?:bounces?|bouncing|holds?)(?: (?:green|off it|up|from it|off|from there|again|back))*');
       if (left.is !== 'price' || at.is === 'number' || at.is === 'percent') {
         const who = named && !it ? left : this.meant(at);
+        // 2.5 is a price, and nobody waits for an RSI of 2.5.
+        const level = 'num' in at.e ? at.e.num : '';
+        if (who.is !== 'price' && !named && !it && at.is === 'number' && (!/^\d+$/.test(level) || Number(level) < 10 || Number(level) > 95))
+          return this.fail('say what has to reach this number');
         if (who.is === 'price' && at.is === 'number')
           return 'num' in at.e
             ? {
                 is: 'at',
                 level: at.e.num,
-                up: from,
+                up: from ?? way,
                 soft: /^(?:at|to|back|up to|is at|gets? |goes? back|returns?|comes?)/.test(need(got[0])),
               }
             : null;
@@ -1809,7 +1821,7 @@ export class Phrases {
         return {
           is: 'at',
           level: at.e.num,
-          up: from ?? at.side ?? null,
+          up: from ?? at.side ?? way,
           soft: /^(?:at|to|back|up to|is at|gets? |goes? back|returns?|comes?)/.test(need(got[0])),
         };
       this.last = { left: PRICE, right: at, up: at.side ?? null, crosses: true };

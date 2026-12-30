@@ -26,9 +26,9 @@ const USUAL = [
   ' Nothing but the stop ends a long position.',
   ' Nothing but the stop ends a short position.',
 ];
-/** The reader alone, as a person reads it back. A stop of 0% stands for one that was not named. */
+/** The reader alone, as a person reads it back. A stop of 0% stands for one that was not named: what is risked is then worked out from 10%. */
 function meaning(text: string): string {
-  const { rules, settings, assumed } = readTalk(text, {}, names);
+  const { rules, settings, assumed } = readTalk(text, { stopPercent: '10' }, names);
   const { coin = 'NOCOIN', interval = assumed ?? '1h', size = { percentOfMoney: '100' }, stopPercent = '0', takeProfitPercent } = settings;
   const lines = readBack({
     format: 'strategy-lab/1',
@@ -58,6 +58,12 @@ describe('ideas as people say them', () => {
   const rows = (Array.isArray(said) ? said : []).map((r: { say: string; means: string }) => [r.say, r.means] as const);
   it('are all here', () => expect(rows.length).toBeGreaterThan(140));
   it.each(rows)('%s', (say, means) => expect(meaning(say)).toBe(means));
+  // Catches: "risk 1% of equity" beside a stop at a line, tested with all the money.
+  it('whoever says what a trade may lose never gets all the money in it', () => {
+    const risks = rows.filter(([say]) => /\brisk(?:ing)? (?:\$?\d|only)|% of (?:equity|a \$)|costs me \d/i.test(say));
+    expect(risks.length).toBeGreaterThan(3);
+    for (const [say, means] of risks) expect(means, say).toContain('Each trade uses');
+  });
 });
 
 describe('a sentence read wrongly is worse than one not read', () => {
@@ -79,6 +85,14 @@ describe('a sentence read wrongly is worse than one not read', () => {
       'SOL 5m, long when it dumps 2% in one candle, take profit 0.4%, stop 0.3%',
     ],
     ['SOL 15m, take 5%, cut at 3. Buy when RSI is below 30', 'SOL 15m, take profit 5%, stop 3%. Buy when RSI is below 30'],
+    ['Enter short on BTC as long as RSI is above 70, stop 5%', 'Short BTC while RSI is above 70, stop 5%'],
+    ['Buy BTC at $80,000 or above, stop 5%', 'Buy BTC when price is at or above 80000, stop 5%'],
+    ['Buy BTC when RSI holds beneath 30, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
+    ['Buy SOL at 20:00 UTC on Fridays, stop 5%', 'Buy SOL on friday at 20:00, stop 5%'],
+    ['Buy BTC when RSI is below 30, Monday to Friday only, stop 5%', 'Buy BTC when RSI is below 30, only on weekdays, stop 5%'],
+    ['Buy SOL when it dips 6% in 4 hours, sell at +4%, 3% stop, over 2025', 'Buy SOL when it dips 6% in 4 hours, sell at +4%, 3% stop'],
+    ['Buy LINK when it goes up to 30, stop 5%', 'Buy LINK when price is at or above 30, stop 5%'],
+    ['SOL 1h: buy after 4 consecutive higher closes, stop 5%', 'SOL 1h: buy when it closes higher 4 candles in a row, stop 5%'],
     ["Long ETH if volume is over 2x previous candle's volume, stop 5%", 'Long ETH if volume is above 2 * volume[1], stop 5%'],
     ['Buy BTC 1h when MACD line crosses above 0, stop 5%', 'Buy BTC 1h when the MACD crosses above zero, stop 5%'],
     [
@@ -119,10 +133,25 @@ describe('a sentence read wrongly is worse than one not read', () => {
     ['Buy BTC when RSI is below 30, add more every 2% down, stop 5%', ''],
     ['Buy ETH when BTC falls 5% in a day, stop 5%', 'one market'],
     ['Buy BTC with 5x leverage when RSI is below 30, stop 5%', 'does not borrow'],
+    ['ETH 1h, when the Stochastic RSI is below 20 and cross up, open long, stop 5%', 'what crosses'],
+    ['Buy BTC when RSI is below 30, close at the end of 12 bars, stop 5%', 'does not know'],
   ])('%s', (text, reason) => {
     expect(why(text)).not.toContain('it was read as');
     expect(why(text)).toContain(reason);
     expect(() => words(text)).toThrow(Refusal);
+  });
+
+  // Said in an order the grammar does not know. Every word is still accounted for, and one word more is refused.
+  it.each([
+    ['my entry trigger is RSI under 30 on BTC, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
+    [
+      'as soon as the MACD line pokes above its signal line I go long ETH, stop 5%',
+      'Buy ETH when the MACD crosses above its signal line, stop 5%',
+    ],
+  ])('a second look: %s', (say, plainly) => {
+    expect(meaning(say)).toBe(meaning(plainly));
+    for (const more of ['unless it rains', 'until wednesday', 'not', '77', 'frobnicate'])
+      expect(why(say.replace(', stop', ` ${more}, stop`)), more).not.toBe(`it was read as: ${meaning(plainly)}`);
   });
 
   it('the price at the open, the highest low and a closing high are not the usual ones', () => {

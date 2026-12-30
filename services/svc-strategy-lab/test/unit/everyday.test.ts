@@ -72,7 +72,11 @@ describe('how people say it', () => {
     ],
     [
       'Purchase ETH whenever the price sits 10% below its 30 bar average. Let it go when price returns to the average. 15% stop.',
-      'buy ETH when price is 10% below the 30 SMA, sell at the 30 SMA, stop 15%',
+      'buy ETH when price is 10% below the 30 SMA, sell when price is at or above the 30 SMA, stop 15%',
+    ],
+    [
+      'Sell everything when BTC falls below its 200 day average, buy back when it is above. Stop 5%',
+      'on the 1 day chart buy BTC when price crosses above the 200 SMA, sell when price crosses below the 200 SMA, stop 5%',
     ],
     [
       'Long AVAX when EMA9 > EMA21 > EMA50, exit when EMA9 < EMA21, stop 4%',

@@ -1,3 +1,4 @@
+import { gistOf } from './gist.js';
 import { HUNDRED_PERCENT, type Said } from './said.js';
 import { INTERVAL_MS, exprSchema, type Expr, type Interval, type Rules, type Settings } from '@intafaced/strategy-lab-contract';
 import { SCALE, div, formatAmount, mul, parseAmount } from '@intafaced/money-math';
@@ -739,7 +740,7 @@ class Talk extends Phrases {
       return true;
     if (
       this.has(
-        '(?:(?:and|run|test|tested|testing|backtest|back test|check|over|for|on|from|in|during|using|it|this|the|a|data|period|date range|do|through|see|show me|see how|with|lets|would have|have done|done) )*(?:(?:the )?(?:last|past|previous) (?:<n> )?(?:years?|months?|week|month|couple of years|few years|few months)(?: of data| data)?|since (?:the )?(?:start of |beginning of |january |jan |early |end of )?(?:19|20)\\d\\d|(?:from |in |of |for |during |all of |the whole of |between )+(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* )?(?:19|20)\\d\\d(?: ?(?:to|until|thru|through|and|;|-)+ ?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* )?(?:(?:19|20)\\d\\d|now|today))?|last year|this year|2 years|years?)(?= (?:[.,;|)]|and|buy|short|when|to|data|only|please))',
+        '(?:(?:and|run|test|tested|testing|backtest|back test|check|over|for|on|from|in|during|using|it|this|the|a|data|period|date range|do|through|see|show me|see how|with|lets|would have|have done|done) )*(?:(?:the )?(?:last|past|previous) (?:<n> )?(?:years?|months?|week|month|couple of years|few years|few months)(?: of data| data)?|since (?:the )?(?:start of |beginning of |january |jan |early |end of )?(?:19|20)\\d\\d|(?:from |in |of |for |during |over |on |all of |the whole of |between )+(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* )?(?:19|20)\\d\\d(?: ?(?:to|until|thru|through|and|;|-)+ ?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* )?(?:(?:19|20)\\d\\d|now|today))?|last year|this year|2 years|years?)(?= (?:[.,;|)]|and|buy|short|when|to|data|only|please))',
       )
     ) {
       this.note('The days it is tested on are chosen beside the test, and not in the words.');
@@ -763,7 +764,11 @@ class Talk extends Phrases {
   private act(): boolean {
     if (this.sees('(?:close|closes|closing|long|short|out|in|flat|open|enter|trade|take)') && this.sawCond()) return false;
     const from = this.at;
-    const did = this.attempt((): Act | null => this.acting());
+    const did = this.attempt((): Act | null => {
+      const act = this.acting();
+      // "Close at the end of 12 candles": a number is never swallowed by an order.
+      return act !== null && act.conds.length === 0 && /\d candle/.test(this.s.slice(from, this.at)) ? null : act;
+    });
     if (did === null) return false;
     this.coinsSince(from);
     this.items.push({ ...did, at: from });
@@ -1183,7 +1188,11 @@ class Builder {
   readonly notes: string[] = [];
   private readonly entries = new Map<boolean, Cond>();
 
-  constructor(private readonly t: Talk) {
+  /** `beside`: the stop that is set next to the words. What is risked and what is won are measured by it where the words name none. */
+  constructor(
+    private readonly t: Talk,
+    private readonly beside: string | null,
+  ) {
     this.target = t.target?.n ?? null;
     this.stop = t.stop?.n ?? null;
   }
@@ -1756,15 +1765,13 @@ class Builder {
       }
       return;
     }
-    if (this.stop === null) {
-      this.lacksReward = true;
-      return;
-    }
-    const n = formatAmount(mul(parseAmount(this.stop), parseAmount(reward)));
+    const stop = this.stop ?? this.beside;
+    // Without any stop nothing is tested, and that is what is asked for first.
+    if (stop === null) return;
+    const n = formatAmount(mul(parseAmount(stop), parseAmount(reward)));
     this.target = this.only(this.target, n, 'targets');
-    this.note(`${reward} times what is risked, with a stop of ${this.stop}%, is a target of ${n}%.`);
+    this.note(`${reward} times what is risked, with a stop of ${stop}%, is a target of ${n}%.`);
   }
-  lacksReward = false;
 
   private settings(): Settings {
     const { t } = this;
@@ -1784,31 +1791,34 @@ class Builder {
     const { risk, size } = this.t;
     if (risk === null) return size === null ? {} : { size };
     if (size !== null) return this.fail('say either the size of a trade or what is risked in it');
-    if (this.t.stopAt !== null && this.stop !== null)
+    const farthest = this.stop ?? this.beside;
+    if (farthest === null) return {};
+    if (this.t.stopAt !== null)
       this.note(
-        `Your stop is a line, so how far away it is differs each time. The size is worked out from the furthest it can be, ${this.stop}%: a trade never loses more than you said, and often less.`,
+        `Your stop is a line, so how far away it is differs each time. The size is worked out from the furthest it can be, ${farthest}%: a trade never loses more than you said, and often less.`,
       );
-    if (this.stop === null) return {};
-    const stop = parseAmount(this.stop);
+    const stop = parseAmount(farthest);
     if ('usd' in risk) {
       const usd = floorTo(div(mul(parseAmount(risk.usd), 100n * SCALE), stop, 'floor'));
-      this.note(`To lose $${risk.usd} at a stop of ${this.stop}%, a trade is $${usd}. The costs come on top.`);
+      this.note(`To lose $${risk.usd} at a stop of ${farthest}%, a trade is $${usd}. The costs come on top.`);
       return { size: { usd } };
     }
     const part = div(mul(parseAmount(risk.percent), 100n * SCALE), stop, 'floor');
     if (part > 100n * SCALE)
       return this.fail(
-        `to risk ${risk.percent}% with a stop at ${this.stop}% a trade would need ${floorTo(part)}% of your money, and the lab does not borrow`,
+        `to risk ${risk.percent}% with a stop at ${farthest}% a trade would need ${floorTo(part)}% of your money, and the lab does not borrow`,
       );
     const percentOfMoney = floorTo(part);
     this.note(
-      `To lose ${risk.percent}% of the money at a stop of ${this.stop}%, a trade uses ${percentOfMoney}% of it. The costs come on top.`,
+      `To lose ${risk.percent}% of the money at a stop of ${farthest}%, a trade uses ${percentOfMoney}% of it. The costs come on top.`,
     );
     return { size: { percentOfMoney } };
   }
 }
 /** What cannot be, and what would end a trade the moment it begins, was meant some other way. */
 function sense(enter: Expr, exit: Expr | undefined): void {
+  if (crossesItself(enter) || (exit !== undefined && crossesItself(exit)))
+    throw new Unclear('', 'it cannot be on one side and cross to the other at the same close. Say only the crossing');
   const levels = [enter, exit].flatMap((e) => priceLevels(e)).filter((n) => n > 0);
   const [least, most] = [Math.min(...levels), Math.max(...levels)];
   if (levels.length > 1 && most > 10 * least)
@@ -1857,6 +1867,28 @@ function bound(
   if ('op' in e && (e.op === '>' || e.op === '>=' || e.op === '<' || e.op === '<='))
     return at(e.a, e.b, { up: e.op.startsWith('>'), orAt: e.op.endsWith('=') });
   return [];
+}
+/** "The MACD is below its signal line and crosses above it": at one close both cannot be. */
+function crossesItself(e: unknown): boolean {
+  if (typeof e !== 'object' || e === null) return false;
+  if ('op' in e && e.op === 'and' && 'a' in e && 'b' in e) {
+    const all = [...parted(e)];
+    const sides = all.map((x) =>
+      'op' in x && 'a' in x && 'b' in x && /^[<>]$/.test(String(x.op)) ? JSON.stringify([x.op, x.a, x.b]) : '',
+    );
+    for (const x of all)
+      if ('fn' in x && 'args' in x && Array.isArray(x.args) && String(x.fn).startsWith('cross')) {
+        const [a, b]: readonly unknown[] = x.args;
+        if (sides.includes(JSON.stringify([x.fn === 'crossover' ? '<' : '>', a, b]))) return true;
+      }
+  }
+  return Object.values(e).some(crossesItself);
+}
+/** Everything that has to be so at once. */
+function* parted(e: object): Generator<object> {
+  if ('op' in e && e.op === 'and' && 'a' in e && 'b' in e) {
+    for (const one of [e.a, e.b]) if (typeof one === 'object' && one !== null) yield* parted(one);
+  } else yield e;
 }
 /** Every number a price is held against. */
 function priceLevels(e: unknown): number[] {
@@ -1938,9 +1970,9 @@ function withCoins(s: string, names: CoinNames, notes: string[]): string {
 /** As it stands, and where that cannot be read, with the slips of the finger put right. */
 export function readTalk(text: string, given: Settings, names: CoinNames): Said {
   let first: Unclear | null = null;
-  const tried = (said: string, withStories: boolean): Said | null => {
+  const tried = (said: string, withStories: boolean, isGist = false): Said | null => {
     try {
-      return readOnce(said, given, { names, withStories });
+      return readOnce(said, given, { names, withStories, isGist });
     } catch (error) {
       if (!(error instanceof Unclear)) throw error;
       if (error instanceof Doubt && first === null) throw error;
@@ -1950,22 +1982,26 @@ export function readTalk(text: string, given: Settings, names: CoinNames): Said 
   };
   const asItStands = tried(text, false) ?? tried(text, true);
   if (asItStands !== null) return asItStands;
+  const gist = tried(text, false, true);
+  if (gist !== null) return gist;
   const right = spelled(text, names.all);
-  const said = right.notes.length === 0 ? null : (tried(right.text, false) ?? tried(right.text, true));
+  const said = right.notes.length === 0 ? null : (tried(right.text, false) ?? tried(right.text, true) ?? tried(right.text, false, true));
   if (said === null) throw need(first);
   return { ...said, notes: [...right.notes.map((n) => `${n.why}.`), ...said.notes] };
 }
 function readOnce(
   text: string,
   given: Settings,
-  { names, withStories }: { readonly names: CoinNames; readonly withStories: boolean },
+  { names, withStories, isGist = false }: { readonly names: CoinNames; readonly withStories: boolean; readonly isGist?: boolean },
 ): Said {
   const notes: string[] = [];
   const plain = plainText(text, names).replace(/(?<= )(\d+(?:\.\d+)?)(?: %)? or (\d+(?:\.\d+)?) %/g, (_, a: string, b: string) => {
     notes.push(`"${a} or ${b}%" is read as ${a}%.`);
     return `${a} %`;
   });
-  const s = `${withCoins(plain, names, notes)} | `;
+  const heard = `${withCoins(plain, names, notes)} | `;
+  const s = isGist ? gistOf(heard) : heard;
+  if (s === null) throw new Unclear('', 'the lab does not know these words here');
   // "Buy people when ...": a coin that is also an ordinary word, and nothing else that could be the coin.
   if (given.coin === undefined && !s.includes('coin_'))
     for (const [, word = ''] of s.matchAll(/(?<=^| )(?:buy|buying|long|short|shorting|sell|trade) (\S+)/g)) {
@@ -2003,7 +2039,7 @@ function readOnce(
     try {
       t = new Talk(s, interval, withStories);
       t.run();
-      const said = new Builder(t).build();
+      const said = new Builder(t, given.stopPercent ?? null).build();
       if (notes.some((n) => n.includes(THOUSAND)) && namesPrice(said.rules))
         throw new Doubt(
           '',
@@ -2043,6 +2079,47 @@ function readOnce(
   if (got.named.length > 1)
     throw new Unclear('', `the lab looks at candles of one length in a test, and you named ${got.named.join(' and ')}`);
   if (got.error !== undefined) throw got.error;
-  return { ...need(got.said), assumed };
+  const said = { ...need(got.said), assumed };
+  heldAgainst(s, said);
+  return said;
+}
+/** What a line is called, and what stands in the rules where it was read. */
+const NAMED: readonly (readonly [RegExp, RegExp])[] = [
+  [/\brsi\b/, /"rsi"/],
+  [/\bmacd\b/, /"ema"/],
+  [/\b(?:stochastic|stoch)\b/, /"lowest"|"rsi"/],
+  [/\bvwap\b/, /"vwap"/],
+  [/\bsupertrend\b/, /"supertrend"/],
+  [/\b(?:bollinger|bb)\b/, /"stdev"|"sma"/],
+  [/\b(?:atr|average true range)\b/, /"atr"/],
+  [/\bvolume\b/, /"volume"/],
+];
+/** Once more, from the outside: a short that was said is a short, a line that was named stands in the rules, one time of the day is one. */
+export function heldAgainst(s: string, { rules, notes }: Said): void {
+  const all = JSON.stringify(rules);
+  const isShort = rules.enterShort !== undefined;
+  if (
+    /\b(?:short|shorts|shorting)\b(?! (?:ema|sma|ma|term|of|squeeze|average|exit|trade is|period))/.test(s) &&
+    !isShort &&
+    !/\b(?:no|never|not|dont|without) (?:\w+ )?short/.test(s)
+  )
+    throw new Unclear('', 'you speak of going short, and it is not clear when');
+  for (const [name, line] of NAMED)
+    if (name.test(s) && !line.test(all) && !notes.some((n) => name.test(n.toLowerCase())))
+      throw new Unclear(name.exec(s)?.[0] ?? '', 'it is not clear what to do with this line');
+  // "Below 20 and cross up" can be the level, and can be its fast line over the slow one.
+  if (
+    /\b(?:stochastic|stochrsi)\b[^.;]*\b(?:and|then|,) (?:(?:is|it|they|then) )*cross(?:es|ing|ed)?(?: back)? (?:up|down)(?:wards?)?(?= (?:[.,;)]|and|then|buy|open|enter|go|long|short))/.test(
+      s,
+    )
+  )
+    throw new Unclear('', 'it is not clear what crosses: its fast line over the slow one, or the level');
+  // "SOL over 2025" is a year far more often than a price.
+  const [, year] = /\b(?:over|in|on|during|since|for|from|through) (20[12]\d)\b(?! (?:usd|dollars?))/.exec(s) ?? [];
+  if (year !== undefined && all.includes(`"num":"${year}"`))
+    throw new Unclear(year, 'this can be a year or a price. Write a price as $2025');
+  const times = new Set([...s.matchAll(/\b\d\d?:\d\d\b|\b\d\d? ?(?:am|pm|utc)\b/g)].map(([t]) => t)).size;
+  const read = new Set([...all.matchAll(/\{"op":"==","a":\{"clock":"minute"\},"b":\{"num":"(\d+)"\}\}/g)].map(([, n]) => n)).size;
+  if (times > 0 && read > times) throw new Unclear('', 'it is not clear which day this time belongs to');
 }
 export type { Rules };

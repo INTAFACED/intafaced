@@ -1,4 +1,5 @@
 import {
+  type Interval,
   FORMAT,
   type DraftRequest,
   type NotNamed,
@@ -16,7 +17,8 @@ import { CoinNames } from './coins.js';
 import { STOP } from './fixes.js';
 import { offersFor, type Lacks, type Tried } from './offers.js';
 import { Doubt, Unclear } from './talk/phrases.js';
-import { NO_ENTRY, readTalk } from './talk/talk.js';
+import { plainText } from './talk/plain-text.js';
+import { NO_ENTRY, heldAgainst, readTalk } from './talk/talk.js';
 import type { Said } from './talk/said.js';
 import { readOnce, readWords, type FromWords, type Word } from './words.js';
 
@@ -126,6 +128,28 @@ function heard(
     throw error;
   }
 }
+/** Whether what the first reader made of the words holds against them, seen from the outside. */
+function isSound(text: string, { rules, settings, notes }: FromWords, names: CoinNames): boolean {
+  if (rules === null || text.length > MOST_TALK) return true;
+  const s = `${plainText(text, names)} `;
+  if (rules.enterShort !== undefined && rules.enterLong !== undefined && !/\bshort/.test(s)) return false;
+  if (/\bdaily (?:candle|chart|coin|btc|eth|bitcoin|\uE000)|\uE000\w+ daily\b/.test(s) && settings.interval !== '1d') return false;
+  try {
+    heldAgainst(s, { rules, settings, notes: notes.map((n) => `${n.text} ${n.why}`), lacksFurthest: false });
+  } catch (error) {
+    if (error instanceof Unclear) return false;
+    throw error;
+  }
+  return true;
+}
+/** Whether both readers understood the same: the same rules, and the same settings where one of them stands in the words. */
+const isSame = (said: Said, read: FromWords, form: Settings): boolean => {
+  const all = (settings: Settings, assumed?: Interval): string => {
+    const { coin, interval = assumed, size, stopPercent, takeProfitPercent } = { ...form, ...settings };
+    return JSON.stringify([coin, interval, size, stopPercent, takeProfitPercent]);
+  };
+  return JSON.stringify(said.rules) === JSON.stringify(read.rules) && all(said.settings, said.assumed) === all(read.settings, said.assumed);
+};
 const UNKNOWN = 'does not know these words';
 const FINER = 'You named no length of candle, so it looks at the price as often as the times in your words need.';
 const FURTHEST = `your stop is a line on the chart, and the lab looks at it each time a candle closes. Say also how far away it may be at most, as "at most 10% away": that stop is always there`;
@@ -281,15 +305,9 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
     // Where days did not help, what stopped it then is what is really in the way.
     const got = byDay ?? first;
     const talk = heard(request.text, form, listed);
-    const isRead = got.problems.length === 0 && got.rules !== null;
-    // Both read it, and not on the same candles: the second one hears "ADA 1d RSI" as candles of a day.
-    const isElse =
-      isRead &&
-      talk !== null &&
-      'said' in talk &&
-      talk.said.settings.interval !== undefined &&
-      talk.said.settings.interval !== got.settings.interval;
-    if (talk !== null && 'said' in talk && (!isRead || isElse)) return fromTalk(talk.said, form, name);
+    const isRead = got.problems.length === 0 && got.rules !== null && isSound(request.text, got, new CoinNames(listed));
+    // The second one hears more of what people say, and refuses more of what is not clear. Where it reads something else, it counts.
+    if (talk !== null && 'said' in talk && (!isRead || !isSame(talk.said, got, form))) return fromTalk(talk.said, form, name);
     const isBlank = got.problems.length > 0 && got.problems.every((p) => p.why.includes(UNKNOWN));
     if (
       talk !== null &&
@@ -297,6 +315,15 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
       ((talk.doubts && got.problems.length === 0) || (isBlank && !talk.why.includes(UNKNOWN) && !talk.why.startsWith(NO_ENTRY)))
     )
       refuseFirst([{ line: null, text: talk.words, why: talk.why }]);
+    // The first one read it, and what it read does not hold against the words.
+    if (!isRead && got.problems.length === 0 && got.rules !== null)
+      refuseFirst([
+        {
+          line: null,
+          text: talk !== null && 'why' in talk ? talk.words : '',
+          why: talk !== null && 'why' in talk ? talk.why : `the lab ${UNKNOWN} here`,
+        },
+      ]);
     refuseFirst(got.problems);
     return fromRead(got, { form, isByDay, name });
   }

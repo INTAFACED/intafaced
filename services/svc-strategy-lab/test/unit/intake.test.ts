@@ -11,14 +11,19 @@ import { randomSentence } from '../support/sentences.js';
 const words = (text: string, settings?: DraftRequest['settings']) => draftFrom({ from: 'words', text, settings });
 const FORM = { coin: 'BTC', interval: '1h', size: { usd: '200' }, stopPercent: '3' } as const;
 const pine = (text: string, settings: DraftRequest['settings'] = FORM) => draftFrom({ from: 'pine', text, settings });
-const refusal = (work: () => unknown): Refusal => {
+const refusalOf = (work: () => unknown): Refusal | null => {
   try {
     work();
   } catch (error) {
     if (error instanceof Refusal) return error;
     throw error;
   }
-  throw new Error('it was not refused');
+  return null;
+};
+const refusal = (work: () => unknown): Refusal => {
+  const refused = refusalOf(work);
+  if (refused === null) throw new Error('it was not refused');
+  return refused;
 };
 const ema = (n: string) => ({ fn: 'ema', args: [{ price: 'close' }, { num: n }] });
 const AVERAGES =
@@ -146,7 +151,7 @@ describe('plain words', () => {
     ['on a 5% drop in a day', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
     ['after a drop of 5% in 24h', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
     ['on a 5% daily drop', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
-    ['when there is a 5% drop from its 20 bar high', { fn: 'crossunder', args: [close, times(extreme('highest', 'high', '20'), '0.95')] }],
+    ['when there is a 5% drop from its 20 bar high', is('<', close, times(extreme('highest', 'high', '20'), '0.95'))],
     ['on a golden cross', { fn: 'crossover', args: [sma('50'), sma('200')] }],
     ['at a new 20 bar high', is('>', close, extreme('highest', 'high', '20'))],
     ['when it closes lower 3 candles in a row', is('and', is('and', lower, ago(lower, 1)), ago(lower, 2))],
@@ -181,9 +186,9 @@ describe('plain words', () => {
     ['when price breaks out above 3', { fn: 'crossover', args: [close, num('3')] }],
     ['when it bounces 3% from its 20 bar low', { fn: 'crossover', args: [close, times(extreme('lowest', 'low', '20'), '1.03')] }],
     ['when it is 5% off its 20 bar high', is('<', close, times(extreme('highest', 'high', '20'), '0.95'))],
-    ['when volume is 3 times higher than usual', is('>=', price('volume'), times({ fn: 'sma', args: [price('volume'), num('20')] }, '3'))],
+    ['when volume is 3 times higher than usual', is('>', price('volume'), times({ fn: 'sma', args: [price('volume'), num('20')] }, '3'))],
     ['on a close above the 20 bar high', is('>', close, extreme('highest', 'high', '20'))],
-    ['on the 20 bar low', is('<=', close, extreme('lowest', 'low', '20'))],
+    ['on the 20 bar low', is('<', close, extreme('lowest', 'low', '20'))],
     ['when it falls 5-10% in a day', '5-10'],
     ['with a limit order at 3', 'no orders in the book'],
     // Never a price against an RSI, or a level from a side nobody named.
@@ -222,9 +227,9 @@ describe('plain words', () => {
     ['half when price is above 3', 'half'],
     ['1 contract when price is above 3', '1 contract'],
     // Percentages, units, second numbers, lists.
-    ['when price is above the 50 SMA by 2%', 'by 2 percent'],
+    ['when price is above the 50 SMA by 2%', is('>', close, times(sma('50'), '1.02'))],
     ['when price rises 3%', { fn: 'crossover', args: [close, times(ago(close, 24), '1.03')] }],
-    ['when the 14 RSI is above 70%', 'percent'],
+    ['when the 14 RSI is above 70%', is('>', rsi('14'), num('70'))],
     ['when price is above 5 million', 'million'],
     ['when price is above 1,2345', '2345'],
     ['when price is above 50 SMA 20', '20'],
@@ -273,13 +278,20 @@ describe('plain words', () => {
     const one = process.env.WORDS_SEED;
     const seeds = one === undefined ? Array.from({ length: 400 }, (_, i) => i + 1) : [Number(one)];
     const wrong: string[] = [];
-    let asked = 0;
+    let [asked, pointless] = [0, 0];
     for (const seed of seeds) {
       const bars = marketOf(seed, 40, 3_600_000);
       const entry = randomSentence(seed, bars);
       const exit = randomSentence(seed + 10_000, bars);
       const text = `${START} Buy when ${entry.text}. Close the long when ${exit.text}.`;
       if (one !== undefined) console.log(text);
+      // "The high is above the close" is no rule: it is always so, or never. Whoever says that is told, and it is not tested.
+      const no = refusalOf(() => words(text));
+      if (no !== null) {
+        expect(no.message, text).toContain('both are prices of the same candle');
+        pointless += 1;
+        continue;
+      }
       const signal = rulesSignal(words(text).strategy.signal as Rules);
       bars.forEach((b, i) => {
         const said = signal.next(b, 'long') as Wish;
@@ -290,6 +302,7 @@ describe('plain words', () => {
     }
     expect(wrong).toEqual([]);
     if (one === undefined) expect(asked).toBeGreaterThan(5_000);
+    expect(pointless).toBeLessThan(10);
   });
 
   it.each([
@@ -305,7 +318,7 @@ describe('plain words', () => {
     ['when RSI is above 70, sell at RSI 70', 'which side'],
     ['when price is above 3, sell at 5%', 'won or lost'],
     ['when price is above 3, sell half at 5% profit', 'never in parts'],
-    ['when the 14 RSI is below 30, sell when it is above 65000', '0 to 100'],
+    ['when the 14 RSI is below 30, sell when it is above 65000', is('>=', close, num('65000'))],
   ])('an exit comes from the side its entry left open, or it is asked: Buy %s', (text, exit) => {
     const read = () => words(`${START} Buy ${text}.`);
     if (typeof exit !== 'string') return expect(read().strategy.signal).toMatchObject({ exitLong: exit });

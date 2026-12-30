@@ -209,6 +209,17 @@ export function plainText(text: string, names: CoinNames): string {
     .replace(/(?<!\bpin )(?<!\bpin-)\bbar\b(?! ?(?:size|:))/g, 'candle')
     .replace(/(?<=\bmacd\b.*) \(?12[ ,/]{1,3}26[ ,/]{1,3}9\)?(?![\d%])/gs, ' ')
     .replace(/[’'`´]/g, '')
+    // "L: ...", "S when ...", "-> L", "close L".
+    .replace(
+      /(^|\n|-> ?|=> ?|\b(?:then|take|go|open|enter) )(l|s)(?= ?(?::|$|\n|\.)| (?:on|if|when|whenever|after|at|once)\b)/g,
+      (_, before: string, side: string) => `${before}${side === 'l' ? 'long' : 'short'}`,
+    )
+    .replace(/\b(exit|close|sell|flatten|cover|out of) (?:l|s)\b(?! ?(?:&|\/))/g, '$1')
+    .replace(/((?:exit|close|sell|flatten) ?:? ?.*)\bl exit\b/g, '$1')
+    // "$80k+" and "3%+".
+    .replace(/((?:\$ ?)?\d[\d.,]*\d?(?: ?k)?)\+(?=\s|$)/g, '$1 or above')
+    .replace(/(%|\bpct|\bpercent)\+(?=\s|$)/g, '$1 or more')
+    .replace(/\bentry(?: price)? ?- ?(?=\d[\d.]* ?\*? ?(?:x ?)?(?:ta\.)?atr)/g, 'entry minus ')
     .replace(/(?<=\d) ?\* ?(?=[a-z(])/g, ' times ')
     .replace(/(?<=[a-z]) ?\* ?(?=\d)/g, ' times ')
     .replace(/\+ ?di\b|\bdi ?\+(?!\d)/g, 'plusdi')
@@ -359,6 +370,46 @@ export function plainText(text: string, names: CoinNames): string {
       return `${whole === '1' ? 'profit' : 'loss'} ${formatAmount(off * 100n)} %`;
     },
   );
+  s = s
+    // Whoever sells everything has it, and buying back is how the next trade begins.
+    .replace(/(?<=\bsell (?:everything|it all|all of it|my (?:position|coins|bag|\uE000\w+))\b.*)\bbuy (?:it )?back(?: in)?\b/gs, 'buy')
+    // "As long as" is no "long", "holds below 30" holds no position, and "out of oversold" leaves no trade.
+    .replace(/(?<!\btwice |\btimes |\d )\b(?:as|so) long as\b/g, 'while')
+    .replace(
+      /\b(?:holds?|holding)(?= (?:above|below|under|over(?= (?:the )?(?:\d|vwap))|beneath|underneath|higher than|lower than) )/g,
+      'is',
+    )
+    .replace(
+      /(?<=(?:above|below|over|under) \d+) (?:(?:coming |up )?(?:out of|from)) (?:the )?(?:oversold|overbought)(?: (?:territory|zone|area|levels?|conditions?))?/g,
+      '',
+    )
+    .replace(/\b(?:as )?(?:my |an? |the )?(?:entry|trigger|signal|cue|reason)? ?to the (short|long) side\b/g, 'to go $1')
+    .replace(
+      /\b(volume) (?:spikes|surges|jumps|shoots up|explodes|rises|swells|goes)(?: up)?(?: to)? (?=(?:more than|over|above|at least|greater than|double|twice|\d+(?:\.\d+)? times) )/g,
+      '$1 is ',
+    )
+    .replace(/\b(\d+) (?:(?:consecutive|straight|successive|back to back) )+(higher|lower) (?:candle )?closes?\b/g, '$1 $2 closes in a row')
+    .replace(/\bcrosses to (?=[<>]|above |over |below |under )/g, 'crosses ')
+    .replace(/\baverage true ranges?\b/g, 'atr')
+    .replace(/(?<![\d.:])(\d+)\.0+(?= )/g, '$1')
+    .replace(/\ba price of (\d+(?:\.\d+)?)(?! ?(?:usd|%))/g, '$1 usd')
+    // "At 90% of the high" is 10% below it.
+    .replace(
+      /\b(?:is |at |at most |below |under |or less )*([5-9]\d(?:\.\d+)?) % of (?=(?:the |its |my )*(?:\d+ candle |last |recent )*(?:highest|high|peak|top|average|ema|sma|\d+ (?:ema|sma)))/g,
+      (_, part: string) => `is ${formatAmount(parseAmount('100') - parseAmount(part))} % below `,
+    )
+    // "Friday at 20:00", in whatever order.
+    .replace(
+      /(?:\b(?:at|on) )?(\d\d:\d\d)(?: (?:utc|gmt))?(?: (?:on|every|each|if its|if it is|,))+ (?:a )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b/g,
+      'every $2 at $1 utc',
+    )
+    .replace(/\b(?:only )?(?:on |from )?(?:monday|mon) (?:to|through|thru|till|until|;) (?:friday|fri)(?: only)?\b/g, 'only on weekdays')
+    .replace(/\bonly only on weekdays\b/g, 'only on weekdays')
+    // "At 80,000 or above" says from which side.
+    .replace(
+      /\b(?:(?:when |once |if )?(?:the )?(price) )?(?:(?:is|hits|reaches|gets to|touches|goes to|trades at|at) )+(\d+(?:\.\d+)? usd) (?:or|and) (?:(above|over|higher|more|better|beyond|up)|(?:below|under|lower|less|cheaper|down))\b/g,
+      (_, ...[, level, up]: (string | undefined)[]) => `when price is at or ${up === undefined ? 'below' : 'above'} ${level ?? ''}`,
+    );
   // "By BTC when ..."
   s = s.replace(/(^|[.,;|:] )by (?=\uE000|bitcoin|solana|ether|the (?:dip|breakout)|xrp|doge|btc|eth|sol)/g, '$1buy ');
   return s
