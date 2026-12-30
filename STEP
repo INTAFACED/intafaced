@@ -1,11 +1,9 @@
 globalThis.P = print;
-await page.getByRole('button', { name: /^Auto-sell/ }).last().click();
-await page.waitForTimeout(1500);
-P('STOP ' + flat(await page.locator('body').innerText()).slice(-600));
-P('BTNS ' + (await page.getByRole('button').allInnerTexts()).map(flat).slice(-8).join(' ; '));
 await t.snap('coin-stop');
-await page.goto(kit.PUBLIC + '/coin/SOL');
-await page.waitForTimeout(3500);
+P('STOP ' + flat(await page.locator('body').innerText()).slice(-500));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(800);
+P('BTNS ' + (await page.getByRole('button').allInnerTexts()).map(flat).slice(-9).join(' ; '));
 await page.getByRole('button', { name: 'Sell', exact: true }).last().click();
 await page.waitForTimeout(1500);
 await page.getByRole('textbox').last().fill('4');
