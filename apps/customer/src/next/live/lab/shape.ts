@@ -145,7 +145,7 @@ export function rowsOf({ tests }: TestsReply, strategies: readonly StrategyReply
         nr: one.tryNumber,
         at: at(one.startedAt),
         state: one.state,
-        netPercent: one.netPercent,
+        netPercent: one.netPercent && fig(one.netPercent),
         trades: one.trades,
         verdict: one.verdict,
         apart: now && was && one.kind === 'try' ? apart(now, was) : [],

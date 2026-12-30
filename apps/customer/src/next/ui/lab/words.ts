@@ -1,8 +1,7 @@
 /** What the room says. Bad news is said in the same words, and stands in the same size, as good news. */
 import { abs, add, cmp, isZero, neg, round, sign, sub } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
-import { dateWords } from '../../base/locale.ts';
-import { numberFormatter } from '../../base/shared.ts';
+import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';
 import type { Dec, Time } from '../../plug.ts';
 import type { LabCheck, LabKept, LabNumber, LabRates, LabResult, LabRow, LabStep, LabTest, LabTrade, LabVerdict } from '../../plug/lab.ts';
 
@@ -18,8 +17,9 @@ export const toneOf = (of: Dec): '' | 'up' | 'down' => {
   const s = sign(round(of, 2, 'half-up'));
   return s > 0 ? 'up' : s < 0 ? 'down' : '';
 };
-export const day = (at: Time): string => dateWords(at, { day: 'numeric', month: 'short', year: 'numeric' });
-export const shortDay = (at: Time): string => dateWords(at, { day: 'numeric', month: 'short' });
+/** The lab counts whole days as they are in UTC, so they have one name for everybody, wherever they are. */
+export const shortDay = (at: Time): string => `${Number(dayIn(at, 'UTC').slice(8))} ${monthShort(at, 'UTC')}`;
+export const day = (at: Time): string => `${shortDay(at)} ${yearOf(at, 'UTC')}`;
 /** The last day that counts: a period ends where the next day begins. */
 export const lastDay = (until: Time): string => day(until - 1);
 

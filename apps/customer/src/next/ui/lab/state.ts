@@ -58,7 +58,11 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     /** The idea whose words are being changed: what comes of it is one more try of the same. */ [changes, setChanges] = useState<
       string | null
     >(null);
-  useEffect(() => void (carried = ''), []);
+  // Whoever is in has their words in the field by now, and nobody after them finds these.
+  const as = who?.as;
+  useEffect(() => {
+    if (as === 'person') carried = '';
+  }, [as]);
   /** The room stays when they go to another one: `here` is false while it is only hidden. */
   const here = useRef(true),
     /** Which question they stand at. Another one, or other words, and an answer to the last changes nothing any more. */ turn = useRef(0);
