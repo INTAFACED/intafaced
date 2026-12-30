@@ -1,4 +1,5 @@
-t=await home('laptop'); const p=t.page; await t.go('/money'); await t.draws(10);
-await p.getByRole('button',{name:/Buy ETH for \$100, 12 times/}).first().click({timeout:8000}); await p.waitForTimeout(4000);
-const x=await p.locator('body').innerText(); const i=x.lastIndexOf('From your wallet'); print(x.slice(i).slice(0,900));
-print('BUTTONS', (await p.locator('button:visible').allInnerTexts()).filter(Boolean).slice(-8).join(' | ').replace(/\n/g,' '));
+const p=t.page;
+await p.getByRole('button',{name:'Stop it'}).last().click({timeout:8000}); await p.waitForTimeout(12000); await t.draws(30);
+const x=await p.locator('body').innerText(); const i=x.lastIndexOf('Buy ETH for $100'); print(x.slice(Math.max(0,i-200), i+400));
+print('BUTTONS', (await p.locator('button:visible').allInnerTexts()).filter(Boolean).slice(-5).join(' | ').replace(/\n/g,' '));
+await t.snap('stopped-earlier');
