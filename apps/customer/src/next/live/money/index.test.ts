@@ -3551,6 +3551,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     ['in the wallet for orders, whose past nobody keeps', 'orders'],
     ['in the wallet, before anybody listed what moves there', 'wallet'],
     ['in the wallet, that no list saw come', 'unseen'],
+    ['in protected money, that no list saw come', 'protected'],
     ['in the wallet, from a person who sent it today', 'sent'],
   ])('counts no move of a whole day for a coin %s', async (_what, where) => {
     account('0xann', 'ann', '1020.5');
@@ -3558,7 +3559,13 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     w.tickers = { 'ETH-USDC': { mark: '2200', last: '2200', changePct: '10', change24h: '0.1' } };
     alwaysAt('ETH-USDC', '2000');
     if (where === 'orders') await orders(desk({ fuel: '1' }));
-    else w.answers.set('wallet', ok({ rows: [{ symbol: 'ETH', token: null, amount: '1' }], unread: [] }));
+    else if (where === 'protected') {
+      w.answers.set('wallet', ok({ rows: [], unread: [] }));
+      const coins = [{ asset: 'ETH', holds: '1', dollar: false }];
+      const kept = { address: '0xSAFE', owner: '0xKEY', key: 'main', everyday: '0xANN', network: 'Test', chainId: 1, coins, happened: [] };
+      const [accounts, paying] = [w.store({ value: [kept], at: Date.now() }), w.store([])];
+      (await load('./protected')).asksProtected({ accounts, paying } as never);
+    } else w.answers.set('wallet', ok({ rows: [{ symbol: 'ETH', token: null, amount: '1' }], unread: [] }));
     const row = { hash: '0xin', id: 'wallet:0xin:0', asset: 'ETH', amount: '1', at: Date.now() - 60_000, network: 'Test', failed: false };
     const sent = [{ ...row, link: null, way: 'in', with: '0xBEN', sure: true }];
     const passage = { network: 'Test', chainId: 1, from: where === 'wallet' ? Date.now() - day / 2 : 0, coins: null, costs: [] };
@@ -3567,7 +3574,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     const own = value<{ asset: string; value: string; day: string | null }[]>(holdings).find((one) => one.asset === 'ETH');
     expect(own).toMatchObject({ value: '2200', day: null });
     const now = change('1W', 'everything').read() as { value?: { coins: string; by?: { asset: string }[]; note?: string } };
-    if (where === 'unseen') {
+    if (where === 'unseen' || where === 'protected') {
       expect(now.value).toMatchObject({ coins: '0' });
       expect(now.value!.by!.some((one) => one.asset === 'ETH')).toBe(false);
     }

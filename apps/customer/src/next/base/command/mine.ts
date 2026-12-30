@@ -1,6 +1,6 @@
 /** What the box remembers of one person: what they open, their own words, their last searches. Never an address, a key or a recovery phrase, never whom they pay or an amount to pay out. */
 import { isPersonalText, QUESTION_WORDS } from '@intafaced/contracts/personal-text';
-import type { Live, MarketId, Plug, Time } from '../../plug.ts';
+import type { Known, Live, MarketId, Plug, Time } from '../../plug.ts';
 import { aboutPaying } from '../pay-said.ts';
 
 /** `line`: a whole trade with blanks, "long {market} risk {amount} stop 1%". `row`: the id of anything the box can find. */
@@ -101,22 +101,47 @@ function sanitize(kept: Kept): Kept {
   return { uses, words, recent, ...(last ? { last } : {}) };
 }
 
-/** The person's account keeps it when the plug can; else this browser does. */
+/** What an older version wrote down goes through today's rules too. A broken note is an empty one. */
+function cleaned(was: Partial<Kept> | null): Kept {
+  try {
+    if (!was) return EMPTY;
+    return sanitize({
+      uses: was.uses ?? {},
+      words: Array.isArray(was.words) ? was.words : [],
+      recent: Array.isArray(was.recent) ? was.recent : [],
+      last: was.last ?? null,
+    });
+  } catch {
+    return EMPTY;
+  }
+}
+
+/** The person's account keeps it when the plug can; else this browser does. Either way nothing is read that wouldn't be written today. */
 export function shelfOf(plug: Plug): Shelf {
-  if (plug.kept) return plug.kept<Kept>(NAME, EMPTY);
+  if (plug.kept) {
+    const kept = plug.kept<Kept>(NAME, EMPTY);
+    let raw: Known<Kept> | null = null,
+      clean: Known<Kept> | null = null;
+    return {
+      // Cleaned once for each thing the keeper holds, whoever wrote it, so a read stays the same object until something changes.
+      read: () => {
+        const now = kept.read();
+        if (clean === null || now !== raw) {
+          raw = now;
+          clean = 'value' in now ? { ...now, value: cleaned(now.value) } : now;
+        }
+        return clean;
+      },
+      watch: (f) => kept.watch(f),
+      set: (next) => kept.set(next),
+    };
+  }
   const store = (globalThis as { localStorage?: Storage }).localStorage,
     key = `intafaced:${NAME}`,
     on = new Set<() => void>();
   let now: Kept = EMPTY;
   try {
-    const was = JSON.parse(store?.getItem(key) ?? 'null') as Partial<Kept> | null;
-    if (was)
-      now = sanitize({
-        uses: was.uses ?? {},
-        words: Array.isArray(was.words) ? was.words : [],
-        recent: Array.isArray(was.recent) ? was.recent : [],
-        last: was.last ?? null,
-      });
+    now = cleaned(JSON.parse(store?.getItem(key) ?? 'null') as Partial<Kept> | null);
   } catch {
     /* a broken note is an empty one */
   }

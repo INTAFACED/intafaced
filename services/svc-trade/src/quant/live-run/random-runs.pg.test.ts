@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import type { Sql } from 'postgres';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { TRPCError, type Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
 import { add, compare, formatAmount, isNegative, mul, parseAmount as a, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';

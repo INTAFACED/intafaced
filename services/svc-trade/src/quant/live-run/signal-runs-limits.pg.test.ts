@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { compare, formatAmount, parseAmount as a, sub } from '@intafaced/ledger-client/money';
+import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 
@@ -232,8 +233,8 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     const away = what === 'the exchange was away' ? vi.spyOn(w.venue, 'positions').mockRejectedValue(new Error('TEST: no answer')) : null;
     const isGone = what === 'its permission was gone';
     if (isGone) await w.first.live.move(run.userId, run.runId, ['running'], { permissionUntil: w.now() });
-    for (let look = 0; look < 5; look += 1) {
-      w.wait(5 * 60_000);
+    for (let look = 0; look < 30; look += 1) {
+      w.wait(50_000);
       if (away || isGone) await w.first.runs.tick();
     }
     away?.mockRestore();
@@ -253,6 +254,27 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
     expect((await w.look(run.subAccount)).positions).toHaveLength(1);
     await looks(w, 17, runs);
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'strategy_failed' });
+    expect((await w.look(run.subAccount)).positions).toEqual([]);
+  });
+
+  it('notices that a strategy went silent also while the exchange misses a look now and then', async () => {
+    // Catches: a single look that fails and begins the count anew, so that whoever is silent is never noticed.
+    const w = world();
+    const run = await w.start();
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    const positions = w.venue.positions.bind(w.venue);
+    let isAway = false;
+    vi.spyOn(w.venue, 'positions').mockImplementation(async (of) => {
+      if (isAway) throw new Error('TEST: no answer');
+      return positions(of);
+    });
+    for (let look = 0; look < 48; look += 1) {
+      w.wait(20_000);
+      isAway = look % 3 === 0;
+      await w.first.runs.tick();
+    }
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'strategy_failed' });
     expect((await w.look(run.subAccount)).positions).toEqual([]);
   });
@@ -304,6 +326,35 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     expect((await w.state(run))?.state).toBe('stopped');
     expect((await w.look(run.subAccount)).positions).toEqual([]);
   });
+
+  // Catches: a strategy that goes on by itself after its person froze the account, because the exchange was away until the freeze was lifted again.
+  it.each([{ by: 'a look' }, { by: 'the word of the freeze' }, { by: 'that word, which came only after it was lifted' }])(
+    'ends with a freeze that was lifted before the exchange answered, told by $by',
+    async ({ by }) => {
+      const w = world();
+      const run = await w.start();
+      await w.signal(run, 'long');
+      await w.first.runs.tick();
+      const away = (['positions', 'openOrders', 'accountSummary'] as const).map((read) =>
+        vi
+          .spyOn(w.venue, read)
+          .mockRejectedValue(new VenueRefusalError({ venueId: 'practice', code: 'venue_down', detail: 'TEST: no answer' })),
+      );
+      if (!by.startsWith('that')) w.freeze.frozenUsers.add(w.userId);
+      if (by === 'a look') await w.first.runs.tick();
+      else await w.first.runs.applySelfFreeze(w.userId);
+      w.freeze.frozenUsers.clear();
+      for (const one of away) one.mockRestore();
+      const before = w.sent.length;
+      w.wait(60_000);
+      await w.signal(run, 'short');
+      for (let look = 0; look < 2; look += 1) await w.first.runs.tick();
+      expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'account_frozen' });
+      expect((await w.first.live.find(run.userId, run.runId))?.permission).toBe('revoked');
+      expect(w.sent.length).toBe(before);
+      expect(await w.look(run.subAccount)).toMatchObject({ positions: [{ side: 'long' }], stops: [{ side: 'sell' }] });
+    },
+  );
 
   // Catches: a frozen account on which something is still sent.
   it('sends nothing for a frozen account, and leaves the stop where it is', async () => {

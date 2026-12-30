@@ -34,6 +34,11 @@ function What({ of }: { of: ProtectedOrder }): JSX.Element {
     </dl>
   );
 }
+/** How much waits at the account this is for. */
+function useWaiting(of: ProtectedOrder): number {
+  const all = useKnown(usePlug().protected?.accounts) ?? [];
+  return of.do === 'protect' ? 0 : (all.find((one) => same(one.address, of.account))?.waiting.length ?? 0);
+}
 export function Order({
   order,
   look = 'Look at it once more',
@@ -57,6 +62,10 @@ export function Order({
     key = JSON.stringify(order),
     [seen, setSeen] = useState<{ key: string; is: ProtectedReviewed } | null>(null),
     [said, say] = useState<Said | null>(null),
+    // What was only asked for says so until it is done or stopped, and no longer.
+    [asked, setAsked] = useState(false),
+    waiting = useWaiting(order),
+    before = useRef(waiting),
     [step, tell] = useState(''),
     [busy, setBusy] = useState(false),
     here = useRef(true),
@@ -66,6 +75,10 @@ export function Order({
     here.current = true;
     return () => void (here.current = false);
   }, []);
+  useEffect(() => {
+    if (asked && waiting < before.current) say(null);
+    before.current = waiting;
+  }, [asked, waiting]);
   const look_ = async (): Promise<void> => {
       setBusy(true);
       say(null);
@@ -84,6 +97,7 @@ export function Order({
       tell('');
       setSeen(null);
       say(out);
+      setAsked(out.result === 'done' && it.waits !== null);
       if (out.result === 'done') done?.();
     };
   return (

@@ -268,6 +268,56 @@ it.each([
   expect(at.view).toEqual({ is: 'run', id: 'r' });
 });
 
+// Catches: the reason a start was turned down, gone by itself as soon as the list of their ideas says what that same press did.
+it.each<[string, AloneRun['state'] | null, AloneRun, string]>([
+  ['is over for good', 'waiting', { ...RUN, state: 'over' }, 'This start is over for good, and it traded nothing.'],
+  ['was turned down in the wallet halfway', null, { ...RUN, state: 'waiting' }, 'You turned it down in your wallet, so it doesn’t trade.'],
+  ['stands on another device', null, { ...RUN, id: 'other', state: 'running' }, 'This idea trades by itself already.'],
+])('keeps saying why a start that %s was turned down, until the next press', async (_, before, after, words) => {
+  const ask = partial<AloneAsk>({
+    id: 'r',
+    test: 't',
+    money: '500',
+    each: '200',
+    stop: '1',
+    named: [],
+    bigger: false,
+    limits: { ...RUN.limits, open: '200' },
+  });
+  let begun: AloneAsk | null = ask,
+    list: Known<readonly AloneRun[]> = known(before ? [{ ...RUN, state: before }] : []),
+    answer!: (a: AloneStarted) => void;
+  const heard = new Set<() => void>(),
+    plug = plugWith({
+      begun: () => begun,
+      start: () => new Promise<AloneStarted>((done) => (answer = done)),
+      runs: { read: () => list, watch: (tell) => (heard.add(tell), () => void heard.delete(tell)) },
+    });
+  let at!: ReturnType<typeof useAlone>;
+  function Form(): JSX.Element {
+    at = useAlone(plug);
+    return <Start alone={at} lab={partial<Lab>({ rows: LOADING.read() })} test={TEST} result={RESULT} />;
+  }
+  await show(<Form />);
+  await act(async () => at.open('t'));
+  const go = () => box.querySelector<HTMLButtonElement>('button[type=submit]')!,
+    said = () => box.querySelector('[role=alert]')?.textContent;
+  await act(async () => go().click());
+  const stands = after.id === 'r' && after.state === 'waiting';
+  if (!stands) begun = null;
+  await act(async () => answer({ is: 'no', words, begun: stands }));
+  expect(said()).toBe(words);
+  // The list is asked for again after every start, so it changes right after the answer, and again whenever another device does something.
+  for (const now of [[after], [after, { ...RUN, id: 'next', state: 'waiting' as const }], [{ ...after, state: 'over' as const }]]) {
+    list = known(now);
+    await act(async () => heard.forEach((tell) => tell()));
+    expect(said()).toBe(words);
+  }
+  // Their next press is what takes it away.
+  await act(async () => at.look({ is: 'start', test: 't' }));
+  expect(said()).toBeUndefined();
+});
+
 // Catches: a yes to one size that lets a larger one through, or that comes back by itself after the number was changed.
 it('asks again for every other size, and never twice for the same one', async () => {
   const asked: AloneAsk[] = [];

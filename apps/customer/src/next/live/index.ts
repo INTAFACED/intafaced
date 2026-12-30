@@ -462,9 +462,9 @@ const walletRuns = runsNow('onchain'),
   goings = kept<readonly Going[]>('from-wallet-goings', []),
   halts = kept<Readonly<Record<string, string>>>('from-wallet-halts', {});
 /** Said by the wallet itself. One that isn't open yet, or that somebody brought, sends. */
-const walletSends = derive((get): Known<boolean> => {
+const walletSends = derive((get): boolean => {
   const held = get(walletNow).connected;
-  return { is: 'known', value: !held || !signsOnly(held.provider), at: 0 };
+  return !held || !signsOnly(held.provider);
 });
 const fromWallet = fromWalletLater(
   later(() =>
@@ -480,6 +480,7 @@ const fromWallet = fromWalletLater(
           return nodeFor(address, chainId);
         },
         quiet: paysItself,
+        sends: walletSends,
         pay: payFrom,
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
@@ -1122,7 +1123,7 @@ const plug: Plug = {
   stopSold: createStopSold(soldFrom),
   shared,
   pay,
-  fromWallet: { ...fromWallet, sends: walletSends },
+  fromWallet: { ...fromWallet, sends: derive((get): Known<boolean> => ({ is: 'known', value: get(walletSends), at: 0 })) },
   protected: protectedMoney,
   holds: orders.holds,
   told: orders.told,

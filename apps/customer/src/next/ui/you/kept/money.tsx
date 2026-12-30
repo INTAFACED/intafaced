@@ -1,7 +1,7 @@
 /** Protected money as it is now: what is in it, what a stolen everyday wallet could take today, whatever waits, and everything that can be changed about it. */
 import { useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
-import { closedWords, protectedWords, restsWords } from '../../../base/protected-said.ts';
+import { closedWords, protectedWords, restsWords, UNWARNED } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Account, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -19,6 +19,16 @@ import { SendIn } from './send-in.tsx';
 import { alarmed, comesHere, isEmpty, requestFor, Which, type Picked } from './which.tsx';
 
 type Go = (act: Act) => void;
+/** Where nothing here can stop it: what can, and where that is. */
+function whoStops({ key, next, stand }: Account): string {
+  const wallet = key === 'wallet, closed',
+    open = wallet ? 'Open it here first.' : 'Open this on the device that holds it.';
+  if (next?.by === 'guardians' && next.yours)
+    return 'If you asked them, there is nothing to stop: go on with the phone that has your new key.';
+  return next?.overrules
+    ? `Your ${wallet ? 'wallet' : 'main key'} alone can’t stop it. Together with ${stand === 1 ? 'one friend who stands' : `${stand} friends who stand`} by you it can. ${open}`
+    : `Your ${wallet ? 'wallet' : 'main key'} stops it. ${open}`;
+}
 /** Whatever is on its way and can still be stopped. It stands above everything else, and Stop is as wide as the page. */
 export function Warnings({ account, phone, go }: { account: Account; phone: boolean; go?: Go }): JSX.Element | null {
   const { next, waiting, heir } = account,
@@ -73,11 +83,7 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
       ))}
       {!canStop ? (
         <>
-          <p>
-            {account.key === 'wallet, closed'
-              ? 'Your wallet stops it. Open it here first.'
-              : 'Your main key stops it. Open this on the device that holds it.'}
-          </p>
+          <p>{whoStops(account)}</p>
           {go && claimAgainst(account) ? (
             <Press press={() => go({ do: 'key taken', id: account.address })}>I don’t have that key: my friends stop it</Press>
           ) : null}
@@ -251,6 +257,11 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
     <div className="k-set" key={account.address}>
       <Which {...picked} />
       <Warnings account={account} phone={phone} go={go} />
+      {account.unwarned ? (
+        <p className="y-wrong" role="status">
+          {UNWARNED}
+        </p>
+      ) : null}
       {account.key === null || account.key === 'other' ? <FindKey account={account} /> : null}
       <TakeOver account={account} phone={phone} />
       <div className="k-now">

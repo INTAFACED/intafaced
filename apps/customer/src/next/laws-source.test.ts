@@ -6866,41 +6866,42 @@ ui/desk/parts/cost.ts
   =spread → sub#0:value ×2 | sub#1:value ×2
   inAndOut() → inAndOut.total | add#0:spread | add#0:fee | add#1:fee
 ui/desk/parts/flow-tools.ts
-  .high → price
+  .buy → buy
+  .high → hit.price | high.hit | high
   .length → each
-  .low → price
+  .low → hit.price | low.hit | low
   .move → div·half-up | sub#0:price | sub#1:price | div#1:price
   .net → sub#0:buys | sub#1:sells
+  .price → price
+  .sell → sell
   .spread → sub#0:ask | sub#1:bid
   .top → max#0:allBids | max#1:allAsks
+  .total → buy | sell | unknown
+  .unknown → unknown
   .worth → mul·half-up | mul#0:price | mul#1:size
-  = → worth | add#1:size
+  = → worth | size
   =ask → price
   =awayFrom → sub#0:mid | sub#1:price | sub#0:price | sub#1:mid
   =bid → price
-  =buys → add#1:worth
+  =buys → buy
   =each → one
-  =high → price | max#0:high ×2 | max#1:price ×2
-  =low → price | min#0:low ×2 | min#1:price ×2
+  =index → price ×2
   =mid → mul·half-up | add#0:bid | add#1:ask | mul#1:HALF
   =reach → min#0:price | min#1:price
   =s → max·0
-  =sells → add#1:worth
-  =start → add#0:low | add#1:toStep·floor | sub#0:price | sub#1:low | toStep#1:width
+  =sells → sell
   =sum → buy | sell
-  =total → add#0:total ×2 | add#1:worth | add#1:size
-  =width → toStep·ceil | toStep#0:div·ceil | sub#0:high | sub#1:low | add#1:tick | toStep#1:tick
-  =worth → mul·half-up | mul#0:price | mul#1:size
+  =total → add#0:total | add#1:worth
+  =width → toStep·ceil | toStep#0:div·ceil | add#0:price ×2 | add#1:tick | toStep#1:tick
+  =worth → mul·half-up | mul#0:price | mul#1:size | worth ×2
   barsOf() many#0 → each
   barsOf() → max·1 | max#1:room
   curveOf() → total ×2
   grow() slice#1 → max#0:MOST | max#1:length
-  largestOf() cmp#0 → worth
-  largestOf() cmp#1 → worth
+  largestOf() map#0 → hit
+  largestOf() → worth
   lasting() → max·1
-  volumeAtPrice() cmp#0 → high
-  volumeAtPrice() cmp#1 → high
-  volumeAtPrice() → low | high | total
+  volumeAtPrice() → low | high
 ui/desk/parts/plan.ts
   .amount → max#1:minValue | div·floor | div#0:sizeValue
   .countTo → max#0:fewest | min#0:most | min#1:n

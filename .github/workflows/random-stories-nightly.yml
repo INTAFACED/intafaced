@@ -92,7 +92,7 @@ jobs:
           SEED: ${{ steps.first.outputs.number }}
         run: |
           mkdir -p "$RUNNER_TEMP/failed"
-          grep -oE 'seed [0-9]+' "$RUNNER_TEMP/said.txt" | sort -u | grep -vx "seed $SEED" \
+          grep -v '✓' "$RUNNER_TEMP/said.txt" | grep -oE 'seed [0-9]+' | sort -u | grep -vx "seed $SEED" \
             | sed "s/^/- $OF: /" > "$RUNNER_TEMP/failed/$PART.txt" || echo "- $OF: part $PART ended without a number" > "$RUNNER_TEMP/failed/$PART.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

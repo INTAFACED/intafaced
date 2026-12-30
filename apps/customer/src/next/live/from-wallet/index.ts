@@ -172,6 +172,8 @@ export interface FromWalletDeps {
   readonly reach: (address: string, chainId: number) => Promise<Node | null>;
   /** Whether the wallet that is open here changes its network without asking the person. One that their browser brings opens a window for it. */
   readonly quiet: (address: string) => boolean;
+  /** Whether the wallet that is open here sends transactions. One that can't gives no permission, and sets up nothing that repeats and no stop. */
+  readonly sends: Store<boolean>;
   /** Has the wallet send it under this number. */
   readonly pay: (call: { to: string; data: string; value: string; chainId: number }, owner: string, count: number) => Promise<Paid>;
   readonly read: <T>(
@@ -306,6 +308,7 @@ const SCALE = 10n ** 18n;
 const slipped = (units: bigint, bps: number): bigint => (units * BigInt(10_000 - bps)) / 10_000n;
 const share = (bps: number): Dec => str((BigInt(bps) * SCALE) / 10_000n);
 
+const CANT_SEND = 'Your wallet can’t send this yet. Another wallet that you connect can.';
 export function createFromWallet(deps: FromWalletDeps): FromWallet {
   const { api, userId, address } = deps,
     wait = deps.wait ?? ((ms: number) => new Promise<void>((go) => setTimeout(go, ms)));
@@ -547,7 +550,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         notes: [...(late ? [late] : []), ...(v ? notesOf(d.value, v) : [])],
         off: !get(deps.runs) ? AWAY : late ? late : unread ? AWAY : null,
         late,
-        repeats: d.value.contracts.repeatOrder !== null,
+        repeats: d.value.contracts.repeatOrder !== null && get(deps.sends),
         most: { days: MOST_DAYS, times: Math.min(MOST_TIMES, d.value.limits.maxParts) },
         fee: share(d.value.fee.bps),
         // What it gives to pay the network with comes along, and is no coin to trade.
@@ -563,6 +566,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     };
   });
 
+  /** Whether signed orders may take so much more of it without a new permission. Null: nobody can say right now. */
+  function isAllowed(asset: string, give: Dec): boolean | null {
+    const all = valueOf(permits.read()),
+      one = all?.find((x) => x.for === 'orders' && x.asset === asset);
+    if (!all || one?.needed === null) return null;
+    return one !== undefined && compare(sub(dec(one.most) ?? ZERO, dec(one.needed!) ?? ZERO), dec(give) ?? ZERO) >= 0;
+  }
   // ---- what stands in the way, from what is known this moment
   function look(ask: WalletAsk): readonly WalletProblem[] {
     const all: WalletProblem[] = [],
@@ -572,6 +582,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       have = is?.have[from],
       each = ask.do === 'repeat' ? BigInt(ask.times) : 1n;
     if (is?.off) all.push({ field: 'account', words: is.off, weight: 'stops' });
+    if (is?.wallet === 'ready' && !deps.sends.read() && (ask.do === 'repeat' || ask.do === 'stop' || isAllowed(from, ask.give) === false))
+      all.push({ field: 'account', words: CANT_SEND, weight: 'stops' });
     if (give !== null && have !== undefined && compare(give, dec(have) ?? ZERO) > 0)
       all.push({
         field: 'amount',
@@ -925,9 +937,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       permits: permitsIn(steps, r.desk, r.view),
       each,
       asks: steps.length + (order ? 1 : 0),
-      stop: fuelShort
-        ? `Your wallet has too little ${costs.fuel!.asset} to pay the network for ${steps.length === 1 ? 'this' : 'these'}. Put a little in first.`
-        : null,
+      stop:
+        steps.length > 0 && !deps.sends.read()
+          ? CANT_SEND
+          : fuelShort
+            ? `Your wallet has too little ${costs.fuel!.asset} to pay the network for ${steps.length === 1 ? 'this' : 'these'}. Put a little in first.`
+            : null,
       open: [
         ...(valueOf(items.read()) ?? []).filter(
           (x) =>

@@ -8,6 +8,7 @@ import type { Plug } from '../../../plug.ts';
 import type { Money, MoneyDraft, MoneyReviewed, Move, Way } from '../../../plug/money.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { KeptRoom, KeptSheet, KeptTrouble, State } from './index.tsx';
+import { Order } from './order.tsx';
 import { SendIn } from './send-in.tsx';
 import { visitAt } from '../../../places.ts';
 import { pageAt } from '../../columns/trail.ts';
@@ -53,7 +54,7 @@ const account = (more: Partial<Account> = {}): Account =>
 const some = (...all: Account[]) => is<readonly Account[]>(all);
 const show = async (
   part: Partial<Protected>,
-  what: 'protect' | 'key lost' | 'key taken' | 'kept money' | 'helped' | 'hand over' | 'trouble',
+  what: 'protect' | 'key lost' | 'key taken' | 'kept money' | 'helped' | 'help friend' | 'hand over' | 'trouble',
   go = vi.fn(),
   id?: string,
 ): Promise<string> => {
@@ -118,6 +119,30 @@ it('says "protected" only about an amount that is in there', async () => {
   expect((await lines('3000', { whole: false }))[1]).toBe('At least $3,000 is protected');
   expect(document.body.textContent).toContain('can be missing here');
   for (const line of await lines(null)) expect(line).toMatch(/^What is protected can’t be read right now/);
+});
+// Catches: somebody who believes that we watch their account, because its page took the place of the words that said we don't yet (#20759).
+it('says at the account that nobody watches it yet, and only while that is so', async () => {
+  const mine = account({ key: 'main' });
+  expect(await show({ accounts: some({ ...mine, unwarned: true }) }, 'kept money')).toContain('Our warnings about it aren’t on yet');
+  expect(await show({ accounts: some(mine) }, 'kept money')).not.toContain('warnings');
+});
+// Catches: a friend who counts on our warnings after they signed, because the page dropped the words that said they didn't start.
+it('leaves the outcome with the friend who signed', async () => {
+  const link = { chainId: 8453, account: `0x${'a'.repeat(40)}`, newKey: `0x${'b'.repeat(40)}`, overrules: false, until: 1_800_000_000 },
+    [id, other] = [link, { ...link, until: link.until + 86_400 }].map((one) => new URL(linkTo(one)).searchParams.get('of')!),
+    page = (me: Asked['me']): Partial<Protected> => ({
+      helps: is([]),
+      asked: () => is(partial<Asked>({ request: link, for: 'bring back', letters: 'ABCDEFGHJKLM', signed: [], need: 3, me, over: null })),
+      vouch: async () => ({ result: 'done', words: 'Signed. Our own warnings didn’t start for you.' }),
+    }),
+    button = (words: string) => [...document.querySelectorAll('button')].find((one) => one.textContent?.includes(words))!;
+  await show(page('can sign'), 'help friend', vi.fn(), id);
+  await act(async () => button('I heard them').click());
+  await act(async () => button('Hold to give').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+  await vi.waitFor(() => expect(document.body.textContent).toContain('didn’t start for you'), 5_000);
+  expect(await show(page('signed'), 'help friend', vi.fn(), id)).toContain('didn’t start for you');
+  // Another friend's link, in the same open page.
+  expect(await show(page('signed'), 'help friend', vi.fn(), other)).not.toContain('didn’t start for you');
 });
 // Catches: "13 Jan 2027 at the latest" beside waits of one to three minutes.
 it('says of a claim when it counts, and apart from that when a forgotten one lapses', async () => {
@@ -291,6 +316,53 @@ describe.each(['key lost', 'key taken'] as const)('a claim that isn’t theirs (
     expect(said).not.toContain('isn’t yours');
   });
 });
+// Catches: "2 of 2 signed, 2 minutes" after three friends overruled a thief's claim and it takes three (walk of 31 Dec 2026).
+it('goes by the numbers of a stolen key once their own claim overruled another', async () => {
+  const mine = { ...foreign, yours: true },
+    say = (overrules: boolean) => show({ accounts: some(account({ now: 0, next: { ...mine, overrules } })) }, 'key lost');
+  expect(await say(true)).toContain('4 of 4 signed14 days nothing leaves');
+  expect(await say(false)).toContain('3 of 3 signed5 days nothing leaves');
+});
+// Catches: a device without the main key that says the main key stops what it can't stop alone, or that somebody should stop their own friends.
+it('says what stops a claim, as it is, where the main key isn’t', async () => {
+  const say = (more: Partial<NonNullable<Account['next']>>, stand = 1) =>
+    show({ accounts: some(account({ stand, next: { ...foreign, ...more }, everyday: null, heir: null })) }, 'kept money');
+  expect(await say({})).toContain('Your main key stops it. Open this on the device');
+  const over = await say({ overrules: true });
+  expect(over).not.toContain('Your main key stops it');
+  expect(over).toContain('alone can’t stop it. Together with one friend who stands by you it can. Open this on the device');
+  expect(await say({ overrules: true }, 2)).toContain('2 friends who stand by you');
+  for (const overrules of [true, false]) {
+    const own = await say({ overrules, yours: true });
+    expect(own).toContain('there is nothing to stop');
+    expect(own).not.toContain('stops it');
+  }
+});
+// Catches: "$500 a day" by a stolen everyday wallet over an account that has none.
+it('shows the bad day of an everyday wallet only where there is one', async () => {
+  const names = async (everyday: string | null) => {
+    const plug = partial<Plug>({
+      protected: partial<Protected>({
+        here: is(true),
+        offer: is(partial<Offer>({ waits })),
+        helps: is([]),
+        accounts: some(account({ everyday, heir: null, caps: [] } as Partial<Account>)),
+      }),
+    });
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <KeptRoom act={{ do: 'kept money' }} shut={vi.fn()} go={vi.fn()} />
+        </HouseIs.Provider>,
+      ),
+    );
+    return document.querySelector('.k-ends')!.textContent;
+  };
+  expect(await names('0xday')).toContain('Your everyday wallet is stolen');
+  const none = await names(null);
+  expect(none).not.toContain('everyday wallet');
+  expect(none).toContain('Your main key is stolen');
+});
 it('leads from the account to the friends who stop somebody else’s claim', async () => {
   const go = vi.fn();
   await show({ accounts: some(account({ next: foreign, restsUntil: foreign.until, everyday: null, heir: null })) }, 'kept money', go);
@@ -434,6 +506,78 @@ describe('several accounts', () => {
     const said = document.querySelector('.k-order .k-what')?.textContent;
     expect(said).toContain('Nora, 0xbbbb…bbbb');
     expect(said).toContain('No wallet pays every day any more');
+  });
+  // Catches: a thief's change that reads shorter when it is finished than it was when it was asked for: one friend is enough, all of it to one address.
+  it.each([
+    [{ what: 'limit' as const, asset: 'USDC', aDay: '900', perPayee: '800' }, ['900 USDC a day can leave', '800 of it to one address']],
+    [
+      { what: 'guardians' as const, guardians: friends.slice(0, 2), need: 1, overrule: 2 },
+      ['0x1111…1111', '1 bring you back', '2 overrule a stolen key'],
+    ],
+    [{ what: 'heir' as const, heir: friends[0]!, silence: 180 * DAY }, ['0x1111…1111', '180 days']],
+    [{ what: 'pay' as const, asset: 'USDC', amount: '7', to: friends[0]! }, [friends[0]!.address]],
+    [{ what: 'cap' as const, asset: 'USDC', aDay: '7', payee: friends[0]! }, ['7 USDC a day', '0x1111…1111']],
+  ])('says all that is signed when what waited is finished: %o', async (deed, words) => {
+    const review = vi.fn(async (order: ProtectedOrder) =>
+      partial<ProtectedReviewed>({ order, signs: 'main key', fee: { asset: 'ETH', amount: '0.1' }, gift: null, means: null, waits: null }),
+    );
+    await show(
+      { accounts: all({ key: 'main', now: 50, waiting: [{ id: '0x1', deed, from: 9, until: 99 }] }), review },
+      'kept money',
+      vi.fn(),
+      hers,
+    );
+    await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent?.includes('do it now'))!.click());
+    const said = document.querySelector('.k-order .k-what')?.textContent;
+    for (const word of words) expect(said).toContain(word);
+  });
+  // Catches: "it counts after the wait" beside a limit that counts by now.
+  it('says that something was asked for only while it waits', async () => {
+    const id = { id: '0x1', deed: { what: 'unknown' as const }, from: 90, until: 99 },
+      now = { waits: 60 as number | null },
+      review = vi.fn(async (order: ProtectedOrder) =>
+        partial<ProtectedReviewed>({
+          order,
+          signs: 'main key',
+          fee: { asset: 'ETH', amount: '0.1' },
+          gift: null,
+          means: null,
+          waits: now.waits,
+        }),
+      ),
+      send = vi.fn(async () => ({ result: 'done' as const, words: 'Asked for.', tx: '0x1' })),
+      order = { do: 'heir' as const, account: hers, heir: null, silence: 0 },
+      draw = async (waiting: Account['waiting']) => {
+        const plug = partial<Plug>({
+          protected: partial<Protected>({ accounts: all({ waiting }), review, send }),
+        });
+        await act(async () =>
+          root.render(
+            <HouseIs.Provider value={partial<House>({ plug })}>
+              <Order order={order} hold="Hold" phone={false} />
+            </HouseIs.Provider>,
+          ),
+        );
+        return document.body.textContent;
+      },
+      press = () => act(async () => document.querySelector<HTMLButtonElement>('button')!.click()),
+      hold = async (): Promise<void> => {
+        await act(async () =>
+          document.querySelector('button')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+        );
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Asked for.'), 5_000);
+      };
+    await draw([]);
+    await press();
+    await hold();
+    expect(await draw([id])).toContain('Asked for.');
+    expect(await draw([])).not.toContain('Asked for.');
+    // One that counts at once keeps its word, whatever else ends.
+    now.waits = null;
+    await draw([id]);
+    await press();
+    await hold();
+    expect(await draw([])).toContain('Asked for.');
   });
   // Catches: money that has no way out once the stolen wallet is switched off, and a switch for a wallet that isn't there.
   it('asks where it goes while no everyday wallet is named, and never offers one by itself', async () => {

@@ -441,6 +441,68 @@ describe('who may hear of an account', () => {
     expect(await store.of(ALICE)).toEqual([]);
   });
 
+  // Catches: an heir who loses the account, takes it back within minutes, and never hears of anything in it again. Seed 62230290059 of the random stories.
+  it('goes on for whoever was out for a moment and is back, and ends once they are out for good', async () => {
+    const { world, store, warnings, happens } = setup();
+    [world.behind, world.again] = [3n, 10n];
+    const w = warnings();
+    const { state } = world;
+    const names = (guardians: Address[], block: bigint) => {
+      world.block = block - 1n;
+      world.state = { ...state, guardians };
+      happens('GuardiansSet', { safe: MINE }, block);
+      world.block = block;
+    };
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    names([], 101n);
+    names([at(21)], 110n);
+    // The block up to which nothing can come any more lies between the two: 104.
+    world.block = 117n;
+    await w.tick();
+    expect(await store.of(ALICE)).toHaveLength(1);
+    happens('Asked', { safe: MINE, from: T0 + DAY, call: '0x' }, 118n);
+    world.block = 121n;
+    await w.tick();
+    expect(world.said.map((one) => one.warning)).toEqual(['change_asked']);
+    names([], 130n);
+    // Out since 130, and what happened up to there isn't told yet.
+    happens('OwnerNamed', { safe: MINE, from: T0 + DAY, overrules: false }, 130n);
+    world.block = 131n;
+    await w.tick();
+    expect(await store.of(ALICE)).toHaveLength(1);
+    world.block = 143n;
+    await w.tick();
+    expect(world.said.map((one) => one.warning)).toEqual(['change_asked', 'owner_named']);
+    expect(await store.of(ALICE)).toEqual([]);
+  });
+
+  // Catches: somebody who came and went within minutes, and is taken off before they heard why.
+  it('ends only after the last word, also for whoever came and went since', async () => {
+    const { world, store, warnings, happens } = setup();
+    [world.behind, world.again] = [3n, 10n];
+    const w = warnings();
+    const { state } = world;
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    for (const [block, guardians] of [
+      [101n, []],
+      [110n, [at(21)]],
+      [116n, []],
+    ] as const) {
+      world.block = block - 1n;
+      world.state = { ...state, guardians: [...guardians] };
+      happens('GuardiansSet', { safe: MINE }, block);
+    }
+    happens('OwnerChanged', { safe: MINE, from: at(9), to: at(66) }, 116n);
+    // Told up to 114, and out again since 116.
+    world.block = 117n;
+    await w.tick();
+    expect(await store.of(ALICE)).toHaveLength(1);
+    world.block = 130n;
+    await w.tick();
+    expect(world.said.map((one) => one.warning)).toEqual(['owner_changed']);
+    expect(await store.of(ALICE)).toEqual([]);
+  });
+
   // Catches: a network that didn't answer in between, after which nobody looks any more at who is still in it.
   it('is looked at again when the network was away, and after a restart', async () => {
     const { world, store, warnings, happens } = setup();

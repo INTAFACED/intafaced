@@ -139,6 +139,8 @@ test('trade flow says its sums and what they rest on, and nothing where nothing 
 // A large price can outweigh a larger number of units. Ties keep the newest first.
 test('large trades are ranked by exact value without reordering the tape', () => {
   const hits = grow([], [print(3, 'buy', '1', '200'), print(2, 'sell', '2'), print(1, 'buy', '1', '200.000000000000001')]);
+  // A float makes the larger buy look tied with the newer sell.
+  expect(flowOf(hits)?.largest.id).toBe('1');
   expect(largestOf(hits, 2).map((t) => t.id)).toEqual(['1', '3']);
   expect(hits.map((t) => t.id)).toEqual(['3', '2', '1']);
 });
@@ -158,6 +160,22 @@ test('price bands preserve exact units by side, including trades without a side'
     { low: '100', high: '100.1', buy: '0.1', sell: '0.2', unknown: '0.3', total: '0.6' },
   ]);
   expect(volumeAtPrice([], '0.1', 10)).toEqual([]);
+});
+// Catches losing the smallest unit next to a large price, or moving an exact boundary into the lower band.
+test('volume keeps one-atom differences and the first price spelling on ties', () => {
+  const step = '0.000000000000000001';
+  const hits = grow(
+    [],
+    [
+      print(4, 'sell', step, '9007199254740993.00'),
+      print(3, 'buy', '1', '9007199254740993'),
+      print(2, 'buy', step, '9007199254740993.000000000000000001'),
+    ],
+  );
+  expect(volumeAtPrice(hits, step, 2)).toEqual([
+    { low: hits[2]!.price, high: hits[2]!.price, buy: step, sell: '0', unknown: '0', total: step },
+    { low: hits[0]!.price, high: hits[0]!.price, buy: '1', sell: step, unknown: '0', total: '1.000000000000000001' },
+  ]);
 });
 test('the two views label their actual sample and show only executed trades', async () => {
   const prints: Known<readonly Print[]> = { is: 'known', at: T0, value: [print(4, 'buy', '1'), print(1, 'sell', '2')] };

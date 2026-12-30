@@ -4,7 +4,7 @@ import type { TraderWants } from './trader-runs.js';
 import { Unreadable } from './whole-day.js';
 
 /** An opening is only good right after the trader's own trade, so an answer that takes longer is asked for again. */
-const ANSWERS_WITHIN_MS = 10_000;
+export const ANSWERS_WITHIN_MS = 10_000;
 
 export interface TraderQuestion {
   readonly followId: string;
