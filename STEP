@@ -1,1 +1,2 @@
-t = PHT; page = PH; print((await dlg(1500))[0].slice(0, 500)); print(await page.locator('input:visible').evaluateAll((e) => e.map((x) => x.placeholder + '|' + x.value)));
+t = PHT; page = PH; const f = page.getByLabel(/How much/).last(); print(await b('Look at it once more').getAttribute('aria-disabled')); await f.fill('', tm); await f.pressSequentially('80'); await S(1500); print(await b('Look at it once more').getAttribute('aria-disabled')); 
+print(await page.evaluate(() => [Object.entries(sessionStorage).filter(([k]) => /wallet/.test(k))]), P.signatures());
