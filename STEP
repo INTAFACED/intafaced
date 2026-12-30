@@ -1,0 +1,6 @@
+const t2 = await home('phone'); const p = t2.page;
+await t2.go('/you').catch(e=>print(String(e.message).slice(0,200)));
+await p.waitForTimeout(1500);
+print(p.url().replace(/^https?:\/\/[^/]+/,''));
+print((await p.locator('body').innerText()).slice(0,900));
+print(await p.getByRole('button').allInnerTexts().then(a=>a.map(x=>x.replace(/\s+/g,' ')).slice(0,40)));
