@@ -1,12 +1,22 @@
-print(await t.close('ETH'));
 const A = '0x' + '1'.repeat(40), B = '0x' + '2'.repeat(40);
 const clean = (s) => s.replaceAll(A,'ADDR1').replaceAll(B,'ADDR2').replace(/\s+/g,' ');
-const top = async (p) => clean((await p.locator('[role="dialog"]').filter({ visible: true }).allInnerTexts()).join(' | ')).slice(0, 500);
-const words = ['withdraw 100 to my wallet', `withdraw 100 usdc from trading to ${A}`, `withdraw 999999 usdc from trading to ${A}`, 'move 999999 from trading to wallet', `withdraw 100 to ${A}`, 'withdraw 100 0x123', `send 25 from spending to ${B}`];
-let p = await home('phone');
-for (const w of words) {
-  await p.go('/home');
-  print(`## phone ${clean(w)}`); print(clean(await p.ask(w)).slice(0,400));
-  print(await p.snap('pay-' + clean(w).replace(/\W+/g,'-')));
-  if (/usdc from trading to/.test(w) && !/999999/.test(w)) { await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(2500); print('review:', await top(p.page)); print(await p.snap('pay-review')); }
+const top = async () => clean((await page.locator('[role="dialog"]').filter({ visible: true }).allInnerTexts()).join(' | ')).slice(0, 500);
+t = await home('laptop'); page = t.page;
+await t.go('/home');
+await page.getByRole('button', { name: /^Desk/ }).or(page.getByRole('link', { name: /^Desk/ })).first().click();
+await page.waitForTimeout(6000);
+print('at', new URL(page.url()).pathname, await t.snap('desk'));
+for (const w of ['withdraw 100 to my wallet', `withdraw 100 usdc from trading to ${A}`, `withdraw 999999 usdc from trading to ${A}`, 'withdraw 100 to', 'withdraw 100 0x123', `send 25 from spending to ${B}`]) {
+  print(`## desk ${clean(w)}`); print(clean(await t.ask(w)).slice(0,400));
+  print(await t.snap('desk-' + clean(w).replace(/\W+/g,'-')));
+  if (/usdc from trading to/.test(w) && !/999999/.test(w)) { await page.keyboard.press('Enter'); await page.waitForTimeout(2500); print('review:', await top()); print(await t.snap('desk-review')); }
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 }
+print('## recipient change on Home');
+await t.go('/home');
+await t.ask(`withdraw 100 usdc from trading to ${A}`);
+const box = page.getByRole('combobox').filter({ visible: true }).last();
+await box.fill(`withdraw 100 usdc from trading to ${B}`); await page.waitForTimeout(1500);
+print(clean((await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText())).slice(0,400));
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500); print('review after change:', await top());
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
