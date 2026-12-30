@@ -1,7 +1,0 @@
-const d=()=>page.locator('[role=dialog]').last(), body=async()=>(await d().innerText()).replace(/\n+/g,' / ').split('From its top / – / ')[1]?.slice(0,900);
-await t.go('/'); await page.getByRole('button',{name:/^Ethereum/}).first().click(); await page.waitForTimeout(2500); await d().getByRole('button',{name:'Sell',exact:true}).click(); await page.waitForTimeout(1500);
-await page.getByRole('tab',{name:'From my wallet'}).click(); await page.getByRole('tab',{name:'At a price'}).click(); await page.waitForTimeout(500);
-await page.getByRole('textbox',{name:/You (sell|pay|give)/}).first().fill('0.1'); await page.getByRole('textbox',{name:/at|price/i}).last().fill('1500'); await page.waitForTimeout(2000);
-print('FORM',await body());
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(8000); print('REVIEW',await body()); await t.snap('sell-under');
-if(await page.getByRole('button',{name:/^Hold to/}).count()){ const b=page.getByRole('button',{name:/^Hold to/}).first(); await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox(); await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(40000); print('AFTER',await body()); await t.snap('sell-under-done'); }
