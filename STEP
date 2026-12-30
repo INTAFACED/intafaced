@@ -1,10 +1,7 @@
-t=await home('phone'); page=t.page; await t.go('/lab').catch(()=>{}); await page.waitForTimeout(3000);
-const lab=page.locator('main.lab'); if(await page.locator('.lab-idea').count()) await page.locator('.lab-idea').first().click(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Change the words'}).first().click(); await page.waitForTimeout(1500);
-print('FIELD', await page.locator('textarea').first().inputValue());
-await page.getByRole('button',{name:'New idea'}).click().catch(()=>{}); await t.go('/lab').catch(()=>{}); await page.waitForTimeout(3000);
-if(await page.locator('.lab-idea').count()){ await page.locator('.lab-idea').first().click(); await page.waitForTimeout(3000); }
-await page.getByRole('button',{name:'Delete this idea'}).click(); await page.waitForTimeout(600); await t.snap('p-delete-ask');
-print((await page.getByRole('group',{name:'Delete this idea'}).innerText()).replace(/\n+/g,' | '));
-await page.getByRole('button',{name:'Delete for good'}).click(); await page.waitForTimeout(4000);
-print((await lab.innerText()).replace(/\n+/g,' | ').slice(0,700)); await t.snap('p-deleted'); print('overflow', await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth));
+print(await t.ask('send 100'));
+if (2 === 2) await page.getByRole('option', { name: /between your own places/ }).click();
+await page.keyboard.press('Enter');
+const box = page.getByRole('textbox', { name: /amount|how much/i }).filter({ visible: true });
+await kit.wait(4000);
+print('boxes', await page.locator('input').evaluateAll((all) => all.filter((x) => x.offsetParent).map((x) => [x.getAttribute('aria-label') ?? x.name, x.value])));
+print(await t.snap('form-between'));
