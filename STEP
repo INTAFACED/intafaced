@@ -1,10 +1,7 @@
 const p = await open('phone'); page = p.page; page.setDefaultTimeout(8000);
-for (const c of ['a','b','c']) {
-  const f = page.locator('input[aria-label^="A friend"]');
-  await f.fill('0x' + c.repeat(40));
-  await f.press('Enter');
-  await page.waitForTimeout(1500);
-}
-await page.getByRole('button', { name: 'Look at it once more' }).click();
-await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).slice(-1200));
+const h = page.getByRole('button', { name: /Hold to protect/ });
+await h.scrollIntoViewIfNeeded();
+const b = await h.boundingBox();
+await page.mouse.move(b.x + b.width/2, b.y + b.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(40000);
+print((await page.locator('body').innerText()).slice(-1800));
