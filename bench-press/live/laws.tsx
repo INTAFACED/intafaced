@@ -55,10 +55,12 @@ import { TicketOptions } from './ui/desk/Settings.tsx';
 import { FirstSteps } from './ui/desk/FirstTrade.tsx';
 import { Edit, EditMargin, PastReceipt, Risk } from './ui/desk/Review.tsx';
 import { Share, SharedTrade as TheirTrade } from './ui/desk/parts/Shared.tsx';
+import { TradeReceipt } from './ui/desk/after/SaidWas.tsx';
+import { LastTrade } from './ui/desk/after/Line.tsx';
 import { TicketLink } from './ui/desk/Link.tsx';
 import { PriceFrom } from './ui/desk/PriceFrom.tsx';
 import { MovingStop } from './ui/desk/parts/StopKeys.tsx';
-import { HandsContext, type Hands } from './ui/desk/parts.ts';
+import { FrameContext, HandsContext, type Hands } from './ui/desk/parts.ts';
 import { RecordedContext, type RecordedDesk } from './ui/desk/recorded/now.ts';
 import { RecordedBar } from './ui/desk/recorded/Bar.tsx';
 import { Decide } from './ui/desk/recorded/Decide.tsx';
@@ -1735,6 +1737,8 @@ const cautious = but((p) => ({
 const studied = but((p) => ({ preview: cautious(p).preview }));
 /** Whose own trades can be played back. */
 const replayed = but((p) => ({ ...recorded(p), replay: { ...recorded(p).replay!, ownAccount: async () => ({}) as never, ownOwner: live({ address: G, unknown: false }) } as never }));
+/** Whose last trade has just ended with a loss. */
+const LOST = (p: Plug): Plug => replayed(but(() => ({ trades: live([trade('c8', 'BTC', 0, '-25'), ...trades]) }))(p));
 /** Who has too little left for any order. */
 const poor = but(() => ({ account: live({ ...account, free: '1' }) }));
 /** What each kind of market costs, what an account holds back, and an answer that came late. */
@@ -2049,7 +2053,7 @@ const SCREENS: Screen[] = [
   ['phone home of a guest who has done it', null, (p) => mac(<PhoneHome under={false} />, guest(p, true))],
   ['desk of a guest with an offer', null, (p) => desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, guest(p))],
   ['desk of a guest who has done it', null, (p) => desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, guest(p, true))],
-  ['desk boxes of a visitor', null, (p) => desk(<>{parts.filter((x) => ['risk', 'account', 'history', 'orders'].includes(x.kind)).map(boxed)}</>, visitor(p))],
+  ['desk boxes of a visitor', null, (p) => desk(<>{parts.filter((x) => ['exposure', 'account', 'history', 'orders'].includes(x.kind)).map(boxed)}</>, visitor(p))],
   ...RECEIPTS.map(([name, draft, out]): Screen => [
     `desk receipt of ${name}`,
     null,
@@ -2112,14 +2116,33 @@ const SCREENS: Screen[] = [
     null,
     (p) =>
       desk(
-        <>{parts.filter((x) => x.kind === 'risk').map(boxed)}</>,
+        <>{parts.filter((x) => x.kind === 'exposure').map(boxed)}</>,
         but(() => ({
           positions: live(null as never),
           quotes: live(Object.fromEntries(Object.entries(quotes).map(([k, q]) => [k, { ...q, low24h: String(Number(q.mark) * 0.9), high24h: String(Number(q.mark) * 1.1), volume24h: '1000000' }]))) as never,
         }))(visitor(p)),
       ),
   ],
-  ['desk after a trade that lost', null, (p) => desktop(replayed(but(() => ({ trades: live([trade('c8', 'BTC', 0, '-25'), ...trades]) }))(p)))],
+  ['desk after a trade that lost', null, (p) => desktop(LOST(p))],
+  [
+    'desk what a lost trade says',
+    null,
+    (p) =>
+      desk(
+        <>
+          <TradeReceipt trade={trade('c8', 'BTC', 0, '-25')} />
+          <LastTrade open={(kind) => void opened.push({ open: kind })} />
+        </>,
+        LOST(p),
+      ),
+  ],
+  [
+    'desk boxes in tabs',
+    null,
+    (p) => (
+      <FrameContext value={{ tabs: <i />, menu: null } as never}>{desk(<>{parts.filter((x) => ['prints', 'chart', 'markets', 'book'].includes(x.kind)).map(boxed)}</>, p)}</FrameContext>
+    ),
+  ],
   ['mac trade that is open', 'BTC', (p) => mac(<Stage trail={[{ k: 'deal', market: 'BTC-PERP', id: null } as never]} {...way0} />, p)],
   ['phone trade that is open', 'BTC', (p) => mac(sheet({ k: 'deal', market: 'BTC-PERP', id: null } as never), p)],
   ['mac money in trading and what holds it', null, (p) => mac(<MoneyRoom trail={[{ k: 'place', where: 'trading' }]} {...way0} />, priceless(p))],
@@ -2137,7 +2160,7 @@ const SCREENS: Screen[] = [
   ['desk scans of one’s own', null, (p) => desk(<>{parts.filter((x) => x.kind === 'scanner').map(boxed)}</>, scanning(p))],
   ['desk of a frozen account', null, (p) => desktop(frozen(p))],
   ['mac markets side by side', null, (p) => mac(<MarketsRoom trail={[]} {...way0} />, crossed(p))],
-  ['desk markets, many', null, (p) => desk(<>{parts.filter((x) => ['markets', 'risk', 'watchlist'].includes(x.kind)).map(boxed)}</>, crowd(p))],
+  ['desk markets, many', null, (p) => desk(<>{parts.filter((x) => ['markets', 'exposure', 'watchlist'].includes(x.kind)).map(boxed)}</>, crowd(p))],
 ];
 
 // ---- what somebody reads on a button, and what that has to lead to
@@ -4564,7 +4587,7 @@ it.each([
 ] as [string, (p: Plug) => Plug][])('the desk: a press anywhere on a row %s does what the first button of the row does', async (_name, whose) => {
   const wrong: string[] = [];
   let rows = 0;
-  for (const kind of ['history', 'risk', 'orders', 'positions', 'markets', 'watchlist', 'scanner']) {
+  for (const kind of ['history', 'exposure', 'orders', 'positions', 'markets', 'watchlist', 'scanner']) {
     await show(<b />);
     await show(desk(<>{parts.filter((x) => x.kind === kind).map(boxed)}</>, whose(plugOf())));
     const tabs = here('[role=tab]').length;
@@ -4810,4 +4833,15 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
+});
+
+it('DBG', async () => {
+  const out: unknown[] = [];
+  for (const [n, , d] of SCREENS.filter(([x]) => /^desk (risk of a visitor|what a lost|boxes in tabs|boxes of a visitor|markets, many)/.test(x))) {
+    await show(<b />);
+    await show(d(plugOf()));
+    out.push(n + ' :: ' + [...pressable('').keys()].join(' ; ').slice(0, 500));
+  }
+  out.push([...views.keys()].join());
+  expect(out).toEqual(['none']);
 });
