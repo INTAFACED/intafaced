@@ -1,2 +1,12 @@
-print((await page.locator('.lab-side').innerText()).split('Was it more than luck?')[0]);
-await t.snap('try4');
+await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(1500);
+const box=page.locator('textarea').first(), no=page.getByRole('button',{name:/No, change the words/});
+const ex=["Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%","Buy BTC on the 4 hour chart when it closes above the highest high of the last 20 candles, take profit at 8%, stop at 4%","Buy BTC on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%","Short BTC on the 4 hour chart when the 20 SMA crosses below the 50 SMA, take profit at 6%, stop at 3%",
+'//@version=5\nstrategy("Cross", overlay=true)\nfast = ta.ema(close, 9)\nslow = ta.ema(close, 21)\nif ta.crossover(fast, slow)\n    strategy.entry("L", strategy.long)\nif ta.crossunder(fast, slow)\n    strategy.close("L")\nstrategy.exit("S", "L", stop=strategy.position_avg_price * 0.97)'];
+for (const s of ex){
+  await box.fill(s); await page.getByRole('button',{name:'Read it back to me'}).click();
+  await page.waitForTimeout(3500);
+  const x=await page.locator('.lab-hero').innerText();
+  print('=== '+s.slice(0,40), x.split('With what')[0].split('Pine code\n').slice(1).join(' ').replace(/\n+/g,' | ').slice(0,900));
+  if(s.startsWith('//')) await t.snap('pine');
+  if(await no.count()) await no.click(); await page.waitForTimeout(700);
+}
