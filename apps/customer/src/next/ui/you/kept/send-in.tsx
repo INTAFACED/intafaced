@@ -4,7 +4,7 @@ import { cmp } from '../../../base/dec.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { MoneyDraft, MoneyReviewed } from '../../../plug/money.ts';
 import type { Account, Offer } from '../../../plug/protected.ts';
-import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { many, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useMust } from '../../columns/must.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { Press } from '../bits.tsx';
@@ -71,14 +71,15 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
         inputMode="decimal"
         value={amount}
         onChange={(e) => setAmount(e.target.value.trim())}
-        placeholder={`How much, ${way.most} in your wallet`}
+        placeholder={`How much, ${many(way.most)} in your wallet`}
         aria-label="How much to send in"
       />
       {much ? <p className="y-wrong">Your wallet has less than that. Dollars in trading go to your wallet first, in Money.</p> : null}
       {review ? (
         <>
           <p className="y-say">
-            {review.preview.arrives} {asset} from your wallet into this account, on {account.network}.
+            {review.preview.arrives ? many(review.preview.arrives) : 'Your'} {asset} from your wallet into this account, on{' '}
+            {account.network}.
             {review.preview.gas ? ` The network takes about ${atMost(review.preview.gas.amount)} ${review.preview.gas.asset}.` : ''}
           </p>
           {asks.map((one) => (
