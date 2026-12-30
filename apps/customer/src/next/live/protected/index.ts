@@ -557,7 +557,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       if (threshold === 0 || signatures.length < threshold) return overruled(account.stand);
       return { call: { do: 'stop', safe, deadline: request.until, signatures }, by, waits: null };
     }
-    if (account.restsUntil !== null) return resting(account.restsUntil / 1000);
+    if (account.restsUntil !== null) return resting(account);
     if (order.do === 'everyday') return { call: { do: 'daily', safe, daily: order.wallet }, by, waits: null };
     if (order.do === 'pay') {
       const slow = order.slowly === true;
@@ -704,7 +704,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       now = await api().check({ chainId: ready.chainId, from, data });
     }
     if (!now.ok) return refusalOf(now);
-    if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units));
+    if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order));
     const gas = nativeCurrency(ready.chainId)?.symbol ?? 'coin',
       { much: gift, first } = told.by === 'main key' ? giftOf(now.data) : { much: 0n, first: false },
       reviewed = Object.assign({} as ProtectedReviewed, {
@@ -732,6 +732,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       pay = order.do === 'pay' ? order : waits && waits.what === 'pay' ? { ...waits, to: waits.to.address } : null;
     return pay && same(pay.to, deps.everyday.read()) ? { account: order.account, asset: pay.asset, amount: pay.amount } : null;
   }
+  const accountIn = (order: ProtectedOrder): Account | null => {
+    const all = every.read();
+    return order.do === 'protect' || !has(all) ? null : (oneOf(all.value, order.account)?.account ?? null);
+  };
   const leftOf = (order: ProtectedOrder, units: string): string => {
     const own = mine.read(),
       at = place.read();
@@ -775,7 +779,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     // As it is this second: a review can be minutes old.
     const now = await api().check({ chainId, from: s.from, data: s.data });
     if (!now.ok) return refuse(refusalOf(now));
-    if (now.data.is === 'refused') return refuse(whyNot(order, now.data, (units) => leftOf(order, units)));
+    if (now.data.is === 'refused') return refuse(whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order)));
     const good = now.data;
     let out: ProtectedOutcome | null;
     if (reviewed.signs === 'main key') {

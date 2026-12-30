@@ -3,8 +3,9 @@ import type { ProtectedAccountCheck } from '@intafaced/contracts/protocol-protec
 import type { MainKeyFailure } from '../../../features/protocol/plain';
 import type { ApiResult } from '../../../shared/api';
 import { clockTime, dayDate } from '../../../shared/time';
+import { restsWords } from '../../base/protected-said';
 import type { Refused } from '../../plug';
-import type { ProtectedOrder, Settings } from '../../plug/protected';
+import type { Account, ProtectedOrder, Settings } from '../../plug/protected';
 import { said } from '../orders/words';
 
 type No = Extract<ApiResult<unknown>, { ok: false }>;
@@ -57,11 +58,16 @@ export const MOVED_ON = no(
 );
 /** Time in the person's own words and zone. */
 const when = (seconds: number): string => `${dayDate(seconds * 1000)}, ${clockTime(seconds * 1000)}`;
-export const resting = (until: number): Refused =>
-  no(
+/** `account`: as it was read last. A claim that is newer than that is only known to be there. */
+export const resting = (account: Pick<Account, 'now' | 'next' | 'restsUntil'> | null): Refused => {
+  const words = account && restsWords(account, (ms) => when(ms / 1000));
+  return no(
     'protected.disputed',
-    `Your friends claimed this account, so nothing leaves it and nothing is changed until it is clear whose it is: ${when(until)} at the latest.`,
+    words === null
+      ? 'Friends have just claimed this account, so nothing leaves it and nothing is changed. Look at it again in a moment.'
+      : `Until it is clear whose account it is, nothing is changed. ${words}`,
   );
+};
 /** `needed`: null where only the network's answer is known. */
 export const overruled = (needed: number | null): Refused =>
   no(
@@ -89,9 +95,10 @@ export function whyNot(
   order: ProtectedOrder,
   now: Exclude<ProtectedAccountCheck, { is: 'good' }>,
   left: (units: string) => string,
+  account: Account | null,
 ): Refused {
   if (now.why === 'too soon') return no('protected.too_soon', `Too early. It can be done from ${when(now.from)} on.`);
-  if (now.why === 'disputed') return order.do === 'stop' ? overruled(null) : resting(now.until);
+  if (now.why === 'disputed') return order.do === 'stop' ? overruled(null) : resting(account);
   if (now.why === 'over limit')
     return no('protected.over_limit', `That is more than today’s limit. ${left(now.left)} can still go to this address.`);
   if (now.why === 'not yours')
