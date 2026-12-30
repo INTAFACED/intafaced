@@ -24,6 +24,7 @@ import {
   Longer,
   Missing,
   Numbers,
+  Refused,
   Say,
   Trades,
   Tries,
@@ -337,11 +338,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           <Waiting test={t} lab={lab} />
         )}
         {lab.waits && lab.busy !== 'also' ? <Longer wait={lab.waits} name={name} /> : null}
-        {lab.no ? (
-          <p className="lab-no warn" role="alert">
-            {lab.no.words}
-          </p>
-        ) : null}
+        <Refused lab={lab} />
         {t && r ? <Offer alone={alone} lab={lab} test={t} result={r} /> : null}
         {t && r ? (
           <LabChart

@@ -35,16 +35,19 @@ import { AWAY, DOOR, nameOf, noOf, OTHER, PERHAPS_GONE, readable, wordsOf } from
 import {
   costsOf,
   daysFor,
+  daysOf,
   draftOf,
   elsewhereOf,
   ideaOf,
-  keeperOf,
+  losersOf,
   ratesOf,
   rowsOf,
   settingsOf,
+  spanOf,
   START,
   testOf,
   textOf,
+  twinsOf,
   unsetIn,
   type Days,
 } from './shape';
@@ -79,6 +82,8 @@ export interface LabGoing {
   readonly days: Days;
   readonly costs: NonNullable<ReturnType<typeof costsOf>>;
   readonly nothingKept?: true;
+  /** The ideas they gave the final check of away for it. Would it cost another one too, then the lab refuses it. */
+  readonly givesUp?: readonly string[];
   /** The idea it is one more try of. Left out: it gets one of its own. */
   readonly idea?: string;
   /** Their ideas from before. One that isn't among them and says the same is the one that was made for it, though its answer got lost. */
@@ -97,8 +102,6 @@ const RUNS_MS = 900;
 /** Reading an idea and testing it both take the lab longer than a price does. */
 const WAITS_MS = 60_000;
 const COLLECTING: RefusalCode = 'lab.collecting';
-/** Another idea of theirs still keeps some of these days closed. */
-const PROTECTED: RefusalCode = 'lab.held_back_protected';
 const AGAIN_MS = 2_000;
 /**
  * The first past of a coin takes minutes, and each answer to this question some seconds. It is counted in questions and not by the clock, because a
@@ -370,6 +373,22 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
     again(keyOf(user, 'test', t.testId), keyOf(user, 'ideas'), keyOf(user, 'tests', t.ideaId), keyOf(user, 'strategies'));
     return { ok: true, value: { test: t.testId, idea: t.ideaId, repeated: t.repeated } };
   }
+  /** The tests of these ideas are judged otherwise from now on, because their final check is gone. Whatever the page still holds of them is read anew. */
+  function judgedAnew(user: string, all: readonly string[]): void {
+    const gone = new Set(all),
+      old = [...over.values()].filter((one) => gone.has(one.ideaId));
+    if (!gone.size) return;
+    for (const one of old) over.delete(`${user} ${one.testId}`);
+    again(keyOf(user, 'ideas'), ...[...gone].map((id) => keyOf(user, 'tests', id)), ...old.map((one) => keyOf(user, 'test', one.testId)));
+    ranAgain.times++;
+    for (const tell of ranAgain.tell) tell();
+  }
+  /** A refusal that names what would be lost, with those ideas as the page shows them. */
+  const losing = (no: Extract<ApiResult<unknown>, { ok: false }>, mine: readonly IdeaReply[]): LabNo => ({
+    ...noOf(no),
+    ...(no.wouldLose ? { loses: losersOf(no.wouldLose, mine) } : {}),
+    ...(no.costsNothing ? { costsNothing: spanOf(no.costsNothing) } : {}),
+  });
   async function say(user: string, kept: Kept): Promise<LabAnswer<StrategyReply>> {
     if (kept.strategy) return { ok: true, value: kept.strategy };
     const yes = await ask(LAB_CONFIRM, { draftId: kept.draft.draftId }, { hash: kept.draft.hash });
@@ -448,7 +467,14 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
       const made = await ask(
         LAB_CREATE_IDEA,
         {},
-        { name, coin, interval, ...days, ...(one.nothingKept ? { withoutHeldBack: true } : {}) },
+        {
+          name,
+          coin,
+          interval,
+          ...days,
+          ...(one.nothingKept ? { withoutHeldBack: true } : {}),
+          ...(one.givesUp ? { givesUp: one.givesUp } : {}),
+        },
         stop,
       );
       if (isOther(user)) return OTHER;
@@ -464,6 +490,8 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
         looks = true;
       }
     }
+    // From here on their checks are gone, also when the test itself is refused now.
+    judgedAnew(user, one.givesUp ?? []);
     if (stop?.aborted) return over(STOPPED);
     return over(await send(user, LAB_TRY, idea, one.strategy, costs, coin));
   }
@@ -482,7 +510,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
   async function behind(
     user: string,
     id: string,
-  ): Promise<LabAnswer<{ t: TestReply; of: StrategyReply; idea: IdeaReply; all: readonly StrategyReply[] }>> {
+  ): Promise<LabAnswer<{ t: TestReply; of: StrategyReply; idea: IdeaReply; mine: readonly IdeaReply[]; all: readonly StrategyReply[] }>> {
     const done = over.get(`${user} ${id}`);
     const [t, list, mine] = await Promise.all([
       done ? ({ ok: true, data: done } as const) : ask(LAB_TEST, { testId: id }),
@@ -496,7 +524,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
     const of = list.data.strategies.find((one) => one.strategyId === t.data.strategyId),
       idea = mine.data.ideas.find((one) => one.ideaId === t.data.ideaId);
     return of && idea
-      ? { ok: true, value: { t: t.data, of, idea, all: list.data.strategies } }
+      ? { ok: true, value: { t: t.data, of, idea, mine: mine.data.ideas, all: list.data.strategies } }
       : { ok: false, words: wordsOf('lab.not_found')! };
   }
   const chargedAs = ({ costs }: TestReply) => ({
@@ -589,9 +617,10 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
         name,
         coin,
         interval,
-        days,
+        days: how.days ? daysOf(how.days) : days,
         costs,
         ...(how.nothingKept ? { nothingKept: true } : {}),
+        ...(how.givesUp?.length ? { givesUp: how.givesUp } : {}),
         ...(idea ? { idea: idea.ideaId } : {}),
         had: kept.mine.map((one) => one.ideaId),
         since: Date.now(),
@@ -599,11 +628,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
       const out = await alone(now, () =>
         goOn(user, now, false, how.stop, {
           made: (its) => (kept.idea = its),
-          // The days of another idea on this coin are still closed: that one is named beside the refusal.
-          no: (made) => {
-            const keeps = made.code === PROTECTED ? keeperOf(kept.mine, coin, days) : null;
-            return { ...noOf(made), ...(keeps ? { keeps: ideaOf(keeps) } : {}) };
-          },
+          no: (made) => losing(made, kept.mine),
         }),
       );
       return out ?? { ok: false, words: 'This test is on its way already. It comes into your ideas by itself.' };
@@ -631,10 +656,16 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
       if (user === null) return door;
       const was = await behind(user, id);
       if (!was.ok) return was;
-      const { t, of, idea } = was.value;
-      return send(user, LAB_FINAL, idea.ideaId, of.strategyId, chargedAs(t), idea.coin);
+      const { t, of, idea, mine } = was.value,
+        opened = await send(user, LAB_FINAL, idea.ideaId, of.strategyId, chargedAs(t), idea.coin);
+      if (opened.ok)
+        judgedAnew(
+          user,
+          twinsOf(idea, mine).map((one) => one.ideaId),
+        );
+      return opened;
     },
-    async also(id, coin) {
+    async also(id, coin, givesUp = []) {
       const user = userId.read();
       if (user === null) return door;
       const market = await ask(LAB_MARKET, { coin });
@@ -643,9 +674,13 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
       const rates = ratesOf(market.data),
         costs = costsOf(rates);
       if (!costs) return { ok: false, words: unsetIn(rates)! };
-      const made = await ask(LAB_ELSEWHERE, { testId: id }, { coin, costs });
+      const made = await ask(LAB_ELSEWHERE, { testId: id }, { coin, costs, ...(givesUp.length ? { givesUp } : {}) });
       if (isOther(user)) return OTHER;
-      if (!made.ok) return noOf(made);
+      if (!made.ok) {
+        const mine = made.wouldLose ? await ask(LAB_IDEAS, {}) : null;
+        return isOther(user) ? OTHER : losing(made, mine?.ok ? mine.data.ideas : []);
+      }
+      judgedAnew(user, givesUp);
       if (made.data.state === 'running') pending.set(made.data.testId, { user, root: id });
       again(keyOf(user, 'markets', id));
       return began(user, made.data, coin);

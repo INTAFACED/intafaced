@@ -24,6 +24,7 @@ import {
   falls,
   heldFor,
   heldWords,
+  ideasSaid,
   isReal,
   luckWords,
   missedWords,
@@ -47,6 +48,8 @@ import {
   toneIn,
   toneOf,
   triesWords,
+  twinsOf,
+  uncheckedWords,
   VERDICT,
   waitWords,
   whyWords,
@@ -183,6 +186,7 @@ export function Amount({
 
 /** What wasn't clear is asked, one by one, and the answer goes into their own sentence. */
 export function Asks({ no, lab }: { no: LabNo; lab: Lab }): JSX.Element {
+  if (no.understood && !lab.pine) return <OnlyStop lab={lab} understood={no.understood} />;
   return (
     <div className="lab-asks" role="alert">
       <h3>{no.words}</h3>
@@ -225,41 +229,107 @@ export function Asks({ no, lab }: { no: LabNo; lab: Lab }): JSX.Element {
       ) : null}
       {no.seen && lab.draft ? (
         <p>
-          <button type="button" className="press quiet" onClick={() => lab.yes(true)}>
+          <button type="button" className="press quiet" disabled={lab.busy !== null} onClick={lab.unkept}>
             Test these days without a final check
           </button>
         </p>
       ) : null}
-      {no.keeps ? <Keeper lab={lab} one={no.keeps} /> : null}
+      <Loses lab={lab} no={no} />
     </div>
   );
 }
-/** The idea in the way, with the way to it: there its final check can be used, or the idea deleted. Both free the days. */
-function Keeper({ lab, one }: { lab: Lab; one: LabIdea }): JSX.Element {
-  const rows = known(useLive(lab.part.tests(one.id)));
+const STOPS: readonly Dec[] = ['3', '5', '10'];
+/** Everything they said is clear and only the stop isn't there. So nothing of theirs is put in question: they read it back, and one press adds the stop. */
+function OnlyStop({ lab, understood }: { lab: Lab; understood: readonly string[] }): JSX.Element {
+  const [own, set] = useState(''),
+    isStop = isDec(own) && cmp(own, '0') > 0 && cmp(own, '100') < 0,
+    go = (): void => {
+      if (isStop) lab.stopAt(plain(own));
+    };
+  return (
+    <div className="lab-asks lab-back" role="alert">
+      <section>
+        <h3>Your idea is clear. Only its stop is missing.</h3>
+        <ol>
+          {understood.map((one) => (
+            <li key={one}>
+              <Lit of={one} />
+            </li>
+          ))}
+        </ol>
+      </section>
+      <section>
+        <h3>How far may the price go against you before the trade is closed?</h3>
+        <p>That is your stop. Without one a single trade could lose almost everything, so nothing is tested without it.</p>
+        <div className="lab-fields">
+          <span className="picks" role="group" aria-label="Your stop">
+            {STOPS.map((one) => (
+              <button key={one} type="button" disabled={lab.busy !== null} onClick={() => lab.stopAt(one)}>
+                {one}%
+              </button>
+            ))}
+          </span>
+          <Amount name="Another" value={own} unit="%" set={set} enter={go} wrong={own !== '' && !isStop} />
+          <button type="button" className="press quiet" disabled={!isStop || lab.busy !== null} onClick={go}>
+            Take this
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+/** What a test would take from other ideas of theirs, said by name before the press that takes it, with the way on which nobody loses anything. */
+export function Loses({ lab, no }: { lab: Lab; no: LabNo }): JSX.Element | null {
+  const { loses, costsNothing } = no;
+  if (!loses?.length) return null;
+  const isOne = loses.length === 1,
+    names = ideasSaid(loses.map((one) => one.name)),
+    [first] = loses;
   return (
     <div className="lab-keeper">
-      {rows?.length === 0 ? (
-        <>
-          <p>
-            <q>{one.name}</q> keeps {daysWords(one.kept.from, one.kept.until)} closed, and it was never tested.
+      {loses.map(({ id, name, idea }) =>
+        idea ? (
+          <IdeaLine key={id} lab={lab} one={idea} on={false} />
+        ) : (
+          <p key={id}>
+            <q>{name}</q>
           </p>
-          <button type="button" className="press quiet" disabled={lab.busy !== null} onClick={() => lab.clear(one.id)}>
-            Delete it and free these days
-          </button>
-        </>
-      ) : (
-        <>
-          <p>
-            It keeps {daysWords(one.kept.from, one.kept.until)} closed. Open it and use its final check, or delete it, and these days are
-            free. What you wrote here waits for you.
-          </p>
-          <IdeaLine lab={lab} one={one} on={false} />
-        </>
+        ),
       )}
+      <p>
+        You haven’t seen how {isOne ? 'it' : 'they'} did
+        {isOne && first?.idea ? ` from ${daysWords(first.idea.kept.from, first.idea.kept.until)}` : ' on these days'}. So these days can
+        still show whether {isOne ? 'it works' : 'they work'} on something new. That is the final check, and it works once.
+      </p>
+      <p>
+        <b>
+          If you test this one on all days, {names} {isOne ? 'loses its' : 'lose their'} final check for good.
+        </b>{' '}
+        Your list, {isOne ? 'its' : 'their'} result and the page where you let {isOne ? 'it' : 'them'} trade will say so. If{' '}
+        {isOne ? 'it trades' : 'one of them trades'} by itself, that goes on.
+      </p>
+      <p className="picks">
+        <button type="button" className="press quiet" disabled={lab.busy !== null} onClick={lab.anyway}>
+          Test it anyway
+        </button>
+        {costsNothing ? (
+          <button type="button" className="press quiet" disabled={lab.busy !== null} onClick={lab.shorter}>
+            Test only {daysWords(costsNothing.from, costsNothing.until)}
+          </button>
+        ) : null}
+      </p>
+      {costsNothing ? <p className="dim">On the fewer days nobody loses anything, but the answer has less to go by.</p> : null}
     </div>
   );
 }
+/** Why a press did nothing, on the page of an answer. */
+export const Refused = ({ lab }: { lab: Lab }): JSX.Element | null =>
+  lab.no ? (
+    <div className="lab-no" role="alert">
+      <p className="warn">{lab.no.words}</p>
+      <Loses lab={lab} no={lab.no} />
+    </div>
+  ) : null;
 /** An idea of the lab's stands in the field, so theirs stands under it: to compare the two, and to go back in one press. */
 export const Wrote = ({ lab }: { lab: Lab }): JSX.Element | null =>
   lab.wrote === null ? null : (
@@ -541,7 +611,7 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
             type="button"
             className="press"
             // The same yes would only be refused again. What stands above says what does help.
-            disabled={!!draft.cannot || lab.busy !== null || !!lab.no?.keeps || !!lab.no?.seen}
+            disabled={!!draft.cannot || lab.busy !== null || !!lab.no?.loses || !!lab.no?.seen}
             aria-busy={lab.busy === 'test'}
             onClick={() => lab.yes()}
           >
@@ -566,6 +636,7 @@ export function Answer({ test, result: r, name }: { test: LabTest; result: LabRe
     // Where there are too few trades, that stands above already.
     luck = r.trust?.verdict === 'too_little' ? null : luckWords(r),
     rest = restWords(r),
+    unchecked = uncheckedWords(r),
     missed = missedWords(r);
   return (
     <div className="lab-answer">
@@ -580,9 +651,9 @@ export function Answer({ test, result: r, name }: { test: LabTest; result: LabRe
       <p>
         {heldWords(r.held, name)} {why}
       </p>
-      {luck || rest ? (
+      {luck || rest || unchecked ? (
         <p className="lab-trust">
-          {luck} {rest}
+          {luck} {rest} {unchecked}
         </p>
       ) : null}
       {test.madeUp ? <p className="lab-heed">The prices here are made up, so this says nothing about the real {name}.</p> : null}
@@ -803,6 +874,7 @@ export function Hurts({ result: r }: { result: LabResult }): JSX.Element {
 export function Kept({ lab, idea, test, row }: { lab: Lab; idea: LabIdea; test: LabTest; row: LabRow | null }): JSX.Element {
   const [sure, set] = useState(false),
     { kept } = idea,
+    twins = twinsOf(idea, known(lab.ideas) ?? []),
     lost = test.state.is === 'done' && (cmp(test.state.result.net, '0') <= 0 || !isReal(test.state.result));
   useEffect(() => set(false), [test.id]);
   if (kept.state === 'opened')
@@ -821,8 +893,10 @@ export function Kept({ lab, idea, test, row }: { lab: Lab; idea: LabIdea; test: 
   if (kept.state === 'spoiled')
     return (
       <div className="lab-seal">
-        <b>No final check any more</b>
-        <span>Another idea of yours has shown some of these days since, so they prove nothing.</span>
+        <b>Final check lost</b>
+        <span>
+          You have seen some of these days with another idea since, so they can’t show any more whether this one works on new days.
+        </span>
       </div>
     );
   return (
@@ -839,6 +913,14 @@ export function Kept({ lab, idea, test, row }: { lab: Lab; idea: LabIdea; test: 
           <span>
             <em>This works once.</em> After it these days are seen, and no change to the idea can be checked on them again.
           </span>
+          {twins.length ? (
+            <span>
+              <em>
+                {ideasSaid(twins.map((one) => one.name))} {twins.length === 1 ? 'loses its' : 'lose their'} final check with it.
+              </em>{' '}
+              {twins.length === 1 ? 'It waits' : 'They wait'} for the same days.
+            </span>
+          ) : null}
           <button type="button" className="press" disabled={lab.busy !== null} aria-busy={lab.busy === 'final'} onClick={lab.final}>
             {lab.busy === 'final' ? 'Opening them' : 'Open these days'}
           </button>

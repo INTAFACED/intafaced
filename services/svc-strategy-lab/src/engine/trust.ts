@@ -202,8 +202,18 @@ export const sureOf = ({ shape, days }: Pick<Facts, 'shape' | 'days'>, tries: nu
         sharpes.map((s) => s * Math.sqrt(days / shape.count)),
       );
 
+/**
+ * Why no days are left on which the idea of a try could be checked once more. `lost`: another idea was tested on the days it kept back. `none`: it
+ * never kept any. However good such a result looks, it never reads like one that can still be checked, or was.
+ */
+export type NoUnseen = 'lost' | 'none';
+const NO_UNSEEN: Record<NoUnseen, string> = {
+  lost: 'You tested another idea on the days that were set aside for this one. So nobody can check any more whether it works on days you had not seen.',
+  none: 'No days were set aside for this one. So nobody can check whether it works on days you had not seen.',
+};
+
 /** How far to trust a test. */
-export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
+export function judge(f: Facts, { tries, sharpes, finals }: Tried, noUnseen: NoUnseen | null = null): Trust {
   const [start, net, best] = [parseAmount(f.start), parseAmount(f.net), parseAmount(f.bestTrade)];
   const checks: Check[] = [];
   const add = (name: string, state: Check['state'], says: string): void => void checks.push({ name, state, says });
@@ -390,6 +400,8 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
       `It compares the price with ${f.priceLevels} fixed number${f.priceLevels === 1 ? '' : 's'}. A number read off the chart of these days looks ahead too, and we cannot see that.`,
     );
   }
+
+  if (noUnseen !== null && f.kind === 'try') add('unseen_days', 'not_known', NO_UNSEEN[noUnseen]);
 
   const bad = (name: string): boolean => checks.some((c) => c.name === name && c.state === 'bad');
   const fragile = (

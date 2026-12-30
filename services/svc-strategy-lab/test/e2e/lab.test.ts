@@ -223,6 +223,69 @@ describe('the held-back period opens once', () => {
     refused(await mine.post('/v1/ideas', { ...PERIOD, name: 'short', to: '2026-03-12' }), 'lab.held_back_seen');
     await mine.stop();
   });
+
+  // Catches: an idea that lost its final check without a word, or that still looks like one whose check is only not made yet.
+  it('another idea may show them only once every idea that loses its check was named, and those say so for good', async () => {
+    const mine = await start();
+    const keeps = async (name: string): Promise<string> => (await mine.post('/v1/ideas', { ...PERIOD, name })).body.ideaId;
+    const strategyId = await mine.strategy({ from: 'words', text: WORDS });
+    const states = async (): Promise<Record<string, string>> =>
+      Object.fromEntries(
+        (await mine.get('/v1/ideas')).body.ideas.map((i: { name: string; heldBack: { state: string } }) => [i.name, i.heldBack.state]),
+      );
+    const [a, b] = [await keeps('first'), await keeps('twin')];
+    const before = (await ask(mine, a, 'tests', strategyId)).body as TestReply;
+    const peek = { ...PERIOD, name: 'peek', withoutHeldBack: true };
+    const no = await mine.post('/v1/ideas', peek);
+    refused(no, 'lab.held_back_protected', '1 more of your ideas would lose theirs too');
+    expect(no.body.wouldLose).toEqual([
+      { ideaId: a, name: 'first' },
+      { ideaId: b, name: 'twin' },
+    ]);
+    // Beside it stand the days on which nobody loses anything, with or without days kept back for this one.
+    expect(no.body.costsNothing).toEqual({ from: PERIOD.from, to: '2026-03-12' });
+    const late = { ...PERIOD, name: 'late', from: '2026-02-01' };
+    const { costsNothing } = (await mine.post('/v1/ideas', late)).body;
+    expect(costsNothing).toEqual({ from: '2026-02-01', to: '2026-03-29' });
+    const made = (await mine.post('/v1/ideas', { ...late, ...costsNothing })).body;
+    expect(made.heldBack).toMatchObject({ state: 'closed', from: '2026-03-12T00:00:00.000Z' });
+    expect(await states()).toEqual({ first: 'closed', twin: 'closed', late: 'closed' });
+    await mine.post(`/v1/ideas/${made.ideaId}/delete`);
+
+    // A yes to one of the two is no yes to both, and nobody can say yes for somebody else.
+    refused(await mine.post('/v1/ideas', { ...peek, givesUp: [a] }), 'lab.held_back_protected');
+    expect(await states()).toEqual({ first: 'closed', twin: 'closed' });
+    await mine.post('/v1/ideas', { ...PERIOD, name: 'hers' }, 'ben');
+    expect((await mine.post('/v1/ideas', { ...peek, givesUp: [a, b] })).status).toBe(200);
+    expect(await states()).toEqual({ first: 'spoiled', twin: 'spoiled', peek: 'none' });
+    expect((await mine.get('/v1/ideas', 'ben')).body.ideas[0].heldBack.state).toBe('closed');
+
+    refused(await ask(mine, a, 'final', strategyId), 'lab.held_back_used');
+    const after = (await mine.get(`/v1/tests/${before.testId}`)).body as TestReply;
+    const unseen = (t: TestReply) => t.trust?.checks.find((c) => c.name === 'unseen_days');
+    expect(unseen(before)).toBeUndefined();
+    expect(unseen(after)).toMatchObject({ state: 'not_known', says: expect.stringMatching(/^You tested another idea on the days/) });
+    // The result itself stays as it was.
+    expect([after.money, after.trades]).toEqual([before.money, before.trades]);
+    // Deleting the one that looked brings nothing back.
+    const { ideaId: peeked } = (await mine.get('/v1/ideas')).body.ideas.find((i: { name: string }) => i.name === 'peek');
+    await mine.post(`/v1/ideas/${peeked}/delete`);
+    expect(await states()).toEqual({ first: 'spoiled', twin: 'spoiled' });
+    await mine.stop();
+  });
+
+  it('a sentence that lacks nothing but its stop is told what was understood of it', async () => {
+    const say = (text: string) => lab.post('/v1/drafts', { from: 'words', text });
+    const no = await say('buy BTC when the 14 RSI is below 30, sell when it is above 55');
+    refused(no, 'lab.incomplete', 'say the stop');
+    expect(no.body.understood).toEqual([
+      'Market: BTC, on 1 hour candles. It decides only when a candle closes.',
+      'Buy (go long) when the RSI of the closing price over 14 candles is below 30.',
+      'Leave the long position when the RSI of the closing price over 14 candles is above 55.',
+    ]);
+    // Something else is missing too, so nothing is claimed.
+    expect((await say('buy the dip on BTC')).body.understood).toBeUndefined();
+  });
 });
 
 describe('killed', () => {

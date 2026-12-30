@@ -11,6 +11,8 @@ import { useKept } from '../columns/kept.ts';
 import { chartIn, coinIn, isPine } from './words.ts';
 
 export type Busy = 'read' | 'test' | 'final' | 'also' | 'forget' | null;
+/** What somebody agrees to beside the idea itself. */
+type More = Pick<NonNullable<Parameters<LabPart['confirm']>[1]>, 'nothingKept' | 'givesUp' | 'days'>;
 const LOADING = { is: 'loading' } as const;
 const NO_TEST = still<LabTest>(LOADING);
 const NO_ROWS = still<readonly LabRow[]>(LOADING);
@@ -76,6 +78,8 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
     /** Which question they stand at. Another one, or other words, and an answer to the last changes nothing any more. */ turn = useRef(0);
   /** Takes back a yes whose test hasn't begun. Only their own words do that: whoever looks at something else meanwhile still gets their answer. */
   const stop = useRef<AbortController | null>(null);
+  /** What they last asked to be tested, so that a yes to what it costs asks for exactly that again. */
+  const again = useRef<((yes: More) => void) | null>(null);
   const leave = (): void => {
     // A reading nobody waits for any more has nothing to bring them. A test they said yes to has.
     if (busy === 'read') stop.current?.abort();
@@ -157,6 +161,22 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
           stop: taken.signal,
         }),
       setDraft,
+    );
+  }
+  function sayYes(more: More = {}): void {
+    if (!draft || busy) return;
+    stop.current = new AbortController();
+    const how = { ...(changes ? { idea: changes } : {}), ...more, stop: stop.current.signal };
+    again.current = (yes) => sayYes({ ...more, ...yes });
+    void ask('test', () => lab.confirm(draft.id, how), show);
+  }
+  function also(to: string, givesUp?: readonly string[]): void {
+    if (!at) return;
+    again.current = (yes) => also(to, yes.givesUp);
+    void ask(
+      'also',
+      () => lab.also(at, to, givesUp),
+      () => undefined,
     );
   }
   function fresh(words = '', of: string | null = null): void {
@@ -253,11 +273,22 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
       setDraft(null);
       setWrote(null);
     },
-    yes: (nothingKept?: true): void => {
-      if (!draft || busy) return;
-      stop.current = new AbortController();
-      const how = { ...(changes ? { idea: changes } : {}), ...(nothingKept ? { nothingKept } : {}), stop: stop.current.signal };
-      void ask('test', () => lab.confirm(draft.id, how), show);
+    /** Their stop, pressed or typed as a number: it goes into their own words, which are read again. */
+    stopAt(percent: Dec): void {
+      if (busy) return;
+      const next = `${text.trim().replace(/[,.;]$/, '')}. Stop at ${percent}%.`;
+      setText(next);
+      setNo(null);
+      read(next);
+    },
+    yes: (): void => sayYes(),
+    /** The same with no days kept back, because they have seen them. */ unkept: (): void => sayYes({ nothingKept: true }),
+    /** What was refused, once more: with the loss they have just read about, or on the days where nobody loses anything. */
+    anyway: (): void => {
+      if (no?.loses) again.current?.({ givesUp: no.loses.map((one) => one.id) });
+    },
+    shorter: (): void => {
+      if (no?.costsNothing) again.current?.({ days: no.costsNothing });
     },
     again: (numbers: Readonly<Record<string, Dec>>): void => {
       if (at) void ask('test', () => lab.again(at, numbers), show);
@@ -270,13 +301,11 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
           (began) => (setBeside(null), setAt(began.test)),
         );
     },
-    also: (to: string, then: () => void = () => undefined): void => {
-      if (at) void ask('also', () => lab.also(at, to), then);
-    },
+    also: (to: string): void => also(to),
     open(id: string): void {
       leave();
       // Whoever goes to the idea that stands in the way comes back for the one they typed.
-      if (no?.keeps) setLater({ text, settings });
+      if (no?.loses && draft) setLater({ text, settings });
       setNo(null);
       setDraft(null);
       setBeside(null);
@@ -305,13 +334,6 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
           },
         );
     },
-    /** The idea in the way was never tested, so it has no page to go to and nothing in it to lose. What they typed stays. */
-    clear: (id: string): void =>
-      void ask(
-        'forget',
-        () => lab.forget(id),
-        () => undefined,
-      ),
     /** Said yes to and never tested. Not while it waits here, and not while its words stand in the field already. */
     unfinished: unfinished && !waits && unfinished.words.trim() !== text.trim() ? unfinished : null,
   };
