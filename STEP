@@ -1,8 +1,6 @@
-await page.setViewportSize({ width: 5120, height: 1440 });
+await page.getByRole('button', { name: 'Delete for good' }).click();
+await page.locator('main.lab.asking').waitFor({ timeout: 15000 }).catch(() => print('still on the idea'));
 await page.waitForTimeout(1500);
-await t.snap('wide', { type: 'png' });
-await page.setViewportSize({ width: 1710, height: 980 });
-await page.getByRole('button', { name: 'Delete this idea' }).click();
-await page.waitForTimeout(500);
-print(await page.locator('.lab-forget').innerText());
-print('buttons ' + (await page.locator('.lab-forget button').allInnerTexts()).join(' | '));
+await t.snap('deleted', { type: 'png' });
+print((await page.locator('main.lab').innerText()).replace(/\s+/g, ' ').slice(0, 700));
+print(globalThis.errors.join('|') || 'no errors');
