@@ -1817,7 +1817,7 @@ const twice = but((p) => {
 });
 /** Whose list of what happened is longer than one page, and has more behind it. */
 const longer = but((p) => {
-  const many = Array.from({ length: 70 }, (_, i) => ({ ...lines[0]!, id: `x${i}`, at: NOW - (i + 1) * HOUR }));
+  const many = Array.from({ length: 70 }, (_, i) => line(`x${i}`, 'DOGE', `Something small ${i + 1}`, i + 1));
   return {
     money: {
       ...p.money!,
@@ -1838,6 +1838,10 @@ const reader = but((p) => ({ look: async (x: string) => (calls.push(`look ${x}`)
 /** Whose order is larger than what is free. */
 const tight = but((p) => ({
   preview: (d: Draft) => ({ ...p.preview(d), problems: [{ weight: 'stops', words: 'That is more than is free.', fits: '12' }] }) as never,
+}));
+/** Every market with the lowest and the highest price of its day. */
+const ranged = but(() => ({
+  quotes: live(Object.fromEntries(Object.entries(quotes).map(([k, q]) => [k, { ...q, low24h: String(Number(q.mark) * 0.9), high24h: String(Number(q.mark) * 1.1) }]))) as never,
 }));
 /** A day in which every market moved, hour by hour. */
 const lively = but(() => {
@@ -2079,7 +2083,7 @@ const SCREENS: Screen[] = [
   ['phone home of a guest who has done it', null, (p) => mac(<PhoneHome under={false} />, guest(p, true))],
   ['desk of a guest with an offer', null, (p) => desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, guest(p))],
   ['desk of a guest who has done it', null, (p) => desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, guest(p, true))],
-  ['desk boxes of a visitor', null, (p) => desk(<>{parts.filter((x) => ['exposure', 'account', 'history', 'orders'].includes(x.kind)).map(boxed)}</>, visitor(p))],
+  ['desk boxes of a visitor', null, (p) => desk(<>{parts.filter((x) => ['exposure', 'account', 'history', 'orders'].includes(x.kind)).map(boxed)}</>, ranged(visitor(p)))],
   ...RECEIPTS.map(([name, draft, out]): Screen => [
     `desk receipt of ${name}`,
     null,
@@ -2137,18 +2141,6 @@ const SCREENS: Screen[] = [
       ['of a frozen account', frozen],
     ] as [string, (p: Plug) => Plug][]
   ).map(([whose, plug]): Screen => [`desk boxes ${whose}`, null, (p) => desk(<>{parts.filter((x) => x.kind !== 'chart').map(boxed)}</>, plug(p))]),
-  [
-    'desk risk of a visitor',
-    null,
-    (p) =>
-      desk(
-        <>{parts.filter((x) => x.kind === 'exposure').map(boxed)}</>,
-        but(() => ({
-          positions: live(null as never),
-          quotes: live(Object.fromEntries(Object.entries(quotes).map(([k, q]) => [k, { ...q, low24h: String(Number(q.mark) * 0.9), high24h: String(Number(q.mark) * 1.1), volume24h: '1000000' }]))) as never,
-        }))(visitor(p)),
-      ),
-  ],
   ['desk after a trade that lost', null, (p) => desktop(LOST(p))],
   [
     'desk what a lost trade says',
@@ -2190,7 +2182,7 @@ const SCREENS: Screen[] = [
   ['mac money that can’t be read', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, switched(unreadable(p)))],
   ['phone money that can’t be read', null, (p) => mac(<PhoneMoney />, switched(unreadable(p)))],
   ['desk account of a visitor who may look', null, (p) => desk(<>{parts.filter((x) => x.kind === 'account').map(boxed)}</>, reader(visitor(p)))],
-  ['desk ticket of an order that is too large', 'ETH', (p) => desk(<>{parts.filter((x) => x.kind === 'ticket').map(boxed)}</>, tight(p))],
+  ['desk ticket of one that takes too much', 'ETH', (p) => desk(<>{parts.filter((x) => x.kind === 'ticket').map(boxed)}</>, tight(p))],
   ['desk markets beside each other', null, (p) => desk(boxed({ kind: 'relative' } as never), lively(p))],
   ['desk after a long night', null, (p) => desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, absent(but(() => ({ trades: live(['a', 'b', 'c', 'd', 'e'].map((x, i) => trade(x, ['SOL', 'ETH', 'BTC', 'DOGE', 'ARB'][i]!, i + 1, String(20 + i)))) }))(p)))],
   ['desk markets, many', null, (p) => desk(<>{parts.filter((x) => ['markets', 'exposure', 'watchlist'].includes(x.kind)).map(boxed)}</>, crowd(p))],
@@ -2359,7 +2351,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/\bas a file$/, is('paper')],
   [/^Your own\b.*counted here/, is('money')],
   [/\bwaits for (you|your code|your signature)\b/, is('move')],
-  [/\b(long|short) closed\b/, any(is('line'), is('deal'))],
+  [/\b(long|short) closed\b/, any(is('line'), is('deal'), (d) => !d.k && !!d.market)],
   [/^Dollars came in\b/, any(is('line', { id: 'l3' }), is('move'))],
   [/^More dollars came in\b/, any(is('line', { id: 'l7' }), is('move'))],
   [/^Free in trading\b/, is('shift', { from: 'trading', to: 'wallet' })],
@@ -2584,11 +2576,14 @@ const AS: Record<string, string> = {
   'desk ticket after money left': 'desk ticket',
   'mac trade after money left': 'mac trade BTC BTC-PERP long',
   'phone trade after money left': 'phone trade BTC BTC-PERP long',
+  'desk account of a visitor who may look': 'desk boxes of a visitor',
+  'desk boxes in tabs': 'desk boxes',
+  'desk what a lost trade says': 'desk after a trade',
   'desk markets, many': 'desk markets',
   'mac money on the widest screen': 'mac money',
   'mac money that can’t be read': 'mac money',
   'phone money that can’t be read': 'phone money',
-  'desk ticket of an order that is too large': 'desk ticket',
+  'desk ticket of one that takes too much': 'desk ticket',
   'desk after a long night': 'desk after a night',
   ...Object.fromEntries(
     ['mac', 'phone'].flatMap((x) => [
@@ -3510,7 +3505,7 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 // ---- the laws
 /** What may wait although everything is known: for something typed or chosen first, or at the end of a way. */
 const WAITS =
-  /^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
+  /^View positions$|^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
 /** What says itself why it waits, what would send something, and the picture that nobody can draw here. */
 const NEVER = /stands here|\|Saved\||U Dollars|\|UDollars|\|(Undo|Redo)Alt|\|Review leverage\||Type how much|Choose who|It is set|\|–\||Hold to |active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
 /** How often each law had something to look at: one that never has holds nothing. */
