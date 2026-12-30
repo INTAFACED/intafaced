@@ -1,10 +1,9 @@
-globalThis.PR = print; const { l, h } = W;
-await l.start; W.hold = async (on) => W.rpc('anvil_setNextBlockBaseFeePerGas', [on ? '0x38d7ea4c68000' : '0x3b9aca00']);
-h.sends = 0; h.cut = false; await h.page.unroute(/wallet-provider\/client\/sendtx/); W.held = [];
-await h.page.route(/wallet-provider\/client\/sendtx/, async (r) => { h.sends++; if (h.sends !== 2) return r.continue(); const a = await r.fetch(); await W.hold(true); W.held.push(a.status(), JSON.stringify(await W.rpc('txpool_status', []))); return r.fulfill({ response: a }); });
-await W.start(h, 'Buy'); await W.tap(h, 'Regularly'); await W.fill(h, 'You pay', '25'); await kit.wait(800); await W.go(h, 'p-weekly', /^Hold to buy/, 10);
-print(W.held, await W.rpc('txpool_status', [])); await W.now('held');
-const keys = () => h.page.evaluate(() => Object.keys(localStorage).filter((k) => /wallet/.test(k)).map((k) => k.replace(/[0-9a-f-]{20,}/g, '…') + ' ' + localStorage.getItem(k).length));
-print('kept before', await keys());
-await h.go('/account'); await kit.wait(1500); await h.page.getByRole('button', { name: /^Sign out$/ }).last().click(); await kit.wait(2000); await h.snap('p-signout'); print('sign out says', (await kit.squash(h.page.locator('body'))).slice(-500)); const o = h.page.getByRole('button', { name: 'Sign out', exact: true }); if (await o.count()) { await o.last().click(); await kit.wait(3500); }
-print('out', h.page.url(), 'kept after', await keys()); print(await W.rpc('txpool_status', []));
+globalThis.PR = print; const { l } = W; W.h = await home('phone'); const h = W.h; await kit.wait(2000);
+print('in again', await W.pane(h));
+W.limit = (await W.rpc('eth_getBlockByNumber', ['latest', false])).gasLimit; W.held = [];
+W.hold = (on) => W.rpc('evm_setBlockGasLimit', [on ? '0xc350' : W.limit]);
+W.grab = async () => { for (let i = 0; i < 3000; i++) { const s = await W.rpc('txpool_status', []); if (s.pending !== '0x0') { await W.hold(true); W.held.push(i, JSON.stringify(await W.rpc('txpool_status', []))); return; } await new Promise((g) => setTimeout(g, 5)); } W.held.push('nothing came'); };
+W.arm = async (x, nth) => { x.sends = 0; await x.page.unroute(/wallet-provider\/client\/sendtx/).catch(() => {}); await x.page.route(/wallet-provider\/client\/sendtx/, async (r) => { x.sends++; if (x.sends === nth) void W.grab(); return r.continue(); }); };
+W.arm(h, 2); 
+await W.start(h, 'Buy'); await W.tap(h, 'Regularly'); await W.fill(h, 'You pay', '25'); await kit.wait(800); await W.go(h, 'p-weekly2', /^Hold to buy/, 14);
+print(h.sends, W.held, await W.rpc('txpool_status', [])); await W.now('held');
