@@ -1,3 +1,9 @@
 const lab = page.locator('main.lab');
-let s = await lab.innerText(); print(s.slice(s.indexOf('What its test found'), s.indexOf('Where the money')));
-print(await page.getByRole('button',{name:/I know|I want/}).evaluateAll(a=>a.map(e=>e.textContent+' pressed='+e.getAttribute('aria-pressed')+' cls='+e.className)));
+await page.getByRole('button',{name:'I know that is too little to go by'}).click(); await page.waitForTimeout(1000);
+globalThis.__seen = [];
+page.on('request', r=>{ const u=r.url(); if (r.method()!=='GET') globalThis.__seen.push(r.method()+' '+u.replace(/^https?:\/\/[^/]+/,'').replace(/0x[0-9a-fA-F]+/g,'0x').slice(0,90)); });
+await page.getByRole('button',{name:'Let it trade',exact:true}).click();
+await page.waitForTimeout(30000);
+let s = await lab.innerText(); print(s.slice(0,1800));
+print(globalThis.__seen.filter(x=>!/beacon|rum/.test(x)));
+await t.snap('started');
