@@ -17,6 +17,40 @@ const isClock = (e: Expr, of: 'minute' | 'weekday'): boolean =>
 const joined = ([first, ...more]: readonly Expr[]): Expr | null =>
   first === undefined ? null : more.reduce<Expr>((a, b) => ({ op: 'and', a, b }), first);
 
+/** The price against where it was some candles ago, crossing it at this very candle. */
+function standsThere(e: Expr): Expr {
+  if (!('fn' in e) || (e.fn !== 'crossover' && e.fn !== 'crossunder')) return e;
+  const [now, then] = e.args;
+  if (now === undefined || then === undefined || !('op' in then) || then.op !== '*' || !('of' in then.a)) return e;
+  return { op: e.fn === 'crossover' ? '>' : '<', a: now, b: then };
+}
+const atItsTime = (e: Expr): Expr => {
+  if ('op' in e && e.op === 'or') return { ...e, a: atItsTime(e.a), b: atItsTime(e.b) };
+  const all = parts(e);
+  return all.some((x) => isClock(x, 'minute') || isBell(x)) ? withParts(e, standsThere) : e;
+};
+const withParts = (e: Expr, to: (part: Expr) => Expr): Expr =>
+  'op' in e && e.op === 'and' && !isBell(e) ? { ...e, a: withParts(e.a, to), b: withParts(e.b, to) } : to(e);
+/** "At 8 in the morning, if it is down 3%": looked at then, and it need not have got there at that very moment. */
+export function lookedAtThen(rules: Rules): Rules {
+  const made: Rules = { ...rules };
+  for (const key of ['enterLong', 'exitLong', 'enterShort', 'exitShort'] as const) {
+    const rule = rules[key];
+    if (rule !== undefined) made[key] = atItsTime(rule);
+  }
+  return made;
+}
+
+/** "Out at the end of the day" on candles of a day is the end of the next one: the one they went in on is over by then. */
+export const leavesADayLate = (rules: Rules, interval: Interval): boolean =>
+  interval === '1d' &&
+  [rules.exitLong, rules.exitShort].some((e) => {
+    const all = e === undefined ? [] : parts(e);
+    return (
+      all.some((x) => isClock(x, 'minute')) && !all.some((x) => 'op' in x && x.op === '==' && 'clock' in x.a && x.a.clock !== 'minute')
+    );
+  });
+
 /**
  * "Buy when the RSI is below 30, only on Fridays" holds all Friday long. A day alone is a moment, the one it begins with, but
  * beside another rule it is a day.

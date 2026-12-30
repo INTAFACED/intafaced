@@ -1994,8 +1994,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       ...(strategies && { strategies }),
       hasPlacedOrder: this.store.hasPlacedOrder(s.owner),
       free,
-      // the fee comes out of what arrives
-      ...(this.paysOn ? { withdrawable: toMoney(atLeastZero(this.leavesOf(s, r))) } : {}),
+      // The fee comes out of what arrives. Money of an account beside the main one can go home also where nothing is paid out.
+      ...(this.paysOn || account.subAccount !== null ? { withdrawable: toMoney(atLeastZero(this.leavesOf(s, r))) } : {}),
       usedMargin: isolated.reduce((sum, p) => add(sum, atLeastZero(p.position.margin)), r.crossInitial),
       maintenanceMargin: maintenance,
       marginRatio: compare(r.equity, ZERO) > 0 ? { known: true, value: div(maintenance, r.equity, 'ceil') } : { known: false },

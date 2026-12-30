@@ -25,6 +25,8 @@ export interface SubscribeOptions {
 
 export interface Subscription {
   unsubscribe(): Promise<void>;
+  /** How many events wait for this subscriber, or were given to it and aren't finished. */
+  behind(): Promise<number>;
 }
 
 export interface EventBus {

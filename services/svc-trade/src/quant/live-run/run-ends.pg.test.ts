@@ -182,6 +182,44 @@ describe('however a run ends, an order that is on its way opens nothing any more
     expect((await w.look(null)).positions).toEqual([]);
   });
 
+  // Catches: a strategy that somebody started after they lifted their freeze, ended by the word of that freeze, which came late.
+  it.each([
+    { now: 'lifted', newer: { state: 'running', endReason: null } },
+    { now: 'still on', newer: { state: 'stopped', endReason: 'account_frozen' } },
+    { now: 'unreadable', newer: { state: 'stopped', endReason: 'account_frozen' } },
+  ])('a late word of a freeze that is $now by then', async ({ now, newer }) => {
+    const w = signalWorld(db.sql);
+    worlds.push(w);
+    const older = await w.start();
+    w.wait(60_000);
+    const since = w.now();
+    w.wait(60_000);
+    const later = await w.start();
+    if (now === 'still on') w.freeze.frozenUsers.add(w.userId);
+    w.freeze.down = now === 'unreadable';
+    await w.first.runs.applySelfFreeze(w.userId, since);
+    expect(await w.state(older)).toEqual({ state: 'stopped', endReason: 'account_frozen' });
+    expect(await w.state(later)).toEqual(newer);
+  });
+
+  // Catches: a signal of a strategy that is over, with nothing beside it for ever, because the process ended between the end of its order and its answer.
+  it('still says what became of a signal when the process ended right before that', async () => {
+    const { w, run } = await about();
+    w.wire.submit = async () => ({ definite: false, reason: 'timeout' });
+    await w.first.runs.tick();
+    w.wire.submit = null;
+    await w.first.runs.stop(w.person, run.runId, { seq: 1, positions: 'keep' });
+    // The order can't arrive any more, and the look that reads this ends before it says so.
+    w.wait(3 * 24 * 60 * 60_000);
+    vi.spyOn(w.first.store, 'answerSignals').mockRejectedValue(new Error('TEST: the process ended here'));
+    await w.first.runs.tick();
+    expect(await w.first.store.unsettled(run)).toEqual([]);
+    expect((await w.first.store.latestSignal(run))?.outcome ?? null).toBeNull();
+    await w.process().runs.tick();
+    expect((await w.first.store.latestSignal(run))?.outcome).toContain('not opened');
+    expect((await w.first.store.unfinished()).filter(({ runId }) => runId === run.runId)).toEqual([]);
+  });
+
   // Catches: a start whose last signature arrives with the freeze, and that trades on because the freeze still saw it signing.
   it('ends a start that began to trade in the moment of the freeze', async () => {
     const w = signalWorld(db.sql);
