@@ -7,7 +7,7 @@ import { transact, type Db } from './db.js';
 import { hashOf, idFrom, nonceOf } from './ids.js';
 import { toUnits } from './money.js';
 import { signedBy, type Head } from './network.js';
-import { payee, remember, somebody, walletOf, type Row, type Who } from './people.js';
+import { nameChanged, otherPerson, payee, remember, somebody, walletOf, type Row, type Who } from './people.js';
 import { paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
 import { billOf, DAY_MS, heldBy, MOST_REMINDERS, nextReminder, paymentOf, type BillRow } from './views.js';
 
@@ -136,22 +136,32 @@ export async function createSend(
       await addPayment(tx, { ...when, id: input.id, kind: 'send', creator: who.id, from: me, to, units, note: input.note, hash });
     });
   }
-  return wordsFor(app, who, { id: input.id, again: true });
+  return wordsFor(app, who, { id: input.id, again: true, saw: input.sawChange });
 }
 
 /** What to sign. Nothing when it is signed already. */
 export async function wordsFor(
   app: App,
   who: Who,
-  { id, again = false }: { id: string; again?: boolean },
+  { id, again = false, saw }: { id: string; again?: boolean; saw?: string | undefined },
 ): Promise<{ payment: Payment; toSign: ToSign[] }> {
   const row = await fromTheirWallet(app, who, await iPay(app, who, id));
   const payment = paymentOf(app, row, who.id);
   // Made before, and signed or over by now: the answer to the same call again is what became of it.
   if (row.signature !== null || (again && row.outcome !== null)) return { payment, toSign: [] };
   open(app, row);
+  await lookedAt(app, [row], saw);
   await enough(app, await walletOf(app, who), BigInt(row.units));
   return { payment, toSign: [{ id: row.id, typedData: app.network.payData(termsOf(row)) }] };
+}
+/** Nobody gets the words for paying somebody else than they think: who has the name now is shown first, whoever typed or asked. */
+export async function lookedAt(app: App, rows: readonly PaymentView[], saw: string | undefined): Promise<void> {
+  for (const row of rows) {
+    const change = otherPerson(row.to_user, row.others);
+    if (change === null) continue;
+    if (change.sawChange !== saw) throw nameChanged(change, row.to_now);
+    await app.sql`UPDATE payments SET saw_change = ${saw} WHERE id = ${row.id} AND signature IS NULL`;
+  }
 }
 function open(app: App, row: PaymentRow): void {
   if (row.outcome !== null || row.seen !== null) throw over('This one is over already.');
@@ -199,8 +209,12 @@ export async function takeSignatures(
       const [now] = await tx<PaymentRow[]>`SELECT * FROM payments WHERE id = ${row.id}`;
       if (now?.signature === null) throw over('This one was taken back. Nothing was sent.');
     }
-    const [first] = fresh;
-    if (first) await remember(tx, who.id, { name: first.to_handle, person: first.to_user });
+    for (const row of await paymentsWhere(tx, tx`p.id IN ${tx(fresh.map((p) => p.id))}`)) {
+      const change = otherPerson(row.to_user, row.others);
+      if (change !== null && change.sawChange !== row.saw_change) throw nameChanged(change, row.to_now);
+      // Only now, when it is the person they know or they saw that it is another one.
+      for (const name of [row.to_handle, row.to_now]) if (name !== null) await remember(tx, who.id, { name, person: row.to_user });
+    }
   });
 }
 export async function signPayment(app: App, who: Who, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Payment> {

@@ -463,10 +463,11 @@ export class MarketReader {
   /**
    * One stretch of the past, for a reader of ours that keeps it on its own disk. Somebody waits for it, a minute or more, so it has the turn of
    * a trader's months (`follow`): behind everything a person looks at, and not behind what nobody waits for, which after a start is hundreds
-   * of charts. None of it stays in memory here: 5,000 bars are more than a whole market holds.
+   * of charts. None of it stays in memory here: 5,000 bars are more than a whole market holds. `first` is for a strategy that has to decide now
+   * with money at stake: one small question for each market when a candle closes.
    */
   async pastCandles(
-    q: CandleWindow & { readonly signal?: AbortSignal; readonly turn?: 'later' | 'follow' },
+    q: CandleWindow & { readonly signal?: AbortSignal; readonly turn?: 'first' | 'later' | 'follow' },
   ): Promise<readonly RealCandle[]> {
     this.mustBeOpen();
     const { interval, startMs, endMs, signal, turn = 'follow' } = q;

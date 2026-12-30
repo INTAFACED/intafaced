@@ -75,3 +75,22 @@ it('says when the reader refuses, when it cannot read, and when too many wait', 
   gone.abort();
   await Promise.all(waiting);
 });
+
+// Catches: a strategy that trades and is told to come again, because others read months.
+it('has places of its own for whoever has to decide now, and asks for them first', async () => {
+  const turns: (string | undefined)[] = [];
+  const ask = await door({
+    pastCandles: async ({ turn }) => (turns.push(turn), [candle]),
+    pastFunding: () => (turns.push('waits'), new Promise(() => undefined)),
+  });
+  const gone = new AbortController();
+  const waiting = Array.from({ length: 6 }, () => ask('/past/funding?coin=BTC&from=0&to=9', { signal: gone.signal }).catch(() => 'gone'));
+  await vi.waitFor(() => expect(turns).toHaveLength(6));
+  expect((await ask('/past/candles?coin=BTC&interval=1h&from=0&to=9'))[0]).toBe(503);
+  expect((await ask('/past/market?coin=BTC&now=1'))[0]).toBe(200);
+  expect((await ask('/past/candles?coin=BTC&interval=1h&from=0&to=9&now=1'))[0]).toBe(200);
+  gone.abort();
+  await Promise.all(waiting);
+  await vi.waitFor(async () => expect((await ask('/past/candles?coin=BTC&interval=1h&from=0&to=9'))[0]).toBe(200));
+  expect(turns.slice(6)).toEqual(['first', 'follow']);
+});

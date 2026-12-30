@@ -33,6 +33,8 @@ export interface PaymentRow {
   readonly outcome: Outcome | null;
   readonly sent_at: Date | null;
   readonly problem: string | null;
+  /** What whoever pays had seen of a changed name when they got its words. */
+  readonly saw_change: string | null;
   readonly created_at: Date;
 }
 export interface PaymentView extends PaymentRow {
@@ -40,6 +42,8 @@ export interface PaymentView extends PaymentRow {
   readonly from_now: string | null;
   readonly to_now: string | null;
   readonly bill_title: string | null;
+  /** Whom else the one who pays knows under a name that is to be paid here: the name and the person. */
+  readonly others: readonly (readonly [string, string])[];
 }
 export interface LinkRow {
   readonly id: string;
@@ -58,6 +62,8 @@ export interface LinkRow {
   readonly collect_to: Address | null;
   readonly collect_signature: Hex | null;
   readonly back_signature: Hex | null;
+  /** Takes the number away that the money went in with. */
+  readonly cancel_signature: Hex | null;
   readonly seen: 'open' | 'collected' | 'returned' | null;
   readonly seen_to: Address | null;
   readonly seen_tx: Hex | null;
@@ -89,7 +95,9 @@ export const linkTermsOf = (l: LinkRow) => ({
 });
 
 export const paymentsWhere = (db: Db, where: ReturnType<Db>, most = 200) => db<PaymentView[]>`
-  SELECT p.*, f.handle AS from_now, t.handle AS to_now, b.title AS bill_title
+  SELECT p.*, f.handle AS from_now, t.handle AS to_now, b.title AS bill_title,
+    (SELECT coalesce(json_agg(json_build_array(k.name, k.person) ORDER BY k.name), '[]') FROM known_names k
+      WHERE k.payer = p.from_user AND k.name IN (lower(p.to_handle), lower(t.handle)) AND k.person <> p.to_user) AS others
   FROM payments p LEFT JOIN people f ON f.user_id = p.from_user LEFT JOIN people t ON t.user_id = p.to_user LEFT JOIN bills b ON b.id = p.bill_id
   WHERE ${where} ORDER BY p.created_at DESC, p.place, p.id LIMIT ${most}`;
 export const linksWhere = (db: Db, where: ReturnType<Db>) => db<LinkView[]>`

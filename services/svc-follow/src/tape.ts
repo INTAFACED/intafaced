@@ -1,5 +1,5 @@
 import { mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { HOUR_MS, type Bars, type Market, type Tape, type Terms } from '@intafaced/follow-sum';
+import { DAY_MS, HOUR_MS, type Bars, type Market, type Tape, type Terms } from '@intafaced/follow-sum';
 import type { AccountReading, BarReading, MarketReading } from './source.js';
 
 const MINUTE_MS = 60_000;
@@ -146,4 +146,17 @@ export function tapeOf(
       ),
     },
   };
+}
+
+/** What holding cost is read in pieces of so long, and between two of them somebody sees that it goes on. */
+const PIECE_MS = 10 * DAY_MS;
+/**
+ * The pieces from the oldest on, each moment in exactly one of them, the first and the last too: payments fall on whole hours, and so do both ends.
+ * Older payments come as one line for a whole day, so every piece begins with a day.
+ */
+export function piecesOf(fromMs: number, untilMs: number): readonly { readonly startMs: number; readonly endMs: number }[] {
+  const pieces: { startMs: number; endMs: number }[] = [];
+  for (let at = Math.floor(fromMs / DAY_MS) * DAY_MS; at < untilMs; at += PIECE_MS)
+    pieces.push({ startMs: at, endMs: at + PIECE_MS >= untilMs ? untilMs : at + PIECE_MS - 1 });
+  return pieces;
 }

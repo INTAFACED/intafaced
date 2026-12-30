@@ -105,6 +105,10 @@ export interface Host {
   own?: (() => void) | undefined;
   /** "Buy solana" means the coin, to own it. On the desk it may as well be the future, so there the line asks. */
   owns?: true;
+  /** Apply this room's trade defaults after reading a line. */
+  terms?(said: Said): Said;
+  /** A new ticket setting can change the order offered under the same words. */
+  tradeSettings?(market: MarketId): readonly Live<unknown>[];
 }
 
 // ---------------------------------------------------------------- a row
@@ -687,10 +691,7 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     const k = plain(t).replaceAll(' ', '');
     return names.own.has(k) || names.said.has(k);
   });
-  const readLine = (l: string): Said => {
-    const how = alts.length ? { ...(s.host.owns ? { owns: true } : {}), alternatives: alts } : s.host.owns ? { owns: true } : undefined;
-    return how ? s.plug.say(l, s.here, how) : s.plug.say(l, s.here);
-  };
+  const readLine = (l: string): Said => readHere(s, l, alts);
   let said = readLine(line);
   // Who says "buy" outside the desk wants to have it. Long and short stay words for futures. The reader asks which of the two is meant and
   // offers a line for each, with the market's own id in it: the coin's is taken, and what it goes on with stays in the words that were typed.
@@ -759,8 +760,7 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
   );
   // Teen/ten sound-alike ("or $15?") for single-reading spoken trades ONLY (never for typed text, never blocking).
   if (spoken && !alts.length && d && !stop) {
-    const how = s.host.owns ? { owns: true } : undefined;
-    const alt = soundAlikeFor(line, d, (l) => (how ? s.plug.say(l, s.here, how) : s.plug.say(l, s.here)), names.by);
+    const alt = soundAlikeFor(line, d, readLine, names.by);
     if (alt) return { ...built, soundAlike: alt };
   }
   return built;
@@ -863,11 +863,15 @@ function useRow(s: Seen, copy: NonNullable<Plug['copy']>, address: string): Row 
     ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, go), means }
     : step(s, `use ${address}`, 'Copy its trades into your account', KEEPS, go);
 }
+function readHere(s: Seen, line: string, alternatives: readonly string[] = []): Said {
+  const how = alternatives.length ? { ...(s.host.owns ? { owns: true } : {}), alternatives } : s.host.owns ? { owns: true } : undefined;
+  const said = how ? s.plug.say(line, s.here, how) : s.plug.say(line, s.here);
+  return s.host.terms?.(said) ?? said;
+}
 /** Human-readable choice label for a competing ASR transcript: "Long BTC, $50 · stop 3%" or "Send $50 to Alex". */
 function formatChoice(s: Seen, names: Shelf, raw: string, typed: Row | null): { title: string; note: string } {
   if (typed && !typed.off) return { title: dollars(typed.title), note: dollars(typed.note) };
-  const how = s.host.owns ? { owns: true } : undefined;
-  const said = how ? s.plug.say(raw, s.here, how) : s.plug.say(raw, s.here);
+  const said = readHere(s, raw);
   if (said.draft && !said.problems.some((p) => p.weight === 'stops')) {
     const w = describe(said.draft, names.by, (x) => label(x, names.by));
     const title = dollars(w.title);

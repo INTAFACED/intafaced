@@ -50,7 +50,7 @@ import type {
 } from '../../plug/pay';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { itemsOf, ofBill, ofLink, ofPayment, ofRepeat, payee, peopleOf, unsignedOf } from './items';
+import { itemsOf, ofBill, ofLink, ofPayment, ofRepeat, paidBy, payee, peopleOf, unsignedOf } from './items';
 import { tellBetween, tellLinksAt } from './whose-payment';
 import { addressOfSecret, cameLink, forgetLink, makeSecret, signClaim, urlOf, type Secrets } from './link';
 import { AWAY, refusalOf } from './words';
@@ -424,7 +424,7 @@ export function createPay(deps: PayDeps): Pay {
       id: p.id,
       toSign,
       amount: p.amount,
-      to: payee(p.to),
+      to: paidBy(p),
       note: p.note || p.bill?.title || null,
       ends: Date.parse(p.payBefore),
     }),
@@ -456,7 +456,8 @@ export function createPay(deps: PayDeps): Pay {
   const mapped = <T, R>(r: ApiResult<T>, f: (x: T) => R): ApiResult<R> => (r.ok ? { ok: true, data: f(r.data) } : r);
   /** Makes it. Nothing leaves for it before it is signed. */
   async function make(user: string, d: PayDraft, saw: string | undefined): Promise<ApiResult<Made>> {
-    if (d.do === 'answer') return mapped(await post(paymentToSignSchema, `/v1/payments/${d.item}/words`), made.payment);
+    if (d.do === 'answer')
+      return mapped(await post(paymentToSignSchema, `/v1/payments/${d.item}/words`, saw ? { sawChange: saw } : {}), made.payment);
     const id = idOf(
         user,
         d.opened,
@@ -504,11 +505,11 @@ export function createPay(deps: PayDeps): Pay {
     const reads = d.do === 'link' ? null : call(overviewSchema, 'GET', '/v1/overview');
     let one = await make(user, d, to?.saw);
     // The name is another one than when they last paid it. Who has it now is said here, and agreed to by name before anything is signed.
-    if (!one.ok && one.code === 'personal_pay.name_changed' && to) {
-      const is = await lookUp(to.handle);
+    if (!one.ok && one.code === 'personal_pay.name_changed') {
+      const is = d.do === 'answer' ? await asker(d.item) : to && (await lookUp(to.handle));
       if (is && !('refused' in is) && is.saw) {
-        to = is;
-        one = await make(user, { ...d, to } as PayDraft, is.saw);
+        if (to) to = is;
+        one = await make(user, to ? ({ ...d, to } as PayDraft) : d, is.saw);
       }
     }
     if (userId.read() !== user) return OTHER;
@@ -775,6 +776,11 @@ export function createPay(deps: PayDeps): Pay {
   const codeOf = (id: string): string | null => codes.read().get(id) ?? null;
 
   // ---- who
+  /** Who is paid by what was asked for, as the service knows them now. */
+  async function asker(id: string): Promise<Payee | null> {
+    const now = await call(paymentSchema, 'GET', `/v1/payments/${id}`);
+    return now.ok ? paidBy(now.data) : null;
+  }
   async function lookUp(handle: string): Promise<Payee | null | Refused> {
     const user = userId.read(),
       r = await call(lookupSchema, 'GET', `/v1/people/${encodeURIComponent(handle.replace(/^@/, ''))}`);

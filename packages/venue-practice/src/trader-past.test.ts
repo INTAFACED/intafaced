@@ -114,6 +114,28 @@ it('says from when on the trades are known when the exchange has dropped the old
   expect(body.fills).toHaveLength(40);
 });
 
+// Catches: hours that are paid for twice or left out where one piece ends and the next begins, and trades that wait for them after all.
+it('tells what holding cost piece by piece, and the trades without waiting for it', async () => {
+  const wanted: { fromMs: number; untilMs: number }[] = [];
+  const row = { coin: 'BTC', size: parseAmount('1'), amount: parseAmount('-0.5'), rate: 0n, atMs: END - DAY, samples: 24 };
+  const { reads } = history([fill(END - DAY, 'a')], { newest: 5, most: 5 });
+  const ask = await door({
+    addresses: {
+      ...reads,
+      funding: async (_: string, { fromMs, untilMs }: { fromMs: number; untilMs: number }) => {
+        wanted.push({ fromMs, untilMs });
+        return [row];
+      },
+    },
+  });
+  expect((await ask('account', { ...question, funding: 'later' })).body).toMatchObject({ funding: [], fills: [{ id: 'a:buy' }] });
+  expect(wanted).toEqual([]);
+  const piece = { address: ADDRESS, startMs: END - 2 * DAY, endMs: END - 1 };
+  expect((await ask('funding', piece)).body).toEqual([{ coin: 'BTC', size: '1', amount: '-0.5', atMs: END - DAY, hours: 24 }]);
+  expect(wanted).toEqual([{ fromMs: piece.startMs, untilMs: piece.endMs }]);
+  expect((await ask('funding', { ...piece, address: `${ADDRESS}ff` })).status).toBe(400);
+});
+
 // Catches: somebody's address in an answer that ends up in a log, whatever goes wrong.
 it('no refusal names the address, and whoever asks for somebody outside this machine gets nothing', async () => {
   const failing = {
