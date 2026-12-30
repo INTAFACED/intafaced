@@ -1,10 +1,5 @@
-await p2.page.getByRole('button', {name:/^Pay somebody/}).first().click(); await p2.draws(40);
-const body = await p2.page.locator('body').innerText();
-globalThis.h2 = body.match(/You are (@[\w.]+)/)?.[1]; print('second', h2);
-await t.go('/money'); await t.draws(30);
-await page.getByRole('button', {name:/^Pay somebody/}).first().click(); await t.draws(40);
-const a = await page.locator('body').innerText();
-globalThis.h1 = a.match(/You are (@[\w.]+)/)?.[1]; print('first', h1);
-print(a.slice(a.indexOf('Withdraw\nPeople'), a.indexOf('Withdraw\nPeople')+700));
-print(a.split('All your money')[1]?.slice(0,250));
+for (const x of [p2, t]) { await x.page.getByRole('tab', {name:'People'}).click(); await x.draws(30); }
+const h = async (x) => (await x.page.locator('body').innerText()).match(/You are (@[\w.]+)/)?.[1];
+globalThis.h2 = await h(p2); globalThis.h1 = await h(t);
+print('first', h1, 'second', h2);
 await t.snap('people');
