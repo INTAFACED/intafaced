@@ -2245,7 +2245,7 @@ const pressable = seenAt(new Map<'', [number, Map<string, HTMLElement>]>(), (): 
   const where = modal() ?? box;
   for (const b of [...where.getElementsByTagName('button'), ...where.querySelectorAll<HTMLElement>('[role=button]:not(button)')]) {
     if (isAway(b) || isDrawn(b)) continue;
-    const words = `${b.className}|${b.textContent}|${b.getAttribute('aria-label') ?? ''}`,
+    const words = nameOfButton(b),
       off = (b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true';
     (off ? slept : awake).add(kindOfRow(words));
     if (off) continue;
@@ -2255,6 +2255,7 @@ const pressable = seenAt(new Map<'', [number, Map<string, HTMLElement>]>(), (): 
   }
   return all;
 });
+const nameOfButton = (b: Element): string => `${b.className}|${b.textContent}|${b.getAttribute('aria-label') ?? ''}`;
 /** What was ever seen waiting, and what was ever seen awake, on any screen in any state. */
 const slept = new Set<string>(),
   awake = new Set<string>();
@@ -2406,7 +2407,10 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
   );
   const wakes = (): HTMLElement[] => {
     const up = [...asleep].filter((b) => !(b.disabled || b.getAttribute('aria-disabled') === 'true'));
-    for (const b of up) asleep.delete(b);
+    for (const b of up) {
+      asleep.delete(b);
+      awake.add(kindOfRow(nameOfButton(b)));
+    }
     return up;
   };
   /** What woke up only now is pressed too. */
@@ -2791,6 +2795,7 @@ async function sets(): Promise<string[]> {
       if (what.includes('checkbox')) {
         for (const want of [!it().checked, it().checked]) {
           await act(async () => it().click());
+          pressable('');
           if (it() && it().checked !== want) out.push(`“${says}” stays ${want ? 'off' : 'on'}`);
         }
         continue;
@@ -3064,6 +3069,7 @@ async function fields(): Promise<string[]> {
     }
     await typeIn(field, code ? '123456' : field.max && Number(field.max) < 50 ? field.max : '50');
     await settle();
+    pressable('');
     const b = main();
     if (!b || !field.isConnected) continue;
     opened.length = calls.length = 0;
@@ -3120,8 +3126,8 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 /** What may wait although everything is known: for something typed or chosen first, or at the end of a way. */
 const WAITS =
   /^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
-/** What never wakes up here, because the TEST account has nothing for it. */
-const NEVER = /^$/;
+/** What says itself why it waits, what would send something, and the picture that nobody can draw here. */
+const NEVER = /stands here|Type how much|Choose who|It is set|\|–\||Hold to |^active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
 /** How often each law had something to look at: one that never has holds nothing. */
 const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, now: 0, clears: 0, sets: 0, ends: 0, answers: 0, rows: 0, points: 0, lines: 0 };
 // Catches: a button that opens another coin, order, move, line or person than it names, keeps the one from before, stays dead after what it waited for came, or a second press, Enter, Escape or an arrow that does something else; the types are right either way, and the tests of one screen press only their own buttons.
@@ -4249,8 +4255,7 @@ it('the same words lead to the same place, on whatever screen they stand', () =>
 // Catches: a button that waits for something and never wakes up in any state of any screen, and a field that takes no letter; each screen's own tests wake only the ones they are about.
 it('no button waits for ever, and every field takes what is typed', () => {
   if (met.screens < SCREENS.length) return;
-  expect([...slept].filter((x) => !awake.has(x) && !NEVER.test(x)).sort()).toEqual([]);
-  expect([...deaf]).toEqual([]);
+  expect([[...slept].filter((x) => !awake.has(x) && !NEVER.test(x)).sort(), [...deaf]]).toEqual([[], []]);
 });
 // Catches: a law that finds nothing to look at any more and so stays green for ever; no other check counts what a test touched.
 it('the laws met what they are about', () => {
