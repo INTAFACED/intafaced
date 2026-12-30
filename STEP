@@ -1,10 +1,6 @@
-const ph = await open('phone'); const free = async () => Number(await kit.venueMoney(user))/1e18; const say = async () => (await ph.page.locator('.y-form').first().innerText()).replace(/\n+/g,' | ').slice(0,300);
-print('free', await free());
-await ph.page.getByRole('radio', { name: '$1,000', exact: true }).tap();
-await ph.page.getByRole('button', { name: 'Add $1,000' }).tap(); await ph.page.waitForTimeout(3500);
-print(await say(), '| free', await free());
-await ph.page.getByRole('button', { name: 'Begin again with $1,000', exact: false }).count().then(n=>print('begin$1000 buttons', n));
-await ph.page.getByRole('radio', { name: '$100,000', exact: true }).tap();
-await ph.page.getByRole('button', { name: 'Begin again with $100,000' }).tap(); await ph.page.waitForTimeout(3500);
-print((await ph.page.locator('.y-form').first().innerText()).replace(/\n+/g,' | ').slice(0,1100), '| free', await free());
-await ph.snap('phone-began');
+const ph = await open('phone');
+await ph.page.getByRole('button', { name: /Bring back the account with \$12,045/ }).tap(); await ph.page.waitForTimeout(3500);
+print((await ph.page.locator('.y-form').first().innerText()).replace(/\n+/g,' | ').slice(0,200), '| free', Number(await kit.venueMoney(user))/1e18);
+await t.go('/activity'); await page.waitForTimeout(6000);
+await t.snap('activity-back');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2200));
