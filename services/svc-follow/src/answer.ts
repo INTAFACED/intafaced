@@ -231,6 +231,11 @@ function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['
       words: 'Whether they trade with other accounts or on other exchanges. A trade here can be the other half of one there.',
     },
     { what: 'reasons', count: null, words: 'Why they trade. They haven’t agreed to anything and don’t know that somebody follows.' },
+    {
+      what: 'depth',
+      count: null,
+      words: 'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.',
+    },
     got.few && {
       what: 'few_trades',
       count: follower.closed,
