@@ -45,7 +45,7 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
           <div className="k-try">
             <div className="k-say">
               {all.length > 1 ? <small>{calledOf(account)}</small> : null}
-              <h1>{alarmed(account) ? 'Something waits. Was it you?' : protectedWords(account.inside, sum)}</h1>
+              <h1>{alarmed(account) ? 'Something waits. Was it you?' : protectedWords(account, sum)}</h1>
               <p>
                 {alarmed(account)
                   ? 'Beside this stands what it is and when it counts. Stop it there if it wasn’t you.'

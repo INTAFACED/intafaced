@@ -27,6 +27,7 @@ import { readNonce } from '../../../features/protocol/embedded-wallet/venue-depo
 import { peopleWalletSchema } from '@intafaced/personal-pay-contract';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { round } from '../../base/dec';
+import { closedWords } from '../../base/protected-said';
 import type { Dec, Known, Live, Refused } from '../../plug';
 import type {
   Account,
@@ -83,8 +84,11 @@ const LOOKS = 60;
 /** What was handed in and isn't seen anywhere is handed in once more: the same signature can only go in once. */
 const AGAIN_EVERY = 6;
 const DAY = 86_400;
-/** Guardians sign for at most seven days ahead. One day is left for clocks and for whoever hands it in. */
-const ASKS_FOR = 6 * DAY;
+/**
+ * Guardians sign for at most seven days ahead, and up to one is left for clocks and for whoever hands it in. It ends with a day, so whoever asks a second
+ * time on that day, after a sign-out too, sends the same link, and what friends signed counts together.
+ */
+const asksUntil = (now: number): number => (Math.floor(now / DAY) + 6) * DAY;
 /** The request as the service and the contract name it. */
 const input = ({ chainId, account, newKey, overrules, until }: Request) => ({
   chainId,
@@ -1128,6 +1132,22 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       s.going ??= deliver(reviewed, s, step).catch((): ProtectedOutcome => LOST);
       return s.going;
     },
+    async takesIn(address) {
+      const [at, user, get] = [place.read(), userId.read(), ((one) => one.read()) as Get];
+      if (user === null) return OTHER;
+      if (!has(at) || !at.value) return UNREAD;
+      const { chainId } = at.value,
+        now = await api().look({ chainId, account: address, tokens: [] });
+      if (userId.read() !== user) return OTHER;
+      if (!now.ok) return UNREAD;
+      const network = networkLabel(chainId).name,
+        one = accountOf({ chainId, account: address, network }, now.data, reads(get, chainId), mineNow(get, address, []));
+      if (!one) return no('protected.none', 'There is no protected account at this address any more. Nothing was sent.');
+      const closed = closedWords(one);
+      if (closed === null) return true;
+      refresh();
+      return no('protected.closed', `${closed} Nothing was sent.`);
+    },
     async follow(address) {
       const at = place.read(),
         to = readAddress(address);
@@ -1201,7 +1221,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         account: one.account.address,
         newKey,
         overrules,
-        until: one.view.now + ASKS_FOR,
+        until: asksUntil(one.view.now),
       };
       keepRequest(account, request);
       return request;

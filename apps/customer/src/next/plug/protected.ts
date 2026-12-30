@@ -290,6 +290,8 @@ export interface Protected {
   review(order: ProtectedOrder): Promise<ProtectedReviewed | Refused>;
   /** The same review twice is one press. */
   send(reviewed: ProtectedReviewed, step?: (words: string) => void): Promise<ProtectedOutcome>;
+  /** Read anew right before dollars are sent in: true, or why they would end with somebody else, or that nobody can say. */
+  takesIn(account: string): Promise<true | Refused>;
   /** Somebody who lost everything says which account it was. It is among `looked` until something shows that it is theirs. */
   follow(address: string): Promise<true | Refused>;
   /** Somebody told this person that they are a guardian or the heir of this account. It is kept only if it really names a wallet of theirs. */
