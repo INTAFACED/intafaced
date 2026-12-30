@@ -1,2 +1,3 @@
-await page.getByRole('button', { name: 'Hold to buy' }).last().click({ delay: 1800 }); await page.waitForTimeout(9000);
-print((await page.locator('body').innerText()).split('Buy a coin').pop().slice(0, 300));
+const s = Date.now(); await page.keyboard.press('Escape'); await page.goto(kit.PUBLIC + '/lab'); await page.waitForTimeout(3000); await page.locator('.alone-list .lab-idea').first().click(); await page.waitForTimeout(2000);
+while (Date.now() - s < 255000) await page.waitForTimeout(5000);
+print(await txt('.lab-answer') + ' ## ' + await txt('.alone-against') + ' ## ' + await txt('.alone-did')); await t.snap('run-many', { type: 'png' });
