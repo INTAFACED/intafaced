@@ -1,11 +1,8 @@
-t = await open('phone'); page = t.page; page.setDefaultTimeout(5000);
-await page.setViewportSize({ width: 320, height: 568 });
-await page.context().setOffline(true);
-await page.getByText('Digital money that no company').last().evaluate(el=>el.scrollIntoView({block:'start'}));
-await page.waitForTimeout(1500);
-await t.snap('slim320-off');
-print('off', await page.locator('.c-aged').allInnerTexts(), await page.evaluate(()=>[location.pathname, navigator.onLine]));
 await page.context().setOffline(false);
-await page.waitForTimeout(8000);
-await t.snap('slim320-back');
-print('back', await page.locator('.c-aged').allInnerTexts(), await page.evaluate(()=>navigator.onLine));
+page = (await open('phone')).page;
+await page.setViewportSize({ width: 390, height: 844 });
+t = await home('phone'); page = t.page;
+print(page.viewportSize());
+print(await t.long('BTC', 100, { limit: 40000, stop: false }));
+print(await t.long('ETH', 100, { limit: 1400, stop: false }));
+print(await t.long('ETH', 100, { limit: 1300, stop: false }));
