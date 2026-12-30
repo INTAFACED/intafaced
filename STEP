@@ -1,9 +1,18 @@
 page.setDefaultTimeout(20000);
-await page.locator('dialog[open]').getByRole('button',{name:/Done/}).click().catch(()=>{});
-let n=0; await page.route('**/api/v1/venue/submit', async r=>{ n++; return r.abort('connectionreset'); });
-print(await t.long('SOL', 100, {stop:false}).catch(e=>e.message.slice(0,600)));
-print('submits', n);
-const d=page.locator('dialog[open]'); print((await d.allInnerTexts()).join(' ').replace(/\s+/g,' ').slice(0,500));
-if (await d.count()) await page.keyboard.press('Escape');
-for (let i=0;i<10;i++){ await page.waitForTimeout(5000); const ns=(await page.locator('.notice').allInnerTexts()).join(' / '); print(i, 'dialog', await d.count(), 'notices:', ns); if (ns) break; }
-await t.snap('lost-order');
+const ns = async(p=page)=> (await p.locator('.notice').allInnerTexts()).join(' / ');
+const body = async(p=page)=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
+await page.getByRole('button',{name:'Dismiss notification'}).click(); await page.waitForTimeout(1000);
+print('desk after dismiss:', JSON.stringify(await ns()));
+await page.reload(); await page.waitForTimeout(8000); print('desk after reload:', JSON.stringify(await ns()));
+await t.go('/').catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(4000);
+print('home mentions it:', /never reached the exchange/.test(await body()));
+// a second one, left unread, to read on Home
+await t.go('/trade/futures'); await page.waitForTimeout(3000);
+print(await t.long('HYPE', 100, {stop:false}).catch(e=>e.message.slice(0,200)));
+if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape');
+await page.waitForTimeout(8000);
+print('desk:', await ns());
+const b = await body(); await t.go('/').catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(5000);
+const h = await body(); const i = h.search(/never reached|HYPE leverage|no answer|never/i); print('home:', h.slice(0,700), '…', h.slice(Math.max(0,i-200), i+300)); await t.snap('home-late');
+const left = async()=> page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('glass:left')).map(k=>Object.keys(JSON.parse(localStorage.getItem(k)))));
+print(await left());
