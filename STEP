@@ -5,11 +5,17 @@ const key = async (p, name, ms = 1500) => { const b = find(p, name); await b.wai
 const answered = (p) => p.locator('main.lab .lab-answer h2 b').filter({ visible: true }).first().waitFor({ timeout: 60000 });
 const lab = async (p) => { await p.goto(new URL(p.url()).origin + '/lab'); await p.locator('.lab-say textarea').waitFor({ timeout: 20000 }); await p.waitForTimeout(1000); };
 const idea = async (p, i) => { const b = p.locator('main.lab .lab-ideas .lab-idea, main.lab.ph-x .lab-idea').filter({ visible: true }); const c = (await b.count()) ? b : p.locator('main.lab .lab-idea').filter({ visible: true }); await c.nth(i).focus(); const n = (await c.nth(i).innerText()).replace(/\s+/g, ' ').slice(0, 45); await p.keyboard.press('Enter'); await p.waitForTimeout(1200); print(`  idea ${i}: ${n}  ->  ${await at(p)}`); };
-const u = await open('phone'), p = u.page; 
-p.on('framenavigated', (f) => { if (f === p.mainFrame()) print('NAV ' + new URL(f.url()).pathname); });
-const mark = async (w) => print(`${w}: ${await p.evaluate(() => { const m = [...document.querySelectorAll('main.lab')].find((e) => e.checkVisibility()); return (m?.querySelector('.lab-way')?.innerText + ' | form ' + !!m?.querySelector('.alone-start') + ' | marked ' + (m?.dataset.mine ?? 'no')).replace(/\s+/g, ' '); })}`);
-await lab(p); await idea(p, 0);
-await p.evaluate(() => { for (const m of document.querySelectorAll('main.lab')) m.dataset.mine = 'yes'; });
-await key(p, 'Let it trade by itself', 700); await mark('form');
-const pick = p.locator('.alone-start .alone-asks .picks button').filter({ visible: true }); print('picks ' + (await pick.allInnerTexts()).join(' / '));
-await pick.first().click(); await mark('after the pick'); await p.waitForTimeout(3000); await mark('3 s later'); await u.snap('phone-form');
+const trade = async (p) => {
+  await key(p, /^Let it trade( by itself| anyway)?$/, 800);
+  const pick = p.locator('.alone-start .alone-asks .picks button').filter({ visible: true }); await pick.nth(0).click(); await pick.nth(1).click();
+  const f = (n, v) => p.getByRole('textbox', { name: n }).fill(v);
+  await f('It gets', '150'); await f('One trade is worth', '15'); await f('Stop after losing in a day', '15'); await f('Stop after losing in all', '30');
+  await p.waitForTimeout(500);
+  await find(p, 'Let it trade').focus(); await p.keyboard.press('Enter');
+  await p.getByRole('button', { name: /^(Stop it|Take it back)/ }).filter({ visible: true }).first().waitFor({ timeout: 40000 }); await p.waitForTimeout(500);
+  print('it trades -> ' + await at(p));
+};
+const u = await open('phone'), p = u.page; await lab(p); await idea(p, 0);
+await trade(p); await u.snap('phone-runs');
+await key(p, 'See its test', 1200); await u.snap('phone-its-test');
+await key(p, /See how it does/, 800); await key(p, /Back/, 700); await u.snap('phone-back');
