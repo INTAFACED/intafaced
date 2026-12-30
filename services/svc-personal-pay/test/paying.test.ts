@@ -54,7 +54,8 @@ it('pays by name: a lost answer is asked about under the same id, and the money 
   // The same call after all of it says what became of it, and offers nothing to sign.
   expect(await w.ok(ada, call.SENDS_CREATE, { body })).toMatchObject({ payment: { state: 'paid' }, toSign: [] });
   expect((await w.ok(ada, call.OVERVIEW_READ)).sent.map((p) => p.id)).toEqual([id]);
-  expect((await w.ok(ben, call.OVERVIEW_READ)).received.map((p) => p.id)).toEqual([id]);
+  // He has it once, under an id that isn't hers: what she chose is her own.
+  expect((await w.ok(ben, call.OVERVIEW_READ)).received.map((p) => [p.amount, p.id === id])).toEqual([['12.34', false]]);
 });
 
 it('an answer that got lost: asked about under the same id, sent again, and paid once', async () => {

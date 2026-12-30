@@ -1,3 +1,4 @@
+-- intafaced:destructive no data goes: the rule "one link per key" is replaced at the end by the same rule for the links of one person.
 -- The id a person chose is theirs alone. `id` is made of it and of who chose it, so the same one of two people is two different ones.
 ALTER TABLE personal_pay.payments ADD COLUMN given uuid;
 ALTER TABLE personal_pay.bills ADD COLUMN given uuid;
