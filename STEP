@@ -1,8 +1,10 @@
-print(page.url());
-await t.snap('home');
-await page.keyboard.press('Control+k');
-await page.waitForTimeout(800);
-await page.keyboard.type('buy 1.000 $ of btc');
-await page.waitForTimeout(1500);
-await t.snap('ask1');
-print(await page.locator('[role=dialog]').allInnerTexts());
+const box = page.locator('input:focus');
+print(await box.count(), await box.getAttribute('aria-controls'), await box.getAttribute('aria-label'));
+const id = await box.getAttribute('aria-controls');
+page.__list = id;
+for (const line of ['long btc risk 1.000 stop 2%','long btc 1.000 stop 2%','buy 1.000 of btc','buy 1.000 worth of btc','buy btc with 1.000','long btc size 1.000','repay 1.000','borrow 1.000','protect 1.000','split 1.000 with Ana','request 1.000 from Ana','deposit 1.000']) {
+  await page.keyboard.press('Control+a'); await page.keyboard.type(line);
+  await page.waitForTimeout(900);
+  const txt = await page.evaluate((id) => { const el = document.getElementById(id); let p = el; for (let i=0;i<2&&p?.parentElement;i++) p = p.parentElement; return p?.innerText; }, id);
+  print(line, ' => ', (txt||'').replace(/\n+/g,' | ').slice(0,400));
+}
