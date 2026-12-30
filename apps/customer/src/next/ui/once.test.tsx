@@ -1032,3 +1032,4 @@ test.each(['[data-main]', '.f-when input'])('Enter in %s reviews only after comp
   expect(form().hidden).toBe(false);
   expect(sent).toEqual([]);
 });
+// measured before #19406

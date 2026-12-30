@@ -1166,3 +1166,4 @@ describe('the law enforcement fortress AST walls (project-state#5644)', () => {
     ]);
   });
 });
+// measured before #19406

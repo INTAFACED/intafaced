@@ -88,3 +88,4 @@ describe('the keys as they are printed on this keyboard', () => {
     expect(byHand("/* ⌘ */ i::after{content:'⌘'}", 'a.css')).toHaveLength(1);
   });
 });
+// measured before #19406
