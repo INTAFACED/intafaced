@@ -1,11 +1,4 @@
-await B.page.getByRole('button', { name: /Pay somebody/ }).first().click(); await B.draws(15);
+await B.draws(20);
 const bt = await B.page.locator('body').innerText();
-globalThis.HB = bt.match(/@([a-z0-9_]+)/i)?.[1];
-const at = await page.locator('body').innerText();
-globalThis.HA = at.match(/You are @([a-z0-9_]+)/i)?.[1];
-print('A', HA, 'B', HB);
-await page.getByRole('textbox', { name: 'To' }).fill(HB); await t.draws(10);
-await page.getByRole('textbox', { name: /They get/ }).fill('20'); await t.draws(10);
-await page.getByRole('textbox', { name: 'For' }).fill('Taxi'); await t.draws(20);
-print(await kit.pressable(page));
-await t.snap('pay-filled');
+print(bt.slice(-1500));
+print(bt.match(/.*You are.*|.*trader_.*/g));
