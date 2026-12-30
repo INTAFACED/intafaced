@@ -103,10 +103,13 @@ export interface AloneResult {
 /** One thing that may still trade without them. */
 export interface AloneActs {
   readonly id: string;
-  readonly kind: 'strategy' | 'recurring_buy' | 'order_in_parts' | 'agent_plan' | 'assistant' | 'wallet' | 'elsewhere';
+  readonly kind: 'strategy' | 'recurring_buy' | 'order_in_parts' | 'agent_plan' | 'assistant' | 'armed_entry' | 'wallet' | 'elsewhere';
   readonly name: string | null;
-  /** `on`: it may open something. `closing`: it is over and closes what it holds. `unsure`: nobody could say. `off`: it is over. */
-  readonly state: 'on' | 'closing' | 'unsure' | 'off';
+  /**
+   * `on`: it may open something. `leaving`: it is stopped, and an order that had left before has no answer yet, so it may still open something.
+   * `closing`: it is over and closes what it holds. `unsure`: nobody could say. `off`: it is over.
+   */
+  readonly state: 'on' | 'leaving' | 'closing' | 'unsure' | 'off';
   /** The wallet that alone can end it. Null: we can. */
   readonly wallet: string | null;
 }

@@ -700,7 +700,9 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
                     ? 'One press stops all that we can stop. It ends for good and doesn’t come back by itself.'
                     : now.wallets.length
                       ? 'It is in your own wallet, so only that wallet can end it.'
-                      : 'It opens nothing any more. This page says so as soon as the last of it is closed.'}
+                      : now.acts.some((one) => one.state === 'leaving')
+                        ? 'That order left before you pressed, so it may still open something. This page says so as soon as it has an answer.'
+                        : 'It opens nothing any more. This page says so as soon as the last of it is closed.'}
         </p>
         {may ? (
           <p className="picks">

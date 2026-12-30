@@ -63,6 +63,7 @@ export const UNREAD = {
   order_in_parts: 'Orders in parts',
   agent_plan: 'Plans of your agents',
   assistant: 'Assistants',
+  armed_entry: 'Coin buys that wait for a price',
   payment: 'Payments that repeat',
 } as const;
 /** The service's own names, where they aren't ours. */
@@ -102,10 +103,11 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
         id: r.runId,
         kind: 'strategy',
         name: r.name,
-        state: r.trades ? 'on' : r.isClosing ? 'closing' : r.isCertain ? 'off' : 'unsure',
+        state: r.isOnItsWay ? 'leaving' : r.trades ? 'on' : r.isClosing ? 'closing' : r.isCertain ? 'off' : 'unsure',
         wallet: null,
       });
-    for (const o of ours.others) acts.push({ id: o.id, kind: o.kind, name: null, state: o.trades ? 'on' : 'off', wallet: null });
+    for (const o of ours.others)
+      acts.push({ id: o.id, kind: o.kind, name: null, state: o.isOnItsWay ? 'leaving' : o.trades ? 'on' : 'off', wallet: null });
     for (const kind of ours.unread) unread.add(CALLED[kind] ?? UNREAD.ours);
     for (const one of ours.stillActs)
       if (one.kind === 'payment') pays.push({ id: one.id, to: one.to, amount: one.amount, every: one.every, stopping: one.isStopping });

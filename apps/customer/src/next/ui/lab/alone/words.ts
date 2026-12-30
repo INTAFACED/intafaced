@@ -352,6 +352,7 @@ const KIND: Readonly<Record<AloneActs['kind'], readonly [one: string, more: stri
   order_in_parts: ['order in parts', 'orders in parts'],
   agent_plan: ['plan of an agent', 'plans of your agents'],
   assistant: ['assistant', 'assistants'],
+  armed_entry: ['coin buy that waits for its price', 'coin buys that wait for their price'],
   wallet: ['repeated buy from your own wallet', 'repeated buys from your own wallet'],
   elsewhere: ['order another app made in your wallet', 'orders another app made in your wallet'],
 };
@@ -362,6 +363,8 @@ export interface Kind {
   readonly ours: boolean;
   readonly state: string;
 }
+/** Stopped while an order of it was under way. Until that order has an answer it may still open something. */
+const LEAVING = 'stopped, and its last order has no answer yet';
 /** What acts, by its kind: "2 repeated buys". Ideas have names, so each of them has a line of its own (`namedOf`). */
 export const kindsOf = (now: AloneNow): readonly Kind[] =>
   (Object.keys(KIND) as AloneActs['kind'][]).flatMap((kind) => {
@@ -369,6 +372,7 @@ export const kindsOf = (now: AloneNow): readonly Kind[] =>
     const all = now.acts.filter((one) => one.kind === kind);
     if (!all.length) return [];
     const closing = all.every((one) => one.state === 'closing'),
+      leaving = all.every((one) => one.state === 'leaving' || one.state === 'closing'),
       unsure = all.some((one) => one.state === 'unsure'),
       isOne = all.length === 1;
     return [
@@ -378,9 +382,11 @@ export const kindsOf = (now: AloneNow): readonly Kind[] =>
         ours: all.every((one) => one.wallet === null),
         state: closing
           ? `${isOne ? 'closes what it holds' : 'close what they hold'}`
-          : unsure
-            ? `nobody can say yet whether ${isOne ? 'it' : 'all of them'} stopped`
-            : `${isOne ? 'trades by itself' : 'trade by themselves'}`,
+          : leaving
+            ? LEAVING
+            : unsure
+              ? `nobody can say yet whether ${isOne ? 'it' : 'all of them'} stopped`
+              : `${isOne ? 'trades by itself' : 'trade by themselves'}`,
       },
     ];
   });
@@ -410,11 +416,13 @@ export const namedOf = (now: AloneNow, runs: readonly AloneRun[]): readonly { id
         state:
           one.state === 'closing'
             ? `opens nothing any more${has ? `, and is closing ${has}` : ', and closes what it holds'}`
-            : one.state === 'unsure'
-              ? 'nobody can say yet whether it stopped'
-              : waits(runs, one)
-                ? 'waits for your wallet, and trades nothing before that'
-                : `trades by itself${has ? `, and holds ${has}` : has === '' ? ', and holds nothing' : ''}`,
+            : one.state === 'leaving'
+              ? LEAVING
+              : one.state === 'unsure'
+                ? 'nobody can say yet whether it stopped'
+                : waits(runs, one)
+                  ? 'waits for your wallet, and trades nothing before that'
+                  : `trades by itself${has ? `, and holds ${has}` : has === '' ? ', and holds nothing' : ''}`,
       },
     ];
   });
@@ -422,15 +430,16 @@ export const namedOf = (now: AloneNow, runs: readonly AloneRun[]): readonly { id
 export function headOf(now: AloneNow, runs: readonly AloneRun[] = []): string {
   if (now.off) return 'Everything is off.';
   if (now.tradesNothing) return 'Nothing trades for you any more.';
-  const left = now.acts.filter((one) => one.state !== 'closing'),
+  const left = now.acts.filter((one) => one.state !== 'closing' && one.state !== 'leaving'),
     on = left.filter((one) => !waits(runs, one)).length;
   if (on) return on === 1 ? 'One thing still trades by itself.' : `${on} things still trade by themselves.`;
   if (left.length && !now.unread.length)
     return left.length === 1 ? 'One idea waits for your wallet.' : `${left.length} ideas wait for your wallet.`;
-  return now.unread.length || !now.acts.length ? 'Not everything can be checked right now.' : 'Stopped, and still closing.';
+  if (now.unread.length || !now.acts.length) return 'Not everything can be checked right now.';
+  return now.acts.some((one) => one.state === 'leaving') ? 'Stopped, and one order is still under way.' : 'Stopped, and still closing.';
 }
 /** Whether there is anything left for the one press: something of ours acts, or a part of ours couldn't be read. */
 export const mayStop = (now: AloneNow): boolean =>
-  now.acts.some((one) => one.wallet === null && one.state !== 'closing') ||
+  now.acts.some((one) => one.wallet === null && one.state !== 'closing' && one.state !== 'leaving') ||
   (!now.tradesNothing && now.acts.every((one) => one.wallet !== null) && now.unread.length > 0);
 export const madeZero = (of: Dec): boolean => isZero(round(of, 2, 'half-up'));

@@ -188,7 +188,7 @@ it('says that everything is off only when the wallet has ended its own buys too'
 // Catches: "Everything is off" while a payment goes out every week, a strategy still closes what it holds, or our service couldn't ask the wallets.
 it('names a payment that repeats and what is still being closed, and says off to neither', async () => {
   const pays = { kind: 'payment', id: 'p', to: 'ada', amount: '25', every: 'week', isStopping: false },
-    closing = { runId: RUN, name: 'Buy the dip', trades: false, isClosing: true, open: [], isCertain: true },
+    closing = { runId: RUN, name: 'Buy the dip', trades: false, isOnItsWay: false, isClosing: true, open: [], isCertain: true },
     bought = { kind: 'wallet_orders', wallet: OWNER, orders: ['0x1'], ofOtherApps: [] };
   for (const [ours, says] of [
     [
@@ -202,6 +202,10 @@ it('names a payment that repeats and what is still being closed, and says off to
     [
       { ...OFF, runs: [closing] },
       { off: false, tradesNothing: false, acts: [{ state: 'closing' }] },
+    ],
+    [
+      { ...OFF, isOff: false, others: [{ kind: 'recurring_buy', id: 'b', trades: false, isOnItsWay: true }] },
+      { off: false, tradesNothing: false, acts: [{ kind: 'recurring_buy', state: 'leaving' }] },
     ],
     [
       { ...OFF, isOff: false, tradesNothing: false, unread: ['wallet_orders'] },
