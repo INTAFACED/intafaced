@@ -1,5 +1,0 @@
-await page.getByRole('button',{name:/Borrow a public account/}).first().click(); await page.waitForTimeout(8000);
-await t.snap('borrow');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
-const open = page.getByRole('button',{name:/Open desk/}).first();
-if (await open.isVisible().catch(()=>false)) { await open.click(); await page.waitForTimeout(8000); await t.snap('borrow-desk'); print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900)); }
