@@ -1,24 +1,38 @@
 const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-print(await t.long('ETH', 1000, { stop: 2900 }));
-print('review: ' + (await t.long('ETH', 600, { stop: 2850, send: false })).replace(/\s+/g, ' ').slice(0, 200));
-let held = null;
-const failing = (async () => {
-  await page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/submit'), { timeout: 40000 });
-  held = await t.holdBack('orders/open', { fail: 503 });
-})();
-const act = front.theTrade(page);
-await front.send(act);
-await failing;
-const got = await front.answer(act);
-print('answer: ' + got.words.replace(/\s+/g, ' '));
-await page.waitForTimeout(6000);
+print('long: ' + (await t.long('BTC', 100, { stop: 54000 })));
 const dialog = page.getByRole('dialog').last();
-const words = async () => (await dialog.innerText()).replace(/\s+/g, ' ');
-print('while failing: ' + (await words()));
-await t.snap('failing');
-print(await held.letGo());
-await dialog.getByText('Active').first().waitFor({ timeout: 9000 }).catch(() => print('never Active'));
-print('AFTER: ' + (await words()));
-print('button: ' + (await dialog.getByRole('button', { name: 'Set auto-sell' }).count()));
-await t.snap('after');
-print(await t.book());
+const words = async () => (await dialog.innerText({ timeout: 1000 }).catch(() => 'gone')).replace(/\s+/g, ' ');
+let failing = false, times = 0;
+const bad = { status: 503, body: { code: 'unavailable', message: 'TEST: the walk lets this fail' } };
+const fails = async (route) => {
+  const url = new URL(route.request().url());
+  if (url.pathname.endsWith('/submit')) { failing = true; return route.fallback(); }
+  if (!failing) return route.fallback();
+  if (url.pathname.endsWith('/orders/open')) { times++; return route.fulfill({ status: 503, json: bad.body }); }
+  if (!url.pathname.endsWith('/together')) return route.fallback();
+  const hits = url.searchParams.getAll('ask').flatMap((one, i) => (one.split('?')[0].endsWith('/orders/open') ? [i] : []));
+  if (!hits.length) return route.fallback();
+  times++;
+  const response = await route.fetch(); const json = await response.json();
+  for (const i of hits) json.answers[i] = bad;
+  return route.fulfill({ response, json });
+};
+const guarded = (route) => fails(route).catch(() => {});
+await page.route('**/api/**', guarded);
+const act = front.reverse(page, 'BTC-PERP');
+const r = await front.review(act); print('review: ' + r.words.replace(/\s+/g, ' ').slice(0, 300));
+await front.send(act); await front.answer(act);
+let last = '';
+const over = async (ms, name) => {
+  for (const s = Date.now(); Date.now() - s < ms; await page.waitForTimeout(200)) {
+    const now = await words();
+    if (now !== last) print(`${name} +${Date.now() - s}ms: ${(last = now)}`);
+  }
+};
+await over(3000, 'failing');
+await page.unroute('**/api/**', guarded);
+print('open orders failed ' + times + ' times');
+await over(25000, 'back');
+print('END: ' + (await words()));
+print(await t.snap('half'));
+print('exchange: ' + (await t.book()));
