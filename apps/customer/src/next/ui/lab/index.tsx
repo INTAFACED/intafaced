@@ -222,7 +222,7 @@ function Asking({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
                 </button>
               }
             />
-          ) : (
+          ) : lab.no?.understood ? null : (
             <Go lab={lab} name={name} />
           )}
           <Gone lab={lab} />

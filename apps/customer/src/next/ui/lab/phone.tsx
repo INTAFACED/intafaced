@@ -246,7 +246,7 @@ function Asking({ lab, alone, back }: { lab: Lab; alone: Alone; back: () => void
               </button>
             }
           />
-        ) : (
+        ) : lab.no?.understood ? null : (
           <Go lab={lab} name={name} />
         )}
         <Gone lab={lab} />

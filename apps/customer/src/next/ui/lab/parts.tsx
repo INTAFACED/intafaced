@@ -283,8 +283,9 @@ export function Loses({ lab, no }: { lab: Lab; no: LabNo }): JSX.Element | null 
   const { loses, costsNothing } = no;
   if (!loses?.length) return null;
   const isOne = loses.length === 1,
-    names = ideasSaid(loses.map((one) => one.name)),
-    [first] = loses;
+    [first] = loses,
+    // The one idea stands right above, with its own words.
+    names = isOne ? 'that idea' : ideasSaid(loses.map((one) => one.name));
   return (
     <div className="lab-keeper">
       {loses.map(({ id, name, idea }) =>

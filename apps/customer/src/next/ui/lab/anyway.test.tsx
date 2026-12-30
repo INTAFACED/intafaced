@@ -88,7 +88,8 @@ it('says what another idea loses before the press, and repeats exactly what was 
   await press('Read it back to me');
   await press('Yes, test this');
   await press('Test these days without a final check');
-  expect(box.textContent).toContain('“the older idea” loses its final check for good');
+  expect(box.querySelector('.lab-keeper')?.textContent).toContain('the older idea');
+  expect(box.textContent).toContain('that idea loses its final check for good');
   expect(box.textContent).toContain('29 Oct to 28 Dec 2026');
   // The same yes would only be refused again.
   expect(named('Yes, test this')?.disabled).toBe(true);
