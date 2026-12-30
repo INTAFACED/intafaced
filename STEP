@@ -1,5 +1,4 @@
-t = await home('phone'); page=t.page;
-await page.getByRole('button',{name:/^Protect your money/}).first().click(); await page.waitForTimeout(5000);
-print(page.url());
-print((await page.locator('body').innerText()).slice(0,2200));
-await t.snap('protect-phone');
+await t.snap('protect-phone-key');
+await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(8000);
+print((await page.locator('body').innerText()).slice(-1500));
+await t.snap('protect-phone-friends');
