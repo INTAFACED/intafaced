@@ -1,4 +1,4 @@
-const all = await page.locator('.pay-list button').allInnerTexts(); print(all.map(s=>s.replace(/\s+/g,' ')));
-await page.locator('.pay-list button').filter({hasText:/link/i}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('tab',{name:'People'}).click(); await page.waitForTimeout(3000);
 const read = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ').replace(/https?:\/\/\S+/g,'[link]');
-print((await read()).slice(-300)); print((await kit.pressable(page)).slice(-200));
+let x = await read(); print(x.slice(x.indexOf('Between you'), x.indexOf('Between you')+300));
+print(await page.locator('.pay-list button').allInnerTexts().then(a=>a.map(s=>s.replace(/\s+/g,' '))));
