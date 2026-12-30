@@ -45,7 +45,7 @@ function target({ by }: Move, order: VenueOrder, f: Facts): string | null {
 }
 
 /** Why one stays where it is, after its price: "44,310 stays: …". */
-function whyNot({ refused, words }: Refusal, order: VenueOrder, to: string): string {
+function whyNot({ refused, words }: Refusal, to: string): string {
   switch (refused) {
     case 'next.no_change':
       return 'the step is smaller than the smallest price step';
@@ -53,8 +53,6 @@ function whyNot({ refused, words }: Refusal, order: VenueOrder, to: string): str
       return `at ${shown(to)} it would fill at once`;
     case 'next.order_not_ours':
       return "it wasn't placed here";
-    case 'next.stop_not_together':
-      return (dec(order.filled) ?? ZERO) > ZERO ? 'part of it has filled, and moving it would take the stop off that part' : bare(words);
     case WRONG_SIDE:
       return `${shown(to)} is on the wrong side of its own stop or target`;
     default:
@@ -126,7 +124,7 @@ export function planMoves(draft: Move, f: Facts, turned: ReadonlyMap<string, str
     }
     const planned = planChange({ do: 'change order', orderId: id, price: to }, then);
     if (!planned.ok) {
-      stay(whyNot(planned.refusal, order, to));
+      stay(whyNot(planned.refusal, to));
       continue;
     }
     const now = orderIn(then, id)!;
@@ -226,7 +224,7 @@ function movingOf(order: VenueOrder, to: string, f: Facts): Moving {
       if (!same || exits(now, there) !== exits(f, order))
         return { refused: 'next.account_changed', words: 'it was changed since your review, so it stays' };
       const planned = planChange({ do: 'change order', orderId: id, price: to }, now);
-      return planned.ok ? null : { refused: planned.refusal.refused, words: `it stays, because ${whyNot(planned.refusal, there, to)}` };
+      return planned.ok ? null : { refused: planned.refusal.refused, words: `it stays, because ${whyNot(planned.refusal, to)}` };
     },
   };
 }

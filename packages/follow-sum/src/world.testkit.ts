@@ -3,6 +3,8 @@ import { DAY_MS, HOUR_MS } from './run.js';
 import type { Bar, Fill, Funding, Market, Tape, Terms } from './types.js';
 
 export const $ = parseAmount;
+/** A market that lets somebody hold twenty times their money, and wants half of a twentieth behind it. */
+export const STEPS_20: Market['steps'] = [{ from: 0n, mostLeverage: $('20'), keep: $('0.025'), less: 0n }];
 /** The same numbers for the same seed. */
 export function dice(seed: number): (most: number) => number {
   let state = seed >>> 0 || 1;
@@ -41,7 +43,7 @@ export function world(seed: number, trades = 200): Tape {
   const hours = (32 * DAY_MS) / HOUR_MS;
   for (const [n, coin] of ['AAA', 'BBB', 'CCC'].entries()) {
     const lotDecimals = roll(5);
-    markets.set(coin, { coin, lotDecimals, exchangeFeeBps: $('4.5'), gapBps: $(String(roll(5))) });
+    markets.set(coin, { coin, lotDecimals, exchangeFeeBps: $('4.5'), gapBps: $(String(roll(5))), steps: STEPS_20 });
     let price = $(String([60_000, 150, 0.4][n]));
     const rows: Bar[] = [];
     for (let hour = 0; hour < hours; hour += 1) {
@@ -91,10 +93,12 @@ export function world(seed: number, trades = 200): Tape {
     fills,
     knownFromMs: null,
     open: [...held].map(([coin, size]) => ({ coin, size })),
+    openAtMs: START + 32 * DAY_MS,
     funding,
     worth: [{ atMs: START, worth, made: 0n }],
     moves: [],
     markets,
+    gone: new Set(),
     bars,
   };
 }

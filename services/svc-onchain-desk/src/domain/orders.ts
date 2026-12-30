@@ -31,15 +31,15 @@ async function refuseContract(app: App, wallet: Address): Promise<void> {
 }
 
 /**
- * The signed orders of a wallet that can still trade, as far as the chain was read. One that CoW was told to drop is among them until its time is over or
- * the chain rules it out: whoever has it already can fill it. `open`: it is one of those that CoW counts.
+ * The signed orders of a wallet that can still trade, as far as the chain was read. Its signature is all that an order needs, so whatever left us signed is
+ * among them until its time is over or the chain rules it out, also when CoW refused it or was told to drop it. `open`: it is one of those that CoW counts.
  */
 const mayTrade = async (
   db: Db,
   wallet: Address,
 ): Promise<{ uid: Hex; sell_token: Address; sell_units: string; valid_to: bigint; open: boolean }[]> => db`
   SELECT o.uid, o.sell_token, o.sell_units::text AS sell_units, o.valid_to, o.state IN ('stored', 'open', 'cancelling') AS open FROM signed_orders o
-  WHERE o.wallet = ${wallet} AND o.state <> 'refused'
+  WHERE o.wallet = ${wallet}
     AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.uid = o.uid) AND NOT EXISTS (SELECT 1 FROM invalidated i WHERE i.uid = o.uid)`;
 
 /** What the swap and limit orders of a wallet can still take of one token. */
@@ -266,7 +266,7 @@ async function openOrder(app: App, uid: string): Promise<OrderView> {
 }
 
 export async function cancellation(app: App, id: string) {
-  // One that CoW was only told to drop can still be ruled out for good.
+  // One that CoW refused, or was only told to drop, can still be ruled out for good.
   const asked = await readOrder(app, id);
   const { uid } = asked.mayStillTrade ? asked : await openOrder(app, id);
   const ruledOut = invalidateCall(hexOf(uid));

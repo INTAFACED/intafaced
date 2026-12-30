@@ -131,6 +131,14 @@ const cancelledNow = over('e3', {
 });
 const expired = over('f2', { state: 'expired' });
 const refused = over('a2', { state: 'refused', note: 'CoW refused it: InsufficientValidTo' });
+/** CoW refused it after it had the signature. Until its last second somebody could still fill it, unless it is ruled out on the chain. */
+const refusedNow = over('a3', {
+  validTo: NOW + 540,
+  state: 'refused',
+  note: 'CoW refused it: UnsupportedToken',
+  mayStillTrade: true,
+  settled: false,
+});
 
 const FIRST = NOW - WEEK - 1_200;
 /** 100 USDC each week, twelve times. The first part traded, the second is open now. */
@@ -148,6 +156,8 @@ const weekly: PlanView = {
   atLeast: '0.0125',
   endsAt: FIRST + 11 * WEEK + HOUR - 1,
   feeBps: 2,
+  stillTakes: '1100',
+  stillUses: '1100',
   state: 'active',
   settled: false,
   canStop: true,
@@ -174,6 +184,8 @@ const weeklyMissed: PlanView = {
 const weeklyEnded: PlanView = {
   ...weekly,
   id: hash('15'),
+  stillTakes: '0',
+  stillUses: '0',
   state: 'stopped',
   settled: true,
   canStop: false,
@@ -201,6 +213,8 @@ const stop: PlanView = {
   atLeast: '1746',
   endsAt: NOW + 4 * WEEK,
   feeBps: 2,
+  stillTakes: '1',
+  stillUses: '1',
   state: 'active',
   settled: false,
   canStop: true,
@@ -213,6 +227,8 @@ const stop: PlanView = {
 const stopSold: PlanView = {
   ...stop,
   id: hash('23'),
+  stillTakes: '0',
+  stillUses: '0',
   state: 'settling',
   partsFilled: 1,
   parts: [
@@ -354,7 +370,7 @@ export const EXAMPLES = {
   quote,
   before,
   wallet: { empty, running, ended, late },
-  orders: { limit, filled, filledNow, cancelling, cancelled, cancelledNow, expired, refused },
+  orders: { limit, filled, filledNow, cancelling, cancelled, cancelledNow, refusedNow, expired, refused },
   plans: { weekly, weeklyMissed, weeklyEnded, weeklyEndedNow, stop, stopSold },
   outcomes,
   acting,

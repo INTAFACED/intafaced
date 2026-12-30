@@ -17,7 +17,7 @@ import { useCollects } from './here.ts';
 import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
 import { PhoneAsks } from './lines.tsx';
-import { fullDay } from './words.ts';
+import { fullDay, openSays } from './words.ts';
 import { PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -203,6 +203,90 @@ test.each(FACES)('a link that came opens its page on %s, and collects only when 
   await vi.waitFor(() => expect(opened.at(-1)).toEqual({ k: 'paid', id: 'c1' }));
 });
 
+// Catches: a request and what it says for whoever has a friend's old name now, sent without a word about it, also in a bill.
+test.each(FACES)('who has a known name now stands in the form before anybody is asked, on %s', async (_face, form) => {
+  const SAYS = '@test_ana is somebody else now, not the one you know by that name.',
+    now: Payee = { ...ana, other: true, saw: 'seen' };
+  for (const way of ['ask', 'split'] as const) {
+    const asked: AskDraft[] = [],
+      ask = async (d: AskDraft): Promise<PayOutcome> => {
+        asked.push(d);
+        return d.from.some((x) => x.who.saw === 'seen')
+          ? { result: 'accepted', item: 'b1' }
+          : { result: 'refused', code: 'personal_pay.name_changed', words: 'TEST nobody was asked yet' };
+      },
+      find = vi.fn(async (handle: string) => (handle === ana.handle ? now : ben));
+    await show(
+      plugOf(payOf({ ask, find })),
+      <Fragment key={way}>{form({ way, amount: '90', who: way === 'ask' ? [ana] : [ben, ana] })}</Fragment>,
+    );
+    expect(box.textContent).not.toContain(SAYS);
+    await press(way === 'ask' ? 'Ask @test_ana' : 'Ask 2 people');
+    await vi.waitFor(() => expect(box.textContent).toContain(SAYS));
+    expect(box.textContent).toContain('TEST nobody was asked yet');
+    expect(asked).toHaveLength(1);
+    await press(way === 'ask' ? 'Ask @test_ana' : 'Ask 2 people');
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    expect(asked[1]!.from.map((x) => x.who.saw)).toEqual(way === 'ask' ? ['seen'] : [undefined, 'seen']);
+  }
+});
+
+// Catches: "You asked Somebody", or the name alone, which is the wrong person's by now.
+test.each(FACES)('whoever asked reads that the name is somebody else’s now, on %s', async (_face, _form, page) => {
+  const NOW = '@test_ana belongs to somebody else now. This stays with the person who had the name before, and nobody else sees it.',
+    gone = { way: 'out', who: null, once: 'test_ana', state: 'asked', may: ['take back'] } as const,
+    all = [
+      item({ ...gone, id: 'o1' }),
+      item({
+        ...gone,
+        id: 'b1',
+        kind: 'bill',
+        once: undefined,
+        parts: [item({ ...gone, id: 'p1' }), item({ ...gone, id: 'p2', who: ben, once: undefined })],
+      }),
+      item({ ...gone, id: 'r1', who: { ...ana, was: 'test_old' }, once: undefined }),
+    ].map((x) => JSON.parse(JSON.stringify(x)) as PayItem),
+    plug = plugOf(payOf({ items: live(all) }));
+  await show(plug, page('o1'));
+  expect(box.textContent).toContain('You asked the former @test_ana');
+  expect(box.textContent).toContain(NOW);
+  await show(plug, page('b1'));
+  expect(box.textContent).toContain('the former @test_ana');
+  expect(box.textContent!.split(NOW)).toHaveLength(2);
+  // Somebody who only changed their own name is the same person, and that is said.
+  await show(plug, page('r1'));
+  expect(box.textContent).toContain('You asked @test_ana');
+  expect(box.textContent).toContain('@test_old is called @test_ana now. It is the same person.');
+  expect(box.textContent).not.toContain('somebody else');
+});
+
+// Catches: "aside for whoever opens the link first" over the money that a friend asked for.
+test.each([
+  ['the phone', PhoneSurePay],
+  ['the Mac', GlassSurePay],
+] as const)('paying what somebody without a name of their own asked for says whom it is for, on %s', async (_face, Sure) => {
+  const draft = { do: 'answer', item: 'a1' } as const,
+    r = partial<PayReviewed>({
+      draft,
+      to: null,
+      once: 'test_ana',
+      amount: '20',
+      note: null,
+      fee: '0',
+      have: null,
+      must: [],
+      open: [],
+      ends: Date.now() + 1e6,
+      asks: 0,
+      until: Date.now() + 60_000,
+    });
+  await show(plugOf(payOf({ review: async () => r })), <Sure draft={draft} at={0} />);
+  await vi.waitFor(() => expect(box.textContent).toContain('You allow one payment of $20.00 to the former @test_ana, and nothing else.'));
+  expect(box.textContent).toContain('Pay the former @test_ana $20');
+  expect(box.textContent).toContain('The former @test_ana gets$20.00');
+  expect(box.textContent).not.toContain('link');
+});
+
 // Catches: a payment to a name that means somebody else by now, sent before that was read.
 test.each([
   ['the phone', PhoneSurePay],
@@ -274,6 +358,78 @@ test.each([
   expect(says()[0]).toMatch(/^Hold to pay/);
 });
 
+// Catches: "it didn't get through, try that one again" about a repeat whose payment is on its way or has just arrived.
+test.each([
+  ['on its way', '$20.00 to @test_ana is on its way already. It is what you pay them every week.'],
+  ['unsure', '$20.00 to @test_ana may be on its way. Nobody can say yet. It is what you pay them every week.'],
+  ['arrived', '$20.00 reached @test_ana just now. It is what you pay them every week.'],
+] as const)('a time of a repeat that is %s is told as what it is before the same person is paid again', (state, words) => {
+  const [now, week] = [Date.now(), 7 * 86_400_000];
+  expect(
+    openSays(
+      item({
+        kind: 'repeat',
+        way: 'out',
+        amount: '20',
+        note: null,
+        state: 'runs',
+        every: 'week',
+        each: [
+          { at: now - week, state: 'arrived' },
+          { at: now - 1000, state },
+          { at: now + week, state: 'planned' },
+        ],
+      }),
+    ),
+  ).toBe(words);
+});
+
+// Catches: 20 more to somebody who gets the same 20 every week by itself, and no word about it. And a press more for what is only good to know.
+test.each([
+  ['the phone', PhoneSurePay],
+  ['the Mac', GlassSurePay],
+] as const)(
+  'a repeat of the same amount to the same person is named before the press, which stays one press, on %s',
+  async (_face, Sure) => {
+    const draft = { do: 'pay', to: ana, amount: '20', opened: 1 } as const,
+      next = Date.now() + 3 * 86_400_000,
+      r = partial<PayReviewed>({
+        draft,
+        to: ana,
+        amount: '20',
+        note: null,
+        fee: '0',
+        have: null,
+        must: [],
+        open: [],
+        runs: [
+          item({
+            id: 'r1',
+            kind: 'repeat',
+            way: 'out',
+            amount: '20',
+            state: 'runs',
+            every: 'week',
+            each: [
+              { at: Date.now() - 4 * 86_400_000, state: 'arrived' },
+              { at: next, state: 'planned' },
+            ],
+          }),
+        ],
+        ends: Date.now() + 1e6,
+        asks: 0,
+        until: Date.now() + 60_000,
+      });
+    await show(plugOf(payOf({ review: async () => r })), <Sure draft={draft} at={0} />);
+    await vi.waitFor(() =>
+      expect(box.textContent).toContain(
+        `You pay @test_ana $20.00 every week already, next on ${fullDay(next)}. This one goes on top of that.`,
+      ),
+    );
+    expect([...box.querySelectorAll('button')].map((b) => b.textContent ?? '')).toEqual([expect.stringMatching(/^Hold to pay/)]);
+  },
+);
+
 // Catches: "you opened it on another device" to somebody who only signed out and in, and "try it again" where nothing can be tried again.
 test.each([
   ['the phone', PhonePaid],
@@ -284,7 +440,7 @@ test.each([
     link = item({ ...loose, id: 'l2', kind: 'link', who: null, may: [] });
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="p1" at={0} />);
   expect(box.textContent).toMatch(
-    /opened here before you signed out, or on another device.* until .* Finish this one instead of a new one/,
+    /opened in another tab, on another device, or here before you signed out.* until .* Finish this one instead of a new one/,
   );
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="l2" at={0} />);
   expect(box.textContent).toMatch(/may still go out, until .* After that nothing leaves for it\./);

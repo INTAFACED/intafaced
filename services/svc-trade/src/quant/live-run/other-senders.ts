@@ -1,51 +1,39 @@
-import type { RecurringStore } from '../../recurring/store.js';
 import type { RecurringBuys } from '../../recurring/recurring-buys.js';
 import type { AgentOrders } from '../../venue/agent-orders.js';
-import type { PlanStore } from '../../venue/own-agent-plan-store.js';
 import type { OwnAgentPlans } from '../../venue/own-agent-plans.js';
+import type { VenueSpotConditionals } from '../../venue/spot-conditionals.js';
 import type { VenueAlgoOrders } from '../../venue/venue-algo.js';
-import type { VenueAlgoStore } from '../../venue/venue-algo-store.js';
 import type { Other } from './everything-off.js';
 
-const BUYS: ReadonlySet<string> = new Set(['active', 'suspended_insufficient_funds']);
-const PARTS: ReadonlySet<string> = new Set(['active', 'sending']);
-
 /**
- * What else opens something for a person without them: buys that repeat, orders sent in parts, the plans of their agents, and assistants with a key.
- * A plan that only guards a position is a way out and stays.
+ * What else opens something for a person without them: buys that repeat, orders sent in parts, the plans of their agents, assistants with a key,
+ * and entries that wait for a price. What only guards a position or closes one is a way out and stays.
  */
 export function otherSenders(deps: {
-  readonly buys: { readonly store: Pick<RecurringStore, 'listForUser'>; readonly door: Pick<RecurringBuys, 'pause'> } | null;
-  readonly parts: { readonly store: Pick<VenueAlgoStore, 'listForUser'>; readonly door: Pick<VenueAlgoOrders, 'cancel'> } | null;
-  readonly plans: { readonly store: Pick<PlanStore, 'runningFor'>; readonly door: Pick<OwnAgentPlans, 'stop'> } | null;
-  readonly assistants: Pick<AgentOrders, 'connections' | 'revoke'> | null;
+  readonly buys: Pick<RecurringBuys, 'acting' | 'turnOff'> | null;
+  readonly parts: Pick<VenueAlgoOrders, 'acting' | 'cancel'> | null;
+  readonly plans: Pick<OwnAgentPlans, 'acting' | 'stop'> | null;
+  readonly assistants: Pick<AgentOrders, 'acting' | 'revoke'> | null;
+  readonly entries: Pick<VenueSpotConditionals, 'buysWaiting' | 'cancelBuy'> | null;
 }): readonly Other[] {
-  const { buys, parts, plans, assistants } = deps;
+  const { buys, parts, plans, assistants, entries } = deps;
   const all: Other[] = [];
   if (buys)
-    all.push({
-      kind: 'recurring_buy',
-      on: async ({ userId }) => (await buys.store.listForUser(userId)).filter((one) => BUYS.has(one.status)).map((one) => one.ruleId),
-      stop: (principal, id) => buys.door.pause(principal, id),
-    });
+    all.push({ kind: 'recurring_buy', on: ({ userId }) => buys.acting(userId), stop: ({ userId }, id) => buys.turnOff(userId, id) });
   if (parts)
-    all.push({
-      kind: 'order_in_parts',
-      on: async ({ userId }) => (await parts.store.listForUser(userId)).filter((one) => PARTS.has(one.status)).map((one) => one.id),
-      stop: (principal, id) => parts.door.cancel(principal, id),
-    });
-  if (plans)
-    all.push({
-      kind: 'agent_plan',
-      on: async ({ userId }) =>
-        (await plans.store.runningFor(userId)).filter(({ rules }) => rules.kind !== 'stop').map((one) => one.agentId),
-      stop: (principal, id) => plans.door.stop(principal, id),
-    });
+    all.push({ kind: 'order_in_parts', on: ({ userId }) => parts.acting(userId), stop: (principal, id) => parts.cancel(principal, id) });
+  if (plans) all.push({ kind: 'agent_plan', on: ({ userId }) => plans.acting(userId), stop: (principal, id) => plans.stop(principal, id) });
   if (assistants)
     all.push({
       kind: 'assistant',
-      on: async (principal) => (await assistants.connections(principal)).map((one) => one.keyId),
+      on: (principal) => assistants.acting(principal),
       stop: (principal, id) => assistants.revoke(principal, id),
+    });
+  if (entries)
+    all.push({
+      kind: 'armed_entry',
+      on: ({ userId }) => entries.buysWaiting(userId),
+      stop: ({ userId }, id) => entries.cancelBuy(userId, id),
     });
   return all;
 }

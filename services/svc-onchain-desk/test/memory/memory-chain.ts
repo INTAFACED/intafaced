@@ -21,10 +21,10 @@ import {
   type Header,
   type Price,
 } from '../../src/chain/chain.js';
-import { NETWORK } from '@intafaced/onchain-desk-contract';
+import { NETWORK, type CowOrderWire } from '@intafaced/onchain-desk-contract';
 import { COW, TOKENS, tokenAt, type Token } from '../../src/chain/network.js';
 import { ACCOUNTS_ABI, COMPOSABLE_ABI, POLLER_ABI, REPEAT_ABI, SETTLEMENT_ABI, TOKEN_ABI } from '../../src/cow/abi.js';
-import { BALANCE_ERC20, digestInUid, DOMAIN, KIND_SELL, uidOf } from '../../src/cow/order.js';
+import { BALANCE_ERC20, digestInUid, DOMAIN, KIND_SELL, orderUid, uidOf } from '../../src/cow/order.js';
 import { planId, scheduleId, STOP_ORDER, type PlanParams } from '../../src/cow/plan.js';
 import { ONE } from '../../src/money.js';
 import { COW_STOP, COW_STOP_INPUT } from '../support/cow-stop.js';
@@ -388,6 +388,20 @@ export class MemoryChain {
       });
     }).ok;
 
+  /** Whoever has a signed order fills it for its least amount. Nobody at CoW is asked, and no list of ours: its signature is all it takes. */
+  settleSigned = (order: CowOrderWire, owner: Address): boolean =>
+    this.block((s, tell, now) => {
+      const uid = orderUid(order, owner);
+      if (now > BigInt(order.validTo)) no('GPv2: order expired');
+      if ((s.filled.get(uid) ?? 0n) !== 0n) no('GPv2: order filled');
+      const [sold, bought] = [BigInt(order.sellAmount), BigInt(order.buyAmount)];
+      const [sellToken, buyToken] = [lower(order.sellToken) as Address, lower(order.buyToken) as Address];
+      this.spend(s, sellToken, owner, COW.vaultRelayer.address, COW.settlement.address, sold);
+      s.balances.set(`${buyToken}:${lower(order.receiver)}`, this.balanceIn(s, buyToken, order.receiver) + bought);
+      s.filled.set(uid, sold);
+      tell({ kind: 'trade', owner: lower(owner), sellToken, buyToken, sold, bought, uid });
+    }).ok;
+
   // ------------------------------------------------------------------ the rule contracts: our two, and CoW's own for stops
 
   private rule(s: State, account: Address, params: PlanParams, now: bigint): Asked {
@@ -500,7 +514,9 @@ export class MemoryChain {
   events = async (from: bigint, to: bigint): Promise<ChainEvent[]> =>
     this.blocks.slice(Number(from), Number(to) + 1).flatMap((b) => [...b.events]);
   accountOf = async (wallet: Address): Promise<Address> => accountOf(wallet);
-  code = async (): Promise<Hex> => '0x60';
+  /** Ordinary wallets, which sign for themselves. Every other address has code. */
+  readonly people = new Set<string>();
+  code = async (address: Address): Promise<Hex | undefined> => (this.people.has(lower(address)) ? undefined : '0x60');
   balance = async (token: Address, owner: Address, at?: bigint | Hex): Promise<bigint> =>
     this.balanceIn(this.knownAt(at).state, token, owner);
   allowance = async (token: Address, { owner, spender }: { owner: Address; spender: Address }, at?: bigint | Hex): Promise<bigint> =>

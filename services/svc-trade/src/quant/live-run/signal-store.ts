@@ -119,6 +119,7 @@ const SignalRow = z.object({
   acted_at: z.date().nullable(),
   outcome: z.string().nullable(),
 });
+const NextSignalRow = SignalRow.extend({ is_overtaken: z.boolean() });
 const HeldRow = z.object({ at: z.date(), is_held: z.enum(['long', 'short', 'flat']) });
 const PersonRow = z.object({ revision: z.string(), reached_at: z.date().nullable() });
 const OrderRow = z.object({
@@ -198,6 +199,16 @@ const notionalOf = ({ size, price }: Pick<SignalOrder, 'size' | 'price'>): Amoun
 
 type Db = Sql | TransactionSql;
 
+export interface RunAccount {
+  readonly venueId: string;
+  readonly subAccount: string | null;
+}
+const nameOf = ({ venueId, subAccount }: RunAccount): string => `${venueId}:${subAccount ?? ''}`.toLowerCase();
+
+/** Of a run `s` with its record `r`: it trades, waits for a signature, or has something left to close or to hear about. */
+const mayStillSend = (db: Db) => db`(r.state IN ('signing', 'running', 'unknown') OR s.wants_flat OR EXISTS (
+  SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL))`;
+
 export class SignalStore {
   constructor(private readonly sql: Sql) {}
 
@@ -208,13 +219,13 @@ export class SignalStore {
   async begin(
     terms: Omit<SignalTerms, 'baseline' | 'wantsFlat'>,
     limits: RunLimits,
-    account: { readonly venueId: string; readonly subAccount: string | null },
+    account: RunAccount,
   ): Promise<'stored' | 'different' | 'in_use'> {
     const { userId, runId } = terms;
-    const holds = `${account.venueId}:${account.subAccount ?? ''}`.toLowerCase();
+    const holds = nameOf(account);
     if (!(await this.terms(terms))) {
       const isFree = await this.sql.begin(async (tx) => {
-        await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.signal_run:${holds}`}, 0))`;
+        await this.alone(tx, holds);
         await tx`
           UPDATE trade.quant_signal_runs s SET holds_account = NULL
           FROM trade.quant_live_runs r
@@ -223,7 +234,7 @@ export class SignalStore {
               SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL)`;
         const others = await tx`
           SELECT run_id FROM trade.quant_signal_runs WHERE holds_account = ${holds} AND NOT (user_id = ${userId} AND run_id = ${runId})`;
-        if (others.length > 0) return false;
+        if (others.length > 0 || (await this.movesMoney(tx, account))) return false;
         const made = await tx`
           INSERT INTO trade.quant_signal_runs
             (user_id, run_id, symbol, interval_ms, order_value, stop_percent, source, test_id, created_at, holds_account)
@@ -247,6 +258,52 @@ export class SignalStore {
       first[0] !== undefined &&
       sameLimits(limitsOf(first[0]), limits);
     return same ? 'stored' : 'different';
+  }
+
+  /** Whoever takes an account or takes money from it does so one after the other. */
+  private async alone(tx: TransactionSql, holds: string): Promise<void> {
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.signal_run:${holds}`}, 0))`;
+  }
+
+  private async movesMoney(db: Db, { venueId, subAccount }: RunAccount): Promise<boolean> {
+    const moves = await db`
+      SELECT s.run_id FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE r.venue_id = ${venueId} AND lower(r.sub_account) = lower(${subAccount ?? ''}) AND s.moves_money_since IS NOT NULL LIMIT 1`;
+    return moves.length > 0;
+  }
+
+  private async usesIt(db: Db, { venueId, subAccount }: RunAccount): Promise<boolean> {
+    const runs = await db`
+      SELECT s.run_id FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE r.venue_id = ${venueId} AND lower(r.sub_account) = lower(${subAccount ?? ''}) AND ${mayStillSend(db)} LIMIT 1`;
+    return runs.length > 0;
+  }
+
+  /** Whether a run trades on this account, waits for a signature or still closes something. */
+  async isInUse(account: RunAccount): Promise<boolean> {
+    return this.usesIt(this.sql, account);
+  }
+
+  /**
+   * Before money of a run that is over leaves its account. False: a run uses it. Until `moneyMoved` no other one gets it.
+   * `isKnown`: only what was signed before goes out again, so whoever took the account first can still let it go.
+   */
+  async moveMoney({ userId, runId }: RunKey, account: RunAccount, { at, isKnown }: { at: Date; isKnown: boolean }): Promise<boolean> {
+    return this.sql.begin(async (tx) => {
+      await this.alone(tx, nameOf(account));
+      if (await this.usesIt(tx, account)) return false;
+      await tx`
+        UPDATE trade.quant_signal_runs SET moves_money_since = CASE WHEN ${isKnown} THEN COALESCE(moves_money_since, ${at}) ELSE ${at} END
+        WHERE user_id = ${userId} AND run_id = ${runId}`;
+      return true;
+    });
+  }
+
+  /** `since`: a move that began later is somebody else's, and keeps the account. */
+  async moneyMoved({ userId, runId }: RunKey, since: Date): Promise<void> {
+    await this.sql`
+      UPDATE trade.quant_signal_runs SET moves_money_since = NULL
+      WHERE user_id = ${userId} AND run_id = ${runId} AND moves_money_since <= ${since}`;
   }
 
   async terms({ userId, runId }: RunKey): Promise<SignalTerms | null> {
@@ -277,7 +334,10 @@ export class SignalStore {
       UPDATE trade.quant_signal_runs SET baseline = ${formatAmount(baseline)} WHERE user_id = ${userId} AND run_id = ${runId} AND baseline IS NULL`;
   }
 
-  /** It trades no more, and `wantsFlat` says that what is open is still to be closed. Both at once, so that nothing in between can forget it. */
+  /**
+   * It trades no more, every opening that has not left is turned away, and `wantsFlat` says that what is open is still to be closed. All at once, so
+   * that nothing in between can forget it. An opening is turned away here or leaves in `mayLeave`: both change its one line, so never both.
+   */
   async stop(
     { userId, runId }: RunKey,
     stop: { readonly reason: LiveRunEndReason; readonly at: Date; readonly wantsFlat: boolean },
@@ -286,9 +346,12 @@ export class SignalStore {
       const stopped = await tx`
         UPDATE trade.quant_live_runs SET state = 'stopped', end_reason = ${stop.reason}, stopped_at = ${stop.at}, updated_at = now()
         WHERE user_id = ${userId} AND run_id = ${runId} AND state IN ('running', 'unknown') RETURNING run_id`;
-      if (stopped.length > 0)
-        await tx`UPDATE trade.quant_signal_runs SET wants_flat = ${stop.wantsFlat} WHERE user_id = ${userId} AND run_id = ${runId}`;
-      return stopped.length > 0;
+      if (stopped.length === 0) return false;
+      await tx`UPDATE trade.quant_signal_runs SET wants_flat = ${stop.wantsFlat} WHERE user_id = ${userId} AND run_id = ${runId}`;
+      await tx`
+        UPDATE trade.quant_live_run_orders SET state = 'refused', settled_at = ${stop.at}
+        WHERE user_id = ${userId} AND run_id = ${runId} AND state = 'admitted' AND NOT reduce_only`;
+      return true;
     });
   }
 
@@ -309,13 +372,12 @@ export class SignalStore {
     return rows.map((r) => ({ userId: r.user_id, runId: r.run_id }));
   }
 
-  /** The accounts of a person on which a run trades, waits for a signature or still closes something. */
+  /** The accounts of a person on which a run trades, waits for a signature or still closes something, or whose money is on its way home. */
   async busyAccounts({ userId, venueId, owner }: PersonKey): Promise<ReadonlySet<string>> {
     const rows = await this.sql<{ sub_account: string }[]>`
       SELECT r.sub_account FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
       WHERE r.user_id = ${userId} AND r.venue_id = ${venueId} AND lower(r.owner) = lower(${owner})
-        AND (r.state IN ('signing', 'running', 'unknown') OR s.wants_flat OR EXISTS (
-          SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL))`;
+        AND (${mayStillSend(this.sql)} OR s.moves_money_since IS NOT NULL)`;
     return new Set(rows.map((one) => one.sub_account.toLowerCase()));
   }
 
@@ -419,6 +481,25 @@ export class SignalStore {
     return rows[0] ? signalOf(rows[0]) : null;
   }
 
+  /**
+   * What is to be done now. Every way out is carried out, also one that is older than an entry which came in before it: alerts can overtake each
+   * other. Of the entries only the newest counts, and none that came in before a way out did.
+   */
+  async nextSignal({ userId, runId }: RunKey): Promise<(RunSignal & { readonly isOvertaken: boolean }) | null> {
+    const rows = await this.sql`
+      SELECT s.candle, s.target, s.received_at, s.acted_at, s.outcome, s.target <> 'flat' AND EXISTS (
+        SELECT 1 FROM trade.quant_run_signals f
+        WHERE f.user_id = s.user_id AND f.run_id = s.run_id AND f.target = 'flat' AND f.candle < s.candle AND f.received_at > s.received_at
+      ) AS is_overtaken
+      FROM trade.quant_run_signals s
+      WHERE s.user_id = ${userId} AND s.run_id = ${runId} AND s.acted_at IS NULL AND (s.target = 'flat' OR s.candle = (
+        SELECT max(candle) FROM trade.quant_run_signals WHERE user_id = ${userId} AND run_id = ${runId}
+      ))
+      ORDER BY s.target = 'flat' DESC, s.candle LIMIT 1`;
+    const [next] = NextSignalRow.array().parse(rows);
+    return next ? { ...signalOf(next), isOvertaken: next.is_overtaken } : null;
+  }
+
   async signals({ userId, runId }: RunKey, most: number): Promise<readonly RunSignal[]> {
     const rows = await this.sql`
       SELECT candle, target, received_at, acted_at, outcome FROM trade.quant_run_signals
@@ -495,15 +576,11 @@ export class SignalStore {
     return { revision: row.revision, reachedAt: row.reached_at };
   }
 
-  async noteReached({ userId, venueId, owner }: PersonKey, at: Date): Promise<void> {
+  /** Keeps the first moment of the day that began at `since`. */
+  async noteReached({ userId, venueId, owner }: PersonKey, at: Date, since: Date): Promise<void> {
     await this.sql`
-      UPDATE trade.quant_run_people SET reached_at = ${at} WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}`;
-  }
-
-  /** They began again. The loss of a day belongs to the accounts it was made on. */
-  async forgetReached({ userId, venueId, owner }: PersonKey): Promise<void> {
-    await this.sql`
-      UPDATE trade.quant_run_people SET reached_at = NULL WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}`;
+      UPDATE trade.quant_run_people SET reached_at = ${at}
+      WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner} AND (reached_at IS NULL OR reached_at < ${since})`;
   }
 
   // The orders
@@ -629,19 +706,20 @@ export class SignalStore {
       WHERE p.user_id = r.user_id AND p.venue_id = r.venue_id AND p.owner = r.owner`;
   }
 
-  /** The last word before an order is sent. False: it was called off, and it must not leave. */
-  async mayLeave(order: OrderKey): Promise<boolean> {
-    return this.turn(order, 'unknown');
+  /** The last word before an order is sent. False: it was called off, or its run trades no more, and it must not leave. A close still may. */
+  async mayLeave({ userId, runId, seq }: OrderKey): Promise<boolean> {
+    const leaves = await this.sql`
+      UPDATE trade.quant_live_run_orders o SET state = 'unknown'
+      WHERE o.user_id = ${userId} AND o.run_id = ${runId} AND o.seq = ${seq} AND o.state = 'admitted' AND (o.reduce_only OR EXISTS (
+        SELECT 1 FROM trade.quant_live_runs r WHERE r.user_id = o.user_id AND r.run_id = o.run_id AND r.state IN ('running', 'unknown')))
+      RETURNING o.seq`;
+    return leaves.length > 0;
   }
 
   /** Takes back an order that was not on its way yet. Of this and `mayLeave` only one is ever true. */
-  async callOff(order: OrderKey): Promise<boolean> {
-    return this.turn(order, 'refused');
-  }
-
-  private async turn({ userId, runId, seq }: OrderKey, state: 'unknown' | 'refused'): Promise<boolean> {
+  async callOff({ userId, runId, seq }: OrderKey): Promise<boolean> {
     const turned = await this.sql`
-      UPDATE trade.quant_live_run_orders SET state = ${state}
+      UPDATE trade.quant_live_run_orders SET state = 'refused'
       WHERE user_id = ${userId} AND run_id = ${runId} AND seq = ${seq} AND state = 'admitted' RETURNING seq`;
     return turned.length > 0;
   }

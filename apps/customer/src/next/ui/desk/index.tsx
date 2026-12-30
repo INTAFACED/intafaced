@@ -57,6 +57,7 @@ import {
   useShell,
   useStored,
   val,
+  type DeskEventState,
   type DeskOptions,
   type Intent,
   type Page,
@@ -724,7 +725,8 @@ function WorkspaceApp({
   const keeps = useRef(keepSettings);
   keeps.current = keepSettings;
   const setSettings = useCallback((next: DeskOptions) => keeps.current(next), []);
-  const [limit, limitTo] = useState<{ market: string; price: string; side?: 'long' | 'short' } | null>(null);
+  const [limit, limitTo] = useState<DeskEventState['limit']>(null);
+  const [pressed, press] = useState<DeskEventState['limit']>(null);
   const [instruction, instruct] = useState<Intent | null>(null);
   const [accepted, setAccepted] = useState<Draft | null>(null);
   /** Where the market on screen was chosen from. Another market, an order that was taken and leaving the desk all end it. */
@@ -772,11 +774,20 @@ function WorkspaceApp({
     },
     [drafts, tell, place.market],
   );
-  /** The ticket takes this price, and with it the market the price is of. */
+  // After a confirmed market switch the followers have registered their new market, including detached tickets.
+  // Address just one ticket before paint. A hidden tab must never inherit the click when it comes back.
+  useLayoutEffect(() => {
+    if (!pressed) return;
+    press(null);
+    const seats = drafts.seats(pressed.market);
+    if (seats.length === 1) limitTo({ ...pressed, seat: seats[0]! });
+    else if (seats.length > 1) tell(`Choose the ${called(pressed.market)} ticket you want to edit.`, false, 'ticket');
+    else tell(`Open the ${called(pressed.market)} ticket to edit this order.`, false, 'ticket');
+  }, [pressed, drafts, tell]);
   const take = useCallback((price: string, market: string, side?: 'long' | 'short') => {
-    setPlace((prev) => (prev.market === market ? prev : { page: 'desk', market }));
     instruct(null);
-    limitTo({ market, price, side });
+    limitTo(null);
+    press({ market, price, side });
   }, []);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
@@ -864,6 +875,7 @@ function WorkspaceApp({
     () => ({
       ...place,
       asking: null,
+      drafts,
       connected,
       tell,
       go,
@@ -886,12 +898,8 @@ function WorkspaceApp({
           tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
           return;
         }
-        if (market === place.market) take(price, market, side);
-        else if (drafts.has(market)) {
-          // That market has a ticket of its own on this desk. The other one stays as it is.
-          instruct(null);
-          limitTo({ market, price, side });
-        } else {
+        if (market === place.market || drafts.has(market)) take(price, market, side);
+        else {
           popup({ pressed: { price, market, side }, from: place.market });
           // It may have been pressed in a window of its own, and the question stands here.
           if (!document.hasFocus()) window.focus();
@@ -1104,6 +1112,7 @@ function WorkspaceApp({
                   keep={shutModal}
                   take={() => {
                     show(null);
+                    setPlace({ page: 'desk', market: modal.pressed.market });
                     take(modal.pressed.price, modal.pressed.market, modal.pressed.side);
                   }}
                 />

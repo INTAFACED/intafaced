@@ -73,6 +73,36 @@ const typed = (text: string, owns: boolean) => {
   return { draft: row?.thing.is === 'line' ? row.thing.said.draft : null, title: row?.title, off: row?.off, ghost };
 };
 
+// Catches: a single dot before three digits yielding a valid but unintended dollar size. The fee reader and the draft each accept exact decimals.
+it('keeps the original command and asks for an unambiguous dollar amount before review', () => {
+  for (const owns of [false, true]) {
+    const box = new Command(plug, { here: () => null, open: () => undefined, ...(owns ? { owns: true as const } : {}) });
+    box.open();
+    for (const text of ['buy 1.000 $ of btc', 'long btc $1.000 stop 2%', 'send 1.000 USD to Ana', 'move 1.000 USDC to my wallet']) {
+      box.type(text);
+      expect(box.read(), text).toMatchObject({ text, rows: [{ off: 'Type 1 or 1000.' }] });
+      box.run(box.read().rows[0]);
+      expect(box.read()).toMatchObject({ text, step: 'list' });
+    }
+  }
+  // A saved line can add the currency sign after the command box has read the words.
+  expect(plug.say('long btc $1.234 stop 2%', null)).toMatchObject({
+    draft: null,
+    problems: [{ weight: 'stops', words: 'Type 1.2340 or 1234.' }],
+  });
+  for (const [size, amount] of [
+    ['$1.2340', '1.234'],
+    ['$0.125', '0.125'],
+    ['1.000,50 $', '1000.5'],
+    ['$1,250.50', '1250.5'],
+    ['$1.234.567', '1234567'],
+    ['$1.001k', '1001'],
+  ]) {
+    expect(typed(`buy ${size} btc`, true).draft, size).toMatchObject({ size: { in: 'quote', amount } });
+  }
+  expect(typed('buy exactly 1.234 btc', true).draft).toMatchObject({ size: { in: 'base', amount: '1.234' } });
+});
+
 // Catches: "buy $99.75 btc" with "It is yours" on the Mac beside a grey "-PERP" that Tab takes, and a question about two markets on the phone.
 it('takes the coin for "buy" and the future for "long", and offers nothing else behind the words', () => {
   for (const line of ['buy $99.75 btc', 'buy btc $99.75', 'get $99.75 bitcoin']) {
@@ -516,4 +546,43 @@ it('answers every sentence that the empty search suggests to a visitor, and says
   });
   // Without anything to do it stays a question about their trades.
   expect(search('if btc goes to 47500')[0]).toMatchObject({ id: 'question' });
+});
+
+// Catches: a size typed for BTC returning on another market, or a held repeat key preparing another order.
+it('expires the trade line sooner after review and repeats only into review for the original market', () => {
+  const line = 'long $99.75 no stop';
+  let here = 'BTC-PERP',
+    time = 100_000;
+  const review = vi.fn(),
+    send = vi.fn();
+  const box = new Command({ ...plug, send }, { here: () => here, open: () => undefined, review }, { now: () => time });
+  const reopen = (after: number) => {
+    time += after;
+    box.open();
+    return box.read().text;
+  };
+  box.open(line);
+  box.close();
+  expect(reopen(89_999)).toBe(line);
+  box.close();
+  expect(reopen(90_000)).toBe('');
+  box.type(line);
+  box.key({ key: 'Enter' });
+  const btc = { do: 'open', market: 'BTC-PERP', side: 'long', size: { in: 'quote', amount: '99.75' } };
+  expect(review).toHaveBeenCalledWith(expect.objectContaining(btc));
+  expect(reopen(14_999)).toBe(line);
+  box.key({ key: 'Enter' });
+  expect(review).toHaveBeenCalledTimes(2);
+  expect(reopen(15_000)).toBe('');
+  box.type(line);
+  box.close();
+  here = 'xyz:NVDA-PERP';
+  expect(reopen(1)).toBe('');
+  const again = { key: '.', ctrlKey: true };
+  box.key({ ...again, repeat: true });
+  expect(review).toHaveBeenCalledTimes(2);
+  box.key(again);
+  expect(review).toHaveBeenCalledTimes(3);
+  expect(review).toHaveBeenLastCalledWith(expect.objectContaining(btc));
+  expect(send).not.toHaveBeenCalled();
 });

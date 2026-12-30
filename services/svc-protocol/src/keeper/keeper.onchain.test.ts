@@ -101,7 +101,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
   const store = new MemoryFollowStore();
   const using = () =>
     protectedAccountUse({
-      places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl }),
+      places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() }),
       open: () => keeperClient(rpcUrl),
       since: (chainId, account) => store.since(chainId, account),
       vouches: memoryVouches(),
@@ -186,8 +186,8 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
   // Catches: the contract, the keys a wallet really has and the text a guardian signs not fitting together on a chain, which the Foundry tests can't see.
   it('is found at its address, with the waits it was given', async () => {
     const waits = { slow: 60, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 };
-    const look = (at: Address) => keeperPlaces({ keepers: new Map([[chain.id, at]]), nodeOf: () => rpcUrl })();
-    expect(await look(keeper)).toEqual([{ state: 'ready', chainId: chain.id, keeper, waits }]);
+    const look = (at: Address) => keeperPlaces({ keepers: new Map([[chain.id, at]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() })();
+    expect(await look(keeper)).toEqual([{ state: 'ready', chainId: chain.id, keeper, waits, dollars: [] }]);
     expect(await look(coin)).toEqual([{ state: 'other_code', chainId: chain.id }]);
   });
 
@@ -195,7 +195,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     const pay = (to: Address, amount: bigint) => call('pay', [safe, coin, to, amount]);
     const said: Warning[] = [];
     const warnings = new ProtectedAccountWarnings({
-      places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl }),
+      places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() }),
       store,
       open: () => watchedChain(rpcUrl),
       publish: async (warning) => void said.push(warning),
@@ -454,7 +454,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await handedIn(fresh, call('setDaily', [safe, zeroAddress]))).toBe('done');
     const said: Warning['warning'][] = [];
     const warnings = new ProtectedAccountWarnings({
-      places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl }),
+      places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() }),
       store,
       open: () => watchedChain(rpcUrl),
       publish: async ({ warning }) => void said.push(warning),

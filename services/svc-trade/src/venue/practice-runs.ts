@@ -36,8 +36,12 @@ export interface PracticeRunsDeps {
   readonly working: (whose: RunOwner) => Promise<number>;
   /** How many strategies of theirs still trade or close something. That is said before an open position is: they hold it, not the desk. */
   readonly strategies?: ((whose: RunOwner) => Promise<number>) | undefined;
-  /** Another account stands there now. */
-  readonly turned: (whose: RunOwner) => Promise<void>;
+  /** What was told about an account, and stays with it. Said before another one takes its place, and again once one stands there. */
+  readonly told: {
+    /** `to`: the one that is asked back. Null: a fresh one. */
+    readonly leaves: (whose: RunOwner, turn: { readonly from: string; readonly to: string | null }) => Promise<void>;
+    readonly stands: (whose: RunOwner, now: { readonly account: string; readonly isFresh: boolean }) => Promise<void>;
+  };
 }
 
 class PracticeRunsError extends Error {
@@ -133,8 +137,18 @@ export function practiceRunsRouter(
       value: strategies > 0 ? { ...view, holds: 'still_working' as const } : withHolds(view, working > 0),
     };
   };
-  const turn = async (userId: string, { owner, turn: over }: { owner: string; turn: string }, change: Change): Promise<View> => {
-    const { venue, account, whose, deps: told, value } = await at(userId, owner);
+  const turn = async (
+    userId: string,
+    { owner, turn: over, run: to = null }: { owner: string; turn: string; run?: string | null },
+    change: Change,
+  ): Promise<View> => {
+    const {
+      venue,
+      account,
+      whose,
+      deps: { told },
+      value,
+    } = await at(userId, owner);
     // That turn is over: the press before this one, or another tab, did it already.
     if (value.turn !== over) return value;
     if (value.holds === 'still_working') return { ...value, refused: 'still_working' };
@@ -144,8 +158,11 @@ export function practiceRunsRouter(
         if (!isNotOfferedError(err)) warn('copy_unseen', err);
       });
     if (!copies.has(account)) await looks();
+    await told.leaves(whose, { from: value.stands, to });
     const after = viewOf(((await change(venue, account)) ?? unavailable()).value);
-    if (after.turn !== over) await Promise.all([told.turned(whose).catch((err: unknown) => warn('turn_untold', err)), looks()]);
+    const isTurned = after.turn !== over;
+    const now = { account: after.stands, isFresh: isTurned && to === null };
+    await Promise.all([told.stands(whose, now).catch((err: unknown) => warn('turn_untold', err)), isTurned ? looks() : null]);
     return after;
   };
   return router({

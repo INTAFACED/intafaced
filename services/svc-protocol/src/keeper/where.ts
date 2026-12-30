@@ -1,5 +1,5 @@
 import type { ProtectedAccountPlace } from '@intafaced/contracts/protocol-protected-account-procedures';
-import { createPublicClient, getAddress, http, keccak256, type Address, type Hex } from 'viem';
+import { createPublicClient, erc20Abi, getAddress, http, keccak256, type Address, type Hex } from 'viem';
 import { z } from 'zod';
 import { deployedCodeMatches, loadArtifact } from '../chain/artifacts.js';
 
@@ -37,6 +37,7 @@ export interface KeeperChain {
   chainId(): Promise<number>;
   code(at: Address): Promise<Hex | undefined>;
   read(at: Address, name: string): Promise<unknown>;
+  token(at: Address): Promise<{ symbol: string; decimals: number }>;
 }
 
 const { abi } = loadArtifact('AccountKeeper');
@@ -47,16 +48,25 @@ export function keeperChain(url: string): KeeperChain {
     chainId: () => client.getChainId(),
     code: (address) => client.getCode({ address }),
     read: (address, functionName) => client.readContract({ address, abi, functionName }),
+    async token(address) {
+      const [symbol, decimals] = await Promise.all([
+        client.readContract({ address, abi: erc20Abi, functionName: 'symbol' }),
+        client.readContract({ address, abi: erc20Abi, functionName: 'decimals' }),
+      ]);
+      return { symbol, decimals };
+    },
   };
 }
 
 export interface KeeperDeps {
   readonly keepers: ReadonlyMap<number, Address>;
   readonly nodeOf: (chainId: number) => string | undefined;
+  /** What the owner's setting counts as a dollar there. */
+  readonly dollarsOn: (chainId: number) => ReadonlySet<string>;
   readonly open?: (url: string) => KeeperChain;
 }
 
-export function keeperPlaces({ keepers, nodeOf, open = keeperChain }: KeeperDeps) {
+export function keeperPlaces({ keepers, nodeOf, dollarsOn, open = keeperChain }: KeeperDeps) {
   // Neither the code nor its waits can change once deployed, so a place found ready stays so. Anything else is asked again.
   const ready = new Map<number, ProtectedAccountPlace>();
 
@@ -76,7 +86,10 @@ export function keeperPlaces({ keepers, nodeOf, open = keeperChain }: KeeperDeps
     const seconds = async (name: string) => Number(await chain.read(keeper, name));
     const [slow, recovery, appeal] = await Promise.all([seconds('slowWait'), seconds('recoveryWait'), seconds('appealWait')]);
     const [overrule, silence, notice] = await Promise.all([seconds('overruleWait'), seconds('minSilence'), seconds('heirNotice')]);
-    return { state: 'ready', chainId, keeper, waits: { slow, recovery, appeal, overrule, silence, notice } };
+    const dollars = await Promise.all(
+      [...dollarsOn(chainId)].map(async (at) => ({ token: getAddress(at), ...(await chain.token(getAddress(at))) })),
+    );
+    return { state: 'ready', chainId, keeper, waits: { slow, recovery, appeal, overrule, silence, notice }, dollars };
   }
 
   return (): Promise<ProtectedAccountPlace[]> =>

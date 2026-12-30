@@ -745,7 +745,8 @@ function ownExitId(row: EntryExit): string | null {
 }
 
 function waitingExitsOf(prepared: PreparedVenueAction): Omit<EntryExit, 'id' | 'userId' | 'region' | Kept>[] {
-  const group = prepared.intent.kind === 'place_orders' ? entryWithExitsOf(prepared.intent.orders) : null;
+  if (prepared.intent.kind !== 'place_orders' || prepared.intent.protectEachFill) return [];
+  const group = entryWithExitsOf(prepared.intent.orders);
   if (!group || group.entry.timeInForce === 'IOC') return [];
   const entryKey = group.entry.clientOrderKey;
   return group.exits.flatMap(({ trigger, symbol, side }) =>

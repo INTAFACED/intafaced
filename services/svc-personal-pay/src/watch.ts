@@ -221,8 +221,11 @@ export class Watch {
             ).length === 1,
           sent: () => sql`UPDATE payments SET problem = NULL WHERE id = ${p.id} AND outcome IS NULL`,
           fail: async (why) => {
-            const problem = stops === null && (await network.balance(p.from_wallet)) < BigInt(p.units) ? 'money' : why;
-            await sql`UPDATE payments SET sent_at = now(), problem = ${problem} WHERE id = ${p.id} AND outcome IS NULL`;
+            const say = (problem: string) =>
+              sql`UPDATE payments SET sent_at = now(), problem = ${problem} WHERE id = ${p.id} AND outcome IS NULL`;
+            // Written down first: the network that didn't take it may not say either what there is.
+            await say(why);
+            if (stops === null && (await network.balance(p.from_wallet)) < BigInt(p.units)) await say('money');
           },
         },
       );
@@ -243,8 +246,10 @@ export class Watch {
           ).length === 1,
         sent: () => sql`UPDATE links SET problem = NULL WHERE id = ${l.id} AND outcome IS NULL`,
         fail: async (why) => {
-          const problem = l.seen === null && !back && (await network.balance(l.from_wallet)) < BigInt(l.units) ? 'money' : why;
-          await sql`UPDATE links SET sent_at = now(), problem = ${problem} WHERE id = ${l.id} AND outcome IS NULL`;
+          const say = (problem: string) =>
+            sql`UPDATE links SET sent_at = now(), problem = ${problem} WHERE id = ${l.id} AND outcome IS NULL`;
+          await say(why);
+          if (l.seen === null && !back && (await network.balance(l.from_wallet)) < BigInt(l.units)) await say('money');
         },
       });
     }

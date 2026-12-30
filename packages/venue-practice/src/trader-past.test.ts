@@ -43,8 +43,9 @@ const history = (all: readonly RealFill[], { newest, most, keeps = all.length }:
     funding: async () => [],
     moves: async () => ({ fromMs: null, lines: [] }),
     record: async () => ({ now: { worth: 0n, futures: 0n }, points: [{ atMs: 0, worth: parseAmount('1000'), made: 0n }], futures: [] }),
-    states: async () => [],
+    states: async () => [{ list: '', token: 0, worth: 0n, positions: [], atMs: END }],
     role: async () => ({ is: 'account' }),
+    others: async () => [],
   };
   return { asked, reads };
 };
@@ -105,6 +106,59 @@ it('two kinds of trades that end at different moments leave no trade out', async
   expect(body.knownFromMs).toBe(END - 40 * DAY);
 });
 
+// Catches: a trade made while the others were read, told as one that is missing, and one that is missing told as nothing.
+it('looks at what they hold before it reads their trades, and tells all trades up to now', async () => {
+  const later = fill(END + 60_000, 'later');
+  const { reads } = history([fill(END - DAY, 'before'), later], { newest: 20, most: 20 });
+  const order: string[] = [];
+  const list = { list: '', token: 0, worth: 0n, positions: [], atMs: END + 90_000 };
+  const { body } = await (
+    await door({
+      addresses: {
+        ...reads,
+        states: async () => [(order.push('holds'), list)],
+        fills: async (address, turn, opts) => (order.push('trades'), reads.fills(address, turn, opts)),
+        role: async () => ({ is: 'vault' }),
+        others: async () => [{ name: 'second', address: ADDRESS }],
+      },
+    })
+  )('account', question);
+  expect(order).toEqual(['holds', 'trades']);
+  expect(body).toMatchObject({ role: 'vault', others: 1, openAtMs: END + 90_000 });
+  expect(body.fills.map(({ id }: { id: string }) => id)).toEqual(['before:buy', 'later:buy']);
+  expect(JSON.stringify(body)).not.toContain(ADDRESS);
+});
+
+// Catches: a market the exchange has closed since, left out as if nobody could ever have followed there.
+it('names the markets that are gone, and what has to stand behind a position in the others', async () => {
+  const btc = { coin: 'BTC', dex: null, szDecimals: 5, maxLeverage: 40, onlyIsolated: false };
+  const listed = (): ListedCoin[] => [
+    {
+      ...btc,
+      marginTiers: [
+        { from: '0', maxLeverage: 40 },
+        { from: '150000000', maxLeverage: 20 },
+      ],
+    },
+  ];
+  const wanted = { coins: ['BTC', 'OLD', 'xyz:OLD', 'abc:OLD', '@107', 'PURR/USDC', '#12'] };
+  const markets = await door({ listed, dexs: ['xyz'] });
+  const { body } = await markets('markets', wanted);
+  expect(body.filter(({ gone }: { gone: boolean }) => gone).map(({ coin }: { coin: string }) => coin)).toEqual(['OLD', 'xyz:OLD']);
+  expect(body[0]).toMatchObject({
+    coin: 'BTC',
+    gone: false,
+    steps: [
+      { from: '0', mostLeverage: '40', keep: '0.0125', less: '0' },
+      { from: '150000000', mostLeverage: '20', keep: '0.025', less: '1875000' },
+    ],
+  });
+});
+
+it('says nothing about any market before it knows the list of them', async () => {
+  expect((await (await door({}))('markets', { coins: ['BTC'] })).status).toBe(503);
+});
+
 // Catches: a history the exchange has cut off that is told as if it were whole.
 it('says from when on the trades are known when the exchange has dropped the older ones', async () => {
   const all = Array.from({ length: 90 }, (_, day) => fill(END - (90 - day) * DAY + 5, String(day)));
@@ -112,6 +166,21 @@ it('says from when on the trades are known when the exchange has dropped the old
   const { body } = await (await door({ addresses: reads }))('account', question);
   expect(body.knownFromMs).toBe(all[50]?.atMs);
   expect(body.fills).toHaveLength(40);
+});
+
+// Catches: ten thousand trades of a machine read for minutes, with everybody else waiting, for an answer that nobody can say anything.
+it('asks for no older trades where even all of them would be too few days', async () => {
+  const asked = async (days: number) => {
+    // Ten trades reach over so many days, and the reader could go back three times as far.
+    const all = Array.from({ length: 200 }, (_, n) => fill(END - ((200 - n) * days * DAY) / 10 + 5, String(n)));
+    const told = history(all, { newest: 10, most: 1_000 });
+    const { body } = await (await door({ addresses: told.reads }))('account', question);
+    server.close();
+    return { pages: told.asked.length, trades: body.fills.length, days: Math.round((END - body.knownFromMs) / DAY) };
+  };
+  expect(await asked(3)).toEqual({ pages: 0, trades: 10, days: 3 });
+  // The control: a little slower, and two weeks can be known.
+  expect(await asked(4)).toMatchObject({ days: 16 });
 });
 
 // Catches: hours that are paid for twice or left out where one piece ends and the next begins, and trades that wait for them after all.

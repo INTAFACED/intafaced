@@ -12,7 +12,7 @@ import { Looks } from '../src/looks.js';
 import { Source } from '../src/source.js';
 import { openDatabase, Store, type Sql } from '../src/store.js';
 import { pretendExchange } from './pretend-exchange.js';
-import { holder, machine, NOW, scalper } from './traders.js';
+import { holder, machine, NOW, scalper, type Past } from './traders.js';
 
 const {
   holder: HOLDER,
@@ -25,6 +25,7 @@ const accountOf = (n: number) => `0x${String(n).padStart(40, '0')}`;
 /** Many who trade the same, for somebody who asks about all of them. */
 const crowd = Array.from({ length: 24 }, (_, n) => [accountOf(n + 1), scalper()] as const);
 
+let pasts: Map<string, Past>;
 let postgres: LocalPostgres;
 let sql: Sql;
 let exchange: Awaited<ReturnType<typeof pretendExchange>>;
@@ -52,7 +53,8 @@ afterAll(async () => {
 const running: { stop(): Promise<void> }[] = [];
 let log = '';
 beforeEach(async () => {
-  exchange = await pretendExchange(new Map([[HOLDER, holder()], [SCALPER, scalper()], [MACHINE, machine()], ...crowd]));
+  pasts = new Map([[HOLDER, holder()], [SCALPER, scalper()], [MACHINE, machine()], ...crowd]);
+  exchange = await pretendExchange(pasts);
   log = '';
 });
 afterEach(async () => {
@@ -223,7 +225,7 @@ it('tells what is certain of the trader as soon as their trades are read, and th
   const done = await ready('anna', id);
   expect(done.soFar).toBeNull();
   expect((await ask('anna', 'GET', '/v1/looks')).body).toMatchObject({
-    looks: [{ short: { verdict: 'more', money: '1000', between: EXAMPLES.holder.answer?.between } }],
+    looks: [{ short: { verdict: 'more', money: '1000', between: EXAMPLES.holder.answer?.between, few: false } }],
   });
 });
 
@@ -403,6 +405,47 @@ it.each([Busy, Early])('one whose next try comes just when the line is found emp
   });
   exchange.refuse(null);
   expect((await ready('anna', id)).answer).toMatchObject({ cannot: 'never_used' });
+});
+
+// Catches: a vault with the money of a thousand people told as one trader, and somebody with five accounts of whom one is looked at.
+it('refuses a vault in plain words, and says it when the same person has other accounts', async () => {
+  const [vault, sub, main] = [accountOf(901), accountOf(902), accountOf(903)];
+  const { reading, ...rest } = scalper();
+  const own = holder();
+  pasts.set(vault, { ...rest, reading: { ...reading, role: 'vault' } });
+  pasts.set(sub, { ...own, reading: { ...own.reading, role: 'sub-account' } });
+  pasts.set(main, { ...own, reading: { ...own.reading, others: 3 } });
+  const { create, ready } = service();
+  const refused = await ready('anna', (await create('anna', vault)).id);
+  expect(refused.answer).toMatchObject({ verdict: 'cannot', cannot: 'vault', left: null });
+  expect(refused.answer?.says.join(' ')).toContain('This is a vault');
+  expect(exchange.asked).toEqual([`account ${vault}`]);
+  for (const address of [sub, main]) {
+    const { answer } = await ready('anna', (await create('anna', address)).id);
+    expect(answer).toMatchObject({ verdict: 'unclear', unsure: ['sub_accounts'], left: EXAMPLES.holder.answer?.left });
+    expect(answer?.unknown.find(({ what }) => what === 'sub_accounts')?.words).toContain('other accounts');
+  }
+});
+
+// Catches: everybody behind a trader on a hundred markets waiting until all of those are read, half an hour or more.
+it('a trader on many markets is read in rounds, and those behind them go in between', async () => {
+  const many = accountOf(904);
+  const past = holder();
+  // They hold sixty more markets, so what holding cost comes in pieces of three days.
+  const open = Array.from({ length: 60 }, (_, n) => ({ coin: `xyz:C${n}`, size: '1' }));
+  pasts.set(many, { ...past, reading: { ...past.reading, open: [...past.reading.open, ...open] } });
+  const { create, ready } = service();
+  exchange.hold('funding');
+  const first = await create('anna', many);
+  await until('the first piece to be asked for', () => exchange.asked.includes('funding'), { good: Boolean, seconds: 20, everyMs: 5 });
+  const second = await create('boris', HOLDER);
+  exchange.letGo();
+  await ready('boris', second.id);
+  // The control: the first one isn't done, so without rounds the second one would still wait.
+  expect((await sql`SELECT state FROM looks WHERE id = ${first.id}`)[0]).toEqual({ state: 'reading' });
+  expect((await ready('anna', first.id)).answer?.left).toBe(EXAMPLES.holder.answer?.left);
+  // Every piece was asked for once.
+  expect(exchange.asked.filter((one) => one === 'funding')).toHaveLength(31 + 10);
 });
 
 // Catches: months of what holding cost read from the beginning again after every fault near their end.

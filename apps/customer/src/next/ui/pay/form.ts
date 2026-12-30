@@ -82,6 +82,14 @@ export function usePayForm(asked: PayAsked) {
     seek('');
     found(null);
   };
+  /** Everybody who is chosen, looked up again: a name can be another person's since. */
+  const lookAnew = async (): Promise<void> => {
+    const now = await Promise.all(who.map(async (p) => [keyOf(p), await pay.find(p.handle).catch(() => null)] as const));
+    if (!alive.current) return;
+    const is = new Map(now.flatMap(([k, p]) => (p && !isRefused(p) ? [[k, p] as const] : [])));
+    ask.current.clear();
+    choose((all) => all.map((p) => is.get(keyOf(p)) ?? p));
+  };
   const ask = useRef(new Map<string, Promise<Payee | null | Refused>>());
   const find = (handle: string): Promise<Payee | null | Refused> => {
     const was = ask.current.get(handle);
@@ -277,6 +285,7 @@ export function usePayForm(asked: PayAsked) {
     query,
     seek,
     lookUp,
+    lookAnew,
     hits,
     none,
     shares,

@@ -285,7 +285,9 @@ export const offerIn = (why: string): string | null => {
 export const chartIn = (text: string): string | null =>
   /\bon (?:the |a )?(?:\d+[ -]?)?(?:m|min|minutes?|h|hours?|hourly|d|days?|daily)[ -](?:charts?|candles?|timeframe)\b/i.exec(text)?.[0] ??
   null;
+/** Code never says its market: an id such as "S" or a variable is no coin, and the lab reads none from it either. */
 export function coinIn(text: string, coins: readonly string[]): string | null {
+  if (isPine(text)) return null;
   for (const word of text.match(/[A-Za-z0-9]+/g) ?? []) {
     const named = CALLED[word.toLowerCase()];
     if (named) return named;

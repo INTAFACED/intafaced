@@ -93,6 +93,11 @@ function Room({ plug, part, back, door }: { plug: Plug; part: LabPart; back: () 
     (document.activeElement as HTMLElement | null)?.blur();
     top.current?.querySelector('.lab-back, .lab-asks')?.scrollIntoView({ block: 'nearest' });
   }, [asked, lab.at]);
+  // Why a press did nothing stands above the chart, screens away from the coins and numbers at the foot.
+  const { no } = lab;
+  useEffect(() => {
+    if (no && lab.at) top.current?.querySelector('.lab-no')?.scrollIntoView({ block: 'center' });
+  }, [no, lab.at]);
   // A wait of minutes stands where they look, and not under what they have read.
   const isLong = lab.waits !== null && !lab.at;
   useEffect(() => {

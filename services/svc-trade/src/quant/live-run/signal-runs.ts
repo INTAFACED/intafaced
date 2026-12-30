@@ -15,14 +15,25 @@ import {
 import { stopWorstPrice } from '../../venue/close-slippage.js';
 import { DayCounter, DayUnreadError, startOfUtcDay } from '../../venue/daily-loss.js';
 import { inForce, reachedOn } from '../../venue/daily-loss-limit.js';
-import type { DailyLossLimitStore } from '../../venue/daily-loss-limit-store.js';
+import type { DailyLossLimitStore, DailyLossRecord } from '../../venue/daily-loss-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-door.js';
 import { venueBoundPrice } from '../../venue/venue-price.js';
 import type { AskLab } from './lab-wants.js';
 import { lossAtStop, openingRefusal, type LimitRefusal } from './run-limits.js';
 import type { NewOrder, PersonKey, RunSignal, SignalOrder, SignalStore, SignalTerms } from './signal-store.js';
 import type { LiveRunEndReason, LiveRunRecord, LiveRunStore } from './store.js';
-import { accountNow, madeSinceOpened, movedAgainst, openPosition, Unreadable, wholeDay, type AccountNow } from './whole-day.js';
+import {
+  accountNow,
+  accountStands,
+  madeSinceOpened,
+  movedAgainst,
+  openPosition,
+  Unreadable,
+  wholeDay,
+  withDay,
+  type AccountNow,
+  type AccountStands,
+} from './whole-day.js';
 
 /** So far from the middle an opening may fill. A trade that costs more than this to get into isn't the one that was tested. */
 const ENTRY_BPS = parseAmount('30');
@@ -38,8 +49,8 @@ const [SILENT_CANDLES, SILENT_MS] = [3, 15 * 60_000];
 const PRICE_LASTS_MS = 15_000;
 /** Between two tries to close something that the exchange refuses. */
 const [FIRST_PAUSE_MS, LONGEST_PAUSE_MS] = [1_000, 60_000];
-/** How often the whole of a person is looked at while no order asks for it. */
-const PERSON_EVERY_MS = 30_000;
+/** How often the whole of a person is looked at while no order asks for it, and once half of their own limit is lost. */
+const [PERSON_EVERY_MS, PERSON_NEAR_MS] = [30_000, 3_000];
 /** Between two questions about the same candle. */
 const ASK_AGAIN_MS = 3_000;
 /** The lab knows this many candles back, and what was held before those changes nothing any more. */
@@ -71,6 +82,8 @@ export interface SignalRunsDeps {
   readonly asks?: AskLab | null;
   readonly now: () => Date;
   readonly days?: DayCounter;
+  /** False: `TRADE_STRATEGY_RUNS` is off. None starts and none opens anything; what runs is still watched, closed, and its money comes home. */
+  readonly isOn: boolean;
 }
 
 /** A position of a run. `stop`: the order at the exchange that closes all of it, and about what that costs from here. Null: nothing protects it. */
@@ -92,6 +105,7 @@ export const ENDED_BECAUSE: Record<LiveRunEndReason, string> = {
   // Also said when one more trade would fit into the limit, but not into what is left of it.
   daily_loss: 'What you let it lose in one day is used up, or its next trade could have lost more than is left of it.',
   total_loss: 'What you let it lose in total is used up, or its next trade could have lost more than is left of it.',
+  person_daily_loss: 'You reached your own limit for the day, so all your strategies stopped.',
   unprotected: 'Its position stood without a stop, so it was closed.',
   strategy_failed: 'The strategy stopped answering.',
   service_away: 'It could not be run for a day, or its account is gone.',
@@ -128,7 +142,7 @@ export class SignalRuns {
   private readonly days: DayCounter;
   /** The runs whose position was seen without a whole stop on the last look. One look can fall between a stop and its trade. */
   private readonly bare = new Set<string>();
-  private readonly personSeen = new Map<string, number>();
+  private readonly personSeen = new Map<string, { readonly limit: Amount; readonly next: number }>();
   private readonly trouble = new Map<string, string>();
   /** When each run asked last, and whether its answer is still on its way. */
   private readonly asked = new Map<string, { readonly at: number; isOpen: boolean }>();
@@ -140,6 +154,10 @@ export class SignalRuns {
 
   get store(): SignalStore {
     return this.deps.store;
+  }
+
+  get isOn(): boolean {
+    return this.deps.isOn;
   }
 
   get largestOrder(): Amount | null {
@@ -156,21 +174,20 @@ export class SignalRuns {
       return void (await this.stop(r, 'service_away', true));
     try {
       const venue = await this.deps.door.venue();
-      const isSettled = await this.settleEarlier(r, hands);
+      const settled = await this.settledEarlier(r, hands);
+      const { isSettled } = settled;
       const open = await this.openOf(venue, r);
       await this.deps.runs.beat(r.userId, r.runId, now, { ticks: r.strategyState.ticks + 1 });
       // What closes goes on also while the figures of the day can't be read. What opens reads them itself, or doesn't open.
-      const watched = await this.watch(r, terms, { venue, isSettled }).then(
-        (ends) => ({ ends, error: null }),
-        (error: unknown) => ({ ends: null, error }),
-      );
+      const watched = await this.watch(r, terms, { venue, isSettled });
       if (watched.ends) return void (await this.stop(r, watched.ends, true));
       if (isSettled) {
         // Before anything of this look trades, so that the answer is about what was held when the candle closed.
         await this.ask(r, terms, open);
         await this.follow(r, terms, { venue, open, hands });
       }
-      if (watched.error !== null) throw watched.error;
+      const error = settled.error ?? watched.error;
+      if (error !== null) throw error;
       this.trouble.delete(r.runId);
     } catch (error) {
       if (isGone(error)) return this.accountIsGone(r);
@@ -226,36 +243,59 @@ export class SignalRuns {
 
   // What must end it
 
+  /**
+   * Every reason to end it, each looked at by itself: one that can't be read hides none of the others. `error`: the first thing that couldn't be
+   * read, for whoever has to be told.
+   */
   private async watch(
     r: LiveRunRecord,
     terms: SignalTerms,
     { venue, isSettled }: { venue: UserVenue; isSettled: boolean },
-  ): Promise<LiveRunEndReason | null> {
-    const own = await this.look(venue, accountOf(r));
-    const ends = await this.mustEnd(r, terms, { venue, own, isSettled });
-    if (ends === null) await this.lookAtPerson(venue, r, own);
-    return ends;
+  ): Promise<{ readonly ends: LiveRunEndReason | null; readonly error: unknown }> {
+    const errors: unknown[] = [];
+    const read = async <T>(does: () => Promise<T>): Promise<T | null> => {
+      try {
+        return await does();
+      } catch (error) {
+        errors.push(error);
+        return null;
+      }
+    };
+    const account = accountOf(r);
+    const [limits, stands, day] = await Promise.all([
+      this.store.limits(r, this.deps.now()),
+      read(() => accountStands(venue, account, this.feeBps(venue, account))),
+      read(() => this.days.count(venue, account, { asset: this.deps.asset, since: startOfUtcDay(this.deps.now()) })),
+    ]);
+    if (!limits) throw new Error(`run ${r.runId} has no limits`);
+    const gone = errors.find(isGone);
+    if (gone) throw gone;
+    const { totalLoss, dailyLoss } = limits.limits;
+    const own = stands && day && withDay(stands, day);
+    const reasons: readonly (readonly [LiveRunEndReason, () => Promise<boolean>])[] = [
+      ['total_loss', async () => compare(lost(await this.totalOf(venue, r, terms)), totalLoss) >= 0],
+      ['daily_loss', async () => day !== null && compare(lost(day.result), dailyLoss) >= 0],
+      ['unprotected', async () => stands !== null && isSettled && this.isUnprotected(r, stands)],
+      ['strategy_failed', async () => this.isSilent(r, terms)],
+      ['person_daily_loss', async () => this.isPersonsDayOver(venue, r, own)],
+    ];
+    for (const [reason, holds] of reasons) if (await read(holds)) return { ends: reason, error: null };
+    return { ends: null, error: errors[0] ?? null };
   }
 
-  private async mustEnd(
-    r: LiveRunRecord,
-    terms: SignalTerms,
-    { venue, own, isSettled }: { venue: UserVenue; own: AccountNow; isSettled: boolean },
-  ): Promise<LiveRunEndReason | null> {
-    const held = await this.store.limits(r, this.deps.now());
-    if (!held) throw new Error(`run ${r.runId} has no limits`);
-    const total = await this.totalOf(venue, r, terms);
-    if (compare(lost(total), held.limits.totalLoss) >= 0) return 'total_loss';
-    if (compare(lost(own.day), held.limits.dailyLoss) >= 0) return 'daily_loss';
-    const isBare = isSettled && own.open.some((one) => !one.covered);
-    if (isBare && this.bare.has(r.runId)) return 'unprotected';
+  /** One look can fall between a stop and its trade, so it takes two in a row. */
+  private isUnprotected(r: LiveRunRecord, { open }: AccountStands): boolean {
+    const isBare = open.some((one) => !one.covered);
+    if (isBare && this.bare.has(r.runId)) return true;
     if (isBare) this.bare.add(r.runId);
     else this.bare.delete(r.runId);
-    if (terms.source === 'strategy') {
-      const heard = (await this.store.latestSignal(r))?.candle ?? r.startedAt ?? r.createdAt;
-      if (this.deps.now().getTime() - heard.getTime() > Math.max(SILENT_CANDLES * terms.intervalMs, SILENT_MS)) return 'strategy_failed';
-    }
-    return null;
+    return false;
+  }
+
+  private async isSilent(r: LiveRunRecord, terms: SignalTerms): Promise<boolean> {
+    if (terms.source !== 'strategy') return false;
+    const heard = (await this.store.latestSignal(r))?.candle ?? r.startedAt ?? r.createdAt;
+    return this.deps.now().getTime() - heard.getTime() > Math.max(SILENT_CANDLES * terms.intervalMs, SILENT_MS);
   }
 
   /** What it made since it began. What its account made before that isn't its own. */
@@ -267,14 +307,37 @@ export class SignalRuns {
     return sub(made, noted);
   }
 
-  /** The person's own limit is looked at even while no run asks for anything: once reached, it holds for the day, also when a price comes back. */
-  private async lookAtPerson(venue: UserVenue, r: LiveRunRecord, own: AccountNow): Promise<void> {
+  /**
+   * Whether the person's own limit was reached while this run traded. It holds for the day, also when a price comes back. The whole of them is
+   * counted now and then, more often once half of the limit is lost, and at once after they changed it. One that was reached before this run began
+   * doesn't end it: it holds nothing, and opens nothing before the day turns.
+   */
+  private async isPersonsDayOver(venue: UserVenue, r: LiveRunRecord, own: AccountNow | null): Promise<boolean> {
     const person = personOf(r);
     const id = `${person.userId}:${person.owner}`;
     const now = this.deps.now().getTime();
-    if (now - (this.personSeen.get(id) ?? 0) < PERSON_EVERY_MS) return;
-    await this.personNow(venue, r, own);
-    this.personSeen.set(id, now);
+    const record = await this.deps.personLimits.get(person);
+    const rule = record && inForce(record, this.deps.now());
+    if (!rule?.active) return false;
+    const { limit } = rule.active;
+    let reachedAt = await this.reachedToday(person, rule);
+    const seen = this.personSeen.get(id);
+    if (reachedAt === null && (seen === undefined || seen.limit !== limit || now >= seen.next)) {
+      if (!own) throw new Unreadable('what this account made today can’t be read, so nobody knows whether you reached your own limit');
+      const whole = await this.personNow(venue, r, own);
+      reachedAt = whole.reachedAt;
+      const isNear = compare(mul(lost(whole.day), TWO), limit) >= 0;
+      this.personSeen.set(id, { limit, next: now + (isNear ? PERSON_NEAR_MS : PERSON_EVERY_MS) });
+    }
+    return reachedAt !== null && reachedAt > (r.startedAt ?? r.createdAt);
+  }
+
+  /** When their limit was first seen reached today, whether the desk saw it or a run. */
+  private async reachedToday(person: PersonKey, rule: DailyLossRecord): Promise<Date | null> {
+    const since = startOfUtcDay(this.deps.now());
+    const byRuns = (await this.store.person(person)).reachedAt;
+    const all = [reachedOn(rule, since), byRuns !== null && byRuns >= since ? byRuns : null].filter((at) => at !== null);
+    return all.toSorted((x, y) => +x - +y)[0] ?? null;
   }
 
   private async personNow(venue: UserVenue, r: LiveRunRecord, own: AccountNow) {
@@ -282,13 +345,12 @@ export class SignalRuns {
     const now = this.deps.now();
     const record = await this.deps.personLimits.get(person);
     const rule = record && inForce(record, now);
-    if (!rule?.active) return { limit: null, reached: false, day: own.day, lossAtStops: ZERO, asOf: own.asOf };
+    if (!rule?.active) return { limit: null, reached: false, reachedAt: null, day: own.day, lossAtStops: ZERO, asOf: own.asOf };
     if (rule.asset !== this.deps.asset)
       throw new Unreadable(`your daily limit is in ${rule.asset}, and this run trades in ${this.deps.asset}`);
     // It counts as a hard one here, also when it only warns on the desk: nobody is there to read a warning.
     const { limit } = rule.active;
     const since = startOfUtcDay(now);
-    const { reachedAt } = await this.store.person(person);
     const whole = await wholeDay(
       venue,
       { of: accountOf(r), now: own },
@@ -300,13 +362,13 @@ export class SignalRuns {
         runs: await this.accountsOfRuns(person),
       },
     );
-    const isNow = compare(lost(whole.day), limit) >= 0;
-    if (isNow && (reachedAt === null || reachedAt < since)) {
+    const reachedAt = (await this.reachedToday(person, rule)) ?? (compare(lost(whole.day), limit) >= 0 ? now : null);
+    if (reachedAt !== null) {
       // The desk reads the first note, and with it nothing of theirs opens until the day turns. A limit that only warns there stops the runs alone.
-      if (rule.active.mode === 'blocking') await this.deps.personLimits.noteReached(person, now, since);
-      await this.store.noteReached(person, now);
+      if (rule.active.mode === 'blocking') await this.deps.personLimits.noteReached(person, reachedAt, since);
+      await this.store.noteReached(person, reachedAt, since);
     }
-    return { limit, reached: isNow || reachedOn(rule, since) !== null || (reachedAt !== null && reachedAt >= since), ...whole };
+    return { limit, reached: reachedAt !== null, reachedAt, ...whole };
   }
 
   private async accountsOfRuns({ userId, venueId, owner }: PersonKey): Promise<ReadonlySet<string>> {
@@ -365,8 +427,8 @@ export class SignalRuns {
     terms: SignalTerms,
     at: { venue: UserVenue; open: readonly UserVenuePosition[]; hands: RunHands },
   ): Promise<void> {
-    const signal = await this.store.latestSignal(r);
-    if (!signal || signal.actedAt) return;
+    const signal = await this.store.nextSignal(r);
+    if (!signal) return;
     const outcome = await this.act(r, { terms, signal }, at);
     if (outcome === null) return;
     await this.store.acted(r, signal.candle, { at: this.deps.now(), outcome });
@@ -377,7 +439,7 @@ export class SignalRuns {
   /** Null: not done yet, and the next look goes on with it. */
   private async act(
     r: LiveRunRecord,
-    { terms, signal }: { terms: SignalTerms; signal: RunSignal },
+    { terms, signal }: { terms: SignalTerms; signal: RunSignal & { readonly isOvertaken: boolean } },
     { venue, open, hands }: { venue: UserVenue; open: readonly UserVenuePosition[]; hands: RunHands },
   ): Promise<string | null> {
     const earlier = await this.store.order(r, signalOrderKey(r.runId, signal.candle, 'open'));
@@ -387,6 +449,7 @@ export class SignalRuns {
         : earlier.state === 'accepted'
           ? 'opened'
           : 'not opened: the exchange did not take the order';
+    if (signal.isOvertaken) return 'not opened: a way out came in after it';
     const held = open.find((one) => one.symbol === terms.symbol);
     if ((held?.side ?? 'flat') === signal.target) return held ? 'held' : 'flat';
     if (held) {
@@ -408,7 +471,7 @@ export class SignalRuns {
     { venue, hands }: { venue: UserVenue; hands: RunHands },
   ): Promise<string | null> {
     if (signal.target === 'flat') return 'flat';
-    if (!hands.mayOpen) return 'not opened: this run is held back right now';
+    if (!hands.mayOpen || !this.deps.isOn) return 'not opened: this run is held back right now';
     const person = personOf(r);
     const side = signal.target === 'long' ? 'buy' : 'sell';
     for (let read = 1; read <= READS; read += 1) {
@@ -553,6 +616,14 @@ export class SignalRuns {
     return true;
   }
 
+  /** An order whose end can't be read holds back what opens. It holds back no limit, and nothing that closes. */
+  private async settledEarlier(r: LiveRunRecord, hands: RunHands): Promise<{ readonly isSettled: boolean; readonly error: unknown }> {
+    return this.settleEarlier(r, hands).then(
+      (isSettled) => ({ isSettled, error: null }),
+      (error: unknown) => ({ isSettled: false, error }),
+    );
+  }
+
   /**
    * What became of every order whose end isn't known. An entry is only ever asked about. A close is sent again too, as the same signed order,
    * which the exchange takes once. False: at least one is still open, so nothing new is sent.
@@ -631,10 +702,14 @@ export class SignalRuns {
   private async finish(r: LiveRunRecord, terms: SignalTerms, hands: RunHands): Promise<void> {
     try {
       const venue = await this.deps.door.venue();
-      const isSettled = await this.settleEarlier(r, hands);
-      if (!terms.wantsFlat) return;
+      const { isSettled, error } = await this.settledEarlier(r, hands);
+      if (!terms.wantsFlat) {
+        if (error !== null) throw error;
+        return;
+      }
       const open = await this.openOf(venue, r);
       for (const one of open) await this.close(r, one, { venue, hands, key: `${endKey(r.runId)}:${one.symbol}`, kind: 'liquidate' });
+      if (error !== null) throw error;
       if (open.length > 0 || !isSettled) return;
       await this.store.wantFlat(r, false);
       await this.log(r, 'flat', 'Nothing of this run is open any more.');

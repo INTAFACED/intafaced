@@ -41,6 +41,7 @@ import {
   time,
   tone,
   units,
+  useAccountScope,
   useFeed,
   useMarket,
   useNow,
@@ -855,6 +856,7 @@ const UNREAD = /^(Unknown|Check|Unconfirmed|Waiting)/;
 const READ_AGAIN_MS = 5000;
 function Receipt({
   out: answer,
+  accountUnread = false,
   sealed,
   close,
   since,
@@ -863,6 +865,7 @@ function Receipt({
   brought,
 }: {
   out: Outcome;
+  accountUnread?: boolean;
   sealed: Reviewed;
   close: () => void;
   since: number;
@@ -873,35 +876,27 @@ function Receipt({
 }) {
   const { go, popup, market: shown } = useShell(),
     p = usePlug(),
-    positions = useFeed(p.positions),
-    orders = useFeed(p.orders),
+    positions = useFeed(accountUnread ? NOT_YET : p.positions),
+    orders = useFeed(accountUnread ? NOT_YET : p.orders),
     holds = useFeed(p.holds);
   const d = sealed.draft,
     market = 'market' in d ? d.market : null;
   const listed = useFeed(p.markets);
   const coinStop = d.do === 'protect' && val(listed)?.some((m) => m.id === market && m.kind === 'spot');
-  const fresh = positions.is === 'known' && positions.at >= since;
-  // After this position disappears, a new trade in the same market doesn't belong on the old receipt.
+  // An execution is history. Its position and exits still need a current read.
+  const [later, advance] = useState<Made['record']>(null);
   const [stood, stands] = useState<'open' | 'gone' | null>(null);
   const over = stood === 'gone';
-  const pos = fresh && !over ? positions.value.find((r) => r.market === market) : null;
-  if (pos && stood === null) stands('open');
-  if (fresh && !pos && stood === 'open') stands('gone');
-  const staleSide = val(positions)?.find((r) => r.market === market)?.side;
-  const receiptSide = coinStop
-    ? ('coin' as const)
-    : pos
-      ? pos.side
-      : draftExitSide(d, beforeSide ?? (fresh ? undefined : staleSide), false);
   // A resting limit can fill after the acknowledgement. Only its own execution record can advance the receipt.
   // A position alone might be from another order, and an attached exit has its own fills.
-  const records = useFeed(p.records ?? NORECORDS);
+  const records = useFeed(accountUnread ? NOT_YET : (p.records ?? NORECORDS));
   const made = madeBy(val(records) ?? null, answer);
   const record = made.record;
-  const later =
+  let closedByExit = false;
+  if (
+    !over &&
     answer.result === 'accepted' &&
     d.do === 'open' &&
-    d.kind === 'limit' &&
     records.is === 'known' &&
     records.at >= since &&
     record &&
@@ -909,30 +904,49 @@ function Receipt({
     record.side === (d.side === 'long' ? 'buy' : 'sell') &&
     !record.asked?.closesOnly &&
     record.did &&
-    cmp(record.size, answer.filled) > 0 &&
     sealed.preview.size &&
     cmp(record.size, sealed.preview.size) <= 0
-      ? record
-      : null;
-  // A position read before this fill cannot prove that its stop is missing.
-  const status =
-    pos && (!later || (positions.is === 'known' && positions.at >= later.at && d.do === 'open' && pos.side === d.side))
-      ? coverage(pos)
-      : null;
+  ) {
+    // The whole trade can fit between position reads. While the entry can still fill, even a close can be followed by another opening.
+    closedByExit =
+      (record.did === 'opened' || record.did === 'added') &&
+      record.state !== 'waits' &&
+      cmp(record.size, sealed.preview.size) === 0 &&
+      records.value.some(
+        (exit) =>
+          exit.did === 'closed' &&
+          exit.market === record.market &&
+          exit.side !== record.side &&
+          exit.asked?.closesOnly &&
+          exit.asked.trigger &&
+          exit.at >= record.at &&
+          answer.orders.some((id) => id.toLowerCase() === exit.id.toLowerCase()),
+      );
+    if (closedByExit || (d.kind === 'limit' && cmp(record.size, later?.size ?? answer.filled) > 0)) advance(record);
+  }
+  const fresh = positions.is === 'known' && positions.at >= since && (!later || positions.at >= later.at);
+  const pos = fresh && !over ? positions.value.find((r) => r.market === market) : null;
+  // A partial fill can be stopped out and the rest open a new position. Only follow a disappearance after the full entry.
+  const complete =
+    d.do !== 'open' ||
+    d.kind !== 'limit' ||
+    (answer.result === 'accepted' && sealed.preview.size && cmp(later?.size ?? answer.filled, sealed.preview.size) === 0);
+  if (closedByExit || (fresh && !pos && stood === 'open')) stands('gone');
+  else if (complete && pos && stood === null) stands('open');
+  const staleSide = val(positions)?.find((r) => r.market === market)?.side;
+  const receiptSide = coinStop
+    ? ('coin' as const)
+    : pos
+      ? pos.side
+      : draftExitSide(d, beforeSide ?? (fresh ? undefined : staleSide), false);
+  const status = pos && (!later || (d.do === 'open' && pos.side === d.side)) ? coverage(pos) : null;
   const out =
     later && answer.result === 'accepted' && d.do === 'open'
       ? {
           ...answer,
           filled: later.size,
           price: later.price,
-          protected:
-            !!pos &&
-            pos.side === d.side &&
-            positions.is === 'known' &&
-            positions.at >= later.at &&
-            pos.openedAt !== null &&
-            pos.openedAt <= later.at &&
-            !!(status?.full || status?.all),
+          protected: !!pos && pos.side === d.side && pos.openedAt !== null && pos.openedAt <= later.at && !!(status?.full || status?.all),
         }
       : answer;
   const watch = out.result === 'accepted' && out.protected && (status?.full || status?.all) ? market : null;
@@ -1600,6 +1614,8 @@ export function Review({
     lock = useRef(false),
     quit = useRef<AbortController>(null),
     sentAt = useRef(0),
+    scope = useFeed(p.noticeScope ?? NOT_YET),
+    sentFor = useRef<string | null>(null),
     heldSide = useRef<Side | undefined>(undefined);
   const [left, leaves] = useState(false),
     [asked, ask] = useState(false);
@@ -1608,6 +1624,9 @@ export function Review({
     [out, result] = useState<Outcome | null>(null);
   const visits = useVisits(),
     changed = useReviewChanged(p, busy || !!out),
+    anotherAccount =
+      changed || (sentFor.current !== null && scope.is === 'known' && scope.value !== null && sentFor.current !== scope.value),
+    accountUnread = sentFor.current !== null && (scope.is !== 'known' || scope.value === null),
     dismiss = changed && !busy && !out;
   useEffect(() => {
     if (dismiss) close();
@@ -1755,7 +1774,8 @@ export function Review({
   const keep = useStored<Kept | null>('receipt', null)[1];
   // Only a new answer is kept, with the review it answers.
   const file = useEffectEvent(() => {
-    if (!changed && out && sealed && !('refused' in sealed) && isTrade(sealed.draft, out)) keep({ at: sentAt.current, out, sealed });
+    if (!anotherAccount && !accountUnread && out && sealed && !('refused' in sealed) && isTrade(sealed.draft, out))
+      keep({ at: sentAt.current, out, sealed });
   });
   useEffect(() => file(), [out]);
   function refresh() {
@@ -1797,6 +1817,7 @@ export function Review({
     setSealed(read);
     refuse(null);
     sentAt.current = Date.now();
+    sentFor.current = val(scope) ?? null;
     heldSide.current = 'market' in d ? val(p.positions.read())?.find((r) => r.market === d.market)?.side : undefined;
     setBusy(true);
     leaves(false);
@@ -1900,8 +1921,11 @@ export function Review({
         )
       ) : late ? (
         <Late told={late} draft={draft} close={close} />
+      ) : anotherAccount && out?.result === 'accepted' && sealed.draft.do === 'open' ? (
+        <OtherAccount close={close} />
       ) : out ? (
         <Receipt
+          accountUnread={sealed.draft.do === 'open' && accountUnread}
           brought={brought}
           since={sentAt.current}
           beforeSide={heldSide.current}
@@ -1927,15 +1951,35 @@ export function Review({
     </Window>
   );
 }
+function OtherAccount({ close }: { close: () => void }) {
+  return (
+    <div className="receipt" role="status">
+      <p>Switch back to the account that placed this order to see its receipt.</p>
+      <button className="primary" onClick={close}>
+        Done
+      </button>
+    </div>
+  );
+}
 /** The receipt of before the reload, as it stood. */
 export function PastReceipt({ kept, close }: { kept: Kept; close: () => void }) {
+  const scope = useAccountScope();
+  const [openedFor] = useState(scope);
+  const { draft, id } = kept.sealed;
+  const key = JSON.stringify([id, 'market' in draft && draft.market, kept.out.orders]);
+  if (scope !== openedFor)
+    return (
+      <Window title="Receipt" kind="review" close={close}>
+        <OtherAccount close={close} />
+      </Window>
+    );
   return (
     <Window title="Receipt" kind="review" close={close}>
       <small>
         {day(kept.at) === day(Date.now()) ? '' : day(kept.at) + ' '}
         {clock(kept.at)}
       </small>
-      <Receipt since={0} out={kept.out} sealed={kept.sealed} close={close} />
+      <Receipt key={key} since={0} out={kept.out} sealed={kept.sealed} close={close} />
     </Window>
   );
 }

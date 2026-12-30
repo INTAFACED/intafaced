@@ -130,9 +130,22 @@ afterEach(async () => {
   box.remove();
   vi.useRealTimers();
 });
-/** In small steps, because the page only draws between them. */
+/** How far the test's clock is from the next thing that waits on it. 0 when it can't tell. */
+const untilNext = (): number => {
+  const { clock } = setTimeout as {
+    clock?: { now: number; timers?: Record<string, { callAt: number }> | Map<number, { callAt: number }> };
+  };
+  if (!clock) return 0;
+  const waiting = clock.timers instanceof Map ? [...clock.timers.values()] : Object.values(clock.timers ?? {});
+  return Math.min(...waiting.map((one) => one.callAt)) - clock.now;
+};
+/** In small steps, because the page only draws between them. The steps before the next one in which something is due are taken with it. */
 const pass = async (ms: number) => {
-  for (let gone = 0; gone < ms; gone += 50) await act(async () => vi.advanceTimersByTimeAsync(50));
+  for (let left = Math.ceil(ms / 50); left > 0;) {
+    const steps = Math.min(left, Math.max(1, Math.ceil(untilNext() / 50)));
+    await act(async () => vi.advanceTimersByTimeAsync(steps * 50));
+    left -= steps;
+  }
 };
 const hand = (on: Element, type: string) =>
   act(

@@ -1,5 +1,6 @@
-import type http from 'node:http';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import http from 'node:http';
+import { userVenueHandler } from '@intafaced/venue-hyperliquid';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -1020,7 +1021,11 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
     { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 20, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 20 }] },
   ];
 
-  async function practiceEntry(mode: 'rapid' | 'lost' | 'offline' | 'refuse' | 'stale' | 'rest', older = '0', loseClose = false) {
+  async function practiceEntry(
+    mode: 'native' | 'rapid' | 'lost' | 'offline' | 'refuse' | 'stale' | 'rest',
+    older = '0',
+    loseClose = false,
+  ) {
     let clockMs = TEST_NOW_MS;
     const practiceStore = new PracticeStore(':memory:');
     const practice = new PracticeVenue({
@@ -1064,9 +1069,23 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
     let cancelCalls = 0;
     const sentStops: string[] = [];
     let lose = mode === 'lost';
-    const wrappedVenue = new Proxy(practice, {
+    let venue: UserVenue = practice;
+    if (mode === 'native') {
+      const endpoint = http.createServer(userVenueHandler(practice, { chainId: 421_614, deposit: null }));
+      await new Promise<void>((done) => endpoint.listen(0, '127.0.0.1', done));
+      onTestFinished(() => {
+        endpoint.closeAllConnections();
+        endpoint.close();
+      });
+      const at = endpoint.address();
+      if (!at || typeof at === 'string') throw new Error('practice server did not start');
+      venue = await HttpUserVenue.connect({ baseUrl: `http://127.0.0.1:${at.port}`, timeoutMs: 5000 });
+    }
+    const wrappedVenue = new Proxy(venue, {
       get(target, prop, receiver) {
-        if (mode === 'offline' && (prop === 'watchBook' || prop === 'watchTrades')) return undefined;
+        // Exercise the service handover on a venue that only signs the original whole-entry groups.
+        if (mode !== 'native' && prop === 'venue') return { ...target.venue, protectsEachFill: undefined };
+        if ((mode === 'offline' || mode === 'native') && (prop === 'watchBook' || prop === 'watchTrades')) return undefined;
         if (prop === 'submit') {
           return async (prepared: PreparedVenueAction, sig: VenueSignature) => {
             if (prepared.intent.kind === 'place_order' && prepared.intent.trigger) {
@@ -1260,6 +1279,12 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
       const ans = await door.submit(person, prep.actionKey, await signOwner(prep.prepared), { beforeFirstSend: cover.save });
       await cover.settle(ans);
       expect(ans.outcome).toMatchObject({ accepted: true });
+      if (mode === 'native') {
+        expect(legsOf(ans.outcome)[1]).toMatchObject({ order: { remaining: a('0.5'), waitsForEntry: false } });
+        expect(await exitStore.waiting()).toEqual([]);
+        const retry = await door.prepare(person, { owner, signer: { role: 'owner', address: owner }, intent: bundle });
+        expect(retry.prepared.digest).toBe(prep.prepared.digest);
+      }
 
       const advance = (ms: number) => (clockMs += ms);
       const trade = (sz: string) => {
@@ -1348,8 +1373,8 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
     const closes = side === 'buy' ? 'sell' : 'buy';
 
     /** An older 0.2 and a resting entry of 1 with a stop 150 behind it and, when asked, a target 200 ahead. */
-    async function open(roles: readonly ('stop_loss' | 'take_profit')[]) {
-      const t = await practiceEntry('offline');
+    async function open(roles: readonly ('stop_loss' | 'take_profit')[], mode: 'native' | 'offline' = 'offline') {
+      const t = await practiceEntry(mode);
       // The entry the helper opens is closed first, so what this test counts is its own.
       await t.submit(
         { kind: 'cancel_orders', orders: [{ symbol: ETH, venueClientOrderId: venueClientOrderId('practice', `${t.baseKey}:entry`) }] },
@@ -1411,6 +1436,51 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
       expect((await t.practice.openOrders(t.acct)).value).toEqual([]);
       expect(await t.exitStore.waiting()).toEqual([]);
     };
+
+    // Catches: a price crossing before any service tick, a duplicate service exit, or cancelling the unfilled part taking off the cover.
+    it('protects each native fill before a tick and keeps both exits on cancellation', async () => {
+      const t = await open(['stop_loss', 'take_profit'], 'native');
+      try {
+        const fill = (sz: string) => {
+          t.advance(1000);
+          t.practice.onTrades('ETH', [{ id: 'partial-' + sz, px: at(-1), sz, takerSide: closes, timeMs: t.now().getTime() }]);
+        };
+        const covered = async (amount: string) => {
+          expect(await t.standing()).toBe(a(amount));
+          expect(await t.standing('take_profit')).toBe(a(amount));
+          expect(t.sentStops).toEqual([]);
+        };
+        fill('0.3');
+        await covered('0.3');
+        t.practice.onPrices({
+          coin: 'ETH',
+          mark: at(-160),
+          oracle: at(-160),
+          dayOpen: '3000',
+          funding: null,
+          openInterest: null,
+          dayBaseVolume: null,
+          dayVolume: null,
+        });
+        expect(await t.closed()).toBe(a('0.3'));
+        await covered('0');
+        price(t, 0);
+        fill('0.2');
+        fill('0.1');
+        await covered('0.3');
+        await t.submit(
+          { kind: 'cancel_orders', orders: [{ symbol: ETH, venueClientOrderId: venueClientOrderId('practice', KEY + ':entry') }] },
+          'cancel:' + KEY,
+        );
+        await t.settled(t.startExits());
+        await covered('0.3');
+        price(t, 210);
+        price(t, -160);
+        await olderAlone(t, '0.6');
+      } finally {
+        t.practiceStore.close();
+      }
+    });
 
     it.each([
       { roles: ['stop_loss'] as const, restart: false },
@@ -1938,6 +2008,8 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
     let spentNonce: string | null = null;
     const wrappedVenue = new Proxy(practice, {
       get(target, prop, receiver) {
+        // The service only needs to take back parts of a whole-entry group.
+        if (prop === 'venue') return { ...target.venue, protectsEachFill: undefined };
         if (prop === 'submit') {
           return async (prepared: PreparedVenueAction, sig: VenueSignature) => {
             if (prepared.intent.kind === 'cancel_order') {

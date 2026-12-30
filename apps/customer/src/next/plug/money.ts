@@ -441,8 +441,8 @@ export interface Drawn {
   gaps: readonly string[];
 }
 /**
- * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `corrected` = `end`. It begins at
- * midnight UTC on the 1st and ends where the next one begins. Where nobody knows what was there then, `from` and `to` say which moment it is instead.
+ * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `rounding` + `corrected` = `end`.
+ * What came in, went out or was paid is always what it was: the cents that rounding leaves over are never put on it. It begins at midnight UTC on the 1st and ends where the next one begins. Where nobody knows what was there then, `from` and `to` say which moment it is instead.
  * One that is over never changes.
  */
 export interface Statement {
@@ -461,6 +461,8 @@ export interface Statement {
   coins: Dec;
   funding: Dec;
   fees: Dec;
+  /** What the rounding of the other lines leaves over, where no price has a part in it that could take it. Left out: nothing. */
+  rounding?: Dec;
   /** What a later count found of the time before `from`. Left out: nothing. */
   corrected?: Dec;
   end: Dec;

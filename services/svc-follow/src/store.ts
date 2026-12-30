@@ -43,7 +43,7 @@ export interface Begun extends Kept {
 }
 
 /** What the first answers didn't say yet. They stay as they were given, and still open. */
-const LATER: Partial<FollowAnswer> = { inBitcoin: null };
+const LATER: Partial<FollowAnswer> = { inBitcoin: null, unsure: [], forcedAt: null };
 
 const plain = (value: unknown): postgres.JSONValue => JSON.parse(JSON.stringify(value));
 
@@ -109,13 +109,13 @@ export class Store {
   }
 
   /**
-   * Whoever has the fewest looks before their own goes first, so a person with ten of them holds up nobody with one. One that could not be read just
-   * now steps aside until its next try.
+   * Whoever has the fewest looks before their own goes first, so a person with ten of them holds up nobody with one, and a trader on a hundred
+   * markets is read in rounds. One that could not be read just now steps aside until its next try.
    */
   async next(quick: boolean): Promise<Waiting | null> {
     const [row] = await this.sql<(LookRow & { tries: number })[]>`
       SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn
-        FROM looks WHERE state = 'reading' AND quick = ${quick}) w WHERE try_at IS NULL OR try_at <= now() ORDER BY turn, asked_at, id LIMIT 1`;
+        FROM looks WHERE state = 'reading' AND quick = ${quick}) w WHERE try_at IS NULL OR try_at <= now() ORDER BY rounds, turn, asked_at, id LIMIT 1`;
     return row ? { ...waitingOf(row), quick } : null;
   }
 
@@ -160,6 +160,10 @@ export class Store {
       WITH let_go AS (DELETE FROM first_readings WHERE look = ${id}), done AS (UPDATE looks SET state = 'ready', percent = 100, answer = ${this.sql.json(plain(answer))}, read_at = ${readAt}
         WHERE id = ${id} AND state = 'reading' RETURNING person, address)
       UPDATE looks l SET quick = true FROM done WHERE l.person = done.person AND l.address = done.address AND l.state = 'reading' AND l.id <> ${id}`;
+  }
+  /** It goes on after everybody who has had fewer rounds. */
+  async letOthersGo(id: string): Promise<void> {
+    await this.sql`UPDATE looks SET rounds = rounds + 1 WHERE id = ${id}`;
   }
   /** Something has to be read for it after all. */
   async needsReading(id: string): Promise<void> {
@@ -234,9 +238,9 @@ export class Store {
     if (row.state === 'reading') {
       // How many go first is told, and never whose they are.
       const [{ n } = { n: 0 }] = await sql<{ n: number }[]>`
-        SELECT count(*)::int AS n FROM (SELECT id, asked_at, row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn
+        SELECT count(*)::int AS n FROM (SELECT id, asked_at, rounds, row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn
           FROM looks WHERE state = 'reading' AND quick = ${row.quick}) w
-        WHERE (w.turn, w.asked_at, w.id) < (SELECT o.turn, o.asked_at, o.id FROM (SELECT id, asked_at,
+        WHERE (w.rounds, w.turn, w.asked_at, w.id) < (SELECT o.rounds, o.turn, o.asked_at, o.id FROM (SELECT id, asked_at, rounds,
           row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn FROM looks WHERE state = 'reading' AND quick = ${row.quick}) o WHERE o.id = ${row.id})`;
       before = n;
     }

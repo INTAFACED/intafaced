@@ -208,6 +208,7 @@ function Month({ s, low }: { s: Statement; low?: boolean }): JSX.Element {
     ['Funding', s.funding],
     ['Fees', s.fees],
     ...(s.apart ? [['Not counted here', s.apart] as const] : []),
+    ...(s.rounding ? [['Rounding', s.rounding] as const] : []),
     ...(s.corrected ? [['Correction', s.corrected] as const] : []),
   ];
   // Only for drawing: where each step begins and ends.

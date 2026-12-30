@@ -319,7 +319,7 @@ test("a room behind the app's front door can check who is asking and never say i
 test('a room that waits is nowhere on the beta, and everywhere on a machine for a walk', async () => {
   const all = roomsIn(everyService());
   const waits = all.filter((one) => one.waitsOnBeta).map((one) => one.name);
-  assert.deepEqual(waits, ['people-pay', 'onchain']);
+  assert.deepEqual(waits, ['onchain']);
   const paths = roomPaths(folder('waits'));
   // Whatever stands on the box, its settings among it, changes nothing about that.
   fs.mkdirSync(paths.rooms, { recursive: true });
@@ -354,17 +354,21 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   const asWalk = (rooms, options) => rooms.map((one) => keep(one, options()));
   const rooms = all.filter(edge);
   const beta = await begins(rooms, asBeta);
-  assert.deepEqual(beta.started.sort(), [4037, 4061]);
-  assert.deepEqual(beta.prepared.sort(), ['svc_follow', 'svc_strategy_lab'], 'no build, no role and no tables for the others');
+  assert.deepEqual(beta.started.sort(), [4037, 4038, 4061]);
+  assert.deepEqual(
+    beta.prepared.sort(),
+    ['svc_follow', 'svc_personal_pay', 'svc_strategy_lab'],
+    'no build, no role and no tables for the one that waits',
+  );
   assert.deepEqual((await begins(rooms, asWalk)).started.sort(), [4037, 4038, 4039, 4061]);
-  assert.deepEqual(Object.keys(edgeRooms('on')).sort(), ['FOLLOW_URL', 'LAB_URL']);
+  assert.deepEqual(Object.keys(edgeRooms('on')).sort(), ['FOLLOW_URL', 'LAB_URL', 'PERSONAL_PAY_URL']);
   assert.equal(Object.keys(edgeRooms('all')).length, 4);
   assert.deepEqual(edgeRooms(undefined), {}, 'an ordinary stack has none');
   // The word is all there is to it.
   const free = rooms.map((one) => ({ ...one, waitsOnBeta: undefined }));
   assert.deepEqual((await begins(free, asBeta)).started.sort(), [4037, 4038, 4039, 4061]);
   assert.equal(Object.keys(edgeRooms('on', free)).length, 4);
-  assert.equal(onBeta(all).length, all.length - 2);
+  assert.equal(onBeta(all).length, all.length - 1);
   const page = [{ name: 'x', host: 'x.intafaced.com', port: 1, waitsOnBeta: 'why' }];
   assert.equal(pagesBeside('https://beta.intafaced.com', 'on', page), '');
   assert.equal(pagesBeside('https://app.local-test.invalid', 'all', page), 'https://app.local-test.invalid,x=http://127.0.0.1:1');
@@ -547,6 +551,22 @@ test('the TEST wallet of the app finds the network of a room only where that roo
   const { waitsOnBeta, ...free } = one;
   assert.ok(waitsOnBeta);
   assert.match(walletNodesWith('', 'on', [free]), /6262/);
+});
+
+// Catches: a room that left its practice network, while the app's wallet goes on sending to that network under the public one's number.
+test('the TEST wallet forgets the network of a room that no longer practises', () => {
+  const [one] = roomsIn(everyService()).filter((r) => r.walletNodes);
+  const knows = (text) => walletNodesWith('', 'all', [one], () => text);
+  const { setting } = one.practice;
+  for (const text of ['', `${setting}=on`, `${setting}=off\n${setting}=on`, `# ${setting}=off`]) {
+    assert.match(knows(text), /6262/, text);
+    assert.equal(settingsOf(one, text)[setting], 'on', text);
+  }
+  for (const text of [`${setting}=off`, `  ${setting}= off `, `${setting}=`, `${setting}=on\n${setting}=off`]) {
+    assert.equal(knows(text), '', text);
+    assert.notEqual(settingsOf(one, text)[setting], 'on', text);
+  }
+  assert.match(knows('NOT_A_SETTING=1'), /6262/, 'a wrong line is for the room to refuse');
 });
 
 // Catches: the TEST address is read in another way than before, comes back blank without a word, and the room never starts.

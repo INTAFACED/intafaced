@@ -1,10 +1,21 @@
 import type { FollowAnswer, Terms } from '@intafaced/follow-contract';
 import { answer, DAY_MS, HOUR_MS } from '@intafaced/follow-sum';
 import type { Amount } from '@intafaced/ledger-client/money';
-import { answerOf, cannotAnswer, isTold, settledAnswer, soFarOf, sumTerms } from './answer.js';
+import { answerOf, cannotAnswer, hasOthers, isTold, settledAnswer, soFarOf, sumTerms } from './answer.js';
 import { SourceError, type AccountReading, type BarReading, type MarketReading, type Source } from './source.js';
 import { gapsIn, TRADES_READ, type Kept, type Store, type Waiting } from './store.js';
-import { BAR_MS, BARS_KEPT, MARKETS_MOST, barsFor, coinsOf, piecesOf, tapeOf, type BarName, type WantedBars } from './tape.js';
+import {
+  BAR_MS,
+  BARS_KEPT,
+  MARKETS_MOST,
+  barsFor,
+  coinsOf,
+  PAID_WITHIN_MS,
+  piecesOf,
+  tapeOf,
+  type BarName,
+  type WantedBars,
+} from './tape.js';
 
 /** Another question about the same trader is worked out from the same reading for so long. */
 export const FRESH_MS = 6 * HOUR_MS;
@@ -13,8 +24,8 @@ const TRIES = 5;
 /** Until one that could not be read is tried again, and twice as long each time after that. */
 const AGAIN_MS = 15_000;
 const FAILED = 'Their past could not be read just now. Try again in some minutes.';
-/** So many hourly payments are read for one trader. More of them are a machine's, and would keep everybody behind it waiting. */
-const HOURS_MOST = 6_000;
+/** So often the exchange is asked for one look in a row. Somebody on many markets needs hundreds, and lets those behind them go in between. */
+const ASKS_IN_A_ROW = 12;
 /** The exchange's books are opened for so many markets at once. */
 const BOOKS_AT_ONCE = 10;
 
@@ -39,6 +50,8 @@ interface First {
 }
 /** A quick look that needs something nobody has read yet. */
 class NeedsReading extends Error {}
+/** Enough was read for one look, and somebody else waits. What was read stays. */
+class LetsOthersGo extends Error {}
 
 /**
  * Works through the looks that wait, in two lines: one for traders that have to be read, which takes minutes, and one for another question about a
@@ -56,6 +69,8 @@ export class Looks {
   private readonly asking = new Map<AbortController, string>();
   /** The fee and the gap of a market hold for as long as a reading does, so another question waits for nobody. */
   private readonly known = new Map<string, { readonly atMs: number; readonly market: MarketReading }>();
+  /** How often the slow line asked for the look it is at. */
+  private asks = 0;
   private again: { readonly timer: NodeJS.Timeout; readonly atMs: number } | null = null;
 
   constructor(private readonly options: LooksOptions) {}
@@ -148,10 +163,15 @@ export class Looks {
         await store.fail(look.id, FAILED);
         continue;
       }
+      this.asks = 0;
       try {
         await this.one(look);
       } catch (error) {
         if (this.stopped.signal.aborted) return;
+        if (error instanceof LetsOthersGo) {
+          await store.letOthersGo(look.id);
+          continue;
+        }
         if (error instanceof NeedsReading) {
           await store.needsReading(look.id);
           this.wake();
@@ -161,6 +181,11 @@ export class Looks {
       }
     }
     await this.comeBack(quick);
+  }
+
+  /** Between two questions of the slow line. */
+  private takesTurns({ quick }: Waiting): void {
+    if (!quick && this.asks >= ASKS_IN_A_ROW) throw new LetsOthersGo();
   }
 
   private async ahead(): Promise<void> {
@@ -196,7 +221,8 @@ export class Looks {
       const begun = await store.begun(look.id);
       if (begun && clock() - begun.readAt.getTime() < FRESH_MS) return { ...begun, now: begun.readAt.getTime() };
       const now = clock();
-      const untilMs = Math.floor(now / HOUR_MS) * HOUR_MS;
+      // The last whole hour whose payments are told already.
+      const untilMs = Math.floor((now - PAID_WITHIN_MS) / HOUR_MS) * HOUR_MS;
       const fromMs = untilMs - daysRead(look.terms) * DAY_MS;
       const reading = await this.during(look, (signal) =>
         source.account({ address: look.address, startMs: fromMs, endMs: untilMs }, signal),
@@ -236,8 +262,8 @@ export class Looks {
     }
     const bitcoin = await this.bars({ coin: 'BTC', bar: '1h', fromMs: terms.fromMs - 3 * HOUR_MS, untilMs: terms.untilMs }, look);
     const { tape, gapsUnknown } = tapeOf(reading, markets, bars);
-    const got = await answer(tape, terms, { delaysMs: DELAYS_MS, pause });
-    await this.done(look, { answer: answerOf(got, { tape, terms: look.terms, sum: terms, gapsUnknown, bitcoin }), readAt });
+    const got = await answer(tape, terms, { delaysMs: DELAYS_MS, pause, isPartOnly: hasOthers(reading) });
+    await this.done(look, { answer: answerOf(got, { tape, reading, terms: look.terms, sum: terms, gapsUnknown, bitcoin }), readAt });
   }
 
   /** Another question about the same trader that waited goes on at once. */
@@ -262,24 +288,27 @@ export class Looks {
     return coins.flatMap((coin) => fresh(coin) ?? read.find((one) => one.coin === coin) ?? []);
   }
 
-  /** What holding cost them, piece by piece from the oldest. Null: too much of it. Undefined: the look was deleted meanwhile. */
+  /** What holding cost them, piece by piece from the oldest. Null: more than anybody reads. Undefined: the look was deleted meanwhile. */
   private async funding(
     look: Waiting,
-    { fromMs, untilMs }: { readonly fromMs: number; readonly untilMs: number },
+    { reading, ...span }: Pick<First, 'reading' | 'fromMs' | 'untilMs'>,
   ): Promise<AccountReading['funding'] | undefined> {
     const { store, source } = this.options;
     // What was read before something went wrong isn't read again.
     const before = (await store.begun(look.id))?.funding ?? [];
     const rows: NonNullable<AccountReading['funding']> = [];
-    const pieces = piecesOf(fromMs, untilMs);
+    const pieces = piecesOf(reading, span);
     for (const [at, piece] of pieces.entries()) {
       if (!(await store.isWanted(look.id))) return undefined;
       const known = before[at];
+      if (!known) {
+        this.takesTurns(look);
+        this.asks += 1;
+      }
       const got = known ?? (await this.during(look, (signal) => source.funding({ address: look.address, ...piece }, signal)));
       if (got === null) return null;
       if (!known) await store.paidPiece(look.id, got);
       rows.push(...got);
-      if (rows.reduce((hours, one) => hours + one.hours, 0) > HOURS_MOST) return null;
       await store.progress(look.id, TRADES_READ + Math.floor(((40 - TRADES_READ) * (at + 1)) / pieces.length));
     }
     return rows;
@@ -299,7 +328,7 @@ export class Looks {
       return null;
     }
     await store.progress(look.id, TRADES_READ);
-    const funding = await this.funding(look, { fromMs, untilMs });
+    const funding = await this.funding(look, { reading, fromMs, untilMs });
     // Nobody wants it any more.
     if (funding === undefined) return null;
     const kept: Kept = { fromMs, untilMs, readAt: new Date(now), reading: { ...reading, funding } };
@@ -317,6 +346,8 @@ export class Looks {
     let rows = restart || !kept ? [] : [...kept.rows];
     let known = restart || !kept ? { fromMs, untilMs } : { fromMs: kept.fromMs, untilMs: kept.untilMs };
     for (const span of ask) {
+      this.takesTurns(look);
+      this.asks += 1;
       const got = await this.during(look, (signal) =>
         source.bars(
           { coin, interval: bar, startMs: Math.max(span.fromMs, span.untilMs - BARS_KEPT * BAR_MS[bar]), endMs: span.untilMs },
