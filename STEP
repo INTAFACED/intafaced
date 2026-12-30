@@ -1,9 +1,11 @@
 t = await home(); page = t.page;
-await page.keyboard.press('Escape');
-await page.getByText('Desk', { exact: true }).last().click();
-await page.waitForTimeout(3000);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(700);
-await page.keyboard.type('save a word of your own'); await page.waitForTimeout(1200);
-await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
-await t.snap('w2');
-print(await page.locator('input:visible, textarea:visible').evaluateAll(els=>els.map(e=>[e.name,e.id,e.placeholder,e.getAttribute('aria-label'),e.value].join(':'))));
+const shown = async () => page.evaluate(() => { const f=[...document.querySelectorAll('input')].find(i=>i.getClientRects().length); let p=document.activeElement; const d=[...document.querySelectorAll('[role=dialog], [role=combobox], body > *')]; let el=f; while(el && el.innerText.length<60) el=el.parentElement; for(let k=0;k<3&&el?.parentElement&&el.parentElement.innerText.length<700;k++) el=el.parentElement; return (el?.innerText||'').replace(/\n+/g,' | ').slice(0,500) + ' || values=' + [...document.querySelectorAll('input')].filter(i=>i.getClientRects().length).map(i=>i.value).join(' ; '); });
+page.__shown = shown;
+const save = async (word, line) => {
+  await page.keyboard.press('Control+a'); await page.keyboard.type('save a word of your own'); await page.waitForTimeout(700);
+  await page.keyboard.press('Enter'); await page.waitForTimeout(700);
+  const w = page.getByLabel('Word', { exact: true }), l = page.getByLabel('What it stands for');
+  await w.fill(word); await l.fill(line); await l.press('Enter'); await page.waitForTimeout(1200);
+};
+await save('quick', 'long eth risk 100 stop 1%'); await t.snap('s1'); print('1', await shown());
+await save(' Quick ', 'short eth risk 500 stop 5%'); await t.snap('s2'); print('2', await shown());
