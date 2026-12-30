@@ -35,6 +35,8 @@ contract KeeperCrowd is KeeperKit {
     uint256 private _noticeAt;
     uint256 private _namedAt;
     bool private _byFriends;
+    /// One more than the era in which somebody waited for a cap of the thief's own. That one may be above the limit for everybody, and no other.
+    uint256 private _capWaited;
     /// Three days for two friends, fourteen for all three.
     uint256 private _wait;
     /// Since when it has been disputed without a break. Zero: it isn't.
@@ -92,7 +94,8 @@ contract KeeperCrowd is KeeperKit {
             if (_paid[i - 1].to == payee) one += _paid[i - 1].amount;
         }
         if (day > perDay) _wrong("24 hours hold more than the limit");
-        if (one > (own ? cap : perPayee)) _wrong("24 hours hold more than the payee's limit");
+        if (one > cap || (!own && cap != perPayee)) _wrong("24 hours hold more than the payee's limit");
+        if (amount > perPayee && !(payee == thief && _capWaited == keeper.accountOf(safe).era + 1)) _wrong("more than the limit, and nobody waited for it");
     }
 
     function lower(uint128 perDay, uint128 perPayee) external watched {
@@ -105,6 +108,20 @@ contract KeeperCrowd is KeeperKit {
         _ownerWasHere();
         (day, payee) = keeper.limitOf(safe, address(usd));
         if (day != perDay || payee != perPayee) _wrong("lowering waited");
+    }
+
+    /// A cap of one's own at or below what counts now.
+    function lowerCap(uint8 to, uint128 perDay) external watched {
+        address payee = _payee(to);
+        (uint128 cap, ) = keeper.capOf(safe, address(usd), payee);
+        perDay = perDay % (cap + 1);
+        if (!_as(_ownerNow(), abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), payee, perDay)))) {
+            if (!keeper.disputed(safe)) _wrong("lowering was refused");
+            return;
+        }
+        _ownerWasHere();
+        (uint128 now_, bool own) = keeper.capOf(safe, address(usd), payee);
+        if (now_ != perDay || !own) _wrong("lowering waited");
     }
 
     function askSlowly(uint8 which) external watched {
@@ -121,6 +138,8 @@ contract KeeperCrowd is KeeperKit {
         if (_asked[i] == 0) _wrong("something slow happened that nobody had asked for");
         else if (block.timestamp - _asked[i] < 1 days) _wrong("something slow happened within the day");
         _asked[i] = 0;
+        // In which era somebody waited for this cap: it may be above the limit for everybody.
+        if (i == 2) _capWaited = keeper.accountOf(safe).era + 1;
         if (i == 5) (_namedAt, _byFriends) = (block.timestamp, false);
     }
 
@@ -263,12 +282,13 @@ contract AccountKeeperInvariantTest {
     }
 
     function targetSelectors() public view returns (KeeperFuzzSelector[] memory all) {
-        bytes4[] memory s = new bytes4[](15);
+        bytes4[] memory s = new bytes4[](16);
         (s[0], s[1], s[2]) = (KeeperCrowd.pay.selector, KeeperCrowd.pay.selector, KeeperCrowd.lower.selector);
         (s[3], s[4], s[5]) = (KeeperCrowd.askSlowly.selector, KeeperCrowd.askSlowly.selector, KeeperCrowd.stop.selector);
         (s[6], s[7], s[8]) = (KeeperCrowd.setDaily.selector, KeeperCrowd.friends2.selector, KeeperCrowd.friendAlone.selector);
         (s[9], s[10], s[11]) = (KeeperCrowd.take.selector, KeeperCrowd.notice.selector, KeeperCrowd.wait_.selector);
         (s[12], s[13], s[14]) = (KeeperCrowd.wait_.selector, KeeperCrowd.friends3.selector, KeeperCrowd.stopWithFriend.selector);
+        s[15] = KeeperCrowd.lowerCap.selector;
         all = new KeeperFuzzSelector[](1);
         all[0] = KeeperFuzzSelector(address(_crowd), s);
     }

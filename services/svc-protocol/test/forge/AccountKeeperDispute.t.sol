@@ -327,18 +327,18 @@ contract AccountKeeperDisputeTest is KeeperKit {
         address other = _make(keeper, owner);
         bytes memory early = _stopWithFriend(2);
         _yes(shop, _recoverAll(thief));
-        _no(owner, early, NOT_ALLOWED);
+        _no(owner, early, DISPUTED);
         _no(owner, _stopCall(), DISPUTED);
         (address[] memory one, bytes[] memory said) = (new address[](1), new bytes[](1));
-        (one[0], said[0]) = (friends[2], _signed(friendKey[2], keeper.standDigest(other)));
-        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, one, said)), NOT_ALLOWED);
+        (one[0], said[0]) = (friends[2], _signed(friendKey[2], keeper.standDigest(other, block.timestamp + 1 days)));
+        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, block.timestamp + 1 days, one, said)), DISPUTED);
         _no(thief, _stopWithFriend(2), NOT_YOURS);
         _no(friends[2], _stopWithFriend(2), NOT_YOURS);
         bytes memory now_ = _stopWithFriend(2);
         _yes(owner, now_);
         // They claim it again, all of them: the word from before is worth nothing in that.
         _yes(shop, _recoverAll(thief));
-        _no(owner, now_, NOT_ALLOWED);
+        _no(owner, now_, DISPUTED);
         _yes(owner, _stopWithFriend(2));
         require(safe == first && _ownerNow() == owner, "another account");
     }
@@ -377,7 +377,7 @@ contract AccountKeeperDisputeTest is KeeperKit {
     }
 
     function _everythingFor(address who, uint256 deadline) private view returns (bytes32[3] memory all) {
-        all = [keeper.recoverDigest(safe, who, false, deadline), keeper.recoverDigest(safe, who, true, deadline), keeper.standDigest(safe)];
+        all = [keeper.recoverDigest(safe, who, false, deadline), keeper.recoverDigest(safe, who, true, deadline), keeper.standDigest(safe, deadline)];
     }
 
     function _allVoid(bytes32[3] memory old, uint256 deadline, address by) private {
@@ -385,7 +385,7 @@ contract AccountKeeperDisputeTest is KeeperKit {
         bytes[] memory said = new bytes[](3);
         for (uint256 i; i < 3; ++i) said[i] = _signed(friendKey[i], old[1]);
         _no(thief, abi.encodeCall(AccountKeeper.recover, (safe, thief, true, deadline, friends, said)), NOT_ALLOWED);
-        require(keeper.standDigest(safe) != old[2], "the word for the owner still counts");
+        require(keeper.standDigest(safe, deadline) != old[2], "the word for the owner still counts");
         AccountKeeper.Account memory a = keeper.accountOf(safe);
         require(a.owner == by && !a.byGuardians && !a.overrules && a.next == address(0) && !keeper.disputed(safe), "something is left of it");
     }
@@ -488,24 +488,87 @@ contract AccountKeeperDisputeTest is KeeperKit {
         _yes(fresh, _takeCall());
     }
 
-    // Catches: a friend who counts twice, a stranger who counts at all, and one wrong signature that is passed over.
+    // Catches: a friend who counts twice, a stranger who counts at all, and a wrong signature that counts.
     function test_who_counts_for_the_owner() public {
         _yes(shop, _recoverAll(fresh));
-        bytes32 digest = keeper.standDigest(safe);
+        uint256 deadline = block.timestamp + 3 days;
+        bytes32 digest = keeper.standDigest(safe, deadline);
         (address[] memory who, bytes[] memory said) = (new address[](1), new bytes[](1));
         (who[0], said[0]) = (thief, _signed(thiefKey, digest));
-        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, who, said)), NOT_ALLOWED);
+        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, deadline, who, said)), DISPUTED);
         (who[0], said[0]) = (friends[0], _signed(friendKey[1], digest));
-        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, who, said)), NOT_ALLOWED);
-        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, who, new bytes[](0))), NOT_ALLOWED);
+        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, deadline, who, said)), DISPUTED);
+        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, deadline, who, new bytes[](0))), NOT_ALLOWED);
         (address[] memory five, uint256[] memory keys) = _five();
         safe = _make(keeper, owner);
         _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, five, 3, 4)));
         _yes(shop, _name(five, keys, 30, true));
-        digest = keeper.standDigest(safe);
+        digest = keeper.standDigest(safe, deadline);
         (who, said) = (new address[](2), new bytes[](2));
         (who[0], who[1], said[0], said[1]) = (five[1], five[1], _signed(keys[1], digest), _signed(keys[1], digest));
-        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, who, said)), NOT_ALLOWED);
+        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, deadline, who, said)), NOT_ALLOWED);
+    }
+
+    // Catches: a word for the owner that is still good after a week, or that was signed for longer ahead than that.
+    function test_a_word_for_the_owner_runs_out() public {
+        _yes(shop, _recoverAll(thief));
+        uint256 deadline = block.timestamp + 7 days;
+        _no(owner, _stopWithFriend(0, deadline + 1), DISPUTED);
+        bytes memory word = _stopWithFriend(0, deadline);
+        _later(7 days);
+        _no(owner, word, DISPUTED);
+        // Control: in the second before, and one that is signed now.
+        kvm.warp(deadline - 1);
+        _yes(owner, word);
+        _yes(shop, _recoverAll(thief));
+        _later(13 days);
+        _yes(owner, _stopWithFriend(0));
+        // With nothing to overrule the key alone does it, whatever is handed in with that.
+        _yes(owner, abi.encodeCall(AccountKeeper.stop, (safe, 0, friends, new bytes[](3))));
+    }
+
+    // Catches: one signature that isn't good any more, or a stranger's, which spoils enough good ones; and one of those that counts.
+    function test_what_does_not_count_spoils_nothing() public {
+        (address[] memory five, uint256[] memory keys) = _five();
+        _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, five, 3, 4)));
+        uint256 deadline = block.timestamp + 1 days;
+        for (uint256 good = 2; good <= 4; ++good) {
+            (address[] memory who, bytes[] memory said) = _sign(five, keys, 31, keeper.recoverDigest(safe, fresh, good == 4, deadline));
+            // The last is no guardian any more, and the ones before it signed something else.
+            address stranger = address(type(uint160).max);
+            who[4] = stranger;
+            for (uint256 i = good; i < 4; ++i) said[i] = _signed(keys[i], bytes32(i));
+            bytes memory call = abi.encodeCall(AccountKeeper.recover, (safe, fresh, good == 4, deadline, who, said));
+            if (good == 2) _no(shop, call, NOT_ALLOWED);
+            else _yes(shop, call);
+        }
+        // Two for the owner are enough beside one that is spoiled, and one is not.
+        for (uint256 good = 1; good <= 2; ++good) {
+            (address[] memory who, bytes[] memory said) = _sign(five, keys, 7, keeper.standDigest(safe, deadline));
+            for (uint256 i = good; i < 3; ++i) said[i] = "";
+            bytes memory call = abi.encodeCall(AccountKeeper.stop, (safe, deadline, who, said));
+            if (good == 1) _no(owner, call, DISPUTED);
+            else _yes(owner, call);
+        }
+    }
+
+    // Catches: a choice in which enough honest friends can be forestalled, because the rest of them are enough to claim it, or in which two groups
+    // without anybody in common can both overrule the key and take the account from each other for ever.
+    function test_the_rest_are_never_enough_to_claim_it() public {
+        for (uint256 many = 3; many <= 10; ++many) {
+            address[] memory all = new address[](many);
+            for (uint256 i; i < many; ++i) all[i] = address(uint160(0x7000 + i));
+            for (uint8 quorum = 2; quorum < many; ++quorum) {
+                for (uint8 overrule = 1; overrule <= many + 1; ++overrule) {
+                    AccountKeeper.Start memory s = _start();
+                    (s.guardians, s.threshold, s.overrule) = (all, quorum, overrule);
+                    bool good = overrule > quorum && overrule <= many && quorum + overrule > many;
+                    require(_as(owner, abi.encodeCall(AccountKeeper.make, (s, uint256(keccak256(abi.encode(many, quorum, overrule)))))) == good, "another choice");
+                    // Then no two groups can both overrule it.
+                    require(!good || 2 * uint256(overrule) > many, "two halves");
+                }
+            }
+        }
     }
 
     function _five() private returns (address[] memory five, uint256[] memory keys) {
@@ -521,8 +584,9 @@ contract AccountKeeperDisputeTest is KeeperKit {
 
     /// The owner's key stops it together with these ones, one bit each.
     function _standsOf(address[] memory all, uint256[] memory keys, uint256 which) private view returns (bytes memory) {
-        (address[] memory signers, bytes[] memory said) = _sign(all, keys, which, keeper.standDigest(safe));
-        return abi.encodeCall(AccountKeeper.stop, (safe, signers, said));
+        uint256 deadline = block.timestamp + 1 days;
+        (address[] memory signers, bytes[] memory said) = _sign(all, keys, which, keeper.standDigest(safe, deadline));
+        return abi.encodeCall(AccountKeeper.stop, (safe, deadline, signers, said));
     }
 
     function _name(address[] memory all, uint256[] memory keys, uint256 which, bool overrules) private view returns (bytes memory) {

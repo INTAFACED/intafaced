@@ -58,6 +58,7 @@ const STAND = {
   StandWithOwner: [
     { name: 'account', type: 'address' },
     { name: 'claim', type: 'uint256' },
+    { name: 'deadline', type: 'uint256' },
   ],
 } as const;
 
@@ -165,7 +166,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       tokens: [coin],
       limits: [{ perDay: 100n, perPayee: 60n }],
     };
-    expect(await send(owner, call('make', [start]))).toBe(true);
+    expect(await send(owner, call('make', [start, 1n]))).toBe(true);
     safe = (await read<Address[]>('heldBy', [owner.address]))[0]!;
     await give(safe, 10_000n);
   }, 60_000);
@@ -211,7 +212,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await send(daily, pay(shop, 41n))).toBe(false);
     expect(await send(daily, pay(shop, 40n))).toBe(true);
     expect(await send(daily, call('paySlowly', [safe, coin, thief, 9_000n]))).toBe(false);
-    expect(await send(daily, call('stop', [safe, [], []]))).toBe(false);
+    expect(await send(daily, call('stop', [safe, 0n, [], []]))).toBe(false);
     expect(await held(safe)).toBe(9_900n);
 
     // The owner's key was used for something big right before it got lost.
@@ -335,7 +336,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(after.tokens.find((one) => one.token === coin)?.caps).toEqual([{ payee: shop, perDay: '90' }]);
     // An order that waits is void once it is stopped, and is not shown any more.
     expect(await handedIn(fresh, raise)).toBe('done');
-    expect(await handedIn(fresh, call('stop', [safe, [], []]))).toBe('done');
+    expect(await handedIn(fresh, call('stop', [safe, 0n, [], []]))).toBe('done');
     expect((await look()).waiting).toEqual([]);
 
     // Only what a guardian signs for exactly this is kept.
@@ -395,7 +396,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
   // Catches: an owner whose key alone can't stop all guardians and who isn't told so, and a guardian who can't stand with the owner from the app.
   it('says when the main key alone can stop no more, and stops it with a guardian on the owner’s side', async () => {
     const use = using();
-    expect(await handedIn(fresh, call('stop', [safe, [], []]))).toBe('done');
+    expect(await handedIn(fresh, call('stop', [safe, 0n, [], []]))).toBe('done');
     const stopped = await look();
     expect(stopped.state).toMatchObject({ next: null });
     expect(stopped.changes[0]).toMatchObject({ what: 'stopped', until: stopped.state?.disputedUntil });
@@ -417,16 +418,20 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     const handOver = async (name: string, on: typeof asked) => {
       const { signatures } = await use.vouched(on);
       const both = [signatures.map((one) => one.signer), signatures.map((one) => one.signature)];
-      return call(name, name === 'stop' ? [safe, ...both] : [safe, on.newOwner, on.overrules, BigInt(on.deadline), ...both]);
+      return call(
+        name,
+        name === 'stop' ? [safe, BigInt(on.deadline), ...both] : [safe, on.newOwner, on.overrules, BigInt(on.deadline), ...both],
+      );
     };
     expect(await handedIn(newOwner, await handOver('recover', asked))).toBe('done');
     expect((await look()).state?.next).toMatchObject({ owner: newOwner.address, overrules: true });
-    expect(await handedIn(fresh, call('stop', [safe, [], []]))).toBe('disputed');
+    expect(await handedIn(fresh, call('stop', [safe, 0n, [], []]))).toBe('disputed');
 
     // One of them sees the mistake. It is kept under the owner of now, and what they sign for it is nothing else.
     const one = friends[1]!;
     const standing = { ...asked, newOwner: fresh.address };
-    const words = { domain, types: STAND, primaryType: 'StandWithOwner', message: { account: safe, claim: await claim() } } as const;
+    const stands = { account: safe, claim: await claim(), deadline: BigInt(deadline) };
+    const words = { domain, types: STAND, primaryType: 'StandWithOwner', message: stands } as const;
     const wrong = await one.signTypedData({
       domain,
       types: RECOVER,

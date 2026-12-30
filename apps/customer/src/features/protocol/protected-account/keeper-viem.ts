@@ -6,7 +6,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 const abi = parseAbi([
   'struct Limit { uint128 perDay; uint128 perPayee; }',
   'struct Start { address daily; address heir; uint32 silence; address[] guardians; uint8 threshold; uint8 overrule; address[] tokens; Limit[] limits; }',
-  'function make(Start s) returns (address safe)',
+  'function make(Start s, uint256 number) returns (address safe)',
   'function pay(address safe, address token, address to, uint256 amount)',
   'function paySlowly(address safe, address token, address to, uint256 amount)',
   'function setLimit(address safe, address token, Limit wanted)',
@@ -17,7 +17,7 @@ const abi = parseAbi([
   'function setOwner(address safe, address newOwner)',
   'function leave(address safe, address to)',
   'function alive(address safe)',
-  'function stop(address safe, address[] signers, bytes[] signatures)',
+  'function stop(address safe, uint256 deadline, address[] signers, bytes[] signatures)',
   'function recover(address safe, address newOwner, bool overrules, uint256 deadline, address[] signers, bytes[] signatures)',
   'function take(address safe, Start s)',
   'function accept(address safe)',
@@ -46,7 +46,8 @@ const ascending = (all: readonly string[]) =>
   all.map((one) => getAddress(one)).sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
 
 export type KeeperCall =
-  | { readonly do: 'make'; readonly start: Start }
+  /** `number`: any of one's own. Each makes one account, so the same call never makes two. When its address is in use already, another one does it. */
+  | { readonly do: 'make'; readonly start: Start; readonly number: bigint }
   /** By the key that guardians named, or the heir's: what it says here is all that is set afterwards. */
   | { readonly do: 'take'; readonly safe: string; readonly start: Start }
   | { readonly do: 'pay' | 'pay slowly'; readonly safe: string; readonly token: string; readonly to: string; readonly amount: bigint }
@@ -64,8 +65,8 @@ export type KeeperCall =
   | { readonly do: 'owner'; readonly safe: string; readonly owner: string }
   | { readonly do: 'leave'; readonly safe: string; readonly to: string }
   | { readonly do: 'alive' | 'accept' | 'inherit'; readonly safe: string }
-  /** The words of guardians count only against a claim that overrules the main key. Otherwise it takes none. */
-  | { readonly do: 'stop'; readonly safe: string; readonly signatures: readonly Signed[] }
+  /** The words of guardians count only against a claim that overrules the main key. Otherwise it takes none, and no deadline. */
+  | { readonly do: 'stop'; readonly safe: string; readonly deadline: number; readonly signatures: readonly Signed[] }
   | {
       readonly do: 'recover';
       readonly safe: string;
@@ -100,7 +101,7 @@ export function callData(call: KeeperCall): `0x${string}` {
   const at = getAddress;
   switch (call.do) {
     case 'make':
-      return encodeFunctionData({ abi, functionName: 'make', args: [startOf(call.start)] });
+      return encodeFunctionData({ abi, functionName: 'make', args: [startOf(call.start), call.number] });
     case 'take':
       return encodeFunctionData({ abi, functionName: 'take', args: [at(call.safe), startOf(call.start)] });
     case 'pay':
@@ -139,7 +140,7 @@ export function callData(call: KeeperCall): `0x${string}` {
     }
     case 'stop': {
       const { signers, signatures } = signedBy(call.signatures);
-      return encodeFunctionData({ abi, functionName: 'stop', args: [at(call.safe), signers, signatures] });
+      return encodeFunctionData({ abi, functionName: 'stop', args: [at(call.safe), BigInt(call.deadline), signers, signatures] });
     }
   }
 }
@@ -182,18 +183,19 @@ export const recoveryTyped = ({ account, newOwner, overrules, claim, deadline, .
   primaryType: 'Recover',
   message: { account: getAddress(account), newOwner: getAddress(newOwner), overrules, claim, deadline: String(deadline) },
 });
-/** What a guardian signs to say that the account is in the right hands, about the claim that runs now. */
-export const standingTyped = ({ account, claim, ...at }: Omit<Recovery, 'newOwner' | 'overrules' | 'deadline'>) => ({
+/** What a guardian signs to say that the account is in the right hands, about the claim that runs now and until the deadline. */
+export const standingTyped = ({ account, claim, deadline, ...at }: Omit<Recovery, 'newOwner' | 'overrules'>) => ({
   domain: domainOf(at),
   types: {
     EIP712Domain: DOMAIN,
     StandWithOwner: [
       { name: 'account', type: 'address' },
       { name: 'claim', type: 'uint256' },
+      { name: 'deadline', type: 'uint256' },
     ],
   },
   primaryType: 'StandWithOwner',
-  message: { account: getAddress(account), claim },
+  message: { account: getAddress(account), claim, deadline: String(deadline) },
 });
 
 /** No I, L, O and U: they are read as something else. */
