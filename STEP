@@ -1,9 +1,6 @@
 const lp = await open('laptop'); const p = lp.page; p.setDefaultTimeout(6000);
-for (const q of ['why am I down today', 'what happened while I was away']) {
-  await lp.ask(q); await p.waitForTimeout(3000);
-  const b = await p.locator('body').innerText(); const k = b.indexOf('Esc'); print(q + ' => ' + b.slice(k, k+500).split('\nLive\n')[0].replace(/\n+/g,' | ')); await lp.snap('ask-' + q.split(' ')[0]);
-  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
-}
-const ph = await open('phone');
-await ph.page.goto(new URL('/', ph.page.url()).href); await ph.page.waitForTimeout(3000);
-await ph.ask('why am I down today').then(async()=>{ await ph.page.waitForTimeout(3000); const b = await ph.page.locator('body').innerText(); const k = b.search(/You are (down|up)|You made and/); print('PHONE => ' + b.slice(k, k+400).replace(/\n+/g,' | ')); await ph.snap('ask-why'); }).catch(e=>print('phone ask: ' + e.message.slice(0,200)));
+await lp.go('/'); await p.waitForTimeout(2000);
+await p.getByRole('button', { name: /Follow a trader/ }).first().click(); await p.waitForTimeout(6000);
+const b = await p.locator('body').innerText(); print(b.slice(0,1800).replace(/\n+/g,' | ')); print(p.url().replace(/^https?:\/\/[^/]+/,''));
+print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' || ').slice(0,900));
+await lp.snap('follow');
