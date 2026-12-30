@@ -1,10 +1,10 @@
 globalThis.askFor = async (amount, note) => {
   await page.getByRole('tab', {name:'Ask'}).click();
   await page.getByRole('textbox', {name:'You ask for $'}).fill(amount);
-  const from = page.getByRole('textbox', {name:'From'});
-  if (await from.isVisible().catch(()=>false)) { await from.fill(bh); await from.press('Enter'); }
-  await page.getByRole('textbox', {name:'For'}).fill(note);
-  await kit.wait(2000);
+  const from = page.getByRole('textbox', {name:'From', exact:true});
+  if (await from.isVisible().catch(()=>false)) { await from.fill(bh); await kit.wait(1000); await from.press('Enter'); }
+  await page.getByRole('textbox', {name:'For', exact:true}).fill(note);
+  await kit.wait(2500);
 };
 await askFor('5.25', 'pay check');
 await t.snap('a-ask-ready');
