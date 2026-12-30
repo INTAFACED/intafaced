@@ -1,8 +1,8 @@
 const p = await open('phone'); 
-const cdp = await p.ctx.newCDPSession(p.page);
+const pg = await p.ctx.newPage();
+const cdp = await p.ctx.newCDPSession(pg);
 await cdp.send('WebAuthn.enable');
-const r = await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,hasPrf:true,isUserVerified:true,automaticPresenceSimulation:true}}).catch(e=>e.message);
-print(typeof r==='string'?r:'added');
-await p.page.getByText('Make my main key',{exact:true}).last().click(); await p.page.waitForTimeout(12000);
-print((await p.page.locator('body').innerText()).slice(-1200));
-await p.snap('protect-phone-friends');
+await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,hasPrf:true,isUserVerified:true,automaticPresenceSimulation:true}});
+globalThis.__pg = pg; globalThis.__cdp = cdp;
+await pg.goto(new URL('/home',p.page.url()).href); await pg.waitForTimeout(12000);
+print((await pg.locator('body').innerText()).slice(0,600));
