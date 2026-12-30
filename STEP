@@ -1,0 +1,41 @@
+const fs = await import('node:fs');
+const rows = (await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json()).leaderboardRows;
+const all = rows.map((r) => ({ a: r.ethAddress, v: +r.accountValue, ...Object.fromEntries(r.windowPerformances) })).filter((r) => r.v > 20000 && r.v < 2e7 && +r.month.vlm > r.v && +r.month.vlm < 60 * r.v).sort((x, y) => +y.month.roi - +x.month.roi);
+const people = [0.05, 0.3, 0.15, 0.7, 0.02, 0.9, 0.5, 0.95].map((q) => all[Math.floor(q * all.length)]).map((r) => ({ a: r.a, v: r.v, month: r.month, all: r.allTime }));
+
+const ex = kit.here.exchange;
+const ask = async (name, body) => { const r = await fetch(`${ex}/trader-past/${name}`, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(900000) }); const text = await r.text(); if (!r.ok) throw new Error(`${name} ${r.status} ${text}`); return JSON.parse(text); };
+const H = 3600000, D = 86400000;
+globalThis.done = []; globalThis.busy = 'starting';
+fs.mkdirSync('/tmp/tapes', { recursive: true });
+(async () => {
+  const until = Math.floor(Date.now() / H) * H, from = until - 90 * D;
+  for (const [n, p] of people.entries()) {
+    const began = Date.now();
+    try {
+      globalThis.busy = `${n} account`;
+      const account = await ask('account', { address: p.a, startMs: from, endMs: until });
+      const tA = Date.now() - began;
+      const dollars = new Map();
+      for (const f of account.fills) dollars.set(f.coin, (dollars.get(f.coin) ?? 0) + f.price * f.size);
+      const coins = [...new Set([...account.fills, ...account.open].map((f) => f.coin))].slice(0, 100);
+      const markets = await ask('markets', { coins });
+      const bars = {};
+      let weight = 0;
+      const sorted = markets.map((m) => m.coin).sort((a, b) => (dollars.get(b) ?? 0) - (dollars.get(a) ?? 0));
+      const read = async (coin, interval, barMs, startMs, endMs) => { globalThis.busy = `${n} ${coin} ${interval}`; weight += 20 + Math.ceil((endMs - startMs) / barMs / 60); (bars[coin] ??= {})[interval] = await ask('bars', { coin, interval, startMs, endMs }); };
+      for (const coin of sorted) await read(coin, '1h', H, from - 3 * H, until);
+      for (const coin of sorted) for (const [interval, barMs, reach] of [['1m', 60000, 4900 * 60000], ['5m', 300000, 4900 * 300000], ['15m', 900000, 4900 * 900000]]) {
+        const [a, b] = [until - reach, { '1m': until, '5m': until - 4900 * 60000, '15m': until - 4900 * 300000 }[interval]];
+        const at = account.fills.filter((f) => f.coin === coin && f.atMs >= Math.max(a, from) && f.atMs < b).map((f) => f.atMs);
+        if (!at.length || weight > 1200) continue;
+        await read(coin, interval, barMs, Math.max(from, Math.floor((Math.min(...at) - H) / barMs) * barMs), Math.min(until, Math.max(...at) + H));
+      }
+      fs.writeFileSync(`/tmp/tapes/${n}.json`, JSON.stringify({ n, person: p, from, until, account, markets, bars }));
+      globalThis.done.push([n, account.fills.length, account.knownFromMs && new Date(account.knownFromMs).toISOString().slice(0, 10), account.funding?.length ?? null, markets.length + '/' + coins.length, weight, tA, Date.now() - began]);
+    } catch (e) { globalThis.done.push([n, String(e).slice(0, 200), Date.now() - began]); }
+  }
+  globalThis.busy = 'finished';
+})();
+await new Promise((r) => setTimeout(r, 45000));
+print(globalThis.busy, JSON.stringify(globalThis.done));
