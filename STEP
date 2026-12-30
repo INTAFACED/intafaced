@@ -1,11 +1,4 @@
 const main = () => page.getByRole('main').last();
-await page.unroute(/strategyRuns\.start/);
-globalThis.starts = 0; globalThis.turnDown = false;
-await page.route(/strategyRuns\.start/, async (r) => {
-  globalThis.starts++;
-  if (globalThis.turnDown) { const e = { error: { message: 'no market of that name', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400 } } }; return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify(r.request().url().includes('batch=') ? [e] : e) }); }
-  if (globalThis.starts >= 2) return r.abort();
-  return r.fallback();
-});
-await page.getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(30000);
+await main().locator('input').nth(0).fill('220',{timeout:5000}); await page.waitForTimeout(3000);
+await main().getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(25000);
 print('calls', globalThis.starts, (await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back|let it trade/i.test(x)));
