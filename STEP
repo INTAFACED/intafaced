@@ -1,5 +1,9 @@
 const tk = page.locator('.boxHost').filter({has: page.getByRole('button',{name:'Buy / Long'})}).first();
-await tk.getByRole('button',{name:'limit',exact:true}).click(); await page.waitForTimeout(1000);
-print((await tk.innerText()).replace(/\n+/g,' ~ ').slice(0,600));
-print(await tk.evaluate(e=>[...e.querySelectorAll('input,select,button')].map(x=>x.tagName+' '+(x.getAttribute('aria-label')||x.closest('[data-label]')?.getAttribute('data-label')||x.innerText)+'='+(x.value??'')).join(' | ')));
-print(await t.snap('ticket-limit'));
+await tk.getByRole('button',{name:'+ Ladder'}).click(); await page.waitForTimeout(1000);
+await tk.getByRole('button',{name:'Size in'}).or(tk.getByRole('combobox',{name:'Size in'})).first().click(); await page.waitForTimeout(500);
+print((await page.getByRole('option').allInnerTexts()).join(' / '));
+await page.getByRole('option',{name:/^BTC/}).first().click(); await page.waitForTimeout(500);
+await tk.getByRole('textbox',{name:'Size'}).or(tk.locator('input[aria-label="Size"]')).first().fill('0.0123'); await page.waitForTimeout(1500);
+print((await tk.innerText()).replace(/\n+/g,' ~ ').slice(0,800));
+print(await tk.evaluate(e=>[...e.querySelectorAll('input,select')].map(x=>(x.getAttribute('aria-label')||x.closest('[data-label]')?.getAttribute('data-label')||x.closest('label')?.innerText)+'='+(x.type==='checkbox'?x.checked:x.value)).join(' | ')));
+print(await t.snap('ladder'));
