@@ -1,2 +1,11 @@
-await page.getByRole('tab', {name:'Ask'}).click(); await kit.wait(1000);
+globalThis.askFor = async (amount, note) => {
+  await page.getByRole('tab', {name:'Ask'}).click();
+  await page.getByRole('textbox', {name:'You ask for $'}).fill(amount);
+  const from = page.getByRole('textbox', {name:'From'});
+  if (await from.isVisible().catch(()=>false)) { await from.fill(bh); await from.press('Enter'); }
+  await page.getByRole('textbox', {name:'For'}).fill(note);
+  await kit.wait(2000);
+};
+await askFor('5.25', 'pay check');
+await t.snap('a-ask-ready');
 print(await page.locator('.pay-ways').first().locator('xpath=ancestor::*[2]').ariaSnapshot());
