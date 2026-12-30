@@ -37,9 +37,14 @@ const looks =
         over: () => teller.wake(),
       });
 const follows =
-  looks === null || source === undefined
+  looks === null || source === undefined || fee === undefined
     ? null
-    : new Follows({ sql, source: new Source(source.replace(/\/+$/, '')), warn: (what) => app.log.warn(what) });
+    : new Follows({
+        sql,
+        source: new Source(source.replace(/\/+$/, '')),
+        appFeeBps: parseAmount(fee),
+        warn: (what) => app.log.warn(what),
+      });
 const besides =
   source === undefined || fee === undefined
     ? null

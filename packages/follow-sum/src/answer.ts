@@ -38,6 +38,8 @@ export type Cannot = (typeof CANNOT)[number];
 export const UNSURE = [
   /** The exchange closed nothing by force, and can't have. */
   'forced',
+  /** The price surely was at each stop that closed something, or never. */
+  'stop',
   /** What each hour of holding cost. */
   'funding',
   /** No trade was on a market that the exchange has closed since, */
@@ -285,6 +287,7 @@ export async function answer(
   /** The one place that says what a gain rests on. True: that was established for every one of these ways to follow. */
   const establishedBy = (ways: readonly Run[], sinceMs: number): Readonly<Record<Unsure, boolean>> => ({
     forced: ways.every((way) => way.forcedAtMs === null && way.forcedPerhapsAtMs === null && way.endedAloneAtMs === null),
+    stop: ways.every(({ stoppedPerhaps }) => stoppedPerhaps === 0),
     funding: tape.funding !== null && ways.every(({ fundingUnknown }) => fundingUnknown === 0),
     market_gone: goneIs === ZERO,
     left_out: elseIs * HARDLY <= SCALE,
@@ -302,14 +305,29 @@ export async function answer(
 
   const margins = inTime.some(({ coin }) => isOwn(coin)) ? [false, true] : [false];
   const sizesOf = (likely: Run): readonly MoneyAs[] => (likely.guessed > 0 ? ['least', 'most'] : ['least']);
+  /** Where the stops left room for hardly the smallest order, it can have been sent or not. */
+  const aSmallOne = ({ cutByStops }: Run): Amount => (cutByStops > 0 && terms.stop ? mul(terms.smallestOrder, terms.stop, 'ceil') : ZERO);
   const leastLeft = (way: Run): Amount =>
-    way.forcedPerhapsAtMs === null ? max(ZERO, way.left - way.fundingAtMost - way.hourAfterStop.took) : ZERO;
-  const mostLeft = (way: Run): Amount => way.left + way.fundingAtMost + way.hourAfterStop.brought;
+    way.forcedPerhapsAtMs === null ? max(ZERO, way.left - way.fundingAtMost - way.hourAfterStop.took - aSmallOne(way)) : ZERO;
+  const mostLeft = (way: Run): Amount => way.left + way.fundingAtMost + way.hourAfterStop.brought + aSmallOne(way);
+  /** Where nobody knows whether the price was at a stop, it counts both ways, and an order that the stops left no room for is a little smaller or larger. */
+  const byStops = async (again: (way: Pick<Way, 'isMet' | 'room'>) => Promise<Run>, isMet: boolean): Promise<readonly Run[]> => {
+    const all: Run[] = [];
+    for (const met of [isMet, !isMet]) {
+      const way = await again({ isMet: met });
+      all.push(way);
+      if (way.cutByStops > 0) for (const room of ['least', 'most'] as const) all.push(await again({ isMet: met, room }));
+      if (way.stoppedPerhaps === 0) break;
+    }
+    return all;
+  };
   /** Every price at its worst, by each size and both kinds of margin. */
   const worstOf = async (likely: Run, other: Partial<Terms>): Promise<readonly Run[]> => {
     const ways = [likely];
     for (const theirs of sizesOf(likely))
-      for (const isAlone of margins) ways.push(await go({ ...ALL, price: 'bad' }, other, { theirs, isAlone }));
+      for (const isAlone of margins) {
+        ways.push(...(await byStops((way) => go({ ...ALL, price: 'bad' }, other, { theirs, isAlone, ...way }), true)));
+      }
     return ways;
   };
 
@@ -329,7 +347,9 @@ export async function answer(
     if (isAsked) {
       for (const theirs of sizesOf(follower))
         for (const isAlone of margins)
-          for (const price of ['likely', 'good'] as const) reached.push(await go({ ...ALL, price }, AS_ASKED, { theirs, isAlone }));
+          for (const price of ['likely', 'good'] as const) {
+            reached.push(...(await byStops((way) => go({ ...ALL, price }, AS_ASKED, { theirs, isAlone, ...way }), false)));
+          }
       if (otherSize) reached.push(await go(ALL, AS_ASKED, { theirs: 'middle' }));
       ways = [...reached];
     }
@@ -435,11 +455,16 @@ export async function untoldDays(
     for (const isAlone of isAnyOwn ? [false, true] : [false])
       for (const theirs of ['least', 'most'] as const) {
         await pause?.();
-        const { untold, guessed } = run(all, { ...terms, ...other }, { counts, theirs, isAlone });
-        for (const day of untold) {
-          const key = `${day.coin} ${day.dayMs}`;
-          if (day.hours > (found.get(key)?.hours ?? 0)) found.set(key, day);
-        }
+        const walk = (way: Way): Run => {
+          const got = run(all, { ...terms, ...other }, { counts, theirs, isAlone, ...way });
+          for (const day of got.untold) {
+            const key = `${day.coin} ${day.dayMs}`;
+            if (day.hours > (found.get(key)?.hours ?? 0)) found.set(key, day);
+          }
+          return got;
+        };
+        const { guessed, stoppedPerhaps } = walk({});
+        if (stoppedPerhaps > 0) walk({ isMet: counts.price !== 'bad' });
         if (guessed === 0) break;
       }
   };

@@ -177,6 +177,24 @@ describe.each([
     expect(ask).not.toHaveBeenCalled();
   });
 
+  // Catches: a stop that is only drawn, or one that nobody can take away again.
+  it('a stop is a question of its own about the open trader, and pressed again it is gone', async () => {
+    const holder = lookOf(EXAMPLES.holder),
+      ask = async (stop: string | null): Promise<unknown> => {
+        const one = open(phone, {
+          looks: [own('a', { ...holder, terms: { ...holder.terms, stop } })],
+          rows: [listed(EXAMPLES.holder, 'a')],
+        });
+        if (stop) expect(one.says()).toContain('a stop 10% away');
+        await one.press('Stop 10% away');
+        act(() => root?.unmount());
+        document.body.replaceChildren();
+        return one.ask.mock.calls;
+      };
+    expect(await ask(null)).toEqual([[WHOM, { ...holder.terms, stop: '0.1' }, false]]);
+    expect(await ask('0.1')).toEqual([[WHOM, { ...holder.terms, stop: null }, false]]);
+  });
+
   // Catches: a room that breaks on an empty field or on the point of 2500.50, and another amount that can't be sent without an Enter key.
   it('the amount can be emptied and typed anew, and Look sends it for the open trader', async () => {
     const mine = own('a', lookOf(EXAMPLES.holder)),

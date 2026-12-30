@@ -146,7 +146,7 @@ afterEach(async () => {
 });
 
 const follows = (): Follows => {
-  const one = new Follows({ sql, source: new Source(url), warn: () => undefined, clock: () => world.nowMs });
+  const one = new Follows({ sql, source: new Source(url), appFeeBps: $('2.5'), warn: () => undefined, clock: () => world.nowMs });
   running.push(one);
   return one;
 };
@@ -161,6 +161,7 @@ class Copy {
   readonly held = new Map<string, Amount>();
   readonly opened = new Map<string, number>();
   says: Wants | null = null;
+  left: string | undefined;
   constructor(
     readonly id: string,
     public service: Follows,
@@ -168,7 +169,7 @@ class Copy {
   ) {}
   async look(): Promise<Wants> {
     const held = [...this.held].map(([market, size]) => ({ market, size: formatAmount(size) }));
-    this.says = wantsSchema.parse(await this.service.wants({ followId: this.id, worth: this.worth, held }));
+    this.says = wantsSchema.parse(await this.service.wants({ followId: this.id, worth: this.worth, left: this.left, held }));
     return this.says;
   }
   async step(): Promise<Wants> {
@@ -245,6 +246,24 @@ it('says the same about the same trade, however often it is asked and whatever b
     expect((await copy.step()).wants).toEqual(first.wants);
   }
   expect([...copy.opened.values()]).toEqual([1]);
+});
+
+// Catches: a trade that the engine refuses because its stop could take more than the person allowed, so the copy misses it and the page doesn't.
+it('opens only so much that all stops together stay inside the limit, also for two trades of the same moment', async () => {
+  const copy = new Copy(await begun({ stop: '0.1' }), follows());
+  copy.left = '30';
+  await copy.step();
+  later(5);
+  world.trade('BTC', '20');
+  world.trade('SOL', '20');
+  later(5);
+  await copy.step();
+  // Two for $200, of which the stop, a worse price and the fees of both ways can take a little over a tenth. The other gets what is left.
+  const [btc, sol] = [Number(copy.has('BTC')), Number(copy.has('SOL'))];
+  expect(btc).toBe(2);
+  expect(sol).toBeGreaterThan(0.7);
+  expect((btc + sol) * 100 * 0.1043).toBeLessThanOrEqual(30);
+  expect(copy.says?.wants.map(({ why }) => why)).toEqual([null, 'limited']);
 });
 
 // Catches: a restart in the middle of their trade that opens it a second time, late, or not at all.
