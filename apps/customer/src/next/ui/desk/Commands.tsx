@@ -43,7 +43,8 @@ import { asksNext } from '../glass/stage-ask.ts';
 import { Picture, type Ink } from '../safe/picture.tsx';
 import { ChartPreview, usePreviewMarket } from './ChartPreview';
 import { Window } from './look';
-import { parts, useBench, useDesk } from './boxes/Boxes';
+import type { searchChart } from './chart-focus';
+import { marketOf, parts, useBench, useDesk } from './boxes/Boxes';
 import { saveAs } from './boxes/keys';
 import { useCharts } from './boxes/DeskBar';
 import { charts, COUNTS } from './boxes/desks';
@@ -540,9 +541,11 @@ export function Commands({
   reader,
   pasted,
   opening,
+  chart,
   dismiss,
 }: {
   initial: string;
+  chart?: ReturnType<typeof searchChart>;
   /** The waiting field already opened the window. Route its Escape and outside press through this command. */
   dismiss?: { current: (() => void) | null };
   opening?: { current: { text: string; at: SearchSelection } | null };
@@ -669,11 +672,15 @@ export function Commands({
         also: 'chart count layout split',
         go: () => countCharts(n),
       });
-    // An indicator goes on the first chart, as from the chart's own list. The same words take it off again.
-    const front = charts(now.desk)[0],
-      set: ChartChoice | null = front
-        ? { ...chartPart.first, ...(now.desk.boxes[front]!.chosen as Partial<ChartChoice> | undefined) }
-        : null;
+    // Search took the keyboard. Keep the originating panel, even if another chart shows the same listing.
+    const all = charts(now.desk),
+      front = chart ? chart.id : all[0],
+      panel = front && all.includes(front) ? now.desk.boxes[front] : undefined,
+      listing = panel ? marketOf(panel, now, market) : market,
+      set: ChartChoice | null =
+        panel && (!chart || listing === chart.market)
+          ? { ...chartPart.first, ...(panel.chosen as Partial<ChartChoice> | undefined) }
+          : null;
     if (front && set)
       for (const s of STUDIES) {
         const on = set.studies.some((u) => u.id === s.id),
@@ -685,7 +692,15 @@ export function Commands({
           title: (on ? 'Take off ' : 'Add ') + s.name + (s.short === s.name ? '' : ' · ' + s.short),
           kind: 'setting',
           also: 'indicator chart study ' + s.short + ' ' + (s.also ?? ''),
-          go: () => store.set1(front, { chosen: { ...set, studies } }, s.name + (on ? ' taken off' : ' added')),
+          now: () => listing + ' · Chart ' + (all.indexOf(front) + 1),
+          go: () => {
+            const latest = store.read();
+            if (latest.setUp.id !== now.setUp.id || latest.desk.boxes[front] !== panel || marketOf(panel, latest, market) !== listing) {
+              shell.tell('The chart changed. Choose it again.');
+              return;
+            }
+            store.set1(front, { chosen: { ...set, studies } }, s.name + (on ? ' taken off' : ' added'));
+          },
         });
       }
     if (now.undo) list.push({ id: 'undo-layout', title: 'Undo layout change', kind: 'setting', now: () => now.undo!, go: store.undo });
@@ -713,14 +728,14 @@ export function Commands({
       });
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
-  }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now.desks.all, now.desk, now.undo, now.redo, countCharts]);
+  }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now, countCharts, chart, market]);
   const box = useCommand(reader, {
-    here: () => market,
+    here: () => chart?.market ?? market,
     open: (id) => go('desk', id),
     // The scans and lab rooms are read at every key and once more at the press, so none of before is opened.
     places: () => [
       ...places,
-      ...(shell.connected ? labPlaces(p, { here: () => market, visit: (to) => go(to.room, to.market, to.part) }) : []),
+      ...(shell.connected ? labPlaces(p, { here: () => chart?.market ?? market, visit: (to) => go(to.room, to.market, to.part) }) : []),
       ...scanPlaces(
         newest,
         (scan) => {
