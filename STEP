@@ -1,12 +1,10 @@
-await page.locator('.workArea form.orderForm input').nth(0); 
-const inputs = page.locator('.workArea form.orderForm [data-label="How much can you lose?"] input');
-print('n', await inputs.count());
-await inputs.nth(1).fill('15'); await page.evaluate(()=>document.activeElement?.blur()); await kit.wait(1500);
-const seen = () => page.evaluate(() => ({ dialogs:[...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].filter(d=>d.getClientRects().length).map(d=>d.innerText.replace(/\s+/g,' ').slice(0,80)), msg:(document.body.innerText.match(/(Choose|Open) the [^\n]*ticket[^\n]*/g)||[]), active:document.activeElement?.tagName }));
-await page.keyboard.press('Control+k'); await page.keyboard.type('compare btc eth',{delay:30}); await kit.wait(2500); await page.keyboard.press('Enter'); await kit.wait(2500);
-print('afterOpen', await seen());
-await page.keyboard.press('Enter'); await kit.wait(1200);
-print('enter', await seen());
-await t.snap('two-enter');
-await page.keyboard.down('Enter'); for(let i=0;i<8;i++){await page.keyboard.down('Enter'); await kit.wait(80);} await page.keyboard.up('Enter'); await kit.wait(2500);
-print('held', await seen());
+await kit.wait(2000);
+const inputs = page.locator('.workArea form.orderForm input');
+const loss = page.locator('.workArea .ticket').nth(1).locator('form.orderForm input').first();
+await loss.click(); await page.keyboard.press('Enter'); await kit.wait(3000);
+print('inside', await page.evaluate(() => [...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].filter(d=>d.getClientRects().length).map(d=>d.innerText.replace(/\s+/g,' ').slice(0,200))));
+await t.snap('inside');
+await page.keyboard.press('Escape'); await kit.wait(1500);
+print('after esc', await page.evaluate(() => [...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].filter(d=>d.getClientRects().length).length));
+// header controls of the second ticket
+print(await page.evaluate(() => { const s=[...document.querySelectorAll('.workArea .ticket')][1]; let box=s.closest('[data-box]')||s.parentElement; return [...box.querySelectorAll('button')].slice(0,6).map(b=>b.textContent+'|'+b.getAttribute('aria-label')); }));
