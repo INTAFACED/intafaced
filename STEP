@@ -1,0 +1,18 @@
+print(await t.long('ETH', 3000));
+print(await t.close('ETH'));
+print(await t.long('SOL', 2000));
+print(await t.close('SOL', { half: true }));
+print(await t.close('SOL'));
+await page.goto(new URL('/activity', page.url()).href);
+await page.waitForTimeout(6000);
+const read = async (text) => {
+  const box = page.getByRole('textbox', { name: 'Filter activity' });
+  await box.fill(text); await page.waitForTimeout(700);
+  return page.evaluate(() => ({ head: document.querySelector('.a-list .a-head')?.innerText.replace(/\s+/g, ' '), rows: [...document.querySelectorAll('.a-list .a-line')].map((l) => l.innerText.replace(/\s+/g, ' ')) }));
+};
+const all = await read('');
+print(all);
+const seen = new Set();
+for (const r of all.rows) for (const m of r.match(/[−+]?\$[\d.,]+/g) ?? []) if (!seen.has(m)) { seen.add(m); print(m, await read(m)); }
+for (const w of ['eth', 'sol', 'today']) print(w, await read(w));
+await read([...seen][0]); print(await t.snap('laptop'));
