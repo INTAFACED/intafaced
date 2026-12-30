@@ -4,6 +4,7 @@ import { INTERVAL_MS, MAX_LENGTH, intervalSchema } from '@intafaced/strategy-lab
 import { INTERVAL_WORDS } from '../format/read-back.js';
 import { HUNDRED, need } from '../fx.js';
 import { CoinNames, unmarked } from './coins.js';
+import { asTheyWrote } from './quote.js';
 import { spelled } from './spelling.js';
 
 /**
@@ -74,10 +75,14 @@ class NotUnderstood extends Error {
     readonly line: number,
     readonly words: string,
     message: string,
+    /** The word it stopped at. Null: `words` names exactly what is meant. */
+    readonly at: number | null = null,
   ) {
     super(message);
   }
 }
+/** Longer than any phrase. Somebody who pastes a page gets its beginning back. */
+const MOST_QUOTED = 24;
 /** What was meant can be read on day candles, and nobody named another length. */
 class NeedsDays extends NotUnderstood {
   override readonly needsDays = true;
@@ -358,12 +363,49 @@ class Parser {
     return { settings: this.settings(), said };
   }
 
-  private fail(why: string, words = this.r.rest()): never {
-    throw new NotUnderstood(this.r.line, words, why);
+  /** What cannot be read from this word on, up to where something begins that can: the stop, the size, the coin or the next rule. */
+  unread(from: number, understood: ReadonlySet<Word>): readonly Word[] {
+    const { words } = this.r;
+    const at = (i: number): string => words[i]?.text ?? '.';
+    const isEnd = (i: number): boolean => /^[.,;:]$/.test(at(i));
+    const isJoint = (i: number): boolean => /^(and|or|but|then|when|whenever|if|while|unless)$/.test(at(i));
+    // "Never buy when it falls": all of it is what a "not" speaks of.
+    const isNot = [from, from + 1].some((i) => /^(not|never|dont|doesnt|isnt)$/.test(at(i)));
+    const afterRun = (i: number): number => {
+      let to = i;
+      while (to < words.length && understood.has(need(words[to]))) to += 1;
+      return to;
+    };
+    const isSetting = (i: number): boolean => {
+      const to = afterRun(i);
+      if (to === i) return false;
+      const run = words.slice(i, to).map((w) => w.text);
+      // "Whales buy SOL like mad" and "a close through $20" are one phrase each, and "whales are buying, $200 per trade" is not.
+      if (/^\d\S* (usd|usdc|dollars?)$/.test(run.join(' '))) return /^(per|each|every)$/.test(at(to));
+      return run.some((w) => /\d/.test(w)) || (!isNot && (isEnd(to) || isJoint(to)));
+    };
+    const isRule = (i: number): boolean => {
+      this.r.at = i;
+      try {
+        return this.peeks(() => this.action()) || this.startsCondition([]);
+      } catch (error) {
+        if (error instanceof NotUnderstood) return true;
+        throw error;
+      }
+    };
+    const isNext = (i: number): boolean => !isNot && (isJoint(i) ? isRule(i + 1) : NEW_PART.includes(at(i)) && isRule(i));
+    let to = isEnd(from) ? from : Math.max(from + 1, afterRun(from));
+    while (!isEnd(to) && to - from < MOST_QUOTED && !isSetting(to) && !isNext(to)) to += 1;
+    while (to > from + 1 && /^(and|or|but|then|with|on|at|in|for|of|a|an|the|my|use|using|when|if|while)$/.test(at(to - 1))) to -= 1;
+    return words.slice(from, to);
+  }
+
+  private fail(why: string, words?: string): never {
+    throw new NotUnderstood(this.r.line, words ?? this.r.rest(), why, words === undefined ? this.r.at : null);
   }
   /** For what reaches too far back, or speaks of whole days. Where no candle length was named, days are tried then. */
   private failShort(why: string): never {
-    throw new (this.interval === undefined ? NeedsDays : NotUnderstood)(this.r.line, this.r.rest(), why);
+    throw new (this.interval === undefined ? NeedsDays : NotUnderstood)(this.r.line, this.r.rest(), why, this.r.at);
   }
   private failUnknown(): never {
     if (
@@ -1958,13 +2000,13 @@ function intervalOf(ms: number): Interval | null {
 /** `listed`: the names of all markets there are. What cannot be read is read once more with its spelling put right, and a note says so. */
 export function readWords(text: string, given: Settings = {}, listed: readonly string[] = []): FromWords {
   const names = new CoinNames(listed);
-  const first = readOnce(wordsIn(text, names), given, names);
+  const first = readOnce(wordsIn(text, names), given, names, text);
   // "By BTC when it falls ..." has no mistake in its grammar, and yet nothing in it buys.
   const opens = ({ rules }: FromWords): boolean => rules !== null && ('enterLong' in rules || 'enterShort' in rules);
   if (first.problems.length === 0 && opens(first)) return first;
   const { text: better, notes } = spelled(text, listed);
   if (notes.length === 0) return first;
-  const second = readOnce(wordsIn(better, names), given, names);
+  const second = readOnce(wordsIn(better, names), given, names, text);
   if (second.problems.length > 0 ? !second.needsDays : !opens(second)) return first;
   return { ...second, notes: [...notes, ...second.notes] };
 }
@@ -1978,7 +2020,23 @@ export interface Stopped {
 export const wordsIn = (text: string, names: CoinNames): readonly Word[] => split(names.mark(text));
 export const partsOf = (words: readonly Word[], names: CoinNames): ReturnType<Parser['parts']> => new Parser(words, {}, names).parts();
 
-export function readOnce(words: readonly Word[], given: Settings, names: CoinNames): FromWords & { readonly stopped: Stopped } {
+/** The words that cannot be read, beginning with this one, as they were written. */
+export function unreadIn(
+  words: readonly Word[],
+  at: number,
+  { text, names }: { readonly text: string; readonly names: CoinNames },
+): string {
+  const unread = new Parser(words, {}, names).unread(at, partsOf(words, names).said);
+  return asTheyWrote(unread.map((w) => unmarked(w.text)).join(' '), text);
+}
+
+/** `text`: what they wrote, where the problem is shown to them. Without it a problem only holds the reader's own words. */
+export function readOnce(
+  words: readonly Word[],
+  given: Settings,
+  names: CoinNames,
+  text?: string,
+): FromWords & { readonly stopped: Stopped } {
   const parser = new Parser(words, given, names);
   try {
     const read = parser.run();
@@ -1987,7 +2045,9 @@ export function readOnce(words: readonly Word[], given: Settings, names: CoinNam
     return { ...read, problems: [], notes, needsDays: false, stopped: parser.stopped };
   } catch (error) {
     if (!(error instanceof NotUnderstood)) throw error;
-    const problems = [{ line: error.line, text: error.words, why: error.message }];
+    const quote =
+      text === undefined ? error.words : error.at === null ? asTheyWrote(error.words, text) : unreadIn(words, error.at, { text, names });
+    const problems = [{ line: error.line, text: quote, why: error.message.replace(`"${error.words}"`, () => `"${quote}"`) }];
     return { rules: null, settings: {}, problems, notes: [], needsDays: error.needsDays, stopped: parser.stopped };
   }
 }

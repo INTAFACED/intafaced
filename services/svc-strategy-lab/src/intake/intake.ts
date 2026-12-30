@@ -17,10 +17,11 @@ import { CoinNames } from './coins.js';
 import { STOP } from './fixes.js';
 import { offersFor, type Lacks, type Tried } from './offers.js';
 import { Doubt, Unclear } from './talk/phrases.js';
+import { asTheyWrote } from './quote.js';
 import { plainText } from './talk/plain-text.js';
 import { NO_ENTRY, heldAgainst, readTalk, withCoins } from './talk/talk.js';
 import type { Said } from './talk/said.js';
-import { readOnce, readWords, type FromWords, type Word } from './words.js';
+import { readOnce, readWords, unreadIn, wordsIn, type FromWords, type Word } from './words.js';
 
 export interface Draft {
   readonly strategy: Strategy;
@@ -121,10 +122,15 @@ function heard(
   listed: readonly string[],
 ): { readonly said: Said } | { readonly why: string; readonly words: string; readonly doubts: boolean } | null {
   if (text.length > MOST_TALK) return null;
+  const names = new CoinNames(listed);
   try {
-    return { said: readTalk(text, form, new CoinNames(listed)) };
+    return { said: readTalk(text, form, names) };
   } catch (error) {
-    if (error instanceof Unclear) return { why: error.message, words: error.words, doubts: error instanceof Doubt };
+    if (error instanceof Unclear) {
+      const [first = ''] = error.words.split('|');
+      const words = error.goesOn ? unreadIn(wordsIn(first, names), 0, { text, names }) : asTheyWrote(error.words, text);
+      return { why: error.message, words, doubts: error instanceof Doubt };
+    }
     throw error;
   }
 }
