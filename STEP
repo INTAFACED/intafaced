@@ -1,6 +1,3 @@
-const G = globalThis, p = G.phone.p;
-await p.getByRole('button',{name:/^Send in/}).click(); await kit.wait(800); const s=await G.sheet(p); G.safe=/0x[0-9a-fA-F]{40}/.exec(s)[0]; print(G.safe); await G.shot(p,'7-phone-send-in');
-const { createRequire } = await import('node:module'); const req = createRequire(process.cwd()+'/services/svc-protocol/package.json'); const viem = req('viem');
-G.mint = async (to, n) => { const from=(await G.rpc('eth_accounts'))[0]; return G.rpc('eth_sendTransaction',[{from,to:G.usd,data:viem.encodeFunctionData({abi:viem.parseAbi(['function mint(address,uint256)']),args:[to,BigInt(n)*1000000n]})}]); };
-await G.mint(G.safe, 5000); await kit.wait(9000); print(String(await G.balance(G.safe)));
-await G.at(page,'?kept=kept'); await kit.wait(2500); print(page.url()); print(await page.evaluate(()=>document.body.innerText.slice(0,2500))); await G.shot(page,'8-laptop-kept');
+const G = globalThis;
+await G.at(page,''); await page.getByRole('button',{name:/is protected|Protect your money/}).first().click(); await kit.wait(2500); print(page.url()); print(await page.evaluate(()=>{const s=document.body.innerText; const i=s.indexOf('Your money is protected'); return s.slice(Math.max(0,i),i+2200)})); await G.shot(page,'8-laptop-kept');
+await G.at(G.phone.p,''); await G.shot(G.phone.p,'8-phone-you');
