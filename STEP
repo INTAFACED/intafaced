@@ -1,10 +1,9 @@
+await t.go('/lab'); await page.waitForTimeout(5000);
+await page.getByText('Waits for your wallet').first().click(); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: 'Go on' }).click(); await page.waitForTimeout(5000);
+print(await page.getByRole('button').allInnerTexts().then((a) => a.filter((x) => /Go on|Take it back|Let it|Stop|Sign/i.test(x))));
 globalThis.wire = [];
-await page.getByRole('button', { name: 'Go on' }).click(); await page.waitForTimeout(30000);
+await page.getByRole('button', { name: /^(Go on|Let it trade)$/ }).last().click(); await page.waitForTimeout(30000);
 print(wire);
-print((await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(0, 900));
-await t.snap('gone-on');
-const stop = page.getByRole('button', { name: /Stop it and close/ });
-if (await stop.count()) { await stop.click(); await page.waitForTimeout(3000); const again = page.getByRole('button', { name: /Stop it and close|Yes/ }); if (await again.count()) await again.first().click().catch(() => {}); await page.waitForTimeout(15000); }
-print((await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(0, 900));
-await t.go('/money'); await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(0, 500));
+print((await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(0, 700));
+await t.snap('gone-on2');
