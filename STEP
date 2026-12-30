@@ -1,10 +1,8 @@
 const t2 = await open('phone'); const p = t2.page;
-print('other app now', await approve(700), await allowed());
-const b = p.getByRole('button', { name: /Hold to buy/ }).first();
-await b.scrollIntoViewIfNeeded(); const bx = await b.boundingBox();
-await b.dispatchEvent('pointerdown', { button: 0, pointerType: 'touch', isPrimary: true, pointerId: 1 }).catch(()=>{});
-await p.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
-await p.waitForTimeout(10000);
+await p.getByRole('button', { name: 'Look at it again' }).click({ timeout: 6000 });
+await p.waitForTimeout(5000);
+const again = p.getByRole('button', { name: 'Order it again anyway' });
+if (await again.count()) { await again.click(); await p.waitForTimeout(4000); }
 let x = await p.locator('body').innerText();
-print('allowed', await allowed(), x.match(/[^\n]*(allows|Permission for|another app|chang|second|confirm|again)[^\n]*/g));
-await t2.snap('phone-changed-permission');
+if (!/Permission for/.test(x)) { const r = p.getByRole('button', { name: /^Review/ }); if (await r.count()) { await r.last().click(); await p.waitForTimeout(4000); const a = p.getByRole('button', { name: 'Order it again anyway' }); if (await a.count()) { await a.click(); await p.waitForTimeout(3000);} x = await p.locator('body').innerText(); } }
+print('allowed', await allowed(), x.match(/[^\n]*(allows|Permission for|another app)[^\n]*/g), (await p.getByRole('button').allInnerTexts()).slice(-3));
