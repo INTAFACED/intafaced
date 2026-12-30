@@ -1,6 +1,5 @@
 const l = await home('laptop'); const p = l.page;
-await l.go('/home'); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:/^EthereumETH/}).first().click(); await p.waitForTimeout(4000);
+await p.getByRole('button',{name:/^Ethereum 0\.01/}).first().click(); await p.waitForTimeout(4000);
 print(p.url().replace(/^https?:\/\/[^/]+/,''));
 print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
 await l.snap('21-eth');
