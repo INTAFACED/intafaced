@@ -1,10 +1,6 @@
-const rpc = async (port, method, params) => (await (await fetch(`http://127.0.0.1:${port}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json());
-print(await rpc(17531, 'eth_getBalance', [user, 'latest']), await rpc(17531,'eth_chainId',[]));
-print(await rpc(17531, 'anvil_setBalance', [user, '0x0']));
+const rpc = async (port, method, params=[]) => (await (await fetch(`http://127.0.0.1:${port}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json());
+print(await rpc(17531,'evm_mine'));
+await page.reload(); await page.waitForTimeout(30000);
+await t.go('/money'); await page.waitForTimeout(15000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1000));
 print(await rpc(17531, 'eth_getBalance', [user, 'latest']));
-t = await home(); page = t.page; await t.go('/money'); await page.waitForTimeout(25000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1700));
-await t.snap('laptop-no-eth');
-const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(8000);
-print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-await p.snap('phone-no-eth');
