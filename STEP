@@ -1,9 +1,10 @@
 const read = async(p)=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
 const ph = await open('phone'); const p = ph.page;
-await p.getByRole('button',{name:'Close'}).filter({visible:true}).last().tap().catch(async()=>{await p.keyboard.press('Escape')});
-await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'Pay',exact:true}).filter({visible:true}).first().tap();
-await p.waitForTimeout(2500);
-print((await p.getByRole('dialog').last().innerText().catch(()=>read(p))).replace(/\n+/g,' | ').slice(0,600));
-print(await p.getByRole('dialog').last().getByRole('button').allInnerTexts().catch(()=>[]));
-await ph.snap('ph-pay');
+const d = p.getByRole('dialog').last();
+await d.getByRole('button',{name:'By link'}).tap(); await p.waitForTimeout(800);
+const box = d.getByRole('textbox').first(); 
+if (await box.isVisible().catch(()=>false)) await box.fill('3.21');
+else { for (const k of ['3','.','2','1']) await d.getByRole('button',{name:k,exact:true}).tap(); }
+await p.waitForTimeout(800);
+print((await d.innerText()).replace(/\n+/g,' | ').slice(0,400));
+print(await d.getByRole('button').allInnerTexts());
