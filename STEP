@@ -1,11 +1,10 @@
-const d = page.getByRole('button',{name:/^Follow a trader/});
-print('doors', await d.count(), await d.first().innerText());
-await d.first().scrollIntoViewIfNeeded();
-print(await t.snap('home-laptop'));
-await d.first().click(); await page.waitForTimeout(2500);
-print(page.url(), (await page.locator('main').last().innerText()).slice(0,1200));
-print(await t.snap('follow-laptop'));
-const ph = await home('phone'); await ph.go('/home').catch(e=>print(e.message));
-const p = ph.page.getByRole('button',{name:/^Follow a trader/});
-print('phone doors', await p.count());
-if (await p.count()) { await p.first().scrollIntoViewIfNeeded(); print(await ph.snap('home-phone')); await p.first().tap(); await ph.page.waitForTimeout(2500); print(ph.page.url(), (await ph.page.locator('body').innerText()).slice(0,900)); print(await ph.snap('follow-phone')); }
+const ph = await home('phone'); await ph.go('/home').catch(()=>{});
+await t.go('/home').catch(()=>{});
+await page.getByRole('button',{name:/^Follow a trader/}).first().click(); await page.waitForTimeout(1500);
+const f = page.getByLabel(/trader.s public address/i).or(page.getByRole('textbox',{name:/address/i})).first();
+await f.fill('0xdfc24b077bc1425ad1dea75bcb6f8158e10df303');
+await page.getByRole('button',{name:'Look',exact:true}).click();
+await page.waitForTimeout(2500);
+print((await page.locator('main').last().innerText()).slice(0,900));
+print(await t.snap('asked'));
+await t.go('/home'); print(page.url(), new Date().toISOString());
