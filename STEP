@@ -1,3 +1,4 @@
+await kit.room("onchain");
 // The app's own next questions carry the header and the wallet; both stay on this machine.
 const seen = {};
 const onReq = (q) => { if (q.url().includes('/api/') && q.headers().authorization) seen.auth = q.headers().authorization; };
