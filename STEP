@@ -1,3 +1,6 @@
-await page.mouse.click(38,660); await page.waitForTimeout(2000);
-print(await page.getByRole('button').evaluateAll(a=>a.map(e=>(e.innerText||e.getAttribute('aria-label')||'').replace(/\s+/g,' ')).filter(x=>/close|flatten/i.test(x))));
-await t.snap('positions-tab');
+await page.getByRole('button',{name:'Close all',exact:true}).click(); await page.waitForTimeout(3000);
+print(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,1200))));
+await t.snap('close-all-review');
+await page.getByRole('button',{name:/Confirm/}).click(); await page.waitForTimeout(10000);
+print(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,1200))));
+await t.snap('close-all-receipt');
