@@ -1,6 +1,5 @@
 const b = page.context().pages().at(-1);
-await b.getByRole('button', { name: /Sent to your link.*10\.00/ }).first().click(); await b.waitForTimeout(3000);
-print('A buttons', (await page.locator('button:visible').allTextContents()).filter(s => /take|copy|back/i.test(s)));
-print('B buttons', (await b.locator('button:visible').allTextContents()).filter(s => /take|copy|back/i.test(s)));
+await b.goto(new URL('/money', page.url()).href); await b.waitForTimeout(8000);
 await b.screenshot();
-print((await b.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(-700));
+print((await b.locator('button:visible').allTextContents()).join(' | ').slice(0,1500));
+print((await b.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(900, 2200));
