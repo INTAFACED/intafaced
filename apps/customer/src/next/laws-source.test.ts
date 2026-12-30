@@ -7610,7 +7610,7 @@ ui/glass/activity.tsx
   =left → from ×2 | to ×2
   =rows → max·3 | min#0:WEEKS | min#1:weeks
   ActivityRoom() → value
-  Trading made, # to today → from
+  Trades and fees, # to today → from
 ui/glass/apart.ts
   =freeSpot → from ×2 | to ×2
 ui/glass/asked.tsx
@@ -8268,7 +8268,7 @@ ui/glass/money.tsx
   =total → add#0:n | add#1:amount
   =waits → needs
   =worth → mayLeave
-  All your money → amount
+  Everything you have → amount
   Total() cash#0 → everything
   onClick=<button → to
   useSlices() filter#0 → value
@@ -9910,7 +9910,7 @@ ui/phone/room-activity.tsx
   =worst → booked
   What each day brought → cents
   amount=<Made → amount ×2
-  figure=Made by your trades since ###, until ## Made by your trades → figure
+  figure=Your trades and fees since ###, until ## Your trades and fees → figure
   more=<Title → sum
 ui/phone/room-markets.tsx
   =change → move

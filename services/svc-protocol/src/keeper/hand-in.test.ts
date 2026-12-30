@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { keccak256, RpcRequestError } from 'viem';
-import { handIn, handInLimit } from './hand-in.js';
+import { checkCall, handIn, handInLimit } from './hand-in.js';
 import { askOf, keeperClient, standsNeeded, stillAsked, type KeeperEvent } from './look.js';
 
 describe('how much one person may hand in', () => {
@@ -17,6 +17,32 @@ describe('how much one person may hand in', () => {
     const may = handInLimit(2, () => 0);
     expect(Array.from({ length: 9 }, () => may('a', '1'))).toEqual(Array(9).fill(true));
     expect([may('a', '2'), may('a', '3'), may('a', '1')]).toEqual([true, false, true]);
+  });
+});
+
+describe('what a call would do now', () => {
+  // Catches: "the network can’t be read" for a second press while the first still waits, or a page that isn't told that something waits at all.
+  it('is asked of the newest block alone, and says how many of this key still wait', async () => {
+    const client = Object.assign(keeperClient('http://127.0.0.1:1'), {
+      call: () => Promise.resolve({}),
+      // A node that is asked of no block counts in what waits, and the contract takes the same thing only once.
+      estimateGas: ({ blockTag }: { blockTag?: string }) =>
+        blockTag === 'latest' ? Promise.resolve(100n) : Promise.reject(new Error('NotAllowed')),
+      estimateFeesPerGas: () => Promise.resolve({ maxFeePerGas: 3n, maxPriorityFeePerGas: 1n }),
+      getTransactionCount: ({ blockTag }: { blockTag?: string }) => Promise.resolve(blockTag === 'latest' ? 5 : 7),
+      getBalance: () => Promise.resolve(9n),
+    });
+    const who = '0x0000000000000000000000000000000000000001';
+    expect(await checkCall({ client, keeper: who }, who, '0x')).toEqual({
+      is: 'good',
+      nonce: 7,
+      ahead: 2,
+      gas: '130',
+      maxFeePerGas: '3',
+      maxPriorityFeePerGas: '1',
+      has: '9',
+      costs: '390',
+    });
   });
 });
 

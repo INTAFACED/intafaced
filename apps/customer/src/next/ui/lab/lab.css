@@ -370,6 +370,23 @@
     }
   }
 }
+/* The idea that stands in the way of this one, to go to. */
+:is(.glass, .ph) .lab-keeper {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  color: var(--w2);
+  text-wrap: pretty;
+  & p {
+    max-width: 88ch;
+  }
+  & .lab-idea {
+    width: 100%;
+    padding-block: 9px;
+    background: rgba(var(--t3), 0.045);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+}
 /*
  * Ideas in place of theirs. None is what they said, so what is different has the size and the light of the idea itself and stands beside it. How much of
  * it is theirs is told three ways: by its name, its sign and its edge, which is whole, broken or not there.
@@ -694,7 +711,7 @@
   & .k-days {
     margin-left: auto;
   }
-  & :is(.k-idea, .k-hold, .k-in, .k-beside)::before {
+  & :is(.k-idea, .k-hold, .k-while, .k-beside)::before {
     content: '';
     display: inline-block;
     width: 14px;
@@ -706,7 +723,7 @@
   & .k-hold.k-hold::before {
     border-top: 1px solid var(--w3);
   }
-  & .k-in.k-in::before {
+  & .k-while.k-while::before {
     border-image: linear-gradient(90deg, var(--up) 50%, var(--down) 50%) 1;
   }
   & .k-beside.k-beside::before {
@@ -1279,6 +1296,7 @@
     }
     & .picks button {
       flex: 1 1 auto;
+      height: 38px;
       padding-inline: 4px;
       justify-content: center;
       white-space: nowrap;
@@ -1421,6 +1439,9 @@
   & .item .lab-told {
     flex: 1;
     min-width: 0;
+  }
+  & .lab-keeper .lab-idea {
+    padding-block: 9px;
   }
   & .lab-idea {
     min-height: 52px;

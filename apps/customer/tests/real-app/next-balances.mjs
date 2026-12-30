@@ -40,7 +40,7 @@ export async function afterClosing(page, owner, deposit, phone = false) {
     await visible(trading.getByText(/^\$/), dollars(equity));
     await visible(heading('Can leave now').locator('..').locator('strong'), dollars(wholeCents(toUnits(account.withdrawable))));
   } else {
-    const money = region('All your money');
+    const money = region('Everything you have');
     await visible(money.locator('strong'), dollars(equity));
     await visible(
       money.getByRole('button', { name: /^Free in trading/ }).getByText(/^\$/),
@@ -51,13 +51,13 @@ export async function afterClosing(page, owner, deposit, phone = false) {
   await visit('/money/activity');
   if (phone) {
     await visible(
-      heading(/^Made by your trades/)
+      heading(/^Your trades and fees/)
         .locator('..')
         .locator('strong'),
       dollars(net, true),
     );
   } else {
-    const activity = region('What trading made');
+    const activity = region('Your trades and fees');
     await visible(activity.locator('strong'), dollars(net, true));
     for (const [name, n] of [
       ['Trades closed', closed],

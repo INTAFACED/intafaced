@@ -25,9 +25,10 @@ export const dollars = (of: Dec, plus = false): string => {
 /** What a thing took or spared, without a sign. */
 const size = (of: Dec): string => dollars(abs(of));
 const signed = (of: Dec): string => `${sign(round(abs(of), 2, 'floor')) === 0 ? '' : sign(of) < 0 ? '−' : '+'}${size(of)}`;
-/** A part as percent with one decimal, cut toward zero: "0.3142" is "31.4%". `up`: a loss, never shown smaller than it was. */
+/** A part as percent with one decimal, cut toward less: "0.3142" is "31.4%". What is below zero, or a loss without its sign (`up`), is never shown smaller than it was. */
 export const percent = (of: Dec, how: { plus?: boolean; up?: boolean } = {}): string => {
-  const cut = round(mul(abs(of), '100', how.up ? 'ceil' : 'floor'), 1, how.up ? 'ceil' : 'floor'),
+  const way = (how.up ?? sign(of) < 0) ? 'ceil' : 'floor',
+    cut = round(mul(abs(of), '100', way), 1, way),
     signed = sign(of) < 0 ? neg(cut) : cut;
   return `${money(signed, { places: isZero(sub(cut, round(cut, 0, 'floor'))) ? 0 : 1, plus: how.plus ?? false })}%`;
 };
@@ -45,9 +46,8 @@ export const gainWords = (r: FollowRange): string =>
   isOne(r) ? dollars(r.least, true) : `${dollars(r.least, true)} to ${dollars(r.most, true)}`;
 export const partWords = ({ least, most }: FollowRange, of: Dec): string => {
   const [a, b] = [least, most].map((end) => {
-    const made = div(sub(end, of), of, 'floor');
     // Toward less at both ends, as the dollars beside it: a loss is never shown smaller than it was.
-    return percent(made, { plus: true, up: sign(made) < 0 });
+    return percent(div(sub(end, of), of, 'floor'), { plus: true });
   });
   return a === b ? a! : `${a} to ${b}`;
 };
@@ -182,7 +182,7 @@ export const theirsWords = ({ made, onYourMoney }: FollowTrader): string =>
   made === null || onYourMoney === null
     ? 'What they made themselves isn’t in the exchange’s record.'
     : sign(onYourMoney) < 0
-      ? `They themselves lost ${percent(abs(made))}, which is ${size(onYourMoney)} on your money.`
+      ? `They themselves lost ${percent(abs(made), { up: true })}, which is ${size(round(onYourMoney, 2, 'floor'))} on your money.`
       : `They themselves made ${percent(made)}, which is ${dollars(onYourMoney)} on your money.`;
 
 const limitWords = ({ money, stoppedAt }: FollowAnswer, size: FollowTerms['size']): string =>
@@ -402,7 +402,7 @@ export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds'>)
         name: a.trader.made === null ? 'Their trades, one to one' : 'Their result',
         from: '0',
         to: begins,
-        says: signed(begins),
+        says: dollars(begins, true),
         tone: toneIn(a, begins),
       },
     ];
@@ -523,7 +523,7 @@ export function knownOf(s: FollowSoFar, why: FollowCannot | null, now: number): 
       more:
         onYourMoney === null
           ? 'the exchange’s record doesn’t say'
-          : `${signed(onYourMoney)} on your money${s.madeSince < s.from ? `, since ${day(s.madeSince)}` : ''}`,
+          : `${dollars(onYourMoney, true)} on your money${s.madeSince < s.from ? `, since ${day(s.madeSince)}` : ''}`,
     },
     {
       name: why === 'too_little_known' ? 'Their newest trades' : 'Trades still told of',

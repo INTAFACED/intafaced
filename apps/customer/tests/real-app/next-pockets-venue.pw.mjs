@@ -76,7 +76,7 @@ test('J-derivatives-25 #4 buy 0.01 BTC in trading while Spending keeps every cen
   await page.goto('/money');
   await expectFront(page, 'next');
   const ask = walletPress(page);
-  const money = page.getByRole('region', { name: 'All your money', exact: true });
+  const money = page.getByRole('region', { name: 'Everything you have', exact: true });
   const trading = page.getByRole('region', { name: 'Trading', exact: true });
   const coin = trading.getByRole('button', { name: /Bitcoin|\bBTC\b/ });
   await expect(ask.or(coin).first()).toBeVisible(wait);

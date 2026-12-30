@@ -254,7 +254,7 @@ function Month({ s, low, taxes }: { s: Statement; low?: boolean; taxes?: boolean
           <span className="n">{cash(s.end)}</span>
         </div>
       </div>
-      <div className="mo-foot">
+      <div className={`mo-foot${low ? ' low' : ''}`}>
         <p className="words" title={s.note ?? undefined}>
           {s.note}
         </p>

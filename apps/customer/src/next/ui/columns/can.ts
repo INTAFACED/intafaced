@@ -167,8 +167,21 @@ export const sells = (plug: Plug, a: Pick<Asset, 'symbol' | 'own'>, all: readonl
   all.some(
     (h) => h.asset === a.symbol && cmp(h.amount, '0') > 0 && (h.where === 'trading' ? !!a.own : h.where === 'wallet' && !!plug.money?.sale),
   );
-export const inWallet = (coin: string): string =>
-  `Your ${coin} lies in your own wallet. It can’t be sold from here: only a coin that you bought here can.`;
+const placesWith = (all: readonly Holding[], coin: string): ReadonlySet<Where> =>
+  new Set(all.filter((h) => h.asset === coin && !h.aside && cmp(h.amount, '0') > 0).map((h) => h.where));
+/**
+ * Of a coin that lies in several places: which of it can't be sold from here, and which can. Null: none of it lies in their own wallet, or that one can
+ * be sold there too.
+ */
+export function staysInWallet(plug: Plug, a: Pick<Asset, 'symbol' | 'own'>, all: readonly Holding[]): string | null {
+  const coin = a.symbol,
+    places = placesWith(all, coin);
+  if (!places.has('wallet') || plug.money?.sale || (walletSells(plug, coin) && !places.has('orders'))) return null;
+  const now = plug.fromWallet && known(plug.fromWallet.here.read()) ? known(plug.fromWallet.now.read()) : null,
+    on = known(plug.money?.places.read())?.find((p) => p.where === 'wallet')?.on ?? [],
+    can = [...(a.own ? ['in trading'] : []), ...(now?.network && now.coins.includes(coin) ? [`on ${now.network}`] : [])];
+  return `Your ${coin} ${on.length === 1 ? `on ${on[0]}` : 'in your own wallet'} can’t be sold from here.${can.length ? ` ${coin} ${can.join(' or ')} can.` : ''}`;
+}
 
 /** What a new trade may use, in a line of its own, rounded down: a cent that is offered here is never refused. An account that is still being read isn't one whose exchange says too little. */
 export const youCanUse = (a: Account | null | undefined, free: Dec | null | undefined): string =>

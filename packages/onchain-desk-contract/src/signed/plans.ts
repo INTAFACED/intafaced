@@ -219,6 +219,11 @@ export const invalidateCall = (uid: Hex): Call => ({
   target: NETWORK.cow.settlement,
   callData: encodeFunctionData({ abi: SETTLEMENT_ABI, functionName: 'invalidateOrder', args: [uid] }),
 });
+/** The order account of this wallet, as CoW's own contract names it. */
+export const accountCall = (wallet: Address): Call => ({
+  target: NETWORK.cow.accounts,
+  callData: encodeFunctionData({ abi: ACCOUNTS_ABI, functionName: 'proxyOf', args: [wallet] }),
+});
 /** Whether the order account has agreed to this order: 32 bytes that end in 1. */
 export const isPlacedCall = (account: Address, id: Hex): Call => ({
   target: NETWORK.cow.composable,

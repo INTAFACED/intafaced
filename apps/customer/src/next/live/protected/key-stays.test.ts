@@ -89,6 +89,7 @@ let stranger: boolean;
 const good: ProtectedAccountCheck = {
   is: 'good',
   nonce: 0,
+  ahead: 0,
   gas: '900000',
   maxFeePerGas: '2000000',
   maxPriorityFeePerGas: '1000000',
@@ -446,6 +447,27 @@ describe('one press is one transaction', () => {
     const numbers = new Set(sent.map((one) => parseTransaction(one as `0x02${string}`).nonce ?? 0));
     expect(numbers.size).toBe(1);
     expect(new Set(sent).size).toBe(2);
+  });
+
+  // Catches: a payment that goes twice after a sign-out, which takes with it what this browser knew of the first one.
+  it('sends nothing beside what the network still has of this key, and a stop comes right behind it', async () => {
+    nextCheck = { ...good, nonce: 1, ahead: 1, has: `${BigInt(good.costs) * 4n}` };
+    await alone();
+    expect(await press(slowly)).toMatchObject({ result: 'refused', code: 'next.still_sending' });
+    expect(sent).toHaveLength(0);
+    expect(await press({ do: 'stop', account: SAFE })).toMatchObject({ result: 'done' });
+    expect(sent).toHaveLength(1);
+  });
+
+  // Catches: a stop that has to wait for a payment, while somebody takes the money.
+  it('stops while a payment is still on its way', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 4n}` };
+    await alone();
+    landed = 'waiting';
+    expect(await press(slowly)).toMatchObject({ result: 'unanswered' });
+    nextCheck = { ...nextCheck, nonce: 1, ahead: 1 };
+    expect(await press({ do: 'stop', account: SAFE })).toMatchObject({ result: 'unanswered' });
+    expect(sent.map((one) => parseTransaction(one as `0x02${string}`).nonce ?? 0)).toEqual([0, 1]);
   });
 
   // Catches: a stop that never goes out because the everyday wallet, which a thief has emptied, can't fill up a main key that had enough.
