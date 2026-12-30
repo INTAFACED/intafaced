@@ -1,3 +1,33 @@
 const G = globalThis.__proof;
-print('state', Object.keys(G ?? {}), 'test', JSON.stringify(G?.test ?? null).slice(0, 300), 'accepts', G?.accepts);
-print('drafts', JSON.stringify(await G.lab('/strategies').catch((e) => e.message)).slice(0, 900));
+const crypto = process.getBuiltinModule('node:crypto');
+G.fresh ??= async () => { delete G.bearer; await page.reload(); for (let n = 0; n < 40 && !G.bearer; n += 1) await G.wait(1000); };
+await G.fresh();
+const strategy = (await G.lab('/strategies')).strategies[0];
+print('typed:', strategy.text);
+print('it reads', strategy.readBack);
+const day = (ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+const end = Date.now() + 6 * 60_000;
+let idea;
+let said = '';
+while (!idea) idea = await G.lab('/ideas', { name: 'TEST above its average', coin: 'BTC', interval: '1m', from: day(2), to: day(1), withoutHeldBack: true }).catch((e) => { if (e.message !== said) print(new Date().toISOString(), (said = e.message)); if (Date.now() > end) throw e; return G.wait(5000); });
+G.test = await G.lab(`/ideas/${idea.ideaId}/tests`, {
+  strategyId: strategy.strategyId,
+  money: '3000',
+  costs: { venueFeeBps: '4.5', spreadBps: '0.5', slippageBps: '1', delayMs: 2000 },
+});
+let test;
+for (let look = 0; look < 60; look += 1) {
+  test = await G.lab(`/tests/${G.test.testId}`);
+  if (test.state !== 'running') break;
+  await G.wait(3000);
+}
+print('test', test.state, 'prices', test.data?.network, 'real costs', test.trust?.realCosts, 'verdict', test.trust?.verdict, 'net', test.money?.net, 'trades', test.money?.trades);
+G.start = {
+  runId: crypto.randomUUID(), owner: user, name: 'TEST above its average', symbol: 'BTC-PERP', intervalMs: 60_000, money: '3000', orderValue: '1500',
+  stopPercent: '1', source: 'strategy', testId: G.test.testId, named: ['interval', 'size'],
+  limits: { maxOrder: '2500', maxOpen: '2500', maxLeverage: '3', dailyLoss: '100', totalLoss: '200', ordersPerMinute: 10, markets: ['BTC-PERP'] },
+};
+const asked = await G.trade('start', G.start);
+print('asked to start without a yes', JSON.stringify(asked));
+print('runs then', (await G.trade('list', {}, true)).runs.length);
+G.accepts = asked.test?.needsYes ? asked.test.verdict : null;
