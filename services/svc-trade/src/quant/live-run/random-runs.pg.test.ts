@@ -46,8 +46,10 @@ const ABOUT = [
   'services/svc-trade/drizzle',
   'packages/venue-practice',
 ];
+/** Told each time. Two for each of: "off" while one trades, a strategy that was never asked, and a day that is over and begins again. */
+const FAILED = [45, 93, 142, 190, 455, 479];
 /** Three times as many: a few stories can by chance hold too little of one thing. A number says what happens only until the stories change. */
-const SEEDS = storySeeds({ count: 3 * RUNS, from: process.env.SEED, failed: [], about: ABOUT });
+const SEEDS = storySeeds({ count: 3 * RUNS, from: process.env.SEED, failed: FAILED, about: ABOUT });
 const STEPS = Number(process.env.STEPS ?? 35);
 
 const SECOND = 1_000;
