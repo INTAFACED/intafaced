@@ -90,13 +90,13 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
         <span>
           <b>It trades by itself</b>
           {run.began ? ` since ${when(run.began)}` : ''}
-          {run.made ? (
+          {run.inAll !== null ? (
             <>
-              , and {sign(run.made.total) < 0 ? 'lost' : 'made'}{' '}
-              <b className={madeOf(run.made.total, null, false).tone}>{exact(abs(run.made.total), false)}</b>
+              , and {sign(run.inAll) < 0 ? 'lost' : 'made'}{' '}
+              <b className={madeOf(run.inAll, null, false).tone}>{exact(abs(run.inAll), false)}</b>
             </>
           ) : null}
-          .
+          .{run.permission?.over ? ' Its permission to trade has ended.' : ''}
         </span>
       </div>
     );
@@ -365,7 +365,10 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
   const on = result ? ` on ${dollars(result.money)}` : '',
     isOver = run.state === 'over',
     // Its account went to a newer one, so only its own trades still say what it made.
-    made = run.made?.total ?? (isOver && !run.unread ? (result?.net ?? null) : null),
+    made = run.inAll ?? (isOver && !run.unread ? (result?.net ?? null) : null),
+    // Nobody can count what it made, and still its money is there.
+    lies = run.made === null && run.worth !== null ? `${exact(round(run.worth, 2, 'floor'), false)} lies in its account right now. ` : '',
+    may = run.permission,
     // While it still closes something, no number of it is the last one.
     done = isDone(run),
     head = madeOf(made ?? '0', result && closedOf(result).length, done),
@@ -412,16 +415,26 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           ) : run.closing ? (
             'What it held is still being closed.'
           ) : (
-            <Holds run={run} />
-          )}
+            <>
+              <Holds run={run} />
+              {run.needsThem ? <b className="warn">It can’t close that any more. Only your own wallet can.</b> : null}
+            </>
+          )}{' '}
+          {lies}
         </p>
       ) : run.state === 'waiting' ? (
         <p>It trades nothing before your last signature.</p>
+      ) : may?.over ? (
+        <p>
+          <b className="warn">Its permission to trade ended {when(may.until)}.</b> It opens and closes nothing until you let it go on, and
+          only a stop at the exchange still works. <Holds run={run} /> {lies}
+        </p>
       ) : (
         <p>
           It trades by itself{began}, and looks at {run.coin} every {stepWords(run.candleMs)}
           {last ? `, last at ${when(last.at)}` : first && first > Date.now() ? `, for the first time at ${when(first)}` : ''}.{' '}
-          <Holds run={run} />
+          <Holds run={run} /> {lies}
+          {may?.renews ? <b>The exchange lets it trade only until {when(may.until)}.</b> : null}
         </p>
       )}
     </div>
@@ -575,12 +588,21 @@ export function Limits({ run }: { run: AloneRun }): JSX.Element {
     <>
       <ul className="alone-limits">
         {line('Lost today', lost(run.made?.today), run.limits.day)}
-        {line('Lost in all', lost(run.made?.total), run.limits.total)}
+        {line('Lost in all', lost(run.inAll ?? undefined), run.limits.total)}
       </ul>
       <p className="words dim">
-        {run.state === 'over' ? 'It had' : 'At either one it closes what it holds and stops for good. It has'} {exact(run.each, false)} for
-        each trade, and one trade at a time.
+        {run.state === 'over'
+          ? 'It had'
+          : run.permission?.over
+            ? 'Its permission is over, so at these it closes nothing until you let it go on. It has'
+            : 'At either one it closes what it holds and stops for good. It has'}{' '}
+        {exact(run.each, false)} for each trade, and one trade at a time.
       </p>
+      {run.permission && !run.permission.renews ? (
+        <p className="words dim">
+          The exchange lets it trade until {when(run.permission.until)}. Two weeks before that you can let it go on, with one signature.
+        </p>
+      ) : null}
     </>
   );
 }
@@ -635,8 +657,8 @@ export function RunTrades({ result, isOver }: { result: AloneResult | null; isOv
             <td>
               {when(one.inAt)} {one.side === 'short' ? 'short' : ''}
             </td>
-            <td>{one.outAt === null ? 'still open' : long(one.outAt - one.inAt)}</td>
-            <td>{one.percent === null ? '' : pct(one.percent, 2)}</td>
+            <td>{long(Math.max(0, (one.outAt ?? result.until) - one.inAt))}</td>
+            <td>{one.outAt === null ? 'still open' : one.percent === null ? '' : pct(one.percent, 2)}</td>
             <td className={one.net ? toneOf(one.net) : ''}>{one.net ? exact(one.net) : ''}</td>
           </tr>
         ))}
@@ -648,11 +670,24 @@ export function RunTrades({ result, isOver }: { result: AloneResult | null; isOv
 export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: Lab }): JSX.Element | null {
   const busy = alone.busy === `stop:${run.id}`,
     holds = run.holds === null || run.holds.length > 0,
-    back = `back:${run.id}`;
+    back = `back:${run.id}`,
+    on = `on:${run.id}`;
   useLanding(alone.busy);
   if (run.state === 'over') {
     if (run.closing) return null;
-    const stands = run.made && round(run.made.worth, 2, 'floor'),
+    if (run.needsThem)
+      return (
+        <button
+          type="button"
+          className="press"
+          disabled={alone.busy !== null}
+          aria-busy={alone.busy === back}
+          onClick={() => alone.bringBack(run.id)}
+        >
+          {alone.busy === back ? 'Waiting for your wallet' : 'Close its trade and bring its money back'}
+        </button>
+      );
+    const stands = run.worth && round(run.worth, 2, 'floor'),
       // Its trade was kept, it can still get one, or nobody can say. It stands in an account of its own, so this is where it can be closed.
       closes = holds || run.leaving,
       // Without a figure the button names none. The exchange knows what lies there, and also says when that is nothing.
@@ -679,9 +714,21 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
     );
   }
   const { test } = run,
-    goesOn = run.state === 'waiting' && test !== null && alone.begun(test);
+    goesOn = run.state === 'waiting' && test !== null && alone.begun(test),
+    renews = run.permission?.renews === true;
   return (
     <>
+      {run.permission && renews ? (
+        <button
+          type="button"
+          className="press"
+          disabled={alone.busy !== null}
+          aria-busy={alone.busy === on}
+          onClick={() => alone.renew(run.id, run.permission!.over)}
+        >
+          {alone.busy === on ? 'Waiting for your wallet' : 'Let it go on'}
+        </button>
+      ) : null}
       {goesOn ? (
         <button
           type="button"
@@ -697,7 +744,7 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
       ) : null}
       <button
         type="button"
-        className={goesOn ? 'press quiet' : 'press'}
+        className={goesOn || renews ? 'press quiet' : 'press'}
         disabled={alone.busy !== null}
         aria-busy={busy}
         onClick={() => alone.stop(run.id, true)}
@@ -714,6 +761,8 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
 }
 export const RunSaid = ({ alone, run }: { alone: Alone; run: AloneRun }): JSX.Element => (
   <>
+    {/* "It goes on" is over once it has to be asked again. */}
+    {alone.said?.good && run.permission?.renews ? null : <Said alone={alone} at={`on:${run.id}`} />}
     <Said alone={alone} at={`stop:${run.id}`} />
     <Said alone={alone} at={`back:${run.id}`} />
   </>
@@ -728,10 +777,16 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
       <span className="name">
         <span>{run.name}</span>
         <small>
+          {/* The same as in the list of ideas: its words may name another coin. */}
+          On {run.coin} ·{' '}
           {run.state === 'running'
-            ? run.began
-              ? `Trades by itself since ${when(run.began)}`
-              : 'Trades by itself'
+            ? run.permission?.over
+              ? 'Its permission ended. Let it go on, or stop it'
+              : run.permission?.renews
+                ? `May trade until ${when(run.permission.until)}`
+                : run.began
+                  ? `Trades by itself since ${when(run.began)}`
+                  : 'Trades by itself'
             : run.state === 'waiting'
               ? 'Waits for your wallet'
               : run.closing
@@ -739,14 +794,14 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
                 : run.leaving
                   ? 'Stopped, and its last order has no answer yet'
                   : run.holds?.length
-                    ? `Over, and still holds ${holdingOf(run.holds)}`
+                    ? `Over, and ${run.needsThem ? 'only you can close' : 'still holds'} ${holdingOf(run.holds)}`
                     : `Over${run.ended ? ` since ${when(run.ended)}` : ''}`}
         </small>
       </span>
       <span className="n">
-        {run.state === 'waiting' ? null : run.made ? (
+        {run.state === 'waiting' ? null : run.inAll !== null ? (
           // A line doesn't know how many trades stand behind it, so a gain has its colour only on its own page.
-          <b className={madeOf(run.made.total, null, false).tone}>{exact(run.made.total)}</b>
+          <b className={madeOf(run.inAll, null, false).tone}>{exact(run.inAll)}</b>
         ) : run.state === 'over' && !run.unread ? (
           // Its account went to a newer one. Its own page counts it from its trades.
           <small>{run.began === null ? 'Never traded' : 'See what it made'}</small>
@@ -885,7 +940,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
         </p>
         {may ? (
           stops(holds || leaving?.closes === true, holds && !leaving)
-        ) : kept.length ? (
+        ) : kept.some(({ id }) => !alone.list?.find((one) => one.id === id)?.needsThem) ? (
           <p className="picks">
             <button type="button" className="press" disabled={alone.busy !== null} aria-busy={busy} onClick={() => stopAll(true)}>
               {busy ? 'Closing' : 'Close what you kept'}

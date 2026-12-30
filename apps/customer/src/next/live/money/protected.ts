@@ -11,6 +11,7 @@ import type { Coin } from './have';
 import type { Way } from './once';
 import { isDollar } from './past';
 import { createPlaceMemory } from './place-memory';
+import { wallet } from './reads';
 
 /** Something this browser sends out of a protected account to the person's own wallet. */
 export interface Paying {
@@ -23,6 +24,8 @@ interface Joined {
   /** Null: none can be had here. */
   readonly accounts: Store<Answer<readonly Account[] | null>>;
   readonly paying: Store<readonly Paying[]>;
+  /** Asks now which accounts there are and what lies in them, and not at the next turn. */
+  readonly again?: () => void;
 }
 let joined: Joined | null = null;
 /** Said once, where the page is put together (`live/index.ts`). */
@@ -33,10 +36,33 @@ const NOTHING: Answer<null> = { value: null, at: 0 };
 /** The addresses of the accounts this browser last knew of. Somebody without one must not wait for this read, nor hear that it failed. */
 const memory = createPlaceMemory('protected-at');
 
+/** Tells when the same person's wallet holds another amount on a network than it did a moment ago. One that can't be read hasn't changed. */
+export function createMovedOut(tell: () => void): (whose: string, lies: ReadonlyMap<number, string>) => void {
+  let last: { readonly whose: string; readonly lies: Map<number, string> } | null = null;
+  return (whose, lies) => {
+    if (last?.whose !== whose) last = { whose, lies: new Map() };
+    let moved = false;
+    for (const [chain, now] of lies) {
+      moved ||= last.lies.has(chain) && last.lies.get(chain) !== now;
+      last.lies.set(chain, now);
+    }
+    if (moved) tell();
+  };
+}
+/** An account that was made on their phone is asked for once a minute here. Until then what went into it would be in no sum, and nothing would say so. */
+const movedOut = createMovedOut(() => queueMicrotask(() => joined?.again?.()));
+const inWallet = (get: Get): ReadonlyMap<number, string> =>
+  new Map(
+    wallet(get).flatMap(({ chainId, coins }) =>
+      has(coins) && !coins.late ? [[chainId, coins.value.map((one) => `${one.asset}=${one.amount}`).join()] as const] : [],
+    ),
+  );
+
 /** Every protected account of theirs. Null: they have none. */
 const accounts = derive((get): Answer<readonly Account[] | null> => {
   const user = get(userId);
   if (!joined || user === null) return NOTHING;
+  if (joined.again) movedOut(user, inWallet(get));
   const now = get(joined.accounts);
   if (!has(now)) return memory.last(user)?.length === 0 ? NOTHING : now;
   const all = now.value ?? [];

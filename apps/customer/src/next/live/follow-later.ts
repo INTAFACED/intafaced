@@ -29,6 +29,7 @@ export function followLater(follow: Later<FollowPart & { readonly copies: Follow
         return now ? now.copies.start(one, step) : { is: 'no', words: LOST.words, begun: false };
       },
       stop: (id) => ask((now) => now.copies.stop(id)),
+      renew: (id) => ask((now) => now.copies.renew(id)),
       bringBack: (id) => ask((now) => now.copies.bringBack(id)),
     },
   };

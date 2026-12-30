@@ -13,7 +13,7 @@ import type { Dec, Known } from '../../plug';
 import type { AlonePart, AloneStarted, AloneStep } from '../../plug/alone';
 import type { CopyAsk, CopyBeside, FollowCopies, FollowCopy } from '../../plug/follow-copy';
 import { GONE, isLost, OFF_HERE, SILENT, wordsAtStart, wordsOf, type Failure } from '../alone/said';
-import { holdsOf, isUnread, type RunView } from '../alone/shape';
+import { holdsOf, isUnread, permissionOf, worthOf, type RunView } from '../alone/shape';
 import { AGAIN_MS, createSigning, type SigningDeps } from '../alone/signing';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
@@ -37,8 +37,8 @@ export interface CopiesDeps extends Omit<SigningDeps, 'userId' | 'wait'> {
   readonly again: (...keys: string[]) => void;
   /** Every run of theirs, by the same read as the page of an idea, so that both show one figure. */
   readonly runs: (user: string) => Store<Reading<{ readonly runs: readonly RunView[] }>>;
-  /** Ends a run and brings its money back: that is one thing, whoever says what it trades. */
-  readonly alone: Pick<AlonePart, 'stop' | 'bringBack'>;
+  /** Ends a run, lets it go on and brings its money back: that is one thing, whoever says what it trades. */
+  readonly alone: Pick<AlonePart, 'stop' | 'bringBack' | 'renew'>;
   readonly asks: Store<Known<readonly CopyBegun[]>> & { set(next: readonly CopyBegun[]): void; look(): void };
   /** Tells whoever counts all their money that this amount leaves for the copy, and whether it arrived. */
   readonly moves: (id: string, amount: Dec) => { leaves(): void; ends(arrived: boolean): void };
@@ -73,7 +73,7 @@ export const nameOf = (address: string): string => `Follows ${address.slice(0, 6
 
 /** What a copy still has on its account once it is over. Null: nothing. `unread`: there can be some, and nobody can say how much right now. */
 function leftOf(r: RunView, all: readonly RunView[]): Dec | 'unread' | null {
-  const worth = r.made?.worth ?? r.worth ?? null;
+  const worth = worthOf(r);
   if (worth !== null) return signOf(worth) > 0 ? worth : null;
   return isUnread(r, all) ? 'unread' : null;
 }
@@ -90,6 +90,8 @@ export function copyOf(r: RunView, all: readonly RunView[], follow: Follow): Fol
     holds: holdsOf(r),
     made: total === null ? null : { total },
     left: leftOf(r, all),
+    permission: permissionOf(r),
+    needsThem: r.needsThem === true,
     began: when(r.startedAt),
     ended: when(r.stoppedAt),
     why: r.ended?.words ?? follow.over?.words ?? null,
@@ -351,6 +353,11 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
       if (isOver) drop(id);
       refresh(id);
       return isOver ? { ok: true } : end;
+    },
+    async renew(id) {
+      const end = await deps.alone.renew(id);
+      refresh(id);
+      return end;
     },
     async bringBack(id) {
       const end = await deps.alone.bringBack(id);

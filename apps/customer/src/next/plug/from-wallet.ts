@@ -132,6 +132,8 @@ export type Stuck = { is: 'money' | 'permission'; has: Dec; needs: Dec } | { is:
 export interface WalletOrder {
   id: string;
   do: WalletWay;
+  /** The number it had until it was gone on with afresh. Whoever still has that one open sees this one. */
+  was?: string;
   side: 'buy' | 'sell';
   coin: string;
   /** All of it, together. */
@@ -198,6 +200,8 @@ export interface WalletNow {
 export interface FromWallet {
   /** Whether its service runs. Until it does a screen looks complete without it. */
   here: Live<boolean>;
+  /** Whether the open wallet can send a transaction itself. False: a permission, a repeated buy or a stop would be turned away. Left out: it can. */
+  sends?: Live<boolean>;
   now: Live<WalletNow>;
   /** The ones that wait first, then the newest. */
   items: Live<readonly WalletOrder[]>;

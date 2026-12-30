@@ -173,9 +173,16 @@ export function Runs({ copying: c, copy }: { copying: Copying; copy: FollowCopy 
                 </button>
               </>
             ) : (
-              <button type="button" className="press quiet" onClick={() => ask(true)}>
-                Stop following
-              </button>
+              <>
+                {copy.permission?.renews ? (
+                  <button type="button" className="press" disabled={c.waits} onClick={() => void c.renew()}>
+                    {c.busy?.is === 'on' ? 'Waiting for your wallet' : 'Let it go on'}
+                  </button>
+                ) : null}
+                <button type="button" className="press quiet" onClick={() => ask(true)}>
+                  Stop following
+                </button>
+              </>
             )}
             <Said of={c.said} />
           </footer>
@@ -221,6 +228,15 @@ function Over({ copying: c, copy }: { copying: Copying; copy: FollowCopy }): JSX
   const { left } = copy,
     holds = copy.holds === null ? left !== null : copy.holds.length > 0;
   if (copy.closing || (!holds && left === null)) return c.said ? <Said of={c.said} /> : null;
+  if (copy.needsThem)
+    return (
+      <footer>
+        <button type="button" className="press" disabled={c.waits} onClick={() => void c.bringBack()}>
+          {c.busy?.is === 'back' ? 'Waiting for your wallet' : 'Close its trades and bring its money back'}
+        </button>
+        <Said of={c.said} />
+      </footer>
+    );
   return (
     <footer>
       {holds ? (

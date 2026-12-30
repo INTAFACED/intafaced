@@ -55,7 +55,7 @@ export function createSigning({ userId, address, venue: venueNow, sign: signs, w
   async function signed(
     typed: Typed,
     allowed: Allowed,
-    by: { owner: string; venue: Venue },
+    by: { owner: string; venue: Venue; /** What that leaves as it is. */ so: string },
   ): Promise<{ signature: string } | { words: string }> {
     const wrong = wrongWith(typed as Parameters<typeof wrongWith>[0], allowed, { owner: by.owner, venue: by.venue.id });
     if (wrong) return { words: wrong };
@@ -64,8 +64,8 @@ export function createSigning({ userId, address, venue: venueNow, sign: signs, w
       by.venue.chainId,
     );
     if (a.status === 'signed') return { signature: a.signature };
-    if (a.status === 'rejected') return { words: 'You turned it down in your wallet, so it doesn’t trade.' };
-    return { words: a.status === 'failed' ? a.message : 'Your wallet didn’t sign it, so it doesn’t trade.' };
+    if (a.status === 'rejected') return { words: `You turned it down in your wallet, so ${by.so}.` };
+    return { words: a.status === 'failed' ? a.message : `Your wallet didn’t sign it, so ${by.so}.` };
   }
 
   /**
@@ -153,7 +153,7 @@ export function createSigning({ userId, address, venue: venueNow, sign: signs, w
               : { step: 'let_it_trade', account };
       if (!allowed) return no('What your wallet would sign isn’t what you were shown. Nothing was signed.', begun);
       tell(sign.step);
-      const by = await signed(sign.typedData, allowed, { owner, venue });
+      const by = await signed(sign.typedData, allowed, { owner, venue, so: 'it doesn’t trade' });
       if ('words' in by) return no(by.words, begun);
       if (changed()) return no(OTHER, begun);
       begun = true;

@@ -1,4 +1,4 @@
-/** Following somebody with practice money: which part of it lies open, what was said yes to, and the two presses that begin and end a copy. */
+/** Following somebody with practice money: which part of it lies open, what was said yes to, and the presses that begin a copy, let it go on and end it. */
 import { useRef, useState } from 'react';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
@@ -25,7 +25,7 @@ export function useCopy(part: FollowPart, f: Follow) {
   const [opened, setOpened] = useState<{ at: string; view: View } | null>(null),
     [knows, setKnows] = useState<string | null>(null),
     [said, setSaid] = useState<{ at: string; words: string } | null>(null),
-    [busy, setBusy] = useState<{ at: string; step: AloneStep | null; is: 'start' | 'stop' | 'back' } | null>(null),
+    [busy, setBusy] = useState<{ at: string; step: AloneStep | null; is: 'start' | 'stop' | 'back' | 'on' } | null>(null),
     /** The number of a start is made once for each answer, so that a second press finds what the first one did. */ ids = useRef(
       new Map<string, string>(),
     );
@@ -34,7 +34,7 @@ export function useCopy(part: FollowPart, f: Follow) {
     copy: FollowCopy | null = theirs.find((one) => one.state === 'running') ?? theirs.find((one) => one.state === 'over') ?? null,
     isOn = copy !== null && (copy.state === 'running' || copy.closing),
     begun = copies.begun(look.id),
-    end = async (is: 'stop' | 'back', id: string, work: (id: string) => Promise<AloneAnswer>): Promise<void> => {
+    end = async (is: 'stop' | 'back' | 'on', id: string, work: (id: string) => Promise<AloneAnswer>): Promise<void> => {
       if (busy) return;
       setSaid(null);
       setBusy({ at, step: null, is });
@@ -87,6 +87,7 @@ export function useCopy(part: FollowPart, f: Follow) {
     stop: async (): Promise<void> => (copy ? end('stop', copy.id, copies.stop) : undefined),
     /** One that was begun and never traded: it ends, and what lies on its account can go home. */
     takeBack: async (): Promise<void> => (begun ? end('stop', begun, copies.stop) : undefined),
+    renew: async (): Promise<void> => (copy ? end('on', copy.id, copies.renew) : undefined),
     bringBack: async (): Promise<void> => (copy ? end('back', copy.id, copies.bringBack) : undefined),
   };
 }

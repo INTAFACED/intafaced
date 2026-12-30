@@ -105,7 +105,9 @@ function namedInWords(e: Expr): string | null {
   if (e.op !== '*' || !('num' in e.b) || 'num' in e.a) return null;
   const share = parseAmount(e.b.num) - SCALE;
   if (share === 0n || share <= -SCALE) return null;
-  return isNear(share)
+  // A part of a difference is no price "below" it.
+  const isSum = 'op' in e.a && (e.a.op === '-' || e.a.op === '+') && namedInWords(e.a) === null;
+  return isNear(share) && !isSum
     ? `${formatAmount(mul(share < 0n ? -share : share, HUNDRED))}% ${share > 0n ? 'above' : 'below'} ${wordsOf(e.a)}`
     : `${e.b.num} times ${namedInWords(e.a) === null && 'op' in e.a ? `(${wordsOf(e.a)})` : wordsOf(e.a)}`;
 }

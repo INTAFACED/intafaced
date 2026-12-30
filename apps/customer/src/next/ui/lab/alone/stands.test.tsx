@@ -8,7 +8,7 @@ import type { Known, Plug } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
 import type { Lab } from '../state.ts';
-import { Everything, RunHead, Start, StopIt } from './parts.tsx';
+import { AloneList, Everything, RunHead, Start, StopIt } from './parts.tsx';
 import { useAlone } from './state.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -30,6 +30,10 @@ const RUN: AloneRun = {
   test: 't',
   limits: { open: '100', times: '1', day: '20', total: '100' },
   made: { today: '0', total: '12.5', worth: '512.5', at: 1 },
+  inAll: '12.5',
+  worth: '512.5',
+  permission: null,
+  needsThem: false,
   unread: false,
   began: 1,
   ended: 2,
@@ -96,19 +100,46 @@ const Stops = ({ run }: { run: AloneRun }): JSX.Element => (
 );
 // Catches: money that nobody can fetch, because the page can't say today what one that is over is worth.
 it('brings the money of one that is over back, also while nobody can say how much it is', async () => {
+  const holds = [{ side: 'long', size: '0.1', coin: 'BTC', stop: null }] as const,
+    none = { ...RUN, made: null, worth: null };
   for (const [run, stand] of [
     [RUN, ['Bring its $512.50 back']],
-    [{ ...RUN, made: null, unread: true }, ['Bring its money back']],
+    [{ ...none, unread: true }, ['Bring its money back']],
+    // What it made today can't be counted, and what lies there is known all the same.
+    [{ ...RUN, made: null }, ['Bring its $512.50 back']],
     // Its account went to a newer one, which speaks for what lies there.
-    [{ ...RUN, made: null, unread: false }, []],
-    [{ ...RUN, made: { ...RUN.made!, worth: '0' } }, []],
-    [{ ...RUN, holds: null, made: null, unread: true }, ['Close whatever it holds', 'Bring its money back']],
+    [{ ...none, unread: false }, []],
+    [{ ...RUN, worth: '0' }, []],
+    [{ ...none, holds: null, unread: true }, ['Close whatever it holds', 'Bring its money back']],
+    [{ ...RUN, holds }, ['Close its trade']],
+    // We can't close that one any more, so the press that asks us to would do nothing for good.
+    [{ ...RUN, holds, needsThem: true }, ['Close its trade and bring its money back']],
     [{ ...RUN, leaving: true }, ['Close whatever it holds']],
     [{ ...RUN, closing: true }, []],
   ] as const) {
     await show(<Stops run={run} />);
     expect(buttons()).toEqual(stand);
   }
+});
+
+// Catches: "It trades by itself" over an idea whose permission ended after 90 days, which opens and closes nothing, and no way to let it go on.
+it('says when its permission ends, and lets it go on from two weeks before that', async () => {
+  const until = Date.parse('2026-03-31T00:00:00.000Z'),
+    may = (over: boolean, renews: boolean): AloneRun => ({ ...RUN, state: 'running', permission: { until, over, renews } }),
+    says = async (run: AloneRun): Promise<string> => (await show(<RunHead run={run} result={null} />), box.textContent!);
+  await show(<Stops run={may(false, false)} />);
+  expect(buttons()).toEqual(['Stop it']);
+  await show(<Stops run={may(false, true)} />);
+  expect(buttons()).toEqual(['Let it go on', 'Stop it']);
+  expect(await says(may(false, true))).toMatch(/It trades by itself.* lets it trade only until 3\d Mar/);
+  expect(await says(may(true, true))).toMatch(/permission to trade ended .*opens and closes nothing/);
+  expect(await says(may(true, true))).not.toContain('It trades by itself');
+});
+
+// Catches: money that seems gone, because what it made today can't be counted.
+it('says what lies in its account while nobody can count what it made', async () => {
+  await show(<RunHead run={{ ...RUN, state: 'running', made: null, inAll: null }} result={null} />);
+  expect(box.textContent).toMatch(/can’t be read right now.*\$512\.50 lies in its account/);
 });
 
 // Catches: "It has made $12.50." as if that were sure, while nobody can say how many trades stand behind it.
@@ -125,19 +156,21 @@ it('calls no number the last one while it still closes something', async () => {
       await show(<RunHead run={run} result={result} />),
       box.querySelector('h2')!.textContent!
     );
-  expect(await head({ ...RUN, made, closing: true })).toBe('It has lost $0.02 on $1,000.');
-  expect(await head({ ...RUN, made })).toBe('It lost $0.02 on $1,000.');
+  expect(await head({ ...RUN, made, inAll: '-0.02', closing: true })).toBe('It has lost $0.02 on $1,000.');
+  expect(await head({ ...RUN, made, inAll: '-0.02' })).toBe('It lost $0.02 on $1,000.');
 });
 
 // Catches: "can't be read right now", for good, over an idea whose empty account went to a newer one, while its own trades say what it made.
 it('says what an older one made from its own trades', async () => {
-  const old = { ...RUN, made: null, unread: false },
+  const old = { ...RUN, made: null, inAll: null, worth: null, unread: false },
     result = partial<AloneResult>({ money: '500', net: '-3.2', trades: [] }),
     head = async (run: AloneRun): Promise<string> => (
       await show(<RunHead run={run} result={result} />),
       box.querySelector('h2')!.textContent!
     );
   expect(await head(old)).toBe('It lost $3.20 on $500.');
+  // Our service still knows the last figure of its account, with every trade and all funding in it.
+  expect(await head({ ...old, inAll: '-3.35' })).toBe('It lost $3.35 on $500.');
   // Its own account can't be read, so what stands there may differ from its trades.
   expect(await head({ ...old, unread: true })).toBe('What it made can’t be read right now.');
   expect(await head({ ...old, state: 'running' })).toBe('What it made can’t be read right now.');
@@ -243,4 +276,15 @@ it('asks again for every other size, and never twice for the same one', async ()
     ['500', false],
     ['500', true],
   ]);
+});
+
+const Listed = ({ runs }: { runs: readonly AloneRun[] }): JSX.Element => (
+  <AloneList alone={useAlone(plugWith({ runs: still(known(runs)) }))} />
+);
+// Catches: money that trades BTC under words that name SOL, with nothing but a small picture that says so.
+it('names the coin of every idea that trades, whatever coin its words name', async () => {
+  const name = 'Short SOL on the 1 hour chart';
+  await show(<Listed runs={['SOL', 'BTC'].map((coin) => ({ ...RUN, id: coin, coin, name, state: 'running' }))} />);
+  const said = [...box.querySelectorAll('.lab-idea .name small')].map((one) => one.textContent);
+  expect(said).toEqual([expect.stringContaining('On SOL · Trades by itself'), expect.stringContaining('On BTC · Trades by itself')]);
 });

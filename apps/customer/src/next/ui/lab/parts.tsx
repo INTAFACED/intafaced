@@ -42,6 +42,7 @@ import {
   rateRows,
   minus,
   offerIn,
+  onCoin,
   resultTone,
   STEP,
   toldWords,
@@ -278,12 +279,27 @@ function OnlyStop({ lab, understood }: { lab: Lab; understood: readonly string[]
     </div>
   );
 }
-/** What a test would take from other ideas of theirs, said by name before the press that takes it, with the way on which nobody loses anything. */
-export function Loses({ lab, no }: { lab: Lab; no: LabNo }): JSX.Element | null {
+/** The words of an idea, with the coin it was tested on where they don't name that one. */
+export const Named = ({ words, coin }: { words: string; coin: string }): JSX.Element => {
+  const on = onCoin(words, coin);
+  return (
+    <>
+      <q>{words}</q>
+      {on ? <b>{on}</b> : null}
+    </>
+  );
+};
+/**
+ * What a test would take from other ideas of theirs, said by name before the press that takes it, with the way on which nobody loses anything.
+ * `from`: the coin of the answer they press it on. The days of another one may be asked for there.
+ */
+export function Loses({ lab, no, from }: { lab: Lab; no: LabNo; from?: string | undefined }): JSX.Element | null {
   const { loses, costsNothing } = no;
   if (!loses?.length) return null;
   const isOne = loses.length === 1,
     [first] = loses,
+    coin = first?.idea?.coin,
+    where = from && coin && coin !== from ? `on ${coin}` : 'on all days',
     // The one idea stands right above, with its own words.
     names = isOne ? 'that idea' : ideasSaid(loses.map((one) => one.name));
   return (
@@ -304,7 +320,7 @@ export function Loses({ lab, no }: { lab: Lab; no: LabNo }): JSX.Element | null 
       </p>
       <p>
         <b>
-          If you test this one on all days, {names} {isOne ? 'loses its' : 'lose their'} final check for good.
+          If you test this one {where}, {names} {isOne ? 'loses its' : 'lose their'} final check for good.
         </b>{' '}
         Your list, {isOne ? 'its' : 'their'} result and the page where you let {isOne ? 'it' : 'them'} trade will say so. If{' '}
         {isOne ? 'it trades' : 'one of them trades'} by itself, that goes on.
@@ -324,11 +340,11 @@ export function Loses({ lab, no }: { lab: Lab; no: LabNo }): JSX.Element | null 
   );
 }
 /** Why a press did nothing, on the page of an answer. */
-export const Refused = ({ lab }: { lab: Lab }): JSX.Element | null =>
+export const Refused = ({ lab, coin }: { lab: Lab; coin: string | undefined }): JSX.Element | null =>
   lab.no ? (
     <div className="lab-no" role="alert">
       <p className="warn">{lab.no.words}</p>
-      <Loses lab={lab} no={lab.no} />
+      <Loses lab={lab} no={lab.no} from={coin} />
     </div>
   ) : null;
 /** An idea of the lab's stands in the field, so theirs stands under it: to compare the two, and to go back in one press. */
@@ -1191,7 +1207,8 @@ function IdeaLine({ lab, one, on }: { lab: Lab; one: LabIdea; on: boolean }): JS
         {/* The words of the result beside them. An idea may have begun with others. */}
         <span>{(last ?? newest)?.name ?? one.name}</span>
         <small>
-          {countOf(one.tries.idea, 'try').replace('trys', 'tries')} · {KEPT[one.kept.state]}
+          {/* Its words may name the coin it was tried on first. */}
+          On {one.coin} · {countOf(one.tries.idea, 'try').replace('trys', 'tries')} · {KEPT[one.kept.state]}
         </small>
       </span>
       <span className="n">

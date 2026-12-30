@@ -27,6 +27,9 @@ export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
   let held: string | null = null;
   let shut: string | null = null;
   let wrong: string | null = null;
+  let isAway = false;
+  /** Up to when each question about an account asked. */
+  const upTo: number[] = [];
   /** Whoever asked for a page and went before it came. */
   let left = 0;
   let gate: Promise<void> = Promise.resolve();
@@ -45,6 +48,8 @@ export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
               ? `rates ${String(body.coin)}`
               : name,
       );
+      if (name === 'account') upTo.push(Number(body.endMs));
+      if (isAway) return void req.socket.destroy();
       res.once('close', () => (left += res.writableFinished ? 0 : 1));
       if (shut !== null && (name === shut || shut === `${name} ${String(body.address)}`)) return void res.writeHead(503).end('{}');
       if (wrong !== null && name === wrong) return void res.writeHead(400).end('{}');
@@ -91,6 +96,11 @@ export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
     /** One kind of question, or `account 0x…` of one trader only. */
     refuse: (name: string | null) => {
       shut = name;
+    },
+    upTo,
+    /** The program that reads starts again: whoever asks meanwhile is cut off. */
+    away: (is: boolean) => {
+      isAway = is;
     },
     /** The exchange has no such thing. */
     tellsNo: (name: string) => {

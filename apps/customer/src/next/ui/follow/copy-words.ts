@@ -95,10 +95,12 @@ export function copyHead(c: FollowCopy): {
 export function copyNow(c: FollowCopy, now: Time): string {
   if (c.state === 'waiting') return 'It trades nothing before your last signature.';
   if (c.state === 'over')
-    return `It is over${c.ended ? ` since ${when(c.ended)}` : ''}.${c.why ? ` ${c.why}` : ''}${c.closing ? ' What it held is still being closed.' : ''}`;
+    return `It is over${c.ended ? ` since ${when(c.ended)}` : ''}.${c.why ? ` ${c.why}` : ''}${c.closing ? ' What it held is still being closed.' : ''}${c.needsThem ? ' It can’t close what it holds any more. Only your own wallet can.' : ''}`;
+  if (c.permission?.over)
+    return `Its permission to trade ended ${when(c.permission.until)}. It opens and closes nothing until you let it go on, also when they get out. Only the stops still work.`;
   if (c.asOf === null || now - c.asOf > BEHIND_MS)
     return `${c.asOf ? `What they do can’t be read since ${when(c.asOf)}` : 'What they do can’t be read right now'}. Until it can, it opens nothing, and every trade it holds has its stop.`;
-  return `It follows them${c.began ? ` since ${when(c.began)}` : ''}.`;
+  return `It follows them${c.began ? ` since ${when(c.began)}` : ''}.${c.permission?.renews ? ` The exchange lets it trade only until ${when(c.permission.until)}.` : ''}`;
 }
 export const heldRow = (h: AloneHeld): { readonly name: string; readonly more: string } => ({
   name: `${h.side === 'long' ? 'Long' : 'Short'} ${h.size} ${h.coin}`,

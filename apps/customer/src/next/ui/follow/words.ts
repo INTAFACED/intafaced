@@ -591,6 +591,9 @@ export function heldWords(funding: Dec, isAll = true): readonly [string, string]
   const [name, amount] = sign(funding) > 0 ? ['Holding brought you', signed(funding)] : ['Holding cost', size(funding)];
   return [isAll ? name : `${name}, as far as known`, amount];
 }
+/** For somebody without an address. A place on a list of results is no advice, so it says where addresses stand and stops there. */
+export const WHERE =
+  'No address yet? Every account on Hyperliquid is public. Its explorer and its lists of results show the address behind each, which begins with 0x: copy it from there. We recommend nobody.';
 export const QUIET = 'This only reads what is public. Nothing here follows anybody or sends an order.';
 /** The same where somebody can be followed. */
 export const QUIET_FOLLOWS = 'This reads what is public. Only a copy that you say yes to trades, and never with real money.';

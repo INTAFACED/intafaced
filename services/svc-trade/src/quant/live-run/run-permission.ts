@@ -2,7 +2,7 @@ import type { Principal } from '@intafaced/auth';
 import type { PreparedVenueAction, VenueSignature } from '@intafaced/venue-contracts';
 import type { StoredVenueAction } from '../../venue/prepared-action-store.js';
 import { agentValidUntil, SERVER_AGENT_RENEW_BEFORE_MS } from '../../venue/server-agent-keys.js';
-import { UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-door.js';
+import { AccountUsedError, UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-door.js';
 import { liveApproveKey, liveRenewKey, type LiveRunRecord, type LiveRunStore } from './store.js';
 
 /** A permission that was asked for and not signed is asked for again as it is for this long. After that it would end too early. */
@@ -29,6 +29,7 @@ export const holdsPermission = (r: Pick<LiveRunRecord, 'permission' | 'permissio
 export const isPermissionEnding = (r: Pick<LiveRunRecord, 'permission' | 'permissionUntil'>, now: Date): boolean =>
   r.permission === 'active' && r.permissionUntil !== null && r.permissionUntil.getTime() - now.getTime() <= SERVER_AGENT_RENEW_BEFORE_MS;
 
+const NOT_ITS_ACCOUNT = 'this strategy is over and its account serves something else by now, so nothing was sent and nothing changed';
 const NOT_ANSWERED = 'the exchange has not said yet whether it took what you signed. Ask again in a moment, there is nothing new to sign';
 
 /**
@@ -143,6 +144,7 @@ export class RunPermissions {
   private async send(principal: Principal, { actionKey, signature }: PermissionSigned): Promise<void> {
     const sent = { ...signature, signedBy: signature.signedBy.toLowerCase() };
     await this.deps.door.submit(principal, actionKey, sent, { liveRun: true }).catch((error: unknown) => {
+      if (error instanceof AccountUsedError) return this.deps.refuse('quant.live_request_invalid', NOT_ITS_ACCOUNT, 409);
       // Another call sends it right now. What the exchange lists afterwards says what became of it.
       if (!(error instanceof UserVenueDoorError && error.code === 'idempotency.in_progress')) throw error;
     });

@@ -667,6 +667,7 @@
     }
     & > div {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
     }
     & .press {
@@ -675,6 +676,10 @@
       height: 44px;
       justify-content: center;
       background: rgb(var(--g1));
+    }
+    /* Three don't fit beside each other: the way on takes a row of its own. */
+    & .press:first-child:nth-last-child(3) {
+      flex-basis: 100%;
     }
   }
 }

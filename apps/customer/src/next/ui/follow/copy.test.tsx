@@ -34,6 +34,8 @@ const COPY: FollowCopy = {
   holds: [{ side: 'long', size: '0.5', coin: 'ETH', stop: null }],
   made: { total: '-12.41' },
   left: '987.59',
+  permission: { until: NOW + 80 * 86_400_000, over: false, renews: false },
+  needsThem: false,
   began: NOW - 3_600_000,
   ended: null,
   why: null,
@@ -50,6 +52,7 @@ function open(phone: boolean, looks: FollowLook[], { all = [] as FollowCopy[], m
     start = vi.fn<FollowCopies['start']>(async () => ({ is: 'unanswered', words: 'No answer came.' })),
     stop = vi.fn<FollowCopies['stop']>(async () => ({ ok: true })),
     bringBack = vi.fn<FollowCopies['bringBack']>(async () => ({ ok: true, amount: '987.59' })),
+    renew = vi.fn<FollowCopies['renew']>(async () => ({ ok: true })),
     fresh = live(seen('new', 'holder')),
     each = new Map(looks.map((one) => [one.id, live(one)])),
     rows = looks.map(({ id, address, terms, askedAt }): FollowRow => ({
@@ -76,6 +79,7 @@ function open(phone: boolean, looks: FollowLook[], { all = [] as FollowCopy[], m
       begun: () => null,
       start,
       stop,
+      renew,
       bringBack,
     },
     plug = partial<Plug>({
@@ -105,6 +109,7 @@ function open(phone: boolean, looks: FollowLook[], { all = [] as FollowCopy[], m
     ask,
     start,
     stop,
+    renew,
     bringBack,
     button,
     press: (name: string): Promise<void> =>
@@ -208,6 +213,25 @@ describe.each([
       expect([...now.at.querySelectorAll('.fo-copy footer button')].map((b) => b.textContent)).toEqual(says);
       act(() => root?.unmount());
     }
+  });
+
+  // Catches: a copy whose permission has ended and that still says it follows them, or one that nobody can let go on or close.
+  it('says when its permission ends, and one press lets it go on', async () => {
+    const until = NOW + 5 * 86_400_000,
+      soon = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, permission: { until, over: false, renews: true } }] });
+    expect(soon.says()).toContain('The exchange lets it trade only until');
+    await soon.press('Let it go on');
+    expect(soon.renew.mock.calls).toEqual([['run']]);
+    act(() => root?.unmount());
+    const ended = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, permission: { until: NOW - 9, over: true, renews: true } }] });
+    expect(ended.says()).toContain('It opens and closes nothing until you let it go on, also when they get out.');
+    expect(ended.says()).not.toContain('It follows them');
+    act(() => root?.unmount());
+    const over = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, state: 'over', permission: null, needsThem: true }] });
+    await over.press('Your last copy');
+    expect(over.says()).toContain('Only your own wallet can.');
+    await over.press('Close its trades and bring its money back');
+    expect(over.bringBack.mock.calls).toEqual([['run']]);
   });
 
   // Catches: a copy that reads nothing any more and looks as if it followed.

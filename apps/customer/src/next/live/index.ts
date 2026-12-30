@@ -59,6 +59,7 @@ import { drawn, moneyWith } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
 import { depositCoin } from '../../features/protocol/plain';
+import { signsOnly } from '../../features/protocol/wallet/signs-only';
 import { askWallet, depositRoute, intoSpending } from './money/reads';
 import { pastComes, standsAnew } from './money/settled';
 import * as called from './money/named';
@@ -460,6 +461,11 @@ const pay = payLater(
 const walletRuns = runsNow('onchain'),
   goings = kept<readonly Going[]>('from-wallet-goings', []),
   halts = kept<Readonly<Record<string, string>>>('from-wallet-halts', {});
+/** Said by the wallet itself. One that isn't open yet, or that somebody brought, sends. */
+const walletSends = derive((get): Known<boolean> => {
+  const held = get(walletNow).connected;
+  return { is: 'known', value: !held || !signsOnly(held.provider), at: 0 };
+});
 const fromWallet = fromWalletLater(
   later(() =>
     import('./from-wallet').then(({ createFromWallet }) =>
@@ -557,6 +563,7 @@ asksProtected({
     return is.value ? then.answer(get(protectedMoney.accounts)) : { ...is, value: null };
   }),
   paying: derive((get) => waitsNow(get(protectedPaying))),
+  again: () => protectedEngine.here()?.again(),
 });
 
 asksIdeas(ideaReads);
@@ -1115,7 +1122,7 @@ const plug: Plug = {
   stopSold: createStopSold(soldFrom),
   shared,
   pay,
-  fromWallet,
+  fromWallet: { ...fromWallet, sends: walletSends },
   protected: protectedMoney,
   holds: orders.holds,
   told: orders.told,

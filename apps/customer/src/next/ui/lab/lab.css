@@ -1101,6 +1101,7 @@
   & .name small {
     margin: 0;
     line-height: 15px;
+    white-space: normal;
   }
   & .n {
     display: grid;

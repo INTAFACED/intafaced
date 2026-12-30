@@ -123,3 +123,11 @@ it('shows what was understood when only the stop is missing, and adds the one th
   expect(read).toEqual([WORDS, `${WORDS}. Stop at 10%.`]);
   expect(named('Yes, test this')).toBeDefined();
 });
+
+// Catches: an idea tried on another coin that stands in the list under the words of the first coin, told apart by its picture alone.
+it('names the coin of every idea in the list, whatever coin its words name', async () => {
+  const name = 'Short SOL on the 1 hour chart';
+  await room({ ideas: still(known(['SOL', 'BTC'].map((coin) => partial<LabIdea>({ ...OLDER, id: coin, name, coin })))) });
+  const said = [...box.querySelectorAll('.lab-ideas .lab-idea .name small')].map((one) => one.textContent);
+  expect(said).toEqual([expect.stringContaining('On SOL · 1 try'), expect.stringContaining('On BTC · 1 try')]);
+});

@@ -167,7 +167,7 @@ function world({ steps = STEPS, asks = [] as readonly CopyBegun[] } = {}) {
       }
       return listed.get(user)!;
     },
-    alone: { stop: async () => say.stop, bringBack: async () => ({ ok: true, amount: '987.59' }) },
+    alone: { stop: async () => say.stop, bringBack: async () => ({ ok: true, amount: '987.59' }), renew: async () => ({ ok: true }) },
     asks: { ...begun, set: (next) => begun.set(known(next)), look: () => undefined },
     moves: (_, amount) => ({ leaves: () => moved.push(`leaves ${amount}`), ends: (arrived) => moved.push(arrived ? 'arrived' : 'not') }),
     wait: async () => undefined,
@@ -327,6 +327,14 @@ it('says what is left on the account of one that is over', () => {
   expect(of({ made: null }).left).toBe('unread');
   // Its account went to a later one, which speaks for what lies there now.
   expect(of({ made: null, madeInAll: '4.2' }, [{ ...RUN, runId: OTHER }])).toMatchObject({ left: null, made: { total: '4.2' } });
+  // Without its permission it copies no way out either, so whoever looks at it has to learn that.
+  const until = '2027-03-30T12:00:00.000Z';
+  expect(of({ permission: { until, isOver: true, mayRenew: true } }).permission).toEqual({
+    until: Date.parse(until),
+    over: true,
+    renews: true,
+  });
+  expect(of({ needsThem: true }).needsThem).toBe(true);
   expect(of({ isOnItsWay: true }).closing).toBe(true);
 });
 

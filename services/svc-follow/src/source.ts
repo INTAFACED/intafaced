@@ -83,7 +83,8 @@ export type BarReading = z.infer<typeof barsSchema>[number];
 /** What it says never holds an address: these words may stand in a log. */
 export class SourceError extends Error {
   constructor(
-    readonly code: 'down' | 'wrong',
+    /** `away`: the program that reads is starting again. */
+    readonly code: 'down' | 'away' | 'wrong',
     what: string,
   ) {
     super(`the exchange that reads for this service: ${what}`);
@@ -137,12 +138,15 @@ export class Source {
     { name, body, how }: { readonly name: string; readonly body: unknown; readonly how: S },
     signal: AbortSignal,
   ): Promise<z.output<S>> {
+    const late = AbortSignal.timeout(this.longestMs);
     const { status, text } = await post(`${this.url}/trader-past/${name}`, {
       body: JSON.stringify(body),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(this.longestMs)]),
+      signal: AbortSignal.any([signal, late]),
     }).catch(() => {
-      throw new SourceError('down', `${name} got no answer`);
+      throw new SourceError(late.aborted ? 'down' : 'away', `${name} got no answer`);
     });
+    // Its last word before it stops.
+    if (status === 503 && text.includes('"closed"')) throw new SourceError('away', `${name} was cut off`);
     if (status !== 200) throw new SourceError(status === 503 ? 'down' : 'wrong', `${name} answered HTTP ${status}`);
     let raw: unknown;
     try {

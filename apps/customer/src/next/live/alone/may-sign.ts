@@ -37,6 +37,21 @@ const lets = z.strictObject({
   agentName: z.literal('strategy'),
   validUntil: z.string().datetime(),
 });
+/** The one order here: it closes a trade of an idea that is over, at the price of now, and can't open anything. It costs the fee a close always costs. */
+const closes = z.strictObject({
+  kind: z.literal('place_order'),
+  symbol: z.string(),
+  side: z.enum(['buy', 'sell']),
+  type: z.literal('market'),
+  amount: z.string(),
+  price: z.string(),
+  timeInForce: z.literal('IOC'),
+  reduceOnly: z.literal(true),
+  clientOrderKey: z.string(),
+  builderFee: z.strictObject({ builder: ADDRESS, feeBps: z.string() }).nullable(),
+  /** When the exchange stops taking it, in milliseconds. */
+  expiresAfter: z.string().regex(/^\d+$/).optional(),
+});
 
 export interface Signer {
   readonly owner: string;
@@ -48,12 +63,24 @@ export type Allowed =
   | { readonly step: 'app_fee'; readonly account: string; readonly builder: string; readonly mostBps: Dec }
   | { readonly step: 'move_money'; readonly account: string; readonly most: Dec }
   | { readonly step: 'let_it_trade'; readonly account: string }
+  | {
+      readonly step: 'close';
+      readonly account: string;
+      /** What they were shown: a trade on this market and side, of this size. */
+      readonly held: { readonly symbol: string; readonly side: 'long' | 'short'; readonly size: Dec };
+      /** Our fee as it is for every trade: whom it goes to, and the most it may be. */
+      readonly fee: { readonly to: string; readonly mostBps: Dec } | null;
+    }
   | { readonly step: 'bring_back'; readonly account: string; readonly amount: Dec };
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 const upTo = (said: string, most: Dec): boolean => {
   const [a, b] = [dec(said), dec(most)];
   return a !== null && b !== null && compare(a, ZERO) > 0 && compare(a, b) <= 0;
+};
+const above = (said: string): boolean => {
+  const a = dec(said);
+  return a !== null && compare(a, ZERO) > 0;
 };
 /** An idea is let to trade for 90 days at most. Two more are for a clock here that is wrong. */
 const LONGEST_MS = 92 * 86_400_000;
@@ -103,6 +130,14 @@ export function wrongWith(typed: TypedData, allowed: Allowed, by: Signer): strin
     case 'let_it_trade': {
       const x = is(lets, allowed.account);
       return x && Date.parse(x.validUntil) - Date.now() <= LONGEST_MS ? null : NOT;
+    }
+    case 'close': {
+      const x = is(closes, allowed.account),
+        { symbol, side, size } = allowed.held;
+      if (!x || x.symbol !== symbol || x.side !== (side === 'long' ? 'sell' : 'buy') || !upTo(x.amount, size) || !above(x.price))
+        return NOT;
+      const [ours, may] = [x.builderFee, allowed.fee];
+      return !ours || (may && same(ours.builder, may.to) && upTo(ours.feeBps, may.mostBps)) ? null : NOT;
     }
     case 'bring_back': {
       const x = is(moves, '');

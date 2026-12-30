@@ -18,6 +18,7 @@ import {
   Failed,
   Lines,
   Looks,
+  NoAddress,
   Paid,
   Quiet,
   Reading,
@@ -81,6 +82,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
       <Way back={back} />
       <Pane className="fo-top">
         <Ask follow={f} phone />
+        <NoAddress follow={f} picks />
       </Pane>
       <Pane className="fo-hero">
         {now ? <Whose follow={f} look={now} /> : null}
@@ -136,7 +138,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
       <Part name="Whom you looked at">
         <Looks follow={f} copies={part.copies} />
       </Part>
-      {f.rows.length < 3 ? (
+      {f.rows.length < 3 && !f.example ? (
         <Part name="What you get, on made-up traders">
           <Examples follow={f} />
         </Part>

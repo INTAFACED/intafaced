@@ -15,14 +15,19 @@ const at = (iso: string): number => Date.parse(iso);
 const atOf = (iso: string | null): number | null => (iso === null ? null : at(iso));
 export const coinOf = (symbol: string): string => symbol.replace(/-PERP$/, '');
 
+/** What lies in its account. That is known also while what it made today isn't. */
+export const worthOf = (r: RunView): Dec | null => r.made?.worth ?? r.worth ?? null;
 /** An account goes to the next run once it is empty. So one of them speaks for what lies there: the newest that ever began, or else the newest. */
 export const isUnread = (r: RunView, all: readonly RunView[]): boolean => {
   const here = all.filter((one) => one.account === r.account);
-  return here.every((one) => one.made === null) && (here.find((one) => one.startedAt !== null) ?? here[0]) === r;
+  return here.every((one) => worthOf(one) === null) && (here.find((one) => one.startedAt !== null) ?? here[0]) === r;
 };
 /** Null: it can't be read right now. */
 export const holdsOf = (r: Pick<RunView, 'open'>): readonly AloneHeld[] | null =>
   r.open && r.open.map((one) => ({ side: one.side, size: one.size, coin: coinOf(one.symbol), stop: one.stop }));
+/** Until when the exchange takes its orders. Null: it has no permission. */
+export const permissionOf = (r: Pick<RunView, 'permission'>): AloneRun['permission'] =>
+  r.permission ? { until: at(r.permission.until), over: r.permission.isOver, renews: r.permission.mayRenew } : null;
 /** `all`: every run of theirs, the newest first. Null: it is no idea but follows a trader, and stands where that is (`live/follow/copies.ts`). */
 export const ideaOf = (r: RunView, all: readonly RunView[]): AloneRun | null =>
   r.source === 'trader' || r.symbol === null || r.intervalMs === null || r.orderValue === null
@@ -41,6 +46,10 @@ export const ideaOf = (r: RunView, all: readonly RunView[]): AloneRun | null =>
         test: r.testId,
         limits: { open: r.limits.maxOpen, times: r.limits.maxLeverage, day: r.limits.dailyLoss, total: r.limits.totalLoss },
         made: r.made && { today: r.made.today, total: r.made.total, worth: r.made.worth, at: at(r.made.asOf) },
+        inAll: r.made?.total ?? r.madeInAll ?? null,
+        worth: worthOf(r),
+        permission: permissionOf(r),
+        needsThem: r.needsThem === true,
         unread: isUnread(r, all),
         began: atOf(r.startedAt),
         ended: atOf(r.stoppedAt),
@@ -90,14 +99,15 @@ const CALLED: Readonly<Record<string, string>> = { ...UNREAD, wallet_orders: UNR
  */
 export function moneyOf(runs: readonly RunView[]): { readonly worth: Dec | null; readonly trades: boolean } | null {
   const newest = new Map<string, RunView>();
-  for (const one of runs) if (!newest.get(one.account)?.made && (one.made || !newest.has(one.account))) newest.set(one.account, one);
+  const knows = (one: RunView | undefined): boolean => one !== undefined && worthOf(one) !== null;
+  for (const one of runs) if (!knows(newest.get(one.account)) && (knows(one) || !newest.has(one.account))) newest.set(one.account, one);
   // One that waits for its last signature can have its money already, so what can't be read of it isn't nothing either.
-  const all = [...newest.values()].filter((one) => one.state !== 'waiting' || one.made === null || sign(one.made.worth) !== 0);
-  if (all.every((one) => one.made !== null && sign(one.made.worth) === 0)) return null;
-  return {
-    worth: all.every((one) => one.made !== null) ? add('0', ...all.map((one) => one.made!.worth)) : null,
-    trades: all.some((one) => one.trades),
-  };
+  const all = [...newest.values()]
+      .map((one) => ({ worth: worthOf(one), trades: one.trades, waits: one.state === 'waiting' }))
+      .filter((one) => !one.waits || one.worth === null || sign(one.worth) !== 0),
+    worths = all.flatMap((one) => (one.worth === null ? [] : [one.worth]));
+  if (worths.length === all.length && worths.every((one) => sign(one) === 0)) return null;
+  return { worth: worths.length === all.length ? add('0', ...worths) : null, trades: all.some((one) => one.trades) };
 }
 const short = (wallet: string): string => `${wallet.slice(0, 6)}…${wallet.slice(-4)}`;
 

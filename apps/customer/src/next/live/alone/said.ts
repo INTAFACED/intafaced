@@ -22,7 +22,7 @@ const SAID: Readonly<Record<string, string>> = {
   'quant.test_unfinished': 'That test has no answer yet. Nothing was started.',
   'quant.test_unread': 'The test can’t be looked at right now, so nothing was started. Try again in a moment.',
   'quant.strategy_unavailable': 'The exchange couldn’t be asked right now. Try again in a moment.',
-  'quant.run_not_signing': 'The exchange didn’t take that signature, so this one is over and traded nothing. Start it again.',
+  'quant.run_not_signing': 'This start is over for good, and it traded nothing. Start it again.',
   'quant.follow_not_theirs': 'It is over, or it was never written down here. Nothing was started. Press again to begin a new one.',
   'quant.follow_unread': 'What you said yes to can’t be looked at right now, so nothing was started. Try again in a moment.',
   'trade.venue_unavailable': 'The exchange couldn’t be asked right now. Try again in a moment.',
