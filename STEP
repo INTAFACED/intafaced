@@ -1,2 +1,5 @@
-let s = await page.locator('body').innerText(); const i = s.indexOf('On our own network'); print(s.slice(i, i+500));
-await t.snap('list-later2');
+await page.getByRole('button', { name: /What it allows/ }).filter({visible:true}).first().click();
+await page.waitForTimeout(5000);
+let s = await page.locator('body').innerText(); print('PAGE', s.slice(s.lastIndexOf('On our own network')).slice(0,500));
+const stopped = page.getByRole('button', { name: /can’t trade|Stopped|Called off/i }).filter({visible:true});
+if (await stopped.count()) { await stopped.last().click(); await page.waitForTimeout(3000); s = await page.locator('body').innerText(); print('ONE', s.slice(s.lastIndexOf('Buy ETH for $100')).slice(0,400)); await t.snap('final'); }
