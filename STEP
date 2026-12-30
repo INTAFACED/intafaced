@@ -1,12 +1,8 @@
-const b = page.locator('button:visible, [role=tab]:visible').filter({hasText:/^limit$/i});
-print(await b.count());
-for (let i=0;i<await b.count();i++) { await b.nth(i).click(); await page.waitForTimeout(600); }
-const p = page.getByLabel('Limit price').filter({visible:true});
-print(await p.count());
-await p.nth(0).fill('47000'); await p.nth(1).fill('46000');
-const l = page.getByLabel('How much can you lose?').filter({visible:true});
-print(await l.count());
-if (await l.count()) { await l.nth(0).fill('11'); await l.nth(1).fill('22'); }
-await page.waitForTimeout(1000);
-print(await page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.offsetParent).map((i,n)=>n+': '+(i.getAttribute('aria-label')||i.labels?.[0]?.textContent||i.placeholder||i.id)+' = '+i.value).join(' | ')));
-await t.snap('lim');
+const read = () => page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.offsetParent&&/Limit price|lose/.test(i.getAttribute('aria-label')||i.labels?.[0]?.textContent||'')).map(i=>i.value).join(' / '));
+const toast = () => page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].map(e=>e.textContent.trim()).filter(Boolean).join(' || '));
+const row = page.locator('button[aria-label*="price" i]:visible, [data-price]:visible');
+print(await row.count());
+const spread = await page.getByText(/^Spread/).first().boundingBox();
+await t.snap('pre');
+await page.mouse.click(1000, spread.y + 34); await page.waitForTimeout(800);
+print('drafts '+await read()); print('says '+await toast()); await t.snap('picked');
