@@ -549,6 +549,22 @@ test('the TEST wallet of the app finds the network of a room only where that roo
   assert.match(walletNodesWith('', 'on', [free]), /6262/);
 });
 
+// Catches: a room that left its practice network, while the app's wallet goes on sending to that network under the public one's number.
+test('the TEST wallet forgets the network of a room that no longer practises', () => {
+  const [one] = roomsIn(everyService()).filter((r) => r.walletNodes);
+  const knows = (text) => walletNodesWith('', 'all', [one], () => text);
+  const { setting } = one.practice;
+  for (const text of ['', `${setting}=on`, `${setting}=off\n${setting}=on`, `# ${setting}=off`]) {
+    assert.match(knows(text), /6262/, text);
+    assert.equal(settingsOf(one, text)[setting], 'on', text);
+  }
+  for (const text of [`${setting}=off`, `  ${setting}= off `, `${setting}=`, `${setting}=on\n${setting}=off`]) {
+    assert.equal(knows(text), '', text);
+    assert.notEqual(settingsOf(one, text)[setting], 'on', text);
+  }
+  assert.match(knows('NOT_A_SETTING=1'), /6262/, 'a wrong line is for the room to refuse');
+});
+
 // Catches: the TEST address is read in another way than before, comes back blank without a word, and the room never starts.
 test('a room that takes a fee has an address that it goes to', () => {
   const asked = ROOMS.flatMap((one) => Object.entries(one.settings ?? {})).filter(([name]) =>
