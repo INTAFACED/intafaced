@@ -1,14 +1,14 @@
-const w = page.context().pages().find(p=>p!==page && !p.isClosed()); if(!w) return 'no window';
+let w = page.context().pages().find(p=>p!==page && !p.isClosed());
 const state = async()=>await page.locator('.ticket').first().getAttribute('data-market');
 const d = w.locator('dialog[open]');
-// head chip of the list: "Order · X" opens its own market picker
-await w.getByText(/Order · /).first().click(); await w.waitForTimeout(700);
-const f = w.getByRole('textbox',{name:'Find market'});
-print('chip picker', await f.count()); await f.fill('ETH'); await f.press('Enter'); await w.waitForTimeout(700);
-print('chip pick asks', await d.count(), await state(), (await d.count())? (await d.first().innerText()).replace(/\s+/g,' '):'');
-if(await d.count()){await w.keyboard.press('Escape'); await w.waitForTimeout(500);}
-// expiry: order moves on while the question is open
-await w.getByText(/^ETH$/).first().click(); await w.waitForTimeout(600);
-print('asking', await d.count());
-await page.getByText(/^XRP/).first().click(); await page.waitForTimeout(1200);
-print('order moved to', await state(), 'question left', await d.count());
+await w.getByText(/Order · /).first().click(); await w.waitForTimeout(500);
+await w.getByRole('button',{name:/^Group 2,/}).click(); await w.waitForTimeout(500); await w.keyboard.press('Escape'); await w.waitForTimeout(500);
+await w.getByText(/^ETH$/).first().click(); await w.waitForTimeout(900);
+print('group2 asks', await d.count(), 'order', await state(), (await w.locator('body').innerText()).split('\n').slice(0,3).join(' / '));
+await w.close(); await page.waitForTimeout(800);
+await page.getByRole('button',{name:'Desks'}).click(); await page.waitForTimeout(600);
+print(await page.evaluate(()=>[...document.querySelectorAll('[aria-label$="in its own window"]')].map(b=>b.ariaLabel)));
+const pop = page.context().waitForEvent('page',{timeout:8000});
+await page.getByRole('button',{name:/^Scan.* in its own window$/}).click();
+w = await pop; await w.waitForLoadState(); await w.waitForTimeout(3000);
+print((await w.locator('body').innerText()).replace(/\s+/g,' ').slice(0,500));
