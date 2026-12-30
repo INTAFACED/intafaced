@@ -1,7 +1,5 @@
-t = PHT; page = PH; await page.setViewportSize({ width: 1440, height: 900 });
-globalThis.way = async (name) => { await page.getByText(name, { exact: true }).filter({ visible: true }).last().click(tm); await S(900); };
-await page.goto(kit.PUBLIC + '/coin/ETH', { waitUntil: 'domcontentloaded' }); await S(3500); count();
-await b('Sell').click(tm); await S(1500); await page.getByText('From my wallet', { exact: true }).filter({ visible: true }).last().click({ timeout: 3000 }).catch(() => print('no From my wallet')); await S(1200);
-await way('If it falls'); await shot('l-stop-form');
-await page.locator('input:visible').nth(1).fill('0.05', tm); await S(1500); print((await pane()).slice(0, 700)); await b(/^Review/).click(tm); await S(3000); print((await pane()).slice(-420));
-await holdIt(); await done(35, /It waits|watches|Waits/); print(await asks?.(), count()); await shot('l-stop');
+print((await pane()).slice(0, 420));
+await page.goto(kit.PUBLIC + '/coin/ETH', { waitUntil: 'domcontentloaded' }); await S(3000); count();
+await page.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().click(tm); await S(1200); await page.getByText('From my wallet', { exact: true }).filter({ visible: true }).last().click({ timeout: 2500 }).catch(() => print('there already')); await S(1000);
+await way('Regularly'); await page.locator('input:visible').nth(1).fill('50', tm); await S(1300); await b(/^Review/).click(tm); await S(2500);
+await holdIt(); await done(18, /Next|first one|It repeats/); print(count()); print((await pane()).slice(0, 420)); await shot('l-week');
