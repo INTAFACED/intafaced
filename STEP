@@ -1,5 +1,5 @@
 await t.go('/money');
-await t.draws(30);
-const hand = page.locator('.money .hand');
-print(await hand.locator(':scope > *').evaluateAll(es => es.map(e => `${e.className} h=${Math.round(e.getBoundingClientRect().height)}`)));
-print((await hand.innerText()).slice(0,1800));
+await page.getByRole('button', { name: /^Ethereum/ }).first().click();
+await t.draws(40);
+await t.snap('g-eth');
+print(await page.locator('button:visible').allInnerTexts());
