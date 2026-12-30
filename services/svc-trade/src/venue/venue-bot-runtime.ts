@@ -237,6 +237,8 @@ export class VenueBotRuntime {
     allowStoppedForCancel?: boolean;
     catchDoorError?: boolean;
     checkTypedData?: boolean;
+    /** Asked once it is stored and right before it is signed. False: whoever sends it was turned off meanwhile, so it is taken back. */
+    beforeSign?: () => Promise<boolean>;
   }): Promise<'done' | 'refused' | 'pending'> {
     this.requireSeed();
     const venue = await this.deps.door.venue();
@@ -274,6 +276,10 @@ export class VenueBotRuntime {
     if (answer.signed && answer.lastOutcome?.definite) return answer.lastOutcome.accepted ? 'done' : 'refused';
     if (spec.checkTypedData && !isTypedData(answer.prepared.typedData)) {
       throw new Error(`order ${key} came back with no typed data to sign`);
+    }
+    if (!answer.signed && spec.beforeSign && !(await spec.beforeSign())) {
+      await this.deps.door.withdrawUnsent(spec.actor, answer.actionKey);
+      return 'refused';
     }
     const signature = await signer.signTypedData(answer.prepared.typedData as TypedDataDefinition);
     let outcome: VenueSubmitOutcome;

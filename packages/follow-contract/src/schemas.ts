@@ -72,11 +72,15 @@ export const stepNames = [
 export const cannotNames = [
   'never_used',
   'trading_key',
+  /** It holds the money of many people, so nothing says how large one person's trades would be. */
+  'vault',
   'no_trades',
   'no_worth',
   'too_little_known',
   'missing_trades',
+  'market_gone',
   'no_prices',
+  'no_funding',
   'too_few_followed',
   'too_many_markets',
   'source_wrong',
@@ -93,21 +97,36 @@ export const assumedNames = [
   'limits',
   'at_start',
   'closed_at_end',
+  /** The exchange closes everything once too little money is left behind it. */
+  'by_force',
   'loss_looked_at_hourly',
 ] as const;
 
+/** Why nobody is told for sure. Each of them stands in `unknown` too, with its words. */
+export const unsureNames = [
+  /** The exchange closed everything on the way, or may have. */
+  'forced',
+  'funding',
+  /** Trades on a market the exchange has closed since. */
+  'market_gone',
+  'missing_trades',
+  'no_price',
+  /** What was open at the end was closed at a price from hours before. */
+  'prices_end',
+  /** The same person has other accounts there. */
+  'sub_accounts',
+] as const;
+
 export const unknownNames = [
+  ...unsureNames,
   'other_accounts',
   'reasons',
   'future',
   'depth',
   'markets_left_out',
   'history_cut',
-  'missing_trades',
   'coarse_prices',
-  'no_price',
   'gap_unknown',
-  'funding',
   'few_trades',
   'their_result',
   /** How much money they had when they opened a position: money came or left, and nothing says when. */
@@ -124,15 +143,17 @@ export const answerSchema = z.object({
   until: instantSchema,
   /**
    * `more` and `less`: whether the follower ends with more or less than they had, with every price of the delay at its best and at its worst alike.
-   * `unclear`: the delay decides it, or a size that nobody knows (`guessed`). `cannot`: nobody can say, and `left` is null.
+   * `unclear`: the delay decides it, a size that nobody knows (`guessed`), or one of `unsure`. `cannot`: nobody can say, and `left` is null.
    */
   verdict: z.enum(['more', 'less', 'unclear', 'cannot']),
+  /** Why nobody is told for sure that it was a gain. With one of these it is never `more`. */
+  unsure: z.array(z.enum(unsureNames)),
   cannot: z.enum(cannotNames).nullable(),
   /** The answer in plain sentences, the most important first. */
   says: z.array(z.string()),
   money: amount,
   left: amount.nullable(),
-  /** The least and the most, by how the price moved while the follower was late and by the sizes nobody knows. Never show `left` without them. */
+  /** The least and the most, by the worst and the best price each order can have got and by the sizes nobody knows. Never show `left` without them. */
   between: z.object({ least: amount, most: amount }).nullable(),
   trader: z.object({
     /** What they made themselves by the exchange's own record, as a part of what they had. Null: it doesn't say. */
@@ -165,10 +186,12 @@ export const answerSchema = z.object({
   worstFallAtMost: amount.nullable(),
   /** When the loss limit ended it. */
   stoppedAt: instantSchema.nullable(),
+  /** When the exchange closed everything by force. */
+  forcedAt: instantSchema.nullable(),
   /** The same with other delays. */
   delays: z.array(z.object({ seconds: count, left: amount, least: amount })),
   /** The same, begun on other days of that time. */
-  starts: z.array(z.object({ from: instantSchema, left: amount })),
+  starts: z.array(z.object({ from: instantSchema, left: amount, least: amount })),
   /** With this much at the start nine of ten trades that opened or added were copied: tried with the same sum. Null: no such amount was found. */
   enough: amount.nullable(),
   /** Day by day what they had, and what the same money in Bitcoin was worth at that moment. Null or absent: its price of then is gone. */

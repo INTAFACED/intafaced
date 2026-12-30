@@ -31,7 +31,7 @@ async function look(past: Past, n: number): Promise<Look> {
     progress: null,
     soFar: got.cannot === null ? null : soFarOf(past.reading, sum),
     why: null,
-    answer: answerOf(got, { tape, terms, sum, gapsUnknown, bitcoin }),
+    answer: answerOf(got, { tape, reading: past.reading, terms, sum, gapsUnknown, bitcoin }),
     askedAt: new Date(NOW).toISOString(),
     readAt: new Date(NOW).toISOString(),
   };

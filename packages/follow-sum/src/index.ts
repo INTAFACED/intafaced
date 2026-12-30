@@ -8,9 +8,12 @@ export {
   settledBy,
   STEPS,
   CANNOT,
+  UNSURE,
   FEW_CLOSED,
   type Answer,
   type Cannot,
   type Step,
+  type Unsure,
+  type LeftOut,
   type Verdict,
 } from './answer.js';

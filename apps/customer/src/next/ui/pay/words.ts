@@ -5,7 +5,22 @@ import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayItem, PayState } from '../../plug/pay.ts';
 import { exact } from '../columns/cents.ts';
 
+/** The service won't ask or pay under a name that is somebody else's than the last time, until that was seen. */
+export const NAME_CHANGED = 'personal_pay.name_changed';
 export const at = (p: Pick<Payee, 'handle'> | null): string => (p ? `@${p.handle}` : 'Somebody');
+/** Whom it is with. Somebody else can have their name by now, and then the name alone would be the wrong person. */
+export const withOf = (x: Pick<PayItem, 'who' | 'once'>): string => (!x.who && x.once ? `the former @${x.once}` : at(x.who));
+/** What there is to know about the name of whoever it is with. Null: nothing. */
+export const nameNow = (x: Pick<PayItem, 'who' | 'once'>): string | null =>
+  !x.who && x.once
+    ? `@${x.once} belongs to somebody else now. This stays with the person who had the name before, and nobody else sees it.`
+    : x.who && !x.who.other
+      ? changedOf(x.who)
+      : null;
+/** The same for all it is about: each person of a bill, once. */
+export const namesNow = (x: PayItem): readonly string[] => [...new Set([x, ...(x.parts ?? [])].flatMap((one) => nameNow(one) ?? []))];
+export const capital = (words: string): string => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
+export const whoSees = (x: Pick<PayItem, 'who' | 'once'>): string => capital(withOf(x));
 export const letterOf = (p: Pick<Payee, 'handle'>): string => [...p.handle][0]!.toUpperCase();
 export const keyOf = (p: Pick<Payee, 'handle'>): string => p.handle.toLowerCase();
 /** "@ana, @ben and @leo". */
@@ -17,7 +32,7 @@ export const lastOf = (p: Payee): string | null =>
 /** Who is behind the name has to be looked at before the press. Null: nothing changed. */
 export const changedOf = (p: Payee): string | null =>
   p.other
-    ? `@${p.handle} is somebody else now. When you last paid that name, it was another person’s.`
+    ? `@${p.handle} is somebody else now, not the one you know by that name.`
     : p.was
       ? `@${p.was} is called @${p.handle} now. It is the same person.`
       : null;
@@ -57,14 +72,16 @@ const untilOf = (x: PayItem): string =>
   x.ends ? `, until ${new Date(x.ends).toDateString() === new Date().toDateString() ? dayOf(x.ends) : fullDay(x.ends)}` : '';
 /** Before somebody is paid a second time: what is still open towards them. */
 export function openSays(x: PayItem): string {
-  const what = `${sum(x.amount)} to ${at(x.who)}`;
+  const what = `${sum(x.amount)} to ${withOf(x)}`;
   return x.state === 'on its way'
     ? `${what} is on its way already.`
     : x.state === 'unsure'
       ? `${what} may be on its way. Nobody can say yet.`
-      : x.ends
-        ? `${what} may still go out${untilOf(x)}.`
-        : `${what} didn’t get through. You can try that one again.`;
+      : x.state === 'arrived'
+        ? `${sum(x.amount)}${x.note ? ` for ${x.note}` : ''} reached ${withOf(x)} just now.`
+        : x.ends
+          ? `${what} may still go out${untilOf(x)}.`
+          : `${what} didn’t get through. You can try that one again.`;
 }
 /** Under the state on its own page: what it means for the person who reads it. */
 export function meansOf(x: PayItem): string | null {
@@ -91,7 +108,11 @@ export function meansOf(x: PayItem): string | null {
     case 'waits':
       return x.ends ? `Whoever has the link can collect it until ${fullDay(x.ends)}. After that it comes back to you.` : null;
     case 'collecting':
-      return 'It can’t be taken back any more.';
+      return x.way === 'in'
+        ? 'It is yours once the network has it. Until then it could still go back.'
+        : 'It can’t be taken back any more.';
+    case 'ended':
+      return x.kind === 'link' ? `It can’t be collected any more: somebody else has it, or it went back to ${withOf(x)}.` : null;
     default:
       return null;
   }
@@ -111,16 +132,16 @@ export interface Said {
 /** One line of a list, and the head of its own page. */
 export function saysOf(x: PayItem): Said {
   const [state, tone] = STATE[x.state],
-    who = at(x.who),
+    who = withOf(x),
     about = x.note ? ` · ${x.note}` : '';
   switch (x.kind) {
     case 'payment':
-      return { title: x.way === 'in' ? `${who} paid you` : `To ${who}`, under: `${state}${about}`, tone };
+      return { title: x.way === 'in' ? capital(`${who} paid you`) : `To ${who}`, under: `${state}${about}`, tone };
     case 'ask': {
       if (x.way === 'out') return { title: `You asked ${who}`, under: `${answerOf(x)[0]}${about}`, tone };
       const open = x.may.includes('yes');
       return {
-        title: open ? `${who} asks you` : `${who} asked you`,
+        title: capital(open ? `${who} asks you` : `${who} asked you`),
         under: open ? (x.note ?? 'No reason given') : `${answerOf(x)[0]}${about}`,
         tone,
       };
@@ -138,7 +159,7 @@ export function saysOf(x: PayItem): Said {
     case 'repeat': {
       const next = x.each?.find((e) => e.state === 'planned' || e.state === 'on its way');
       return {
-        title: `${who}, ${x.every ? EVERY[x.every] : 'again and again'}`,
+        title: capital(`${who}, ${x.every ? EVERY[x.every] : 'again and again'}`),
         under: x.state === 'runs' && next ? `Next ${fullDay(next.at)}${about}` : `${state}${about}`,
         tone,
       };

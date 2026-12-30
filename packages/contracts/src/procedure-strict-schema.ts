@@ -23,6 +23,8 @@ export interface PortabilityFinding {
 
 export const REFINEMENT = '.refine/.superRefine (a TypeScript predicate the export drops)';
 
+export const ONE_NAME_TWICE = 'union with one name for two shapes (zod throws on every value)';
+
 export class SchemaNotPortableError extends Error {
   constructor(
     readonly label: string,
@@ -62,6 +64,16 @@ const NON_PORTABLE_REGEX = /\(\?<?[=!]|\\[1-9]|\\k</;
 
 function known(schema: z.core.$ZodType): schema is z.core.$ZodTypes {
   return typeof schema._zod.def.type === 'string';
+}
+
+/** A discriminated union looks at its names only when it first reads a value, so two shapes with the same one would break each call and no build. */
+function readsAnything(schema: z.core.$ZodType): boolean {
+  try {
+    z.safeParse(schema, {});
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 interface Walk {
@@ -108,6 +120,7 @@ function walk(schema: z.core.$ZodType, w: Walk): void {
       next(def.element, `${w.at}[]`);
       return;
     case 'union':
+      if (!readsAnything(schema)) w.out.push({ at: w.at, construct: ONE_NAME_TWICE });
       def.options.forEach((option, i) => next(option, `${w.at}|${i}`));
       return;
     case 'tuple':

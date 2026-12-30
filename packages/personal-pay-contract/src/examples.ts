@@ -4,7 +4,8 @@
  */
 import type { Bill, Link, Lookup, Outcome, Overview, Payment, PaymentState, Person, Repeat, ToSign } from './schemas.js';
 
-const T0 = '2026-12-30T04:00:00.000Z';
+/** They are of this moment: what is to be signed says when it can be taken, and the app holds that against the clock. */
+const T0 = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
 const day = (n: number) => new Date(Date.parse(T0) + n * 86_400_000).toISOString();
 /** A payment that is made now can be taken for this long. */
 const HOUR = new Date(Date.parse(T0) + 3_600_000).toISOString();

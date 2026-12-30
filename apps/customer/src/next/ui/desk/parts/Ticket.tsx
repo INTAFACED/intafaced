@@ -231,10 +231,10 @@ const RISKS = [
   ['0.5%', '0.005'],
   ['1%', '0.01'],
 ] as const;
-type TicketProps = { m: Market; orderLine?: ReactNode };
-export function Ticket({ m, orderLine }: TicketProps) {
+type TicketProps = { m: Market; seat?: string | undefined; orderLine?: ReactNode };
+export function Ticket({ m, seat, orderLine }: TicketProps) {
   const epoch = useDraftEpoch();
-  return usePlug().mode === 'watching' ? <WatchTicket m={m} /> : <OrderTicket key={epoch} m={m} orderLine={orderLine} />;
+  return usePlug().mode === 'watching' ? <WatchTicket m={m} /> : <OrderTicket key={epoch} m={m} seat={seat} orderLine={orderLine} />;
 }
 function WatchTicket({ m }: { m: Market }) {
   const t = usePlan(m);
@@ -248,9 +248,9 @@ function focusSize(form: HTMLFormElement | null) {
   input.focus();
   input.select();
 }
-function OrderTicket({ m, orderLine }: TicketProps) {
+function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const form = useRef<HTMLFormElement>(null);
-  const t = usePlan(m),
+  const t = usePlan(m, seat),
     { preview: v, quote: q, side, pos, selected } = t;
   const link = useLink();
   const marketEstimate = m.kind === 'perp' && t.draft?.do === 'open' && t.draft.kind === 'market' && !t.draft.when;

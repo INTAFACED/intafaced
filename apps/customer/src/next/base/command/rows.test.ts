@@ -2558,7 +2558,13 @@ it('leaves a purchase that is asked for to its answer, and never makes an order 
       box.type(line);
       return box.read().rows.map((r) => r.id);
     };
-  for (const line of ['when did I buy ETH', 'at what price did I sell ethereum?', 'wann habe ich ETH gekauft'])
+  for (const line of [
+    'when did I buy ETH',
+    'at what price did I sell ethereum?',
+    'wann habe ich ETH gekauft',
+    'WHEN DID\tI buy ETH?',
+    'Zu welchem Preis hab’ ICH ETH verkauft?',
+  ])
     expect(ids(line), line).toEqual([]);
   expect(said.mock.calls.filter(([line]) => line)).toEqual([]);
   for (const line of ['when did I buy a house', 'when should I buy ETH', 'when did I buy ETH and sell it'])

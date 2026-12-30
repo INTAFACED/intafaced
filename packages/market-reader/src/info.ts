@@ -1,6 +1,6 @@
 import { messageOf, type Json } from '@intafaced/venue-hyperliquid/public-wire';
 import { askInfo, intervalMsOf, type InfoAnswer, type InfoRequest, type ReaderFetch } from './door.js';
-import { MinuteBudget } from './pace.js';
+import { MinuteBudget, type Spent } from './pace.js';
 import { MarketReaderError, type ReadTurn } from './types.js';
 
 /**
@@ -91,6 +91,8 @@ interface Waiting {
   turn: ReadTurn;
   wantedMs: number;
   sentMs: number | null;
+  /** Where it was counted, once it is out. */
+  counted: readonly (readonly [MinuteBudget, Spent])[];
   readonly signal?: AbortSignal | undefined;
   detach?: (() => void) | undefined;
   readonly take: (answer: Json) => void;
@@ -99,6 +101,8 @@ interface Waiting {
 
 export interface Asked {
   readonly answer: Promise<Json>;
+  /** So much of its weight wasn't needed. */
+  giveBack(unused: number): void;
   /** When it went out, the last time if it had to go twice. Null: it still waits. */
   sentMs(): number | null;
   /** How long it still stands in the line at least; 0 once it is out. */
@@ -161,14 +165,17 @@ export class InfoLine {
    * an account waits for all of it, so it goes before the charts. Its share is what leaves them theirs. What every account needs is asked once for
    * all of them (`first`): it counts, and never waits for the past of somebody else's. Replay lookups (`replay`) stay strictly behind live traffic
    * on their own small budget and never jump ahead or borrow from `beside`.
+   *
+   * What an answer costs is known only once it is there. A trader's months (`follow`) take the most it can be, and give back what it wasn't.
    */
-  async room(weight: number, turn: ReadTurn, signal?: AbortSignal): Promise<void> {
+  async room(weight: number, turn: ReadTurn, signal?: AbortSignal): Promise<((unused: number) => void) | undefined> {
     if (signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
     const askedMs = this.clock();
     if (turn === 'replay' || turn === 'person') this.accountMs = askedMs;
     if (turn === 'replay' || turn === 'follow') {
-      await this.queue({ request: null, weight, askedMs, signal }, turn).answer;
-      return;
+      const asked = this.queue({ request: null, weight, askedMs, signal }, turn);
+      await asked.answer;
+      return (unused) => asked.giveBack(unused);
     }
     const most = turn === 'past' ? BESIDE_PAST_WEIGHT : BESIDE_WEIGHT;
     const full = () => (this.unpaced || turn === 'first' ? 0 : this.beside.waitMs(weight, most));
@@ -180,6 +187,7 @@ export class InfoLine {
     this.beside.spend(weight);
     if (turn === 'person') this.accountMs = this.personMs = this.clock();
     await this.queue({ request: null, weight, askedMs, signal }, turn === 'person' ? 'first' : turn).answer;
+    return undefined;
   }
 
   /** Whoever was here before a restart opens the same charts again in the next moment: what nobody waits for leaves them room as if they were here. */
@@ -205,7 +213,7 @@ export class InfoLine {
   private queue({ request, weight, askedMs, signal }: Pick<Waiting, 'request' | 'weight' | 'askedMs' | 'signal'>, turn: ReadTurn): Asked {
     let one: Waiting;
     const answer = new Promise<Json>((take, refuse) => {
-      one = { request, weight, askedMs, turn, wantedMs: this.clock(), sentMs: null, signal, take, refuse };
+      one = { request, weight, askedMs, turn, wantedMs: this.clock(), sentMs: null, counted: [], signal, take, refuse };
       if (this.closed) {
         refuse(new MarketReaderError('closed', 'the reader is closed'));
         return;
@@ -234,7 +242,11 @@ export class InfoLine {
       this.send();
     };
     want(turn);
-    return { answer, want, sentMs: () => one.sentMs, goesInMs: () => this.goesInMs(one) };
+    const giveBack = (unused: number) => {
+      for (const [budget, spent] of one.counted) budget.giveBack(spent, unused);
+      this.send();
+    };
+    return { answer, want, giveBack, sentMs: () => one.sentMs, goesInMs: () => this.goesInMs(one) };
   }
 
   /** Whoever stands first in its turn goes first, however little the ones behind would take. */
@@ -364,11 +376,14 @@ export class InfoLine {
       one.refuse(new MarketReaderError('aborted', 'the read was cancelled'));
       return;
     }
-    if (one.turn === 'replay') this.replayBudget.spend(one.weight);
-    else if (one.turn === 'follow') this.followBudget.spend(one.weight);
-    else if (one.turn === 'owed') this.owedBudget.spend(one.weight);
-    else if (one.turn !== 'later') this.liveBudget.spend(one.weight);
-    this.budget.spend(one.weight);
+    const own: Partial<Record<ReadTurn, MinuteBudget | null>> = {
+      replay: this.replayBudget,
+      follow: this.followBudget,
+      owed: this.owedBudget,
+      later: null,
+    };
+    const beside = own[one.turn] === undefined ? this.liveBudget : own[one.turn];
+    one.counted = [...(beside ? [beside] : []), this.budget].map((budget) => [budget, budget.spend(one.weight)] as const);
     const went = this.went[one.turn];
     went.asked += 1;
     went.weight += one.weight;

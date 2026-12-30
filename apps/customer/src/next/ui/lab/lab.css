@@ -295,6 +295,21 @@
     font-size: 13px;
     text-align: right;
   }
+  & select {
+    height: 100%;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--w1);
+    font: inherit;
+    font-weight: 590;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  & option {
+    color: CanvasText;
+    background: Canvas;
+  }
   & i {
     font-style: normal;
     margin-left: -5px;
@@ -1297,7 +1312,7 @@
       white-space: nowrap;
       line-height: 44px;
     }
-    & input {
+    & :is(input, select) {
       font-size: 16px;
       height: 44px;
     }

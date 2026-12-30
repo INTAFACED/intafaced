@@ -114,6 +114,8 @@ export class People {
 export interface Found {
   readonly row: Row;
   readonly lookup: Extract<Lookup, { found: true }>;
+  /** They have asked this very person under this name, after everything that made it another one's. */
+  readonly asked: boolean;
 }
 /** They paid somebody else under a name that this person has. `others`: which names, and whom. */
 export function otherPerson(person: string, others: readonly (readonly [string, string])[]): Change | null {
@@ -126,7 +128,7 @@ export const nameChanged = (change: Change, now: string | null) =>
     'personal_pay.name_changed',
     change.what === 'renamed'
       ? `They are called ${now ?? 'something else'} now. Look at the name first.`
-      : 'This name belongs to somebody else than the last time you paid it. Look at it first.',
+      : 'This name belongs to somebody else than the last time. Look at it first.',
   );
 const bareName = (typed: string): string => typed.trim().replace(/^@/, '');
 
@@ -150,25 +152,46 @@ export async function lookUp(app: App, who: Who, typed: string): Promise<Found |
     UPDATE people SET handle = ${handle} WHERE user_id = ${userId} RETURNING user_id, handle, wallet`;
   await onlyOne(app.sql, { user_id: userId, handle, wallet: null });
   const [paid] = await app.sql`SELECT 1 FROM known_names WHERE payer = ${who.id} AND person = ${userId} LIMIT 1`;
-  const others = await app.sql<{ name: string; person: string }[]>`
-    SELECT name, person FROM known_names WHERE payer = ${who.id} AND name = ${handle.toLowerCase()} AND person <> ${userId}`;
+  const { others, asked } = await othersUnder(app.sql, who.id, { name: handle.toLowerCase(), person: userId });
   const renamed: Change | null =
     newName === null ? null : { what: 'renamed', typed: name, sawChange: hashOf(['renamed', userId, name.toLowerCase(), handle]) };
   const them: Person = { handle, handleThen: null, me: self };
   return {
     row: row ?? { user_id: userId, handle, wallet: null },
+    asked,
     lookup: {
       found: true,
       person: them,
       canBePaid: row?.wallet != null && !self,
       paidBefore: paid !== undefined,
-      changed:
-        otherPerson(
-          userId,
-          others.map((k) => [k.name, k.person]),
-        ) ?? renamed,
+      changed: otherPerson(userId, others) ?? renamed,
     },
   };
+}
+/**
+ * Whom else they know under this name. First whoever they paid under it. Then everybody they asked, or who asked or paid them, until they themselves
+ * went to the one who has it now: that one writing to them first changes nothing.
+ */
+async function othersUnder(
+  sql: Db,
+  me: string,
+  { name, person }: { name: string; person: string },
+): Promise<{ others: [string, string][]; asked: boolean }> {
+  const [paid] = await sql<{ person: string; paid_at: Date }[]>`
+    SELECT person, paid_at FROM known_names WHERE payer = ${me} AND name = ${name}`;
+  const [mine] = await sql<{ at: Date | null }[]>`
+    SELECT max(created_at) AS at FROM payments WHERE creator = ${me} AND from_user = ${person} AND lower(from_handle) = ${name}`;
+  const askedAt = mine?.at ?? null;
+  if (paid && paid.person !== person) return { others: [[name, paid.person]], asked: askedAt !== null && askedAt > paid.paid_at };
+  const since = new Date(Math.max(askedAt?.getTime() ?? 0, paid?.paid_at.getTime() ?? 0));
+  const met = await sql<{ person: string }[]>`
+    SELECT DISTINCT person FROM (
+      SELECT to_user AS person, created_at FROM payments
+        WHERE from_user = ${me} AND lower(to_handle) = ${name} AND (kind IN ('ask', 'share') OR signature IS NOT NULL)
+      UNION ALL SELECT from_user, created_at FROM payments
+        WHERE to_user = ${me} AND lower(from_handle) = ${name} AND (kind IN ('ask', 'share') OR seen = 'paid' OR outcome = 'paid')
+    ) met WHERE person <> ${person} AND created_at > ${since} ORDER BY person`;
+  return { others: met.map((one) => [name, one.person]), asked: false };
 }
 async function resolve(app: App, who: Who, handle: string): Promise<{ userId: string; handle: string; self: boolean } | null> {
   try {
@@ -192,14 +215,24 @@ export async function payee(
   if (changed !== null && changed.sawChange !== saw) throw nameChanged(changed, row.handle);
   return row;
 }
-export async function somebody(app: App, who: Who, typed: string) {
+/** Somebody who can be asked, or the reason why not. The one they know under a new name is still the same. Somebody else is never written to unseen. */
+export async function askee(
+  app: App,
+  who: Who,
+  { typed, saw }: { typed: string; saw?: string | undefined },
+): Promise<Row & { wallet: Address }> {
+  const { row, changed, asked } = await somebody(app, who, typed);
+  if (changed?.what === 'other_person' && !asked && changed.sawChange !== saw) throw nameChanged(changed, row.handle);
+  return row;
+}
+async function somebody(app: App, who: Who, typed: string) {
   const found = await lookUp(app, who, typed);
   if (!found) throw new Refusal('personal_pay.nobody', 'Nobody here has this name.');
-  const { row, lookup } = found;
+  const { row, lookup, asked } = found;
   if (lookup.person.me) throw new Refusal('personal_pay.yourself', 'This is you.');
   if (row.wallet === null)
     throw new Refusal('personal_pay.they_have_no_wallet', 'They haven’t opened their wallet here yet. Send them a link instead.');
-  return { row: { ...row, wallet: row.wallet }, changed: lookup.changed };
+  return { row: { ...row, wallet: row.wallet }, changed: lookup.changed, asked };
 }
 export async function walletOf(app: App, who: Who): Promise<Row & { wallet: Address }> {
   const me = await app.people.me(who);

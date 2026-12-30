@@ -5,9 +5,10 @@ import type { Payee, PayItem } from '../../plug/pay.ts';
 import { Sign, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { Dot, Title } from '../glass/parts.tsx';
 import { Pane } from '../glass/pool.tsx';
+import { useBetween } from './all-between.ts';
 import { usePay } from './here.ts';
 import { MyName } from './my-name.tsx';
-import { at as nameOf, goesOn, hasPaid, keyOf, lastOf, moneyOf, needsMe, saysOf, STATE } from './words.ts';
+import { at as nameOf, hasPaid, keyOf, lastOf, moneyOf, needsMe, saysOf, STATE } from './words.ts';
 import './pay.css';
 
 export const Face = ({ of }: { of: Payee | null }): JSX.Element =>
@@ -72,18 +73,17 @@ export function PeopleByName({ lit }: { lit: string }): JSX.Element {
 export function BetweenYou({ most = 8, mine = false }: { most?: number; mine?: boolean }): JSX.Element | null {
   const pay = usePay(),
     open = useOpen(),
-    all = useKnown(pay?.items);
+    all = useBetween(pay);
   if (!pay) return null;
   const said = pay.items.read(),
-    items = (all ?? []).filter((x) => !mine || needsMe(x)),
-    shown = [...items.filter(needsMe), ...items.filter((x) => goesOn(x) && !needsMe(x)), ...items.filter((x) => !goesOn(x) && !needsMe(x))];
-  if (mine && !items.length) return null;
+    shown = !all ? [] : mine ? all.needs : [...all.needs, ...all.unsure, ...all.on, ...all.done];
+  if (mine && !shown.length) return null;
   return (
     <Pane className="pay-between" needs={mine} label={mine ? 'Somebody asks you' : 'Between you and others'}>
       <h2>{mine ? 'Somebody asks you' : 'Between you and others'}</h2>
       {mine ? null : <MyName className="m-note" go={(to) => open('', to)} />}
       {said.is === 'unknown' ? <p className="m-note">This can’t be read right now. Everything else works.</p> : null}
-      {all && !items.length ? <p className="m-note">Nobody owes anybody anything.</p> : null}
+      {all && !shown.length ? <p className="m-note">Nobody owes anybody anything.</p> : null}
       <div className="pay-list">
         {shown.slice(0, most).map((x) => {
           const says = saysOf(x);

@@ -7,6 +7,8 @@ it.each([
   ['What would a 10% drop cost me?', 'what if everything falls 10%'],
   ['how much would a 20% fall cost me', 'what if everything falls 20%'],
   ['how much would a drop of 7.5 percent cost me', 'what if everything falls 7.5%'],
+  ['what would a 10 per cent drop cost me', 'what if everything falls 10%'],
+  ['Was kostet mich ein 10-prozentiger Fall?', 'what if everything falls 10%'],
   ['what would a 10% market crash cost me now', 'what if everything falls 10%'],
   ['what do I lose if everything drops 10%', 'what if everything falls 10%'],
   ['what would I lose in a 10% drop', 'what if everything falls 10%'],

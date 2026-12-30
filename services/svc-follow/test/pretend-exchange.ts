@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { BAR_MS, type BarName } from '../src/tape.js';
-import type { Past } from './traders.js';
+import { UNTIL, type Past } from './traders.js';
 
 const read = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
   let text = '';
@@ -8,13 +8,25 @@ const read = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
   return JSON.parse(text);
 };
 
-const NOBODY = { knownFromMs: null, role: 'never used', fills: [], open: [], funding: [], worth: [], moves: [] };
+const NOBODY = {
+  knownFromMs: null,
+  role: 'never used',
+  others: 0,
+  fills: [],
+  open: [],
+  openAtMs: UNTIL,
+  funding: [],
+  worth: [],
+  moves: [],
+};
 
 /** What packages/venue-practice/src/trader-past.ts answers, from made-up pasts. */
 export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
   const asked: string[] = [];
   let held: string | null = null;
   let shut: string | null = null;
+  /** Whoever asked for a page and went before it came. */
+  let left = 0;
   let gate: Promise<void> = Promise.resolve();
   let open: () => void = () => undefined;
   const server = createServer((req, res) => {
@@ -29,7 +41,8 @@ export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
             ? `bars ${String(body.coin)} ${String(body.interval)}`
             : name,
       );
-      if (name === shut) return void res.writeHead(503).end('{}');
+      res.once('close', () => (left += res.writableFinished ? 0 : 1));
+      if (shut !== null && (name === shut || shut === `${name} ${String(body.address)}`)) return void res.writeHead(503).end('{}');
       if (name === 'bars' || name === held) await gate;
       const answer =
         name === 'account'
@@ -63,6 +76,8 @@ export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
       gate = new Promise((done) => (open = done));
     },
     letGo: () => open(),
+    left: () => left,
+    /** One kind of question, or `account 0x…` of one trader only. */
     refuse: (name: string | null) => {
       shut = name;
     },

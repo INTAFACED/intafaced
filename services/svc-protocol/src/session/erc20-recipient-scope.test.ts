@@ -25,7 +25,7 @@ describe('every function with an address input in the compiled contracts is clas
     'AccountKeeper.inherit(address)': 'only the named heir, after the silence and the notice; moves no asset',
     'AccountKeeper.leave(address,address)':
       "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
-    'AccountKeeper.make((address,address,uint32,address[],uint8,uint8,address[],(uint128,uint128)[]))':
+    'AccountKeeper.make((address,address,uint32,address[],uint8,uint8,address[],(uint128,uint128)[]),uint256)':
       "makes the caller's own protected account; no asset of the calling account moves",
     'AccountKeeper.pay(address,address,address,uint256)':
       "pays from a protected account's Safe, only for its owner or daily key and within its limits; the calling account's own assets never move, and a session reaches it only where the owner names the keeper as a target",
@@ -45,7 +45,7 @@ describe('every function with an address input in the compiled contracts is clas
       "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
     'AccountKeeper.setOwner(address,address)':
       "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
-    'AccountKeeper.stop(address,address[],bytes[])':
+    'AccountKeeper.stop(address,uint256,address[],bytes[])':
       "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
     'AccountKeeper.take(address,(address,address,uint32,address[],uint8,uint8,address[],(uint128,uint128)[]))':
       'only the key that the guardians named, or the heir; moves no asset',

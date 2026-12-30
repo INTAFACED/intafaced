@@ -12,9 +12,9 @@ export interface Payee {
   handle: string;
   /** What they were called when money last went between the two, when that is something else. Said before the press. */
   was: string | null;
-  /** Another person has this handle now than the one who had it when it was last paid from here. */
+  /** Another person has this handle now than the one they had to do with under it. */
   other?: true;
-  /** Goes back with the payment: it says that the change above was read. */
+  /** Goes back with the payment or the request: it says that the change above was read. */
   saw?: string;
   /** Nothing can arrive at theirs yet. A link reaches them all the same. */
   noWallet?: true;
@@ -51,8 +51,9 @@ export interface PayReviewed {
   readonly [sealedPay]: true;
   readonly id: string;
   readonly draft: PayDraft;
-  /** Who gets it. Null: whoever opens the link. */
+  /** Who gets it. Null: whoever opens the link, or somebody who has no name of their own right now: then `once` says what they were called. */
   readonly to: Payee | null;
+  readonly once?: string;
   /** Of one payment, exactly what leaves and what arrives. */
   readonly amount: Dec;
   readonly note: string | null;
@@ -62,7 +63,10 @@ export interface PayReviewed {
   readonly have: { before: Dec; after: Dec } | null;
   /** What has to be agreed to by name first, such as a payee who is called something else now. */
   readonly must: readonly { id: string; words: string }[];
-  /** Payments to the same person that may still go out. The screen shows them before anything is signed, and going on takes `'pay anyway'`. */
+  /**
+   * Payments to the same person that may still go out, and one of the same amount that has just reached them. The screen shows them before anything is
+   * signed, and going on takes `'pay anyway'`. `send` looks once more, and refuses with `next.one_is_open` when another one has come up since.
+   */
   readonly open: readonly PayItem[];
   /** For a repeated one: each time it goes, and what it comes to. */
   readonly times?: readonly Time[];
@@ -119,6 +123,8 @@ export interface PayItem {
   way: 'in' | 'out';
   /** Null: a bill, a link nobody collected, or somebody whose name can't be read. */
   who: Payee | null;
+  /** What they were called, where `who` is null because somebody else has that name now. It stays between the two, and the other one sees nothing of it. */
+  once?: string;
   /** For a bill: all of it. For a repeat: each time. */
   amount: Dec;
   note: string | null;
@@ -173,7 +179,10 @@ export interface Pay {
   find(handle: string): Promise<Payee | null | Refused>;
   /** All of it, the newest first. */
   items: Live<readonly PayItem[]>;
-  /** Made on another device and not signed as far as the service knows. In no list: only a payment to the same person leads there. */
+  /**
+   * Made on another device, or here before a sign-out, and not signed as far as the service knows. Not among `items`, because somebody may have only looked
+   * at it. A list shows it too: whoever confirmed it and got no answer would otherwise find nothing and pay again.
+   */
   elsewhere: Live<readonly PayItem[]>;
   /** What is wrong with it from what is known this moment. Cheap: ask on every key press. */
   look(draft: PayDraft): readonly PayProblem[];

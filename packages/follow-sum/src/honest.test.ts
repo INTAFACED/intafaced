@@ -4,7 +4,7 @@ import { answer, madeOf } from './answer.js';
 import { HOUR_MS as HOUR, DAY_MS as DAY, ready, run } from './run.js';
 import { TheirMoney } from './their-money.js';
 import type { Bar, Fill, Move, Order, Tape, Terms, Worth } from './types.js';
-import { $, TERMS } from './world.testkit.js';
+import { $, STEPS_20, TERMS } from './world.testkit.js';
 
 const { fromMs: START, untilMs: END } = TERMS;
 const NOW: Terms = { ...TERMS, delayMs: 0 };
@@ -39,10 +39,12 @@ const tape = ({
   fills,
   knownFromMs: null,
   open: [],
+  openAtMs: END,
   funding: [],
   worth,
   moves,
-  markets: new Map([['AAA', { coin: 'AAA', lotDecimals, exchangeFeeBps: $('4.5'), gapBps: 0n }]]),
+  markets: new Map([['AAA', { coin: 'AAA', lotDecimals, exchangeFeeBps: $('4.5'), gapBps: 0n, steps: STEPS_20 }]]),
+  gone: new Set(),
   bars: new Map([
     [
       'AAA',
@@ -117,6 +119,15 @@ it('says how many copies rest on a guess, and what the other size would have lef
   const known = await answer(tape({ fills, worth: later, moves: [{ atMs: START + 4 * DAY, worth: $('6000') }] }), NOW, { delaysMs: [] });
   expect(known.guessed).toBeNull();
   expect(known.follower.left).toBe(told.guessed!.otherLeft);
+});
+
+// Catches: "ten seconds later: $820" between "five seconds later: $1,040" and "thirty seconds later: $1,030", because only one of them knew of the guess.
+it('the least of every delay and of every beginning counts both sizes, as the answer itself does', async () => {
+  const fills = [fill(START + 60_000, 'buy', '4', '100'), fill(START + 600_000, 'sell', '4', '70')];
+  const later = [point(START, '2000'), point(START + 5 * DAY, '8000'), point(END, '8000')];
+  const { guessed, between, delays, starts } = await answer(tape({ fills, worth: later }), NOW, { delaysMs: [NOW.delayMs] });
+  expect(guessed?.positions).toBe(1);
+  expect([delays[0]?.least, starts[0]?.least]).toEqual([between.least, between.least]);
 });
 
 // Catches: an amount that is said to be enough while the whole lots of the market let nothing through.

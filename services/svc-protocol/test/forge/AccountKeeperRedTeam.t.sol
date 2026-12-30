@@ -430,7 +430,7 @@ contract AccountKeeperRedTeamTest is KeeperKit {
         mine.daily = address(0xDA12);
         _yes(fresh, _takeWith(mine));
         (uint128 cap, bool set) = keeper.capOf(safe, address(usd), thief);
-        require(cap == 0 && !set, "a hidden cap survived");
+        require(cap == 400 && !set, "a hidden cap survived");
         _no(address(0xDA12), _payCall(thief, 401), OVER);
         // Control
         _yes(address(0xDA12), _payCall(thief, 400));

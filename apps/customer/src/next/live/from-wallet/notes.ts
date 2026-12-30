@@ -9,6 +9,7 @@ import type { WalletOrder } from '../../plug/from-wallet';
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 type Said = Pick<WalletOrder, 'stuck' | 'words'>;
+export const COUNTING = 'It traded. What came back for it is still being counted.';
 const NOTHING: Said = { words: null };
 const other = (words: string): Said => ({ stuck: { is: 'other' }, words });
 const less = (a: string, b: string): boolean => compare(dec(a) ?? ZERO, dec(b) ?? ZERO) < 0;
@@ -82,7 +83,7 @@ export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
         : { words: tidy(o.note) };
     }
     case 'filled':
-      return o.fill ? NOTHING : { words: 'It traded. What came back for it is still being counted.' };
+      return o.fill ? NOTHING : { words: COUNTING };
     case 'refused':
       return {
         words: `Those who trade such orders turned it down${o.note ? ` (“${tidy(o.note).replace(/^CoW refused it: /, '')}”)` : ''}. It didn’t trade, and your money never left your wallet.`,

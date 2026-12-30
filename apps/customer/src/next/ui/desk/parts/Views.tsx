@@ -41,13 +41,13 @@ function Missing() {
     </div>
   );
 }
-function linked<S = unknown>(Panel: ComponentType<{ m: Market; w: number; h: number; chosen: S; choose(next: S): void }>) {
-  return function OfMarket({ market, show, w, h, chosen, choose }: BoxProps<S>) {
+function linked<S = unknown>(Panel: ComponentType<{ m: Market; seat: string; w: number; h: number; chosen: S; choose(next: S): void }>) {
+  return function OfMarket({ id, seat = id, market, show, w, h, chosen, choose }: BoxProps<S>) {
     const m = useMarket(market);
     if (!m) return <Missing />;
     return (
       <Linked market={market} show={show}>
-        <Panel key={market} m={m} w={w} h={h} chosen={chosen} choose={choose} />
+        <Panel key={market} m={m} seat={seat} w={w} h={h} chosen={chosen} choose={choose} />
       </Linked>
     );
   };

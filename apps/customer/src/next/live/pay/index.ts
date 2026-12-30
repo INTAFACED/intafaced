@@ -48,11 +48,24 @@ import type {
   PayProblem,
   PayReviewed,
 } from '../../plug/pay';
+import { cell } from '../cell';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { itemsOf, ofBill, ofLink, ofPayment, ofRepeat, paidBy, payee, peopleOf, unsignedOf } from './items';
+import { isBack, itemsOf, ofBill, ofLink, ofPayment, ofRepeat, onceOf, paidBy, payee, peopleOf, unsignedOf } from './items';
 import { tellBetween, tellLinksAt } from './whose-payment';
-import { linksAt, ofUnits, wrongClaim, wrongRepeat, wrongStop, wrongTakeBack, wrongWith, wrongWithLink } from './may-sign';
+import {
+  linksAt,
+  numberOfLink,
+  ofUnits,
+  wrongAnswer,
+  wrongClaim,
+  wrongEnd,
+  wrongRepeat,
+  wrongStop,
+  wrongTakeBack,
+  wrongWith,
+  wrongWithLink,
+} from './may-sign';
 import { addressOfSecret, cameLink, forgetLink, makeSecret, signClaim, urlOf, type Secrets } from './link';
 import { AWAY, refusalOf } from './words';
 
@@ -64,6 +77,8 @@ const AWAY_MS = 60_000;
 const BALANCE_MS = 15_000;
 /** A review is of the moment: what is in the wallet changes. */
 const REVIEW_MS = 240_000;
+/** The same amount to the same person within this time is asked about, also when the first one is there for good. */
+const JUST_NOW_MS = 900_000;
 const WAITS_MS = [800, 2500];
 /** For so long nothing is offered: what was sent is most likely still on its way. That it can't be paid twice rests on the id and never on this. */
 const SETTLES_MS = 20_000;
@@ -289,7 +304,11 @@ export function createPay(deps: PayDeps): Pay {
         there = new Set(listed.map((x) => x.id)),
         fresh = mine.user === user ? mine.items : new Map<string, PayItem>(),
         gone = lost.filter((w) => !there.has(w.id) && !fresh.has(w.id)).map((w) => itemOfWaiting(get, w)),
-        more = mine.user === user ? [...mine.items.values()].filter((x) => !there.has(x.id)) : [];
+        more = mine.user === user ? [...mine.items.values()].filter((x) => !there.has(x.id)) : [],
+        // Whoever pressed for a link reads what became of it, also when it went back a moment before it was theirs and so stands in no list of theirs.
+        code = valueOf(get(pressed)),
+        its = code?.user === user ? get(opened(`${user} ${code.is}`)).data?.link : undefined;
+      if (its && !there.has(its.id)) more.push(...[ofLink(its, null)].flatMap((x) => x ?? []));
       return more.length || gone.length ? [...gone, ...more, ...listed].sort((a, b) => b.at - a.at) : listed;
     });
   });
@@ -303,15 +322,23 @@ export function createPay(deps: PayDeps): Pay {
     get(deps.waits);
     return map(overview(get), loose);
   });
-  /** What is still open towards the same person, so that nobody pays them twice because an answer got lost, here or on another device. */
-  const openTo = (who: Payee | null, but: string, now: Overview | null): readonly PayItem[] => {
+  /**
+   * What is still open towards the same person, and the same amount that has just reached them: so that nobody pays them twice because an answer got lost,
+   * here or on another device, or because they asked twice for the same money.
+   */
+  const openTo = (who: Payee | null, { id: but, amount }: { id: string; amount: Dec }, now: Overview | null): readonly PayItem[] => {
     if (!who) return [];
     const same = (x: PayItem): boolean => x.id !== but && x.who?.handle.toLowerCase() === who.handle.toLowerCase(),
       all = valueOf(items.read()) ?? [],
       listed = now ? itemsOf(now, () => null) : [],
       // What this page knows comes first: it has what the service hasn't got.
       both = [...all, ...listed.filter((x) => !all.some((y) => y.id === x.id)), ...(now ? loose(now) : (valueOf(elsewhere.read()) ?? []))];
-    return both.filter((x) => same(x) && (x.way === 'out' || x.kind === 'ask') && ['on its way', 'unsure', 'not there'].includes(x.state));
+    const justNow = (x: PayItem): boolean =>
+      x.state === 'arrived' && dec(x.amount) === dec(amount) && (!x.final || Date.now() - x.at < JUST_NOW_MS);
+    return both.filter(
+      (x) =>
+        same(x) && x.way === (x.kind === 'ask' ? 'in' : 'out') && (['on its way', 'unsure', 'not there'].includes(x.state) || justNow(x)),
+    );
   };
   const people = live(whose, (get): Answer<readonly Payee[]> => map(overview(get), (o) => peopleOf(itemsOf(o, () => null))));
 
@@ -387,6 +414,7 @@ export function createPay(deps: PayDeps): Pay {
     toSign: ToSign[];
     amount: Dec;
     to: Payee | null;
+    once?: string | undefined;
     note: string | null;
     ends: number;
     times?: number[];
@@ -403,6 +431,7 @@ export function createPay(deps: PayDeps): Pay {
       toSign,
       amount: p.amount,
       to: paidBy(p),
+      ...onceOf(p.to),
       note: p.note || p.bill?.title || null,
       ends: Date.parse(p.payBefore),
       wrong: (at) =>
@@ -500,11 +529,14 @@ export function createPay(deps: PayDeps): Pay {
     if (address === null) return no('next.no_wallet', 'Open your wallet first.');
     if (!stands) return no('next.pay_away', AWAY);
     let to = 'to' in d ? d.to : null;
+    // What stood in front of them when they pressed.
+    const asked = d.do === 'answer' ? find(d.item) : null;
+    if (d.do === 'answer' && !asked) return no('next.gone', 'This isn’t here any more.');
     // Another device may have paid the same person a moment ago, so the list is read anew.
     const reads = d.do === 'link' ? null : call(overviewSchema, 'GET', '/v1/overview');
     let one = await make(user, d, to?.saw);
     // The name is another one than when they last paid it. Who has it now is said here, and agreed to by name before anything is signed.
-    if (!one.ok && one.code === 'personal_pay.name_changed') {
+    if (!one.ok && one.code === NAME_CHANGED) {
       const is = d.do === 'answer' ? await asker(d.item) : to && (await lookUp(to.handle));
       if (is && !('refused' in is) && is.saw) {
         if (to) to = is;
@@ -519,9 +551,22 @@ export function createPay(deps: PayDeps): Pay {
     if (d.do !== 'answer') keepMade(m.id, m.ends);
     const wrong =
       (await m.wrong({ from: address, chainId: stands.chainId, token: stands.token })) ??
-      (d.do === 'repeat' && m.repeat ? wrongRepeat(m.repeat, d) : null);
+      (asked
+        ? wrongAnswer(
+            { amount: m.amount, to: whom({ who: m.to, once: m.once }), ends: m.ends },
+            { amount: asked.amount, to: whom(asked), ends: asked.ends, asked: asked.kind === 'ask' },
+          )
+        : d.do === 'pay'
+          ? wrongEnd(m.ends)
+          : d.do === 'repeat' && m.repeat
+            ? wrongRepeat(m.repeat, d)
+            : null);
     if (userId.read() !== user) return OTHER;
-    if (wrong) return no('next.pay_differs', wrong);
+    if (wrong) {
+      // What it was held against may be a moment old.
+      again();
+      return no('next.pay_differs', wrong);
+    }
     // What was asked for stands in the ask. What was typed here has to come back as it was typed.
     if (d.do !== 'answer' && compare(dec(m.amount)!, dec(d.amount)!) !== 0)
       return no('next.pay_differs', 'The amount that came back is another one. Nothing was signed.');
@@ -536,12 +581,13 @@ export function createPay(deps: PayDeps): Pay {
       id: m.id,
       draft: d,
       to: who,
+      ...(who === null && m.once ? { once: m.once } : {}),
       amount: m.amount,
       note: m.note,
       fee: '0',
       have: most === null || after === null || after < ZERO ? null : { before: most, after: str(after) },
       must: mustOf(who),
-      open: openTo(who, m.id, list?.ok ? list.data : null),
+      open: openTo(who, m, list?.ok ? list.data : null),
       ...(m.times && total ? { times: m.times, total } : {}),
       ends: m.ends,
       asks: deps.asksThem() ? m.toSign.length : 0,
@@ -585,12 +631,23 @@ export function createPay(deps: PayDeps): Pay {
     // Confirmed before, and nobody has said yet what became of it: that one goes on, and nothing is signed a second time.
     const open = waitingFor(r.id);
     if (open) return resend(s.user, open);
+    if (Date.now() >= r.until) return refuse(no('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
+    if (r.must.some((m) => !agreed.includes(m.id))) return refuse(no('next.not_agreed', 'Agree to what changed first. Nothing was sent.'));
+    if (r.open.length && !agreed.includes(PAY_ANYWAY))
+      return refuse(no('next.one_is_open', 'Another payment to them is still open. Look at that one first. Nothing was sent.'));
+    if (r.to) {
+      // The review is minutes old by now, and the same person can have been paid from another tab or device since.
+      const now = await call(overviewSchema, 'GET', '/v1/overview');
+      if (userId.read() !== s.user) return refuse(OTHER);
+      if (!now.ok) return refuse(no('next.pay_away', 'We couldn’t look whether they were paid just now. Nothing was sent. Try it again.'));
+      if (openTo(r.to, r, now.data).some((x) => !r.open.some((y) => y.id === x.id))) {
+        again();
+        return refuse(
+          no('next.one_is_open', `Another payment to @${r.to.handle} came up just now. Nothing was sent. Look at that one first.`),
+        );
+      }
+    }
     if (!s.signed) {
-      if (Date.now() >= r.until) return refuse(no('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
-      if (r.must.some((m) => !agreed.includes(m.id)))
-        return refuse(no('next.not_agreed', 'Agree to what changed first. Nothing was sent.'));
-      if (r.open.length && !agreed.includes(PAY_ANYWAY))
-        return refuse(no('next.one_is_open', 'Another payment to them is still open. Look at that one first. Nothing was sent.'));
       const signed = await signAll(s.toSign, s.user);
       if ('refused' in signed) return refuse(signed);
       s.signed = signed;
@@ -694,6 +751,8 @@ export function createPay(deps: PayDeps): Pay {
     if (user === null || !first) return { result: 'refused', code: 'next.signed_out', words: 'Sign in first.' };
     const id = idOf(user, d.opened, 'ask', d.total, d.note ?? '', ...d.from.map((f) => [f.who.handle.toLowerCase(), f.amount])),
       shares = sumOf(d.from.map((f) => dec(f.amount)!));
+    // Goes along for whoever is somebody else now than the one they knew: the form said so before the press.
+    const saw = (who: Payee) => (who.other && who.saw ? { sawChange: who.saw } : {});
     const answer = others.length
       ? await sure(() =>
           post(billSchema, '/v1/bills', {
@@ -701,7 +760,7 @@ export function createPay(deps: PayDeps): Pay {
             title: d.note || 'Shared bill',
             total: d.total,
             includeMe: compare(shares, dec(d.total)!) < 0,
-            shares: d.from.map((f) => ({ of: f.who.handle, amount: f.amount })),
+            shares: d.from.map((f) => ({ of: f.who.handle, amount: f.amount, ...saw(f.who) })),
             payWithinDays: ASK_DAYS,
           }),
         )
@@ -713,6 +772,7 @@ export function createPay(deps: PayDeps): Pay {
               amount: first.amount,
               note: d.note ?? '',
               payWithinDays: ASK_DAYS,
+              ...saw(first.who),
             }),
           )
         : // One friend and oneself: still a bill, so that both parts stand on it.
@@ -722,7 +782,7 @@ export function createPay(deps: PayDeps): Pay {
               title: d.note || 'Shared bill',
               total: d.total,
               includeMe: true,
-              shares: [{ of: first.who.handle, amount: first.amount }],
+              shares: [{ of: first.who.handle, amount: first.amount, ...saw(first.who) }],
               payWithinDays: ASK_DAYS,
             }),
           );
@@ -733,7 +793,10 @@ export function createPay(deps: PayDeps): Pay {
     }
     if (lost(answer)) return { result: 'unanswered', item: id, words: 'No answer yet. Press again: nobody is asked twice.' };
     const { refused, words } = refusalOf(answer);
-    return { result: 'refused', code: refused, words };
+    if (refused !== NAME_CHANGED) return { result: 'refused', code: refused, words };
+    // The names in the list are older than the change.
+    again();
+    return { result: 'refused', code: refused, words: 'Nobody was asked yet. Look at who has this name now, then press again.' };
   }
 
   // ---- what can be done about it later
@@ -754,7 +817,8 @@ export function createPay(deps: PayDeps): Pay {
     if (what === 'take back' && x.kind !== 'link')
       return done(await sure(() => post(paymentSchema, `/v1/payments/${id}/withdraw`)), 'payments');
     const kind: Kind = x.kind === 'link' ? 'links' : x.kind === 'repeat' ? 'repeats' : 'payments',
-      at = kind === 'links' ? codeOf(id) : id;
+      link = kind === 'links' ? linkBy(id) : null,
+      at = kind === 'links' ? (link?.code ?? null) : id;
     if (at === null) return no('next.gone', 'This isn’t here any more.');
     const [words, last] = kind === 'links' ? ['back-words', 'take-back'] : ['stop-words', 'stop'];
     const asked = await sure(() => post(PAYMENT_STOP_WORDS.output, `/v1/${kind}/${at}/${words}`));
@@ -764,7 +828,10 @@ export function createPay(deps: PayDeps): Pay {
     if (from === null) return no('next.no_wallet', 'Open your wallet first.');
     if (!stands) return no('next.pay_away', AWAY);
     const own = { from, chainId: stands.chainId, token: stands.token },
-      wrong = kind === 'links' ? await wrongTakeBack(asked.data.toSign, own) : wrongStop(asked.data.toSign, partsOf(id), own);
+      wrong = link
+        ? await wrongTakeBack(asked.data.toSign, { ...own, number: await numberHere(link, own) })
+        : await wrongStop(asked.data.toSign, partsOf(id), { ...own, person: user });
+    if (userId.read() !== user) return OTHER;
     if (wrong) return no('next.pay_differs', wrong);
     const signatures = await signAll(asked.data.toSign, user);
     if ('refused' in signatures)
@@ -774,10 +841,17 @@ export function createPay(deps: PayDeps): Pay {
       );
     return done(await sure(() => post(SCHEMA[kind], `/v1/${kind}/${at}/${last}`, { signatures })), kind);
   }
-  const codes = derive((get) => {
+  const linksNow = derive((get) => {
     const o = overview(get);
-    return new Map(has(o) ? o.value.links.map((l) => [l.id, l.code] as const) : []);
+    return has(o) ? o.value.links : [];
   });
+  const linkBy = (id: string): Link | null => linksNow.read().find((l) => l.id === id) ?? null;
+  /** The number of this link, from what stands on it and its own secret. In another browser the service says which key it has. */
+  const numberHere = async (l: Link, own: { from: string; chainId: number; token: string }): Promise<string> => {
+    const secret = valueOf(deps.secrets.read())?.[l.id],
+      key = secret ? await addressOfSecret(secret) : l.claimKey;
+    return key === null ? '' : numberOfLink({ ...own, amount: l.amount, key, openUntil: Date.parse(l.openUntil) });
+  };
   const repeating = derive((get) => {
     const o = overview(get);
     return has(o) ? o.value.repeats : [];
@@ -787,7 +861,6 @@ export function createPay(deps: PayDeps): Pay {
     const all = repeating.read().find((r) => r.id === id);
     return new Set([id, ...(all?.payments.map((p) => p.payment.id) ?? [])]);
   };
-  const codeOf = (id: string): string | null => codes.read().get(id) ?? null;
 
   // ---- who
   /** Who is paid by what was asked for, as the service knows them now. */
@@ -854,6 +927,8 @@ export function createPay(deps: PayDeps): Pay {
       at: one.at,
     };
   });
+  /** The link that they pressed for here. */
+  const pressed = cell<{ user: string; is: string } | null>({ is: 'known', value: null, at: 0 });
   let collecting: Promise<PayOutcome> | null = null;
   async function collectNow(): Promise<PayOutcome> {
     const link = cameLink.read(),
@@ -871,6 +946,7 @@ export function createPay(deps: PayDeps): Pay {
     if (userId.read() !== user) return refuse(OTHER);
     const signature = await signClaim(link.secret, claim);
     if (userId.read() !== user) return refuse(OTHER);
+    pressed.set({ is: 'known', value: { user, is: link.code }, at: Date.now() });
     const answer = await post(linkSchema, `/v1/links/${link.code}/collect`, { signature });
     if (answer.ok || lost(answer)) {
       deps.again(`next-people-pay-link:${key}`);
@@ -884,10 +960,9 @@ export function createPay(deps: PayDeps): Pay {
         const now = await call(linkOpenedSchema, 'GET', `/v1/links/${link.code}`);
         if (!now.ok) continue;
         const l = now.data.link;
-        if (l.collectedBy?.me) return { result: 'accepted', item: l.id };
+        if (l.collectedBy?.me && !isBack(l)) return { result: 'accepted', item: l.id };
         // Somebody else has it, or it went back. While it is open or nobody can say, theirs may still be on its way.
-        if (l.state === 'collected' || l.state === 'returned' || l.state === 'leaving')
-          return refuse(no('personal_pay.link_not_open', cameWords(l)!));
+        if (l.state === 'collected' || l.state === 'leaving' || isBack(l)) return refuse(no('personal_pay.link_not_open', cameWords(l)!));
       }
       return { result: 'unanswered', item: link.code, words: 'Not certain yet whether it got through. This page asks again by itself.' };
     }
@@ -916,7 +991,7 @@ export function createPay(deps: PayDeps): Pay {
 const cameWords = (l: Link): string | null =>
   l.state === 'open'
     ? null
-    : l.collectedBy?.me
+    : l.collectedBy?.me && !isBack(l)
       ? l.state === 'collected'
         ? 'You collected it. It is in your wallet.'
         : 'It is on its way to your wallet.'
@@ -925,13 +1000,17 @@ const cameWords = (l: Link): string | null =>
         : l.state === 'unclear'
           ? 'Nobody can say right now whether it can still be collected.'
           : 'It can’t be collected any more: somebody has it, or it went back.';
+/** The name an answer is held against. One that is somebody else's now is never the same as that name. */
+const whom = ({ who, once }: { who: Payee | null; once?: string | undefined }): string | null =>
+  who?.handle ?? (once ? `the former ${once}` : null);
+const NAME_CHANGED = 'personal_pay.name_changed';
 /** Agreed to by name where another payment to the same person is still open. */
 const PAY_ANYWAY = 'pay anyway';
 const mustOf = (who: Payee | null): PayReviewed['must'] =>
   !who
     ? []
     : who.other
-      ? [{ id: 'other', words: `I know that @${who.handle} is somebody else now than the one I paid before.` }]
+      ? [{ id: 'other', words: `I know that @${who.handle} is somebody else now than the one I knew.` }]
       : who.was
         ? [{ id: 'renamed', words: `I mean @${who.handle}, who was called @${who.was}.` }]
         : [];

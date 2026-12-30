@@ -883,7 +883,9 @@ function Receipt({
   const fresh = positions.is === 'known' && positions.at >= since;
   // After this position disappears, a new trade in the same market doesn't belong on the old receipt.
   const [stood, stands] = useState<'open' | 'gone' | null>(null);
-  const over = stood === 'gone';
+  // Keep the final entry size and price even if the execution history later goes offline.
+  const [finished, finish] = useState<Made['record']>(null);
+  const over = stood === 'gone' || !!finished;
   const pos = fresh && !over ? positions.value.find((r) => r.market === market) : null;
   if (pos && stood === null) stands('open');
   if (fresh && !pos && stood === 'open') stands('gone');
@@ -898,10 +900,11 @@ function Receipt({
   const records = useFeed(p.records ?? NORECORDS);
   const made = madeBy(val(records) ?? null, answer);
   const record = made.record;
-  const later =
+  let later = finished;
+  if (
+    !finished &&
     answer.result === 'accepted' &&
     d.do === 'open' &&
-    d.kind === 'limit' &&
     records.is === 'known' &&
     records.at >= since &&
     record &&
@@ -909,11 +912,28 @@ function Receipt({
     record.side === (d.side === 'long' ? 'buy' : 'sell') &&
     !record.asked?.closesOnly &&
     record.did &&
-    cmp(record.size, answer.filled) > 0 &&
     sealed.preview.size &&
     cmp(record.size, sealed.preview.size) <= 0
-      ? record
-      : null;
+  ) {
+    if (d.kind === 'limit' && cmp(record.size, answer.filled) > 0) later = record;
+    // The whole trade can fit between position reads. While the entry can still fill, even a close can be followed by another opening.
+    if (
+      (record.did === 'opened' || record.did === 'added') &&
+      record.state !== 'waits' &&
+      cmp(record.size, sealed.preview.size) === 0 &&
+      records.value.some(
+        (exit) =>
+          exit.did === 'closed' &&
+          exit.market === record.market &&
+          exit.side !== record.side &&
+          exit.asked?.closesOnly &&
+          exit.asked.trigger &&
+          exit.at >= record.at &&
+          answer.orders.some((id) => id.toLowerCase() === exit.id.toLowerCase()),
+      )
+    )
+      finish(record);
+  }
   // A position read before this fill cannot prove that its stop is missing.
   const status =
     pos && (!later || (positions.is === 'known' && positions.at >= later.at && d.do === 'open' && pos.side === d.side))

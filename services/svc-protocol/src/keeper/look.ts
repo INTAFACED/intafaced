@@ -30,7 +30,7 @@ const PIECE = 10_800n;
 const PIECES = 9;
 export const OPEN = 14 * 86_400;
 /** Where the contract keeps what was paid. Its code can't change, and `use.onchain.test.ts` holds this to what `leftToday` says. */
-const SPENT_SLOT = 4n;
+const SPENT_SLOT = 3n;
 
 /** The most blocks a public node gives the events of in one answer, and how many such answers one look takes. */
 const BLOCKS = 2_000n;
@@ -132,23 +132,31 @@ const askedSchema = z.object({ id: hex, call: hex });
 /** What limits and caps the events have set so far, to tell a raise from what lowers one. */
 function limitsSoFar() {
   const limits = new Map<Address, { perDay: bigint; perPayee: bigint }>();
-  const caps = new Map<string, bigint>();
+  /** `waited`: it was once more than the limit for every payee, and somebody waited for that. No other cap is ever above that limit. */
+  const caps = new Map<string, { perDay: bigint; waited: boolean }>();
   const of = (token: Address) => limits.get(token) ?? { perDay: 0n, perPayee: 0n };
+  const most = (token: Address, payee: string, { perPayee } = of(token)) => {
+    const cap = caps.get(`${token}${payee}`);
+    return cap && (cap.waited || cap.perDay < perPayee) ? cap.perDay : perPayee;
+  };
   return {
     clear: () => (limits.clear(), caps.clear()),
-    own: (token: string, payee: string) => caps.has(`${token}${payee}`),
-    /** Notes it, and says whether anything got less, and whether what every payee without a cap may get is another amount now. */
+    /** Notes it, and says whether anything got less, and for which payees the most a day is still the same. */
     note(told: Extract<Told, { what: 'limit' | 'cap' }>) {
       const was = of(told.token);
       const perDay = BigInt(told.perDay);
       if (told.what === 'cap') {
-        const before = caps.get(`${told.token}${told.payee}`) ?? was.perPayee;
-        caps.set(`${told.token}${told.payee}`, perDay);
-        return { lowers: perDay < before, payees: false };
+        const before = most(told.token, told.payee);
+        const waited = perDay > before || caps.get(`${told.token}${told.payee}`)?.waited === true;
+        caps.set(`${told.token}${told.payee}`, { perDay, waited });
+        return { lowers: perDay < before, same: (payee: string) => payee !== told.payee || perDay === before };
       }
       const perPayee = BigInt(told.perPayee);
       limits.set(told.token, { perDay, perPayee });
-      return { lowers: perDay < was.perDay || perPayee < was.perPayee, payees: perPayee !== was.perPayee };
+      return {
+        lowers: perDay < was.perDay || perPayee < was.perPayee,
+        same: (payee: string) => most(told.token, payee, was) === most(told.token, payee),
+      };
     },
   };
 }
@@ -166,14 +174,11 @@ export function stillAsked(events: readonly KeeperEvent[]): readonly KeeperEvent
     if (told.what === 'stopped' || told.what === 'taken' || told.what === 'leave' || (told.what === 'named' && told.byGuardians)) open = [];
     if (told.what === 'cleared') set.clear();
     if (told.what === 'limit' || told.what === 'cap') {
-      const { lowers, payees } = set.note(told);
+      const { lowers, same } = set.note(told);
       open = open.filter(({ told: { ...was } }) => {
         if (was.what !== 'asked' || (was.asked.what !== 'limit' && was.asked.what !== 'cap') || was.asked.token !== told.token) return true;
         if (lowers) return false;
-        // Whoever has no cap of their own has the limit for each payee.
-        if (was.asked.what === 'cap')
-          return told.what === 'cap' ? was.asked.payee !== told.payee : !payees || set.own(told.token, was.asked.payee);
-        return told.what === 'cap';
+        return was.asked.what === 'cap' ? same(was.asked.payee) : told.what === 'cap';
       });
     }
     if (told.what === 'asked') open.push(one);

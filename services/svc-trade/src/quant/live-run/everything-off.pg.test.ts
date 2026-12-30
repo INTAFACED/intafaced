@@ -8,10 +8,11 @@ import { emptyOverview, overview, repeats } from '@intafaced/personal-pay-contra
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { CopiesSeen } from '../../venue/account-copy.js';
 import { practiceRunsRouter } from '../../venue/practice-runs.js';
+import { ReachedByAccount } from '../../venue/reached-by-account.js';
 import { stillWorking } from '../../venue/still-working.js';
 import { EverythingOff, type Other } from './everything-off.js';
 import { asksStill, type AsksStill } from './still-acts.js';
-import { signalWorld, type SignalWorld } from './signal-runs.testkit.js';
+import { moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 
 const AS_PERSON = { 'x-intafaced-principal': 'TEST who asks', 'x-intafaced-principal-sig': 'TEST signed by the front door' };
 
@@ -67,6 +68,7 @@ describe('everything that trades for a person by itself, stopped at once', () =>
       name: 'TEST trend',
       state: 'stopped',
       trades: false,
+      isOnItsWay: false,
       isCertain: true,
       isClosing: true,
       open: [{ symbol: 'BTC-PERP', side: 'long', size: expect.any(BigInt), stop: { at: expect.any(BigInt), loss: expect.any(BigInt) } }],
@@ -103,30 +105,79 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [] });
   });
 
-  // Catches: an order that is on its way during the press, fills after it, and is forgotten.
-  it('closes also what fills while everything is being stopped', async () => {
+  // Catches: an order that had not left when "off" was said, and leaves after it.
+  it.each([{ closes: false }, { closes: true }])(
+    'nothing leaves any more that had not left at the press (closes: $closes)',
+    async (how) => {
+      const w = world();
+      const run = await w.start();
+      await w.signal(run, 'long');
+      const [there, go] = [moment(), moment()];
+      const prepare = w.first.door.prepare.bind(w.first.door);
+      vi.spyOn(w.first.door, 'prepare').mockImplementationOnce(async (...asked) => {
+        there.now();
+        await go.is;
+        return prepare(...asked);
+      });
+      const looking = w.first.runs.tick();
+      await there.is;
+      expect(await off(w).stop(w.person, how)).toMatchObject({ isOff: true, runs: [{ trades: false, isOnItsWay: false, open: [] }] });
+      go.now();
+      await looking;
+      await tick(w);
+      expect(w.orders('place_orders').left).toBe(0);
+      expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [], fills: [] });
+      expect(await w.first.store.unsettled(run)).toEqual([]);
+    },
+  );
+
+  // Catches: an order that is on its way during the press and fills after it: "off" while it does, or a position nobody closes.
+  it.each([{ closes: false }, { closes: true }])(
+    'names what is on its way, and is "off" once that is answered (closes: $closes)',
+    async (how) => {
+      const w = world();
+      const run = await w.start();
+      await w.signal(run, 'long');
+      const [left, arrives] = [moment(), moment()];
+      w.wire.submit = async (_prepared, forward) => {
+        left.now();
+        await arrives.is;
+        return forward();
+      };
+      const looking = w.first.runs.tick();
+      await left.is;
+      // The press doesn't wait for the order that is out there.
+      const onItsWay = { isOff: false, tradesNothing: false, runs: [{ trades: true, isOnItsWay: true }] };
+      expect(await off(w).stop(w.person, how)).toMatchObject(onItsWay);
+      expect(await off(w).now(w.person)).toMatchObject(onItsWay);
+      w.wire.submit = null;
+      arrives.now();
+      await looking;
+      await tick(w);
+      expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'user_stop' });
+      const after = await off(w).now(w.person);
+      expect(after).toMatchObject({ isOff: true, runs: [{ trades: false, isOnItsWay: false }] });
+      // What filled is closed, or it stands there with its stop, and the answer says so.
+      expect(after.runs[0]?.open).toHaveLength(how.closes ? 0 : 1);
+      expect(await w.look(run.subAccount)).toMatchObject(how.closes ? { positions: [], stops: [] } : { positions: [{}], stops: [{}] });
+    },
+  );
+
+  // Catches: "off" for an order whose answer was lost, which may stand at the exchange.
+  it('names an order whose answer was lost, until somebody reads what became of it', async () => {
     const w = world();
     const run = await w.start();
     await w.signal(run, 'long');
-    let arrives: () => void = () => undefined;
-    const pressed = new Promise<void>((resolve) => (arrives = resolve));
-    let left: () => void = () => undefined;
-    const isLeaving = new Promise<void>((resolve) => (left = resolve));
     w.wire.submit = async (_prepared, forward) => {
-      left();
-      await pressed;
-      return forward();
+      await forward();
+      return { definite: false, reason: 'timeout' };
     };
-    const looking = w.first.runs.tick();
-    await isLeaving;
-    // The press doesn't wait for the order that is out there.
-    expect((await off(w).stop(w.person, { closes: true })).isOff).toBe(true);
+    vi.spyOn(w.venue, 'orderByClientId').mockRejectedValue(new Error('TEST: no answer'));
+    await tick(w, 1);
+    expect(await off(w).stop(w.person, { closes: false })).toMatchObject({ isOff: false });
+    vi.restoreAllMocks();
     w.wire.submit = null;
-    arrives();
-    await looking;
-    await tick(w);
-    expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [], fills: { length: 2 } });
-    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'user_stop' });
+    expect(await off(w).now(w.person)).toMatchObject({ isOff: true, runs: [{ isOnItsWay: false, open: [{ side: 'long' }] }] });
   });
 
   // Catches: "nothing is open" for an account that nobody could read.
@@ -149,7 +200,7 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     const others: Other[] = [
       {
         kind: 'recurring_buy',
-        on: async () => [...buys],
+        on: async () => [...buys].map((id) => ({ id, isOnItsWay: false })),
         stop: async (_principal, id) => {
           if (id === 'b' && isBusy) throw new Error('TEST: a buy is running');
           buys.delete(id);
@@ -321,11 +372,9 @@ describe('everything that trades for a person by itself, stopped at once', () =>
       plans: { runningFor: nothing },
     });
     const strategies = (whose: Parameters<typeof working>[0]) => w.first.store.working(whose);
-    const turned = async (whose: Parameters<typeof w.first.store.forgetReached>[0]) => {
-      await Promise.all([w.personLimits.forgetReached(whose, new Date(0)), w.first.store.forgetReached(whose)]);
-    };
+    const told = new ReachedByAccount(db.sql);
     const context = { principal: w.person, service: null, region: 'XX', requestId: 'r' } as Context;
-    const caller = practiceRunsRouter(w.first.door, { working, strategies, turned }, new CopiesSeen(async () => undefined)).createCaller(
+    const caller = practiceRunsRouter(w.first.door, { working, strategies, told }, new CopiesSeen(async () => undefined)).createCaller(
       context,
     );
     return async () => {

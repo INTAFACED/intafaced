@@ -7,6 +7,7 @@ import type { Dec, Live } from '../../plug.ts';
 import type { CopyNow } from '../../plug/copy.ts';
 import type { Gap, Move } from '../../plug/money.ts';
 import { isUnread, unreadHere } from './can.ts';
+import { useWalletHas } from '../from-wallet/form.ts';
 import { listed } from './cents.ts';
 import { day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
 import { countedOf, type Counted } from '../sheet/rows.ts';
@@ -199,18 +200,23 @@ export function Unread({ all }: { all: readonly { id: string; words: string }[] 
 export function useCoinUnread(asset: string | undefined): string | null {
   const plug = usePlug();
   usePart<readonly Gap[], string>(plug.money?.gaps ?? NOT_YET, (all) => all.map((g) => g.id).join());
+  useWalletHas(asset);
   const out = asset === undefined ? [] : unreadHere(plug, asset);
   return out.length ? leftOut(out) : null;
 }
 /** Whether nobody could look where this coin would be sold from, so that "Sell" can still come for it. */
 export function useSellUnread(asset: string | undefined): boolean {
   const plug = usePlug(),
-    lies = usePart(plug.holdings, () => true);
+    lies = usePart(plug.holdings, () => true),
+    own = useWalletHas(asset);
   usePart<readonly Gap[], string>(plug.money?.gaps ?? NOT_YET, (all) => all.map((g) => g.id).join());
   // A place that couldn't be read is a gap beside the list, and the list itself is there without its coins.
   return (
     asset !== undefined &&
-    (lies.is === 'unknown' || isUnread(plug, 'trading', asset) || (!!plug.money?.sale && isUnread(plug, 'wallet', asset)))
+    (lies.is === 'unknown' ||
+      own.is === 'unread' ||
+      isUnread(plug, 'trading', asset) ||
+      (!!plug.money?.sale && isUnread(plug, 'wallet', asset)))
   );
 }
 /** Whether this was so at any time since the page of this thing opened. */

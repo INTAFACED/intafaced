@@ -29,6 +29,8 @@ export function dealAsked({ calls, said }: Pick<Shelf, 'calls' | 'said'>, text: 
     .replace(/[’‘`]/g, "'")
     .replace(/\s+/g, ' ')
     .replace(/[?!.\s]+$/, '');
+  // All four questions require “I” or “ich” between words. Check that before matching market names.
+  if (!/ i(?:ch)? /iu.test(t)) return null;
   for (const re of ASKED) {
     const { name, sell } = re.exec(t)?.groups ?? {};
     if (!name || POINTS.test(name)) continue;

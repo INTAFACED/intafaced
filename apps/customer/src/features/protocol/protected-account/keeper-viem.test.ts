@@ -10,7 +10,7 @@ const START = { daily: at(4), guardians: [], threshold: 0, overrule: 0, heir: nu
 describe('what the contract is asked', () => {
   // Catches: a call written here that the compiled contract doesn't have. The names are its own (`contracts/out/AccountKeeper.json`), and it never changes.
   it.each<[KeeperCall, string]>([
-    [{ do: 'make', start: START }, '0xe470cf3a'],
+    [{ do: 'make', start: START, number: 1n }, '0x6699d46c'],
     [{ do: 'pay', safe: SAFE, token: TOKEN, to: TO, amount: 1n }, '0x4a0ba49d'],
     [{ do: 'pay slowly', safe: SAFE, token: TOKEN, to: TO, amount: 1n }, '0x7732c1fb'],
     [{ do: 'limit', safe: SAFE, token: TOKEN, perDay: 2n, perPayee: 1n }, '0x2375a677'],
@@ -21,7 +21,7 @@ describe('what the contract is asked', () => {
     [{ do: 'owner', safe: SAFE, owner: TO }, '0x299a7bcc'],
     [{ do: 'leave', safe: SAFE, to: TO }, '0x8ec750bb'],
     [{ do: 'alive', safe: SAFE }, '0xeff08672'],
-    [{ do: 'stop', safe: SAFE, signatures: [{ signer: at(6), signature: '0x01' }] }, '0x09d1f014'],
+    [{ do: 'stop', safe: SAFE, deadline: 5, signatures: [{ signer: at(6), signature: '0x01' }] }, '0x9c93f914'],
     [{ do: 'take', safe: SAFE, start: START }, '0x823de05b'],
     [{ do: 'accept', safe: SAFE }, '0x9f005920'],
     [{ do: 'inherit', safe: SAFE }, '0x00cbe563'],
@@ -50,7 +50,7 @@ describe('what is signed', () => {
     const ready = {
       chainId: 84_532,
       keeper: SAFE,
-      data: callData({ do: 'stop', safe: SAFE, signatures: [] }),
+      data: callData({ do: 'stop', safe: SAFE, deadline: 0, signatures: [] }),
       nonce: 3,
       gas: '90000',
       maxFeePerGas: '7',
@@ -79,7 +79,14 @@ describe('what is signed', () => {
       const { domain, message, types } = recoveryTyped(one);
       return hashTypedData({ domain, types: { Recover: types.Recover }, primaryType: 'Recover', message });
     });
-    const stands = [ask, { ...ask, chainId: 1 }, { ...ask, keeper: TO }, { ...ask, account: TO }, { ...ask, claim: '4' }].map((one) => {
+    const stands = [
+      ask,
+      { ...ask, chainId: 1 },
+      { ...ask, keeper: TO },
+      { ...ask, account: TO },
+      { ...ask, claim: '4' },
+      { ...ask, deadline: 1 },
+    ].map((one) => {
       const { domain, message, types } = standingTyped(one);
       return hashTypedData({ domain, types: { StandWithOwner: types.StandWithOwner }, primaryType: 'StandWithOwner', message });
     });
