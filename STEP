@@ -1,9 +1,4 @@
 page.setDefaultTimeout(4000);
-await page.getByText('Esc',{exact:true}).first().click().catch(e=>print('no esc chip'));
-await page.waitForTimeout(600);
-await page.getByRole('button',{name:/^Review/}).first().click();
-await page.waitForTimeout(2000);
-const r = await page.getByRole('button',{name:/Hold to buy/}).boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
-await page.waitForTimeout(8000);
-await t.snap('swap-after');
-let b = await page.locator('body').innerText(); print(b.slice(-1400));
+await page.getByText(/It traded|Bought|Done|It ran out/).first().waitFor({timeout:30000}).catch(()=>{});
+await t.snap('swap-done');
+let b = await page.locator('body').innerText(); const i=b.lastIndexOf('Buy ETH for $100'); print(b.slice(i,i+900)); print(b.slice(b.indexOf('What you own'), b.indexOf('What you own')+200));
