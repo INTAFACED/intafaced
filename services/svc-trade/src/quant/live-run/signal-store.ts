@@ -261,6 +261,8 @@ export const tradeIdOf = (followId: string, actionKey: string): string | null =>
   const n = /^algo:order:[^:]+:t(\d+):/.exec(actionKey)?.[1];
   return n === undefined ? null : `follow:${followId}:${n}`;
 };
+/** Why nothing was copied where the order for it was taken back before it left, or turned down. */
+export const NEVER_LEFT = 'its order was taken back or refused';
 /** Of a signal `s`: the name of the order that opens for it, as `signalOrderKey` says it. */
 const entryOf = (db: Db) => db`'algo:order:' || s.run_id || ':' || (extract(epoch FROM s.candle) * 1000)::bigint || ':open'`;
 /** Of a signal `s`: something newer was heard, or a way out came in after it or at the same moment, though it is about an earlier time. */
@@ -479,6 +481,31 @@ export class SignalStore {
     return CopiedRow.array()
       .parse(rows)
       .map((one) => ({ tradeId: one.trade_id, symbol: one.symbol, at: one.at, isSent: one.is_sent, why: one.why }));
+  }
+
+  /**
+   * The newest trades of theirs that got no order, or a smaller one, each with why, the newest first. An order that was written down and never left, for
+   * one because the process died in between, says nothing itself: nobody noted why.
+   */
+  async notCopied(
+    { userId, runId }: RunKey,
+    { followId, most }: { readonly followId: string; readonly most: number },
+  ): Promise<readonly Pick<Copied, 'tradeId' | 'isSent' | 'why'>[]> {
+    const [notes, lost] = await Promise.all([
+      this.sql`SELECT trade_id, symbol, at, is_sent, why FROM trade.quant_run_copied
+        WHERE user_id = ${userId} AND run_id = ${runId} ORDER BY at DESC, trade_id DESC LIMIT ${most}`,
+      this.sql<{ action_key: string; at: Date }[]>`SELECT action_key, created_at AS at FROM trade.quant_live_run_orders
+        WHERE user_id = ${userId} AND run_id = ${runId} AND state = 'refused' AND NOT reduce_only ORDER BY created_at DESC LIMIT ${most}`,
+    ]);
+    const noted = CopiedRow.array()
+      .parse(notes)
+      .map((one) => ({ tradeId: one.trade_id, at: one.at, isSent: one.is_sent, why: one.why }));
+    const names = new Set(noted.map((one) => one.tradeId));
+    const silent = lost.flatMap(({ action_key: key, at }) => {
+      const tradeId = tradeIdOf(followId, key);
+      return tradeId === null || names.has(tradeId) ? [] : [{ tradeId, at, isSent: false, why: NEVER_LEFT }];
+    });
+    return [...noted, ...silent].toSorted((x, y) => +y.at - +x.at).slice(0, most);
   }
 
   /** Which of these trades of theirs have had their one order, or their one word why there is none. */

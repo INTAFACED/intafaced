@@ -247,6 +247,14 @@ describe('the door to following a trader', () => {
     expect(formatAmount(left)).toBe(formatAmount(equity));
     expect(formatAmount(add(a(result.money), a(result.net)))).toBe(formatAmount(equity));
     expect(result.trades.map(({ symbol }) => symbol)).toEqual(['BTC-PERP', 'ETH-PERP', 'BTC-PERP']);
-    expect(await caller.get({ runId: run.runId })).toMatchObject({ state: 'over', trades: false, ended: { why: 'user_stop' } });
+    expect(await caller.get({ runId: run.runId })).toMatchObject({
+      state: 'over',
+      trades: false,
+      ended: { why: 'user_stop' },
+      notCopied: [
+        { id: late, isSmaller: false, words: 'too long after their trade' },
+        { id: second, isSmaller: true },
+      ],
+    });
   });
 });

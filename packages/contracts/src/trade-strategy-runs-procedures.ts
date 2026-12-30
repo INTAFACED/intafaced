@@ -111,6 +111,8 @@ export const strategyRunSchema = z.object({
   source: z.enum(['strategy', 'alert', 'trader']),
   /** The follow in svc-follow that it carries out. Null or left out: it follows nobody. */
   followId: z.string().nullable().optional(),
+  /** The newest trades of theirs for which this run sent nothing, or less than their part (`isSmaller`), each with why. Left out: it follows nobody. */
+  notCopied: z.array(z.object({ id: z.string(), isSmaller: z.boolean(), words: z.string() })).optional(),
   /** The test in the lab that it came from. */
   testId: z.string().nullable(),
   /** Since when a key lets alerts in. Null: no alert reaches this run. The key itself is never told again. */

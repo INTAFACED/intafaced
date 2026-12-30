@@ -320,7 +320,11 @@ it('says that nobody can say when a copy can’t be read whole', async () => {
 });
 it('shows their copies and none of their ideas, and nothing once they are gone', async () => {
   const one = open();
-  one.say.runs = [RUN, { ...RUN, runId: OTHER, followId: null, source: 'strategy' }];
+  const notCopied = [{ id: `follow:${ID}:6`, isSmaller: false, words: 'too long after their trade' }];
+  one.say.runs = [
+    { ...RUN, notCopied },
+    { ...RUN, runId: OTHER, followId: null, source: 'strategy' },
+  ];
   const list = now(await seen(one))!;
   expect(list).toHaveLength(1);
   expect(list[0]).toMatchObject({
@@ -337,8 +341,9 @@ it('shows their copies and none of their ideas, and nothing once they are gone',
   expect(list[0]!.theirs.map(({ size }) => size)).toEqual(['7', '6', '5']);
   expect(list[0]!.theirs.slice(0, 2)).toMatchObject([
     { coin: 'ETH', side: 'buy', price: '3000', at: Date.parse('2026-12-31T00:09:00.000Z'), hold: null, why: null },
-    { hold: '0.5', why: 'limited' },
+    { hold: '0.5', why: 'limited', unsent: { isSmaller: false, words: 'too long after their trade' } },
   ]);
+  expect(list[0]!.theirs[0]!.unsent).toBeNull();
   one.userId.set(null);
   expect(one.copies.all.read()).toMatchObject({ is: 'unknown' });
 });

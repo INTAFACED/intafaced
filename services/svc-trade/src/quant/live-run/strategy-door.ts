@@ -101,6 +101,8 @@ const unlessOnItsWay = (error: unknown): null => {
 };
 const LAST_SIGNALS = 20;
 const LAST_WORDS = 50;
+/** So many of a trader's trades that were left alone are told beside a run. The app shows their last few. */
+const LAST_LEFT = 20;
 const HUNDRED = parseAmount('100');
 
 /**
@@ -864,7 +866,7 @@ export class StrategyDoor {
     const now = this.deps.now();
     const later = here.filter((one) => one.createdAt > r.createdAt);
     const isTrader = terms.source === 'trader';
-    const [venue, open, figures, worth, madeInAll, asked, events, alertKeySince, endWords] = await Promise.all([
+    const [venue, open, figures, worth, madeInAll, asked, events, alertKeySince, endWords, notCopied] = await Promise.all([
       this.deps.door.venue(),
       isNewest && (!holder || holder.runId === r.runId) ? signals.holds(r).catch(unread('holds')) : [],
       isNewest ? signals.figures(r).catch(unread('figures')) : null,
@@ -874,6 +876,7 @@ export class StrategyDoor {
       this.deps.runs.events(r.userId, r.runId),
       signals.store.alertKeySince(r),
       r.endReason && signals.store.endWords(r),
+      isTrader ? signals.store.notCopied(r, { followId: terms.followId, most: LAST_LEFT }) : null,
     ]);
     return {
       runId: r.runId,
@@ -893,6 +896,7 @@ export class StrategyDoor {
       source: terms.source,
       testId: isTrader ? null : terms.testId,
       followId: isTrader ? terms.followId : null,
+      ...(notCopied && { notCopied: notCopied.map(({ tradeId: id, isSent, why }) => ({ id, isSmaller: isSent, words: why })) }),
       alertKeySince: alertKeySince?.toISOString() ?? null,
       account: r.subAccount,
       limits: limitsOut(limits.limits),
