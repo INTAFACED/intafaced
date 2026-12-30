@@ -1,6 +1,9 @@
-await page.getByRole('button',{name:'Done'}).last().click();
-await page.reload();
-await page.waitForTimeout(12000);
-const all=await page.locator('body').innerText();
-print((all.match(/.*(Bought|Receipt).*/g)||[]).join(' | '));
-await t.snap('09-reload');
+await page.getByRole('button',{name:/Receipt/}).first().click();
+await page.waitForTimeout(2000);
+const read=async(l)=>print(l, (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
+await read('past');
+await page.context().setOffline(true);
+for (const ms of [2000,8000,20000]) { await page.waitForTimeout(ms); await read('offline+'+ms); }
+await t.snap('10-past-offline');
+await page.context().setOffline(false);
+for (const ms of [3000,8000]) { await page.waitForTimeout(ms); await read('online+'+ms); }
