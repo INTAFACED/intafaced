@@ -4950,6 +4950,23 @@ it('the Mac: Enter in every field of a form does what its button does', async ()
   expect(wrong).toEqual([]);
   expect(count).toBeGreaterThan(4);
 });
+// Catches: a distance under the stop or the target that writes nothing, the same as its neighbour or into the other field; they stand there only while the field has the keyboard.
+it('the desk: each distance under a field writes its own price there', async () => {
+  await show(desk(<>{parts.filter((x) => x.kind === 'ticket').map(boxed)}</>, plugOf()));
+  const wrote: string[][] = [];
+  for (const i of [...box.querySelectorAll('.exitFields > div')].keys()) {
+    const f = (): HTMLInputElement | null => box.querySelectorAll('.exitFields > div')[i]?.querySelector('input:not([type=checkbox])') ?? null;
+    if (!f()) continue;
+    await act(async () => f()!.focus());
+    const all = new Set<string>();
+    for (const n of here('.exitChips button').keys()) {
+      await press(here('.exitChips button')[n]!);
+      all.add(f()!.value);
+    }
+    wrote.push([...all]);
+  }
+  expect(wrote).toEqual([]);
+});
 // Catches: a line between two places that opens another move, and a day of the line of days that opens nothing; none of them is a button.
 it('the Mac: a press on a day of the line shows that day, and one on the way in or between two places opens it', async () => {
   await show(mac(<MoneyRoom trail={[]} {...way0} />, plugOf()));
