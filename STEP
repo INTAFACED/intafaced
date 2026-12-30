@@ -1,4 +1,7 @@
-const f=globalThis.f1; if(!f){print('no f1');} else {
-await f.page.getByRole('button',{name:'Your account'}).first().click(); await f.page.waitForTimeout(3000);
-const b=await f.page.getByRole('button').allInnerTexts(); print(JSON.stringify(b.filter(x=>x).map(x=>x.replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').slice(0,60))));
-await f.snap('f-you'); }
+globalThis.names=[];
+const prep=async f=>{ const nm=f.page.getByRole('button',{name:/the name others see/}); if(!(await nm.count())){ await f.page.getByRole('button',{name:'Your account'}).first().click(); await f.page.waitForTimeout(2500);} 
+ globalThis.names.push((await nm.innerText()).match(/trader_\w+/)[0]);
+ const find=f.page.getByRole('button',{name:/Others can find me by it/}); await find.click(); await f.page.waitForTimeout(2500); return (await find.innerText()).replace(/\s+/g,' '); };
+print(await prep(globalThis.f1));
+for(let i=0;i<2;i++){ const who=kit.freshTester(); const f=await kit.openTester({size:'laptop'}); await kit.signUp(f, who); await f.page.waitForTimeout(3000); print(await prep(f)); }
+print('names', globalThis.names.length, new Set(globalThis.names).size);
