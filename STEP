@@ -3,7 +3,7 @@ const clean = (s) => s.replaceAll(A,'ADDR1').replaceAll(B,'ADDR2').replace(/\s+/
 const top = async () => clean((await page.locator('[role="dialog"]').filter({ visible: true }).allInnerTexts()).join(' | ')).slice(0, 500);
 t = await home('laptop'); page = t.page;
 await t.go('/home');
-await page.getByRole('button', { name: /^Desk/ }).or(page.getByRole('link', { name: /^Desk/ })).first().click();
+await page.getByRole('button', { name: 'Open the desk' }).click();
 await page.waitForTimeout(6000);
 print('at', new URL(page.url()).pathname, await t.snap('desk'));
 for (const w of ['withdraw 100 to my wallet', `withdraw 100 usdc from trading to ${A}`, `withdraw 999999 usdc from trading to ${A}`, 'withdraw 100 to', 'withdraw 100 0x123', `send 25 from spending to ${B}`]) {
