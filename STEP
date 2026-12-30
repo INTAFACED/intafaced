@@ -1,11 +1,17 @@
-const [sub] = await X('/sub-accounts', acc(user));
-globalThis.SUB = sub.subAccount;
-P('IDEA AGREED ' + (await fee(SUB)));
-P('IDEA FILLS ' + (await fills(SUB)));
-P('CLOSE HALF ' + (await t.close('BTC', { half: true }).catch((e) => 'x ' + e.message)));
-P('CLOSE ' + (await t.close('BTC').catch((e) => 'x ' + e.message)));
-P('FILLS ' + (await fills()));
+const { execFileSync } = process.getBuiltinModule('node:child_process');
+const fs = process.getBuiltinModule('node:fs');
+const file = 'tooling/profiles/test-owner-values/trade.json';
+const all = JSON.parse(fs.readFileSync(file, 'utf8'));
+P('was ' + all.values.TRADE_USER_VENUE_BUILDER_FEE_BPS.value);
+all.values.TRADE_USER_VENUE_BUILDER_FEE_BPS.value = '2.5';
+fs.writeFileSync(file, JSON.stringify(all, null, 2));
 P('AGREED ' + (await fee()));
-P('NEXT ' + (await t.long('SOL', 500, { stop: false }).catch((e) => 'x ' + e.message)));
-await t.snap('next-order');
-P('AGREED ' + (await fee()));
+P('BEFORE ' + (await fills()));
+try {
+  P(String(execFileSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'restart', 'trade'], { encoding: 'utf8', timeout: 240000 })).slice(-900));
+} catch (e) { P('x ' + String(e.stdout).slice(-900) + String(e.stderr).slice(-900)); }
+await page.reload();
+await page.waitForTimeout(6000);
+const seen = page.waitForResponse((r) => r.url().includes('/venue/status'), { timeout: 30000 }).then((r) => r.json()).catch((e) => String(e));
+await page.reload();
+P('ASKED NOW ' + JSON.stringify((await seen)?.builder ?? (await seen)).slice(0, 300));
