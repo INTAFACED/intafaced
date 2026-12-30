@@ -1,8 +1,7 @@
-const m=()=>page.evaluate(()=>{const t=document.querySelector('.panel.ticket > .head'); const tabs=t.querySelector('.boxTabs'), more=tabs.querySelector('button[data-rest]'); const out={headW:Math.round(t.getBoundingClientRect().width),tabs:tabs.clientWidth,need:tabs.scrollWidth}; if(more&&more.getBoundingClientRect().width){const r=more.getBoundingClientRect(),tr=tabs.getBoundingClientRect(); const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2); Object.assign(out,{plus:more.innerText,w:Math.round(r.width),whole:r.right<=tr.right+0.5,hit:hit===more||more.contains(hit),x:r.x+r.width/2,y:r.y+r.height/2});} out.words=[...t.querySelectorAll('button,span')].filter(e=>e.children.length===0&&e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.innerText); out.text=t.innerText.replace(/\n/g,' '); return out;});
-for (const w of [1024,1080,1140,1280,1440,1710]) {
-  await page.setViewportSize({width:w,height:800}); await page.waitForTimeout(2500); await t.draws(30);
-  const a=await m(); let menu=null;
-  if(a.x){ await page.mouse.click(a.x,a.y); await t.draws(10); menu=await page.locator('.panel.ticket [popover]:popover-open').innerText().catch(e=>'none'); if(w===1024||w===1140) await t.snap('menu-'+w); await page.keyboard.press('Escape'); }
-  delete a.x; delete a.y; await t.snap('w'+w);
-  print(w, a, 'menu: '+String(menu).replace(/\n/g,', '));
+await page.setViewportSize({width:1140,height:800}); await page.waitForTimeout(1500);
+const plus=page.locator('.panel.ticket > .head button[data-rest]');
+const state=()=>page.evaluate(()=>{const h=document.querySelector('.panel.ticket > .head'),x=h.querySelector('.boxTabs');return `${h.innerText.replace(/\n/g,' ')} [tabs ${x.clientWidth}/${x.scrollWidth}] body: ${h.parentElement.innerText.replace(/\n/g,' ').slice(h.innerText.length,h.innerText.length+90)}`});
+for (const name of ['Order book','Trades','Order']) {
+  if(await plus.isVisible()){ await plus.click(); const item=page.locator('.panel.ticket [popover]:popover-open').getByText(name,{exact:true}); if(await item.count()) await item.click(); else { await page.keyboard.press('Escape'); await page.locator('.panel.ticket > .head [role=tab]',{hasText:new RegExp('^'+name+'$')}).click(); } }
+  await t.draws(20); await t.snap('tab-'+name.replace(' ','-')); print(name+': '+await state());
 }
