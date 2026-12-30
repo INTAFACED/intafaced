@@ -1,4 +1,4 @@
-import { MONEY_EACH_TIME, filterLast, settingFirst } from './shorthand.js';
+import { MONEY_EACH_TIME, filterLast, sameThing, settingFirst } from './shorthand.js';
 import { SCALE, formatAmount, parseAmount } from '@intafaced/money-math';
 import { unmarked, type CoinNames } from '../coins.js';
 
@@ -204,6 +204,51 @@ const inARowOf = (_: string, ...[, n = '', unit = '']: string[]): string =>
 /** The words as the reader of talk sees them. "|" is the end of a line. */
 /** Ways to say what the lab knows by another name. Each says the same thing in its words, and leaves nothing out. */
 const EVERYDAY: readonly (readonly [RegExp, string])[] = [
+  // Other words for going in, each with a coin behind it.
+  [
+    /\b(?:hop into|jump into|ape into|ape|invest in|(?:start|open) (?:a |my )?position in|go for|snag|swing|trade) (\uE000?\w+) (?=when |if |once |whenever )(?!.*\b(?:buy|long|short)\b)/g,
+    'buy $1 ',
+  ],
+  // "Down 5% since yesterday" and "overnight" are hours; the read-back names them.
+  [/(?<=\d %) since yesterday\b(?! (?:close|high|low|open|morning|evening|noon))/g, ' in 1 day'],
+  // "At 8 in the morning", "in the evening at 8", "each night at 10pm".
+  [/\b(?:in the morning|mornings) at (\d{1,2})(?: ?am)?\b(?![:\d])/g, 'at $1am'],
+  [/\b(?:in the (?:evening|afternoon)|at night) at (\d|1[01])(?: ?pm)?\b(?![:\d])/g, 'at $1pm'],
+  [/\bat (\d{1,2}) in the morning\b/g, 'at $1am'],
+  [/\bat (\d|1[01]) (?:in the (?:evening|afternoon)|at night)\b/g, 'at $1pm'],
+  [/\b(?:each|every) morning at (\d{1,2})(?: ?am)?\b(?![:\d]| ?pm)/g, 'at $1am'],
+  [/\b(?:each|every) (?:night|evening|afternoon) at (\d|1[01])(?: ?pm)?\b(?![:\d]| ?am)/g, 'at $1pm'],
+  [/\b(?:each|every) (?:night|morning|evening|afternoon) (?=at (?:\d\d?:\d\d|\d+ ?[ap]m))/g, ''],
+  // "Can't hold the 50 day average": it closes under it.
+  [
+    /\b(?:cant|cannot|can not|fails to|doesnt|does not) hold (?:above )?(?=(?:the |its )?(?:\d|yester|previous|last|low|sup|ema|sma|ma|average))/g,
+    'closes below ',
+  ],
+  [/(?<=\b(?:from|off|below|above|under|over) )(?:its|the) previous week (high|low)\b/g, 'the 7 day $1'],
+  // "Cheaper than yesterday and the day before": two closes it is under.
+  [
+    /\b(?:cheaper|lower) than (?:it was )?yesterday and (?:than )?the day before(?: that)?\b/g,
+    'below the close 1 day ago and the close is below the close 2 day ago',
+  ],
+  [/\b(?:cheaper|lower) than (?:it was )?yesterday\b(?! (?:close|high|low|open))/g, 'below the close 1 day ago'],
+  [/\b(?:higher|dearer|more expensive) than (?:it was )?yesterday\b(?! (?:close|high|low|open))/g, 'above the close 1 day ago'],
+  // "Its top of the last week", "its monthly high".
+  [/\b(?:top|peak|high|highest) (?:of|in|over) the (?:last|past) week\b/g, 'high of the last 7 day'],
+  [/\b(?:bottom|low|lowest) (?:of|in|over) the (?:last|past) week\b/g, 'low of the last 7 day'],
+  [/\b(?:top|peak) (of|in|over) the (last|past)\b/g, 'high $1 the $2'],
+  [/\b(the|its) monthly (high|low)\b/g, '$1 30 day $2'],
+  [/\b(the|its) weekly (high|low)\b/g, '$1 7 day $2'],
+  // "Today's close is higher than the close 20 days ago" is how today closes.
+  [/\b(?:the )?todays (?:daily )?clos(?:e|ing price) (?:is )?(?=(?:higher|lower|above|below|over|under|greater|less) )/g, 'today closes '],
+  // "Short when lower than 20 days ago": the close of now against the one of then.
+  [
+    /\b(when|if|while|and) (?:(?:it|today|(?:the )?(?:close|price)) (?:is|closes) )?higher than (?:the close |it was )?(\d+ (?:day|candle|hour|week)) (?:ago|earlier|before)\b/g,
+    '$1 the close is above the close $2 ago',
+  ],
+  [
+    /\b(when|if|while|and) (?:(?:it|today|(?:the )?(?:close|price)) (?:is|closes) )?lower than (?:the close |it was )?(\d+ (?:day|candle|hour|week)) (?:ago|earlier|before)\b/g,
+    '$1 the close is below the close $2 ago',
+  ],
   // "Buy the dip on LINK: minus 6% from the high of the last day".
   [
     /\b(buy|long) (?:the |a )?(?:dips?|pullbacks?|drops?) (?:on|in|of) (\uE000?\w+) ?[:,] ?(?:minus|down|-) ?(\d[\d.]*) ?% (?=(?:from|off|below|under) )/g,
@@ -315,7 +360,7 @@ export function plainText(text: string, names: CoinNames): string {
   let s = names
     // "TrailingStop: 8%", "MaxHoldBars: 40".
     .mark(
-      text
+      sameThing(text)
         .replaceAll('\r', '')
         .replace(/(?<=\b[A-Z][a-z]{2,}|\b[A-Z][a-z]{2,}[A-Z][a-z]{2,})(?=[A-Z][a-z]{2,}(?:[A-Z]|\b))(?=[A-Za-z]* ?[:=])/g, ' '),
     )

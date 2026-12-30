@@ -1,3 +1,5 @@
+import { formatAmount, parseAmount } from '@intafaced/money-math';
+
 /** What people leave out because the words around it say it: the percent behind a number, whose close it is, what "the middle" is the middle of. */
 
 const NUMBER = '\\d+(?:\\.\\d+)?';
@@ -45,6 +47,14 @@ export function inPercent(text: string, note: (words: string) => void): string {
   s = s
     .replace(new RegExp(`\\b(${WAY} ${NUMBER} % (?:or|and|/) (?:(?:it is|is|if|when|at) )*${WAY}) (${NUMBER})${ENDS}`, 'g'), '$1 $2 %')
     .replace(new RegExp(`\\b(${WAY}) (${NUMBER}) ((?:or|and|/) (?:(?:it is|is|if|when|at) )*${WAY} ${NUMBER} %)`, 'g'), '$1 $2 % $3');
+  // "Sell when it's up 3, stop 4": beside a stop in percent, or one that becomes it.
+  s = s.replace(
+    new RegExp(
+      `\\b((?:sell|exit|out|cover|get out|close)(?: it)? (?:when|if|once|after|at) (?:(?:it|i|im|we|price|the price|is|am|are|it is) )*(?:up|down)(?: by)?) (${NUMBER})(?= (?:[.,;|)]|or|stop)(?: |$)|$)`,
+      'g',
+    ),
+    '$1 $2 %',
+  );
   const found = [...s.matchAll(BARE)];
   if (found.length === 0) return s;
   const numbers = found.map(([, name = '', , n = '']) => ({ isStop: new RegExp(`^${STOP}$`).test(name), n: Number(n) }));
@@ -142,6 +152,21 @@ export function settingFirst(s: string): string {
   const isSetting = words.length >= 2 && words.length <= 14 && words.every((w) => SETTING_WORD.test(w)) && /\d/.test(s.slice(0, colon));
   return isSetting ? `${words.join(' ')} . ${s.slice(colon + 1).trimStart()}` : s;
 }
+
+/** The same thing in words that both readers know. */
+export const sameThing = (s: string): string =>
+  s
+    // "10bp stop, 20 bps take": a hundredth of a percent each.
+    .replace(/(?<![\w.])(\d{1,5}(?:\.\d{1,4})?) ?(?:bps?|basis points?)\b/gi, (_, n: string) => `${formatAmount(parseAmount(n) / 100n)}%`)
+    // "4% take" beside a "2% stop".
+    .replace(/(\d ?%) take(?=\s*(?:[.,;)\n]|$|and\b|stop\b|sl\b))/gi, '$1 take profit')
+    // "Target 15% annualized volatility" is no profit to take.
+    .replace(/\btarget(?:ing|s)? (?=\d+(?:\.\d+)? ?% (?:\w+ ){0,2}vol(?:atility)?\b)/gi, 'aim for ')
+    // "Swing trade ATOM daily: buy when ...": the candles, and no heading.
+    .replace(
+      /^(\s*(?!(?:buy|sell|short|long|when|if)\b)[\w$/\uE000-]+(?:[ \t]+(?!(?:buy|sell|short|long|when|if)\b)[\w$/\uE000-]+){0,3})[ \t]+(daily|hourly) ?:(?=\s)/i,
+      '$1 $2 chart:',
+    );
 
 /** "Only trade when the ADX is above 25. Buy ETH when ...": what is said first holds for the way in that follows. */
 export const filterLast = (s: string): string =>

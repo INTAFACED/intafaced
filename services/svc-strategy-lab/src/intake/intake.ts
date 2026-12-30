@@ -223,9 +223,13 @@ function withStop(request: DraftRequest, listed: readonly string[]): Offer[] | n
   const { lacksFurthest } = got.said;
   const wantsNone = /\b(?:no|without(?: an?| any)?) stop\b/i.test(request.text);
   const theirs = request.text
-    .replace(/[,;(]?\s*\b(?:and |but |with )?(?:no|without(?: an?| any)?) stop(?:[- ]?loss)?\b\)?/gi, '')
+    .replace(
+      /[,;(]?\s*\b(?:and |but |with )?(?:no|without(?: an?| any)?) stop(?:[- ]?loss)?(?:,? (?:or|and|no) (?:no )?(?:take[- ]?profit|target|tp))?\b\)?/gi,
+      '',
+    )
     .trim()
-    .replace(/[\s,;:]+$/, '');
+    .replace(/[\s,;:]+$/, '')
+    .replace(/\s*\.(?:\s*\.)+$/, '.');
   const text = `${theirs}${/[.!?]$/.test(theirs) ? '' : '.'} ${lacksFurthest ? `At most ${FAR}% away.` : `Stop at ${STOP}%.`}`;
   const added = lacksFurthest
     ? FAR_ADDED

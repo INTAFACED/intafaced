@@ -323,7 +323,7 @@ export const FIXES: readonly Fix[] = [
     },
   },
   {
-    is: /\b(?:volume (?:doubles|spikes?|surges?|explodes|is (?:high|strong|big|huge))|(?:it )?(?:doubles|high|strong|big|huge|heavy|rising) volume)\b/,
+    is: /\b(?:volume (?:doubles|spikes?|surges?|explodes|is (?:high|strong|big|huge))|(?:it )?(?:doubles(?: its| the)?|high|strong|big|huge|heavy|rising) volume)\b/,
     to: () => [['the volume is above 2 times the average volume', 'A high volume is taken as twice the average one.']],
   },
   {

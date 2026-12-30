@@ -94,7 +94,7 @@ class Talk extends Phrases {
   ) {
     super(s, interval);
     const buys =
-      /\b(?:buys?|buying|bought|long|longs|purchase|get in|accumulate|enter|entry(?! (?:: )?(?:sell|short)))\b(?! (?:back|it back|them back|again|to cover))/.test(
+      /\b(?:buys?|buying|bought|long|longs|purchas(?:e|ing)|(?:get|jump|hop|go|come|back|ape) in|accumulat(?:e|ing)|scoop up|load up|pick up|grab|catch the knife|enter|entering|entry(?! (?:: )?(?:sell|short)))\b(?! (?:back|it back|them back|again|to cover))/.test(
         s,
       );
     this.puts = !buys && !/\b(?:short|shorting|shorted|long)\b/.test(s);
@@ -2411,6 +2411,16 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
   )
     throw new Unclear('', 'two numbers cannot be compared. Say which lines are meant, as "the 9 EMA crosses above the 21 EMA"');
   const isShort = rules.enterShort !== undefined;
+  // Whoever goes in and then says "sell" gets out. A short nobody asked for is the worst that can be made of it.
+  if (
+    isShort &&
+    rules.enterLong !== undefined &&
+    !/\b(?:short\w*|bear\w*|both|either|fad(?:e|ing)|against|opposite|flips?|reverses?|other way|downside)\b/.test(s)
+  )
+    throw new Doubt(
+      'sell',
+      'it is not clear whether "sell" ends the trade or opens a short one. Say "get out when ..." or "go short when ..."',
+    );
   if (
     /\b(?:short|shorts|shorting)\b(?! (?:ema|sma|ma|term|of|squeeze|average|exit|trade is|period))/.test(s) &&
     !isShort &&
