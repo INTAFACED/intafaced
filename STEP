@@ -1,0 +1,6 @@
+await page.setViewportSize({ width: 1140, height: 800 });
+await page.goto(home.PUBLIC ?? new URL('/trade/futures?symbol=BTC-PERP', page.url()).href).catch((e) => print('goto', String(e).slice(0,200)));
+await page.waitForTimeout(4000);
+print(page.url());
+print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.innerText || b.ariaLabel).slice(0, 70).join(' | ')));
+await t.snap('desk1140');
