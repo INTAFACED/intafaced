@@ -1,6 +1,4 @@
-await page.waitForTimeout(120000);
-print((await page.locator('body').innerText()).slice(200,1600));
-await t.snap('running-later');
-await t.go('/money'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,1800));
-await t.snap('money');
+await t.go('/lab'); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,2500));
+print((await page.getByRole('button').allInnerTexts()).filter(n=>n.trim()).slice(-20));
+await t.snap('lab-list');
