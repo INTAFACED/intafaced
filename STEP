@@ -1,18 +1,7 @@
-const body = async()=> (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const sec = async()=> (await body()).match(/Your link[\s\S]{0,400}/)?.[0];
-await page.getByRole('button',{name:'Back'}).filter({visible:true}).last().click();
-await page.getByRole('button',{name:'By link'}).filter({visible:true}).first().click();
-await page.getByRole('textbox').filter({visible:true}).first().fill('7.5');
-await page.getByRole('button',{name:'Review'}).filter({visible:true}).last().click();
-const hold = page.getByRole('button',{name:'Hold to make the link'}).filter({visible:true}).last();
-await hold.scrollIntoViewIfNeeded(); const b = await hold.boundingBox();
-await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up();
-for (let i=0;i<60;i++){ await page.waitForTimeout(3000); const s=await sec(); if(s && !/On its way/.test(s)) break; }
-print('open', await sec());
-print(await page.getByRole('button').filter({visible:true}).allInnerTexts().then(a=>a.filter(x=>/link|take|back|copy|share/i.test(x))));
-await t.snap('link-open');
-await page.context().grantPermissions(['clipboard-read','clipboard-write']).catch(e=>print('perm',e.message.slice(0,80)));
-await page.getByRole('button',{name:/copy.*link|copy the link/i}).filter({visible:true}).last().click().catch(e=>print('nocopy'));
-await page.waitForTimeout(500);
-t.url7 = await page.evaluate(()=>navigator.clipboard.readText()).catch(()=>null);
-print('copied a link:', Boolean(t.url7 && t.url7.includes('#pay=')));
+const read = async(p)=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
+t.b = await kit.another('laptop','second');
+await t.b.page.goto(t.url7);
+await t.b.page.waitForTimeout(8000);
+print('B sees:', (await read(t.b.page)).match(/(\$7\.50|link)[\s\S]{0,300}/i)?.[0]);
+print(await t.b.page.getByRole('button').filter({visible:true}).allInnerTexts().then(a=>a.filter(x=>/collect|take|hold|link/i.test(x))));
+await t.b.snap('b-open');
