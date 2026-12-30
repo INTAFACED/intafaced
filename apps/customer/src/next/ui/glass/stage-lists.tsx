@@ -2,6 +2,7 @@
 import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
+import { toIdeaPage } from '../../base/lab-of.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { type CSSProperties, type JSX, type ReactNode, useContext, useId, useMemo, useRef, useState } from 'react';
 import { useLive } from '../../base/use-live.ts';
@@ -337,7 +338,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {byName ? act('Pay by name', { k: 'pay' }) : null}
         {ways.some((w) => w.from === where && w.to === 'somebody') ? act('Send', { k: 'people' }) : null}
         {where === 'ideas' && leave ? (
-          <button type="button" onClick={() => leave({ room: 'lab' })}>
+          <button type="button" onClick={() => toIdeaPage(leave)}>
             Open your ideas
           </button>
         ) : null}

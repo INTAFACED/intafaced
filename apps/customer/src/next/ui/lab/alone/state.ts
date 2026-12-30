@@ -48,8 +48,8 @@ const broughtBack = (a: Awaited<ReturnType<AlonePart['bringBack']>>): { words: s
       }
     : { words: a.words, good: false };
 
-/** The last ask from Search that was answered. This file often loads because of the first one, so it starts before any: that one still opens the list. */
-let came = 0;
+/** The last ask from Search that was answered. This file often loads because of the first one, so it starts before any: that one still opens its page. */
+let came: ReturnType<typeof aloneAsked.last> = null;
 
 export function useAlone(plug: Plug) {
   const part = plug.alone,
@@ -58,7 +58,7 @@ export function useAlone(plug: Plug) {
     runs = useLive(part?.runs ?? NOT_YET),
     account = known(useLive(plug.account)),
     markets = known(useLive(plug.markets)),
-    asked = useSyncExternalStore(aloneAsked.watch, aloneAsked.read, aloneAsked.read);
+    asked = useSyncExternalStore(aloneAsked.watch, aloneAsked.last, aloneAsked.last);
   const [view, setView] = useState<View>(null),
     [forms, setForms] = useState<Readonly<Record<string, Form>>>({}),
     /**
@@ -79,10 +79,10 @@ export function useAlone(plug: Plug) {
       good: boolean;
     } | null>(null);
   useEffect(() => {
-    if (asked === came || !part) return;
+    if (!asked || asked === came || !part) return;
     came = asked;
     setSaid(null);
-    setView({ is: 'all' });
+    setView(asked.list ? { is: 'all' } : null);
   }, [asked, part]);
 
   // The service said that it trades. A list from a moment before still calls it one that waits for a signature.

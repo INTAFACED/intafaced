@@ -43,6 +43,12 @@ export function labRuns({ lab, nextDoor }: Pick<Plug, 'lab' | 'nextDoor'>): bool
   return !lab ? false : now?.is === 'known' ? now.value.some((one) => one.name === 'lab') : null;
 }
 
+/** To the page where an idea is tested, whatever the room showed when they left it. */
+export function toIdeaPage(leave: (to: Visit) => void, market: MarketId | null = null): void {
+  aloneAsked.test();
+  leave({ room: 'lab', ...(market ? { market } : {}) });
+}
+
 /** What Search offers of the parts that aren't rooms of the menu, shared by Home, Phone and Desk: the lab, the page that stops everything, and Protected money. */
 export function labPlaces(
   plug: Pick<Plug, 'lab' | 'alone' | 'nextDoor' | 'mode' | 'borrowed' | 'replayAt' | 'protected'>,
@@ -68,10 +74,7 @@ export function labPlaces(
       also: LAB_ALSO,
       now: () => 'Say it in your own words, and see what it would have made after every cost.',
       kind: 'room',
-      go: () => {
-        const market = here();
-        visit({ room: 'lab', ...(market ? { market } : {}) });
-      },
+      go: () => toIdeaPage(visit, here()),
     });
   // Offered also while ideas can't be tested: whatever trades then has to be stopped all the same.
   if (plug.alone)
