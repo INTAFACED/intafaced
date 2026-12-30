@@ -1,8 +1,13 @@
-const closes = () => page.evaluate(() => (document.body.innerText.match(/\bC\s*\n?\s*[\d,.]+/g) || []).map((s) => s.replace(/\s+/g, ' ')).slice(1, 4));
-print('now [1D,1W,15m]', (await closes()).join(' | '));
-for (const price of [3050, 3350]) {
-  const t0 = Date.now(); await kit.price('ETH', price); const s = Date.now();
-  print('set', price, 'call ms', s - t0);
-  for (const at of [2, 5, 10, 20, 40, 70, 100]) { await page.waitForTimeout(Math.max(0, at * 1000 - (Date.now() - s))); const c = await closes(); print(at + 's', c.join(' | ')); if (c.every((x) => x.includes(price.toLocaleString('en-US')))) break; }
-}
-print(await t.snap('weekly-timed'));
+await page.setViewportSize({ width: 1440, height: 900 });
+const saved = new Date(Date.now() - 2 * 3600e3).toISOString();
+const hold = async (p) => p.route('**/chart-candles*', async (route) => { const r = await route.fetch(); const j = await r.json(); j.asOf = saved; j.catchingUp = true; await route.fulfill({ response: r, json: j }); });
+globalThis.hold = hold;
+await hold(page);
+await page.goto(new URL('/trade/futures?symbol=LINK-PERP', page.url()).href);
+await page.waitForTimeout(12000);
+print(page.url().replace(/^https:\/\/[^/]+/, ''), (await page.locator('body').innerText()).split('\n').filter((l) => /old|late|as of|ago|keep asking|saved|:\d\d/i.test(l)).slice(0, 12));
+print(await t.snap('saved-laptop'));
+await page.unrouteAll({ behavior: 'ignoreErrors' });
+await page.waitForTimeout(12000);
+print((await page.locator('body').innerText()).split('\n').filter((l) => /old|late|as of|ago|keep asking|saved/i.test(l)).slice(0, 12));
+print(await t.snap('saved-laptop-after'));
