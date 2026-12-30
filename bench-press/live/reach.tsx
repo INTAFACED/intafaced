@@ -2379,7 +2379,7 @@ const pressable = seenAt(new Map<'', [number, Map<string, HTMLElement>]>(), (): 
     if (isAway(b) || isDrawn(b)) continue;
     const words = nameOfButton(b),
       off = (b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true';
-    (off ? slept : awake).add(kindOfRow(words));
+    (off ? slept : awake).add(`${product} ${kindOfRow(words)}`);
     if (off) continue;
     const n = met.get(words) ?? 0;
     met.set(words, n + 1);
@@ -2389,6 +2389,7 @@ const pressable = seenAt(new Map<'', [number, Map<string, HTMLElement>]>(), (): 
 });
 const nameOfButton = (b: Element): string => `${b.className}|${b.textContent}|${b.getAttribute('aria-label') ?? ''}`;
 /** What was ever seen waiting, and what was ever seen awake, on any screen in any state. */
+let product = '';
 const slept = new Set<string>(),
   awake = new Set<string>();
 const LIVE = 'button:not([disabled],[aria-disabled=true]),[role=button]';
@@ -2575,7 +2576,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     const up = [...asleep].filter((b) => !(b.disabled || b.getAttribute('aria-disabled') === 'true'));
     for (const b of up) {
       asleep.delete(b);
-      awake.add(kindOfRow(nameOfButton(b)));
+      awake.add(`${product} ${kindOfRow(nameOfButton(b))}`);
     }
     return up;
   };
@@ -3345,6 +3346,7 @@ const held = new Map<string, Set<string>>();
 it.each(SCREENS)(
   '%s: what came late or was another before leads where it says, and no button is dead',
   async (_name, page, draw, before) => {
+    product = _name.split(' ')[0]!;
     boxesFull = _name === 'desk' || AS[_name] === 'desk';
     if (AS[_name]) {
       // Only what is new in this state is left to press.
