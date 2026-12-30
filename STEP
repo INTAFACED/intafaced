@@ -1,5 +1,9 @@
 const desc = () => page.evaluate(() => { const a = document.activeElement; return a === document.body ? 'body' : `${a.tagName}.${a.className} "${(a.getAttribute('aria-label')||a.innerText||'').slice(0,60).replace(/\s+/g,' ')}"`; });
+const sent=[]; page.on('request', r => { if (r.method()==='POST' && /trpc/.test(r.url())) sent.push(r.url().split('/trpc/')[1].split('?')[0]); });
+await page.waitForTimeout(5000); print('dismiss after 5s: '+await desc());
+await page.keyboard.press('Tab'); await page.waitForTimeout(400); print(await desc());
+await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
 const dlg = page.getByRole('dialog').last();
-print(await dlg.evaluate(d => [d.tagName, d.getAttribute('aria-modal'), ...[...d.querySelectorAll('button,a,[tabindex]')].map(e=>`${e.tagName}:${e.getAttribute('aria-label')||e.innerText.slice(0,30)}:${e.tabIndex}`)]));
-for (let i=0;i<4;i++){ await page.keyboard.press('Tab'); print('tab '+await desc()); }
-for (let i=0;i<2;i++){ await page.keyboard.press('Shift+Tab'); print('shift-tab '+await desc()); }
+print('after fresh press: sent='+sent.join(',')+' focus='+await desc()+' | '+(await dlg.innerText()).replace(/\s+/g,' ').slice(0,600));
+print(await kit.venueBook(user).then(b=>kit.bookLine(b)));
+await t.snap('after-allow');
