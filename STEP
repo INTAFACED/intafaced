@@ -1,6 +1,6 @@
-globalThis.hold = async (pg, label=/Hold to pay/) => { const h=pg.getByRole('button',{name:label}).first(); await h.scrollIntoViewIfNeeded(); const bx=await h.boundingBox(); await pg.mouse.move(bx.x+bx.width/2,bx.y+bx.height/2); await pg.mouse.down(); await kit.wait(2500); await pg.mouse.up(); };
-await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(2500);
-await hold(page); const t0=Date.now(); const seen=[];
-for(let k=0;k<16;k++){ const s=await page.locator('body').innerText(); const w=(s.match(/Your wallet\n(?:−?\$[\d.,]+\n)?\$[\d.,]+\nDollars\n\$[\d.,]+/)||[''])[0].replace(/\n/g,' '); const st=(s.match(/On its way|Arrived|Not certain[^\n]*/g)||[]).join(','); seen.push(Math.round((Date.now()-t0)/1000)+'s '+w+' ['+st+']'); if(k===3) await t.snap('after-hold'); await kit.wait(1000);} 
-print(seen.join('\n'));
-await t.snap('after-pay'); const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('Add money'), s.indexOf('What trading costs')));
+await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(1500);
+const s0=await page.locator('body').innerText(); print(s0.slice(s0.indexOf('Add money'), s0.indexOf('What trading costs')));
+await b.page.bringToFront(); await kit.go(b.page,'/home'); await kit.go(b.page,'/money'); await kit.wait(6000);
+let s=await b.page.locator('body').innerText(); print('B:', s.slice(s.indexOf('All your money'), s.indexOf('Coins you'))); const j=s.indexOf('Your wallet\nOnly'); const j2=s.indexOf('Your wallet\n'); print(s.slice(s.indexOf('From outside'), s.indexOf('Month by month')));
+await b.snap('money-received');
+print(await b.page.getByRole('button').evaluateAll(x=>x.map(y=>y.getAttribute('aria-label')||y.innerText.trim().replace(/\n/g,' ')).filter(y=>/name|somebody|Paying/i.test(y)).join(' | ')));
