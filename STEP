@@ -1,2 +1,5 @@
-const grab = async (pg) => { const d = await pg.locator('body').innerText(); const i=d.indexOf('Stop 25% away'); return d.slice(i, i+700).replace(/\n+/g,' · '); };
-print('LAPTOP', await grab(t.page)); const p = await open('phone'); print('PHONE', await grab(p.page));
+page = t.page; page.setDefaultTimeout(5000);
+const grab = async () => { const d = await page.locator('body').innerText(); const i=d.indexOf('Stop 25% away'); return d.slice(i, i+600).replace(/\n+/g,' · '); };
+await page.getByRole('button',{name:'Stop 10% away'}).first().click(); await page.waitForTimeout(20000);
+print(await grab()); print('pressed', await page.getByRole('button',{name:'Stop 10% away'}).first().getAttribute('aria-pressed'));
+await t.snap('follow-stop10');
