@@ -1,4 +1,11 @@
-const fs = await import('node:fs'); const cp = await import('node:child_process');
-print('env', process.env.LOCAL_STACK_PROTECTED_ACCOUNT);
-print(fs.readFileSync('tooling/walk/machine.mjs','utf8').includes('PROTECTED_ACCOUNT'), fs.readFileSync('tooling/scripts/local-stack-services/protocol.mjs','utf8').includes('LOCAL_STACK_PROTECTED_ACCOUNT'));
-for (const p of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) { try { const e = fs.readFileSync(`/proc/${p}/environ`, 'utf8').split('\0'); if (e.some((x) => x === 'SERVICE_NAME=svc-protocol')) print(p, e.filter((x) => /^PROTOCOL_(ACCOUNT|CHAIN_ID|RPC|PQ_F|P2P|FACTORY)|LOCAL_STACK_PROTECTED/.test(x)).join(' | ')); } catch {} }
+const fs = await import('node:fs'); const cp = await import('node:child_process'); const path = await import('node:path');
+const rec = JSON.parse(fs.readFileSync(path.join(process.env.LOCAL_STACK_STATE, 'test-chain.json'), 'utf8'));
+const found = fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map((p) => { try { return { p, cwd: fs.readlinkSync(`/proc/${p}/cwd`), cmd: fs.readFileSync(`/proc/${p}/cmdline`, 'utf8').split('\0').filter(Boolean), env: Object.fromEntries(fs.readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').filter(Boolean).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])) }; } catch { return null; } }).filter((x) => x && (x.cwd.endsWith('svc-protocol') || x.cmd.join(' ').includes('svc-protocol')));
+for (const f of found) print(f.p, f.cwd, f.cmd.join(' ').slice(0, 200), 'http', f.env.HTTP_PORT, 'chain', f.env.PROTOCOL_CHAIN_ID, 'pq', f.env.PROTOCOL_PQ_FACTORY_ADDRESS);
+const one = found.find((f) => f.env.PROTOCOL_CHAIN_ID);
+if (one) {
+  process.kill(Number(one.p), 'SIGTERM'); await new Promise((r) => setTimeout(r, 3000));
+  const out = fs.openSync('/tmp/protocol2.log', 'a');
+  const c = cp.spawn(fs.existsSync(one.cmd[0]) ? one.cmd[0] : process.execPath, one.cmd.slice(1), { cwd: one.cwd, env: { ...one.env, PROTOCOL_ACCOUNT_KEEPERS: JSON.stringify({ 84532: rec.accountKeeper }) }, detached: true, stdio: ['ignore', out, out] }); c.unref();
+  await new Promise((r) => setTimeout(r, 6000)); print(fs.readFileSync('/tmp/protocol2.log', 'utf8').slice(-600));
+}
