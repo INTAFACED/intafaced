@@ -1,2 +1,4 @@
-const d=page.getByRole('dialog',{name:'Ethereum'}); await d.getByRole('button',{name:'Buy',exact:true}).first().click(); await kit.wait(2500); await t.snap('eth-desk-buy');
-print((await d.innerText()).slice(-900));
+await page.getByRole('tab',{name:'From my wallet'}).click(); await kit.wait(2000);
+await page.getByRole('tab',{name:'At a price'}).click(); await kit.wait(800);
+await page.getByRole('textbox',{name:/You pay/}).fill('6000'); await page.getByRole('textbox',{name:/At or below/}).fill('900'); await kit.wait(3000);
+let s=await form(); let i=s.lastIndexOf('From my wallet'); print(s.slice(i, i+1000)); await t.snap('fw-second');
