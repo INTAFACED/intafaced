@@ -1,3 +1,5 @@
+page=t.page; await t.snap('answer-old');
+await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(1500);
 const box=page.locator('textarea').first();
 await box.fill("Buy BTC when it falls 4% in a day, sell when it's up 2%"); await page.getByRole('button',{name:'Read it back to me'}).click();
 await page.getByText('Something is still missing').waitFor({timeout:30000}); await page.waitForTimeout(800); await t.snap('missing');
