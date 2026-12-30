@@ -1,12 +1,16 @@
-await page.keyboard.press('Control+k');
-await page.waitForTimeout(1500);
-await page.keyboard.type('btc 1m 15m 4h with depth',{delay:20});
-await page.waitForTimeout(1500);
-const d = page.getByRole('dialog').first();
-print((await d.innerText()).slice(0,900));
-await t.snap('03-search-depth');
-await page.keyboard.press('Enter');
-await page.waitForTimeout(4000);
-await t.snap('04-desk-depth');
-const st = await page.evaluate(()=>({tabs:[...document.querySelectorAll('[role=tab]')].filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\s+/g,' ')+(e.getAttribute('aria-selected')==='true'?'*':'')), boxes:[...document.querySelectorAll('[aria-label$=" box"]')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label'))}));
-print(st);
+const names=['Order book','Trades','Order','Watchlist','Trading','Positions','Open orders','History','Funding','Exposure','Scanner','Depth','Trade flow','Large trades','Volume by price','Technicals','Hourly volume','Performance','Market bar'];
+const read=()=>page.evaluate(()=>({tabs:[...document.querySelectorAll('[role=tablist]')].filter(e=>e.getClientRects().length).map(l=>[...l.querySelectorAll('[role=tab]')].map(e=>e.innerText.replace(/\s+/g,' ').trim()+(e.getAttribute('aria-selected')==='true'?'*':'')).join(', ')),boxes:[...document.querySelectorAll('[aria-label$=" box"]')].filter(e=>e.getClientRects().length).map(e=>e.getAttribute('aria-label').replace(/ box$/,'')).filter(x=>x!=='Add a')}));
+for (const n of names){
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  await page.waitForTimeout(700);
+  await page.keyboard.type('btc 1m 15m 4h with '+n.toLowerCase(),{delay:5});
+  await page.waitForTimeout(900);
+  const txt=(await page.getByRole('dialog').first().innerText()).replace(/\s+/g,' ').slice(0,110);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1800);
+  const s=await read();
+  const open = await page.getByRole('dialog').count();
+  print(n+' || '+txt+' || '+s.boxes.join(',')+' || '+s.tabs.join(' / ')+(open?' || DIALOG OPEN':''));
+  await t.snap('p-'+n.replace(/ /g,'_'));
+}
