@@ -1,8 +1,18 @@
-const p = await home('phone'); const pp = p.page;
-const posts = []; pp.on('request', (r) => { if (r.method() === 'POST' && /people-pay/.test(r.url())) posts.push(new URL(r.url()).pathname.replace(/\/[0-9a-f-]{20,}/g, '/id')); });
-await phoneForm('Split');
-await pp.getByRole('textbox', { name: 'The whole bill' }).filter({ visible: true }).last().fill('12');
-await pp.getByRole('button', { name: new RegExp(nn) }).filter({ visible: true }).last().tap(); await pp.waitForTimeout(2500);
-await pp.getByRole('textbox', { name: 'For' }).filter({ visible: true }).last().fill('TEST taxi'); await pp.waitForTimeout(1500); await p.snap('p-split1');
-await pp.getByRole('button', { name: /^Ask @.* for \$6/ }).filter({ visible: true }).tap(); await pp.waitForTimeout(5000); await p.snap('p-split2');
-print('posts', posts, (await said(pp)).match(/TEST taxi.{0,200}/)?.[0]);
+const h = await home('laptop'); const pg = h.page; const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
+await pg.setViewportSize({ width: 2720, height: 1500 }); await pg.goto(base + '/money'); await pg.waitForTimeout(5000); await h.snap('wide-money');
+await pg.setViewportSize({ width: 1440, height: 900 });
+const list = async () => { await pg.goto(base + '/money'); await pg.waitForTimeout(4000); };
+for (let i = 0; i < 6; i++) {
+  await list();
+  const row = pg.getByRole('button', { name: /(You asked @.* No answer yet|TEST (dinner|taxi) 0 of 1)/ }).filter({ visible: true });
+  if (!(await row.count())) break;
+  await row.first().click(); await pg.waitForTimeout(2000);
+  const x = pg.getByRole('button', { name: /^(Take back|Let it go)/ }).filter({ visible: true });
+  if (!(await x.count())) { print('nothing to press:', (await said(pg)).match(/Back .{0,200}/)?.[0]); break; }
+  await x.first().click(); await pg.waitForTimeout(2500);
+  const sure = pg.getByRole('button', { name: /^(Take back|Let it go|Yes)/ }).filter({ visible: true }); if (await sure.count()) { await sure.last().click(); await pg.waitForTimeout(2000); }
+}
+await list(); print('A now:', (await said(pg)).match(/Between you and others.{0,500}/)?.[0]);
+const bp = globalThis.tb.page; await bp.goto(bp.url().replace(/^(https?:\/\/[^/]+).*$/, '$1') + '/money'); await bp.waitForTimeout(5000);
+print('B now:', (await said(bp)).match(/Between you and others.{0,500}/)?.[0]);
+await globalThis.tb.browser.close();
