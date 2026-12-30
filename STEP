@@ -1,3 +1,3 @@
-await page.getByRole('button',{name:/^Undo/}).first().click(); await page.waitForTimeout(3000);
+await page.keyboard.press('Alt+z'); await page.waitForTimeout(3500);
 await t.snap('undone');
 print(await page.getByLabel(/How much can you lose/i).inputValue());
