@@ -1,9 +1,9 @@
 const d=()=>page.getByRole('dialog').last();
-const b=d().getByRole('button',{name:/Hold to sell/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(25000);
+await d().getByRole('textbox',{name:/You pay/}).fill('200'); await d().getByRole('textbox').nth(1).fill('1500'); await t.draws?.(20); await page.waitForTimeout(4000);
+await d().getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(8000);
+const s=await d().innerText(); print(s.slice(s.indexOf('Buy ETH for'), s.indexOf('Buy ETH for')+700));
+const b=d().getByRole('button',{name:/Hold to/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(25000);
 print((await d().innerText()).slice(-500));
 await d().getByRole('button',{name:'Close'}).first().click().catch(()=>{}); await t.draws?.(20);
-// a single order that waits to buy at a lower price
-if (!(await page.getByRole('dialog').count())) { await page.getByText('Ethereum',{exact:true}).first().click(); await t.draws?.(20); }
-await d().getByRole('button',{name:'Buy',exact:true}).click(); await t.draws?.(20);
-await d().getByRole('tab',{name:'From my wallet'}).click(); await d().getByRole('tab',{name:'Buy'}).click(); await d().getByRole('tab',{name:'At a price'}).click(); await t.draws?.(20); await page.waitForTimeout(3000);
-const s=await d().innerText(); print(s.slice(s.indexOf('From my wallet'), s.indexOf('From my wallet')+500), await d().getByRole('tab').allInnerTexts());
+await t.go('/money'); await t.draws?.(20); const m=await page.locator('body').innerText(); print(m.slice(m.indexOf('From your wallet'), m.indexOf('From your wallet')+1200));
+await t.snap('money-from-wallet');
