@@ -1,4 +1,12 @@
-t = await home('phone'); page = t.page;
-const tail = async () => { const b=await page.locator('body').innerText(); return b.slice(b.lastIndexOf('Signed so far')).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'); };
-await page.goto(LINK2); await page.getByText('A friend of yours lost their main key').waitFor({timeout:30000}); await page.waitForTimeout(2000);
-print(await tail());
+const p = B.page; let bent = 0; const seen = [];
+const bend = async (route) => { const r = await route.fetch(); let s = await r.text(); s = s.replace(/("claim\\?":\\?")(\d+)/g,(m,a,n)=>{ bent++; return a+(BigInt(n)+1n); }); await route.fulfill({response:r, body:s}); };
+const note = r => { if (/protectedAccount|wallet|sign/i.test(r.url())) seen.push(r.method()+' '+new URL(r.url()).pathname.split('/').pop()); };
+await p.goto(LINK2); await p.getByText('A friend of yours lost their main key').waitFor({timeout:30000});
+await p.getByRole('button',{name:'I heard them read the same letters'}).click({timeout:10000});
+await p.getByRole('button',{name:'Hold to give your word'}).waitFor();
+p.on('request', note); await p.route(u=>/vouched/.test(u.pathname), bend);
+await holdIt(p,'Hold to give your word');
+await p.getByText(/has changed since|You signed/).first().waitFor({timeout:40000}).catch(e=>print(kit.why(e)));
+await B.snap('friendB-changed');
+const b=await p.locator('body').innerText(); print('changed', bent, b.slice(b.lastIndexOf('Signed so far')).replace(/0x[0-9a-fA-F]{12,}/g,'0x…')); print(seen.join(' | '));
+await p.unroute(u=>/vouched/.test(u.pathname)).catch(()=>{}); await p.unrouteAll({behavior:'ignoreErrors'}); p.off('request', note);
