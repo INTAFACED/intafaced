@@ -198,7 +198,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           <footer className="alone-foot">
             <RunSaid alone={alone} run={run} />
             <div>
-              <StopIt alone={alone} run={run} />
+              <StopIt alone={alone} run={run} lab={lab} />
             </div>
           </footer>
         </>

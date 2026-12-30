@@ -147,7 +147,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
                 See its test
               </button>
             ) : null}
-            {run ? <StopIt alone={alone} run={run} /> : null}
+            {run ? <StopIt alone={alone} run={run} lab={lab} /> : null}
           </span>
         </header>
         {run ? (

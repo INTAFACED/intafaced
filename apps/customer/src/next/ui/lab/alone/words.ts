@@ -150,7 +150,7 @@ export interface Again {
   readonly stopped: { readonly n: number; readonly at: Time; readonly by: 'day' | 'total' } | null;
 }
 const DAY_MS = 86_400_000;
-export function againWith(list: LabResult['list'], ask: Pick<AloneAsk, 'each' | 'limits'>): Again {
+export function againWith(list: LabResult['list'], ask: { readonly each: Dec; readonly day: Dec; readonly total: Dec }): Again {
   const stands: Dec[] = ['0'];
   let stopped: Again['stopped'] = null,
     [today, lostToday]: [number, Dec] = [-1, '0'];
@@ -163,7 +163,7 @@ export function againWith(list: LabResult['list'], ask: Pick<AloneAsk, 'each' | 
     today = day;
     stands.push(now);
     if (stopped) continue;
-    const by = cmp(now, sub('0', ask.limits.total)) <= 0 ? 'total' : cmp(lostToday, sub('0', ask.limits.day)) <= 0 ? 'day' : null;
+    const by = cmp(now, sub('0', ask.total)) <= 0 ? 'total' : cmp(lostToday, sub('0', ask.day)) <= 0 ? 'day' : null;
     if (by) stopped = { n: stands.length - 1, at: one.outAt, by };
   }
   return { stands, stopped };

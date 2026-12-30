@@ -47,8 +47,7 @@ describe('its test, with their amounts', () => {
   it('ends at the first trade that uses up a limit, and a new day begins at nothing', () => {
     const day = 86_400_000,
       trade = (outAt: number, percent: string) => partial<LabTrade>({ outAt, percent }),
-      limits = { open: '200', times: '1', day: '20', total: '50' },
-      with_ = (...list: LabTrade[]) => againWith(list, { each: '200', limits });
+      with_ = (...list: LabTrade[]) => againWith(list, { each: '200', day: '20', total: '50' });
     // Nine dollars lost at the end of one day and twelve at the start of the next are no bad day.
     expect(with_(trade(day - 1, '-4.5'), trade(day, '-6')).stopped).toBeNull();
     expect(with_(trade(1, '-4.5'), trade(2, '-6')).stopped).toEqual({ n: 2, at: 2, by: 'day' });

@@ -109,9 +109,13 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
     tested = test.asRun?.each ? `Its test used ${dollars(test.asRun.each)} of ${dollars(result.start)}.` : '',
     one = means ? lossOf(means.each, test) : null,
     // The page draws again with every price, and this only changes with what they type.
+    [each, inDay, inAll] = [means?.each, means?.limits.day, means?.limits.total],
     again = useMemo(
-      () => (means && result.list.some((t) => t.percent !== null) ? againWith(result.list, means) : null),
-      [result.list, means?.each, means?.limits.day, means?.limits.total],
+      () =>
+        each && inDay && inAll && result.list.some((t) => t.percent !== null)
+          ? againWith(result.list, { each, day: inDay, total: inAll })
+          : null,
+      [result.list, each, inDay, inAll],
     ),
     now = busy ? SIGNS.indexOf(alone.step ?? 'open_account') : -1,
     hints: Readonly<Record<Field, string>> = {
@@ -502,7 +506,7 @@ export function RunTrades({ result }: { result: AloneResult | null }): JSX.Eleme
   );
 }
 /** One press ends it. Where it holds something there are two of them, and each says what becomes of that. */
-export function StopIt({ alone, run }: { alone: Alone; run: AloneRun }): JSX.Element | null {
+export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: Lab }): JSX.Element | null {
   const busy = alone.busy === `stop:${run.id}`,
     holds = run.holds === null || run.holds.length > 0,
     back = `back:${run.id}`;
@@ -520,9 +524,30 @@ export function StopIt({ alone, run }: { alone: Alone; run: AloneRun }): JSX.Ele
       </button>
     );
   }
+  const { test } = run,
+    goesOn = run.state === 'waiting' && test !== null && alone.begun(test);
   return (
     <>
-      <button type="button" className="press" disabled={alone.busy !== null} aria-busy={busy} onClick={() => alone.stop(run.id, true)}>
+      {goesOn ? (
+        <button
+          type="button"
+          className="press"
+          disabled={alone.busy !== null}
+          onClick={() => {
+            lab.open(test);
+            alone.open(test);
+          }}
+        >
+          Go on
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className={goesOn ? 'press quiet' : 'press'}
+        disabled={alone.busy !== null}
+        aria-busy={busy}
+        onClick={() => alone.stop(run.id, true)}
+      >
         {busy ? 'Stopping it' : holds ? 'Stop it and close' : run.state === 'waiting' ? 'Take it back' : 'Stop it'}
       </button>
       {holds && !busy ? (
@@ -561,9 +586,9 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
         </small>
       </span>
       <span className="n">
-        {run.made ? (
+        {run.state === 'waiting' ? null : run.made ? (
           <b className={toneOf(run.made.total)}>{exact(run.made.total)}</b>
-        ) : run.state === 'waiting' ? null : (
+        ) : (
           <small>Not known</small>
         )}
       </span>
