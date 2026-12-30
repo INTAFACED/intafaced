@@ -1,4 +1,4 @@
 const p = (await open('phone')).page;
-await p.getByRole('button', { name: 'Stop it and close' }).first().evaluate(b=>b.click()); await p.waitForTimeout(20000);
+await p.waitForTimeout(30000);
 const x = await p.locator('body').innerText();
-print(x.match(/[^\n]*(lies in|It has (lost|made)|It (lost|made)|over since|back|holds)[^\n]*/gi), (await p.getByRole('button').allInnerTexts()).filter(s=>/stop|bring/i.test(s)));
+print(x.match(/[^\n]*(lies in|It has (lost|made)|It (lost|made)|over since|is back|holds)[^\n]*/gi), (await p.getByRole('button').allInnerTexts()).filter(s=>/stop|bring/i.test(s)));
