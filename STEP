@@ -1,1 +1,1 @@
-print(Math.round((Date.now()-t0)/1000), await txt(t.page,'.fo-looks'))
+print(Math.round((Date.now()-t0)/1000), await txt(t.page,'.fo-looks')); print(await txt(t.page,'.fo-hero'))
