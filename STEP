@@ -16,17 +16,9 @@ const run = async (coin, how, buy) => {
   await closeBy(how); print(coin, how, 'after close', await state());
 };
 const nav = async (name) => { await pg.locator('button, a').filter({hasText:new RegExp('^'+name+'$')}).last().tap(); await kit.wait(2000); };
-await nav('Markets');
-for (const [c,how] of [['ETH','x'],['BTC','back'],['BTC','drag']]) await run(c,how);
-await h.snap('markets-returned');
-// walking to a room drops the way back
 await ask(); await pg.getByRole('button',{name:'Open Ethereum'}).tap(); await kit.wait(2500);
-await nav('Money').catch(async e=>{print('no tab over sheet'); await closeBy('x'); await nav('Money');});
-print('walked', await state());
-await nav('Markets'); print('back in markets', await state());
-// reload on the coin
-await ask(); await pg.getByRole('button',{name:'Open Ethereum'}).tap(); await kit.wait(2500);
-await pg.reload(); await kit.wait(6000); print('reloaded', await state());
-await closeBy('x'); print('reloaded then closed', await state());
-// a second asking of the same words
+await pg.reload(); await kit.wait(7000); print('reloaded on coin', await state());
+await closeBy('x'); print('closed after reload', await state());
+await nav('Money'); await nav('Home'); print('money then home', await state());
 await ask(); print('asked again', await state());
+await pg.getByRole('button',{name:'Open Ethereum'}).tap(); await kit.wait(2500); await closeBy('back'); print('again returns', await state());
