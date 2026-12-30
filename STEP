@@ -1,6 +1,5 @@
-if (globalThis.guest) { await globalThis.guest.context().close(); globalThis.guest = null; }
-await page.bringToFront(); await page.setViewportSize({ width: 1440, height: 900 });
-await t.go('/lab').catch(async (e) => { print('go', e.message.slice(0, 200)); await page.goto('https://app.local-test.invalid/lab'); });
-await page.waitForTimeout(6000);
-print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(0, 2000));
-print(await page.locator('textarea, input').evaluateAll((els) => els.map((e) => e.outerHTML.slice(0, 160))));
+await page.locator('textarea').fill('Buy BTC on the 1 minute chart when the 14 RSI is above 1, take profit at 3%, stop at 4%');
+await page.getByRole('button', { name: 'Read it back to me' }).click();
+await page.waitForTimeout(8000);
+const txt = async () => (await page.locator('main, body').first().innerText()).replace(/\n+/g, ' / ').slice(0, 1800);
+print(await txt());
