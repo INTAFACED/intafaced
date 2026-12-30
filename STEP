@@ -1,8 +1,6 @@
-await bp.ctx.close(); 
-await page.bringToFront(); await t.go('/home'); await t.go('/money'); await kit.wait(2000);
-const open=async(pg)=>{ for(let i=0;i<2;i++){ const x=pg.getByRole('button',{name:'Back',exact:true}); if(await x.count()){ await x.first().click(); await kit.wait(700);} } if(!(await pg.getByRole('tab',{name:'Split',exact:true}).count())){ await pg.getByRole('button',{name:/^Pay somebody/}).first().click(); await kit.wait(1200);} };
-globalThis.openPay=open;
-await open(page); await page.getByRole('tab',{name:'Split',exact:true}).click(); await kit.wait(1500); await t.snap('split');
-let s=await form(); print(s.slice(s.indexOf('Add money'), s.indexOf('Between you and others')));
-print(await page.getByRole('textbox').evaluateAll(x=>x.map(y=>y.labels?.[0]?.innerText||y.getAttribute('aria-label')||y.placeholder)));
-print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>/trader|split|review|me|say|add/i.test(y)).join(' | ')));
+await page.getByRole('button',{name:'trader_'+bh.split('_')[1],exact:true}).first().click(); await kit.wait(700);
+await page.getByRole('textbox',{name:/The whole bill/}).fill('3.00'); await page.getByRole('textbox',{name:'For',exact:true}).fill('split test'); await kit.wait(1000);
+let s=await form(); print(s.slice(s.indexOf('The whole bill'), s.indexOf('Between you and others')));
+await page.getByRole('button',{name:/^Review|^Ask them|^Send/}).first().click(); await kit.wait(2500);
+s=await form(); print(s.slice(s.lastIndexOf('Back\n'), s.lastIndexOf('Back\n')+500)); await t.snap('split-review');
+print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>/hold|ask|send|split|confirm/i.test(y)).join(' | ')));
