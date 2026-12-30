@@ -135,6 +135,12 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'fundingTotal',
   'cents',
   'differenceCents',
+  // a play-money account from its fresh start on
+  'start',
+  'made',
+  'added',
+  'least',
+  'most',
 ]);
 
 const AMOUNT_OR_OBJECT_FIELDS: ReadonlySet<string> = new Set([
@@ -191,6 +197,9 @@ const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'free',
   'freeIsolated',
   'heldMore',
+  // a copied account was given nothing, and a price can be missing
+  'start',
+  'made',
 ]);
 
 const DATE_FIELDS: ReadonlySet<string> = new Set([
@@ -240,6 +249,7 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   'copiedAt',
   'tradesFrom',
   'fundingFrom',
+  'keptAt',
 ]);
 /** `at` is a time only where the copy of an account says when it was read, and what it was worth before. */
 const READ_AT_PARENTS: ReadonlySet<string> = new Set(['found', 'copy', 'history', 'chart']);

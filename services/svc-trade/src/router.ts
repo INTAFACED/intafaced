@@ -21,7 +21,8 @@ import type { VenueCoolDowns } from './venue/cool-down.js';
 import { coolDownRouter } from './venue/cool-down-router.js';
 import { sayRouter } from './say/router.js';
 import type { SayReader } from './say/reader.js';
-import { accountCopyRouter, accountLookRouter, type AccountCopyDoor, type CopyClosed } from './venue/account-copy.js';
+import { accountCopyRouter, accountLookRouter, CopiesSeen, type AccountCopyDoor, type CopyClosed } from './venue/account-copy.js';
+import { practiceRunsRouter, type PracticeRunsDeps } from './venue/practice-runs.js';
 import { replayRouter } from './venue/replay.js';
 import type { VenueTradeLimits } from './venue/trade-limit.js';
 import { tradeLimitRouter } from './venue/trade-limit-router.js';
@@ -236,6 +237,7 @@ export function createTradeRouter(
   sharedTrades?: SharedTrades | null,
   copyClosed?: ((copy: CopyClosed) => Promise<void>) | null,
   keptMonths?: KeptMonthsStore | null,
+  practiceRuns?: PracticeRunsDeps | null,
   say?: SayReader | null,
 ) {
   const pauses = async <T>(fn: (desk: PlatformPauseDesk) => Promise<T>): Promise<T> => {
@@ -257,6 +259,7 @@ export function createTradeRouter(
     }
   };
   const pauseScope = inlineSchema1;
+  const copies = new CopiesSeen(copyClosed ?? null);
   return router({
     accountControls: tradingControlsRouter(controls),
     admin: mergeRouters(
@@ -290,7 +293,8 @@ export function createTradeRouter(
     journal: tradeJournalRouter(journal),
     dailyLoss: dailyLossRouter(dailyLoss),
     coolDown: coolDownRouter(coolDowns),
-    accountCopy: accountCopyRouter(venueDoor, copyClosed),
+    accountCopy: accountCopyRouter(venueDoor, copies),
+    practiceRuns: practiceRunsRouter(venueDoor, practiceRuns, copies),
     accountLook: accountLookRouter(venueDoor),
     replay: replayRouter(venueDoor),
     tradeLimit: tradeLimitRouter(tradeLimits),

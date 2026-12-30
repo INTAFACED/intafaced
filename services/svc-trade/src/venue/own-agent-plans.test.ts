@@ -393,6 +393,8 @@ describe('SqlPlanStore (shared test postgres)', () => {
       ]);
       expect([one, two].filter(Boolean)).toHaveLength(1);
       expect(await store.due(at)).toHaveLength(1);
+      expect((await store.runningFor(USER)).map((plan) => plan.agentId)).toEqual([AGENT]);
+      expect(await store.runningFor(uuid('97b'))).toEqual([]);
       expect(await store.due(new Date(at.getTime() - 1))).toEqual([]);
       expect(await store.put({ ...made, planId: uuid('97a') })).toBeNull();
       const event = { userId: USER, agentId: AGENT, key: 'refused:x', kind: 'refused', detail: { code: 'c' }, at } as const;

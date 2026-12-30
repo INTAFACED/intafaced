@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS actions (account INTEGER NOT NULL, nonce TEXT NOT NUL
 CREATE INDEX IF NOT EXISTS actions_at ON actions (at);
 CREATE TABLE IF NOT EXISTS points (account INTEGER NOT NULL, at INTEGER NOT NULL, value TEXT NOT NULL, pnl TEXT NOT NULL, PRIMARY KEY (account, at)) STRICT;
 CREATE TABLE IF NOT EXISTS copies (account INTEGER PRIMARY KEY, before INTEGER NOT NULL, body TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS runs (account INTEGER PRIMARY KEY, kept_at INTEGER, since INTEGER) STRICT;
 CREATE TABLE IF NOT EXISTS copy_charts (account INTEGER PRIMARY KEY, points TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS pasts (account INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS past_fills (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
@@ -63,7 +64,7 @@ CREATE TABLE IF NOT EXISTS builders (builder TEXT PRIMARY KEY, earned TEXT NOT N
 `;
 
 export interface Entry {
-  readonly kind: 'start' | 'fill' | 'funding' | 'covered' | 'forfeit' | 'coin' | 'deposit' | 'withdrawal' | 'returned' | 'copy';
+  readonly kind: 'start' | 'grant' | 'fill' | 'funding' | 'covered' | 'forfeit' | 'coin' | 'deposit' | 'withdrawal' | 'returned' | 'copy';
   /** The business key of this movement. The same key on the same account is refused, so nothing is ever booked twice. */
   readonly ref: string;
   readonly amount: Amount;
@@ -365,32 +366,28 @@ export class PracticeStore {
 
   /** A copy opens in place of this account. `before` is the one that comes back when the copy is taken back. */
   replace(no: number, change: Change, copy: { readonly before: number; readonly body: unknown }): void {
-    const { state } = change;
-    const committed = this.atomic(() => {
-      this.setAside(no, state.owner, state.no);
-      this.opened(newAccount(state.no, state.owner, state.createdAt));
-      this.run('INSERT INTO copies (account, before, body) VALUES (?, ?, ?)', state.no, copy.before, freeze(copy.body));
-      const out = this.write(change, 0);
-      this.forgetGone();
-      return out;
+    this.takePlace(no, change, () => {
+      this.run('INSERT INTO copies (account, before, body) VALUES (?, ?, ?)', change.state.no, copy.before, freeze(copy.body));
     });
-    this.versions.delete(no);
-    this.snapshots.delete(no);
-    this.seqs.delete(no);
-    this.versions.set(state.no, 1);
-    this.snapshots.set(state.no, committed.snapshot);
-    this.seqs.set(state.no, committed.seqs);
-    this.forgetLists(no);
-    this.forgetLists(state.no);
   }
 
   /** The account from before a copy stands there again. */
   bringBack(no: number, change: Change): void {
+    this.takePlace(no, change);
+  }
+
+  /** A new account, or one that was set aside, stands in the place of this one from now on. All of it is written, or nothing. */
+  private takePlace(no: number, change: Change, also: () => void = () => undefined): void {
     const { state } = change;
-    const version = whole(this.row('SELECT version FROM accounts WHERE no = ?', state.no), 'version');
+    const known = this.row('SELECT version FROM accounts WHERE no = ?', state.no);
+    const version = known ? whole(known, 'version') : 0;
     const committed = this.atomic(() => {
       this.setAside(no, state.owner, state.no);
-      this.run('UPDATE accounts SET owner = ? WHERE no = ?', state.owner, state.no);
+      if (known) this.run('UPDATE accounts SET owner = ? WHERE no = ?', state.owner, state.no);
+      else this.opened(newAccount(state.no, state.owner, state.createdAt));
+      // what stands there now is no longer one of those that are kept
+      this.run('UPDATE runs SET kept_at = NULL WHERE account = ?', state.no);
+      also();
       const out = this.write(change, version);
       this.forgetGone();
       return out;
@@ -403,6 +400,63 @@ export class PracticeStore {
     this.seqs.set(state.no, committed.seqs);
     this.forgetLists(no);
     this.forgetLists(state.no);
+  }
+
+  /**
+   * A fresh account of the same person, or one of theirs that was kept, stands in the place of this one. `keeps`: those that can be brought back from
+   * now on. What was signed until `since` was meant for the account before. A kept copy no longer says whose it is: nobody could press that any more.
+   */
+  turnRun(no: number, change: Change, { keeps, since }: { readonly keeps: readonly number[]; readonly since: number }): void {
+    this.takePlace(no, change, () => {
+      this.forgetAddresses(no);
+      for (const one of keeps)
+        this.run(
+          'INSERT INTO runs (account, kept_at) VALUES (?, ?) ON CONFLICT (account) DO UPDATE SET kept_at = excluded.kept_at',
+          one,
+          change.at.getTime(),
+        );
+      this.run(
+        'INSERT INTO runs (account, since) VALUES (?, ?) ON CONFLICT (account) DO UPDATE SET since = excluded.since',
+        change.state.no,
+        since,
+      );
+    });
+  }
+
+  /** What this account was given on top of its start, and how many times. */
+  grants(no: number): { readonly nth: number; readonly added: Amount } {
+    const all = this.rows("SELECT amount FROM entries WHERE account = ? AND ref >= 'grant:' AND ref < 'grant;'", no);
+    return { nth: all.length, added: all.reduce((sum, r) => add(sum, BigInt(text(r, 'amount'))), ZERO) };
+  }
+
+  /** What was signed until then was meant for another account of this person. */
+  standsSince(no: number): number {
+    const since = this.row('SELECT since FROM runs WHERE account = ?', no)?.['since'];
+    return typeof since === 'number' ? since : 0;
+  }
+
+  /** The newest of those moments. What is prepared after a restart comes behind it too. */
+  lastTurn(): number {
+    return whole(this.row('SELECT COALESCE(MAX(since), 0) AS since FROM runs'), 'since');
+  }
+
+  /** The accounts of this person that can be brought back, the one kept last first. */
+  keptRuns(owner: string): { readonly no: number; readonly keptAt: Date }[] {
+    const sql = `SELECT no, kept_at FROM accounts JOIN runs ON account = no
+      WHERE owner > ? AND owner < ? AND kept_at IS NOT NULL ORDER BY kept_at DESC, no DESC`;
+    return this.rows(sql, `${owner}${SET_ASIDE}`, `${owner}${SET_ASIDE}:`).map((r) => ({
+      no: whole(r, 'no'),
+      keptAt: new Date(whole(r, 'kept_at')),
+    }));
+  }
+
+  /** Whether everything ever written on this account still comes to what it holds. */
+  addsUp({ no, booked, coins }: AccountState): boolean {
+    const own = this.rows('SELECT coin, amount FROM coin_entries WHERE account = ?', no);
+    return (
+      this.bookedBefore(no, Number.MAX_SAFE_INTEGER) === booked &&
+      sameCoins(coinSums(own.map((r) => ({ coin: text(r, 'coin'), amount: BigInt(text(r, 'amount')) }))), coins)
+    );
   }
 
   /** An account that was set aside, as it was then. */
@@ -443,17 +497,20 @@ export class PracticeStore {
    * account, so they go.
    */
   forgetAddress(no: number): void {
+    this.atomic(() => this.forgetAddresses(no));
+  }
+
+  /** Inside one transaction, or not at all. */
+  private forgetAddresses(no: number): void {
     const mine = `WITH RECURSIVE mine (no) AS (VALUES (?) UNION SELECT before FROM copies JOIN mine ON account = mine.no)
       SELECT account FROM copies WHERE account IN (SELECT no FROM mine)`;
-    this.atomic(() =>
-      this.rows(mine, no).forEach((r) => {
-        const account = whole(r, 'account');
-        this.nameless(account);
-        this.pastMoves(account).forEach((move, seq) =>
-          this.run('UPDATE past_moves SET body = ? WHERE account = ? AND seq = ?', freeze(unnamed(move, seq)), account, seq),
-        );
-      }),
-    );
+    for (const r of this.rows(mine, no)) {
+      const account = whole(r, 'account');
+      this.nameless(account);
+      this.pastMoves(account).forEach((move, seq) =>
+        this.run('UPDATE past_moves SET body = ? WHERE account = ? AND seq = ?', freeze(unnamed(move, seq)), account, seq),
+      );
+    }
   }
 
   private nameless(no: number): void {
@@ -465,7 +522,8 @@ export class PracticeStore {
   /** A copy that can't come back any more keeps neither the address nor what happened there: both say whose account it was. */
   private forgetGone(): void {
     const gone = `WITH RECURSIVE kept (no) AS (
-        SELECT no FROM accounts WHERE owner NOT LIKE ? UNION SELECT before FROM copies JOIN kept ON account = kept.no
+        SELECT no FROM accounts WHERE owner NOT LIKE ? UNION SELECT account FROM runs WHERE kept_at IS NOT NULL
+        UNION SELECT before FROM copies JOIN kept ON account = kept.no
       ) SELECT account FROM copies WHERE account NOT IN (SELECT no FROM kept)
         AND (body NOT LIKE '%"address":null%' OR account IN (SELECT account FROM pasts) OR account IN (SELECT account FROM copy_charts))`;
     for (const r of this.rows(gone, `%${SET_ASIDE}%`)) {
@@ -580,6 +638,11 @@ export class PracticeStore {
         no,
       ) !== undefined
     );
+  }
+
+  /** When the last deposit was seen on the chain for this account that isn't in its dollars yet. */
+  landing(no: number): Date | null {
+    return this.chainDeposits(no).find(({ status }) => status === 'confirming')?.seenAt ?? null;
   }
 
   /** Whether dollars are on their way to this account or from it. */

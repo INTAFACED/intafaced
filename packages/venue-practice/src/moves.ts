@@ -51,6 +51,15 @@ export function payIn(
   tx.arrivals.push({ arrivalId: ref, kind: 'deposit', asset, amount, arrivedAt: tx.now });
 }
 
+/** More dollars from us, while everything goes on. They are money that came in and no profit, and each has a number of its own, so none comes twice. */
+export function give(
+  tx: AccountChange,
+  { asset, amount, nth }: { readonly asset: string; readonly amount: Amount; readonly nth: number },
+): void {
+  tx.put('grant', `grant:${nth}`, amount);
+  tx.arrivals.push({ arrivalId: `granted:${tx.state.no}-${nth}`, kind: 'transfer_in', asset, amount, arrivedAt: tx.now });
+}
+
 /** What reaches the wallet. */
 export const arrivesOf = (w: Withdrawn): Amount => {
   const kept = w.networkFee.known ? w.networkFee.value : ZERO;

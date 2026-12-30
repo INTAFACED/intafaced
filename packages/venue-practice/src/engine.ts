@@ -545,13 +545,18 @@ export class PracticeEngine {
       state = this.store.open(who, this.clock());
       this.keep(state);
     }
-    if (state.granted === ZERO && this.options.start > ZERO && !this.noStart.has(who))
-      this.change(state.no, (tx) => {
-        tx.book('start', 'start:practice', this.options.start);
-        tx.state.cash = add(tx.state.cash, this.options.start);
-        tx.state.granted = this.options.start;
-      });
+    const start = this.startOf(who);
+    if (state.granted === ZERO && start !== null) this.change(state.no, (tx) => this.grant(tx, start));
     return this.loaded(state.no);
+  }
+
+  /** What this person begins with here. Null: nothing. */
+  protected startOf(owner: string): Amount | null {
+    return this.options.start > ZERO && !this.noStart.has(owner.toLowerCase()) ? this.options.start : null;
+  }
+
+  protected isLoaded(no: number): boolean {
+    return this.accounts.has(no);
   }
 
   protected ownerOf(no: number): string {
@@ -651,14 +656,32 @@ export class PracticeEngine {
   }
 
   /** The one that was set aside stands there again as it was, with the trading keys the person has now. Then it meets the prices of now. */
-  protected goBack(no: number, before: number): void {
+  protected goBack(no: number, before: number, run: Parameters<PracticeStore['turnRun']>[2] | null = null): void {
     const { builderApprovals, agents, retiredAgents } = structuredClone(this.loaded(no));
     const tx = new AccountChange(
       { ...this.store.aside(before), owner: this.ownerOf(no), builderApprovals, agents, retiredAgents },
       this.clock(),
     );
-    this.store.bringBack(no, this.writtenWhole(tx));
+    if (run) this.store.turnRun(no, this.writtenWhole(tx), run);
+    else this.store.bringBack(no, this.writtenWhole(tx));
     this.takesPlace(no, tx.state);
+  }
+
+  /** A fresh account of the same person with dollars of its own. The one before is kept as it is, with everything that happened on it. */
+  protected startFresh(no: number, start: Amount, kept: Parameters<PracticeStore['turnRun']>[2]): void {
+    const { owner, builderApprovals, agents, retiredAgents } = structuredClone(this.loaded(no));
+    const now = this.clock();
+    const tx = new AccountChange({ ...newAccount(this.store.nextNo(), owner, now), builderApprovals, agents, retiredAgents }, now);
+    this.grant(tx, start);
+    this.store.turnRun(no, this.writtenWhole(tx), kept);
+    this.takesPlace(no, tx.state);
+  }
+
+  /** The dollars an account of play money begins with. It gets them once, whatever happens. */
+  private grant(tx: AccountChange, start: Amount): void {
+    tx.book('start', 'start:practice', start);
+    tx.state.cash = add(tx.state.cash, start);
+    tx.state.granted = start;
   }
 
   private writtenWhole(tx: AccountChange): ReturnType<AccountChange['written']> {

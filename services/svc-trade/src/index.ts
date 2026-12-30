@@ -114,6 +114,7 @@ import { RecurringBuys } from './recurring/recurring-buys.js';
 import { loadRecurringTopUpCap } from './recurring/policy.js';
 import { busRecurringNotices } from './recurring/notices.js';
 import { SqlRecurringStore, ageRecurringBuy } from './recurring/store.js';
+import { stillWorking } from './venue/still-working.js';
 import { createJobHost } from './futures/job-host.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore, assertNoLocalTestLifecycleRows } from './market-lifecycle.js';
 import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
@@ -714,6 +715,19 @@ export const appRouter = createTradeRouter(
     await bus.publish('venueCopyClosed', copy, { idempotencyKey: `${copy.copyKey}:${copy.userId}` });
   },
   new SqlKeptMonthsStore(sql),
+  userVenue
+    ? {
+        working: stillWorking({
+          uses: [venueSpotConditionals, venueProtections],
+          waitingFor: (userId, owner) => venueEntryExits?.waitingFor(userId, owner) ?? Promise.resolve(0),
+          recurring: new SqlRecurringStore(sql),
+          liveRuns: new SqlLiveRunStore(sql),
+          plans: ownAgentPlanStore,
+        }),
+        // The loss of a day belongs to the account it was made on. The one that comes back counts its own again.
+        turned: (whose) => dailyLossStore.forgetReached(whose, new Date(0)),
+      }
+    : null,
   sayReader(
     {
       key: env.TRADE_SAY_KEY,

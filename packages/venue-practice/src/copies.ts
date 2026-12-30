@@ -353,6 +353,11 @@ export class AccountCopies {
     return this.view(owner);
   }
 
+  /** Another account stands there by the person's own wish, so what is still being read never takes its place by itself. */
+  forgetReading(owner: string): void {
+    this.jobs.delete(owner);
+  }
+
   /** The address goes, here and in the file. The copy stays as it is. */
   forget(owner: string, { stands }: AccountCopyForget): UserVenueAccountCopy {
     const { no, copy } = this.deps.standing(owner);

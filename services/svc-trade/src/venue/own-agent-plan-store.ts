@@ -43,6 +43,7 @@ export type PlanPatch = Partial<Pick<PlanRecord, 'status' | 'state' | 'nextAt' |
 export interface PlanStore {
   find(userId: string, agentId: string): Promise<PlanRecord | null>;
   due(now: Date): Promise<readonly PlanRecord[]>;
+  runningFor(userId: string): Promise<readonly PlanRecord[]>;
   put(plan: PlanRecord): Promise<PlanRecord | null>;
   swap(read: PlanRecord, patch: PlanPatch): Promise<PlanRecord | null>;
 }
@@ -61,6 +62,9 @@ export class InMemoryPlanStore implements PlanStore, AgentEventStore {
   }
   async due(now: Date) {
     return [...this.plans.values()].filter((p) => p.status === 'running' && p.nextAt !== null && p.nextAt <= now);
+  }
+  async runningFor(userId: string) {
+    return [...this.plans.values()].filter((p) => p.userId === userId && p.status === 'running');
   }
   async put(plan: PlanRecord) {
     const last = await this.find(plan.userId, plan.agentId);
@@ -139,6 +143,14 @@ export class SqlPlanStore implements PlanStore, AgentEventStore {
     const rows = await this.sql`
       SELECT * FROM trade.user_venue_own_agent_plans WHERE status = 'running' AND next_at <= ${now}
       ORDER BY next_at LIMIT ${DUE_LIMIT}`;
+    return PlanRow.array()
+      .parse([...rows])
+      .map(planOf);
+  }
+
+  async runningFor(userId: string) {
+    const rows = await this.sql`
+      SELECT * FROM trade.user_venue_own_agent_plans WHERE user_id = ${userId} AND status = 'running'`;
     return PlanRow.array()
       .parse([...rows])
       .map(planOf);
