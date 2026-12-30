@@ -264,6 +264,7 @@ function stand(
     desk: named = desk,
     opens = 0,
     quiet = false,
+    sends = true,
     user = box<string | null>('sam'),
     reach,
     silent,
@@ -289,6 +290,8 @@ function stand(
     opens?: number;
     /** It is the wallet that INTAFACED made, and changes its network without a window. */
     quiet?: boolean;
+    /** The wallet sends transactions, and doesn't only sign. */
+    sends?: boolean;
     user?: ReturnType<typeof box<string | null>>;
     /** What comes of asking the wallet to go to that network. */
     reach?: FromWalletDeps['reach'];
@@ -425,6 +428,7 @@ function stand(
     node: () => ((asked += 1) > opens ? node : null),
     reach: async (...of) => ((went += 1), reach ? reach(...of) : node),
     quiet: () => quiet,
+    sends: box(sends),
     pay,
     read: <T>(key: string, ...how: [(signal: AbortSignal) => Promise<ApiResult<T>>, number, number?]) => {
       if (key.startsWith('next-from-wallet-view:')) looks = () => how[0](new AbortController().signal);
@@ -596,6 +600,38 @@ describe('before anybody signs', () => {
     expect(r.stop).toContain('too little ETH');
     expect(await dry.it.send(r, [])).toMatchObject({ result: 'refused', code: 'next.no_fuel' });
     expect(dry.sign).not.toHaveBeenCalled();
+  });
+  // Catches: a weekly buy, a stop or a first permission offered to a wallet that can only sign, and turned down after they confirmed it.
+  it('says before anything is confirmed what a wallet that only signs can’t do, and still trades what is allowed already', async () => {
+    const stop: WalletAsk = { do: 'stop', side: 'sell', coin: 'ETH', give: '1', price: '1800', days: 30, opened: 1 };
+    const of = (s: ReturnType<typeof stand>, ask: WalletAsk) => s.it.look(ask).filter((p) => p.weight === 'stops' && p.field === 'account');
+    const can = stand();
+    expect(known(can.it.now.read()).repeats).toBe(true);
+    for (const ask of [swap(), weekly, stop]) expect(of(can, ask)).toEqual([]);
+    const only = stand({ sends: false });
+    expect(known(only.it.now.read()).repeats).toBe(false);
+    for (const ask of [swap(), weekly, stop]) {
+      expect(of(only, ask)).toMatchObject([{ words: expect.stringContaining('can’t send this yet') }]);
+      expect(await only.it.review(ask)).toMatchObject({ refused: 'next.not_now', words: expect.stringContaining('can’t send this yet') });
+    }
+    const balances = EXAMPLES.wallet.empty.balances.map((b) => (isAt(b.token, USDC) ? { ...b, allowedForOrders: '500' } : b));
+    const allowed = stand({ sends: false, view: { ...EXAMPLES.wallet.empty, balances } });
+    expect(of(allowed, swap({ give: '500' }))).toEqual([]);
+    expect(of(allowed, swap({ give: '500.01' }))).toHaveLength(1);
+    // Another app may share that permission, so only the review knows that a new one is needed.
+    const shared = balances.map((b) => (isAt(b.token, USDC) ? { ...b, allowedForOrders: '1', orderApproval: 'shared' as const } : b));
+    const view = { ...EXAMPLES.wallet.empty, balances: shared };
+    const answer = (c: Call) => {
+      if (c.path !== '/v1/orders/draft') return null;
+      const d = draftOf(c.body, {}, view);
+      const more = approve(USDC, vaultRelayer, 1_000_000n + unitsOf(c.body['sellAmount'] as string, 6)!);
+      const steps = [{ ...more, onlyIf: { ...more.onlyIf, result: `0x${hex(1_000_000n)}` } }];
+      return { ok: true, data: { ...d, steps } } as const;
+    };
+    const late = stand({ sends: false, view, answer });
+    expect(of(late, swap())).toEqual([]);
+    expect((await reviewed(late)).stop).toContain('can’t send this yet');
+    expect(only.pay).not.toHaveBeenCalled();
   });
   // Catches: a service, or whoever stands between, that has the wallet sign or allow something else than what is on the screen.
   it('lets nobody sign or allow anything else than what was typed', async () => {
