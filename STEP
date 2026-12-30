@@ -1,16 +1,4 @@
-const n = () => page.evaluate(() => [...document.querySelectorAll('[data-box]')].map(b=>b.dataset.box).join(','));
-const c = page.locator('[data-box="chart3"] canvas[aria-roledescription="chart"]').first();
-await c.focus(); print('before', await n());
-await page.keyboard.press('Alt+d'); await page.waitForTimeout(700); print('alt d', await n());
-await page.keyboard.press('Alt+z'); await page.waitForTimeout(700); print('alt z', await n());
-await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
-print('search', await page.evaluate(()=>[document.activeElement.tagName, document.activeElement.getAttribute('aria-label')]));
-await page.keyboard.type('5x=1-1+0');
-await page.keyboard.press('Alt+w'); await page.waitForTimeout(500);
-print('search value', await page.evaluate(()=>[document.activeElement.value, document.documentElement.style.zoom]), await n());
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-for (const [s,v] of [['BTC',1000],['ETH',800],['SOL',600]]) { try { print(await t.long(s, v, { stop: false })); } catch (e) { print(s, 'long failed', e.message.slice(0,300)); } }
-try { print(await t.close('BTC')); } catch (e) { print('close BTC', e.message.slice(0,300)); }
-try { print(await t.close('ETH', { half: true })); } catch (e) { print('close ETH', e.message.slice(0,300)); }
-try { print(await t.close('ETH')); } catch (e) { print('close ETH', e.message.slice(0,300)); }
-try { print(await t.close('SOL')); } catch (e) { print('close SOL', e.message.slice(0,300)); }
+const h = page.locator('[data-box="history1"]');
+if (!(await h.isVisible())) { await page.locator('[role=tab]').filter({ hasText: /^History/ }).first().click(); await page.waitForTimeout(800); }
+print('tabs', await h.locator('[role=tab],button').allInnerTexts().catch(e=>e.message));
+for (const name of ['Closed trades','Activity','Fills']) { const tab = h.getByRole('tab', { name, exact: true }).or(h.getByRole('button', { name, exact: true })).first(); try { await tab.click(); await page.waitForTimeout(1500); print('== ' + name, (await h.innerText()).replace(/\n+/g,' | ').slice(0,1500)); await t.snap('hist-' + name.replace(' ','-')); } catch (e) { print(name, e.message.slice(0,200)); } }
