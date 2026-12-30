@@ -1,14 +1,16 @@
 /** Who answers for a network, and how a payment leaves the person's own wallet: the one we made for them, or the one their browser brings. */
-import type { ClientFailure, NodeRead } from '../../../../features/protocol/embedded-wallet/provider-client';
+import { shareUsedWords, spentWords, waitsWords } from '../../../../features/protocol/embedded-wallet/owner-words';
+import type { ClientFailure, NodeRead, WaitsFor } from '../../../../features/protocol/embedded-wallet/provider-client';
 import { createEmbeddedWalletApi, embeddedWalletClient } from '../../../../features/protocol/plain';
 import { api, made, walletNow } from '../../services';
 import { said } from '../../orders/words';
 import { sign } from '../../wallet';
 import type { Node, Paid, Pay } from './send';
 
+/** The wallet we made for them, or the one that was made before it: both are ours, and both go the same way. */
 const ours = (address: string) => {
   const now = made.read();
-  return now?.wallet?.address.toLowerCase() === address.toLowerCase() ? now : null;
+  return [now, now?.first].find((one) => one?.wallet?.address.toLowerCase() === address.toLowerCase()) ?? null;
 };
 
 /** Whether `pay` asks the wallet we made, and not one that their browser brings. */
@@ -27,31 +29,43 @@ export function nodeFor(address: string, chainId: number): Node | null {
   const open: Node | null = here && ((method, params) => here.request({ method, params }));
   if (!ours(address)) return open;
   const read = createEmbeddedWalletApi(api.read()).read;
-  return async (method, params) =>
-    (await read(method as Parameters<NodeRead>[0], params, chainId)) ?? (open ? await open(method, params) : null);
+  // Undefined: nobody answered. That is another thing than null, the node's word that there is nothing.
+  return async (method, params) => {
+    const answer = await read(method as Parameters<NodeRead>[0], params, chainId);
+    return answer ?? (open ? await open(method, params) : answer);
+  };
 }
 
-const WORDS: Readonly<Record<ClientFailure, string>> = {
-  down: 'The service that keeps your wallet didn’t answer. Nothing left. Try again.',
-  passkey: 'Your passkey didn’t confirm it. Nothing left.',
-  refused: 'Your wallet didn’t send it. Nothing left.',
-  busy: 'Your wallet is asked too often right now. Nothing left. Try again in a minute.',
-  unsupported: 'Your wallet can’t send this. Nothing left.',
-  spent: 'The service that keeps your wallet has reached its limit for now. Nothing left. Try again later.',
-  chain: 'The network turned it down before it was sent. Nothing left.',
-  in_doubt: 'An earlier payment from your wallet has no answer yet. Nothing more was sent.',
+const wordsOf = (failure: ClientFailure, waits?: WaitsFor): string => WORDS[failure](waits);
+const WORDS: Readonly<Record<ClientFailure, (waits?: WaitsFor) => string>> = {
+  down: () => 'The service that keeps your wallet didn’t answer. Nothing left. Try again.',
+  passkey: () => 'Your passkey didn’t confirm it. Nothing left.',
+  refused: () => 'Your wallet didn’t send it. Nothing left.',
+  busy: () => 'Your wallet is asked too often right now. Nothing left. Try again in a minute.',
+  unsupported: () => 'Your wallet can’t send this. Nothing left.',
+  spent: () => `${spentWords()} Nothing left.`,
+  share_used: () => `${shareUsedWords()} Nothing left.`,
+  chain: () => 'The network turned it down before it was sent. Nothing left.',
+  in_doubt: waitsWords,
+  replaced: () =>
+    'Another transaction of your wallet went in instead of this one. Nothing of this one left. Do it again if you still want it.',
+  fee_rose: () => 'The network’s fee went up in that moment. Nothing left. Press again.',
+  real_network: () => 'This wallet sends test money only for now. Nothing left.',
+  fee: () => 'Your wallet has too little ETH there for the network’s fee. Nothing left. Add some, then press again.',
+  not_as_shown: () => 'What came back signed wasn’t what you confirmed, so it wasn’t sent. Nothing left. Try again.',
 };
 const no = (refused: string, words: string): Paid => ({ is: 'no', refused, words });
 
 export const pay: Pay = async (call, owner, count) => {
   const own = ours(owner);
   if (own?.wallet && own.provider) {
-    const client = embeddedWalletClient(own.provider, own.wallet, createEmbeddedWalletApi(api.read()).read);
+    const { read, door } = createEmbeddedWalletApi(api.read());
+    const client = embeddedWalletClient(own.provider, own.wallet, read, door);
     if (!client) return no('next.wallet_away', 'The service that keeps this wallet can’t be reached here. Nothing left. Try again later.');
     const sent = await client.sendTransaction(own.wallet.providerWalletId, { ...call, nonce: count });
     if (sent.ok) return { is: 'sent', hash: sent.data.hash };
     if (sent.failure === 'down' && !sent.nothingSent) return { is: 'lost' };
-    return no(`wallet.${sent.failure}`, WORDS[sent.failure]);
+    return no(`wallet.${sent.failure}`, wordsOf(sent.failure, sent.waits));
   }
   const { chainId, ...asked } = call;
   const sent = await sign({ kind: 'transaction', ...asked, nonce: `0x${count.toString(16)}` }, chainId);

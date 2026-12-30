@@ -20,6 +20,7 @@ const RPC_READS = new Set([
   'eth_getBalance',
   'eth_call',
   'eth_getTransactionReceipt',
+  'eth_getTransactionByHash',
   'eth_getTransactionCount',
   'eth_estimateGas',
   'eth_gasPrice',

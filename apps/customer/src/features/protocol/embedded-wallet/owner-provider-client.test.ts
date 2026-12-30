@@ -2,11 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { hashMessage, hashTypedData, recoverMessageAddress, recoverTypedDataAddress, type TypedDataDefinition } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, sign } from 'viem/accounts';
 import { embeddedProvider } from './embedded-provider';
+import type { WalletDoor } from './owner-transaction';
 import { OWNER_PROVIDER_API, joinSignature, ownerProviderClient, stampChallenge, type WalletAssertion } from './provider-client';
 
 const KEY = generatePrivateKey();
 const ACCOUNT = privateKeyToAccount(KEY);
 const WALLET = { address: ACCOUNT.address, providerWalletId: 'sub-org-1/wallet-1' };
+/** Counts everything, as our service does while there is room. */
+const DOOR: WalletDoor = {
+  maySign: async () => null,
+  signed: async () => {},
+  handedIn: async () => ({ wallet: WALLET.address, handed: [] }),
+  handIn: async () => ({ is: 'unknown' }),
+};
 const ASSERTION: WalletAssertion = { credentialId: 'Y3JlZA', clientDataJSON: 'e30', authenticatorData: 'AA', signature: 'AA' };
 const TYPED: TypedDataDefinition = {
   domain: {
@@ -59,7 +67,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
   it('J-wallet-22 #8: the venue challenge is signed by the wallet, the passkey committing to the exact request', async () => {
     const p = provider();
     const k = passkey();
-    const client = ownerProviderClient({ wallet: WALLET, assert: k.assert, fetch: p.fetch });
+    const client = ownerProviderClient({ door: DOOR, wallet: WALLET, assert: k.assert, fetch: p.fetch });
     const signed = await client.signMessage(WALLET.providerWalletId, 'Sign in to the venue: TEST nonce 7');
     expect(signed.ok).toBe(true);
     if (!signed.ok) return;
@@ -92,7 +100,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
 
   it('J-wallet-22 #8: the trading session’s approval (EIP-712) is signed by the wallet', async () => {
     const p = provider();
-    const client = ownerProviderClient({ wallet: WALLET, assert: passkey().assert, fetch: p.fetch });
+    const client = ownerProviderClient({ door: DOOR, wallet: WALLET, assert: passkey().assert, fetch: p.fetch });
     const signed = await client.signTypedData(WALLET.providerWalletId, TYPED);
     expect(signed.ok).toBe(true);
     if (!signed.ok) return;
@@ -117,6 +125,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     const noPasskey = provider();
     expect(
       await ownerProviderClient({
+        door: DOOR,
         wallet: WALLET,
         assert: passkey({ ok: false, failure: 'passkey' }).assert,
         fetch: noPasskey.fetch,
@@ -132,13 +141,14 @@ describe('the owner’s provider signs after the person’s passkey', () => {
       [{ key: generatePrivateKey() }, 'refused'],
     ];
     for (const [opts, failure] of cases) {
-      const client = ownerProviderClient({ wallet: WALLET, assert: passkey().assert, fetch: provider(opts).fetch });
+      const client = ownerProviderClient({ door: DOOR, wallet: WALLET, assert: passkey().assert, fetch: provider(opts).fetch });
       expect(await client.signMessage(WALLET.providerWalletId, 'm'), JSON.stringify(opts)).toEqual({ ok: false, failure });
       expect(await client.signTypedData(WALLET.providerWalletId, TYPED), JSON.stringify(opts)).toEqual({ ok: false, failure });
     }
 
     expect(
       await ownerProviderClient({
+        door: DOOR,
         wallet: WALLET,
         assert: passkey().assert,
         fetch: () => Promise.reject(new TypeError('Failed to fetch')),
@@ -149,12 +159,14 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     });
 
     const k = passkey();
-    expect(await ownerProviderClient({ assert: k.assert, fetch: provider().fetch }).signMessage('sub-org-1/wallet-1', 'm')).toEqual({
+    expect(
+      await ownerProviderClient({ door: DOOR, assert: k.assert, fetch: provider().fetch }).signMessage('sub-org-1/wallet-1', 'm'),
+    ).toEqual({
       ok: false,
       failure: 'refused',
     });
     expect(
-      await ownerProviderClient({ wallet: WALLET, assert: k.assert, fetch: provider().fetch }).signMessage('other/wallet', 'm'),
+      await ownerProviderClient({ door: DOOR, wallet: WALLET, assert: k.assert, fetch: provider().fetch }).signMessage('other/wallet', 'm'),
     ).toEqual({
       ok: false,
       failure: 'refused',
@@ -167,6 +179,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     const p = provider();
     const k = passkey();
     const client = ownerProviderClient({
+      door: DOOR,
       wallet: WALLET,
       assert: k.assert,
       fetch: p.fetch,
@@ -232,7 +245,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
 
     const p = provider();
     const k = passkey();
-    const client = ownerProviderClient({ wallet: WALLET, assert: k.assert, fetch: p.fetch, loadViem });
+    const client = ownerProviderClient({ door: DOOR, wallet: WALLET, assert: k.assert, fetch: p.fetch, loadViem });
     // Pre-warming started once because deps.wallet is present
     expect(loads).toBe(1);
 

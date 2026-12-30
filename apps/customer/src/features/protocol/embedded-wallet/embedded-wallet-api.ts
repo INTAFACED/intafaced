@@ -1,5 +1,9 @@
 import {
   PROTOCOL_EMBEDDED_WALLET_REFUSALS,
+  WALLET_NODE_DOWN,
+  WALLET_SEND_FEE,
+  WALLET_SEND_REAL_NETWORK,
+  WALLET_SEND_TOO_MANY,
   protocolEmbeddedWalletReadInputSchema,
   type EmbeddedWalletPasskey,
   type ProtocolEmbeddedWalletStatus,
@@ -7,11 +11,17 @@ import {
 import {
   PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_HANDED_IN,
+  PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
   PROTOCOL_EMBEDDED_WALLET_READ,
+  PROTOCOL_EMBEDDED_WALLET_SEND,
+  PROTOCOL_EMBEDDED_WALLET_SIGNED,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import type { NodeRead } from './provider-client';
+import { onWalletLeaving } from './leaving';
+import { withNumberBack, type WalletDoor } from './owner-transaction';
+import type { ClientFailure, NodeRead } from './provider-client';
 
 const keepSessionFor = PROTOCOL_EMBEDDED_WALLET_REFUSALS;
 const SHARED_STATUS_TTL_MS = 30_000;
@@ -24,7 +34,12 @@ interface SharedStatusEntry {
 }
 
 let statusGeneration = 0;
-const sharedStatuses = new WeakMap<Pick<ApiClient, 'call'>, SharedStatusEntry>();
+let sharedStatuses = new WeakMap<Pick<ApiClient, 'call'>, SharedStatusEntry>();
+
+onWalletLeaving(() => {
+  statusGeneration += 1;
+  sharedStatuses = new WeakMap();
+});
 
 function awaitWithSignal<T>(flight: Promise<ApiResult<T>>, signal?: AbortSignal): Promise<ApiResult<T>> {
   if (!signal) return flight;
@@ -83,15 +98,67 @@ export function readSharedEmbeddedStatus(
   return awaitWithSignal(flight, signal);
 }
 
+const FAILS: Readonly<Record<string, ClientFailure>> = {
+  [WALLET_SEND_REAL_NETWORK]: 'real_network',
+  [WALLET_SEND_TOO_MANY]: 'busy',
+  [WALLET_SEND_FEE]: 'fee_rose',
+  [WALLET_NODE_DOWN]: 'down',
+  'wallet.paid_signatures_spent': 'share_used',
+  'wallet.paid_signatures_gone': 'spent',
+  'wallet.paid_signatures_open': 'busy',
+  'edge.rate_limited': 'busy',
+};
+/** Only what our service or its door turned away in so many words surely went nowhere. */
+const turnedAway = (result: Extract<ApiResult<unknown>, { ok: false }>): boolean =>
+  PROTOCOL_EMBEDDED_WALLET_REFUSALS.some((code) => code === result.code) ||
+  (result.reason !== 'uncertain' && (result.sent === false || result.reason === 'unauthorized' || result.reason === 'forbidden'));
+
 export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
-  const read: NodeRead = async (method, params, chainId) => {
+  const plain: NodeRead = async (method, params, chainId) => {
     const ask = protocolEmbeddedWalletReadInputSchema.safeParse({ chainId, method, params });
-    if (!ask.success) return null;
+    if (!ask.success) return undefined;
     const answer = await api.call(PROTOCOL_EMBEDDED_WALLET_READ, ask.data, { keepSessionFor }).catch(() => null);
-    return answer?.ok && answer.data.error === null ? (answer.data.result ?? null) : null;
+    return answer?.ok && answer.data.error === null ? (answer.data.result ?? null) : undefined;
+  };
+  const door: WalletDoor = {
+    async maySign(what) {
+      const said = await api.call(PROTOCOL_EMBEDDED_WALLET_MAY_SIGN, what, { keepSessionFor });
+      return said.ok ? null : (FAILS[said.code ?? ''] ?? (turnedAway(said) ? 'refused' : 'down'));
+    },
+    async signed(hash, signature) {
+      const said = await api.call(PROTOCOL_EMBEDDED_WALLET_SIGNED, { hash, signature }, { keepSessionFor });
+      // What is left is another number now, and whoever looks at it next has to see that one.
+      if (said.ok && said.data.counted) forgetEmbeddedWalletStatus(api);
+    },
+    async handedIn(chainId) {
+      const said = await api.call(PROTOCOL_EMBEDDED_WALLET_HANDED_IN, { chainId }, { keepSessionFor });
+      if (!said.ok) return null;
+      const now = Date.now();
+      return {
+        wallet: said.data.wallet,
+        handed: said.data.handedIn.map(({ agoMs, maxFeePerGas, maxPriorityFeePerGas, ...one }) => ({
+          ...one,
+          maxFeePerGas: BigInt(maxFeePerGas),
+          maxPriorityFeePerGas: BigInt(maxPriorityFeePerGas),
+          at: now - agoMs,
+        })),
+      };
+    },
+    async handIn(chainId, signed) {
+      const said = await api.call(PROTOCOL_EMBEDDED_WALLET_SEND, { chainId, signed }, { keepSessionFor });
+      if (said.ok) {
+        forgetEmbeddedWalletStatus(api);
+        return { is: 'sent' };
+      }
+      if (!turnedAway(said)) return { is: 'unknown' };
+      // Signed out meanwhile is no word of the network.
+      const signedOut = said.reason === 'unauthorized' || said.reason === 'forbidden';
+      return { is: 'no', failure: FAILS[said.code ?? ''] ?? (signedOut ? 'refused' : 'chain') };
+    },
   };
   return {
-    read,
+    read: withNumberBack(plain, door.handedIn),
+    door,
     status: async (signal?: AbortSignal) => {
       const gen = statusGeneration;
       const result = await api.call(PROTOCOL_EMBEDDED_WALLET_STATUS, undefined, { keepSessionFor, signal });

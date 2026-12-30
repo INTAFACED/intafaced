@@ -3,6 +3,7 @@
  * them, unless it is named here with the reason why it stays. So a new thing goes without anybody remembering it, and `left-behind.test.ts` asks whoever
  * adds one to say which it is. When they come back, the service says what became of whatever left.
  */
+import { walletOf } from '../../features/protocol/embedded-wallet/leaving';
 
 /** A `*` at the end stands for anything after it. */
 export const STAYS: readonly string[] = [
@@ -59,6 +60,7 @@ const OTHER = /^if\.next\.(protected-at|ideas-at|orders-at)\.(.+)$/;
 
 /** Takes away what everybody but `who` left. Null: nobody is signed in. */
 export function sweep(who: string | null): void {
+  walletOf(who);
   try {
     for (const key of Object.keys(localStorage)) {
       const [, first, second] = KEY.exec(key) ?? [],

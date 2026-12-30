@@ -1759,6 +1759,9 @@ importers:
       '@intafaced/events':
         specifier: workspace:*
         version: link:../../packages/events
+      '@intafaced/onchain-desk-contract':
+        specifier: workspace:*
+        version: link:../../packages/onchain-desk-contract
       '@intafaced/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry

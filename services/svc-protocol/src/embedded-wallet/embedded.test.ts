@@ -354,6 +354,7 @@ describe('#15498 embeddedWallet.read: a made wallet reads its own chain through 
       },
       insert: backing.insert.bind(backing),
       markBackedUp: backing.markBackedUp.bind(backing),
+      paidFor: backing.paidFor.bind(backing),
     };
     const good = node({ eth_chainId: { result: '0x66eee' }, eth_getBalance: { result: '0x5' } });
     const app = protocolRouter({

@@ -6,6 +6,14 @@ import {
   protocolEmbeddedWalletOutcomeOutputSchema,
   protocolEmbeddedWalletReadInputSchema,
   protocolEmbeddedWalletReadOutputSchema,
+  protocolEmbeddedWalletMaySignInputSchema,
+  protocolEmbeddedWalletMaySignOutputSchema,
+  protocolEmbeddedWalletHandedInInputSchema,
+  protocolEmbeddedWalletHandedInOutputSchema,
+  protocolEmbeddedWalletSignedInputSchema,
+  protocolEmbeddedWalletSignedOutputSchema,
+  protocolEmbeddedWalletSendInputSchema,
+  protocolEmbeddedWalletSendOutputSchema,
   protocolEmbeddedWalletSpendInputSchema,
   protocolEmbeddedWalletSpendOutputSchema,
   protocolEmbeddedWalletCreateOutputSchema,
@@ -14,6 +22,10 @@ import {
   WALLET_NODE_DOWN,
   WALLET_NODE_NO_WALLET,
   WALLET_NODE_UNSET,
+  WALLET_SEND_FEE,
+  WALLET_SEND_REAL_NETWORK,
+  WALLET_SEND_REFUSED,
+  WALLET_SEND_TOO_MANY,
 } from './protocol-embedded-wallet.js';
 import {
   protocolVenueWalletAddressInputSchema,
@@ -41,7 +53,10 @@ const SIGNED_IN = { caller: 'scope', scope: 'protocol:read', module: 'protocol',
 const PERSON = { ...SIGNED_IN, person: true } as const;
 
 const refuse = (status: RefusalStatus, ...codes: string[]): Refusals => Object.fromEntries(codes.map((c) => [c, status]));
-const join = (...parts: Refusals[]): Refusals => Object.freeze(Object.assign({}, ...parts) as Refusals);
+const join = (...parts: Refusals[]): Refusals => {
+  const all: Refusals = Object.assign({}, ...parts);
+  return Object.freeze(all);
+};
 
 const ADDRESS = '0x00000000000000000000000000000000000a11ce';
 
@@ -218,6 +233,99 @@ export const PROTOCOL_EMBEDDED_WALLET_READ = defineProcedure({
   ],
 });
 
+/**
+ * Keeps a place for one signature at the paid provider, before it is asked for: it lapses after a few minutes, unless the signature is then sent or shown.
+ * The same thing again keeps the same place. When a person's share is used up, what only takes something away still has room of its own.
+ */
+export const PROTOCOL_EMBEDDED_WALLET_MAY_SIGN = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.maySign',
+  kind: 'mutation',
+  path: 'embeddedWallet.maySign',
+  access: PERSON,
+  refusals: join(
+    PAID_SIGNATURES,
+    refuse('TOO_MANY_REQUESTS', 'wallet.paid_signatures_gone', 'wallet.paid_signatures_open'),
+    refuse('FORBIDDEN', WALLET_SEND_REAL_NETWORK),
+    refuse('BAD_REQUEST', WALLET_SEND_REFUSED),
+    refuse('PRECONDITION_FAILED', WALLET_NODE_UNSET),
+    refuse('NOT_FOUND', WALLET_NODE_NO_WALLET),
+    refuse('SERVICE_UNAVAILABLE', WALLET_NODE_DOWN),
+  ),
+  input: protocolEmbeddedWalletMaySignInputSchema,
+  output: protocolEmbeddedWalletMaySignOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { what: 'transaction', chainId: 84532, unsigned: '0x02c0' } },
+    { verdict: 'accept', input: { what: 'typed data', json: '{}' } },
+    { verdict: 'accept', input: { what: 'message', hash: `0x${'ab'.repeat(32)}` } },
+    { verdict: 'refuse', input: { what: 'transaction', chainId: 84532, unsigned: '0x12' } },
+    { verdict: 'refuse', input: { what: 'transaction', chainId: 0, unsigned: '0x02c0' } },
+    { verdict: 'refuse', input: { what: 'way out', chainId: 84532, unsigned: '0x02c0' } },
+  ],
+});
+
+/** The place of a signature that isn't a transaction counts for good once it was made. It is shown to be this person's own, and kept nowhere. */
+export const PROTOCOL_EMBEDDED_WALLET_SIGNED = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.signed',
+  kind: 'mutation',
+  path: 'embeddedWallet.signed',
+  access: PERSON,
+  refusals: join(refuse('BAD_REQUEST', WALLET_SEND_REFUSED), refuse('NOT_FOUND', WALLET_NODE_NO_WALLET)),
+  input: protocolEmbeddedWalletSignedInputSchema,
+  output: protocolEmbeddedWalletSignedOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { hash: `0x${'ab'.repeat(32)}`, signature: `0x${'cd'.repeat(65)}` } },
+    { verdict: 'refuse', input: { hash: `0x${'ab'.repeat(32)}`, signature: '0x' } },
+    { verdict: 'refuse', input: { hash: '0xab', signature: `0x${'cd'.repeat(65)}` } },
+  ],
+});
+
+/** Where one without an answer is found again, after a sign-out or on another device. */
+export const PROTOCOL_EMBEDDED_WALLET_HANDED_IN = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.handedIn',
+  kind: 'query',
+  path: 'embeddedWallet.handedIn',
+  access: PERSON,
+  refusals: join(),
+  input: protocolEmbeddedWalletHandedInInputSchema,
+  output: protocolEmbeddedWalletHandedInOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { chainId: 84532 } },
+    { verdict: 'refuse', input: { chainId: 0 } },
+  ],
+});
+
+/**
+ * Hands on what a made wallet signed in the page. Each refusal is certain: this transaction isn't on its way through us. An answer without one of these
+ * codes says nothing, so whoever asked looks for the hash and may hand in the very same one again.
+ */
+export const PROTOCOL_EMBEDDED_WALLET_SEND = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.send',
+  kind: 'mutation',
+  path: 'embeddedWallet.send',
+  access: PERSON,
+  refusals: join(
+    PAID_SIGNATURES,
+    refuse('TOO_MANY_REQUESTS', 'wallet.paid_signatures_gone', 'wallet.paid_signatures_open'),
+    refuse('FORBIDDEN', WALLET_SEND_REAL_NETWORK),
+    refuse('BAD_REQUEST', WALLET_SEND_REFUSED, WALLET_SEND_FEE),
+    refuse('TOO_MANY_REQUESTS', WALLET_SEND_TOO_MANY),
+    refuse('PRECONDITION_FAILED', WALLET_NODE_UNSET),
+    refuse('NOT_FOUND', WALLET_NODE_NO_WALLET),
+    refuse('SERVICE_UNAVAILABLE', WALLET_NODE_DOWN),
+  ),
+  input: protocolEmbeddedWalletSendInputSchema,
+  output: protocolEmbeddedWalletSendOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { chainId: 84532, signed: '0x02c0' } },
+    { verdict: 'refuse', input: { chainId: 84532, signed: '0x01c0' } },
+    { verdict: 'refuse', input: { chainId: 84532, signed: `0x02${'00'.repeat(9_000)}` } },
+  ],
+});
+
 export const PROTOCOL_EMBEDDED_WALLET_CREATE = defineProcedure({
   ...base,
   name: 'protocol.embeddedWallet.create',
@@ -309,6 +417,10 @@ export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_VENUE_WALLETS_OF,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_READ,
+  PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
+  PROTOCOL_EMBEDDED_WALLET_SIGNED,
+  PROTOCOL_EMBEDDED_WALLET_HANDED_IN,
+  PROTOCOL_EMBEDDED_WALLET_SEND,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
