@@ -135,7 +135,7 @@ const WORDS: readonly (readonly [string, string])[] = [
     `(?:rsi|relative strength index|relative strength)(?: \\( ?(\\d+) ?\\)| (\\d+)(?= (?:is|<|>|below|above|under|over|crosses|drops|falls)))`,
     '@osc:rsi:$1$2',
   ],
-  ['(\\d+)(?: (?:candle|period|day))? (?:rsi|relative strength index)', '@osc:rsi:$1'],
+  ['(\\d+)(?: candle)? (?:rsi|relative strength index)', '@osc:rsi:$1'],
   [
     '(?:rsi|rsis|rsii|relative strength index|relative strength)(?: (?:indicator|reading|readings|value|values|number|level|line|score|print))*',
     '@osc:rsi:',
@@ -162,7 +162,8 @@ const WORDS: readonly (readonly [string, string])[] = [
   ['(\\d+)(?: candle)? simple(?: (?:average|ma|moving average|line))?', '@average:sma:$1'],
   ['(\\d+)(?: candle)? exponential(?: (?:average|ma|moving average|line))?', '@average:ema:$1'],
   [`${AVERAGE}(?: (?:line|length|of|with length|period))* \\(? ?(\\d+)(?: \\))?(?: (?:line|candle|period))?`, '@average:$1:$2'],
-  [`(\\d+)(?: (?:candle|period|day|hour))? ${AVERAGE}(?: line)?`, '@average:$2:$1'],
+  [`(\\d+) (day|hour|week) ${AVERAGE}(?: line)?`, '@average:$3:$1:$2'],
+  [`(\\d+)(?: candle)? ${AVERAGE}(?: line)?`, '@average:$2:$1'],
   [
     '(?:the )?(?:(?:daily|todays?|today|session|intraday|days?|day reset) )?(?:vwap|volume weighted average price)(?: (?:line|of the day|of today|that resets (?:each|every) day))?',
     '@vwap',
@@ -196,27 +197,27 @@ const WORDS: readonly (readonly [string, string])[] = [
   // The highest and the lowest of some candles.
   [
     `(?:a |the )?${NEW} (?:${TOP}|top) ${SPAN}|(?:a |the )?${NEW} (\\d+)(?: ${CANDLE})? (?:high|top)|(?:a |the )?(\\d+)(?: ${CANDLE})? ${NEW} high`,
-    '@new-high:$1$3$5',
+    '@new-high:$1$3$5:$2$4$6',
   ],
   [
     `(?:a |the )?${NEW} (?:${FLOOR}|bottom) ${SPAN}|(?:a |the )?${NEW} (\\d+)(?: ${CANDLE})? (?:low|bottom)|(?:a |the )?(\\d+)(?: ${CANDLE})? ${NEW} low`,
-    '@new-low:$1$3$5',
+    '@new-low:$1$3$5:$2$4$6',
   ],
-  [`(?:any |the |a )?${TOP}(?: (?:reached|seen|hit|set|made))? ${SPAN}`, '@highest:$1'],
-  [`(?:any |the |a )?${FLOOR}(?: (?:reached|seen|hit|set|made))? ${SPAN}`, '@lowest:$1'],
-  [`(?:any |the |a )?(?:${LAST} )?(\\d+) (?:candle|period)s? (?:highest high|high|top|peak|highs|ceiling|max high)`, '@highest:$1'],
-  [`(?:any |the |a )?(?:${LAST} )?(\\d+) (?:candle|period)s? (?:lowest low|low|bottom|lows|floor)`, '@lowest:$1'],
+  [`(?:any |the |a )?${TOP}(?: (?:reached|seen|hit|set|made))? ${SPAN}`, '@highest:$1:$2'],
+  [`(?:any |the |a )?${FLOOR}(?: (?:reached|seen|hit|set|made))? ${SPAN}`, '@lowest:$1:$2'],
+  [`(?:any |the |a )?(?:${LAST} )?(\\d+) ${CANDLE} (?:highest high|high|top|peak|highs|ceiling|max high)`, '@highest:$1:$2'],
+  [`(?:any |the |a )?(?:${LAST} )?(\\d+) ${CANDLE} (?:lowest low|low|bottom|lows|floor)`, '@lowest:$1:$2'],
   // Candles.
   [
-    `(\\d+) (?:(?:straight|consecutive|successive|back to back) )*(?:(?:candle|days?) )?(?:(?:straight|consecutive|successive|back to back) )*(?:higher|rising) (?:candle )?(?:close|closes|closing prices)`,
-    '@streak:$1:up',
+    `(\\d+) (?:(?:straight|consecutive|successive|back to back) )*(?:(candle|day) )?(?:(?:straight|consecutive|successive|back to back) )*(?:higher|rising) (?:candle )?(?:close|closes|closing prices)`,
+    '@streak:$1:up:$2',
   ],
   [
-    `(\\d+) (?:(?:straight|consecutive|successive|back to back) )*(?:candle )?(?:(?:straight|consecutive|successive|back to back) )*(?:lower|falling) (?:candle )?(?:close|closes|closing prices)`,
-    '@streak:$1:down',
+    `(\\d+) (?:(?:straight|consecutive|successive|back to back) )*(?:(candle|day) )?(?:(?:straight|consecutive|successive|back to back) )*(?:lower|falling) (?:candle )?(?:close|closes|closing prices)`,
+    '@streak:$1:down:$2',
   ],
-  [`(\\d+) (?:(?:straight|consecutive|successive|back to back|full) )*(?:red|bearish|down)(?: (?:candle|ones?|day))?`, '@streak:$1:red'],
-  [`(\\d+) (?:(?:straight|consecutive|successive|back to back|full) )*(?:green|bullish|up)(?: (?:candle|ones?|day))`, '@streak:$1:green'],
+  [`(\\d+) (?:(?:straight|consecutive|successive|back to back|full) )*(?:red|bearish|down)(?: (candle|ones?|day))?`, '@streak:$1:red:$2'],
+  [`(\\d+) (?:(?:straight|consecutive|successive|back to back|full) )*(?:green|bullish|up)(?: (candle|ones?|day))`, '@streak:$1:green:$2'],
   ['(?:a |the )?bullish engulfing(?: (?:candle|pattern|setup))?', '@shape:bullish engulfing'],
   ['(?:a |the )?bearish engulfing(?: (?:candle|pattern|setup))?', '@shape:bearish engulfing'],
   ['(?:a |the )?hammer(?: (?:candle|pattern|candlestick))?', '@shape:hammer'],
@@ -584,15 +585,15 @@ const RULES: readonly Rule[] = [
     const [high, low, newHigh, newLow] = [p.get('highest'), p.get('lowest'), p.get('new-high'), p.get('new-low')];
     if (!p.only('highest', 'lowest', 'new-high', 'new-low', 'touch', ...FREE)) return null;
     if ([high, low, newHigh, newLow].filter((x) => x !== null).length !== 1) return null;
-    if (newHigh !== null) return p.has('below', 'down') ? null : `price makes a new ${newHigh[0]} candle high`;
-    if (newLow !== null) return p.has('above', 'up') ? null : `price makes a new ${newLow[0]} candle low`;
+    if (newHigh !== null) return p.has('below', 'down') ? null : `price makes a new ${lengthOf(newHigh)} high`;
+    if (newLow !== null) return p.has('above', 'up') ? null : `price makes a new ${lengthOf(newLow)} low`;
     const isHigh = high !== null;
-    const n = (high ?? low ?? [])[0];
+    const n = lengthOf(high ?? low ?? []);
     const side =
       sideOf(p) ?? (p.has('above', 'below', 'up', 'down') ? null : p.has('touch', 'break') ? (isHigh ? 'above' : 'below') : null);
     if (side !== (isHigh ? 'above' : 'below')) return null;
-    if (p.has('close') || isHigh) return `the close is ${side} the ${isHigh ? 'highest high' : 'lowest low'} of the previous ${n} candle`;
-    return `price makes a new ${n} candle low`;
+    if (p.has('close') || isHigh) return `the close is ${side} the ${isHigh ? 'highest high' : 'lowest low'} of the previous ${n}`;
+    return `price makes a new ${n} low`;
   },
   // A price in dollars.
   (p) => {
@@ -610,10 +611,12 @@ const RULES: readonly Rule[] = [
   (p) => {
     const row = p.get('streak');
     if (row !== null && p.only('streak', 'price', 'close', 'moves')) {
-      const [n, kind] = row;
+      const [n, kind, unit] = row;
+      // Days on candles of an hour are for the grammar to say.
+      if (unit === 'day' && (kind === 'up' || kind === 'down')) return null;
       return kind === 'up' || kind === 'down'
         ? `${n} ${kind === 'up' ? 'higher' : 'lower'} closes in a row`
-        : `${n} ${kind} candle in a row`;
+        : `${n} ${kind} ${unit === 'day' ? 'day' : 'candle'} in a row`;
     }
     const span = p.get('span');
     const side = sideOf(p);
@@ -643,7 +646,9 @@ const RULES: readonly Rule[] = [
   },
   (p) => (p.only('weekdays') && p.has('weekdays') ? 'only on weekdays' : null),
 ];
-const average = (t: Token): string => `${t[2]} ${t[1]}`;
+const average = (t: Token): string => [t[2], ...(t[3] === undefined ? [] : [t[3]]), t[1]].join(' ');
+/** "20 candle", "30 day": never one for the other. */
+const lengthOf = ([n = '', unit = '']: readonly string[]): string => `${n} ${unit === '' ? 'candle' : unit}`;
 /** A bare number is a price only where it can be nothing else. */
 const big = (of: readonly string[] | null): readonly string[] | null => (of !== null && Number(of[0]) >= 1_000 ? of : null);
 function lineOf(p: Piece): string | null {
@@ -652,12 +657,12 @@ function lineOf(p: Piece): string | null {
   const lines = named.some((t) => t.join(':') === 'average:sma:20') ? named.filter((t) => t.join(':') !== 'band:middle') : named;
   const [line] = lines;
   if (lines.length !== 1 || line === undefined) return null;
-  const [kind, a = ''] = line;
+  const [kind, a = '', unit = ''] = line;
   if (kind === 'average') return `the ${average(line)}`;
   if (kind === 'band') return `the ${a} bollinger band`;
   if (kind === 'vwap') return 'the vwap';
   if (kind === 'yesterday') return `yesterdays ${a}`;
-  return kind === 'highest' ? `the highest high of the last ${a} candle` : `the lowest low of the last ${a} candle`;
+  return kind === 'highest' ? `the highest high of the last ${lengthOf([a, unit])}` : `the lowest low of the last ${lengthOf([a, unit])}`;
 }
 /** "2 pm" and "14:00" as one. */
 function timeOf(p: Piece): string | null {

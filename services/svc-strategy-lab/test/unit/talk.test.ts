@@ -163,6 +163,13 @@ describe('a sentence read wrongly is worse than one not read', () => {
   // Said in an order the grammar does not know. Every word is still accounted for, and one word more is refused.
   it.each([
     ['my entry trigger is RSI under 30 on BTC, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
+    // Days are days, also on candles of an hour.
+    [
+      'BTC 1h. price gets above its highest high in the last 7 days, long it, stop 5%',
+      'BTC 1h. Buy when the close is above the highest high of the previous 7 days, stop 5%',
+    ],
+    ['BTC 1h. a fresh 7 day low it prints, there I buy, stop 5%', 'BTC 1h. Buy at a new 7 day low, stop 5%'],
+    ['BTC 1h. for a long I need price above its 20 day ema, stop 5%', 'BTC 1h. Buy when price is above the 480 EMA, stop 5%'],
     ['BTC: 95 percent of the 20 SMA or less is where I buy, stop 5%', 'Buy BTC when price is 5% below the 20 SMA, stop 5%'],
     ['SOL. RSI goes from under 30 to over 30, enter long, stop 5%', 'Buy SOL when RSI crosses above 30, stop 5%'],
     ['ETH 4h. A buy as the supertrend turns up from down, stop 5%', 'ETH 4h. Buy when the supertrend turns green, stop 5%'],
