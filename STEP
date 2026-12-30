@@ -1,5 +1,5 @@
-await page.getByRole('button', { name: 'Read it back to me' }).click({ timeout: 5000 });
-await new Promise(r => setTimeout(r, 6000));
-const txt = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
-print((await txt()).slice(0, 1100));
-await t.snap('i3');
+const yes = page.getByRole('button', { name: /^(Yes|Test it|Yes, test it)/ }).first();
+await yes.click({ timeout: 5000 }).catch(async () => print((await page.getByRole('button').allInnerTexts()).join(' / ').slice(0, 500)));
+await new Promise(r => setTimeout(r, 15000));
+print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 1200));
+await t.snap('i4');
