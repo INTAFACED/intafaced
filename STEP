@@ -1,6 +1,12 @@
-t = await home('phone'); page = t.page; await page.waitForTimeout(45000);
-await t.snap('home-after');
-await page.getByRole('button', { name: 'Activity' }).last().click(); await page.waitForTimeout(5000);
-await t.snap('activity');
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+t = await open('phone'); page = t.page;
+await page.getByRole('button', { name: 'Home' }).last().click(); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(6000);
+await t.snap('phone-account-after');
+const body = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+const i = body.indexOf('protected account'); print(i < 0 ? 'no notice text; ' + body.slice(0, 600) : body.slice(Math.max(0, i - 400), i + 700));
 print('tabs: ' + (await page.getByRole('tab').allInnerTexts()).join(' | '));
+t = await home(); page = t.page; await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(6000);
+await t.snap('laptop-account-after');
+const b2 = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+const j = b2.indexOf('What happened'); print('LAPTOP: ' + b2.slice(j, j + 800));
