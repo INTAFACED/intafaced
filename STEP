@@ -1,7 +1,0 @@
-t = await home('laptop'); let p = t.page; const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-const text = async (l) => (await l.innerText()).replace(/\s+/g, ' ');
-await p.goto(new URL('/coin/BTC', p.url()).href); await t.settle(); await nap(1500);
-print('MAC COIN', (await text(p.locator('body'))).match(/.{0,60}never reached.{0,140}/g));
-await t.go('/trade/futures'); await nap(3000);
-print('DESK', (await text(p.locator('body'))).match(/.{0,60}never reached.{0,140}/g), 'has Open orders:', await p.getByText('Open orders').count(), 'History:', await p.getByText('History', { exact: true }).count());
-await t.snap('8-desk');
