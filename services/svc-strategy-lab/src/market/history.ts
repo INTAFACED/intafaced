@@ -66,6 +66,8 @@ export interface Look extends MarketNow {
 export interface Span extends Stretch {
   /** The hour of the first funding rate, which is when trading began. Null: the exchange has published none. */
   readonly began: number | null;
+  /** The first day that can still be read at this moment. It may lie a day before `from`, which stays the same all day. */
+  readonly oldest: number;
 }
 
 /** Every candle has to be there. A hole is named, never filled. */
@@ -141,6 +143,13 @@ export class History {
   static earliestDay(interval: Interval, now: number): number {
     return Math.ceil((now - (VENUE_KEEPS - 1) * INTERVAL_MS[interval]) / DAY) * DAY;
   }
+  /**
+   * The first day of a new period that ends on `to`: one the exchange still has until the next day begins. Counted from the present moment, the
+   * first day of hourly candles moved on at 7:00 UTC, and the same words made $170 ten minutes before and $132 ten minutes after (30 Dec 2026).
+   */
+  static firstDayUntil(interval: Interval, to: number): number {
+    return History.earliestDay(interval, to + DAY + SETTLED_MS);
+  }
 
   /** The market as it is now, and so many seconds for all that is asked of the past with it. */
   async look(coin: string): Promise<Look> {
@@ -178,10 +187,14 @@ export class History {
     return (await this.spanFrom(look, interval, await within(AT_ONCE_MS, this.began(look)))).from;
   }
   private async spanFrom({ network, coin, time: now }: Look, interval: Interval, began: number | null): Promise<Span> {
+    const to = Math.floor((now - SETTLED_MS) / DAY) * DAY;
     const published = History.earliestDay(interval, now);
     const kept = await this.kept({ network, coin, interval });
-    const first = kept !== null && kept.to >= published ? Math.min(published, Math.ceil(kept.from / DAY) * DAY) : published;
-    return { began, from: Math.max(first, Math.ceil((began ?? 0) / DAY) * DAY), to: Math.floor((now - SETTLED_MS) / DAY) * DAY };
+    // What was read once stays, so the past grows on this machine and never gets shorter.
+    const ours = kept !== null && kept.to >= published ? Math.ceil(kept.from / DAY) * DAY : Infinity;
+    const since = Math.ceil((began ?? 0) / DAY) * DAY;
+    const from = Math.max(since, Math.min(ours, History.firstDayUntil(interval, to)));
+    return { began, from, oldest: Math.max(since, Math.min(ours, published)), to };
   }
 
   /** When trading began, asked once for everybody and kept for good. */
@@ -251,7 +264,7 @@ export class History {
         `the period ends on ${iso(last).slice(0, 10)}, and that is not over yet, or only for a few minutes`,
       );
     const market = { network, coin, interval };
-    const { from: earliest } = await this.span(look, interval);
+    const { oldest: earliest } = await this.span(look, interval);
     if (first < earliest)
       throw new Refusal(
         'lab.period_too_early',
