@@ -1,4 +1,13 @@
 const p = await open('phone'); const pg=p.page; const bp=globalThis.BP; const body = async(x)=>kit.squash(x.page.locator('body'));
-await p.ctx.grantPermissions(['clipboard-read','clipboard-write']);
-await pg.getByRole('button',{name:'Copy',exact:true}).click(); await kit.wait(800); await p.snap('a-ph-link-copied'); const url = await pg.evaluate(()=>navigator.clipboard.readText()); print('shape', url.replace(/#pay=.*/,'#pay=…'));
-await globalThis.fresh(bp); await bp.page.goto(url); await bp.settle(); await kit.wait(6000); await bp.snap('b-ph-link-open'); await bp.page.getByRole('button',{name:/^Take \$0\.75/}).click(); await kit.wait(25000); await bp.snap('b-ph-link-taken'); print('B', (await body(bp)).match(/link from.{0,200}/i)?.[0]);
+const who = async()=>{ await pg.getByRole('button',{name:/trader_eb/}).last().click(); await kit.wait(500); };
+const amt = async(x)=>pg.getByPlaceholder('0',{exact:true}).first().fill(x);
+await globalThis.ph('Pay'); await amt('0.80'); await pg.getByRole('button',{name:'By link'}).click(); await kit.wait(600); await pg.getByRole('button',{name:/^Review/}).click(); await kit.wait(3500); await globalThis.hold(p); await kit.wait(18000);
+await pg.getByRole('button',{name:'Take back',exact:true}).click(); await kit.wait(30000); await p.snap('a-ph-link-back'); print('LINKBACK', (await body(p)).match(/Your link 10.{0,200}/g)?.at(-1));
+// ask and say no on the phone
+await globalThis.ph('Ask'); await amt('0.33'); await who(); await pg.getByRole('button',{name:/^Ask @/}).click(); await kit.wait(4000);
+await globalThis.fresh(bp); await bp.go('/home'); await kit.wait(5000); await bp.page.getByRole('button',{name:/asks you/}).filter({visible:true}).first().click(); await kit.wait(1500);
+await bp.page.getByRole('button',{name:'Say no',exact:true}).click(); await kit.wait(1500); await bp.snap('b-ph-sayno'); await bp.page.getByRole('button',{name:'Say no',exact:true}).last().click(); await kit.wait(4000); await bp.snap('b-ph-saidno'); print('B', (await body(bp)).match(/asked you.{0,40}Said no.{0,60}|\$0\.33.{0,80}/)?.[0]);
+// ask and take it back
+await globalThis.ph('Ask'); await amt('0.44'); await who(); await pg.getByRole('button',{name:/^Ask @/}).click(); await kit.wait(4000);
+await pg.getByRole('button',{name:'Take back',exact:true}).click(); await kit.wait(2000); const s=pg.getByRole('button',{name:'Take back',exact:true}).last(); if(await kit.vis(s)) await s.click(); await kit.wait(4000); await p.snap('a-ph-ask-back'); print('ASKBACK', (await body(p)).match(/\$0\.44.{0,120}/g)?.at(-1));
+await globalThis.fresh(p); await p.go('/money'); await kit.wait(8000); await p.snap('a-ph-money-end'); print('A', (await body(p)).match(/People To an address.{0,500}/)?.[0]); print((await body(p)).match(/in trading.{0,60}/)?.[0]);
