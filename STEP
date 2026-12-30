@@ -1,7 +1,0 @@
-t=await home('laptop'); page=t.page; await page.setViewportSize({width:1710,height:980});
-await t.go('/home'); await page.getByRole('button',{name:'Add',exact:true}).first().scrollIntoViewIfNeeded().catch(()=>{});
-const begin=page.locator('em',{hasText:'Begin'}).first();
-if(await begin.count()){ await begin.hover({position:{x:8,y:8}}); await page.mouse.move(...await begin.boundingBox().then(b=>[b.x+b.width-6,b.y+b.height/2])); await page.waitForTimeout(600);
- print('hover', await begin.evaluate(e=>[e.style.getPropertyValue('--light-x'), getComputedStyle(e,'::before').getPropertyValue('--wake'), getComputedStyle(e).isolation])); }
-const sent=await t.long('BTC',500,{stop:false}); print('sent', String(sent).replace(/\s+/g,' ').slice(0,400));
-const closed=await t.close('BTC'); print('closed', String(closed).replace(/\s+/g,' ').slice(0,400));
