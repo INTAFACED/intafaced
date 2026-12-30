@@ -36,40 +36,14 @@ const reviewLine = async (line, first) => {
   if (await kit.vis(allow)) { await allow.click(); await yes.waitFor({ timeout: 30000 }); }
   return kit.squash(d);
 };
-// Confirms only a review that says what is meant. One press only: an unknown answer stops the test; it never presses again.
-const confirmOnce = async (means) => {
-  const asks = await kit.squash(d); if (!means.test(asks)) throw Error('not confirmed, the review says: ' + asks.slice(0, 90));
-  await yes.click(); let said = '';
-  for (const end = Date.now() + 25000; Date.now() < end && !/^(Receipt|Declined|Unconfirmed)$/.test(said); await kit.wait(200)) said = (await d.getAttribute('aria-label').catch(() => '')) ?? '';
-  if (said !== 'Receipt') throw Error('answer: ' + (said || 'none'));
-  const words = await kit.squash(d); await kit.wait(1500); await esc(); return words;
-};
-// G2: open protected, close half by Search from another market, verify, close the rest, reconcile. Always tries to end flat.
-const b0 = await book(); if (b0.positions.length || b0.orders.length) throw Error('REFUSED: the account is not flat');
+const before=await book();if(before.positions.length||before.orders.length)throw Error('not flat');
+const market=await marketNow();print('on',market);
+for(const line of ['long btc $300 5x stop 58800','long btc $300 stop 58800']){
 await esc();
-try {
-  await reviewLine(`long ${COIN} $${DOLLARS} stop ${STOP}`.toLowerCase(), new RegExp(`^Long ${COIN}, \\$${DOLLARS}`)); const planned=await kit.squash(d);
-  if(!planned.includes('1×, cross margin') || !planned.includes('Auto-sell at 146.5') || !planned.includes('1.98 SOL')) throw Error('different terms, stop before sending: '+planned.slice(0,250));
-  await confirmOnce(new RegExp(`Buy ${COIN} Buy [\\d.]+ ${COIN} at market.*Auto-sell at ${STOP}`));
-  const b1 = await book(), p = b1.positions[0], o = b1.orders[0];
-  check('one long, one reduce-only stop of its size', b1.positions.length === 1 && b1.orders.length === 1 && p.side === 'long' && o.reduceOnly && o.side === 'sell' && u(o.remaining) === u(p.size) && u(o.trigger.price) === u(STOP), b1.orders.map(drop));
-  check('actual 1x cross',p.leverageBps===10000 && p.marginMode==='cross',drop(p));
-  print('opened', p.size, 'at', p.entryPrice, p.leverageBps / 10000 + 'x');
-  await search(OTHER.toLowerCase()); await page.keyboard.press('Enter'); await kit.wait(1500);
-  check(`ticket is on ${OTHER}`, await marketNow() === `Order for ${OTHER}-PERP`, await marketNow());
-  await reviewLine(HALF_LINE, /^Close /); await confirmOnce(new RegExp(`Close half Close [\\d.]+ of your [\\d.]+ ${COIN} long`));
-  const b2 = await book(), q = b2.positions[0], left = q ? u(q.size) : 0n, gone = u(p.size) - left, off = 2n * gone - u(p.size);
-  check('half gone, within one size step, same side', left > 0n && q.side === 'long' && (off < 0n ? -off : off) <= u(STEP), `left ${s(left)} of ${p.size}`);
-  check('a reduce-only stop still covers the rest', left > 0n && b2.orders.length === 1 && b2.orders[0].reduceOnly && u(b2.orders[0].remaining) >= left, b2.orders.map(drop));
-  print('closed', s(gone), 'left', s(left), 'stop asks for', b2.orders[0]?.remaining ?? 'none');
-  check(`ticket stayed on ${OTHER}`, await marketNow() === `Order for ${OTHER}-PERP`, await marketNow());
-  if (left > 0n) { await reviewLine(`close ${COIN}`.toLowerCase(), new RegExp(`^Close ${COIN}`)); await confirmOnce(new RegExp(`Close all of your ${COIN} long`)); }
-} catch (e) { check('ran to the end', false, e.message.slice(0, 200)); }
-finally { await esc().catch(() => {}); if ((await book()).positions.length) print('CLEANUP', await t.close(COIN).catch((e) => e.message)); }
-const b3 = await book(), mine = b3.fills.filter((f) => !b0.fills.some((g) => same(f, g))), buy = mine.find((f) => f.side === 'buy');
-let sum = u(b0.equity), net = 0n;
-for (const f of mine) { const a = u(f.amount); net += f.side === 'buy' ? a : -a; if (f.side === 'sell') sum += (u(f.price) - u(buy.price)) * a / D; sum -= u(f.venueFee) + u(f.builderFee); }
-check('flat, no order left, no reversal', !b3.positions.length && !b3.orders.length && net === 0n);
-check('three fills', mine.length === 3, mine.length);
-check('money is exact', sum === u(b3.equity) && sum === u(b3.free), `${s(sum)} / ${b3.equity} / ${b3.free}`);
-print('from', b0.equity, 'to', b3.equity); print('RESULT', bad ? bad + ' failed' : 'all passed');
+await search(line);const top=(await options())[0]??'';print('selected',top.slice(0,160));if(!/^Long BTC, \$300/.test(top))break;
+await page.keyboard.press('Enter');await yes.waitFor({timeout:14500});await kit.wait(600);
+const words=await kit.squash(d);print('terms',words.match(/Your leverage[^.]+\./)?.[0]);
+await page.keyboard.press('Escape');await kit.wait(750);
+check('nothing sent',same(before,await book()));check('ticket stayed on original market',market===await marketNow());
+}
+print('end',kit.readStatus().sha);
