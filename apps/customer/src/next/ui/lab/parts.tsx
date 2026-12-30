@@ -262,12 +262,27 @@ const Left = ({ until }: { until: Time | null }): JSX.Element => {
   );
 };
 /** The past of a coin comes once, and whoever asked first waits minutes for it. They see that it goes on, may leave, and lose nothing by it. */
-export function Longer({ wait, name, stop }: { wait: LabWait; name: string; stop?: () => void }): JSX.Element {
+export function Longer({
+  wait,
+  name,
+  stop,
+  reads,
+}: {
+  wait: LabWait;
+  name: string;
+  stop?: () => void;
+  /** Nothing is tested yet: the lab only looks up how far back it could. */ reads?: true;
+}): JSX.Element {
   return (
     <div className="lab-longer">
       <i className="lab-runs" aria-hidden />
       <p role="status">
-        {wait.for === 'past' ? (
+        {reads ? (
+          <>
+            <b>Looking up since when {name} is traded.</b> That happens only once, and <Left until={wait.until} /> Nothing is tested yet.
+            You can look around the app meanwhile: your words wait here.
+          </>
+        ) : wait.for === 'past' ? (
           <>
             <b>Fetching the past prices of {name}.</b> That happens only once, and <Left until={wait.until} /> You can look around the app
             meanwhile: the test goes on by itself, and its answer waits here.
@@ -289,6 +304,7 @@ export function Longer({ wait, name, stop }: { wait: LabWait; name: string; stop
 }
 /** Reads the idea, or says why nobody can now. What was typed stays either way. */
 export function Go({ lab, name }: { lab: Lab; name: string }): JSX.Element {
+  if (lab.reads) return <Longer wait={lab.reads} name={name} stop={() => lab.say(lab.text)} reads />;
   return (
     <footer className="lab-go">
       <button
@@ -418,7 +434,9 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
           {draft.cannot}
         </p>
       ) : null}
-      {lab.waits === null ? (
+      {lab.reads ? (
+        <Longer wait={lab.reads} name={lab.nameOf(draft.coin)} stop={() => lab.say(lab.text)} reads />
+      ) : lab.waits === null ? (
         <footer>
           <button
             ref={yes}

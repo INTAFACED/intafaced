@@ -72,6 +72,8 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
   /** Takes back a yes whose test hasn't begun. Only their own words do that: whoever looks at something else meanwhile still gets their answer. */
   const stop = useRef<AbortController | null>(null);
   const leave = (): void => {
+    // A reading nobody waits for any more has nothing to bring them. A test they said yes to has.
+    if (busy === 'read') stop.current?.abort();
     turn.current++;
     setBusy(null);
     setGone(null);
@@ -134,10 +136,18 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
   function read(words = text, chosen = settings): void {
     if (!words.trim() || away) return;
     if (who?.as === 'visitor') return signIn();
-    const named = coinIn(words, coins);
+    if (busy) return;
+    const named = coinIn(words, coins),
+      taken = (stop.current = new AbortController());
     void ask(
       'read',
-      () => lab.read({ text: words, by: isPine(words) ? 'pine' : 'words', settings: { ...chosen, ...(named ? {} : { coin }) } }),
+      () =>
+        lab.read({
+          text: words,
+          by: isPine(words) ? 'pine' : 'words',
+          settings: { ...chosen, ...(named ? {} : { coin }) },
+          stop: taken.signal,
+        }),
       setDraft,
     );
   }
@@ -161,7 +171,8 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     coins,
     nameOf,
     away,
-    /** What was pressed takes longer than an answer does. */ waits: busy === null ? null : waits,
+    /** The test that was pressed takes longer than an answer does. */ waits: busy === null || busy === 'read' ? null : waits,
+    /** Reading it takes longer: the lab doesn't know the coin yet. */ reads: busy === 'read' ? waits : null,
     /** The same for a test they no longer stand at: it goes on, and comes into their list. */ goesOn: busy === null ? waits : null,
     isVisitor: who?.as === 'visitor',
     draft,
@@ -206,7 +217,7 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
       read(next);
     },
     yes: (nothingKept?: true): void => {
-      if (!draft) return;
+      if (!draft || busy) return;
       stop.current = new AbortController();
       const how = { ...(changes ? { idea: changes } : {}), ...(nothingKept ? { nothingKept } : {}), stop: stop.current.signal };
       void ask('test', () => lab.confirm(draft.id, how), show);

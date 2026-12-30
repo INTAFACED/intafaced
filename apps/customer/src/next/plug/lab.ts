@@ -257,8 +257,13 @@ export interface LabPart {
   tests(idea: string): Live<readonly LabRow[]>;
   test(id: string): Live<LabTest>;
   elsewhere(test: string): Live<LabElsewhere>;
-  /** Reads an idea back. It tests nothing. */
-  read(ask: { readonly text: string; readonly by: 'words' | 'pine'; readonly settings: LabSettings }): Promise<LabAnswer<LabDraft>>;
+  /** Reads an idea back. It tests nothing. `stop`: the words were changed, or they went to something else, while the lab still looked a coin up. */
+  read(ask: {
+    readonly text: string;
+    readonly by: 'words' | 'pine';
+    readonly settings: LabSettings;
+    readonly stop?: AbortSignal;
+  }): Promise<LabAnswer<LabDraft>>;
   /**
    * Tests what somebody said yes to, on $1,000. `idea`: it is a changed version of that one, so it counts as one more try of it. `nothingKept`:
    * they were told that these days hold no final check any more, and want to see them all the same. `stop`: they took it back while it waited for

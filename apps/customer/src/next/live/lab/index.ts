@@ -148,8 +148,11 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
       setWaiting([...waiting.all.filter((one) => one !== mine), ...(next ? [next] : [])]);
       mine = next;
     };
+    // Taken back is over at once for whoever looks, also while the last question is still on its way.
+    const takenBack = (): void => show(null);
+    stop?.addEventListener('abort', takenBack, { once: true });
     try {
-      for (let asked = 0, stumbled = 0; why && asked < MOST_ASKED[why]; asked++) {
+      for (let asked = 0, stumbled = 0; why && !stop?.aborted && asked < MOST_ASKED[why]; asked++) {
         const left = !answer.ok && why === 'past' ? answer.waitSeconds : undefined;
         show({ since, for: why, until: left === undefined ? null : Date.now() + left * 1000 });
         await sleep(AGAIN_MS);
@@ -163,6 +166,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
       }
       return answer;
     } finally {
+      stop?.removeEventListener('abort', takenBack);
       if (mine) show(null);
     }
   }
@@ -271,8 +275,8 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
   const isOther = (user: string): boolean => userId.read() !== user;
   const door: LabNo = { ok: false, words: DOOR, door: true };
 
-  async function readIn(user: string, body: unknown): Promise<LabAnswer<Kept>> {
-    const draft = await ask(LAB_DRAFT, {}, body);
+  async function readIn(user: string, body: unknown, stop?: AbortSignal): Promise<LabAnswer<Kept>> {
+    const draft = await ask(LAB_DRAFT, {}, body, stop);
     if (isOther(user)) return OTHER;
     if (!draft.ok) return noOf(draft);
     const { coin, interval } = draft.data.strategy;
@@ -389,13 +393,13 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
         },
       ),
     ),
-    async read({ text, by, settings }) {
+    async read({ text, by, settings, stop }) {
       const user = userId.read();
       if (user === null) return door;
       const said = settingsOf(settings),
         // Pine brings a name of its own.
         name = by === 'words' ? nameOf(text) : undefined;
-      const kept = await readIn(user, { from: by, text, ...(name ? { name } : {}), ...(said ? { settings: said } : {}) });
+      const kept = await readIn(user, { from: by, text, ...(name ? { name } : {}), ...(said ? { settings: said } : {}) }, stop);
       return kept.ok ? { ok: true, value: draftOf(kept.value.draft, kept.value.rates, kept.value.days, cannot(kept.value)) } : kept;
     },
     async confirm(id, how = {}) {
