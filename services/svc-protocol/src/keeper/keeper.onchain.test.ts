@@ -433,6 +433,18 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     // Nobody can overrule the owner any more, so it is over at once.
     expect((await look()).state).toMatchObject({ next: null, disputedUntil: null, owner: fresh.address });
     expect((await look()).changes.slice(0, 3).map((change) => change.what)).toEqual(['stopped', 'stood', 'named']);
+    const said: Warning['warning'][] = [];
+    const warnings = new ProtectedAccountWarnings({
+      places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl }),
+      store,
+      open: () => watchedChain(rpcUrl),
+      publish: async ({ warning }) => void said.push(warning),
+      onError: (err) => {
+        throw err;
+      },
+    });
+    await warnings.tick();
+    expect(said.slice(-4)).toEqual(['owner_named', 'claim_stopped', 'owner_overruled', 'guardian_stood']);
   }, 90_000);
 
   it('hands on nothing but a signed call to our contract', async () => {

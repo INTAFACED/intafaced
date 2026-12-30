@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { answer } from '@intafaced/follow-sum';
 import { termsSchema, type Look } from '@intafaced/follow-contract';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { answerOf, sumTerms } from '../src/answer.js';
+import { answerOf, soFarOf, sumTerms } from '../src/answer.js';
 import { DELAYS_MS } from '../src/looks.js';
 import { BAR_MS, barsFor, coinsOf, tapeOf, type BarName } from '../src/tape.js';
 import type { BarReading } from '../src/source.js';
@@ -29,7 +29,7 @@ async function look(past: Past, n: number): Promise<Look> {
     terms,
     state: 'ready',
     progress: null,
-    soFar: null,
+    soFar: got.cannot === null ? null : soFarOf(past.reading, sum),
     why: null,
     answer: answerOf(got, { tape, terms, sum, gapsUnknown, bitcoin }),
     askedAt: new Date(NOW).toISOString(),
