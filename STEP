@@ -1,15 +1,10 @@
 globalThis.P = print;
-await page.setViewportSize({ width: 1710, height: 980 });
-globalThis.startOne = async (pg, words) => {
-  await idea(pg, words);
-  await fill(pg);
-  await pg.waitForTimeout(800);
-  await pg.locator('.alone-start button[type=submit]').click();
-  await pg.locator('main.lab.trading').waitFor({ timeout: 90000 }).catch(() => undefined);
-  P('RUN ' + flat(await pg.locator('.lab-answer, .alone-start footer').first().innerText()));
-};
-await startOne(page, 'Buy BTC on the 1 minute chart when the price is above 100, take profit at 0.05%, stop at 1%');
-print('SIGNS ' + JSON.stringify(await X('/sub-accounts', acc(user))).slice(0, 400));
-await startOne(page, 'Buy ETH on the 1 minute chart when the price is above 10, take profit at 5%, stop at 0.05%');
-print('SUBS ' + JSON.stringify(await X('/sub-accounts', acc(user))).slice(0, 600));
+await startOne(page, 'Buy ETH on the 1 minute chart when the price is above 10, take profit at 5%, stop at 0.1%');
+globalThis.SUBSOF = await X('/sub-accounts', acc(user));
+print('SUBS ' + JSON.stringify(SUBSOF));
 await t.snap('two');
+const p = await home('phone');
+globalThis.pp = p.page; globalThis.ph = p;
+await pp.goto(kit.PUBLIC + '/lab');
+await pp.waitForTimeout(5000);
+print('PHONE ' + flat(await pp.locator('main, .ph').first().innerText()).slice(0, 700));
