@@ -1,1 +1,1 @@
-{"runs":[{"name":"d","laws":"laws.tsx","args":["-t","arrows walk through"]},{"name":"all","laws":"laws.tsx","args":[]},{"name":"q","laws":"laws.tsx","args":["-t","under an answer|the search"]},{"name":"sh","laws":"laws.tsx","args":["--sequence.shuffle.tests","--sequence.seed","7"]}]}
+{"runs":[{"name":"all","laws":"laws.tsx","args":[]}]}

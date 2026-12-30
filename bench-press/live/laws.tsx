@@ -2702,6 +2702,7 @@ const QUIET = /^(Copied|Paste$|Hold |It is set|Press a key|Last$)/;
  * whole desk what is in a box is left out: each box is a screen of its own. */
 const DRAWN = '.swatches,.studies,.plot,[aria-label^="Zoom"],[aria-label$=" charts"],.boxMenu,.addGrid,.pick,.summit .boxHost';
 /** The words without what they are about, and where they led on each screen. */
+const UNJ = new Map<string, string>();
 const LEDS = new Map<string, Map<string, string>>();
 const plainly = (says: string): string =>
   says
@@ -3196,6 +3197,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         )
           wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
         if (mean && !mean[1](d)) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
+        if (!mean && typeof d === 'object') UNJ.set(plainly(says).slice(0, 90) + ' => ' + kindOf(d), screen);
       }
       if ((opened.length === 1 && opened[0] instanceof Object) || calls.length === 1) {
         const w = plainly(says),
@@ -3203,6 +3205,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         if (w.length > 1 && d && !/recorded|ten minutes|receipt|without money|too much|somebody else|can look/.test(screen))
           (LEDS.get(w) ?? LEDS.set(w, new Map()).get(w)!).set(screen, d);
       }
+      if (!opened.length && !calls.length && modal() && !modal()!.contains(b)) UNJ.set('W ' + plainly(says).slice(0, 90) + ' => ' + `${modal()!.getAttribute('aria-label')} ${wordsOf(modal()!).slice(0, 60)}`, screen);
       const ends = STANDS.find(([w]) => w.test(says))?.[1],
         stand = here('[aria-label=From],[aria-label=To]').map((x) =>
           wordsOf([...x.querySelectorAll('[aria-checked=true],[aria-pressed=true]')][0] ?? x),
@@ -5818,3 +5821,5 @@ it('the laws met what they are about', () => {
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(3);
 });
+
+it('unj', () => { expect([...UNJ].map((x) => x.join(' @ ')).sort()).toEqual([]); });
