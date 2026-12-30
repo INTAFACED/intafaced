@@ -4,7 +4,8 @@ import type { UserVenueMarket } from './user-venue.js';
 
 type Terms = Pick<UserVenueMarket, 'marginModes' | 'maxLeverageBps' | 'marginTiers' | 'tickSize'>;
 
-const [TWO, THREE, TEN_THOUSAND, HUNDRED] = ['2', '3', '10000', '100'].map(parseAmount) as [Amount, Amount, Amount, Amount];
+const [TWO, THREE] = [parseAmount('2'), parseAmount('3')];
+const [TEN_THOUSAND, HUNDRED] = [parseAmount('10000'), parseAmount('100')];
 /** The worst price an order of a strategy takes, so far from the middle of the book. */
 export const RUN_ENTRY_BPS = parseAmount('30');
 /** A stop named before anything opens gets this much more room than one at its opening: prices come in steps, and costs move. */
