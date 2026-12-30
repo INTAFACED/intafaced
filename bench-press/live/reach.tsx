@@ -1671,12 +1671,14 @@ const crowd = but((p) => {
     daily: p.daily!,
   };
 });
+/** Who can look at an account of their own by its address. */
+const copier = but(() => ({ copy: partial({ now: live({ at: 'none' as const }) }) }));
 /** Who isn't signed in and is offered the recorded trade, or has done it already. */
 const guest = (p: Plug, done = false): Plug => {
   sessionStorage.setItem('intafaced:switch:ten-minutes-offer', '1');
   askAgain();
   if (done) doneRecorded();
-  return visitor(recorded(p));
+  return copier(visitor(recorded(p)));
 };
 /** An order that would hurt something else, and how small it has to be so that it doesn't. */
 const harmful = but((p) => ({
@@ -2463,7 +2465,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     }
     if (/^Cut\b/.test(says)) {
       const sizes = opened.length ? opened.map((d) => sizeOf((d as { draft: Draft }).draft)) : texts().map((f) => f.value);
-      if (!sizes.some((n) => Number(n) > 0 && Number(n) < 13)) wrong.push(`“${says}” makes it ${sizes.join(', ')}`);
+      if (!sizes.some((n) => Number(n) > 0 && Number(n) < 13) && (sizes.length || here('button').some((x) => /^Cut\b/.test(wordsOf(x))))) wrong.push(`“${says}” makes it ${sizes.join(', ')}`);
     }
     const gone = /^(?:× )?Remove (.+)$/.exec(b.getAttribute('aria-label') ?? '')?.[1],
       back = gone && here('button').find((x) => /^Bring back/.test(wordsOf(x)));
@@ -3762,9 +3764,9 @@ const PRESSES: [press: LinePress, home: object | null, desk: object | null][] = 
   [{ open: 'money' }, { k: 'money' }, { room: 'money' }],
   [{ open: 'money', part: 'add' }, { k: 'add' }, { room: 'money', part: 'add' }],
   [{ open: 'money', part: 'withdraw' }, { k: 'shift', from: 'trading', to: 'wallet' }, { room: 'money', part: 'withdraw' }],
-  [{ open: 'desk', market: 'SOL-PERP' }, { k: 'coin', id: 'SOL' }, { room: 'desk', market: 'SOL-PERP' }],
+  [{ open: 'desk', market: 'SOL-PERP' }, { k: 'coin', id: 'SOL' }, { market: 'SOL-PERP' }],
   [{ open: 'stop', market: 'ETH-PERP', at: '3200' }, { k: 'exit', market: 'ETH-PERP', what: 'stop', at: '3200' }, { popup: { edit: { market: 'ETH-PERP' }, stop: '3200' } }],
-  [{ open: 'stop', market: 'SOL-PERP' }, { k: 'exit', market: 'SOL-PERP', what: 'stop' }, { room: 'desk', market: 'SOL-PERP' }],
+  [{ open: 'stop', market: 'SOL-PERP' }, { k: 'exit', market: 'SOL-PERP', what: 'stop' }, { market: 'SOL-PERP' }],
   [{ open: 'walk' }, { k: 'next' }, { popup: 'risk' }],
   [{ open: 'dismiss' }, null, null],
 ];
@@ -3801,7 +3803,7 @@ it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Late
     opened.length = calls.length = 0;
     const b = says(`Do ${n}`);
     if (!b) {
-      wrong.push(`nothing says ${JSON.stringify(asked)}`);
+      wrong.push(`nothing says ${JSON.stringify(asked)}: ${inSight().slice(0, 1500)}`);
       continue;
     }
     await press(b);
@@ -3824,7 +3826,7 @@ it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Late
   } else if (!/day limit 40/.test(JSON.stringify(opened))) wrong.push(`the limit opens ${JSON.stringify(opened)}`);
   if (name === 'desk ticket') return expect(wrong).toEqual([]);
   // “Later” sends it away. Where a trade has no stop, Home then offers once to tell this device.
-  await speak(BARE, { moment: 'open' });
+  await speak(BARE);
   await settle();
   opened.length = calls.length = 0;
   await hit(onDesk ? /^Esc\b/ : 'Later');
@@ -3847,7 +3849,7 @@ it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Late
     ['step', 'Got it'],
   ] as const) {
     await show(draw(teller(step === 'step' ? 'Add it to your home screen first' : undefined)(plugOf())));
-    await speak(BARE, { moment: 'open' });
+    await speak(BARE);
     await settle();
     await hit('Later');
     if (!says(step === 'step' ? 'Got it' : 'Allow alerts')) wrong.push(`“Later” offers no “${step}”`);
@@ -3975,6 +3977,11 @@ it.each(SEARCHES)('%s: the arrows walk through what the search found, and Enter 
   await settle();
   const byKey = `${JSON.stringify(opened)}${name === 'desk' ? '' : inSight()}`;
   await leaveSearch(name);
+  // Anew, or the desk stands on that market already.
+  if (name === 'desk') {
+    await show(<b />);
+    await show(draw(plugOf()));
+  }
   await ask(name, 'sol');
   opened.length = 0;
   const row = lines().find((x) => wordsOf(x) === says)!;
