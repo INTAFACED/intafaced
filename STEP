@@ -1,14 +1,4 @@
 const p = await home('phone'); const P = p.page;
-const s = await P.context().newCDPSession(P); await s.send('Emulation.setTimezoneOverride',{timezoneId:'Asia/Makassar'});
-await P.goto(new URL('/lab', P.url()).href); await P.waitForTimeout(8000);
-const main = () => P.getByRole('main').last();
-await main().getByRole('button',{name:/Over since/}).first().click(); await P.waitForTimeout(6000);
-print('OVER', (await main().innerText()).replace(/\n+/g,' | ').slice(0,500)); await p.snap('over-phone');
-await main().getByRole('button',{name:'See its test'}).click(); await P.waitForTimeout(6000);
-await main().getByRole('button',{name:/Let it trade/}).first().click(); await P.waitForTimeout(6000);
-await main().getByRole('button',{name:'I know that is too little to go by'}).click().catch(()=>{});
-const i = main().locator('input');
-for (const [n,v] of [[0,'500'],[1,'200'],[2,'20'],[3,'100']]) await i.nth(n).fill(v);
-await P.waitForTimeout(4000);
-const x=(await main().innerText()).replace(/\n+/g,' | '); print('START', x.slice(x.indexOf('How much'), x.indexOf('How much')+1100));
-await p.snap('start-limit-phone');
+const box = P.getByRole('combobox',{name:'Search or say what to do'});
+if (await box.count()) { await box.first().click(); await box.first().fill('freeze my account'); await P.waitForTimeout(4000); print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600)); print((await P.getByRole('button').allInnerTexts()).slice(0,12)); }
+else { await P.goto(new URL('/uc/safe', P.url()).href); await P.waitForTimeout(6000); print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900)); print((await P.getByRole('button').allInnerTexts()).slice(0,30)); }
