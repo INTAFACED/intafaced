@@ -1,8 +1,10 @@
 const p = await open('phone'); const pg=p.page; const bp=globalThis.BP; const body = async(x)=>kit.squash(x.page.locator('body'));
-const who = async()=>{ await pg.getByRole('button',{name:/trader_eb/}).last().click(); await kit.wait(500); };
-const amt = async(x)=>pg.getByPlaceholder('0',{exact:true}).first().fill(x);
-await globalThis.ph('Pay'); await amt('1.25'); await who(); await pg.getByPlaceholder('Say what it is for').fill('phone monthly'); await pg.getByRole('button',{name:'Every month'}).click(); await kit.wait(500);
-for (let i=0;i<10;i++) await pg.getByRole('button',{name:'Once less'}).click(); await kit.wait(500); await p.snap('a-ph-repeat-filled');
-await pg.getByRole('button',{name:/^Review/}).click(); await kit.wait(3500); await p.snap('a-ph-repeat-review'); print('REVIEW', (await body(p)).match(/You allow .{0,500}/)?.[0]);
-await globalThis.hold(p); await kit.wait(22000); await p.snap('a-ph-repeat-made'); print('MADE', (await body(p)).match(/every month.{0,300}/g)?.at(-1));
-print(await kit.within(5000, kit.pressable(pg),'x'));
+await pg.getByRole('button',{name:'Stop',exact:true}).click(); await kit.wait(2500); await p.snap('a-ph-stop-confirm'); const s=pg.getByRole('button',{name:/^Stop/}).last(); if(await kit.vis(s)) await s.click(); await kit.wait(5000); await p.snap('a-ph-stopped'); print('STOP', (await body(p)).match(/every month.{0,300}/g)?.at(-1));
+// link, collect on the other phone
+await globalThis.ph('Pay'); await amt(); 
+async function amt(){ await pg.getByPlaceholder('0',{exact:true}).first().fill('0.75'); }
+await pg.getByRole('button',{name:'By link'}).click(); await kit.wait(600); await pg.getByRole('button',{name:/^Review/}).click(); await kit.wait(3500); await p.snap('a-ph-link-review'); await globalThis.hold(p); await kit.wait(18000); await p.snap('a-ph-link-made');
+print('LINK', (await body(p)).match(/Your link.{0,300}/g)?.at(-1));
+await p.ctx.grantPermissions(['clipboard-read','clipboard-write']);
+await pg.getByRole('button',{name:/Copy the link/}).click(); await kit.wait(800); const url = await pg.evaluate(()=>navigator.clipboard.readText()); print('shape', url.replace(/#pay=.*/,'#pay=…'));
+await globalThis.fresh(bp); await bp.page.goto(url); await bp.settle(); await kit.wait(6000); await bp.snap('b-ph-link-open'); await bp.page.getByRole('button',{name:/^Take \$0\.75/}).click(); await kit.wait(25000); await bp.snap('b-ph-link-taken'); print('B', (await body(bp)).match(/link from.{0,200}/)?.[0]);
