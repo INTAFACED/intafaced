@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import type { Holding } from '../../plug.ts';
 import type { Place } from '../../plug/money.ts';
 import { add } from '../../base/dec.ts';
 import { written } from '../../live/money/cents.ts';
@@ -35,4 +36,12 @@ test('the parts of all the money come to the total, and what may leave is still 
   expect(freePart({ ...wallet, read: 'unknown' })).toBe('480.28');
   expect(freePart({ ...wallet, value: '500' })).toBe('480.28');
   expect(freePart({ ...wallet, value: '0.01', mayLeave: '0' })).toBe('0');
+  // Three places share out the cents of the total, and the one with a coin in it can stand two above what may leave of it.
+  const three = written({
+    holdings: [{ asset: 'ETH', where: 'wallet', value: '20.208', price: '1577' } as Holding],
+    places: [place('trading', '100.004'), { ...place('wallet', '7.004'), where: 'spending' }, place('wallet', '20.208')],
+  }).places;
+  expect(three.map((p) => add(p.value, `-${p.mayLeave}`))).toContain('0.02');
+  expect(three.map(freePart)).toEqual(three.map((p) => p.value));
+  expect(freePart({ ...wallet, value: '480.32' })).toBe('480.28');
 });

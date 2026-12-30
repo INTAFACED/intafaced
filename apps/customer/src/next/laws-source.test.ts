@@ -9885,7 +9885,7 @@ ui/phone/room-markets.tsx
   …traded → traded
 ui/phone/room-money.tsx
   # arrives ( → moveOffer.arrives
-  .amount → amount ×2
+  .amount → amount ×3
   =allShortfallInTrading → covered | outsideSafe ×2 | shortfall ×2
   =bills → value
   =blank → size | value | amount
@@ -9893,8 +9893,8 @@ ui/phone/room-money.tsx
   =going → needs
   =held → amount
   =inTransitPos → inTransitToSafe ×2
+  =less → add#1:worth | add#1:amount
   =openSafeEdit → target | suggestedFromBills
-  =ready → amount
   =safeEnabled → safeMoney
   =safeLine → safeMoney
   =safeStatus → value
@@ -9906,7 +9906,7 @@ ui/phone/room-money.tsx
   =unsaid → amount
   =waits → needs
   =whole → round·0·floor | round#0:amount ×2 | round·0·ceil
-  Can leave now → v | amount
+  Can leave now → worth | amount
   MoneyRoom() cash#0 → amount
   Move → moveOffer.amount
   PhoneBillAmount() cash#0 → amount
@@ -9914,6 +9914,7 @@ ui/phone/room-money.tsx
   amount=<PhoneSafeFigure → target | shortfall ×2 | outsideSafe | inTransitToSafe
   arrives (# USDC fee). → moveOffer.fee
   b=<Line → value
+  less → less
   onChange=<input → target.value ×4 | target ×4
   onClick=<button → safeMoney ×2
   repeat(#,minmax(0,1fr)) → max·4 | max#1:min·4 | min#1:length

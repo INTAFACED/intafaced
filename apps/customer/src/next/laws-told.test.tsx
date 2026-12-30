@@ -3802,11 +3802,12 @@ in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2 | 48,620 | 50,990
 in #h @ phone home → +$499 | 48,620 | 50,990 | 149.90 | 158.40
 in #h @ phone own → +$551 | +$499 | +$609
 in at # @ asked my → 149.20
-in trading → $817.55
+in trading → $817.56
 in wallet → $945.00
 in your wallet → 0.02
 isolated @ desk holding → 7
 isolated @ phone trade → 1× | 2× | 3× | 5× | 7× | 10× | 20×
+less → $0.01
 long @ column wide → 5 | +$263.50 | +15.9% | 19,344 | 61.5% | 47,100 | −$539.90 | 6.3% | 55,500 | +$887.31 | 10.4% | +$83.94
 long @ desk market → 0.17 | 5 | +$263.50
 long @ desk whole → 0.17 | 5 | +$263.50
