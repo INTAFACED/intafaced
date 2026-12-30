@@ -1,11 +1,7 @@
-const h = H; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
-await h.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(h.page); await kit.wait(2500);
-await h.page.getByRole('button', { name: 'Sell', exact: true }).first().tap(); await kit.wait(2000);
-await h.page.getByRole('button', { name: 'From my wallet' }).tap(); await kit.wait(1000);
-await h.page.getByRole('textbox', { name: /You sell/ }).fill('5.5'); await kit.wait(3500); print('sell form', await top(h)); await h.snap('sellform');
-await h.page.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(4000); print('sell sure', (await top(h)).slice(0, 300));
-await h.page.getByRole('button', { name: /^Hold to sell/ }).last().click({ delay: 1300 }); await kit.wait(40000); print('sold', (await top(h)).slice(0, 300));
-await h.page.goto(kit.PUBLIC + '/'); await kit.settlePage(h.page); await kit.wait(4000); print('home', (await kit.squash(h.page.locator('.needs').first()))); await h.snap('homestuck');
-await h.page.getByRole('button', { name: /stop sells nothing/ }).first().tap().catch((e) => print(String(e).slice(0, 200))); await kit.wait(1500); print('stuck page', await top(h)); await h.snap('stuck');
-await h.page.getByRole('button', { name: 'Stop it' }).tap(); await kit.wait(14000); print('ended', await top(h)); await h.snap('ended');
-await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(2500); print(await kit.squash(h.page.locator('.from-wallet')));
+await t.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(t.page); await kit.wait(2500);
+await t.page.locator('.s-do button:visible', { hasText: 'Buy' }).first().click(); await kit.wait(1500);
+await t.page.locator('.side .lens button:visible', { hasText: 'From my wallet' }).click(); await kit.wait(800);
+await t.page.locator('.side .big input:visible').fill('50'); await kit.wait(800);
+await t.page.locator('.side .lens button:visible', { hasText: 'Regularly' }).click(); await kit.wait(800);
+const from = Date.now(); await t.page.locator('.side .form > .press:visible').click(); await t.page.getByText('The network takes').first().waitFor({ timeout: 20000 }); print('review after', Date.now() - from);
+print(await kit.squash(t.page.locator('.side .form').last())); await t.snap('week-sure');
