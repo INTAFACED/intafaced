@@ -1,2 +1,3 @@
-const G=globalThis,q=G.ana.p; print('ANA '+(await G.sheet(q)).slice(0,900));
-const f=G.friends; print(f.map(x=>x.name).join(',')); print(await page.evaluate(()=>document.body.innerText.slice(0,1800)));
+const G=globalThis,q=G.ana.p; const who=kit.freshTester(); const f=await kit.openTester({size:'phone',shotName:(x)=>`friend4-${x}.webp`}); await kit.signUp(f,who); await kit.wait(1500); await G.grant(f.ctx); G.friends.push({who,t:f,name:await G.findable(f.page)}); print(G.friends[3].name);
+const box=q.locator('.k-friends').first(); const x=box.getByRole('textbox').first(); await x.fill('@'+G.friends[3].name); await x.press('Enter'); await kit.wait(2500);
+await q.getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(5000); await G.shot(q,'7a-review'); await G.hold(q,'Hold to take it back'); await kit.wait(1500); await G.over(q); await kit.wait(6000); await G.shot(q,'7-heir-has-it'); print('TAKEN '+(await G.sheet(q)).slice(0,900));
