@@ -29,15 +29,16 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
     rooms = useLive(plug.nextDoor ?? NOT_YET),
     here = known(useLive(plug.protected?.here ?? NOT_YET)) === true,
     accounts = known(useLive(plug.protected?.accounts ?? NOT_YET))?.length,
-    wallet = known(useLive(plug.fromWallet?.here ?? NOT_YET)) === true,
     // Whoever's wallet can't send yet isn't led to a form that would turn them away.
     sends = !plug.fromWallet?.sends || known(useLive(plug.fromWallet.sends)) === true,
-    coin = known(useLive(plug.fromWallet?.now ?? NOT_YET))?.coins.find((one) => one !== 'USDC'),
+    coin = known(useLive(plug.fromWallet?.now ?? NOT_YET))?.coins.find((one) => one !== 'USDC') ?? 'ETH',
     also = known(useLive(plug.also ?? NOT_YET)),
     ideas = also?.ideas.filter(({ run }) => run.state === 'running').length ?? 0,
     orders = also?.orders.length ?? 0;
+  // What goes on stands first, so nothing is drawn before that is read: a row would move away under a finger.
+  const waits = !!plug.also && (!also || also.coming);
   return useMemo(() => {
-    if (!person || plug.mode === 'watching' || plug.borrowed || plug.replayAt !== undefined) return [];
+    if (waits || !person || plug.mode === 'watching' || plug.borrowed || plug.replayAt !== undefined) return [];
     const out: Door[] = [],
       door = (name: string, sign: string, does: string, now: string | null, go: () => void): void =>
         void out.push({ name, sign, tells: now ?? does, on: now !== null, go });
@@ -51,13 +52,13 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
       );
     if (leave && rooms && followRuns(plug))
       door(FOLLOW_TITLE, 'people', 'See what copying somebody would have left you.', null, () => leave({ room: 'follow' }));
-    if (wallet && (orders > 0 || (sends && coin !== undefined)))
+    if (orders > 0 || (sends && !!plug.fromWallet && known(rooms)?.some((one) => one.name === 'onchain')))
       door(
         'Order from your own wallet',
         'wallet',
         'It buys at your price or every week, and the coins stay with you.',
         orders ? `${orders === 1 ? 'One order goes' : `${orders} orders go`} on now.` : null,
-        () => open(orders ? { k: 'fromwallet' } : { k: 'swap', id: coin!, way: 'buy', from: 'wallet' }),
+        () => open(orders ? { k: 'fromwallet' } : { k: 'swap', id: coin, way: 'buy', from: 'wallet' }),
       );
     if (here && accounts !== undefined)
       door(
@@ -68,5 +69,5 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
         () => open({ k: 'account', act: { do: accounts ? 'kept money' : 'protect' } }),
       );
     return out.sort((a, b) => Number(b.on) - Number(a.on));
-  }, [plug, leave, person, rooms, here, accounts, wallet, sends, coin, ideas, orders, open]);
+  }, [plug, leave, waits, person, rooms, here, accounts, sends, coin, ideas, orders, open]);
 }

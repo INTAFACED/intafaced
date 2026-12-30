@@ -41,6 +41,7 @@ it('leads to the parts that run for them, says what each does, and puts what goe
             }),
         also: live(
           partial<Also>({
+            coming: false,
             ideas: Array.from({ length: ideas }, () => partial<AlsoIdea>({ run: partial<AlsoIdea['run']>({ state: 'running' }) })),
             orders: Array.from({ length: orders }, () => partial<Also['orders'][number]>({})),
           }),

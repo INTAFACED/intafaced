@@ -1198,7 +1198,7 @@ body {
   }
 }
 /* What a part does is read whole before somebody goes there. */
-.ph .home .door {
+.ph .home .also-can {
   padding-block: 6px;
   & .ln small {
     white-space: normal;
