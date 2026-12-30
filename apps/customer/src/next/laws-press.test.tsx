@@ -44,7 +44,7 @@ import Glass from './ui/glass/index.tsx';
 import Phone from './ui/phone/index.tsx';
 
 import { Times } from './ui/columns/times.tsx';
-import { Engine, Shell } from './ui/desk/core.tsx';
+import { Engine, Shell, useAccountScope } from './ui/desk/core.tsx';
 import { LastOrders, LastPositions } from './ui/desk/parts/LastVisit.tsx';
 import { Lists } from './ui/desk/parts/Lists.tsx';
 import Desktop from './ui/desk/index.tsx';
@@ -2060,6 +2060,11 @@ const parts2 = (state: 'done' | 'refused' | 'unanswered') =>
   ['BTC', 'ETH'].map((c, i) => ({ market: `${c}-PERP`, words: `${c} ${state}`, state: i ? state : ('done' as const) }));
 const accepted = (more: object = {}) =>
   ({ result: 'accepted', filled: '1', price: '3000', orders: ['x1'], protected: false, left: null, ...more }) as Out;
+/** The desk finds a receipt under the account it belongs to, so none is open before that is known, and another account opens its own. */
+function Whose({ children }: { children: ReactNode }): ReactNode {
+  const whose = useAccountScope();
+  return whose && <React.Fragment key={whose}>{children}</React.Fragment>;
+}
 const RECEIPTS: [string, Draft, Out][] = [
   ['a close', { ...CLOSE, market: 'ETH-PERP' }, accepted()],
   [
@@ -2309,16 +2314,18 @@ const SCREENS: Screen[] = [
     null,
     (p) =>
       desk(
-        <PastReceipt
-          kept={
-            {
-              at: NOW - HOUR,
-              out,
-              sealed: { id: 'r1', draft, preview: { ...p.preview(draft), effect: 'closes' }, words: '', until: NOW },
-            } as never
-          }
-          close={() => void opened.push('shut')}
-        />,
+        <Whose>
+          <PastReceipt
+            kept={
+              {
+                at: NOW - HOUR,
+                out,
+                sealed: { id: 'r1', draft, preview: { ...p.preview(draft), effect: 'closes' }, words: '', until: NOW },
+              } as never
+            }
+            close={() => void opened.push('shut')}
+          />
+        </Whose>,
         p,
       ),
   ]),
