@@ -1,0 +1,5 @@
+print(Object.keys(kit.here ?? {}));
+await t.go('/money');
+await page.waitForTimeout(1500);
+await t.snap('money');
+print((await page.locator('body').innerText()).slice(0,2500));
