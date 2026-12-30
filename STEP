@@ -1,5 +1,5 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'Read it back to me'}).click(); await t.draws(8);
-await t.snap('09-readback');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(4).join(' || ').slice(0,300));
+await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(12000);
+await t.snap('10-result');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(200,2000));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(4).join(' || ').slice(0,600));
