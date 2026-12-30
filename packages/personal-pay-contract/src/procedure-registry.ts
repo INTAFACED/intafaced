@@ -29,6 +29,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.LINK_BACK_WORDS,
   m_procedures.LINK_TAKE_BACK,
   m_procedures.OUTCOME_READ,
+  m_procedures.REVIEW_LEAVE,
   m_procedures.OVERVIEW_READ,
 ];
 

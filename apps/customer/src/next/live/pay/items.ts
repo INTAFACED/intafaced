@@ -166,6 +166,14 @@ export function ofLink(l: Link, url: string | null): PayItem | null {
     ...(mine ? { url } : {}),
   };
 }
+/**
+ * How long stopping usually takes, in whole minutes: until its block is one that nothing can change, and a little for getting into it. A network whose newest
+ * blocks lie hours apart is one that stood still, and then nobody can say.
+ */
+export function minutesOf(settlesIn: number | null | undefined): number | null {
+  const minutes = settlesIn == null || settlesIn < 0 ? null : Math.ceil((settlesIn + 30) / 60);
+  return minutes === null || minutes > 60 ? null : minutes;
+}
 /** All of it, the newest first. A share of somebody's own bill stands in that bill, and a payment of a repeat in its repeat. */
 export function itemsOf(o: Overview, urlOf: (link: Link) => string | null): PayItem[] {
   const all = new Map<string, PayItem>();
@@ -177,9 +185,10 @@ export function itemsOf(o: Overview, urlOf: (link: Link) => string | null): PayI
   o.bills.forEach((b) => add(ofBill(b)));
   o.repeats.forEach((r) => add(ofRepeat(r)));
   o.links.forEach((l) => add(ofLink(l, urlOf(l))));
+  const settles = minutesOf(o.standing.settlesIn);
   for (const p of [...o.toAnswer, ...o.sent, ...o.received, ...o.asked])
     if (!billed.has(p.id) && !(p.repeatId && repeated.has(p.repeatId))) add(ofPayment(p));
-  return [...all.values()].sort((a, b) => b.at - a.at);
+  return [...all.values()].map((x) => (x.state === 'stopping' && settles ? { ...x, settles } : x)).sort((a, b) => b.at - a.at);
 }
 /** For so long the service takes the signature of a link after it was made. */
 const LINK_SIGNS_MS = 3_600_000;

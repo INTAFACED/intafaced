@@ -47,10 +47,14 @@ function ofAll(all: readonly Answer[]): Answer {
 const ofLink = ({ state, goes, arrived }: Link): Answer =>
   state !== 'leaving' ? OF_LINK[state] : goes !== 'back' ? PAID : arrived ? NOT_PAID : UNCERTAIN;
 
+export function givenId(given: string): string {
+  const { success, data } = idSchema.safeParse(given);
+  if (!success) throw new Refusal('personal_pay.input_invalid', 'This is not an id.');
+  return data;
+}
 /** Only what this person made or was asked for. Somebody else's id looks like one that was never used. */
 export async function outcomeOf(app: App, who: Who, given: string): Promise<Outcome> {
-  const { success, data: id } = idSchema.safeParse(given);
-  if (!success) throw new Refusal('personal_pay.input_invalid', 'This is not an id.');
+  const id = givenId(given);
   const { sql } = app;
   const about = (what: Outcome['what'], answer: Answer, code: string | null = null): Outcome => ({ id, what, ...answer, code });
   const payment = await mineOf(app, who, id);

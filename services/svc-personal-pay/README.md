@@ -19,6 +19,9 @@ It keeps no money and no key of anybody. It runs on test networks with TEST doll
 **A person, not a name.** A payment holds who is paid and their wallet. When a name means something else than the last time it was paid, the payer has to look
 at it first, also when somebody asks them for money (`src/people.ts`). Whoever is paid sees a payment once it is there, and a request at once.
 
+**Only looked at.** Whoever goes back from a review without confirming it leaves nothing: what nobody signed is dropped (`src/leave.ts`), so no other device of
+theirs takes it for a payment that may still go out. What has a signature always stays.
+
 **Stopped.** Everything that isn't final gets a signature that takes its number away. Until that is final itself the answer is `stopping`. Stopping works
 also while we can't see the network.
 

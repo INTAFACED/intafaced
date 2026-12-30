@@ -1,4 +1,5 @@
 import type { Bill, Link, Overview, Payment, PaymentState, Person, Repeat } from '@intafaced/personal-pay-contract';
+import type { Address } from 'viem';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import type { Db } from './db.js';
@@ -183,6 +184,7 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
       knows && !back && (l.seen === 'collected' || l.collect_to !== null)
         ? { handle: l.collector_handle, handleThen: null, me: collects }
         : null,
+    collectedAt: knows && !back && l.seen === 'collected' ? (l.collected_at?.toISOString() ?? null) : null,
     claimKey: mine ? l.claim_key : null,
     waitsFor: mine && (state === 'sending' || state === 'leaving') ? waiting(l.problem, app) : null,
     openUntil: iso(l.expires),
@@ -220,9 +222,25 @@ export async function heldBy(
   return BigInt(row?.units ?? '0');
 }
 
-export async function overviewOf(app: App, me: string, wallet: string | null): Promise<Overview> {
+/** For so long an overview waits for the network. Whoever looks at their payments isn't kept waiting for one figure. */
+const LOOKS_MS = 2_000;
+/**
+ * What this wallet can pay with. What it has and what is signed away are both of the newest block that we have read, so a payment is in one of the two and
+ * never in both. `null`: nobody can say right now.
+ */
+async function freeOf({ sql, network, head }: App, me: string, wallet: Address | null): Promise<bigint | null> {
+  if (head === null || wallet === null) return null;
+  const tooLong = new Promise<null>((give) => void setTimeout(give, LOOKS_MS, null).unref());
+  const [has, held] = await Promise.all([
+    Promise.race([network.balance(wallet, head.block).catch(() => null), tooLong]),
+    heldBy(sql, me, { before: head.time, wallet, after: head.block }),
+  ]);
+  return has === null ? null : has < held ? 0n : has - held;
+}
+
+export async function overviewOf(app: App, me: string, wallet: Address | null): Promise<Overview> {
   const { sql, network, head } = app;
-  const [mine, theirs, bills, repeats, links, held] = await Promise.all([
+  const [mine, theirs, bills, repeats, links, held, free] = await Promise.all([
     paymentsWhere(sql, sql`p.from_user = ${me} AND (p.kind <> 'repeat' OR p.outcome IS NOT NULL OR p.seen IS NOT NULL)`),
     paymentsWhere(sql, sql`p.to_user = ${me}`),
     sql<BillRow[]>`SELECT * FROM bills WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
@@ -230,6 +248,7 @@ export async function overviewOf(app: App, me: string, wallet: string | null): P
     // Where the money went, and only until that is known where it was to go: two can sign for one link, and one gets it.
     linksWhere(sql, wallet === null ? sql`l.owner = ${me}` : sql`l.owner = ${me} OR coalesce(l.seen_to, l.collect_to) = ${wallet}`),
     heldBy(sql, me, { before: head?.time ?? null }),
+    sees(app) ? freeOf(app, me, wallet) : null,
   ]);
   const [shares, times] = await Promise.all([
     bills.length === 0 ? [] : paymentsWhere(sql, sql`p.bill_id IN ${sql(bills.map((b) => b.id))}`, 1_000),
@@ -251,6 +270,7 @@ export async function overviewOf(app: App, me: string, wallet: string | null): P
       links: app.links,
       seesNetwork: sees(app),
       asOf: head === null ? null : iso(head.time),
+      settlesIn: head === null ? null : Number(head.time - head.finalTime),
     },
     toAnswer: view(mine.filter((p) => open(p) && p.outcome === null)),
     sent: view(mine.filter((p) => !open(p))),
@@ -272,5 +292,6 @@ export async function overviewOf(app: App, me: string, wallet: string | null): P
     ),
     links: links.map((l) => linkOf(app, l, me)).filter((l) => l.from.me || l.collectedBy !== null),
     held: toAmount(held),
+    free: free === null ? null : toAmount(free),
   };
 }

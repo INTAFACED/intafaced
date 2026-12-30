@@ -24,11 +24,13 @@ export function betweenOf(o: Overview): Between {
   o.links.forEach((l: Link) => put(l.transaction, l.from.me ? YOUR_LINK : l.from.handle && `@${l.from.handle}`));
   return by;
 }
-/** What was known of this person's payments stays: a link says only its newest transaction. */
-export function tellBetween(user: string, o: Overview): void {
+/** What was known of this person's payments stays: a link says only its newest transaction. True: something moved since the last time. */
+export function tellBetween(user: string, o: Overview): boolean {
   const was = read.read(),
-    before = 'value' in was && was.value.user === user ? was.value.by : NONE;
-  read.set({ is: 'known', value: { user, by: { ...before, ...betweenOf(o) } }, at: 0 });
+    before = 'value' in was && was.value.user === user ? was.value.by : null,
+    now = betweenOf(o);
+  read.set({ is: 'known', value: { user, by: { ...before, ...now } }, at: 0 });
+  return before !== null && Object.keys(now).some((tx) => !(tx in before));
 }
 /**
  * The contract that holds the money of every link, as the service names it when one is made or opened. It is the same for everybody and says nothing
