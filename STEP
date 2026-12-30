@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await page.waitForTimeout(2500);
-print((await page.locator('[role=dialog]:visible').allInnerTexts()).map(x=>x.replace(/\n+/g,' | ').slice(0,900)));
-await t.snap('23-buy');
+const d = page.locator('[role=dialog]:visible').last();
+await d.getByText('From my wallet',{exact:true}).click(); await page.waitForTimeout(3500);
+print((await d.innerText()).replace(/\n+/g,' | ').slice(0,1500));
+print((await d.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(Boolean));
+await t.snap('24-wallet');
