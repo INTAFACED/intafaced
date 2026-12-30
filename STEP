@@ -1,13 +1,11 @@
-for (const [w,h] of [[1440,900],[5120,1440]]) {
-  await page.setViewportSize({ width: w, height: h }); await page.reload(); await page.waitForTimeout(12000);
-  await t.snap(`charts-${w}`);
-  print(w, await page.evaluate(() => [...document.querySelectorAll('.boxes canvas')].length));
-  await page.locator('.boxes').getByRole('button', { name: /^BTC/ }).first().waitFor();
-  await page.getByRole('button', { name: /^ETH [\d,.]+/ }).first().click(); await page.waitForTimeout(6000); await t.snap(`charts-${w}-eth`);
-  await page.getByRole('button', { name: /^BTC [\d,.]+/ }).first().click(); await page.waitForTimeout(3000);
-}
-const ph = await home('phone'); const p = ph.page;
+t = await home('laptop'); page = t.page;
+await page.setViewportSize({ width: 5120, height: 1440 }); await page.reload(); await page.waitForTimeout(10000);
+print(await page.getByRole('button', { name: /^ETH/ }).evaluateAll(es => es.slice(0,6).map(e => { const r = e.getBoundingClientRect(); return [e.getAttribute('aria-label') || e.textContent.slice(0,40), Math.round(r.x), Math.round(r.y)]; })));
+const row = page.locator('.boxes').getByText('ETH', { exact: true }).first();
+await row.click(); await page.waitForTimeout(5000);
+print(page.url(), (await page.locator('.boxes').innerText()).match(/ETH-PERP|BTC-PERP/g)?.slice(0,3)); await t.snap('wide-eth2');
+await page.locator('.boxes').getByText('BTC', { exact: true }).first().click(); await page.waitForTimeout(3000); print(page.url());
+const p = (await home('phone')).page;
 const got = []; p.on('response', r => { if (r.url().includes('/venue/candles')) got.push(r.status() + ' ' + new URL(r.url()).search); });
-await p.goto(new URL('/coin/ETH', p.url()).href); await p.waitForTimeout(9000); await ph.snap('phone-eth-chart');
-await p.goto(new URL('/coin/BTC', p.url()).href); await p.waitForTimeout(9000); await ph.snap('phone-btc-chart');
-print('phone reads', got.slice(0,6), (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,150));
+for (const c of ['ETH','BTC']) { await p.goto(new URL(`/coin/${c}`, p.url()).href); await p.waitForTimeout(8000); for (const span of ['Week','Day']) { await p.getByRole('button', { name: span, exact: true }).or(p.getByRole('tab', { name: span, exact: true })).or(p.getByRole('radio', { name: span, exact: true })).first().click({timeout:8000}).catch(e=>print('no', span)); await p.waitForTimeout(3000); } print(c, (await p.locator('body').innerText()).replace(/\s+/g,' ').match(new RegExp((c==='ETH'?'Ethereum':'Bitcoin')+'.{0,60}'))?.[0]); await (await home('phone')).snap(`phone-${c}`); }
+print('phone reads', got.length, got.slice(0,6));
