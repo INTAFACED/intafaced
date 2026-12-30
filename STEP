@@ -1,3 +1,4 @@
-globalThis.PR = print; const { l, h } = W; const seen = []; const on = async (r) => { if (/onchain/.test(r.url())) seen.push(new Date().toISOString().slice(17, 22) + ' ' + r.status() + ' ' + r.url().replace(/.*onchain/, '').slice(0, 60) + ' ' + (await r.text().catch(() => '')).slice(0, 160)); };
-h.page.on('response', on); await kit.wait(14000); h.page.off('response', on); print(seen.join('\n')); print(new Date().toISOString(), await W.said(h));
-print(await h.page.evaluate(() => Object.entries(localStorage).filter(([k]) => /goings/.test(k)).map(([, v]) => JSON.parse(v).map((g) => ({ at: g.at, sentAt: g.sentAt, now: Date.now(), never: g.never, heard: g.heard, steps: g.steps.map((s) => s.done), ends: g.ends })))));
+globalThis.PR = print; const { l, h } = W; const seen = []; const on = (r) => seen.push(new Date().toISOString().slice(17, 22) + ' ' + r.method() + ' ' + r.url().replace(/^https?:\/\/[^/]*/, '').slice(0, 110)); const bad = (r) => seen.push('FAILED ' + r.url().slice(-60) + ' ' + r.failure()?.errorText);
+h.page.on('request', on); h.page.on('requestfailed', bad); await kit.wait(12000); h.page.off('request', on); h.page.off('requestfailed', bad); print(seen.length, [...new Set(seen)].slice(0, 25).join('\n'));
+print(await h.page.evaluate(() => [document.visibilityState, document.hasFocus(), navigator.onLine]));
+print('page time', await h.page.evaluate(() => new Date().toISOString()), new Date().toISOString());
