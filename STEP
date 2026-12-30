@@ -1,4 +1,6 @@
 const red=s=>s.replace(/0x[0-9a-fA-F]{8,}/g,'0x[hidden]');
-await page.getByText('What it allows').first().click();
-await page.waitForTimeout(3000);
-const x=await page.locator('[role=dialog]').allInnerTexts(); let s=red(x.join('\n')); if(s.trim().length<50) s=red(await page.locator('body').innerText()); const i=s.search(/permission/i); print(s.slice(Math.max(0,i-300),i+1200));
+globalThis.red=red;
+await page.getByRole('button',{name:/Take everything away/}).first().click();
+await page.waitForTimeout(30000);
+const s=red((await page.locator('[role=dialog]').allInnerTexts()).join('\n')||await page.locator('body').innerText()); const i=s.indexOf('From your wallet'); print(s.slice(i,i+1500));
+await t.snap('taken');
