@@ -1,6 +1,5 @@
-await page.getByRole('button',{name:/What you own/}).first().click(); await page.waitForTimeout(2500);
-await t.snap('own-laptop');
-let b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(b.slice(-1500));
-await page.getByRole('button',{name:/^Ethereum/}).last().click().catch(e=>print('no eth line')); await page.waitForTimeout(2500);
-await t.snap('own-eth-laptop');
-b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(b.slice(-1500));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await t.go('/'); await page.getByText('In the last 24 hours',{exact:true}).locator('visible=true').first().click(); await page.waitForTimeout(2500);
+await t.snap('day-laptop');
+t = await home('phone'); page = t.page; await t.go('/'); await page.getByText('In the last 24 hours',{exact:true}).locator('visible=true').first().click(); await page.waitForTimeout(2500);
+await t.snap('day-phone');
