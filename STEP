@@ -1,10 +1,6 @@
-for (const [name,p] of [['laptop',page],['phone',globalThis.__pg]]) {
-  const c = p.getByRole('button',{name:'Close this page'}).first();
-  if (await c.count() && await c.isVisible()) await c.click(); else await p.keyboard.press('Escape');
-  await p.waitForTimeout(3000);
-  const row = p.getByRole('button',{name:/is protected/}).first();
-  if (!(await row.count())) { print(name+' no row; '+(await p.locator('body').innerText()).slice(0,500)); continue; }
-  print(name+': '+JSON.stringify(await row.innerText()));
-  print(await row.evaluate(e=>[...e.querySelectorAll('*'),e].filter(x=>x.scrollWidth>x.clientWidth+1&&getComputedStyle(x).overflow!=='visible').map(x=>x.textContent)));
-  await p.screenshot({path:'/tmp/bl203/gh/row2-'+name+'.png'});
-}
+const p = globalThis.__pg;
+await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(5000);
+const row = p.getByRole('button',{name:/is protected/}).first();
+print(await row.count());
+if (await row.count()) { await row.scrollIntoViewIfNeeded(); print(JSON.stringify(await row.innerText())); await p.screenshot({path:'/tmp/bl203/gh/row-phone-account.png'}); }
+else print((await p.locator('body').innerText()).slice(-1500));
