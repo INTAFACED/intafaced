@@ -1,5 +1,7 @@
 t = await home('phone'); page=t.page;
 await page.getByRole('button',{name:/Protect your money/}).first().click(); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'Add'}).filter({visible:true}).nth(1).click().catch(e=>print(kit.why(e))); await page.waitForTimeout(2000); await t.snap('protect-friend');
-print((await page.locator('input:visible,textarea:visible').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.placeholder||x.name||x.type))));
-const b=await page.locator('body').innerText(); const i=b.lastIndexOf('Friends who'); print(b.slice(i, i+700));
+await page.getByRole('button',{name:'$500'}).click().catch(()=>{});
+const box = page.getByRole('textbox',{name:/A friend/}).or(page.getByPlaceholder(/A friend/)).first();
+for (const d of ['1','2','3']) { const a='0x'+d.repeat(40); await box.fill(a); await page.getByRole('button',{name:'Add'}).filter({visible:true}).filter({hasText:/^Add$/}).nth(1).click().catch(e=>print(kit.why(e))); await page.waitForTimeout(2500); }
+await t.snap('protect-friends');
+const b=await page.locator('body').innerText(); const i=b.lastIndexOf('A day out of it'); print(b.slice(i, i+900));
