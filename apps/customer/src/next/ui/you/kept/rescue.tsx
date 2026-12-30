@@ -92,7 +92,7 @@ export function Road({
         <p>
           {it.opens === null
             ? old === 'taken'
-              ? `Whoever has your key can take ${sum(account.canTake)} a day now, and everything ${lateOf(account, offer).words}, unless ${it.needed} friends have signed before. From then on nothing leaves for ${long(it.waits)}, and that key can’t stop it.`
+              ? `Whoever has your key can take ${sum(account.byMainKey.aDay)} a day, and everything ${lateOf(account, offer).words}, unless ${it.needed} friends have signed before. From then on nothing leaves for ${long(it.waits)}, and that key can’t stop it.`
               : `Until ${it.needed} of ${account.guardians.length} have signed, everything stays as it is. Then nothing leaves for ${long(it.waits)}, so that anybody who shouldn’t do this is seen.`
             : `By no key, not even theirs. It opens for your new key on ${at(it.opens)}.`}
         </p>
@@ -105,7 +105,7 @@ export function Road({
       >
         <div className={`k-open ${old}`}>
           <span className="k-top">
-            <b>{old === 'taken' ? `${sum(account.canTake)} a day can leave` : 'Nothing changes'}</b>
+            <b>{old === 'taken' ? `${sum(account.byMainKey.aDay)} a day can leave` : 'Nothing changes'}</b>
             <small>until they have signed</small>
           </span>
           <span className="k-line">
@@ -158,7 +158,7 @@ export function Road({
           ? [
               [
                 'It can’t take everything at once',
-                `${sum(account.canTake)} a day is the most, and whatever is bigger waits ${long(offer.waits.slow)}.`,
+                `${sum(account.byMainKey.aDay)} a day is the most, and whatever is bigger waits ${long(offer.waits.slow)}.`,
               ],
               ['It can’t stop your friends', `Once ${it.needed} of them have signed, the key they stole has no say in it.`],
               [
@@ -167,7 +167,10 @@ export function Road({
               ],
             ]
           : [
-              ['Your everyday wallet goes on', `It still pays, up to ${sum(account.canTake)} a day, until your friends have signed.`],
+              [
+                'Your everyday wallet goes on',
+                `It still pays, up to ${sum(account.byMainKey.aDay)} a day, until your friends have signed.`,
+              ],
               [
                 'No friend can do it alone',
                 `It takes ${it.needed} of ${account.guardians.length}, and none of them ever sees a key of yours.`,
@@ -439,8 +442,8 @@ function Meanwhile({
   return (
     <ul className="k-mean">
       <li className="now">
-        <b>{sum(account.canTake)}</b>
-        <span>can leave today, and as much every day until your friends have signed</span>
+        <b>{sum(account.byMainKey.today)}</b>
+        <span>can leave today, and {sum(account.byMainKey.aDay)} every day after until your friends have signed</span>
       </li>
       <li className="now">
         <b>{late.at === null ? long(offer.waits.slow) : dateWords(late.at, { day: 'numeric', month: 'short' })}</b>

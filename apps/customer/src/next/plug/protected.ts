@@ -89,6 +89,8 @@ export interface Account {
   readonly inside: Dec | null;
   /** The most that somebody with the everyday wallet can take today, in dollars. Null: a part of it isn't known. */
   readonly canTake: Dec | null;
+  /** The same for somebody with the main key, who doesn't need an everyday wallet, before what waits for them counts. In dollars. */
+  readonly byMainKey: { readonly today: Dec | null; readonly aDay: Dec | null };
   readonly guardians: readonly Someone[];
   /** So many claim it for a new key. The main key alone can stop that. */
   readonly need: number;

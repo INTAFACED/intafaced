@@ -6,7 +6,7 @@ import type { Account, Deed, Offer, ProtectedOrder, Someone } from '../../../plu
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
-import { atLeast, limitOf, linkHelp, linkTo, long, proposed } from './ends.ts';
+import { atLeast, linkHelp, linkTo, long, proposed } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { helpedNow } from './helping.tsx';
 import { Order } from './order.tsx';
@@ -138,7 +138,7 @@ export const alarmed = (account: Account): boolean =>
 /** What the easiest theft gets. With the wallet that is open here as its owner, as after an inheritance, that is all of it, and no everyday key stands before it. */
 export const riskOf = (account: Account, offer: Offer | null): string =>
   account.key === 'wallet'
-    ? `Whoever has the wallet that is open here can take ${offer ? sum(limitOf(account, offer)) : 'some'} a day, and all of it ${offer ? `after ${long(offer.waits.slow)}` : 'later'}`
+    ? `Whoever has the wallet that is open here can take ${sum(account.byMainKey.aDay)} a day, and all of it ${offer ? `after ${long(offer.waits.slow)}` : 'later'}`
     : `A stolen everyday key could take ${sum(account.canTake)} today`;
 /** The first thing they see of it, in the account beside how they get in. */
 export function State({ go }: { go: Go }): JSX.Element | null {
