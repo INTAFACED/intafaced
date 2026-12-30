@@ -1,10 +1,24 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import type { Address, Hex } from 'viem';
 import { scheduleId, type PlanParams } from '../../src/cow/plan.js';
 import { scanOnce } from '../../src/chain/scanner.js';
 import type { Sql } from '../../src/store/db.js';
+import { orderViews } from '../../src/store/views.js';
 import { answer, eth, invalidate, MemoryDesk, migrated, USDC, usdc, WETH } from './desk.js';
 import { accountOf, MemoryChain, uidOnChain } from './memory-chain.js';
+
+/** What happens just before a page reads how far our copy goes. The scanner's own reads are not held up by it. */
+const before = vi.hoisted((): { cursor: (() => Promise<void>) | null } => ({ cursor: null }));
+vi.mock('../../src/chain/scanner.js', async (original) => {
+  const scanner = await original<typeof import('../../src/chain/scanner.js')>();
+  const readCursor: typeof scanner.readCursor = async (db) => {
+    const first = before.cursor;
+    before.cursor = null;
+    await first?.();
+    return scanner.readCursor(db);
+  };
+  return { ...scanner, readCursor };
+});
 
 /** What happens with ordinary nodes, that answer late, twice, or not at all. */
 const WALLET: Address = '0x00000000000000000000000000000000000a11ce';
@@ -116,6 +130,28 @@ describe('4: a node that forgets what the contracts knew, as an ordinary one doe
       plans: [{ id: stop.id }],
     });
     expect(await answer(desk.view('0x00000000000000000000000000000000000000bb'))).toBe('onchain_desk.chain_unavailable');
+  });
+});
+
+describe('a trade that is written down while the page is being read', () => {
+  it('is never shown without its amounts', async () => {
+    const stop = await placed();
+    await desk.settle();
+    desk.setPrice(1_790);
+    const uid = await uidOf(stop);
+    // For the page a signed order is a row with this number, whoever signed it.
+    await sql`INSERT INTO app_data (hash, document) VALUES ('0x01', '{}')`;
+    await sql`
+      INSERT INTO signed_orders (uid, wallet, kind, sell_token, buy_token, sell_units, buy_units, valid_to, app_data, signature, state)
+      VALUES (${uid}, ${WALLET}, 'limit', ${WETH.address}, ${USDC.address}, ${eth(1).toString()}, ${usdc(1_700).toString()},
+              ${(chain.time + 86_400).toString()}, '0x01', '0x', 'open')`;
+    await desk.settle();
+    expect(chain.settle(uid, ACCOUNT, stop.params, stop.schedule)).toBe(true);
+
+    before.cursor = desk.settle;
+    expect(await orderViews(desk.app, { uid })).toMatchObject([{ state: 'open', fill: null }]);
+    expect(before.cursor).toBeNull();
+    expect(await orderViews(desk.app, { uid })).toMatchObject([{ state: 'filled', fill: { sold: '1' } }]);
   });
 });
 
