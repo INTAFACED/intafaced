@@ -1,6 +1,5 @@
 const p = await home('phone');
-await p.page.getByRole('button',{name:/^Bitcoin 4/}).first().click();
-await p.page.waitForTimeout(5000);
+await p.page.goto(new URL('/trade/futures?symbol=BTC-PERP', p.page.url()).href);
+await p.page.waitForTimeout(6000);
 print(p.page.url().replace(/https?:\/\/[^/]+/,''));
-print(await p.page.getByRole('button').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText).trim().replace(/\s+/g,' ').slice(0,30)).slice(0,40).join(' | ')));
-await p.snap('coin');
+await p.snap('trade');
