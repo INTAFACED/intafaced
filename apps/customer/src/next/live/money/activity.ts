@@ -231,6 +231,8 @@ export function coinsSold(rows: readonly Row[]): Readonly<Record<MarketId, Dec |
   );
 }
 const isSale = (one: Row) => one.sold !== null || one.blind !== null;
+/** A coin itself was bought, and that cost a fee. */
+const isPaidBuy = (one: Row) => one.what === 'trade' && one.cost !== ZERO && !isSale(one) && !/-PERP$/i.test(one.market ?? '');
 function tally(rows: readonly Row[]): { sums: Sums; unread: number } {
   let unread = 0;
   let closed = ZERO;
@@ -592,9 +594,11 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
     [ever, soFar] = [add(ever, dec(earned)!), add(soFar, dec(earned)!)];
     const markets = new Map<MarketId, Scaled>();
     const sales = new Set<MarketId>();
+    const buys = new Map<MarketId, Time>();
     for (const one of day.rows) {
       if (one.market === null) continue;
       if (isSale(one)) sales.add(one.market);
+      else if (isPaidBuy(one)) buys.set(one.market, Math.max(one.at, buys.get(one.market) ?? one.at));
       markets.set(one.market, (markets.get(one.market) ?? ZERO) + one.closed + one.paid + one.cost);
     }
     return {
@@ -611,7 +615,15 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
       lost: day.lost,
       markets: [...markets]
         .filter(([, booked]) => booked !== ZERO)
-        .map(([market, booked]) => ({ market, booked: str(booked), ...(sales.has(market) ? { sold: true as const } : {}) })),
+        .map(([market, booked]) => {
+          const bought = buys.get(market);
+          return {
+            market,
+            booked: str(booked),
+            ...(sales.has(market) ? { sold: true as const } : {}),
+            ...(bought === undefined ? {} : { bought }),
+          };
+        }),
     };
   });
 }
