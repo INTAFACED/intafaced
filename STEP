@@ -1,6 +1,4 @@
 let txt = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
 let btns = async () => (await page.locator('button:visible').evaluateAll(a=>a.map(b=>(b.innerText||b.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim()).filter(Boolean))).slice(8,40);
-if (!page.url().includes('lab')) { await page.getByRole('button',{name:/Test an idea/}).first().click(); await page.waitForTimeout(4000); await page.getByRole('button',{name:/Buy the dip/}).click(); await page.waitForTimeout(2000); }
-print(await page.locator('textarea:visible, input:visible').evaluateAll(a=>a.map(i=>[i.placeholder,i.value].join('/'))));
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(8000);
-print((await txt()).split('Read it back to me').pop().slice(0,900)); print(await btns());
+await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(20000);
+print((await txt()).split('Test an idea').pop().slice(0,1500)); print(await btns());
