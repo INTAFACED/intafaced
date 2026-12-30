@@ -4196,8 +4196,12 @@ it.each(SCREENS)(
       for (const [name, about_, base] of first_) {
         const full = boxesFull;
         boxesFull = name === 'desk' || AS[name] === 'desk';
-        await show(base(plugOf()));
-        await pressAll(about_, name);
+        const from = async (): Promise<void> => {
+          await show(<b />);
+          await show(base(plugOf()));
+        };
+        await from();
+        await pressAll(about_, name, from);
         await show(<b />);
         forget();
         boxesFull = full;
