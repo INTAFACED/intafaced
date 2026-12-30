@@ -1,2 +1,5 @@
-await t.snap('i2');
-print(await page.locator('textarea').first().inputValue().catch(() => 'no box'), page.url());
+await page.getByRole('button', { name: 'Read it back to me' }).click({ timeout: 5000 });
+await new Promise(r => setTimeout(r, 6000));
+const txt = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+print((await txt()).slice(0, 1100));
+await t.snap('i3');
