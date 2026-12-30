@@ -1,17 +1,8 @@
-await page.addInitScript(() => {
-  const inner = window.fetch; window.__new = null; window.__newN = 0;
-  const walk = (o) => {
-    if (Array.isArray(o) && o.length > 60 && o[0]?.highPrice !== undefined) {
-      if (Date.parse(o[1].openAt) - Date.parse(o[0].openAt) === 60000 && Number(o.at(-1).closePrice) > 10000 && Date.now() - Date.parse(o.at(-1).openAt) < 180000) {
-        window.__newN++; window.__new = o.map((c) => [c.openAt, c.openPrice, c.highPrice, c.lowPrice, c.closePrice]);
-      }
-      return;
-    }
-    if (o && typeof o === 'object') for (const v of Object.values(o)) walk(v);
-  };
-  window.fetch = async (...a) => { const res = await inner(...a); if (/candles/.test(decodeURIComponent(String(a[0]?.url ?? a[0])))) res.clone().json().then(walk).catch(() => {}); return res; };
-});
-await page.reload();
-await new Promise(r => setTimeout(r, 15000));
-print(await page.evaluate(() => ({ sockets: window.__ws.length, newN: window.__newN, n: window.__new?.length, row: window.__new?.find(r => r[0].endsWith('T19:33:00.000Z')) })));
-await t.snap('w3');
+const read = () => page.evaluate(() => (document.body.innerText.match(/O\s*\n?[\d,.]+\s*\n?H\s*\n?[\d,.]+\s*\n?L\s*\n?[\d,.]+\s*\n?C\s*\n?[\d,.]+/) || ['none'])[0].replace(/\n/g, ' '));
+for (let x = 2100; x < 2160; x += 3) { await page.mouse.move(x, 600); await new Promise(r => setTimeout(r, 80)); const h = await read(); if (h.startsWith('O 48,248 ')) { print('before', x, h); globalThis.__x = x; break; } }
+const n0 = await page.evaluate(() => { window.__bump = { at: window.__new.find(r => r[0].endsWith('T19:33:00.000Z'))[0], high: '49500' }; window.__ws.forEach((w) => w.close()); return window.__newN; });
+for (let i = 0; i < 30 && (await page.evaluate(() => window.__newN)) === n0; i++) await new Promise(r => setTimeout(r, 1000));
+await new Promise(r => setTimeout(r, 1000));
+print('re-read', n0, await page.evaluate(() => [window.__newN, window.__ws.length, window.__new.find(r => r[0].endsWith('T19:33:00.000Z'))]));
+print('after', await read());
+await t.snap('w4');
