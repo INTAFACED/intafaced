@@ -1,7 +1,6 @@
-const {raw,dl,note,act}=globalThis; const n=async()=>(await raw()).slice(0,24); await kit.wait(1500); await page.keyboard.press('Escape');
-if(!page.url().includes('ETH-PERP')){ await page.getByRole('button',{name:/^ETH 1,/}).first().click(); await kit.wait(1500);} 
+const {raw,dl,note,act}=globalThis; const n=async()=>(await raw()).replace(/buy 0.011.*?4\d{4},? ?/g,''); await kit.wait(2000);
 const form = page.getByRole('form',{name:'Order for ETH-PERP',exact:true}), cta=page.locator('.orderAction .cta'), size=form.getByRole('textbox',{name:'Size'}), lim=form.getByRole('textbox',{name:'Limit price'}), st=form.getByRole('checkbox',{name:/^Auto-(sell|close)$/});
-if(!(await lim.isVisible())) await form.getByRole('button',{name:/^limit$/i}).filter({visible:true}).last().click(); await kit.wait(300);
-await st.setChecked(true); await size.fill('300'); await lim.fill('1400'); await kit.wait(1400); print('11 with a stop', await act()); await cta.click(); await kit.wait(1800); print('11 press', (await dl()).slice(0,130), await n()); await page.keyboard.press('Escape'); await kit.wait(500);
-await st.setChecked(false); await size.fill('12000'); await kit.wait(1500); print('12 over 10,000', await act(), (await kit.squash(form)).slice(0,300)); await t.snap('4-over-10000-reviews');
-await size.fill('9900'); await kit.wait(1500); print('13 9,900', await act());
+await form.getByRole('button',{name:/^Sell/}).first().click(); await kit.wait(300); if(await st.isChecked()) await st.setChecked(false); await size.fill('500'); await lim.fill('1700'); await kit.wait(1500);
+print('14 sell key', await act()); await cta.click(); await kit.wait(3500); print('14 press', await note(), (await dl()).slice(0,100), await n());
+await page.keyboard.press('Control+k'); await page.keyboard.type('one-click trading',{delay:20}); await kit.wait(900); await page.keyboard.press('Enter'); await kit.wait(800); print('15 off', await note(), await dl());
+if(!(await lim.isVisible())) await form.getByRole('button',{name:/^limit$/i}).filter({visible:true}).last().click(); await size.fill('500'); await lim.fill('1710'); await kit.wait(1500); print('15 key', await act()); await cta.click(); await kit.wait(2000); print('15 press', (await dl()).slice(0,90), await n()); await page.keyboard.press('Escape');
