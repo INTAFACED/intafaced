@@ -5444,12 +5444,12 @@ it.each(SEARCHES)('%s: the arrows walk through what the search found, and Enter 
   // Under an answer that has a picture they go from trade to trade in it.
   if (name === 'desk') {
     const probe: unknown[] = [];
-    for (const w of ['what if everything falls 10%', 'what if btc falls 10%', 'what if the market drops 10%', 'if everything falls 10%', 'how safe are my trades', 'which trade is closest to liquidation', 'are my trades protected', 'what are my stops', 'what can I lose', 'what is my risk', 'how much could I lose', 'which trades have no stop']) {
+    for (const w of ['am i safe?', 'am i safe', 'is btc safe?', 'what if btc falls 10% and eth falls 5%', 'what if btc falls to 50000', 'how close am i to liquidation?', 'what if i lose', 'if btc falls 10% what happens to me?','what happens if everything falls 10%?', 'what if everything falls 10%?']) {
       await typeIn(field, w);
       await settle();
       const n = modal()!.querySelectorAll('.ap-row').length;
       await key(field, 'ArrowDown');
-      probe.push([w, n, [...modal()!.querySelectorAll('.ap-row')].findIndex((x) => x.hasAttribute('data-on'))].join('|'));
+      probe.push([w, n, modal()!.querySelectorAll('[role=option]').length, [...modal()!.querySelectorAll('.ap-row')].findIndex((x) => x.hasAttribute('data-on'))].join('|'));
     }
     expect(probe).toEqual([]);
     await typeIn(field, 'what if everything falls 10%');
