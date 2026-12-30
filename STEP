@@ -1,4 +1,10 @@
 const f = page.locator('form.alone-start');
-await f.getByRole('textbox', { name: 'One trade is worth' }).or(f.getByLabel('One trade is worth')).first().fill('5100'); await new Promise(r => setTimeout(r, 800));
-print((await f.locator('#alone-about-each').innerText()));
-await f.getByRole('textbox', { name: 'One trade is worth' }).or(f.getByLabel('One trade is worth')).first().fill('5000'); await new Promise(r => setTimeout(r, 500));
+const big = f.getByRole('button', { name: 'I want them that large' });
+const set = async (label, v) => { await f.getByRole('textbox', { name: label }).or(f.getByLabel(label)).first().fill(v); await new Promise(r => setTimeout(r, 500)); };
+const state = async (tag) => print(tag, (await big.count()) ? await big.getAttribute('aria-pressed') : 'no-ask', 'go-disabled', await f.locator('button[type=submit]').isDisabled());
+if ((await big.getAttribute('aria-pressed')) !== 'true') await big.click(); await state('yes for 5000/6000');
+await set('One trade is worth', '4900'); await state('each 4900');
+await set('One trade is worth', '5000'); await state('each back');
+await big.click(); await set('It gets', '6000.00'); await state('money written 6000.00');
+await set('It gets', '6100'); await state('money 6100');
+await set('It gets', '6000'); await state('money back');
