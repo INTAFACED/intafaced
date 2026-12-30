@@ -137,6 +137,15 @@ export function atTheBell(text: string, note: (words: string) => void): string {
   return s;
 }
 
+/** "3% below its open", with no candle named anywhere: nobody means the open of an hour the lab picked by itself. */
+export const itsOpen = (s: string): string =>
+  /\b(?:candles?|bars?|charts?|time ?frame|tf|hourly|daily|weekly|intraday|\d+ ?(?:m|h|minute|hour))\b/.test(s)
+    ? s
+    : s.replace(
+        /(\d % (?:above|below|over|under|higher than|lower than|up from|down from|off|from)) (?:its|the) (?:open|opening price|opening)(?= (?:[.,;|)]|and|or|then|with|stop|buy|sell|short|go)(?: |$)|$)/g,
+        '$1 the open of the day',
+      );
+
 const PACE = '(fast|quick|short|slow|long)(?:er)?';
 const LINE = '(?:average|ema|sma|ma)';
 

@@ -1,4 +1,4 @@
-import { allDay } from './days.js';
+import { allDay, leavesADayLate, lookedAtThen } from './days.js';
 import { atTheBell, inPercent, inTheMiddle, withVolume } from './shorthand.js';
 import { gistOf } from './gist.js';
 import { HUNDRED_PERCENT, type Said } from './said.js';
@@ -1732,8 +1732,11 @@ class Builder {
       }
       case 'touch':
         return this.touch(c, as);
-      case 'inTurn':
-        return line.and(line.ago(this.expr(c.first, as), 1), this.expr(c.second, as));
+      case 'inTurn': {
+        // "2 green candles after 3 red ones": the red ones ended before the first green one, and not one candle ago.
+        const second = this.expr(c.second, as);
+        return line.and(line.ago(this.expr(c.first, as), inARow(second)), second);
+      }
       case 'at': {
         if (as.enter && c.up === null && !c.soft)
           return this.fail(`say from which side it comes, as "when it rises above ${c.level}" or "when it falls below ${c.level}"`);
@@ -2259,7 +2262,14 @@ function readOnce(
           '',
           'this market trades a thousand coins at a time, so its price is 1,000 times higher. Name the coin as the exchange does, with a "k" before it, and its price',
         );
-      const day = allDay(said.rules, { s, interval, notes: said.notes });
+      const day = allDay(lookedAtThen(said.rules), { s, interval, notes: said.notes });
+      const [justAfter] = JUST_AFTER.exec(s) ?? [];
+      if (justAfter !== undefined) throw new Doubt(justAfter, 'say how long after that, as "when it is down 2% in 1 hour at 01:00 UTC"');
+      if (leavesADayLate(day.rules, interval))
+        throw new Doubt(
+          '',
+          'this is looked at when a day ends, so it goes in at the end of a day and cannot leave on that same day. Say "sell after 1 day", or a rule that is seen by the hour, as "when it is up 3% in 4 hours"',
+        );
       return {
         said: { ...said, rules: day.rules, notes: [...notes, ...day.notes] },
         named: [...t.named],
@@ -2309,6 +2319,9 @@ function readOnce(
   heldAgainst(heard, said);
   return said;
 }
+/** "Drops 2% right after midnight": the fall comes after that time, and the lab would look at the day before it. */
+const JUST_AFTER =
+  /\d %(?: \w+){0,4} (?:right|just|shortly|soon|directly|straight) after (?:(?:the|at) )*(?:midnight|noon|\d|ny_|london_|new york|open)/;
 /** What a line is called, and what stands in the rules where it was read. */
 const NAMED: readonly (readonly [RegExp, RegExp])[] = [
   [/\brsi\b/, /"rsi"/],
@@ -2341,12 +2354,28 @@ function isNever(e: Expr): boolean {
   if (ways.some(([way, of]) => way === 'crossover' && ways.some(([other, its]) => other === 'crossunder' && its === of))) return true;
   return times.some(([clock, at], i) => times.slice(i + 1).some(([other, then]) => other === clock && then !== at));
 }
+/** How many candles a rule needs that is the same on each of them: 3 for "3 green candles", and 1 for any other. */
+function inARow(e: Expr): number {
+  const all = (x: Expr): Expr[] => ('op' in x && x.op === 'and' && 'b' in x ? [...all(x.a), ...all(x.b)] : [x]);
+  const [first, ...more] = all(e);
+  const same = JSON.stringify(first);
+  return more.every((x) => 'of' in x && JSON.stringify(x.of) === same) ? more.length + 1 : 1;
+}
 /** One thing above and below the same line, or above 70 and below 30: said by somebody, one of the two was meant for something else. */
 function isAgainstItself(e: Expr): boolean {
-  const both = (x: Expr): Expr[] => ('op' in x && x.op === 'and' && 'b' in x ? [...both(x.a), ...both(x.b)] : [x]);
-  const sides = both(e).flatMap((x) => {
+  // Each with how many candles ago it has to be so: the same candle is never red and green.
+  const both = (x: Expr, ago = 0): (readonly [Expr, number])[] =>
+    'op' in x && x.op === 'and' && 'b' in x ? [...both(x.a, ago), ...both(x.b, ago)] : 'of' in x ? both(x.of, ago + x.ago) : [[x, ago]];
+  const sides = both(e).flatMap(([x, ago]) => {
     if (!('op' in x) || !('b' in x) || !/^[<>]=?$/.test(x.op) || 'clock' in x.a || 'num' in x.a) return [];
-    return [{ over: x.op.startsWith('>'), of: JSON.stringify(x.a), line: JSON.stringify(x.b), at: 'num' in x.b ? Number(x.b.num) : null }];
+    return [
+      {
+        over: x.op.startsWith('>'),
+        of: `${ago} ${JSON.stringify(x.a)}`,
+        line: JSON.stringify(x.b),
+        at: 'num' in x.b ? Number(x.b.num) : null,
+      },
+    ];
   });
   return sides.some(
     (x) => x.over && sides.some((y) => !y.over && y.of === x.of && (y.line === x.line || (x.at !== null && y.at !== null && x.at >= y.at))),

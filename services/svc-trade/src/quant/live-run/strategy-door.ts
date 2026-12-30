@@ -357,6 +357,8 @@ export class StrategyDoor {
     // One press on two devices is one start. What decides is the step that stores it; this only saves a signature.
     const stands = run ? null : await signals.store.ofSame({ ...input, userId: principal.userId, runId });
     if (stands !== null) return { run: await this.get(principal, stands), sign: null, test: null };
+    // Before the first step too: no account opens and no fee is agreed to for somebody who froze theirs.
+    if (!run || run.state === 'signing') await this.deps.live.assertNotFrozen(principal, 'a start');
     const { told, asked } =
       input.source === 'trader'
         ? await this.toFollow(principal, input, { signals, run })

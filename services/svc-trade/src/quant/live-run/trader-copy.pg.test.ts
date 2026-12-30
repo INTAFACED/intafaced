@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { TestDatabase } from '@intafaced/db';
 import { compare, formatAmount, parseAmount as a } from '@intafaced/ledger-client/money';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
-import { madeUpTrader, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
+import { madeUpTrader, moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 import type { RunKey } from './signal-store.js';
 
 const COINS = ['BTC', 'ETH', 'SOL'];
@@ -230,6 +230,60 @@ describe('a run that follows a trader', () => {
     expect((await looks(90, next)).held).toEqual({ BTC: '0.03' });
     expect((await looks(12, next)).held).toEqual({});
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'trader_unread' });
+  });
+
+  // Catches: a copy that ends as "nobody could see them" a second after they were seen, because another process bought something the last answer of this
+  // one knows nothing about. That happens whenever a new version of the service starts beside the old one.
+  it('goes on when another process opened something since it asked last', async () => {
+    const { w, trader, looks, run } = await follows();
+    trader.holds('BTC', '0.03');
+    expect((await looks()).held).toEqual({ BTC: '0.03' });
+    trader.holds('ETH', '0.02');
+    w.wait(500);
+    await w.process().runs.tick();
+    w.wait(500);
+    await w.first.runs.tick();
+    expect((await w.look(run.subAccount)).held).toEqual({ BTC: '0.03', ETH: '0.02' });
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+    trader.state.isSilent = true;
+    expect((await looks(98)).held).toEqual({ BTC: '0.03', ETH: '0.02' });
+    expect((await looks(6)).held).toEqual({});
+  });
+
+  // Catches: a copy that ends as unseen in the very look in which its trader is seen again: the service was away for hours, the first answer comes late,
+  // and what was known before it is taken together with what is known after it.
+  it('goes on when the first answer after hours comes while it already decides', async () => {
+    const trader = madeUpTrader();
+    const late = moment();
+    let isLate = false;
+    const w = signalWorld(db.sql, {
+      coins: COINS,
+      trader,
+      asksTrader: async (question) => {
+        if (isLate) await late.is;
+        return trader.asks(question);
+      },
+    });
+    worlds.push(w);
+    for (const coin of COINS) w.price(10_000, coin);
+    const run = await w.follows(trader.followId);
+    trader.holds('BTC', '0.03');
+    w.wait(3_000);
+    await w.first.runs.tick();
+    trader.holds('BTC', '0.02');
+    isLate = true;
+    const answered = w.first.store.answeredOf.bind(w.first.store);
+    vi.spyOn(w.first.store, 'answeredOf').mockImplementation(async (...asked) => {
+      late.now();
+      await new Promise(setImmediate);
+      return answered(...asked);
+    });
+    w.wait(3 * 60 * 60_000);
+    await w.first.runs.tick();
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+    w.wait(3_000);
+    await w.first.runs.tick();
+    expect((await w.look(run.subAccount)).held).toEqual({ BTC: '0.02' });
   });
 
   // Catches: a silence with nothing open that ends a copy.

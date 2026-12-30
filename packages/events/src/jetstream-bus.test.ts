@@ -109,6 +109,29 @@ describe.skipIf(!available)('JetStreamEventBus — the at-least-once contract ev
     expect(attempts).toBe(2);
   });
 
+  // Catches: somebody who goes on as if every event from before was read, while one is still being worked on or waits for its next try.
+  it('says how many events a subscriber still has to finish', async () => {
+    const b = await bus();
+    const [first, second] = [user(), user()];
+    let goes: () => void = () => undefined;
+    const mayGo = new Promise<void>((is) => (goes = is));
+    let tries = 0;
+    const waits = await b.subscribe(
+      'userCreated',
+      async (p) => {
+        if (p.userId === first.userId) await mayGo;
+        if (p.userId === second.userId && (tries += 1) < 2) throw new Error('TEST: not yet');
+      },
+      { durable: `d-${randomUUID().slice(0, 8)}` },
+    );
+    await b.publish('userCreated', first);
+    await b.publish('userCreated', second);
+    await vi.waitFor(async () => expect(await waits.behind()).toBeGreaterThanOrEqual(2), { timeout: 8_000, interval: 25 });
+    goes();
+    await vi.waitFor(async () => expect(await waits.behind()).toBe(0), { timeout: 8_000, interval: 25 });
+    expect(tries).toBe(2);
+  });
+
   it('says so, once, when it gives up — the message is otherwise abandoned in silence', async () => {
     const b = await bus();
     const payload = user();
