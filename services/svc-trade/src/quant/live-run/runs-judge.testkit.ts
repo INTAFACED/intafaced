@@ -696,6 +696,13 @@ export class RunsJudge {
     return most?.words ?? 0;
   }
 
+  /** The last look sent an order, so nobody has looked at what that one cost. */
+  async hasJustSent(): Promise<boolean> {
+    const [sent] = await this.of.sql<{ is: boolean }[]>`
+      SELECT EXISTS (SELECT 1 FROM trade.quant_live_run_orders WHERE user_id = ${this.of.world.userId} AND created_at >= ${new Date(this.now)}) AS is`;
+    return sent?.is === true;
+  }
+
   /**
    * After a few looks with nothing in their way everything that had to happen has happened. `since`: when they began. Null: not all of them were a
    * minute apart, so what takes two far looks isn't asked.
