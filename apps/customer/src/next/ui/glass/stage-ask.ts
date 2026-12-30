@@ -8,7 +8,7 @@ import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
-import { badNumberIn, numbersIn, priceWord, unclearDollars } from '../../base/command/numbers.ts';
+import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
@@ -328,6 +328,18 @@ function payOf(plug: Plug, words: string): Opens | null {
  */
 export function formsOf(plug: Plug, words: string): readonly Opens[] {
   if (unclearDollars(words)) return [];
+  const all = formsIn(plug, words);
+  // No form fills in one dollar for "1.000" where a thousand may be meant: the line itself asks which.
+  return all.length && readsAsDollars(words, (line) => formsIn(plug, line).map(({ page }) => dollarsIn(page))) ? [] : all;
+}
+/** The dollars a form is filled in with. Null: none, or its amount counts coins. */
+function dollarsIn(page: Page): string | null {
+  if (page.k === 'pay' || page.k === 'trade' || page.k === 'margin' || page.k === 'shift') return page.amount ?? null;
+  if (page.k === 'people' || page.k === 'send') return !page.asset || page.asset === 'USDC' ? (page.amount ?? null) : null;
+  // Its own field counts a bare number in dollars where something is bought, and in coins where it is sold.
+  return page.k === 'swap' && (page.way === 'buy' || page.amount?.startsWith('$')) ? (page.amount?.replace('$', '') ?? null) : null;
+}
+function formsIn(plug: Plug, words: string): readonly Opens[] {
   const paid = payOf(plug, words);
   if (paid) return [paid];
   const typed = inOurWords(ownMoney(words));
@@ -335,7 +347,7 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   // Read grouped amounts before the spoken reader can turn the decimal comma in "1.000,50" into a second point.
   const line = plug.say?.(numbersIn(typed), null, { owns: true }),
     meant = line?.meant;
-  if (meant === null) return [];
+  if (meant === null || line?.problems.some((p) => asksWhichDollars(p.words))) return [];
   // As it was typed: its capitals are what tells a typing mistake.
   const text = meant ?? typed,
     shelf = marketsOf(plug),

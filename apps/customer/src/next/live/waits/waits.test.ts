@@ -301,6 +301,17 @@ describe('what the service is asked to keep', () => {
     });
   });
 
+  // Catches: an order that waits with a risk of $1, or with none of it asked, where a thousand may be meant (#20693). Its price stays what it says.
+  it('keeps no order that waits with a dollar amount that can be two', () => {
+    const { waits } = world().page();
+    for (const act of ['long btc risk 1.000 stop 2%', 'buy btc with $1.000 stop 2%'])
+      expect(waits.look(`if btc falls to 44.000k, ${act}`, 'BTC-PERP'), act).toMatchObject({ ask: null, problem: 'Type 1 or 1000.' });
+    expect(waits.look('if btc falls to 44.000k, long btc risk 1000 stop 2%', 'BTC-PERP')).toMatchObject({
+      words: 'BTC falls to 44,000',
+      problem: null,
+    });
+  });
+
   it('asks when a number could be the price as well as the distance', () => {
     expect(world().page().waits.look('if btc drops 20000, close half', 'BTC-PERP')).toMatchObject({
       ask: null,
