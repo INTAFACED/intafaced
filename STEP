@@ -1,19 +1,14 @@
 const lab = page.locator('main.lab');
-for (const name of ['Against the crowd','Bet on a fall','Buy the breakout']) {
-  await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(1500);
-  await page.getByText(name, {exact:true}).click(); await page.waitForTimeout(800);
-  let rb = page.getByRole('button',{name:'Read it back to me'}); if (await rb.isVisible().catch(()=>false)) await rb.click();
-  await page.getByRole('button',{name:'Yes, test this'}).click({timeout:25000});
-  await lab.getByText('Copy the answer').waitFor({timeout:120000});
+const run = async (label) => {
+  const skip = page.getByRole('button',{name:'Test these days without a final check'}); if (await skip.isVisible().catch(()=>false)) await skip.click();
+  await page.waitForTimeout(1500);
+  await page.getByRole('button',{name:'Yes, test this'}).click({timeout:30000});
+  await lab.getByText('Copy the answer').waitFor({timeout:400000});
   await page.waitForTimeout(2000);
   const txt = await lab.innerText();
-  print(name, '=>', txt.split('\n').filter(Boolean).slice(3,8).join(' / '));
-  const h = await page.evaluate(()=>[...document.querySelectorAll('main.lab *')].filter(e=>e.children.length===0&&/^(made|lost) /.test(e.textContent)).map(e=>e.textContent+' '+getComputedStyle(e).color));
-  print(h);
-  await t.snap(name.replace(/ /g,'-'));
-  if (/lost \$/.test(txt.slice(0,400))) break;
-}
-await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(2500);
-print((await lab.innerText()).split('Your ideas').slice(1).join('|'));
-print(await page.evaluate(()=>[...document.querySelectorAll('main.lab *')].filter(e=>e.children.length===0&&/[+−-]\$?\d.*%?$/.test(e.textContent)).map(e=>e.textContent+' | '+getComputedStyle(e).color+' | '+e.className)));
-await t.snap('list');
+  print(label, '=>', txt.split('\n').filter(Boolean).slice(3,8).join(' / '));
+  print(await page.evaluate(()=>[...document.querySelectorAll('main.lab *')].filter(e=>e.children.length===0&&/^(made|lost) /.test(e.textContent)).map(e=>e.textContent+' '+getComputedStyle(e).color)));
+  return txt;
+};
+await run('short');
+await t.snap('short');
