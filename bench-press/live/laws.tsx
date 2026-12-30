@@ -987,6 +987,8 @@ afterEach(() => {
   const broken = broke.splice(0);
   watcher.disconnect();
   act(() => root.unmount());
+  // The charts share one clock: a picture that never came would keep it waiting in every test after this one.
+  vi.advanceTimersByTime(400);
   for (const t of timesOf.values()) t.close();
   timesOf.clear();
   box.remove();
@@ -3790,7 +3792,7 @@ it('what a mouse chooses as it goes down, the keyboard chooses too', async () =>
       await show(<b />);
       await show(draw(plugOf()));
       const says = wordsOf(b());
-      if (!(await does(() => b().click()))) wrong.push(`Enter on “${says}” does nothing`);
+      if (!(await does(() => b().click()))) wrong.push(`Enter on “${says}” does nothing ${kind} ${b().outerHTML.slice(0, 300)}`);
       await show(<b />);
       await show(draw(plugOf()));
     }
