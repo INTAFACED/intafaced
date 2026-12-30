@@ -89,7 +89,8 @@ const saysOf = (it: Where, all: number): string =>
 const pastOf = (it: Where, now: number): number =>
   it.opens === null ? 0 : Math.max(0, Math.floor((now - it.opens) / (DAY * 1000) + it.waits / DAY));
 /** Whole dollars where there are no cents, and every cent where there are. */
-export const sum = (of: Dec | null): string => cash(of, false, of !== null && cmp(of, round(of, 0, 'floor')) === 0 ? 0 : 2);
+export const sum = (of: Dec | null): string =>
+  of === null ? 'an unknown amount' : cash(of, false, cmp(of, round(of, 0, 'floor')) === 0 ? 0 : 2);
 const FEW = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
 
 /** The big picture on the Mac: from today until it is theirs again, with what can leave on the way. */

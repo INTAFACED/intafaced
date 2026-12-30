@@ -1,7 +1,7 @@
 /** Protected money as it is now: what is in it, what a stolen everyday wallet could take today, whatever waits, and everything that can be changed about it. */
 import { useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
-import { protectedWords, restsWords } from '../../../base/protected-said.ts';
+import { closedWords, protectedWords, restsWords } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Account, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -192,7 +192,7 @@ export function State({ go }: { go: Go }): JSX.Element | null {
                 ? 'Something waits. Look at it now'
                 : comesHere(account)
                   ? 'It can come to this device now'
-                  : protectedWords(account.inside, sum)}
+                  : protectedWords(account, sum)}
               <small>
                 {account.restsUntil !== null
                   ? 'Nothing leaves at the moment'
@@ -254,7 +254,10 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
       {account.key === null || account.key === 'other' ? <FindKey account={account} /> : null}
       <TakeOver account={account} phone={phone} />
       <div className="k-now">
-        <h1>{account.inside === null ? 'Not all of it can be read' : sum(account.inside)}</h1>
+        <h1>{account.inside === null ? 'Not all of it can be read' : `${account.whole ? '' : 'At least '}${sum(account.inside)}`}</h1>
+        {account.whole ? null : (
+          <p>Not everything about this account could be read, so a coin or something that waits can be missing here.</p>
+        )}
         <p>
           {account.restsUntil !== null
             ? // a claim that stands is told right above, with both of its times
@@ -335,12 +338,16 @@ function Change({
     return (
       <>
         <SendIn account={account} offer={offer} phone={phone} />
-        <p className="y-lead">Or send it here from any wallet, on {account.network} only.</p>
-        {phone ? null : <Square of={account.address} label="The address as a code" />}
-        <p className="k-address">{account.address}</p>
-        <Press quiet press={() => void navigator.clipboard.writeText(account.address)}>
-          Copy the address
-        </Press>
+        {closedWords(account) === null ? (
+          <>
+            <p className="y-lead">Or send it here from any wallet, on {account.network} only.</p>
+            {phone ? null : <Square of={account.address} label="The address as a code" />}
+            <p className="k-address">{account.address}</p>
+            <Press quiet press={() => void navigator.clipboard.writeText(account.address)}>
+              Copy the address
+            </Press>
+          </>
+        ) : null}
       </>
     );
   if (what === 'Everyday wallet')

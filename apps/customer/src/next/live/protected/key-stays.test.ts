@@ -531,6 +531,20 @@ describe('whose account it is', () => {
     wallets = { open: null, known: WALLET };
     expect(await plug.help(SAFE, '')).toMatchObject({ refused: 'protected.not_shown' });
   });
+  // Catches: dollars that go in on the word of a page that is a few seconds old, or while nobody can say how it stands.
+  it('says right before dollars go in whether they would stay with their owner', async () => {
+    await known(plug.offer);
+    const quiet = stateOf(other, WALLET, [SHOP, friends[0]!.address, friends[1]!.address])!;
+    state = quiet;
+    expect(await plug.takesIn(SAFE)).toBe(true);
+    const claims = { owner: other, from: NOW + 5, until: NOW + 9, byGuardians: true, overrules: false };
+    for (const now of [{ next: claims }, { heir: SHOP, silence: 1, heirFrom: NOW + 9 }, { disputedUntil: NOW + 9 }]) {
+      state = { ...quiet, ...now };
+      expect(await plug.takesIn(SAFE)).toMatchObject({ refused: 'protected.closed' });
+    }
+    state = null;
+    expect(await plug.takesIn(SAFE)).toMatchObject({ refused: 'protected.none' });
+  });
   // The heir comes with the wallet that is open, has no main key, and names no wallet for every day yet.
   it('goes to the heir by the wallet that is open, and no main key signs', async () => {
     const theirs = stateOf(other, other, [SHOP, friends[0]!.address, friends[1]!.address])!;
@@ -671,7 +685,11 @@ describe('whose key and whose claim it is', () => {
     expect(await plug.follow(SAFE)).toBe(true);
     await vi.waitFor(async () => expect(await yours()).toBe(false));
     expect(await plug.ask(SAFE, 'lost')).toHaveProperty('refused', 'protected.claimed');
-    expect(await plug.ask(SAFE, 'taken')).toMatchObject({ overrules: true });
+    const asks = await plug.ask(SAFE, 'taken');
+    expect(asks).toMatchObject({ overrules: true });
+    // It ends with a day, so the same question later that day is the same link, also in a browser that forgot the first one.
+    const { until } = asks as Request;
+    expect([until % 86_400, until - NOW > 5 * 86_400, until - NOW <= 6 * 86_400]).toEqual([0, true, true]);
   });
   it('is known again by the key that was shown, with another phone and the wallet switched off', async () => {
     state = { ...stateOf(thief, WALLET, [])!, daily: null };
