@@ -1,9 +1,2 @@
-const who = kit.freshTester(), hidden = [who.email, who.token, who.password];
-const b = await kit.openTester({ out: '/tmp/second-person', hidden, size: 'laptop', shotName: (x) => 'b-' + x });
-await kit.invite(b); await kit.signUp(b, who);
-let w = null; await kit.getFunded(b, { onWallet: (x) => { w = x; } }).catch((e) => print(kit.why(e)));
-globalThis.B = b; globalThis.BW = who;
-print('second person ready', !!w);
-await t.go('/money'); await t.settle();
-await t.snap('a-money');
-print((await page.locator('main').first().innerText()).slice(0, 2500));
+print(Object.keys(kit).join(' '));
+print(Object.keys(t).join(' '));
