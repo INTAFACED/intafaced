@@ -1,19 +1,23 @@
 try{const f=t.f,wait=kit.wait,s=kit.squash,k=page.keyboard,btn=(name,within=page)=>within.getByRole('button',{name,exact:true}).filter({visible:true}).first();page.setDefaultTimeout(5500);
-t.trades=async(path,log)=>{
-if(path){await page.goto(path,{waitUntil:'domcontentloaded'});await f.expectFront(page,'next')}
-const list=page.getByRole('region',{name:'What happened',exact:true})
-await list.getByRole('tab',{name:'Trades',exact:true}).click({timeout:10000})
-await list.getByRole('button').filter({hasText:'ETH'}).nth(2).waitFor({timeout:8500})
-await wait(650)
-log(path??'activity',(await s(list)).slice(0,250))
-return list
-}
 const list=await t.trades(null,print)
 await list.getByRole('button').filter({hasText:'3,090.1'}).first().click()
-await wait(1100)
-print('detail',await page.locator('dialog[open], [role=dialog]:visible').evaluateAll(xs=>xs.map(x=>x.innerText.slice(0,365)).slice(0,1)))
-print('options',await page.getByRole('button',{name:/play back|replay|chart/i}).allInnerTexts())
-await t.dismiss()
-await t.trades('/money/pnl',print);await t.trades('/trade/journal',print)
-print('same',t.saved===await t.fingerprint(),t.submits)
+await wait(650)
+print('expanded',(await s(list)).slice(0,375))
+await page.goto('/trade/futures');await f.expectFront(page,'next');await wait(1900)
+print('desk',await t.view())
+await t.select('ETH')
+print('position/order',await f.positionsShown(page),await f.ordersShown(page))
+await btn('Play back a trade').click()
+const own=btn(/^Short 0\.4\b/)
+await own.waitFor({timeout:7000})
+print('choice',await s(own))
+await own.click()
+const replay=page.getByRole('group',{name:'Trade played back'}).filter({visible:true}).first()
+const time=replay.getByRole('slider',{name:'Moment'})
+await time.press('Home');await wait(650);print('start',await time.inputValue(),(await s(replay)).slice(0,190))
+await time.press('End');await wait(650);print('end',await time.inputValue(),(await s(replay)).slice(0,230))
+await btn('Back to chart',replay).click()
+await wait(650)
+print('back',!(await replay.isVisible()),'unchanged',t.saved===await t.fingerprint(),t.cash===await kit.venueMoney(user),t.submits)
+await t.trades('/money/activity',print)
 }catch(e){print('step',e.message.split('\n')[0].slice(0,160))}
