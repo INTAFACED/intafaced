@@ -1,7 +1,13 @@
-try { print('room', String(await kit.room('people-pay')).slice(0,1500)); } catch (e) { print('ROOM', String(e.message).slice(0,2500)); }
-print('user', user);
-const r = await page.evaluate(async () => { const x = await fetch('/api/rooms'); return x.status + ' ' + (await x.text()).slice(0,300); });
-print(r);
-await t.go('/money');
-await t.snap('money');
-print(await kit.pressable(page));
+const { ROOMS } = await import(process.cwd() + '/tooling/beta/beta-rooms-list.mjs').catch(async () => import(process.cwd() + '/app/tooling/beta/beta-rooms-list.mjs')).catch((e) => (print('imp', e.message, process.cwd()), {}));
+const room = ROOMS?.find((r) => r.name === 'people-pay');
+print(JSON.stringify(room?.settings));
+if (room) {
+  const url = room.settings.PERSONAL_PAY_RPC_URL;
+  const rpc = async (method, params = []) => { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }).catch((e) => ({ json: async () => ({ error: e.message }) })); return r.json(); };
+  print('chain', JSON.stringify(await rpc('eth_chainId')), JSON.stringify(await rpc('eth_blockNumber')));
+  const code = (await rpc('eth_getCode', [room.settings.PERSONAL_PAY_TOKEN, 'latest'])).result ?? '';
+  print('code', code.length, 'signed', code.includes('e3ee160e'));
+  print('client', JSON.stringify(await rpc('web3_clientVersion')));
+  for (const k of ['IDENTITY_URL', 'PROTOCOL_URL']) print(k, await fetch(room.settings[k] + '/ready').then((r) => r.status, (e) => e.message));
+  await kit.wait(6000); print('chain later', JSON.stringify(await rpc('eth_blockNumber')));
+}
