@@ -1,5 +1,2 @@
-await page.getByRole('button', { name: 'Yes, test this' }).click();
-for (let i=0;i<9;i++){ await page.waitForTimeout(5000); if (await page.getByRole('button', { name: /Let it trade/ }).count()) break; }
 const x = await page.locator('body').innerText();
-print(x.slice(x.indexOf('New idea'), x.indexOf('New idea')+800));
-print((await page.getByRole('button').allInnerTexts()).filter(s=>/trade|test/i.test(s)));
+print(x.slice(x.indexOf('Your idea, in your own'), x.indexOf('Your idea, in your own')+900));
