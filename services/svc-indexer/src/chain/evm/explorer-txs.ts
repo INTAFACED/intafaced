@@ -2,6 +2,7 @@ import type { Hex, PublicClient } from 'viem';
 import { ChainUnavailableError, classifyChainError } from './availability.js';
 import type { ChainTx, ChainTxLog } from '../source.js';
 import { isTraceRefused, storableReason, TRACE_NOT_READ, traceReason } from './revert-reason.js';
+import type { LocalFee } from './local-fee.js';
 import { feePaid } from '../../explorer/fee-paid.js';
 
 function isNotFound(err: unknown): boolean {
@@ -53,6 +54,7 @@ export async function readBlockTransactions(
   hashes: readonly Hex[],
   blockHash: Hex,
   rpcUrl: string,
+  localFee?: LocalFee,
 ): Promise<ChainTx[]> {
   const want = blockHash.toLowerCase();
   const out: ChainTx[] = [];
@@ -122,7 +124,7 @@ export async function readBlockTransactions(
       gasLimit: tx.gas,
       gasPriceWei: gasPrice,
       gasConsumed: receipt.gasUsed,
-      feeWei: feePaid(receipt),
+      feeWei: localFee ? await localFee(receipt, tx.value) : feePaid(receipt),
       status: failed ? 'failed' : 'success',
       revertReason,
       input: tx.input,
