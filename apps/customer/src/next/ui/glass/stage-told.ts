@@ -1314,7 +1314,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     const c = stopRisk(p, dangers);
     if (c.is === 'whole') {
       const result = tradeAtStops(p, c.ahead);
-      if (result && cmp(result.change, '0') <= 0) held.push({ p, ...result, change: loseInCents(result.change) });
+      if (result && cmp(result.change, '0') <= 0) held.push({ p, ...result });
       else unpricedStops.push(p);
     } else if (c.is === 'unsafe') unsafe.push(says(c.why, 'loss not confirmed'));
     else if (c.is === 'none') bare.push(p);
@@ -1322,7 +1322,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     else if (c.is === 'fired') firing.push({ p, goes: stillGoes({ side: p.side, fired: p.fired! }, baseOf(plug, p.market), many) });
     else partly.push(p);
   }
-  const v = tot(held.map((x) => x.change)),
+  const v = tot(held.map((x) => loseInCents(x.change))),
     lying = countedIn(holdings.is === 'known' ? holdings.value : []).filter(
       (h) => h.asset !== 'USDC' && cmp(h.amount, '0') > 0 && (!a || h.asset === a.symbol),
     ),
@@ -1436,7 +1436,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         room[1]!,
         lose,
         ({ p, change }) => gain(`${baseOf(plug, p.market)} ${p.side}, to its ${stopNoun(p.side)}`, change),
-        (more, rest) => gain(`${more} trades, to their ${plOf(rest.map((x) => x.p))}`, tot(rest.map((x) => x.change))),
+        (more, rest) => gain(`${more} trades, to their ${plOf(rest.map((x) => x.p))}`, tot(rest.map((x) => loseInCents(x.change)))),
       ),
       ...upTo(
         room[4]!,
