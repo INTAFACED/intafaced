@@ -1,4 +1,11 @@
-import { MemoryEventBus, type PayloadOf, type Payload, payDepositCreditPosted, strategyRunEnded } from '@intafaced/events';
+import {
+  MemoryEventBus,
+  type PayloadOf,
+  type Payload,
+  payDepositCreditPosted,
+  strategyPermissionEnds,
+  strategyRunEnded,
+} from '@intafaced/events';
 import { describe, expect, it, vi } from 'vitest';
 import { en } from '@intafaced/i18n';
 import { MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
@@ -758,6 +765,22 @@ it.each([
     params: { coin: 'ETH' },
   });
   expect(en[body]).toContain('Nothing goes into your {coin} trade by itself any more.');
+});
+
+// Catches: a strategy that stops opening and closing after three months, and nobody told its person that one signature lets it go on.
+it.each(strategyPermissionEnds.schema.shape.when.options)('tells them once that the permission of a strategy ends (%s)', async (when) => {
+  const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+  const create = vi.spyOn(notify, 'create');
+  const bus = new MemoryEventBus('svc-trade');
+  await subscribeNotificationEvents(bus, notify);
+  const runId = '0d8d6c1e-1111-4111-8111-111111111111';
+  const ends = { userId: PERSON, runId, name: 'TEST trend', symbol: 'BTC-PERP', endsAt: '2027-03-30T12:00:00.000Z' };
+  for (let twice = 0; twice < 2; twice += 1)
+    await bus.publish('strategyPermissionEnds', { ...ends, when, noticeKey: `strategy-permission:${runId}:0:${when}` });
+  expect(create.mock.calls.map(([input]) => input.outOfApp)).toEqual([true, true]);
+  const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
+  expect(items).toMatchObject([{ titleKey: `notify.trade.strategy_run.permission.title_${when}`, params: { name: 'TEST trend' } }]);
+  for (const key of [items[0]!.titleKey, items[0]!.bodyKey]) expect(Object.keys(en)).toContain(key);
 });
 
 // Catches: a strategy that stopped in the night, and a person who only finds out by looking, is told twice, or reads a key instead of a sentence.

@@ -220,6 +220,35 @@ describe('the permission under which a strategy trades', () => {
     expect((await caller.bringBack({ runId })).sign).not.toBeNull();
   });
 
+  // Catches: somebody who can never sign again after the exchange refused them once, and a strategy that goes on under a freeze, or for somebody else.
+  it('asks for a new one after a refusal, and gives none to anybody else, under a freeze, or while strategies are off', async () => {
+    const { w, caller, run, account, get } = await running(80);
+    const { runId } = run;
+    const first = (await caller.renew({ runId })).sign!;
+    w.wire.submit = async () => ({
+      definite: true,
+      accepted: false,
+      refusal: { venueId: 'practice', code: 'venue_rejected', detail: 'TEST: not taken' },
+      asOf: w.now(),
+    });
+    const refused = { code: 'BAD_REQUEST', message: expect.stringContaining('Ask for a new one') };
+    await expect(caller.renew({ runId, signed: await signed(w, first) })).rejects.toMatchObject(refused);
+    w.wire.submit = null;
+    const { sign } = await caller.renew({ runId });
+    expect(sign!.actionKey).toBe(`algo:deploy:signals:${runId}:approve:2`);
+
+    const mine = { runId, signed: await signed(w, sign!) };
+    const other = await running(0);
+    await expect(other.caller.renew(mine)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(callerOf(w, w.process({ signals: false })).renew(mine)).rejects.toMatchObject({ code: 'CONFLICT' });
+    w.freeze.frozenUsers.add(w.userId);
+    await expect(caller.renew(mine)).rejects.toThrow('froze');
+    w.freeze.frozenUsers.delete(w.userId);
+    expect(await get()).toMatchObject({ permission: { mayRenew: true } });
+    expect((await caller.renew(mine)).run.permission).toMatchObject({ mayRenew: false });
+    expect((await w.venue.agents({ venueId: 'practice', owner: w.owner, subAccount: account })).value).toHaveLength(1);
+  });
+
   // Catches: "it is being closed" from a strategy that can't, and a renewal for one that is over.
   it('says that its person has to close what it holds when it is stopped after it ended', async () => {
     const { w, caller, run, pass, get } = await running(80);
