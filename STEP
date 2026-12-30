@@ -9,3 +9,7 @@ if (await box.count()) {
   b=await page.locator('body').innerText(); print('review:', b.slice(b.lastIndexOf('Protect your money')).slice(0,2200));
   print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-8).join(' | '));
 }
+const h = page.getByRole('button',{name:'Hold to protect'}); await h.scrollIntoViewIfNeeded(); const bx = await h.boundingBox();
+await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(25000); await t.snap('protect-done');
+b=await page.locator('body').innerText(); print('after:', b.slice(b.lastIndexOf('US Oil')).slice(0,2600));
