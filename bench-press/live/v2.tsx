@@ -85,6 +85,7 @@ import './ui/desk/after/Away.tsx';
 
 // The app as people get it: React without the checks it has for whoever writes the app, which would take half of the time here.
 const waits = vi.hoisted(() => {
+  process.getBuiltinModule('node:v8').setFlagsFromString('--no-lazy-feedback-allocation');
   process.getBuiltinModule('node:v8').setFlagsFromString('--always-sparkplug');
   process.env['NODE_ENV'] = 'production';
   const later = setImmediate,
