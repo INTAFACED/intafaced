@@ -92,13 +92,19 @@ export interface Account {
   readonly guardians: readonly Someone[];
   /** So many claim it for a new key. The main key alone can stop that. */
   readonly need: number;
-  /** So many together the main key alone can't stop: more than half of them. Zero: it always has the last word, also in a thief's hand. */
+  /** So many together the main key alone can't stop: and so many that the others can't claim it first. Zero: it always has the last word, also in a thief's hand. */
   readonly overrule: number;
   /** So many of them it takes beside the main key to stop such a claim. */
   readonly stand: number;
   /** `opens`: they asked for it, and get it then. Null: nobody asked. */
   readonly heir: { readonly who: Someone; readonly from: Time; readonly silence: number; readonly opens: Time | null } | null;
-  readonly next: { readonly key: string; readonly by: 'guardians' | 'main key'; readonly from: Time; readonly until: Time; /** The main key alone can't stop it. */ readonly overrules: boolean } | null;
+  readonly next: {
+    readonly key: string;
+    readonly by: 'guardians' | 'main key';
+    readonly from: Time;
+    readonly until: Time;
+    /** The main key alone can't stop it. */ readonly overrules: boolean;
+  } | null;
   readonly waiting: readonly WaitingDeed[];
   /** The newest first. Not `whole`: older ones can be missing. */
   readonly happened: readonly Happened[];
@@ -166,7 +172,7 @@ export interface Settings {
   readonly limits: readonly LimitDraft[];
   readonly guardians: readonly Someone[];
   readonly need: number;
-  /** More than `need` and more than half of them, or zero: then the main key always has the last word. */
+  /** More than `need`, and so many that the others are fewer than `need`, or zero: then the main key always has the last word. */
   readonly overrule: number;
   readonly heir: Someone | null;
   readonly silence: number;

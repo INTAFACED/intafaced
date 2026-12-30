@@ -397,7 +397,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
     if (order.do === 'protect') {
       if (!key) return NOT_HERE;
       const start = startOf(order, at.chainId);
-      return 'refused' in start ? start : { call: { do: 'make', start }, by: 'main key', waits: null };
+      return 'refused' in start ? start : { call: { do: 'make', start, number: 0n }, by: 'main key', waits: null };
     }
     if (order.do === 'inherit') {
       const of = now.every.find(({ account: one }) => same(one.address, order.account));
@@ -441,7 +441,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
     if (account.key !== 'main' && account.key !== 'wallet') return NOT_HERE;
     if (order.do === 'alive') return { call: { do: 'alive', safe }, by, waits: null };
     if (order.do === 'stop') {
-      if (!account.next?.overrules) return { call: { do: 'stop', safe, signatures: [] }, by, waits: null };
+      if (!account.next?.overrules) return { call: { do: 'stop', safe, deadline: 0, signatures: [] }, by, waits: null };
       const request = valueOf(deps.request.read());
       if (!request || !same(request.account, safe) || !same(request.newKey, mineOf.view.state?.owner ?? null))
         return overruled(account.stand);
@@ -449,7 +449,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       if (!got.ok) return refusalOf(got);
       const { signatures, threshold } = got.data;
       if (threshold === 0 || signatures.length < threshold) return overruled(account.stand);
-      return { call: { do: 'stop', safe, signatures }, by, waits: null };
+      return { call: { do: 'stop', safe, deadline: request.until, signatures }, by, waits: null };
     }
     if (account.restsUntil !== null) return resting(account.restsUntil / 1000);
     if (order.do === 'everyday') return { call: { do: 'daily', safe, daily: order.wallet }, by, waits: null };
@@ -590,7 +590,12 @@ export function createProtected(deps: ProtectedDeps): Protected {
         return no('protected.there', 'Your protected account is there already.');
       }
     }
-    const now = await api().check({ chainId: ready.chainId, from, data });
+    let now = await api().check({ chainId: ready.chainId, from, data });
+    if (told.call.do === 'make' && now.ok && now.data.is === 'refused' && now.data.why === 'unknown') {
+      // Somebody else made the Safe at the address of the first number. It holds nothing of this person's, and any other number does it.
+      data = (await chain()).callData({ ...told.call, number: crypto.getRandomValues(new BigUint64Array(1))[0] ?? 1n });
+      now = await api().check({ chainId: ready.chainId, from, data });
+    }
     if (!now.ok) return refusalOf(now);
     if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units));
     const gas = nativeCurrency(ready.chainId)?.symbol ?? 'coin',

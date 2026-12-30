@@ -41,10 +41,10 @@ function guardiansWrong({ guardians: all, need, overrule }: Friends, not: readon
   if (all.length > MOST_GUARDIANS) return no('protected.many_guardians', 'Ten guardians are the most.');
   if (need < 2 || need >= all.length)
     return no('protected.need', 'Two or more of them have to be needed, and never all: one alone can neither take it nor block it.');
-  if (overrule !== 0 && (overrule <= need || overrule > all.length || overrule * 2 <= all.length))
+  if (overrule !== 0 && (overrule <= need || overrule > all.length || need + overrule <= all.length))
     return no(
       'protected.overrule',
-      'To overrule your main key it has to take more guardians than to claim the account, more than half of them, and not more than there are.',
+      `To overrule your main key it takes more guardians than to claim the account, and so many that the others can’t claim it first: with ${need} of ${all.length} for a claim, ${Math.max(need + 1, all.length - need + 1)} or more.`,
     );
   return null;
 }

@@ -20,7 +20,7 @@ describe('what a choice of guardians means', () => {
   it('takes only a number that two groups can’t both reach, as the contract does', () => {
     for (let many = 3; many <= 10; many += 1)
       for (let overrule = 1; overrule <= many + 1; overrule += 1) {
-        const good = overrule > 2 && overrule <= many && overrule * 2 > many;
+        const good = overrule > 2 && overrule <= many && 2 + overrule > many;
         const problem = problemOf(
           {
             do: 'protect',
