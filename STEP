@@ -1,10 +1,8 @@
 t = await home('phone'); page = t.page;
 await page.getByRole('button', { name: /Test an idea/ }).first().click(); await page.waitForTimeout(6000);
 const main = () => page.locator('main').last().innerText().then(s=>s.replace(/\s+/g,' '));
-await page.getByRole('button', { name: /Buy the breakout/ }).first().click(); await page.waitForTimeout(1500);
-const r = page.getByRole('button', { name: 'Read it back to me' }); if (await r.isEnabled().catch(()=>false)) await r.click(); await page.waitForTimeout(4000);
-await page.getByRole('button', { name: /Test these days without a final check|Yes, test this/ }).first().click(); await page.waitForTimeout(8000);
-const y = page.getByRole('button', { name: 'Yes, test this' }); if (await y.count()) { await y.click().catch(()=>{}); }
-await page.waitForTimeout(25000);
-const s = await main(); const i = s.indexOf('Copy the answer'); print(s.slice(Math.max(0,i), i+420)); const j=s.indexOf('Where the money went'); print(s.slice(j, j+360));
-await t.snap('s-breakout');
+await page.locator('textarea:visible').first().fill('Buy ETH on the 15 minute chart when the 10 EMA crosses above the 30 EMA, sell when it crosses back below, stop at 3%');
+await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(8000);
+await page.getByRole('button', { name: 'Yes, test this' }).click({timeout:60000}); await page.waitForTimeout(40000);
+const s = await main(); const i = s.indexOf('Copy the answer'); print(s.slice(Math.max(0,i), i+450)); const j=s.indexOf('Where the money went'); print(s.slice(j, j+360));
+await t.snap('s-eth');
