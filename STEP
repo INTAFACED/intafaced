@@ -1,5 +1,4 @@
-globalThis.two=await page.context().newPage(); await two.setViewportSize({width:1440,height:900}); await toWallet(two); await S(2500);
-globalThis.log2=[]; two.on('request', r=>{ const b=r.postData()||''; if(/eth_sendRawTransaction/.test(b)) log2.push('two SENDS a transaction') });
-await two.getByText('What your wallet allows',{exact:true}).filter({visible:true}).last().click(tm); await S(2500); print((await say(two)).slice(-600));
-const at=Date.now(); await two.getByRole('button',{name:'Take everything away',exact:true}).last().click(tm); for(let i=0;i<5;i++){ await S(3000); print(Date.now()-at,(await say(two)).slice(-260)) } print(log2.join('\n'),'| one:',log.join(' | ')); await two.screenshot({path:'/tmp/two5.png'}).catch(()=>{});
-print('word', await two.evaluate(()=>Object.entries(localStorage).filter(([k])=>/halts/.test(k)).map(([k,v])=>k.slice(-18)+' '+v.replace(/0x[0-9a-f]+/,'0x…')).join('; ')));
+await two.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(3500);
+const row=two.getByRole('button',{name:/Buy ETH for \$50, 12 times/}).filter({visible:true}).last(); await row.click(tm); await S(1500); print((await two.locator('body').innerText()).replace(/\s+/g,' ').slice(-700));
+await two.getByText('What your wallet allows',{exact:true}).filter({visible:true}).last().click(tm); await S(2500); print('---',(await two.locator('body').innerText()).replace(/\s+/g,' ').slice(-600)); print((await btns(two)).slice(-6));
+print('one still asleep', sleepers.length, log.join(' | '));
