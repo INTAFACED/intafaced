@@ -1,7 +1,5 @@
-const q=__p.page, B=__B; q.setDefaultTimeout(4000); B.setDefaultTimeout(4000);
-const held=[]; globalThis.__held=held; await q.unroute('**/__test-wallet-provider/client/signtyped'); await q.route('**/__test-wallet-provider/client/signtyped', async route=>{ held.push('HELD'); await new Promise(z=>setTimeout(z,20000)); held.push('released'); await route.continue().catch(()=>{}); });
-await q.bringToFront(); await __phold(); await q.waitForTimeout(1500); print('signing', held.join(','));
-await B.bringToFront();
-const b=B.getByRole('button',{name:/^Take (everything )?away/}).filter({visible:true}).first(); await b.scrollIntoViewIfNeeded(); await b.click(); await B.waitForTimeout(3500);
-let s=(await B.locator('body').innerText()).replace(/\n+/g,' / '); print('B', s.slice(s.lastIndexOf('What it allows')-100).slice(0,900), '|', held.join(','));
-await B.screenshot(); 
+const q=__p.page, B=__B; await B.bringToFront(); await B.waitForTimeout(8000);
+let s=(await B.locator('body').innerText()).replace(/\n+/g,' / '); print('held', __held.join(',')); 
+const i=s.search(/Another tab/); print(i<0?'no message; '+s.slice(s.lastIndexOf('What it allows')-100).slice(0,900):'B '+s.slice(i-300,i+400));
+await B.screenshot();
+const i2 = i; 
