@@ -1,2 +1,3 @@
-const u = new URL(link); print(u.pathname.replace(/[A-Za-z0-9_-]{8,}/g,'…'), 'query', u.search.length, 'hash', u.hash.length, 'sameOrigin', u.origin === new URL(p2.page.url()).origin);
-const v = new URL(p2.page.url()); print('now at', v.pathname.replace(/[A-Za-z0-9_-]{8,}/g,'…'), v.search.length, v.hash.length);
+await p2.page.goto('about:blank'); await p2.page.goto(link); await p2.draws(90); await kit.wait(10000); await p2.draws(90);
+const v = new URL(p2.page.url()); print('now at', v.pathname, v.hash.length);
+const a = await p2.page.locator('body').innerText(); print(a.slice(0,200)); print(a.slice(-900)); await p2.snap('link-open2');
