@@ -1,1 +1,0 @@
-const b = await kit.venueBook(user); print(b.positions.length, b.orders.length);
