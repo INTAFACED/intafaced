@@ -427,8 +427,8 @@ export class SignalRuns {
     terms: SignalTerms,
     at: { venue: UserVenue; open: readonly UserVenuePosition[]; hands: RunHands },
   ): Promise<void> {
-    const signal = await this.store.latestSignal(r);
-    if (!signal || signal.actedAt) return;
+    const signal = await this.store.nextSignal(r);
+    if (!signal) return;
     const outcome = await this.act(r, { terms, signal }, at);
     if (outcome === null) return;
     await this.store.acted(r, signal.candle, { at: this.deps.now(), outcome });
@@ -439,7 +439,7 @@ export class SignalRuns {
   /** Null: not done yet, and the next look goes on with it. */
   private async act(
     r: LiveRunRecord,
-    { terms, signal }: { terms: SignalTerms; signal: RunSignal },
+    { terms, signal }: { terms: SignalTerms; signal: RunSignal & { readonly isOvertaken: boolean } },
     { venue, open, hands }: { venue: UserVenue; open: readonly UserVenuePosition[]; hands: RunHands },
   ): Promise<string | null> {
     const earlier = await this.store.order(r, signalOrderKey(r.runId, signal.candle, 'open'));
@@ -449,6 +449,7 @@ export class SignalRuns {
         : earlier.state === 'accepted'
           ? 'opened'
           : 'not opened: the exchange did not take the order';
+    if (signal.isOvertaken) return 'not opened: a way out came in after it';
     const held = open.find((one) => one.symbol === terms.symbol);
     if ((held?.side ?? 'flat') === signal.target) return held ? 'held' : 'flat';
     if (held) {

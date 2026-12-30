@@ -119,6 +119,7 @@ const SignalRow = z.object({
   acted_at: z.date().nullable(),
   outcome: z.string().nullable(),
 });
+const NextSignalRow = SignalRow.extend({ is_overtaken: z.boolean() });
 const HeldRow = z.object({ at: z.date(), is_held: z.enum(['long', 'short', 'flat']) });
 const PersonRow = z.object({ revision: z.string(), reached_at: z.date().nullable() });
 const OrderRow = z.object({
@@ -478,6 +479,25 @@ export class SignalStore {
         WHERE user_id = ${userId} AND run_id = ${runId} ORDER BY candle DESC LIMIT 1`,
     );
     return rows[0] ? signalOf(rows[0]) : null;
+  }
+
+  /**
+   * What is to be done now. Every way out is carried out, also one that is older than an entry which came in before it: alerts can overtake each
+   * other. Of the entries only the newest counts, and none that came in before a way out did.
+   */
+  async nextSignal({ userId, runId }: RunKey): Promise<(RunSignal & { readonly isOvertaken: boolean }) | null> {
+    const rows = await this.sql`
+      SELECT s.candle, s.target, s.received_at, s.acted_at, s.outcome, s.target <> 'flat' AND EXISTS (
+        SELECT 1 FROM trade.quant_run_signals f
+        WHERE f.user_id = s.user_id AND f.run_id = s.run_id AND f.target = 'flat' AND f.candle < s.candle AND f.received_at > s.received_at
+      ) AS is_overtaken
+      FROM trade.quant_run_signals s
+      WHERE s.user_id = ${userId} AND s.run_id = ${runId} AND s.acted_at IS NULL AND (s.target = 'flat' OR s.candle = (
+        SELECT max(candle) FROM trade.quant_run_signals WHERE user_id = ${userId} AND run_id = ${runId}
+      ))
+      ORDER BY s.target = 'flat' DESC, s.candle LIMIT 1`;
+    const [next] = NextSignalRow.array().parse(rows);
+    return next ? { ...signalOf(next), isOvertaken: next.is_overtaken } : null;
   }
 
   async signals({ userId, runId }: RunKey, most: number): Promise<readonly RunSignal[]> {
