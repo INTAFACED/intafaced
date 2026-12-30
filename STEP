@@ -1,20 +1,9 @@
-await page.evaluate(() => { localStorage.removeItem('__cut'); });
-await page.addInitScript(() => {
-  if (window.__w2) return; window.__w2 = true;
-  const inner = window.fetch.bind(window);
-  window.fetch = async (input, init) => {
-    const url = String(input?.url ?? input);
-    if (localStorage.getItem('__cutb') && /\/venue\/submit/.test(url)) {
-      localStorage.setItem('__cutlog', (localStorage.getItem('__cutlog') || '') + 'never sent ' + url.replace(/^https?:\/\/[^/]+/, '') + '\n');
-      throw new TypeError('Failed to fetch');
-    }
-    return inner(input, init);
-  };
-});
-await page.reload(); await page.waitForTimeout(8000);
-print(await t.long('BTC', 500, { stop: 58800 }));
-await page.evaluate(() => { localStorage.setItem('__cutb', '1'); localStorage.removeItem('__cutlog'); });
-await page.getByRole('button', { name: /Edit exits/ }).click();
-await page.waitForTimeout(3000);
-await t.snap('edit-exits');
-print(await page.evaluate(() => [...document.querySelectorAll('input')].filter((b) => b.offsetParent).map((b) => (b.getAttribute('aria-label') ?? b.labels?.[0]?.innerText ?? b.type) + '=' + b.value).slice(-8)));
+await page.getByRole('textbox', { name: 'Auto-sell (stop loss)' }).fill('58500');
+await page.keyboard.press('Tab');
+await page.waitForTimeout(1500);
+const bs = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.innerText.replace(/\n+/g, ' ')).filter((x) => /review|confirm|save|set/i.test(x)));
+print(bs);
+await page.getByRole('button', { name: /^Review/ }).last().click();
+await page.waitForTimeout(4000);
+print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.innerText.replace(/\n+/g, ' ')).filter((x) => /confirm/i.test(x))));
+await t.snap('edit-review');
