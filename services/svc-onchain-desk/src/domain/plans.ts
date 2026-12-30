@@ -192,11 +192,13 @@ async function start(
   ]);
   // Whoever took the account's approval away ended all its orders at once. A new one would wake them all.
   if (plans.some((p) => p.canTrade && !p.canSpend && p.sell === sell))
-    throw invalid(
+    throw new Refusal(
+      'onchain_desk.stop_earlier_first',
       'Your order account has orders that you ended without this site. A new order would start them again. Stop them here first.',
     );
   if (orders.others.length > 0 && inAccount === 0n)
-    throw invalid(
+    throw new Refusal(
+      'onchain_desk.stop_earlier_first',
       'Your order account has an order that was made somewhere else and cannot trade now. A new order could start it. Stop that one here first.',
     );
   const open = neededForPlans(plans, sell);
