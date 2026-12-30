@@ -1,7 +1,4 @@
-let cuts = 1;
-await page.route('**/__test-wallet-provider/client/sendtx', async (route) => { if (cuts-- > 0) { const r = await route.fetch(); print('CUT', r.status(), (await r.text()).slice(0, 90)); return route.abort(); } return route.continue(); });
-const words = async () => (await page.locator('[role=dialog], main').last().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 900);
-try { print(String(await Promise.race([t.back(100), new Promise((r) => setTimeout(() => r('no end after 45s'), 45000))])).slice(0, 400)); } catch (e) { print('back', String(e).slice(0, 400)); }
-print('SCREEN', await words());
-print(SAID.splice(0));
-await t.snap('cut');
+const words = async () => (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
+try { print(String(await Promise.race([t.back(100), new Promise((r) => setTimeout(() => r('no end after 40s'), 40000))])).slice(0, 400)); } catch (e) { print('back', String(e).slice(0, 200)); }
+const w = await words(); const i = w.search(/Withdraw|Hold to/); print('SCREEN', w.slice(-900));
+print(SAID.splice(0)); print(await t.snap('cut2'));
