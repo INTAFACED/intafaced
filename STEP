@@ -1,6 +1,4 @@
-const item = page.getByRole('button',{name:/^Buy BTC when it falls 5% in a day, sell .*On BTC/});
-print(await item.count()); await item.last().scrollIntoViewIfNeeded(); await item.last().click({timeout:8000}); await t.draws(60);
+await page.locator('.lab-answer').first().waitFor({timeout:45000}).catch(()=>print('still going'));
 let s=(await page.locator('main.lab').innerText()); 
-print(s.slice(0,500));
-for (const k of ['On new days?','Final check lost','Let it trade by itself']) { const i=s.indexOf(k); print(k+' => '+(i<0?'(absent)':s.slice(i,i+260).replace(/\n+/g,' / '))); }
+for (const k of ['Too few trades','On new days?','Final check lost','Let it trade by itself']) { const i=s.indexOf(k); print(k+' => '+(i<0?'(absent)':s.slice(i,i+300).replace(/\n+/g,' / '))); }
 await t.snap('lap-first-open');
