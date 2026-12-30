@@ -1,5 +1,15 @@
-await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().click(); await page.waitForTimeout(3000);
-const s=page.getByRole('dialog').last(); await s.getByRole('textbox',{name:/You pay/}).fill('987.65'); await page.waitForTimeout(3000);
-await s.getByRole('button',{name:'Review'}).click(); await page.waitForTimeout(3000);
-await page.getByRole('dialog').last().getByRole('button',{name:/^Hold to buy/}).click({delay:1500}); await page.waitForTimeout(8000);
-print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').match(/Bought.{0,150}/)?.[0]);
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const p = await home('phone'); globalThis.p=p;
+const text = async (pg) => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
+const grab = async (pg) => { const x=await text(pg); return { own:x.match(/You own.{0,200}/)?.[0], fact:x.match(/Bought at [\d,.]+ *[+−-]\$[\d,.]+/)?.[0] }; };
+let i=0;
+for (const [sol,eth] of [[144,3001.37],[150,2999.13],[156.4,3007.77],[149.99,3000.11]]) {
+  await kit.price('SOL',sol); await kit.price('ETH',eth); i++;
+  for (const [w,h] of [[1440,900],[1366,768],[5120,1440]]) {
+    await page.setViewportSize({width:w,height:h});
+    await page.goto(new URL('/coin/SOL',page.url()).href); await page.waitForTimeout(5000);
+    print(sol, w, await grab(page)); await t.snap(`coin-${i}-${w}`);
+  }
+  await p.page.goto(new URL('/coin/SOL',page.url()).href); await p.page.waitForTimeout(5000);
+  print(sol, 'phone', await grab(p.page)); await p.snap(`coin-${i}`);
+}
