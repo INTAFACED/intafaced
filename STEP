@@ -1,0 +1,7 @@
+globalThis.N = {}; globalThis.SAID = [];
+page.on('response', async (r) => { const u = r.url(); if (/test-wallet-provider\/client/.test(u)) { const p = new URL(u).pathname.split('/').pop(); const k = r.status() + ' ' + p; N[k] = (N[k] ?? 0) + 1; if (/sendtx|handedin/.test(p)) SAID.push(p + ' ' + r.status() + ' ' + (await r.text().catch(() => '?')).slice(0, 260)); } });
+await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(2000);
+try { print(String(await t.out(500)).slice(0, 200)); } catch (e) { print('out', String(e).slice(0, 200)); }
+await page.evaluate(() => { const real = window.fetch; let cuts = 1; window.CUTS = []; window.fetch = async (...a) => { const u = String(a[0]?.url ?? a[0]); const r = await real(...a); if (/client\/sendtx/.test(u) && cuts-- > 0) { window.CUTS.push([r.status, (await r.text()).slice(0, 90)]); throw new TypeError('Failed to fetch'); } return r; }; });
+try { print(String(await Promise.race([t.back(30), new Promise((r) => setTimeout(() => r('no end after 45s'), 45000))])).slice(0, 200)); } catch (e) { print('back', String(e).slice(0, 200)); }
+print('CUT', await page.evaluate(() => window.CUTS)); print(JSON.stringify(N)); print(SAID.splice(0)); print(await t.snap('w1'));
