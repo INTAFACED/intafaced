@@ -4,7 +4,7 @@ import { sees } from './app.js';
 import type { Db } from './db.js';
 import { sumOf, toAmount } from './money.js';
 import { otherPerson } from './people.js';
-import { linkRowId, linksWhere, paymentId, paymentsWhere, type LinkView, type PaymentView } from './rows.js';
+import { linkRowId, linksWhere, paymentId, paymentsWhere, type LinkRow, type LinkView, type PaymentView } from './rows.js';
 
 const iso = (seconds: bigint): string => new Date(Number(seconds) * 1000).toISOString();
 export const DAY_MS = 86_400_000;
@@ -141,10 +141,20 @@ export function repeatOf(app: App, repeat: RepeatRow, rows: readonly PaymentView
   };
 }
 
+/**
+ * Its money is its sender's again, or on the way there: taken back, or its time is over and nobody has it. From then on nothing ties it to whoever had
+ * signed for it, because our next step gives it back whoever was first with its key.
+ */
+export const goesBack = (l: LinkRow, time: bigint): boolean =>
+  l.outcome === 'returned' ||
+  l.outcome === 'missed' ||
+  l.seen === 'returned' ||
+  (l.outcome === null && l.seen !== 'collected' && (l.back_signature !== null || time >= l.expires));
 export function linkOf(app: App, l: LinkView, me: string): Link {
   const mine = l.owner === me;
   const leaving = l.seen === 'collected' || l.seen === 'returned' || l.collect_signature !== null || l.back_signature !== null;
   const over = (app.head?.time ?? 0n) >= l.expires;
+  const back = goesBack(l, app.head?.time ?? 0n);
   const state: Link['state'] =
     l.outcome ??
     (l.signature === null && l.seen === null
@@ -156,8 +166,8 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
           : leaving || over
             ? 'leaving'
             : 'open');
-  const back = l.seen === 'returned' || (l.seen !== 'collected' && (l.back_signature !== null || (over && l.collect_signature === null)));
-  const knows = mine || l.collector === me;
+  const collects = l.collector === me && !back;
+  const knows = mine || collects;
   return {
     id: linkRowId(l, me),
     code: l.code,
@@ -167,12 +177,13 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
     arrived: state !== 'unclear' && (l.seen === 'collected' || l.seen === 'returned'),
     amount: toAmount(BigInt(l.units)),
     // Whoever could still take it reads what it is for. Afterwards that is between the two.
-    note: knows || state === 'open' || state === 'sending' || state === 'unclear' ? l.note : '',
+    note: knows || (!leaving && !over && l.outcome === null) ? l.note : '',
     from: personOf(l.owner_now, l.owner_handle, mine),
     collectedBy:
-      knows && (l.seen === 'collected' || l.collect_to !== null)
-        ? { handle: l.collector_handle, handleThen: null, me: l.collector === me }
+      knows && !back && (l.seen === 'collected' || l.collect_to !== null)
+        ? { handle: l.collector_handle, handleThen: null, me: collects }
         : null,
+    claimKey: mine ? l.claim_key : null,
     waitsFor: mine && (state === 'sending' || state === 'leaving') ? waiting(l.problem, app) : null,
     openUntil: iso(l.expires),
     // It leads to the wallets of both.
@@ -259,7 +270,7 @@ export async function overviewOf(app: App, me: string, wallet: string | null): P
         times.filter((p) => p.repeat_id === r.id),
       ),
     ),
-    links: links.map((l) => linkOf(app, l, me)),
+    links: links.map((l) => linkOf(app, l, me)).filter((l) => l.from.me || l.collectedBy !== null),
     held: toAmount(held),
   };
 }
