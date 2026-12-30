@@ -1,8 +1,74 @@
-if(kit.readStatus().sha!=='1596f15a639e87c92cedc1d4772fc2a3233c7396'||new URL(page.url()).origin!==kit.PUBLIC||kit.HOST!=='app.local-test.invalid')throw Error('unexpected build or host');
-page.setDefaultTimeout(5000);
-const go=async(path)=>{await page.goto(kit.PUBLIC+path); await kit.settlePage(page)},desk='/trade/futures?from=film&layout=pro&place=positions',wait=kit.wait,s=kit.squash,b=(name,root=page)=>root.getByRole('button',{name,exact:true}),form=page.getByRole('form',{name:/Order for/}),d=page.getByRole('dialog').last();
-const venueId=(await (await fetch(kit.here.exchange+'/venue')).json()).venue.id,read=async(route,more={})=>{const r=await fetch(kit.here.exchange+'/'+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:{venueId,owner:user,subAccount:null},...more})});if(!r.ok)throw Error(route+' '+r.status);return (await r.json()).value},past={since:new Date(0).toISOString()},pick=(x,f)=>Object.fromEntries(f.split(' ').map(k=>[k,x[k]])),state=async()=>{const {orders,positions}=await kit.venueBook(user),fund=await read('funding-payments',past),fills=await read('fills',past);print({cash:(await read('balances')).filter(x=>/^USDC/.test(x.asset)).map(x=>pick(x,'asset free locked total')),positions:positions.map(x=>pick(x,'symbol side size entryPrice margin marginMode leverageBps liquidationPrice markPrice unrealisedPnl')),orders:orders.map(x=>({...pick(x,'symbol side remaining price type reduceOnly status waitsForEntry'),at:x.trigger?.price??x.trigger?.triggerPrice,kind:x.trigger?.kind})),fills:fills.map(x=>pick(x,'symbol side amount price venueFee builderFee origin realisedPnl')),fund:fund.map(x=>pick(x,'symbol amount'))})};
-const rows=async()=>print((await page.locator('table:visible').allInnerTexts()).filter(x=>!x.includes('Try long')&&/Stop|Margin|Fee|Closed|Liquidat|Trigger|Realized|PnL|Entry/i.test(x)).map(x=>x.slice(0,1200)));
-
-const activity=async()=>{const text=await s(page.locator('body'));const start=text.indexOf('What happened');print(text.slice(Math.max(start,0),Math.max(start,0)+2800))},sale=page.getByRole('button').filter({hasText:/ETH sold.*2,200/}).first(),whole=page.getByRole('button',{name:/The whole trade/});const tab=async(name)=>{const item=page.getByRole('tab',{name:new RegExp('^'+name)});await item.click();await wait(500);const parent=item.locator('xpath=ancestor::section[1]');print((await s(parent)).slice(0,1800))};const histPane=page.getByRole('tab',{name:'History'}).locator('xpath=ancestor::section[1]'),detail=async(name)=>{await b(name,histPane).click();await wait(400);print(await s(histPane))};
-const btc=page.getByRole('button').filter({hasText:/BTC sold.*57,999/}).first();await btc.click();await wait(350);print(await s(btc.locator('..')));if(await whole.isVisible()){await whole.click();await wait(350);print(await s(d));await page.keyboard.press('Escape')}await go('/trade/futures?symbol=BTC-PERP&layout=pro&place=positions');await wait(1100);await tab('History');await detail('Orders');print((await page.locator('section').allInnerTexts()).filter(x=>/9,820/.test(x)&&x.length<600).slice(0,5));print(kit.readStatus(),await page.evaluate(()=>document.documentElement.dataset.try??'no preview'),await kit.bookLine(await kit.venueBook(user)),(await kit.venueMoney(user)).toString());
+// From a sentence to a finished test on real prices, as the signed-in test person, through the app's own front door.
+print('room on port', await kit.room('lab'));
+let header = null;
+page.on('request', (r) => { const h = r.headers().authorization; if (h) header = h; });
+await page.reload();
+for (let i = 0; i < 60 && !header; i += 1) await kit.wait(500);
+if (!header) throw new Error('the page never asked anything as the signed-in person');
+const ask = (method, path, body, auth = header) => page.evaluate(async ({ method, path, body, auth }) => {
+  const began = performance.now();
+  const r = await fetch('/api/lab' + path, { method, headers: { ...(auth ? { authorization: auth } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  return { status: r.status, body: await r.json().catch(() => null), ms: Math.round(performance.now() - began) };
+}, { method, path, body, auth });
+const must = async (...a) => { const r = await ask(...a); if (r.status !== 200) throw new Error(`${a[0]} ${a[1]}: ${r.status} ${JSON.stringify(r.body).slice(0, 500)}`); return r.body; };
+const out = await ask('GET', '/v1/ideas', undefined, null);
+print('without a sign-in:', out.status, out.body?.code);
+const market = await must('GET', '/v1/markets/BTC');
+print('market', JSON.stringify(market));
+const WORDS = 'Buy BTC on the 1 hour chart when the 8 EMA crosses above the 21 EMA. Sell when it crosses below. Use a 3% stop and $400 per trade.';
+const PINE = `//@version=5
+strategy("RSI turn", overlay=false)
+length = input.int(7, "Length")
+strength = ta.rsi(close, length)
+calm = ta.atr(14) < close * 0.05
+plot(strength)
+if ta.crossover(strength, 35) and calm
+    strategy.entry("Long", strategy.long)
+if ta.crossunder(strength, 65) and calm
+    strategy.entry("Short", strategy.short)
+strategy.exit("Out L", "Long", limit=strategy.position_avg_price * 1.02)
+strategy.exit("Out S", "Short", limit=strategy.position_avg_price * 0.98)
+`;
+const CODE = `const closes = [];
+function onBar(bar, { position }) {
+  const before = closes.slice(-24);
+  closes.push(bar.close);
+  if (before.length < 24) return;
+  if (position === 'flat' && bar.close > Math.max(...before)) return 'long';
+  const last = closes.slice(-12);
+  if (position === 'long' && bar.close < last.reduce((a, b) => a + b, 0) / last.length) return 'flat';
+}
+`;
+// What the second program (test/by-hand/by_hand.py) made of the same three on the same days.
+const ways = [
+  ['words', { from: 'words', text: WORDS }, 20, '-13.304670987731669793'],
+  ['pine', { from: 'pine', text: PINE, settings: { coin: 'BTC', interval: '1h', size: { usd: '400' }, stopPercent: '2' } }, 76, '-83.745288608502485395'],
+  ['code', { from: 'code', text: CODE, settings: { coin: 'BTC', interval: '1h', size: { percentOfMoney: '40' }, stopPercent: '4' } }, 20, '1.950577395645478574'],
+];
+const costs = { venueFeeBps: '4.5', spreadBps: '0.5', slippageBps: '1', delayMs: 2000 };
+const began = Date.now();
+let idea = null;
+let asked = 0;
+for (;;) {
+  asked += 1;
+  const r = await ask('POST', '/v1/ideas', { name: 'walk', coin: 'BTC', interval: '1h', from: '2026-11-19', to: '2026-12-30', withoutHeldBack: true });
+  if (r.status === 200) { idea = r.body; break; }
+  if (r.body?.code !== 'lab.collecting') throw new Error(`idea: ${r.status} ${JSON.stringify(r.body)}`);
+  if (Date.now() - began > 400_000) throw new Error('the history did not come within 400 seconds');
+  await kit.wait(3000);
+}
+print(`history here after ${Math.round((Date.now() - began) / 1000)} s and ${asked} questions:`, JSON.stringify(idea.test));
+for (const [name, body, trades, net] of ways) {
+  const draft = await must('POST', '/v1/drafts', body);
+  const { strategyId } = await must('POST', `/v1/drafts/${draft.draftId}/confirm`, { hash: draft.hash });
+  const from = Date.now();
+  let t = await must('POST', `/v1/ideas/${idea.ideaId}/tests`, { strategyId, money: '1000', costs });
+  while (t.state === 'running') { await kit.wait(1000); t = await must('GET', `/v1/tests/${t.testId}`); }
+  if (t.state !== 'done') throw new Error(JSON.stringify(t).slice(0, 600));
+  const digits = (x) => { const [, m, w, p = ''] = /^(-?)(\d+)\.?(\d*)$/.exec(x); return BigInt(m + w + p.padEnd(18, '0').slice(0, 18)); };
+  const apart = digits(t.result.money.net) - digits(net);
+  const same = t.result.money.trades === trades && apart < 10000n && apart > -10000n;
+  print(`${name}: ${same ? 'THE SAME as by hand' : 'DIFFERENT from by hand'}, ${t.result.money.trades} trades, net ${t.result.money.net} (by hand ${trades}, ${net}); ${Date.now() - from} ms; fee ${JSON.stringify(t.costs ?? {})}; verdict ${t.result.trust.verdict}, luck ${t.result.trust.luckIn100}`);
+  if (name === 'words') print('read back:', JSON.stringify(draft.readBack), 'says:', t.result.trust.says, JSON.stringify(t.result.money));
+  if (!same) throw new Error('the sums do not match');
+}
