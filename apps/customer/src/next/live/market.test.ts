@@ -475,6 +475,25 @@ describe('the prices of all markets', () => {
     }
   });
 
+  // Catches: a laptop can sleep with the desk still visible (#20551). No tab change tells the prices to catch up.
+  it('dates signed-in prices when the feed detects sleep without a tab switch', async () => {
+    const page = await signedIn();
+    try {
+      // Let the feed see the page awake once before its next tick comes a minute late.
+      await vi.advanceTimersByTimeAsync(1_500);
+      page.check('known', page.at - 250, '101');
+      vi.setSystemTime(Date.now() + 66_000);
+      await vi.advanceTimersByTimeAsync(2_500);
+      page.check('old', page.at, '100');
+      const now = Date.now();
+      page.prices();
+      await vi.advanceTimersByTimeAsync(100);
+      page.check('known', now, '102');
+    } finally {
+      page.end();
+    }
+  });
+
   // Catches: a quick tab switch dating current marks or restarting both reads (#20551). Only the listing is due at five seconds.
   it.each([500, 5_000])('keeps signed-in prices current across a %i ms tab switch', async (away) => {
     const page = await signedIn();

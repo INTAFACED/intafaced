@@ -289,6 +289,8 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   const prior = previousQuotes;
   previousQuotes = undefined;
   if (!has(day)) return day;
+  // Watch even with a listing: it can also expire just after the return signal.
+  const missed = get(firstStep) === null && get(lastReturn) - day.at >= PRICES_MS;
   const mine = byName(has(own) ? own.value : NOBODY);
   const facts = byName(has(now) ? now.value.value.markets : NOBODY);
   const value: Record<MarketId, Quote> = {};
@@ -338,8 +340,6 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   // While the line to the real market is silent every price is one of before, and each room says of when.
   const since = away.filter((one) => one !== null);
   if (since.length > 0 && since.length === away.length) return { value, at: Math.max(...since), late: true };
-  // Watch even with a listing: it can also expire just after the return signal.
-  const missed = get(firstStep) === null && get(lastReturn) - day.at >= PRICES_MS;
   const at = has(own) ? own.at : day.at;
   const late = day.late || (has(own) ? own.late : missed);
   return { value, at, ...(late ? { late: true } : {}) };
