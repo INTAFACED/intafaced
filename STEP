@@ -1,18 +1,18 @@
 globalThis.P = print;
 const q = two.page;
-// Same person, one start cut at its last signature, open in two tabs.
-await q.addInitScript(() => 0);
-await q.evaluate(() => localStorage.removeItem('walk-go'));
-await idea(q, 'Buy ETH on the 1 minute chart when the price is above 10, take profit at 5%, stop at 5%');
-await fill(q);
-await q.locator('.alone-start button[type=submit]').click();
-await q.waitForTimeout(25000);
-print('CUT ' + flat(await q.locator('.alone-start footer').innerText()));
-await money('cut');
-globalThis.tab = await q.context().newPage();
-await tab.setViewportSize({ width: 1710, height: 980 });
-await trap(tab, 'deploy');
-globalThis.whereAt = q.url();
-await tab.goto(whereAt);
-await tab.waitForTimeout(8000);
-print('TAB ' + tab.url() + ' ' + flat(await tab.locator('main').last().innerText()).slice(0, 900));
+print('TABLIST ' + flat(await tab.locator('main').last().innerText()).replace(/^.*Trading by itself/, ''));
+await tab.getByRole('button', { name: /Buy ETH on the 1 minute/ }).first().click();
+await tab.waitForTimeout(4000);
+print('TABRUN ' + flat(await tab.locator('main').last().innerText()).slice(0, 900));
+const go = tab.getByRole('button', { name: 'Go on', exact: true }), go1 = q.getByRole('button', { name: 'Go on', exact: true });
+print('GO ' + (await go.count()) + ' ' + (await go1.count()));
+await q.evaluate(() => localStorage.setItem('walk-go', '1'));
+await Promise.all([go1.click(), go.click()]);
+for (const at of [2000, 4000, 8000]) {
+  await q.waitForTimeout(at);
+  print('ONE ' + flat(await q.locator('main').last().innerText()).slice(0, 420));
+  print('TWO ' + flat(await tab.locator('main').last().innerText()).slice(0, 420));
+}
+await money('both');
+print('AGENTS ' + JSON.stringify(await X('/agents', acc(two.user))).slice(0, 600));
+await two.snap('both');
