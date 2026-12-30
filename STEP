@@ -1,53 +1,10 @@
-// Days, a coin of a few months and the newest one, on real prices, as the signed-in test person, through the app's own front door.
-print('room on port', await kit.room('lab'));
-let header = null;
-page.on('request', (r) => { const h = r.headers().authorization; if (h) header = h; });
-await page.reload();
-for (let i = 0; i < 60 && !header; i += 1) await kit.wait(500);
-if (!header) throw new Error('the page never asked anything as the signed-in person');
-const ask = (method, path, body) => page.evaluate(async ({ method, path, body, auth }) => {
-  const r = await fetch('/api/lab' + path, { method, headers: { authorization: auth, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  return { status: r.status, body: await r.json().catch(() => null) };
-}, { method, path, body, auth: header });
-/** Asks again while the past is being fetched, as the app does, and tells what it says. */
-const patient = async (what, method, path, body, most) => {
-  const began = Date.now();
-  let told = 0;
-  for (;;) {
-    const r = await ask(method, path, body);
-    const secs = Math.round((Date.now() - began) / 1000);
-    if (r.status !== 503 || r.body?.code !== 'lab.collecting') return { ...r, secs };
-    if (Date.now() - told > 60_000) { told = Date.now(); print(`${what}: after ${secs} s it says "${r.body.error.message}" (${r.body.waitSeconds})`); }
-    if (secs > most) return { ...r, secs };
-    await kit.wait(4000);
-  }
-};
-const costs = { venueFeeBps: '4.5', spreadBps: '0.5', slippageBps: '1', delayMs: 2000 };
-const TODAY = '2026-12-30';
-
-const said = [
-  'sell BTC when RSI is above 70 and buy when it is below 30, stop 3%',
-  'How much would I have made buying BTC whenever it fell 5% in a day and selling when it was up 3%? stop 4%',
-  'Entry: when the fast EMA (9) crosses over the slow EMA (21). Exit: when the fast EMA crosses under the slow EMA. BTC 1h, 3% stop',
-  'wait for eth to dip 6% in 24h then buy, sell for 4% profit, 6% stop',
-  'get in btc when price reclaims the 200 ema on the 4h, get out when it loses it, stop 5%',
-  'Short SOL when RSI goes over 80, cover at 50, stop 4%',
-  'Buy BTC when price is 5% below the 50 SMA, sell when it is above, stop 3%',
-  'buy the dip on btc with a 5% stop',
-];
-for (const text of said) {
-  const d = await ask('POST', '/v1/drafts', { from: 'words', text });
-  print(`SAID  ${text}`);
-  print(d.status === 200 ? `  READ  ${d.body.readBack.join(' | ')}` : `  ASKS  ${d.body?.error?.message}`);
+print('small trade', await t.long('BTC', 400, { stop: false }));
+const bad = [];
+for (const size of ['laptop', 'phone']) {
+  if (size === 'phone') t = await home('phone');
+  const a = await t.ask('what is my leverage?');
+  print(size, a);
+  await t.snap(`leverage-${size}`);
+  if (!/worth (0\.0[1-9]|less than 0\.01) times/.test(a)) bad.push(`${size}: ${a}`);
 }
-// One of them all the way to a finished test on real prices.
-const text = 'what if i bought bitcoin each time it dropped 4% in a day and sold after 24 hours? stop 5%';
-const d = await ask('POST', '/v1/drafts', { from: 'words', text });
-print(`SAID  ${text}\n  READ  ${d.body.readBack?.join(' | ')}`);
-const yes = await ask('POST', `/v1/drafts/${d.body.draftId}/confirm`, { hash: d.body.hash });
-const idea = await patient('idea', 'POST', '/v1/ideas', { name: 'a dip', coin: 'BTC', interval: '1h', from: '2026-10-01', to: TODAY }, 400);
-if (idea.status !== 200) throw new Error(`no idea after ${idea.secs} s: ${JSON.stringify(idea.body).slice(0, 400)}`);
-let t = (await ask('POST', `/v1/ideas/${idea.body.ideaId}/tests`, { strategyId: yes.body.strategyId, money: '1000', costs })).body;
-while (t.state === 'running') { await kit.wait(1000); t = (await ask('GET', `/v1/tests/${t.testId}`)).body; }
-print(`DONE ${t.from?.slice(0, 10)} to ${t.to?.slice(0, 10)}, ${t.data?.candles} candles, ${t.state} ${JSON.stringify(t.failure)}, ${t.money?.trades} trades, net ${t.money?.net}, ${t.trust?.verdict}: ${t.trust?.says}`);
-if (t.state !== 'finished' && t.state !== 'done') print('state is', t.state);
+if (bad.length) throw new Error(bad.join(' | '));
