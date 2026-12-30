@@ -573,6 +573,88 @@ async function checkReturn(page, feed) {
   report('return complete', JSON.stringify(feed));
 }
 
+async function lifecycle(page, feed) {
+  await load(page);
+  const cdp = await page.context().newCDPSession(page);
+  const { windowId } = await cdp.send('Browser.getWindowForTarget');
+  const change = async (windowState) => cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState } });
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  const origin = await page.evaluate(() => {
+    window.realTransitions = [];
+    for (const type of ['visibilitychange', 'freeze', 'resume', 'focus', 'blur']) {
+      const target = type === 'focus' || type === 'blur' ? window : document;
+      target.addEventListener(type, (e) => window.realTransitions.push([type, e.isTrusted, document.visibilityState, Date.now()]));
+    }
+    return performance.timeOrigin;
+  });
+  const state = () =>
+    page.evaluate(() => ({
+      visible: document.visibilityState,
+      focused: document.hasFocus(),
+      events: window.realTransitions,
+      origin: performance.timeOrigin,
+    }));
+  const enter = async (mode) => {
+    await page.evaluate(() => {
+      window.realTransitions = [];
+    });
+    if (mode === 'minimize') await change('minimized');
+    else await nativeShortcut(page, undefined, true);
+    await wait(1200);
+    const s = await state();
+    const bounds = (await cdp.send('Browser.getWindowBounds', { windowId })).bounds.windowState;
+    report('away', JSON.stringify({ mode, bounds, ...s }));
+    if (mode === 'minimize' && bounds !== 'minimized') failures.push('did not minimize');
+  };
+  await mark('60100');
+  assert.ok(await quote(page, '60100'));
+  for (const [mode, first, latest, n] of [
+    ['minimize', '60200', '60300', 1],
+    ['freeze', '60400', '60500', 2],
+  ]) {
+    try {
+      await enter(mode);
+      const start = Date.now();
+      if (mode === 'freeze') await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
+      await mark(first);
+      await wait(33000);
+      await mark(latest);
+      await wait(32000);
+      const at = Date.now();
+      if (mode === 'freeze') await cdp.send('Page.setWebLifecycleState', { state: 'active' });
+      else await change('normal');
+      await page.bringToFront();
+      const seen = await quote(page, latest);
+      const ms = Date.now() - at;
+      const s = await state();
+      report('resumed', JSON.stringify({ mode, seen, ms, away: at - start, ...s, ...feed }));
+      const began = s.events.find(
+        ([event, trusted, v]) => trusted && (mode === 'minimize' ? event === 'visibilitychange' && v === 'hidden' : event === 'freeze'),
+      );
+      const ended = s.events.find(
+        ([event, trusted, v, t]) =>
+          trusted && t > began?.[3] && (mode === 'minimize' ? event === 'visibilitychange' && v === 'visible' : event === 'resume'),
+      );
+      if (!began || !ended || ended[3] - began[3] < 64000 || !seen || s.origin !== origin || s.visible !== 'visible')
+        failures.push(mode + ' observation');
+      await measureSearch(page, n, false);
+      await chart(page);
+      const after = n === 1 ? '59800' : '59900';
+      await mark(after);
+      const next = await quote(page, after);
+      report('after return', JSON.stringify({ mode, next }));
+      if (!next) failures.push(mode + ' subsequent quote');
+    } catch (e) {
+      failures.push(mode + ' exercise');
+      report('lifecycle error', mode, ...trace(e));
+      await cdp.send('Page.setWebLifecycleState', { state: 'active' }).catch(() => {});
+      await change('normal').catch(() => {});
+      await page.bringToFront();
+    }
+  }
+}
+
 async function session(page, minutes) {
   let errors = 0,
     frames = 0;
@@ -600,6 +682,11 @@ async function session(page, minutes) {
   });
   await timing(page);
   await monitor(page);
+  if (minutes === 'lifecycle') {
+    await lifecycle(page, feed);
+    assert.equal(errors, 0);
+    return;
+  }
   if (minutes === 'return') {
     await checkReturn(page, feed);
     assert.equal(errors, 0);
@@ -953,7 +1040,8 @@ async function run(test, dimensions) {
           await page.bringToFront();
           assert.ok(parseMoneyUnits((await ask('/balances')).find((b) => b.asset.startsWith('USDC')).free) > 0n);
           if (test === 'soak') {
-            if (process.argv[3] === 'return') await session(page, 'return');
+            if (process.argv[3] === 'lifecycle') await session(page, 'lifecycle');
+            else if (process.argv[3] === 'return') await session(page, 'return');
             else await session(page, 120);
             for (const path of ['/positions', '/open-orders', '/order-history']) assert.equal((await ask(path)).length, 0);
             report('zero positions, open orders and order history');
