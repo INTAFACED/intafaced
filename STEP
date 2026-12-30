@@ -1,20 +1,8 @@
-const bp = B.page; await kit.home(B, whoB); await bp.getByRole('button', { name: /^Money/ }).or(bp.getByRole('tab', { name: 'Money' })).first().click(); await bp.waitForTimeout(3000);
-await bp.getByRole('tab', { name: 'People', exact: true }).click(); await bp.waitForTimeout(2000);
-print('B list now: ' + JSON.stringify((await bp.locator('.pay-between .pay-list button').allInnerTexts()).map(s => s.replace(/\s+/g, ' ')).filter(s => /link/.test(s))));
-print('B wallet: ' + (await bp.locator('body').innerText()).replace(/\s+/g, ' ').match(/Your wallet Only you[^$]*\$[\d,.]+ Dollars \$[\d,.]+/)?.[0]);
-const A = await home('laptop'); const pg = A.page;
-const d = pg.getByRole('dialog').filter({ has: pg.getByRole('tab', { name: 'Ask', exact: true }) }).last();
-if (!await d.isVisible().catch(() => false)) { await pg.getByRole('button', { name: 'Pay', exact: true }).first().click(); await pg.waitForTimeout(2000); }
-await d.getByRole('tab', { name: 'Pay', exact: true }).click(); await pg.waitForTimeout(800);
-const person = d.getByRole('button', { name: /Choose a person/ }); if (await person.count()) await person.click();
-if (!await d.getByRole('button', { name: /Choose somebody else/ }).count()) await d.getByRole('button', { name: new RegExp(bName) }).first().click();
-await d.getByRole('textbox', { name: /They get/ }).fill('1'); await d.getByRole('textbox', { name: 'For', exact: true }).fill('rent'); await d.getByRole('button', { name: 'Every week' }).click(); await pg.waitForTimeout(2000);
-await d.locator('button', { hasText: /^Review/ }).last().click(); await pg.waitForTimeout(4000); await A.snap('rep-review');
-print(await pg.locator('.pay-mac').first().innerText().then(s => s.replace(/\s+/g, ' ')));
-heard.length = 0;
-await pg.route('**/api/people-pay/v1/repeats/*/sign', async r => { await r.fetch(); await r.abort(); });
-const out = pg.waitForResponse(r => /\/v1\/outcomes\//.test(r.url()), { timeout: 60000 }).then(async r => { const j = await r.json(); return JSON.stringify({ what: j.what, answer: j.answer, final: j.final }); }).catch(() => 'the app asked nothing');
-const btn = pg.getByRole('button', { name: /^Hold to/ }).first(); const b = await btn.boundingBox(); await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up();
-print('outcome read: ' + await out); await pg.waitForTimeout(6000); await A.snap('rep-lost');
-print('A: ' + (await pg.locator('[role=dialog]').last().innerText()).replace(/\s+/g, ' ').slice(0, 500)); print(JSON.stringify(heard));
-await pg.unroute('**/api/people-pay/v1/repeats/*/sign').catch(() => {});
+const A = await open('laptop'); const pg = A.page; await pg.waitForTimeout(15000);
+print('A dialog: ' + (await pg.locator('[role=dialog]').last().innerText().catch(() => 'closed')).replace(/\s+/g, ' ').slice(0, 500)); await A.snap('rep-later');
+await home('laptop'); await pg.getByRole('button', { name: /^Money/ }).or(pg.getByRole('tab', { name: 'Money' })).first().click(); await pg.waitForTimeout(2500); await pg.getByRole('tab', { name: 'People', exact: true }).click(); await pg.waitForTimeout(2500);
+print('A list: ' + JSON.stringify((await pg.locator('.pay-between .pay-list button').allInnerTexts()).map(s => s.replace(/\s+/g, ' '))));
+print('A wallet: ' + (await pg.locator('body').innerText()).replace(/\s+/g, ' ').match(/Your wallet Only you have the key \$[\d,.]+ Dollars \$[\d,.]+/)?.[0]);
+const bp = B.page; await kit.home(B, whoB); await bp.getByRole('button', { name: /^Money/ }).or(bp.getByRole('tab', { name: 'Money' })).first().click(); await bp.waitForTimeout(2500); await bp.getByRole('tab', { name: 'People', exact: true }).click(); await bp.waitForTimeout(2500);
+print('B list: ' + JSON.stringify((await bp.locator('.pay-between .pay-list button').allInnerTexts()).map(s => s.replace(/\s+/g, ' '))));
+print('B wallet: ' + (await bp.locator('body').innerText()).replace(/\s+/g, ' ').match(/Your wallet Only you have the key \$[\d,.]+ Dollars \$[\d,.]+/)?.[0]);
