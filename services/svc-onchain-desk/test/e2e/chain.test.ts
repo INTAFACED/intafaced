@@ -115,6 +115,30 @@ describe('a node that leaves a trade out', () => {
     await w.kill();
   });
 
+  // Catches: a second one of the same weekly buy, because the block with the first one was called empty on the word of a node that had left it out.
+  it('holds up the next order until somebody shows the whole block, and a complete one holds up nobody', async () => {
+    await w.start({ env: { ONCHAIN_DESK_RPC_URL: url } });
+    const c = await w.customer();
+    const terms = { sellPerPart: '100', parts: 2 };
+    const first = await c.draftRepeat(terms);
+    hide = true;
+    await c.do(first.steps);
+    const placed = Number(await w.chain.client.getBlockNumber());
+    await w.chain.client.mine({ blocks: 5 });
+    await w.until('the server to pass it', async () => BigInt((await w.ok('GET', '/v1/desk')).countedTo) > placed, { mine: false });
+    const view = await c.view();
+    expect(view.plans).toEqual([]);
+    expect(view.countedTo).toBeLessThan(placed);
+    await expect(c.draftRepeat(terms)).rejects.toThrow(/still_counting/);
+    hide = false;
+    await w.sql`UPDATE doubtful_blocks SET next_ask_at = now()`;
+    await w.until('the order', async () => (await c.view()).plans.some((p) => p.id === first.planId), { mine: false });
+    expect((await c.view()).countedTo).toBeGreaterThan(placed);
+    expect(await w.sql`SELECT 1 FROM doubtful_blocks`).toHaveLength(0);
+    expect((await c.draftRepeat(terms)).planId).not.toBe(first.planId);
+    await w.kill();
+  });
+
   it('that stands still gets no order made, and what it shows is marked as old', async () => {
     await w.start({ env: { ONCHAIN_DESK_RPC_URL: url } });
     const c = await w.customer();

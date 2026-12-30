@@ -171,3 +171,43 @@ it('says that the earlier one has to be stopped, and takes the new one after tha
   await desk.settle();
   expect((await desk.view(WALLET)).plans.map((p) => p.state).sort()).toEqual(['active', 'stopped']);
 });
+
+// Catches: the same weekly buy a second time, because a node left the first one out for longer than we asked, and its block was called empty.
+it('not past a block that nobody can show completely, and no new order is made meanwhile', async () => {
+  await desk.scan();
+  const id = await weekly();
+  const { hash, number } = await chain.latest();
+  chain.leftOut.set(hash, Infinity);
+  chain.mine(8);
+  for (let i = 0; i < 4; i++) await desk.scan();
+  const { view, all } = await upTo();
+  expect(all).toBe(false);
+  expect(view.countedTo).toBe(Number(number) - 1);
+  expect(view.countedHash).toBe(chain.block_(number - 1n)?.hash);
+  await expect(weekly()).rejects.toMatchObject({ code: 'onchain_desk.still_counting' });
+  // Stopping, lowering and bringing back wait for nobody.
+  await expect(desk.approvals(WALLET)).resolves.toBeDefined();
+  // As soon as a node has it, it is there, and everything goes on.
+  chain.leftOut.delete(hash);
+  await sql`UPDATE doubtful_blocks SET next_ask_at = now()`;
+  await desk.scan();
+  const then = await upTo();
+  expect(then.all).toBe(true);
+  expect(then.view.plans.map((p) => p.id)).toEqual([id]);
+  expect(await weekly('50')).toBeDefined();
+});
+
+// Catches: everybody waiting for a block that only looks as if it held something of ours.
+it('a block that is shown completely and holds nothing holds nobody up', async () => {
+  const { block_, latest, headers } = chain;
+  const maybe = <T extends { mayHold: boolean } | null>(b: T): T => (b ? { ...b, mayHold: true } : b);
+  Object.assign(chain, {
+    latest: async () => maybe(await latest()),
+    block_: (which: bigint) => maybe(block_(which)),
+    headers: async (n: readonly bigint[]) => (await headers(n)).map(maybe),
+  });
+  chain.mine(6);
+  await desk.scan();
+  expect((await upTo()).all).toBe(true);
+  expect(await sql`SELECT 1 FROM doubtful_blocks`).toHaveLength(0);
+});

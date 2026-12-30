@@ -2,6 +2,7 @@ import { appendFileSync } from 'node:fs';
 import type { Step } from '@intafaced/onchain-desk-contract';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 import { maxUint256, parseUnits, toHex, type Address, type Hex } from 'viem';
+import { readCursor } from '../../src/chain/scanner.js';
 import { COW, tokenAt, type Token } from '../../src/chain/network.js';
 import { digestInUid, KIND_SELL } from '../../src/cow/order.js';
 import {
@@ -186,12 +187,39 @@ class Run {
             leastPerPart: null,
           }),
     );
-    if (typeof draft === 'string') return void this.log.push(`placing: ${draft}`);
+    if (typeof draft === 'string') {
+      // Those of every other block come after all. The number decides, so that a story kept by its seed asks for no other numbers.
+      const open = [...chain.leftOut].filter(([hash, times]) => times > 0 && chain.header(hash).number % 2n === 0n);
+      if (draft === 'onchain_desk.still_counting') await this.shown(open.map(([hash]) => hash));
+      return void this.log.push(`placing: ${draft}`);
+    }
     const from = (await chain.latest()).number;
     // Sometimes the customer refuses a step, and what stands then must do no harm.
     const refuse = r.next() < 0.2 ? r.whole(0, 1) : draft.steps.length;
     await this.sends(draft.steps, `places a ${stop ? 'stop' : 'repeated order'} ${draft.planId.slice(0, 8)}`, refuse);
     this.note(await chain.events(from + 1n, (await chain.latest()).number));
+    // Now and then no node tells of it for a while. The page doesn't call it counted then (`desk.view` looks), and nobody can place it a second time.
+    const { hash, number } = await chain.latest();
+    if (number % 8n !== 0n || !(await chain.eventsIn({ hash })).some((e) => e.kind === 'created')) return;
+    chain.leftOut.set(hash, Infinity);
+    chain.mine(4);
+    for (let i = 0; i < 3; i++) {
+      await desk.scan();
+      await desk.view(WALLET);
+    }
+    const again = desk.repeat({
+      ...{ wallet: WALLET, sellPerPart: '50', parts: 1, everySeconds: 600, openForSeconds: 600, toleranceBps: 300 },
+      ...{ firstAt: chain.time + 60, leastPerPart: null },
+    });
+    expect(await answer(again), 'an order while the last one is in a block that nobody shows').toBe('onchain_desk.still_counting');
+    this.log.push('no node told of it for a while');
+    await this.shown([hash]);
+  }
+  /** What was left out in these blocks is told after all. */
+  private async shown(hashes: readonly Hex[]): Promise<void> {
+    for (const hash of hashes) this.chain.leftOut.delete(hash);
+    await this.desk.app.sql`UPDATE doubtful_blocks SET next_ask_at = now()`;
+    await this.desk.scan();
   }
   private note(events: Awaited<ReturnType<MemoryChain['events']>>, ours = true): void {
     for (const e of events) {
@@ -322,9 +350,11 @@ class Run {
   private async signedNow(): Promise<void> {
     const { chain, desk } = this;
     const view = await desk.view(WALLET);
-    const [counted] = await chain.headers([BigInt(view.countedTo)]);
-    const newest = counted?.hash === view.countedHash && view.balances.length > 0;
-    const { hash, time } = chain.header(newest ? (await chain.latest()).hash : (view.countedHash as Hex));
+    // How far we have read. The answer itself may name an earlier block: the last one before one that nobody could show completely.
+    const read = await readCursor(desk.app.sql);
+    const [counted] = read ? await chain.headers([read.number]) : [];
+    const newest = (counted?.hash === read?.hash || view.countedHash === (await chain.latest()).hash) && view.balances.length > 0;
+    const { hash, time } = chain.header(newest || !read ? (await chain.latest()).hash : read.hash);
     const sold = chain.soldBy(hash);
     // An ordinary node has forgotten what the contract knew at so old a block. Then only a trade that was reported is known, and the rest may still trade.
     const forgotten = !newest && chain.time - Number(time) > OLDEST_COPY;

@@ -8,7 +8,7 @@ import type { App } from '../app.js';
 import { behind, lower, type Block, type ChainEvent, type Gap, type Header } from '../chain/chain.js';
 import { COW, TOKENS, type Token } from '../chain/network.js';
 import type { Read } from '../chain/reports.js';
-import { eventsOn, readCursor, wayUp, type Cursor } from '../chain/scanner.js';
+import { beforeDoubt, eventsOn, readCursor, wayUp, type Cursor } from '../chain/scanner.js';
 import { ownerInUid, planAppData } from '../cow/order.js';
 import {
   approve,
@@ -99,6 +99,12 @@ export async function upToDate(
   const way = await wayUp(app, cursor, head);
   if (way === null || way.base !== cursor.number) throw stillCounting();
   if (!(await nothingIn(app, { wallet, account, read: await eventsOn(app, way.blocks) }))) throw stillCounting();
+  return head;
+}
+/** The same for a new order. While a block could not be proven to be read, the very same order may stand in it. */
+async function upToDateForNew(app: App, input: Parameters<typeof upToDate>[1]): Promise<Header> {
+  const head = await upToDate(app, input);
+  if ((await beforeDoubt(app.sql)) !== undefined) throw stillCounting();
   return head;
 }
 
@@ -249,7 +255,7 @@ export async function draftRepeat(
   const { wallet, account } = await walletOf(app, input.wallet);
   const pair = pairOf(input.sellToken, input.buyToken);
   const sellPerPart = toUnits(pair.sell, input.sellPerPart);
-  const head = await upToDate(app, { wallet, account, after: input.after });
+  const head = await upToDateForNew(app, { wallet, account, after: input.after });
   const now = Number(head.time);
   const firstAt = input.firstAt ?? now + HEAD_START;
   if (firstAt < now) throw invalid('The first part would be in the past.');
@@ -324,7 +330,7 @@ export async function draftStop(
   const { sell, buy } = pair;
   const sellAmount = toUnits(sell, input.sellAmount);
   const trigger = parseUnboundedAmount(input.trigger);
-  const head = await upToDate(app, { wallet, account, after: input.after });
+  const head = await upToDateForNew(app, { wallet, account, after: input.after });
   const market = await marketValue(app, { pair, sellUnits: sellAmount, block: head });
   const atTrigger = worthAt({ sell, buy, sellAmount, trigger });
   if (atTrigger === 0n) throw invalid('The trigger price is too low.');
@@ -754,6 +760,8 @@ async function viewAt(
   // Everything is of one block, the time that it is as well: held against a later one, an order would be over whose trade isn't in the block that is asked.
   // The node that said what is newest may also stand still, far behind what we have counted. A part that is over must not be ahead again.
   const { number, time } = at === head.hash || cursor === null ? head : cursor;
+  // Read before the orders: one that is found in such a block meanwhile is in neither.
+  const known = await beforeDoubt(app.sql);
   const [accountOrders, orders, code, strays, elsewhere, fuel] = await Promise.all([
     ordersOf(app, { wallet, account, block: { number, time }, at }),
     orderViews(app, { wallet, now: time, at: at === head.hash ? head.hash : undefined }),
@@ -800,7 +808,7 @@ async function viewAt(
   const quiet = await nothingIn(app, { wallet, account, read, signed: true });
   const after = quiet ? await readCursor(app.sql) : null;
   const same = after !== null && [cursor?.hash, head.hash, ...(newer ?? []).flatMap((b) => [b.parent, b.hash])].includes(after.hash);
-  const counted = same ? head : cursor;
+  const counted = known ?? (same ? head : cursor);
   const prices = at === 'stored' ? null : await pricesFor(app, { plans, time, at });
   const reason = (plan: Plan): string | null => {
     if (at === 'stored') {

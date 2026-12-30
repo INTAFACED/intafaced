@@ -4,6 +4,7 @@ import {
   BaseError,
   ContractFunctionZeroDataError,
   BlockNotFoundError,
+  bytesToHex,
   createPublicClient,
   decodeErrorResult,
   decodeEventLog,
@@ -21,6 +22,7 @@ import {
   type Hex,
   type HttpTransport,
   type PublicClient,
+  type RpcLog,
 } from 'viem';
 import type { RepeatOrder } from '../app.js';
 import { ACCOUNTS_ABI, COMPOSABLE_ABI, FEED_ABI, POLLER_ABI, REPEAT_ABI, SETTLEMENT_ABI, TOKEN_ABI } from '../cow/abi.js';
@@ -128,14 +130,25 @@ const from = (block: bigint | Hex | undefined) =>
 const READ_GAS = 5_000_000n;
 const BATCH = 50;
 
+/** The three bits that stand for a value in such a summary: which byte, and which bit of it. */
+function bitsOf(value: Hex): (readonly [at: number, mask: number])[] {
+  const hash = hexToBytes(keccak256(value));
+  return [0, 2, 4].map((i) => {
+    const bit = ((must(hash[i], 'a byte') << 8) | must(hash[i + 1], 'a byte')) & 2047;
+    return [255 - (bit >> 3), 1 << (bit & 7)] as const;
+  });
+}
 /** A block's own summary of who reported what in it (a Bloom filter of 2048 bits). It can say "maybe" for nothing, never "no" for something. */
 export function maybeIn(bloom: Hex, value: Hex): boolean {
-  const [bits, hash] = [hexToBytes(bloom), hexToBytes(keccak256(value))];
-  const byte = (of: Uint8Array, i: number) => must(of[i], 'a byte');
-  return [0, 2, 4].every((i) => {
-    const bit = ((byte(hash, i) << 8) | byte(hash, i + 1)) & 2047;
-    return ((byte(bits, 255 - (bit >> 3)) >> (bit & 7)) & 1) === 1;
-  });
+  const bits = hexToBytes(bloom);
+  return bitsOf(value).every(([at, mask]) => (must(bits[at], 'a byte') & mask) !== 0);
+}
+/** The summary of a block with these reports in it, as the network works it out: three bits for who reported and for each topic. */
+export function bloomOf(logs: readonly { readonly address: Hex; readonly topics: readonly Hex[] }[]): Hex {
+  const bits = new Uint8Array(256);
+  for (const value of new Set(logs.flatMap(({ address, topics }) => [lower(address), ...topics.map((t) => lower(t))])))
+    for (const [at, mask] of bitsOf(value)) bits[at] = must(bits[at], 'a byte') | mask;
+  return bytesToHex(bits);
 }
 const headerOf = (block: { number: bigint; hash: Hex; timestamp: bigint; parentHash: Hex; logsBloom: Hex | null }): Header => {
   const { logsBloom: bloom } = block;
@@ -200,6 +213,16 @@ function readEvent(data: Hex, [first, ...more]: readonly Hex[]): What | null {
     case 'OrderInvalidated':
       return { kind: 'invalidated', uid: lower(log.args.orderUid), time: 0n };
   }
+}
+
+/** What one report of a block says, if it is one of ours. */
+function reportIn(block: Pick<Header, 'number' | 'hash' | 'time'>, log: RpcLog): ChainEvent[] {
+  if (log.blockHash !== block.hash || log.logIndex === null || log.transactionHash === null) return [];
+  const event = readEvent(log.data, log.topics);
+  if (event === null) return [];
+  const at = { block: block.number, logIndex: Number(log.logIndex), tx: log.transactionHash };
+  // When it was fetched tells which part it was for, and when it was ruled out whether it had run out by then.
+  return ['time' in event ? { ...event, ...at, time: block.time } : { ...event, ...at }];
 }
 
 /** What a contract gave as its reason, or null when it was not the contract that said no. */
@@ -392,14 +415,22 @@ export class Chain {
         method: 'eth_getLogs',
         params: [{ address: SOURCES, topics: [TOPICS], blockHash: block.hash }],
       });
-      return logs.flatMap((log): ChainEvent[] => {
-        if (log.blockHash !== block.hash || log.logIndex === null || log.transactionHash === null) return [];
-        const event = readEvent(log.data, log.topics);
-        if (event === null) return [];
-        const at = { block: block.number, logIndex: Number(log.logIndex), tx: log.transactionHash };
-        // When it was fetched tells which part it was for, and when it was ruled out whether it had run out by then.
-        return ['time' in event ? { ...event, ...at, time: block.time } : { ...event, ...at }];
-      });
+      return logs.flatMap((log) => reportIn(block, log));
+    });
+  }
+
+  /**
+   * The same, proven: this block with everything that anybody reported in it, held against the block's own summary. Null when the two don't agree, for then
+   * whoever answers has left something out. It costs more, so it is asked where a block may hold something of ours and shows nothing.
+   */
+  async everythingIn(block: Pick<Header, 'number' | 'hash' | 'time'>): Promise<ChainEvent[] | null> {
+    return this.reading(async () => {
+      const [is, logs] = await Promise.all([
+        this.many.getBlock({ blockHash: block.hash }),
+        this.many.request({ method: 'eth_getLogs', params: [{ blockHash: block.hash }] }),
+      ]);
+      if (is.logsBloom === null || lower(is.logsBloom) !== bloomOf(logs.filter((log) => log.blockHash === block.hash))) return null;
+      return logs.filter((log) => SOURCES.some((source) => lower(source) === lower(log.address))).flatMap((log) => reportIn(block, log));
     });
   }
 
