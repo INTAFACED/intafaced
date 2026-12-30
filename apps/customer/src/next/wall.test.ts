@@ -65,7 +65,8 @@ function importsOf(file: string, includeTypes = false): Imports {
 }
 
 type Parsed = ReturnType<typeof parseSync>;
-function parsed(file: string, code: string, result: Parsed = parseSync(file, code)): Parsed {
+function parsed(file: string, code: string): Parsed {
+  const result = parseSync(file, code);
   if (result.errors.length > 0) throw new Error(`${file}: ${result.errors[0]!.message}`);
   return result;
 }
@@ -318,15 +319,11 @@ beforeAll(async () => {
     links.set(file, loads);
     if (rel !== undefined) all.judge(rel, code, text);
     const behind = (loads?.runtime ?? []).filter((from) => from.startsWith('.')).map((from) => fileOf(join(dirname(file), from)));
-    await Promise.all(behind.map((one) => (one && /\.[cm]?[jt]sx?$/.test(one) ? read(one, relOf(one)) : undefined)));
+    await Promise.all(behind.map((one) => (one && /\.[cm]?[jt]sx?$/.test(one) ? read(one) : undefined)));
   };
   const next = join(SRC, 'next') + sep;
-  const sources = new Set(sourcesOf(SRC));
-  const relOf = (file: string) => {
-    const rel = file.startsWith(next) ? file.slice(next.length) : '';
-    return sources.has(rel) ? rel : undefined;
-  };
-  await Promise.all([...sources].map((one) => read(join(next, one), one)));
+  // Every production file is taken here at once, so what is met on the way is another one.
+  await Promise.all(sourcesOf(SRC).map((one) => read(join(next, one), one)));
   await read(join(SRC, 'app/next-door.ts'));
   production = { findings: all.findings, links };
 });
