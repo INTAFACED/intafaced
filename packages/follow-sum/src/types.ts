@@ -32,6 +32,12 @@ export interface Worth {
   readonly made: Amount;
 }
 
+/** Money that came to them or left them without a trade. `worth`: in dollars, below zero when it left. */
+export interface Move {
+  readonly atMs: number;
+  readonly worth: Amount;
+}
+
 export interface Bar {
   readonly openMs: number;
   readonly open: Amount;
@@ -68,6 +74,8 @@ export interface Tape {
   /** Null: it could not be read whole. */
   readonly funding: readonly Funding[] | null;
   readonly worth: readonly Worth[];
+  /** As far as the exchange still tells of them. What is missing shows in `worth`, and is never guessed. */
+  readonly moves: readonly Move[];
   /** By coin. What isn't in here can't be followed, and is named. */
   readonly markets: ReadonlyMap<string, Market>;
   /** By coin, any lengths. The longest has to reach over the whole time. */
@@ -139,8 +147,14 @@ export interface Run {
   readonly limited: number;
   /** When the loss limit ended it. */
   readonly stoppedAtMs: number | null;
-  /** The deepest fall from the highest point before it, as a part of that point, looked at once an hour. */
+  /** The deepest fall from the highest point before it, as a part of that point: at each full hour, after each order and after each payment. */
   readonly worstFall: Amount;
+  /** By the known prices it can't have been deeper than this between two of those looks: from the best price of every bar down to the worst one, all at once. */
+  readonly worstFallInside: Amount;
+  /** Positions whose size rests on a guess, because nobody knows how much money the trader had just then. */
+  readonly guessed: number;
+  /** Trades that made the trader's position larger while they were followed, and how many of them led to an order. */
+  readonly grew: { readonly theirs: number; readonly copied: number };
   /** Orders whose price came out of bars of this length, by milliseconds. Zero: no bar was there, so the trader's own price stands. */
   readonly pricedBy: ReadonlyMap<number, number>;
   /** Hours of holding whose cost nobody could work out. */

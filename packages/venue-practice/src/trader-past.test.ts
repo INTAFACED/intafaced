@@ -41,6 +41,7 @@ const history = (all: readonly RealFill[], { newest, most, keeps = all.length }:
       return { lines, fromMs, truncated: isCut, ...(isCut ? { wholeBeforeMs: lines.at(-1)?.atMs ?? fromMs } : {}) };
     },
     funding: async () => [],
+    moves: async () => ({ fromMs: null, lines: [] }),
     record: async () => ({ now: { worth: 0n, futures: 0n }, points: [{ atMs: 0, worth: parseAmount('1000'), made: 0n }], futures: [] }),
     states: async () => [],
     role: async () => ({ is: 'account' }),
