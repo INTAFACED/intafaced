@@ -35,17 +35,10 @@ const reconcile = async () => { const st = await state(); let c = u('10000'), fe
   for (const x of st.fills) { const n = u(x.price) * u(x.amount) / D; const v = n * (x.role === 'maker' ? 15n : 45n) / 100000n / M * M; const b = u(x.builderFee); if (u(x.venueFee) !== v) print('FEE DIFFERS', drop(x), s(v)); c += (x.side === 'sell' ? n : -n) - v - b; fees += v + b; }
   const net = st.fills.reduce((n, x) => n + (x.side === 'buy' ? 1n : -1n) * u(x.amount), 0n);
   print('RECONCILE fills', st.fills.length, 'net size', s(net), 'fees', s(fees), 'by hand', s(c), 'exchange free', st.free, 'equity', st.summary.equity ?? st.summary.accountValue ?? '?', 'positions', st.positions.length, 'orders', st.orders.length, 'funding', st.funding.length); return st; };
-print('lost answer, now', await receipt()); await esc(); await mark('150.02'); await kit.wait(300);
-print('review', await t.long('SOL', 170000, { limit: 150.03, stop: 150.01, leverage: 20, send: false }));
-const press = page.getByRole('dialog').filter({ visible: true }).getByRole('button', { name: /^(Confirm|Buy|Long)/ }).last(); print('button', await press.innerText());
-let rs = []; const tR = Date.now(); let stop = false; const eyes = (async () => { let l = ''; while (!stop) { const x = JSON.stringify(await receipt().catch(() => '')); if (x !== l) rs.push(`${Date.now() - tR} ms ${x}`); l = x; await kit.wait(60); } })();
-const r = await crossing({ cross: '150.01', back: '151', act: async () => { await press.click(); await kit.wait(9000); return 'pressed'; } }); stop = true; await eyes;
-r.seen.forEach((x) => print(x)); rs.forEach((x) => print('receipt', x)); await t.snap('receipt-after-cross'); const st = await reconcile(); await esc();
-if (st.orders.length === 2 && !st.positions.length) {
-  await page.getByRole('button', { name: 'Cancel SOL limit', exact: true }).filter({ visible: true }).first().click(); const yes = page.getByRole('dialog').getByRole('button', { name: /^Confirm/ }); await yes.waitFor({ timeout: 10000 });
-  await page.evaluate(() => { window.__gate = new Promise((go) => { window.__go = go; }); }); await yes.click(); await kit.wait(200);
-  await mark('150.02'); await kit.wait(150); let b = await state(); for (let i = 0; i < 20 && b.orders.some((o) => !o.reduceOnly); i++) { await kit.wait(200); b = await state(); }
-  print('filled under the cancel:', b.positions.map((p) => p.side + ' ' + p.size), b.orders.map((o) => `${o.reduceOnly ? 'stop' : 'entry'} ${o.remaining} waits ${o.waitsForEntry === true}`));
-  await page.evaluate(() => { window.__go(); window.__gate = null; }); let l = ''; for (let i = 0; i < 12; i++) { await kit.wait(400); const x = JSON.stringify(await receipt()); if (x !== l) print('cancel answer', x); l = x; }
-  b = await state(); print('after the refused cancel:', b.positions.map((p) => p.side + ' ' + p.size), b.orders.map((o) => `${o.reduceOnly ? 'stop' : 'entry'} ${o.remaining} waits ${o.waitsForEntry === true}`)); await t.snap('race'); await reconcile();
-}
+await esc(); await page.context().setOffline(true); await mark('150.01'); await kit.wait(500); print('stop fired while the browser is offline'); const mid = await state(); print('pos', mid.positions.length, 'orders', mid.orders.length);
+await page.context().setOffline(false); await kit.wait(2500); await t.snap('after-offline-stop');
+const before = await reconcile(); const n0 = __sent.length; await page.reload(); await kit.wait(4000); const after = await reconcile(); print('reload same book', same(before, after), 'sent after reload', __sent.length - n0);
+const v = (await (await fetch(EX + '/venue')).json()).venue.id; const h = await (await fetch(EX + '/order-history', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId: v, owner: user, subAccount: null } }) })).json(); const rows = h.value ?? h;
+const by = {}; for (const f of after.fills) by[f.venueClientOrderId] = (by[f.venueClientOrderId] ?? 0n) + u(f.amount);
+for (const { order: o } of rows) print(o.side, o.trigger?.role ?? 'entry', o.trigger?.state ?? '', o.status, o.cancelReason ?? '', 'sent', o.sentAmount ?? o.amount, 'amount', o.amount, 'filled', o.filled, 'parent', o.parentClientOrderId ? 'yes' : 'none', 'fills match', by[o.venueClientOrderId] === undefined ? u(o.filled) === 0n : by[o.venueClientOrderId] === u(o.filled));
+print('fills without an order', Object.keys(by).filter((k) => !rows.some((r) => r.order.venueClientOrderId === k)).length);
