@@ -1,4 +1,1 @@
-t = await home('phone'); page = t.page; await page.waitForTimeout(3000);
-await t.snap('phone-after-later'); print('phone', ((await page.locator('body').innerText()).match(/You’ve lost[^\n]*|Nothing needs you now|Later/g)||[]).join(' | '));
-t = await home('laptop'); page = t.page; await page.waitForTimeout(3000);
-print('laptop, app opened anew', ((await page.locator('body').innerText()).match(/You’ve lost[^\n]*|You can leave it alone|Where to begin/g)||[]).join(' | ')); await t.snap('laptop-anew');
+const b = await kit.venueBook(user); print(b.positions.length, b.orders.length);
