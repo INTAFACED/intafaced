@@ -1,3 +1,5 @@
-const h = await home('phone'), pg = h.page;
+const h = await home('phone'), pg = h.page; await kit.wait(2000);
+await pg.locator('label.say input').first().tap(); await pg.locator('label.say input').first().fill('compare btc eth'); await kit.wait(2500);
+await pg.getByRole('button',{name:'Open Ethereum'}).tap(); await kit.wait(3500);
 await h.snap('coin');
-print(await pg.evaluate(() => [...document.querySelectorAll('[role=dialog] button, dialog button')].filter(e=>e.getClientRects().length).map(b=>(b.textContent||'').trim()+'|'+(b.getAttribute('aria-label')||'')).slice(0,20)));
+print(await pg.evaluate(() => [...document.querySelectorAll('button')].filter(e=>e.getClientRects().length).map(b=>(b.textContent||'').trim().slice(0,25)+'|'+(b.getAttribute('aria-label')||'')+'|'+(b.closest('[class]')?.className||'').slice(0,20)).slice(-25)));
