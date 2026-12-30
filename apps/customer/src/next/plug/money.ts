@@ -425,6 +425,11 @@ export interface Activity {
   lines: readonly Line[]; // newest first
   /** Null while a list they are made of is missing: then nobody knows what the lines come to. */
   sums: Sums | null;
+  /**
+   * For an ask with `text`: what the lines come to as each of them reads, which is what stands above them. The line that ends a trade says what all of
+   * it made, so it counts for that, and what is listed of the same trade beside it doesn't count twice. Null: the only line says no such figure.
+   */
+  comesTo?: Dec | null;
   /** What these lines will never tell, in words: a network nobody reads, a coin whose cost isn't known. */
   gaps: readonly string[];
   /** What is still being asked for, by name. Every line here is right, and some may still come. Left out: nothing. */

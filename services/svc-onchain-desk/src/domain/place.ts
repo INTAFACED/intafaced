@@ -1,8 +1,8 @@
-import type { CowOrderWire } from '@intafaced/onchain-desk-contract';
+import type { CowOrderWire, OrderState } from '@intafaced/onchain-desk-contract';
 import { getAddress, type Address, type Hex } from 'viem';
 import type { App } from '../app.js';
 import type { Block } from '../chain/chain.js';
-import { findReport, readCursor } from '../chain/scanner.js';
+import { findReport, readCursor, type Cursor } from '../chain/scanner.js';
 import { reasonOf } from '../errors.js';
 import { must } from '../must.js';
 import { stopPoint } from '../stop-point.js';
@@ -18,11 +18,14 @@ interface Row {
   app_data: Hex;
   document: string;
   signature: Hex;
-  state: 'stored' | 'open' | 'cancelling';
+  state: OrderState;
   cancel_signature: Hex | null;
   attempts: number;
   not_found: number;
+  note: string | null;
 }
+/** Nothing more is done about it with CoW. Whether it traded is asked all the same, until a final block is past its time. */
+const isDone = ({ state }: Row): boolean => state === 'cancelled' || state === 'refused' || state === 'expired';
 
 /** The order book says no for good. Anything else may be different in a minute. */
 const FOR_NOW = new Set([
@@ -54,10 +57,10 @@ async function placeRound(app: App): Promise<number> {
   const rows = await app.sql<Row[]>`
     SELECT o.*, o.sell_units::text AS sell_units, o.buy_units::text AS buy_units, a.document
     FROM signed_orders o JOIN app_data a ON a.hash = o.app_data
-    WHERE o.state IN ('stored', 'open', 'cancelling') AND o.next_try_at <= now()
+    WHERE NOT o.untraded AND o.next_try_at <= now()
       -- What the chain has closed needs nothing more. If it takes that back, the order is here again.
       AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.uid = o.uid) AND NOT EXISTS (SELECT 1 FROM invalidated i WHERE i.uid = o.uid)
-    ORDER BY o.state = 'open', o.next_try_at LIMIT ${TAKEN}`;
+    ORDER BY o.state NOT IN ('stored', 'cancelling'), o.next_try_at LIMIT ${TAKEN}`;
   if (rows.length === 0) return 0;
   const cursor = await readCursor(app.sql);
   const waiting = [...rows];
@@ -68,7 +71,7 @@ async function placeRound(app: App): Promise<number> {
           await look(app, row, cursor);
         } catch (err) {
           app.log.warn({ uid: row.uid, err: reasonOf(err) }, 'an order could not be looked after');
-          await again(app, { row, note: 'We could not reach the network or CoW. Trying again.' });
+          await again(app, { row, note: isDone(row) ? row.note : 'We could not reach the network or CoW. Trying again.' });
         }
       }
     }),
@@ -113,11 +116,20 @@ async function askChain(app: App, row: Row, cursor: Block): Promise<'open' | 'cl
     return at;
   }
   // No node has the report any more. That it can never trade again is certain without it.
-  await app.sql`INSERT INTO invalidated (uid, block_number) VALUES (${row.uid}, ${cursor.number}) ON CONFLICT DO NOTHING`;
+  await app.sql`INSERT INTO invalidated (uid, block_number, block_time) VALUES (${row.uid}, ${cursor.number}, ${cursor.time}) ON CONFLICT DO NOTHING`;
   return 'closed';
 }
 
-async function look(app: App, row: Row, cursor: Block | null): Promise<void> {
+async function lookBack(app: App, row: Row, cursor: Cursor | null): Promise<void> {
+  const is = cursor === null ? 'open' : await askChain(app, row, cursor);
+  if (is === 'closed') return;
+  if (is === 'open' && cursor !== null && row.valid_to < cursor.finalTime)
+    return void (await app.sql`UPDATE signed_orders SET untraded = true WHERE uid = ${row.uid}`);
+  await again(app, { row, note: row.note, seconds: is === 'open' ? LOOK_AGAIN_SECONDS : app.settings.retrySeconds });
+}
+
+async function look(app: App, row: Row, cursor: Cursor | null): Promise<void> {
+  if (isDone(row)) return lookBack(app, row, cursor);
   if (cursor !== null) {
     // Over only once the chain was read past its last second, and then only if the contract agrees that nothing traded.
     const over = cursor.time > row.valid_to;

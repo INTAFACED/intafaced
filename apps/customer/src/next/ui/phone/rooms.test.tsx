@@ -322,3 +322,29 @@ test('a close the exchange forced says so on its line and on its sheet, and an o
     expect(words).not.toContain('Liquidation');
   }
 });
+
+// Catches: "Yesterday −$535.66" above "−$541.66" with nothing that says why: the trade began on a day before.
+test('a day that ends a trade from before it says what that trade counts, and no other day does', () => {
+  const said = 'What a trade made counts everything it paid since its first day, also before this one.',
+    show = (openedAt: number): string | null => {
+      const sold = { ...line('sold', 'trade', 1, '-535.66'), words: 'ETH-PERP sold', market: 'ETH-PERP', more: '1 at 2000', trade: 'eth' },
+        trade = partial<Trade>({ id: 'eth', market: 'ETH-PERP', size: '1', openedAt, closedAt: noon(1), result: '-541.66' }),
+        now = partial<ActivityData>({ lines: [sold], gaps: [], more: false }),
+        plug = partial<Plug>({
+          markets: cell([]),
+          money: partial<Money>({ activity: () => ({ ...cell(now), older: () => Promise.resolve(false) }) }),
+          seen: partial<Plug['seen'] & object>({ activity: drawn }),
+        });
+      act(() => drawn.set({ days: [day(1, '-535.66')], weeks: [], trades: [trade], untold: [], lines: [sold], more: false, gaps: [] }));
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug })}>
+            <ActivityRoom />
+          </HouseIs.Provider>,
+        ),
+      );
+      return box.querySelector('.dayof')!.textContent;
+    };
+  expect(show(noon(3))).toMatch(new RegExp(`−\\$535\\.66.*−\\$541\\.66.*${said}`));
+  expect(show(noon(1) - 3_600_000)).not.toContain(said);
+});

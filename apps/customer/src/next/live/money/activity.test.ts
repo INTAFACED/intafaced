@@ -21,6 +21,7 @@ import {
 import { ago, cost, DAY, fill, hash, month, moved, none, NOW, passed, past, price, soldOut } from './month.testkit';
 import { movedOf, namedIn, type Left } from './moved';
 import { changeOf } from './past';
+import { tradesOf } from '../trades-of';
 
 const trade = {
   id: 'BTC-PERP-1',
@@ -630,4 +631,55 @@ it('keeps a grouped funding result searchable and the days equal to the week and
   expect(hits.sums.funding).toBe('-1.716');
   expect(activityFile(hits)).toContain('-1.716');
   expect(ask({ text: '1.71', what: 'funding' }, all).lines).toHaveLength(0);
+});
+
+// Catches: "What fits · one line −$7.08" above a line that says −$8.34.
+it('comes to what the lines that fit say, and counts nothing of a trade twice', () => {
+  const at = (days: number) => ago(days);
+  const deal = (side: 'buy' | 'sell', amount: string, days: number, made: string, before: string, fee: string): VenueFill => ({
+    ...fill('BTC-PERP', side, amount, '90000', days, made, fee),
+    builderFee: '0',
+    positionBefore: before,
+  });
+  const fills = [
+    deal('buy', '0.02', 15, '0', '0', '1.26'),
+    deal('sell', '0.02', 10, '-5.82', '0.02', '1.26'),
+    // closed in two parts, so that no line says the whole of it
+    deal('buy', '0.02', 8, '0', '0', '1'),
+    deal('sell', '0.01', 7, '4', '0.02', '0.5'),
+    deal('sell', '0.01', 6, '3', '0.01', '0.5'),
+    fill('SOL-USDC', 'buy', '10', '122.7078', 5, null, '0.1'),
+  ];
+  const pays = (days: number, amount: string, samples?: number) => ({
+    ...month.funding[0]!,
+    paymentId: `paid ${days}`,
+    amount,
+    periodAt: new Date(at(days)).toISOString(),
+    ...(samples === undefined ? {} : { samples }),
+  });
+  // an hour, the sum of a whole day, and one that was paid for the trade after it
+  const funding = [pays(12.5, '-0.3'), pays(12, '-0.2', 24), pays(7.5, '-0.05')];
+  const history = tradesOf(fills, funding);
+  expect(history.map((one) => one.result)).toEqual(['4.95', '-8.84']);
+  const all = rowsOf(movedOf({ ...month, fills, funding, left: [], departed: [] }), price, history);
+  const find = (text: string, what?: 'trades') => activityOf(all, { text, ...(what ? { what } : {}) }, 100, [], NOW, history);
+  const one = find('8.84');
+  expect(one.lines).toHaveLength(1);
+  expect(one.comesTo).toBe('-8.84');
+  // the sums, the days and the file stay what was booked by exactly these lines
+  expect(one.sums.earned).toBe('-7.08');
+  expect(activityFile(one)).toContain('-7.08');
+  // with its opening order and its funding beside it, and the other trade in its parts: all of it once
+  const both = find('btc');
+  expect(both.lines).toHaveLength(8);
+  expect(both.comesTo).toBe(sum(['-8.84', '4.95']));
+  expect(both.comesTo).toBe(both.sums.earned);
+  expect(find('btc', 'trades').comesTo).toBe(sum(['-8.84', '5']));
+  expect(find('1.26').comesTo).toBe('-1.26');
+  expect(find('2.5').comesTo).toBe('2.5');
+  expect(find('3').comesTo).toBe(sum(['3.5', '2.5']));
+  // what a coin was worth is no result, and money that came in says how much
+  expect(find('1227.08')).toMatchObject({ lines: { length: 1 }, comesTo: null });
+  expect(find('1000')).toMatchObject({ lines: { length: 1 }, comesTo: '1000' });
+  expect(activityOf(all, {}, 100, [], NOW, history).comesTo).toBeUndefined();
 });

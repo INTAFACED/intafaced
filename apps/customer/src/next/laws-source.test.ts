@@ -7533,15 +7533,17 @@ ui/glass/activity-list.tsx
   =dollars → usd | what | sum ×2
   =down → max#0:opens
   =from → max·0 | max#0:first | max#1:from
+  =headed → sum ×2 | comesTo ×2 | what
   =line → target
   =lineAt → min#1:max·0 | max·0
-  =made → earned ×2 | made
+  =made → earned | made
   =open → open ×2
   =out → from | to
+  =sum → comesTo
   =tall → max·0
   =to → min#0:end | min#1:to
   =wordsOf → size | plain#0:words | plain#0:more
-  Show all → in | out | net | made
+  Show all → in | out
   className=<span → cents
 ui/glass/activity-look.ts
   .watch → add#0:onChange
@@ -11236,7 +11238,7 @@ ui/from-wallet/words.ts → 7 | 7
 ui/glass/activity-best.tsx → 0 | 5
 ui/glass/activity-clock.ts → 1 | 0
 ui/glass/activity-days.tsx → 9 | 3
-ui/glass/activity-list.tsx → 2 | 4
+ui/glass/activity-list.tsx → 1 | 4
 ui/glass/activity-look.ts → 0 | 1
 ui/glass/activity-story.tsx → 0 | 3
 ui/glass/activity.tsx → 1 | 1

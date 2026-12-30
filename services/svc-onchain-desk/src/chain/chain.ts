@@ -73,7 +73,7 @@ type What =
       readonly bought: bigint;
       readonly uid: Hex;
     }
-  | { readonly kind: 'invalidated'; readonly uid: Hex };
+  | { readonly kind: 'invalidated'; readonly uid: Hex; readonly time: bigint };
 export type ChainEvent = What & { readonly block: bigint; readonly logIndex: number; readonly tx: Hex };
 
 export interface CowOrderOnChain {
@@ -198,7 +198,7 @@ function readEvent(data: Hex, [first, ...more]: readonly Hex[]): What | null {
         uid: lower(log.args.orderUid),
       };
     case 'OrderInvalidated':
-      return { kind: 'invalidated', uid: lower(log.args.orderUid) };
+      return { kind: 'invalidated', uid: lower(log.args.orderUid), time: 0n };
   }
 }
 
@@ -397,8 +397,8 @@ export class Chain {
         const event = readEvent(log.data, log.topics);
         if (event === null) return [];
         const at = { block: block.number, logIndex: Number(log.logIndex), tx: log.transactionHash };
-        // When it was fetched tells which part it was for.
-        return [event.kind === 'pulled' ? { ...event, ...at, time: block.time } : { ...event, ...at }];
+        // When it was fetched tells which part it was for, and when it was ruled out whether it had run out by then.
+        return ['time' in event ? { ...event, ...at, time: block.time } : { ...event, ...at }];
       });
     });
   }
@@ -423,11 +423,10 @@ export class Chain {
       const event = readEvent(log.data, log.topics);
       if (event === null) continue;
       const at = { block: BigInt(log.blockNumber), logIndex: Number(log.logIndex), tx: log.transactionHash };
-      if (event.kind !== 'pulled') {
+      if (!('time' in event)) {
         found.push({ ...event, ...at });
         continue;
       }
-      // When it was fetched tells which part it was for.
       const time = times.get(log.blockNumber) ?? (await this.client.getBlock({ blockNumber: at.block })).timestamp;
       times.set(log.blockNumber, time);
       found.push({ ...event, ...at, time });

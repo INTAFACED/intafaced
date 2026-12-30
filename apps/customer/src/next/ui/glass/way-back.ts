@@ -30,7 +30,7 @@ export function overWhat(page: Page, trail: readonly Page[]): Page {
   const cut = trail.findIndex((p) => ONCE.has(p.k));
   return { ...page, asked: { ...page.asked, before: cut < 0 ? trail : trail.slice(0, cut) } };
 }
-const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity', 'account', 'replay', 'lab']);
+const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity', 'account', 'replay', 'lab', 'follow']);
 /** Where a stand is, for the address: the trade or the coin that lies open, or else the room. */
 export function visitOf(s: Stand): Visit {
   const p = s.trail.findLast((x) => x.k === 'coin' || dealOfPage(x)),

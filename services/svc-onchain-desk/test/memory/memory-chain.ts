@@ -293,7 +293,7 @@ export class MemoryChain {
       const uid = lower(args[0]);
       if (slice(uid, 32, 52) !== sender) no('GPv2: caller does not own order');
       s.filled.set(uid, maxUint256);
-      return tell({ kind: 'invalidated', uid });
+      return tell({ kind: 'invalidated', uid, time: now });
     }
     if (to === lower(COW.poller.address)) {
       const { functionName, args } = decodeFunctionData({ abi: POLLER_ABI, data });

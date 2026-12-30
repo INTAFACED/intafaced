@@ -55,6 +55,8 @@ export interface Moved {
   /** What closing made before fees, and the funding. In dollars. */
   readonly closed: Scaled;
   readonly funding: Scaled;
+  /** Of funding that the exchange tells as one sum for a day: the side that was held, and how many hours are in it. */
+  readonly over?: Pick<VenueFundingPayment, 'side' | 'samples'>;
   /** A futures trade: how much was bought, below zero sold, and what that came to at its price. `before`: what was held until then, where the exchange says it. */
   readonly traded?: { readonly market: MarketId; readonly size: Scaled; readonly paid: Scaled; readonly before?: Scaled };
   /** The exchange closed it by force, as it says of the order itself. */
@@ -372,6 +374,7 @@ const fundingOf = perObject((one: VenueFundingPayment): Moved => ({
   where: 'trading',
   legs: [],
   funding: of(one.amount),
+  ...((one.samples ?? 1) > 1 ? { over: { side: one.side, samples: one.samples } } : {}),
 }));
 
 /** What an idea made. Its account has no record at the exchange that the past is counted from, so what it made is written in the dollars of its place. */

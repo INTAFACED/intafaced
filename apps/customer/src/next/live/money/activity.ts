@@ -10,6 +10,7 @@ import type { Paid } from '../../plug/rest';
 import { dayDate } from '../../../shared/time';
 import { kept, perObject } from '../store';
 import { soldOf } from './coins';
+import { comesTo } from './comes-to';
 import type { Moved } from './moved';
 import { cameIn, changeOf, isDollar, NOTHING, partsOf, touches, type Moment, type PastIn } from './past';
 
@@ -31,6 +32,8 @@ export interface Row extends Line {
   readonly group: NonNullable<ActivityAsk['what']>;
   /** The order it is a part of, where the exchange says it. */
   readonly order?: string;
+  /** Of funding: the same as in `Moved`. */
+  readonly over?: Moved['over'];
   readonly put: Scaled;
   readonly apart: Scaled;
   /** What ending a trade or a part of one made, and what a coin made when it was sold. Before fees. */
@@ -157,6 +160,7 @@ export function rowsOf(
     if (trade) row.trade = trade;
     if (one.proof) row.proof = one.proof;
     if (order) row.order = order;
+    if (one.over) row.over = one.over;
     return row;
   });
 }
@@ -513,6 +517,7 @@ export function activityOf(
         other: _o,
         group: _g,
         order: _n,
+        over: _v,
         put: _p,
         apart: _a,
         closed: _c,
@@ -526,6 +531,7 @@ export function activityOf(
       }): Line => line,
     ),
     sums,
+    ...(ask.text ? { comesTo: comesTo(hits, history) } : {}),
     gaps: [
       ...gaps,
       ...(unread > 0

@@ -115,6 +115,8 @@ export const strategyRunSchema = z.object({
   made: z.object({ today: amount, total: amount, worth: amount, asOf: time }).nullable(),
   /** What its account is worth. Known also while what it made today can't be counted (`made` null). Null: could not be read, or a later run has it. */
   worth: amount.nullable().optional(),
+  /** What it made in all. It stays known after its account went to a later run, when `made` is null. Null: it never began, or could not be read. */
+  madeInAll: amount.nullable().optional(),
   startedAt: time.nullable(),
   stoppedAt: time.nullable(),
   /** The newest signals first, each with what became of it. */
