@@ -2,6 +2,7 @@
 import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { NOT_YET, still } from '../../base/known.ts';
+import { lacks } from '../../base/total.ts';
 import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { CopyNow } from '../../plug/copy.ts';
@@ -178,7 +179,7 @@ export const SOME = 'What could be read';
 const UNREAD = ' couldn’t be read';
 /** Each place that nobody could read, in the engine's own words. */
 export function useUnread(): readonly { id: string; words: string }[] {
-  return useKnown(usePlug().money?.gaps)?.filter((g) => !g.aside && /^(trading|spending|between)$|^wallet-/.test(g.id)) ?? [];
+  return useKnown(usePlug().money?.gaps)?.filter((g) => !g.aside && lacks(g.id)) ?? [];
 }
 /** Several places at once are counted, and a press names them: a sentence with all of them in it runs out of its line. The engine goes on asking by itself. */
 export function Unread({ all }: { all: readonly { id: string; words: string }[] }): JSX.Element {

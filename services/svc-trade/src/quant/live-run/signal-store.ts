@@ -498,6 +498,14 @@ export class SignalStore {
     return next ? { ...signalOf(next), isOvertaken: next.is_overtaken } : null;
   }
 
+  /** Answers every signal that wants to open something and has sent nothing for it. */
+  async turnAway({ userId, runId }: RunKey, { at, outcome }: { readonly at: Date; readonly outcome: string }): Promise<void> {
+    await this.sql`
+      UPDATE trade.quant_run_signals s SET acted_at = ${at}, outcome = ${outcome}
+      WHERE s.user_id = ${userId} AND s.run_id = ${runId} AND s.acted_at IS NULL AND s.target <> 'flat' AND NOT EXISTS (
+        SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.action_key = ${entryOf(this.sql)})`;
+  }
+
   /**
    * Says what became of every signal that nothing will be done for any more: what is older than another one, and all of them once the run is over.
    * One whose order has no end yet waits for that.

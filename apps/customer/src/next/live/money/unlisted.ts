@@ -108,7 +108,10 @@ const askLately = (address: string): void => reloadVenueReads(...Object.keys(LAT
 const madeByLists = perObject((moved: readonly Moved[]) =>
   sumOf(
     moved.map((one) =>
-      sub(add(one.closed, one.funding), one.kind === 'perp' && one.fee && isDollar(one.fee.asset) ? one.fee.amount : ZERO),
+      // what an idea made lies in its own account
+      one.where === 'ideas'
+        ? ZERO
+        : sub(add(one.closed, one.funding), one.kind === 'perp' && one.fee && isDollar(one.fee.asset) ? one.fee.amount : ZERO),
     ),
   ),
 );

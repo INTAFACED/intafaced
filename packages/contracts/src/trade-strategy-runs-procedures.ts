@@ -117,6 +117,11 @@ export const strategyRunSchema = z.object({
   worth: amount.nullable().optional(),
   /** What it made in all. It stays known after its account went to a later run, when `made` is null. Null: it never began, or could not be read. */
   madeInAll: amount.nullable().optional(),
+  /**
+   * Until when it may trade: the exchange lets every permission end. `mayRenew`: from two weeks before that, `renew` asks for the next one. `isOver`: until
+   * then it opens and closes nothing, and what is open keeps its stop. Null: it is over, or waits for its first one.
+   */
+  permission: z.object({ until: time, isOver: z.boolean(), mayRenew: z.boolean() }).nullable().optional(),
   startedAt: time.nullable(),
   stoppedAt: time.nullable(),
   /** The newest signals first, each with what became of it. */
@@ -511,6 +516,22 @@ export const STRATEGY_RUNS_BRING_BACK = defineProcedure({
   refusals,
   input: z.object({ runId, signed: strategyRunSignedSchema.nullable().default(null), closes: z.boolean().default(false) }),
   output: z.object({ amount: amount.nullable(), sign: toSign.omit({ step: true }).nullable(), closing: held.optional() }),
+  samples: [
+    { verdict: 'accept', input: { runId: RUN } },
+    { verdict: 'refuse', input: { signed: null } },
+  ],
+});
+
+/** Lets a run go on after its permission ends: what to sign, and with `signed` it counts. Null: nothing to sign, it holds one that lasts. */
+export const STRATEGY_RUNS_RENEW = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.renew',
+  kind: 'mutation',
+  path: 'strategyRuns.renew',
+  access: WRITE,
+  refusals,
+  input: z.object({ runId, signed: strategyRunSignedSchema.nullable().default(null) }),
+  output: z.object({ run: strategyRunSchema, sign: toSign.nullable() }),
   samples: [
     { verdict: 'accept', input: { runId: RUN } },
     { verdict: 'refuse', input: { signed: null } },

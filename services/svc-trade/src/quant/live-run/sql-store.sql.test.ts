@@ -28,6 +28,8 @@ const run = (): LiveRunRecord => ({
   state: 'running',
   endReason: null,
   permission: 'active',
+  permissionUntil: new Date('2026-08-30T00:00:00.000Z'),
+  permissionNo: 0,
   restarts: 0,
   nextSeq: 1,
   strategyState: { ticks: 0 },

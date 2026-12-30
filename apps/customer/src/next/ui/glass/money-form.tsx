@@ -57,9 +57,25 @@ export const NAME: Record<Where, string> = {
   wallet: 'Your wallet',
   spending: 'Spending',
   protected: 'Protected money',
+  ideas: 'Your ideas',
+  orders: 'Wallet for orders',
 };
-export const SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card', protected: 'shield' };
-const AT: Record<Where, string> = { wallet: 'your wallet', trading: 'trading', spending: 'spending', protected: 'protected money' };
+export const SIGN: Record<Where, string> = {
+  trading: 'chart',
+  wallet: 'wallet',
+  spending: 'card',
+  protected: 'shield',
+  ideas: 'find',
+  orders: 'clock',
+};
+const AT: Record<Where, string> = {
+  trading: 'trading',
+  wallet: 'your wallet',
+  spending: 'spending',
+  protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
+};
 export type Mode = 'move' | 'send' | 'add';
 export interface Till {
   mode: Mode;

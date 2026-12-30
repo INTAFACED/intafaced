@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { applyMigrations } from '@intafaced/db';
 import { edgeTrustFromEnv } from '@intafaced/config';
+import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
 import { signedInReader } from '@intafaced/feature-kit';
 import { pretendFrontDoor, startPostgres, until, type LocalPostgres } from '@intafaced/feature-test-kit';
 import { lookSchema, type Look } from '@intafaced/follow-contract';
@@ -12,6 +13,7 @@ import { Follows } from '../src/follows.js';
 import { Looks } from '../src/looks.js';
 import { Source } from '../src/source.js';
 import { openDatabase, Store, type Sql } from '../src/store.js';
+import { Teller } from '../src/tell.js';
 import { pretendExchange } from './pretend-exchange.js';
 import { holder, machine, NOW, scalper, seldom, type Past } from './traders.js';
 
@@ -53,10 +55,15 @@ afterAll(async () => {
 
 const running: { stop(): Promise<void> }[] = [];
 let log = '';
+/** What left for whoever tells people, and whether nobody hears it just now. */
+let told: PayloadOf<'followLookCompleted'>[] = [];
+let isDeaf = false;
 beforeEach(async () => {
   pasts = new Map([[HOLDER, holder()], [SCALPER, scalper()], [MACHINE, machine()], ...crowd]);
   exchange = await pretendExchange(pasts);
   log = '';
+  told = [];
+  isDeaf = false;
 });
 afterEach(async () => {
   exchange.letGo();
@@ -86,7 +93,19 @@ class Early extends Store {
 }
 function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, againMs = 15_000, Kept = Store } = {}) {
   const store = new Kept(sql);
+  const teller = new Teller({
+    store,
+    againMs: 50,
+    warn: (what) => (log += `${what}\n`),
+    bus: async () => {
+      if (isDeaf) throw new Error('no events');
+      const bus = new MemoryEventBus('svc-follow');
+      await bus.subscribe('followLookCompleted', async (what) => void told.push(what), { durable: 'test' });
+      return bus;
+    },
+  });
   const looks = new Looks({
+    over: () => teller.wake(),
     store,
     source: new Source(exchange.url),
     appFeeBps: parseAmount('2.5'),
@@ -107,6 +126,7 @@ function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, 
   });
   const stop = async () => {
     await looks.stop();
+    await teller.stop();
     await app.close();
   };
   running.push({ stop });
@@ -129,7 +149,7 @@ function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, 
     const got = await app.inject({ method: 'POST', url: `/internal/${url}`, payload, headers });
     return { status: got.statusCode, body: got.json() as Record<string, unknown> };
   };
-  return { ask, create, ready, looks, stop, inside };
+  return { ask, create, ready, looks, teller, stop, inside };
 }
 
 // Catches: a fixture a screen is built on that the service would never give.
@@ -283,6 +303,64 @@ it('whoever waits is told how long the last ones took to be read, and nothing wh
       .map((one) => one.column_name)
       .sort(),
   ).toEqual(['at', 'ms']);
+});
+
+// Catches: somebody who went on with something else and never hears that their answer is there, or hears it twice, or of one that lies open before them.
+it('whoever waited and isn’t looking is told once that it is over', async () => {
+  const { ask, create, ready, teller } = service();
+  exchange.hold('funding');
+  const [left, open] = [await create('anna', HOLDER), await create('anna', SCALPER)];
+  const early = await create('boris', NOBODY);
+  await ready('boris', early.id);
+  await sql`UPDATE looks SET asked_at = asked_at - interval '1 minute' WHERE person = ${door.account('anna')}`;
+  isDeaf = true;
+  exchange.letGo();
+  // One of the two lies open: its page asks again and again.
+  await ready('anna', open.id);
+  await until('the other one', async () => (await sql`SELECT 1 FROM looks WHERE state = 'ready' AND id = ${left.id}`).length, {
+    good: Boolean,
+    seconds: 30,
+    everyMs: 20,
+  });
+  // Nobody hears it yet, so it waits, and the service may stop in between.
+  await until('a try', () => log.includes('a notice did not get away'), { good: Boolean, seconds: 5, everyMs: 5 });
+  expect(told).toEqual([]);
+  isDeaf = false;
+  await until('the notice', () => told.length, { good: Boolean, seconds: 5, everyMs: 5 });
+  teller.wake();
+  await until('nothing more to tell', async () => (await sql`SELECT 1 FROM looks WHERE tell`).length, {
+    good: (left) => left === 0,
+    seconds: 5,
+    everyMs: 5,
+  });
+  const [{ asked_at: askedAt } = { asked_at: new Date(0) }] = await sql<
+    { asked_at: Date }[]
+  >`SELECT asked_at FROM looks WHERE id = ${left.id}`;
+  // At whom they looked is told to nobody.
+  expect(told).toEqual([{ lookId: left.id, userId: door.account('anna'), outcome: 'answered', askedAt: askedAt.toISOString() }]);
+  expect((await ask('anna', 'GET', `/v1/looks/${left.id}`)).body).toMatchObject({ state: 'ready' });
+});
+
+// Catches: a notice about an answer they have read meanwhile, and silence about one that never came.
+it('what they opened themselves is told no more, and one that could not be read is told as that', async () => {
+  const { ask, create, teller } = service({ againMs: 1 });
+  isDeaf = true;
+  exchange.refuse(`account ${NOBODY}`);
+  exchange.hold('funding');
+  const [seen, broken] = [await create('anna', HOLDER), await create('boris', NOBODY)];
+  await sql`UPDATE looks SET asked_at = asked_at - interval '1 minute'`;
+  exchange.letGo();
+  await until('both to be over', async () => (await sql`SELECT 1 FROM looks WHERE tell`).length, {
+    good: (n) => n === 2,
+    seconds: 30,
+    everyMs: 20,
+  });
+  await ask('anna', 'GET', `/v1/looks/${seen.id}`);
+  isDeaf = false;
+  teller.wake();
+  await until('the notice', () => told.length, { good: Boolean, seconds: 5, everyMs: 5 });
+  expect(told.map(({ lookId, outcome }) => ({ lookId, outcome }))).toEqual([{ lookId: broken.id, outcome: 'failed' }]);
+  expect(await sql`SELECT 1 FROM looks WHERE tell`).toHaveLength(0);
 });
 
 // Catches: ten minutes of prices read for a machine about which nothing can be said anyway, with everybody else waiting behind it.

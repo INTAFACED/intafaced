@@ -1,6 +1,7 @@
-/** Two small doors at the end of Home, for who never heard the names: an idea can be tried on the past, and money can stand behind a second key. */
+/** Small doors at the end of Home, for who never heard the names: an idea or a trader can be looked at in the past, and money can stand behind a second key. */
 import { useContext, useMemo, type JSX } from 'react';
 import { NOT_YET } from '../../base/known.ts';
+import { FOLLOW_TITLE, followRuns } from '../../base/follow-of.ts';
 import { KEPT_DOOR } from '../../base/kept-of.ts';
 import { LAB_TITLE, labRuns } from '../../base/lab-of.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -20,6 +21,7 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
     if (!person || plug.mode === 'watching' || plug.borrowed || plug.replayAt !== undefined) return [];
     const out: Door[] = [];
     if (leave && rooms && labRuns(plug)) out.push([LAB_TITLE, () => leave({ room: 'lab' })]);
+    if (leave && rooms && followRuns(plug)) out.push([FOLLOW_TITLE, () => leave({ room: 'follow' })]);
     if (here && none) out.push([KEPT_DOOR, () => open({ k: 'account', act: { do: 'protect' } })]);
     return out;
   }, [plug, leave, person, rooms, here, none, open]);

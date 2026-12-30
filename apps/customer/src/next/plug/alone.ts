@@ -161,7 +161,7 @@ export interface AlonePart {
   readonly now: Live<AloneNow>;
   /** This person's own, the newest first. */
   readonly runs: Live<readonly AloneRun[]>;
-  /** What lies in the accounts of these ideas, which no total of the app counts. Null: nothing. `worth` null: it can't be read right now. */
+  /** What lies in the accounts of these ideas. The total has it as a place of its own (`live/money/ideas.ts`). Null: nothing. `worth` null: it can't be read right now. */
   readonly money: Live<{ readonly worth: Dec | null; readonly trades: boolean } | null>;
   result(id: string): Live<AloneResult>;
   /** What was begun for this test and isn't done, with everything they said. Null: nothing. */

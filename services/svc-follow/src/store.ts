@@ -68,10 +68,18 @@ function opened(kept: object): FollowAnswer {
   });
 }
 
+/** A page asks for the look it shows every second and a half (`apps/customer/src/next/live/follow`). After so long without that nobody looks. */
+const LOOKS_MS = 8_000;
+/** What comes sooner needs no notice: they are still there. */
+const WAITED = '20 seconds';
+
 const plain = (value: unknown): postgres.JSONValue => JSON.parse(JSON.stringify(value));
 
 /** All that is kept. Every question about a look or a trader names the person, so nobody meets another one's. */
 export class Store {
+  /** When its person last asked for a look that was still being read. */
+  private readonly looksAt = new Map<string, number>();
+
   constructor(private readonly sql: Sql) {}
 
   /** The same question, asked again since `sinceMs`, is the same look. */
@@ -103,8 +111,12 @@ export class Store {
   }
 
   async read(person: string, id: string): Promise<Look | null> {
-    const [row] = await this.sql<LookRow[]>`SELECT * FROM looks WHERE person = ${person} AND id = ${id}`;
-    return row ? this.shown(row) : null;
+    const [row] = await this.sql<(LookRow & { tell: boolean })[]>`SELECT * FROM looks WHERE person = ${person} AND id = ${id}`;
+    if (!row) return null;
+    // They look at it themselves, so nobody has to tell them.
+    if (row.state === 'reading') this.looksAt.set(id, Date.now());
+    else if (row.tell) await this.told(id);
+    return this.shown(row);
   }
 
   async list(person: string): Promise<Look[]> {
@@ -114,7 +126,7 @@ export class Store {
 
   /** Every look of this person at the trader of this one, and what was read for them: which ones went. Null: there is no such look of theirs. */
   async forget(person: string, id: string): Promise<readonly string[] | null> {
-    return this.sql.begin(async (tx) => {
+    const gone = await this.sql.begin(async (tx) => {
       const [row] = await tx<{ address: string }[]>`SELECT address FROM looks WHERE person = ${person} AND id = ${id}`;
       if (!row) return null;
       await tx`DELETE FROM readings WHERE person = ${person} AND address = ${row.address}`;
@@ -122,6 +134,8 @@ export class Store {
         (one) => one.id,
       );
     });
+    for (const one of gone ?? []) this.looksAt.delete(one);
+    return gone;
   }
 
   async forgetOld(days: number): Promise<void> {
@@ -181,10 +195,24 @@ export class Store {
   async finish(id: string, { answer, readAt, tookMs = null }: End): Promise<void> {
     // Whoever asked another question about the same trader meanwhile needs no turn of their own any more.
     await this.sql`
-      WITH let_go AS (DELETE FROM first_readings WHERE look = ${id}), done AS (UPDATE looks SET state = 'ready', percent = 100, answer = ${this.sql.json(plain(answer))}, read_at = ${readAt}
+      WITH let_go AS (DELETE FROM first_readings WHERE look = ${id}), done AS (UPDATE looks SET state = 'ready', percent = 100, tell = ${this.isTold(id)} AND asked_at < now() - ${WAITED}::interval, answer = ${this.sql.json(plain(answer))}, read_at = ${readAt}
         WHERE id = ${id} AND state = 'reading' RETURNING person, address, spent_ms),
         told AS (INSERT INTO took (ms) SELECT spent_ms + ${tookMs}::int FROM done WHERE ${tookMs}::int IS NOT NULL)
       UPDATE looks l SET quick = true FROM done WHERE l.person = done.person AND l.address = done.address AND l.state = 'reading' AND l.id <> ${id}`;
+  }
+  /** Whether its person has to be told that it is over: they waited, and don't have it before them. */
+  private isTold(id: string): boolean {
+    const at = this.looksAt.get(id);
+    this.looksAt.delete(id);
+    return at === undefined || Date.now() - at > LOOKS_MS;
+  }
+  /** The oldest look that is over and whose person doesn't know it yet. */
+  async toTell(): Promise<{ readonly id: string; readonly person: string; readonly state: Look['state']; readonly askedAt: Date } | null> {
+    const [row] = await this.sql<LookRow[]>`SELECT * FROM looks WHERE tell ORDER BY asked_at LIMIT 1`;
+    return row ? { id: row.id, person: row.person, state: row.state, askedAt: row.asked_at } : null;
+  }
+  async told(id: string): Promise<void> {
+    await this.sql`UPDATE looks SET tell = false WHERE id = ${id}`;
   }
   /** How long it was read, without what it waited for others. */
   async spent(id: string, ms: number): Promise<void> {
@@ -201,7 +229,7 @@ export class Store {
   async fail(id: string, why: string): Promise<void> {
     await this.sql`
       WITH let_go AS (DELETE FROM first_readings WHERE look = ${id})
-      UPDATE looks SET state = 'failed', why = ${why} WHERE id = ${id} AND state = 'reading'`;
+      UPDATE looks SET state = 'failed', why = ${why}, tell = ${this.isTold(id)} AND asked_at < now() - ${WAITED}::interval WHERE id = ${id} AND state = 'reading'`;
   }
   async isWanted(id: string): Promise<boolean> {
     return (await this.sql`SELECT 1 FROM looks WHERE id = ${id} AND state = 'reading'`).length > 0;

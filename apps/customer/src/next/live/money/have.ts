@@ -1,12 +1,15 @@
 /**
- * Everything a person has, added up in one place: what lies in the trading account, in their wallet, in Spending and in protected money, and what is
- * on its way between those. A part that couldn't be read, or a coin without a price, is left out of the total by name (`gaps`), never as a zero.
+ * Everything a person has, added up in one place: what lies in the trading account, in their wallet, in Spending, in protected money and with the ideas
+ * that trade by themselves, and what is on its way between those. A part that couldn't be read, or a coin without a price, is left out of the total by name (`gaps`), never as a zero.
  */
 import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { lacks } from '../../base/total';
 import type { Dec, Draft, Holding, MarketId, Time } from '../../plug';
 import type { Gap, Place, Stuck, StuckPart, Where } from '../../plug/money';
 import { has, type Answer } from '../store';
 import { calledHere } from './past';
+import type { InIdeas } from './ideas';
+import type { InOrders } from './orders-wallet';
 import type { InProtected } from './protected';
 
 export interface Coin {
@@ -78,6 +81,10 @@ export interface Seen {
   readonly spending: Answer<Spending> | null;
   /** Money behind two keys, at an address of its own. Null or left out: there is none. */
   readonly protected?: Answer<InProtected> | null;
+  /** With the ideas that trade by themselves, in accounts of their own at the exchange. Null or left out: nothing. */
+  readonly ideas?: Answer<InIdeas> | null;
+  /** In their wallet, on a network of its own where orders from it trade. Null or left out: nothing that isn't counted in the wallet. */
+  readonly orders?: Answer<InOrders> | null;
   readonly between: Answer<readonly Between[]> & { readonly flying?: readonly string[] };
   readonly price: (asset: string, where: Where) => Dec | null;
   readonly change: (asset: string, where: Where) => Dec | null;
@@ -111,12 +118,18 @@ export const lacksTrading = ({ gaps, stands }: Pick<Have, 'gaps' | 'stands'>): b
  * A place that counts couldn't be read, so `everything` is less than they have. The screen names the gap beside it. Kept for the next visit it would
  * stand there without the gap, as all they have.
  */
-export const lacksPlace = ({ gaps }: Pick<Have, 'gaps'>): boolean =>
-  gaps.some((one) => !one.aside && /^(trading|spending|between|protected)$|^(wallet|protected)-/.test(one.id));
+export const lacksPlace = ({ gaps }: Pick<Have, 'gaps'>): boolean => gaps.some((one) => !one.aside && lacks(one.id));
 
 const positive = (value: Dec): boolean => (dec(value) ?? ZERO) !== ZERO;
 const least = (a: Scaled, b: Scaled): Scaled => (compare(a, b) < 0 ? a : b);
-const NAMES: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending', protected: 'Protected money' };
+const NAMES: Record<Where, string> = {
+  trading: 'Trading',
+  wallet: 'Your wallet',
+  spending: 'Spending',
+  protected: 'Protected money',
+  ideas: 'Your ideas',
+  orders: 'Wallet for orders',
+};
 
 /** Who keeps what is protected: nobody else can move it. */
 const KEYS = 'Your two keys';
@@ -381,9 +394,41 @@ export function haveOf(seen: Seen, now: number): Have {
     }
   }
 
+  // ---- with the ideas that trade by themselves
+  if (seen.ideas) {
+    if (has(seen.ideas)) {
+      const { value: own, at, late } = seen.ideas;
+      const value = total(lies('ideas', [{ asset: 'USDC', amount: own.worth, sure: true }]));
+      const stuck: Stuck = {
+        why: 'other',
+        words: 'Your ideas trade with it. It comes back on their own page',
+        amount: str(value),
+        until: null,
+      };
+      if (value !== ZERO) place('ideas', keeper, null, value, [stuck], late ? 'old' : 'known', at);
+    } else {
+      if (seen.ideas.missing === 'unread') gap('ideas', 'ideas', 'What your ideas trade with couldn’t be read', 'USDC');
+      place('ideas', keeper, null, ZERO, [], 'unknown', now);
+    }
+  }
+
+  // ---- in the wallet, on the network of its own where orders from it trade
+  if (seen.orders) {
+    if (has(seen.orders)) {
+      const { value: own, at, late } = seen.orders;
+      const value = total(lies('orders', own.coins));
+      for (const coin of own.unread) gap(`orders-${coin}`, 'orders', `${coin} in your wallet for orders couldn’t be read`, coin);
+      const stuck: Stuck = { why: 'other', words: `On ${own.on}, for orders from your wallet`, amount: str(value), until: null };
+      place('orders', 'Only you', own.address, value, [stuck], late ? 'old' : 'known', at, [own.on]);
+    } else {
+      if (seen.orders.missing === 'unread') gap('orders', 'orders', 'Your wallet for orders couldn’t be read');
+      place('orders', 'Only you', null, ZERO, [], 'unknown', now);
+    }
+  }
+
   // ---- on its way between two of them
   if (has(seen.between))
-    for (const to of ['trading', 'wallet', 'spending', 'protected'] as const)
+    for (const to of ['trading', 'wallet', 'spending', 'protected', 'ideas'] as const)
       lies(
         to,
         seen.between.value.filter((one) => one.to === to).map(({ asset, amount }) => ({ asset, amount, sure: true })),
