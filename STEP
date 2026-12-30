@@ -1,2 +1,11 @@
-for (let i=0;i<4;i++) print(await t.long('BTC', 900000, { stop: 59000, leverage: 5 }).catch(e=>'ERR '+e.message.slice(0,300)));
-print(kit.bookLine(await kit.venueBook(user)));
+const post=(at,body)=>fetch(kit.here.exchange+at,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(r=>r.status);
+const line=async()=>{const b=await kit.venueBook(user); return 'pos '+b.positions.map(p=>p.side+' '+p.size).join()+' | orders '+b.orders.map(o=>`${o.side} ${o.type} ${o.remaining} @ ${o.price} trig ${o.trigger?.price??o.trigger?.triggerPrice??'-'} ${o.trigger?.state??''}`).join('; ');};
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(6000);
+print('mark', await post('/test/set-mark',{symbol:'BTC-PERP',price:'58900'}));
+await page.waitForTimeout(400);
+print('cut', await post('/test/cut-line',{seconds:45}));
+print(await line());
+const r = await t.long('BTC', 600, { limit: 58000, stop: false }).catch(e=>'ERR '+e.message.slice(0,500));
+print('order:', r);
+print(await line());
+await page.waitForTimeout(2000); print(await t.snap('thin'));
