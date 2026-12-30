@@ -1,4 +1,5 @@
-await page.getByRole('button', { name: /@trader_.*you never paid them/s }).click();
-await t.draws(30);
-await t.snap('pay-chosen');
-print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(-160));
+await page.getByRole('button', { name: /^Review/ }).last().click();
+await t.draws(40);
+await t.snap('pay-review');
+print((await page.locator('[role=dialog], .review, .sheet').last().innerText().catch(()=>'')).slice(0, 800));
+print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(-250));
