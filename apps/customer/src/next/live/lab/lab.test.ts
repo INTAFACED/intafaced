@@ -235,6 +235,21 @@ it('waits for a coin’s past and asks the same again', async () => {
   expect(slow.sent('/tests')).toEqual([]);
 });
 
+// Catches: whoever used up the hour is told to wait for a test that isn't running, and waiting for it never helps.
+it('says that the hour is used up, and when it goes on', async () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 30, 14, 20, 30) });
+  const full = { ...refused('lab.hour_full'), status: 429 };
+  const no = async (answer: ApiResult<never>) =>
+    labOf(({ method, path }) => (method === 'POST' && path.endsWith('/markets') ? answer : undefined)).lab.also(TEST.testId, 'ETH');
+  // 14:32:10, rounded up: at 14:32 it would still be refused.
+  expect(await no({ ...full, waitSeconds: 700 } as ApiResult<never>)).toEqual({
+    ok: false,
+    words: 'You’ve reached the limit for one hour, so nothing was tested. You can go on at 14:33.',
+  });
+  expect(await no(full)).toEqual({ ok: false, words: 'You’ve reached the limit for one hour, so nothing was tested. Try again later.' });
+  expect(await no(refused('lab.busy'))).toMatchObject({ words: expect.stringContaining('still running') });
+});
+
 // Catches: "There is no answer" standing for good over a test that broke on our side, although the lab tested it again under the same number.
 it('shows the answer of a test that broke here and was tested again', async () => {
   let broke = true;

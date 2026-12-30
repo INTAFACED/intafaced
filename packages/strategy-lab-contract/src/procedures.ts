@@ -54,7 +54,10 @@ export const REFUSALS = {
   'lab.code_too_slow': 'BAD_REQUEST',
   'lab.code_too_big': 'BAD_REQUEST',
   'lab.number_too_big': 'BAD_REQUEST',
+  /** Two tests of theirs are still running. */
   'lab.busy': 'TOO_MANY_REQUESTS',
+  /** As much as one account may ask in an hour. `waitSeconds` says when there is room again. */
+  'lab.hour_full': 'TOO_MANY_REQUESTS',
   'lab.database_down': 'SERVICE_UNAVAILABLE',
 } as const satisfies Record<string, RefusalStatus>;
 export type RefusalCode = keyof typeof REFUSALS;

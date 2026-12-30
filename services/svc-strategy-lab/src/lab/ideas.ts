@@ -41,11 +41,14 @@ export interface Asker {
 /** Too much from one account in the last hour is refused, so that nobody can fill the disk or keep the processor from the others. */
 export async function refuseTooMany(db: Db, table: 'drafts' | 'ideas' | 'tests', { accountId, perHour: most }: Asker): Promise<void> {
   const at = table === 'tests' ? db`started_at` : db`created_at`;
-  // What was deleted meanwhile has been used all the same.
-  const [row] = await db<{ n: number }[]>`
-    SELECT ((SELECT count(*) FROM ${db(table)} WHERE account_id = ${accountId} AND ${at} > now() - interval '1 hour')
-          + (SELECT count(*) FROM ${db(`gone_${table}`)} WHERE account_id = ${accountId} AND ${at} > now() - interval '1 hour'))::int AS n`;
-  if ((row?.n ?? 0) >= most) throw new Refusal('lab.busy', `at most ${most} ${table} an hour from one account. Try again later`);
+  // What was deleted meanwhile has been used all the same. There is room again once the oldest of the newest `most` is an hour old.
+  const [full] = await db<{ wait: number }[]>`
+    SELECT ceil(extract(epoch FROM at + interval '1 hour' - now()))::int AS wait
+      FROM (SELECT ${at} AS at FROM ${db(table)} WHERE account_id = ${accountId}
+            UNION ALL SELECT ${at} FROM ${db(`gone_${table}`)} WHERE account_id = ${accountId}) AS asked
+     WHERE at > now() - interval '1 hour' ORDER BY at DESC OFFSET ${most - 1} LIMIT 1`;
+  if (full)
+    throw new Refusal('lab.hour_full', `at most ${most} ${table} an hour from one account. Try again later`, { waitSeconds: full.wait });
 }
 
 /** One signed-in person is one account, made at the first question. The front door's own number for them is ours too. */
