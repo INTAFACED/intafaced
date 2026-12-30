@@ -1,6 +1,5 @@
 const p = await home('laptop'), pg = p.page;
-await pg.goto(new URL('/lab', pg.url()).href); await pg.waitForTimeout(2500);
-await pg.getByRole('textbox',{name:/Your idea/}).fill('buy BTC on 15 minute candles when the price is above 100, stop 3%',{timeout:5000}); await pg.getByRole('button',{name:'Read it back to me'}).click({timeout:5000}); await pg.waitForTimeout(3000);
-await p.snap('lab-idea');
-const x=(await pg.locator('main, body').last().innerText()).replace(/\n+/g,' / '); print(x.slice(x.indexOf('Pine code')+12).slice(0,900));
-print((await pg.locator('main button, [role=main] button, button').allInnerTexts()).filter(b=>/test|yes|run|meant/i.test(b)));
+await pg.getByRole('button',{name:'Yes, test this'}).click({timeout:5000}); await pg.waitForTimeout(12000);
+await p.snap('lab-result');
+const x=(await pg.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(x.indexOf('Desk /')+6).slice(0,1200));
+print((await pg.locator('button').allInnerTexts()).filter(b=>/trade|itself|let/i.test(b)));
