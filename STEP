@@ -1,4 +1,7 @@
-await B.draws(20);
-const bt = await B.page.locator('body').innerText();
-print(bt.slice(-1500));
-print(bt.match(/.*You are.*|.*trader_.*/g));
+globalThis.HB = 'trader_87b54b097ba9'; globalThis.HA = 'trader_cadca02529c9';
+await page.getByRole('textbox', { name: 'To' }).fill(HB); await t.draws(30);
+await page.getByRole('textbox', { name: /They get/ }).fill('20'); await t.draws(10);
+await page.getByRole('textbox', { name: 'For' }).fill('Taxi'); await t.draws(30);
+print((await page.locator('body').innerText()).split('Add money').slice(-1)[0]);
+print(await kit.pressable(page));
+await t.snap('pay-filled');
