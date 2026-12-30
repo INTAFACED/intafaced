@@ -45,7 +45,8 @@ export type DeskOptions = { volume: boolean; rail: boolean; levels: boolean };
 export const Engine = createContext<Plug>(null!);
 export const usePlug = () => useContext(Engine);
 export type DeskEventState = {
-  limit: { price: Dec; market: MarketId; seat?: string; review?: boolean; side?: 'long' | 'short' } | null;
+  /** `stay`: its ticket was chosen by a press into a field, which keeps the keyboard. */
+  limit: { price: Dec; market: MarketId; seat?: string; review?: boolean; side?: 'long' | 'short'; stay?: boolean } | null;
   accepted: Draft | null;
   /** What the open review asks about. */
   asking?: Draft | null;

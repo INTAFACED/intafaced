@@ -557,7 +557,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     if (t.kind === 'limit' && t.ref === limit.price) {
       // Each click, even at the same price, sends the next digit to Size before it can be a percentage shortcut.
       booked.current = limit;
-      focusSize(form.current);
+      if (!limit.stay) focusSize(form.current);
     }
   }, [limit, m.id, t]);
   // It stands where the review stands otherwise: a press meant for the review never starts it (#17797).
