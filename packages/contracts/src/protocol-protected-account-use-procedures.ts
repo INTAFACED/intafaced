@@ -67,7 +67,7 @@ export const protectedAccountStateSchema = z.object({
   guardians: z.array(address),
   /** How many of them it takes. Zero: there are none. */
   threshold: z.number().int().nonnegative(),
-  /** How many of them overrule the main key. Zero: it always has the last word. */
+  /** How many of them overrule the main key: more than `threshold` and more than half. Zero: it always has the last word. */
   overrule: z.number().int().nonnegative(),
   /** With so many of them the main key stops a claim that overrules it: the rest are too few then. Zero: there can't be such a claim. */
   stand: z.number().int().nonnegative(),

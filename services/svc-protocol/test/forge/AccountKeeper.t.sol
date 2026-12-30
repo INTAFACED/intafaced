@@ -418,6 +418,21 @@ contract AccountKeeperTest is KeeperKit {
         _no(thief, _recover(fresh), NOT_ALLOWED);
     }
 
+    // Catches: a set in which two groups without anybody in common can both overrule the key, and take the account from each other for ever.
+    function test_it_takes_more_than_half_to_overrule_the_key() public {
+        for (uint256 many = 4; many <= 10; ++many) {
+            address[] memory crowd = new address[](many);
+            for (uint160 i; i < many; ++i) crowd[i] = address(0x1000 + i);
+            for (uint8 overrule = 3; overrule <= many; ++overrule) {
+                bytes memory call = abi.encodeCall(AccountKeeper.setGuardians, (safe, crowd, 2, overrule));
+                _yes(owner, call);
+                _later(1 days);
+                if (overrule > many - overrule) _yes(owner, call);
+                else _no(owner, call, NOT_ALLOWED);
+            }
+        }
+    }
+
     // Catches: friends who agree on a lie, with an owner who is there but can't stop them.
     function test_the_owner_stops_a_false_attempt() public {
         bytes memory lie = _recover(thief);

@@ -57,13 +57,13 @@ interface ISafe {
  *
  *   A quorum claims       the new owner has it after `recoveryWait`. Until then the owner's key alone can stop it. A quorum can't claim again before
  *                         a long peace, in which the owner has the time to replace them.
- *   `overrule` of them    more than a quorum, and as many as the owner chose. The new owner has it after `overruleWait`. They need no peace, and may
+ *   `overrule` of them    more than a quorum, more than half, and as many as the owner chose. The new owner has it after `overruleWait`. They need no peace, and may
  *                         name another one meanwhile. The key can stop them only together with so many guardians that the rest are too few to
  *                         overrule it. Zero: never, and the key has the last word.
  *   It was stopped        for `appealWait` the account stays frozen, and as many as overrule the key may still claim it. Then the key goes on.
  *
- * Whoever overrules and whoever stops that always share a guardian: only one side can have enough, unless somebody gives their word to both. Nothing a
- * guardian says is kept. It counts in the call that hands it in or not at all, and only for the claim it was given for.
+ * Any two groups that overrule the key share a guardian, and so do one that overrules it and one that stops that: only one side can have enough, unless
+ * somebody gives their word to both. Nothing a guardian says is kept. It counts in the call that hands it in or not at all, and only for the claim it was given for.
  *
  * Each of these ends by itself in a known time, whoever sleeps. Only as many as overrule the key could begin again and again, and those could take the
  * account as well. After a claim or an inheritance nothing that was set before counts any more.
@@ -518,13 +518,13 @@ contract AccountKeeper {
     }
 
     /// None at all, or three to ten of which two or more are needed and never all: one alone can neither take the account nor block the others.
-    /// To overrule the owner's key it takes more than a quorum, or it can't be done at all.
+    /// To overrule the owner's key it takes more than a quorum and more than half, so that two groups can never both do it, or it can't be done at all.
     function _setGuardians(Account storage a, address safe, address[] calldata guardians, uint8 threshold, uint8 overrule) private {
         uint256 many = guardians.length;
         if (many != 0 || threshold != 0) {
             if (many > MAX_GUARDIANS || threshold < 2 || threshold >= many) revert NotAllowed();
         }
-        if (overrule != 0 && (overrule <= threshold || overrule > many)) revert NotAllowed();
+        if (overrule != 0 && (overrule <= threshold || overrule > many || overrule * 2 <= many)) revert NotAllowed();
         address last;
         for (uint256 i; i < many; ++i) {
             address one = guardians[i];

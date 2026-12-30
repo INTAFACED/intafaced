@@ -427,6 +427,11 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         return ANSWERED + 6 + 14 + (_to() > 4 ? 7 : 0);
     }
 
+    /// The fewest that may overrule: more than a quorum, and more than half.
+    function _least(uint256 n, uint256 q) private pure returns (uint256) {
+        return q + 1 > n / 2 + 1 ? q + 1 : n / 2 + 1;
+    }
+
     /// Says what it went through. It fails when that is less than there is, or when the longest game isn't what the table says.
     function _done(uint256 atLeast, uint256 nobodyFooled, uint256 oneFooled) private view {
         _say("games", games);
@@ -452,7 +457,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         svm.pauseGasMetering();
         for (uint256 n = 3; n <= _to(); ++n) {
             for (uint256 q = 2; q < n; ++q) {
-                for (uint256 k = q + 1; k <= n; ++k) {
+                for (uint256 k = _least(n, q); k <= n; ++k) {
                     for (uint256 theirs; theirs <= n - k; ++theirs) {
                         for (uint256 fools; fools <= _fools(); ++fools) {
                             _playAll(Rules(n, q, k, theirs, true, false, true, fools, 0, false, false), _real());
@@ -468,7 +473,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
     function test_1_as_many_as_overrule_win_when_they_are_late() public {
         svm.pauseGasMetering();
         for (uint256 n = 3; n <= _to(); ++n) {
-            for (uint256 k = 3; k <= n; ++k) {
+            for (uint256 k = _least(n, 2); k <= n; ++k) {
                 for (uint256 theirs; theirs <= n - k; ++theirs) {
                     _playAll(Rules(n, 2, k, theirs, true, false, true, 0, 0, false, true), _real());
                 }
@@ -481,7 +486,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
     function test_1_copied_key() public {
         svm.pauseGasMetering();
         for (uint256 n = 3; n <= _to(); ++n) {
-            for (uint256 k = 3; k <= n; ++k) {
+            for (uint256 k = _least(n, 2); k <= n; ++k) {
                 for (uint256 theirs; theirs <= n - k; ++theirs) {
                     for (uint256 fools; fools <= 1; ++fools) _playAll(Rules(n, 2, k, theirs, true, true, true, fools, 0, false, false), _real());
                 }
@@ -495,7 +500,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         svm.pauseGasMetering();
         for (uint256 n = 3; n <= _to(); ++n) {
             for (uint256 q = 2; q < n; ++q) {
-                for (uint256 k = q + 1; k <= n; ++k) {
+                for (uint256 k = _least(n, q); k <= n; ++k) {
                     for (uint256 theirs; theirs < k; ++theirs) {
                         for (uint256 fools; fools <= _fools() && theirs + fools <= n; ++fools) {
                             _playAll(Rules(n, q, k, theirs, false, true, false, fools, 4, false, false), _real());
@@ -528,7 +533,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         svm.pauseGasMetering();
         for (uint256 n = 3; n <= _to(); ++n) {
             _playAll(Rules(n, 2, 0, n, true, true, false, 0, 2, true, false), _real());
-            for (uint256 k = 3; k <= n; ++k) {
+            for (uint256 k = _least(n, 2); k <= n; ++k) {
                 for (uint256 theirs; theirs < k; ++theirs) {
                     _playAll(Rules(n, 2, k, theirs, true, true, false, 0, 2, true, false), _real());
                 }
