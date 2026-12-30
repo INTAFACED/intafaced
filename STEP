@@ -1,8 +1,6 @@
-t = await home('phone'); page = t.page; await page.waitForTimeout(6000);
-await t.snap('phone-home-after');
-const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print([...b.matchAll(/(Everything you have|Dollars in trading)[^|]*\|[^|]*/g)].map(m=>m[0]));
-await page.getByText(/Test an idea/).first().tap({timeout:8000}).catch(e=>print(e.message.split('\n')[0]));
-await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/Over since/}).first().tap({timeout:8000}); await page.waitForTimeout(3000);
-print((await page.getByRole('button').allInnerTexts()));
-await t.snap('phone-run-after');
+await t.go('/');
+print('online', await t.ask('BTC price'));
+await page.context().setOffline(true);
+await page.waitForTimeout(40000);
+print('offline 40s', (await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).replace(/\s+/g, ' '));
+await t.snap('laptop-offline');
