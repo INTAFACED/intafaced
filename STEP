@@ -1,5 +1,8 @@
-await t.go('/lab').catch(e=>print('lab', e.message.slice(0,200)));
+const p=t.page;
+await p.getByRole('button',{name:/Follow the trend/}).click();
 await t.draws(30);
-print(t.page.url());
-print((await t.page.locator('main, body').first().innerText()).slice(0,1200));
-await t.snap('lab');
+const rb=p.getByRole('button',{name:/Read it back to me/});
+if(await rb.count()) { await rb.click(); await t.draws(30); }
+await p.waitForTimeout(3000);
+print((await p.locator('main, body').first().innerText()).slice(0,1500));
+print('BUTTONS', await p.locator('main button').allInnerTexts());
