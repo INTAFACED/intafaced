@@ -1,431 +1,438 @@
-// Synthetic G3 test: chart price alert creation -> Search find/move/pause/resume -> cross old & new levels -> delivery & service proof.
-const fs = await import('node:fs');
+// Synthetic G5 test: two protected resting entries -> order-reference lookup -> cancel only one -> verify linked stop, reserved funds & cancelReason -> fill racing cancellation (review-time + in-flight) -> cleanup & reconciliation.
 const path = await import('node:path');
+const front = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-front.mjs'));
 
-const outboxPath = path.join(kit.here.state, 'email-outbox.log');
-const readOutbox = () => (fs.existsSync(outboxPath) ? fs.readFileSync(outboxPath, 'utf8').trim().split('\n').filter(Boolean) : []);
+const venueId = (await (await fetch(`${kit.here.exchange}/venue`)).json()).venue.id;
+const acct = { venueId, owner: String(user).toLowerCase(), subAccount: null };
 
-let authHeader = null;
-const captureAuth = (req) => {
-  const h = req.headers()['authorization'];
-  if (h && h.startsWith('Bearer ')) authHeader = h;
-};
-page.on('request', captureAuth);
-
-async function trpcGet(proc, input) {
-  return page.evaluate(
-    async ({ proc, input, auth }) => {
-      const qs = input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`;
-      const headers = auth ? { authorization: auth } : {};
-      const r = await fetch(`/api/notify/trpc/${proc}${qs}`, { credentials: 'include', headers });
-      const text = await r.text();
-      try {
-        return { status: r.status, body: JSON.parse(text) };
-      } catch {
-        return { status: r.status, body: text.slice(0, 400) };
-      }
-    },
-    { proc, input, auth: authHeader },
-  );
+async function vPost(route, extra = {}) {
+  const r = await fetch(`${kit.here.exchange}${route}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ account: acct, ...extra }),
+  });
+  const body = await r.json().catch(() => null);
+  return { status: r.status, value: body?.value ?? body };
 }
 
-async function trpcPost(proc, input) {
-  return page.evaluate(
-    async ({ proc, input, auth }) => {
-      const headers = { 'content-type': 'application/json', ...(auth ? { authorization: auth } : {}) };
-      const r = await fetch(`/api/notify/trpc/${proc}`, {
-        method: 'POST',
-        credentials: 'include',
-        headers,
-        body: JSON.stringify(input),
-      });
-      const text = await r.text();
-      try {
-        return { status: r.status, body: JSON.parse(text) };
-      } catch {
-        return { status: r.status, body: text.slice(0, 400) };
-      }
-    },
-    { proc, input, auth: authHeader },
-  );
-}
-
-async function notifySnapshot() {
-  const [alerts, triggers, inbox, catPrefs, channels, mutePrefs, targets] = await Promise.all([
-    trpcGet('notify.alerts', { limit: 50 }),
-    trpcGet('notify.alertTriggers', { limit: 50 }),
-    trpcGet('notify.list', { limit: 30 }),
-    trpcGet('notify.categoryPrefs'),
-    trpcGet('notify.channels'),
-    trpcGet('notify.mutePrefs'),
-    trpcGet('notify.targets'),
+async function venueSnap() {
+  const [balances, positions, openOrders, orderHistory, fills] = await Promise.all([
+    vPost('/balances'),
+    vPost('/positions'),
+    vPost('/open-orders'),
+    vPost('/order-history', { opts: { fresh: true } }),
+    vPost('/fills', { since: new Date(0).toISOString() }),
   ]);
   return {
-    alerts: alerts.body?.result?.data ?? alerts,
-    triggers: triggers.body?.result?.data ?? triggers,
-    inbox: inbox.body?.result?.data ?? inbox,
-    catPrefs: catPrefs.body?.result?.data ?? catPrefs,
-    channels: channels.body?.result?.data ?? channels,
-    mutePrefs: mutePrefs.body?.result?.data ?? mutePrefs,
-    targets: targets.body?.result?.data ?? targets,
-    outboxLines: readOutbox().length,
+    balances: balances.value,
+    positions: positions.value,
+    openOrders: openOrders.value,
+    orderHistory: orderHistory.value,
+    fills: fills.value,
   };
 }
 
-async function closeSearch() {
+async function setMarkRaw(symbol, price) {
+  const r = await fetch(`${kit.here.exchange}/test/set-mark`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ symbol, price: String(price) }),
+  });
+  return { ok: r.ok, status: r.status };
+}
+
+async function closeOverlays() {
   const closeBtn = page.getByRole('button', { name: 'Close search' }).first();
   if (await kit.vis(closeBtn)) {
     await closeBtn.click();
-    await kit.wait(250);
-  }
-  for (let i = 0; i < 3; i++) {
-    const dlg = page.locator('[role=dialog], dialog[open]').filter({ visible: true });
-    if (!(await dlg.count())) break;
-    await page.keyboard.press('Escape');
     await kit.wait(200);
   }
+  for (let i = 0; i < 4; i++) {
+    const dlgs = page.locator('[role=dialog], dialog[open]').filter({ visible: true });
+    if (!(await dlgs.count())) break;
+    await page.keyboard.press('Escape');
+    await kit.wait(250);
+  }
 }
 
-async function openSearchAndType(query) {
-  await closeSearch();
-  await page.keyboard.press('Control+k');
-  const box = page.getByRole('combobox').filter({ visible: true }).last();
-  await box.waitFor({ timeout: 10_000 });
-  await box.fill('');
-  await box.pressSequentially(query, { delay: 20 });
-  await kit.wait(700);
-  return box;
+async function openOrdersTab() {
+  await closeOverlays();
+  const tab = page.locator('[role="tab"]:visible').filter({ hasText: /^Open orders/ }).first();
+  if (await kit.vis(tab)) {
+    if ((await tab.getAttribute('aria-selected')) !== 'true') {
+      await tab.click();
+      await kit.wait(300);
+    }
+  }
 }
 
-async function searchRowsText() {
+async function readOpenOrdersUI() {
+  await openOrdersTab();
   return page.evaluate(() => {
-    const dialog = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter((e) => e.checkVisibility()).at(-1);
-    if (!dialog) return [];
-    return [...dialog.querySelectorAll('[role=option], button, li')]
-      .filter((e) => e.checkVisibility())
-      .map((e) => e.innerText.replace(/\s+/g, ' ').trim())
-      .filter(Boolean)
-      .slice(0, 25);
+    const tbl = document.querySelector('table.openOrders');
+    if (!tbl) return { headers: [], rows: [], text: document.querySelector('section.ledger')?.innerText?.slice(0, 400) ?? '' };
+    const headers = [...tbl.querySelectorAll('thead th')].map((th) => th.innerText.trim());
+    const rows = [...tbl.querySelectorAll('tbody tr')].map((tr) => [...tr.cells].map((td) => td.innerText.replace(/\s+/g, ' ').trim()));
+    return { headers, rows };
   });
 }
 
-async function selectAlertRowInSearch() {
-  // Highlight the "ETH alert at ..." row using ArrowDown (without activating primary click)
-  const opts = page.locator('[role=option]').filter({ visible: true });
-  const count = await opts.count();
-  let targetIdx = -1;
-  for (let i = 0; i < count; i++) {
-    const txt = (await opts.nth(i).innerText()).replace(/\s+/g, ' ').trim();
-    if (/^ETH alert at/i.test(txt)) {
-      targetIdx = i;
-      break;
-    }
+async function readPositionsUI() {
+  await closeOverlays();
+  const tab = page.locator('[role="tab"]:visible').filter({ hasText: /^Positions/ }).first();
+  if (await kit.vis(tab) && (await tab.getAttribute('aria-selected')) !== 'true') {
+    await tab.click();
+    await kit.wait(300);
   }
-  if (targetIdx < 0) throw new Error(`No ETH alert option found in Search. Rows: ${JSON.stringify(await searchRowsText())}`);
-  for (let i = 0; i < targetIdx; i++) {
-    await page.keyboard.press('ArrowDown');
-    await kit.wait(120);
-  }
-  await kit.wait(250);
-  return {
-    selectedText: (await opts.nth(targetIdx).innerText()).replace(/\s+/g, ' ').trim(),
-    footerButtons: await page.evaluate(() => {
-      const dlg = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter((e) => e.checkVisibility()).at(-1);
-      return dlg ? [...dlg.querySelectorAll('button')].filter((b) => b.checkVisibility()).map((b) => b.innerText.replace(/\s+/g, ' ').trim()) : [];
-    }),
-  };
+  return page.evaluate(() => {
+    const tbl = document.querySelector('table.openPositions');
+    if (!tbl) return { rows: [] };
+    const headers = [...tbl.querySelectorAll('thead th')].map((th) => th.innerText.trim());
+    const rows = [...tbl.querySelectorAll('tbody tr')].map((tr) => [...tr.cells].map((td) => td.innerText.replace(/\s+/g, ' ').trim()));
+    return { headers, rows };
+  });
 }
 
-// 0. Ensure clean starting state (remove any prior ETH alert from an earlier interrupted run)
-await page.goto(`${kit.PUBLIC}/trade/futures?symbol=ETH-PERP`);
-await kit.settlePage(page);
-await kit.wait(2000);
-await kit.price('ETH', 3000);
-
-const preClean = await notifySnapshot();
-for (const old of preClean.alerts?.items ?? []) {
-  if (old.status !== 'cancelled') await trpcPost('notify.cancelAlert', { id: old.id });
+async function readTradingPanelUI() {
+  return page.evaluate(() => {
+    const panel = document.querySelector('section.wallet');
+    return panel ? panel.innerText.replace(/\s+/g, ' ').trim() : null;
+  });
 }
-await page.reload();
-await kit.settlePage(page);
-await kit.wait(1800);
 
-// 1. Baseline
-const envInfo = await page.evaluate(() => ({
-  url: location.href,
-  tryAttr: document.documentElement.dataset.try ?? null,
-  viewport: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio },
-}));
-const baseBook = await kit.venueBook(user);
-const baseMoney = Number((await kit.venueMoney(user)) / 10n ** 14n) / 1e4;
-const baseNotify = await notifySnapshot();
-print('G3_BASELINE', JSON.stringify({
-  sha: kit.here.sha,
-  envInfo,
-  baseMoney,
-  baseOrders: baseBook.orders.length,
-  basePositions: baseBook.positions.length,
-  activeAlerts: (baseNotify.alerts?.items ?? []).filter((a) => a.status === 'active').length,
-  evaluation: baseNotify.alerts?.evaluation ?? null,
-  channels: baseNotify.channels,
-  priceAlertCatPrefs: (baseNotify.catPrefs ?? []).filter?.((c) => c.category === 'price_alerts') ?? null,
-  outboxCount: baseNotify.outboxLines,
-}));
-
-// 2. Create price alert from chart context menu at a level ABOVE 3000.1
-const canvases = await page.evaluate(() =>
-  [...document.querySelectorAll('canvas')]
-    .filter((c) => c.checkVisibility())
-    .map((c, idx) => {
-      const r = c.getBoundingClientRect();
-      return { idx, x: r.x, y: r.y, w: r.width, h: r.height, area: r.width * r.height };
-    })
-    .sort((a, b) => b.area - a.area),
-);
-const mainCanvas = canvases[0];
-let p1 = null;
-let menuText = null;
-let clickedCoords = null;
-for (const yFrac of [0.14, 0.16, 0.20, 0.10]) {
-  const cx = mainCanvas.x + mainCanvas.w * 0.45;
-  const cy = mainCanvas.y + mainCanvas.h * yFrac;
-  await page.mouse.click(cx, cy, { button: 'right' });
+async function placeProtectedLimit({ market, side = 'long', size, price, stop }) {
+  await closeOverlays();
+  if (!page.url().includes(`symbol=${market}`)) {
+    await page.goto(`${kit.PUBLIC}/trade/futures?symbol=${market}`);
+    await kit.settlePage(page);
+    await kit.wait(1200);
+  }
+  await front.fillTicket(page, { market, side, size: String(size), price: String(price), stop: String(stop) });
   await kit.wait(400);
-  const menu = page.locator('[role=menu]').filter({ visible: true }).last();
-  if (await kit.vis(menu)) {
-    const hdr = await menu.locator('h4').first().innerText().catch(() => '');
-    const m = /ETH at ([\d,]+(?:\.\d+)?)/.exec(hdr);
-    if (m) {
-      const val = Number(m[1].replace(/,/g, ''));
-      if (val > 3002) {
-        p1 = val;
-        menuText = await menu.innerText();
-        clickedCoords = { cx: Math.round(cx), cy: Math.round(cy), yFrac, hdr };
-        break;
-      }
+
+  // Handle first-use permissions explicitly & check they send zero orders!
+  const permsGranted = [];
+  const form = page.getByRole('form', { name: `Order for ${market}`, exact: true });
+  for (let i = 0; i < 4; i++) {
+    const permBtn = form
+      .locator('.orderAction button.cta[type="button"]')
+      .filter({ hasText: /^(Allow trading|Agree to the fee|Allow stops)/ })
+      .first();
+    if (!(await kit.vis(permBtn))) break;
+    const label = (await permBtn.innerText()).replace(/\s+/g, ' ').trim();
+    await permBtn.click();
+    await kit.wait(1500);
+    for (let w = 0; w < 20; w++) {
+      const busy = await form.locator('.orderAction button').filter({ hasText: /^(Allowing|Agreeing|Waiting)/ }).count();
+      if (!busy && !(await kit.vis(form.locator('.orderAction button.cta[type="button"]').filter({ hasText: label })))) break;
+      await kit.wait(500);
     }
-    await page.keyboard.press('Escape');
-    await kit.wait(200);
+    const postPermBook = await kit.venueBook(user);
+    permsGranted.push({ label, ordersAfterPerm: postPermBook.orders.length, positionsAfterPerm: postPermBook.positions.length });
   }
+
+  const rev = await front.review(front.theTrade(page));
+  if (!rev.sends) throw new Error(`Review refused for ${market} @ ${price}: ${rev.words}`);
+  await page.locator('dialog.review .confirmFoot button').filter({ hasText: /^Confirm/ }).first().click();
+  const ans = await front.answer(front.theTrade(page));
+  await front.windowsAway(page);
+  await kit.wait(800);
+  return { permsGranted, reviewWords: rev.words, answer: ans };
 }
-if (!p1) throw new Error('Could not open ETH chart context menu above 3002');
-await t.snap('g3-02-chart-context-menu');
 
-const alertMenuItem = page.getByRole('menuitem', { name: /Alert me here/i }).last();
-const alertMenuLabel = await alertMenuItem.innerText();
-await alertMenuItem.click();
-await kit.wait(1500);
-
-const afterCreate = await notifySnapshot();
-const createdAlert = (afterCreate.alerts?.items ?? []).find((a) => a.status === 'active') ?? null;
-const bookAfterCreate = await kit.venueBook(user);
-print('G3_CREATED', JSON.stringify({
-  clickedCoords,
-  alertMenuLabel: alertMenuLabel.replace(/\s+/g, ' ').trim(),
-  createdAlert,
-  venueOrdersAfterCreate: bookAfterCreate.orders.length,
-  venuePositionsAfterCreate: bookAfterCreate.positions.length,
-}));
-await t.snap('g3-03-chart-alert-created');
-if (!createdAlert) throw new Error('Alert was not persisted in svc-notify');
-
-// 3. Find alert in Search & move it to P2 (distinctly above P1)
-const p1Num = Number(createdAlert.targetPrice);
-const p2 = Math.round(p1Num) + 40;
-const midLevel = Math.round(p1Num) + 15; // strictly > P1 and < P2
-
-await openSearchAndType('ETH alert');
-const selMove = await selectAlertRowInSearch();
-await t.snap('g3-04-search-alert-selected');
-
-// Press real footer button "Change its price…"
-const changeBtn = page.getByRole('button', { name: /Change its price/i }).first();
-await changeBtn.waitFor({ timeout: 5000 });
-await changeBtn.click();
-await kit.wait(400);
-
-const askTitle = await page.locator('.commandAsk b').first().innerText().catch(() => null);
-const priceInput = page.locator('.commandAsk input').first();
-await priceInput.waitFor({ timeout: 8000 });
-await priceInput.fill(String(p2));
-await t.snap('g3-05a-move-form');
-const continueBtn = page.locator('.commandAsk button').filter({ hasText: /Continue/i }).first();
-await continueBtn.click();
-await kit.wait(1500);
-const moveToast = await page.locator('.notice, [role=status], [role=alert]').allInnerTexts().catch(() => []);
-await closeSearch();
-
-const afterMove = await notifySnapshot();
-const movedAlert = (afterMove.alerts?.items ?? []).find((a) => a.id === createdAlert.id) ?? null;
-print('G3_MOVED', JSON.stringify({
-  selMove,
-  askTitle,
-  p1Num,
-  p2,
-  midLevel,
-  moveToast: moveToast.filter(Boolean),
-  movedAlert,
-  sameId: movedAlert?.id === createdAlert.id,
-}));
-await t.snap('g3-05b-alert-moved');
-
-// 4. Pause alert via Search & cross P2 while paused
-await openSearchAndType('ETH alert');
-const selPause = await selectAlertRowInSearch();
-const pauseBtn = page.getByRole('button', { name: /^Pause it/i }).first();
-await pauseBtn.waitFor({ timeout: 5000 });
-await pauseBtn.click();
-await kit.wait(1500);
-const pauseToast = await page.locator('.notice, [role=status], [role=alert]').allInnerTexts().catch(() => []);
-await closeSearch();
-
-const afterPause = await notifySnapshot();
-const pausedAlert = (afterPause.alerts?.items ?? []).find((a) => a.id === createdAlert.id) ?? null;
-await t.snap('g3-06-alert-paused');
-
-// Cross P2 while paused!
-await kit.price('ETH', p2 + 15);
-await kit.wait(5000); // > 2 sweep cycles total (3s in kit.price + 5s)
-const whilePausedCross = await notifySnapshot();
-const pausedTriggers = (whilePausedCross.triggers?.items ?? []).filter((x) => x.alertId === createdAlert.id);
-print('G3_PAUSED_AND_CROSSED', JSON.stringify({
-  selPause,
-  pauseToast: pauseToast.filter(Boolean),
-  pausedAlertStatus: pausedAlert?.status,
-  crossedAt: p2 + 15,
-  alertStatusAfterPausedCross: (whilePausedCross.alerts?.items ?? []).find((a) => a.id === createdAlert.id)?.status,
-  triggersWhilePaused: pausedTriggers.length,
-  inboxCountWhilePaused: whilePausedCross.inbox?.items?.length,
-  outboxCountWhilePaused: whilePausedCross.outboxLines,
-}));
-
-// Bring ETH back to 3000 before resuming
+// 1. Baseline on SOL-PERP (mark 150, ETH 3000)
+await kit.price('SOL', 150);
 await kit.price('ETH', 3000);
-await kit.wait(1500);
-
-// 5. Resume alert via Search
-await openSearchAndType('ETH alert');
-const selResume = await selectAlertRowInSearch();
-await t.snap('g3-07a-search-alert-paused');
-const resumeBtn = page.getByRole('button', { name: /^Go on ringing/i }).first();
-await resumeBtn.waitFor({ timeout: 5000 });
-await resumeBtn.click();
-await kit.wait(1500);
-const resumeToast = await page.locator('.notice, [role=status], [role=alert]').allInnerTexts().catch(() => []);
-await closeSearch();
-
-const afterResume = await notifySnapshot();
-const resumedAlert = (afterResume.alerts?.items ?? []).find((a) => a.id === createdAlert.id) ?? null;
-print('G3_RESUMED', JSON.stringify({
-  selResume,
-  resumeToast: resumeToast.filter(Boolean),
-  resumedAlertStatus: resumedAlert?.status,
-  resumedTargetPrice: resumedAlert?.targetPrice,
-}));
-await t.snap('g3-07b-alert-resumed');
-
-// 6. Cross the OLD level (P1) separately (move to midLevel: > P1, < P2)
-await kit.price('ETH', midLevel);
-await kit.wait(5000); // 8s total > 2 sweep ticks
-const afterOldCross = await notifySnapshot();
-const oldCrossTriggers = (afterOldCross.triggers?.items ?? []).filter((x) => x.alertId === createdAlert.id);
-const oldCrossNotices = await page.locator('.notice').allInnerTexts().catch(() => []);
-print('G3_OLD_LEVEL_CROSSED', JSON.stringify({
-  oldLevel: p1Num,
-  movedMarkTo: midLevel,
-  newLevel: p2,
-  alertStatus: (afterOldCross.alerts?.items ?? []).find((a) => a.id === createdAlert.id)?.status,
-  triggersCount: oldCrossTriggers.length,
-  inboxCount: afterOldCross.inbox?.items?.length,
-  outboxCount: afterOldCross.outboxLines,
-  deskNotices: oldCrossNotices.filter(Boolean),
-}));
-
-// 7. Cross the NEW level (P2) separately & verify delivery!
-const outboxBeforeFire = readOutbox();
-await kit.price('ETH', p2 + 15);
-
-let deskToastSeen = null;
-let deskBadgeSeen = null;
-let firedSnap = null;
-for (let i = 0; i < 16; i++) {
-  await kit.wait(1000);
-  const notices = await page.locator('.notice').allInnerTexts().catch(() => []);
-  const alertNotice = notices.find((s) => /Alert\s*·/i.test(s) || /rose to/i.test(s));
-  if (alertNotice && !deskToastSeen) deskToastSeen = { sec: i + 4, text: alertNotice.replace(/\s+/g, ' ').trim() };
-  const badge = await page.locator('#desk-new').getAttribute('aria-label').catch(() => null);
-  if (badge && !deskBadgeSeen) deskBadgeSeen = { sec: i + 4, label: badge };
-  const snap = await notifySnapshot();
-  const a = (snap.alerts?.items ?? []).find((x) => x.id === createdAlert.id);
-  const tr = (snap.triggers?.items ?? []).filter((x) => x.alertId === createdAlert.id);
-  if (a?.status === 'fired' && tr.length > 0 && (deskToastSeen || deskBadgeSeen || i >= 10)) {
-    firedSnap = snap;
-    break;
-  }
-  firedSnap = snap;
-}
-await t.snap('g3-08-alert-fired-desk');
-
-const outboxAfterFire = readOutbox();
-const newEmails = outboxAfterFire.slice(outboxBeforeFire.length);
-const bookAfterFire = await kit.venueBook(user);
-const moneyAfterFire = Number((await kit.venueMoney(user)) / 10n ** 14n) / 1e4;
-const firedAlert = (firedSnap.alerts?.items ?? []).find((x) => x.id === createdAlert.id) ?? null;
-const firedTriggers = (firedSnap.triggers?.items ?? []).filter((x) => x.alertId === createdAlert.id);
-const alertInboxItems = (firedSnap.inbox?.items ?? []).filter(
-  (n) => n.category === 'price_alerts' || /ETH/i.test(JSON.stringify(n)),
-);
-
-print('G3_NEW_LEVEL_FIRED', JSON.stringify({
-  movedMarkTo: p2 + 15,
-  deskToastSeen,
-  deskBadgeSeen,
-  firedAlert,
-  firedTriggersCount: firedTriggers.length,
-  firedTriggers,
-  alertInboxItemsCount: alertInboxItems.length,
-  alertInboxItems,
-  newEmailsCount: newEmails.length,
-  venueOrdersAfterFire: bookAfterFire.orders.length,
-  venuePositionsAfterFire: bookAfterFire.positions.length,
-  moneyAfterFire,
-}));
-
-// 8. Verify once-only (re-cross should NOT fire a second time)
-await kit.price('ETH', 3000);
-await kit.price('ETH', p2 + 30);
-await kit.wait(5000);
-const afterRecross = await notifySnapshot();
-const recrossTriggers = (afterRecross.triggers?.items ?? []).filter((x) => x.alertId === createdAlert.id);
-const recrossInbox = (afterRecross.inbox?.items ?? []).filter(
-  (n) => n.category === 'price_alerts' || /ETH/i.test(JSON.stringify(n)),
-);
-print('G3_RECROSS_ONCE_CHECK', JSON.stringify({
-  triggersAfterRecross: recrossTriggers.length,
-  inboxAfterRecross: recrossInbox.length,
-  outboxLinesAfterRecross: afterRecross.outboxLines,
-}));
-
-// 9. Verify in-app inbox UI in Account -> What happened + reload persistence
-await t.go('/uc/account');
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=SOL-PERP`);
 await kit.settlePage(page);
-await kit.wait(1200);
-const accountTextBeforeReload = await page.evaluate(() => document.body.innerText.slice(0, 4000));
-await t.snap('g3-09-account-inbox');
+await kit.wait(1500);
 
+const base = await venueSnap();
+print('G5_BASELINE', JSON.stringify({
+  sha: kit.here.sha,
+  tryAttr: await page.evaluate(() => document.documentElement.dataset.try ?? null),
+  viewport: await page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight })),
+  balances: base.balances,
+  openOrdersCount: base.openOrders.length,
+  positionsCount: base.positions.length,
+  tradingPanel: await readTradingPanelUI(),
+}));
+
+// 2. Rest Entry 1 (E1: Buy Limit 2 SOL @ 140, stop S1 @ 135)
+const e1Res = await placeProtectedLimit({ market: 'SOL-PERP', side: 'long', size: '2', price: '140', stop: '135' });
+const afterE1 = await venueSnap();
+print('G5_AFTER_E1', JSON.stringify({
+  permsGranted: e1Res.permsGranted,
+  e1Review: e1Res.reviewWords,
+  e1Answer: e1Res.answer,
+  balances: afterE1.balances,
+  openOrders: afterE1.openOrders,
+  tradingPanel: await readTradingPanelUI(),
+}));
+
+// 3. Rest Entry 2 (E2: Buy Limit 3 SOL @ 130, stop S2 @ 122)
+const e2Res = await placeProtectedLimit({ market: 'SOL-PERP', side: 'long', size: '3', price: '130', stop: '122' });
+const afterE2 = await venueSnap();
+const uiOrdersBoth = await readOpenOrdersUI();
+await t.snap('g5-01-two-protected-entries');
+print('G5_AFTER_E2', JSON.stringify({
+  e2Review: e2Res.reviewWords,
+  e2Answer: e2Res.answer,
+  balances: afterE2.balances,
+  openOrders: afterE2.openOrders,
+  uiOrdersBoth,
+  tradingPanel: await readTradingPanelUI(),
+}));
+
+// Identify exact E1, S1, E2, S2 from venue open-orders
+const e1Order = afterE2.openOrders.find((o) => o.symbol === 'SOL-PERP' && !o.reduceOnly && Number(o.price) === 140);
+const e2Order = afterE2.openOrders.find((o) => o.symbol === 'SOL-PERP' && !o.reduceOnly && Number(o.price) === 130);
+const s1Order = afterE2.openOrders.find((o) => o.symbol === 'SOL-PERP' && o.reduceOnly && Number(o.trigger?.price ?? o.trigger?.triggerPrice ?? o.price) === 135);
+const s2Order = afterE2.openOrders.find((o) => o.symbol === 'SOL-PERP' && o.reduceOnly && Number(o.trigger?.price ?? o.trigger?.triggerPrice ?? o.price) === 122);
+if (!e1Order || !e2Order || !s1Order || !s2Order) {
+  throw new Error(`Missing expected 4 orders (E1,S1,E2,S2): ${JSON.stringify(afterE2.openOrders)}`);
+}
+
+// 4. Test "Select one by its order reference" in UI (Open orders table + Search)
+const refInTable = JSON.stringify(uiOrdersBoth).includes(String(e1Order.venueOrderId ?? '')) ||
+  (e1Order.clientOrderKey && JSON.stringify(uiOrdersBoth).includes(String(e1Order.clientOrderKey)));
+
+async function searchFor(q) {
+  await closeOverlays();
+  await page.keyboard.press('Control+k');
+  const box = page.getByRole('combobox').filter({ visible: true }).last();
+  await box.waitFor({ timeout: 8000 });
+  await box.fill('');
+  await box.pressSequentially(q, { delay: 15 });
+  await kit.wait(600);
+  const rows = await page.evaluate(() => {
+    const dlg = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter((e) => e.checkVisibility()).at(-1);
+    return dlg ? [...dlg.querySelectorAll('[role=option]')].filter((e) => e.checkVisibility()).map((e) => e.innerText.replace(/\s+/g, ' ').trim()) : [];
+  });
+  return rows;
+}
+
+const searchByVenueId = await searchFor(String(e1Order.venueOrderId ?? e1Order.id ?? ''));
+await t.snap('g5-02-search-by-order-ref');
+const searchByClientKey = e1Order.clientOrderKey ? await searchFor(String(e1Order.clientOrderKey)) : null;
+const searchBySolOrder = await searchFor('SOL buy order');
+await t.snap('g5-03-search-orders-list');
+await closeOverlays();
+
+print('G5_ORDER_REF_CAPABILITY', JSON.stringify({
+  e1VenueOrderId: e1Order.venueOrderId ?? e1Order.id ?? null,
+  e1ClientOrderKey: e1Order.clientOrderKey ?? null,
+  s1ParentRef: { parentOrderId: s1Order.parentOrderId ?? null, trigger: s1Order.trigger ?? null, venueOrderId: s1Order.venueOrderId ?? null },
+  s2ParentRef: { parentOrderId: s2Order.parentOrderId ?? null, trigger: s2Order.trigger ?? null, venueOrderId: s2Order.venueOrderId ?? null },
+  orderRefVisibleInOpenOrdersTable: refInTable,
+  searchByVenueId,
+  searchByClientKey,
+  searchBySolOrder,
+}));
+
+// 5. Cancel ONLY E1 via real UI (Open orders -> Select -> check ONLY E1 @ 140 -> Cancel selected (1) -> Review -> Confirm)
+await openOrdersTab();
+const selectBtn = page.locator('section.ledger:visible').getByRole('button', { name: 'Select', exact: true }).first();
+await selectBtn.click();
+await kit.wait(300);
+
+const e1Checkbox = page.locator('table.openOrders tbody tr').filter({ hasText: '140' }).locator('input.pickOrder').first();
+await e1Checkbox.check();
+await kit.wait(300);
+await t.snap('g5-04-select-one-order');
+
+const cancelSelBtn = page.locator('section.ledger:visible').getByRole('button', { name: /^Cancel selected \(1\)$/ }).first();
+await cancelSelBtn.click();
+await kit.wait(500);
+const cancelOneDialog = page.locator('dialog.review').last();
+await cancelOneDialog.waitFor({ timeout: 10_000 });
+const cancelOneReviewWords = (await cancelOneDialog.innerText()).replace(/\s+/g, ' ').trim();
+await t.snap('g5-05-cancel-one-review');
+
+const confirmCancelBtn = cancelOneDialog.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first();
+await confirmCancelBtn.click();
+const cancelOneAns = await front.answer({ page });
+await t.snap('g5-06-cancel-one-receipt');
+await front.windowsAway(page);
+await kit.wait(1200);
+
+const afterCancelE1 = await venueSnap();
+const uiOrdersAfterCancelE1 = await readOpenOrdersUI();
+await t.snap('g5-07-after-cancel-one');
+
+// Reload & verify persistence
 await page.reload();
 await kit.settlePage(page);
-await kit.wait(1200);
-const afterReload = await notifySnapshot();
-const alertAfterReload = (afterReload.alerts?.items ?? []).find((x) => x.id === createdAlert.id) ?? null;
+await kit.wait(1500);
+const uiOrdersAfterReload = await readOpenOrdersUI();
+const venueAfterReload = await venueSnap();
 
-// Restore ETH mark to 3000
+print('G5_AFTER_CANCEL_E1', JSON.stringify({
+  cancelOneReviewWords,
+  cancelOneAns,
+  balancesAfterCancelE1: afterCancelE1.balances,
+  openOrdersAfterCancelE1: afterCancelE1.openOrders,
+  orderHistoryAfterCancelE1: afterCancelE1.orderHistory,
+  positionsAfterCancelE1: afterCancelE1.positions,
+  uiOrdersAfterCancelE1,
+  uiOrdersAfterReload,
+  openOrdersAfterReloadCount: venueAfterReload.openOrders.length,
+  tradingPanelAfterReload: await readTradingPanelUI(),
+}));
+
+// 6. Race Test 5B-1: Fill during cancellation (between Cancel review open and Confirm cancel click!)
+const e3Res = await placeProtectedLimit({ market: 'SOL-PERP', side: 'long', size: '2', price: '146', stop: '138' });
+const beforeRace1 = await venueSnap();
+const e3Order = beforeRace1.openOrders.find((o) => o.symbol === 'SOL-PERP' && !o.reduceOnly && Number(o.price) === 146);
+const s3Order = beforeRace1.openOrders.find((o) => o.symbol === 'SOL-PERP' && o.reduceOnly && Number(o.trigger?.price ?? o.trigger?.triggerPrice ?? o.price) === 138);
+
+await openOrdersTab();
+// Open cancel review for E3 (price 146) via row cancel button
+const e3Row = page.locator('table.openOrders tbody tr').filter({ hasText: '146' }).first();
+await e3Row.getByRole('button', { name: /^Cancel / }).click();
+const race1Dlg = page.locator('dialog.review').last();
+await race1Dlg.waitFor({ timeout: 10_000 });
+const race1ReviewBeforeMove = (await race1Dlg.innerText()).replace(/\s+/g, ' ').trim();
+
+// Move SOL mark to 145 WHILE cancel review is open so E3 FILLS!
+await kit.price('SOL', 145);
+const race1ReviewAfterMove = (await race1Dlg.innerText()).replace(/\s+/g, ' ').trim();
+await t.snap('g5-08-race1-review-after-fill');
+
+// Now click Confirm cancel if enabled, else record why disabled/refused!
+const race1ConfirmBtn = race1Dlg.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first();
+let race1Outcome = null;
+if (await kit.vis(race1ConfirmBtn) && (await race1ConfirmBtn.isEnabled())) {
+  await race1ConfirmBtn.click();
+  race1Outcome = await front.answer({ page }).catch(async (e) => ({ error: String(e), dialog: await race1Dlg.innerText().catch(() => '') }));
+} else {
+  race1Outcome = { confirmVisible: await kit.vis(race1ConfirmBtn), confirmEnabled: await race1ConfirmBtn.isEnabled().catch(() => false), dialog: await race1Dlg.innerText().catch(() => '') };
+}
+await t.snap('g5-09-race1-after-confirm');
+await front.windowsAway(page);
+await kit.wait(1200);
+
+const afterRace1 = await venueSnap();
+const uiOrdersRace1 = await readOpenOrdersUI();
+const uiPosRace1 = await readPositionsUI();
+await t.snap('g5-10-race1-positions');
+
+print('G5_RACE1_REVIEW_THEN_FILL', JSON.stringify({
+  e3OrderId: e3Order?.venueOrderId ?? null,
+  s3OrderId: s3Order?.venueOrderId ?? null,
+  race1ReviewBeforeMove,
+  race1ReviewAfterMove,
+  race1Outcome,
+  positionsAfterRace1: afterRace1.positions,
+  openOrdersAfterRace1: afterRace1.openOrders,
+  fillsAfterRace1: afterRace1.fills,
+  orderHistoryAfterRace1: afterRace1.orderHistory,
+  balancesAfterRace1: afterRace1.balances,
+  uiOrdersRace1,
+  uiPosRace1,
+}));
+
+// 7. Race Test 5B-2: TRUE in-flight cancel POST racing a fill on ETH-PERP!
+await kit.price('SOL', 150);
+const e4Res = await placeProtectedLimit({ market: 'ETH-PERP', side: 'long', size: '0.1', price: '2980', stop: '2900' });
+const beforeRace2 = await venueSnap();
+const e4Order = beforeRace2.openOrders.find((o) => o.symbol === 'ETH-PERP' && !o.reduceOnly && Number(o.price) === 2980);
+
+await openOrdersTab();
+const e4Row = page.locator('table.openOrders tbody tr').filter({ hasText: '2,980' }).first();
+await e4Row.getByRole('button', { name: /^Cancel / }).click();
+const race2Dlg = page.locator('dialog.review').last();
+await race2Dlg.waitFor({ timeout: 10_000 });
+
+// Intercept the cancel /submit POST so we move ETH mark to 2975 AFTER clicking Confirm (true in-flight race!)
+let interceptedCancel = null;
+const raceHandler = async (route) => {
+  const req = route.request();
+  if (req.method() === 'POST' && !interceptedCancel) {
+    const postData = req.postData() ?? '';
+    const markRes = await setMarkRaw('ETH-PERP', '2975');
+    await kit.wait(400); // give practice venue engine time to process fill before cancel hits
+    const resp = await route.fetch();
+    const respText = await resp.text();
+    interceptedCancel = {
+      url: req.url(),
+      postSnippet: postData.slice(0, 300),
+      markMoveBeforeContinue: markRes,
+      httpStatus: resp.status(),
+      respBody: respText.slice(0, 800),
+    };
+    await route.fulfill({ response: resp, body: respText });
+    return;
+  }
+  await route.fallback();
+};
+await page.route('**/api/v1/venue/submit', raceHandler);
+
+const race2ConfirmBtn = race2Dlg.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first();
+await race2ConfirmBtn.click();
+const race2Outcome = await front.answer({ page }).catch(async (e) => ({ error: String(e), dialog: await race2Dlg.innerText().catch(() => '') }));
+await page.unroute('**/api/v1/venue/submit', raceHandler);
+await t.snap('g5-11-race2-inflight-result');
+await front.windowsAway(page);
+await kit.wait(1200);
+
+const afterRace2 = await venueSnap();
+const uiOrdersRace2 = await readOpenOrdersUI();
+const uiPosRace2 = await readPositionsUI();
+await t.snap('g5-12-race2-positions');
+
+print('G5_RACE2_INFLIGHT_FILL', JSON.stringify({
+  e4OrderId: e4Order?.venueOrderId ?? null,
+  interceptedCancel,
+  race2Outcome,
+  positionsAfterRace2: afterRace2.positions,
+  openOrdersAfterRace2: afterRace2.openOrders,
+  fillsAfterRace2: afterRace2.fills,
+  orderHistoryAfterRace2: afterRace2.orderHistory,
+  balancesAfterRace2: afterRace2.balances,
+  uiOrdersRace2,
+  uiPosRace2,
+}));
+
+// 8. Clean up: close open positions & cancel remaining E2 so tester ends flat, reconcile!
 await kit.price('ETH', 3000);
-page.off('request', captureAuth);
-print('G3_INBOX_AND_RELOAD', JSON.stringify({
-  accountMentionsETH: /ETH/i.test(accountTextBeforeReload),
-  accountSnippet: accountTextBeforeReload.split('\n').filter((l) => /ETH|alert|happened|rose|3,?0|3,?1|above/i.test(l)).slice(0, 15),
-  alertStatusAfterReload: alertAfterReload?.status,
-  triggersAfterReload: (afterReload.triggers?.items ?? []).filter((x) => x.alertId === createdAlert.id).length,
-  inboxAfterReload: (afterReload.inbox?.items ?? []).filter((n) => n.category === 'price_alerts').length,
+await kit.price('SOL', 150);
+
+// Close SOL and ETH positions via real UI Close all button on Positions
+await closeOverlays();
+const posTab = page.locator('[role="tab"]:visible').filter({ hasText: /^Positions/ }).first();
+if (await kit.vis(posTab)) await posTab.click();
+await kit.wait(400);
+const closeAllBtn = page.locator('section.ledger:visible').getByRole('button', { name: 'Close all', exact: true }).first();
+if (await kit.vis(closeAllBtn)) {
+  await closeAllBtn.click();
+  const dlg = page.locator('dialog.review').last();
+  await dlg.waitFor({ timeout: 10_000 });
+  await dlg.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first().click();
+  await front.answer({ page }).catch(() => {});
+  await front.windowsAway(page);
+  await kit.wait(1000);
+}
+
+// Cancel remaining E2 (and verify S2 cancels with it!) via real UI Cancel all
+await openOrdersTab();
+const cancelAllBtn = page.locator('section.ledger:visible').getByRole('button', { name: 'Cancel all', exact: true }).first();
+if (await kit.vis(cancelAllBtn)) {
+  await cancelAllBtn.click();
+  const dlg = page.locator('dialog.review').last();
+  await dlg.waitFor({ timeout: 10_000 });
+  await dlg.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first().click();
+  await front.answer({ page }).catch(() => {});
+  await front.windowsAway(page);
+  await kit.wait(1000);
+}
+
+const finalSnap = await venueSnap();
+print('G5_FINAL_FLAT_CHECK', JSON.stringify({
+  finalBalances: finalSnap.balances,
+  finalPositionsCount: finalSnap.positions.length,
+  finalOpenOrdersCount: finalSnap.openOrders.length,
+  finalFillsCount: finalSnap.fills.length,
+  finalFills: finalSnap.fills,
+  finalOrderHistory: finalSnap.orderHistory,
 }));
