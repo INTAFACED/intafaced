@@ -1,21 +1,4 @@
-t = await home('phone'); page = t.page;
-await page.getByText('42,000').first().tap();
-const d = page.getByRole('dialog',{name:'Buy 0.00238 BTC'});
-await d.getByRole('textbox',{name:/^At/}).fill('41000');
-await d.getByRole('button',{name:'Review the new price'}).tap();
-const r = page.getByRole('dialog').last();
-const hold = r.getByRole('button',{name:/^Hold to/});
-const allow = r.getByRole('button',{name:'Allow trading'});
-await hold.or(allow).first().waitFor();
-if (await allow.isVisible()) await allow.tap();
-await hold.waitFor();
-globalThis.subs=[]; let n=0; const cdp = await page.context().newCDPSession(page);
-await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*api/v1/venue/submit',requestStage:'Response'}]});
-cdp.on('Fetch.requestPaused', async e => { n++; globalThis.subs.push(e.responseStatusCode + ' ' + e.request.postData?.slice(0,45)); if (n===1) await cdp.send('Fetch.failRequest',{requestId:e.requestId,errorReason:'ConnectionReset'}); else await cdp.send('Fetch.continueRequest',{requestId:e.requestId}); });
-print(await hold.innerText());
-await hold.click({delay:1200});
-const last = async()=>(await page.getByRole('dialog').last().ariaSnapshot().catch(()=> 'no dialog')).slice(-700);
-for (const s of [1,3,8]) { await page.waitForTimeout(s*1000); print(s, await last()); await t.snap('phone-lost-'+s); }
-print(globalThis.subs);
-print(await kit.venueBook(user,undefined,true).then(kit.bookLine));
-await cdp.send('Fetch.disable');
+t = await home('laptop'); page = t.page;
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/Cross · 1×/}).first().click(); await page.waitForTimeout(800);
+print((await page.locator('body').ariaSnapshot()).match(/- dialog[\s\S]{0,900}/)?.[0] ?? 'no dialog');
