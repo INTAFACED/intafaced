@@ -15,14 +15,13 @@ const sends=[]; page.on('request',r=>{if(r.method()==='POST'&&/order|submit|exch
 const b0=await books(); const K=async(k,ms=350)=>{await page.keyboard.press(k);await page.waitForTimeout(ms)};
 const own=async(ms=0)=>{await page.waitForTimeout(ms);return page.evaluate(()=>{const a=document.activeElement;return `${a.getAttribute('role')||a.tagName}:${(a.getAttribute('aria-label')||a.closest('label')?.innerText||a.innerText||'').replace(/\n/g,' ').slice(0,40)}`})};
 const tabTo=async(rx,most=40)=>{for(let i=0;i<=most;i++){const n=await own();if(rx.test(n))return `${n} in ${i}`;await page.keyboard.press('Tab');}return 'NOT REACHED '+rx;};
-await page.goto('https://app.local-test.invalid/trade'); await page.getByRole('listbox',{name:'Markets'}).waitFor({timeout:9000});
-await page.getByRole('tab',{name:'Coins',exact:true}).focus(); await K('Enter'); await page.waitForTimeout(500); print('A', await state());
-await K('Control+k'); await page.keyboard.type('compare btc eth',{delay:8}); await page.waitForTimeout(900); print('comparing', (await state()).comparing); await t.snap('r-compare'); await K('Enter',1200); print('chose', await state());
-print('Buy', await tabTo(/^BUTTON:Buy$/)); await K('Enter',600); print('lands on', await own()); await page.keyboard.type('500'); await page.waitForTimeout(900);
-print('Review', await tabTo(/^BUTTON:Review/)); await K('Enter',1500); print('hold shown', await page.getByRole('button',{name:/^Hold to/}).count());
-await K('Escape',500); print('Esc 1', await own(), 'review open', await page.getByRole('button',{name:/^Hold to/}).count());
-await K('Escape',600); print('Esc 2', await state()); await K('Escape',900); print('Esc 3 BACK', await state()); await t.snap('r-back');
-await K('Control+Enter',1000); print('other coin', await state()); await page.goBack(); await page.waitForTimeout(900); print('browser back', await state());
-await page.goForward(); await page.waitForTimeout(900); print('browser forward', await state()); await page.goBack(); await page.waitForTimeout(700); print('back again', await state());
-await K('Escape',300); await K('Escape',500); print('left', await state());
+const D=()=>page.evaluate(()=>({path:location.pathname+location.search,dialog:document.querySelector('dialog[open] h2,dialog[open] [class*=title]')?.innerText??document.querySelector('dialog[open]')?.getAttribute('aria-label')??null,typed:document.querySelector('dialog[open] input[role=combobox]')?.value??null,answer:document.querySelector('.inkAnswer')?.innerText.replace(/\n+/g,' | ')??null,back:document.querySelector('[data-goes=comparison]')?.innerText??null}));
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(2200);
+for(const w of ['compare btc eth','btc vs eth','which did better btc or eth','btc or eth','btc versus eth 1 week']){await K('Control+k',400);await page.keyboard.type(w,{delay:6});await page.waitForTimeout(700);print(w,'=>',(await D()).answer??(await sheet())?.slice(0,160));if(w==='compare btc eth')await t.snap('r-desk-compare');await K('Escape',200);await K('Escape',300);}
+await K('Control+k',400);await page.keyboard.type('compare btc eth',{delay:6});await page.waitForTimeout(700);await K('Enter',1200);print('chose',await D(),await own());await t.snap('r-desk-eth');
+print('order button', await page.locator('form.orderForm button.cta, form.orderForm button[type=submit]').allInnerTexts());
+const size=page.locator('form.orderForm input').first(); print('first field', await size.getAttribute('aria-label')); await size.fill('300'); await page.waitForTimeout(500); await K('Enter',1500); print('REVIEW',(await sheet())?.slice(0,300)); await t.snap('r-desk-review');
+await K('Escape',500);print('Esc 1',await D(),await own());await K('Escape',900);print('Esc 2',await D(),await own());await t.snap('r-desk-back');
+await page.locator('.inkBoth button').last().click();await page.waitForTimeout(700);print('other by mouse',await D());await page.locator('[data-goes=comparison]').click();await page.waitForTimeout(700);print('back by mouse',await D(),await own());
+await K('Escape',200);await K('Escape',400);print('left',await D(),await own());
 print('MONEY SAME', JSON.stringify(b0)===JSON.stringify(await books()), 'order requests', sends);
