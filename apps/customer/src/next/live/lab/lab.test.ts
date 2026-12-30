@@ -231,6 +231,29 @@ it('waits for a coin’s past and asks the same again', async () => {
   expect(slow.sent('/tests')).toEqual([]);
 });
 
+// Catches: "There is no answer" standing for good over a test that broke on our side, although the lab tested it again under the same number.
+it('shows the answer of a test that broke here and was tested again', async () => {
+  let broke = true;
+  const { lab } = labOf(({ method, path }) => {
+    if (method === 'POST' && path.endsWith('/tests')) {
+      broke = false;
+      return { ok: true, data: { ...TEST, state: 'running', report: null } };
+    }
+    if (path.startsWith('/v1/tests/') && broke)
+      return { ok: true, data: { ...TEST, state: 'failed', report: null, failure: { code: 'lab.failed', detail: 'its own words' } } };
+    const heldBack = { from: TEST.to, to: TEST.to, state: 'closed', openedAt: null },
+      idea = { ideaId: TEST.ideaId, coin: 'BTC', interval: '1h', name: 'x', test: TEST, heldBack, tries: {} };
+    return method === 'GET' && path === '/v1/ideas' ? { ok: true, data: { ideas: [idea] } } : undefined;
+  });
+  const test = lab.test(TEST.testId),
+    done = test.watch(() => void test.read());
+  test.read();
+  await vi.waitFor(() => expect(test.read()).toMatchObject({ value: { state: { is: 'failed', ours: true } } }));
+  expect((await lab.again(TEST.testId, {})).ok).toBe(true);
+  await vi.waitFor(() => expect(test.read()).toMatchObject({ value: { state: { is: 'done' } } }));
+  done();
+});
+
 // Catches: a changed number that changes only the way in and not the way out, a test of something else than the numbers somebody typed, and the final
 // check of a changed idea without its own costs.
 it('changes a number everywhere it stands, and tests exactly that', async () => {
