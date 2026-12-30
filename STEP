@@ -1,5 +1,4 @@
-const main = () => page.getByRole('main').last();
-await main().getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(45000);
-const s=(await main().innerText()).replace(/\n+/g,' | '); print(s.slice(0,1800));
-print('BUTTONS', (await main().getByRole('button').allInnerTexts()).slice(0,12));
-await t.snap('running');
+const box = page.getByRole('combobox',{name:'Search or say what to do'});
+await box.click(); await box.fill('limit my daily loss to 2 dollars'); await page.waitForTimeout(4000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+await t.snap('ask-limit');
