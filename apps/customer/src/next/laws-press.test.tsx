@@ -2745,7 +2745,7 @@ async function press(b: HTMLElement): Promise<boolean> {
   look();
   const down = moved || opened.length > before;
   const says = wordsOf(b);
-  if (down && chosenOf(b) !== 'true') EARLY.set(`${product}|${b.className}`, EARLY.get(`${product}|${b.className}`) ?? [onto, says]);
+  if (down && chosenOf(b) !== 'true') EARLY.set(`${product}|${b.parentElement?.className}|${b.className}`, [onto, says]);
   if (takes) act(() => b.focus());
   // One that is drawn anew when the keyboard comes is pressed where it stands now.
   if (!b.isConnected) b = here('button').find((x) => wordsOf(x) === says) ?? b;
@@ -4141,13 +4141,20 @@ it('the desk: the list of units is walked with the arrows, and Enter takes the o
 it('what a mouse chooses as it goes down, the keyboard chooses too', async () => {
   const wrong: string[] = [];
   let same = 0;
-  for (const [name, says] of EARLY.values()) {
+  let on = '';
+  // One screen after the other: it is drawn anew only when a press took the next button away.
+  for (const [name, says] of [...EARLY.values()].sort(([a], [b]) => a.localeCompare(b))) {
     const screen = SCREENS.find(([x]) => x === name);
     if (!screen) continue;
-    boxesFull = name === 'desk' || AS[name] === 'desk';
-    await show(<b />);
-    await show(screen[2](plugOf()));
-    const b = here('button').find((x) => wordsOf(x) === says && chosenOf(x) !== 'true');
+    const find = (): HTMLElement | undefined => here('button').find((x) => wordsOf(x) === says && chosenOf(x) !== 'true');
+    let b = on === name ? find() : undefined;
+    if (!b) {
+      on = name;
+      boxesFull = name === 'desk' || AS[name] === 'desk';
+      await show(<b />);
+      await show(screen[2](plugOf()));
+      b = find();
+    }
     if (!b) continue;
     same++;
     opened.length = 0;
@@ -5546,7 +5553,7 @@ it.each([
   async (_name, whose) => {
     const wrong: string[] = [];
     let rows = 0;
-    for (const kind of ['history', 'exposure', 'orders', 'positions', 'markets', 'watchlist', 'scanner']) {
+    for (const kind of ['history', 'funding', 'exposure', 'orders', 'positions', 'markets', 'watchlist', 'scanner']) {
       await show(<b />);
       await show(desk(<>{parts.filter((x) => x.kind === kind).map(boxed)}</>, whose(plugOf())));
       const tabs = here('[role=tab]').length;
