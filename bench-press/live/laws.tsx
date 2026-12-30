@@ -2012,6 +2012,18 @@ const longer = but((p) => {
     },
   };
 });
+/** Who can pay by name, and hasn't yet. */
+const named_ = but(() => ({
+  pay: partial({
+    here: live(true),
+    now: live({ me: { handle: 'ada', name: null } } as never),
+    people: live([]),
+    items: live([]),
+    elsewhere: live([]),
+    came: live(null),
+    look: () => [],
+  }) as never,
+}));
 /** Whose one trade has all its protection, and whose account asks for nothing. */
 const atRest = but((p) => ({
   positions: live([position('ETH', 'long', { stop: exit('s1', '2700', '-60'), target: exit('t1', '3600', '120') })]),
@@ -2416,6 +2428,8 @@ const SCREENS: Screen[] = [
   }),
   ['phone activity that goes on', null, (p) => mac(<PhoneActivity />, longer(p))],
   ['mac activity that goes on', null, (p) => mac(<ActivityRoom trail={[]} {...way0} />, longer(p))],
+  ['phone money by name', null, (p) => mac(<PhoneMoney />, named_(p))],
+  ['mac people by name', null, (p) => mac(<Stage trail={[{ k: 'people', outside: true } as never]} {...way0} />, named_(p))],
   ['phone home at rest', null, (p) => mac(<PhoneHome under={false} />, atRest(p))],
   ...LIMITS.map((of, i): Screen => [`desk day limit ${i}`, null, (p) => desk(<LeftToday />, of(p))]),
   ...(['Moved', 'Guarded', 'Laddered'] as const).map((what): Screen => [
@@ -2590,6 +2604,7 @@ const THINGS: Thing[] = [
 const COIN_OF: Record<string, string> = Object.fromEntries(orders.map((o) => [o.id, o.market.split('-')[0]!]));
 /** What a line of the account is about: the trade it closed, or the move that brought it. */
 const OF_LINE: Record<string, string | null | undefined> = Object.fromEntries(lines.map((l) => [l.id, l.trade ?? l.move]));
+const DEALS = new Set([...trades.map((t) => t.id), 'c8', 'c9']);
 type Dest = Record<string, unknown> & {
   k?: string;
   id?: string;
@@ -2989,6 +3004,8 @@ const AS: Record<string, string> = {
     ]),
   ),
   'phone home at rest': 'phone home',
+  'phone money by name': 'phone money',
+  'mac people by name': 'mac people',
   'phone activity that goes on': 'phone activity',
   'mac activity that goes on': 'mac activity',
   'desk after a trade that lost': 'desk',
@@ -3293,6 +3310,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         for (const [kind, id] of about(d))
           if (want[kind] && !want[kind].includes(id))
             wrong.push(`“${says}” names ${want[kind]!.join(', ')} and opens ${JSON.stringify(d)}`);
+        // A trade that is over is one of theirs, and of the coin it stands with.
+        if (d.k === 'deal' && d.id && !DEALS.has(d.id)) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
         if (mine && (d.k === 'deal' || d.k === 'move') && d.id !== OF_LINE[mine])
           wrong.push(`“${says}” of ${mine} opens ${JSON.stringify(d)}`);
         // Whoever isn’t known yet is who was typed.
@@ -4950,6 +4969,23 @@ it('the Mac: Enter in every field of a form does what its button does', async ()
   expect(wrong).toEqual([]);
   expect(count).toBeGreaterThan(4);
 });
+// Catches: a look at a market beside its row that Escape leaves over the page; it comes only while a hand rests there.
+it('the desk: what stands beside a row under a resting hand goes with Escape', async () => {
+  boxesFull = ['watchlist'];
+  await show(desktop(plugOf()));
+  const n = (): number => document.getElementsByTagName('*').length,
+    before = n();
+  await act(async () => {
+    const row = here('.watchrow')[1]!;
+    row.dispatchEvent(Object.assign(new MouseEvent('pointerover', { bubbles: true }), { pointerType: 'mouse' }));
+    vi.advanceTimersByTime(300);
+  });
+  await settle();
+  const seen = n();
+  await key(document.body, 'Escape');
+  await settle();
+  expect([seen > before, n() < seen]).toEqual([true, true]);
+});
 // Catches: a distance under the stop or the target that writes nothing, the same as its neighbour or into the other field; they stand there only while the field has the keyboard.
 it('the desk: each distance under a field writes its own price there', async () => {
   await show(desk(<>{parts.filter((x) => x.kind === 'ticket').map(boxed)}</>, plugOf()));
@@ -6052,4 +6088,16 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(3);
+});
+
+it('dbg', async () => {
+  const out: string[] = [];
+  await show(PRODUCTS[0]![1](plugOf()));
+  for (const w of [...QUESTIONS, ...SAYS, 'long sol', 'sell sol', 'bitcoin', 'move 50 to trading', 'close eth', 'alert btc 50000', 'what if btc falls 10%', 'sol', 'grace', 'markets']) {
+    const f = await ask('Mac', w); opened.length = 0;
+    await key(f, 'Enter', { ctrlKey: true }); await settle();
+    out.push(`${w}: ${JSON.stringify(opened)} ${inSight().slice(0, 40)} | ${[...document.querySelectorAll('.found kbd,.a-more kbd')].map((x) => wordsOf(x.parentElement!)).join('/').slice(0, 160)}`);
+    await leaveSearch('Mac');
+  }
+  expect(out).toEqual([]);
 });
