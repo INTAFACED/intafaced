@@ -1,9 +1,6 @@
-await t.go('/activity').catch(e=>print(e.message));
-await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Desk',exact:true}).first().click();
+await page.waitForTimeout(2000);
 print(page.url());
-print((await page.locator('main, body').first().innerText()).slice(0,900));
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,900));
-await t.snap('activity');
-await t.go('/trade?symbol=BTC-PERP').catch(async()=>{});
-await page.waitForTimeout(1000);
-await t.snap('trade');
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,1500));
+print((await page.getByRole('tab').allInnerTexts()).join(' | '));
+await t.snap('desk');
