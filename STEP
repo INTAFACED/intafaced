@@ -4,7 +4,7 @@ if (!/short/.test(await pg.locator('.study.fits .fitHow').innerText())) { await 
 await pg.locator('[data-box=ticket1] input').first().fill('300'); await pg.waitForTimeout(1500);
 const before = await pg.evaluate(() => [...document.querySelectorAll('[data-box]')].map(e => e.dataset.box));
 const posBefore = await pg.locator('[data-box=positions1]').innerText().then(t=>t.slice(0,40).replace(/\s+/g,' '));
-const tryBtn = pg.locator('.study.fits').getByRole('button', { name: /Try short/ });
+const tryBtn = pg.locator('.study.fits button', { hasText: 'Try short' });
 const n = await tryBtn.count(); print('try short buttons ' + n);
 await tryBtn.nth(1).click();
 await pg.waitForTimeout(2000);
