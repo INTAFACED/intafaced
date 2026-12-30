@@ -4569,10 +4569,12 @@ it('the laws met what they are about', () => {
 
 it('DBG', async () => {
   const out: unknown[] = [];
-  for (const [n, , d] of SCREENS.filter(([x]) => /exit|^desk$|whole|book|picture/.test(x))) {
+  for (const [n, , d] of SCREENS.filter(([x]) => /^phone exit BTC|^desk book$/.test(x))) {
     await show(<b />);
     await show(d(plugOf()));
-    out.push(n + ' :: ' + here('input,select').map((x) => x.localName + '|' + x.className + '|' + (x.getAttribute('aria-label') ?? wordsOf(x.closest('label') ?? x))).join(' ; ').slice(0, 500));
+    const f = here('input,select')[0] as HTMLInputElement, was = f.value;
+    if (f.localName === 'input') { await typeIn(f, '50'); out.push([n, was, f.value, f.readOnly, f.isConnected, [...deaf]].join('|')); }
+    else out.push([n, was, ...(await sets()), f.value, [...f.querySelectorAll('option')].map((o) => (o as HTMLOptionElement).value).join()].join('|'));
   }
   expect(out).toEqual(['none']);
 });
