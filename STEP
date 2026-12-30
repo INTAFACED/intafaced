@@ -1,9 +1,14 @@
-await t.close('SOL');
-await kit.price('SOL',150);
-const b = await kit.venueBook(user); print(JSON.stringify(b));
-await t.go('/trade/futures?symbol=SOL-PERP').catch(()=>{});
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP'); await page.waitForTimeout(5000);
 const f = page.getByRole('form',{name:'Order for SOL-PERP',exact:true});
-await f.getByRole('button',{name:'limit',exact:true}).click();
-print((await f.innerText()).replace(/\s+/g,' ').slice(0,700));
-print(JSON.stringify(await f.getByRole('button').allInnerTexts()), JSON.stringify(await f.getByRole('checkbox').evaluateAll(a=>a.map(c=>c.labels?.[0]?.innerText))));
+await f.getByRole('checkbox',{name:'Post only'}).check();
+const lim = f.getByRole('textbox',{name:'Limit price'});
+for (const px of ['149.95','149.90','149.85']) {
+  await page.getByRole('button',{name:new RegExp('^'+px.replace('.','\\.')+' ')}).first().click();
+  await page.waitForTimeout(700);
+  print(px, 'limit=', await lim.inputValue(), 'postOnly=', await f.getByRole('checkbox',{name:'Post only'}).isChecked());
+}
+await f.getByRole('textbox',{name:'Size'}).fill('300');
+await page.getByRole('button',{name:new RegExp('^149\\.80 ')}).first().click(); await page.waitForTimeout(700);
+print('after size+pick', await lim.inputValue(), await f.getByRole('checkbox',{name:'Post only'}).isChecked());
+await f.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
+print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,700));
+print(await t.snap('po-review'));
