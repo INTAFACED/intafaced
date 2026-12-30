@@ -1,15 +1,15 @@
 globalThis.fillPay = async (who, amount, note) => {
   await t.go('/money'); await t.draws(10);
-  if (!(await page.getByRole('textbox', { name: 'To' }).count())) { await page.getByRole('button', { name: /Pay somebody/ }).first().click(); await t.draws(15); }
-  await page.getByRole('tab', { name: 'Pay', exact: true }).click(); await t.draws(5);
+  await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await t.draws(15);
+  const tab = page.getByRole('tab', { name: 'Pay', exact: true }); if (await tab.count()) await tab.click(); 
+  const drop = page.getByRole('button', { name: /Choose somebody else/ }); if (await drop.count()) await drop.click();
   const to = page.getByRole('textbox', { name: /^(To|Their @handle)$/ });
-  if (await to.count()) { await to.fill(who); await t.draws(20); await to.press('Enter'); await t.draws(30); }
+  await to.fill(who); await t.draws(20); await to.press('Enter'); await t.draws(30);
   await page.getByRole('textbox', { name: /They get/ }).fill(amount);
   await page.getByRole('textbox', { name: 'For' }).fill(note); await t.draws(30);
 };
 globalThis.tail = async (p = page) => (await p.locator('body').innerText()).split('Add money').slice(-1)[0].slice(0, 900);
 await fillPay(HB, '20', 'Taxi');
-print(await tail());
 await page.getByRole('textbox', { name: 'For' }).press('Enter'); await t.draws(60);
 await kit.wait(2000); await t.draws(30);
 print(await tail());
