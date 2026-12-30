@@ -1,2 +1,1 @@
-const p = t.page; for (let i=0;i<9;i++){ const x = await txt(p, '.fo-looks'); if (i===0||i===8) print(secs(), x); await kit.wait(10000);} 
-await p.locator('.fo-mine button').nth(1).click(); await kit.wait(1500); print((await txt(p, '.fo-hero')).slice(0, 420)); await t.snap('s-wait');
+print(secs(), await txt(t.page, '.fo-looks'));
