@@ -1,9 +1,8 @@
 const vals = async()=>page.getByLabel('Limit price').filter({visible:true}).evaluateAll(a=>a.map(x=>x.value));
 for (const y of [300, 345, 130]) {
- await page.getByLabel('Limit price').filter({visible:true}).fill('40000');
- await page.getByLabel('How much can you lose?').filter({visible:true}).click(); await page.waitForTimeout(700);
+ await page.getByLabel('Limit price').filter({visible:true}).fill('40000'); await page.waitForTimeout(700);
  await page.mouse.click(1290, y); await page.waitForTimeout(1000);
- print('y'+y+' after: '+await vals()+' focus '+await page.evaluate(()=>document.activeElement?.labels?.[0]?.textContent||document.activeElement?.tagName));
+ print('y'+y+' after: '+await vals());
 }
 await page.getByText('+1', {exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(700);
 await t.snap('tabmenu');
