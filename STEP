@@ -7,11 +7,18 @@ const brief = b=>({balances:b.balances.map(x=>[x.asset,x.free,x.locked]),positio
 const sheet = async ()=>{const d=page.getByRole('dialog').filter({visible:true});return (await d.count())?(await d.last().innerText()).replace(/\n+/g,' | '):null};
 const sha = async()=>kit.readStatus().sha;
 const body = async(n=2000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
-// Account A: keep a word, trade it once and close, so that a word, a last action and a history exist before the switch.
-const box=()=>page.getByRole('combobox').filter({visible:true}).last();
-const say=async(x)=>{for(let i=0;i<3&&await page.getByRole('dialog').filter({visible:true}).count();i++){await page.keyboard.press('Escape');await page.waitForTimeout(200);} await page.keyboard.press('Control+k');await page.waitForTimeout(350);await box().fill(x);await page.waitForTimeout(800);};
-const conf=async()=>{for(let i=0;i<24;i++){const a=page.getByRole('dialog').getByRole('button',{name:/^(Allow|Agree)/,disabled:false}).last(),c=page.getByRole('dialog').getByRole('button',{name:/^Confirm/,disabled:false}).last();if(await c.isVisible()){await c.click();return true}if(await a.isVisible())await a.click().catch(()=>{});await page.waitForTimeout(350);}return false};
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(2200);
-await say('long eth $300 stop 2%'); await page.keyboard.press('Control+s'); await page.waitForTimeout(400); await page.getByRole('textbox',{name:'Word',exact:true}).fill('ethdip'); await page.keyboard.press('Enter'); await page.waitForTimeout(500); print('saved', (await sheet())?.match(/Saved\.[^|]*/)?.[0]);
-await say('ethdip eth 300'); await page.keyboard.press('Enter'); print('confirmed', await conf()); for(let i=0;i<20&&!(await rd('/positions')).length;i++)await page.waitForTimeout(300); print('open', brief(await books()));
-await page.waitForTimeout(900); await say('close eth'); await page.keyboard.press('Enter'); print('closed', await conf()); for(let i=0;i<20&&(await rd('/positions')).length;i++)await page.waitForTimeout(300); await page.waitForTimeout(500); print('flat', brief(await books())); print('sheet', (await sheet())?.slice(0,200));
+// Tab 2 holds a finished review of the saved word on account A. Tab 1 begins again. Then tab 2 confirms.
+const A=await books(); globalThis.__A=JSON.stringify(A); print('A', brief(A));
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(1800);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.getByRole('combobox').filter({visible:true}).last().fill('more dollars'); await page.waitForTimeout(700);
+await page.getByRole('option',{name:/Get more dollars, or begin again/}).first().click(); await page.getByRole('textbox',{name:'Another amount'}).waitFor({timeout:8000}); print('money page', page.url());
+await page.getByRole('textbox',{name:'Another amount'}).fill('25000'); const begin=page.getByRole('button',{name:/^Begin again with/}); print('begin ready', await begin.isEnabled(), await begin.innerText());
+const p2=await page.context().newPage(); p2.setDefaultTimeout(5000); globalThis.__p2=p2;
+await p2.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await p2.waitForTimeout(2200);
+const s2=async()=>{const d=p2.getByRole('dialog').filter({visible:true});return (await d.count())?(await d.last().innerText()).replace(/\n+/g,' | '):null};
+await p2.keyboard.press('Control+k'); await p2.waitForTimeout(350); await p2.getByRole('combobox').filter({visible:true}).last().fill('ethdip eth 300'); await p2.waitForTimeout(800); await p2.keyboard.press('Enter');
+const c=p2.getByRole('dialog').getByRole('button',{name:/^Confirm/}).last(); await c.waitFor(); print('TAB 2 review on A', (await s2()).slice(0,900));
+await begin.click(); for(let i=0;i<30;i++){if((await rd('/balances')).some(x=>x.asset==='USDC'&&Number(x.free)===25000))break;await page.waitForTimeout(250);} print('TAB 1 says', await page.locator('.y-done,.y-wrong').allInnerTexts()); const B=await books(); print('B', brief(B)); await t.snap('begun');
+print('TAB 2 before Confirm', (await s2())?.slice(0,420), 'button', await c.isEnabled({timeout:500}).catch(()=>'gone'));
+await c.click({timeout:2500}).catch(e=>print('could not press', String(e).slice(0,90))); await p2.waitForTimeout(3000); print('TAB 2 after Confirm', (await s2())?.slice(0,700));
+await p2.screenshot({path:process.cwd()+'/x.png'}).catch(()=>{}); const C=await books(); print('B after', brief(C), 'fills', C.fills.map(f=>[f.side,f.price,f.amount]), 'orders', C.hist.map(o=>[o.order.side,o.order.type,o.order.status]));
