@@ -1,0 +1,3 @@
+print(await t.snap('home'));
+print((await page.locator('body').innerText()).slice(0,2500));
+print(await page.getByRole('button').allInnerTexts());
