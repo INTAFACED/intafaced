@@ -1,13 +1,11 @@
 t = await open('phone'); page = t.page;
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:/^Ethereum 0\.01/}).first().click(); await page.waitForTimeout(2500);
-await page.getByRole('button',{name:'More'}).last().click(); await page.waitForTimeout(1200);
-await page.getByRole('button',{name:/^Margin/}).last().click(); await page.waitForTimeout(2000);
 const field = page.getByRole('textbox').last();
 const marks = () => page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(20%|30%|50%|Most)$/.test(b.textContent)).map(b=>b.textContent+(b.getAttribute('aria-pressed')==='true'?'*':'')).join(' '));
+if (!(await page.getByRole('button',{name:'30%, put into this trade'}).count())) { print('sheet closed'); return; }
 await page.getByRole('button',{name:'30%, put into this trade'}).click(); await page.waitForTimeout(700);
 print('picked', await field.inputValue(), await marks());
-const h = await page.evaluate(()=>[...document.querySelectorAll('[role=slider],[class*=reach] *,[class*=handle],[class*=grip]')].filter(e=>e.offsetParent!==null).map(e=>({role:e.getAttribute('role'),c:String(e.className.baseVal??e.className).slice(0,40),l:e.getAttribute('aria-label'),r:e.getBoundingClientRect().toJSON()})).filter(x=>x.role==='slider'));
-print(h);
-if (h.length) { const r=h[h.length-1].r; const x=r.x+r.width/2, y=r.y+r.height/2; await page.mouse.move(x,y); await page.mouse.down(); await page.mouse.move(x,y+40,{steps:8}); await page.mouse.up(); await page.waitForTimeout(900); print('dragged', await field.inputValue(), await marks()); }
-await t.snap('p-drag');
+const l = page.getByText('1,096', {exact:false}).filter({visible:true}).last();
+await page.waitForTimeout(300);
+const tag = await page.evaluate(()=>{const e=[...document.querySelectorAll('*')].filter(x=>x.children.length<4 && /^\s*1,0\d\d\.\d\s*$/.test(x.textContent)&&x.offsetParent!==null).pop(); return e? e.getBoundingClientRect().toJSON():null;});
+print(tag);
+if (tag) { const x=tag.x+tag.width/2, y=tag.y+tag.height/2; await page.mouse.move(x,y); await page.mouse.down(); await page.mouse.move(x,y-60,{steps:10}); await page.mouse.up(); await page.waitForTimeout(900); print('dragged', await field.inputValue(), await marks()); await t.snap('p-drag2'); }
