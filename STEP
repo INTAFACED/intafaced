@@ -1,0 +1,11 @@
+globalThis.S ??= {};
+const b = await kit.another('laptop', 'receiver'); S.b = b;
+print('two different wallets', b.user !== user);
+const chain = await import(process.cwd() + '/apps/customer/tests/real-app/chain-node.mjs').catch((e) => print('chain import: ' + e.message.slice(0, 300)));
+S.chain = chain;
+if (chain) print('chain', String(await chain.chainUsd(user)), String(await chain.chainUsd(b.user)));
+await page.goto(kit.PUBLIC + '/money/move?do=withdraw'); await t.settle();
+const pane = page.locator('.m-form');
+print('withdraw', (await kit.squash(pane)).slice(0, 700).replace(/0x[0-9a-fA-F]{6,}/g, '0x[hidden]'));
+await b.page.goto(kit.PUBLIC + '/money'); await b.settle();
+print('B money', (await kit.squash(b.page.locator('body'))).slice(0, 900).replace(/0x[0-9a-fA-F]{4,}…?\w*/g, '0x[hidden]'));
