@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { askAgain } from '../../../base/recorded';
-import type { Event, Fill, Known, Live, Market, Plug, Quote, Range, Who } from '../../../plug';
+import type { Event, Fill, Known, Live, Market, Past, Plug, Quote, Range, Who } from '../../../plug';
 import type { Before } from '../../../plug/copy';
 import type { Money, Results } from '../../../plug/money';
 import { Engine, Shell } from '../core';
@@ -534,5 +534,52 @@ test('a visitor’s History tells the day of the markets and not their funding a
   expect([...document.querySelectorAll('tbody tr')].map((row) => [...row.children].map((one) => one.textContent))).toEqual([
     ['BTC', '48,641', '50,273', '$2.18B', '$2.47B'],
     ['ETH', '1,546.0', '1,604.0', '$2.18B', '$2.47B'],
+  ]);
+});
+
+test('distinguishes a market order without a limit from a missing price, and keeps the trigger', async () => {
+  const entry = (id: string, kind: Past['order']['kind'], extra: Partial<Past['order']> = {}): Past => ({
+    order: {
+      id,
+      kind,
+      market: 'BTC-PERP',
+      side: 'sell',
+      size: '1',
+      filled: '1',
+      price: null,
+      trigger: null,
+      at: 1,
+      closesOnly: true,
+      ...extra,
+    },
+    at: 2,
+    ended: 'filled',
+    words: 'Filled',
+  });
+  const plug = partial<Plug>({
+    who: IN,
+    past: known([
+      entry('market', 'market'),
+      entry('forced', 'market', { liquidation: 'venue' }),
+      entry('missing', 'limit'),
+      entry('stop', 'stop', { trigger: '120' }),
+    ]),
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity orders />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  expect(
+    [...document.querySelectorAll<HTMLTableRowElement>('tbody tr')].map((row) => [row.cells[2]?.textContent, row.cells[3]?.textContent]),
+  ).toEqual([
+    ['market', 'Market'],
+    ['liquidation', 'Market'],
+    ['limit', 'Unknown'],
+    ['stop', '120.00'],
   ]);
 });
