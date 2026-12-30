@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { still } from '../../../base/still.ts';
 import type { Known, Plug } from '../../../plug.ts';
-import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneRun, AloneStarted } from '../../../plug/alone.ts';
+import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
 import { useBeside } from '../../columns/beside.tsx';
 import type { Lab } from '../state.ts';
@@ -118,6 +118,20 @@ it('says that it is too early to say while the trades can’t be read', async ()
   expect(box.querySelector('h2')!.textContent).toBe('Too early to say: it has made $12.50.');
 });
 
+// Catches: "can't be read right now", for good, over an idea whose empty account went to a newer one, while its own trades say what it made.
+it('says what an older one made from its own trades', async () => {
+  const old = { ...RUN, made: null, unread: false },
+    result = partial<AloneResult>({ money: '500', net: '-3.2', trades: [] }),
+    head = async (run: AloneRun): Promise<string> => (
+      await show(<RunHead run={run} result={result} />),
+      box.querySelector('h2')!.textContent!
+    );
+  expect(await head(old)).toBe('It lost $3.20 on $500.');
+  // Its own account can't be read, so what stands there may differ from its trades.
+  expect(await head({ ...old, unread: true })).toBe('What it made can’t be read right now.');
+  expect(await head({ ...old, state: 'running' })).toBe('What it made can’t be read right now.');
+});
+
 const Line = ({ money }: { money: AlonePart['money'] }): JSX.Element => <p>{useBeside(plugWith({ money }))}</p>;
 // Catches: a total that looks whole while nobody can say what lies with somebody's ideas.
 it('says beside the total what may be missing in it', async () => {
@@ -145,6 +159,31 @@ const RESULT = partial<LabResult>({
   trades: 20,
   trust: partial<NonNullable<LabResult['trust']>>({ verdict: 'nothing_against_it' }),
 });
+// Catches: the same start open in two tabs. It trades in one, and the other shows an empty form that would start a second one with new money.
+it('goes to the one that trades when another tab finished the same start', async () => {
+  const ask = partial<AloneAsk>({ id: 'r', test: 't', money: '500', each: '200', limits: { ...RUN.limits }, bigger: false });
+  let begun: AloneAsk | null = ask,
+    list: Known<readonly AloneRun[]> = known([{ ...RUN, state: 'waiting' }]);
+  const heard = new Set<() => void>(),
+    plug = plugWith({
+      begun: () => begun,
+      result: () => LOADING,
+      runs: { read: () => list, watch: (tell) => (heard.add(tell), () => void heard.delete(tell)) },
+    });
+  let at!: ReturnType<typeof useAlone>;
+  function Tab(): null {
+    at = useAlone(plug);
+    return null;
+  }
+  await show(<Tab />);
+  await act(async () => at.open('t'));
+  expect(at.view).toEqual({ is: 'start', test: 't' });
+  begun = null;
+  list = known([{ ...RUN, state: 'running' }]);
+  await act(async () => heard.forEach((tell) => tell()));
+  expect(at.view).toEqual({ is: 'run', id: 'r' });
+});
+
 // Catches: a yes to one size that lets a larger one through, or that comes back by itself after the number was changed.
 it('asks again for every other size, and never twice for the same one', async () => {
   const asked: AloneAsk[] = [];
