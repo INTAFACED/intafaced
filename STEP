@@ -1,8 +1,5 @@
-const read = () => page.evaluate(()=>[...document.querySelectorAll('section.panel.ticket')].map(s=>({m:s.dataset.market, side:s.querySelector('.side [aria-pressed=true]')?.textContent, inputs:[...s.querySelectorAll('input')].filter(i=>i.type==='text'||i.inputMode).map(i=>i.value), kept:s.querySelector('.keptDraft')?.textContent??null})));
-await page.getByRole('button',{name:/^Done/}).click(); await page.waitForTimeout(1000);
-const wl = (c)=>page.getByRole('button',{name:new RegExp('^'+c+' [\\d,.]+ [+−]')}).first();
-await wl('ETH').click(); await page.waitForTimeout(1500); await wl('BTC').click(); await page.waitForTimeout(2500);
-print('after switch', await read()); await t.snap('sent-back');
-print((await page.getByRole('tablist').last().innerText()).replace(/\n/g,' '));
-print(await t.close('BTC')); await page.waitForTimeout(2000);
-print(await page.evaluate(()=>document.body.innerText.match(/Positions\s*\d+\s*Open orders\s*\d+/)?.[0]));
+const f = page.locator('section.panel.ticket');
+await f.nth(0).getByRole('button',{name:'limit'}).click(); await page.waitForTimeout(500);
+await f.nth(1).getByRole('button',{name:'Sell / Short'}).click();
+await f.nth(1).getByRole('button',{name:'limit'}).click(); await page.waitForTimeout(500);
+print((await f.nth(0).ariaSnapshot()).split('table')[0]);
