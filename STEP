@@ -1,46 +1,8 @@
-const hid = (s) => String(s).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-fA-F]{4})?/g, '0x[hidden]');
-const chain = await import(process.cwd() + '/apps/customer/tests/real-app/chain-node.mjs');
-const usd = (n) => `$${(Number(n) / 1e6).toFixed(6)}`;
-const held = async (x) => ({ trading: (await kit.venueMoney(x.user)) / 10n ** 12n, wallet: await chain.chainUsd(x.user) });
-const say = (l, h) => print(l, 'trading', usd(h.trading), 'wallet', usd(h.wallet));
-const pane = (x) => x.page.locator('.m-form');
-const words = async (x) => hid(await kit.squash(pane(x)));
-const until = async (what, ask, s = 45) => {
-  for (const end = Date.now() + s * 1000; ; await kit.wait(250)) {
-    const got = await ask().catch(() => null);
-    if (got) return got;
-    if (Date.now() > end) throw Error(`${what} did not happen in ${s} s`);
-  }
-};
-const a = Object.assign(t, { user });
-const b = S.b;
-say('A', await held(a));
-say('B', await held(b));
-const review = async (x, way, amount) => {
-  await x.page.goto(kit.PUBLIC + '/money/move?do=' + way);
-  await x.settle();
-  await pane(x).locator('.m-amount input').fill(String(amount));
-  await pane(x).locator('.m-go').click();
-  await pane(x).locator('button.hold').waitFor();
-};
-await review(a, 'withdraw', '137.25');
-print('review', (await words(a)).slice(0, 500));
-const was = await held(a);
-await pane(a).locator('button.hold').click({ delay: 300 });
-await kit.wait(6000);
-say('after an early release', await held(a));
-print((await words(a)).slice(0, 300));
-await pane(a).locator('button.hold').click({ delay: 1200 });
-const t0 = Date.now();
-await until('withdrawal', async () => (await chain.chainUsd(a.user)) > was.wallet);
-say('withdrawn after ' + (Date.now() - t0) + ' ms', await held(a));
-await kit.wait(1500);
-print((await words(a)).slice(0, 500));
-// Look ahead: what the send form asks for with the receiver's own address.
-await a.page.goto(kit.PUBLIC + '/money/move?do=send');
-await a.settle();
-print('send form', (await words(a)).slice(0, 500));
-await pane(a).locator('input').first().fill(b.user);
-await a.page.keyboard.press('Enter');
-await kit.wait(1500);
-print('with an address', (await words(a)).slice(0, 700));
+await page.goto(kit.PUBLIC + '/money/move?do=send'); await t.settle();
+const p = page.locator('.m-form');
+const list = async () => (await p.locator('button,input,[role=radio],a').evaluateAll((all) => all.map((e) => `${e.tagName}/${e.getAttribute('role')}/${e.getAttribute('aria-label')}/${e.innerText.replace(/\s+/g, ' ')}/${e.placeholder ?? ''}`))).join(' ; ').replace(/0x[0-9a-fA-F]{4,}/g, '0x[hidden]');
+print('empty:', await list());
+await p.locator('input').first().fill(S.b.user); await page.keyboard.press('Enter'); await kit.wait(1500);
+print('addressed:', await list());
+await p.locator('.m-amount input').fill('20.01'); await kit.wait(700); await p.locator('.m-go').click(); await kit.wait(1500);
+print('review:', await list());
