@@ -61,7 +61,8 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
         orders ? `${orders} open order${orders === 1 ? '' : 's'}.` : null,
         () => open(orders ? { k: 'fromwallet' } : { k: 'swap', id: coin, way: 'buy', from: 'wallet' }),
       );
-    if (here && accounts !== undefined)
+    // setting one up is a transaction of the wallet too
+    if (here && accounts !== undefined && (accounts > 0 || sends))
       door(
         accounts ? KEPT_TITLE : KEPT_DOOR,
         'shield',
