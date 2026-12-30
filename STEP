@@ -1,1 +1,2 @@
-const G=globalThis; await G.look('b');
+const G=globalThis,p=G.phone.p; await G.at(p,'?kept=protect'); await p.getByRole('button',{name:/^Send back/}).click(); await kit.wait(1500);
+print((await G.sheet(p)).slice(0,900));
