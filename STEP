@@ -1,4 +1,7 @@
-await kit.wait(25000);
-print((await page.locator('main').last().innerText().catch(()=>page.locator('body').innerText())).slice(0,1200));
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
-await t.snap('run-on');
+await ap.page.bringToFront(); const p=ap.page; await p.goto(page.url()); await kit.wait(5000);
+await ap.snap('run-on-phone');
+print((await p.locator('body').innerText()).slice(0,500));
+await p.getByRole('button',{name:'Stop it'}).first().tap(); await kit.wait(6000);
+print((await p.locator('body').innerText()).slice(0,800));
+print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
+await ap.snap('run-stopped-phone');
