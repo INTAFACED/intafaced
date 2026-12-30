@@ -543,7 +543,7 @@ describe('bringing money home', () => {
   const view: WalletView = {
     ...running,
     plans: [...running.plans, ended],
-    balances: running.balances.map((b) => (b.token === USDC.address ? { ...b, account: '50', free: '50' } : b)),
+    balances: running.balances.map((b) => (b.token === USDC.address ? { ...b, account: '50', free: '50', home: 'free' } : b)),
   };
   const account = accountOf(view);
   const units = usdc('50');
@@ -595,6 +595,9 @@ describe('bringing money home', () => {
       [once],
     ])
       expect(wrong([viaAccount(calls)], act, view)).toBe('other');
+    // Of what the page doesn't offer nobody read which orders end with it.
+    const kept = { ...view, balances: view.balances.map((b) => ({ ...b, home: 'order' as const })) };
+    expect(wrong([viaAccount([once, ...check, ends, home])], act, kept)).toBe('changed');
     // Another order still needs some of it. That part stays, and the page has said how much comes.
     const partly = { ...view, balances: view.balances.map((b) => (b.token === USDC.address ? { ...b, free: '20' } : b)) };
     const some = transferCall(USDC.address, { to: wallet, units: usdc('20') });
@@ -673,7 +676,8 @@ describe('what the service says of the orders that stand', () => {
       const others: Partial<PlanView>[] = [
         { id: word(1n) },
         { schedule: word(1n) },
-        { params: { ...plan.params, salt: word(1n) } },
+        { params: { ...plan.params!, salt: word(1n) } },
+        { params: undefined },
         { kind: plan.kind === 'stop' ? 'repeat' : 'stop' },
         { wallet: NOBODY },
         { account: NOBODY },

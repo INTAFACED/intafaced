@@ -39,6 +39,7 @@ import {
   transferCall,
   type Call as Call_,
 } from '@intafaced/onchain-desk-contract/signed';
+import { formatUnits, parseUnits } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { madePlan, madeWallet } from '@intafaced/onchain-desk-contract/sample';
 import type { ApiResult } from '../../../shared/api';
@@ -112,7 +113,7 @@ const { poller, vaultRelayer } = desk.contracts,
 /** What the other orders in this wallet need of one coin. A new permission is on top of that. */
 const besides = (view: WalletView | null, token: unknown) => {
   const b = view?.balances.find((x) => isAt(x.token, String(token))),
-    of = (text = '0') => unitsOf(text, isAt(USDC, String(token)) ? 6 : 18)!;
+    of = (text = '0') => parseUnits(text, isAt(USDC, String(token)) ? 6 : 18);
   return {
     orders: of(b?.neededForOrders),
     plans: of(b?.neededForPlans),
@@ -166,7 +167,15 @@ function planOf(
     params = { handler, salt, staticInput },
     others = besides(change.view ?? null, token),
     calls = [
-      ...startCalls({ params, epoch: 0n, wallet: ME as Address, account: ACCOUNT, sellToken: token, allow: others.account + units }),
+      ...startCalls({
+        params,
+        epoch: 0n,
+        wallet: ME as Address,
+        account: ACCOUNT,
+        sellToken: token,
+        // One without a limit was given by another app, and stays.
+        allow: others.account >= 1n << 255n ? null : others.account + units,
+      }),
       ...(change.calls ?? []),
     ];
   inIt.set(planId(params).slice(2), staticInput.slice(2).toLowerCase());
@@ -913,8 +922,10 @@ describe('before anybody signs', () => {
     });
     const lies = stand({ view: shared('9') });
     expect(await lies.it.review(guard)).toMatchObject({ refused: 'next.order_differs' });
-    const honest = stand({ view: shared('9'), ofAccount: 9n * 10n ** 18n });
-    expect(await honest.it.review(guard)).not.toHaveProperty('refused');
+    for (const units of [9n * 10n ** 18n, 2n ** 256n - 1n]) {
+      const honest = stand({ view: shared(formatUnits(units, 18)), ofAccount: units });
+      expect(await honest.it.review(guard), `${units}`).not.toHaveProperty('refused');
+    }
     // Whoever stops one is told so only of an order in their own account.
     const plan = running.plans.find((p) => p.kind === 'repeat')!,
       end = {
@@ -974,7 +985,8 @@ describe('before anybody signs', () => {
         return { said: await s.it.bringBack(named), sent: s.pay.mock.calls.length };
       },
       ended = with_({ state: 'stopped', stillTakes: '0', stillUses: '0', settled: false, canStop: false }),
-      starved = with_({}, '0.5');
+      starved = with_({}, '0.5'),
+      clock = vi.spyOn(Date, 'now').mockReturnValue((stop.endsAt - 86_400) * 1000);
     expect(await press(ended, { placed: false })).toEqual({ said: { ok: true }, sent: 1 });
     // The service says that it was stopped, and the network still has it.
     expect(await press(ended)).toMatchObject({ said: { refused: 'next.stop_first' }, sent: 0 });
@@ -984,6 +996,10 @@ describe('before anybody signs', () => {
     // Nobody was told that it ends, or nobody can say.
     expect(await press(ended, { placed: false, named: [] })).toMatchObject({ said: { refused: 'next.order_old' }, sent: 0 });
     expect(await press(ended, { silent: true })).toMatchObject({ said: { refused: 'next.unread' }, sent: 0 });
+    // Once its own time is over it can't trade, whatever the account still agrees to.
+    clock.mockReturnValue((stop.endsAt + 1) * 1000);
+    expect(await press(ended)).toEqual({ said: { ok: true }, sent: 1 });
+    clock.mockRestore();
   });
   // Catches: contracts, coins or a network that only the answer of a server vouches for.
   it('works only with the contracts it knows itself', async () => {

@@ -35,6 +35,7 @@ import {
   provenPlan,
   type Act,
 } from '@intafaced/onchain-desk-contract/signed';
+import { parseUnits } from 'viem';
 import type { ZodType } from 'zod';
 import { add, compare, dec, str, sub, ZERO } from '../../../data/decimal';
 import { estimateCallFee, readNonce } from '../../../features/protocol/embedded-wallet/venue-deposit';
@@ -1098,12 +1099,15 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     accounts.set(wallet, says);
     if (!same(says, `0x${view.account.slice(2).padStart(64, '0')}`)) return NOT_YOURS;
     const b = sells && view.balances.find((x) => same(x.token, sells.address));
-    if (!b || !sells || unitsOf(b.allowedFromAccount, sells.decimals) === unitsOf(b.neededFromAccount, sells.decimals)) return null;
+    if (!b || !sells) return null;
+    // Another app may have allowed it without a limit, and that is more than an amount of money can be here.
+    const [allowed, needed] = [b.allowedFromAccount, b.neededFromAccount].map((x) => parseUnits(x, sells.decimals));
+    if (allowed === needed) return null;
     const may = await ask(
       allowanceCall(lowerHex(sells.address), { owner: lowerHex(view.account), spender: lowerHex(desk.contracts.vaultRelayer) }),
     );
     if (may === null) return NO_ACCOUNT;
-    if (BigInt(may) === unitsOf(b.allowedFromAccount, sells.decimals)) return null;
+    if (BigInt(may) === allowed) return null;
     again();
     return NOT_YOURS;
   }
