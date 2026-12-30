@@ -1,5 +1,0 @@
-const pg=globalThis.pp;
-const s=()=>pg.getByRole('dialog').last();
-await s().getByRole('button',{name:'Hold to protect'}).click({delay:1400}); await pg.waitForTimeout(30000);
-await pg.screenshot({path:'/tmp/verify-2046/p-protected.png'}).catch(()=>{});
-const t=await s().innerText(); print(t.replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').replace(/trader_\w+/g,'friend').slice(0,900));
