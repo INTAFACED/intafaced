@@ -1,4 +1,4 @@
 const A = await open('laptop'); const pg = A.page;
-await pg.getByRole('button', { name: /asks you/ }).first().click(); await pg.waitForTimeout(3000); await A.snap('a-request');
-print(await pg.locator('[role=dialog]').first().innerText().then(s => s.replace(/\s+/g, ' ')));
-print(await pg.locator('[role=dialog] button').allInnerTexts());
+await A.snap('a-request2');
+print((await pg.locator('body').innerText()).replace(/\s+/g, ' ').match(/asks you.{0,600}/g)?.join(' ||| '));
+print(await pg.locator('button:visible').allInnerTexts().then(a => a.map(s => s.replace(/\s+/g, ' ')).filter(s => /Pay|Decline|Say no|no|Answer|Not/.test(s))));
