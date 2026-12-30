@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { answer, type Answer } from './answer.js';
-import { DAY_MS as DAY, HOUR_MS as HOUR, ready, run } from './run.js';
+import { DAY_MS as DAY, HOUR_MS as HOUR, ready, run, untoldDays } from './run.js';
 import type { Bar, Fill, Funding, Tape, Terms } from './types.js';
 import { $, dice, STEPS_20, TERMS } from './world.testkit.js';
 
@@ -69,6 +69,7 @@ function tape({ trades, rows = hours(() => '100'), coins = ['AAA'], ...more }: W
       { atMs: END, worth: $('10000'), made: ZERO },
     ],
     moves: [],
+    rates: new Map(),
     markets: new Map(coins.map((coin) => [coin, { coin, lotDecimals: 4, exchangeFeeBps: ZERO, gapBps: ZERO, steps: STEPS_20 }])),
     gone: new Set(),
     bars: new Map(coins.map((coin) => [coin, [{ barMs: HOUR, rows }]])),
@@ -327,6 +328,63 @@ it('a day told in one line is shared out by which side each of them was on', () 
     { ...NOW, untilMs },
   );
   expect(lines.funding).toBe($('-9.1'));
+});
+
+// Catches: hours told as unknown, and with them every honest gain as unsure, though the exchange wrote down for everybody what they cost.
+it('where the trader’s own payments don’t tell an hour, the exchange’s rate for everybody does, and only there', () => {
+  const midnight = Math.ceil(START / DAY) * DAY + DAY;
+  const trades: Trade[] = [
+    { atMs: START - HOUR, side: 'buy', size: '10', price: '100' },
+    { atMs: midnight + 13.5 * HOUR, side: 'sell', size: '20', price: '100', before: '10' },
+    { atMs: midnight + 23.5 * HOUR, side: 'buy', size: '10', price: '100', before: '-10' },
+  ];
+  const paidBy = (funding: readonly Funding[], rates: Tape['rates'] = new Map()) => {
+    const { lines, fundingUnknown } = run(ready(tape({ trades, funding, rates })), NOW);
+    return [lines.funding, fundingUnknown];
+  };
+  const line: Funding = { coin: 'AAA', size: SCALE, amount: $('-40'), atMs: midnight, hours: 24 };
+  // A tenth of a percent an hour of the 100 dollars they are short, for the ten hours from 14 to 23 o'clock. A short gets it.
+  const rates = (from: number, to: number, rate = '0.001') =>
+    new Map([['AAA', new Map(Array.from({ length: to - from + 1 }, (_, n) => [midnight + (from + n) * HOUR, $(rate)]))]]);
+  expect(paidBy([line])).toEqual([ZERO, 10]);
+  expect(paidBy([line], rates(14, 23))).toEqual([$('1'), 0]);
+  expect(paidBy([line], rates(14, 23, '-0.001'))).toEqual([$('-1'), 0]);
+  // One hour without a rate, and the whole day stays unknown: half of it would look like all of it.
+  expect(paidBy([line], rates(14, 22))).toEqual([ZERO, 10]);
+  // What they really paid goes first: twice of it here for five of the ten hours.
+  const own = Array.from({ length: 5 }, (_, n): Funding => ({
+    coin: 'AAA',
+    size: $('-10'),
+    amount: $('2'),
+    atMs: midnight + (14 + n) * HOUR + 40,
+    hours: 1,
+  }));
+  expect(paidBy(own, rates(14, 23))).toEqual([$('1.5'), 0]);
+
+  const world = tape({ trades });
+  const untold = (funding: readonly Funding[]) => untoldDays({ ...world, funding }, { fromMs: midnight, untilMs: midnight + DAY - HOUR });
+  expect(untold([line])).toEqual([{ coin: 'AAA', dayMs: midnight, hours: 23 }]);
+  expect(untold([{ ...line, atMs: midnight - DAY }, ...own])).toEqual([{ coin: 'AAA', dayMs: midnight, hours: 18 }]);
+  expect(untold(Array.from({ length: 23 }, (_, n) => ({ ...line, atMs: midnight + (n + 1) * HOUR + 40, hours: 1 })))).toEqual([]);
+});
+
+// Catches: the one hour of a day told as midnight's, at which they held nothing, and the hour itself told as unknown.
+it('a line for a day in which they held for one hour only is that hour’s, though it is dated at midnight', () => {
+  const midnight = Math.ceil(START / DAY) * DAY + DAY;
+  const trades: Trade[] = [
+    { atMs: midnight + 14.5 * HOUR, side: 'buy', size: '10', price: '100' },
+    { atMs: midnight + 15.5 * HOUR, side: 'sell', size: '10', price: '100' },
+  ];
+  const funding: Funding[] = [{ coin: 'AAA', size: $('10'), amount: $('-5'), atMs: midnight, hours: 1 }];
+  const { lines, fundingUnknown } = run(ready(tape({ trades, funding })), NOW);
+  expect([lines.funding, fundingUnknown]).toEqual([$('-0.5'), 0]);
+  expect(untoldDays(tape({ trades, funding }) as Tape & { funding: Funding[] }, NOW)).toEqual([]);
+  // Whoever held it at midnight paid at midnight.
+  const early: Trade[] = [
+    { atMs: midnight - 0.5 * HOUR, side: 'buy', size: '10', price: '100' },
+    { atMs: midnight + 0.5 * HOUR, side: 'sell', size: '10', price: '100' },
+  ];
+  expect(run(ready(tape({ trades: early, funding })), NOW).lines.funding).toBe($('-0.5'));
 });
 
 // Catches: a trader who is out ten seconds before the full hour, and a payment that the follower still has to make told as unknown or as nothing.

@@ -18,7 +18,7 @@ import { isFromHere } from './past-door.js';
  */
 export interface TraderPastOptions {
   readonly addresses: Pick<AddressReader, 'fills' | 'fillsByTime' | 'funding' | 'moves' | 'record' | 'states' | 'role' | 'others'> | null;
-  readonly prices: Pick<MarketReader, 'pastCandles'>;
+  readonly prices: Pick<MarketReader, 'pastCandles' | 'pastFunding'>;
   readonly listed: () => readonly ListedCoin[];
   readonly book: (coin: string) => Promise<AsOf<VenueBook>>;
   readonly dexs: readonly string[];
@@ -219,11 +219,20 @@ async function bars({ prices }: TraderPastOptions, body: Body, signal: AbortSign
   return rows.map(({ openMs, open, high, low, close }) => [openMs, open, high, low, close]);
 }
 
+/** What a long paid to a short each hour, for everybody. One read: whoever wants more hours than it tells asks for a shorter time. */
+async function rates({ prices }: TraderPastOptions, body: Body, signal: AbortSignal): Promise<unknown> {
+  const coin = text(body, 'coin');
+  const { rows, isFull } = await prices.pastFunding({ coin, ...span(body), signal });
+  if (isFull) throw new Asked('that is longer than one read');
+  return rows.map(({ timeMs, rate }) => ({ coin, atMs: timeMs, rate }));
+}
+
 /** Answers what begins with `TRADER_PAST`. False: it is somebody else's. */
 export function traderPast(options: TraderPastOptions): (req: http.IncomingMessage, res: http.ServerResponse) => boolean {
   const does: Readonly<Record<string, (body: Body, signal: AbortSignal) => Promise<unknown>>> = {
     account: (body, signal) => account(options, body, signal),
     funding: (body, signal) => funding(options, body, signal),
+    rates: (body, signal) => rates(options, body, signal),
     markets: (body) => markets(options, body),
     bars: (body, signal) => bars(options, body, signal),
   };

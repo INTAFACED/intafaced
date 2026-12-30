@@ -260,6 +260,7 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
   return out;
 }
 
+const times = (value: string): string => (value === '1' ? 'all your money' : `${value} times your money`);
 function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
   const gaps = [...tape.markets.values()].map(({ gapBps }) => gapBps);
   const fees = [...tape.markets.values()].map(({ exchangeFeeBps }) => exchangeFeeBps);
@@ -310,7 +311,7 @@ function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
     {
       what: 'limits',
       value: `${terms.mostPerMarket} / ${terms.mostLeverage} / ${terms.mostLoss}`,
-      words: `At most ${terms.mostPerMarket} times your money in one market and ${terms.mostLeverage} times in all${terms.mostLoss === '1' ? '' : `, and it ends when ${percent(sum.mostLoss)} of your money is lost`}.`,
+      words: `At most ${times(terms.mostPerMarket)} in one market and ${times(terms.mostLeverage)} in all${terms.mostLoss === '1' ? '' : `, and it ends when ${percent(sum.mostLoss)} of your money is lost`}.`,
     },
     {
       what: 'at_start',
@@ -319,6 +320,12 @@ function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
         terms.atStart === 'leave'
           ? 'What they held before you came is left alone until they are out of it.'
           : 'You join what they held at the price of that hour.',
+    },
+    {
+      what: 'holding_cost',
+      value: 'yes',
+      words:
+        'What holding cost is what they paid or got for the same hour, by your size. Where that isn’t told, the exchange’s public rate of that hour counts.',
     },
     { what: 'closed_at_end', value: 'yes', words: 'What is still open at the end is closed at the last price, with its costs.' },
     {
@@ -439,12 +446,12 @@ function unknown(got: Answer, { reading, sum, gapsUnknown }: Rests): FollowAnswe
     coarse > 0 && {
       what: 'coarse_prices',
       count: coarse,
-      words: `For ${coarse} of ${many(priced, 'order')} only the prices of each quarter of an hour or hour are left.`,
+      words: `For ${coarse.toLocaleString('en-US')} of ${many(priced, 'trade')} of theirs only the prices of each quarter of an hour or hour are left.`,
     },
     (follower.pricedBy.get(0) ?? 0) > 0 && {
       what: 'no_price',
       count: follower.pricedBy.get(0) ?? 0,
-      words: `For ${many(follower.pricedBy.get(0) ?? 0, 'order')} no price of that time is left, and their own price stands.`,
+      words: `For ${many(follower.pricedBy.get(0) ?? 0, 'trade')} of theirs no price of that time is left, and their own price stands.`,
     },
     gapsUnknown > 0 && {
       what: 'gap_unknown',

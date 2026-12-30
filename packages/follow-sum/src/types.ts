@@ -87,6 +87,8 @@ export interface Tape {
   readonly openAtMs: number;
   /** Null: it could not be read whole. */
   readonly funding: readonly Funding[] | null;
+  /** By coin and full hour: the part of a position's worth that a long paid to a short, for everybody. It stands in where `funding` can't tell. */
+  readonly rates: ReadonlyMap<string, ReadonlyMap<number, Amount>>;
   readonly worth: readonly Worth[];
   /** As far as the exchange still tells of them. What is missing shows in `worth`, and is never guessed. */
   readonly moves: readonly Move[];

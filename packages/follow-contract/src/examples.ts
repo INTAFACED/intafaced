@@ -688,12 +688,18 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         {
           what: 'limits',
           value: '1 / 3 / 0.5',
-          words: 'At most 1 times your money in one market and 3 times in all, and it ends when 50% of your money is lost.',
+          words: 'At most all your money in one market and 3 times your money in all, and it ends when 50% of your money is lost.',
         },
         {
           what: 'at_start',
           value: 'leave',
           words: 'What they held before you came is left alone until they are out of it.',
+        },
+        {
+          what: 'holding_cost',
+          value: 'yes',
+          words:
+            'What holding cost is what they paid or got for the same hour, by your size. Where that isn’t told, the exchange’s public rate of that hour counts.',
         },
         {
           what: 'closed_at_end',
@@ -742,7 +748,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         {
           what: 'coarse_prices',
           count: 91,
-          words: 'For 91 of 121 orders only the prices of each quarter of an hour or hour are left.',
+          words: 'For 91 of 121 trades of theirs only the prices of each quarter of an hour or hour are left.',
         },
         {
           what: 'falls_between',
@@ -1434,12 +1440,18 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         {
           what: 'limits',
           value: '1 / 3 / 0.5',
-          words: 'At most 1 times your money in one market and 3 times in all, and it ends when 50% of your money is lost.',
+          words: 'At most all your money in one market and 3 times your money in all, and it ends when 50% of your money is lost.',
         },
         {
           what: 'at_start',
           value: 'leave',
           words: 'What they held before you came is left alone until they are out of it.',
+        },
+        {
+          what: 'holding_cost',
+          value: 'yes',
+          words:
+            'What holding cost is what they paid or got for the same hour, by your size. Where that isn’t told, the exchange’s public rate of that hour counts.',
         },
         {
           what: 'closed_at_end',
@@ -1482,7 +1494,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         {
           what: 'coarse_prices',
           count: 539,
-          words: 'For 539 of 662 orders only the prices of each quarter of an hour or hour are left.',
+          words: 'For 539 of 662 trades of theirs only the prices of each quarter of an hour or hour are left.',
         },
         {
           what: 'falls_between',
