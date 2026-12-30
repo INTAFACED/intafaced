@@ -46,8 +46,10 @@ const ABOUT = [
   'services/svc-trade/drizzle',
   'packages/venue-practice',
 ];
+/** Told each time. Two for each of: "off" while one trades, a strategy that was never asked, and a day that is over and begins again. */
+const FAILED = [45, 93, 142, 190, 455, 479];
 /** Three times as many: a few stories can by chance hold too little of one thing. A number says what happens only until the stories change. */
-const SEEDS = storySeeds({ count: 3 * RUNS, from: process.env.SEED, failed: [], about: ABOUT });
+const SEEDS = storySeeds({ count: 3 * RUNS, from: process.env.SEED, failed: FAILED, about: ABOUT });
 const STEPS = Number(process.env.STEPS ?? 35);
 
 const SECOND = 1_000;
@@ -596,19 +598,26 @@ class Story {
     this.seen(answer.is);
     this.must(answer.is.state === 'over', `${short(runId)} was stopped and is ${answer.is.state}`);
   }
-  private async stopAll(positions: 'close' | 'keep') {
+  /** Whether it was said to be off. */
+  private async stopAll(positions: 'close' | 'keep'): Promise<boolean> {
     const before = [...this.runs];
+    const traded = new Set(before.filter(({ key }) => key !== null).map(({ asked }) => asked.runId));
     const { caller } = this;
     const answer = await this.asks(`stop everything, ${positions}`, () => caller.stopEverything({ positions }));
-    if ('no' in answer) return this.isLetOut(answer, 'stop everything');
+    if ('no' in answer) {
+      this.isLetOut(answer, 'stop everything');
+      return false;
+    }
     const stored = new Set(answer.is.runs.map((one) => one.runId));
-    const certain = answer.is.runs.filter((one) => one.isCertain).map((one) => one.runId);
+    // One that began only after the press can be named as still on. Then nobody was told that it is stopped.
+    const certain = answer.is.runs.filter((one) => one.isCertain && (traded.has(one.runId) || !one.trades)).map((one) => one.runId);
     await this.judge.stopped(certain, 'they had stopped everything');
     await this.seenAll(answer.is, before);
     // Whatever could not be read at that moment, an answer means that each of them is stopped.
     for (const one of this.isBusy ? [] : answer.is.runs)
       this.must(!one.trades || one.isOnItsWay, `everything was stopped, and ${short(one.runId)} still trades`);
     if (positions === 'close') for (const one of before) if (stored.has(one.asked.runId)) one.closes = true;
+    return answer.is.isOff;
   }
 
   /** Stopping never has to wait for anything. Only what never stood can't be stopped. */
@@ -786,11 +795,9 @@ class Story {
   private async ownLimit() {
     await this.limitsThemselves(this.r.one(['20', '100', '300', '300'])!);
   }
-  private async limitsThemselves(limit: string) {
-    // A looser one holds 24 hours later, so none makes room again on the day on which they reached theirs.
-    if (this.judge.isDayOver && (this.judge.limit === null || compare(a(limit), this.judge.limit) > 0)) return;
+  private async limitsThemselves(limit: string, mode = this.r.one(['blocking', 'advisory'] as const)!) {
+    // A looser one holds 24 hours later, so one that begins now was asked for the day before. A day that is over stays over all the same.
     // The desk only warns of some limits. Nobody is there to read that when an idea trades, so it holds an idea back like any other.
-    const mode = this.r.one(['blocking', 'advisory'] as const)!;
     this.say(`their own limit for the day: ${limit}, ${mode}`);
     await this.w.setPersonLimit(limit, mode);
     this.judge.limit = a(limit);
@@ -880,7 +887,7 @@ class Story {
       return;
     }
     if (roll <= 30) return this.stop(run, r.one(['close', 'keep'] as const)!);
-    if (roll <= 32) return this.stopAll(r.one(['close', 'keep'] as const)!);
+    if (roll <= 32) return void (await this.stopAll(r.one(['close', 'keep'] as const)!));
     // Mostly the money of one that is over, for there it comes home.
     const past = r.is(0.8) ? (r.one(this.runs.filter((one) => one.over !== null)) ?? run) : run;
     if (roll <= 38) return this.back(past);
@@ -931,6 +938,9 @@ class Story {
     () => this.asksBeforeTheOthers(),
     () => this.permissionAfterTheStop(),
     () => this.startDiesAndComesBack(),
+    () => this.withoutTrouble(() => this.stopsAllWhileOneStarts()),
+    () => this.withoutTrouble(() => this.lookTakesHours()),
+    () => this.withoutTrouble(() => this.widerLimitBegins()),
   ];
 
   /** Each of them comes once before one comes again, in another order each time. */
@@ -975,7 +985,7 @@ class Story {
     does: (on: Process) => Promise<unknown>,
     others: () => Promise<unknown>,
     { most = 12, only, admits = 0.4 }: { readonly most?: number; readonly only?: MyRun; readonly admits?: number } = {},
-  ): Promise<void> {
+  ): Promise<boolean> {
     // An order is let through in a transaction. Whatever happens right before that is what its figures can't know.
     const [held, { on, isBusy }] = [new Pause(this.r.is(admits) ? 'transaction' : this.r.whole(1, most)), this];
     this.isBusy = true;
@@ -994,6 +1004,7 @@ class Story {
       await work;
       this.isBusy = isBusy;
     }
+    return isHeld;
   }
   private numberOf({ asked: { runId } }: MyRun) {
     return { userId: this.w.userId, runId };
@@ -1022,6 +1033,54 @@ class Story {
     const closes = this.r.one(['close', 'keep'] as const)!;
     const stops = this.r.one([() => this.stop(run, closes), () => this.stopAll(closes)])!;
     await this.meanwhileHeld((on) => this.looksIn(on), stops);
+  }
+
+  /** The exchange takes and answers everything, for what needs several things to go right before it begins. */
+  private async withoutTrouble(does: () => Promise<void>) {
+    const { trouble } = this;
+    [this.trouble, this.isUp] = [0, true];
+    await does().finally(() => {
+      this.trouble = trouble;
+    });
+  }
+
+  /** "Stop everything" takes long with the first one that it stops. Meanwhile they finish the start of another one, and that one trades. */
+  private async stopsAllWhileOneStarts() {
+    const { r } = this;
+    if (!(await this.trader())) return;
+    // Before its first signature nothing of it is written down, so the press can't know that it is on its way.
+    const next = r.is(0.7) ? await this.start(ROOMY) : await this.startWhole(ROOMY, r.one(['move_money', 'let_it_trade'] as const)!);
+    if (next.over !== null || next.key !== null) return;
+    let isOff = false;
+    const isHeld = await this.meanwhileHeld(
+      async () => (isOff = await this.stopAll(r.one(['close', 'keep'] as const)!)),
+      async () => {
+        for (let signs = 5; signs > 0 && next.over === null && next.key === null; signs -= 1) await this.goOn(next, false);
+        if (next.key !== null && r.is(0.6)) await this.hears(next, r.one(['long', 'short'] as const)!);
+        await this.tick(r.whole(0, 2));
+      },
+      { admits: 1 },
+    );
+    if (!isHeld || next.key === null) return;
+    this.count('started while everything stops');
+    // The answer came last, so it has to know of this one.
+    const { state } = (await this.judge.stored()).find((one) => one.run_id === next.asked.runId)!;
+    this.must(!isOff || state !== 'running', `everything is said to be off, and ${short(next.asked.runId)} trades`);
+  }
+
+  /** A look at one of our strategies stands still for hours: a machine that slept. In that time nobody asked the strategy anything. */
+  private async lookTakesHours() {
+    const { r } = this;
+    const run = await this.trader('strategy');
+    if (!run) return;
+    await this.tick(2);
+    const isHeld = await this.meanwhileHeld(
+      (on) => this.looksIn(on),
+      () => this.pass(r.one([20 * MINUTE, 3 * 60 * MINUTE])!),
+      { only: run, admits: 0, most: 4 },
+    );
+    if (isHeld) this.count('a look takes hours');
+    await this.tick();
   }
 
   /** What was signed for one idea is on its way for long. By then it is over, and its account went to the next one. */
@@ -1087,6 +1146,28 @@ class Story {
     await this.price(mark / this.mark - 1);
     const next = await this.startWhole({ orderValue: '300', stopPercent: '1' });
     if (next.key !== null && next.over === null) await this.hears(next, r.one(['long', 'short'] as const)!);
+    await this.tick(2);
+    await this.nextDay();
+  }
+
+  /** The desk sees that they reached their limit, and then a wider one begins that they asked for the day before. */
+  private async widerLimitBegins() {
+    const { r } = this;
+    const run = await this.startWhole({ ...ROOMY, source: 'alert' });
+    if (run.key === null || run.over !== null) return;
+    const [held] = await this.judge.open(null);
+    const side = held ? (held.side === 'long' ? 'buy' : 'sell') : r.one(['buy', 'sell'] as const)!;
+    await this.asks('they agree to our fee', () => this.w.agree());
+    await this.tradesNow(side, '0.03');
+    await this.limitsThemselves(formatAmount(add(await this.judge.lostToday(), a('70'))), 'blocking');
+    await this.price(side === 'buy' ? -0.06 : 0.06);
+    await this.tradesNow(side, '0.01');
+    if (r.is(0.2)) await this.tick();
+    await this.limitsThemselves('800');
+    this.count('a wider limit begins');
+    // What an idea reads of the exchange can be some seconds old.
+    await this.pass(r.one([10 * SECOND, 40 * SECOND])!);
+    await this.hears(run, r.one(['long', 'short'] as const)!);
     await this.tick(2);
     await this.nextDay();
   }
