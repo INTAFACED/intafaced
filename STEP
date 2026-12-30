@@ -1,7 +1,12 @@
-for (const size of ['phone','laptop']) {
+const w = await open('phone'); await w.page.waitForTimeout(5*60_000);
+for (const size of ['laptop','phone']) {
 const p = await home(size); const pg = p.page;
-await pg.goto(new URL('/money',pg.url()).href); await pg.waitForTimeout(10000);
-const s=(await pg.locator('body').innerText()).replace(/\n+/g,' | ');
-const i=s.indexOf('On our own network'); print(size, new Date().toISOString(), s.slice(i,i+520));
-await pg.getByText('From your wallet').first().scrollIntoViewIfNeeded().catch(()=>{}); await p.snap('42-money-'+size);
+await pg.goto(new URL('/money',pg.url()).href); await pg.waitForTimeout(9000);
+let s=(await pg.locator('body').innerText()).replace(/\n+/g,' | ');
+print(size, new Date().toISOString(), s.slice(s.indexOf('From your wallet'), s.indexOf('From your wallet')+400));
+await pg.getByText('From your wallet',{exact:true}).first().click(); await pg.waitForTimeout(3000);
+s=(await pg.locator('body').innerText()).replace(/\n+/g,' | ');
+const d = pg.locator('[role=dialog]:visible'); const t2 = (await d.count()) ? (await d.last().innerText()).replace(/\n+/g,' | ') : s;
+print(size,'opened', pg.url().replace(/^https?:\/\/[^/]+/,''), t2.slice(Math.max(0,t2.indexOf('From your wallet')), Math.max(0,t2.indexOf('From your wallet'))+900));
+await p.snap('43-history-'+size);
 }
