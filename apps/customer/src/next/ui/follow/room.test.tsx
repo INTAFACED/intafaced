@@ -411,5 +411,12 @@ describe.each([
     expect(far).toEqual(['62%', '62%']);
     // Beside the wait a made-up trader may stand with an answer. In the wait itself there is none.
     expect(at.querySelector('.fo-hero')!.textContent).not.toMatch(/would have left/i);
+    expect(at.querySelector('.fo-certain')!.textContent).toMatch(/lost 55%.* That took 1,204 trades .* All of that is theirs\. How much/);
+    // Catches: "All of that is theirs" after a result that was just said to be missing.
+    const unknown = { ...reading, soFar: { ...reading.soFar, trader: { made: null, onYourMoney: null } } };
+    act(() => root?.unmount());
+    const line = open(phone, { looks: [lookOf(unknown)], rows: [listed(unknown, 'r')] }).at.querySelector('.fo-certain')!.textContent;
+    expect(line).toMatch(/^Certain already: They made 1,204 trades on 9 markets since 1 Oct 2026, .* record\. How much/);
+    expect(line).not.toMatch(/That took|theirs\./);
   });
 });
