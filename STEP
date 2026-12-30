@@ -1,8 +1,4 @@
-const head=page.locator('.head:visible').filter({has:page.locator('[role=tab]:visible',{hasText:/^(Order|Order book|Trades)$/})}).first();
-const say=async(tag)=>{await page.waitForTimeout(600); await t.draws(15); await t.snap(tag); print(tag+': '+(await head.innerText()).replace(/\n/g,' ')+' | '+await head.evaluate(h=>{const x=h.querySelector('.boxTabs');return `tabs ${x.clientWidth}/${x.scrollWidth} | `+h.parentElement.innerText.replace(/\n/g,' ').slice(h.innerText.length,h.innerText.length+60)}))};
-await say('now-book');
-for (const name of ['Trades','Order']) {
-  await head.locator('button[data-rest]:visible').click({timeout:5000}); await t.draws(15);
-  await page.locator(':popover-open button',{hasText:new RegExp('^'+name+'$')}).click({timeout:5000});
-  await say('now-'+name);
-}
+await page.keyboard.press('Escape'); await t.draws(10);
+await page.locator('.head:visible [role=tab]:visible',{hasText:/^Order$/}).first().click({timeout:5000});
+await page.waitForTimeout(800); await t.draws(20); await t.snap('now-Order');
+print((await page.locator('.panel.ticket').first().innerText()).replace(/\n/g,' ').slice(0,120));
