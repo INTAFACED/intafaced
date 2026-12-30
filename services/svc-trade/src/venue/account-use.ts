@@ -96,6 +96,14 @@ export async function usesOf(
     .map(({ sub_account: subAccount, is, who }) => ({ subAccount, is, who }));
 }
 
+/** When money was last signed to or from this account, whoever asked for it. What an account held before that says nothing about now. */
+export async function lastMoveOf(db: Db, { venueId, subAccount }: AccountBeside): Promise<Date | null> {
+  const [row] = await db<{ at: Date | null }[]>`
+    SELECT max(signed_at) AS at FROM trade.user_venue_actions
+    WHERE kind = 'sub_account_transfer' AND venue_id = ${venueId} AND lower(prepared #>> '{intent,subAccount}') = ${subAccount.toLowerCase()}`;
+  return row?.at ?? null;
+}
+
 export const accountName = ({ venueId, subAccount }: AccountBeside): string => `${venueId}:${subAccount}`.toLowerCase();
 
 /** Whoever takes an account, or stores a signature for a move of its money, does so one after the other. */

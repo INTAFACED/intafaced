@@ -1,6 +1,19 @@
 import type { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
-import { add, compare, div, formatAmount, isNegative, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import {
+  add,
+  compare,
+  div,
+  formatAmount,
+  isNegative,
+  max,
+  min,
+  mul,
+  parseAmount,
+  sub,
+  ZERO,
+  type Amount,
+} from '@intafaced/ledger-client/money';
 import type {
   strategyRunLimitsSchema,
   strategyRunResultSchema,
@@ -66,6 +79,10 @@ const unlessOnItsWay = (error: unknown): null => {
 const LAST_SIGNALS = 20;
 const LAST_WORDS = 50;
 const HUNDRED = parseAmount('100');
+
+/** How old the exchange's word about an account may be, and how long its figures may lack a move that it took. */
+const MONEY_LASTS_MS = 15_000;
+const ARRIVES_WITHIN_MS = 60_000;
 
 const movable = (value: Amount): Amount => {
   const whole = mul(value, MILLION);
@@ -146,6 +163,16 @@ const OTHER_MONEY = [
   IS_OVER,
   'the money on the account for this start changed meanwhile, so it would get more or less than you said. Nothing moved. Start it again as a new one',
   409,
+] as const;
+const OTHER_MONEY_THERE = [
+  IS_OVER,
+  'the money on the account for this start isn’t what you said any more, so it is over and nothing trades. You can bring home what lies there. Start it again as a new one',
+  409,
+] as const;
+const MONEY_UNREAD = [
+  'quant.live_plan_unavailable',
+  'nobody can say yet whether just the money you said is on the account for this run, so nothing trades. Ask again in a moment',
+  503,
 ] as const;
 const NOT_ANSWERED = [
   'quant.live_plan_unavailable',
@@ -306,8 +333,11 @@ export class StrategyDoor {
     if (run && strategy !== null) await signals.store.keepStrategy(run, strategy);
     if (signed) {
       const asked = { venue: await this.deps.door.venue(), money: parseAmount(input.money) };
-      if (signed.actionKey === liveApproveKey(STRATEGY, runId)) await this.assertFunded(principal, runId, asked);
-      if (signed.actionKey === liveFundKey(STRATEGY, runId)) await this.assertNotTooMuch(principal, runId, asked);
+      if (signed.actionKey === liveApproveKey(STRATEGY, runId))
+        await this.assertExactly(principal, runId, { ...asked, step: 'let_it_trade' });
+      // The same signature once more is the question what became of the move, and moves nothing new.
+      if (signed.actionKey === liveFundKey(STRATEGY, runId) && !(await this.deps.door.stored(principal, signed.actionKey))?.signature)
+        await this.assertExactly(principal, runId, { ...asked, step: 'move_money' });
       await this.sign(principal, runId, signed);
       run = await this.deps.runs.find(principal.userId, runId);
     }
@@ -338,8 +368,8 @@ export class StrategyDoor {
     const { next } = view.next?.signed ? (await this.begin(principal, asked, { region, venue })).view : view;
     if (next?.signed) return refuse(...NOT_ANSWERED);
     const asks = { venue, money: parseAmount(input.money) };
-    if (next?.actionKey === liveApproveKey(STRATEGY, runId)) await this.assertFunded(principal, runId, asks);
-    if (next?.actionKey === liveFundKey(STRATEGY, runId)) await this.assertNotTooMuch(principal, runId, asks);
+    if (next?.actionKey === liveApproveKey(STRATEGY, runId)) await this.assertExactly(principal, runId, { ...asks, step: 'let_it_trade' });
+    if (next?.actionKey === liveFundKey(STRATEGY, runId)) await this.assertExactly(principal, runId, { ...asks, step: 'move_money' });
     return {
       run: await this.get(principal, runId),
       sign: next && toSign(next.actionKey.startsWith('algo:fund:') ? 'move_money' : 'let_it_trade', next.actionKey, next.prepared),
@@ -347,47 +377,60 @@ export class StrategyDoor {
     };
   }
 
-  /** Before it is let to trade: the money the person said is there. It can have left again, by their own hand, since the start looked. */
-  private async assertFunded(
+  /**
+   * Whether the money that the person said is there, counting what their next signature would still bring. A cent more or less is different. Less than the
+   * exchange can move at all, a millionth, is no difference: nobody could make it exact.
+   *
+   * `unknown`: an answer from before the last move there, or an old one, says nothing about now, and neither does one while a move has no answer.
+   * That ends by itself: a move is answered or can't go through any more, and the next reading is a new one.
+   */
+  private async moneyOn(
     principal: Principal,
-    runId: string,
+    run: LiveRunRecord,
     { venue, money }: { readonly venue: UserVenue; readonly money: Amount },
-  ): Promise<void> {
-    const run = await this.deps.runs.find(principal.userId, runId);
-    if (run?.state !== 'signing' || !venue.accountSummary) return;
-    const { equity } = (await venue.accountSummary({ venueId: run.venueId, owner: run.owner, subAccount: run.subAccount })).value;
-    if (compare(movable(sub(money, equity)), ZERO) <= 0) return;
-    // A move that just went through may not be in the figures yet. Without one the money was there before, and is gone.
-    if (await this.deps.door.stored(principal, liveFundKey(STRATEGY, runId)))
-      refuse(
-        'quant.live_plan_unavailable',
-        'the money for this run is not on its account yet, so nothing trades. Ask again in a moment',
-        503,
-      );
-    await this.deps.runs.move(principal.userId, runId, ['signing'], { state: 'abandoned' });
-    refuse(
-      'quant.run_not_signing',
-      'the money for this run left its account meanwhile, so it is over and sent nothing. Start it again',
-      409,
+  ): Promise<'exactly' | 'unknown' | 'different'> {
+    const { door, signals, now } = this.deps;
+    if (!venue.accountSummary || !signals) return 'unknown';
+    const key = liveFundKey(STRATEGY, run.runId);
+    const answer = (await door.stored(principal, key))?.signature ? await door.answerOfMove(principal, key) : null;
+    // The start itself trades on nothing yet, so what is on its way there is asked about too.
+    const uses = await signals.store.uses(run, now());
+    await this.askForAnswers(
+      principal,
+      uses.filter(({ is }) => is !== 'run'),
     );
+    if (answer === 'open' || (await signals.store.uses(run, now())).some(movesMoney)) return 'unknown';
+    const read = await venue.accountSummary({ venueId: run.venueId, owner: run.owner, subAccount: run.subAccount });
+    const [at, asked] = [(read.reportedAt ?? read.asOf).getTime(), now().getTime()];
+    const last = (await signals.store.lastMoveOf(run))?.getTime() ?? 0;
+    const move = await door.stored(principal, key);
+    // Another press signed it while this one was reading.
+    if ((move?.signature ?? null) !== null && answer === null) return 'unknown';
+    if (at < last || asked - at > MONEY_LASTS_MS) return 'unknown';
+    const amount = move?.prepared.intent.kind === 'sub_account_transfer' ? move.prepared.intent.amount : ZERO;
+    const isWhole = (there: Amount) => movable(max(sub(there, money), sub(money, there))) === ZERO;
+    const { equity } = read.value;
+    if (isWhole(move && answer === null ? add(equity, amount) : equity)) return 'exactly';
+    // The exchange took the move, and its figures can come a little after that. What still lacks a while later isn't coming.
+    if (answer === 'made' && isWhole(add(equity, amount)) && asked - last <= ARRIVES_WITHIN_MS) return 'unknown';
+    return 'different';
   }
 
-  /** Before the money moves: what lies there and what is moved are together no more than the person said. One that was signed can be there already. */
-  private async assertNotTooMuch(
+  /** Asked before each signature that follows from the money: the one that moves it, and the one that lets the run trade with it. */
+  private async assertExactly(
     principal: Principal,
     runId: string,
-    { venue, money }: { readonly venue: UserVenue; readonly money: Amount },
+    { venue, money, step }: { readonly venue: UserVenue; readonly money: Amount; readonly step: 'move_money' | 'let_it_trade' },
   ): Promise<void> {
     const run = await this.deps.runs.find(principal.userId, runId);
-    if (run?.state !== 'signing' || !venue.accountSummary) return;
-    // Read before the move is looked at: one that isn't signed by then has brought nothing of what was counted.
-    const { equity } = (await venue.accountSummary({ venueId: run.venueId, owner: run.owner, subAccount: run.subAccount })).value;
-    const move = await this.deps.door.stored(principal, liveFundKey(STRATEGY, runId));
-    if (!move || move.signature) return;
-    const { intent } = move.prepared;
-    if (intent.kind === 'sub_account_transfer' && compare(add(equity, intent.amount), money) <= 0) return;
-    await this.deps.runs.move(principal.userId, runId, ['signing'], { state: 'abandoned' });
-    refuse(...OTHER_MONEY);
+    if (run?.state !== 'signing') return;
+    const there = await this.moneyOn(principal, run, { venue, money });
+    if (there === 'exactly') return;
+    if (there === 'unknown') return refuse(...MONEY_UNREAD);
+    // Over, and with it its account is nobody's: what lies there can come home, and the next start gets just what was said.
+    const { moved } = await this.deps.runs.move(principal.userId, runId, ['signing'], { state: 'abandoned' });
+    if (moved && step === 'move_money') refuse(...OTHER_MONEY);
+    if (moved) refuse(...OTHER_MONEY_THERE);
   }
 
   /** What was tested. Null: signals come from outside, and no test of it was named. */
