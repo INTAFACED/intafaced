@@ -1,6 +1,6 @@
-await t.go('/desk').catch(async e=>{print(e.message); await page.goto(new URL('/desk', page.url()).href)});
-await t.draws(30);
-await page.waitForTimeout(3000);
+await t.go('/home').catch(e=>print(e.message));
+await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
+await page.waitForTimeout(6000);
 print(page.url());
-print((await page.locator('body').innerText()).slice(0,2500));
+print((await page.locator('body').innerText()).slice(0,3000));
 await t.snap('desk');
