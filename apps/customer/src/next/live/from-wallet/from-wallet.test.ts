@@ -1304,7 +1304,7 @@ const locksOf = (): Locks => {
   return { request: request as Locks['request'] };
 };
 /** One browser and one network. Each tab has read for itself what the browser keeps, and the service lists what arrived. */
-const isStop = (data: string): boolean => data.toLowerCase().includes(desk.contracts.stopOrder.slice(2).toLowerCase());
+const isStop = (data: string): boolean => data.toLowerCase().includes((desk.contracts.stopOrder ?? 'none').slice(2).toLowerCase());
 const browser = ({ waits = true, lists = true, luck = () => 1 }: { waits?: boolean; lists?: boolean; luck?: () => number } = {}) => {
   const chain = { nonce: 5, there: new Set<string>(), gas: 10n ** 18n, waiting: 0, block: 100 },
     /** The blocks with something of this wallet in them. The service counts one only once another one is on top of it, and until then goes no further. */
@@ -1493,6 +1493,29 @@ describe('a tab that sleeps in the middle of an order', () => {
       const [x] = known(one.it.items.read());
       expect(x).toMatchObject({ id: first.id, may: ['go on', 'drop'] });
       expect(await one.it.act(first.id, 'go on')).toEqual({ ok: true });
+      expect(b.all()).toBe(1);
+    }
+  });
+  // Catches: "this went no further" about an order that is on the network, which the person would then place once more.
+  it('says that it is ordered when the last transaction was with the wallet already', async () => {
+    for (const ask of [weekly, guard]) {
+      localStorage.clear();
+      const b = browser(),
+        [one, two] = [b.tab(1), b.tab(2)],
+        first = await reviewed(one, ask);
+      const real = one.pay.getMockImplementation()!;
+      let wakes: (() => void) | undefined;
+      one.pay.mockImplementation(async (...tx) => {
+        if (isAt(desk.contracts.accounts, tx[0].to)) await new Promise<void>((go) => (wakes = go));
+        return real(...tx);
+      });
+      const goes = one.it.send(first, []);
+      await vi.waitFor(() => expect(one.pay).toHaveBeenCalledTimes(2));
+      const ends = two.it.allow('nothing');
+      await vi.advanceTimersByTimeAsync(6_100);
+      expect(await ends).toEqual({ ok: true });
+      wakes?.();
+      expect(await goes, ask.do).toEqual({ result: 'accepted', item: first.id });
       expect(b.all()).toBe(1);
     }
   });
