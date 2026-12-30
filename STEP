@@ -1,4 +1,2 @@
-await page.getByRole('textbox',{name:/Another amount/i}).fill('1000000'); await t.draws(3);
-await page.getByRole('button',{name:/^Begin again with/}).click(); await page.waitForTimeout(5000);
-print(await t.snap('begun'));
-print(Number((await kit.venueMoney(user))/10n**14n)/1e4, kit.bookLine(await kit.venueBook(user)));
+for (let i=0;i<4;i++) print(await t.long('BTC', 900000, { stop: 59000, leverage: 5 }).catch(e=>'ERR '+e.message.slice(0,300)));
+print(kit.bookLine(await kit.venueBook(user)));
