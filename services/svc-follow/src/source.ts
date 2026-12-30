@@ -24,6 +24,8 @@ export const readingSchema = z.object({
   /** When that was. The trades reach up to it. */
   openAtMs: z.number(),
   funding: z.array(z.object({ coin: z.string(), size: amount, amount, atMs: z.number(), hours: z.number().int().positive() })).nullable(),
+  /** What a long paid to a short in an hour, for everybody. It is asked for afterwards, for the hours that `funding` doesn't tell. */
+  rates: z.array(z.object({ coin: z.string(), atMs: z.number(), rate: amount })).default([]),
   worth: z.array(z.object({ atMs: z.number(), worth: amount, made: amount })),
   /** Money that came or left without a trade, as far back as the exchange tells of it. */
   moves: z.array(z.object({ atMs: z.number(), worth: amount })),
@@ -48,6 +50,7 @@ interface Asked {
   readonly endMs: number;
 }
 export type AccountReading = z.infer<typeof readingSchema>;
+type RateReading = AccountReading['rates'];
 export type MarketReading = z.infer<typeof marketsSchema>[number];
 /** When it opened, and then the open, the highest, the lowest and the close. */
 export type BarReading = z.infer<typeof barsSchema>[number];
@@ -80,6 +83,9 @@ export class Source {
   /** Both moments are in it. Null: more than anybody reads here. */
   funding(q: Asked, signal: AbortSignal): Promise<AccountReading['funding']> {
     return this.ask({ name: 'funding', body: q, how: readingSchema.shape.funding }, signal);
+  }
+  rates(q: { readonly coin: string; readonly startMs: number; readonly endMs: number }, signal: AbortSignal): Promise<RateReading> {
+    return this.ask({ name: 'rates', body: q, how: readingSchema.shape.rates }, signal);
   }
   markets(coins: readonly string[], signal: AbortSignal): Promise<readonly MarketReading[]> {
     return this.ask({ name: 'markets', body: { coins }, how: marketsSchema }, signal);

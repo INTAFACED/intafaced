@@ -875,9 +875,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       node = deps.node(r.wallet, r.desk.chainId) ?? (await deps.reach(r.wallet, r.desk.chainId).catch(() => null));
     }
     if (!node) return CANT_TELL;
-    const asked = node;
+    let asked = node;
     for (let n = 0; n < 3; n += 1) {
       if (n > 0) await wait(LOOK_MS);
+      if (changed(r)) return OTHER;
+      // The one for the wallet we made may answer for this network only once the wallet has gone there.
+      if (n === 1) asked = (await deps.reach(r.wallet, r.desk.chainId).catch(() => null)) ?? asked;
       // The block is asked for last: whatever was through before that is in it, or in one before it.
       const [sent, used] = await Promise.all([count(asked, r.wallet, 'pending'), count(asked, r.wallet, 'latest')]),
         block = await asked('eth_blockNumber', []).catch(() => null);
@@ -1015,21 +1018,23 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         return { result: 'accepted', item: g.id };
       }
       say?.('Your order goes out.');
-      const { never: _, ...clean } = g;
+      const { never: _, ...clean } = g,
+        isSecond = g.sentAt !== null && !g.never;
       g = keep({ ...clean, sentAt: Date.now() });
       const go = () => post(deskSchemas.order, '/v1/orders', { wallet, order: g.order!.body, signature: g.order!.signature });
       let answer = await go();
       // The permission is in a block, and the service reads that a moment later. It took nothing, so the same order may go again.
       for (let n = 0; n < COUNTS && !answer.ok && answer.code === 'onchain_desk.not_approved' && !gone(); n += 1) {
         await wait(COUNTS_MS);
-        answer = await go();
+        if (!gone()) answer = await go();
       }
       if (answer.ok) {
         if (!gone()) keep({ ...g, heard: true });
         again();
         return { result: 'accepted', item: g.id };
       }
-      if (lost(answer)) {
+      // After one that has no answer, what the door says is about this try alone.
+      if (lost(answer) || (isSecond && !answer.code?.startsWith('onchain_desk.'))) {
         // It isn't sent a second time. What became of it is asked by its own number, here for a moment and then by its own page.
         for (const ms of WAITS_MS) {
           await wait(ms);

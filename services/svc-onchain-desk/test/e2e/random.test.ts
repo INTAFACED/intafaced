@@ -427,7 +427,8 @@ it(
   `${RUNS} random runs from seed ${SEED}`,
   async () => {
     let trades = 0;
-    for (let i = 0; i < RUNS; i++) {
+    // Ten runs bring about 15 trades, and once it was 3 (#20430). Then more of them are played, and each has to hold as well.
+    for (let i = 0; i < RUNS || (trades <= RUNS / 2 && i < 3 * RUNS); i++) {
       const seed = SEED + i;
       if (w.processes.size === 0) await w.start();
       w.cow.solving = false;

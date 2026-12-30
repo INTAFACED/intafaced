@@ -33,8 +33,12 @@ const refusalOf: RefusalOf = (err) => {
     return as(NAMED[err.code] ? err.code : err.status >= 500 ? 'quant.strategy_unavailable' : 'quant.strategy_refused', err.message);
   if (err instanceof VenueRefusalError)
     return as(err.refusal.code === 'venue_down' ? 'quant.strategy_unavailable' : 'quant.strategy_refused', err.refusal.detail);
+  // Pressed twice: the first one is still on its way, and the same call made again says what became of it.
   if (err instanceof UserVenueDoorError)
-    return as(err.status >= 500 ? 'quant.strategy_unavailable' : 'quant.strategy_refused', err.message);
+    return as(
+      err.status >= 500 || err.code === 'idempotency.in_progress' ? 'quant.strategy_unavailable' : 'quant.strategy_refused',
+      err.message,
+    );
   if (err instanceof Unreadable) return as('quant.strategy_unavailable', err.message);
   return undefined;
 };

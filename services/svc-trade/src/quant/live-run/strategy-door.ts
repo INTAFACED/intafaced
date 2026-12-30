@@ -53,9 +53,10 @@ const [OFFERED_FOR_MS, EXPIRY_MARGIN_MS] = [60 * 60_000, 10 * 60_000];
 /** An account still taken after this long for a move that is not on its way: the process that took it is gone. */
 const LEFT_BEHIND_MS = 60_000;
 const endOf = ({ expiresAtMs }: PreparedVenueAction): number => expiresAtMs ?? Infinity;
-/** Another call sends this very move right now: what became of it is asked afterwards. */
+const isOnItsWay = (error: unknown): boolean => error instanceof UserVenueDoorError && error.code === 'idempotency.in_progress';
+/** Another call sends this very signature right now: what became of it is asked afterwards. */
 const unlessOnItsWay = (error: unknown): null => {
-  if (error instanceof UserVenueDoorError && error.code === 'idempotency.in_progress') return null;
+  if (isOnItsWay(error)) return null;
   throw error;
 };
 const LAST_SIGNALS = 20;
@@ -725,15 +726,20 @@ export class StrategyDoor {
     const at = now();
     if (!signed && before.length === 0) return signals.store.moneyMoved(r, new Date(at.getTime() - LEFT_BEHIND_MS));
     if (!(await signals.store.moveMoney(r, r, { at, isKnown: !signed }))) return refuse(...STILL_USED);
+    let isTheirs = false;
     try {
       if ((await venue.positions(account)).value.length > 0) return refuse(...STILL_OPEN);
       for (const { businessKey, signature } of before)
         if (signature) await door.submit(principal, businessKey, signature).catch(unlessOnItsWay);
       if (!signed) return;
-      const answer = await door.submit(principal, signed.actionKey, signed.signature).catch(unlessOnItsWay);
-      if (answer?.outcome.definite && !answer.outcome.accepted) throw new VenueRefusalError(answer.outcome.refusal);
+      const { outcome } = await door.submit(principal, signed.actionKey, signed.signature);
+      if (outcome.definite && !outcome.accepted) throw new VenueRefusalError(outcome.refusal);
+    } catch (error) {
+      // Another press sends it at this moment, and its signature may not even be stored yet. The account is that one's to let go.
+      isTheirs = isOnItsWay(error);
+      throw error;
     } finally {
-      if ((await waiting()).length === 0) await signals.store.moneyMoved(r, at);
+      if (!isTheirs && (await waiting()).length === 0) await signals.store.moneyMoved(r, at);
     }
   }
 

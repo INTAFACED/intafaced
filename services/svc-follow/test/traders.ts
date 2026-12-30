@@ -101,7 +101,7 @@ export function trader(habit: Habit): Past {
     };
     put(hour, long ? 'buy' : 'sell', 0n);
     for (let paid = hour + 1; paid <= Math.min(out, hours); paid += 1) {
-      const amount = -mul(mul(long ? size : -size, at(coin, paid)), $('0.0000125'));
+      const amount = -mul(mul(long ? size : -size, at(coin, paid)), $(RATE));
       funding.push({ coin, size: text(long ? size : -size), amount: text(amount), atMs: start + paid * HOUR_MS + 40, hours: 1 });
       add(start + paid * HOUR_MS, amount);
     }
@@ -120,6 +120,8 @@ export function trader(habit: Habit): Past {
       { id: '900002', coin: 'xyz:GOLD', side: 'sell', price: '5000', size: '40', before: '40', fee: '24', atMs: sold },
     );
     fills.sort((a, b) => a.atMs - b.atMs);
+    // Told in one line a day, and in all it came to nothing.
+    for (let day = bought - 7; day < sold; day += DAY_MS) funding.push({ coin: 'xyz:GOLD', size: '40', amount: '0', atMs: day, hours: 24 });
     add(sold, $(habit.elsewhere.made));
   }
   let sum = 0n;
@@ -139,6 +141,7 @@ export function trader(habit: Habit): Past {
       funding: known(funding),
       worth,
       moves: [],
+      rates: [],
     },
     markets: [
       ...habit.markets.map(({ coin, lotDecimals, gapBps }) => ({
@@ -166,6 +169,9 @@ export function trader(habit: Habit): Past {
     },
   };
 }
+
+/** What a long pays a short each hour, on every market here. */
+export const RATE = '0.0000125';
 
 /** Holds for days, is right a little more often than not, and made part of it where nobody can follow. */
 export const holder = (seed = 420): Past =>
