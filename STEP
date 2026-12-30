@@ -1,1 +1,0 @@
-const G = globalThis.__proof; print(Object.keys(G).join(' ')); print('run', G.runId, 'box', await page.locator('main.fo').innerText().then(x=>x.slice(0,600)))
