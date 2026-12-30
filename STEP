@@ -1,8 +1,128 @@
-const near = () => page.evaluate(() => [...document.querySelectorAll('[aria-label*="New York"],[title*="New York"],[aria-label*="NY"],[title*="NY"]')].slice(0,8).map(p=>p.innerText+' :: '+(p.getAttribute('aria-label')||p.title)+' :: '+((p.closest('tr,li,a,button')??p.parentElement.parentElement)?.innerText||'').replace(/\s+/g,' ').slice(0,90)));
-while(await page.locator('dialog[open]').getByRole('button',{name:'Close'}).count()) {await page.locator('dialog[open]').getByRole('button',{name:'Close'}).first().click(); await page.waitForTimeout(400)}
-const x=page.getByRole('button',{name:'Close',exact:true}); if(page.url().endsWith('/home')&&await x.count()) await x.first().click().catch(()=>{});
-if(page.url().endsWith('/home')){ await page.getByText('Desk',{exact:true}).first().click(); await page.waitForTimeout(6000);}
-await page.getByRole('button',{name:/^NVDA /}).first().click({timeout:8000}); await page.waitForTimeout(3500);
-print(page.url(), JSON.stringify(await near(),null,1));
-print((await page.getByRole('button',{name:/^NVDA /}).first().evaluate(e=>e.outerHTML)).slice(0,900));
-await t.snap('nvda');
+const chain = await import(process.cwd() + '/apps/customer/tests/real-app/chain-node.mjs');
+// All sums are whole numbers of the exchange's smallest unit, 18 places. Nothing is rounded, so a mismatch in the last place fails too.
+const D = 10n ** 18n;
+const units = (s) => { const [w, c = ''] = String(s).split('.'); return BigInt(w) * D + BigInt(c.padEnd(18, '0')); };
+const usd = (n) => { const s = String(n < 0n ? -n : n).padStart(19, '0'); return `${n < 0n ? '-' : ''}$${s.slice(0, -18).replace(/\B(?=(\d{3})+$)/g, ',')}.${s.slice(-18).replace(/0{1,16}$/, '')}`; };
+const told = (x) => (typeof x === 'bigint' ? usd(x) : x);
+const same = (what, got, want) => { if (got !== want) throw Error(`WRONG ${what}: ${told(got)}, expected ${told(want)}`); print(`ok  ${what}: ${told(got)}`); };
+const until = async (what, ask, s = 45) => { for (const end = Date.now() + s * 1000; ; await kit.wait(250)) { const got = await ask().catch(() => null); if (got) return got; if (Date.now() > end) throw Error(`WRONG ${what}: not within ${s} s`); } };
+// Read past the app: Trading at the practice exchange, the wallet at the private chain (whose dollars have 6 places).
+const free = (x) => kit.venueMoney(x.user);
+const wallet = async (x) => (await chain.chainUsd(x.user)) * 10n ** 12n;
+const held = async (x) => ({ trading: await free(x), wallet: await wallet(x) });
+const pane = (x) => x.page.locator('.m-form');
+const words = async (x) => (await kit.squash(pane(x))).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-fA-F]{4})?/g, '0x[hidden]');
+const go = async (x, to) => { await x.page.goto(kit.PUBLIC + to); await x.settle(); };
+const button = (x) => pane(x).locator('button.hold');
+const off = async (x) => (await button(x).getAttribute('aria-disabled')) === 'true';
+/** Asked once, before somebody's first payment out of their wallet. */
+const REGION = 'I am not located in, or acting for anyone in, a region where this service is not available.';
+/**
+ * Fills the form and opens the review, until the button could really send. `to` and `from`: who gets a payment, and the place it is paid from.
+ * `asks`: the questions with a tick that have to stand there. Any other one, such as "Once more", stops the walk unticked, and so does a missing one.
+ */
+const review = async (x, way, amount, { to, from, asks = [] } = {}) => {
+  await go(x, `/money/move${way ? `?do=${way}` : ''}`);
+  const p = pane(x);
+  if (to) {
+    const box = p.getByPlaceholder('0x…');
+    if (!(await kit.shows(box, 3000))) await p.getByRole('button', { name: 'New address', exact: true }).click();
+    await box.fill(to);
+    // The choice stands there only when both places hold money.
+    const pay = p.getByRole('button', { name: from, exact: true });
+    if (await kit.shows(pay, 3000)) await pay.click();
+  }
+  await p.locator('.m-amount input').fill(amount);
+  await p.locator('.m-go:not([aria-disabled=true]):not([disabled])').click();
+  await button(x).waitFor();
+  const ticked = [];
+  let four = false;
+  // What it asks comes a moment after it opens.
+  for (const end = Date.now() + 45_000; ; await kit.wait(250)) {
+    const last = p.locator('.four input');
+    if (to && !four && (await last.count())) four = await last.fill(to.slice(-4)).then(() => true);
+    for (const box of await p.locator('.m-check').all()) {
+      const said = await kit.squash(box);
+      if (!asks.includes(said)) throw Error(`WRONG unexpected question: ${said}`);
+      if (await box.locator('input').isChecked()) continue;
+      await box.locator('input').check({ force: true });
+      ticked.push(said);
+    }
+    if (!(await off(x))) break;
+    if (Date.now() > end) throw Error(`WRONG the button stays off: ${await words(x)}`);
+  }
+  if (ticked.length !== asks.length) throw Error(`WRONG it asked ${ticked.length} questions, expected ${asks.length}`);
+  if (!to) return;
+  if (!four) throw Error('WRONG it did not ask for the last four characters');
+  if (!(await p.innerText()).toLowerCase().includes(to)) throw Error('WRONG the review does not show the whole address of the receiver');
+  if (!(await words(x)).includes(`from ${from.toLowerCase()} to`)) throw Error(`WRONG the review does not pay from ${from}`);
+};
+const letGo = async (x, what) => {
+  const before = await held(x);
+  await button(x).click({ delay: 300 });
+  await until(`${what}: "Keep holding" after letting go`, async () => /Keep holding until it is full/.test(await words(x)), 3);
+  await kit.wait(4000);
+  const now = await held(x);
+  same(`${what}, let go early, changes nothing`, now.trading === before.trading && now.wallet === before.wallet, true);
+};
+const hold = async (x) => { await until('the button can be held', async () => !(await off(x))); await button(x).click({ delay: 1200 }); };
+/** What somebody reads in their own browser, and again after a reload. */
+const onScreen = async (x, to, what, says) => {
+  await go(x, to);
+  for (const when of ['', ', also after a reload']) {
+    if (when) await x.page.reload();
+    await until(what + when, async () => says.test(await kit.squash(x.page.locator('body'))), 30);
+  }
+  print(`ok  ${what}, also after a reload`);
+};
+/** Nothing came or went but the fees, over both people and both places. */
+const ends = async ([a, a0], [b, b0], fees) => { const all = (h) => h.trading + h.wallet; same('together they lost only the $1.00 fees', all(a0) + all(b0) - all(await held(a)) - all(await held(b)), fees * D); };
+const a = Object.assign(t, { user });
+const a0 = await held(a);
+/** The one trade and the one stop behind it, in every field the exchange keeps. Fails unless that stop is live and covers the whole trade. */
+const trade = async () => {
+  const { orders, positions } = await kit.venueBook(a.user);
+  const [p, o] = [positions[0], orders[0]];
+  const is = { positions: positions.length, orders: orders.length, market: p?.symbol, side: p?.side, stop: o?.symbol, does: o?.side, all: o?.amount === p?.size && o?.remaining === p?.size, filled: o?.filled, reduceOnly: o?.reduceOnly, status: o?.status, role: o?.trigger?.role, at: o?.trigger?.price, watches: o?.trigger?.source, state: o?.trigger?.state, failure: o?.trigger?.failure, waitsForEntry: o?.waitsForEntry ?? false };
+  const want = { positions: 1, orders: 1, market: 'BTC-PERP', side: 'long', stop: 'BTC-PERP', does: 'sell', all: true, filled: '0', reduceOnly: true, status: 'open', role: 'stop_loss', at: '57001', watches: 'mark', state: 'waiting', failure: null, waitsForEntry: false };
+  if (JSON.stringify(is) !== JSON.stringify(want)) throw Error(`WRONG the stop is not live: ${JSON.stringify(is)}`);
+  return JSON.stringify({ size: p.size, entry: p.entryPrice, leverage: p.leverageBps, margin: p.margin, stop: o });
+};
+const unchanged = async (when, was) => same(`${when}: the same trade, and its live stop sells all of it at $57,000`, (await trade()) === was, true);
+print('info ', await t.long('BTC', 3000, { leverage: 3, stop: 57000 }));
+await until('the stop is live', trade, 15);
+const open = await trade();
+await unchanged('before', open);
+const left = await free(a);
+print('info  free beside the open trade:', usd(left));
+same('the trade holds margin back', left < a0.trading - 900n * D, true);
+
+await go(a, '/money/move?do=withdraw');
+print('info  the form:', (await words(a)).slice(0, 260));
+await pane(a).locator('.m-amount input').fill('9999');
+await until('more than is free is refused', async () => /may leave trading now/.test(await words(a)), 10);
+same('and its Review is off', await pane(a).locator('.m-go').evaluate((e) => e.disabled || e.ariaDisabled === 'true'), true);
+
+await review(a, 'withdraw', '500');
+same('the review warns that the trade keeps less behind it', /open positions keep less money behind them/.test(await words(a)), true);
+await letGo(a, 'withdraw $500 beside a trade');
+await hold(a);
+await until('the withdrawal arrives', async () => (await wallet(a)) === a0.wallet + 499n * D);
+same('wallet got $500 less the $1.00 fee', await wallet(a), a0.wallet + 499n * D);
+same('free in Trading fell by exactly $500', await free(a), left - 500n * D);
+await unchanged('after the withdrawal', open);
+await a.snap('withdrawn-beside-a-trade');
+
+await review(a, '', '499');
+await hold(a);
+await until('the money is back', async () => (await free(a)) === left - 1n * D);
+same('back in Trading, less the one fee', await free(a), left - 1n * D);
+same('wallet is empty again', await wallet(a), a0.wallet);
+await unchanged('after the way back', open);
+
+// That it is listed is one thing, that it works another.
+await kit.price('BTC', 56900);
+await until('the stop closed the trade', async () => { const { orders, positions } = await kit.venueBook(a.user); return !orders.length && !positions.length; }, 20);
+print('ok  BTC fell to $56,900: the stop closed the whole trade and nothing is left open. In Trading now', usd(await free(a)));
+same('the wallet was not touched by it', await wallet(a), a0.wallet);
+print('PASSED margin');
