@@ -16,15 +16,45 @@ function run(label,zone,code=original,conf=config,cold=false){
  print(label, r.status,Date.now()-t,lines.filter(l=>l.length<350).filter(l=>/PHASE|PROFILE|COUNTS|Tests +|Duration|FAIL|Error:|^\+.*(week|wrong|WEEK|[0-9])/.test(l)).slice(0,55).join('\n'))
  if(!lines.some(l=>l.includes('PHASE')))print(lines.slice(0,18).join('\n'))
 }
-const byfile=original.replace('await mount(views);',`
-const {Session}=await import('node:inspector/promises');const session=new Session();session.connect();await session.post('Profiler.enable');await session.post('Profiler.start');
-await mount(views);`).replace('if (process.env.TOLD',`
-const {profile}=await session.post('Profiler.stop');session.disconnect()
-const sums=new Map()
-for(const n of profile.nodes){const name=n.callFrame.url.split('/').at(-1)|| n.callFrame.functionName;sums.set(name,(sums.get(name)||0)+n.hitCount)}
-for(const [name,c] of [...sums].sort((a,b)=>b[1]-a[1]).slice(0,36))console.log('PROFILE',name,c)
-if (process.env.TOLD`)
+const fast=original.replace('function readFrom(box: Element) {',`function readFrom(box: Element | string[]) {`).replace(/  const flush = \(\): void => \{\n    const row = cell\?\.closest\('tr'\),[\s\S]*?    texts = \[\];/, `  // An answer consists only of text. Feed the same text nodes to the same reader without constructing a temporary DOM per question.
+  if (Array.isArray(box)) {
+    take(box, null);
+    return { said, lines };
+  }
+  // Read each table's headings and each row's symbol once per snapshot. Either may change on the next draw.
+  const headers = new Map<Element, NodeListOf<Element>>();
+  const rowNames = new Map<Element, string>();
+  const flush = (): void => {
+    const row = cell?.closest('tr');
+    const table = row && cell?.closest('table');
+    let under: string | null = null;
+    if (row && table) {
+      let heads = headers.get(table);
+      if (!heads) headers.set(table, (heads = table.querySelectorAll('thead th')));
+      const head = heads[[...row.children].indexOf(cell!)]?.textContent;
+      if (head) {
+        let name = rowNames.get(row);
+        if (name === undefined) rowNames.set(row, (name = /[A-Z]{3,}/.exec(row.textContent!)?.[0] ?? ''));
+        under = name + ' · ' + plain(head);
+      }
+    }
+    take(texts, under);
+    texts = [];`).replace("        box = document.createElement('div');","        texts: string[] = [];").replace("if (text) box.appendChild(document.createElement('p')).textContent = String(text);","if (text) texts.push(String(text));").replace('question}`, readFrom(box)','question}`, readFrom(texts)').replace('          const said = calledAs(one),','          if (one.disabled) continue;\n          const said = calledAs(one),').replace('if (one.disabled || pressed.has','if (pressed.has')
+const final=fast.replace('  const { views, more, times } = await screens(plug);','  const { views, more, times, asked, toldOf } = await screens(plug);').replace("  const { asked } = await import('./ui/glass/asked');\n  const { toldOf } = await import('./ui/glass/stage-told');\n",'').replace('...views.filter(brief)], times };','...views.filter(brief)], times, asked, toldOf };')
+const counted = (s)=>s.replace('function readFrom(box:', 'let nheads = 0, paras = 0;\nfunction readFrom(box:').replace("  const { openPlug }",`  const qs = Element.prototype.querySelectorAll;
+  Element.prototype.querySelectorAll = function (pattern) {
+    if (pattern === 'thead th') nheads++;
+    return qs.call(this,pattern);
+  }
+  const create=document.createElement.bind(document)
+  document.createElement = function(kind, ...rest) {if(kind==='p')paras++;return create(kind,...rest)}
+  const { openPlug }`).replace("if (process.env.TOLD",`
+  const { createHash } = await import('node:crypto');
+  const sum=createHash('sha256');
+  for(const seen of [now,opened,fallen,risen,before,later,calmly,empty,behind,laterBehind,...partly.map(o=>o.seen)])sum.update(JSON.stringify([...seen]))
+  console.log('PROFILE', nheads,paras,sum.digest('hex'));
+  if (process.env.TOLD`)
 
 try {
-run('byfile','UTC',byfile)
+run('before','UTC',counted(original));run('after','UTC',counted(final));run('after cold','UTC',final,config,true);run('after warm','UTC',final);run('planted','UTC',final.replace('You paid # in fees this week. → $13.18','You paid # in fees this week. → $13.19'))
 } finally {writeFileSync(path,original);writeFileSync(cfg,config)}
