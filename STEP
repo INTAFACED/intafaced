@@ -1,2 +1,4 @@
-const p = t.page; await p.addStyleTag({ content: '@media (max-height:899px){.glass main.fo.whole{overflow:hidden auto}} .glass .fo-way .name{inset-inline:0;font-size:11px}' }); await p.setViewportSize({ width: 1280, height: 720 }); await kit.wait(700); await t.snap('e-low1'); await p.mouse.move(500, 500); await p.mouse.wheel(0, 900); await kit.wait(700);
-print(await p.evaluate(() => { const r = document.querySelector('.fo-days').getBoundingClientRect(); return Math.round(r.top) + '-' + Math.round(r.bottom) + ' of ' + innerHeight; })); await t.snap('e-low2'); await p.setViewportSize({ width: 1440, height: 900 });
+globalThis.lap = t; globalThis.ph = await home('phone'); await ph.page.goto(new URL('/follow', ph.page.url()).href); await kit.wait(5000); await ph.snap('f-1');
+const ex = ph.page.locator('main.fo button').filter({ hasText: 'little of it was left' }); print(await ex.count()); await ex.first().click(); await kit.wait(2000); await ph.snap('f-2');
+for (const [i, y] of [[3, 640], [4, 1280], [5, 1920]]) { await ph.page.evaluate((y) => { const m = document.querySelector('main.fo'); const r = m.closest('.room') ?? m.parentElement; r.scrollTo(0, y); }, y); await kit.wait(500); await ph.snap('f-' + i); }
+print(await ph.page.evaluate(() => [innerWidth, innerHeight, document.querySelector('main.fo').scrollWidth].join()));
