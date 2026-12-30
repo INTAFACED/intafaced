@@ -1,6 +1,2 @@
 const p = await open('phone'); p.page.setDefaultTimeout(5000);
-let k = p.page.getByRole('button',{name:'Stop 10% away',exact:true});
-if (!(await k.count())) { await p.page.locator('button.fo-more').first().click(); await p.page.waitForTimeout(1000); }
-await k.first().click(); await p.page.waitForTimeout(35000);
-const d = await p.page.locator('body').innerText(); print(d.split('\n').filter(x=>/^With |would have become|^\$[\d,.]+ to \$|Closed by|^\d+$|Perhaps|Nobody can/i.test(x)).slice(0,8)); print((d.match(/Closed by your stops\s*\n\s*\S+/)||['no closed row'])[0]);
-await p.snap('follow-phone-stop10');
+const d = await p.page.locator('body').innerText(); const i=d.indexOf('a stop 10% away'); print(d.slice(i, i+600).replace(/\n+/g,' · ')); print((d.match(/Closed by your stops\s*\n\s*\S+/)||['no closed row'])[0]); await p.snap('follow-phone-stop10-done');
