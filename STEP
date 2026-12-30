@@ -1,11 +1,9 @@
 const p=t.page;
 const ae=()=>p.evaluate(()=>{const e=document.activeElement;return e?`${e.tagName}.${e.className} tab=${e.getAttribute('tabindex')} role=${e.getAttribute('role')} :: ${(e.innerText||'').slice(0,150).replace(/\n/g,' / ')}`:'none'});
-const key=async(name,w=2000)=>{const b=p.getByRole('button',{name}).first(); await b.focus({timeout:8000}); await p.keyboard.press('Enter'); await p.waitForTimeout(w); await t.draws(30);};
-await key('Back');
-await key(/1 try/); 
-await key(/Let it trade by itself/);
-const f=p.locator('form.alone-start');
-if(await f.getByRole('button',{name:/I know this may be luck/}).count()) await f.getByRole('button',{name:/I know this may be luck/}).first().click({timeout:5000});
-const ins=f.locator('input'); const vals=['1000','100','50','100']; for (let i=0;i<4;i++) await ins.nth(i).fill(vals[i],{timeout:5000});
-await ins.nth(3).press('Tab'); await t.draws(30);
-print((await f.locator('button').allInnerTexts()));
+const h=await t.holdBack('strategyRuns.start',{fail:503});
+const b=p.getByRole('button',{name:'Let it trade',exact:true}).first(); await b.focus({timeout:8000}); await p.keyboard.press('Enter');
+await p.locator('.alone-said').first().waitFor({timeout:40000}).catch(()=>print('no words yet'));
+await p.waitForTimeout(1500); await t.draws(30);
+print('asked', h.times(), 'SAID', await p.locator('.alone-said').allInnerTexts()); print('AE', await ae());
+await t.snap('start-refused');
+print(await h.letGo());
