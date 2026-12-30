@@ -2,7 +2,10 @@ const h = H; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).ca
 await h.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(h.page); await kit.wait(2500);
 await h.page.getByRole('button', { name: 'Sell', exact: true }).first().tap(); await kit.wait(2000);
 await h.page.getByRole('button', { name: 'From my wallet' }).tap(); await kit.wait(1000);
-await h.page.getByRole('button', { name: 'If it falls' }).tap(); await kit.wait(1000);
-await h.page.getByRole('textbox', { name: /You sell/ }).fill('5'); await kit.wait(2500); print('stop form', await top(h)); await h.snap('stopform');
-await h.page.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(4000); print('stop sure', await top(h)); await h.snap('stopsure');
-await h.page.getByRole('button', { name: /^Hold to sell/ }).last().click({ delay: 1300 }); await kit.wait(22000); print('stop set', await top(h)); await h.snap('stopset');
+await h.page.getByRole('textbox', { name: /You sell/ }).fill('5.5'); await kit.wait(3500); print('sell form', await top(h)); await h.snap('sellform');
+await h.page.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(4000); print('sell sure', (await top(h)).slice(0, 300));
+await h.page.getByRole('button', { name: /^Hold to sell/ }).last().click({ delay: 1300 }); await kit.wait(40000); print('sold', (await top(h)).slice(0, 300));
+await h.page.goto(kit.PUBLIC + '/'); await kit.settlePage(h.page); await kit.wait(4000); print('home', (await kit.squash(h.page.locator('.needs').first()))); await h.snap('homestuck');
+await h.page.getByRole('button', { name: /stop sells nothing/ }).first().tap().catch((e) => print(String(e).slice(0, 200))); await kit.wait(1500); print('stuck page', await top(h)); await h.snap('stuck');
+await h.page.getByRole('button', { name: 'Stop it' }).tap(); await kit.wait(14000); print('ended', await top(h)); await h.snap('ended');
+await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(2500); print(await kit.squash(h.page.locator('.from-wallet')));
