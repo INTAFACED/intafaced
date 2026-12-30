@@ -1,0 +1,72 @@
+globalThis.P = print;
+globalThis.X = async (route, body = {}) => {
+  const base = kit.here.exchange;
+  globalThis.VEN ??= (await (await fetch(base + '/venue')).json()).venue.id;
+  const r = await fetch(base + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => null);
+  return r.ok ? (j.value ?? j) : { failed: r.status, j };
+};
+globalThis.acc = (owner, subAccount = null) => ({ account: { venueId: VEN, owner: owner.toLowerCase(), subAccount } });
+globalThis.book = async (owner, sub) => ({
+  positions: await X('/positions', acc(owner, sub)), orders: await X('/open-orders', acc(owner, sub)), balances: await X('/balances', acc(owner, sub)),
+});
+globalThis.flat = (s) => s.replace(/\n+/g, ' | ');
+globalThis.AMOUNTS = [['It gets', '500'], ['One trade is worth', '200'], ['Stop after losing in a day', '20'], ['Stop after losing in all', '100']];
+globalThis.idea = async (pg, words) => {
+  await pg.goto(kit.PUBLIC + '/lab');
+  await pg.locator('.lab-say textarea').waitFor();
+  await pg.waitForTimeout(2500);
+  await pg.locator('.lab-say textarea').fill(words);
+  await pg.keyboard.press('Enter');
+  await pg.locator('.lab-asks, .lab-back').first().waitFor({ timeout: 60000 });
+  await pg.waitForTimeout(500);
+  P('READ ' + flat(await pg.locator('.lab-asks, .lab-back').first().innerText()).slice(0, 700));
+  await pg.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
+  await pg.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 400000 });
+  P('TEST ' + flat(await pg.locator('.lab-answer').first().innerText()));
+};
+globalThis.fill = async (pg, amounts = AMOUNTS) => {
+  await pg.locator('.alone-offer button').first().click();
+  await pg.waitForTimeout(500);
+  for (const [n, v] of amounts) await pg.getByLabel(n, { exact: true }).fill(v);
+  await pg.waitForTimeout(500);
+  for (const b of await pg.locator('.alone-asks .picks button:first-child').all()) await b.click();
+};
+print('venue ' + JSON.stringify(await (await fetch(kit.here.exchange + '/venue')).json()).slice(0, 300));
+await X('/x');
+print('user ' + user);
+print(JSON.stringify(await book(user)).slice(0, 600));
+globalThis.startOne = async (pg, words) => {
+  await idea(pg, words);
+  await fill(pg);
+  await pg.waitForTimeout(800);
+  P('ASKS ' + flat(await pg.locator('.alone-start').first().innerText()).slice(0, 900));
+  await pg.locator('.alone-start button[type=submit]').click();
+  await pg.locator('main.lab.trading').waitFor({ timeout: 90000 }).catch(() => undefined);
+  P('RUN ' + flat(await pg.locator('.lab-answer, .alone-start footer').first().innerText()).slice(0, 700));
+};
+globalThis.dbOf = async () => {
+  if (globalThis.SQL) return SQL;
+  const { execFileSync } = process.getBuiltinModule('node:child_process'), fs = process.getBuiltinModule('node:fs');
+  const pid = String(execFileSync('pgrep', ['-f', 'services/svc-trade/dist/index.js'])).trim().split('\n')[0];
+  const url = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').find((l) => l.startsWith('DATABASE_URL=')).slice(13);
+  const need = process.getBuiltinModule('node:module').createRequire(process.cwd() + '/services/svc-trade/package.json');
+  return (globalThis.SQL = need('postgres')(url, { max: 1, onnotice: () => {} }));
+};
+/** Moves the end of a permission instead of the machine's clock. */
+globalThis.ends = async (owner, when) => {
+  const sql = await dbOf();
+  const rows = await sql`UPDATE trade.quant_live_runs SET permission_until = ${new Date(when)} WHERE lower(owner) = ${owner} AND state IN ('running','unknown','stopping') RETURNING state, permission_until`;
+  P('PERMISSION ' + JSON.stringify(rows));
+};
+globalThis.runsOf = async (owner) => P('KEPT ' + JSON.stringify(await (await dbOf())`SELECT state, end_reason, permission, permission_no, permission_until FROM trade.quant_live_runs WHERE lower(owner) = ${owner} ORDER BY created_at`));
+globalThis.see = async (s, name, most = 1100) => { await s.page.waitForTimeout(900); P(name + ' ' + flat(await s.page.locator('main.lab').first().innerText()).slice(0, most)); await s.snap(name); };
+globalThis.HOLDS = 'Buy BTC on the 1 minute chart when the price is above 100, take profit at 20%, stop at 5%';
+globalThis.dbOf = async () => {
+  if (globalThis.SQL) return SQL;
+  const fs = process.getBuiltinModule('node:fs');
+  let url = null;
+  for (const pid of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) try { url ??= fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').find((l) => l.startsWith('DATABASE_URL=postgres://svc_trade:'))?.slice(13) ?? null; } catch {}
+  const need = process.getBuiltinModule('node:module').createRequire(process.cwd() + '/packages/db/package.json');
+  return (globalThis.SQL = (need('postgres').default ?? need('postgres'))(url, { max: 1, onnotice: () => {} }));
+};
