@@ -755,7 +755,7 @@ export function Desk() {
               const fills = now.full === id;
               return (
                 <Slot
-                  key={id}
+                  key={keyOf(id)}
                   id={id}
                   kind={desk.boxes[id]!.kind}
                   host={host(id)}
