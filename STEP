@@ -1,1 +1,3 @@
-print('here '+page.url())
+const G=globalThis; const q=G.mal.p; G.t1=Date.now(); G.clock=(w)=>print(Math.round((Date.now()-G.t1)/1000)+'s '+w);
+const go=q.getByRole('button',{name:'Go on'}); if (await go.count()) await go.click(); await kit.wait(2500);
+print((await G.sheet(q)).slice(0,700)); await G.shot(q,'a1b-thief');
