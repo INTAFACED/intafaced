@@ -1,0 +1,4 @@
+await t.go('/trade').catch(e=>print(e.message));
+await t.snap('01-home');
+const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+print(page.url()); print(txt.slice(0,2500));
