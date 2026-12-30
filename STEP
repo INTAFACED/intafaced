@@ -1,11 +1,8 @@
-t = await home('phone'); page = t.page;
-await t.go('/lab').catch(async()=>{ await page.keyboard.press('Control+k'); await page.keyboard.type('test an idea'); await t.draws?.(10); await page.keyboard.press('Enter'); });
+t = await home('laptop'); page=t.page;
+await t.go('/'); await t.draws?.(10);
+await page.getByText('Ethereum',{exact:true}).first().click().catch(e=>print('no eth row'));
 await t.draws?.(20); print(page.url());
-for (const text of ['Buy near when it falls 5% in a day, sell when it is up 3%, stop at 4%','Buy $KAITO when it falls 5% in a day, sell when it is up 3%, stop at 4%']) {
-  await page.locator('textarea').first().fill(text);
-  const t0=Date.now();
-  const [r] = await Promise.all([page.waitForResponse(r=>/\/api\/lab\/v1\/drafts/.test(r.url()),{timeout:60000}), page.getByRole('button',{name:'Read it back to me'}).first().click()]);
-  const j=await r.json(); await page.getByRole('button',{name:'Reading it'}).waitFor({state:'detached',timeout:30000}).catch(()=>{});
-  print(Date.now()-t0, r.status(), j.error?.message??j.strategy?.coin);
-  await t.snap('phone-'+(j.strategy?.coin??'near'));
-}
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean));
+await page.getByRole('button',{name:/^Buy/}).first().click(); await t.draws?.(20);
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean));
+await t.snap('buy-eth');
