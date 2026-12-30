@@ -1,3 +1,8 @@
-const p = (await open('phone')).page;
+const t2 = await open('phone'); const p = t2.page;
+print(await p.evaluate(()=>new Date().toISOString()));
+await p.reload(); await p.waitForTimeout(7000);
+if (/What you own/.test(await p.locator('body').innerText())) { await p.getByText('Test an idea', { exact: true }).first().click(); await p.waitForTimeout(2500); }
+await p.getByRole('button', { name: /close is above 1[\s\S]*On BTC/ }).first().evaluate(b=>b.click()); await p.waitForTimeout(6000);
 const x = await p.locator('body').innerText();
-print(x.match(/[^\n]*(lies in|It has (lost|made)|It (lost|made)|over since|is back|holds)[^\n]*/gi), (await p.getByRole('button').allInnerTexts()).filter(s=>/stop|bring/i.test(s)));
+print(x.match(/[^\n]*(lies in|It has (lost|made)|It (lost|made)|over since|is back|holds|still)[^\n]*/gi), (await p.getByRole('button').allInnerTexts()).filter(s=>/stop|bring|close|back/i.test(s)));
+await t2.snap('phone-closing');
