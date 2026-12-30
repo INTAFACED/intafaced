@@ -1,4 +1,6 @@
-print(await page.evaluate(async()=>{const r=await fetch('/api/rooms');return r.status+' '+(await r.text()).slice(0,600)}));
-await page.reload(); await t.settle(); await t.go('/money'); await kit.wait(4000); await t.snap('a-money2');
-print((await page.getByRole('heading').allInnerTexts()).join(' | '));
-print(await page.locator('section,[aria-label]').evaluateAll(els=>[...new Set(els.map(e=>e.getAttribute('aria-label')).filter(Boolean))].join(' | ')));
+await t.out(500);
+const b = globalThis.B;
+await b.page.reload(); await b.settle(); await b.go('/money'); await b.out(100);
+await b.go('/money'); await t.go('/money'); await kit.wait(6000);
+for (const [n,x] of [['A',t],['B',b]]) { const s = await kit.squash(x.page.locator('main')); print(n, (s.match(/You are @\w+/)||['no handle'])[0], '|', (s.match(/Your wallet.{0,80}/)||[''])[0]); }
+await t.snap('a-pay-room'); await b.snap('b-pay-room');
