@@ -9157,7 +9157,7 @@ ui/lab/parts.tsx
   g tested. This is what will be tested. Is it what you meant? → says
   held → coinPercent
   key=<Ask → about
-  of=<Lit → says
+  of=<Lit → changed | says
   onChange=<input → target.value ×2 | target ×2
   onChange=<textarea → target.value | target
   onFocus=<input → target

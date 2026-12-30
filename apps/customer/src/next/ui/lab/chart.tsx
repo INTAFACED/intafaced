@@ -10,7 +10,7 @@ import type { LabPoint, LabResult, LabTrade } from '../../plug/lab.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { useSize } from '../columns/kit.tsx';
 import { tint, useLook } from '../glass/tone.ts';
-import { dollars, ENDED, exact, figure, heldFor, shortDay, day, toneOf } from './words.ts';
+import { dollars, ENDED, exact, figure, heldFor, isOpen, shortDay, day, toneOf } from './words.ts';
 
 export interface Side {
   readonly name: string;
@@ -169,14 +169,14 @@ export function LabChart({ result: r, coin, from, until, beside = null, kept = n
       area.lineTo(x(r.line[0]!.t), base);
       area.closePath();
       for (const [name, a, b] of [
-        ['u', top, base],
-        ['d', base, top + high],
+        [isOpen(r) ? 't3' : 'u', top, base],
+        [isOpen(r) ? 't3' : 'd', base, top + high],
       ] as const) {
         g.save();
         g.beginPath();
         g.rect(left, a, cut - left, b - a);
         g.clip();
-        const fade = g.createLinearGradient(0, name === 'u' ? top : top + high, 0, base);
+        const fade = g.createLinearGradient(0, a === top ? top : top + high, 0, base);
         fade.addColorStop(0, tint(name, 0.2));
         fade.addColorStop(1, tint(name, 0.02));
         g.fillStyle = fade;

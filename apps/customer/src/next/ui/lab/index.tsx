@@ -33,6 +33,7 @@ import {
   Versus,
   Waiting,
   whyOf,
+  Wrote,
 } from './parts.tsx';
 import { NOT_YET } from '../../base/known.ts';
 import { useKept } from '../columns/kept.ts';
@@ -54,7 +55,7 @@ import {
   StopIt,
 } from './alone/parts.tsx';
 import { useAlone, type Alone } from './alone/state.ts';
-import { useLab, type Lab } from './state.ts';
+import { useLab, useTurn, type Lab } from './state.ts';
 import { EXAMPLES, numbersSaid } from './words.ts';
 import './lab.css';
 import './alone/alone.css';
@@ -64,8 +65,9 @@ export interface LabProps {
   readonly door: () => void;
 }
 export function LabRoom({ plug, door }: LabProps): JSX.Element {
-  return plug.lab ? <Room plug={plug} part={plug.lab} door={door} /> : <Without />;
+  return plug.lab ? <Whose plug={plug} part={plug.lab} door={door} /> : <Without />;
 }
+const Whose = (all: { plug: Plug; part: LabPart; door: () => void }): JSX.Element => <Room key={useTurn(all.part)} {...all} />;
 const Without = (): JSX.Element => (
   <main className="lab" data-open>
     <Pane className="lab-hero">
@@ -205,6 +207,7 @@ function Asking({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
         <Title>Test an idea</Title>
         <div className="lab-ask-body">
           <Say lab={lab} placeholder={EXAMPLES[0]!.says(lab.coin)} />
+          <Wrote lab={lab} />
           {lab.pine ? <Missing lab={lab} /> : null}
           {lab.no ? <Asks no={lab.no} lab={lab} /> : null}
           {lab.draft ? (

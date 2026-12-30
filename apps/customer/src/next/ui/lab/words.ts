@@ -4,7 +4,19 @@ import { money } from '../../base/format.ts';
 import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';
 import { centsTo } from '../../base/total.ts';
 import type { Dec, Time } from '../../plug.ts';
-import type { LabCheck, LabKept, LabNumber, LabRates, LabResult, LabRow, LabStep, LabTest, LabTrade, LabVerdict } from '../../plug/lab.ts';
+import type {
+  LabCheck,
+  LabKept,
+  LabNumber,
+  LabOffer,
+  LabRates,
+  LabResult,
+  LabRow,
+  LabStep,
+  LabTest,
+  LabTrade,
+  LabVerdict,
+} from '../../plug/lab.ts';
 
 const inCents = (of: Dec): Dec => round(of, 2, 'half-up');
 const withDollar = (said: string): string => (/^[+−-]/.test(said) ? `${said[0]}$${said.slice(1)}` : `$${said}`);
@@ -43,13 +55,41 @@ function amountsIn(r: Pick<LabResult, 'net' | 'gross'>): (of: Dec) => string {
 export function answerOf(r: Pick<LabResult, 'net' | 'gross' | 'start' | 'trades' | 'trust'>): readonly [string, string, string] {
   if (r.trades === 0) return ['This idea', 'never traded', 'on any of these days.'];
   const s = sign(round(r.net, 2, 'half-up')),
-    begins = isReal(r) ? 'After costs this would have' : 'Without real costs this would have';
+    begins = `${!isReal(r) ? 'Without real costs' : checkOf(r, 'funding') ? 'After the costs we know' : 'After costs'} this would have`;
   if (s === 0) return [begins, 'made nothing', `on ${dollars(r.start)}.`];
   return [begins, `${s < 0 ? 'lost' : 'made'} ${amountsIn(r)(r.net)}`, `${s < 0 ? 'of' : 'on'} ${dollars(r.start)}.`];
 }
 /** False: a cost was given lower than anybody pays. Such a result has no colour and no praise, only the reason why it is worth nothing. */
 export const isReal = (r: Pick<LabResult, 'trust'>): boolean => r.trust?.realCosts !== false;
 export const UNREAL = 'It was given lower costs than anybody really pays. A real account would have done worse than this.';
+const checkOf = (r: Pick<LabResult, 'trust'>, name: string): LabCheck | null => r.trust?.checks.find((one) => one.name === name) ?? null;
+const OPEN: ReadonlySet<LabVerdict | null | undefined> = new Set<LabVerdict>(['too_little', 'not_known']);
+/** The lab can't say what such a result is worth: too few trades, something that couldn't be checked, or a cost that nobody knows. */
+export const isOpen = (r: Pick<LabResult, 'trust'>): boolean => OPEN.has(r.trust?.verdict) || checkOf(r, 'funding') !== null;
+/** Green and red say what a result is worth, so an amount the lab isn't sure of has neither. The amount itself stays. */
+export const resultTone = (r: Pick<LabResult, 'trust' | 'net' | 'trades'>): '' | 'up' | 'down' =>
+  r.trades && isReal(r) && !isOpen(r) ? toneOf(r.net) : '';
+/** The same for one line of a list, which carries nothing but its verdict. */
+export const lineTone = (of: Dec, verdict: LabVerdict | null): '' | 'up' | 'down' => (OPEN.has(verdict) ? '' : toneOf(of));
+/** Why nobody can say what it is worth. It stands right under the answer, before anything else is said about it. */
+export function openWords(r: Pick<LabResult, 'trust' | 'trades'>): string | null {
+  if (!r.trust || r.trades === 0 || !isOpen(r)) return null;
+  const { verdict, checks } = r.trust,
+    // Lengths in pasted code are never known, and decide nothing.
+    left = checks.filter((one) => one.state === 'not_known' && one.name !== 'small_changes').map((one) => one.says);
+  if (verdict === 'too_little')
+    return [`Too few trades to say anything: only ${r.trades}.`, checkOf(r, 'funding')?.says].filter(Boolean).join(' ');
+  return verdict === 'not_known' ? ['Nobody can say yet what this is worth.', ...left].join(' ') : `${checkOf(r, 'funding')!.says}`;
+}
+/** A trade that was closed because its money was used up. In the lab's list it is a stop, and here it is never called theirs. */
+export function brokeWords(r: Pick<LabResult, 'trust' | 'list'>): string | null {
+  const check = checkOf(r, 'money_ran_out'),
+    one = r.list.find((x) => x.ended === 'broke');
+  if (!check) return null;
+  return one
+    ? `On ${day(one.outAt)} holding had cost so much that hardly any money was left behind the trade. An exchange closes it then, so the test did too.`
+    : check.says;
+}
 /**
  * Trades the idea asked for and didn't get. One lost trade can leave too little money for the next, and then the answer is about that one trade and not
  * about the idea: so it stands beside the answer, as soon as it is one in ten.
@@ -92,8 +132,9 @@ export function toldWords(t: LabTest, r: LabResult, name: string): string {
     [`“${t.name}”`, t.apart?.length ? `with ${numbersSaid(t.apart)}` : null].filter(Boolean).join(' '),
     `${a} ${b} ${c} ${heldWords(r.held, name)}`,
     isReal(r) ? null : UNREAL,
+    [openWords(r), brokeWords(r)].filter(Boolean).join(' '),
     missedWords(r),
-    [luckWords(r), restWords(r)].filter(Boolean).join(' '),
+    [r.trust?.verdict === 'too_little' ? null : luckWords(r), restWords(r)].filter(Boolean).join(' '),
     `${name}, ${day(t.from)} to ${lastDay(t.until)}, ${countOf(r.trades, 'trade')}.${t.madeUp ? ' The prices are made up.' : ''}`,
   ]
     .filter(Boolean)
@@ -183,9 +224,10 @@ export function luckWords(r: Pick<LabResult, 'trust' | 'trades' | 'net'>): strin
 /** The rest of the verdict, where luck isn't the whole of it. */
 export function restWords(r: Pick<LabResult, 'trust' | 'trades'>): string | null {
   const v = r.trust?.verdict;
-  if (v === 'fragile') return 'It falls apart when something small is changed.';
+  // Why it doesn't stand firm is said already where its money ran out (`brokeWords`).
+  if (v === 'fragile') return checkOf(r, 'money_ran_out') ? null : 'It falls apart when something small is changed.';
   if (v === 'failed_held_back') return 'It didn’t hold up on the days nobody had looked at.';
-  if (v === 'broken' || v === 'not_known') return r.trust!.says;
+  if (v === 'broken') return r.trust!.says;
   return null;
 }
 /** The lab's checks by the question each one answers. A new one is shown by its own name until it has a better one here. */
@@ -204,6 +246,10 @@ const ASKS: Readonly<Record<string, string>> = {
   against_the_coin: 'Against the coin',
   against_holding: 'Against simply holding',
   size_against_the_market: 'Small enough for the market',
+  funding: 'What holding cost',
+  money_ran_out: 'Money left behind each trade',
+  learned_by_heart: 'No old prices written down',
+  dates_in_the_code: 'No dates in the code',
 };
 export const checkName = (name: string): string => ASKS[name] ?? `${name.slice(0, 1).toUpperCase()}${name.slice(1).replace(/_/g, ' ')}`;
 /** A number of an idea with what it counts: "3%", "$400", "8 candles". */
@@ -236,7 +282,25 @@ export const ENDED: Readonly<Record<LabTrade['ended'], string>> = {
   target: 'at its target',
   turned: 'turned around',
   end: 'still open',
+  broke: 'with its money used up',
 };
+/** What each kind of offer is, in the same two or three words everywhere. Its sign is a second way to tell them apart, next to its frame. */
+export const NEAR: Readonly<Record<LabOffer['kind'], readonly [sign: string, name: string, why: string]>> = {
+  almost: ['≈', 'Nearly your idea', 'What is different'],
+  like_it: ['⇄', 'Partly our idea', 'What is different'],
+  to_start: ['+', 'Not your idea', 'What it is'],
+};
+/**
+ * How long a wait of the lab usually is, in the same words the lab says it in before the yes. It never counts down: the answer comes when it comes, and
+ * whoever still waits after that is told that this one takes longer.
+ */
+export function waitWords(guess: number | null, seconds: number): string {
+  if (guess === null) return 'usually takes a few minutes.';
+  const least = Math.max(1, Math.floor(guess / 240)),
+    most = Math.ceil((guess * 1.8) / 60),
+    usual = most <= least ? 'up to a minute' : `${least} to ${most} minutes`;
+  return seconds > most * 60 ? `usually takes ${usual}. This one takes longer.` : `usually takes ${usual}.`;
+}
 export const STEP: Readonly<Record<LabStep, string>> = {
   '1m': '1 minute',
   '5m': '5 minutes',

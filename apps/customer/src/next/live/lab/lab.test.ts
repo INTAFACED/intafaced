@@ -137,6 +137,68 @@ it('shows nobody another person’s ideas', async () => {
   expect(slow.sent('/tests')).toEqual([]);
 });
 
+// Catches: a sign-out, or a sign-in that ran out, that leaves somebody's idea in the room for whoever sits down next. The room begins anew at each turn.
+it('keeps nothing of a person who left, and what a visitor typed only for the next one', async () => {
+  vi.useFakeTimers();
+  let isFetching = true;
+  const { lab, become } = labOf(({ method, path }) =>
+      method === 'POST' && path === '/v1/ideas' && isFetching ? refused('lab.collecting') : undefined,
+    ),
+    turnNow = (): number => (lab.turn.read() as { value: number }).value,
+    begun = turnNow();
+  // Signed in all along: nothing begins anew.
+  const mine = await lab.read(SAID);
+  if (!mine.ok) throw new Error(mine.words);
+  become(ONE);
+  expect(turnNow()).toBe(begun);
+  const waiting = lab.confirm(mine.value.id);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(lab.waits.read()).toMatchObject({ value: { for: 'past' } });
+
+  become(null);
+  expect(turnNow()).toBe(begun + 1);
+  expect(lab.waits.read()).toMatchObject({ value: null });
+  isFetching = false;
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect((await waiting).ok).toBe(false);
+  expect(lab.waits.read()).toMatchObject({ value: null });
+
+  // A visitor's words go along with whoever signs in, and not to the one after.
+  lab.carry('buy the dip');
+  become(TWO);
+  expect([turnNow(), lab.carried()]).toEqual([begun + 1, 'buy the dip']);
+  become(ONE);
+  expect([turnNow(), lab.carried()]).toEqual([begun + 2, '']);
+  // The first one is back, and what they had read back before they left is gone all the same.
+  expect(await lab.confirm(mine.value.id)).toMatchObject({ ok: false });
+});
+
+// Catches: a trade that ended because its money was used up, called the person's own stop.
+it('tells a trade whose money ran out from one that ended at its stop', async () => {
+  const trades = TEST.trades.map((one, i) => (i < 2 ? { ...one, exit: 'stop' as const } : one)),
+    [stopped, ranOut] = [trades[0]!, trades[1]!],
+    endsOf = async (checks: readonly object[]) => {
+      const { lab } = labOf(({ path }) =>
+          path === `/v1/tests/${TEST.testId}`
+            ? { ok: true, data: { ...TEST, trades, trust: { ...TEST.trust, checks: [...TEST.trust!.checks, ...checks] } } }
+            : undefined,
+        ),
+        live = lab.test(TEST.testId),
+        done = live.watch(() => void live.read());
+      live.read();
+      await vi.waitFor(() => expect(live.read()).toMatchObject({ value: { state: { is: 'done' } } }));
+      done();
+      const now = live.read();
+      if (!('value' in now) || now.value.state.is !== 'done') throw new Error('no answer');
+      return now.value.state.result.list;
+    };
+  const says = `On ${ranOut.closedAt.slice(0, 10)} holding had cost so much that hardly any money was left behind what it held.`,
+    list = await endsOf([{ name: 'money_ran_out', state: 'bad', says }]);
+  const numbersOfEnd = (all: typeof list, ended: string): number[] => all.filter((one) => one.ended === ended).map((one) => one.n);
+  expect([numbersOfEnd(list, 'broke'), numbersOfEnd(list, 'stop')]).toEqual([[ranOut.n], [stopped.n]]);
+  expect(numbersOfEnd(await endsOf([]), 'stop')).toEqual([stopped.n, ranOut.n]);
+});
+
 // Catches: a test that begins by reading an idea back, or one with a cost nobody has said, which would look better than it is.
 it('tests nothing before the yes, and nothing while a cost isn’t known', async () => {
   const { lab, sent } = labOf();

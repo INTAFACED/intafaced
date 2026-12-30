@@ -10,9 +10,6 @@ import { known } from '../columns/trail.ts';
 import { useKept } from '../columns/kept.ts';
 import { chartIn, coinIn, isPine } from './words.ts';
 
-/** What a visitor typed before they went to sign in. It comes back into the field, once, and nothing begins by it. */
-let carried = '';
-
 export type Busy = 'read' | 'test' | 'final' | 'also' | 'forget' | null;
 const LOADING = { is: 'loading' } as const;
 const NO_TEST = still<LabTest>(LOADING);
@@ -21,6 +18,8 @@ const NO_ROWS = still<readonly LabRow[]>(LOADING);
 /** The coin of a market of futures: "BTC-PERP" is BTC. One of another exchange has no past here. */
 const coinOf = (market: string | null): string | null => /^([A-Z0-9a-z]+)-PERP$/.exec(market ?? '')?.[1] ?? null;
 
+/** The room is another one for whoever comes next: with this as its key, nothing somebody typed, chose or opened here outlasts them. */
+export const useTurn = (lab: LabPart): number => known(useLive(lab.turn)) ?? 0;
 /** `leaves`: they go to another idea or other words, so whatever else lay over the page closes. */
 export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () => void) {
   const looked = coinOf(useSyncExternalStore(labMarket.watch, labMarket.read, labMarket.read)) ?? 'BTC',
@@ -49,7 +48,10 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
   const waits = known(useLive(lab.waits));
   const nameOf = (coin: string): string => markets?.find((m) => m.id === `${coin}-PERP`)?.name || coin;
 
-  const [text, setText] = useState(() => carried),
+  // What a visitor typed before they went to sign in comes back into the field, once, and nothing begins by it.
+  const [text, setText] = useState(() => lab.carried()),
+    /** What they had written themselves when they took an idea of the lab's, with what the lab said about it. */
+    [wrote, setWrote] = useState<{ text: string; settings: LabSettings; no: LabNo | null } | null>(null),
     [settings, setSettings] = useState<LabSettings>({}),
     [draft, setDraft] = useState<LabDraft | null>(null),
     [no, setNo] = useState<LabNo | null>(null),
@@ -65,8 +67,8 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
   // Whoever is in has their words in the field by now, and nobody after them finds these.
   const as = who?.as;
   useEffect(() => {
-    if (as === 'person') carried = '';
-  }, [as]);
+    if (as === 'person') lab.carry('');
+  }, [as, lab]);
   /** The room stays when they go to another one: `here` is false while it is only hidden. */
   const here = useRef(true),
     /** Which question they stand at. Another one, or other words, and an answer to the last changes nothing any more. */ turn = useRef(0);
@@ -129,10 +131,11 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
     setDraft(null);
     setChanges(null);
     setBeside(null);
+    setWrote(null);
     setAt(began.test);
   };
   function signIn(): void {
-    carried = text;
+    lab.carry(text);
     door();
   }
   function read(words = text, chosen = settings): void {
@@ -157,6 +160,7 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
   function fresh(words = '', of: string | null = null): void {
     leave();
     setText(words);
+    setWrote(null);
     setChanges(of);
     setSettings({});
     setNo(null);
@@ -228,9 +232,22 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
     /** An idea the lab offers in place of theirs: it goes into the field, where they can read it, and is read back like their own. */
     take(words: string): void {
       if (busy) return;
+      setWrote((was) => was ?? { text, settings, no });
       setText(words);
       setDraft(null);
       read(words);
+    },
+    /** Their own words, while one of the lab's ideas stands in the field. */ wrote: wrote && wrote.text !== text ? wrote.text : null,
+    /** One press back to them, and to what the lab offered. Nothing is asked again. */
+    own(): void {
+      if (!wrote) return;
+      stop.current?.abort();
+      leave();
+      setText(wrote.text);
+      setSettings(wrote.settings);
+      setNo(wrote.no);
+      setDraft(null);
+      setWrote(null);
     },
     yes: (nothingKept?: true): void => {
       if (!draft || busy) return;

@@ -172,6 +172,14 @@ const tradeOf = (one: TestReply['trades'][number]): LabTrade => ({
   percent: tradePercent(fig(one.net), fig(one.size), fig(one.openPrice)),
   ended: ENDED[one.exit],
 });
+/**
+ * A trade whose money ran out comes as one that ended at its stop, and only a check of the lab says on which day it was. After it hardly anything is left
+ * to trade with, so it is the last stop of that day.
+ */
+function brokeIn(t: TestReply): number | null {
+  const on = /\d{4}-\d\d-\d\d/.exec(t.trust?.checks.find((one) => one.name === 'money_ran_out')?.says ?? '')?.[0];
+  return on ? (t.trades.filter((one) => one.exit === 'stop' && utcDay(one.closedAt) === on).at(-1)?.n ?? null) : null;
+}
 /** What the coin's own percent makes of the money, to the cent. A half goes up, as the service's own cents do. */
 export function heldOf(start: string, coinPercent: string): string {
   const share = ratio(dec(coinPercent)!, HUNDRED)!;
@@ -180,7 +188,8 @@ export function heldOf(start: string, coinPercent: string): string {
 function resultOf(t: TestReply): LabResult | null {
   if (!t.money) return null;
   const m = Object.fromEntries(Object.entries(t.money).map(([k, v]) => [k, typeof v === 'string' ? fig(v) : v])) as typeof t.money;
-  const row = t.loss?.seen.longestLosingRow,
+  const broke = brokeIn(t),
+    row = t.loss?.seen.longestLosingRow,
     line = (of: (p: TestReply['curve'][number]) => string | undefined): LabPoint[] =>
       t.curve.flatMap((p) => {
         const v = of(p);
@@ -219,7 +228,7 @@ function resultOf(t: TestReply): LabResult | null {
     line: line((p) => p.money),
     // A line to look at. Its end is written from the service's own figure.
     hold: hold.length > 1 ? hold : null,
-    list: t.trades.map(tradeOf),
+    list: t.trades.map((one) => (one.n === broke ? { ...tradeOf(one), ended: 'broke' } : tradeOf(one))),
   };
 }
 /** What a person wrote for it, every letter. */

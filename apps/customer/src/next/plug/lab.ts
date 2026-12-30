@@ -31,8 +31,11 @@ export interface LabNo {
 export interface LabOffer {
   readonly words: string;
   readonly changed: readonly string[];
-  /** Nothing in their words was a rule, so this one has nothing of theirs. */
-  readonly common: boolean;
+  /**
+   * How much of it is theirs. `almost`: their own idea, with something left out or decided. `like_it`: a rule of ours stands where theirs couldn't be
+   * read. `to_start`: nothing in their words was a rule, so it has nothing of theirs.
+   */
+  readonly kind: 'almost' | 'like_it' | 'to_start';
 }
 export type LabAnswer<T> = { readonly ok: true; readonly value: T } | LabNo;
 
@@ -99,7 +102,8 @@ export interface LabTrade {
   readonly net: Dec;
   /** The same in percent of what the trade was worth. Null: it can't be said. */
   readonly percent: Dec | null;
-  readonly ended: 'rule' | 'stop' | 'target' | 'turned' | 'end';
+  /** `broke`: hardly any money was left behind it, so an exchange would have closed it. That is no stop of theirs. */
+  readonly ended: 'rule' | 'stop' | 'target' | 'turned' | 'end' | 'broke';
 }
 export type LabVerdict =
   'broken' | 'lost_money' | 'too_little' | 'maybe_luck' | 'fragile' | 'failed_held_back' | 'not_known' | 'nothing_against_it';
@@ -258,8 +262,8 @@ export interface LabStarted {
 export interface LabWait {
   readonly since: Time;
   readonly for: 'past' | 'lab';
-  /** Roughly when it is over. Null: nobody knows. */
-  readonly until: Time | null;
+  /** How many seconds the lab reckoned with when it began to wait. A guess and no promise, so nothing counts down from it. Null: nobody knows. */
+  readonly guess: number | null;
 }
 /** An idea somebody said yes to that was never tested, because the app was closed while the first prices of its coin were fetched. */
 export interface LabUnfinished {
@@ -268,6 +272,11 @@ export interface LabUnfinished {
 }
 
 export interface LabPart {
+  /** Another number each time the person who was in leaves: then nothing of theirs may stay in the room. Signing in changes nothing. */
+  readonly turn: Live<number>;
+  /** What a visitor typed before they went to sign in. It belongs to whoever comes in next, and to nobody after them. */
+  carry(words: string): void;
+  carried(): string;
   /** What was pressed takes longer than an answer does. Null: nothing waits. */
   readonly waits: Live<LabWait | null>;
   /** This person's own, the newest first. */
