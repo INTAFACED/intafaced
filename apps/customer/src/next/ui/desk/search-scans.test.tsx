@@ -302,8 +302,7 @@ it('keeps panel help separate from markets and adds only the requested panel', a
     expect(said()[0], text).toBe('Add a panel');
   }
   await enter();
-  await act(async () => void (await new Promise((done) => setTimeout(done, 0))));
-  expect(add).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(add).toHaveBeenCalledOnce());
   for (const text of ['link panels', 'link widgets']) {
     await asks(text);
     expect(said()[0], text).toBe('Link panels');
