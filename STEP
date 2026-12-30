@@ -1,6 +1,3 @@
-await t.go('/money');
-const add = page.getByRole('button',{name:'Add money',exact:true}).or(page.getByRole('link',{name:'Add money',exact:true}));
-print('count', await add.count(), 'main buttons', (await page.getByRole('button').or(page.getByRole('link')).allInnerTexts()).filter(x=>/add|move|with/i.test(x)));
-await page.getByRole('tab',{name:'Add money'}).or(page.getByRole('radio',{name:'Add money'})).or(add).first().click({timeout:8000}).catch(e=>print('no add', e.message.slice(0,200)));
-await t.draws(5);
-print(await t.snap('add-laptop'));
+await page.getByRole('button',{name:/Add \$100 or more to this account/}).click();
+await t.draws(5); print(await t.snap('begin-laptop'));
+print((await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,600));
