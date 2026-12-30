@@ -1,9 +1,9 @@
-await page.keyboard.press('Escape');
-t = await home('laptop'); page = t.page;
-await page.keyboard.press('Escape');
-print(await t.ask('Am I safe?'));
-await page.getByRole('button',{name:/Set auto-close/}).first().click();
+const d = page.getByRole('dialog').last();
+print(await d.getByRole('textbox').count());
+await d.getByRole('textbox').first().fill('52000');
+await page.waitForTimeout(1500);
+await d.getByRole('button',{name:/^Review/}).click();
 await page.waitForTimeout(3000);
-await t.snap('set-ac');
-const d = page.getByRole('dialog');
-print(await d.count() ? (await d.last().innerText()).slice(0,900) : (await page.locator('body').innerText()).slice(0,900));
+let s = page.getByRole('dialog').last();
+print((await s.innerText()).slice(-500));
+print((await s.getByRole('button').allInnerTexts()).join(' | '));
