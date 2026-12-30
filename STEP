@@ -1,11 +1,6 @@
 const b = page.context().pages().at(-1);
-await b.getByRole('button', { name: /Your linkNot collected|Your link Not collected/ }).first().click(); await b.waitForTimeout(3000);
-const calls = [];
-for (const [n, p] of [['A', page], ['B', b]]) p.on('response', async (r) => { if (r.request().method() === 'POST' && /take|back|link/i.test(r.url())) calls.push([n, r.url().split('/').at(-1), r.status(), (await r.json().catch(()=>({}))).state ?? (await r.text().catch(()=>'')).slice(0,120)]); });
-const btn = (p) => p.getByRole('button', { name: 'Take back' }).first();
-const [ra, rb] = [await btn(page).boundingBox(), await btn(b).boundingBox()];
-print('ready', !!ra, !!rb);
-await Promise.all([page.mouse.click(ra.x+ra.width/2, ra.y+ra.height/2), b.mouse.click(rb.x+rb.width/2, rb.y+rb.height/2)]);
-await page.waitForTimeout(3000);
-print('after click A', (await page.locator('button:visible').allTextContents()).filter(s => /take|hold|back/i.test(s)), 'B', (await b.locator('button:visible').allTextContents()).filter(s => /take|hold|back/i.test(s)));
-print(calls);
+await page.waitForTimeout(20000);
+const tx = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g,' ');
+for (const [n,p] of [['A',page],['B',b]]) { const s = await tx(p); print(n, s.match(/Back Your link.{0,200}/)?.[0] ?? s.slice(-600)); print(n, s.match(/Your wallet Only you have the key.{0,80}/)?.[0]); }
+await b.close();
+await t.snap('after-take-back');
