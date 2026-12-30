@@ -1,1 +1,4 @@
-t = PHT; page = PH; await b('Look at it once more').click(tm); await S(4000); await shot('protect-4'); print(await dlg(4000), await asks());
+t = PHT; page = PH; const cp = process.getBuiltinModule('node:child_process');
+print(cp.execSync('find / -name "phone-*.webp" -mmin -40 -not -path "/proc/*" 2>/dev/null | head -5').toString());
+globalThis.D = () => page.locator('dialog, [role=dialog]').filter({ visible: true }).last();
+await D().getByRole('button', { name: 'Add', exact: true }).first().click(tm); await S(1500); print(await dlg(700));
