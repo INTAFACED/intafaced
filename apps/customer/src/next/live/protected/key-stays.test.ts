@@ -11,7 +11,7 @@ import { parseTransaction, recoverTransactionAddress } from 'viem';
 import type { ProtectedAccountCheck, ProtectedAccountView } from '@intafaced/contracts/protocol-protected-account-use-procedures';
 import { passkeyDevice } from '../../../features/protocol/protected-account/passkeys.testkit';
 import { keyFrom } from '../../../features/protocol/protected-account/main-key';
-import type { KeyShown } from '../../../features/protocol/plain';
+import type { KeyShown } from '../../../features/protocol/protected-account/protected-account-api';
 import { warnTyped } from '../../../features/protocol/protected-account/keeper-viem';
 import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';

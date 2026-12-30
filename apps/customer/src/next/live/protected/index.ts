@@ -8,20 +8,16 @@
  */
 import type { ProtectedAccountPlace } from '@intafaced/contracts/protocol-protected-account-procedures';
 import type { ProtectedAccountCheck, ProtectedAccountView } from '@intafaced/contracts/protocol-protected-account-use-procedures';
+import { nativeCurrency, networkLabel, type SignRequest, type SignResult } from '../../../features/protocol/plain';
 import {
   canHoldMainKey,
-  createProtectedAccountApi,
   findMainKey,
   makeMainKey,
-  nativeCurrency,
-  networkLabel,
   withMainKey,
-  type KeyShown,
   type MainKeyHere,
   type MainKeyResult,
-  type SignRequest,
-  type SignResult,
-} from '../../../features/protocol/plain';
+} from '../../../features/protocol/protected-account/main-key';
+import { createProtectedAccountApi, type KeyShown } from '../../../features/protocol/protected-account/protected-account-api';
 import type { KeeperCall, Start } from '../../../features/protocol/protected-account/keeper-viem';
 import { readNonce } from '../../../features/protocol/embedded-wallet/venue-deposit';
 import { peopleWalletSchema } from '@intafaced/personal-pay-contract';
