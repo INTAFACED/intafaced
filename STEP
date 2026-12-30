@@ -1,9 +1,5 @@
-const dlg=async()=> (await page.locator('dialog[open]').allInnerTexts()).join('\n').slice(0,900);
-await page.getByRole('checkbox',{name:'Select stop BTC 56000'}).check(); await page.getByRole('checkbox',{name:'Select stop XRP 1.9'}).check();
-await page.getByRole('button',{name:/^Cancel selected/}).click(); await page.waitForTimeout(2500);
-print('=== review\n'+await dlg()); await t.snap('sel-review');
-await page.waitForTimeout(75000); print('=== after 75 s unchanged\n'+await dlg()); 
-await kit.price('BTC',57900);
-const t0=Date.now(); let d='';
-while(Date.now()-t0<45000){ d=await dlg(); if(/order changed|entry filled/i.test(d)) break; await page.waitForTimeout(1000); }
-print('after BTC fill, '+Math.round((Date.now()-t0)/1000)+'s\n'+d, await page.locator('dialog[open] button').allInnerTexts()); await t.snap('sel-retired');
+await page.getByRole('button',{name:'Go back'}).click(); await page.waitForTimeout(1000);
+t=await home('phone'); page=t.page; await page.waitForTimeout(3000);
+const box=page.getByRole('combobox').first();
+if(!(await box.isVisible().catch(()=>false))) print(await page.evaluate(()=>[...document.querySelectorAll('button,[role=tab]')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText||'').replace(/\n/g,' ').slice(0,30)).join(' | ').slice(0,600)));
+await t.snap('phone-home');
