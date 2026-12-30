@@ -1,28 +1,26 @@
-for (let round=0; round<4; round++) {
+const st = async () => { const b = await kit.venueBook(user); return b.orders.map(o=>`${o.side} ${o.trigger?('STOP@'+o.trigger.price+(o.waitsForEntry?' waiting-for-entry':' live')):('limit@'+o.price)} ${o.remaining}/${o.amount}`).join(' ; ')+' | pos='+b.positions.map(p=>p.size); };
+const openTab = async () => { await page.getByRole('tab',{name:/^Open orders/}).or(page.getByRole('button',{name:/^Open orders/})).first().click(); await page.waitForTimeout(500); };
+for (let round=0; round<5; round++) {
   await page.goto(`https://app.local-test.invalid/trade/futures?symbol=BANANA-PERP`); await page.waitForTimeout(4000);
   const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-  const ask = Number(txt.slice(txt.indexOf('Order book')).split('Total | ')[1].split(' | ')[0]);
-  const limit = +(ask-0.001).toFixed(4); const stop = +(ask*0.9).toFixed(3);
-  const rv = await t.long('BANANA', 9000, { limit, stop, leverage: 3, send: false }).catch(e=>'ERR '+e.message);
-  const btn = page.getByRole('button',{name:/^Confirm/}).last();
-  if (!(await btn.count())) { print('no confirm '+String(rv).slice(0,300)); continue; }
-  const seen=[]; let prev=''; const t0=Date.now(); await btn.click();
-  while (Date.now()-t0 < 14000) {
-    const h = (await page.getByRole('dialog').allInnerTexts().catch(()=>[])).join(' ').replace(/\s+/g,' ');
-    const b = await kit.venueBook(user).catch(()=>null); if (!b) continue;
-    const armed = b.orders.filter(o=>o.trigger && !o.waitsForEntry).reduce((a,o)=>a+Number(o.remaining),0);
-    const head = /has no auto-sell/.test(h) ? 'NO-AUTO-SELL' : h ? h.slice(0,45) : '-';
-    const k = `${head} | pos=${b.positions.map(p=>p.size)} livestops=${armed.toFixed(1)}`;
-    if (k!==prev) { seen.push(((Date.now()-t0)/1000).toFixed(2)+' '+k); prev=k; if (/NO-AUTO/.test(head) && !seen.shot) { seen.shot=1; await t.snap('popup-'+round); } }
-    await page.waitForTimeout(150);
-  }
-  print(`ROUND ${round} limit=${limit}`); print(seen.join('\n'));
-  const last = (await page.getByRole('dialog').allInnerTexts().catch(()=>[])).join(' ').replace(/\s+/g,' '); print('at 14s: '+last.slice(0,300));
+  const sec = txt.slice(txt.indexOf('Order book')); const ask = Number(sec.split('Total | ')[1].split(' | ')[0]);
+  const bid = Number(sec.split('Spread ')[1].split(' | ')[2]);
+  const limit = +(round<2 ? (ask+bid)/2 : bid).toFixed(4); const stop = +(ask*0.9).toFixed(3);
+  await t.long('BANANA', 24000, { limit, stop, leverage: 3, send: false }).catch(e=>print('ERR '+e.message.slice(0,200)));
+  await openTab();
+  await page.getByRole('button',{name:/^Confirm/}).last().click();
+  let e; for (let i=0;i<120;i++){ const b=await kit.venueBook(user); e=b.orders.find(o=>!o.trigger); if (b.positions.length) break; await page.waitForTimeout(300); }
+  await page.keyboard.press('Escape');
+  const c = page.getByRole('button',{name:'Cancel BANANA limit',exact:true});
+  if (await c.count()) { await c.click(); const ok = page.getByRole('dialog').last().getByRole('button',{name:/^Confirm cancel/}); await ok.waitFor({timeout:6000}).catch(()=>{}); if (await ok.count()) await ok.click(); await page.waitForTimeout(3000); }
+  print(`ROUND ${round} limit=${limit} ask=${ask} bid=${bid}: `+(await page.getByRole('dialog').allInnerTexts()).join(' ').replace(/\s+/g,' ').slice(0,250));
+  const b = await kit.venueBook(user); print(await st());
+  const pos = Number(b.positions[0]?.size ?? 0);
+  if (pos && !b.orders.some(o=>!o.trigger) && pos < Number(b.orders.find(o=>o.trigger)?.amount ?? 0)*0+4200) { if (pos < 24000/ask*0.95) { await page.keyboard.press('Escape'); break; } }
   await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-  if ((await kit.venueBook(user)).positions.length) await t.close('BANANA').catch(e=>print('ERR '+e.message));
-  if ((await kit.venueBook(user)).orders.length) { await page.getByRole('tab',{name:/^Open orders/}).or(page.getByRole('button',{name:/^Open orders/})).first().click(); await page.waitForTimeout(800);
-    await page.getByRole('button',{name:'Cancel all',exact:true}).click(); await page.waitForTimeout(1500);
+  if ((await kit.venueBook(user)).positions.length) await t.close('BANANA').catch(x=>print('ERR '+x.message.slice(0,200)));
+  if ((await kit.venueBook(user)).orders.length) { await openTab(); await page.getByRole('button',{name:'Cancel all',exact:true}).click(); await page.waitForTimeout(1500);
     await page.getByRole('dialog').last().getByRole('button',{name:/^Confirm/}).first().click(); await page.waitForTimeout(3000); await page.keyboard.press('Escape'); }
-  print('end: '+await kit.venueBook(user).then(b=>kit.bookLine(b)));
-  if (seen.shot && round>=1) break;
+  print('end: '+await kit.venueBook(user).then(x=>kit.bookLine(x)));
 }
+await t.snap('after-cancel');
