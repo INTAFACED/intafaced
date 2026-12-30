@@ -1,14 +1,28 @@
 globalThis.P = print;
-for (const s of await X('/sub-accounts', acc(user))) {
-  const f = await X('/fills', { ...acc(user, s.subAccount), since: new Date(Date.now() - 72e5).toISOString() });
-  P(s.subAccount.slice(0, 6) + ' eq ' + (await X('/account-summary', acc(user, s.subAccount))).equity + ' pos ' + JSON.stringify((await X('/positions', acc(user, s.subAccount))).map((p) => [p.symbol, p.size, p.entryPrice, p.markPrice])) + ' fills ' + JSON.stringify(f.map((x) => [x.filledAt.slice(11, 19), x.side, x.price, x.amount, x.realisedPnl])));
-}
-for (const [w, g] of [['laptop', page], ['phone', pp]]) { await g.goto(kit.PUBLIC + '/lab'); await g.waitForTimeout(5000); P(w + ' ' + flat(await g.locator('body').innerText()).replace(/^.*Trading by itself/, '').slice(0, 420)); }
-// The page of the start, read as a screen reader does.
-await page.getByRole('button', { name: /Buy ETH on the 1 minute.*1 try/ }).first().click();
-await page.waitForTimeout(4000);
-P('OFFER ' + flat(await page.locator('.alone-offer').first().innerText().catch(() => 'none')));
-await page.locator('.alone-offer button').first().click();
+// A fresh test whose form has never been started, so the start page stands empty.
+await idea(page, 'Buy SOL on the 5 minute chart when the price is above 1, take profit at 3%, stop at 2%');
+await page.locator('.alone-offer button').first().focus();
+await page.keyboard.press('Enter');
 await page.waitForTimeout(1500);
-P('FOCUS ' + (await page.evaluate(() => { const e = document.activeElement; return e.tagName + ' ' + (e.getAttribute('aria-label') ?? e.labels?.[0]?.textContent ?? e.textContent).slice(0, 80); })));
-P('ARIA\n' + (await page.locator('.alone-start').ariaSnapshot()).slice(0, 5000));
+globalThis.foc = () => page.evaluate(() => { const e = document.activeElement; return e.tagName + ' "' + (e.getAttribute('aria-label') ?? e.labels?.[0]?.textContent ?? e.textContent).slice(0, 80) + '"'; });
+P('FOCUS1 ' + (await foc()));
+const f = page.locator('.alone-start');
+P('ARIA\n' + (await f.ariaSnapshot()).slice(0, 4500));
+await page.getByLabel('It gets', { exact: true }).focus();
+await page.keyboard.type('99999999');
+const names = [];
+for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); names.push(await foc()); }
+P('TAB ORDER ' + names.join(' > '));
+P('WRONG\n' + (await f.ariaSnapshot()).slice(0, 1500));
+await fill(page).catch((e) => P('fill ' + String(e).slice(0, 200)));
+// The service says no for a moment: the words are said, and the focus stays where it was pressed.
+await page.route('**/*strategyRuns.start*', (r) => r.abort());
+const b = page.locator('.alone-start button[type=submit]');
+await b.focus();
+await page.keyboard.press('Enter');
+await page.waitForTimeout(14000);
+P('FOCUS2 ' + (await foc()));
+P('ALERT ' + JSON.stringify(await page.getByRole('alert').allInnerTexts()));
+P('FOOT ' + flat(await f.locator('footer').innerText()));
+await page.unroute('**/*strategyRuns.start*');
+await t.snap('start-error');
