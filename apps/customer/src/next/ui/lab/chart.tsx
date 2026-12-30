@@ -10,7 +10,7 @@ import type { LabPoint, LabResult, LabTrade } from '../../plug/lab.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { useSize } from '../columns/kit.tsx';
 import { tint, useLook } from '../glass/tone.ts';
-import { dollars, ENDED, exact, figure, heldFor, shortDay, day, toneIn, toneOf } from './words.ts';
+import { dollars, ENDED, exact, figure, heldFor, shortDay, day, dayAmong, toneIn, toneOf } from './words.ts';
 
 export interface Side {
   readonly name: string;
@@ -297,7 +297,7 @@ export function LabChart({ result: r, coin, from, until, beside = null, kept = n
       <p className="lab-key" aria-live="polite">
         {point && point.t <= until ? (
           picked ? (
-            <TradeSaid one={picked} of={r.list.length} coin={coin} />
+            <TradeSaid one={picked} list={r.list} coin={coin} />
           ) : (
             <>
               <b>{day(point.t)}</b>
@@ -428,17 +428,18 @@ export function Past({ line, phone = false }: { line: readonly LabPoint[]; phone
     </div>
   );
 }
-function TradeSaid({ one, of, coin }: { one: LabTrade; of: number; coin: string }): JSX.Element {
+function TradeSaid({ one, list, coin }: { one: LabTrade; list: LabResult['list']; coin: string }): JSX.Element {
   const digits = (p: string): string => priceWords(p, toPixel(p) >= 1000 ? '1' : toPixel(p) >= 1 ? '0.01' : '0.00001');
   return (
     <>
       <b>
-        Trade {one.n} of {of}
+        Trade {one.n} of {list.length}
       </b>
       <span className={toneOf(one.net)}>{exact(one.net)}</span>
       <span>
-        {one.side === 'long' ? 'Bought' : 'Shorted'} {coin} at ${digits(one.entry)} on {shortDay(one.inAt)}, out at ${digits(one.exit)}{' '}
-        {ENDED[one.ended]} after {heldFor(one.outAt - one.inAt)}
+        {one.side === 'long' ? 'Bought' : 'Shorted'} {coin} at ${digits(one.entry)} on{' '}
+        {dayAmong(list[0]!.inAt, list.at(-1)!.inAt)(one.inAt)}, out at ${digits(one.exit)} {ENDED[one.ended]} after{' '}
+        {heldFor(one.outAt - one.inAt)}
       </span>
     </>
   );

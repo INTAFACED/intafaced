@@ -746,7 +746,8 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   const { sums, frees } = givesBack(f, wanted);
   /** Each exit it keeps gets an answer of its own, so the cancel answers for itself alone. */
   const cancelled = (some: readonly string[]) => {
-    if (some.length !== ids.length || (holds.length > 0 && some.length > 1)) return `${some.length} ${coin} orders are cancelled.`;
+    if (some.length !== ids.length || (holds.length > 0 && some.length > 1))
+      return some.length === 1 ? `1 ${coin} order is cancelled.` : `${some.length} ${coin} orders are cancelled.`;
     return holds.length > 0 ? `${shown(wanted[0]!.remaining)} ${coin} at ${shown(wanted[0]!.price)} is cancelled.` : words;
   };
   const wantedWaiting = new Set(
