@@ -1,2 +1,5 @@
-print((await page.locator('main').innerText()).replace(/\n+/g,' | ').slice(0,5000));
-await t.snap('follow-laptop');
+for (const name of ['One that gained, and you would have lost','One nobody can say anything about']) {
+  await page.getByRole('button',{name}).click(); await page.waitForTimeout(2500);
+  print(name, '=>', (await page.locator('main').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+  await t.snap('follow-'+name.split(' ').slice(-2).join('-'));
+}
