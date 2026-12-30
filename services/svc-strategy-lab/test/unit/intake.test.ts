@@ -39,6 +39,33 @@ describe('plain words', () => {
     const up = refusal(() => words('buy bitcoin when it goes up, stop 5%')).problems?.[0]?.why;
     expect(up).toContain('how far');
   });
+  // Catches: the stop, which was understood, quoted as unknown (#20683), and an answer that is added at the end while the unknown words stay, because
+  // the quote stands nowhere in the text.
+  it.each([
+    ['the RSI is below 30 and whales are accumulating, stop 4%', 'whales are accumulating'],
+    ['the RSI is below 30 and whales are accumulating. Stop 4%', 'whales are accumulating'],
+    ['the RSI is below 30 and whales are accumulating with a 4% stop', 'whales are accumulating'],
+    ['the RSI is below 30 and whales are accumulating stop 4%', 'whales are accumulating'],
+    ['whales are accumulating and the RSI is below 30, stop 4%', 'whales are accumulating'],
+    ['the RSI is below 30 and whales are accumulating on the 4 hour chart, stop 4%', 'whales are accumulating'],
+    ['the RSI is below 30 and Elon’s dog says “go”, $200 per trade, stop 4%', 'Elon’s dog says “go”'],
+    ['the RSI is below 30 and Whales buy 5% of supply, stop 4%', 'Whales buy 5% of supply'],
+    [
+      'the RSI is below 30 and the vibes on crypto Twitter are really very good today, stop 4%',
+      'vibes on crypto Twitter are really very good today',
+    ],
+  ])('quote only what could not be read, so that an answer can take its place: %s', (when, quote) => {
+    const text = `Buy SOL when ${when}`;
+    expect(refusal(() => words(text)).problems).toEqual([{ line: 1, text: quote, why: expect.any(String) }]);
+    expect(words(text.replace(quote, 'volume is above 1000')).strategy).toMatchObject({ coin: 'SOL', stopPercent: '4' });
+  });
+  it('quote all that a "not" speaks of, and nothing where the words simply end', () => {
+    const quoted = (text: string) => refusal(() => words(text)).problems?.[0]?.text;
+    expect(quoted("Don't buy BTC when the RSI is above 70, stop 4%")).toBe("Don't buy BTC when the RSI is above 70");
+    expect(quoted('Buy BTC when price falls 5% in a while, stop 4%')).toBe('5%');
+    expect(quoted('When the moon is full buy BTC, stop 4%')).toBe('the moon is full');
+    expect(quoted('Buy BTC when the RSI is below. Stop 4%')).toBe('');
+  });
   it('become the strict format, and the format is read back', () => {
     const d = words(AVERAGES);
     expect(d.strategy).toMatchObject({ coin: 'BTC', interval: '1h', size: { usd: '200' }, stopPercent: '3' });
@@ -99,7 +126,7 @@ describe('plain words', () => {
 
   const REST = '3% stop. $200 per trade.';
   it.each([
-    [`Buy BTC on the 1 hour chart when Mercury is in retrograde. ${REST}`, 'lab.not_understood', 'mercury'],
+    [`Buy BTC on the 1 hour chart when Mercury is in retrograde. ${REST}`, 'lab.not_understood', '"Mercury is in retrograde"'],
     [`Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA unless it rains. ${REST}`, 'lab.not_understood', 'rains'],
     [`Buy BTC on the 1 hour chart when the 20 EMA does not cross above the 50 EMA. ${REST}`, 'lab.not_understood', 'does not'],
     [`Buy BTC on the 1 hour chart when the EMA is below 30. ${REST}`, 'lab.not_understood', 'length'],
@@ -263,7 +290,7 @@ describe('plain words', () => {
     ['when price is above 3. Risk $200 per trade', 'risk'],
     ['when price is above 3. Up to $200 per trade', 'one more condition'],
     ['when price is above 3. No stop', 'no stop'],
-    ['when price is above 3. Take profit at 6% and 10%', '10 percent'],
+    ['when price is above 3. Take profit at 6% and 10%', '"10%"'],
   ])('means what it says or is refused: Buy %s', (text, expected) => {
     const read = () => words(`${START} Buy ${text}.`);
     if (typeof expected !== 'string') return expect(read().strategy.signal).toMatchObject({ enterLong: expected });

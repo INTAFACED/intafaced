@@ -13,7 +13,7 @@ import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type 
 import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
-import { countsAs, unexplained } from './coins';
+import { cameBefore, countsAs, unexplained } from './coins';
 import { copyReadAt } from './copied';
 import type { Have } from './have';
 import { coinsBehind, have, holdings as own } from './index';
@@ -474,6 +474,7 @@ function groundNow(key: string, firstOnly: boolean) {
     return madeOf(all.map(pnlOf), pnlOf(whole), (i) => (one ? aheadOf(all[i]!, whole, moved) : ZERO));
   });
   const seenOnly = kept(readable);
+  const reached = kept(({ moved, passages }: Pick<Listed, 'moved' | 'passages'>) => cameBefore(moved, passages));
   const dollarsOf = perObject((moved: readonly Moved[]) =>
     moved.map((one) => ({ ...one, legs: one.legs.filter((leg) => isDollar(leg.asset)) })),
   );
@@ -507,6 +508,7 @@ function groundNow(key: string, firstOnly: boolean) {
       return { missing: 'unread', why: 'What you have now isn’t known, so what changed it isn’t either.' };
 
     const { moved } = lists.value;
+    const known = reached({ moved, passages: lists.value.passages });
     const there = cameIn(moved);
     const here = holdings.filter((one) => one.where === 'trading' && !one.onItsWay);
     const drift = driftNow(there, holdings, held.value, all.value);
@@ -521,7 +523,7 @@ function groundNow(key: string, firstOnly: boolean) {
         ? { only: ['trading', 'wallet', 'protected', 'ideas', 'orders'] }
         : {};
     const dark = atExchange(of) ? '[]' : darkOf(get, new Set(hidden.map((one) => one.id)));
-    const counted = of === 'trading' ? dollarsOf(there) : seenOnly({ moved: atExchange(of) ? there : moved, dark });
+    const counted = of === 'trading' ? dollarsOf(there) : seenOnly({ moved: atExchange(of) ? there : known, dark });
     const lying = of === 'place' ? here : without ? holdings.filter((one) => one.where !== 'spending') : holdings;
     const aside = without ? sumOf(holdings.map((one) => (one.where === 'spending' ? (dec(one.value) ?? ZERO) : ZERO))) : ZERO;
     const counts: PastIn['has'] =
@@ -529,7 +531,7 @@ function groundNow(key: string, firstOnly: boolean) {
         ? [{ where: 'trading', asset: now.value.asset, amount: equity }]
         : lying.flatMap((one) => {
             const value = dec(one.value);
-            return value === null ? [] : countsAs(one, value, () => unexplained(one.where, holdings, moved), lists.value.passages);
+            return value === null ? [] : countsAs(one, value, () => unexplained(one.where, holdings, known), lists.value.passages);
           });
     // a coin that is only known by its name never has a price, and no move of it counts
     const unpriced = seen.value.gaps.flatMap(({ id, where, asset }) =>

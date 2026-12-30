@@ -231,7 +231,7 @@ function Over({ copying: c, copy }: { copying: Copying; copy: FollowCopy }): JSX
   if (copy.needsThem)
     return (
       <footer>
-        <button type="button" className="press" disabled={c.waits} onClick={() => void c.bringBack()}>
+        <button type="button" className="press" disabled={c.waits} onClick={() => void c.bringBack(true)}>
           {c.busy?.is === 'back' ? 'Waiting for your wallet' : 'Close its trades and bring its money back'}
         </button>
         <Said of={c.said} />

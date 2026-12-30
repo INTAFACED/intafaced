@@ -26,7 +26,19 @@ const made = (coins: Dec): Change => ({
 });
 
 /** What Home says on the phone, and beside it what the laptop's head says of the same moment. */
-function home({ day, longer, at = { is: 'now' }, since }: { day: Dec; longer: Dec; at?: Moment; since?: number }) {
+function home({
+  day,
+  longer,
+  at = { is: 'now' },
+  since,
+  began = null,
+}: {
+  day: Dec;
+  longer: Dec;
+  at?: Moment;
+  since?: number;
+  began?: number | null;
+}) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const box = document.createElement('div'),
     root = createRoot(box),
@@ -41,6 +53,7 @@ function home({ day, longer, at = { is: 'now' }, since }: { day: Dec; longer: De
     quotes: live({}),
     markets: live([]),
     worth: () => live([]),
+    began: live(began),
     change: (range) => live(made(range === '1D' ? day : longer)),
   });
   const times = partial<Times>({
@@ -74,6 +87,12 @@ it('counts the cents of a gain or a loss under a hundred dollars', () => {
   expect(home({ day: '-0.66', longer: '-2.56' }).phone).toMatch(/^−\$0\.66.*−\$2\.56 ?in a month$/);
   expect(home({ day: '-0.66', longer: '-0.31' }).phone).toContain('−$0.31');
   expect(home({ day: '-0.66', longer: '-250.99' }).phone).toContain('−$251');
+});
+// Catches: "+$1.88 in 24h" and "+$1.85 since you began" about the same few hours of a new account (main, 31 Dec 2026).
+it('says once what a new account made, as long as the last 24 hours are all there is', () => {
+  const hours = (n: number) => Date.now() - n * 3_600_000;
+  expect(home({ day: '1.88', longer: '1.85', began: hours(2) }).phone).toMatch(/^\+\$1\.88.*in 24h\s*$/);
+  expect(home({ day: '1.88', longer: '1.85', began: hours(25) }).phone).toContain('+$1.85');
 });
 // Catches: the same loss rounded away while the thumb stands on a moment of the past.
 it('counts them since a moment of the past as well, on both screens', () => {

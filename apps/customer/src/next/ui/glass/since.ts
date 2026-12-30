@@ -63,9 +63,10 @@ const LIES: Partial<Record<Holding['where'], string>> = {
 /** The coins that lie there since a moment nobody knows: what their price did is in no sum of what was made. Null: there are none, or no coin can be told by itself. */
 export function sinceUnknown(all: Change | null | undefined, holdings: Plug['holdings']): string | null {
   if (!all?.by) return null;
-  const out = countedIn(known(holdings.read()) ?? []).filter(
-      (h) => LIES[h.where] && h.asset !== 'USDC' && Number(h.value) && !all.by!.some((x) => x.where === h.where && x.asset === h.asset),
-    ),
+  // one of which a part went out again stands there with nothing made
+  const isIn = (h: Holding): boolean =>
+      all.by!.some((x) => x.where === h.where && x.asset === h.asset && (h.day !== null || Number(x.exact) !== 0)),
+    out = countedIn(known(holdings.read()) ?? []).filter((h) => LIES[h.where] && h.asset !== 'USDC' && Number(h.value) && !isIn(h)),
     names = [...new Set(out.map((h) => h.name ?? h.asset))],
     places = [...new Set(out.map((h) => LIES[h.where]!))];
   if (!names.length) return null;

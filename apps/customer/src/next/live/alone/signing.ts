@@ -33,7 +33,8 @@ export interface Start {
   readonly money: Dec;
   /** Where somebody begins anew. */
   readonly again: string;
-  readonly keep: () => void;
+  /** Writes it down before anything is asked. An answer: there is something in its way, and nothing begins. */
+  readonly first: (changed: () => boolean) => Promise<AloneStarted | null>;
   readonly drop: () => void;
   readonly call: (owner: string, signed: Signature | null) => Promise<ApiResult<Answer>>;
   /** What they haven't said yes to. Null: nothing. */
@@ -49,8 +50,19 @@ export interface SigningDeps {
   readonly wait: (ms: number) => Promise<void>;
 }
 
+export const no = (words: string, begun = false): AloneStarted => ({ is: 'no', words, begun });
+/** All tabs of a browser share this, so the same thing is being started in one of them at a time, however quick somebody is. */
+export async function inOneTab(what: string, work: () => Promise<AloneStarted>): Promise<AloneStarted> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (!locks) return work();
+  return locks.request(what, { ifAvailable: true }, (held) =>
+    held
+      ? work()
+      : no('It is being started in another tab right now, so nothing was started here. Go on there, or close that tab first.', true),
+  );
+}
+
 export function createSigning({ userId, address, venue: venueNow, sign: signs, wait }: SigningDeps) {
-  const no = (words: string, begun = false): AloneStarted => ({ is: 'no', words, begun });
   /** One signature, after everything in it was held against what the person read. */
   async function signed(
     typed: Typed,
@@ -87,7 +99,8 @@ export function createSigning({ userId, address, venue: venueNow, sign: signs, w
     if (owner === null) return no('Open your wallet first.', begun);
     if (venue === null) return no('The exchange couldn’t be asked right now. Try again in a moment.', begun);
     const changed = (): boolean => userId.read() !== user || address.read() !== owner;
-    one.keep();
+    const inItsWay = await one.first(changed);
+    if (inItsWay) return inItsWay;
     const done = signedBy(user);
     let signature: Signature | null = null,
       misses = 0;

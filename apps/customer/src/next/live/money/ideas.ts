@@ -215,7 +215,7 @@ export function countsIdeas(part: AlonePart): AlonePart {
       money.ends(end.is === 'trades');
       return end;
     },
-    async bringBack(id) {
+    async bringBack(id, closes) {
       const user = userId.read();
       const run =
         user === null
@@ -225,10 +225,10 @@ export function countsIdeas(part: AlonePart): AlonePart {
               .read()
               .data?.runs.find((one) => one.runId === id);
       const worth = dec(run?.made?.worth ?? run?.worth);
-      if (worth === null || worth <= ZERO) return part.bringBack(id);
+      if (worth === null || worth <= ZERO) return part.bringBack(id, closes);
       const money = movesOf(`idea-out:${id}:${Date.now()}`, { from: 'ideas', to: 'trading', amount: str(worth) });
       money.leaves();
-      const end = await part.bringBack(id);
+      const end = await part.bringBack(id, closes);
       money.ends(end.ok);
       return end;
     },

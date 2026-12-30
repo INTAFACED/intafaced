@@ -222,6 +222,26 @@ it('signs no larger amount than the one they said yes to', async () => {
   expect(one.signs).toHaveLength(1);
 });
 
+// Catches: twice the money behind one trader, from a second tab or another device whose copy this page hasn't heard of.
+it('starts none beside another copy of the same trader', async () => {
+  const one = open();
+  const say = (now: object | null) =>
+    (one.say.other = (path) =>
+      path === 'strategyRuns.list' ? (now === null ? lost : { ok: true, data: { runs: [{ ...RUN, runId: OTHER, ...now }] } }) : undefined);
+  for (const [now, words] of [
+    [{ state: 'running' }, 'You follow them already'],
+    [{ state: 'waiting' }, 'waits for your wallet there'],
+    [null, 'Nobody can say right now whether you follow them already'],
+  ] as const) {
+    say(now);
+    expect(await one.copies.start(ASK, () => undefined)).toMatchObject({ is: 'no', words: expect.stringContaining(words), begun: false });
+  }
+  expect([one.sent('/v1/follows').length, one.sent('strategyRuns.start').length, one.signs.length]).toEqual([0, 0, 0]);
+  // One that is over, and one of somebody else, stand in nobody's way.
+  say({ state: 'over' });
+  expect(await one.copies.start(ASK, () => undefined)).toEqual({ is: 'trades', id: ID });
+});
+
 // Catches: a second copy with money of its own because an answer got lost, the wallet said no, or the page was opened again.
 it('a lost answer and a turned down signature go on with the same one', async () => {
   const one = open();

@@ -30,7 +30,7 @@ export function followLater(follow: Later<FollowPart & { readonly copies: Follow
       },
       stop: (id) => ask((now) => now.copies.stop(id)),
       renew: (id) => ask((now) => now.copies.renew(id)),
-      bringBack: (id) => ask((now) => now.copies.bringBack(id)),
+      bringBack: (id, closes) => ask((now) => now.copies.bringBack(id, closes)),
     },
   };
 }

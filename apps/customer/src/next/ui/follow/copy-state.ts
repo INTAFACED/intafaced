@@ -88,7 +88,7 @@ export function useCopy(part: FollowPart, f: Follow) {
     /** One that was begun and never traded: it ends, and what lies on its account can go home. */
     takeBack: async (): Promise<void> => (begun ? end('stop', begun, copies.stop) : undefined),
     renew: async (): Promise<void> => (copy ? end('on', copy.id, copies.renew) : undefined),
-    bringBack: async (): Promise<void> => (copy ? end('back', copy.id, copies.bringBack) : undefined),
+    bringBack: async (closes = false): Promise<void> => (copy ? end('back', copy.id, (id) => copies.bringBack(id, closes)) : undefined),
   };
 }
 export type Copying = NonNullable<ReturnType<typeof useCopy>>;

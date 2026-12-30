@@ -2371,6 +2371,17 @@ it('offers day limits that fit the account and leave something of today', () => 
   expect(says('day limit 500', '28000')).toMatchObject({ is: 'you lost 28,000 USDC today, so new trades would stop now' });
   expect(says('day limit 500', '28000').next).toHaveLength(2);
   expect(says('day limit 40000', '28000')).toEqual({ is: '12,000 USDC left today · 3.1% of your account', next: [] });
+  // One dollar, or a thousand: no limit is prepared from a guess (#20693).
+  const rules = partial<Rules>({ dayLoss: { now: null, coming: null }, today: { lost: '0', trades: null, until: 1 }, met: null }),
+    box = new Command(basePlug({ rest: partial<NonNullable<Plug['rest']>>({ rules: live(rules) }) }), {
+      here: () => ETH.id,
+      open: () => undefined,
+    });
+  box.open();
+  for (const line of ['day limit 1.000', 'stop me at 1.000', 'day limit 1.000 from tomorrow']) {
+    box.type(line);
+    expect(box.read().rows, line).toMatchObject([{ title: 'Check the number', off: 'Type 1 or 1000.' }]);
+  }
   // Where the button of the sentence about such a day leads.
   for (const line of ['day limit 500 from tomorrow', 'day limit 500 tomorrow'])
     expect(says(line, '28000')).toEqual({
@@ -2697,6 +2708,19 @@ it('requires a complete route and keeps a refused payment on that route', () => 
     expect(choose(words), words).toMatchObject({ id: 'money', off: null });
     expect(preview).toHaveBeenLastCalledWith({ do: 'move', asset: 'USDC', amount: '100', from: 'trading', to: 'wallet' });
   }
+  // One dollar or a thousand, also where more words stand around it. A coin's own number stays what it says (#20693).
+  preview.mockClear();
+  for (const words of [
+    'withdraw 1.000 to',
+    'move 1.000 from wallet to trading',
+    'withdraw 1.000',
+    'ask ana for 1.000',
+    'split 1.000 with ana',
+  ])
+    expect(choose(words), words).toMatchObject({ title: 'Check the number', off: 'Type 1 or 1000.' });
+  expect(preview).not.toHaveBeenCalled();
+  choose('withdraw 1.000 eth');
+  expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ asset: 'ETH', amount: '1' }));
   expect(choose('move 50usdc to trading.')).toMatchObject({ id: 'money', off: null });
   expect(preview).toHaveBeenLastCalledWith({ do: 'move', asset: 'USDC', amount: '50', from: 'wallet', to: 'trading' });
   expect(choose(`withdraw 100 usdc from trading to ${address}`)).toMatchObject({

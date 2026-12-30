@@ -200,7 +200,7 @@ describe.each([
       { press, bringBack } = open(phone, [seen('a', 'holder')], { all: [over] });
     await press('Your last copy');
     await press('Bring its $987.59 back');
-    expect(bringBack.mock.calls).toEqual([['run']]);
+    expect(bringBack.mock.calls).toEqual([['run', false]]);
     act(() => root?.unmount());
     for (const [more, says] of [
       [{ holds: COPY.holds }, ['Close what it holds']],
@@ -231,7 +231,7 @@ describe.each([
     await over.press('Your last copy');
     expect(over.says()).toContain('Only your own wallet can.');
     await over.press('Close its trades and bring its money back');
-    expect(over.bringBack.mock.calls).toEqual([['run']]);
+    expect(over.bringBack.mock.calls).toEqual([['run', true]]);
   });
 
   // Catches: a copy that reads nothing any more and looks as if it followed.

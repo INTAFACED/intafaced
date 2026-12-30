@@ -103,6 +103,65 @@ it('keeps the original command and asks for an unambiguous dollar amount before 
   expect(typed('buy exactly 1.234 btc', true).draft).toMatchObject({ size: { in: 'base', amount: '1.234' } });
 });
 
+// Catches: "long btc risk 1.000 stop 2%" prepared as a risk of $1, because no word beside the number says dollars (#20693).
+it('asks the same of a number that only its place in the sentence makes dollars, in every language it reads', () => {
+  const said = (text: string, owns: boolean) => {
+    const box = new Command(plug, { here: () => null, open: () => undefined, ...(owns ? { owns: true as const } : {}) });
+    box.open();
+    box.type(text);
+    return box.read().rows;
+  };
+  for (const owns of [false, true]) {
+    for (const text of [
+      'long btc risk 1.000 stop 2%',
+      'long btc risk 1.000',
+      'long btc 1.000 risk stop 2%',
+      'long btc stop 2% risking 1.000',
+      'long btc risiko 1.000 stop 2%',
+      'long btc riskiere 1.000 stopp 2%',
+      'i want to go long btc and risk 1.000 with a 2% stop',
+    ])
+      expect(
+        said(text, owns).map((r) => r.off),
+        `${text} ${owns}`,
+      ).toEqual(['Type 1 or 1000.']);
+    expect(said('long btc risk 1.234 stop 2%', owns)).toMatchObject([{ title: 'Check the number', off: 'Type 1.2340 or 1234.' }]);
+    // What can be a number of coins as well is asked with all that it can be. Each answer is read as exactly that.
+    for (const [text, coins] of [
+      ['long btc 1.000 stop 2%', '1 btc'],
+      ['long btc with 1.000 stop 2%', '1 btc'],
+      ['long btc für 1.000 stop 2%', '1 btc'],
+    ] as const) {
+      const rows = said(text, owns);
+      expect(rows[0]?.off, text).toBe('Dollars or coins? $1, $1000, or 1 BTC ($50,000).');
+      const next = rows.flatMap((r) => (r.thing.is === 'more' ? [r.thing.line] : []));
+      expect(
+        next.slice(0, 3).map((line) => typed(line, owns).draft),
+        text,
+      ).toMatchObject([
+        { size: { in: 'quote', amount: '1' } },
+        { size: { in: 'quote', amount: '1000' } },
+        { size: { in: 'base', amount: '1' } },
+      ]);
+      expect(next[2]).toContain(coins);
+    }
+    // Prices, coins and percentages are what they say.
+    for (const [text, draft] of [
+      ['long btc risk 1000 stop 2%', { size: { in: 'risk', amount: '1000' } }],
+      ['long btc risk 1.0000 stop 2%', { size: { in: 'risk', amount: '1' } }],
+      ['long btc risk 1,000 stop 2%', { size: { in: 'risk', amount: '1000' } }],
+      ['long btc risk 1.001k stop 2%', { size: { in: 'risk', amount: '1001' } }],
+      ['long btc risk 1.000% stop 2%', { size: { in: 'risk', amount: '100' } }],
+      ['long btc risk 100 at 49.000k stop 48.000k target 61.000k', { price: '49000', stop: '48000', target: '61000' }],
+      ['long btc 1.234 btc stop 2%', { size: { in: 'base', amount: '1.234' } }],
+      ['long btc $1.2340 stop 2%', { size: { in: 'quote', amount: '1.234' } }],
+    ] as const)
+      expect(typed(text, owns).draft, `${text} ${owns}`).toMatchObject(draft);
+  }
+  for (const text of ['buy 1.000 of btc', 'buy btc with 1.000', 'buy btc for 1.000', 'kauf btc für 1.000', 'kaufe für 1.000 bitcoin'])
+    expect(said(text, true)[0]?.off, text).toMatch(/^Type 1 or 1000\.$|^Dollars or coins\? \$1, \$1000, or 1 BTC/);
+});
+
 // Catches: "buy $99.75 btc" with "It is yours" on the Mac beside a grey "-PERP" that Tab takes, and a question about two markets on the phone.
 it('takes the coin for "buy" and the future for "long", and offers nothing else behind the words', () => {
   for (const line of ['buy $99.75 btc', 'buy btc $99.75', 'get $99.75 bitcoin']) {

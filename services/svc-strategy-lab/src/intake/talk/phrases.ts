@@ -8,6 +8,8 @@ export class Unclear extends Error {
   constructor(
     readonly words: string,
     why: string,
+    /** The words are all that follows, and not only what is meant. */
+    readonly goesOn = false,
   ) {
     super(why);
   }
@@ -241,7 +243,7 @@ export class Phrases {
     return got;
   }
   fail(why: string): never {
-    throw new Unclear(asWritten(this.rest.split(' ').slice(0, 7).join(' ')), why);
+    throw new Unclear(asWritten(this.rest.split(' ').slice(0, 24).join(' ')), why, true);
   }
   note(why: string): void {
     if (!this.notes.includes(why)) this.notes.push(why);

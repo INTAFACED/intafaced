@@ -4,7 +4,12 @@
  * same press again finds what the first one did. Only a press starts or stops anything.
  */
 import { FOLLOW_BESIDE, FOLLOW_GET, FOLLOW_MAKE, type Follow } from '@intafaced/follow-contract';
-import { STRATEGY_RUNS_NOW, STRATEGY_RUNS_RESULT, STRATEGY_RUNS_START } from '@intafaced/contracts/trade-strategy-runs-procedures';
+import {
+  STRATEGY_RUNS_LIST,
+  STRATEGY_RUNS_NOW,
+  STRATEGY_RUNS_RESULT,
+  STRATEGY_RUNS_START,
+} from '@intafaced/contracts/trade-strategy-runs-procedures';
 import { sleep } from '@intafaced/contracts/sleep';
 import type { ZodType } from 'zod';
 import type { ApiClient, ApiResult } from '../../../shared/api';
@@ -14,7 +19,7 @@ import type { AlonePart, AloneStarted, AloneStep } from '../../plug/alone';
 import type { CopyAsk, CopyBeside, FollowCopies, FollowCopy } from '../../plug/follow-copy';
 import { GONE, isLost, OFF_HERE, SILENT, wordsAtStart, wordsOf, type Failure } from '../alone/said';
 import { holdsOf, isUnread, permissionOf, worthOf, type RunView } from '../alone/shape';
-import { AGAIN_MS, createSigning, type SigningDeps } from '../alone/signing';
+import { AGAIN_MS, createSigning, inOneTab, no, type SigningDeps } from '../alone/signing';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { AWAY, noOf } from './said';
@@ -247,11 +252,27 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
       await wait(ms);
     }
   }
+  /** Two copies of one trader would lose twice what the page says. Null: none stands or waits, here or on another device. The list on this page can be older. */
+  async function isOnlyOne(ask: CopyAsk): Promise<AloneStarted | null> {
+    const user = userId.read();
+    const list = await api().call(STRATEGY_RUNS_LIST, {});
+    if (userId.read() !== user) return no('Another account is open now. Nothing was started.');
+    if (!list.ok) return no('Nobody can say right now whether you follow them already, so nothing was started. Try again in a moment.');
+    const one = list.data.runs.find(
+      (r) => r.source === 'trader' && r.state !== 'over' && r.runId !== ask.id && r.name === nameOf(ask.look.address.toLowerCase()),
+    );
+    if (!one) return null;
+    return one.state === 'running'
+      ? no('You follow them already: you began it in another tab or on another device. Nothing more was started.')
+      : no('You began to follow them in another tab or on another device, and it waits for your wallet there. Nothing more was started.');
+  }
   async function begin(ask: CopyAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> {
     const isBegun = begun(ask.look.id) === ask.id,
       here = { id: ask.id, look: ask.look.id };
     if (userId.read() === null) return { is: 'no', words: 'Sign in first.', begun: isBegun };
     if (address.read() === null) return { is: 'no', words: 'Open your wallet first.', begun: isBegun };
+    const inItsWay = isBegun ? null : await isOnlyOne(ask);
+    if (inItsWay) return inItsWay;
     keep(here);
     const follow = await writtenDown(ask, isBegun);
     if ('is' in follow) return follow;
@@ -262,13 +283,16 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
         begun: isBegun,
         money: follow.terms.money,
         again: 'Press again to begin a new one.',
-        keep: () => keep(here),
+        first: async () => {
+          keep(here);
+          return null;
+        },
         drop: () => drop(ask.id),
         call: (owner, signed) =>
           api().call(STRATEGY_RUNS_START, {
             runId: ask.id,
             owner,
-            name: nameOf(follow.address),
+            name: nameOf(follow.address.toLowerCase()),
             source: 'trader',
             followId: ask.id,
             yes: { followId: ask.id, verdict: follow.verdict, terms: follow.terms },
@@ -332,7 +356,7 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
     start(ask, tell) {
       const now =
         going.get(ask.id) ??
-        begin(ask, tell)
+        inOneTab(`follow-start:${userId.read() ?? ''}:${ask.look.address.toLowerCase()}`, () => begin(ask, tell))
           .then((end) => {
             // Nothing of it stands anywhere, so it is no longer something to go on with.
             if ((end.is === 'no' || end.is === 'asks') && !end.begun) drop(ask.id);
@@ -359,8 +383,8 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
       refresh(id);
       return end;
     },
-    async bringBack(id) {
-      const end = await deps.alone.bringBack(id);
+    async bringBack(id, closes) {
+      const end = await deps.alone.bringBack(id, closes);
       refresh(id);
       return end;
     },
