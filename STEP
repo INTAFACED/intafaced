@@ -1,14 +1,13 @@
 const f=page.getByRole('form',{name:/Order for ETH/})
 await f.getByRole('combobox',{name:'Size in'}).click()
 await f.locator('[role=option][data-unit=loss]').click()
-await f.getByRole('textbox',{name:'Size',exact:true}).fill('50',{timeout:1800}).catch(()=>{})
-await f.getByRole('textbox',{name:/^Auto-sell price$/}).fill('2930',{timeout:1800}).catch(()=>{})
-await page.waitForTimeout(450)
-print((await f.ariaSnapshot()).slice(0,1020))
-const b=f.getByRole('button',{name:/^Review/})
-if(await b.isEnabled({timeout:1700})){await b.click();await page.waitForTimeout(500);print((await page.getByRole('dialog').last().innerText({timeout:1500})).slice(0,420));await page.keyboard.press('Escape')}
-print(await t.long('ETH',300,{stop:2930,leverage:5}))
-for(const line of ['what if ETH rises 10%','what if ETH rises 10 percent','what if ETH falls to 1400','what if ETH falls to 1,400','what can hurt me']){
- print([line,(await t.ask(line)).slice(0,260)]);await page.keyboard.press('Shift+Escape')
-}
-print(await t.close('ETH'))
+await f.getByRole('textbox',{name:/How much can you lose/}).fill('50',{timeout:2000})
+await f.getByRole('button',{name:/Details/}).click({timeout:1900}).catch(()=>{})
+await page.waitForTimeout(300)
+print((await f.ariaSnapshot()).slice(0,1100))
+const fields=f.getByRole('textbox');if(await fields.count()>1){await fields.nth(1).fill('2930');await page.waitForTimeout(300);print((await f.innerText()).slice(0,320))
+if(await f.getByRole('button',{name:/^Review/}).isEnabled()){await f.getByRole('button',{name:/^Review/}).click()
+ await page.waitForTimeout(600);print((await page.getByRole('dialog').last().innerText({timeout:1500})).slice(0,450));await page.keyboard.press('Escape')}}
+print(await t.long('BTC',300,{stop:58000}))
+for(const s of ['close BTC-USDC','close BTC-USDT','close BTC-PERP']) {print([s,(await t.ask(s)).slice(0,225)]);await page.keyboard.press('Shift+Escape')}
+print(await t.close('BTC'))
