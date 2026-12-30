@@ -1,7 +1,4 @@
 const main = () => page.getByRole('main').last();
-await main().getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(5000);
-await main().getByRole('button',{name:'I know that is too little to go by'}).click({timeout:5000}).catch(()=>{});
-const i = main().locator('input'); print('inputs', await i.count());
-for (const [n,v] of [[0,'500'],[1,'200'],[2,'20'],[3,'100']]) await i.nth(n).fill(v,{timeout:5000}).catch(e=>print('fill '+n+' '+e.message.slice(0,80)));
-await page.waitForTimeout(4000);
-const s0=(await main().innerText()).replace(/\n+/g,' | '); print(s0.slice(s0.indexOf('How much'), s0.indexOf('How much')+300), (await main().getByRole('button').allInnerTexts()).filter(x=>/trade|not now/i.test(x)));
+const b = main().getByRole('button',{name:'Let it trade',exact:true}); print('enabled', await b.isEnabled());
+await b.click({timeout:8000}); await page.waitForTimeout(20000);
+const s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const k=s.search(/frozen, so|turned down/i); print('RESULT', k<0? s.slice(0,1500) : s.slice(Math.max(0,k-500), k+400));
