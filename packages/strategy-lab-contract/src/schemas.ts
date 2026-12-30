@@ -388,11 +388,31 @@ export const marketReplySchema = z.strictObject({
   earliest: z.array(z.strictObject({ interval: intervalSchema, day: z.string() })),
 });
 
+/**
+ * A complete idea the lab can read, beside one it could not. `text` is sent as a draft from words when the person taps it, and is read back like
+ * any other: nothing runs without their yes. `changed` has to stand beside it, because it is never exactly what they said.
+ */
+export const OFFER_KINDS = ['almost', 'like_it', 'to_start'] as const;
+export const offerSchema = z.strictObject({
+  /**
+   * `almost`: their own idea, with something left out, filled in or decided. `like_it`: a rule of ours stands where the lab could not read
+   * theirs. `to_start`: nothing in the text was a rule, so this is a common idea to begin with.
+   */
+  kind: z.enum(OFFER_KINDS),
+  text: z.string().min(1),
+  /** What was left out, changed or filled in, in whole sentences. Never empty. */
+  changed: z.array(z.string()).min(1),
+});
+export type Offer = z.infer<typeof offerSchema>;
+export type OfferKind = Offer['kind'];
+
 /** A "no", in the shape of every service. `problems`: the lines of the text the lab didn't understand, with why. */
 export const refusalSchema = z.strictObject({
   code: z.string(),
   error: z.strictObject({ code: z.string(), message: z.string() }),
   problems: z.array(problemSchema).optional(),
+  /** Only for a text in words that could not become a draft: up to three ideas near it, the nearest first. */
+  offers: z.array(offerSchema).max(3).optional(),
   /** With `lab.collecting`: roughly how much longer it takes, measured on what came so far. Missing: not known. */
   waitSeconds: count.optional(),
 });

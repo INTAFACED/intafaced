@@ -232,7 +232,8 @@ describe('plain words', () => {
     ['when price is above 9, price is below 3', 'price is below 3'],
     ['when price is above the 50 SMA of ETH', 'of eth'],
     ['when the 20 bar average volume is above 5', 'volume is above 5'],
-    ['when the 1 hour RSI is above 50', 'one candle'],
+    ['when the 1 hour RSI is above 50', 'on the 1 hour chart'],
+    ['when price is above the 1 hour EMA', 'one candle'],
     // What "it" and an exit speak of.
     ['when the 14 RSI is below 30 and price is above 3. Sell when it is above 70', 'what \\"it\\" is'],
     ['when the 14 RSI is below 30. Sell when it goes higher', 'higher'],

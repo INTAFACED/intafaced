@@ -5,9 +5,8 @@ import type { App } from '../app.js';
 import { lower } from '../chain/chain.js';
 import { Refusal } from '../errors.js';
 
-/** A proof is worth so long. Our clock and the person's may differ by a minute. */
+/** A proof is worth so long. Its time is one that we gave, so none is ahead of our clock. */
 const PROOF_SECONDS = 600;
-const CLOCKS_DIFFER = 60;
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -28,8 +27,8 @@ export async function prove(
 ): Promise<LinkedWallets> {
   const wallet = walletIn(text);
   const age = nowSeconds() - input.at;
-  if (age > PROOF_SECONDS || age < -CLOCKS_DIFFER)
-    throw new Refusal('onchain_desk.proof_expired', 'This proof is too old. Ask for a new one and sign that.');
+  if (age > PROOF_SECONDS || age < 0)
+    throw new Refusal('onchain_desk.proof_expired', 'This proof is not from the last ten minutes. Ask for a new one and sign that.');
   const message = { statement: PROVES, wallet: getAddress(wallet), account: person, at: BigInt(input.at) };
   const signer =
     size(input.signature) === 65
