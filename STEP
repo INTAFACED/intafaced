@@ -30,7 +30,7 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-await page.goto('https://app.local-test.invalid/lab'); await t.settle(); await kit.wait(2500); print('LIST', g.oneLine(await g.see(page,'main.lab .lab-mine'),500));
-const s=page.getByRole('button',{name:'Stop everything',exact:true}); if(await kit.vis(s)) { await s.click(); await kit.wait(2500); print('PAGE', g.oneLine(await g.see(page,'main.lab'),900)); await t.snap('L63-all'); await page.getByRole('button',{name:'Back',exact:true}).click(); }
-await kit.wait(800); await page.locator('main.lab .alone-list .lab-idea').first().click(); await kit.wait(2500); print('RUN', g.oneLine(await g.see(page,'main.lab .lab-hero'),500)); print(await kit.pressable(page).then(x=>x.slice(-200))); await t.snap('L63-run');
-print('home', g.sumsOf(await (async()=>{await t.go('/home'); await kit.wait(1500); return g.see(page)})()).slice(0,14).join(' ; ')); await t.snap('L63-home');
+const names=Object.keys(g.ports||{}); print(names.join(','));
+print('orders chain', JSON.stringify(await g.wal(user))); print('pay chain A', await g.usdc(user), 'B', await g.usdc(g.b.user));
+// does search answer normally now that no idea trades any more (one thing changed)
+for (const q of ['am i safe','what can i lose today','how much money do i have','what trades by itself','how much eth do i have']) { await t.go('/home'); await kit.wait(900); await page.keyboard.press('Meta+k'); await kit.wait(700); await page.keyboard.type(q); await kit.wait(2600); print('Q',q,'=>', await g.dlg(page,420)); await page.keyboard.press('Escape'); await kit.wait(300); }
