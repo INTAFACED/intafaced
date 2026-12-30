@@ -661,7 +661,10 @@ class Story {
   private whose(): void {
     for (const fact of this.net.facts) {
       const presses = this.presses.filter(({ hashes }) => hashes.has(fact.hash));
-      expect(presses.length, `nobody confirmed ${fact.name}`).toBeGreaterThan(0);
+      expect(
+        presses.length,
+        `nobody confirmed ${fact.name} of ${this.who(fact.from)} in block ${fact.block}: ${fact.args.join()} ${fact.hash}`,
+      ).toBeGreaterThan(0);
       for (const press of presses)
         expect(fits(press, fact, this.at.coin), `${press.by.name} confirmed ${press.order.do}, and ${fact.name} went out`).toBe(true);
       if (fact.ok && this.net.turned === 0)
@@ -950,6 +953,10 @@ describe.skipIf(!reachable)('random stories of protected money', () => {
     forgetAll();
   });
   afterEach(async () => {
+    // The chain forgets its blocks and not what still waits, and that isn't the next story's.
+    const { pending, queued } = await tester().getTxpoolContent();
+    for (const { hash } of [pending, queued].flatMap((all) => Object.values(all)).flatMap((one) => Object.values(one)))
+      await tester().dropTransaction({ hash });
     await tester().setAutomine(true);
     await tester().revert({ id: each });
   });
