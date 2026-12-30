@@ -140,8 +140,6 @@ function act(does: () => unknown): unknown {
     return is;
   });
 }
-const T0 = performance.now.bind(performance), SPENT = new Map<string, [number, number]>();
-const spend = async <T,>(k: string, f: () => Promise<T>): Promise<T> => { const t = T0(); const r = await f(); const x = SPENT.get(k) ?? [0, 0]; SPENT.set(k, [x[0] + T0() - t, x[1] + 1]); return r; };
 const NOW = Date.UTC(2026, 11, 24, 12),
   HOUR = 3_600_000;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -2452,9 +2450,12 @@ async function changes(act: () => Promise<unknown>): Promise<boolean> {
   look();
   return moved;
 }
-const settle = (): Promise<void> => spend('settle', settle0);
-const settle0 = async (): Promise<void> => {
-  await act(async () => void vi.advanceTimersByTime(400));
+const TC = [0, 0, 0, 0, 0, 0], TT = [0, 0, 0, 0, 0, 0];
+const settle = async (): Promise<void> => {
+  // Where nothing waits for time, only the clock goes on.
+  { const n = vi.getTimerCount(); TC[Math.min(n, 5)]!++; if (n) { const t = performance.now(); await act(async () => void vi.advanceTimersByTime(400)); TT[Math.min(n, 5)]! += performance.now() - t; for (const [k] of [[1]]) void k; } }
+  if (vi.getTimerCount()) await act(async () => void vi.advanceTimersByTime(400));
+  else vi.advanceTimersByTime(400);
   // What the app fetches takes its turn, though it is here already.
   for (let i = 0; i < 5000 && /Opening…/.test(box.textContent!); i++) await act(() => new Promise((then) => setImmediate(then)));
 };
@@ -3568,17 +3569,17 @@ it.each(SCREENS)(
     boxesFull = _name === 'desk' || AS[_name] === 'desk';
     if (AS[_name]) {
       // Only what is new in this state is left to press.
-      await spend('as show ' + product, () => show(draw(plugOf())));
-      expect(await spend('pressAll as ' + product, () => pressAll(page, _name, anew))).toEqual([]);
+      await show(draw(plugOf()));
+      expect(await pressAll(page, _name, anew)).toEqual([]);
       met.screens++;
       return;
     }
     // What was asked for came late, and everything on the screen came alive with it…
     first = 'loading';
-    await spend('main show ' + product, () => show(draw(plugOf())));
+    await show(draw(plugOf()));
     await act(async () => answer());
     await settle();
-    const late = await spend('shown', async () => shown());
+    const late = shown();
     const asleep = [...box.querySelectorAll('button:disabled,button[aria-disabled=true]')].filter((b) => !isAway(b)).map(wordsOf);
     // With everything known a button waits only for a hand.
     expect(asleep.filter((w) => !WAITS.test(w))).toEqual([]);
@@ -3595,17 +3596,17 @@ it.each(SCREENS)(
       // On a page that only shows, nothing had to be chosen, so what is chosen first can go again.
       if (/activity|markets$/.test(_name)) all.unshift(again);
     }
-    for (const law of all) wrong.push(...(await spend('law ' + law.name + ' ' + product, law)));
+    for (const law of all) wrong.push(...(await law()));
     await act(async () => root.render(null));
     forget();
     // …and with another account's lists and another coin before it, nothing of those stays.
     first = 'another';
     const plug = plugOf();
-    await spend('main show ' + product, () => show((before ?? draw)(plug)));
+    await show((before ?? draw)(plug));
     await act(async () => answer());
-    await spend('main show ' + product, () => show(draw(plug)));
+    await show(draw(plug));
     expect(shown()).toEqual(late);
-    expect([...wrong, ...(await spend('pressAll full ' + product, () => pressAll(page, _name, anew)))]).toEqual([]);
+    expect([...wrong, ...(await pressAll(page, _name, anew))]).toEqual([]);
     met.screens++;
   },
 );
@@ -5104,6 +5105,4 @@ it('the laws met what they are about', () => {
   expect(met.asked).toBeGreaterThan(5);
 });
 
-it('DBG', () => {
-  expect([...SPENT].sort((a, b) => b[1][0] - a[1][0]).slice(0, 70).map(([k, [t, n]]) => `${k} ${n}x ${Math.round(t)}`)).toEqual(['none']);
-});
+it('DBG', () => { expect([TC.join(), TT.map(Math.round).join()]).toEqual(['none']); });
