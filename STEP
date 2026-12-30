@@ -1,0 +1,5 @@
+await t.go('/money');
+await page.waitForTimeout(5000);
+print((await kit.squash(page.locator('main').first())).slice(0,1500));
+print(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent).map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\s+/g,' ').trim()).join(' | ')));
+await t.snap('money');
