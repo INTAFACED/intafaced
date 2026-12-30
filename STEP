@@ -1,8 +1,6 @@
-const pop = () => page.locator('[role=menu], [role=dialog], .pop, [popover]').filter({visible:true});
-await page.getByRole('button',{name:'BTC, change market or group'}).click(); await kit.wait(800);
-await pop().getByRole('group',{name:'Changes market together with'}).getByRole('button').nth(1).click(); await kit.wait(800);
-await page.keyboard.press('Escape'); await kit.wait(500);
-await page.getByRole('button',{name:/^HYPE /}).filter({visible:true}).first().click(); await t.settle(); await kit.wait(2000);
-await t.snap('21-watch-sent-hype');
-const heads = await page.locator('.boxMark').filter({visible:true}).evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||'')+' ['+e.innerText.replace(/\s+/g,' ')+']'));
-return {url: page.url().replace(kit.PUBLIC,''), heads};
+print(await t.long('NEAR', 100, { stop: false }));
+print(await t.long('HYPE', 100, { limit: 40, stop: false }));
+await t.settle(); print(page.url().replace(kit.PUBLIC,''));
+await page.getByRole('button',{name:'Add a box'}).filter({visible:true}).first().click(); await kit.wait(1500);
+await t.snap('22-add-box');
+return (await page.locator('[role=menu], [role=dialog], .pop, [popover]').filter({visible:true}).allInnerTexts()).join(' / ');
