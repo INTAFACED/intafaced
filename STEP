@@ -1,4 +1,3 @@
-await page.getByLabel('You pay $').fill('100'); await page.waitForTimeout(2500);
+await page.getByRole('textbox',{name:'You pay $'}).fill('100',{timeout:8000}); await page.waitForTimeout(2500);
 await t.snap('buy-ticket');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700));
 print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(x=>/buy|hold|bitcoin/i.test(x))));
