@@ -1,4 +1,5 @@
-page.setDefaultTimeout(5000);
-const all = await page.locator('body').innerText();
-print((all.match(/.{0,120}(fee|Fee).{0,120}/g)||[]).join(' ## ').slice(0,900));
-const dlg = page.getByRole('dialog'); print(await dlg.count() ? (await dlg.allInnerTexts()).join(' ').replace(/\n+/g,' | ').slice(0,1200) : 'no dialog');
+page.setDefaultTimeout(6000);
+await page.getByRole('button',{name:'Close',exact:true}).first().click().catch(e=>print('no close'));
+await page.getByRole('button',{name:'Activity',exact:true}).first().click(); await t.draws(5);
+await t.snap('05-activity');
+print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
