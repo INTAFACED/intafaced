@@ -1,4 +1,12 @@
-print(await t.long('ETH', 100, { stop: 1400 }));
-await kit.wait(4000);
-print((await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,700));
-await t.snap('first-long');
+await page.getByRole('button',{name:/^Done/}).click();
+print((await t.long('ETH', 100, { stop: 1400, send: false })).slice(0,400));
+const h = await t.holdBack('orders/open', { fail: 503 });
+await page.getByRole('button',{name:/^Hold to long/i}).last().click({delay:1600});
+await kit.wait(6000);
+const say = async (m) => print(m, (await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,600));
+await say('WHILE FAILING:'); await t.snap('add-failing');
+print(await h.letGo());
+for (let i=0;i<4;i++){ await kit.wait(6000); await say(`+${(i+1)*6}s:`); }
+await t.snap('add-after');
+const b = await kit.venueBook(user);
+print(kit.bookLine(b));
