@@ -46,8 +46,9 @@ const NO_APP_DATA = toHex(0n, { size: 32 });
 const poll = (schedule: Hex) => thief.send(COW.poller.address, fundingCall(schedule));
 const stopSteps = async (c: Customer, id: Hex) =>
   (await w.ok<{ steps: Step[] }>('POST', `/v1/plans/${id}/stop`, { wallet: c.address })).steps;
+/** As the page does it: while something is still being counted, it asks again. */
 const withdrawal = (c: Customer, input: { othersAreDone?: boolean } = {}) =>
-  w.call<{ steps: Step[] }>('POST', `/v1/wallets/${c.address}/withdrawal`, input);
+  w.counted<{ steps: Step[] }>('POST', `/v1/wallets/${c.address}/withdrawal`, input);
 const refused = (code: string, message = '') => ({
   status: 409,
   body: { error: { code: `onchain_desk.${code}`, message: expect.stringContaining(message) } },
