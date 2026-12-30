@@ -3093,6 +3093,28 @@ describe('protected money', () => {
   }
   const value = <T>(one: { read(): unknown }): T => (one.read() as { value: T }).value;
 
+  // Catches: the total on the laptop $70 lower for a minute, without a word, after $70 went into an account that was made on the phone (main, 31 Dec 2026).
+  it('asks at once whether there is an account when another amount lies in the wallet, and not at every other read', async () => {
+    account('0xann', 'ann', '1000');
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    const lies = (amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] });
+    w.answers.set('wallet', lies('300'));
+    const accounts = w.store<unknown>(says()),
+      again = vi.fn(() => accounts.set(says(kept({}, '70'))));
+    (await load('./protected')).asksProtected({ accounts, paying: w.store([]), again } as never);
+    const money = await load('./index');
+    onTestFinished(money.ownAccount.watch(() => undefined));
+    const total = () => value<{ everything: string }>(money.ownAccount).everything;
+    const wallet = [...w.readings].find(([key]) => key.startsWith('next-wallet:'))![1];
+    wallet.set(lies('300'));
+    await Promise.resolve();
+    expect([total(), again.mock.calls.length]).toEqual(['1300', 0]);
+    wallet.set(lies('230'));
+    await Promise.resolve();
+    expect([total(), again.mock.calls.length]).toEqual(['1300', 1]);
+  });
+
   // Catches: "All your money" $3,000 lower after somebody moved $3,000 to where nobody can take it (main, 30 Dec 2026).
   it('counts in the total, as a place of its own from which nothing leaves by a form', async () => {
     account('0xann', 'ann', '1000');

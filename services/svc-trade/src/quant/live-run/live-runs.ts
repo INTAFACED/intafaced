@@ -21,6 +21,7 @@ import {
   subAccountTransferAssetOf,
 } from '@intafaced/venue-contracts';
 import { isExplicitDevOrTest } from '@intafaced/config';
+import { STRATEGY_AGENT } from '../../venue/account-use.js';
 import { strategySwitch as switchOf, type Decision } from '../../venue/by-itself.js';
 import { assertPlaceEligible } from '../../spot/place-eligibility.js';
 import { agentAddressFor, agentKeyFor, runAgentId } from '../../venue/agent-key.js';
@@ -232,8 +233,6 @@ export interface LiveRunDetail extends LiveRunView {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 const TEN_THOUSAND = parseAmount('10000');
-/** One name for every strategy on an account: the permission of the next one takes the place of the last one's, so they never add up. */
-const SIGNAL_AGENT = 'strategy';
 const TWO = parseAmount('2');
 const STOPPABLE: readonly LiveRunState[] = ['running', 'unknown'];
 
@@ -477,7 +476,7 @@ export class LiveRuns {
       await this.deps.door.assertOwnerConnected(principal, owner, {
         kind: 'approve_agent',
         agentAddress,
-        agentName: SIGNAL_AGENT,
+        agentName: STRATEGY_AGENT,
         validUntil: null,
       });
     const plan: LiveRunPlanBlock[] = version.blocks.map((b) => ({ side: b.side, symbol: b.symbol, qty: parseAmount(b.qty) }));
@@ -516,7 +515,7 @@ export class LiveRuns {
       await this.askPermission(
         principal,
         { strategyId, runId, owner, subAccount, agentAddress },
-        { agentName: SIGNAL_AGENT, validUntil: agentValidUntil(now, venue.venue.agentValidityMaxMs) },
+        { agentName: STRATEGY_AGENT, validUntil: agentValidUntil(now, venue.venue.agentValidityMaxMs) },
       );
     const stored = await this.deps.store.insertOnce({
       userId: principal.userId,
@@ -658,7 +657,7 @@ export class LiveRuns {
         }
         const validUntil = await this.permissionEnds(principal, r, venue);
         const answer = await this.askPermission(principal, r, {
-          agentName: isSignals ? SIGNAL_AGENT : `algo-${r.runId.slice(0, 8)}`,
+          agentName: isSignals ? STRATEGY_AGENT : `algo-${r.runId.slice(0, 8)}`,
           validUntil,
         });
         next = { actionKey: answer.actionKey, prepared: answer.prepared, signed: answer.signed };
@@ -692,7 +691,7 @@ export class LiveRuns {
     const { door, store, signals, now } = this.deps;
     if (!signals) return null;
     const addressOf = ({ userId, runId }: LiveRunRecord, no: number) => agentAddressFor(this.seed(), userId, runAgentId(runId, no));
-    return (this.permissions ??= new RunPermissions({ door, store, now, agentName: SIGNAL_AGENT, addressOf, refuse: fail }));
+    return (this.permissions ??= new RunPermissions({ door, store, now, agentName: STRATEGY_AGENT, addressOf, refuse: fail }));
   }
 
   /** Asked for again under the same run, it is the same permission. */
