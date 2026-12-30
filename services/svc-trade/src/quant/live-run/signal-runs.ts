@@ -336,10 +336,24 @@ export class SignalRuns {
 
   /** When their limit was first seen reached today, whether the desk saw it or a run. */
   private async reachedToday(person: PersonKey, rule: DailyLossRecord): Promise<Date | null> {
+    return this.reachedIn(rule, (await this.store.person(person)).reachedAt);
+  }
+
+  private reachedIn(rule: DailyLossRecord, byRuns: Date | null): Date | null {
     const since = startOfUtcDay(this.deps.now());
-    const byRuns = (await this.store.person(person)).reachedAt;
     const all = [reachedOn(rule, since), byRuns !== null && byRuns >= since ? byRuns : null].filter((at) => at !== null);
     return all.toSorted((x, y) => +x - +y)[0] ?? null;
+  }
+
+  /** Their own limit can be changed or reached between the look and the order. Then it is all read again. */
+  private isStill(
+    figures: { readonly limit: Amount | null; readonly reached: boolean },
+    kept: DailyLossRecord | null,
+    byRuns: Date | null,
+  ) {
+    const rule = kept && inForce(kept, this.deps.now());
+    if (!rule?.active) return figures.limit === null;
+    return rule.active.limit === figures.limit && (this.reachedIn(rule, byRuns) !== null) === figures.reached;
   }
 
   private async personNow(venue: UserVenue, r: LiveRunRecord, own: AccountNow) {
@@ -516,6 +530,7 @@ export class SignalRuns {
         limitsVersion: held.version,
         at,
         now: this.deps.now,
+        isStill: ({ rule, reachedAt }) => this.isStill(personFigures, rule, reachedAt),
         judge: (reserved) =>
           openingRefusal(
             held.limits,
