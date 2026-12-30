@@ -1,12 +1,4 @@
-const b = globalThis.b;
-await b.page.getByRole('button',{name:'People',exact:true}).or(b.page.getByRole('tab',{name:'People'})).first().click();
-await b.page.waitForTimeout(5000);
-const txt = await kit.squash(b.page.locator('body'));
-globalThis.bh = txt.match(/You are (@[\w]+)/)?.[1]; print('B is', globalThis.bh);
-await page.getByRole('button',{name:'People',exact:true}).or(page.getByRole('tab',{name:'People'})).first().click();
+await page.getByRole('button',{name:new RegExp(globalThis.bh)}).first().click().catch(async e=>{print(kit.why(e)); await page.getByText(globalThis.bh,{exact:true}).last().click();});
 await page.waitForTimeout(3000);
-await page.getByRole('textbox',{name:/^To/}).first().fill(globalThis.bh);
-await page.getByRole('textbox',{name:/They get|Amount/}).first().fill('12.34').catch(e=>print('amt',kit.why(e)));
-await page.getByRole('textbox',{name:/^For/}).first().fill('lunch').catch(e=>print('for',kit.why(e)));
-await page.waitForTimeout(3000);
-await t.snap('a-payform');
+print(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent).map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\s+/g,' ').trim()+(x.disabled?'[off]':'')).filter(s=>/Pay|Send|Say|Review|\$12/.test(s)).join(' | ')));
+await t.snap('a-picked');
