@@ -1,5 +1,9 @@
 t = await home('phone'); page=t.page;
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}});
+await page.evaluate(()=>Object.keys(localStorage).filter(k=>/key|protected/i.test(k))).then(k=>print(k.join(' ')));
 await page.getByRole('button',{name:/Protected money|Protect your money/}).first().click(); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:'I lost my main key'}).first().click(); await page.waitForTimeout(6000); await t.snap('lost');
-let b=await page.locator('body').innerText(); const i=b.lastIndexOf('I lost'); print(b.slice(-1400));
+await page.getByRole('button',{name:'I lost my main key'}).first().click(); await page.waitForTimeout(6000); await t.snap('lost-ask');
+let b=await page.locator('body').innerText(); print(b.slice(b.lastIndexOf('I lost my main key')).slice(0,900));
 print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-6).join(' | '));
