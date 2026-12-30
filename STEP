@@ -1,6 +1,6 @@
-await t.go('/money').catch(e=>print(e.message));
-print(page.url().replace(/https?:\/\/[^/]+/,''));
-await page.goto(new URL('/pro', page.url()).href).catch(e=>print(e.message));
-await page.waitForTimeout(6000);
-print(page.url().replace(/https?:\/\/[^/]+/,''), await page.viewportSize());
 await t.snap('start');
+await page.goto(new URL('/pro', page.url()).href);
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,200).replace(/\s+/g,' '));
+print(await page.getByRole('link').allInnerTexts().then(a=>a.join('|')));
+print((await page.getByRole('button').allInnerTexts()).join('|').slice(0,600));
