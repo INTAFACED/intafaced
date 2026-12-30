@@ -1,24 +1,6 @@
 page.setDefaultTimeout(8000);
-const seen = globalThis.seen = { n: 0, log: [] };
-await page.route(/strategyRuns\.start/, async (rt) => {
-  seen.n++;
-  const body = rt.request().postData() || '';
-  if (body.includes('signed') && body.includes('open_account') && !seen.dropped) {
-    seen.dropped = true;
-    const r = await rt.fetch(); seen.log.push('call ' + seen.n + ' reached server ' + r.status() + ', answer dropped');
-    return rt.abort('connectionreset');
-  }
-  const r = await rt.fetch(); const txt = await r.text();
-  seen.log.push('call ' + seen.n + ' ' + r.status() + ' ' + (body.includes('signed') ? 'signed ' : '') + txt.replace(/0x[0-9a-fA-F]{8,}/g,'0x..').slice(0,160));
-  return rt.fulfill({ response: r, body: txt });
-});
-await page.getByLabel('One trade is worth').fill('300');
-await page.getByLabel('Stop after losing in a day').fill('30');
-await page.getByLabel('Stop after losing in all').fill('60');
-await page.getByText('I know this may be luck').click();
-await t.draws(3);
-await page.getByRole('button',{name:'Let it trade',exact:true}).click();
-await page.waitForTimeout(20000);
-await t.snap('13-starting');
+const u = await page.evaluate(() => performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/strateg|quant|trpc|\/v1\//i.test(n)).slice(-12));
+print(u.map(x=>x.replace(/0x[0-9a-fA-F]{8,}/g,'0x..').slice(0,150)));
 print(seen.log);
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = a.indexOf('How much may it use'); print(a.slice(Math.max(0,i-200), i+1500));
+const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = a.indexOf('What your wallet may be asked for'); print(a.slice(Math.max(0,i-300), i+500));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>/trade|Take|Again|Go on|Start/i.test(x)).slice(0,12));
