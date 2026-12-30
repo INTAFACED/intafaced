@@ -189,6 +189,29 @@ it('an answer from before Bitcoin stood in it still opens, alone and in the list
   expect(await ask('anna', 'GET', '/v1/looks')).toMatchObject({ status: 200, body: { looks: [{ id }] } });
 });
 
+// Catches: "$474.05 to $371,444.85" on the page and in the list, for as long as somebody keeps an answer from before nobody could say that any more.
+it('an old answer that rests on a guess about their money says that nobody can say, without a new reading', async () => {
+  const { ask, create, ready } = service();
+  const { id } = await create('anna', HOLDER);
+  const { answer, soFar } = await ready('anna', id);
+  const page = async () => lookSchema.parse((await ask('anna', 'GET', `/v1/looks/${id}`)).body);
+  const keep = (more: object) => sql`UPDATE looks SET answer = answer || ${sql.json(JSON.parse(JSON.stringify(more)))} WHERE id = ${id}`;
+  expect(soFar).toBeNull();
+  const asked = exchange.asked.length;
+  const between = { least: '474.05', most: '371444.85' };
+  // The control: whose money is known had just this range.
+  await keep({ verdict: 'unclear', left: '474.05', between, guessed: null });
+  expect((await page()).answer).toMatchObject({ verdict: 'unclear', between });
+  await keep({ guessed: { positions: 345, otherLeft: '491.2' } });
+  const now = await page();
+  expect(now.answer).toMatchObject({ verdict: 'cannot', cannot: 'no_worth', left: null, between: null, delays: [], starts: [], worth: [] });
+  // What they made themselves is certain, and still told beside it.
+  expect(now.soFar?.trader).toEqual(answer?.trader);
+  expect(JSON.stringify([now, (await ask('anna', 'GET', '/v1/looks')).body])).not.toContain('371444');
+  expect((await ask('anna', 'GET', '/v1/looks')).body).toMatchObject({ looks: [{ id, short: { verdict: 'cannot', between: null } }] });
+  expect(exchange.asked).toHaveLength(asked);
+});
+
 // Catches: one person finding out what another one looked at, or that they did.
 it('a look belongs to one person, and to everybody else it is not there', async () => {
   const { ask, create, ready } = service();
