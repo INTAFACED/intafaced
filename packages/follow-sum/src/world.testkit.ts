@@ -93,6 +93,7 @@ export function world(seed: number, trades = 200): Tape {
     open: [...held].map(([coin, size]) => ({ coin, size })),
     funding,
     worth: [{ atMs: START, worth, made: 0n }],
+    moves: [],
     markets,
     bars,
   };
