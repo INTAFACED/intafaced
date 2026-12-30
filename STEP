@@ -68,16 +68,14 @@ await fill('Auto-sell price',btc?'48950':'1420');await W(450);print('prepared',n
 };
 const selected=async(c,tag)=>{await K('Control+k');await page.keyboard.type('compare btc eth',{delay:25});await W(950);const ans=await txt(dial);print('compare',ans.slice(0,650));check(ans.includes('Open '+c),'comparison offers '+c);const chooseEthFirst=ans.indexOf('Open ETH')<ans.indexOf('Open BTC');await trace('initial');await K((c==='ETH')===chooseEthFirst?'Enter':'Control+Enter',800);await report(tag);check((await inspected()).focus[0]==='BODY'&&await back.isVisible(),'focus outside controls');await trace('selection')};
 const showReview=async tag=>{const prior=await inspected();check(prior.focus[0]==='BODY'||prior.focus[1]==='Size','only using neutral focus or Size');await page.keyboard.press('Enter');await W(880);print(tag,await inspected());await trace(tag+' events ms');if(!await dial.isVisible()){print('NO REVIEW',await forms());return}print('review',tag,(await txt(dial)).slice(0,620));await t.snap(tag);await K('Escape',520);check(!await dial.isVisible(),'dismissed without confirming')};
-{
-check(!await dial.isVisible(),'no open dialog');
-await setMarket(1,'ETH',true);await setMarket(2,'BTC',false);await choose(1,'ETH');await choose(2,'BTC');await report('19-reverse');
-await K('Control+k');await page.keyboard.type('btc',{delay:30});await W(1150);const ans=await txt(dial);print('BTC search',ans.slice(0,300));check(ans.includes('Open BTC'),'Open BTC selected');await K('Enter',720);await report('20-btc-selected');await trace('BTC chosen');
-await showReview('21-btc-bare');await probe('22-shift-q','Shift+q');await showReview('23-btc-size');
-for(const n of [1,2]){await form(n).locator('[data-label="Size"] input').click();await W(180);await showReview('24-size-'+n)}
-await report('25-reversed-unchanged');
-} {
-check(!await dial.isVisible(),'no open dialog');await menu(1).click();await page.getByRole('button',{name:/^Fill the desk/}).click();await W(750);await report('26-hidden');
-await K('Control+k');await page.keyboard.type('btc',{delay:30});await W(850);const ans=await txt(dial);print('BTC search',ans.slice(0,300));check(ans.includes('Open BTC'),'Open BTC selected');await K('Enter',720);await report('27-hidden-selected');await trace('BTC chosen');await probe('hidden-Shift-Q','Shift+q');await showReview('28-hidden-Enter');await report('29-hidden-after');print('build at exit',kit.readStatus().sha,await page.evaluate(()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,platform:navigator.platform})));
+if((await forms()).some(f=>!f.shown)){await menu(1).click();await page.getByRole('button',{name:/^Back to the desk/}).click();await W(750)}
+await report('30-visible');
+for (const n of [1,2]){
+const input=form(n).locator('[data-label="Size"] input');await input.click();const was=await input.inputValue();await K('Shift+q',260);print('inside Size',n,was,await input.inputValue(),await inspected());
+if((await input.inputValue())!==was){await input.fill(was);await W(200)}
+await K('Tab',220);print('after Tab',await inspected());await trace('focus on '+n);
+await K('Shift+q',300);print('shortcut away from text on '+n,await inspected());await trace('shortcut from focus '+n);
 }
+await report('31-final');print('final build',kit.readStatus().sha);check(kit.readStatus().sha===sha&&kit.HOST==='app.local-test.invalid','isolated build unchanged');
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
