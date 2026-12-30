@@ -1,5 +1,8 @@
-const log = []; const t0 = Date.now();
-const on = r => { if (/\/together/.test(r.url())) log.push([((Date.now()-t0)/1000).toFixed(1), decodeURIComponent((r.url()+' '+(r.postData()||'')).split('/together')[1]).match(/strategyRuns\.\w+|acting|strateg\w*/g)?.join('+')]); };
-page.on('request', on); await page.waitForTimeout(13000); page.off('request', on);
-print(JSON.stringify(log));
-print((await page.locator('main, body').first().innerText()).replace(/\s+/g,' ').split('Stop it')[1]?.slice(0,330));
+const b = n => page.getByRole('button',{name:n}).filter({visible:true}).first();
+await b('Back').click(); await page.waitForTimeout(1000);
+if (await b('New idea').count()) { await b('New idea').click(); await page.waitForTimeout(1000); }
+await b(/^Follow the trend/).click(); await page.waitForTimeout(2000);
+for (const name of [/^Read it back/, /^Yes, test|^Yes|^Test it/]) { if (await b(name).count()) { await b(name).click(); await page.waitForTimeout(8000); } }
+await page.waitForTimeout(6000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,600));
+print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)).filter(Boolean).join(' | ')));
