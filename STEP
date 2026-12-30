@@ -1,4 +1,6 @@
-for (let i=0;i<8 && globalThis.seen.length<2;i++) await page.waitForTimeout(5000);
-print(globalThis.seen.length, globalThis.seen.slice(1));
+await page.unroute(/strateg/i);
 const d = page.locator('[aria-label="Let it trade by itself"]').first();
-print((await d.innerText().catch(()=>(''))).slice(-400));
+await d.getByRole('button', { name: 'Take it back' }).click();
+await page.waitForTimeout(8000);
+print((await d.innerText().catch(()=>('(closed)'))).slice(0,900));
+await t.snap('taken-back');
