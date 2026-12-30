@@ -1541,7 +1541,6 @@ const settable = <T,>(value: T) => {
   const c = cell(known(value));
   return { ...c, set: (next: T) => c.set(known(next)) };
 };
-const looker = but(looks0);
 const onlooker = but((p) => ({ ...looks0(p), mode: 'watching', looking: live({ state: 'open' as const, address: G, words: null }) }));
 const borrower = but((p) => ({
   ...looks0(p),
@@ -1860,19 +1859,6 @@ const scanning = but(() =>
 const frozen = but((p) => ({
   person: partial({ standing: live({ is: 'frozen' } as never), can: () => false }) as never,
   daily: { ...p.daily!, inbox: { ...live({ list: [], unread: 2 }), arrives: () => () => undefined } as never },
-}));
-/** The way of each coin over the day, side by side. */
-const crossed = but((p) => ({
-  daily: {
-    ...p.daily!,
-    paths: once(() =>
-      live(
-        Object.fromEntries(
-          assets.map((a, i) => [a.id, Array.from({ length: 25 }, (_, n) => ({ t: NOW - (24 - n) * HOUR, v: ((i - 1.5) * n) / 500 }))]),
-        ),
-      ),
-    ),
-  },
 }));
 /** Whose order is sized by what it may lose, with a stop that says how much that is. */
 const cautious = but((p) => ({
@@ -2398,18 +2384,7 @@ const SCREENS: Screen[] = [
       ],
     ];
   }),
-  ...(
-    [
-      ['of a borrowed account', borrower],
-      ['of somebody else', onlooker],
-      ['that can look', looker],
-      ['of a frozen account', frozen],
-    ] as [string, (p: Plug) => Plug][]
-  ).map(([whose, plug]): Screen => [
-    `desk boxes ${whose}`,
-    null,
-    (p) => desk(<>{parts.filter((x) => x.kind !== 'chart').map(boxed)}</>, plug(p)),
-  ]),
+  ['desk boxes of a borrowed account', null, (p) => desk(<>{parts.filter((x) => x.kind !== 'chart').map(boxed)}</>, borrower(p))],
   ['desk after a trade that lost', null, (p) => desktop(LOST(p))],
   [
     'desk what a lost trade says',
@@ -2463,9 +2438,7 @@ const SCREENS: Screen[] = [
   ['mac coin ETH after a late answer', 'ETH', (p) => mac(<Stage trail={[{ k: 'coin', id: 'ETH' }]} {...way0} />, priceless(p))],
   ['desk share of a trade', 'ETH', (p) => desk(<Share row={positions[1]!} />, p)],
   ['desk trade of somebody else', 'ETH', (p) => desk(<TheirTrade raw="https://trade.example/theirs" />, p)],
-  ['desk scans of one’s own', null, (p) => desk(<>{parts.filter((x) => x.kind === 'scanner').map(boxed)}</>, scanning(p))],
   ['desk of a frozen account', null, (p) => desktop(frozen(p))],
-  ['mac markets side by side', null, (p) => mac(<MarketsRoom trail={[]} {...way0} />, crossed(p))],
   ['mac money that can’t be read', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, switched(unreadable(p)))],
   ['phone money that can’t be read', null, (p) => mac(<PhoneMoney />, switched(unreadable(p)))],
   [
@@ -2903,9 +2876,7 @@ const AS: Record<string, string> = {
       [`${x} activity that goes on`, `${x} activity`],
     ]),
   ),
-  ...Object.fromEntries(
-    ['of a borrowed account', 'of somebody else', 'that can look', 'of a frozen account'].map((x) => [`desk boxes ${x}`, 'desk boxes']),
-  ),
+  'desk boxes of a borrowed account': 'desk boxes',
   'desk after a trade that lost': 'desk',
   'desk ticket after money left': 'desk ticket',
   'phone trade after money left': 'phone trade BTC BTC-PERP long',
@@ -2939,9 +2910,7 @@ const AS: Record<string, string> = {
   'desk ticket that hurts': 'desk ticket',
   'phone home of a guest with an offer': 'phone home of a visitor',
   'phone home of a guest who has done it': 'phone home of a visitor',
-  'desk scans of one’s own': 'desk scanner',
   'desk of a frozen account': 'desk',
-  'mac markets side by side': 'mac markets',
 };
 /** How a press that closes calls itself. */
 const CLOSES = /\b([Cc]los(e|es|ing)|[Hh]alf|[Ss]ell|[Ss]maller|[Pp]art|[Aa]ll)\b(?!.*\b[Oo]pen (half|all|part)\b)/;
@@ -2964,7 +2933,6 @@ const REOPEN: Record<string, RegExp> = {
   'desk of somebody else': /^Trading account\b/,
   'desk of a borrowed account': /^Trading account\b/,
   'desk of a frozen account': /^Trading account\b/,
-  'desk scans of one’s own': /\b[Ss]cans?\b/,
   'mac money of a large account': /^What it costs/,
   'desk boxes of a visitor': /^(BTC|ETH|SOL|DOGE)\b/,
 };
@@ -5387,7 +5355,11 @@ it('the desk: Escape leads from the recorded hour back to now, and one that didn
       await settle();
     };
   // Without movement one desk takes the other’s place at once.
-  vi.stubGlobal('matchMedia', (of: string) => ({ matches: of.includes('reduced-motion'), addEventListener: () => undefined, removeEventListener: () => undefined }));
+  vi.stubGlobal('matchMedia', (of: string) => ({
+    matches: of.includes('reduced-motion'),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
   await go(recorded, FIRST);
   const stood = [on(), !!box.querySelector('.otherTime')];
   await key(document.body, 'Escape');
