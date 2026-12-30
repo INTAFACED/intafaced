@@ -1,16 +1,7 @@
 t = await home('phone'); page = t.page;
-await t.snap('phone-home');
 const found = () => page.locator('.found, .inkbody').filter({ visible: true }).last();
-const txt = async () => (await found().innerText().catch(e=>'(gone)')).replace(/\s+/g,' ').slice(0,450);
-const shut = async () => { for (let i=0;i<2;i++) await page.keyboard.press('Escape'); await page.waitForTimeout(700); };
-for (const q of ['how much can i withdraw?','what did i withdraw today','what is my leverage?','am i safe?','what can hurt me?','do i have a stop?','will i get liquidated?','can i walk away?','my open trades']) {
-  try {
-  await t.go('/home');
-  print('>> '+q); print('ON: '+(await t.ask(q)).slice(0,300));
-  await page.context().setOffline(true); await page.waitForTimeout(14000);
-  print('OFF: '+await txt()); await t.snap('p-off-'+q.replace(/[^a-z0-9]+/gi,'-'));
-  await page.context().setOffline(false); await page.waitForTimeout(6000);
-  print('BACK: '+(await txt()).slice(0,200));
-  } catch(e) { print('ERR '+e.message.slice(0,300)); await page.context().setOffline(false); }
-  await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(2500);
-}
+const txt = async () => (await found().innerText().catch(e=>'(gone)')).replace(/\s+/g,' ').slice(0,300);
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(8000);
+await t.ask('am i safe?');
+for (let i=0;i<4;i++) { print(i*5+'s: '+await txt()); await page.waitForTimeout(5000); }
+await t.snap('p-safe-on');
