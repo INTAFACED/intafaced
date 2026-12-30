@@ -9,6 +9,7 @@ import { useMust } from '../../columns/must.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { Press } from '../bits.tsx';
 import { atMost } from './ends.ts';
+import { calledOf, short } from './said.ts';
 
 const wrong = (words: string): Refused => ({ refused: 'next.send_in', words });
 export function SendIn({ account, offer, phone }: { account: Account; offer: Offer; phone: boolean }): JSX.Element | null {
@@ -78,8 +79,8 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
       {review ? (
         <>
           <p className="y-say">
-            {review.preview.arrives ? many(review.preview.arrives) : 'Your'} {asset} from your wallet into this account, on{' '}
-            {account.network}.
+            {review.preview.arrives ? many(review.preview.arrives) : 'Your'} {asset} from your wallet into {calledOf(account)},{' '}
+            {short(account.address)}, on {account.network}.
             {review.preview.gas ? ` The network takes about ${atMost(review.preview.gas.amount)} ${review.preview.gas.asset}.` : ''}
           </p>
           {asks.map((one) => (

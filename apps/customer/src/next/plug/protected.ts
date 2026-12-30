@@ -118,6 +118,8 @@ export interface Account {
     readonly from: Time;
     readonly until: Time;
     /** The main key alone can't stop it. */ readonly overrules: boolean;
+    /** It is a key they made, here or on a device that has shown it for them. Else it is somebody else's, or nobody here can tell. */
+    readonly yours: boolean;
   } | null;
   readonly waiting: readonly WaitingDeed[];
   /** The newest first. Not `whole`: older ones can be missing. */
@@ -172,6 +174,9 @@ export interface Asked {
   readonly for: 'bring back' | 'stand with';
   /** Twelve letters that both read to each other. */
   readonly letters: string;
+  /** Who has the account now, and which claim on it this one would be. What somebody signs has to be for just these two. */
+  readonly owner: string | null;
+  readonly claim: string | null;
   readonly need: number;
   /** Who signed so far, by address. */
   readonly signed: readonly Someone[];
@@ -261,6 +266,11 @@ export interface Protected {
   readonly offer: Live<Offer>;
   /** Theirs: the one they made, and any they inherited. The one that this device can do the most with comes first. */
   readonly accounts: Live<readonly Account[]>;
+  /**
+   * Those they said are theirs on a page that brings them back, while nothing shows it: no key, no wallet. What stands in one is public, so this says
+   * nothing about whose it is. They are for those pages alone, in no list of their money and in no sum.
+   */
+  readonly looked: Live<readonly Account[]>;
   readonly helps: Live<readonly Helped[]>;
   readonly key: Live<MainKey | null>;
   /** What the main key on this device has for the network's fee. Without it nothing can be stopped, so it is said before it is needed. */
@@ -280,7 +290,7 @@ export interface Protected {
   review(order: ProtectedOrder): Promise<ProtectedReviewed | Refused>;
   /** The same review twice is one press. */
   send(reviewed: ProtectedReviewed, step?: (words: string) => void): Promise<ProtectedOutcome>;
-  /** Somebody who lost their sign-in too says which account it was. */
+  /** Somebody who lost everything says which account it was. It is among `looked` until something shows that it is theirs. */
   follow(address: string): Promise<true | Refused>;
   /** Somebody told this person that they are a guardian or the heir of this account. It is kept only if it really names a wallet of theirs. */
   help(address: string, name: string): Promise<true | Refused>;
@@ -289,9 +299,9 @@ export interface Protected {
    * old key, so fewer guardians and a shorter wait do. `taken`: somebody else has it, and could stop those few.
    */
   ask(account: string, old: 'lost' | 'taken'): Promise<Request | Refused>;
-  /** The requests this device made, the last one for each account. */
+  /** What the main key on this device asked for, the last one for each account. Also what this browser forgot, once a friend has signed it. */
   readonly mine: Live<readonly Request[]>;
   asked(request: Request): Live<Asked>;
-  /** A guardian signs with the wallet that is open here. */
-  vouch(request: Request): Promise<ProtectedOutcome>;
+  /** A guardian signs with the wallet that is open here, and only for what they were shown: if anything of it has changed since, nothing is signed. */
+  vouch(seen: Asked): Promise<ProtectedOutcome>;
 }

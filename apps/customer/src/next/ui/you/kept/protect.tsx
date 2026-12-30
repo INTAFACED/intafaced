@@ -8,6 +8,7 @@ import { squareCode } from '../qr.ts';
 import { Ends } from './ends.tsx';
 import { DAY, long, proposed, type Choice } from './ends.ts';
 import { Heard, Order } from './order.tsx';
+import { short } from './said.ts';
 
 export const DAILY: readonly Dec[] = ['200', '500', '2000'],
   MANY: readonly number[] = [3, 4, 5, 7];
@@ -430,4 +431,3 @@ export function Friends({
     </div>
   );
 }
-export const short = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;

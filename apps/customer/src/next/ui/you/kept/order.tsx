@@ -1,11 +1,12 @@
 /** One thing that is asked of the protected account: looked at first, with what it means, when it counts and who signs it, and then held. */
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Refused } from '../../../plug.ts';
-import type { ProtectedOrder, ProtectedOutcome, ProtectedReviewed } from '../../../plug/protected.ts';
-import { usePlug } from '../../columns/kit.tsx';
+import type { Account, ProtectedOrder, ProtectedOutcome, ProtectedReviewed } from '../../../plug/protected.ts';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { Press } from '../bits.tsx';
 import { atMost, long } from './ends.ts';
+import { calledOf, orderWords, same, short } from './said.ts';
 
 export type Said = Refused | ProtectedOutcome;
 export const Heard = ({ of }: { of: Said }): JSX.Element => (
@@ -13,6 +14,26 @@ export const Heard = ({ of }: { of: Said }): JSX.Element => (
     {of.words}
   </p>
 );
+/** Which account it is and what happens to it: said of the very thing that is confirmed, and not of the page it stands on. */
+function What({ of }: { of: ProtectedOrder }): JSX.Element {
+  const part = usePlug().protected,
+    all: readonly Account[] = [
+      ...(useKnown(part?.accounts) ?? []),
+      ...(useKnown(part?.looked) ?? []),
+      ...(useKnown(part?.helps) ?? []).map((one) => one.account),
+    ],
+    key = useKnown(part?.key)?.address ?? null,
+    at = of.do === 'protect' ? null : of.account,
+    account = all.find((one) => same(one.address, at)) ?? null;
+  return (
+    <dl className="k-what">
+      <dt>Account</dt>
+      <dd>{at === null ? 'A new one of yours' : `${account ? calledOf(account) : 'Not in your list'}, ${short(at)}`}</dd>
+      <dt>What happens</dt>
+      <dd>{orderWords(of, account, key)}</dd>
+    </dl>
+  );
+}
 export function Order({
   order,
   look = 'Look at it once more',
@@ -69,6 +90,7 @@ export function Order({
     <div className="k-order">
       {review ? (
         <>
+          <What of={review.order} />
           {review.means ? <p className="k-means">{review.means}</p> : null}
           <p className="y-say">
             {review.waits === null

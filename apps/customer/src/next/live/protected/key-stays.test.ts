@@ -11,9 +11,11 @@ import { parseTransaction, recoverTransactionAddress } from 'viem';
 import type { ProtectedAccountCheck, ProtectedAccountView } from '@intafaced/contracts/protocol-protected-account-use-procedures';
 import { passkeyDevice } from '../../../features/protocol/protected-account/passkeys.testkit';
 import { keyFrom } from '../../../features/protocol/protected-account/main-key';
+import type { KeyShown } from '../../../features/protocol/plain';
+import { warnTyped } from '../../../features/protocol/protected-account/keeper-viem';
 import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
-import type { Protected, ProtectedOrder, Settings } from '../../plug/protected';
+import type { Protected, ProtectedOrder, Request, Settings } from '../../plug/protected';
 import { cell } from '../cell';
 import type { Reading } from '../services';
 import type { Store } from '../store';
@@ -71,6 +73,15 @@ let gas: bigint;
 /** The wallets of the person: the one that is open, and the one this device remembers. */
 let wallets: { open: string | null; known: string | null };
 let plug: Protected;
+let user: string;
+/** What our service has: the keys shown for each account, what friends signed for, and what it was told to follow. */
+let keys: Record<string, string[]>;
+let asking: { account: string; overrules: boolean; deadline: number }[];
+let claim: string;
+let follows: Record<string, unknown>[];
+/** What the friend's wallet was given to sign, and what happens just before it answers. */
+let signs: { primaryType: string; message: Record<string, unknown> }[];
+let whileSigning: () => void;
 
 const good: ProtectedAccountCheck = {
   is: 'good',
@@ -97,7 +108,21 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
       };
     case 'protectedAccount.followed':
     case 'protectedAccount.follow':
-      return { accounts: [...(state ? [SAFE] : []), ...Object.keys(more)].map((account) => ({ chainId: CHAIN, account })) };
+      if (path.endsWith('follow')) follows.push({ ...input, by: user });
+      return {
+        accounts: [...(state ? [SAFE] : []), ...Object.keys(more)].map((account) => ({
+          chainId: CHAIN,
+          account,
+          keys: keys[account] ?? [],
+        })),
+      };
+    case 'protectedAccount.asking':
+      return { requests: asking };
+    case 'protectedAccount.vouched':
+      return { claim, threshold: 2, signatures: [] };
+    case 'protectedAccount.vouch':
+      whileSigning();
+      return { claim, threshold: 2, signatures: [] };
     case 'protectedAccount.held':
       return {
         accounts: [[SAFE, state] as const, ...Object.entries(more).map(([at, one]) => [at, one.state] as const)].flatMap(([at, one]) =>
@@ -193,6 +218,7 @@ beforeEach(() => {
   device.use();
   wallets = { open: WALLET, known: WALLET };
   [more, changes] = [{}, []];
+  [user, keys, asking, claim, follows, signs, whileSigning] = ['somebody', {}, [], '1', [], [], () => undefined];
   [left, sent, state, nextCheck, landed, gas] = [[], [], null, null, 'done', 10n ** 18n];
   const storage = {
     getItem: () => null,
@@ -225,11 +251,15 @@ beforeEach(() => {
   });
   const deps: ProtectedDeps = {
     api: () => client,
-    userId: still('somebody'),
+    userId: { read: () => user, watch: () => () => undefined },
     byName: still(true),
     everyday: { read: () => wallets.known, watch: () => () => undefined },
     wallet: { read: () => wallets.open, watch: () => () => undefined },
-    sign: () => Promise.reject(new Error('the wallet signs nothing here')),
+    sign: async (request) => {
+      if (request.kind !== 'typedData') throw new Error('only a friend signs here');
+      signs.push(request.typedData as unknown as (typeof signs)[number]);
+      return { status: 'signed', signature: `0x${'1'.repeat(130)}` };
+    },
     pay: async (request, from, nonce) => {
       left.push(`paid ${textOf([request, from, nonce])}`);
       return { is: 'sent', hash: `0x${'cd'.repeat(32)}` };
@@ -241,6 +271,7 @@ beforeEach(() => {
     tokens: still([{ chainId: CHAIN, coin: 'ETH', token: null, decimals: 18 }]),
     price: still(() => '3000'),
     key: keeps(null),
+    shown: keeps(null),
     names: still(new Map()),
     call: async (address, name) => void left.push(`called ${address} ${name}`),
     draft: keeps(null),
@@ -277,7 +308,7 @@ async function press(order: ProtectedOrder) {
   return out;
 }
 
-const stateOf = (owner: string, daily: string, guardians: readonly string[]): ProtectedAccountView['state'] => ({
+const stateOf = (owner: string, daily: string | null, guardians: readonly string[]): ProtectedAccountView['state'] => ({
   owner,
   daily,
   guardians: [...guardians],
@@ -425,7 +456,7 @@ describe('whose account it is', () => {
     state = stateOf(other, other, [WALLET, ...friends.slice(1).map((one) => one.address)]);
     expect(await shown()).toEqual({ own: null, helps });
   });
-  it('is one’s own with its everyday wallet, or once they said so', async () => {
+  it('is one’s own with its everyday wallet, and never by one’s word alone', async () => {
     wallets = { open: null, known: WALLET };
     state = stateOf(
       other,
@@ -435,7 +466,9 @@ describe('whose account it is', () => {
     expect(await shown()).toEqual({ own: SAFE, helps: [] });
     wallets = { open: null, known: null };
     expect(await plug.follow(SAFE)).toBe(true);
-    expect(await shown()).toEqual({ own: SAFE, helps: [] });
+    expect(await shown()).toEqual({ own: null, helps: [] });
+    // The pages that bring somebody back know it all the same.
+    expect((await known(plug.looked)).map((one) => one.address)).toEqual([SAFE]);
   });
 
   // Catches: a friend whose address was typed wrong and who first hears of it on the bad day.
@@ -552,6 +585,120 @@ describe('several accounts of one person', () => {
     ];
     await known(plug.helps);
     expect(await list()).toEqual([]);
+  });
+});
+
+// Catches: "It is yours again" over a claim that friends were fooled into, and an account that is lost from the page because this browser forgot its key.
+describe('whose key and whose claim it is', () => {
+  const thief = `0x${'e'.repeat(40)}`,
+    next = (owner: string, overrules = false) => ({ owner, byGuardians: true, overrules, from: NOW + 9, until: NOW + 99 }),
+    lost = async (after?: ProtectedAccountView['state']) => {
+      await known(plug.offer);
+      const key = await plug.makeKey();
+      if ('refused' in key) throw new Error(key.words);
+      state =
+        after ??
+        stateOf(
+          thief,
+          WALLET,
+          friends.map((one) => one.address),
+        );
+      return key.address;
+    },
+    yours = async () => (await known(plug.accounts))[0]?.next?.yours;
+
+  it('is theirs only with a key they made, here or on a device that has shown it', async () => {
+    const key = await lost();
+    state = { ...state!, next: next(thief) };
+    expect(await plug.follow(SAFE)).toBe(true);
+    await vi.waitFor(async () => expect(await yours()).toBe(false));
+    keys = { [SAFE]: [thief] };
+    expect(await plug.follow(SAFE)).toBe(true);
+    await vi.waitFor(async () => expect(await yours()).toBe(true));
+    [keys, state] = [{}, { ...state, next: next(key) }];
+    expect(await plug.follow(SAFE)).toBe(true);
+    await vi.waitFor(async () => expect((await known(plug.accounts))[0]).toMatchObject({ key: 'next', next: { yours: true } }));
+  });
+  it('asks only enough friends while somebody else’s claim stands', async () => {
+    await lost();
+    state = { ...state!, next: next(thief) };
+    expect(await plug.follow(SAFE)).toBe(true);
+    await vi.waitFor(async () => expect(await yours()).toBe(false));
+    expect(await plug.ask(SAFE, 'lost')).toHaveProperty('refused', 'protected.claimed');
+    expect(await plug.ask(SAFE, 'taken')).toMatchObject({ overrules: true });
+  });
+  it('is known again by the key that was shown, with another phone and the wallet switched off', async () => {
+    state = { ...stateOf(thief, WALLET, [])!, daily: null };
+    keys = { [SAFE]: [thief] };
+    expect((await known(plug.accounts)).map((one) => [one.address, one.key])).toEqual([[SAFE, null]]);
+  });
+  it('finds again what its key asked, though this browser forgot it', async () => {
+    wallets = { open: null, known: null };
+    state = stateOf(thief, SHOP, []);
+    asking = [{ account: SAFE, overrules: true, deadline: NOW + 500 }];
+    const key = await lost(state);
+    expect(await known(plug.looked)).toMatchObject([{ address: SAFE }]);
+    expect(await known(plug.mine)).toEqual([{ chainId: CHAIN, account: SAFE, newKey: key, overrules: true, until: NOW + 500 }]);
+    expect(await known(plug.accounts)).toEqual([]);
+  });
+  // Catches: an owner who hears nothing any more, because the account names no wallet of theirs and nobody told our service about their key.
+  it('is shown to our service by whoever has the key, for the one who is signed in', async () => {
+    const key = await lost();
+    state = stateOf(
+      key,
+      WALLET,
+      friends.map((one) => one.address),
+    );
+    expect(await plug.follow(SAFE)).toBe(true);
+    const { shown } = follows.at(-1) as { shown: KeyShown };
+    const { recoverTypedDataAddress } = await import('viem');
+    const signature = shown.signature as `0x${string}`;
+    expect(await recoverTypedDataAddress({ ...warnTyped({ chainId: CHAIN, keeper: KEEPER, person: 'somebody' }), signature })).toBe(key);
+    // Once our service has it, an order doesn't say it a second time.
+    keys = { [SAFE]: [key] };
+    expect(await plug.follow(SAFE)).toBe(true);
+    await vi.waitFor(async () => expect((await known(plug.accounts))[0]?.key).toBe('main'));
+    const before = follows.length;
+    expect(await press({ do: 'stop', account: SAFE })).toMatchObject({ result: 'done' });
+    expect(follows).toHaveLength(before);
+  });
+});
+// Catches: a friend who reads "stand with your friend" and signs that the account goes to that key, because its owner changed in between.
+describe('the word of a friend', () => {
+  const [hers, thief] = [`0x${'8'.repeat(40)}`, `0x${'e'.repeat(40)}`],
+    request: Request = { chainId: CHAIN, account: SAFE, newKey: hers, overrules: true, until: NOW + 500 },
+    named = [WALLET, SHOP, thief],
+    looksAt = async () => {
+      await known(plug.offer);
+      return known(plug.asked(request));
+    };
+  it('is given for what they were shown', async () => {
+    state = stateOf(hers, null, named);
+    const seen = await looksAt();
+    expect(seen).toMatchObject({ for: 'stand with', owner: hers, claim: '1' });
+    expect(await plug.vouch(seen)).toMatchObject({ result: 'done' });
+    state = stateOf(thief, null, named);
+    expect(await plug.vouch({ ...seen, for: 'bring back', owner: thief })).toMatchObject({ result: 'done' });
+    expect(signs.map((one) => one.primaryType)).toEqual(['StandWithOwner', 'Recover']);
+    expect(signs[1]?.message.newOwner).toBe(hers);
+  });
+  it.each<[string, () => void]>([
+    ['the owner', () => void (state = stateOf(thief, null, named))],
+    ['the claim', () => void (claim = '2')],
+  ])('is given for nothing once %s has changed', async (_, change) => {
+    state = stateOf(hers, null, named);
+    const seen = await looksAt();
+    change();
+    expect(await plug.vouch(seen)).toMatchObject({ result: 'refused', code: 'protected.asked_anew' });
+    expect(signs).toEqual([]);
+  });
+  // Catches: a friend's account in the list of whoever signs in on the same browser next.
+  it('leaves nothing with whoever signs in meanwhile', async () => {
+    state = stateOf(hers, null, named);
+    const seen = await looksAt();
+    whileSigning = () => void (user = 'somebody else');
+    expect(await plug.vouch(seen)).toMatchObject({ result: 'done' });
+    expect(follows).toEqual([]);
   });
 });
 

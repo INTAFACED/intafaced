@@ -15,6 +15,7 @@ const OWN: Readonly<Record<string, string>> = {
   'protocol.protected_account_unavailable': 'The network can’t be read right now. Nothing was sent. Try again in a moment.',
   'protocol.protected_account_unknown': 'There is no protected account at this address.',
   'protocol.protected_accounts_full': 'You follow as many accounts as you can. Stop following one first.',
+  'protocol.protected_account_not_in_it': 'This account names neither you nor a key of yours, so you aren’t warned about it.',
   'protocol.protected_account_not_a_guardian':
     'The wallet that is open here isn’t one this account names as a friend, or the request is over.',
   'protocol.protected_account_too_many':
@@ -57,6 +58,15 @@ export const UNREAD = no('next.unread', 'The network can’t be read right now. 
 export const NOT_HERE = no('next.not_here', 'The main key isn’t on this device. Open INTAFACED on the one that holds it.');
 export const NO_WALLET = no('next.no_wallet', 'Open your everyday wallet first: it signs.');
 export const SENDING = no('next.still_sending', 'Something you confirmed is still on its way. Wait until it is through.');
+export const CLAIMED = no(
+  'protected.claimed',
+  'Somebody else’s claim stands on this account, and only more of your friends can overrule it. Go on under “Somebody else has my main key”.',
+);
+/** For a friend whose page is older than the account. */
+export const ASKED_ANEW = no(
+  'protected.asked_anew',
+  'The account has changed since this page was read, so your word would have been for something else. Nothing was signed. Read it once more.',
+);
 export const MOVED_ON = no(
   'next.moved_on',
   'Something went out from here since then. Look at what happened first, then do it again if you still want it.',

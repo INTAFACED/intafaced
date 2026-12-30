@@ -31,6 +31,7 @@ export function protectedLater(part: Later<Protected>, may: Store<boolean>): Pro
     here,
     offer: once((now) => now.offer),
     accounts: once((now) => now.accounts),
+    looked: once((now) => now.looked),
     helps: once((now) => now.helps),
     key: once((now) => now.key),
     fuel: once((now) => now.fuel),
@@ -46,6 +47,6 @@ export function protectedLater(part: Later<Protected>, may: Store<boolean>): Pro
     follow: (address) => work((now) => now.follow(address)),
     help: (address, name) => work((now) => now.help(address, name)),
     ask: (account, old) => work((now) => now.ask(account, old)),
-    vouch: (request) => outcome((now) => now.vouch(request)),
+    vouch: (seen) => outcome((now) => now.vouch(seen)),
   };
 }
