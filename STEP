@@ -1,7 +1,8 @@
 const pg = (await home('laptop')).page;
-const got = [];
-const on = async (r) => { if (/\/api\/onchain\/v1\/(desk|wallets)/.test(r.url())) got.push([new URL(r.url()).pathname.replace(/0x[0-9a-fA-F]+/, 'W'), r.status(), await r.json().catch(() => null)]); };
-pg.on('response', on);
-await pg.goto(pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1') + '/coin/BTC'); await pg.waitForTimeout(6000); pg.off('response', on);
-for (const [p, s, j] of got) print(p, s, p.endsWith('/desk') ? { tokens: j?.tokens?.map((x) => x.symbol), practice: !!j?.practice, network: j?.network ?? j?.chainName, chainId: j?.chainId } : JSON.stringify(j).replace(/0x[0-9a-fA-F]{6,}/g, 'W').slice(0, 300));
-const side = await pg.locator('.glass').innerText(); print(side.slice(side.indexOf('Buy\n'), side.indexOf('Buy\n') + 700));
+const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
+await pg.goto(base + '/coin/ETH'); await pg.waitForTimeout(5000);
+await pg.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().click(); await pg.waitForTimeout(2000);
+const dlg = () => pg.locator('.glass').innerText().then((s) => s.slice(0, 900).replace(/\n+/g, ' / '));
+print(await dlg()); print(await pg.getByRole('button').filter({ visible: true }).allInnerTexts().then((a) => a.slice(0, 50).join(' | ').replace(/\n/g, ' ')));
+const own = pg.getByRole('button', { name: /From my wallet/i }).or(pg.getByRole('tab', { name: /From my wallet/i })).or(pg.getByRole('radio', { name: /From my wallet/i })).first();
+if (await own.count()) { await own.click(); await pg.waitForTimeout(3000); print('own:', await dlg()); await home('laptop'); }
