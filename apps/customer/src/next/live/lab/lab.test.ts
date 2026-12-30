@@ -6,7 +6,7 @@ import lost from '@intafaced/strategy-lab-contract/examples/test-lost-after-cost
 import type { ApiResult } from '../../../shared/api';
 import type { Reading } from '../services';
 import type { Answer, Store } from '../store';
-import { createLab } from '.';
+import { createLab, type LabDeps, type LabGoing } from '.';
 import { apart, changed, numbersOf } from './numbers';
 import { LOST } from './said';
 
@@ -23,7 +23,7 @@ const refused = (code: RefusalCode): ApiResult<never> => ({
   code,
 });
 
-function labOf(answers: (call: Call, nth: number) => ApiResult<unknown> | undefined = () => undefined) {
+function labOf(answers: (call: Call, nth: number) => ApiResult<unknown> | undefined = () => undefined, going?: LabDeps['going']) {
   let user: string | null = ONE;
   const calls: Call[] = [],
     told = new Set<() => void>(),
@@ -78,6 +78,7 @@ function labOf(answers: (call: Call, nth: number) => ApiResult<unknown> | undefi
     answered: <T>(one: Reading<{ value: T }>): Answer<T> =>
       one.data ? { value: one.data.value, at: 1 } : one.failure ? { missing: 'unread', why: one.failure.message } : { missing: 'loading' },
     again: (...keys) => keys.forEach((key) => kept.get(key)?.load()),
+    ...(going ? { going } : {}),
   });
   return {
     lab,
@@ -226,6 +227,31 @@ it('tests nothing before the yes, and nothing while a cost isn’t known', async
   expect(unset.sent('/tests')).toEqual([]);
 });
 
+// Catches: a second idea on the same coin that is refused for good, because nobody says which other idea keeps its days closed.
+it('says which idea still keeps the days closed', async () => {
+  const one = (ideaId: string, coin: string, from: string, state: string) => ({
+      ideaId,
+      name: `the idea ${ideaId}`,
+      coin,
+      interval: '4h',
+      test: { from: '2026-01-01T00:00:00Z', to: from, data: TEST.data },
+      heldBack: { from, to: '2026-12-29T00:00:00Z', state, openedAt: null },
+      tries: { thisIdea: 1, thisMarket: 1, elsewhere: 0 },
+    }),
+    ideas = [
+      one('of-another-coin', 'ETH', '2026-08-01T00:00:00Z', 'closed'),
+      one('used', 'BTC', '2026-08-01T00:00:00Z', 'opened'),
+      one('this-one', 'BTC', '2026-10-29T00:00:00Z', 'closed'),
+    ];
+  const { lab, sent } = labOf(({ method, path }) =>
+    path !== '/v1/ideas' ? undefined : method === 'POST' ? refused('lab.held_back_protected') : { ok: true, data: { ideas } },
+  );
+  const read = await lab.read(SAID);
+  if (!read.ok) throw new Error(read.words);
+  expect(await lab.confirm(read.value.id)).toMatchObject({ ok: false, keeps: { id: 'this-one', coin: 'BTC' } });
+  expect(sent('/tests')).toEqual([]);
+});
+
 // Catches: a second idea, and so a second try and a second stretch of closed days, because the lab stopped before it could answer the press.
 it('goes on from where a lost answer left it', async () => {
   vi.useFakeTimers();
@@ -295,6 +321,64 @@ it('waits for a coin’s past and asks the same again', async () => {
   expect(slow.sent('/v1/ideas')).toHaveLength(before);
   expect(slow.lab.waits.read()).toMatchObject({ value: null });
   expect(slow.sent('/tests')).toEqual([]);
+});
+
+// Catches: a test that somebody said yes to, gone after a reload although the page said that it goes on (30 Dec 2026), or tested as two ideas.
+it('goes on after the page was closed while it waited, as the same one test', async () => {
+  vi.useFakeTimers();
+  let all: readonly LabGoing[] = [];
+  const going = {
+    read: () => ({ is: 'known', value: all, at: 1 }) as const,
+    watch: () => () => undefined,
+    set: (next: typeof all) => void (all = next),
+  };
+  let isFetching = true,
+    made: object | null = null;
+  const idea = (body: object) => ({
+    ...body,
+    ideaId: TEST.ideaId,
+    test: { from: TEST.from, to: TEST.to },
+    heldBack: { from: TEST.to, to: TEST.to, state: 'closed', openedAt: null },
+  });
+  const answers = ({ method, path, body }: Call) => {
+    if (path !== '/v1/ideas') return undefined;
+    if (method === 'GET') return { ok: true as const, data: { ideas: made ? [made] : [] } };
+    return isFetching ? refused('lab.collecting') : ((made = idea(body as object)), { ok: true as const, data: made });
+  };
+  const first = labOf(answers, going),
+    read = await first.lab.read(SAID);
+  if (!read.ok) throw new Error(read.words);
+  void first.lab.confirm(read.value.id);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(all).toHaveLength(1);
+  // Another tab leaves it alone for as long as this one is at it.
+  const beside = labOf(answers, going);
+  await vi.advanceTimersByTimeAsync(1_500);
+  expect(beside.calls).toEqual([]);
+  // The page is closed there. The next one finds it.
+  const kept = all;
+  for (const one of [first, beside]) one.become(null);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(all).toEqual(kept);
+  isFetching = false;
+  const after = labOf(answers, going);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(after.sent('/v1/ideas')).toHaveLength(1);
+  expect(after.sent('/tests')).toHaveLength(1);
+  expect(after.sent('/tests')[0]!.body).toMatchObject({ strategyId: TEST.strategyId });
+  expect(all).toEqual([]);
+  // It was made in the moment before the page went, and its answer never came: that one is tested, and no second one is made.
+  all = kept;
+  const again = labOf(answers, going);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(again.sent('/v1/ideas')).toEqual([]);
+  expect(again.sent('/tests')).toHaveLength(1);
+  // An old one is no wish of today.
+  all = kept.map((one) => ({ ...one, since: Date.now() - 25 * 3_600_000 }));
+  const late = labOf(answers, going);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(late.sent('/tests')).toEqual([]);
+  expect(all).toEqual([]);
 });
 
 // Catches: the wait for a coin's past ends with "isn't answering" because the lab was away for one of its questions (#20448).

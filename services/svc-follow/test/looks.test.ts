@@ -117,6 +117,7 @@ function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, 
     store,
     looks,
     follows: new Follows({ sql, source: new Source(exchange.url), warn: (what) => (log += `${what}\n`) }),
+    besides: null,
     unset,
     signedIn,
     perHour,
@@ -680,6 +681,7 @@ it('somebody follows only by a yes to exactly what they were shown', async () =>
   expect(Follows.cannot(shown)).toBeNull();
   const often = shown.answer?.orders && { ...shown.answer, orders: { ...shown.answer.orders, tooSmall: 90 * 301 } };
   expect(Follows.cannot({ ...shown, answer: often ?? null })).toContain('too late');
+  expect(Follows.cannot({ ...shown, terms: { ...shown.terms, atStart: 'join' } })).toContain('next trades');
   const from = new Date(Date.parse(shown.readAt ?? '') - 5 * 86_400_000).toISOString();
   const trader = { made: null, onYourMoney: null };
   const soFar = { from, madeSince: from, trades: 5 * 301, markets: 1, lastTradeAt: null, trader };

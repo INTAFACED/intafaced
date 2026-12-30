@@ -10,6 +10,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.LOOK_FORGET,
   m_procedures.FOLLOW_MAKE,
   m_procedures.FOLLOW_GET,
+  m_procedures.FOLLOW_BESIDE,
 ];
 
 /** Every call recorded in this package. */

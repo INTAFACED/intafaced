@@ -4,7 +4,7 @@ import { answerSchema, soFarSchema, termsSchema, type FollowAnswer, type Look, t
 import postgres from 'postgres';
 import { readingSchema, type AccountReading, type BarReading } from './source.js';
 import { DAY_MS } from '@intafaced/follow-sum';
-import { BAR_MS, BARS_KEPT, type BarName, type Span } from './tape.js';
+import { BAR_MS, BARS_KEPT, type BarName, type Span, type WantedBars } from './tape.js';
 
 export type Sql = postgres.Sql;
 export const openDatabase = (url: string, max: number): Sql =>
@@ -362,4 +362,30 @@ export function gapsIn(kept: Span | null, wanted: Span, bar: BarName): { readonl
   if (wanted.fromMs < kept.fromMs) ask.push({ fromMs: wanted.fromMs, untilMs: kept.fromMs });
   if (wanted.untilMs > kept.untilMs) ask.push({ fromMs: kept.untilMs, untilMs: wanted.untilMs });
   return { ask: ask.filter(({ fromMs, untilMs }) => untilMs - fromMs >= BAR_MS[bar]), restart: false };
+}
+
+/** Past prices are everybody's, so only what nobody has asked for before is read. */
+export async function keptBars(
+  store: Pick<Store, 'bars' | 'keepBars'>,
+  { coin, bar, fromMs, untilMs }: WantedBars,
+  read: (span: {
+    readonly coin: string;
+    readonly interval: BarName;
+    readonly startMs: number;
+    readonly endMs: number;
+  }) => Promise<readonly BarReading[]>,
+): Promise<readonly BarReading[]> {
+  const kept = await store.bars(coin, bar);
+  const { ask, restart } = gapsIn(kept, { fromMs, untilMs }, bar);
+  let rows = restart || !kept ? [] : [...kept.rows];
+  let known = restart || !kept ? { fromMs, untilMs } : { fromMs: kept.fromMs, untilMs: kept.untilMs };
+  for (const span of ask) {
+    const startMs = Math.max(span.fromMs, span.untilMs - BARS_KEPT * BAR_MS[bar]);
+    const got = await read({ coin, interval: bar, startMs, endMs: span.untilMs });
+    const once = new Map([...rows, ...got].map((row) => [row[0], row]));
+    rows = [...once.values()].sort(([a], [b]) => a - b);
+    known = { fromMs: Math.min(span.fromMs, known.fromMs), untilMs: Math.max(span.untilMs, known.untilMs) };
+    await store.keepBars(coin, bar, { ...known, rows });
+  }
+  return rows.filter(([openMs]) => openMs >= fromMs - BAR_MS[bar] && openMs < untilMs);
 }

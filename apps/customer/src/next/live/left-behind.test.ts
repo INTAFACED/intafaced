@@ -12,6 +12,7 @@ const GOES = [
   'desk:receipt:*',
   'from-wallet-goings',
   'from-wallet-halts',
+  'lab-going',
   'last-risk',
   'pay-links',
   'pay-made',

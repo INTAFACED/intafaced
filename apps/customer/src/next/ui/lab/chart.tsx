@@ -309,7 +309,7 @@ export function LabChart({ result: r, coin, from, until, beside = null, kept = n
           <>
             <span className="k-idea">This idea</span>
             {r.hold ? <span className="k-hold">Just holding {coin}, no costs counted</span> : null}
-            {r.hold ? <span className="k-in">While it held {coin}</span> : null}
+            {r.hold ? <span className="k-while">While it held {coin}</span> : null}
             {beside ? <span className="k-beside">{beside.name}</span> : null}
             <span className="k-days">
               {day(from)} to {day(until - 1)}

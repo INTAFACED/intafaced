@@ -588,13 +588,32 @@
       font-size: 12px;
       line-height: 16px;
     }
-    & small:empty {
+    & small:empty,
+    & .picks:empty {
       display: none;
+    }
+    & > div > .picks {
+      flex-wrap: nowrap;
+      margin-top: 3px;
+    }
+    & > div > .picks button {
+      flex: 1 1 auto;
+      height: 38px;
+      padding-inline: 6px;
+      justify-content: center;
+      white-space: nowrap;
     }
   }
   & .alone-signs {
     display: grid;
     gap: 5px;
+    & li {
+      padding-inline-start: 20px;
+      text-indent: -20px;
+    }
+    & li::before {
+      text-indent: 0;
+    }
   }
   & .alone-asks .picks button {
     flex: 1 1 auto;
