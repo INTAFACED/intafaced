@@ -1,4 +1,4 @@
-/** Protected money as it is now: what is in it, what a stolen everyday key could take today, whatever waits, and everything that can be changed about it. */
+/** Protected money as it is now: what is in it, what a stolen everyday wallet could take today, whatever waits, and everything that can be changed about it. */
 import { useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
 import { protectedWords, restsWords } from '../../../base/protected-said.ts';
@@ -145,13 +145,13 @@ const Tell = ({ account, who }: { account: Account; who: string }): JSX.Element 
     <Copy of={linkHelp(account.address)}>Copy the link for them</Copy>
   </>
 );
-/** What the easiest theft gets. With one of their wallets as its owner, as after an inheritance, that is all of it, and no everyday key stands before it. */
+/** What the easiest theft gets. With one of their wallets as its owner, as after an inheritance, that is all of it, and no everyday wallet stands before it. */
 export const riskOf = (account: Account, offer: Offer | null): string =>
   account.key === 'wallet' || account.key === 'wallet, closed'
     ? `Whoever has ${account.key === 'wallet' ? 'the wallet that is open here' : 'the wallet that owns it'} can take ${sum(account.byMainKey.aDay)} a day, and all of it ${offer ? `after ${long(offer.waits.slow)}` : 'later'}`
     : account.everyday === null
       ? 'Only your main key can take something out of it'
-      : `A stolen everyday key could take ${sum(account.canTake)} today`;
+      : `A stolen everyday wallet could take ${sum(account.canTake)} today`;
 /** The first thing they see of it, in the account beside how they get in. */
 export function State({ go }: { go: Go }): JSX.Element | null {
   const part = usePlug().protected,
