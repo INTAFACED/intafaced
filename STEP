@@ -1,10 +1,6 @@
-const {act,raw,dl,note}=globalThis;
-await page.keyboard.press('Escape'); await kit.wait(300);
-const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true}), cta=page.locator('.orderAction .cta');
-const size=form.getByRole('textbox',{name:'Size'}), lim=form.getByRole('textbox',{name:'Limit price'}), st=form.getByRole('checkbox',{name:/^Auto-(sell|close)$/});
-globalThis.fill=async(z,p)=>{ if(!(await lim.isVisible())) {await form.getByRole('button',{name:/^limit$/i}).filter({visible:true}).last().click(); await kit.wait(300);} if(await st.isChecked()) await st.setChecked(false); await size.fill(z); await lim.fill(p); await kit.wait(1500); };
-const {fill}=globalThis;
-print('unit', await kit.squash(form.getByRole('combobox',{name:'Size in',exact:true})));
-await fill('500','43400'); print('3 key', await act()); await t.snap('1-key-says-now'); await cta.click(); await kit.wait(3500); print('3 one press', await note(), (await dl()).slice(0,100), await raw()); await t.snap('2-one-press-placed');
-await fill('500','43300'); print('4 key', await act()); await cta.dblclick(); await kit.wait(3500); print('4 double click', await note(), await raw());
-await fill('500','43200'); await page.evaluate(()=>{const b=document.querySelector('.orderAction .cta'); b.click(); b.click(); b.click();}); await kit.wait(3500); print('5 three at once', await note(), await raw());
+const {act,raw,dl,note,fill}=globalThis; const n=async()=>(await raw()).slice(0,24);
+const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true}), cta=page.locator('.orderAction .cta'), st=form.getByRole('checkbox',{name:/^Auto-(sell|close)$/});
+await fill('500','43100'); await st.setChecked(true); await kit.wait(1300); print('6 with a stop', await act()); await cta.click(); await kit.wait(2000); print('6 press', (await dl()).slice(0,200), await n()); await page.keyboard.press('Escape'); await kit.wait(500);
+await st.setChecked(false); await kit.wait(500);
+await page.keyboard.press('Control+k'); await page.keyboard.type('buy $500 btc at 43000 no stop',{delay:15}); await kit.wait(1500); await page.keyboard.press('Enter'); await kit.wait(2200); print('7 Search', (await dl()).slice(0,330), await n()); await page.keyboard.press('Escape'); await kit.wait(400); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await kit.wait(500); print('8 leverage', JSON.stringify((await form.getByRole('button').allInnerTexts()).slice(0,14)), await dl());
