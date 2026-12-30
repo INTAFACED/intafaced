@@ -1,3 +1,3 @@
-await t.go('/'); await page.getByRole('button', { name: /^Order from your own wallet/ }).first().click(); await page.waitForTimeout(10000);
-await t.snap('g-laptop-fromwallet');
-const b = await page.locator('body').innerText(); print(page.url().replace(/.*invalid/,''), b.replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').slice(60,1500).replace(/\n+/g,' | '));
+await page.getByRole('button', { name: /Show that it.s your wallet/ }).click(); await page.waitForTimeout(15000);
+await t.snap('g-laptop-fromwallet2');
+const b = await page.locator('body').innerText(); const i=b.indexOf('It lands in your own wallet'); print(b.slice(i, i+700).replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n+/g,' | '));
