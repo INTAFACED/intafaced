@@ -1,11 +1,6 @@
-const b = n => page.getByRole('button',{name:n,exact:true}).filter({visible:true}).first();
-await b('Let it trade anyway').click(); await page.waitForTimeout(2000);
-for (const [n,v] of [['It gets','300'],['One trade is worth','100'],['Stop after losing in a day','100'],['Stop after losing in all','150']]) await page.getByRole('textbox',{name:new RegExp(n)}).fill(v);
-await b('I know it lost money').click(); await page.waitForTimeout(1000);
-global.block=false; global.calls=[];
-page.on('response', async r => { if (/strategyRuns\.start/.test(r.url())) { const x = await r.text().catch(()=>''); const run = x.match(/"run":\{.{0,0}/), step = x.match(/"step":"(\w+)"/)?.[1]; calls.push([r.status(), !!run, step]); if (run) global.block=true; } });
-await page.route(/strategyRuns\.start/, route => global.block ? route.abort() : route.fallback());
-await b('Let it trade').click(); await page.waitForTimeout(14000);
-print(JSON.stringify(calls), global.block);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').split('How much may it use?')[1]?.slice(-400));
-print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)).filter(Boolean).join(' | ')));
+const ph = await home('phone'); global.ph = ph;
+const p = ph.page;
+await p.goto('https://app.local-test.invalid/lab').catch(async()=>p.goto(new URL('/lab', page.url()).href));
+await p.waitForTimeout(6000);
+print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,600));
+print(await p.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | ')));
