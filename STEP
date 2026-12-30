@@ -1,15 +1,21 @@
-const p = await open('phone'), q = p.page;
-await q.goto(q.url().replace(/^(https?:\/\/[^/]+).*/, '$1/trade/futures?symbol=ETH-PERP'));
-await q.locator('.sh.on .c-now strong').waitFor();
-await q.waitForTimeout(10000);
-await q.locator('.sh.on .c-bar').getByRole('button', { name: 'Long', exact: true }).tap();
-await q.locator('.sh.on .f-head .c-price').waitFor();
-await q.waitForTimeout(3000); await p.snap('1-form-online');
-await p.ctx.setOffline(true);
-await q.waitForTimeout(20000);
-print('form: ' + JSON.stringify(await q.locator('.f-head .c-price').allInnerTexts())); await p.snap('2-form-offline');
-await q.setViewportSize({ width: 320, height: 640 }); await q.waitForTimeout(500); await p.snap('3-form-narrow');
-await q.setViewportSize({ width: 390, height: 844 });
-await p.ctx.setOffline(false);
-await q.locator('.f-head .c-aged').waitFor({ state: 'detached', timeout: 45000 });
-print('back: ' + JSON.stringify(await q.locator('.f-head .c-price').allInnerTexts()));
+const IDEA = 'Buy SOL when the RSI is below 30 and Whales are accumulating, stop 4%';
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  await one.go('/lab');
+  const p = one.page;
+  await p.getByRole('textbox', { name: /^Your idea/ }).fill(IDEA);
+  await p.getByRole('button', { name: 'Read it back to me' }).click();
+  const quote = p.locator('.lab-ask q').first();
+  await quote.waitFor({ timeout: 60000 });
+  const said = await quote.innerText();
+  print(size, 'quoted:', JSON.stringify(said));
+  await one.snap(`quote-${size}`);
+  if (said !== 'Whales are accumulating') throw new Error(`quoted ${said}`);
+  await p.getByRole('textbox', { name: /does not know these words/ }).fill('the volume is above 1000');
+  await p.getByRole('button', { name: 'Change it' }).click();
+  await p.locator('.lab-ask').first().waitFor({ state: 'detached', timeout: 60000 });
+  await p.waitForTimeout(4000);
+  print(size, 'field now:', await p.getByRole('textbox', { name: /^Your idea/ }).first().inputValue().catch(() => '(read, no field)'));
+  print(size, 'page:', (await p.locator('main').first().innerText().catch(() => p.locator('body').innerText())).replace(/\s+/g, ' ').slice(0, 700));
+  await one.snap(`answered-${size}`);
+}
