@@ -1,11 +1,4 @@
-const st = async () => page.evaluate(()=>[...document.querySelectorAll('section.panel.ticket')].map(s=>({m:s.dataset.market, side:s.querySelector('.side [aria-pressed=true]')?.textContent, inputs:[...s.querySelectorAll('input')].filter(i=>i.type==='text'||i.inputMode).map(i=>i.value), kept:s.querySelector('.keptDraft')?.textContent??null})));
-const msgs = async()=> (await page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].map(e=>e.innerText.trim()).filter(Boolean))).filter(x=>!/^(Buys|Sells)/.test(x));
-await page.getByRole('application',{name:/^ETH chart/}).first().focus();
-await page.keyboard.press('b'); await page.waitForTimeout(2000);
-print('after B on ETH chart', await st(), await msgs()); await t.snap('bkey');
-const wl = (c)=>page.getByRole('button',{name:new RegExp('^'+c+' [\\d,.]+ [+−]')}).first();
-await wl('BTC').click(); await page.waitForTimeout(1500); print('back BTC', await st());
 const f = page.locator('section.panel.ticket');
-await f.nth(0).getByRole('button',{name:'Start again'}).click(); await page.waitForTimeout(1000); print('start again 1', await st());
-await wl('ETH').click(); await page.waitForTimeout(1500); print('ETH', await st());
-await wl('BTC').click(); await page.waitForTimeout(1500); print('BTC after', await st()); await t.snap('after-start-again');
+await f.nth(1).getByRole('button',{name:'Order box'}).click(); await page.waitForTimeout(800);
+const m = page.locator('[role=menu]:visible,[role=dialog]:visible,[popover]:visible').last();
+print(await m.count() ? (await m.innerText()).slice(0,500) : 'no menu'); await t.snap('boxmenu');
