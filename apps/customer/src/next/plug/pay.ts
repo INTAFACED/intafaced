@@ -173,7 +173,10 @@ export interface Pay {
   find(handle: string): Promise<Payee | null | Refused>;
   /** All of it, the newest first. */
   items: Live<readonly PayItem[]>;
-  /** Made on another device and not signed as far as the service knows. In no list: only a payment to the same person leads there. */
+  /**
+   * Made on another device, or here before a sign-out, and not signed as far as the service knows. Not among `items`, because somebody may have only looked
+   * at it. A list shows it too: whoever confirmed it and got no answer would otherwise find nothing and pay again.
+   */
   elsewhere: Live<readonly PayItem[]>;
   /** What is wrong with it from what is known this moment. Cheap: ask on every key press. */
   look(draft: PayDraft): readonly PayProblem[];

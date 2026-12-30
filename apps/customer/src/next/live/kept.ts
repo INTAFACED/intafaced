@@ -7,6 +7,8 @@ import { derive, type Get, type Store } from './store';
 export interface Scope {
   read(): string | null;
   watch(onChange: () => void): () => void;
+  /** Who is signed in, where the scope itself is narrower: it can also be gone for a moment while they stay. Without it the scope is the person. */
+  readonly person?: Scope;
 }
 
 export interface AccountScopeDeps {
@@ -23,8 +25,8 @@ export interface AccountScopeDeps {
  * Persistent browser-storage scope for one trading account: user, wallet, venue, and (where copies exist) which account stands behind it.
  * Null while signed out, without a wallet, or before the venue / copy standing is known so nothing leaks across accounts.
  */
-export function accountScope({ userId, owner, venue, standing, copyAccount }: AccountScopeDeps): Store<string | null> {
-  return derive((get): string | null => {
+export function accountScope({ userId, owner, venue, standing, copyAccount }: AccountScopeDeps): Store<string | null> & Scope {
+  const scope = derive((get): string | null => {
     const user = get(userId);
     const address = owner(get);
     const up = venue(get);
@@ -37,6 +39,7 @@ export function accountScope({ userId, owner, venue, standing, copyAccount }: Ac
     }
     return `${user}:${who}:${up.id}:${heard ?? 'own'}`;
   });
+  return { ...scope, person: userId };
 }
 
 /** Keep the account details out of notice keys. Only compute a new key when the account changes. */
@@ -47,10 +50,18 @@ export function noticeScope(account: Scope): Live<string | null> {
   });
 }
 
-/** What a person set up, kept in this browser under their own name until a service keeps it. */
+/**
+ * What a person set up, kept in this browser under their own name until a service keeps it. What this page remembers of it goes when they sign out, so
+ * whoever signs in next, they themselves too, finds what the browser still has: what a sign-out took out of it doesn't come back from the page.
+ */
 export function keeper(who: Scope, { visitor = true }: { readonly visitor?: boolean } = {}) {
+  const person = who.person ?? who,
+    forgets: ((now: string | null) => void)[] = [];
+  person.watch(() => forgets.forEach((forget) => forget(person.read())));
   return function kept<T>(name: string, first: T): Live<T> & { set(next: T): void } {
-    const all = new Map<string, Cell<T>>();
+    /** Null: a visitor's, which is nobody's. */
+    const all = new Map<string, { readonly of: string | null; readonly is: Cell<T> }>();
+    forgets.push((now) => all.forEach(({ of }, key) => of !== null && of !== now && all.delete(key)));
     const empty: Known<T> = { is: 'known', value: first, at: 0 };
     const keyOf = (): string | null => {
       const id = who.read();
@@ -61,7 +72,7 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
       const key = keyOf();
       if (key === null) return null;
       const known = all.get(key);
-      if (known) return known;
+      if (known) return known.is;
       let start = first;
       try {
         const was = localStorage.getItem(key);
@@ -70,7 +81,7 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
         // unreadable: the first value stands
       }
       const now = cell<T>({ is: 'known', value: start, at: Date.now() });
-      all.set(key, now);
+      all.set(key, { of: person.read(), is: now });
       return now;
     };
     return {

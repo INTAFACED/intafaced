@@ -333,6 +333,36 @@ describe('paying somebody', () => {
     expect(numbers[1]).toEqual(numbers[0]);
   });
 
+  // Catches: a link that was confirmed and had no answer, gone from everywhere after a sign-out, so that its money is put aside a second time.
+  it('finds a link that has no answer again too, for as long as it can still be paid in, and no other link', () => {
+    const now = Date.now(),
+      at = (ms: number): string => new Date(now + ms).toISOString(),
+      made = (id: string, more: Partial<(typeof links)[number]>) => ({
+        ...links.find((l) => l.from.me)!,
+        state: 'to_sign' as const,
+        id: `00000000-0000-4000-8000-0000000000${id}`,
+        createdAt: at(-60_000),
+        openUntil: at(7 * 86_400_000),
+        ...more,
+      }),
+      mine = made('01', {}),
+      s = stand(undefined, {
+        ...emptyOverview,
+        links: [
+          mine,
+          made('02', { createdAt: at(-3_700_000) }),
+          made('03', { state: 'open' }),
+          made('04', { from: { handle: 'nina', handleThen: null, me: false } }),
+        ],
+      });
+    expect(known(s.pay.elsewhere.read())).toMatchObject([
+      { id: mine.id, kind: 'link', who: null, amount: mine.amount, state: 'not there', final: false, ends: now + 3_540_000 },
+    ]);
+    // One that was only looked at in this browser isn't told.
+    s.made.set([{ id: mine.id, ends: now + 1e6 }]);
+    expect(known(s.pay.elsewhere.read())).toEqual([]);
+  });
+
   it('offers no second answer to an ask whose payment has no answer yet', async () => {
     const id = itemsOf(overview, () => null).find((x) => x.may.includes('yes'))!.id,
       s = stand(
