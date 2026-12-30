@@ -45,13 +45,17 @@ jobs:
         env:
           PACKAGE: ${{ matrix.of == 'app' && '@intafaced/customer^...' || '@intafaced/svc-onchain-desk' }}
         run: pnpm turbo run build "--filter=$PACKAGE"
+      - id: first
+        name: The number they begin with
+        env:
+          PART: ${{ matrix.part }}
+        run: echo "number=$(( GITHUB_RUN_ID % 80000 * 1000000 + PART * 10000 ))" >> "$GITHUB_OUTPUT"
       - name: Play them
         env:
           OF: ${{ matrix.of }}
-          PART: ${{ matrix.part }}
+          SEED: ${{ steps.first.outputs.number }}
         run: |
           set -o pipefail
-          first=$(( GITHUB_RUN_ID % 80000 * 1000000 + PART * 10000 ))
           if [ "$OF" = app ]; then
             export ROUNDS=8000
             cd apps/customer && test=(src/next/live/from-wallet/from-wallet.test.ts -t 'random rounds' --testTimeout=1200000)
@@ -59,15 +63,16 @@ jobs:
             export RUNS=150
             cd services/svc-onchain-desk && test=(test/memory/random.test.ts -t 'random runs')
           fi
-          env "SEED=$first" pnpm exec vitest run "${test[@]}" 2>&1 | tee "$RUNNER_TEMP/said.txt"
+          pnpm exec vitest run "${test[@]}" 2>&1 | tee "$RUNNER_TEMP/said.txt"
       - name: Which ones failed
         if: failure()
         env:
           OF: ${{ matrix.of }}
           PART: ${{ matrix.part }}
+          SEED: ${{ steps.first.outputs.number }}
         run: |
           mkdir -p "$RUNNER_TEMP/failed"
-          grep -oE 'seed [0-9]+' "$RUNNER_TEMP/said.txt" | sort -u | grep -v "seed $(( GITHUB_RUN_ID % 80000 * 1000000 + PART * 10000 ))\$" \
+          grep -oE 'seed [0-9]+' "$RUNNER_TEMP/said.txt" | sort -u | grep -vx "seed $SEED" \
             | sed "s/^/- $OF: /" > "$RUNNER_TEMP/failed/$PART.txt" || echo "- $OF: part $PART ended without a number" > "$RUNNER_TEMP/failed/$PART.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
