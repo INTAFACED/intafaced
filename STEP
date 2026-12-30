@@ -1,5 +1,6 @@
 page.setDefaultTimeout(8000);
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print((a.match(/.{0,160}(0\.0\d+%|INTAFACED|fee).{0,100}/gi)||[]).join(' ## ').slice(0,900));
-t = await home('phone'); page = t.page; await t.go('/follow'); await t.draws(12);
-await t.snap('35-follow');
-const b = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print((b.match(/.{0,160}(0\.0\d+%|INTAFACED|fee).{0,100}/gi)||[]).join(' ## ').slice(0,700));
+const d = await page.context().newPage(); await d.setViewportSize({width:390,height:844});
+await d.goto('https://desks.local-test.invalid', {timeout:20000}); await d.waitForTimeout(5000);
+print((await d.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200));
+print((await d.getByRole('link').allInnerTexts()).concat(await d.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,40)).slice(0,15));
+globalThis.desk = d;
