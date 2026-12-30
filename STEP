@@ -1,12 +1,7 @@
-t = await open('phone'); page = t.page;
-await page.getByRole('button', { name: 'Home' }).last().click(); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(6000);
-await t.snap('phone-account-after');
-const body = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-const i = body.indexOf('protected account'); print(i < 0 ? 'no notice text; ' + body.slice(0, 600) : body.slice(Math.max(0, i - 400), i + 700));
-print('tabs: ' + (await page.getByRole('tab').allInnerTexts()).join(' | '));
-t = await home(); page = t.page; await page.waitForTimeout(3000);
-await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(6000);
-await t.snap('laptop-account-after');
-const b2 = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-const j = b2.indexOf('What happened'); print('LAPTOP: ' + b2.slice(j, j + 800));
+t = await open('laptop'); page = t.page; await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+const count = async () => { const b = await page.locator('body').innerText(); return { protected: (b.match(/protected account/g) || []).length, full: (b.match(/protected account 0x[0-9a-fA-F]{40}/g) || []).length }; };
+print('All: ' + JSON.stringify(await count()));
+for (const tab of ['Trades', 'Money', 'Account']) {
+  await page.getByRole('tab', { name: tab }).last().click(); await page.waitForTimeout(1500);
+  print(tab + ': ' + JSON.stringify(await count())); await t.snap('tab-' + tab);
+}
