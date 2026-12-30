@@ -60,7 +60,7 @@ const isType = (one: Syntax) => one.importKind === 'type' || one.exportKind === 
 
 /** Everything a file loads when it runs, now or later: imports, re-exports, `import()` and globs. Pass `includeTypes` to include type-only edges. */
 function importsOf(file: string, includeTypes = false): Imports {
-  const code = readFileSync(file, 'utf8');
+  const code = codeOf(file);
   return readImports(code, (visit) => walkAst(parsed(file, code).program, visit), includeTypes);
 }
 
@@ -145,11 +145,33 @@ const within = (dir: string, file: string) => file.slice(dir.endsWith(sep) ? dir
 const filesIn = (dir: string) =>
   (dir.startsWith(SRC) ? [...own()].filter((one) => one.startsWith(dir)) : listed(dir)).map((one) => within(dir, one));
 const isFile = (path: string) => (path.startsWith(SRC) ? own().has(path) : existsSync(path) && statSync(path).isFile());
+/** One of the app's own files, read once for all who ask. A planted one is read each time. */
+const texts = new Map<string, string>();
+function codeOf(file: string): string {
+  let code = texts.get(file);
+  if (code === undefined) {
+    code = readFileSync(file, 'utf8');
+    if (file.startsWith(SRC)) texts.set(file, code);
+  }
+  return code;
+}
+
 const ENDS = ['', '.ts', '.tsx', `${sep}index.ts`, `${sep}index.tsx`];
 const fileOf = (path: string) => {
   const end = ENDS.find((one) => isFile(path + one));
   return end === undefined ? undefined : path + end;
 };
+/** Where `from` leads from a file in `dir`, and the file that stands there. Neighbours name the same ones, so each is worked out once. */
+const targets = new Map<string, { path: string; file: string | undefined }>();
+function targetOf(dir: string, from: string): { path: string; file: string | undefined } {
+  const key = `${dir}\n${from}`;
+  let target = targets.get(key);
+  if (!target) {
+    const path = join(dir, from.replace(/\?.*$/, ''));
+    targets.set(key, (target = { path, file: fileOf(path) }));
+  }
+  return target;
+}
 
 type Reads = (file: string, includeTypes?: boolean) => Imports;
 /** The links that were read with the production files. A file whose links can't be read that way is read exactly. */
@@ -185,7 +207,7 @@ const oldBehind = exactly((src, reads) => {
         if (OLD_PACKAGE.test(from) || from.startsWith('(')) found.push(way + from);
         continue;
       }
-      const file = fileOf(join(dirname(at.file), from.replace(/\?.*$/, '')));
+      const { file } = targetOf(dirname(at.file), from);
       if (!file) {
         found.push(`${way}${from} (no such file)`);
         continue;
@@ -210,7 +232,7 @@ function newBehind(src: string): string[] {
   for (const one of filesIn(src)) {
     const file = join(src, one);
     if (file.startsWith(next) || TEST.test(one) || !/\.([cm]?[jt]sx?|css)$/.test(one)) continue;
-    const code = readFileSync(file, 'utf8');
+    const code = codeOf(file);
     if (!/\/next\b|import\.meta\.glob/.test(code)) continue;
     const target = (from: string) => (from.startsWith('/src/') ? join(src, from.slice(5)) : join(dirname(file), from));
     const inNext = (from: string) => /^[./]/.test(from) && `${target(from)}${sep}`.startsWith(next);
@@ -257,8 +279,8 @@ const layerInversions = exactly((src, reads) => {
     if (!forbidden) continue;
     for (const { from, line } of reads(file, true).found) {
       if (!from.startsWith('.')) continue;
-      const raw = join(dirname(file), from.replace(/\?.*$/, ''));
-      const target = fileOf(raw) ?? raw;
+      const { path, file: there } = targetOf(dirname(file), from);
+      const target = there ?? path;
       if (!target.startsWith(next)) continue;
       const toLayer = layerOf(relative(next, target));
       if (toLayer && forbidden.has(toLayer)) found.push(`${one}:${line} (${fromLayer} -> ${toLayer}) -> ${from}`);
@@ -275,7 +297,7 @@ function zoomLocks(src: string): string[] {
   const found: string[] = [];
   for (const one of filesIn(next)) {
     if (!/\.(tsx?|css|html)$/.test(one) || TEST.test(one)) continue;
-    const code = readFileSync(join(next, one), 'utf8');
+    const code = codeOf(join(next, one));
     if (!ZOOM_LOCK.test(code)) continue;
     const lines = code.split('\n');
     for (let i = 0; i < lines.length; i++) if (ZOOM_LOCK.test(lines[i] ?? '')) found.push(`${one}:${i + 1}`);
@@ -313,12 +335,12 @@ beforeAll(async () => {
   const read = async (file: string, rel?: string): Promise<void> => {
     if (links.has(file)) return;
     links.set(file, null);
-    const code = readFileSync(file, 'utf8');
+    const code = codeOf(file);
     const text = printed(file, await minify(file, code, PRINT));
     const loads = linksIn(text);
     links.set(file, loads);
     if (rel !== undefined) all.judge(rel, code, text);
-    const behind = (loads?.runtime ?? []).filter((from) => from.startsWith('.')).map((from) => fileOf(join(dirname(file), from)));
+    const behind = (loads?.runtime ?? []).filter((from) => from.startsWith('.')).map((from) => targetOf(dirname(file), from).file);
     await Promise.all(behind.map((one) => (one && /\.[cm]?[jt]sx?$/.test(one) ? read(one) : undefined)));
   };
   const next = join(SRC, 'next') + sep;
@@ -374,7 +396,7 @@ function scan(src: string, checks: ReadonlyMap<Rule, May>): Scan['findings'] {
   const all = scanOf(checks);
   for (const one of sourcesOf(src)) {
     const file = join(src, 'next', one);
-    const code = readFileSync(file, 'utf8');
+    const code = codeOf(file);
     all.judge(one, code, printed(file, minifySync(file, code, PRINT)));
   }
   return all.findings;
@@ -630,7 +652,7 @@ const RAW_ORDER_STATUSES = new Set(['open', 'partially_filled']);
 const ORDER_COMPARED = compared('status', 'open|partially_filled');
 /** No raw `.status === 'open'` / `'partially_filled'` comparisons in `next/`; must use `isVenueOrderWorking` / `isVenueOrderFinal`. */
 const rawVenueOrderStatus = wall(
-  (text) => text.includes('status') && ORDER_COMPARED.test(text),
+  (text) => ['partially_filled', '"open"', "'open'"].some((word) => text.includes(word)) && ORDER_COMPARED.test(text),
   ({ rel, walk, lineAt }, found) => {
     walk((one) => {
       if (one.type !== 'BinaryExpression' || !['===', '!==', '==', '!='].includes(one.operator ?? '')) return;
@@ -705,9 +727,12 @@ const isGuardsReadCompare = (one: Syntax, target: string): boolean => {
 };
 
 const GUARDS_COMPARED = compared('guardsRead', 'unknown');
+/** `x.guardsRead === 'unknown' || x.guardsRead === 'old'` as one operand: both stand in the same `||` or `&&`, so this one is right. */
+const GUARDS_BOTH =
+  /(?<=(?:[({?:]|=>?|\|\||&&|\breturn)\s*)(?:[\w$]+\??\.)*guardsRead [=!]== "unknown" (?:\|\||&&) (?:[\w$]+\??\.)*guardsRead [=!]== "old"/g;
 /** No `guardsRead === 'unknown'` / `!== 'unknown'` omitting `'old'` anywhere in `next/`. */
 const guardsReadOmittingOld = wall(
-  (text) => text.includes('guardsRead') && GUARDS_COMPARED.test(text),
+  (text) => text.includes('guardsRead') && GUARDS_COMPARED.test(text.replace(GUARDS_BOTH, '')),
   ({ rel, walk, lineAt }, found) => {
     walk((one, ancestors) => {
       if (!isGuardsReadCompare(one, 'unknown')) return;
@@ -778,8 +803,12 @@ const floatMoneyMath = wall(
   },
 );
 
-/** `cash(` or `usd(` and then a `.fee` that ends an argument, in one statement. */
-const FEE_GIVEN = /\b(?:cash|usd)\b(?:[^;]|;(?=[^{}]*\}))*?\.\s*fee\s*(?:[,)!]|as\b|satisfies\b)/;
+/**
+ * `cash(` or `usd(` whose first argument ends in `.fee`. What has brackets, quotes or tags in that argument, or calls it in another way than by
+ * its plain name, counts with any `.fee` that ends an argument later in the statement.
+ */
+const FEE_GIVEN =
+  /(?<![^.]\.)\b(?:cash|usd)\b(?:\s*\([^,()[\]{}'"`<>/;]*\.\s*fee\b|(?:\s*\([^,()]*[([\]{}'"`<>/;]|\s*(?:\?\.|[!<)]|as\b|satisfies\b))(?:[^;]|;(?=[^{}]*\}))*?\.\s*fee\s*(?:[,)!]|as\b|satisfies\b))/;
 /** A fee can be less than a cent and can be in a coin. Use its asset or the explicit booked or estimated cost. */
 const feeAsCash = wall(
   (text, rel) => rel.startsWith('ui/') && FEE_GIVEN.test(text),
