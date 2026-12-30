@@ -1,7 +1,3 @@
-page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:/^Review/}).last().click(); await t.draws(10);
-await t.snap('45-review');
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,30)).filter(x=>/Hold|Change|Back/i.test(x)));
-const b = page.getByRole('button',{name:/^Hold to/}).last(); const bb = await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(15000); await t.snap('46-placed');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=a.search(/waits|Waiting|Ordered|Your order/i); print(a.slice(Math.max(0,i-200), i+500));
+page.setDefaultTimeout(6000);
+const u = await page.evaluate(() => performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/onchain|wallets|orders\/draft/i.test(n)).map(n=>n.replace(/0x[0-9a-fA-F]{8,}/g,'0x..').replace(/https:\/\/[^\/]+/,'').slice(0,100)));
+print([...new Set(u)].slice(-10));
