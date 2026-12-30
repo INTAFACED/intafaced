@@ -1,26 +1,16 @@
-await kit.price('ADA', 0.70);
 const s=page.locator('section.scanner').first(), form=page.getByRole('form',{name:'Order for BTC-PERP',exact:true});
-await page.reload(); await page.waitForTimeout(6000);
+await form.getByRole('textbox',{name:'Size'}).fill('25'); await page.waitForTimeout(500);
 const rows=async()=>(await s.locator('tbody tr').evaluateAll(a=>a.map(r=>r.dataset.market))).join(',');
-const face=async()=>(await s.locator('.scanFace').evaluate(e=>e.getAttribute('aria-label')+' / '+e.innerText.replace(/\n/g,' ')));
-print('after reload:', await face(), await rows(), 'size', await form.getByRole('textbox',{name:'Size'}).inputValue());
-const openMenu=async()=>{ await s.locator('.scanFace').click(); await page.waitForTimeout(900); return page.locator('.scanPop'); };
-let pop=await openMenu();
-await pop.getByRole('button',{name:'Clear'}).click(); await page.waitForTimeout(1200);
-print('cleared:', await face(), (await rows()).split(',').length);
-if(!(await pop.count())) pop=await openMenu();
-await pop.getByRole('button',{name:'Movers',exact:true}).click(); await page.waitForTimeout(1500);
-print('reopened:', await face(), await rows());
-pop=await openMenu();
-await pop.getByRole('textbox',{name:/^24h, percent/}).fill('9'); await page.waitForTimeout(1500);
-print('edited:', await face(), await rows());
-await pop.getByRole('button',{name:'Update',exact:true}).click(); await page.waitForTimeout(1500);
-print('updated:', await face(), await rows());
-pop=await openMenu();
-await pop.getByRole('button',{name:'Remove Movers'}).click(); await page.waitForTimeout(900);
-print('after remove:', (await pop.innerText()).split('Start')[0].replace(/\n/g,' '), '|', await face());
-await t.snap('scan-removed');
-await pop.getByRole('button',{name:'Bring back Movers'}).click(); await page.waitForTimeout(900);
-print('brought back:', (await pop.innerText()).split('Start')[0].replace(/\n/g,' '), '|', await face());
+for(const w of ['crypto','list','stock','all']){ await s.getByRole('combobox',{name:'Which markets'}).selectOption(w); await page.waitForTimeout(1200); print(w, '|', (await rows())||'(none)', '| size', await form.getByRole('textbox',{name:'Size'}).inputValue(), '|', (await s.innerText()).replace(/\n/g,' ').match(/\d+ of \d+ match[^.]{0,20}/)?.[0] ?? (await s.locator('.scroll').innerText()).slice(0,120)); }
+await s.getByRole('combobox',{name:'Least volume in 24 hours'}).selectOption('100000000').catch(e=>print(e.message.slice(0,120))); await page.waitForTimeout(1200);
+print('100M+:', (await rows())||'(none)', (await s.locator('.scroll').innerText()).slice(0,200));
+await t.snap('scan-empty');
+await s.getByRole('combobox',{name:'Least volume in 24 hours'}).selectOption('1000000').catch(()=>{});
+// open interest condition, and strength over 4h
+await s.locator('.scanFace').click(); await page.waitForTimeout(900);
+const pop=page.locator('.scanPop'); await pop.getByRole('button',{name:'Clear'}).click(); await page.waitForTimeout(800);
+if(!(await pop.count())) await s.locator('.scanFace').click(); await page.waitForTimeout(800);
+for (const n of ['Breakouts','Breakdowns','Crowded longs']) { await pop.getByRole('button',{name:n,exact:true}).click(); await page.waitForTimeout(1500); print(n,':', (await pop.locator('.scanSum').innerText()).replace(/\n/g,' '), '|', (await rows())||'(none)'); }
+await pop.getByRole('button',{name:'Clear'}).click(); await page.waitForTimeout(800);
 await page.keyboard.press('Escape');
 print('size', await form.getByRole('textbox',{name:'Size'}).inputValue());
