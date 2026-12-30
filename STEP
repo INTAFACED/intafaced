@@ -1,12 +1,11 @@
 t = await open('phone'); page = t.page;
-const picks=()=>page.locator('.picks:visible').evaluateAll(a=>a.map(p=>[...p.querySelectorAll('button')].map(b=>b.innerText.replace(/\n/g,' ')+'['+Math.round(b.getBoundingClientRect().height)+(b.getAttribute('aria-pressed')==='true'?',on':'')+']').join(' · ')));
+const picks=()=>page.locator('.picks:visible').evaluateAll(a=>a.map(p=>[...p.querySelectorAll('button')].map(b=>b.innerText.replace(/\n/g,' ')+(b.getAttribute('aria-pressed')==='true'?'*':'')).join(' · ')));
 const vals=()=>page.locator('input:visible').evaluateAll(a=>a.filter(i=>i.type!=='checkbox').map(i=>i.value));
-print('at first', await picks(), await vals());
-await page.locator('.picks:visible').first().getByRole('button',{name:/A tenth/}).click(); await page.waitForTimeout(600);
+await page.getByRole('button',{name:'A tenth'}).click(); await page.waitForTimeout(500);
 print('after money', await picks(), await vals());
-await page.locator('.picks:visible').nth(1).locator('button').last().click(); await page.waitForTimeout(500);
-await page.locator('.picks:visible').nth(2).locator('button').nth(1).click(); await page.waitForTimeout(400);
-await page.locator('.picks:visible').nth(3).locator('button').nth(1).click(); await page.waitForTimeout(800);
+await page.getByRole('button',{name:'As in its test'}).click(); await page.waitForTimeout(400);
+await page.getByRole('button',{name:'2 losing trades'}).first().click(); await page.waitForTimeout(400);
+await page.getByRole('button',{name:'5 losing trades'}).click(); await page.waitForTimeout(800);
 print('filled', await picks(), await vals());
 await t.snap('filled');
-const x=await page.locator('body').innerText(); print(x.slice(0,2600));
+const x=await page.locator('body').innerText(); print(x.slice(x.indexOf('How much may it use'), x.indexOf('How much its test could hurt')));
