@@ -6,22 +6,25 @@ import { Hold } from '../../glass/hold.tsx';
 import { Press } from '../bits.tsx';
 import { requestOf } from './ends.ts';
 import { Heard } from './order.tsx';
-import { short } from './protect.tsx';
 import { at, Letters } from './rescue.tsx';
+import { short } from './said.ts';
 
 export function Friend({ id, phone }: { id: string | undefined; phone: boolean }): JSX.Element {
   const part = usePlug().protected,
     request = requestOf(id),
     asked = useKnown(request ? part?.asked(request) : undefined) ?? null,
     known = useKnown(part?.helps)?.find((one) => one.who.address.toLowerCase() === request?.account.toLowerCase())?.who.name,
-    [heard, hear] = useState(false),
+    [heard, hear] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [said, say] = useState<ProtectedOutcome | null>(null);
   if (!part || !request) return <p className="y-say">This link isn’t whole. Ask your friend to send it again.</p>;
   if (!asked) return <p className="y-say">Reading what they ask…</p>;
+  /** What they heard was for this, and for nothing that takes its place while the page is open. */
+  const what = `${asked.for} ${asked.owner} ${asked.claim}`;
   const sign = async (): Promise<void> => {
     setBusy(true);
-    say(await part.vouch(request));
+    say(null);
+    say(await part.vouch(asked));
     setBusy(false);
   };
   return (
@@ -41,6 +44,8 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
       <dl className="k-what">
         <dt>The account</dt>
         <dd>{known ? `${known}, ${short(request.account)}` : short(request.account)}</dd>
+        <dt>{asked.for === 'stand with' ? 'The key they have' : 'Their new key'}</dt>
+        <dd className="k-address">{request.newKey}</dd>
         <dt>Signed so far</dt>
         <dd>
           {asked.signed.length} of {asked.need}
@@ -57,12 +62,12 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
         <p className="y-say">Open the wallet your friend named you with. It signs, and nothing leaves it.</p>
       ) : asked.me === 'not one' ? (
         <p className="y-wrong">The wallet that is open here isn’t one your friend named. Open the other one, or tell them.</p>
-      ) : heard ? (
+      ) : heard === what ? (
         <Hold off={busy} thumb={phone} go={() => void sign()}>
           Hold to give your word
         </Hold>
       ) : (
-        <Press press={() => hear(true)}>I heard them read the same letters</Press>
+        <Press press={() => hear(what)}>I heard them read the same letters</Press>
       )}
     </div>
   );

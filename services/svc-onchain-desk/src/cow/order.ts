@@ -1,6 +1,6 @@
-import type { CowOrderOnChain } from '../chain/chain.js';
+import { lower, type CowOrderOnChain } from '../chain/chain.js';
 import type { CowOrderWire } from '@intafaced/onchain-desk-contract';
-import { getAddress, keccak256, sliceHex, stringToHex, type Hex } from 'viem';
+import { getAddress, keccak256, sliceHex, stringToHex, type Address, type Hex } from 'viem';
 
 /** What the wallet signs stands in the contract package, because the screen holds it against the same. */
 export {
@@ -23,6 +23,7 @@ export {
 export const KIND_SELL = keccak256(stringToHex('sell'));
 export const BALANCE_ERC20 = keccak256(stringToHex('erc20'));
 export const digestInUid = (uid: Hex): Hex => sliceHex(uid, 0, 32);
+export const ownerInUid = (uid: Hex): Address => lower(sliceHex(uid, 32, 52));
 export const validToInUid = (uid: Hex): number => Number.parseInt(uid.slice(-8), 16);
 
 /** An order as the contracts give it, in the shape CoW's order book takes. Null when it is of a kind this desk does not make. */

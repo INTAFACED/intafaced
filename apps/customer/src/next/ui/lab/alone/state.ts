@@ -5,7 +5,7 @@ import { round } from '../../../base/dec.ts';
 import { NOT_YET, still } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Plug } from '../../../plug.ts';
-import type { AloneResult, AloneRun, AloneStep } from '../../../plug/alone.ts';
+import type { AloneAsk, AloneResult, AloneRun, AloneStep } from '../../../plug/alone.ts';
 import type { LabTest } from '../../../plug/lab.ts';
 import { useKept } from '../../columns/kept.ts';
 import { known } from '../../columns/trail.ts';
@@ -15,10 +15,12 @@ import {
   askOf,
   dayOver,
   formOf,
+  isAsBig,
   isFar,
   knowNow,
   missingIn,
   sizeOf,
+  typedIn,
   wrongIn,
   type Field,
   type Form,
@@ -48,9 +50,12 @@ export function useAlone(plug: Plug) {
     asked = useSyncExternalStore(aloneAsked.watch, aloneAsked.read, aloneAsked.read);
   const [view, setView] = useState<View>(null),
     [forms, setForms] = useState<Readonly<Record<string, Form>>>({}),
-    /** What the lab said about a test when it was asked to start, where that isn't what this page had said, and whether they agreed to it. */
+    /**
+     * What the lab said about a test when it was asked to start, where that isn't what this page had said, and whether they agreed to it. `big`: the
+     * amounts that it called far larger than the tested ones.
+     */
     [asks, setAsks] = useState<
-      Readonly<Record<string, { readonly know: Know | null; readonly yes: boolean; readonly big: string | null }>>
+      Readonly<Record<string, { readonly know: Know | null; readonly yes: boolean; readonly big: Pick<AloneAsk, 'money' | 'each'> | null }>>
     >({}),
     [step, setStep] = useState<AloneStep | null>(null),
     [busy, setBusy] = useState<string | null>(null),
@@ -144,7 +149,7 @@ export function useAlone(plug: Plug) {
         of = begun ? ANY : room(test.coin),
         means = form && amountsOf(form, test, of),
         size = means && sizeOf(means),
-        far = means !== null && (isFar(means, { money, each: test.asRun?.each ?? null }) || now?.big === size),
+        far = means !== null && (isFar(means, { money, each: test.asRun?.each ?? null }) || (!!now?.big && isAsBig(means, now.big))),
         asksSize = far && form?.bigger !== size,
         ready = form && !asksSize ? askOf(form, test, of, know) : null,
         turn = (what: 'candle' | 'knows') => (): void =>
@@ -165,10 +170,7 @@ export function useAlone(plug: Plug) {
         /** What would be signed now. */ ready,
         missing: form ? missingIn(form, test, know, asksSize) : null,
         set: (what: Field, value: string): void =>
-          setForms((all) => {
-            const was = all[test.id] ?? fresh();
-            return { ...all, [test.id]: { ...was, typed: { ...was.typed, [what]: value } } };
-          }),
+          setForms((all) => ({ ...all, [test.id]: typedIn(all[test.id] ?? fresh(), what, value) })),
         candle: turn('candle'),
         bigger: (): void =>
           setForms((all) => {
@@ -198,7 +200,7 @@ export function useAlone(plug: Plug) {
                   ...all,
                   [test.id]: {
                     ...(isKnown ? { know: now?.know ?? null, yes: now?.yes ?? false } : { know: knowNow(a), yes: false }),
-                    big: a.big ? sizeOf(ask) : null,
+                    big: a.big ? { money: ask.money, each: ask.each } : null,
                   },
                 }));
                 return {

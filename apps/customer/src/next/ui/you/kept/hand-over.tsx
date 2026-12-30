@@ -7,8 +7,7 @@ import { Press } from '../bits.tsx';
 import { addressIn, long } from './ends.ts';
 import { Warnings } from './money.tsx';
 import { Order } from './order.tsx';
-import { short } from './protect.tsx';
-import { calledOf } from './which.tsx';
+import { calledOf, short } from './said.ts';
 
 export function HandOver({ id, phone, go }: { id: string | undefined; phone: boolean; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,

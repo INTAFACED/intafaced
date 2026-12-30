@@ -2,6 +2,7 @@
  * The desk as it stands now, for the first moment of the next visit (`frame/last.ts`). It becomes a picture, so nothing in it can be pressed or read by the
  * app. What is about to be decided is never in it: while a review, a window or a question is open there is none, and the ticket has no figure.
  */
+import { seen } from '../../base/rest';
 import { photo } from '../../base/photo';
 import { clockTime, dayDate } from '../../base/shared';
 import { sign } from '../../frame/sign';
@@ -117,7 +118,7 @@ export function pressesOf(room: HTMLElement): NonNullable<Shown['presses']> {
 export const asOf = (at: number): string => `As of ${dayDate(at)}, ${clockTime(at)}`;
 export async function take(user: string | null, market: string): Promise<(Omit<Shown, 'in'> & { readonly picture: Blob }) | null> {
   const desk = document.querySelector<HTMLElement>('#root .summit');
-  if (!desk?.offsetWidth || !stands(desk)) return null;
+  if (!desk?.offsetWidth || !seen(desk) || !stands(desk)) return null;
   const at = Date.now(),
     boxes = [...desk.querySelectorAll<HTMLElement>('.box:not([hidden])')]
       .filter((one) => !takesOrders(one))

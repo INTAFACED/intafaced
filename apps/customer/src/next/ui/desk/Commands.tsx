@@ -12,6 +12,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useSt
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
+import { labPlaces } from '../../base/lab-of.ts';
 import { FIRST, RECORDED_ALSO, RECORDED_TITLE, recordedOn, takeOver } from '../../base/recorded.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../../base/replay-of.ts';
 import { toOwnTrades } from '../replay/own-trades';
@@ -713,9 +714,10 @@ export function Commands({
   const box = useCommand(reader, {
     here: () => market,
     open: (id) => go('desk', id),
-    // The scans are read at every key and once more at the press, so none of before is opened.
+    // The scans and lab rooms are read at every key and once more at the press, so none of before is opened.
     places: () => [
       ...places,
+      ...(shell.connected ? labPlaces(p, { here: () => market, visit: (to) => go(to.room, to.market, to.part) }) : []),
       ...scanPlaces(
         newest,
         (scan) => {

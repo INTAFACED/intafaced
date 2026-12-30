@@ -8,6 +8,7 @@ import { squareCode } from '../qr.ts';
 import { Ends } from './ends.tsx';
 import { DAY, long, proposed, type Choice } from './ends.ts';
 import { Heard, Order } from './order.tsx';
+import { short } from './said.ts';
 
 export const DAILY: readonly Dec[] = ['200', '500', '2000'],
   MANY: readonly number[] = [3, 4, 5, 7];
@@ -310,14 +311,16 @@ export function Friends({
   const plug = usePlug(),
     part = plug.protected,
     byName = useKnown(part?.offer)?.byName === true,
+    isByHand = (text: string): boolean => !byName || /^0x/i.test(text.trim()),
     known = useKnown(byName ? plug.pay?.people : undefined) ?? [],
     [typed, setTyped] = useState(''),
     [name, setName] = useState(''),
     [busy, setBusy] = useState(false),
     [said, say] = useState<Refused | null>(null),
-    [odd, ask] = useState<Found | null>(null),
+    /** With what they called them when they asked. */
+    [odd, ask] = useState<{ found: Found; called: string } | null>(null),
     list = useRef(all),
-    byHand = !byName || /^0x/i.test(typed.trim()),
+    byHand = isByHand(typed),
     bare = typed.trim().replace(/^@/, '').toLowerCase(),
     near =
       byHand || !bare
@@ -330,28 +333,32 @@ export function Friends({
   useEffect(() => void (list.current = all));
   const type = (text: string): void => {
     setTyped(text);
+    // What nobody sees any more names nobody.
+    if (!isByHand(text)) setName('');
     say(null);
     ask(null);
   };
-  const put = ({ who }: Found): void => {
+  const put = ({ who }: Found, called: string): void => {
     // Whatever was taken off or added while the name was looked up stays so.
     const now = list.current;
     if (now.some((one) => one.address.toLowerCase() === who.address.toLowerCase()))
       return say({ refused: 'next.twice', words: `${who.name ?? short(who.address)} stands here already.` });
     if (now.length >= most) return;
-    set([...now, { address: who.address, name: name.trim() || who.name }]);
+    set([...now, { address: who.address, name: called || who.name }]);
     type('');
     setName('');
   };
   const add = async (text = typed): Promise<void> => {
     if (!part || busy || !text.trim()) return;
+    // Their own word for somebody belongs to the address it stands beside, and to nothing that is looked up.
+    const called = isByHand(text) ? name.trim() : '';
     setBusy(true);
     say(null);
     const out = await part.find(text);
     setBusy(false);
     if ('refused' in out) say(out);
-    else if (out.odd) ask(out);
-    else put(out);
+    else if (out.odd) ask({ found: out, called });
+    else put(out, called);
   };
   return (
     <div className="y-rows k-friends">
@@ -418,10 +425,10 @@ export function Friends({
           {odd ? (
             <>
               <p className="y-wrong" role="alert">
-                {odd.odd} Their wallet is {short(odd.who.address)}.
+                {odd.found.odd} Their wallet is {short(odd.found.who.address)}.
               </p>
-              <Press quiet small press={() => put(odd)}>
-                Add {odd.who.name}
+              <Press quiet small press={() => put(odd.found, odd.called)}>
+                Add {odd.found.who.name}
               </Press>
             </>
           ) : null}
@@ -430,4 +437,3 @@ export function Friends({
     </div>
   );
 }
-export const short = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;

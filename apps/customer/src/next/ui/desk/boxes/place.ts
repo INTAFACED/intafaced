@@ -1,9 +1,9 @@
-import { sharpOf } from '../../../base/size.ts';
+import { pageZoom } from '../../../base/page-zoom.ts';
 import type { Rect } from './layout.ts';
 
-/** Every edge on a whole pixel of the screen: a box is as sharp at 84 % as at 100. */
-export function place(el: HTMLElement, r: Rect): void {
-  const sharp = sharpOf(el.ownerDocument.defaultView ?? window),
+/** Every edge on a whole pixel of the screen: a box is as sharp at 84 % as at 100. `size`: for a desk that is laid out while the page has another one. */
+export function place(el: HTMLElement, r: Rect, size = pageZoom(el.ownerDocument)): void {
+  const sharp = ((el.ownerDocument.defaultView ?? window).devicePixelRatio || 1) * size,
     on = (v: number): number => Math.round(v * sharp) / sharp,
     x = on(r.x),
     y = on(r.y);

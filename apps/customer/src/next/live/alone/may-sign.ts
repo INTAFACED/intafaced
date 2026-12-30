@@ -25,7 +25,8 @@ const moves = z.strictObject({
   kind: z.literal('sub_account_transfer'),
   subAccount: ADDRESS,
   direction: z.enum(['into_sub_account', 'out_of_sub_account']),
-  asset: z.string(),
+  // Every amount here was read in dollars, so nothing else may move.
+  asset: z.literal('USDC'),
   amount: z.string(),
   moveKey: z.string(),
 });
@@ -54,6 +55,8 @@ const upTo = (said: string, most: Dec): boolean => {
   const [a, b] = [dec(said), dec(most)];
   return a !== null && b !== null && compare(a, ZERO) > 0 && compare(a, b) <= 0;
 };
+/** An idea is let to trade for 90 days at most. Two more are for a clock here that is wrong. */
+const LONGEST_MS = 92 * 86_400_000;
 const NOT = 'What your wallet would sign isn’t what you were shown. Nothing was signed.';
 
 /** Null: it is exactly that. */
@@ -97,8 +100,10 @@ export function wrongWith(typed: TypedData, allowed: Allowed, by: Signer): strin
       const x = is(moves, '');
       return x && x.direction === 'into_sub_account' && same(x.subAccount, allowed.account) && upTo(x.amount, allowed.most) ? null : NOT;
     }
-    case 'let_it_trade':
-      return is(lets, allowed.account) ? null : NOT;
+    case 'let_it_trade': {
+      const x = is(lets, allowed.account);
+      return x && Date.parse(x.validUntil) - Date.now() <= LONGEST_MS ? null : NOT;
+    }
     case 'bring_back': {
       const x = is(moves, '');
       return x && x.direction === 'out_of_sub_account' && same(x.subAccount, allowed.account) && upTo(x.amount, allowed.amount)

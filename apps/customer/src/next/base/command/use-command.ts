@@ -7,6 +7,7 @@
  *
  * ⌘K, Ctrl K and, outside a text field, `/` open it. `box.open('long btc ')` opens it with a text from a button of your own.
  */
+import { seen } from '../rest.ts';
 import {
   type ChangeEvent,
   type ClipboardEvent,
@@ -72,7 +73,7 @@ export function useCommand(plug: Plug, host: Host) {
       if (!(mod && (e.key.toLowerCase() === 'k' || e.code === 'KeyK')) && !(!mod && e.key === '/' && !writes(document.activeElement)))
         return;
       // A list with its own finder says / beside it, so there the key belongs to that field.
-      if (!mod && document.querySelector<HTMLElement>('[data-slash]')?.offsetParent) return;
+      if (!mod && [...document.querySelectorAll<HTMLElement>('[data-slash]')].some((el) => el.offsetParent && seen(el))) return;
       e.preventDefault();
       e.stopPropagation();
       open();

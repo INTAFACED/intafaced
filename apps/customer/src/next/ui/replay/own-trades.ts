@@ -1,4 +1,5 @@
 /** From somebody else's ten minutes to their own trades: where Home reads a public address, or borrows an account. The hand is already in the field. */
+import { seen } from '../../base/rest';
 import { flushSync } from 'react-dom';
 import { firstLook } from '../../base/first-look';
 import type { Plug } from '../../plug';
@@ -6,7 +7,7 @@ import type { Plug } from '../../plug';
 const FIELD = '.ft-input input';
 /** The field somebody can see, taken. */
 export function takeField(phone: boolean, behavior: ScrollBehavior = 'auto'): boolean {
-  const field = [...document.querySelectorAll<HTMLInputElement>(FIELD)].find((x) => x.getClientRects().length > 0);
+  const field = [...document.querySelectorAll<HTMLInputElement>(FIELD)].find(seen);
   // On a phone the keyboard takes the lower half: the question, the field and the way to a borrowed account stand above it.
   if (phone) (field?.closest('.pane') ?? field)?.scrollIntoView({ block: 'start', behavior });
   field?.focus({ preventScroll: true });

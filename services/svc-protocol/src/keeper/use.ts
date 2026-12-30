@@ -5,7 +5,7 @@ import { loadArtifact } from '../chain/artifacts.js';
 import { checkCall, handIn, handInLimit, landed, wrongWith } from './hand-in.js';
 import { protectedAccountLook, type Keeper, type LookDeps } from './look.js';
 import { vouching, type VouchStore } from './vouch.js';
-import { refusal } from './warnings.js';
+import { keyOf, refusal, type KeyShown } from './warnings.js';
 
 const { abi } = loadArtifact('AccountKeeper');
 const isHex = (value: string): value is Hex => /^0x[0-9a-fA-F]*$/.test(value);
@@ -90,6 +90,13 @@ export function protectedAccountUse({ places, open, since, vouches, mayHandIn = 
       on(asked.chainId, async (at) => {
         const { signatures, ...rest } = await guardians.vouched(at, askedOf(asked));
         return { ...rest, signatures: [...signatures] };
+      }),
+
+    /** Only for whoever holds that key: that somebody is asking to be brought back is theirs to tell. */
+    asking: (userId: string, { chainId, shown }: On & { shown: KeyShown }) =>
+      on(chainId, async (at) => {
+        const key = await keyOf(shown, { chainId, keeper: at.keeper, person: userId });
+        return { requests: key ? [...(await guardians.asking(at, chainId, key))] : [] };
       }),
 
     vouch: (asked: Asked & { signer: string; signature: string }) =>

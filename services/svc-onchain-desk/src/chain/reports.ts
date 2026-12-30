@@ -26,7 +26,7 @@ export class Reports {
 
   constructor(
     private readonly chain: Pick<Chain, 'eventsIn'>,
-    private readonly againMs: number,
+    private readonly settings: { readonly logsAgainMs: number },
   ) {}
 
   /** One question for each block, at most. */
@@ -46,7 +46,7 @@ export class Reports {
       some = some.filter((b, i) => (found[i]?.length ?? 0) === 0 && this.empty.get(b.hash)?.sure !== true);
       if (some.length === 0) return events;
       const last = Math.max(...some.map((b) => this.empty.get(b.hash)?.first ?? 0));
-      await new Promise((resolve) => setTimeout(resolve, Math.max(1, last + this.againMs - Date.now())));
+      await new Promise((resolve) => setTimeout(resolve, Math.max(1, last + this.settings.logsAgainMs - Date.now())));
     }
   }
 
@@ -68,7 +68,7 @@ export class Reports {
   private note(hash: Hex, empty: boolean): void {
     if (!empty) return void this.empty.delete(hash);
     const before = this.empty.get(hash);
-    if (before !== undefined) before.sure ||= Date.now() - before.first >= this.againMs;
+    if (before !== undefined) before.sure ||= Date.now() - before.first >= this.settings.logsAgainMs;
     else this.empty.set(hash, { first: Date.now(), sure: false });
     // The oldest goes first. Asking it again costs two questions and nothing else.
     if (this.empty.size > REMEMBERED) for (const oldest of this.empty.keys()) return void this.empty.delete(oldest);

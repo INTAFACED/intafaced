@@ -11,8 +11,9 @@ import { Mark, Press } from '../bits.tsx';
 import { Copy } from './copy.tsx';
 import { addressIn, linkBad, long } from './ends.ts';
 import { Heard, Order } from './order.tsx';
-import { Setting, short, startFrom } from './protect.tsx';
+import { Setting, startFrom } from './protect.tsx';
 import { at } from './rescue.tsx';
+import { short } from './said.ts';
 
 /** What goes on at that account. `worry`: they had better call, because only the person knows whether it is right. */
 export function helpedNow({ who, account, heir }: Helped): { readonly head: string; readonly words: string; readonly worry: boolean } {

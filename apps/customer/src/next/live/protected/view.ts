@@ -84,6 +84,8 @@ export interface Mine {
   readonly wallet: string | null;
   /** Their wallets, also those that aren't open. */
   readonly wallets: readonly (string | null)[];
+  /** Every key they made that this device or our service knows of. */
+  readonly keys: readonly string[];
 }
 export function accountOf(
   { chainId, account, network }: { chainId: number; account: string; network: string },
@@ -158,6 +160,7 @@ export function accountOf(
           from: ms(state.next.from),
           until: ms(state.next.until),
           overrules: state.next.overrules,
+          yours: mine.keys.some((one) => same(one, state.next?.owner ?? null)),
         }
       : null,
     waiting: view.waiting.map((one) => ({ id: one.id, deed: deed(one.asked), from: ms(one.from), until: ms(one.until) })),

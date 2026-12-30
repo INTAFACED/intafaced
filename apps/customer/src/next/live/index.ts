@@ -448,7 +448,8 @@ const pay = payLater(
   derive((get) => get(userId) !== null && (get(payRuns) || waitsNow(get(payWaits)).length > 0)),
 );
 const walletRuns = runsNow('onchain'),
-  goings = kept<readonly Going[]>('from-wallet-goings', []);
+  goings = kept<readonly Going[]>('from-wallet-goings', []),
+  halts = kept<Readonly<Record<string, number>>>('from-wallet-halts', {});
 const fromWallet = fromWalletLater(
   later(() =>
     import('./from-wallet').then(({ createFromWallet }) =>
@@ -467,6 +468,7 @@ const fromWallet = fromWalletLater(
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
         goings,
+        halts,
         alone: (address, work) => alone(navigator.locks, address, work, true),
         runs: walletRuns,
         price: (coin) => {
@@ -513,6 +515,7 @@ const protectedEngine = later(() =>
         return (coin) => ('value' in now ? ((now.value[`${coin}-USDC`] ?? now.value[`${coin}-PERP`])?.mark ?? null) : null);
       }),
       key: kept('main-key', null),
+      shown: kept('main-key-shown', null),
       names: derive(called.names),
       call: called.call,
       byName: payRuns,

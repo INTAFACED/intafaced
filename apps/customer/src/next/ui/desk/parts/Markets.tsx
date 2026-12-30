@@ -409,9 +409,10 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
   }, [visible]);
   const panel = useRef<HTMLElement>(null),
     scroll = useRef<HTMLDivElement>(null),
-    { h } = useBox(scroll);
+    { h, mark: ofScroll } = useBox(scroll);
   // The same width the stylesheet asks for its column: inside a scrollbar that takes room, the list is narrower than its panel.
-  const lines = useBox(panel).w >= 280;
+  const { w: wide, mark: ofPanel } = useBox(panel),
+    lines = wide >= 280;
   const [first, setFirst] = useState(0);
   const rowOf = useFinish().watch;
   const seats = Math.max(1, Math.round(h / rowOf));
@@ -477,7 +478,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
     </>
   );
   return (
-    <section className="panel watch" ref={panel}>
+    <section className="panel watch" ref={panel} {...ofPanel}>
       <Head name={choose}>
         {tabs && choose}
         <i className="grow" />
@@ -494,6 +495,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
       <div
         className="scroll"
         ref={scroll}
+        {...ofScroll}
         style={
           {
             '--watch-row': rowHeight + 'px',

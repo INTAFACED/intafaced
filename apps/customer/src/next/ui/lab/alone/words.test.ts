@@ -230,7 +230,8 @@ it('begins with the doubt while a run that made money has too few trades', () =>
   expect(madeOf('4.12', 5, false)).toEqual({ tone: 'up', begins: 'It has' });
   expect(madeOf('-4.12', 2, false)).toEqual({ tone: 'down', begins: 'It has' });
   // How many trades it closed isn't read yet, so nobody can say that a gain is sure.
-  expect(madeOf('4.12', null, false)).toEqual({ tone: '', begins: 'It has' });
+  expect(madeOf('4.12', null, false)).toEqual({ tone: '', begins: 'Too early to say: it has' });
+  expect(madeOf('4.12', null, true)).toEqual({ tone: '', begins: 'Too early to say: it' });
   expect(madeOf('-4.12', null, true)).toEqual({ tone: 'down', begins: 'It' });
 });
 // Catches: "Everything is off" on the page while a wallet still buys by itself, something is still being closed, or a service didn't answer.

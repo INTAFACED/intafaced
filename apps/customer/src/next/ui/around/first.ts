@@ -68,7 +68,7 @@ export default async function first(): Promise<void> {
   // The page may be drawn at the desk's own size by now, or at any moment. The window never is.
   const pane = host.querySelector<HTMLElement>('.ar-window'),
     size = (): void => {
-      const page = String(1 / (Number(document.documentElement.style.zoom) || 1)),
+      const page = String(1 / (Number(document.body.style.zoom) || 1)),
         own = String(largest());
       // Only what is new: it hears of every change of a style, its own as well.
       if (host.style.zoom !== page) host.style.zoom = page;

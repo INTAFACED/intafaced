@@ -3,6 +3,7 @@
  * which no request ever carries. It leaves the address at once, so that nothing that is made from the address holds it, such as the way back after a sign-in.
  */
 import type { Link } from '@intafaced/personal-pay-contract';
+import { sweep } from '../left-behind';
 import type { Store } from '../store';
 
 const MARK = '#pay=',
@@ -49,23 +50,13 @@ function wasKept(): Held | null {
   }
 }
 /**
- * What this part of the app keeps for whoever pays: the keys of their links, which can collect that money, and what they confirmed and nobody has
- * answered yet, with its signatures and its note. It is there for a reload, and it goes with a sign-out. When they come back the service says what became
- * of it. What it hasn't got is shown as made elsewhere, so nothing is paid a second time without being asked about; `pay-made` has to go as well for that.
+ * What this browser keeps for whoever pays is there for a reload, and goes with a sign-out (`left-behind.ts`): the keys of their links, which can collect
+ * that money, and what they confirmed and nobody has answered yet, with its signatures and its note. When they come back the service says what became of
+ * it. What it hasn't got is shown as made elsewhere, so nothing is paid a second time without being asked about; `pay-made` has to go as well for that.
  * The same holds for what was ordered from their own wallet: the service has the order or nobody does, and only their signature made it one.
+ * And for protected money: whom they chose, which accounts they named, what they asked their friends and what they sent. The network has what went out.
+ * The main key is a passkey of the device, which finds it again, and by it our service finds what friends signed for: nobody loses a way back here.
  */
-const PRIVATE = /^intafaced\.next\.(.+)\.(?:pay-(?:links|waits|made)|from-wallet-goings)$/;
-/** Everybody's but that of `who`. */
-function sweep(who: string | null): void {
-  try {
-    for (const key of Object.keys(localStorage)) {
-      const whose = PRIVATE.exec(key)?.[1];
-      if (whose !== undefined && whose !== who) localStorage.removeItem(key);
-    }
-  } catch {
-    // Nothing is kept here at all.
-  }
-}
 function settle(): void {
   const who = whose.read();
   if (who === undefined) return;
