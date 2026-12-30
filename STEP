@@ -1,3 +1,3 @@
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(4000);
-await t.snap('weekly-review');
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-6));
+const h = page.getByRole('button',{name:'Hold to buy'}); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(12000);
+await t.snap('weekly-sent');
+const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=b.lastIndexOf('Ethereum'); print(b.slice(i-200,i+900));
