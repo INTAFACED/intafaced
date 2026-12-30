@@ -1,3 +1,15 @@
-await page.getByRole('button',{name:'Desk settings'}).click(); await kit.wait(2000);
-await t.snap('42-settings');
-return (await page.locator('[role=dialog], [role=menu], .pop, [popover], aside').filter({visible:true}).allInnerTexts()).join(' / ').slice(0,1500);
+const pop = () => page.locator('[role=dialog], [role=menu], .pop, [popover], aside').filter({visible:true});
+const s = page.locator('select').filter({visible:true});
+const opts = await s.evaluateAll(es=>es.map(e=>[e.getAttribute('aria-label'), [...e.options].map(o=>o.text).join(','), e.value]));
+if (opts.length) {
+  const i = opts.findIndex(o=>/×/.test(o[1]));
+  await s.nth(i).selectOption({label: opts[i][1].split(',').includes('3×') ? '3×' : opts[i][1].split(',')[2]});
+} else {
+  await page.getByText('Default leverage').filter({visible:true}).locator('..').getByRole('button').first().click(); await kit.wait(800);
+  await page.getByRole('button',{name:'3×',exact:true}).or(page.getByRole('option',{name:'3×'})).filter({visible:true}).first().click();
+}
+await kit.wait(1500);
+await page.getByRole('button',{name:'Close'}).filter({visible:true}).first().click().catch(()=>page.keyboard.press('Escape'));
+await kit.wait(1500);
+await t.snap('43-after-default');
+return {opts, head: await page.getByText(/(Cross|Isolated) · \d+×/).filter({visible:true}).first().innerText()};
