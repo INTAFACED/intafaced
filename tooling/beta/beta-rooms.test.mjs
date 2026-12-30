@@ -423,11 +423,15 @@ test('a part inside a service that waits is shut on the beta, and open on a mach
   assert.deepEqual(
     PARTS.map(({ name, service, waitsOnBeta }) => [name, service, !!waitsOnBeta]),
     [
-      ['protected-money', 'svc-protocol', true],
+      ['protected-money', 'svc-protocol', false],
       ['ideas-alone', 'svc-trade', false],
     ],
   );
-  assert.deepEqual(partSettings('on'), { LOCAL_STACK_STRATEGY_RUNS: 'on' }, 'on the beta only the one whose repairs were checked');
+  assert.deepEqual(
+    partSettings('on'),
+    { LOCAL_STACK_PROTECTED_ACCOUNT: 'on', LOCAL_STACK_STRATEGY_RUNS: 'on' },
+    'on the beta the ones whose repairs were checked',
+  );
   assert.deepEqual(partSettings(undefined), {}, 'nor on an ordinary stack');
   const both = { LOCAL_STACK_PROTECTED_ACCOUNT: 'on', LOCAL_STACK_STRATEGY_RUNS: 'on' };
   assert.deepEqual(partSettings('all'), both);
