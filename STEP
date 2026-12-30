@@ -1,8 +1,4 @@
-const h = (await globalThis.B.page.locator('body').innerText()).match(/@trader_\w+/)[0];
-await page.getByRole('button', { name: 'Choose a person' }).click();
-await t.draws(20);
-await page.getByPlaceholder('Their @handle').fill(h);
-await page.locator('input[placeholder="0"]:visible').last().fill('10');
+await page.getByRole('button', { name: /@trader_.*you never paid them/s }).click();
 await t.draws(30);
-await t.snap('pay-byname');
-print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(-200));
+await t.snap('pay-chosen');
+print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(-160));
