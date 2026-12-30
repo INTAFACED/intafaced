@@ -1,4 +1,4 @@
-t = await home('phone'); page = t.page;
+t = await home('phone'); page = t.page; await page.getByRole('button',{name:'Activity',exact:true}).click(); await new Promise(r=>setTimeout(r,2500));
 await page.getByRole('button',{name:/ETH sold 0.0995 ETH at 2,200/}).first().click(); await new Promise(r=>setTimeout(r,2500));
 await t.snap('phone-line');
 print('OPEN', (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1400));
