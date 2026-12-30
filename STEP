@@ -1,9 +1,7 @@
 page.setDefaultTimeout(6000);
-globalThis.stall1 = async (pg) => { let done = false; await pg.route('**/v1/overview*', r => { if (!done && globalThis.armed) { done = true; return; } r.continue().catch(()=>{}); }); };
-await two.close();
+await page.getByRole('tab',{name:'People'}).first().click(); await page.waitForTimeout(800);
 await pay2('2');
 globalThis.armed = false; await stall1(page); armed = true;
 await hold(); await page.waitForTimeout(1500);
 await page.reload(); await page.waitForTimeout(7000);
-let y = await page.locator('main, body').first().innerText(); print('cut=' + /wasn’t sent/.test(y) + ' wallet15=' + /\$15\.00/.test(y));
-const i=y.search(/This wasn’t sent/); print(y.slice(i, i+160));
+let y = await page.locator('main, body').first().innerText(); print('cut=' + /wasn’t sent/.test(y) + ' nothing=' + /Nothing was sent/.test(y) + ' wallet15=' + /\$15\.00/.test(y));
