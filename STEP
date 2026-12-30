@@ -1,12 +1,6 @@
-const h = await t.holdBack('orders/open', { fail: 503 });
-await page.getByRole('button',{name:/^Confirm (buy|sell)/}).click();
-const seen=[]; const t0=Date.now();
-const read = async () => { const x=(await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').replace(/To liquidation \S+/,'').slice(0,420); if (x!==seen.at(-1)?.x) seen.push({s:Math.round((Date.now()-t0)/1000),x}); };
-while (Date.now()-t0<7000) { await read(); await kit.wait(500); }
-await t.snap('add-failing');
-print(await h.letGo());
-const t1=Date.now(); let shot=false;
-while (Date.now()-t1<30000) { await read(); if(!shot && /2 stops/.test(seen.at(-1)?.x)) { await t.snap('add-2stops'); shot=true; } await kit.wait(500); }
-await t.snap('add-after');
-for (const q of seen) print(q.s+'s', q.x||'(no dialog)');
-print(kit.bookLine(await kit.venueBook(user)));
+await page.unrouteAll({behavior:'ignoreErrors'});
+if (await page.getByRole('button',{name:'Dismiss'}).count()) await page.getByRole('button',{name:'Dismiss'}).click();
+await kit.wait(3000);
+print((await t.long('ETH', 100, { stop: 1400, send: false })).slice(0,160));
+await kit.wait(1500);
+print('confirm enabled', await page.getByRole('button',{name:/^Confirm (buy|sell)/}).isEnabled());
