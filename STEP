@@ -1,9 +1,3 @@
-print(await t.out(500));
-await page.waitForTimeout(8000);
-const box = page.getByRole('combobox', { name: 'Search or say what to do' }).or(page.getByRole('textbox', { name: 'Search or say what to do' }));
-await t.go('/home').catch(()=>{});
-await box.first().click(); await box.first().fill('deposit 100'); await page.waitForTimeout(3000);
-const o = page.getByRole('option', { name: /\$100 from your wallet to trading/ });
-print('row', await o.first().innerText(), await o.first().isEnabled());
-await t.snap('dep-row');
-if (await o.first().isEnabled()) { await o.first().click(); await page.waitForTimeout(3000); print(await page.evaluate(() => [...document.querySelectorAll('input')].filter(e=>e.getClientRects().length).map(e=>`[${e.getAttribute('aria-label')||e.labels?.[0]?.innerText||''}=${e.value}]`).join(' '))); await t.snap('dep-form'); await page.keyboard.press('Escape'); }
+await t.go('/money').catch(()=>{}); await page.waitForTimeout(15000);
+await t.snap('money');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
