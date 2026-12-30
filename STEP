@@ -1,4 +1,0 @@
-print('now:', await P.says(t)); await t.snap('repeat-now');
-const any = t.page.getByRole('button', { name: /Pay again anyway/ }); print('asked first:', (await any.count()) > 0);
-// A quarter of an hour on, one time of it is long over. Then it is only named.
-const later = Date.now() + 16 * 60000; await t.page.addInitScript((n) => { const d = Date.now(), R = Date; const off = n - d; globalThis.Date = class extends R { constructor(...a) { super(...(a.length ? a : [R.now() + off])); } static now() { return R.now() + off; } }; }, later).catch(() => {});
