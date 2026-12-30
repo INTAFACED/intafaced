@@ -1,5 +1,4 @@
-await page.getByRole('textbox').last().fill('Buy BTC when it falls 90% in a day, sell when it\'s up 3%, stop at 4%');
-await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.waitForTimeout(5000);
-await t.snap('readback');
-print(await page.locator('main, body').first().innerText().then(s=>s.slice(0,1500)));
+await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.waitForTimeout(30000);
+await t.snap('result');
+print(await page.locator('main, body').first().innerText().then(s=>s.slice(0,2500)));
