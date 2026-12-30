@@ -1,2 +1,7 @@
-const p = t.page; const seen = () => p.evaluate(() => (document.querySelector('.found')?.innerText ?? '').includes('Follow a trader'));
-for (const wait of [0, 1500, 4000]) { await p.goto(new URL('/home', p.url()).href); await p.locator('[role=combobox]').waitFor(); await kit.wait(wait); await p.keyboard.press('Control+K'); await kit.wait(300); await p.keyboard.type('follow a trader', { delay: 15 }); const got = []; for (let i = 0; i < 8; i++) { await kit.wait(500); got.push(await seen()); } print(wait, got.map(Number).join('')); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); }
+globalThis.ph = await home('phone'); const q = ph.page; await q.goto(new URL('/follow', q.url()).href); await kit.wait(4500);
+const n = await q.locator('.fo-looks button').count(); await q.locator('.fo-looks button').last().click(); await kit.wait(1200);
+await q.locator('.fo-more').click(); await kit.wait(500);
+const m = q.locator('.fo-money input'); await m.click(); await q.keyboard.press('Backspace'); await q.keyboard.press('Delete'); await kit.wait(400);
+print(n, 'emptied:', await txt(q, '.fo-more'), '|', await q.locator('.fo-hero').count()); await ph.snap('a1-empty');
+for (const k of '2500.') await q.keyboard.press(k); await kit.wait(300); print(await txt(q, '.fo-more')); await q.keyboard.press('5'); await kit.wait(300); print(await txt(q, '.fo-more'));
+print('look off:', await q.locator('.fo-ask > .press').isDisabled()); await q.locator('.fo-ask > .press').click(); await kit.wait(3000); print(await txt(q, '.fo-looks')); print((await txt(q, '.fo-hero')).slice(0, 300)); await ph.snap('a2-asked');
