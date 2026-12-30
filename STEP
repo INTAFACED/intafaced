@@ -1,0 +1,21 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+globalThis.errors = [];
+page.on('pageerror', (e) => globalThis.errors.push(e.message));
+globalThis.test = async (words, wait = 260000) => {
+  await kit.room('lab');
+  if (!page.url().includes('/lab')) await page.goto(kit.PUBLIC + '/lab');
+  const fresh = page.getByRole('button', { name: 'New idea' });
+  if (await fresh.count()) await fresh.click();
+  const field = page.locator('.lab-say textarea');
+  await field.waitFor();
+  await field.fill(words);
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
+  const from = Date.now();
+  await page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: wait }).catch(() => undefined);
+  await page.waitForTimeout(500);
+  print(((Date.now() - from) / 1000).toFixed(0) + 's ' + (await page.locator('.lab-answer').first().innerText().catch(() => 'none')).replace(/\n+/g, ' | ').slice(0, 400));
+  print('offer: ' + (await page.locator('.alone-offer').innerText({ timeout: 2000 }).catch(() => 'none')));
+};
+await test("Buy BTC when it falls 3% in a day, sell when it's up 3%, stop at 4%");
+await t.snap('answer', { type: 'png' });
