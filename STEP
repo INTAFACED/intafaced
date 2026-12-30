@@ -1,19 +1,12 @@
-const form=page.locator('.y-form').first();
-const txt=async p=>(await p.locator('.y-form').first().innerText()).replace(/\s+/g,' ').split('$1,000 $10,000')[0];
-// answer lost twice after the service has done it
-let n=0; const pat=/practiceRuns\.add/;
-await page.route(pat, async r=>{ n++; if(n<=2){ await r.fetch(); await r.abort('connectionreset'); } else await r.continue(); });
-await page.getByLabel('Another amount',{exact:true}).fill('1234'); await page.getByRole('button',{name:'Add $1,234'}).click(); await kit.wait(9000);
-print('sent', n, '|', await txt(page)); await page.unroute(pat);
-// two windows add at once
+const txt=async p=>(await p.locator('.y-form').first().innerText()).replace(/\s+/g,' ').split('$1,000 $10,000')[0].replace('It came from us, to trade with at real prices. It isn’t real money. ','');
 const p2=await page.context().newPage(); await p2.setViewportSize({width:1440,height:900});
 await p2.goto('https://app.local-test.invalid/uc/account'); await kit.wait(5000);
 await p2.getByText('The money here').first().click(); await kit.wait(2500);
-for (const p of [page,p2]) await p.locator('.y-form [role=radio]').first().click();
-await Promise.all([page,p2].map(p=>p.getByRole('button',{name:'Add $1,000',exact:true}).click())); await kit.wait(6000);
-print('one:', await txt(page)); print('two:', await txt(p2));
-// server never answers: what it says after 45 s
-await p2.route(pat, r=>r.abort('connectionreset'));
-await p2.getByRole('button',{name:'Add $1,000',exact:true}).click(); await kit.wait(3000);
-print('pending:', (await p2.locator('.y-form button').allInnerTexts()).join(' / '));
-await kit.wait(47000); print('after:', await txt(p2)); await t.snap('noanswer-second'); await p2.screenshot(); await p2.close();
+await page.locator('.y-form [role=radio]').nth(0).click(); await p2.locator('.y-form [role=radio]').nth(1).click();
+await Promise.all([page.getByRole('button',{name:'Add $1,000',exact:true}).click(), p2.getByRole('button',{name:'Add $10,000',exact:true}).click()]); await kit.wait(6000);
+print('one:', await txt(page)); print('two:', await txt(p2)); await p2.close();
+// reply lost after the service did it, twice
+let n=0, log=[]; const pat=/practiceRuns\.add/, t0=Date.now();
+await page.route(pat, async r=>{ n++; const i=n; try{ if(i<=2){ const res=await r.fetch(); log.push(`#${i} at ${Date.now()-t0}ms service ${res.status()}, reply dropped`); await r.abort('connectionreset'); } else { log.push(`#${i} at ${Date.now()-t0}ms through`); await r.continue(); } }catch(e){ log.push(`#${i} ${String(e).slice(0,120)}`) } });
+await page.getByLabel('Another amount',{exact:true}).fill('500'); await page.getByRole('button',{name:'Add $500'}).click(); await kit.wait(15000);
+print(log, '|', await txt(page)); await page.unroute(pat);
