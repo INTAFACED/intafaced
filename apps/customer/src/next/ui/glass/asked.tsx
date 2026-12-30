@@ -31,7 +31,7 @@ import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notHere, notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
 import { asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
-import { PriceNow, whatIf } from './sums.tsx';
+import { Dated, whatIf } from './sums.tsx';
 
 const ASKS =
   /^(why|what|whats|how|hows|where|which|when|who|whos|did|do|does|am|are|is|can|could|should|will|would|have|has|was|were|explain|my (worst|best)|(worst|best) (day|trade))\b|\?\s*$/i;
@@ -522,7 +522,7 @@ function Lines({ x }: { x: Asked }): JSX.Element {
         {x.market ? (
           <p>
             <span>
-              <PriceNow id={x.market} />
+              <Dated id={x.market}>Price now</Dated>
             </span>
             <i />
             <strong>

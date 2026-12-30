@@ -427,7 +427,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         )
       : say(
           noneOf(x, a),
-          trade.length ? trade : [priceLine(plug, a)],
+          trade.length ? trade : [says(oldPrice(plug, a) ?? 'Price now', price(plug, a))],
           coin(a),
           x.unread.length ? `${leftOut(x.unread)} Try again in a moment.` : (x.inOwn ?? undefined),
         );
@@ -1874,16 +1874,12 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
 }
 
 // ---------------------------------------------------------------- one coin, two, or the whole market
-/** `old`: what stands in place of "Price now" once that price isn't of now, in the words of the room's top line. An answer covers that line (#20800). */
-function priceOf(plug: Plug, a: Asset): { price: string; old: string | null } {
-  const own = plug.quote(a.main),
-    mark = known(own.read())?.mark,
-    last = mark ?? known(plug.quotes.read())?.[a.main]?.mark;
-  return { price: priced(marketsBy(plug).get(a.main) ?? null, last), old: last ? ageNow(mark ? own : plug.quotes) : null };
-}
-function priceLine(plug: Plug, a: Asset): Line {
-  const { price, old } = priceOf(plug, a);
-  return says(old ?? 'Price now', price);
+const price = (plug: Plug, a: Asset): string =>
+  priced(marketsBy(plug).get(a.main) ?? null, known(plug.quote(a.main).read())?.mark ?? known(plug.quotes.read())?.[a.main]?.mark);
+/** What stands in place of "Price now" once `price` isn't of now, in the words of the room's top line. On the phone an answer covers that line (#20800). */
+function oldPrice(plug: Plug, a: Asset): string | null {
+  const own = plug.quote(a.main);
+  return known(own.read())?.mark ? ageNow(own) : known(plug.quotes.read())?.[a.main]?.mark ? ageNow(plug.quotes) : null;
 }
 function changed(plug: Plug, a: Asset): DayMove {
   const row = known(plug.daily?.board?.read())?.rows[a.id],
@@ -1897,7 +1893,12 @@ function facts(plug: Plug, a: Asset): { lines: Line[]; f: ReturnType<typeof rowO
     { move, closed } = changed(plug, a);
   return {
     f,
-    lines: [priceLine(plug, a), share(headOf(closed), move), share('In a week', f?.week), share('In a month', f?.month)],
+    lines: [
+      says(oldPrice(plug, a) ?? 'Price now', price(plug, a)),
+      share(headOf(closed), move),
+      share('In a week', f?.week),
+      share('In a month', f?.month),
+    ],
   };
 }
 const rowOf = (plug: Plug, a: Asset) => known(plug.daily?.board?.read())?.rows[a.id] ?? null;
@@ -1943,7 +1944,7 @@ function whyOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     { move: v, closed } = changed(plug, a),
     g = known(plug.daily?.board?.read())?.groups.find((y) => y.group === a.group),
     times = Number(x.f?.times ?? 0),
-    { old } = priceOf(plug, a);
+    old = oldPrice(plug, a);
   return say(
     v === null
       ? `How ${nameOf(a)} moved in the last 24 hours isn’t known now`
@@ -2001,7 +2002,7 @@ function versus(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
       ],
       coin(first),
       // Both prices are of the same list, and the other one stands under this with its own.
-      priceOf(plug, first).old ?? '',
+      oldPrice(plug, first) ?? '',
     ),
     also: coin(first === a ? b : a),
   };
@@ -2043,7 +2044,8 @@ function howIs(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
   const other = s === 'lost' || (s && !s.back),
     dark = v === null || v === undefined,
     way = `${Number(v) < 0 ? 'down' : 'up'} ${pct(v, 2, false).replace('−', '')} ${span}`,
-    { price: now, old } = priceOf(plug, a),
+    now = price(plug, a),
+    old = oldPrice(plug, a),
     is = old ? 'was' : 'is',
     asksPrice = !s && /\b(price|prices|cost|much|worth|trading)\b/.test(t);
   return say(
