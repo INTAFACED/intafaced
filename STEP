@@ -1,2 +1,3 @@
-const x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Test an idea')+10).replace(/\n+/g,' | ').slice(0,2600));
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(s=>/itself|trade|Run|Test/i.test(s)));
+for (let i=0;i<14;i++) { const x = await page.locator('body').innerText(); if (/trade by itself|Final check|Run it|net of|Its test|after fees/i.test(x) && !/Starting the test|Fetching the past/.test(x)) break; await page.waitForTimeout(5000); }
+const x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Test an idea')+10).replace(/\n+/g,' | ').slice(0,1800));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(s=>/itself|trade|Run|Test|Start/i.test(s)));
