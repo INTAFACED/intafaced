@@ -89,8 +89,7 @@ it('goes on resting when the app hides it once more', async () => {
   hide(home);
   goHome();
   hide(frame);
-  await new Promise((done) => setTimeout(done));
-  expect(frame.style.display).toBe('revert');
+  await vi.waitFor(() => expect(frame.style.display).toBe('revert'));
 });
 
 // Catches: "/" on the desk went to a list on Home that nobody saw, and Enter to an order ticket behind Home.
