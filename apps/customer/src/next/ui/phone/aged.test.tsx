@@ -63,7 +63,7 @@ afterAll(() => {
   vi.restoreAllMocks();
 });
 
-function draw(what: ReactNode, first: Known<Quote> = { is: 'known', value: figures, at: NOON }) {
+function draw(what: ReactNode, first: Known<Quote> = { is: 'known', value: figures, at: NOON }, home = false) {
   const quote = cell<Quote>(first),
     quotes = cell<Readonly<Record<string, Quote>>>({ is: 'known', value: {}, at: NOON });
   const plug = partial<Plug>({
@@ -87,12 +87,15 @@ function draw(what: ReactNode, first: Known<Quote> = { is: 'known', value: figur
     watchlist: { ...still<readonly string[]>(known([])), set: vi.fn() },
     preview: () => null as never,
     previewChanges: still(known(0)),
-    daily: partial<MarketsPart>({
-      assets: still(known([btc])),
-      asset: () => still(known(btc)),
-      board: still(known({ rows: {}, groups: [] })),
-      alerts: still(known({ list: [] })) as never,
-    }),
+    ...(home
+      ? {}
+      : {
+          daily: partial<MarketsPart>({
+            assets: still(known([btc])),
+            asset: () => still(known(btc)),
+            board: still(known({ rows: {}, groups: [] })),
+          }),
+        }),
   });
   const times = new Times(plug, false);
   act(() => root.render(<HouseIs.Provider value={partial<House>({ plug, times, open: vi.fn() })}>{what}</HouseIs.Provider>));
@@ -152,7 +155,7 @@ it('says "Offline" where no price has come yet, and online leaves "No price righ
 
 // Catches: the room's line naming the minute of the first price of the visit in the seconds after the connection goes.
 it('names the same minute in the room’s own line', () => {
-  const page = draw(<PhoneHome under={false} />),
+  const page = draw(<PhoneHome under={false} />, undefined, true),
     last = NOON + 10 * MIN;
   vi.setSystemTime(last);
   page.set({ is: 'known', value: figures, at: last });
