@@ -4310,6 +4310,9 @@ it('the desk: the arrows go from trade to trade in the picture of an answer', as
     end = modal()!.querySelectorAll('.ap-row').length - 1,
     went: number[] = [];
   expect(end).toBeGreaterThan(0);
+  const input = modal()!.querySelector('input')!;
+  const no = await key(input, 'ArrowDown');
+  expect([no, input === field, input === document.activeElement, field.isConnected, modal()!.querySelector('.ap-rows')!.outerHTML.slice(600, 900), modal()!.querySelector('.ap-scale')!.textContent]).toEqual(['none']);
   for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp']) {
     await key(field, k);
     went.push(lit());
