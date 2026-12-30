@@ -1,20 +1,17 @@
 try{const f=t.f,wait=kit.wait,s=kit.squash,k=page.keyboard,btn=(name,within=page)=>within.getByRole('button',{name,exact:true}).filter({visible:true}).first();page.setDefaultTimeout(5500);
-await k.press('Escape');await wait(500)
-t.command=async (what,expr,log)=>{
-const found=await t.ask(what)
-log('search',what,found.slice(0,165))
-const active=await page.evaluate(()=>{const id=document.activeElement.getAttribute('aria-activedescendant');return id?document.getElementById(id)?.innerText:null})
-log('selected',active?.slice(0,100)??null)
-if(expr.test(active??found.slice(0,80))){
-await k.press('Enter');await wait(1100);return true
-}
-await k.press('Escape');await wait(400);return false
-}
-if(!(await t.command('open Portfolio',/Portfolio/i,print)))await t.command('Portfolio',/Portfolio/i,print)
-print(await t.view(),await f.positionsShown(page),await f.ordersShown(page))
-print('tabs',await page.locator('[role=tab]:visible').allInnerTexts())
-print('panels',await page.locator('[class*=exposure]:visible').evaluateAll(xs=>xs.map(x=>x.innerText.slice(0,235)).slice(0,3)))
-const fund=page.getByRole('tab',{name:/^Funding/}).first()
-if(await fund.isVisible()){await fund.click();await wait(1200);print('empty funding',await page.getByText('No funding payments yet',{exact:true}).isVisible())}
-print('still same',t.original===await t.fingerprint())
+print('risk',await s(page.locator('.riskBox:visible')))
+const tab=page.getByRole('tab',{name:/^History/}).first()
+if(await tab.isVisible()){await tab.click();await wait(500)}
+print('ledger',await page.locator('section.ledger:visible').evaluateAll(xs=>xs.map(x=>x.innerText.slice(0,240))))
+print('funding',await page.getByText('No funding payments yet',{exact:true}).isVisible())
+await t.command('open Orchid',/Orchid/,print)
+print('return',await t.view())
+await t.command('unstar ETH',/remove|take|off|unstar/i,print)
+print('removed',await t.view())
+await t.command('star ETH',/add|star|watch/i,print)
+print('restored',await t.view())
+await page.reload({waitUntil:'domcontentloaded'});await f.expectFront(page,'next');await wait(1700)
+print('reloaded',await t.view(),t.original===await t.fingerprint())
+print((await t.ask('star ETH')).slice(0,85))
+await k.press('Escape')
 }catch(e){print('step',e.message.split('\n')[0].slice(0,160))}
