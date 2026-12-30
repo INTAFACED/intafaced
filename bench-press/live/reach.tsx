@@ -4880,7 +4880,7 @@ it('the laws met what they are about', () => {
 
 it('DBG', async () => {
   const out: unknown[] = [];
-  await show(desk(<>{parts.filter((x) => x.kind === 'chart').map(boxed)}</>, plugOf()));
+  await show(desk(<>{parts.filter((x) => x.kind === 'chart').map(boxed)}</>, priced(plugOf())));
   await settle();
   const sheet = (): HTMLElement => box.querySelector<HTMLElement>('canvas[role=application]')!;
   const ask = async (y = 300): Promise<HTMLElement | null> => {
