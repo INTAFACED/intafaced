@@ -10,7 +10,11 @@ g.rpc = async (port, method, params=[]) => (await (await fetch('http://127.0.0.1
 g.tail=(p,n=500)=>g.see(p).then(s=>g.oneLine(s.slice(-n),n));
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).last(); await h.scrollIntoViewIfNeeded(); const b=await h.boundingBox(); await p.mouse.move(b.x+b.width/2,b.y+b.height/2); await p.mouse.down(); await p.waitForTimeout(1700); await p.mouse.up(); };
 g.until = async (f, s=60) => { for(let i=0;i<s*2;i++){ if(await f()) return true; await g.kitt.wait(500);} return false; };
-await page.getByRole('button',{name:'Close',exact:true}).last().click(); await kit.wait(1500);
-print('after close', page.url(), await g.tail(page,300)); print('dialog/panes:', await page.getByRole('textbox',{name:'They get $'}).count());
-if(!await page.getByRole('textbox',{name:'They get $'}).count()){ await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1500); }
-print('form: amount=', await page.getByRole('textbox',{name:'They get $'}).inputValue(), '|', await g.tail(page,200)); await t.snap('L17-form');
+g.usdc = async (who) => { const r=await g.rpc(g.ports.chain.gate,'eth_call',[{to:'0x000000000000000000000000000000000000d011',data:'0x70a08231'+who.slice(2).padStart(64,'0')},'latest']); return r.result? (Number(BigInt(r.result))/1e6).toFixed(6): JSON.stringify(r); };
+g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
+print('chain before A', await g.usdc(user), await g.eth(user), 'B', await g.usdc(g.b.user));
+await page.getByRole('textbox',{name:'They get $'}).fill('20');
+await page.getByRole('textbox',{name:'To',exact:true}).fill('@'+g.name); await kit.wait(2500);
+await page.getByRole('button',{name:new RegExp('@'+g.name)}).last().click(); await page.getByRole('textbox',{name:'For'}).fill('coffee'); await kit.wait(1000);
+print('form', await g.tail(page,260)); print(await kit.pressable(page));
+await page.getByRole('button',{name:/^(Review|Pay \$|Continue)/}).last().click(); await kit.wait(2500); print('review', await g.tail(page,600)); print(await kit.pressable(page)); await t.snap('L18-review');
