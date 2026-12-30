@@ -1,2 +1,30 @@
-print(await page.getByRole('tab').allInnerTexts());
-print(await kit.squash(page.locator('.money .hand')));
+const CSS="/* What the wallet has going stands under what is between people, beside the form. Rows as tall as what is in them: the column scrolls here as well. */\n@media (max-width: 1160px) {\n  .money .hand:has(> .pay-between) {\n    grid-template-rows: max-content max-content minmax(max-content, 1fr);\n    grid-auto-rows: max-content;\n    overflow-y: auto;\n    &:has(> .fw-between) {\n      & > .pay-between {\n        grid-row-end: 3;\n      }\n      & > .fw-between {\n        grid-area: 3 / 2;\n      }\n    }\n  }\n}\n";
+await page.goto(`${kit.PUBLIC}/money`); await kit.settlePage(page);
+const back=page.locator('.money .m-back'); if (await kit.vis(back)) await back.click();
+await page.addStyleTag({content:CSS});
+await page.getByRole('tab',{name:'People',exact:true}).click({timeout:6000});
+const look = async (name, sizes, prep) => { for (const [width,height] of sizes) {
+  await page.setViewportSize({width,height}); await page.waitForTimeout(250);
+  print(name, `${width}x${height}`, await page.evaluate((prep) => {
+    const hand=document.querySelector('.money .hand');
+    const more=(q,n)=>{const l=hand.querySelector(q); while(l.children.length<n) {const c=l.firstElementChild.cloneNode(true); c.dataset.copy=1; l.prepend(c);} };
+    if (prep==='many') { more('.pay-list',8); more('.fw-list',6); }
+    if (prep==='mine' && !hand.querySelector('.pay-between')) hand.querySelector('.m-hand').after(window.kept.cloneNode(true));
+    if (prep==='many' ) window.kept ??= (()=>{const c=hand.querySelector('.pay-between').cloneNode(true); c.querySelectorAll('[data-copy]').forEach(x=>x.remove()); return c;})();
+    hand.scrollTop=0;
+    const boxes=[...hand.children].map(x=>{const b=x.getBoundingClientRect(); return `${(x.ariaLabel||x.className).slice(0,16)} ${[b.x,b.y,b.width,b.height].map(Math.round)}`});
+    const bad=[], rows=[...hand.querySelectorAll('.pay-list button, .fw-list button, .m-hand button, .m-hand input, .m-rest button')];
+    for (const r of rows) { r.scrollIntoView({block:'nearest'}); const b=r.getBoundingClientRect();
+      const e=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
+      if (!r.contains(e) && !r.closest('label')?.contains(e)) bad.push((r.innerText||r.ariaLabel||'field').replace(/\s+/g,' ').slice(0,24)); }
+    const end=hand.scrollTop; hand.scrollTop=0;
+    return JSON.stringify({column:[hand.clientHeight,hand.scrollHeight],boxes,tried:rows.length,covered:bad});
+  }, prep));
+  if (globalThis.SNAP!==false) await t.snap(`${name}-${width}x${height}`);
+} };
+await look('many',[[1366,768],[1440,900],[1280,720],[1920,1080],[1100,900],[1000,800]],'many');
+await page.evaluate(()=>document.querySelectorAll('[data-copy]').forEach(x=>x.remove()));
+await page.getByRole('tab',{name:'Withdraw',exact:true}).or(page.getByRole('tab',{name:'Move',exact:true})).first().click({timeout:6000});
+await page.waitForTimeout(400);
+await look('mine',[[1366,768],[1440,900],[1100,900]],'mine');
+
