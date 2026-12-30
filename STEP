@@ -1,9 +1,3 @@
-const A='0x1111111111111111111111111111111111111111';
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-const box = () => page.getByRole('combobox', { name: 'Search, trade or do anything' }).first();
-if (!(await box().count())) { await page.keyboard.press('Control+k'); await page.waitForTimeout(800); }
-await box().fill('send from trading to '+A); await page.waitForTimeout(3000);
-await t.snap('desk-noamount');
-await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
-await t.snap('desk-noamount-enter');
-print({box: await box().count(), value: await box().inputValue().catch(()=>null), dialogs: await page.getByRole('dialog').allInnerTexts().then(a=>a.map(s=>s.replace(/\n+/g,' | ').slice(0,400)))});
+t = await home('phone'); page = t.page; await page.waitForTimeout(4000);
+print(await page.evaluate(() => [location.pathname, innerWidth, [...document.querySelectorAll('input,[role=combobox]')].map(i=>i.getAttribute('aria-label')+'|'+i.placeholder), [...document.querySelectorAll('button')].map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\n/g,' ')).slice(0,25)]));
+await t.snap('phone-home');
