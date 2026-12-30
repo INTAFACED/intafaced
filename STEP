@@ -1,3 +1,9 @@
-print(String(t.out).slice(0,900));
-await t.go('/money'); await page.waitForTimeout(3000);
-const s=(await page.locator('body').innerText()); print(s.slice(0,700)); print(s.match(/What moved lately[\s\S]{0,300}/)?.[0]);
+globalThis.PH = await home('phone'); await PH.go('/money'); await PH.page.waitForTimeout(3000);
+const t1 = await home('laptop'); const page = t1.page;
+await t1.go('/money'); await page.getByRole('button',{name:/Pay somebody/}).first().click(); await page.waitForTimeout(4000);
+await page.getByPlaceholder('Their @handle').fill(HB);
+await page.getByPlaceholder('0', { exact: true }).fill('12');
+await page.getByPlaceholder('Say what it is for').fill('lunch');
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).match(/Add money\nPay[\s\S]{0,900}/)?.[0]);
+print(await t1.snap('payform'));
