@@ -31,7 +31,8 @@ g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_g
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
 
-await page.addStyleTag({content:`.money .aparts:has(.vessel:nth-child(3)) .v-head { padding-inline: 4px; }
+await page.addStyleTag({content:`.money .aparts:has(.vessel:nth-child(3)) { flex-wrap: nowrap; gap: 8px; } .money .aparts:has(.vessel:nth-child(3)) .vessel { flex: 1 1 auto; }
+.money .aparts:has(.vessel:nth-child(3)) .v-head { padding-inline: 4px; }
 .money .aparts:has(.vessel:nth-child(3)) .v-head .face { display: none; }
 .money .aparts:has(.vessel:nth-child(3)) .v-head b { font-size: 13px; }
 .money .m-keys:is(.many, .most) button { flex: 1 1 auto; }
