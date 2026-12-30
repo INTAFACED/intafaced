@@ -1,19 +1,9 @@
 const G = globalThis.__proof;
 const ex = kit.here.exchange;
-const span = 60_000;
-for (let round = 0; round < 3; round += 1) {
-  await G.wait(span - (Date.now() % span) + 1000);
-  const until = Math.floor(Date.now() / span) * span;
-  const s = performance.now();
-  const one = async (name, url, init) => {
-    const r = await fetch(url, init);
-    const text = await r.text();
-    print(new Date(until).toISOString().slice(11, 16), name, r.status, Math.round(performance.now() - s), 'ms', text.slice(-190));
-  };
-  await Promise.all([
-    one('past', `${ex}/past/candles?coin=BTC&interval=1m&from=${until - 15 * span}&to=${until}`),
-    one('desk', `${ex}/candles`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'BTC-PERP', interval: '1m', query: 20 }) }),
-  ]);
+const log = G.fs.readFileSync(`${kit.here.state}/logs/test-venue.log`, 'utf8').split('\n');
+print('lines', log.length);
+print(log.slice(-25).join('\n').slice(0, 3500));
+for (const path of ['/health', '/ready', '/line', '/status']) {
+  const r = await fetch(ex + path).catch(() => null);
+  if (r) print(path, r.status, (await r.text()).slice(0, 1800));
 }
-const lines = G.fs.readdirSync(`${kit.here.state}/logs`).filter((f) => /venue/.test(f));
-print(lines);
