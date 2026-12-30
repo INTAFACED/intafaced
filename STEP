@@ -1,11 +1,2 @@
-await page.getByRole('button',{name:'Done'}).click().catch(()=>{}); await page.waitForTimeout(1200);
-await page.getByRole('button',{name:'Reverse',exact:true}).first().click();
-const go=page.getByRole('button',{name:/Confirm reverse position/}); await go.waitFor({timeout:15000}); await page.waitForTimeout(1500);
-let h=null;
-await page.context().route('**/venue/submit*', async route=>{ if(!h){h='x'; h=await t.holdBack('orders/open',{fail:500});} return route.fallback();});
-await go.click();
-const t0=Date.now();
-const dlg=async()=> (await page.getByRole('dialog').last().innerText({timeout:2000}).catch(()=> page.locator('.receipt').innerText({timeout:1000}).catch(()=> 'nothing'))).replace(/\n+/g,' | ').slice(0,500);
-for(const s of [10,25,45,60]){ const ok=await page.getByText("wasn't opened").first().waitFor({timeout:Math.max(1,s*1000+t0-Date.now())}).then(()=>true,()=>false); print('+'+Math.round((Date.now()-t0)/1000)+'s: '+await dlg()); if(ok) break; }
-print(await kit.venueBook(user).then(kit.bookLine).catch(e=>e.message));
-await t.snap('flip-half-wait');
+const x=await page.evaluate(()=>[...document.querySelectorAll('dialog,[role=dialog],.receipt')].map(e=>e.className+': '+e.innerText.replace(/\n+/g,' | ').slice(-600)));
+print(x); await t.snap('flip-half-wait2');
