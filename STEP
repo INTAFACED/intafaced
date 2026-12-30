@@ -6,19 +6,10 @@ const badge=async()=>print((await page.getByRole('button').allTextContents()).fi
 const reload=async()=>{await page.reload();await kit.settlePage(page);await wait(1300);await badge();await state()};
 
 try{
-await reload();const pre=await kit.venueBook(user),btc=x=>x.symbol==='BTC-PERP',extract=q=>JSON.stringify([q.positions.filter(btc),q.orders.filter(btc)]),entry=pre.orders.find(x=>x.symbol==='SOL-PERP'&&!x.reduceOnly),eth=pre.orders.find(x=>x.symbol==='ETH-PERP');
-if(latest?.active?.mode!=='blocking'||latest.active.limit!=='10'||latest.today.reached||!entry||!eth||pre.orders.length!==4||pre.positions.length!==2||page.context().pages().length!==1){print('PRECONDITION FAILED');return}
-const target=page.url();await page.goto('about:blank');await wait(5000);let calls=0;const log=()=>{calls++};page.context().on('request',log);
-try{
-const start=Date.now();print('away',page.url(),new Date(start).toISOString(),'tabs',page.context().pages().length);const moved=kit.price('ETH',2850);let polls=0,stopGone=null,entryGone=null,childGone=null,lastEntry=null,btcSame=true;
-while(Date.now()-start<75000){const sent=Date.now()-start,q=await kit.venueBook(user),at=Date.now()-start;polls++;btcSame&&=extract(q)===extract(pre);const has=id=>q.orders.some(x=>x.venueOrderId===id);
-if(stopGone===null&&!has(eth.venueOrderId)){stopGone=at;print('eth stop gone by ms',at,'positions',q.positions.map(x=>x.symbol),'orders',q.orders.map(x=>[x.symbol,x.origin]))}
-if(has(entry.venueOrderId))lastEntry=sent;else if(entryGone===null){entryGone=at;print('SOL entry gone by ms',at,'last seen in read sent at ms',lastEntry,'orders',q.orders.map(x=>[x.symbol,x.origin]))}
-if(entryGone!==null&&!q.orders.some(x=>x.symbol==='SOL-PERP')){childGone=at;print('SOL attached stop gone by ms',at);break}await wait(250)}
-await moved;print({polls,stopGone,entryGone,lastEntry,childGone,btcSame});
-const all=await read('order-history');print('history keys',Object.keys(all[0]??{}),Object.keys(all[0]?.order??{}));const times=x=>Object.fromEntries(Object.entries(x).filter(([k,v])=>/At$|asOf|time/i.test(k)&&v!==null));
-for(const x of pre.orders){const h=all.find(o=>o.order.venueOrderId===x.venueOrderId);print('original',h?{...describe(h.order),...times(h),...times(h.order)}:'missing')}
-print('last fill',(await read('fills',past)).map(x=>pick(x,'symbol side amount price filledAt')).sort((a,b)=>a.filledAt<b.filledAt?-1:1).at(-1));await state();print('liquidations',(await read('liquidations',past)).length,'browser requests',calls,'still away',page.url());
-}finally{page.context().off('request',log);await page.goto(target)}
-await kit.settlePage(page);await wait(1200);await badge();await reload();print('same BTC after reload',extract(pre)===extract(await kit.venueBook(user)));await page.getByRole('tab',{name:/^Open orders/}).click();await wait(400);print(await s(page.locator('table.openOrders')));print(await t.snap('02-after-return'));
+const pre=await kit.venueBook(user),f0=await read('fills',past);if(pre.positions.length!==1||pre.orders.length!==1||pre.positions[0].symbol!=='BTC-PERP'){print('PRECONDITION FAILED');return}
+await go('/trade/futures?symbol=ETH-PERP&layout=pro&place=positions');const ticket=page.getByRole('form',{name:'Order for ETH-PERP',exact:true});await ticket.waitFor();await b('Buy / Long',ticket).click();await b('market',ticket).click();await ticket.getByRole('textbox',{name:'Size',exact:true}).fill('0.1');await wait(900);
+let submits=0;const log=r=>{if(/submit|prepare/i.test(r.url()))submits++};page.on('request',log);
+print('ticket at limit',(await s(ticket)).slice(-420));for(const r of await ticket.getByRole('button',{name:/Review|Buy|Allow|opens/}).all())print('button',await s(r),'enabled',await r.isEnabled(),'aria',await r.getAttribute('aria-disabled'));
+print(await t.snap('03-refused'));page.off('request',log);
+await kit.price('SOL',134);print('SOL through canceled price: book same',JSON.stringify(pre)===JSON.stringify(await kit.venueBook(user)),'fills same',JSON.stringify(f0)===JSON.stringify(await read('fills',past)),'order requests',submits);await kit.price('SOL',150);
 }finally{page.off('response',hear)}
