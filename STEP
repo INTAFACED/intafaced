@@ -1,6 +1,9 @@
-const read = () => page.evaluate(()=>[...document.querySelectorAll('section.panel.ticket')].map(s=>({m:s.dataset.market, side:s.querySelector('.side [aria-pressed=true]')?.textContent, inputs:[...s.querySelectorAll('input')].filter(i=>i.type==='text'||i.inputMode).map(i=>i.value), kept:s.querySelector('.keptDraft')?.textContent??null, btn:[...s.querySelectorAll('button')].map(b=>b.textContent).filter(x=>/Review|Allow|Confirm/.test(x))})));
-const f = page.locator('section.panel.ticket');
-await f.nth(0).getByRole('button',{name:'market'}).click().catch(()=>{}); await page.waitForTimeout(500);
-print(await read()); 
-await f.nth(0).getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(2000);
-const rv = page.getByRole('dialog',{name:/^Review/}); print(await rv.count()? await rv.innerText(): 'no review'); await t.snap('review1');
+const read = () => page.evaluate(()=>[...document.querySelectorAll('section.panel.ticket')].map(s=>({m:s.dataset.market, side:s.querySelector('.side [aria-pressed=true]')?.textContent, inputs:[...s.querySelectorAll('input')].filter(i=>i.type==='text'||i.inputMode).map(i=>i.value), kept:s.querySelector('.keptDraft')?.textContent??null})));
+const rv = page.getByRole('dialog',{name:/^Review/});
+if (!await rv.count()) { await page.locator('section.panel.ticket').nth(0).getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(1500); }
+await rv.getByRole('button',{name:/^Confirm/}).click(); await page.waitForTimeout(6000);
+print('after confirm', await read()); await t.snap('sent');
+const wl = (c)=>page.getByRole('button',{name:new RegExp('^'+c+' [\\d,.]+ [+−]')}).first();
+await wl('ETH').click(); await page.waitForTimeout(1500); await wl('BTC').click(); await page.waitForTimeout(2500);
+print('after switch', await read()); await t.snap('sent-back');
+print((await page.getByRole('tablist').last().innerText()).replace(/\n/g,' '));
