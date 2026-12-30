@@ -1,6 +1,43 @@
-const p = t.page, w = async () => ((await P.says(t).catch(() => '')).match(/In your wallet[^A-Z]*/) || ['?'])[0].trim();
-await p.reload(); await kit.wait(1500);
-await P.form(t, { amount: '2', note: 'one' }); await P.till(t, /gets/); print('before', await w(), '| chain', P.show(await P.bal())); await P.hold(t);
-const began = Date.now(), s = () => Math.round((Date.now() - began) / 1000); await kit.wait(1500);
-await P.form(t, { amount: '1', note: 'two' });
-let was = ''; for (const end = Date.now() + 35000; Date.now() < end; await kit.wait(700)) { const y = `page ${await w()} | chain ${P.show(await P.bal())}`; if (y !== was) print(s(), 's', y); was = y; }
+const { CHAIN_PORTS } = await import(`${process.cwd()}/tooling/scripts/local-test-facts.mjs`);
+const rpc = async (method, params) => (await (await fetch(`http://127.0.0.1:${CHAIN_PORTS.anvil}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json());
+await kit.room('people-pay');
+print('out:', await t.out(10000));
+const text = (p, of) => p.locator(of).allInnerTexts().then((all) => all.map((x) => x.replace(/\s+/g, ' ').trim()));
+const said = async (p, of, want, ms = 40000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await kit.wait(300)) { const now = await text(p, of).catch(() => []); if (now.some((x) => want.test(x))) return now; }
+  return ['NOT SEEN in time:', ...(await text(p, of).catch(() => []))];
+};
+const who = typeof user === 'function' ? user() : user;
+for (const end = Date.now() + 90000; Date.now() < end && BigInt((await rpc('eth_getBalance', [who, 'latest'])).result) === 0n; ) await kit.wait(1000);
+// The test chain gives the coin again now and then: it is taken away for as long as this walk looks.
+let on = true;
+const dry = (async () => { while (on) { if (BigInt((await rpc('eth_getBalance', [who, 'latest'])).result) !== 0n) { await rpc('anvil_setBalance', [who, '0x0']); await rpc('anvil_mine', ['0x1']); } await kit.wait(400); } })().catch((e) => print('dry:', kit.why(e)));
+try {
+  await page.goto(`${kit.PUBLIC}/money`);
+  await kit.settlePage(page);
+  print('laptop sum:', await said(page, '.m-all p', /by name/));
+  print('laptop parts:', await text(page, '.m-keys button'));
+  await t.snap('money-laptop');
+  await page.locator('button.r-figs[data-route="wallet>somebody"]').click();
+  await kit.settlePage(page);
+  print('laptop, the route pressed:', (await text(page, '.m-hand')).join(' ').slice(0, 300));
+  await t.snap('pay-laptop');
+  await page.goto(`${kit.PUBLIC}/money`);
+  await said(page, '.m-all p', /by name/);
+  await page.locator('.m-keys button').filter({ hasText: 'by name' }).first().click();
+  await kit.settlePage(page);
+  print('laptop, the part pressed:', (await text(page, '.m-hand')).join(' ').slice(0, 300));
+  const f = await open('phone');
+  await f.page.goto(`${kit.PUBLIC}/money`);
+  await kit.settlePage(f.page);
+  print('phone lead:', (await said(f.page, '.lead-in', /by name/)).slice(0, 1));
+  await f.snap('money-phone');
+  await f.page.getByRole('button', { name: /^Your wallet/ }).first().tap();
+  await kit.settlePage(f.page);
+  await f.snap('wallet-phone');
+  print('phone place:', (await text(f.page, '[role=dialog]')).at(-1)?.slice(0, 330));
+  await f.page.getByRole('button', { name: 'Pay somebody by name' }).tap();
+  await kit.settlePage(f.page);
+  print('phone, pay pressed:', (await text(f.page, '[role=dialog]')).at(-1)?.slice(0, 330));
+  await f.snap('pay-phone');
+} finally { on = false; await dry; }
