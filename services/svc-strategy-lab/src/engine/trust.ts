@@ -63,6 +63,8 @@ export interface Facts {
   readonly coinMoved: number;
   readonly crowdedEntries: number;
   readonly hoursWithoutFunding: number;
+  /** When a position was closed because holding it had eaten the money behind it. Not there: from before this was kept. */
+  readonly ranOutAt?: string | null;
   /** Of 100 versions that began at random moments, how many did at least as well, or why nobody can say (src/engine/chance.ts). */
   readonly luckIn100: number | null;
   readonly noLuck: NoLuck | null;
@@ -158,6 +160,7 @@ export function factsOf(e: {
     coinMoved: approx(last.c) / approx(first.o) - 1,
     crowdedEntries: result.trades.filter((t) => t.entry.size > mul(volumes.get(t.entry.at) ?? 0n, onePercent)).length,
     hoursWithoutFunding: result.hoursWithoutFunding,
+    ranOutAt: result.ranOutAt === null ? null : iso(result.ranOutAt),
     luckIn100: e.luck.asGood,
     noLuck: e.luck.why,
   };
@@ -240,6 +243,8 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
   if (sure === null) add('tries', 'not_known', `${tried} There is too little here to compare with luck.`);
   // "That could easily be luck" beside a loss is nonsense.
   else if (net <= 0n) add('tries', 'bad', `${tried} ${noGain(net)}`);
+  // A few lucky trades look better than nearly every worthless idea, and that would be read as praise.
+  else if (f.trades < ENOUGH_TRADES) add('tries', 'not_known', `${tried} There are too few trades to compare with luck.`);
   else {
     const worse = Math.floor(sure * 100);
     add(
@@ -350,6 +355,13 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
       ? `${f.crowdedEntries} of its orders were more than a hundredth of all that was traded in that time. A real order that large gets a worse price than we counted with.`
       : 'Its orders were small beside all that was traded, so they would hardly have moved the price.',
   );
+  if (typeof f.ranOutAt === 'string') {
+    add(
+      'money_ran_out',
+      'bad',
+      `On ${f.ranOutAt.slice(0, 10)} holding had cost so much that hardly any money was left behind what it held. An exchange closes it then, so we did too.`,
+    );
+  }
   if (f.hoursWithoutFunding > 0) {
     add(
       'funding',
@@ -386,6 +398,7 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
       ['double_costs', 'it loses money when costs double'],
       ['against_holding', 'just holding would have done as well'],
       ['size_against_the_market', 'its orders are too large for this market'],
+      ['money_ran_out', 'the money behind a trade ran out'],
       ['learned_by_heart', 'it may hold past prices written down'],
       ['small_changes', 'it loses money when its numbers change a little'],
       ['other_prices', 'it loses money when prices are a little different'],
@@ -410,7 +423,8 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
   const few =
     f.trades < ENOUGH_TRADES ? ` With only ${f.trades} trade${f.trades === 1 ? '' : 's'} chance can have a large part in that.` : '';
   const realCosts = tooLow.length === 0;
-  const paid = realCosts ? 'after costs' : 'without real costs';
+  // Never surer than what is known: what holding cost in those hours is not in it.
+  const paid = !realCosts ? 'without real costs' : f.hoursWithoutFunding > 0 ? 'after the costs we know' : 'after costs';
   const says: Record<Verdict, string> = {
     broken: 'Do not use this result. The idea knew something it could not have known, or did something different every time.',
     too_little: `Too few trades to say anything. It ${made(net)} ${paid}, over ${f.trades} trades; that could be chance either way.`,

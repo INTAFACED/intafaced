@@ -74,6 +74,8 @@ export interface EngineResult {
   readonly end: Amount;
   /** Hours a position was open for which the venue's funding rate is not known. */
   readonly hoursWithoutFunding: number;
+  /** Open time of the first candle in which a position was closed because too little money was left behind it. null: that never happened. */
+  readonly ranOutAt: number | null;
 }
 
 const HOUR = 3_600_000;
@@ -144,6 +146,19 @@ export const stopPriceOf = (base: Amount, long: boolean, percent: Amount): Amoun
   const away = div(mul(base, percent), HUNDRED);
   return long ? base - away : base + away;
 };
+/**
+ * External: the exchange closes a position when less than half of its first margin is left behind it. That is a sixth of what is held where a
+ * coin allows the least borrowing, 3 times, and less elsewhere. The lab takes the sixth for every coin.
+ */
+const LEAST_BEHIND = SCALE / 6n;
+/**
+ * The price at which so little is left. The lab never borrows, so with a stop of at most half the price only the cost of holding brings it there;
+ * without this a test went on with money that was gone, and a later rise made it a gain. null: at no price.
+ */
+function ranOutPriceOf({ long, entry: { size } }: Pick<Open, 'long' | 'entry'>, cash: Amount): Amount | null {
+  if (long) return cash >= 0n ? null : div(-cash, mul(size, SCALE - LEAST_BEHIND), 'ceil');
+  return div(max(cash, 0n), mul(size, SCALE + LEAST_BEHIND, 'ceil'), 'floor');
+}
 export const targetReached = (
   { long, price }: { readonly long: boolean; readonly price: Amount },
   close: Amount,
@@ -213,6 +228,7 @@ export async function runEngine(input: EngineInput): Promise<EngineResult> {
   const equity: { t: number; money: Amount }[] = [];
   const decisions: string[] = [];
   let hoursWithoutFunding = 0;
+  let ranOutAt: number | null = null;
 
   const take = (f: Fill): Fill => {
     cash += f.cash - feeOf(f);
@@ -278,12 +294,17 @@ export async function runEngine(input: EngineInput): Promise<EngineResult> {
       }
     }
     const held = position();
-    const stopped = held !== null && (held.long ? bar.l <= held.stop : bar.h >= held.stop);
+    const ranOut = held === null ? null : ranOutPriceOf(held, cash);
+    // Whichever the price reaches first.
+    const isRanOutFirst = held !== null && ranOut !== null && (held.long ? ranOut > held.stop : ranOut < held.stop);
+    const limit = held === null ? 0n : isRanOutFirst ? need(ranOut) : held.stop;
+    const stopped = held !== null && (held.long ? bar.l <= limit : bar.h >= limit);
     // When inside the candle the stop was hit is not known, so funding is charged up to its end and none is received.
     for (let hour = firstHour === bar.t ? bar.t + HOUR : firstHour; hour < bar.t + spanMs; hour += HOUR) payFunding(hour, bar.o, stopped);
 
     if (held !== null && stopped) {
-      const base = held.long ? min(bar.o, held.stop) : max(bar.o, held.stop);
+      const base = held.long ? min(bar.o, limit) : max(bar.o, limit);
+      if (isRanOutFirst) ranOutAt ??= bar.t;
       close(fillAt({ at: bar.t, buy: !held.long, size: held.entry.size, base, delayMove: 0n, costs }), 'stop', null);
     }
 
@@ -326,5 +347,5 @@ export async function runEngine(input: EngineInput): Promise<EngineResult> {
       cash += worth;
     }
   }
-  return { trades, skipped, equity, decisions, end: cash, hoursWithoutFunding };
+  return { trades, skipped, equity, decisions, end: cash, hoursWithoutFunding, ranOutAt };
 }

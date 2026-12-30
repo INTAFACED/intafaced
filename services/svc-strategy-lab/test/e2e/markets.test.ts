@@ -198,7 +198,7 @@ describe('what they do together', () => {
       expect(joint.together.deepestFallPercent).toBe(first.money?.deepestFallPercent);
       // Without a delay nobody trades, so neither the test nor all of them together may speak of a result after costs.
       expect(first.trust?.realCosts).toBe(false);
-      expect(joint.says[0]).toMatch(/^Without real costs it made money on/);
+      expect(joint.says[0]).toMatch(/^Too few trades to say anything\. Without real costs it made money on/);
       expect(joint.together.worseIn100).toBeNull();
       expect(joint.says.join(' ')).toContain('too little here to compare with luck');
       const [kept] = await mine.sql((sql) => sql`SELECT jsonb_array_length(equity) AS n FROM tests WHERE id = ${first.testId}`);
