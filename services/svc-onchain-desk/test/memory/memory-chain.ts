@@ -231,6 +231,15 @@ export class MemoryChain {
   mine = (blocks: number, seconds = 2): void => {
     for (let i = 0; i < blocks; i++) this.block(() => undefined, seconds);
   };
+  /** A block by its hash, also one that was replaced. */
+  header = (hash: Hex): Header => this.view(this.at(hash));
+  /** Every signed order that had traded at this block, going back from it parent by parent. */
+  soldBy = (hash: Hex): ReadonlySet<Hex> => {
+    const sold = new Set<Hex>();
+    for (let at = this.known.get(hash); at !== undefined; at = this.known.get(at.parent))
+      for (const e of at.events) if (e.kind === 'trade') sold.add(e.uid);
+    return sold;
+  };
   goTo = (time: number): void => {
     if (time > this.time) this.block(() => undefined, time - this.time);
   };

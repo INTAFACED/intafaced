@@ -39,7 +39,7 @@ const fillView = (row: FillRow, { sell, buy, final }: { sell: Token; buy: Token;
 
 type Says = 'traded' | 'cancelled' | 'nothing';
 /** So far behind the newest block an ordinary node has forgotten what the contracts knew at the last one of our copy. */
-const OLDEST_COPY = 900;
+export const OLDEST_COPY = 900;
 /**
  * What the contract says at the block of this answer, or at the newest one we have counted, about orders of which no report has reached us. It says more
  * only when one never did, or not yet. Then the chain is right, and the order is looked after at once instead of when its turn comes. One that isn't in the
@@ -70,7 +70,9 @@ async function askedAgain(
 /** The last block of our copy, while a node still knows it. How old it is by the clock says nothing: a network may have rested. */
 async function copyAsked(app: App, cursor: Cursor | null): Promise<Hex | null> {
   const newest = cursor && (await app.chain.latest().catch(() => null));
-  return newest && newest.time - cursor.time <= BigInt(OLDEST_COPY) ? cursor.hash : null;
+  // One that is behind doesn't have our block at all.
+  const knows = newest && newest.number >= cursor.number && newest.time - cursor.time <= BigInt(OLDEST_COPY);
+  return knows ? cursor.hash : null;
 }
 
 const NOT_FINAL = 'If the network takes that back, the order can trade again.';
