@@ -821,3 +821,20 @@ describe('orders that this desk could not have made, and orders that were cancel
     expect(await c.units(USDC)).toBe(usdc(1_005));
   });
 });
+
+describe('a price feed that falls silent', () => {
+  // Catches: numbers of rounds, or a refusal, that a real feed has and our model of one doesn't.
+  it('the waiting stop says that it can’t sell, and afterwards from when to when that was', async () => {
+    await w.start();
+    const c = await w.customer();
+    await w.chain.setPrice(2_000);
+    const stop = await c.stop({ sellAmount: '1', trigger: '1800' });
+    await c.untilPlan(stop.planId, 'the stop', (p) => p.note === null);
+    await w.chain.goTo((await w.chain.now()) + 7_300);
+    await c.untilPlan(stop.planId, 'the old price', (p) => p.note?.startsWith('There is no price now that is new enough') ?? false);
+    await w.chain.setPrice(2_000);
+    const { state } = await c.untilPlan(stop.planId, 'the new price', (p) => p.note?.startsWith('This stop works again. From ') ?? false);
+    expect(state).toBe('active');
+    await w.kill();
+  });
+});

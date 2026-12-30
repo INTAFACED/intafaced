@@ -206,6 +206,27 @@ function refusalIn(err: unknown) {
   }
 }
 
+/** A contract said no. Anything else means that nobody was asked. */
+const reverted = (err: unknown): boolean => err instanceof BaseError && err.walk((e) => /revert/i.test(messageOf(e))) !== null;
+
+/** From when to when there was no price that was young enough. */
+export interface Gap {
+  readonly from: bigint;
+  readonly to: bigint;
+}
+const DAY = 86_400n;
+/** So many rounds of a feed are looked at for a gap. */
+const ROUNDS = 24;
+/** The last gap between these times of a feed, the newest first, that ended less than a day ago. A time of 0 is not known. */
+export function gapIn(times: readonly bigint[], maxAge: bigint, now: bigint): Gap | null {
+  for (const [i, to] of times.entries()) {
+    const before = times[i + 1] ?? 0n;
+    if (before === 0n || now - to > DAY) return null;
+    if (to - before > maxAge) return { from: before + maxAge, to };
+  }
+  return null;
+}
+
 /** The newest block is so old that the node, or the whole network, must have stopped. */
 const OLDEST_HEAD = 300;
 export const behind = (head: Block): boolean => Date.now() / 1000 - Number(head.time) > OLDEST_HEAD;
@@ -483,12 +504,42 @@ export class Chain {
   priced(token: Token, now: bigint, block?: Hex): Promise<Price | null> {
     return this.reading(async () => {
       const feed = { address: token.feed, abi: FEED_ABI, ...from(block) } as const;
-      const [[, answer, , at], decimals] = await Promise.all([
+      const read = await Promise.all([
         this.client.readContract({ ...feed, functionName: 'latestRoundData' }),
         this.client.readContract({ ...feed, functionName: 'decimals' }),
-      ]);
+      ]).catch((err: unknown) => {
+        // A feed that refuses to say has no price, for our contracts as well.
+        if (reverted(err)) return null;
+        throw err;
+      });
+      if (read === null) return null;
+      const [[, answer, , at], decimals] = read;
       if (decimals !== FEED_DECIMALS || answer <= 0n || at <= 0n || at > now + AHEAD) return null;
       return now - at <= BigInt(token.maxPriceAge) ? { answer, at } : null;
+    }, block);
+  }
+  /**
+   * The last time that the price of this token was too old, if that ended less than a day ago: from when, and when the next one came. Only the last rounds
+   * are looked at, and one that the feed doesn't know any more ends the search.
+   */
+  gap(token: Token, now: bigint, block?: Hex): Promise<Gap | null> {
+    return this.reading(async () => {
+      const feed = { address: token.feed, abi: FEED_ABI, ...from(block) } as const;
+      const [newest, , , at] = await this.client.readContract({ ...feed, functionName: 'latestRoundData' });
+      const earlier = await Promise.all(
+        Array.from({ length: ROUNDS }, (_, i) => newest - BigInt(i + 1))
+          .filter((round) => round >= 0n)
+          .map((round) =>
+            this.many.readContract({ ...feed, functionName: 'getRoundData', args: [round] }).then(
+              (r) => r[3],
+              (err: unknown) => {
+                if (reverted(err)) return 0n;
+                throw err;
+              },
+            ),
+          ),
+      );
+      return gapIn([at, ...earlier], BigInt(token.maxPriceAge), now);
     }, block);
   }
   price = async (token: Token, now: bigint, block?: Hex): Promise<bigint | null> => (await this.priced(token, now, block))?.answer ?? null;
@@ -499,7 +550,7 @@ export class Chain {
       await this.client.call({ account: from, to, data });
       return true;
     } catch (err) {
-      if (err instanceof BaseError && err.walk((e) => /revert/i.test(messageOf(e))) !== null) return false;
+      if (reverted(err)) return false;
       throw chainUnavailable(err);
     }
   }
