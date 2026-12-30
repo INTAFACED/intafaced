@@ -1,3 +1,3 @@
-await page.getByRole('textbox').filter({hasNot: page.locator('[role=combobox]')}).last().fill('Buy BTC on the 1 minute chart when the price is above 1000, sell when it is below 1000, stop at 5%');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(6000);
-print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' ~ ').slice(0,1500)); print(await t.snap('readback'));
+await page.getByRole('button',{name:'A tenth'}).click().catch(()=>{}); await page.waitForTimeout(800);
+await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(12000);
+print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' ~ ').slice(0,2000)); print(await t.snap('tested'));
