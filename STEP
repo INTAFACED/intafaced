@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Your account',exact:true}).click(); await new Promise(r=>setTimeout(r,2500));
+t = await home('laptop'); page = t.page;
+await page.getByRole('button',{name:'Your account'}).first().click({timeout:10000}).catch(async e=>{print(e.message.slice(0,200)); await page.getByText('Your account',{exact:true}).first().click();});
+await new Promise(r=>setTimeout(r,2500));
 print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(Boolean).join(' | ').slice(0,1500));
 await t.snap('account');
