@@ -1,14 +1,5 @@
-const all=async()=>{const out=[]; for (const pg of page.context().pages()) out.push(...await pg.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>(f.ownerDocument.querySelector('.deskWindow')?'OUT ':'MAIN ')+f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')+(f.offsetParent?'':' (hidden)')))); return JSON.stringify(out)};
-const detach=async()=>{await page.locator('.workArea button[aria-label="Order box"]').first().click(); const p=page.context().waitForEvent('page'); p.catch(()=>{}); await page.getByRole('button',{name:'Own window Alt O'}).click(); const w=await p; await w.waitForTimeout(1500); return w};
 const desk=async n=>{await page.getByRole('button',{name:n,exact:true}).first().click(); await page.waitForTimeout(2500)};
-const w=await detach();
-print('detached from Chart focus', await all());
-await desk('Trading'); print('on Trading', await all());
-const i=page.locator('.workArea form.orderForm input:not([type=checkbox]):visible'); await i.nth(0).fill('44000'); await i.nth(1).fill('350');
-print('typed on Trading', await all());
-await w.close(); await page.waitForTimeout(2500); print('returned on Trading', await all());
-await desk('Chart focus'); print('Chart focus', await all());
-// review buttons open the amount of that layout
-const rev=async()=>{await page.locator('.workArea form.orderForm button',{hasText:/^Review/}).first().click(); await page.waitForTimeout(1500); const d=page.locator('dialog[open]'); const s=(await d.allInnerTexts()).join(' ').replace(/\n/g,' ').slice(0,200); await page.keyboard.press('Escape'); await page.waitForTimeout(800); return s};
-print('review CF', await rev()); print((await page.locator('.workArea form.orderForm').first().innerText()).replace(/\n/g,' ').slice(0,500));
-await desk('Trading'); print('Trading', await all()); print('review T', await rev());
+const rev=async()=>{const f=page.locator('.workArea form.orderForm').first(); await f.locator('button',{hasText:/^market$/}).click(); await page.waitForTimeout(900); await f.locator('button',{hasText:/^Review/}).click(); await page.waitForTimeout(1500); const d=page.locator('dialog[open]'); const s=(await d.allInnerTexts()).join(' ').replace(/\n/g,' ').slice(0,200); await page.keyboard.press('Escape'); await page.waitForTimeout(800); return s};
+print('review CF', await rev());
+await desk('Trading'); print('review T', await rev());
+print('positions', await page.locator('[data-box="positions1"]').innerText().then(s=>s.slice(0,60)));
