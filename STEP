@@ -1,0 +1,7 @@
+await t.go('/coin/BTC');
+print(await page.getByRole('navigation', { name: 'What you can do' }).allInnerTexts());
+await page.getByRole('navigation', { name: 'What you can do' }).getByRole('button', { name: 'Buy', exact: true }).click();
+await page.getByRole('textbox', { name: /^You pay/ }).fill('300');
+await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).slice(-1500));
+await t.snap('buy');
