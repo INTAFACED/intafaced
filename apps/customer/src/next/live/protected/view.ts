@@ -17,6 +17,8 @@ export interface Token {
   /** Null: the network's own coin. */
   readonly token: string | null;
   readonly decimals: number;
+  /** Our service's setting counts it as one dollar. */
+  readonly dollar?: true;
 }
 export const low = (address: string): string => address.toLowerCase();
 export const same = (a: string | null, b: string | null): boolean => a !== null && b !== null && low(a) === low(b);
@@ -54,11 +56,11 @@ export function coinsBy(view: ProtectedAccountView, { tokens }: Reads): Readonly
 }
 
 /** In dollars. `up`: what somebody could take is never said smaller than it is. */
-function worthOf(asset: string, amount: Dec, { price }: Reads, up = false): Dec | null {
+function worthOf(asset: string, amount: Dec, { price, tokens }: Reads, up = false): Dec | null {
   const much = dec(amount);
   if (much === null) return null;
   if (much === ZERO) return '0';
-  const each = isDollar(asset) ? '1' : price(asset);
+  const each = isDollar(asset) || tokens.some((one) => one.dollar && one.coin === asset) ? '1' : price(asset);
   const one = dec(each);
   if (one === null) return null;
   // both have 18 digits behind the point
@@ -122,7 +124,8 @@ export function accountOf(
     everydayHere: same(state.daily, mine.wallet),
     everyday: state.daily,
     restsUntil: state.disputedUntil === null ? null : ms(state.disputedUntil),
-    coins: listed,
+    // The app asks for a few coins by itself. Those that aren't there and have no limit say nothing.
+    coins: listed.filter((one, i) => view.tokens[i]?.holds !== '0' || one.caps.length > 0 || one.aDay !== '0'),
     inside: sum(listed.map((one) => one.worth)),
     canTake,
     guardians: state.guardians.map(who),

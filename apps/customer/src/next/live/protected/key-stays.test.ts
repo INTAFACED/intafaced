@@ -81,6 +81,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
             chainId: CHAIN,
             keeper: KEEPER,
             waits: { slow: 259_200, recovery: 172_800, appeal: 604_800, overrule: 864_000, silence: 7_776_000, notice: 1_209_600 },
+            dollars: [],
           },
         ],
       };

@@ -160,7 +160,21 @@ export function createProtected(deps: ProtectedDeps): Protected {
       return ready?.state === 'ready' ? ready : null;
     });
   });
-  const known = (get: Get, chainId: number): Token[] => get(deps.tokens).filter((one) => one.chainId === chainId);
+  /** The dollars of that network as the service names them, its own coin, and what else the app knows there by its contract. Each once. */
+  const known = (get: Get, chainId: number): Token[] => {
+    const at = get(place),
+      gas = nativeCurrency(chainId)?.symbol,
+      dollars = has(at) && at.value?.chainId === chainId ? at.value.dollars : [],
+      all: readonly Token[] = [
+        ...get(deps.tokens).filter((one) => one.chainId === chainId),
+        ...dollars.map(({ token, symbol, decimals }) => ({ chainId, coin: symbol, token, decimals })),
+        ...(gas ? [{ chainId, coin: gas, token: null, decimals: 18 }] : []),
+      ],
+      isDollar = (one: Token): boolean => dollars.some(({ token }) => same(token, one.token));
+    return [...new Map(all.toReversed().map((one) => [low(one.token ?? NATIVE), one])).values()]
+      .map((one) => (isDollar(one) ? { ...one, dollar: true as const } : one))
+      .toSorted((a, b) => Number(isDollar(b)) - Number(isDollar(a)));
+  };
   const look = (get: Get, user: string, chainId: number, account: string): Answer<ProtectedAccountView> => {
     const tokens = known(get, chainId)
       .map((one) => low(one.token ?? NATIVE))
@@ -771,14 +785,18 @@ export function createProtected(deps: ProtectedDeps): Protected {
       if (!at.value) return { missing: 'unread', why: 'It isn’t offered here.' };
       const { chainId, waits } = at.value,
         everyday = get(deps.everyday),
-        assets = known(get, chainId).map((one) => one.coin);
+        tokens = known(get, chainId),
+        assets = tokens.map((one) => one.coin),
+        once = (coin: string): boolean => assets.indexOf(coin) === assets.lastIndexOf(coin);
       return {
         ...at,
         value: {
           network: networkLabel(chainId).name,
           chainId,
           waits,
-          assets: [...new Set(assets)].filter((one) => assets.indexOf(one) === assets.lastIndexOf(one)),
+          assets: assets.filter(once),
+          // Two coins of one name can't be told apart, so neither is offered.
+          dollar: tokens.find((one) => one.dollar && once(one.coin))?.coin ?? null,
           everyday,
           everydayHere: same(everyday, get(wallet)),
           device: canHoldMainKey() ? 'can hold it' : 'can’t',
