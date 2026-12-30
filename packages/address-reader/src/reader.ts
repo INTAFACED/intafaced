@@ -22,7 +22,6 @@ import {
   type Stream,
 } from './door.js';
 import { Followed } from './followed.js';
-import { orderSameMsFills } from './in-order.js';
 import { Line } from './line.js';
 import { Slots } from './slots.js';
 import {
