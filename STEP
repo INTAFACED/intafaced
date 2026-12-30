@@ -1,11 +1,18 @@
-if(kit.readStatus().sha!=='056dfe297c4094dd707b5327886ed1eeeea5d736'||new URL(page.url()).hostname!=='app.local-test.invalid')throw Error('isolated TEST only');
-const nav=async path=>{await page.goto(kit.PUBLIC+path);await t.settle()};
-const range=page.getByLabel('How far back',{exact:true}).first();
-const choice=async()=>print('span',await range.evaluate(el=>[el.tagName,[...el.querySelectorAll('button,[role=tab],[role=radio]')].map(e=>[e.innerText,e.getAttribute('aria-pressed'),e.getAttribute('aria-selected'),e.getAttribute('aria-checked')])]).catch(()=>null));
-const r=await kit.venueBook(user);if(r.positions.length||r.orders.length)throw Error('paper book not empty');await page.keyboard.press('Escape');await nav('/home');
-await kit.price('BTC',50000);await kit.wait(1200);await t.long('BTC',1000,{stop:false});await t.close('BTC');await kit.wait(1800);
-await page.setViewportSize({width:5120,height:1440});await nav('/trade/futures?from=film&layout=pro&place=positions');
-const box=page.locator('.box[data-box]').filter({has:page.getByLabel('History box',{exact:true})}).first();
-await box.getByText('Orders',{exact:true}).first().click({timeout:7500});await kit.wait(1800);
-const history=await box.locator('tbody tr').evaluateAll(list=>list.slice(0,2).map(e=>[...e.cells].map(x=>x.innerText)));
-print('orders',history);await box.getByText('Fills',{exact:true}).first().click();await kit.wait(1200);print('fills',await box.locator('tbody tr').evaluateAll(list=>list.slice(0,2).map(e=>[...e.cells].map(x=>x.innerText))));
+const face=page.getByRole('button',{name:'Margin mode and leverage',exact:true}).first()
+const review=await t.long('ETH',300,{leverage:4,stop:2930,send:false})
+print('Ticket review '+review.slice(0,400))
+await page.keyboard.press('Escape')
+await face.waitFor()
+const check=async (label)=>{
+  const ticket=await face.innerText()
+  const words=await t.ask('long eth $300 stop 2930')
+  print(JSON.stringify({label,ticket,words:words.slice(0,320)}))
+  await t.snap(label)
+  if(!ticket.includes('4×') || !words.includes('4×'))throw new Error('Search and ticket must both show the saved leverage')
+  await page.keyboard.press('Escape')
+}
+await check('saved')
+await page.reload()
+await face.waitFor()
+await face.filter({hasText:'4×'}).waitFor()
+await check('restored')
