@@ -7,8 +7,10 @@ import { many, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
 import { atLeast, limitOf, linkHelp, linkTo, long, proposed } from './ends.ts';
-import { Copy, helpedNow } from './helping.tsx';
+import { Copy } from './copy.tsx';
+import { helpedNow } from './helping.tsx';
 import { Order } from './order.tsx';
+import { MainKey, TakeOver } from './main-key.tsx';
 import { Friends, NotCovered, short, Square } from './protect.tsx';
 import { at, Letters, sum } from './rescue.tsx';
 
@@ -49,8 +51,10 @@ export function Warnings({ account, phone }: { account: Account; phone: boolean 
     <div className="k-warn" role="alert">
       {next ? (
         <p>
-          <b>{next.by === 'guardians' ? 'Your friends say somebody else owns this' : 'Your main key moves to another device'}</b>
-          Nothing leaves until then. On {at(next.from)} it goes to {short(next.key)}.
+          <b>{next.by === 'guardians' ? 'Your friends say somebody else owns this' : 'Your account can go to another main key now'}</b>
+          {next.by === 'guardians'
+            ? `Nothing leaves until then. On ${at(next.from)} it goes to ${short(next.key)}.`
+            : `${short(next.key)} can take it over until ${at(next.until)}. If you didn’t ask for that, stop it.`}
         </p>
       ) : null}
       {heir?.opens ? (
@@ -182,7 +186,7 @@ export function State({ go }: { go: Go }): JSX.Element | null {
   );
 }
 
-const PARTS = ['Send in', 'Send back', 'A day out of it', 'Friends', 'Heir', 'Everyday wallet'] as const;
+const PARTS = ['Send in', 'Send back', 'A day out of it', 'Friends', 'Heir', 'Everyday wallet', 'Main key'] as const;
 export function Kept({ phone, go }: { phone: boolean; go: Go }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
@@ -201,10 +205,13 @@ export function Kept({ phone, go }: { phone: boolean; go: Go }): JSX.Element {
       Friends: account.guardians.length ? `${account.need} of ${account.guardians.length} bring you back` : 'nobody can bring you back',
       Heir: account.heir ? named(account.heir.who) : 'nobody',
       'Everyday wallet': account.everyday ? short(account.everyday) : 'none',
+      'Main key':
+        account.key === 'main' ? 'on this device' : account.key === 'wallet' ? 'the wallet that is open here' : 'on another device',
     };
   return (
     <div className="k-set">
       <Warnings account={account} phone={phone} />
+      <TakeOver account={account} phone={phone} />
       <div className="k-now">
         <h1>{account.inside === null ? 'Not all of it can be read' : sum(account.inside)}</h1>
         <p>
@@ -230,7 +237,9 @@ export function Kept({ phone, go }: { phone: boolean; go: Go }): JSX.Element {
             </button>
             {open === one ? (
               <div className="k-in">
-                {one !== 'Send in' && !(one === 'Send back' && account.everydayHere) && !signs ? (
+                {one === 'Main key' ? (
+                  <MainKey account={account} phone={phone} />
+                ) : one !== 'Send in' && !(one === 'Send back' && account.everydayHere) && !signs ? (
                   <p className="y-say">Your main key signs this. Open it on the device that holds it.</p>
                 ) : (
                   <Change what={one} account={account} offer={offer} phone={phone} />

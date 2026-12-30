@@ -2,25 +2,18 @@
  * The other side: whom somebody helps back in, and whose heir they are. They get here first by the link their friend sent after setting it up, which
  * shows that it is the right wallet and leaves the friend's address with them. That address is what a person without any device needs first.
  */
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import type { Refused } from '../../../plug.ts';
 import type { Helped } from '../../../plug/protected.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
+import { Copy } from './copy.tsx';
 import { addressIn, linkBad, long } from './ends.ts';
 import { Heard, Order } from './order.tsx';
 import { Setting, short, startFrom } from './protect.tsx';
 import { at } from './rescue.tsx';
 
-export function Copy({ of, children }: { of: string; children: ReactNode }): JSX.Element {
-  const [done, set] = useState(false);
-  return (
-    <Press quiet press={() => void navigator.clipboard.writeText(of).then(() => set(true))}>
-      {done ? 'Copied' : children}
-    </Press>
-  );
-}
 /** What goes on at that account. `worry`: they had better call, because only the person knows whether it is right. */
 export function helpedNow({ who, account, heir }: Helped): { readonly head: string; readonly words: string; readonly worry: boolean } {
   const name = who.name ?? 'your friend';

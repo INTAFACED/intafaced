@@ -487,7 +487,10 @@ export function createProtected(deps: ProtectedDeps): Protected {
       return 'refused' in start ? start : { call: { do: 'take', safe, start }, by, waits: null };
     }
     if (order.do === 'accept')
-      return account.key === 'next' && account.next?.by === 'main key' ? { call: { do: 'accept', safe }, by, waits: null } : NOT_HERE;
+      // Also when the wallet that is open here owned it so far, as an heir's does: it is the new main key that says yes.
+      return account.next?.by === 'main key' && same(account.next.key, key?.address ?? null)
+        ? { call: { do: 'accept', safe }, by: 'main key', waits: null }
+        : NOT_HERE;
     if (order.do === 'pay' && !order.slowly && account.everydayHere)
       return paid('pay', order, mineOf.view, safe, { by: 'everyday wallet', waits: null }, reads(get, at.chainId));
     if (account.key !== 'main' && account.key !== 'wallet') return NOT_HERE;

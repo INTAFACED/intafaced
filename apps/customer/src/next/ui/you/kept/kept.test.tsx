@@ -44,7 +44,7 @@ const account = (more: Partial<Account> = {}): Account =>
   });
 const show = async (
   part: Partial<Protected>,
-  what: 'protect' | 'key lost' | 'key taken' | 'kept money' | 'helped' | 'trouble',
+  what: 'protect' | 'key lost' | 'key taken' | 'kept money' | 'helped' | 'hand over' | 'trouble',
   go = vi.fn(),
   id?: string,
 ): Promise<string> => {
@@ -138,6 +138,29 @@ it('opens a friend’s page only from a link that is whole', () => {
   expect(pageAt(visitAt(new URL(linkTo(whole))))).toEqual({ k: 'account', act: { do: 'help friend', id: of } });
 });
 
+// Catches: a link from a stranger that hands the whole account to their key as if it were one's own new phone.
+it('warns before the account goes to another key, and hands over only where the main key is', async () => {
+  const to = `0x${'d'.repeat(40)}`,
+    say = (key: 'main' | null, more: Partial<Account> = {}) =>
+      show({ account: is(account({ key, everyday: null, heir: null, ...more })) }, 'hand over', vi.fn(), to);
+  expect(await say(null)).not.toContain('It is my new phone');
+  const said = await say('main');
+  expect(said).toContain('gets everything');
+  expect(said).toContain('It is my new phone');
+  expect(await say('main', { waiting: [{ id: '0x1', deed: { what: 'main key', to }, from: 9, until: 99 }] })).not.toContain(
+    'It is my new phone',
+  );
+});
+it('lets the new phone take over what the old one handed to it, and no other', async () => {
+  const next = { key: '0xNEW', by: 'main key' as const, from: 0, until: 99, overrules: false },
+    say = (address: string) =>
+      show(
+        { account: is(account({ key: 'next', next, everyday: null, heir: null })), key: is({ address, copied: false, made: 0 }) },
+        'kept money',
+      );
+  expect(await say('0xnew')).toContain('Take it over here');
+  expect(await say('0xother')).not.toContain('Take it over here');
+});
 describe('whom one helps', () => {
   const address = `0x${'e'.repeat(40)}`,
     friend = (more: Partial<Account>, as: { guardian: boolean; heir: boolean }) =>

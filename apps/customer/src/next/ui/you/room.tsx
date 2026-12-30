@@ -14,7 +14,7 @@ import { Begin } from './begin.tsx';
 import { Mark } from './bits.tsx';
 import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
-import { Friend, Helping, isKept, KeptRoom, State } from './kept/index.tsx';
+import { Friend, HandOver, Helping, isKept, KeptRoom, State } from './kept/index.tsx';
 import { Letter, Letters } from './letters.tsx';
 import { News } from './news.tsx';
 import { Acting, In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
@@ -130,6 +130,8 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                     <Begin />
                   ) : act.do === 'help friend' ? (
                     <Friend id={act.id} phone={false} />
+                  ) : act.do === 'hand over' ? (
+                    <HandOver id={act.id} phone={false} go={go} />
                   ) : act.do === 'helped' ? (
                     <Helping id={act.id} phone={false} go={go} />
                   ) : act.do === 'close account' ? (
