@@ -1,7 +1,5 @@
-await page.unrouteAll({behavior:'ignoreErrors'});
-globalThis.held = [];
-globalThis.mode = 'hold';
-await page.route(/venue\/candles\?symbol=BTC-PERP&interval=(15m|4h|5m|1m|1d)&/i, async route => { const u=route.request().url(); const iv=u.match(/interval=(\w+)/)[1]; if (globalThis.mode==='pass') return route.fallback(); await new Promise(r=>globalThis.held.push({iv,r})); await route.continue().catch(()=>{}); });
-await page.reload(); await page.waitForTimeout(9000);
-print('after reload, held:', globalThis.held.map(h=>h.iv).join(','), page.url().replace(/https?:\/\/[^/]+/,''));
-await t.snap('reload-1h');
+await page.getByRole('button',{name:'1D',exact:true}).first().click();
+await page.waitForTimeout(700);
+await page.mouse.move(400,300); await page.waitForTimeout(700);
+await t.snap('1d-held');
+print('held', globalThis.held?.map(h=>h.iv).join(','));
