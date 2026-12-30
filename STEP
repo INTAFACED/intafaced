@@ -1,4 +1,7 @@
-page.setDefaultTimeout(3500);
-await page.getByRole('tab',{name:'People'}).first().click(); await page.waitForTimeout(1500);
-let y = await page.locator('main, body').first().innerText(); const i=y.search(/Between you and others/); print(y.slice(i, i+400));
-print((await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/pay-(made|wait)/.test(k)).map(([k,v])=>[k.split('.').pop(), v.replace(/0x[0-9a-f]{20,}/g,'0x…').slice(0,700)]))).map(x=>x.join(': ')).join('\n'));
+page.setDefaultTimeout(4000);
+await page.unroute('**/v1/payments/*/sign');
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/^Bitcoin.*Buy$/}).first().click().catch(e=>print('x'));
+await page.waitForTimeout(3000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+print(await page.locator('button:visible, [role=tab]:visible, [role=radio]:visible').allInnerTexts().then(a=>a.filter(s=>/wallet|buy|trading/i.test(s))));
