@@ -1,13 +1,10 @@
-const box=page.locator('textarea').first(), go=page.getByRole('button',{name:'Read it back to me'});
-const mk=(title,a,b)=>`//@version=5\nstrategy("${title}", overlay=true)\nfast = ta.ema(close, 9)\nslow = ta.ema(close, 21)\nif ta.crossover(fast, slow)\n    strategy.entry("${a}", strategy.long)\nif ta.crossunder(fast, slow)\n    strategy.close("${a}")\nstrategy.exit("${b}", "${a}", stop=strategy.position_avg_price * 0.97)`;
-for (const [title,a,b] of [['My cross','Long','Exit'],['BTC cross','Long','Exit'],['My cross','L','S'],['My cross','Long','Exit']]){
-  await page.getByRole('button',{name:'New idea'}).click().catch(()=>{});
-  await page.locator('a,button',{hasText:'Home'}).first().click().catch(()=>{}); await t.go('/lab').catch(()=>{}); await page.waitForTimeout(1500);
-  await box.fill(''); await box.fill(mk(title,a,b)); await go.click(); await page.waitForTimeout(3000);
-  print('==',title,a,b,'::',(await page.locator('.lab-hero').innerText()).split('Take profit\n%')[1]?.replace(/\n+/g,' | ').slice(0,300));
-  if(await page.locator('.lab-hero').getByRole('button',{name:'1 hour',exact:true}).count()){
-    await page.locator('.lab-hero').getByRole('button',{name:'1 hour',exact:true}).click();
-    await page.getByRole('textbox',{name:/Per trade/}).first().fill('100'); await go.click(); await page.waitForTimeout(3500);
-    print('   after filling ::',(await page.locator('.lab-hero').innerText()).replace(/\n+/g,' | ').split('Take profit | % | ')[1]?.slice(0,200) ?? (await page.locator('.lab-hero').innerText()).replace(/\n+/g,' | ').slice(0,400));
-  }
+await page.getByRole('button',{name:'Yes, test this'}).click(); await page.getByText('What is left').waitFor({timeout:150000});
+print((await page.locator('.lab-hero').innerText()).slice(0,450)); print((await page.locator('.lab-side').innerText()).split('Was it')[0]); await t.snap('pine-answer');
+// hourly limit: more ideas on other coins until refused
+let refused=null;
+for(let k=0;k<8 && !refused;k++){
+  const g=page.getByRole('group',{name:'Try it on another coin'}); const c=(await g.innerText()).split('\n').filter(Boolean)[0];
+  await g.getByRole('button',{name:c,exact:true}).click(); 
+  for(let i=0;i<40;i++){ await page.waitForTimeout(3000); const no=await page.locator('.lab-hero .lab-no, .lab-other .lab-no, main.lab [role=alert]').allInnerTexts(); if(no.length){refused=c+': '+no.join(' ');break;} if((await page.locator('.lab-other').innerText()).match(new RegExp('\\n'+c+'\\n[+−]'))) { print('tried',c); break; } }
 }
+print('REFUSED', refused); await t.snap('limit');
