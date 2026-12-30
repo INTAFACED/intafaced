@@ -1,5 +1,3 @@
 page.setDefaultTimeout(20000);
-const rm = async()=> page.locator('[aria-label="Order box"]').evaluateAll(n=>n.map(x=>x.outerHTML.slice(0,200)));
-print(await rm());
-print(await page.locator('.study').evaluateAll(n=>n.map(x=>x.className+' :: '+x.innerText.slice(0,900))));
-await t.snap('after-reload');
+await page.locator('[data-menu="ticket2"]').click(); await page.waitForTimeout(700);
+print((await page.locator(':popover-open').allInnerTexts()).join(' / ').slice(0,600));
