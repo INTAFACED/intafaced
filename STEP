@@ -1,0 +1,5 @@
+await t.go('/trade/futures').catch(async e=>{print(String(e).slice(0,200)); await page.goto('https://app.local-test.invalid/trade/futures')});
+await t.settle?.(page); await page.waitForTimeout(4000);
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('desk');
