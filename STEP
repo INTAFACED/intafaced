@@ -1,3 +1,6 @@
-const h = page.getByRole('button',{name:'Hold to buy'}); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(12000);
-await t.snap('weekly-sent');
-const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=b.lastIndexOf('Ethereum'); print(b.slice(i-200,i+900));
+await page.getByRole('button',{name:'Ethereum',exact:true}).last().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Sell',exact:true}).or(page.getByRole('tab',{name:'Sell',exact:true})).first().click(); await page.waitForTimeout(1000);
+await page.getByText('From my wallet',{exact:true}).last().click(); await page.waitForTimeout(1500);
+await page.getByText('At a price',{exact:true}).last().click(); await page.waitForTimeout(1500);
+await t.snap('stop-ticket');
+const inputs = page.locator('input:visible'); print('inputs', await inputs.count());
