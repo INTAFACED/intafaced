@@ -1,3 +1,5 @@
 t = await home('phone'); page=t.page;
-await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(10000); await t.snap('protect-key');
-print((await page.locator('body').innerText()).slice(-1500));
+await page.getByRole('button',{name:/Protect your money/}).first().click(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(12000); await t.snap('protect-key');
+const b=await page.locator('body').innerText(); const i=b.indexOf('Protect your money\n\n'); print(b.slice(-1800));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-14).join(' | '));
