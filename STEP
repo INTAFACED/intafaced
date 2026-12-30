@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Close',exact:true}).click().catch(()=>{}); await kit.wait(800);
-await page.getByText('Ethereum',{exact:true}).first().click(); await kit.wait(5000); await t.snap('eth-page'); print(page.url().replace('https://app.local-test.invalid',''));
-print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>y&&y.length<60).join(' | ')));
+await page.getByRole('button',{name:'Buy',exact:true}).last().click().catch(()=>{}); await kit.wait(1500);
+await t.snap('eth-coin'); let s=await form(); const i=s.search(/Now|From my wallet|At a price/); print(s.slice(Math.max(0,i-600), i+800));
+print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>y&&y.length<60&&/wallet|now|price|trading|review|hold|buy|sell|week|stop/i.test(y)).join(' | ')));
+print(await page.locator('[role=radio],[role=tab]').evaluateAll(x=>x.map(y=>y.innerText)));
