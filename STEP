@@ -1,36 +1,35 @@
-// The first run beside its test, then a second one with smaller orders, on the same machine.
+// Trading is killed again and again in the very seconds in which a candle closes and an order goes out.
 const G = globalThis.__proof;
-G.fresh = async () => {
-  delete G.bearer;
-  page.on('request', (r) => { const b = r.headers().authorization; if (b?.startsWith('Bearer ')) G.bearer = b; });
-  await page.reload();
-  for (let n = 0; n < 40 && !G.bearer; n += 1) await G.wait(1000);
-};
+const { spawnSync } = process.getBuiltinModule('node:child_process');
+const at = () => new Date().toISOString().slice(11, 23);
 await G.fresh();
-const result = await G.trade('result', { runId: G.start.runId }, true);
-print('beside the test', { net: result.net, trades: result.trades.length, won: result.won, lost: result.lost, skipped: result.skipped });
-print('now', await G.trade('now', {}, true));
-const saved = JSON.parse(G.fs.readFileSync(`${kit.here.state}/test-wallet-provider.json`, 'utf8'));
-const find = (one) => {
-  if (one && typeof one === 'object') {
-    if (typeof one.privateKey === 'string' && G.accounts.privateKeyToAccount(one.privateKey).address.toLowerCase() === user) return one.privateKey;
-    for (const part of Object.values(one)) { const got = find(part); if (got) return got; }
+const until = Date.now() + 7.5 * 60_000;
+const DELAYS = [1200, 1900, 2300, 1500, 2700];
+let was = '';
+let killedIn = null;
+while (Date.now() < until && !G.over) {
+  const minute = Math.floor(Date.now() / 60_000);
+  const [positions, orders, summary] = await Promise.all(['/positions', '/open-orders', '/account-summary'].map((r) => G.exchange(r, { account: G.of })));
+  const held = positions.map((p) => `${p.side} ${p.size}`).join();
+  const line = `${held} stops ${orders.length}`;
+  if (line !== was) print(at(), line, 'worth', summary.equity);
+  was = line;
+  if (G.kills < DELAYS.length && held && killedIn !== minute + 1 && Date.now() % 60_000 > 50_000 && minute % 2 === 0) {
+    killedIn = minute + 1;
+    await G.wait(60_000 - (Date.now() % 60_000) + DELAYS[G.kills]);
+    G.kills += 1;
+    const { trade } = JSON.parse(G.fs.readFileSync(`${kit.here.state}/run/processes.json`, 'utf8'));
+    process.kill(trade.pid, 'SIGKILL');
+    print(at(), 'KILLED trading', trade.pid);
+    await G.wait(3000);
+    const back = spawnSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'revive', 'trade'], { encoding: 'utf8', env: process.env });
+    print(at(), 'started again', back.status);
   }
-  return null;
-};
-const wallet = G.accounts.privateKeyToAccount(find(saved));
-const crypto = process.getBuiltinModule('node:crypto');
-G.start = { ...G.start, runId: crypto.randomUUID(), orderValue: '2500' };
-let answer = await G.trade('start', G.start);
-const steps = [];
-while (answer.sign) {
-  const { step, actionKey, digest, typedData } = answer.sign;
-  steps.push(step);
-  if (steps.length > 6) throw new Error(`it asks for ever: ${steps}`);
-  const { EIP712Domain: _, ...types } = typedData.types;
-  answer = await G.trade('start', { ...G.start, signed: { actionKey, signature: { digest, signature: await wallet.signTypedData({ ...typedData, types }), signedBy: user } } });
+  const run = await G.trade('get', { runId: G.start.runId }, true).catch((e) => e.message.slice(0, 120));
+  if (typeof run === 'string') print(at(), run);
+  else if (run.state === 'over') { print(at(), 'OVER', run.ended, run.made); G.over = true; }
+  await G.wait(1500);
 }
-G.account = answer.run.account;
-Object.assign(G, { killed: null, over: false, turns: 0, last: null, kills: 0 });
-print('signed', steps.join(', '), '->', answer.run.state, 'the same account as before', G.account === G.of.subAccount);
-G.of = { ...G.of, subAccount: G.account };
+const run = await G.trade('get', { runId: G.start.runId }, true).catch((e) => ({ state: e.message.slice(0, 200) }));
+print(run.state, run.ended, run.made, 'kills', G.kills);
+print((run.signals ?? []).map((s) => `${s.candle.slice(11, 16)} ${s.target}: ${s.outcome}`));
