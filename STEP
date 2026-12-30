@@ -1,11 +1,14 @@
 const ph = await open('phone'); const p = ph.page;
 const read = async()=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
 const seen=[]; p.on('response', async r=>{ if(!/onchain/i.test(r.url())) return; const j=await r.json().catch(()=>null); const walk=(o)=>{ if(Array.isArray(o)) o.forEach(walk); else if(o&&typeof o==='object'){ if(typeof o.state==='string'&&'fill' in o) seen.push(`${o.state}/fill=${o.fill===null?null:'yes'}`); Object.values(o).forEach(walk);} }; walk(j); });
-await p.goto('https://app.local-test.invalid/coin/ETH'); await p.waitForTimeout(6000);
-await p.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().tap(); await p.waitForTimeout(3000);
-const d = p.getByRole('dialog').last();
-print((await d.innerText()).replace(/\n+/g,' | ').slice(0,400));
-await p.getByText('From my wallet',{exact:true}).last().tap().catch(e=>print('no tab')); await p.waitForTimeout(4000);
-print((await p.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,400));
-print(await p.getByRole('dialog').last().getByRole('button').allInnerTexts());
-await ph.snap('ph-buy');
+const d = ()=>p.getByRole('dialog').last();
+await d().getByRole('textbox').first().fill('30'); await p.waitForTimeout(4000);
+await d().getByRole('button',{name:'Review'}).tap(); await p.waitForTimeout(3000);
+const hold = p.getByRole('button',{name:/Hold to/}).filter({visible:true}).last();
+const b = await hold.boundingBox(); const c = await p.context().newCDPSession(p);
+await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2}]}); await p.waitForTimeout(2300); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+let states=[], last='', t0=Date.now(), looked=false;
+while(Date.now()-t0<60000){ await p.waitForTimeout(150); const s=(await d().innerText().catch(()=>'')).replace(/\n+/g,' | '); if(/looking up the amounts/i.test(s)) looked=true; const k=s.match(/(Traded|Looks|Getting|Filled|Bought)[\s\S]{0,200}/)?.[0]||''; if(k&&k!==last){states.push(k); last=k;} if(/You got/.test(s)) break; }
+print(states.join('  >>  '));
+print('looked up:', looked, 'api', JSON.stringify([...new Set(seen)]), seen.length);
+await ph.snap('ph-filled');
