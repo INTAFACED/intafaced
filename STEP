@@ -1,11 +1,9 @@
-await kit.room('people-pay');
-globalThis.P = {};
-for (const k of ['b', 'c']) { const x = await kit.openTester({ size: k === 'b' ? 'phone' : 'laptop', shotName: (n) => `${k}-${n}.webp` }), who = kit.freshTester(); await kit.signUp(x, who); x.user = (await kit.getFunded(x)).address.toLowerCase(); P[k] = x; P['who' + k] = who; }
-const h = await open('phone'); P.h = h;
-await h.page.goto(kit.PUBLIC + '/account'); await kit.settlePage(h.page); P.nh = /trader_[0-9a-z]+/.exec(await kit.squash(h.page.locator('body')))?.[0]; print('to', !!P.nh);
-const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
+const { h, b, c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
+{ const x = c, p = c.page; await p.getByRole('button', { name: /^Pay somebody/ }).first().click(); await kit.wait(1000);
+  await p.getByRole('textbox', { name: 'They get' }).last().fill('20'); const to = p.getByRole('textbox', { name: 'To' }).last(); await to.fill(P.nh); await p.getByRole('button', { name: new RegExp('@' + P.nh) }).first().waitFor(); await to.press('Enter'); await kit.wait(800); }
+P.posts = { b: [], c: [] };
 for (const k of ['b', 'c']) { const x = P[k], p = x.page;
-  await p.goto(kit.PUBLIC + '/money'); await kit.settlePage(p); await kit.wait(1500);
-  await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await kit.wait(1000);
-  await p.getByRole('textbox', { name: 'They get' }).last().fill('20'); const to = p.getByRole('textbox', { name: 'To' }).last(); await to.fill(P.nh); await p.getByRole('button', { name: new RegExp('@' + P.nh) }).first().waitFor(); await to.press('Enter'); await kit.wait(800);
-  await x.snap('form'); print(k, 'form', p.url(), await top(x), await kit.pressable(p)); }
+  await p.route(/people-pay\/v1\/.*\/sign$/, async (r) => { P.posts[k].push(r.request().url().replace(/.*people-pay/, '')); return P.posts[k].length === 1 ? r.abort() : r.continue(); });
+  await p.getByRole('button', { name: /^Bring .* from trading first/ }).last().click(); await kit.wait(1500);
+  const rv = p.getByRole('button', { name: 'Review', exact: true }).last(); if (await rv.count()) await rv.click(); await kit.wait(2500);
+  await p.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1300 }); await kit.wait(2500); await x.snap('coming'); print(k, 'coming', p.url(), await kit.pressable(p)); }
