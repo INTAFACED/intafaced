@@ -1,7 +1,4 @@
-await t.long('ETH', 500, { stop: false });
-await t.long('BTC', 500, { stop: false });
-await t.go('/trade/perp/BTC-PERP');
-await t.settle?.();
-print(page.url());
-print(await page.evaluate(() => ({charts:[...document.querySelectorAll('.summit .chart')].map(c=>c.dataset.market), count:document.querySelector('[data-charts]')?.getAttribute('aria-label') ?? document.querySelector('[data-charts] button')?.getAttribute('aria-label')})));
-await t.snap('desk-start');
+await page.getByRole('button',{name:/^Desk$/}).or(page.getByRole('link',{name:/^Desk$/})).first().click();
+await page.waitForSelector('.summit .chart', {timeout:30000});
+print(page.url(), await page.evaluate(() => [...document.querySelectorAll('.summit .chart')].map(c=>c.dataset.market)), await page.evaluate(()=>document.querySelector('[data-charts]')?.outerHTML.slice(0,600)));
+await t.snap('desk-open');
