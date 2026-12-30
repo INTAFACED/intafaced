@@ -1,6 +1,4 @@
 page.setDefaultTimeout(20000);
-await t.go('/trade/futures').catch(async()=>{ await page.goto('https://app.local-test.invalid/trade/futures'); });
-await page.waitForTimeout(4000);
-print(page.url());
-await t.snap('desk');
-print((await page.locator('body').innerText()).slice(0,1500));
+const b = await page.locator('button, [role=tab], summary').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.title||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean));
+print([...new Set(b)].join(' | ').slice(0,3000));
+print(await page.locator('.orderForm').count());
