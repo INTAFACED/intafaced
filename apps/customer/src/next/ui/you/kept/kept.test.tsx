@@ -671,6 +671,53 @@ describe('several accounts', () => {
     await act(async () => send().click());
     expect(review).toHaveBeenCalledWith(expect.objectContaining({ do: 'pay', account: hers, amount: '1', to }));
   });
+  // Catches: a payment the page offers at once and the main key then refuses, and one that would go out by two keys.
+  it('lets the main key ask for a payment while the everyday wallet can’t send it, and says so first', async () => {
+    const review = vi.fn(async (order: ProtectedOrder) =>
+        partial<ProtectedReviewed>({
+          order,
+          signs: 'main key',
+          fee: { asset: 'ETH', amount: '0.1' },
+          gift: null,
+          means: null,
+          waits: null,
+        }),
+      ),
+      coins = [{ asset: 'USDC', holds: '1000', worth: '1000', left: '500', aDay: '500', perPayee: '500', caps: [] }],
+      own = { key: 'main', everyday: '0xday', coins } as const,
+      button = (words: string) => [...document.querySelectorAll('button')].find((one) => one.textContent?.includes(words))!,
+      press = async (more: Partial<Account>, onlySigns: true | null, much: string) => {
+        const offer = is(
+          partial<Offer>({
+            waits,
+            assets: ['USDC'],
+            dollar: 'USDC',
+            everyday: '0xday',
+            everydayHere: true,
+            ...(onlySigns ? { onlySigns } : {}),
+          }),
+        );
+        await act(async () => root.render(<i />));
+        await show({ accounts: all({ ...own, ...more }), offer, review }, 'kept money', vi.fn(), hers);
+        await act(async () => button('Send back').click());
+        await act(async () => {
+          const field = document.querySelector<HTMLInputElement>('input[aria-label="How much"]')!;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, much);
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        const said = document.querySelector('.k-in')!.textContent;
+        await act(async () => document.querySelector<HTMLButtonElement>('.k-in .k-order button, .k-in button')!.click());
+        return { said, slowly: (review.mock.lastCall?.[0] as { slowly?: true } | undefined)?.slowly };
+      };
+    const closed = await press({ everydayHere: false }, null, '1');
+    expect(closed).toMatchObject({ slowly: true });
+    expect(closed.said).toContain('isn’t open here. Your main key asks for it');
+    const signsOnly = await press({ everydayHere: true }, true, '2');
+    expect(signsOnly).toMatchObject({ slowly: true });
+    expect(signsOnly.said).toContain('can’t send this yet. Your main key asks for it');
+    expect((await press({ everydayHere: true }, null, '3')).slowly).toBeUndefined();
+    expect(await press({ everydayHere: true }, null, '600')).toMatchObject({ slowly: true });
+  });
   it('never answers for one it doesn’t know with another one', async () => {
     const said = await show({ accounts: all() }, 'key lost', vi.fn(), `0x${'c'.repeat(40)}`);
     expect(said).toContain('the account your link names');
@@ -686,6 +733,7 @@ describe('several accounts', () => {
   it('says on the bad day which other accounts that key holds', async () => {
     expect(await show({ accounts: all() }, 'key taken', vi.fn(), mine)).toContain('That key holds Nora too');
     expect(await show({ accounts: all({ owner: '0xher' }) }, 'key taken', vi.fn(), mine)).not.toContain('That key holds');
+    expect(await show({ accounts: all() }, 'key taken', vi.fn(), hers)).toContain('That key holds your account too');
   });
   it('hands over every account the old phone holds', async () => {
     await show({ accounts: all({ key: 'main', heir: null }) }, 'hand over', vi.fn(), `0x${'d'.repeat(40)}`);
