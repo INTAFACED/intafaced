@@ -45,6 +45,10 @@ export interface Stretch {
   readonly from: number;
   readonly to: number;
 }
+/** `now`: a strategy that trades waits for it, so it goes before what anybody only reads. */
+interface Urgent {
+  readonly now?: true;
+}
 
 /**
  * The past of the real market, as the practice exchange on this machine reads it (packages/venue-practice/src/past-door.ts). The lab itself
@@ -82,19 +86,19 @@ export class Venue {
     return (await this.ask('coins', {}, { schema: coinsSchema, within: LOOK_MS })).coins;
   }
 
-  async market(coin: string): Promise<MarketNow> {
-    const got = await this.ask('market', { coin }, { schema: marketSchema, within: LOOK_MS });
+  async market(coin: string, { now }: Urgent = {}): Promise<MarketNow> {
+    const got = await this.ask('market', { coin, ...(now && { now: '1' }) }, { schema: marketSchema, within: LOOK_MS });
     if (got.coin !== coin) throw new Refusal('lab.source_wrong', 'the answer is about another market');
     const amount = (text: string | null): Amount | null => (text === null ? null : parseAmount(text));
     return { network: got.network, time: got.nowMs, sizeDecimals: got.sizeDecimals, bid: amount(got.bid), ask: amount(got.ask) };
   }
 
   /** Candles that opened from `from` up to but not including `to`, at most 5,000. The caller asks only for closed ones. */
-  async candles(coin: string, interval: Interval, { from: fromMs, to: toMs }: Stretch): Promise<CandleRow[]> {
+  async candles(coin: string, interval: Interval, { from: fromMs, to: toMs, now }: Stretch & Urgent): Promise<CandleRow[]> {
     const span = INTERVAL_MS[interval];
     const got = await this.ask(
       'candles',
-      { coin, interval, from: String(fromMs), to: String(toMs) },
+      { coin, interval, from: String(fromMs), to: String(toMs), ...(now && { now: '1' }) },
       { schema: candlesSchema, within: ANSWER_MS },
     );
     const rows = new Map<number, CandleRow>();
