@@ -12,11 +12,12 @@ import type { LabPart } from '../../../plug/lab.ts';
 
 const partial = <T,>(some: Partial<T>): T => some as T;
 const LOADING = still<never>({ is: 'loading' });
+const CANDLES = { ...LOADING, older: async (): Promise<boolean> => false };
 const plug = partial<Plug>({
   who: LOADING,
   account: LOADING,
   markets: LOADING,
-  candles: () => LOADING,
+  candles: () => CANDLES,
   lab: partial<LabPart>({ waits: LOADING, unfinished: LOADING, ideas: LOADING }),
   alone: partial<AlonePart>({ may: LOADING, now: LOADING, runs: LOADING }),
 });
