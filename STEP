@@ -1,7 +1,0 @@
-const ph = await open('phone'); const p = ph.page; p.setDefaultTimeout(6000);
-await p.goto(new URL('/money', p.url()).href); await p.waitForTimeout(5000);
-let s = await p.locator('body').innerText(); print('MONEY: ' + s.slice(0,400).replace(/\n+/g,' | '));
-await p.getByRole('button', { name: 'Add', exact: true }).first().click(); await p.waitForTimeout(3000);
-await p.getByRole('button', { name: /or more to this account/ }).first().click(); await p.waitForTimeout(5000);
-s = await p.locator('body').innerText(); const k = s.search(/You have .* here/); print(s.slice(Math.max(0,k-100), k+300).replace(/\n+/g,' | '));
-await ph.snap('money-here');
