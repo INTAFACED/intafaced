@@ -1,15 +1,16 @@
-t = await home("phone"); page = t.page;
+t = await home("phone"); page = t.page; await page.reload(); await page.waitForTimeout(2500);
 // A stand-in for the passkey feature the test browser lacks: only requests that ask for it are answered here, sign-in stays as it is.
 const fake = () => {
-  if (window.__prf) return; window.__prf = true;
+  if (window.__prf2) return; window.__prf2 = true;
   const real = { create: navigator.credentials.create.bind(navigator.credentials), get: navigator.credentials.get.bind(navigator.credentials) };
   const authData = () => { const a = new Uint8Array(37); a[32] = 0x05; return a.buffer; };
   const cred = async (id, input, making) => {
     const all = new Uint8Array([...id, ...new Uint8Array(input.buffer ?? input)]);
     const first = await crypto.subtle.digest('SHA-256', all);
-    return { id: btoa(String.fromCharCode(...id)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''), rawId: id.buffer, type: 'public-key',
-      response: { authenticatorData: authData(), getAuthenticatorData: authData },
-      getClientExtensionResults: () => ({ prf: { ...(making && { enabled: true }), results: { first } } }) };
+    const own = (proto, props) => Object.create(proto, Object.fromEntries(Object.entries(props).map(([k,v]) => [k, { value: v }])));
+    const response = own(AuthenticatorAssertionResponse.prototype, { authenticatorData: authData(), getAuthenticatorData: authData });
+    return own(PublicKeyCredential.prototype, { id: btoa(String.fromCharCode(...id)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''), rawId: id.buffer, type: 'public-key', response,
+      getClientExtensionResults: () => ({ prf: { ...(making && { enabled: true }), results: { first } } }) });
   };
   navigator.credentials.create = async (o) => {
     const input = o?.publicKey?.extensions?.prf?.eval?.first; if (!input) return real.create(o);
