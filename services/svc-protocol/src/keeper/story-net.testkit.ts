@@ -339,12 +339,15 @@ export class StoryNet {
       transactions.findIndex(({ hash }) => hash === fact.hash),
     );
     if (first.length === 0) return this.read(functionName, args, fact.block - 1n);
+    // Two blocks can have the same second here, and a newer chain plays none that isn't later than the one before.
+    const { timestamp } = await this.client.getBlock({ blockNumber: fact.block - 1n });
+    const time = BigInt(fact.time) > timestamp ? BigInt(fact.time) : timestamp + 1n;
     // All of them and with their own gas: money may have come in there, and one that ran out of gas changed nothing.
     const [block] = await this.client.simulateBlocks({
       blockNumber: fact.block - 1n,
       blocks: [
         {
-          blockOverrides: { number: fact.block, time: BigInt(fact.time) },
+          blockOverrides: { number: fact.block, time },
           calls: [
             ...first.map(({ from, to, input, gas, value }) => ({ account: from, to, data: input, gas, value })),
             { to: this.deps.keeper, data: encodeFunctionData({ abi, functionName, args }) },
