@@ -1,0 +1,27 @@
+// What the lab understands now: day candles, a young coin, coins by name, a word that is also a coin.
+await page.setViewportSize({ width: 1710, height: 980 });
+globalThis.errors = [];
+page.on('pageerror', (e) => globalThis.errors.push(e.message));
+await kit.room('lab');
+await page.goto(kit.PUBLIC + '/lab');
+globalThis.t0 = Date.now();
+globalThis.at = () => ((Date.now() - globalThis.t0) / 1000).toFixed(1) + 's';
+const field = page.locator('.lab-say textarea');
+await field.waitFor();
+await page.waitForTimeout(2500);
+const say = async (words, name) => {
+  await field.fill(words);
+  const b = Date.now();
+  await page.keyboard.press('Enter');
+  await page.locator('.lab-back, .lab-asks').first().waitFor({ timeout: 30000 });
+  await page.waitForTimeout(500);
+  print('--- ' + words + ' (' + (Date.now() - b - 500) + ' ms)\n' + (await page.locator('.lab-back, .lab-asks').first().innerText()).replace(/\n+/g, ' / ').slice(0, 900));
+  await t.snap(name, { type: 'png' });
+};
+await say('Buy BTC on the daily chart when it falls 8% in 3 days, sell when it is up 6%, stop at 5%', 'days');
+await say('Buy XMR when it falls 5% in a day, sell when it is up 3%, stop at 4%', 'xmr');
+await say('Buy CASHCAT when it falls 5% in a day, sell when it is up 3%, stop at 4%', 'young');
+await say('Buy near when it falls 5% in a day, sell when it is up 3%, stop at 4%', 'near');
+await say('Buy SUI when it falls 5% in a day, sell when it is up 3%, stop at 4%', 'sui');
+await say('Buy when it falls 5% in a day, sell when it is up 3%, stop at 4%', 'nocoin');
+print(globalThis.errors.join('|') || 'no errors');
