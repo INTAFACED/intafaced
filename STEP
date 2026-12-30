@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(6000);
-await t.snap('review');
-print((await page.locator('body').innerText()).split('Toncoin').pop().split('Sei').pop().slice(-1800));
-print(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent&&x.getBoundingClientRect().x>700).map(x=>x.innerText.trim()).filter(Boolean).join(' | ')));
+const b=page.getByRole('button',{name:/^Hold to sell/}); const bb=await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(20000);
+await t.snap('placed');
+print((await page.locator('body').innerText()).split('Sei').pop().slice(-1500));
