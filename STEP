@@ -1,3 +1,5 @@
-await page.getByRole('row').count();
-await page.getByRole('button',{name:/^SOL /}).first().click(); await page.waitForTimeout(1500);
-print(await page.locator('.boxHost').last().evaluate(e=>e.innerHTML.replace(/<svg.*?<\/svg>/g,'').slice(0,1800)));
+await page.getByRole('button',{name:'Margin mode and leverage'}).first().click(); await page.waitForTimeout(800);
+await t.snap('lev');
+const d = page.locator('.marginPop:visible').first();
+print(await d.innerText().then(x=>x.replace(/\n+/g,' | ')));
+print(await d.evaluate(e=>[...e.querySelectorAll('input,button')].map(e=>e.tagName+':'+e.type+':'+(e.getAttribute('aria-label')||e.innerText)+':'+e.value+':'+e.getAttribute('aria-pressed'))));
