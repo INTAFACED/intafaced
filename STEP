@@ -1,9 +1,16 @@
-for(const q of ['long ETH, $300, stop 2,930','long ETH risk $50 stop 2930','long ETH 10% 5x no stop']){
- await t.ask(q);await page.keyboard.press('Enter')
- await page.waitForTimeout(600)
- print([q,(await page.getByRole('dialog').last().innerText({timeout:1200}).catch(()=>'' )).slice(0,520)])
- await page.keyboard.press('Escape');await page.keyboard.press('Shift+Escape')
+const f=page.getByRole('form',{name:/Order for ETH/})
+for(const [unit,v] of [['risk','50'],['percent','10']]){
+ await f.getByRole('combobox',{name:'Size in'}).click({timeout:2000})
+ print(await f.locator('[role=option]').evaluateAll(a=>a.map(b=>[b.dataset.unit,b.innerText])))
+ const choice=f.locator('[role=option][data-unit="'+unit+'"]')
+ if(!await choice.count()){await page.keyboard.press('Escape');continue}
+ await choice.click();await f.getByRole('textbox',{name:'Size',exact:true}).fill(v)
+ if(unit==='percent')await f.getByRole('checkbox',{name:'Auto-sell'}).setChecked(false)
+ await page.waitForTimeout(420)
+ print((await f.innerText()).slice(0,350))
+ const b=f.getByRole('button',{name:/^Review/})
+ if(await b.isEnabled({timeout:1400})){await b.click();await page.waitForTimeout(500)
+ print((await page.getByRole('dialog').last().innerText({timeout:1500})).slice(0,420))
+ await page.keyboard.press('Escape')}
 }
-const f=page.getByRole('form',{name:/Order for/})
-print((await f.ariaSnapshot()).slice(0,1300))
 print(kit.bookLine(await kit.venueBook(user)))
