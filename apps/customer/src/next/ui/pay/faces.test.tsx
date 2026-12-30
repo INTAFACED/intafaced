@@ -17,6 +17,7 @@ import { useCollects } from './here.ts';
 import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
 import { PhoneAsks } from './lines.tsx';
+import { fullDay } from './words.ts';
 import { PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -288,6 +289,38 @@ test.each([
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="l2" at={0} />);
   expect(box.textContent).toMatch(/may still go out, until .* After that nothing leaves for it\./);
   expect(box.textContent).not.toMatch(/try it again|Finish/);
+});
+
+// Catches: the same 20 paid twice, because they asked twice and the first one was there at once. And "First: Now" over days that begin another time.
+test.each([
+  ['the phone', PhoneSurePay, PhonePaid],
+  ['the Mac', GlassSurePay, GlassPaid],
+] as const)('what has just reached them, the days that are signed and a link that is over are said on %s', async (_face, Sure, Paid) => {
+  const draft = { do: 'repeat', to: ana, amount: '20', every: 'week', times: 2, opened: 1 } as const,
+    days = [Date.UTC(2026, 11, 28, 12), Date.UTC(2027, 0, 4, 12)],
+    r = partial<PayReviewed>({
+      draft,
+      to: ana,
+      amount: '20',
+      note: null,
+      fee: '0',
+      have: null,
+      must: [],
+      open: [partial<PayItem>({ id: 'first', kind: 'ask', way: 'in', who: ana, amount: '20', note: 'Taxi', state: 'arrived', may: [] })],
+      times: days,
+      total: '40',
+      ends: Date.now() + 1e6,
+      asks: 0,
+      until: Date.now() + 60_000,
+    });
+  await show(plugOf(payOf({ review: async () => r })), <Sure draft={draft} at={0} />);
+  await vi.waitFor(() => expect(box.querySelector('[role=alert]')?.textContent).toBe('$20.00 for Taxi reached @test_ana just now.'));
+  expect(box.textContent).toContain(`First${fullDay(days[0]!)}`);
+  expect(box.textContent).toContain(`Last${fullDay(days[1]!)}`);
+  const over = item({ id: 'l1', kind: 'link', state: 'ended', note: null, may: [] });
+  await show(plugOf(payOf({ items: live([over]) })), <Paid id="l1" at={0} />);
+  expect(box.textContent).toContain('It can’t be collected any more: somebody else has it, or it went back to @test_ana.');
+  expect(box.textContent).not.toMatch(/Back with you|on its way/);
 });
 
 // Catches: "nothing was signed" beside figures and a hold that look as if it could still go, and a second press on what nobody read again.
