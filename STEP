@@ -1,7 +1,6 @@
 t = await open('laptop'); page = t.page;
-const out = [];
-const h = async (res) => { const u = decodeURIComponent(res.url()); if (/venue\/(markets|tickers)/.test(u)) { const b = await res.text().catch(()=>''); const i = b.indexOf('BTC-PERP'); out.push([u.replace(/^https?:\/\/[^/]+/,'').slice(0,100), res.status(), b.length, b.slice(0,120), i>=0?b.slice(i-60,i+260):'no BTC']); } };
-page.on('response', h);
-await page.waitForTimeout(65000);
-page.off('response', h);
-print(out.slice(0,6));
+await page.waitForTimeout(5000);
+const r = await page.evaluate(()=>window.__rec||[]);
+const w = r.filter(x=>x[1]==='ws'); print('ws count', w.length, 'distinct', [...new Set(w.map(x=>x[2]))].slice(-12), 'span s', w.length?(w[w.length-1][0]-w[0][0])/1000:0);
+print(await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(e=>e.children.length===0 && /^4\d,\d{3}/.test(e.textContent.trim()) && e.offsetParent).map(e=>({v:e.textContent.trim(), c:String(e.className).slice(0,30), row:(e.closest('button,li,tr,[class*=row]')?.innerText||'').replace(/\n/g,' ').slice(0,60)})).slice(0,8)));
+await t.snap('l-markets2');
