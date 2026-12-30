@@ -1,9 +1,7 @@
-const tabbed = async (tab) => { const h = await toPeople('Ask'); await h.page.getByRole('tab', { name: tab, exact: true }).filter({ visible: true }).first().click(); await h.page.waitForTimeout(1500); return h; };
-globalThis.tabbed = tabbed;
-const s = await tabbed('Split'); const pg = s.page;
-const posts = []; pg.on('request', (r) => { if (r.method() === 'POST' && /people-pay/.test(r.url())) posts.push(new URL(r.url()).pathname); });
-await pg.getByRole('textbox').filter({ visible: true }).first().fill('30');
-await pg.getByRole('textbox', { name: /handle/i }).or(pg.getByPlaceholder('Their @handle')).filter({ visible: true }).first().fill(bh); await pg.waitForTimeout(3500);
-const hit = pg.getByText('@' + bh, { exact: true }).filter({ visible: true }); if (await hit.count()) await hit.first().click(); await pg.waitForTimeout(1500);
-await pg.getByRole('textbox', { name: 'For' }).or(pg.getByPlaceholder('Dinner')).filter({ visible: true }).first().fill('TEST dinner'); await pg.waitForTimeout(1500);
-await s.snap('a-split'); print((await said(pg)).match(/Pay Ask Split.{0,300}/)?.[0]);
+globalThis.split = async () => { const h = await home('laptop'); const pg = h.page; const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
+  await pg.goto(base + '/money'); await pg.waitForTimeout(3000);
+  await pg.getByRole('button', { name: /^Split a bill/ }).filter({ visible: true }).last().click(); await pg.waitForTimeout(3000);
+  if (!(await pg.getByText('The whole bill').filter({ visible: true }).count())) { await pg.getByRole('tab', { name: 'Split' }).filter({ visible: true }).first().click(); await pg.waitForTimeout(2000); }
+  return h; };
+const s = await split(); const pg = s.page; await s.snap('a-split0');
+print((await said(pg)).match(/Pay Ask Split.{0,200}/)?.[0], await pg.getByRole('textbox').filter({ visible: true }).evaluateAll((a) => a.map((e) => [e.getAttribute('aria-label'), e.placeholder, e.id && document.querySelector(`label[for="${e.id}"]`)?.textContent])));
