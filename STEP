@@ -1,2 +1,4 @@
-for (const [n,p] of [['laptop',page],['phone',global.ph.page]]) { await p.waitForTimeout(3000); const x=(await p.locator('body').innerText()).replace(/\s+/g,' '); print(n, x.slice(n==='laptop'?100:0, 700)); print(n, x.match(/It made no trade[^.]*\.|It closed no trade\.|No trade yet\.|Too (early|few)[^.]*\./g)); }
-await t.snap('over-notrade'); await global.ph.snap('phone-over');
+await page.getByRole('button',{name:/^Bring its \$[\d.,]+ back/}).click(); await page.waitForTimeout(8000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(100,400));
+await page.getByRole('button',{name:'Back',exact:true}).click(); await page.waitForTimeout(3000);
+const x=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(x.slice(x.indexOf('Your ideas')-500, x.indexOf('Your ideas')+100));
