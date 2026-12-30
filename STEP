@@ -1,2 +1,3 @@
-await hold(page, /Hold to pay/); await kit.wait(20000);
-await t.snap('a-repeat-on'); print('A:', await panel(page)); print('wallet', await walls(page));
+seen.length = 0;
+await page.getByRole('button', {name:'Stop', exact:true}).click(); await kit.wait(4000);
+await t.snap('a-stop-press'); print('A:', await panel(page)); print(seen.join(' ; '));
