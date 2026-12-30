@@ -175,7 +175,9 @@ class Story {
   /** The next opening, or the next move of money, leaves, and the exchange says nothing of it for a while. */
   private nextLate: 'opening' | 'move' | null = null;
   /** What our strategies said, on its way into the database. */
-  private readonly words: Promise<unknown>[] = [];
+  private readonly words: { readonly of: Process; readonly is: Promise<unknown> }[] = [];
+  /** A process that stands still in the middle of something: what it writes down is done only once it goes on. */
+  private standsStill: Process | null = null;
   private isLabDown = false;
   /** Several things happen at the same moment, so an answer can be older than what stands now. */
   private isBusy = false;
@@ -231,7 +233,7 @@ class Story {
     const put = on.store.putSignal.bind(on.store);
     on.store.putSignal = async (...word) => {
       const taken = put(...word);
-      this.words.push(taken.catch(() => undefined));
+      this.words.push({ of: on, is: taken.catch(() => undefined) });
       const is = await taken;
       const [{ runId }, { candle, target }] = word;
       if (is === 'new' && target === 'flat') await this.judge.wentFlat(runId, candle.getTime());
@@ -855,7 +857,10 @@ class Story {
     for (let look = 0; look < times; look += 1) {
       await on.runs.tick();
       if (this.isWordWaiting) await this.saysFreeze(on);
-      while (this.words.length > 0) await this.words.shift();
+      for (let next = 0; next >= 0;) {
+        next = this.words.findIndex((one) => one.of !== this.standsStill);
+        if (next >= 0) await this.words.splice(next, 1)[0]!.is;
+      }
     }
   }
 
@@ -1008,18 +1013,21 @@ class Story {
     // An order is let through in a transaction. Whatever happens right before that is what its figures can't know.
     const [held, { on, isBusy }] = [new Pause(this.r.is(admits) ? 'transaction' : this.r.whole(1, most)), this];
     this.isBusy = true;
-    this.on = this.process({ death: held, ...(only && { only: () => this.numberOf(only) }) });
+    const other = this.process({ death: held, ...(only && { only: () => this.numberOf(only) }) });
+    this.on = other;
     // Whatever it begins with is asked of the process that is on right now.
-    const work = does(this.on);
+    const work = does(other);
     this.on = on;
     const isHeld = await held.stands(work);
     if (isHeld) this.say(`   (a process stands still before "${held.stoodAt}")`);
     if (isHeld) this.count('held up');
+    if (isHeld) this.standsStill = other;
     try {
       await others();
     } finally {
       if (isHeld) this.say('   (it goes on)');
       held.goOn();
+      this.standsStill = null;
       await work;
       this.isBusy = isBusy;
     }
