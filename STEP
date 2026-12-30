@@ -1,6 +1,5 @@
 t = await open('phone'); page = t.page;
 const dlg=async()=>(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,900)))).join(' / ').replace(/\n+/g,' | ');
-await page.getByRole('button',{name:/Cancel the SOL order/}).filter({visible:true}).first().click(); await page.waitForTimeout(3500);
-print(await dlg()); await t.snap('cancel-review');
-const h=page.getByRole('button',{name:/^(Hold to|Confirm|Cancel)/}).filter({visible:true});
-print(await h.allInnerTexts());
+const hold=async(re)=>{ const h=page.getByRole('button',{name:re}).filter({visible:true}).first(); const b=await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); };
+await hold(/^Hold to cancel/); await page.waitForTimeout(9000); print((await dlg()).slice(-600));
+await t.snap('cancel-receipt');
