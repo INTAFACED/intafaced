@@ -1,9 +1,7 @@
 const lab = page.locator('main.lab');
-let s = await lab.innerText(); const i = s.indexOf('What your wallet may be asked for'); print(s.slice(i, i+900));
-const before = globalThis.__log.filter(x=>/^sign/.test(x)).length;
-process.kill(3356,'SIGCONT');
-await page.waitForTimeout(40000);
-s = await lab.innerText(); print(s.slice(0,1100));
-print('signatures before/after resume', before, globalThis.__log.filter(x=>/^sign/.test(x)).length);
-print(globalThis.__log.slice(-6).map(x=>x.slice(0,120)));
-await t.snap('after-resume');
+const L = globalThis.__log;
+print(L.map(x=>x.slice(0,60)));
+let s = await lab.innerText(); const i = s.indexOf('What your wallet may be asked for'); print(s.slice(i, i+700));
+const go = page.getByRole('button',{name:'Go on'});
+if (await go.count()) { const n=L.length; await go.click(); await page.waitForTimeout(20000); print(L.slice(n).map(x=>x.slice(0,400))); s = await lab.innerText(); print(s.slice(0,900)); print('signs', L.filter(x=>/^sign/.test(x)).length); }
+await t.snap('went-on');
