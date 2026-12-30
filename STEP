@@ -1,3 +1,9 @@
-await page.mouse.click(1209, 104); await page.waitForTimeout(800);
-print(await page.locator('input:visible').evaluateAll(es => es.map(e => `${e.getAttribute('aria-label') || e.labels?.[0]?.innerText || e.placeholder}=${e.value}|${e.type}`)));
-await t.snap('limit-tab');
+await page.getByLabel('Limit price').fill('47500');
+await page.locator('input:visible[type=text]').nth(1).fill('500');
+await page.getByLabel('Auto-sell price').fill('47000').catch(e=>print(e.message));
+await page.waitForTimeout(1500);
+let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Buy / Long'), x.indexOf('Slippage')));
+print(x.slice(x.indexOf('At each level'), x.indexOf('At each level') + 200));
+await page.getByRole('button', { name: /^Review · / }).click(); await page.waitForTimeout(1500);
+await t.snap('limit-review');
+print('---REVIEW', await page.getByRole('dialog').last().innerText());
