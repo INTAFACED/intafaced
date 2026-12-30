@@ -1,6 +1,12 @@
-await page.getByRole('button', { name: /^Review/ }).click();
-await page.waitForTimeout(6000);
-let s = await page.locator('body').innerText();
-print(s.slice(s.indexOf('Ethereum\nBuy')));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x && x.length<120).join(' | '));
-await t.snap('swap-review2');
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+let body = await page.locator('body').innerText(); print(body.slice(body.lastIndexOf('Traded\n')).slice(-1400));
+globalThis.log.length = 0;
+const b = page.getByRole('button', { name: 'Hold to buy' });
+const box = await b.boundingBox();
+await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+// press again at once, to see that it stays one order
+await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(30000);
+body = await page.locator('body').innerText(); print(body.slice(body.lastIndexOf('Traded\n')).slice(-1400));
+print(globalThis.log.join('\n'));
+await t.snap('swap-done');
