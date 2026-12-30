@@ -56,7 +56,7 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
       door(
         'Order from your own wallet',
         'wallet',
-        'It buys at your price or every week, and the coins stay with you.',
+        'It buys at your price, also while you’re away.',
         orders ? `${orders === 1 ? 'One order goes' : `${orders} orders go`} on now.` : null,
         () => open(orders ? { k: 'fromwallet' } : { k: 'swap', id: coin, way: 'buy', from: 'wallet' }),
       );

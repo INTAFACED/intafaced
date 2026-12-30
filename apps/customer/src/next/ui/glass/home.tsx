@@ -1320,7 +1320,7 @@ const Doors = ({ all }: { all: readonly Door[] }): JSX.Element => (
         <Item key={one.name} press={one.go} className={`also-can${one.on ? ' on' : ''}`} title={one.tells}>
           <Sign of={one.sign} />
           <span className="name">{one.name}</span>
-          <span className="tells">{one.tells}</span>
+          <span className="does">{one.tells}</span>
         </Item>
       ))}
     </div>
