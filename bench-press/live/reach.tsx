@@ -967,6 +967,7 @@ beforeEach(() => {
   });
   vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   // A figure that rolls to its new value is there at the next picture: nobody looks at what lies between.
+  // No sheet of styles is read here, so what stands on the element is all there is.
   vi.stubGlobal('getComputedStyle', (x: HTMLElement) => x.style);
   vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => setTimeout(() => draw(performance.now()), 390));
   vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
@@ -2116,6 +2117,18 @@ const SCREENS: Screen[] = [
       ['of a frozen account', frozen],
     ] as [string, (p: Plug) => Plug][]
   ).map(([whose, plug]): Screen => [`desk boxes ${whose}`, null, (p) => desk(<>{parts.filter((x) => x.kind !== 'chart').map(boxed)}</>, plug(p))]),
+  [
+    'desk risk of a visitor',
+    null,
+    (p) =>
+      desk(
+        <>{parts.filter((x) => x.kind === 'risk').map(boxed)}</>,
+        but(() => ({
+          positions: live(null as never),
+          quotes: live(Object.fromEntries(Object.entries(quotes).map(([k, q]) => [k, { ...q, low24h: String(Number(q.mark) * 0.9), high24h: String(Number(q.mark) * 1.1), volume24h: '1000000' }]))) as never,
+        }))(visitor(p)),
+      ),
+  ],
   ['desk after a trade that lost', null, (p) => desktop(replayed(but(() => ({ trades: live([trade('c8', 'BTC', 0, '-25'), ...trades]) }))(p)))],
   ['mac trade that is open', 'BTC', (p) => mac(<Stage trail={[{ k: 'deal', market: 'BTC-PERP', id: null } as never]} {...way0} />, p)],
   ['phone trade that is open', 'BTC', (p) => mac(sheet({ k: 'deal', market: 'BTC-PERP', id: null } as never), p)],
@@ -4339,7 +4352,7 @@ it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what 
       await press(tab());
       if (chosenOf(tab()) !== 'true') wrong.push(`“${wordsOf(tab())}” under “${words}” isn’t chosen`);
     }
-    for (let i = 0; i < Math.min(many, 4); i++) {
+    for (let i = 0; i < Math.min(many, 7); i++) {
       if (i) await ask(name, words);
       const b = all()[i];
       if (!b) break;
@@ -4519,8 +4532,10 @@ it('the desk: a stop is picked up with S, goes with the arrows, and Escape, Tab 
   const from = await does('s'),
     up = await does('ArrowUp'),
     same = await does('ArrowDown'),
-    down = await does('ArrowDown');
-  expect([from !== null, up! > from!, same === from, down! < from!]).toEqual([true, true, true, true]);
+    down = await does('ArrowDown'),
+    right = await does('ArrowRight'),
+    left = await does('ArrowLeft');
+  expect([from !== null, up! > from!, same === from, down! < from!, right === from, left === down]).toEqual([true, true, true, true, true, true]);
   expect(await does('Escape')).toBeNull();
   expect(await does('s')).toBe(from);
   expect(await does('Tab')).toBeNull();
@@ -4797,6 +4812,16 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
+});
+
+it('DBG', async () => {
+  const out: unknown[] = [];
+  for (const [n, , d] of SCREENS.filter(([x]) => /^desk risk of a visitor|^desk after a trade that lost/.test(x))) {
+    await show(<b />);
+    await show(d(plugOf()));
+    out.push(n + ' :: ' + [...pressable('').keys()].join(' ; ').slice(0, 900));
+  }
+  expect(out).toEqual(['none']);
 });
 
 beforeEach(({ task }) => void ((globalThis as any).__test = task.name));
