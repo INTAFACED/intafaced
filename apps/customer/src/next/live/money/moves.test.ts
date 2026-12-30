@@ -41,7 +41,7 @@ describe('where money is that moves', () => {
       arrives: '500',
       proof: null,
     });
-    expect(grant.steps.map((step) => step.words)).toEqual(['Practice funds added', 'Reached your trading account']);
+    expect(grant.steps.map((step) => step.words)).toEqual(['Dollars added by INTAFACED', 'Reached your trading account']);
     const deposit = first({ arrivals: [{ ...credit, kind: 'deposit', arrivalId: 'external' }] });
     expect(deposit.steps[0]?.words).toBe('Seen on the network');
     expect(deposit.from).toEqual({ where: 'outside', address: null });

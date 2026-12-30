@@ -43,7 +43,7 @@ it('quotes the minimum for adding funds to this practice account', async () => {
       </HouseIs.Provider>,
     ),
   );
-  expect(document.body.textContent).toBe('Add $250 or more in practice funds');
+  expect(document.body.textContent).toBe('Add $250 or more to this account');
 });
 
 async function show(over: Partial<RunsNow> = {}, says: Partial<Pick<RunsPart, 'add' | 'begin' | 'back'>> = {}) {
