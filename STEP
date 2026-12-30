@@ -1,4 +1,2 @@
-await page.locator('main.lab').getByRole('button',{name:'BTC',exact:true}).click();
-for (let i=0;i<100;i++){ await page.waitForTimeout(5000); const x=await page.locator('main.lab').innerText(); if (/it made money on|It made money on/i.test(x)) break; }
-const x=await page.locator('main.lab').innerText();
-print(x.slice(0,1500)); const k=x.search(/made money on/); print('TOGETHER', x.slice(Math.max(0,k-500), k+900)); await t.snap('together');
+await page.locator('main.lab').getByRole('button',{name:/^BTC/}).first().click(); await page.waitForTimeout(3000);
+const x=await page.locator('main.lab').innerText(); print(x.slice(0,900)); const k=x.indexOf('Was it more than luck'); print('LUCK', x.slice(k, k+1800)); await t.snap('btc');
