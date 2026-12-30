@@ -5396,9 +5396,10 @@ it('the desk: Escape leads from the recorded hour back to now, and one that didn
       for (let n = 0; n < 200 && !box.querySelector('.otherTime,.timeWaits button.primary'); n++) await act(waits.turn);
       await settle();
     };
+  // Without movement one desk takes the other’s place at once.
+  vi.stubGlobal('matchMedia', (of: string) => ({ matches: of.includes('reduced-motion'), addEventListener: () => undefined, removeEventListener: () => undefined }));
   await go(recorded, FIRST);
   const stood = [on(), !!box.querySelector('.otherTime')];
-  expect(box.innerHTML.slice(0, 700)).toBe('x');
   await key(document.body, 'Escape');
   await settle();
   expect([stood, on(), !!box.querySelector('.otherTime')]).toEqual([[true, true], false, false]);
