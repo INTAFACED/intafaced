@@ -1,4 +1,3 @@
-await page.getByRole('button',{name:'Test these days without a final check'}).click();
-await page.getByRole('button',{name:'Test it anyway'}).or(page.locator('.lab-answer')).first().waitFor({timeout:40000}).catch(()=>print('nothing yet'));
-const s = await page.locator('main.lab').innerText(); print(s.slice(0,1600));
-await t.snap('lap-loses');
+await page.getByRole('button',{name:'Test it anyway'}).click();
+await page.locator('.lab-answer').first().waitFor({timeout:50000}).catch(()=>print('still waiting'));
+print((await page.locator('main.lab').innerText()).slice(0,1500));
