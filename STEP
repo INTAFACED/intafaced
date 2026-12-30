@@ -1,7 +1,10 @@
 const lab = page.locator('main.lab');
-const L = globalThis.__log;
-print(L.map(x=>x.slice(0,60)));
-let s = await lab.innerText(); const i = s.indexOf('What your wallet may be asked for'); print(s.slice(i, i+700));
-const go = page.getByRole('button',{name:'Go on'});
-if (await go.count()) { const n=L.length; await go.click(); await page.waitForTimeout(20000); print(L.slice(n).map(x=>x.slice(0,400))); s = await lab.innerText(); print(s.slice(0,900)); print('signs', L.filter(x=>/^sign/.test(x)).length); }
-await t.snap('went-on');
+await page.unroute('**/__test-wallet-provider/client/signtyped*'); page.removeAllListeners('request'); page.removeAllListeners('response');
+let s = await lab.innerText(); print(s.slice(s.indexOf('What it did\n19:'), s.indexOf('Every trade')));
+await page.getByRole('button',{name:'Stop it'}).first().click(); await page.waitForTimeout(8000);
+s = await lab.innerText(); print(s.split('\n').filter(x=>/over|went into|back|Stop/i.test(x)).slice(0,8));
+for (let i=0;i<2;i++){ const b = page.getByRole('button',{name:/Bring its .* back/}).first(); if (await b.count()) { await b.click(); await page.waitForTimeout(8000); } }
+await page.getByRole('button',{name:'Back'}).first().click().catch(()=>{}); await page.waitForTimeout(1500);
+await t.go('/money'); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,1600));
+await t.snap('money');
