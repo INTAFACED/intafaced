@@ -1,3 +1,20 @@
-print((await page.locator('main.lab').innerText()).replace(/\n+/g, ' | ').slice(0, 700));
-await page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 230000 }).catch(() => undefined);
-print(await txt('.lab-answer')); print('offer: ' + await txt('.alone-offer'));
+globalThis.sent = [];
+page.on('response', async (r) => { if (/strategyRuns\.start/.test(r.url())) globalThis.sent.push({ in: (r.request().postData() ?? '').match(/"acceptsVerdict":("[^"]*"|null)/)?.[1], test: ((await r.text().catch(() => '')).match(/"test":(\{[^}]*\}|null)/)?.[1] ?? '').slice(0, 260) }); });
+await page.locator('.alone-offer button').first().click(); await page.waitForTimeout(400);
+await say('It gets', '400'); await say('One trade is worth', '200'); await say('Stop after losing in a day', '20'); await say('Stop after losing in all', '100');
+await page.waitForTimeout(300);
+print('before the yes: ' + await txt('.alone-start footer') + ' disabled=' + await page.getByRole('button', { name: 'Let it trade', exact: true }).isDisabled());
+await t.snap('heavy', { type: 'png' });
+// Somebody's page that hadn't heard the verdict: the yes is taken out on its way.
+globalThis.cut = true;
+await page.route(/strategyRuns\.start/, async (r) => { if (!globalThis.cut) return r.continue(); await r.continue({ postData: r.request().postData().replace(/"acceptsVerdict":"[^"]*"/, '"acceptsVerdict":null') }); });
+for (const b of await page.locator('.alone-asks .picks button:first-child').all()) await b.click();
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(4000);
+print('without its yes: ' + await txt('.alone-start section') + ' || ' + await txt('.alone-start footer'));
+print('pressed: ' + await page.locator('.alone-asks.heavy .picks button').first().getAttribute('aria-pressed'));
+await t.snap('asked-again', { type: 'png' });
+globalThis.cut = false;
+await page.locator('.alone-asks.heavy .picks button').first().click();
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await follow(60000);
+await mine(5000);
+print(JSON.stringify(globalThis.sent)); print('errors ' + JSON.stringify(globalThis.errors));
