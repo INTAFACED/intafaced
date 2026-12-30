@@ -1,7 +1,7 @@
-// The first one ends 7 days after it was made. The clock goes to its last minute; both are collected around their end.
-const { bee: b, cee: c } = P.all; const url = P.links[0].url, late = P.links[1].url;
-await c.page.goto(late); await kit.wait(2500); print('cee opens the second one early:', await P.says(c));
-const ends = (P.ends ??= P.made + 7 * 86_400_000 - 20_000);
-await kit.clock(new Date(ends - 45_000).toISOString()); print('clock:', new Date().toISOString());
-await b.page.goto(url); await b.page.locator('.pay-mac .m-go').waitFor({ timeout: 25000 }).catch(() => undefined); print('bee sees:', await P.says(b));
-await b.page.locator('.pay-mac .m-go').click(); print('bee pressed at', new Date().toISOString(), await P.till(b, /ollected|yours|can’t|isn’t|over/, 40000)); await b.snap('last-minute');
+const { bee: b, cee: c } = P.all;
+const wait = P.ends + 60_000 - Date.now(); if (wait > 0) await kit.wait(Math.min(wait, 50_000)); print('now', new Date().toISOString());
+print('cee, page still open, presses:'); await c.page.locator('.pay-mac .m-go').click({ timeout: 5000 }).catch((e) => print('no button:', e.message.slice(0, 80))); await kit.wait(3000); print(await P.says(c)); await c.snap('too-late');
+for (let i = 0; i < 80; i++) { const n = await P.bal(); if (n.ana >= P.l0.ana - 12_500_000n) break; await kit.wait(500); }
+const n = await P.bal(); print(P.show(n), 'bee exact:', n.bee - P.l0.bee === 12_500_000n, 'ana only without the first:', P.l0.ana - n.ana === 12_500_000n, 'cee unchanged:', n.cee === P.l0.cee);
+await t.go('/home'); await t.go('/money'); await kit.wait(1500); print('ana list:', (await kit.squash(t.page.locator('main'))).slice(0, 700)); await t.snap('end');
+await b.go('/home'); await b.go('/money'); await kit.wait(1500); print('bee list:', (await kit.squash(b.page.locator('main'))).slice(0, 500)); await c.page.goto(P.links[1].url); await kit.wait(3000); print('cee opens it anew:', await P.says(c));
