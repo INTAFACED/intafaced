@@ -1563,6 +1563,7 @@ const teller = (step?: string) => but((p) => ({
   },
   person: partial({
     can: () => true,
+    standing: live({ is: 'open' } as never),
     telling: live({ ways: [{ way: 'push', state: 'not set up', to: null, words: '', ...(step ? { step } : {}) }], about: [] } as never),
     do: async (x: { to?: string }) => (
       calls.push(`tell ${x.to}`), x.to === 'this-device' ? { result: 'refused', code: 'push_needs_code', words: 'We sent you a code.' } : { result: 'done' }
@@ -1723,7 +1724,7 @@ const scanning = but(() =>
   }),
 );
 /** Whose account is frozen, and who has something new to read. */
-const frozen = but((p) => ({ who: live({ as: 'person', name: 'Ada', blocked: null, frozen: true }) as never, daily: { ...p.daily!, inbox: { ...live({ list: [], unread: 2 }), arrives: () => () => undefined } as never } }));
+const frozen = but((p) => ({ person: partial({ standing: live({ is: 'frozen' } as never), can: () => false }) as never, daily: { ...p.daily!, inbox: { ...live({ list: [], unread: 2 }), arrives: () => () => undefined } as never } }));
 /** The way of each coin over the day, side by side. */
 const crossed = but((p) => ({
   daily: {
