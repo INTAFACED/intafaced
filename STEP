@@ -1,4 +1,3 @@
-print('chart/legend', await page.locator('.alone-against svg, .alone-against .lab-key').count());
-await t.snap('nochart');
-await page.getByRole('button',{name:'Stop it',exact:true}).click(); await page.waitForTimeout(8000);
-const y=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(y.slice(100,500)); print(y.match(/It made no trade\.|It closed no trade\.|No trade yet\./g));
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(7000);
+const y=(await page.locator('body').innerText()).replace(/\s+/g,' '); const i=y.indexOf('From your wallet'); print(i, y.slice(i, i+500));
+print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40).replace(/\n/g,' ')).filter(x=>/Stop|End|order|allow/i.test(x)).join(' | ')));
