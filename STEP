@@ -1,5 +1,0 @@
-const p = t.page;
-const m = () => p.evaluate(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [s, Math.round(b.top), Math.round(b.bottom), getComputedStyle(e).overflow]; }; const l = [...document.querySelectorAll('.fo-way *')].reduce((m, e) => Math.max(m, e.getBoundingClientRect().bottom), 0); return JSON.stringify([innerWidth, innerHeight, r('main.fo'), r('.fo-hero'), r('.fo-way'), Math.round(l), r('.fo-days')]); });
-print('before', await m());
-await p.addStyleTag({ content: '.glass main.fo:has(> .fo-days){grid-template-rows:auto minmax(min-content,1fr) minmax(200px,270px)} .glass .fo-hero > .fo-way{min-height:178px}' });
-await kit.wait(500); print('after', await m()); await t.snap('m2');
