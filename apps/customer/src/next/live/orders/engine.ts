@@ -66,7 +66,7 @@ import {
   uncancelled,
 } from './holds';
 import { asExchange, endsFirst } from './ends';
-import { isCoin, judgeCoin, ofCoin, sameCoinTerms } from './coin';
+import { isCoin, judgeCoin, ofCoin, sameCoinTerms, sellsAtAgreed } from './coin';
 import { keepLine, lookAt, owes, setOn, type KeepStep } from './keep';
 import { judgeLadder } from './ladder';
 import { judgeMargin, marginTo } from './margin';
@@ -183,24 +183,20 @@ export interface OrdersDeps {
   readonly atMost?: (draft: Draft, then: Preview) => Preview;
 }
 
-/** Whether anything of it is an order that has our fee: every one, except where a coin is bought. */
-const hasFee = ({ steps }: Plan, facts: Facts): boolean =>
+/**
+ * Whether anything of it waits for a yes to our fee: what opens a trade, and what sells a coin for who never agreed to any. A purchase of a coin has no
+ * fee, and a way out never waits: a close, a stop or a target goes at what they agreed to, or without a fee (`withinAgreed` at our service's door).
+ */
+const waitsForFee = ({ steps }: Plan, facts: Facts): boolean =>
   steps.some(
-    (step) =>
-      step.do === 'exit' ||
-      step.do === 'move' ||
-      step.do === 'keep' ||
-      (step.do === 'order' && !(isCoin(facts) && step.intent.side === 'buy')),
+    (step) => step.do === 'order' && (isCoin(facts) ? step.intent.side === 'sell' && !sellsAtAgreed(facts) : !step.intent.reduceOnly),
   );
 /** The same, before anything was read. False where it isn't sure: its review finds out. */
-const surelyHasFee = (draft: Draft): boolean =>
-  draft.do === 'close' ||
-  draft.do === 'close all' ||
-  draft.do === 'protect all' ||
+const surelyWaitsForFee = (draft: Draft): boolean =>
   draft.do === 'flip' ||
   draft.do === 'ladder' ||
   (draft.do === 'open' && !(tradesCoins(draft.market) && draft.side === 'long')) ||
-  (draft.do === 'protect' && [draft.stop, draft.target].some((one) => one !== 'keep' && one !== 'none'));
+  (draft.do === 'close' && tradesCoins(draft.market));
 
 /** What one review sends in one market. */
 interface Made {
@@ -362,8 +358,7 @@ const MONEY_UNREAD: Refusal = {
 /** Both the review and the last read before the order leaves need the same answers. */
 const opens = (draft: Draft) => draft.do === 'open' || draft.do === 'flip' || draft.do === 'ladder';
 const unreadOpening = (draft: Draft, facts: Facts) => (opens(draft) && facts.moneyUnread ? MONEY_UNREAD : null);
-// A known refusal stops an order with a fee. A missing answer never stands in the way of a close.
-const feeRefusal = (plan: Plan, facts: Facts) => (facts.feeAllowed === false && hasFee(plan, facts) ? feeFirst(facts.status) : null);
+const feeRefusal = (plan: Plan, facts: Facts) => (facts.feeAllowed === false && waitsForFee(plan, facts) ? feeFirst(facts.status) : null);
 
 /** What a look at the market and the account finds against something that was reviewed. */
 function turnsAway({ draft, plan }: { readonly draft: Draft; readonly plan: Plan }, facts: Facts): Outcome | null {
@@ -575,7 +570,7 @@ export function createOrders(deps: OrdersDeps) {
             }
           : facts;
       // A close uses this read’s fee answer, never the approval cached beside yesterday’s position.
-      hears?.({ ...now, feeAllowed: facts.feeAllowed });
+      hears?.({ ...now, feeAllowed: facts.feeAllowed, feeAgreed: facts.feeAgreed });
       if (had?.owner !== owner || !speaks(began.get(market) ?? 0)) show(now);
     };
     underway.set(market, (underway.get(market) ?? 0) + 1);
@@ -666,7 +661,9 @@ export function createOrders(deps: OrdersDeps) {
   const withShown = (market: string, facts: Facts): Facts => {
     const older = (what: Allow) => (began.get(market) ?? 0) <= (shownAt?.(what, facts.owner) ?? -Infinity) + SHARED_MS;
     const [fee, stops] = [facts.feeAllowed === false && older('fee'), facts.stopsAllowed === false && older('stops')];
-    return fee || stops ? { ...facts, feeAllowed: fee || facts.feeAllowed, stopsAllowed: stops || facts.stopsAllowed } : facts;
+    // What they agreed to before is over with a newer yes.
+    const agreed = fee ? { feeAllowed: true, feeAgreed: undefined } : {};
+    return fee || stops ? { ...facts, ...agreed, stopsAllowed: stops || facts.stopsAllowed } : facts;
   };
   /** The same for a figure on a screen, which is read again for as long as somebody looks. */
   const glanceAt = (market: string): Facts | null => {
@@ -1097,7 +1094,7 @@ export function createOrders(deps: OrdersDeps) {
     // On a new phone or browser nothing can be sent until its wallet allowed it once: said here with the step that gives it, and never only
     // after somebody pressed to send. A preview stays free of it, because the figures of a trade that is only tried out are right without it.
     if (await mayNotTrade(asked))
-      return offeredWith(lacksFee?.() && surelyHasFee(draft) ? bothFirst(status(), asksThem?.() ?? false) : TRADING_FIRST);
+      return offeredWith(lacksFee?.() && surelyWaitsForFee(draft) ? bothFirst(status(), asksThem?.() ?? false) : TRADING_FIRST);
     if (isWide(draft)) return reviewWide(draft);
     let market = marketOf(draft);
     if (!market && draft.do === 'change order') {

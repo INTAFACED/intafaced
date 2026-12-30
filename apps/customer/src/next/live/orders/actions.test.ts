@@ -827,23 +827,31 @@ describe('closing a part', () => {
     }
   });
 
-  // Catches: cancelling a resting close after the wallet withdrew permission for its replacement.
-  it('keeps a reduce-only limit when the fee was revoked after reviewing its new price', async () => {
+  // Catches: a resting close that is cancelled and never comes back at its new price, because the yes to our fee was taken back meanwhile.
+  it('moves a reduce-only limit although the fee was revoked after reviewing its new price', async () => {
     const x = exchange();
     const tab = x.tab();
     await press(tab, open(BTC, 'long', '0.4', 'none'));
     await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'limit', price: '53000' });
     const orderId = x.resting(BTC)[0]!.venueClientOrderId!;
     const made = await reviewed(tab, { do: 'change order', orderId, price: '54000' });
+    x.state.feeAgreed = '0';
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
+    expect(x.resting(BTC)).toMatchObject([{ price: '54000', remaining: '0.2', reduceOnly: true }]);
+  });
+
+  // Catches: cancelling a resting trade after the wallet withdrew permission for its replacement.
+  it('keeps a trade that waits when the fee was revoked after reviewing its new price', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, { ...open(BTC, 'long', '0.4', 'none'), kind: 'limit', price: '49000' } as Draft);
+    const orderId = x.resting(BTC)[0]!.venueClientOrderId!;
+    const made = await reviewed(tab, { do: 'change order', orderId, price: '49500' });
     const sent = x.state.submits;
     x.state.feeAgreed = '0';
-    expect(await running(tab.send(made))).toMatchObject({
-      result: 'refused',
-      code: 'next.fee_not_allowed',
-      words: expect.stringContaining('Nothing was sent.'),
-    });
+    expect(await running(tab.send(made))).toMatchObject({ result: 'refused', code: 'next.fee_not_allowed' });
     expect(x.state.submits).toBe(sent);
-    expect(x.resting(BTC)).toMatchObject([{ venueClientOrderId: orderId, price: '53000', remaining: '0.2', reduceOnly: true }]);
+    expect(x.resting(BTC)).toMatchObject([{ venueClientOrderId: orderId, price: '49000', reduceOnly: false }]);
   });
 
   it('takes half at a price: the order rests, only closes, and nothing else changes', async () => {
