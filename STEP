@@ -1,4 +1,19 @@
 globalThis.P = print;
-await pp.getByRole('button', { name: 'Let it trade by itself' }).tap();
-await say('offer'); await names(); await scr();
-P('BOXES ' + JSON.stringify(await pp.getByRole('textbox').evaluateAll((all) => all.filter((x) => x.checkVisibility()).map((x) => [x.getAttribute('aria-label') || x.labels?.[0]?.innerText, x.value, x.inputMode, Math.round(x.getBoundingClientRect().top)]))));
+await pp.getByRole('button', { name: 'I know that is too little to go by' }).tap();
+for (const [n, v] of AMOUNTS) { await pp.getByLabel(n, { exact: true }).tap(); await pp.getByLabel(n, { exact: true }).fill(v); }
+await pp.getByRole('button', { name: 'Every hour is right' }).tap();
+await pp.waitForTimeout(800);
+await say('filled'); await names();
+await pp.getByRole('button', { name: 'Let it trade', exact: true }).scrollIntoViewIfNeeded();
+await pp.waitForTimeout(500);
+await ph.snap('filled-down');
+await pp.getByRole('button', { name: 'Not now' }).tap();
+await pp.waitForTimeout(800);
+await ph.snap('notnow');
+await pp.getByRole('button', { name: '← New idea' }).tap();
+await say('again');
+await pp.locator('.lab-say textarea').tap();
+await pp.locator('.lab-say textarea').fill('buy btc when it goes up, check every minute, sell at 0.05% profit, stop 1%');
+await pp.getByRole('button', { name: 'Read it back to me' }).tap();
+await pp.waitForTimeout(6000);
+await say('minute'); await names();
