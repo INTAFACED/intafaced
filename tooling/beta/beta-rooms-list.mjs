@@ -243,6 +243,7 @@ const EVERY_ROOM = [
   {
     name: 'onchain',
     is: 'On-chain orders',
+    // On the beta with test money since its repairs were checked (project-state decision PR #5925).
     edge: 'ONCHAIN_DESK_URL',
     port: 4039,
     service: 'svc-onchain-desk',
