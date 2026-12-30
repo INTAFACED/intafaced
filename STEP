@@ -1,5 +1,7 @@
-const b=page.getByText('Hold to buy BTC').first(); const box=await b.boundingBox();
-await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(6000);
+await t.go('/home');
+await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click(); await page.waitForTimeout(5000);
+print(await t.short('BTC', 3977));
+await page.waitForTimeout(4000);
+await t.go('/home').catch(e=>print(e.message)); await page.waitForTimeout(6000);
 print((await page.locator('body').innerText()).slice(0,900));
-await t.snap('bought');
+await t.snap('hedged-home');
