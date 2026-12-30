@@ -1,10 +1,5 @@
-const inputs = page.locator('input:visible'); const n = await inputs.count(); await inputs.nth(n-2).fill('100');
-await page.getByText('−3%', {exact:true}).last().click(); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(12000);
-await t.snap('limit-review');
-let txt = await page.locator('body').innerText(); let i = txt.lastIndexOf('From its top'); print(txt.slice(i, i+1500));
-const b = page.getByRole('button', { name: /^Hold to/ }).last();
-const bb = await b.boundingBox(); await page.mouse.move(bb.x + bb.width/2, bb.y + bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(15000);
-await t.snap('limit-sent');
-txt = await page.locator('body').innerText(); i = txt.lastIndexOf('From its top'); print('--- SENT\n'+txt.slice(i, i+1200));
+await page.getByRole('button', { name: 'Stop it' }).last().click(); await page.waitForTimeout(3000);
+let txt = await page.locator('body').innerText(); let i = txt.lastIndexOf('Buy ETH for $100'); print(txt.slice(i, i+900));
+await page.waitForTimeout(12000);
+await t.snap('limit-stopped');
+txt = await page.locator('body').innerText(); i = txt.lastIndexOf('Buy ETH for $100'); print('--- LATER\n'+txt.slice(i, i+900));
