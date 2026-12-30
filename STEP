@@ -1,8 +1,17 @@
 const lap = globalThis.lap20507; const p = lap.page; p.setDefaultTimeout(15000);
-const f = p.getByLabel('How much to send in');
-await f.waitFor({ timeout: 40000 }).catch(() => print('no field'));
-if (await f.count()) {
-  await f.fill('300'); await f.press('Enter'); await p.waitForTimeout(4000);
-  for (const c of await p.locator('.k-check input').all()) await c.check();
-}
-print((await p.locator('.y-act').innerText()).slice(0, 900));
+await p.getByLabel('How much to send in').fill('300');
+await p.getByRole('button', { name: 'Look at it once more' }).click();
+const h = p.getByRole('button', { name: 'Hold to send it in' }); await h.waitFor();
+for (const c of await p.locator('.k-check input').all()) await c.check();
+await h.click({ delay: 2500 });
+const said = p.getByText(/^A stolen everyday/);
+await said.first().waitFor({ timeout: 90000 }).catch(() => print('not yet'));
+const words = async (q) => { const all = (await q.locator('body').innerText()).replace(/\s+/g, ' '); return (all.match(/A stolen everyday.{0,40}/) ?? ['NOT THERE'])[0]; };
+print('LAPTOP PAGE:', await words(p)); print((await p.locator('.y-act').innerText()).slice(0, 260)); await lap.snap('kept-laptop');
+await p.goto(globalThis.at20507); await said.first().waitFor({ timeout: 40000 }).catch(() => {}); await p.getByText(/A stolen everyday/).first().scrollIntoViewIfNeeded().catch(() => {});
+print('LAPTOP ROW:', await words(p)); await lap.snap('row-laptop');
+const ph = await open('phone'); await ph.page.goto(globalThis.at20507);
+const r = ph.page.getByText(/A stolen everyday/).first(); await r.waitFor({ timeout: 40000 }).catch(() => {}); await r.scrollIntoViewIfNeeded().catch(() => {});
+print('PHONE ROW:', await words(ph.page)); await ph.snap('row-phone');
+await r.click().catch(() => {}); await ph.page.waitForTimeout(3000); await ph.snap('kept-phone');
+print('ANY everyday key left:', /everyday key/i.test(await ph.page.locator('body').innerText()));
