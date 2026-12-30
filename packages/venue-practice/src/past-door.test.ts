@@ -81,7 +81,11 @@ it('has places of its own for whoever has to decide now, and asks for them first
   const turns: (string | undefined)[] = [];
   const ask = await door({
     pastCandles: async ({ turn }) => (turns.push(turn), [candle]),
-    pastFunding: () => (turns.push('waits'), new Promise(() => undefined)),
+    pastFunding: ({ signal }) =>
+      new Promise((_, leaves) => {
+        turns.push('waits');
+        signal?.addEventListener('abort', () => leaves(new Error('TEST: gone')));
+      }),
   });
   const gone = new AbortController();
   const waiting = Array.from({ length: 6 }, () => ask('/past/funding?coin=BTC&from=0&to=9', { signal: gone.signal }).catch(() => 'gone'));
