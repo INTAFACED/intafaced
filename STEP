@@ -1,8 +1,7 @@
 const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1]; np.setDefaultTimeout(5000);
-const box = np.getByRole('textbox', { name: /^A friend/ });
-for (const d of ['a1', 'b2', 'c3']) {
-  await box.fill('0x' + '0'.repeat(36) + '00' + d);
-  await box.locator('xpath=following::button[normalize-space()="Add"][1]').click(); await np.waitForTimeout(1200);
-}
-const b = await np.locator('body').innerText(); print(b.slice(b.lastIndexOf('Protect your money')));
-print('look enabled', await np.getByRole('button', { name: 'Look at it once more' }).isEnabled());
+await np.getByRole('button', { name: 'Look at it once more' }).click(); await np.waitForTimeout(3000);
+let b = await np.locator('body').innerText(); print(b.slice(b.lastIndexOf('Protect your money')).slice(0, 1500));
+const h = np.getByRole('button', { name: /^Hold/ }).first();
+if (await h.count()) { const r = await h.boundingBox(); await np.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await np.mouse.down(); await np.waitForTimeout(3000); await np.mouse.up(); }
+await np.waitForTimeout(20000);
+b = await np.locator('body').innerText(); print('--- after', b.slice(b.lastIndexOf('Protect your money')).slice(-1800));
