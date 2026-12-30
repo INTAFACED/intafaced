@@ -1,0 +1,6 @@
+await page.setViewportSize({width:1710,height:980});
+print(page.url());
+await t.go('/trade').catch(e=>print(String(e.message).slice(0,200)));
+await t.draws?.(5);
+print(page.url(), await t.snap('new-desk-1710'));
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
