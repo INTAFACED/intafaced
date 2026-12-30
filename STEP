@@ -1,10 +1,10 @@
-const p=t.page;
-await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(3000);
-print((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(-1800)); await t.snap('account'); await p.keyboard.press('Escape');
-const m=await home('phone'); const q=m.page;
-await m.go('/lab').catch(e=>print(e.message.slice(0,100))); await q.waitForTimeout(5000);
-print('PHONE', (await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900)); await m.snap('lab');
-await q.getByText('Trades by itself since',{exact:false}).first().click(); await q.waitForTimeout(3000);
-print((await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900)); await m.snap('run');
-await q.getByRole('button',{name:'See its test'}).click(); await q.waitForTimeout(3000);
-print('TEST', (await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900)); await m.snap('test');
+t=await home('laptop'); const p=t.page;
+await t.go('/lab'); await p.waitForTimeout(2000);
+const nw=p.getByRole('button',{name:'New idea'}); if(await nw.count()) await nw.first().click();
+await p.waitForTimeout(1500);
+await p.getByRole('textbox').filter({visible:true}).first().fill('Buy BTC on the 1 minute chart when the close is above the 3 SMA, sell when the close is below the 3 SMA, stop at 5%');
+await p.getByRole('button',{name:'Read it back to me'}).click(); await p.waitForTimeout(8000);
+print((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500));
+await p.getByRole('button',{name:'Yes, test this'}).click();
+for(let i=0;i<60;i++){await p.waitForTimeout(8000); const s=await p.locator('body').innerText(); if(/After costs|Let it trade by itself|never traded|can.t be/i.test(s)) break;}
+print((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500)); await t.snap('fast-test');
