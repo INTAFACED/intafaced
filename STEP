@@ -1,7 +1,8 @@
-await page.mouse.move(300, 900);
-await page.evaluate(() => { window.__applied = 0; window.__bump = { at: window.__bump.at, get high() { window.__applied++; return '49500'; } }; });
-for (let n = 0; n < 2 && !(await page.evaluate(() => window.__applied)); n++) {
-  await page.context().setOffline(true); await new Promise(r => setTimeout(r, 11000)); await page.context().setOffline(false);
-  for (let i = 0; i < 9 && !(await page.evaluate(() => window.__applied)); i++) await new Promise(r => setTimeout(r, 1000));
-}
-print('applied', await page.evaluate(() => window.__applied));
+await page.addInitScript(() => {
+  const W = window.WebSocket; window.__ws = [];
+  window.WebSocket = class extends W { constructor(...a) { super(...a); window.__ws.push(this); } };
+});
+await page.reload();
+await new Promise(r => setTimeout(r, 14000));
+print(await page.evaluate(() => ({ sockets: window.__ws.length, open: window.__ws.filter(w => w.readyState === 1).length, hits: window.__hits, row: window.__rows.find(r => r[0].endsWith('T19:33:00.000Z')) })));
+await t.snap('w3');
