@@ -295,7 +295,7 @@ it('says before the yes that a jump goes past the stop, and how far one went', (
   const { terms } = seen('a', 'holder'),
     says = (sharpest: Parameters<typeof doesWords>[1]['sharpest']) => doesWords(terms, { mostLoss: '0.5', sharpest }).join(' ');
   expect(says({ coin: 'HYPE', at: Date.UTC(2026, 11, 3, 14), part: '0.1312' })).toContain(
-    'it sells only where the jump ends. The sharpest hour in their markets while they traded was *13.2%* (HYPE, 3 Dec 2026), and the next jump can be larger.',
+    'the trade closes only where the jump ends. While they traded, a price in their markets moved by up to *13.2% in one hour* (HYPE, 3 Dec 2026). The next jump can be larger.',
   );
   expect(says(null)).toContain('isn’t known');
 });
