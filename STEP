@@ -1,3 +1,3 @@
-const lines = ['long btc risk 1.000 stop 2%','buy 1.000 of btc','buy btc with 1.000','long btc 1.000 stop 2%','withdraw 1.000 to','day limit 1.000','risikiere 1.000 long btc stop 2%','long btc risk 1000 stop 2%','buy exactly 1.234 btc','long btc $1.001k stop 2%','what does a $1.000 trade cost'];
-const all = async (t, where) => { for (const l of lines) { let a; try { a = await t.ask(l); } catch (e) { a = 'ERR ' + e.message; } print(where + ' | ' + l + ' => ' + String(a).slice(0, 260)); if (l === lines[0] || l === lines[3]) await t.snap(where + '-' + lines.indexOf(l)); } };
-await all(t, 'home');
+const lines = ['long btc risk 1.000 stop 2%','buy 1.000 of btc','long btc 1.000 stop 2%','long btc risk 1000 stop 2%'];
+const p = await home('phone');
+for (const l of lines) { let a; try { a = await p.ask(l); } catch (e) { a = 'ERR ' + e.message; } print('phone | ' + l + ' => ' + String(a).slice(0, 220)); if (l !== lines[1]) await p.snap('phone-' + lines.indexOf(l)); }
