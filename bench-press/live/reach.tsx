@@ -5425,7 +5425,7 @@ it.each(SEARCHES)('%s: what the search asks first goes back with Escape and on w
     can: () => true,
     standing: live({ is: 'open' } as never),
     devices: live({ list: [] } as never),
-    security: live({ lock: { on: false } } as never),
+    security: live({ lock: { on: false }, ways: [], recovery: [], numbers: [] } as never),
     me: live({ name: 'Ada' } as never),
     do: async (x: { do: string }) => (calls.push(x.do), { result: 'done' }) as never,
   }) as never;
