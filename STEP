@@ -1,5 +1,5 @@
-print(await t.long('BTC', 100, { limit: 40000, stop: false }));
-print(await t.long('ETH', 100, { limit: 1400, stop: false }));
-await t.go('/money'); await page.waitForTimeout(1500);
-print((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('money-laptop');
+await t.go('/trade');
+await page.waitForTimeout(2500);
+print(page.url());
+print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,1500)));
+print(await page.getByRole('tab').allInnerTexts().then(a=>a.join(' | ')));
