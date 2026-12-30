@@ -1,7 +1,7 @@
-print({build: await page.evaluate(()=>({try:document.documentElement.dataset.try??null,url:location.pathname})), vp: page.viewportSize()});
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3500);
-print((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('home0');
-await page.goto('https://app.local-test.invalid/trade'); await page.waitForTimeout(3500);
-print('--- MARKETS', page.url(), (await page.locator('body').innerText()).slice(0,2500));
-await t.snap('markets0');
+print('kit', Object.keys(kit).join(' '));
+print('t', Object.keys(t).join(' '));
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
+const b = page.getByRole('button',{name:/^Buy/}); print('home buys', await b.count(), await b.evaluateAll(x=>x.slice(0,4).map(e=>e.outerHTML.slice(0,200))));
+await b.first().click(); await page.waitForTimeout(2000);
+print('HOME BUY', page.url(), await page.evaluate(()=>[...document.querySelectorAll('[role=dialog],form,aside')].map(e=>e.innerText.slice(0,1500))));
+await t.snap('homebuy-btc');
