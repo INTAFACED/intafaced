@@ -1,7 +1,5 @@
-const K = globalThis.K; if (!K?.safe) print('no state kept');
-await new Promise((r) => setTimeout(r, 75000));
-print('new key takes it', await K.send(K.fresh, 'take', [K.safe]));
-print('old payment that waited', await K.send(K.owner, 'paySlowly', [K.safe, K.usd, K.thief.address, 900000000n]), 'old key says alive', await K.send(K.owner, 'alive', [K.safe]), 'daily key', await K.send(K.daily, 'pay', [K.safe, K.usd, K.thief.address, 1n]));
-print('owner is the new key', (await K.read('accountOf', [K.safe])).owner === K.fresh.address, 'thief has', String(await K.held(K.thief.address)), 'account has', String(await K.held(K.safe)));
-await new Promise((r) => setTimeout(r, 45000));
-print(await K.ask('notify/trpc/list?input=' + encodeURIComponent(JSON.stringify({ limit: 20, unreadOnly: false }))));
+const K = globalThis.K;
+const got = []; page.on('response', async (r) => { if (/api\/notify/.test(r.url())) got.push(r.url().replace(/^.*api/, '').slice(0, 200) + ' ' + (await r.text().catch(() => '')).slice(0, 2500)); });
+await page.reload(); await page.waitForTimeout(8000);
+print(got.join('\n').slice(0, 5000));
+await t.snap('after');
