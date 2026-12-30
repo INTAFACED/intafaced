@@ -171,7 +171,7 @@ describe('what CoW may take', () => {
     const all = { 'USDC orders': 150_500_000n, 'USDC plans': 80_000_000n, 'USDC account': 80_000_000n };
     const half = 5n * 10n ** 17n;
     expect(await allowed(c)).toMatchObject({ ...all, 'WETH plans': half, 'WETH account': half });
-    expect((await c.view()).balances[0]).toMatchObject({ orderApproval: 'right', planApproval: 'right', accountApproval: 'right' });
+    expect((await c.judged()).balances[0]).toMatchObject({ orderApproval: 'right', planApproval: 'right', accountApproval: 'right' });
 
     await c.do((await w.ok<{ steps: Step[] }>('POST', `/v1/plans/${weekly.planId}/stop`, { wallet: c.address })).steps);
     await c.untilPlan(weekly.planId, 'its end', (p) => p.state === 'stopped');
