@@ -1,4 +1,1 @@
-const p = page.__phone;
-await p.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await p.waitForTimeout(8000);
-print(p.url()); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-print('has panels', await p.getByText(/Trade flow|Large trades|Volume by price|Add a box/).count());
+const x = await page.__res(); const i = x.indexOf('Delete'); print(x.slice(i, i+1400)); 
