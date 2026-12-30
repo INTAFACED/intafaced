@@ -1,3 +1,4 @@
-await t.snap('desk-resting');
-print((await page.getByRole('button', { name: /cancel/i }).evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || x.textContent).trim()))).join(' | '));
-print((await page.getByRole('tab').evaluateAll((e) => e.map((x) => x.textContent.trim()))).join(' | '));
+await page.getByRole('tab', { name: /^Open orders/ }).click();
+await page.waitForTimeout(800);
+print((await page.getByRole('button').filter({ visible: true }).evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || x.textContent).trim()).filter((s) => /cancel|×|✕/i.test(s)))).join(' | '));
+await t.snap('open-orders');
