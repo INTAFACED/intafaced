@@ -1,21 +1,8 @@
 try{const f=t.f,wait=kit.wait,s=kit.squash,k=page.keyboard,btn=(name,within=page)=>within.getByRole('button',{name,exact:true}).filter({visible:true}).first();page.setDefaultTimeout(5500);
-t.saved=await t.fingerprint();t.cash=await kit.venueMoney(user)
-t.submits=0;page.on("request",r=>{if(r.method()==='POST'&&new URL(r.url()).pathname.endsWith('/venue/submit'))t.submits++})
-t.activity=async(path,log)=>{
-await page.goto(path,{waitUntil:'domcontentloaded'});await f.expectFront(page,'next')
 const list=page.getByRole('region',{name:'What happened',exact:true})
-await list.getByRole('tab',{name:'Trades',exact:true}).click({timeout:10000})
-const row=list.getByRole('button').filter({hasText:'ETH'}).filter({hasText:'15.29'})
-await row.first().waitFor({timeout:8500})
-log(path,'count',await row.count(),'trade',await s(row),'fees',await page.getByText(/^Fees$/).evaluateAll(xs=>xs.map(x=>x.parentElement.innerText.slice(0,70)).slice(0,3)))
-return row
-}
-const row=await t.activity('/money/activity',print)
-if(await row.count()===1){
-await row.click()
-await wait(1200)
-print('trade view',await page.locator('dialog[open], [role=dialog]:visible').evaluateAll(xs=>xs.map(x=>x.innerText.slice(0,505)).slice(0,1)))
-print('available',await page.getByRole("button",{name:/play back|replay|chart/i}).allInnerTexts())
-}
-print('same',t.saved===await t.fingerprint(),t.submits)
+await wait(1500)
+print('items', (await s(list)).slice(0,680))
+print('rows',await list.getByRole('button').filter({hasText:'ETH'}).allInnerTexts())
+print('head',await page.getByText(/^Fees$/).evaluateAll(xs=>xs.map(x=>x.parentElement.innerText.slice(0,70)).slice(0,3)))
+print('unchanged',t.saved===await t.fingerprint(),t.submits)
 }catch(e){print('step',e.message.split('\n')[0].slice(0,160))}
