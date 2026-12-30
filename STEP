@@ -1,8 +1,5 @@
-print(await t.close('BTC'));
-await t.go('/money'); await kit.wait(1000);
-await page.goto(page.url().replace(/\/money.*/,'/account')).catch(e=>print(String(e).slice(0,100)));
-await kit.wait(4000);
-print(page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
-await t.snap('account-laptop');
-const way=page.getByText('The money here').first();
-if(await way.count()){ await way.click(); await kit.wait(2500); print((await page.locator('.y-form').first().innerText()).replace(/\s+/g,' ')); }
+await t.go('/money'); await kit.wait(1500);
+await page.getByRole('button',{name:/ETH\s*buy/i}).or(page.getByText('buy',{exact:false}).filter({hasText:'2500'})).first().click({timeout:8000}); await kit.wait(2000);
+print(page.url(), (await page.locator('button:visible').allInnerTexts()).filter(x=>/cancel/i.test(x)));
+await page.getByRole('button',{name:/cancel/i}).first().click(); await kit.wait(2000);
+print((await page.locator('button:visible').allInnerTexts()).filter(x=>/cancel|yes|confirm/i.test(x)));
