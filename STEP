@@ -1,14 +1,4 @@
-const ph = await open('phone'), lp = await open('laptop');
-await lp.page.waitForTimeout(5000);
-const a = lp.page.getByRole('button', { name: /^Add \$/ }), b = ph.page.getByRole('button', { name: /^Add \$/ });
-print(await a.innerText(), await b.innerText());
-const free = async () => Number(await kit.venueMoney(user))/1e18;
-const before = await free();
-const sent = [];
-for (const [n,p] of [['laptop',lp.page],['phone',ph.page]]) p.on('request', r => { if (r.url().includes('practiceRuns.add')) sent.push(n+' '+r.postData().replace(/0x[0-9a-fA-F]{40}/,'0x…')); });
-await Promise.all([a.click(), b.click()]);
-await lp.page.waitForTimeout(6000);
-const said = async p => (await p.locator('.y-form').first().innerText()).split('\n').slice(0,6).join(' | ');
-print('laptop:', await said(lp.page)); print('phone:', await said(ph.page));
-print(sent, 'free before', before, 'after', await free());
-await lp.snap('two-devices'); await ph.snap('two-devices');
+await t.go('/activity').catch(e=>print(String(e).slice(0,100)));
+await page.waitForTimeout(3000);
+await t.snap('activity');
+print((await page.locator('body').innerText()).slice(0,1500));
