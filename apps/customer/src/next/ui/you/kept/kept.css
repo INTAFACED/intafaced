@@ -942,3 +942,46 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* The wide screen: picture and hand stay one thing in the middle, as wide as somebody reads without turning their head. */
+@media (min-width: 2500px) and (min-height: 900px) {
+  .you.room.kept {
+    grid-template: minmax(0, 1fr) / minmax(0, 1840px) 480px;
+    grid-template-areas: 'room hand';
+    justify-content: center;
+    & .k-room {
+      padding: 48px 56px 40px;
+    }
+    & .k-say {
+      max-width: 980px;
+      & h1 {
+        font-size: 44px;
+        line-height: 50px;
+      }
+      & p {
+        margin-top: 12px;
+        font-size: 16px;
+        line-height: 24px;
+      }
+    }
+    & .k-ends {
+      --name: 400px;
+      max-height: 760px;
+      & .name {
+        font-size: 16px;
+        line-height: 22px;
+      }
+      & .name small {
+        font-size: 13px;
+        line-height: 18px;
+      }
+    }
+    & .k-road {
+      max-height: 560px;
+    }
+    & .k-facts li {
+      font-size: 14px;
+      line-height: 20px;
+    }
+  }
+}

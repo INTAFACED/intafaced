@@ -33,6 +33,7 @@ const account = (more: Partial<Account> = {}): Account =>
     key: null,
     inside: '1000',
     canTake: '500',
+    byMainKey: { today: '500', aDay: '500' },
     coins: [],
     guardians: friends,
     need: 3,
@@ -68,6 +69,11 @@ it('says at once what a stolen main key can take, and by when', async () => {
   expect(said).toContain('3 days');
   expect(said).toContain('everything can leave');
   expect(endsOf({ dollarsADay: '500', friends: 5, ...proposed(5) }, waits).find((one) => one.id === 'taken')?.all).toBe(waits.slow);
+});
+// Catches: "$0 a day can leave" on the day the limit was used up, or when no everyday wallet is named, although the main key pays the next day.
+it('says what leaves every day, also when nothing more can today', async () => {
+  const said = await show({ account: is(account({ canTake: '0', byMainKey: { today: '0', aDay: '500' } })) }, 'key taken');
+  expect(said).toContain('$0can leave today, and $500 every day after');
 });
 it('hands nothing in before enough friends have signed, and shows the letters until then', async () => {
   const asked = (many: number) => () => is(partial<Asked>({ letters: 'ABCDEFGHJKLM', signed: friends.slice(0, many) }));

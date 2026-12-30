@@ -96,20 +96,20 @@ export function accountOf(
     deed = (of: ProtectedAccountAsk | ProtectedAccountChange): Deed => deedOf(of, coins, who),
     rests = state.disputedUntil !== null;
   const listed = view.tokens.map((one) => coinOf(one, coins, reads, who));
-  const canTake =
-    state.daily === null || rests
-      ? '0'
-      : sum(
-          view.tokens.map((one, i) => {
-            const left = BigInt(one.left);
-            if (left === 0n || one.holds === '0') return '0';
-            const at = coins.get(low(one.token)),
-              coin = listed[i];
-            if (one.holds === null || !at || at.decimals === null || !coin) return null;
-            const most = BigInt(one.holds) < left ? BigInt(one.holds) : left;
-            return worthOf(coin.asset, ofUnits(most, at.decimals), reads, true);
-          }),
-        );
+  /** Of every coin so much, or all there is of it where that is less, in dollars. */
+  const worth = (most: (one: ProtectedAccountToken) => string): Dec | null =>
+      sum(
+        view.tokens.map((one, i) => {
+          const upTo = BigInt(most(one));
+          if (upTo === 0n || one.holds === '0') return '0';
+          const at = coins.get(low(one.token)),
+            coin = listed[i];
+          if (one.holds === null || !at || at.decimals === null || !coin) return null;
+          const much = BigInt(one.holds) < upTo ? BigInt(one.holds) : upTo;
+          return worthOf(coin.asset, ofUnits(much, at.decimals), reads, true);
+        }),
+      ),
+    today = rests ? '0' : worth((one) => one.left);
   return {
     address: account,
     network,
@@ -130,7 +130,8 @@ export function accountOf(
     // The app asks for a few coins by itself. Those that aren't there and have no limit say nothing.
     coins: listed.filter((one, i) => view.tokens[i]?.holds !== '0' || one.caps.length > 0 || one.aDay !== '0'),
     inside: sum(listed.map((one) => one.worth)),
-    canTake,
+    canTake: state.daily === null ? '0' : today,
+    byMainKey: { today, aDay: worth((one) => one.perDay) },
     guardians: state.guardians.map(who),
     need: state.threshold,
     overrule: state.overrule,
