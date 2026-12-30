@@ -1,7 +1,10 @@
-print('kit', Object.keys(kit).join(' '));
-print('t', Object.keys(t).join(' '));
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
-const b = page.getByRole('button',{name:/^Buy/}); print('home buys', await b.count(), await b.evaluateAll(x=>x.slice(0,4).map(e=>e.outerHTML.slice(0,200))));
-await b.first().click(); await page.waitForTimeout(2000);
-print('HOME BUY', page.url(), await page.evaluate(()=>[...document.querySelectorAll('[role=dialog],form,aside')].map(e=>e.innerText.slice(0,1500))));
-await t.snap('homebuy-btc');
+page.setDefaultTimeout(4000);
+const venue = await import(process.cwd()+'/apps/customer/tests/real-app/venue.mjs').catch(e=>({err:String(e)}));
+print('venue', Object.keys(venue).join(' '), venue.err??'');
+await page.goto('https://app.local-test.invalid/home');
+const row = page.getByRole('button',{name:/^Bitcoin\s*BTC.*Buy$/}); await row.waitFor({timeout:8000}); await page.waitForTimeout(800);
+await row.click(); await page.waitForTimeout(1500);
+print('AFTER HOME BUY', page.url());
+print(await page.evaluate(()=>document.querySelector('main')?.innerText.slice(0,2500) ?? document.body.innerText.slice(-2500)));
+print('fields', await page.getByRole('textbox').evaluateAll(x=>x.map(e=>[e.getAttribute('aria-label')||e.labels?.[0]?.innerText, e.value])));
+await t.snap('home-buy');
