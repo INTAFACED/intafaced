@@ -1,7 +1,6 @@
-const ctx = (await open('phone')).page.context(); print(ctx.pages().length);
-const a = ctx.pages().at(-1);
-await a.waitForTimeout(5000);
-await a.getByRole('button',{name:'Send in',exact:true}).first().click({timeout:10000});
-await a.waitForTimeout(5000);
-print((await a.locator('body').innerText()).replace(/\n+/g,'\n').split('Activity').pop().slice(0,1500));
-print(await a.locator('input:visible:not([inert] input)').evaluateAll(es=>es.map(e=>[e.getAttribute('aria-label'),e.placeholder])));
+const ctx = (await open('phone')).page.context(); const a = ctx.pages().at(-1);
+const dlg = a.locator('[role=dialog][aria-modal=true]').last();
+await dlg.getByRole('button',{name:'Send in',exact:true}).click({timeout:10000});
+await a.waitForTimeout(4000);
+print((await dlg.innerText()).replace(/\n+/g,'\n').slice(0,1500));
+print(await dlg.locator('input').evaluateAll(es=>es.map(e=>[e.getAttribute('aria-label'),e.placeholder])));
