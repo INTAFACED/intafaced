@@ -1,5 +1,2 @@
-// The phone, and each of the three kinds of answer: one that lost, one that may be luck, and the lab's own example of one that held up.
-for (const w of ["Buy HYPE when it falls 5% in a day, sell when it's up 3%, stop at 4%", 'Buy HYPE on the 4 hour chart when it closes above the highest high of the last 20 candles, take profit at 8%, stop at 4%', 'Short HYPE on the 1 hour chart when the 20 SMA crosses below the 50 SMA, take profit at 6%, stop at 3%']) try {
-  await idea(page, w); P(w.slice(0, 50) + ' => ' + (await said(page)));
-} catch (e) { P('FAILED ' + w.slice(0, 40) + String(e).slice(0, 80)); }
-P('IDS ' + JSON.stringify(await page.evaluate(async () => (await (await fetch('/api/lab/v1/ideas', { credentials: 'include' })).text()).slice(0, 300))));
+P(await said(page).catch(() => 'no answer yet')); P(flat(await page.locator('main.lab').first().innerText()).slice(0, 900));
+P(Object.keys(kit).join(' '));
