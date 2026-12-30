@@ -1,10 +1,6 @@
-const read = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ').replace(/https?:\/\/\S+/g,'[link]');
-const lately = async () => { const x = await read(); return x.slice(x.indexOf('What moved lately'), x.indexOf('Month by month')); };
-await page.waitForTimeout(20000); await t.go('/money'); await page.waitForTimeout(3000);
-print('LAPTOP', await lately());
-await page.reload(); await page.waitForTimeout(9000); await t.go('/money'); await page.waitForTimeout(4000);
-print('AFTER RELOAD', await lately()); await t.snap('a-link-moves-reload');
-const ph = await home('phone'); await ph.page.getByRole('tab',{name:'Money'}).click(); await ph.page.waitForTimeout(6000);
-const y = (await ph.page.locator('body').innerText()).replace(/\s+/g,' '); const i = y.indexOf('Money you moved'); print('PHONE', i, y.slice(Math.max(0,i), i+600));
-print(await kit.pressable(ph.page));
+const ph = await home('phone');
+await ph.page.getByRole('button',{name:'Money',exact:true}).click(); await ph.page.waitForTimeout(6000);
+let y = (await ph.page.locator('body').innerText()).replace(/\s+/g,' '); let i = y.indexOf('Money you moved'); print('PHONE', i, i<0 ? y.slice(0,900) : y.slice(i, i+500));
 await ph.snap('a-phone-money');
+await ph.page.getByText('Money you moved').first().scrollIntoViewIfNeeded().catch(()=>{}); await ph.page.waitForTimeout(1500);
+await ph.snap('a-phone-moved');
