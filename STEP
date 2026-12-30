@@ -1,3 +1,4 @@
+t = await open('phone'); page = t.page;
 const add = async (who, addr, name) => {
   const input = page.getByRole('textbox', { name: new RegExp('^' + who + ':') });
   await input.scrollIntoViewIfNeeded(); await input.fill(addr);
