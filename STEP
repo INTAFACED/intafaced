@@ -1,4 +1,2 @@
-const main = () => page.getByRole('main').last();
-const b = main().getByRole('button',{name:'Let it trade',exact:true}); print('enabled', await b.isEnabled());
-await b.click({timeout:8000}); await page.waitForTimeout(20000);
-const s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const k=s.search(/frozen, so|turned down/i); print('RESULT', k<0? s.slice(0,1500) : s.slice(Math.max(0,k-500), k+400));
+await t.snap('frozen-refusal');
+const p = await home('phone').catch(async e => { print('sign-in note', e.message.slice(0,60)); return null; });
