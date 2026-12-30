@@ -149,9 +149,12 @@ const REPEATS =
   '0x0000000000000000000000001c7d4b196cb0c7b01d743fbc6116a902379c7238000000000000000000000000fff9976782d46cc05630d1f6ebab18b2324d6b1400000000000000000000000068219a50a2afac8384fa746d9cc8bae08e25eadd0000000000000000000000000000000000000000000000000000000005f5e100000000000000000000000000000000000000000000000000002c68af0bb14000000000000000000000000000000000000000000000000000000000000000000c000000000000000000000000000000000000000000000000000000006b2f84680000000000000000000000000000000000000000000000000000000000093a800000000000000000000000000000000000000000000000000000000000000e1000000000000000000000000000000000000000000000000000000000000000643490b3f49a72e0a7bd186e8982f43687fdc9da646e280e4de9312cfd521dccca';
 const STOPS =
   '0x000000000000000000000000fff9976782d46cc05630d1f6ebab18b2324d6b140000000000000000000000001c7d4b196cb0c7b01d743fbc6116a902379c723800000000000000000000000068219a50a2afac8384fa746d9cc8bae08e25eadd0000000000000000000000000000000000000000000000000de0b6b3a7640000000000000000000000000000000000000000000000000000000000006811d88000000000000000000000000000000000000000000000006194049f30f7200000000000000000000000000000000000000000000000000000000000006b5dad98ef1662e699409bfbc67caa123d66d28148f82bd5af9b688406e4eec1f637435e';
-const made = (kind: 'repeat' | 'stop', salt: string, id: string, schedule: string): Pick<PlanView, 'id' | 'schedule' | 'params'> => ({
-  id,
-  schedule,
+const made = (
+  kind: 'repeat' | 'stop',
+  salt: string,
+  both: Pick<PlanView, 'id' | 'schedule'>,
+): Pick<PlanView, 'id' | 'schedule' | 'params'> => ({
+  ...both,
   params: {
     handler: kind === 'repeat' ? NETWORK.ours.repeatOrder : NETWORK.ours.stopOrder,
     salt: hash(salt),
@@ -161,12 +164,10 @@ const made = (kind: 'repeat' | 'stop', salt: string, id: string, schedule: strin
 
 /** 100 USDC each week, twelve times. The first part traded, the second is open now. */
 const weekly: PlanView = {
-  ...made(
-    'repeat',
-    '11',
-    '0x104c16bfc7270207caca534f4b54229b19084f01a7d73701427e60584580b2b1',
-    '0x9df60cb808708b8eb9200c287315397449c7f7bab0171631a969fbfa6be4c759',
-  ),
+  ...made('repeat', '11', {
+    id: '0x104c16bfc7270207caca534f4b54229b19084f01a7d73701427e60584580b2b1',
+    schedule: '0x9df60cb808708b8eb9200c287315397449c7f7bab0171631a969fbfa6be4c759',
+  }),
   kind: 'repeat',
   wallet: WALLET,
   account: ACCOUNT,
@@ -199,23 +200,19 @@ const weekly: PlanView = {
 /** A part that nobody took in its hour. Nothing left the wallet for it, and the next one comes as planned. */
 const weeklyMissed: PlanView = {
   ...weekly,
-  ...made(
-    'repeat',
-    '14',
-    '0x46656ffec308f1a431edf089c4a291955f07c8d352b744471d4f81b6f65a7962',
-    '0xc700b70d7b96a9ab5e3c2e2e3743cd7d3aad06de314f7ff3c388b07a5dba14d8',
-  ),
+  ...made('repeat', '14', {
+    id: '0x46656ffec308f1a431edf089c4a291955f07c8d352b744471d4f81b6f65a7962',
+    schedule: '0xc700b70d7b96a9ab5e3c2e2e3743cd7d3aad06de314f7ff3c388b07a5dba14d8',
+  }),
   parts: weekly.parts.map((part, i) => (i === 0 ? { ...part, state: 'missed', funded: false, fill: null } : part)),
   partsFilled: 0,
 };
 const weeklyEnded: PlanView = {
   ...weekly,
-  ...made(
-    'repeat',
-    '15',
-    '0x15cb5395133c73df71a04b98a3e830ce929cac8690896603b788c372cb09cd30',
-    '0xd9d2dd06a12e07e29ad9b2e4d2b7519915631455da0f5e59bb4850ccc302d723',
-  ),
+  ...made('repeat', '15', {
+    id: '0x15cb5395133c73df71a04b98a3e830ce929cac8690896603b788c372cb09cd30',
+    schedule: '0xd9d2dd06a12e07e29ad9b2e4d2b7519915631455da0f5e59bb4850ccc302d723',
+  }),
   stillTakes: '0',
   stillUses: '0',
   state: 'stopped',
@@ -225,24 +222,20 @@ const weeklyEnded: PlanView = {
 };
 const weeklyEndedNow: PlanView = {
   ...weeklyEnded,
-  ...made(
-    'repeat',
-    '16',
-    '0x4fd4a8c8a5a9907025e09a40d84917bdd34109bd9d0ede52ca2686887cdd9e7a',
-    '0x37383512b701e8b274732dd0249934806fa6b853081f9dfac98b323f80033496',
-  ),
+  ...made('repeat', '16', {
+    id: '0x4fd4a8c8a5a9907025e09a40d84917bdd34109bd9d0ede52ca2686887cdd9e7a',
+    schedule: '0x37383512b701e8b274732dd0249934806fa6b853081f9dfac98b323f80033496',
+  }),
   settled: false,
   note: 'You stopped it, but not in a final block yet. If the network takes that back, the order goes on.',
 };
 
 const waiting: PlanView['parts'][number] = { number: 1, from: 0, to: NOW + 4 * WEEK, state: 'open', funded: false, fill: null };
 const stop: PlanView = {
-  ...made(
-    'stop',
-    '21',
-    '0x24a8420862d4c5f380dfd3ba1d033ddcde7e45df1996965c21799e93ad791647',
-    '0x48968e694834da800eac1537caf47a50c81e8b84c92d422bff715e47457cac26',
-  ),
+  ...made('stop', '21', {
+    id: '0x24a8420862d4c5f380dfd3ba1d033ddcde7e45df1996965c21799e93ad791647',
+    schedule: '0x48968e694834da800eac1537caf47a50c81e8b84c92d422bff715e47457cac26',
+  }),
   kind: 'stop',
   wallet: WALLET,
   account: ACCOUNT,
@@ -267,12 +260,10 @@ const stop: PlanView = {
 };
 const stopSold: PlanView = {
   ...stop,
-  ...made(
-    'stop',
-    '23',
-    '0xfbade394a4403a3bdb32e6338f6e1f9f220be4680d5d239527380f9b71fa864e',
-    '0x695c866ba95e8bd81a477b638b85ecc4757d91a1d4e1f8759837ad25447589d2',
-  ),
+  ...made('stop', '23', {
+    id: '0xfbade394a4403a3bdb32e6338f6e1f9f220be4680d5d239527380f9b71fa864e',
+    schedule: '0x695c866ba95e8bd81a477b638b85ecc4757d91a1d4e1f8759837ad25447589d2',
+  }),
   stillTakes: '0',
   stillUses: '0',
   state: 'settling',
