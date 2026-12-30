@@ -1,3 +1,6 @@
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(7000);
-const y=(await page.locator('body').innerText()).replace(/\s+/g,' '); const i=y.indexOf('From your wallet'); print(i, y.slice(i, i+500));
-print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40).replace(/\n/g,' ')).filter(x=>/Stop|End|order|allow/i.test(x)).join(' | ')));
+await page.getByText('Buy ETH for $100 at $1,500').filter({visible:true}).first().click(); await page.waitForTimeout(3000);
+const d=page.getByRole('dialog').last();
+const stop = (await d.count()? d : page).getByRole('button',{name:/^Stop it|^Hold to stop/}).filter({visible:true}).first();
+print('stop', await stop.count()); await stop.click(); await page.waitForTimeout(2000);
+print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30).replace(/\n/g,' ')).filter(x=>/Stop|Hold|Sign/i.test(x)).join(' | ')));
+await page.waitForTimeout(8000); print((await (await d.count()? d : page.locator('body')).innerText()).replace(/\s+/g,' ').slice(-300));
