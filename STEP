@@ -1,6 +1,9 @@
-await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); await kit.wait(2000);
-await t.out(20).then((x) => print('out', x), (e) => print('out failed', String(e).slice(0, 300)));
-await t.go('/money'); await kit.wait(2000);
-print((await kit.squash(page.locator('main:visible').first())).slice(0, 900));
-print(JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0, 1500));
-await t.snap('money');
+await page.getByRole('button', { name: /^Pay somebody/ }).filter({ visible: true }).first().click(); await kit.wait(1500);
+const box = () => page.evaluate(() => [...document.querySelectorAll('[role=dialog],[aria-modal]')].filter((e) => e.getClientRects().length).map((e) => e.innerText.replace(/\s+/g, ' ').slice(0, 600)));
+print('A', JSON.stringify(await box()));
+const by = page.getByRole('button', { name: /By link/ }).filter({ visible: true }).first();
+print('by link', await by.count());
+if (await by.count()) { await by.click(); await kit.wait(800); }
+await page.keyboard.type('1'); await kit.wait(3000);
+print('B', JSON.stringify(await box()), JSON.stringify(await page.locator('[role=dialog] button:visible, [aria-modal] button:visible').allInnerTexts()), JSON.stringify(await page.locator('input:visible').evaluateAll((x) => x.map((i) => [i.getAttribute('aria-label'), i.value]))));
+await t.snap('form');
