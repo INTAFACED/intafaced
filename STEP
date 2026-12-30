@@ -1,13 +1,12 @@
-print(await page.evaluate(()=>[innerWidth,innerHeight,location.pathname]));
-const r = await page.evaluate(async()=>await (await fetch('/api/rooms')).text()); print(r);
 for (const w of ['partner','payout','track record']) {
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(1500);
-  await page.keyboard.type(w); await page.waitForTimeout(1500);
-  await t.snap('search-'+w.replace(' ','-'));
-  const pop = page.context().waitForEvent('page',{timeout:30000}).catch(e=>null);
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
+  await page.keyboard.type(w); await page.waitForTimeout(5000);
+  await t.snap('s2-'+w.replace(' ','-'));
+  const pop = page.context().waitForEvent('page',{timeout:20000}).catch(e=>null);
   await page.keyboard.press('Enter');
   const p = await pop;
-  if (p) { await p.waitForLoadState('load',{timeout:30000}).catch(()=>{}); await p.waitForTimeout(4000); print(w,'->',p.url(), await p.title(), (await p.locator('body').innerText()).slice(0,200).replace(/\n/g,' | ')); await p.screenshot().catch(()=>{}); await p.close(); }
-  else print(w,'-> no new tab', (await page.locator('body').innerText()).slice(0,300));
-  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  if (p) { await p.waitForLoadState('load',{timeout:30000}).catch(()=>{}); await p.waitForTimeout(4000); print(w,'->',p.url(), await p.title(), (await p.locator('body').innerText()).slice(0,250).replace(/\n/g,' | ')); await p.close(); }
+  else print(w,'-> no new tab', (await page.locator('body').innerText()).slice(0,300).replace(/\n/g,' | '));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(800);
 }
+print(await page.evaluate(async()=>await (await fetch('/api/rooms')).text()));
