@@ -158,6 +158,71 @@ test('an answer about risk that stays open is taken back at once, on Home and on
   act(() => root.unmount());
 });
 
+// Catches: "$600.50 can leave" or an open loss that stays on Home as if it were of now, because the answer that stands there listens to neither.
+test('what may leave and what a trade loses are told again the moment they go old, and once they are back', () => {
+  const positions = feed<readonly Position[]>([
+      partial<Position>({ market: 'BTC-PERP', side: 'long', leverage: '5', size: '1', value: '5000', profit: '-210', guardsRead: 'known' }),
+    ]),
+    account = feed(partial<Account>({ equity: '10000', withdrawable: '600.5' })),
+    may = feed('600.5'),
+    places = feed<never[]>([]),
+    plug = partial<Plug>({
+      positions: positions.live,
+      dangers: live([]),
+      orders: live([]),
+      holds: live([]),
+      holdings: live([]),
+      markets: live([]),
+      events: live([]),
+      account: account.live,
+      money: partial<Money>({ mayLeave: may.live, places: places.live, gaps: live([]) }),
+      rest: partial<NonNullable<Plug['rest']>>({
+        // told.ts itself has its own tests: here it only has to be asked again
+        told: (words) =>
+          /withdraw/.test(words)
+            ? {
+                title: [account, may, places].every((one) => one.live.read().is === 'known')
+                  ? '$600.50 can leave now'
+                  : 'can’t be confirmed',
+                lines: [{ words: 'Trading', amount: '1' }],
+                go: null,
+                topic: null,
+                about: { kind: 'something else', id: null },
+              }
+            : null,
+      }),
+    });
+  function Home({ text }: { text: string }) {
+    const heard = useAskedTime(plug, text);
+    return <p>{useKept([text, heard], () => JSON.stringify(asked(plug, text, false)))}</p>;
+  }
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  const desk = (
+    <Engine.Provider key="desk" value={plug}>
+      <Answer text="why can’t I withdraw" clear={() => {}} />
+    </Engine.Provider>
+  );
+  for (const [what, by, fresh] of [
+    [<Home key="a" text="why can’t i withdraw" />, [account, may, places], /can leave now/],
+    [desk, [account, may, places], /can leave now/],
+    [<Home key="b" text="which trades lose money" />, [positions], null],
+  ] as const) {
+    act(() => root.render(what));
+    const first = box.textContent;
+    if (fresh) expect(first).toMatch(fresh);
+    expect(first).not.toContain('can’t be confirmed');
+    for (const one of by) {
+      act(() => one.put('old'));
+      expect(box.textContent).toContain('can’t be confirmed');
+      if (fresh) expect(box.textContent).not.toMatch(fresh);
+      act(() => one.put('known'));
+      expect(box.textContent).toBe(first);
+    }
+  }
+  act(() => root.unmount());
+});
+
 // Catches: "Nothing has happened yet." right above "Still reading one more list."
 it.each([
   ['column', <Activity />, 'Nothing has happened yet'],

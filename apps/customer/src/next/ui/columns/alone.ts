@@ -4,6 +4,7 @@
  * stop or an order is another one, and every few minutes, because a program can be let in elsewhere.
  */
 import { useEffect, useState } from 'react';
+import { oldSince, readAt } from '../../base/old.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { useCovered } from '../../base/veil.ts';
@@ -14,7 +15,26 @@ import { known } from './trail.ts';
 const AGAIN_MS = 5 * 60_000;
 const NONE: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
 
-/** The verdict of the full check. Null: `asks` is false, there is no such check here, or it hasn't answered yet. Nobody may say "leave it alone" then. */
+/**
+ * Why nothing can be said about what is at risk now, though there is a reading of before: "leave it alone", what stays at the exchange and what speaks against
+ * leaving all came from that one. Null: all of it is of now, or was never read. `trades`: something is open, so the money behind it counts as well.
+ */
+export function useUnconfirmed(plug: Plug, trades: boolean): string | null {
+  const { positions, orders, dangers, leaving } = plug,
+    account = trades ? plug.account : undefined;
+  // Heard only when one of them falls silent or is back, and not at every price.
+  usePart<unknown, boolean>(positions ?? NONE, () => true);
+  usePart<unknown, boolean>(orders ?? NONE, () => true);
+  usePart<unknown, boolean>(dangers ?? NONE, () => true);
+  usePart<unknown, boolean>(leaving ?? NONE, () => true);
+  usePart<unknown, boolean>(account ?? NONE, () => true);
+  const at = oldSince(positions, orders, dangers, leaving, account);
+  return at === null ? null : `Your current risk can’t be confirmed. Your account was last read ${readAt(at)}. We keep checking.`;
+}
+/**
+ * The verdict of the full check. Null: `asks` is false, there is no such check here, it hasn't answered yet, or what it was given from can't be read any
+ * more. Nobody may say "leave it alone" then, and once it is read again the check has to answer again.
+ */
 export function useAlone(plug: Plug, asks: boolean): Walk | null {
   const source = plug.walkAway,
     trades = usePart(plug.positions, (all) =>
@@ -23,16 +43,18 @@ export function useAlone(plug: Plug, asks: boolean): Walk | null {
     orders = usePart(plug.orders ?? NONE, (all) => all.map((o) => o.id).join()),
     who = useLive(plug.who ?? NONE),
     key = [known(trades), known(orders), known(who)?.name].join('|'),
+    now = asks && trades.is !== 'old' && orders.is !== 'old',
     [said, tell] = useState<{ source: unknown; key: string; walk: Walk } | null>(null);
   useEffect(() => {
-    if (!asks || !source) return;
+    if (!now || !source) return tell(null);
     let off: (() => void) | null = null;
     const stop = (): void => {
       off?.();
       off = null;
     };
     const look = (): void => {
-      const walk = known(source.read())?.walk;
+      const is = source.read(),
+        walk = is.is === 'known' ? is.value.walk : undefined;
       if (!off || !walk) return;
       stop();
       tell({ source, key, walk });
@@ -47,8 +69,8 @@ export function useAlone(plug: Plug, asks: boolean): Walk | null {
       clearInterval(again);
       stop();
     };
-  }, [asks, source, key]);
-  return asks && said?.source === source && said?.key === key ? said.walk : null;
+  }, [now, source, key]);
+  return now && said?.source === source && said?.key === key ? said.walk : null;
 }
 /** What the safe money says to such a card. `clear`: nothing speaks against an all-clear. `words`: what is missing, to stand before the card's own. */
 export interface SafeNote {

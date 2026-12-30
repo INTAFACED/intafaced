@@ -1,5 +1,6 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
 import { dayOf } from '../day.ts';
+import { readAt } from '../old.ts';
 import type { AccountPicture } from './account-picture.ts';
 import { accountQuestion } from './account-question.ts';
 import { dealAsked } from './deal-asked.ts';
@@ -37,7 +38,6 @@ import { dollars } from '../dollars.ts';
 import { KEEPS, lineOf, readFor } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
-import { clockTime, dayDate } from '../shared.ts';
 import { lastPress } from '../last-press.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
@@ -45,7 +45,7 @@ import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, named
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
 import { inOurWords } from './our-words.ts';
-import { asksMissed, asksNext } from './question-words.ts';
+import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksWhatLeaves } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
 import { several } from './several.ts';
@@ -386,9 +386,7 @@ function unreadRow(s: Seen, names: Shelf, id = UNREAD): Row {
     s,
     id,
     !reads.some((k) => k.is === 'unknown') && reads.some((k) => k.is === 'loading') ? 'Reading your account…' : title,
-    'value' in all && at > 0 && Number.isFinite(at)
-      ? `last read ${dayDate(at) === dayDate(s.now()) ? '' : `${dayDate(at)} `}at ${clockTime(at)}`
-      : '',
+    'value' in all && at > 0 && Number.isFinite(at) ? `last read ${readAt(at, s.now())}` : '',
     { is: 'step' },
     `${id}|unread`,
   );
@@ -926,6 +924,13 @@ export function find(s: Seen, words: string): readonly Group[] {
   if (mine) return [mine];
   // Activity answers it beside the list. No row stands there, so nothing in the sentence can become an order.
   if (dealAsked(names, raw)) return [];
+  // The account itself answers these, beside the list as well. Of an account they only look at it knows neither.
+  if (
+    (asksWhatLeaves(raw) || asksPastWithdrawal(raw) || asksLeverage(raw)) &&
+    val(s.plug.who.read())?.as === 'person' &&
+    !borrowedNow(s.plug)
+  )
+    return [];
   const question = accountQuestion(s, names, raw);
   if (question) return [{ title: 'Answer', rows: [question] }];
   const first = nothingYet(s, text);

@@ -6098,6 +6098,7 @@ const TRUE_EMPTY = `
 # can go @ glass people → $0.00
 # can go @ glass send → $0.00
 # can go @ glass shift → $0.00
+# can leave now → $0.00
 # for # of Bitcoin → $0.05 $100
 # free → $0.00
 # in funding in the last ~ → $0.00

@@ -41,7 +41,7 @@ import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts
 import type { Back } from '../../plug/markets.ts';
 import type { Walk } from '../../plug/waits.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote, type SafeNote } from '../columns/alone.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote, useUnconfirmed, type SafeNote } from '../columns/alone.ts';
 import { leads, sells, sendable } from '../columns/can.ts';
 import {
   Away,
@@ -364,7 +364,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     lastTrades = useLastTrades(),
     last = reading ? null : lastTrades,
     positions = known(plug.positions.read()),
-    { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
+    { need, repairs, calm, unsure: calmBefore } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     standing = need.filter(isStanding),
     who = known(plug.who.read()),
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug),
@@ -526,7 +526,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             ) : null
           ) : quiet && trades.length && !who?.next?.wallet ? (
             <Quiet trades calm={calm} />
-          ) : need.length || (!first.visible && calm) ? (
+          ) : need.length || (!first.visible && (calm || calmBefore)) ? (
             <Needs all={need} trades={trades.length > 0} />
           ) : null}
           <Received />
@@ -932,7 +932,9 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
   const plug = usePlug(),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
-    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
+    unread = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
+    unsure = useUnconfirmed(plug, trades),
+    why = unread ?? unsure,
     walk = useAlone(plug, trades && !all.length && !why && !!who?.next?.wallet),
     safe = useSafeNote(plug);
   if (all.length)
