@@ -1,7 +1,6 @@
 t = await home('phone'); page = t.page;
-print(page.url());
-if (!/42,000/.test(await page.locator('body').innerText())) { await page.goto('https://app.local-test.invalid/coin/BTC'); await page.waitForTimeout(4000); }
-await page.getByText('42,000').first().tap();
-await page.waitForTimeout(1500);
-print((await page.locator('body').ariaSnapshot()).match(/- dialog[\s\S]{0,900}/)?.[0] ?? (await page.locator('body').innerText()).slice(0,600));
-print(await t.snap('phone-order'));
+const d = page.getByRole('dialog',{name:'Buy 0.00238 BTC'});
+if (!await d.isVisible().catch(()=>false)) await page.getByText('42,000').first().tap();
+await d.getByRole('textbox',{name:/^At/}).fill('41000');
+await page.waitForTimeout(800);
+print((await d.ariaSnapshot()).slice(-500));
