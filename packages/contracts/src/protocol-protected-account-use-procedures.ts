@@ -197,7 +197,12 @@ export const PROTOCOL_PROTECTED_ACCOUNT_SEND = defineProcedure({
   name: 'protocol.protectedAccount.send',
   kind: 'mutation',
   path: 'protectedAccount.send',
-  refusals: { ...AWAY, 'protocol.protected_account_call_refused': 'BAD_REQUEST' },
+  /** `call_refused`: it surely isn't on its way. After any other answer it can be. */
+  refusals: {
+    ...AWAY,
+    'protocol.protected_account_call_refused': 'BAD_REQUEST',
+    'protocol.protected_account_too_many': 'TOO_MANY_REQUESTS',
+  },
   input: z.object({ chainId, signed: hex.max(16_384) }),
   output: z.object({ hash }),
   samples: [
@@ -228,7 +233,7 @@ export const PROTOCOL_PROTECTED_ACCOUNT_LANDED = defineProcedure({
 const recovery = z.object({ chainId, account: address, newOwner: address, overrules: z.boolean(), deadline: time });
 const RECOVERY = { chainId: CHAIN, account: ACCOUNT, newOwner: KEY, overrules: false, deadline: 1_800_000_000 };
 const vouched = z.object({
-  /** Null: no such account, or its guardians can't do that. */
+  /** Null: no such account, its guardians can't do that, or the deadline has passed and nothing signed until then counts. */
   claim: units.nullable(),
   /** How many it takes. */
   threshold: z.number().int().nonnegative(),
