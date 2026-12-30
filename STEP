@@ -1,1 +1,8 @@
-print(JSON.stringify(kit.SIZES));
+const p = page;
+await p.getByRole('button',{name:/lunch/}).first().click(); await p.waitForTimeout(2000);
+await p.getByRole('button',{name:/^Pay \$12/}).click(); await p.waitForTimeout(5000);
+if (await p.getByRole('button',{name:'Pay again anyway'}).count()) { print('warned: ', (await p.locator('body').innerText()).match(/Look at this one first[\s\S]{0,120}/)?.[0]); await p.getByRole('button',{name:'Pay again anyway'}).click(); await p.waitForTimeout(4000); }
+const hold = p.getByRole('button',{name:/Hold to pay/}); await hold.hover(); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(25000);
+const x = await p.locator('body').innerText();
+print(x.split('Save it as a file')[1]?.slice(0,900)); print(x.match(/What moved lately[\s\S]{0,300}/)?.[0]);
+print(await t.snap('laptop-finished'));
