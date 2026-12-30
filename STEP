@@ -1,8 +1,5 @@
-const room = globalThis.__room;
-const hold = async () => { const h = page.getByRole('button',{name:/^Hold to pay/}); await h.scrollIntoViewIfNeeded(); await h.hover(); await page.mouse.down(); await kit.wait(2300); await page.mouse.up(); };
-globalThis.__hold = hold;
-await hold(); await kit.wait(2500); print('AFTER: ' + await room(page));
-await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(800);
-await globalThis.__form(); await page.getByRole('textbox',{name:/^They get/}).fill('5'); await globalThis.__pick(); 
+const st = globalThis.__st, room = globalThis.__room;
+await page.getByRole('textbox',{name:/^They get/}).fill('5'); await kit.wait(800); print(await st(page));
+if (await page.getByRole('button',{name:/^Review/}).count()===0) { await page.getByRole('button',{name:/^T @trader_2d5afdc6ae4f/}).first().click(); await kit.wait(800); await page.getByRole('textbox',{name:/^They get/}).fill('5'); await kit.wait(800); print(await st(page)); }
 await page.getByRole('button',{name:'Once',exact:true}).click(); await kit.wait(500);
 await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(2500); print('REVIEW ONCE: ' + await room(page)); await t.snap('once-while-repeat-goes');
