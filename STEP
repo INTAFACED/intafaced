@@ -1,7 +1,10 @@
-const g=page.getByRole('group',{name:'Try it on another coin'});
-print(await g.innerText());
-await g.getByRole('button',{name:'SOL'}).click();
-for(let i=0;i<60;i++){ await page.waitForTimeout(5000); const x=await page.locator('.lab-other').innerText(); if(!/Testing|Waiting/.test(x) && /SOL[\s\S]*[%$]/.test(x)) break; }
-print(await page.locator('.lab-other').innerText());
-print((await page.locator('.lab-hero').innerText()).slice(0,900));
-await t.snap('sol');
+for (const c of ['BTC','HYPE','ZEC','TAO','NEAR']){
+  const b=page.getByRole('group',{name:'Try it on another coin'}).getByRole('button',{name:c,exact:true});
+  if(!(await b.count())) continue;
+  await b.click();
+  for(let i=0;i<50;i++){ await page.waitForTimeout(5000); if((await page.locator('.lab-other').innerText()).match(new RegExp(c+'\\n[+−]'))) break; }
+}
+const x=await page.locator('.lab-other').innerText(); print(x);
+const down=x.match(/(\w+)\n[+−][\d.]+%\nheld −[\d.]+%/);
+print('down', down?.[0]);
+if(down){ await page.locator('.lab-other button.item',{hasText:down[1]}).first().click(); await page.waitForTimeout(3000); print((await page.locator('main.lab').innerText()).split('Every trade')[0]); await t.snap('holding-lost'); }
