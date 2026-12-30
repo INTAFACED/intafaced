@@ -1,5 +1,47 @@
-const seen = [];
-page.on('response', (r) => { if (/dayLines/i.test(r.url())) seen.push(r); });
+// The exchange's own half-hour candles, read through the app, in the place where this machine keeps none.
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`);
+await kit.settlePage(page);
+globalThis.lines = await page.evaluate(async () => {
+  const get = async (u) => { const r = await fetch(u); return r.ok ? r.json() : null; };
+  const list = await get('/api/v1/venue/tickers') ?? await get('/api/v1/venue/public-tickers');
+  const rows = (list?.value ?? list ?? []);
+  let ids = Array.isArray(rows) ? rows.map((r) => r.symbol) : [];
+  if (!ids.length) ids = ['BTC','ETH','SOL','HYPE','ZEC','ANT','PUMP','NEAR','LIT','VVV','STRK','XRP','DOGE','XMR','UNI','ENA','ONDO','AAVE','LINK','AVAX','SUI','BNB','ADA','TAO','WLD'].map((x) => x + '-PERP');
+  ids = ids.filter((x) => x.endsWith('-PERP')).slice(0, 60);
+  const out = {};
+  for (let i = 0; i < ids.length; i += 8)
+    await Promise.all(ids.slice(i, i + 8).map(async (id) => {
+      const a = await get(`/api/v1/venue/candles?symbol=${encodeURIComponent(id)}&interval=30m&limit=52`);
+      const v = a?.value; if (!v?.length) return;
+      const k = (n) => v.map((c) => c[n]);
+      out[id] = { readAt: new Date().toISOString(), openAt: k('openAt'), open: k('openPrice'), high: k('highPrice'), low: k('lowPrice'), close: k('closePrice'), volume: k('baseVolume') };
+    }));
+  return out;
+});
+print('markets with candles', Object.keys(lines).length);
+const patch = (body) => { const d = body?.result?.data; if (d && 'kept' in d) { d.kept = true; d.lines = lines; delete d.compact; d.asOf = new Date().toISOString(); } return body; };
+await page.route(/facts\.dayLines/, async (route) => {
+  const headers = { ...route.request().headers() }; delete headers['if-none-match'];
+  const r = await route.fetch({ headers }); const j = await r.json();
+  if (j.answers) j.answers.forEach((a) => a.body && patch(a.body)); else patch(j);
+  await route.fulfill({ response: r, json: j });
+});
 await page.reload(); await kit.settlePage(page);
-for (const r of seen.slice(0, 2)) print(r.request().method(), r.url().slice(0, 400), (await r.text()).slice(0, 300));
-print(seen.length);
+await page.getByRole('button', { name: 'Desks', exact: true }).click();
+await page.locator('.floating:popover-open').getByRole('button', { name: /^Pro\b/ }).first().click();
+await page.locator('.box .head').getByText('Scanner', { exact: true }).first().click();
+const s = page.locator('.scanner').first(), pop = page.locator('.scanPop:popover-open');
+await s.locator('tbody tr').first().waitFor({ timeout: 15000 });
+await kit.wait(3500);
+print((await kit.squash(s.locator('.scroll'))).slice(0, 500));
+await s.locator('.scanFace').click();
+await pop.getByRole('button', { name: 'Breakouts', exact: true }).click();
+await pop.getByLabel('Name of this scan').fill('Morning Breakouts');
+await kit.wait(300);
+print(await kit.squash(pop.locator('.asks')), await kit.squash(pop.locator('.scanSum')));
+await t.snap('real-pop');
+await pop.getByRole('button', { name: 'Save', exact: true }).click();
+print((await kit.squash(s.locator('.scroll'))).slice(0, 600));
+print(await kit.squash(s.locator('.whyLine')));
+await t.snap('real');
