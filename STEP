@@ -1,0 +1,8 @@
+await kit.room('people-pay');
+globalThis.P = {}; 
+for (const k of ['b', 'c']) { const x = await kit.openTester({ size: k === 'b' ? 'phone' : 'laptop', shotName: (n) => `${k}-${n}.webp` }), who = kit.freshTester(); await kit.signUp(x, who); x.user = (await kit.getFunded(x)).address.toLowerCase(); P[k] = x; P['who' + k] = who; }
+const h = await open('phone'); P.h = h;
+const nameOf = async (x) => { await x.page.goto(kit.PUBLIC + '/account'); await kit.settlePage(x.page); return /trader_[0-9a-z]+/.exec(await kit.squash(x.page.locator('body')))?.[0]; };
+P.nb = await nameOf(P.b); P.nc = await nameOf(P.c); print(P.nb, P.nc);
+await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(1500); await h.snap('money');
+await h.page.getByRole('button', { name: 'Choose a name' }).tap(); await kit.wait(2000); await h.snap('name'); print(await kit.pressable(h.page));
