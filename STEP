@@ -1,0 +1,6 @@
+await t.go('/lab').catch(e=>print(e.message));
+if (!page.url().includes('/lab')) await page.goto(new URL('/lab', page.url()).href);
+await page.waitForTimeout(3000);
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,3000));
+await t.snap('lab-laptop');
