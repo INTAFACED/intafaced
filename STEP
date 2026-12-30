@@ -1,5 +1,21 @@
-print(page.url());
-const seen = [];
-const h = ws => { ws.on('framereceived', f => { const s=String(f.payload); if (/candle/i.test(s.slice(0,200)) && seen.length<4) seen.push(ws.url()+' :: '+s.slice(0,500)); }); };
-page.on('websocket', h);
-print(await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/candle|info|ws|hyper|exchange/i.test(n)).slice(0,20).join('\n')));
+const tap = `(() => {
+  if (window.__tap) return;
+  const T = window.__tap = { socks: [], frozen: false, seen: [] };
+  const Real = window.WebSocket;
+  window.WebSocket = class extends Real {
+    constructor(...a) {
+      super(...a); T.socks.push(this);
+      this.addEventListener('message', (e) => {
+        if (e.__mine) return;
+        const s = String(e.data);
+        if (s.includes('candles')) {
+          if (T.frozen) { e.stopImmediatePropagation(); return; }
+          T.seen.push({ s, ws: this }); if (T.seen.length > 60) T.seen.shift();
+        }
+      });
+    }
+  };
+})()`;
+await page.addInitScript(tap);
+await page.reload(); await page.waitForTimeout(10000);
+print(await page.evaluate(()=>({n:__tap.socks.length, urls:__tap.socks.map(s=>s.url), seen:__tap.seen.slice(-3).map(x=>x.s.slice(0,600))})));
