@@ -1,1 +1,3 @@
-print(Math.round((Date.now()-t0)/1000), await txt(t.page,'.fo-looks'))
+const p = t.page; print(Math.round((Date.now() - t0) / 1000), await txt(p, '.fo-looks'));
+const l = p.locator('.fo-looks button'); await l.nth(2).click(); await kit.wait(1500);
+print(await txt(p, '.fo-hero')); await t.snap('e-good');
