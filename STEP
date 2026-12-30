@@ -1,6 +1,7 @@
 page.setDefaultTimeout(8000);
-const u = await page.evaluate(() => performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/strateg|quant|trpc|\/v1\//i.test(n)).slice(-12));
-print(u.map(x=>x.replace(/0x[0-9a-fA-F]{8,}/g,'0x..').slice(0,150)));
-print(seen.log);
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = a.indexOf('What your wallet may be asked for'); print(a.slice(Math.max(0,i-300), i+500));
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>/trade|Take|Again|Go on|Start/i.test(x)).slice(0,12));
+await page.waitForTimeout(15000);
+await t.snap('14-starting');
+const u = await page.evaluate(() => performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/strategyRuns|strategy/i.test(n)).length);
+print('strategy requests', u, seen.log);
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>/trade|Take|Again|Go on|Start|Sign|Yes|Allow/i.test(x)).slice(0,12));
+print(await page.getByRole('dialog').allInnerTexts().then(x=>x.join(' ').replace(/\n+/g,' | ').slice(0,400)));
