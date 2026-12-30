@@ -1,0 +1,10 @@
+if(kit.readStatus().sha!=='b59b64a44996fc7cf20ced966067f148f3ae86f4'||new URL(page.url()).hostname!=='app.local-test.invalid')throw Error('isolated TEST only');
+const nav=async path=>{await page.goto(kit.PUBLIC+path);await t.settle()};
+const range=page.getByLabel('How far back',{exact:true}).first();
+const choice=async()=>print('span',await range.evaluate(el=>[el.tagName,[...el.querySelectorAll('button,[role=tab],[role=radio]')].map(e=>[e.innerText,e.getAttribute('aria-pressed'),e.getAttribute('aria-selected'),e.getAttribute('aria-checked')])]).catch(()=>null));
+await page.setViewportSize({width:5120,height:1440});await nav('/trade/futures?from=film&layout=pro&place=positions');
+await page.keyboard.press('Control+k');
+const prompt=page.getByRole('combobox').filter({visible:true}).last();
+for(const q of ["Why can't I withdraw?",'What is my leverage?','Which trades lose money','What can hurt me?']){
+await prompt.fill('');await prompt.fill(q);await kit.wait(2100);print(q,(await kit.squash(page.locator('.found, .inkbody').filter({visible:true}).last())).slice(0,220));}
+await page.keyboard.press('Shift+Escape');await kit.wait(750);
