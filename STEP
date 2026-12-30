@@ -1,3 +1,10 @@
 const q = globalThis.q;
-print(q.url()); print((await q.locator('body').innerText()).replace(/\s+/g,' ').slice(-900));
-await q.screenshot({path:'/tmp/w207/gh/q-now.png'});
+await q.goto('https://app.local-test.invalid/home'); await q.waitForTimeout(7000);
+await q.getByRole('button',{name:/Protect your money/}).first().dispatchEvent('click'); await q.waitForTimeout(3000);
+print((await q.locator('body').innerText()).replace(/\s+/g,' ').split('Activity').slice(-1)[0].slice(0,500));
+const mk = q.getByRole('button',{name:'Make my main key'});
+if (await mk.count()) { await mk.dispatchEvent('click'); await q.waitForTimeout(12000); }
+const f = q.locator('input[aria-label^="A friend"]');
+for (const c of ['11','22','33']) { await f.fill('0x'+c.repeat(20)); await f.press('Enter'); await q.waitForTimeout(1500); }
+const sheet = q.locator('[role=dialog],dialog,section,div').filter({has:f}).filter({has:q.getByRole('button',{name:'Look at it once more'})}).last();
+print((await sheet.innerText()).replace(/\s+/g,' ').slice(0,900));
