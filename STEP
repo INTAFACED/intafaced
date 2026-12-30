@@ -1,2 +1,4 @@
-await page.mouse.click(1203,240); await page.waitForTimeout(2000);
-await t.snap('ro-ticked');
+t = await home('phone'); page=t.page; await page.waitForTimeout(4000);
+await t.snap('home');
+print(await page.getByRole('button').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').slice(0,40)).filter(Boolean).slice(0,40)));
+print(await page.getByRole('tab').allInnerTexts());
