@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:/^Done/}).click().catch(e=>print(e.message.slice(0,80)));
+await page.getByRole('button',{name:'Go back'}).click();
+print(await t.long('BTC', 100, { limit: 42000, stop: false }));
+print(await t.long('ETH', 100, { limit: 1400, stop: false }));
 await page.getByText('Open orders',{exact:false}).first().click(); await page.waitForTimeout(800);
 await page.getByRole('button',{name:'Cancel all',exact:true}).click(); await page.waitForTimeout(1500);
 print((await page.locator('body').ariaSnapshot()).match(/- dialog[\s\S]{0,900}/)?.[0] ?? 'no dialog');
