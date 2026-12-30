@@ -6,6 +6,7 @@ import { centsTo } from '../../base/total.ts';
 import type { Dec, Time } from '../../plug.ts';
 import type { LabCheck, LabKept, LabNumber, LabRates, LabResult, LabRow, LabStep, LabTest, LabTrade, LabVerdict } from '../../plug/lab.ts';
 
+const inCents = (of: Dec): Dec => round(of, 2, 'half-up');
 const withDollar = (said: string): string => (/^[+−-]/.test(said) ? `${said[0]}$${said.slice(1)}` : `$${said}`);
 /** Whole dollars from ten on, cents below: "$214", "$3.20". */
 export const dollars = (of: Dec, plus = false): string =>
@@ -27,13 +28,24 @@ export const lastDay = (until: Time): string => day(until - 1);
 export const daysWords = (from: Time, until: Time): string =>
   `${yearOf(from, 'UTC') === yearOf(until - 1, 'UTC') ? shortDay(from) : day(from)} to ${lastDay(until)}`;
 
+/**
+ * How the amounts of one answer are written: what it made, what costs took and what is left. In whole dollars as long as those come to each other for
+ * somebody who adds them up, otherwise all three in the cents of the cost table, which always do.
+ */
+function amountsIn(r: Pick<LabResult, 'net' | 'gross'>): (of: Dec) => string {
+  const [made, left, took] = [inCents(r.gross), inCents(r.net), costsOf(r)] as const,
+    whole = (of: Dec): Dec => round(of, 0, 'half-up'),
+    small = [made, left, took].some((x) => !isZero(x) && cmp(abs(x), '10') < 0),
+    places = !small && cmp(sub(whole(made), whole(left)), whole(took)) === 0 ? 0 : 2;
+  return (of) => withDollar(money(abs(inCents(of)), { places }));
+}
 /** The answer in three pieces, so that the figure in it can be lit: "After costs this would have", "lost $214", "of $1,000." */
-export function answerOf(r: Pick<LabResult, 'net' | 'start' | 'trades' | 'trust'>): readonly [string, string, string] {
+export function answerOf(r: Pick<LabResult, 'net' | 'gross' | 'start' | 'trades' | 'trust'>): readonly [string, string, string] {
   if (r.trades === 0) return ['This idea', 'never traded', 'on any of these days.'];
   const s = sign(round(r.net, 2, 'half-up')),
     begins = isReal(r) ? 'After costs this would have' : 'Without real costs this would have';
   if (s === 0) return [begins, 'made nothing', `on ${dollars(r.start)}.`];
-  return [begins, `${s < 0 ? 'lost' : 'made'} ${dollars(abs(r.net))}`, `${s < 0 ? 'of' : 'on'} ${dollars(r.start)}.`];
+  return [begins, `${s < 0 ? 'lost' : 'made'} ${amountsIn(r)(r.net)}`, `${s < 0 ? 'of' : 'on'} ${dollars(r.start)}.`];
 }
 /** False: a cost was given lower than anybody pays. Such a result has no colour and no praise, only the reason why it is worth nothing. */
 export const isReal = (r: Pick<LabResult, 'trust'>): boolean => r.trust?.realCosts !== false;
@@ -53,7 +65,7 @@ export function missedWords({ skipped, trades, list }: Pick<LabResult, 'skipped'
   return why ? `${more}: ${why}.` : `${more}.`;
 }
 /** All costs together, in the cents between "Before any cost" and "What is left" as those two are written. */
-export const costsOf = (r: Pick<LabResult, 'net' | 'gross'>): Dec => sub(round(r.gross, 2, 'half-up'), round(r.net, 2, 'half-up'));
+export const costsOf = (r: Pick<LabResult, 'net' | 'gross'>): Dec => sub(inCents(r.gross), inCents(r.net));
 /** What doing nothing would have done: every answer is measured against it. */
 export function heldWords(held: Dec, name: string): string {
   const s = sign(round(held, 2, 'half-up'));
@@ -64,13 +76,14 @@ export function whyWords(r: Pick<LabResult, 'net' | 'gross' | 'trades'>): string
   if (r.trades === 0) return null;
   const before = sign(round(r.gross, 2, 'half-up')),
     took = costsOf(r),
-    cost = dollars(abs(took));
+    said = amountsIn(r),
+    cost = said(took);
   if (sign(took) < 0)
-    return `Before costs it ${before < 0 ? 'lost' : 'made'} ${dollars(abs(r.gross))}, and funding paid it more than it was charged.`;
-  if (before > 0 && sign(r.net) < 0) return `The idea itself made ${dollars(r.gross)}. Costs took ${cost}.`;
-  if (before > 0) return `Costs took ${cost} of the ${dollars(r.gross)} it made.`;
+    return `Before costs it ${before < 0 ? 'lost' : 'made'} ${said(r.gross)}, and funding paid it more than it was charged.`;
+  if (before > 0 && sign(r.net) < 0) return `The idea itself made ${said(r.gross)}. Costs took ${cost}.`;
+  if (before > 0) return `Costs took ${cost} of the ${said(r.gross)} it made.`;
   if (before === 0) return `The idea itself made nothing, and costs took ${cost}.`;
-  return `It lost ${dollars(abs(r.gross))} before any cost, and costs took another ${cost}.`;
+  return `It lost ${said(r.gross)} before any cost, and costs took another ${cost}.`;
 }
 /** The whole answer as somebody says it to a friend. */
 export function toldWords(t: LabTest, r: LabResult, name: string): string {
