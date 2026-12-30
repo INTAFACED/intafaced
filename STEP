@@ -1,10 +1,8 @@
-await kit.clock('2027-01-13T00:30:00Z');
-const p = B.page;
-await p.reload(); await p.waitForTimeout(8000);
-if (!(await p.getByText(/ran out/).first().isVisible().catch(()=>false))) { if (!(await p.getByRole('button',{name:'I lost my main key'}).first().isVisible())) await p.getByRole('button',{name:/Protected money|Something waits/}).first().click({timeout:12000}).catch(e=>print(kit.why(e))); await p.getByRole('button',{name:'I lost my main key'}).first().click({timeout:12000}).catch(e=>print(kit.why(e))); }
-await p.waitForTimeout(5000); await B.snap('ranout2');
-const tail = async () => { const b=await p.locator('body').innerText(); return b.slice(b.lastIndexOf('I lost my main key')).slice(0,800).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'); };
-print(await tail());
-const again = p.getByRole('button',{name:/Ask them again|Ask my friends again|Ask again/});
-print('ask-again buttons', await again.count());
-if (await again.count()) { await again.first().click(); await p.getByRole('button',{name:/Send my link|Copy my link/}).waitFor({timeout:30000}); await p.waitForTimeout(2000); await B.snap('asked-again'); print('AFTER:', await tail()); }
+const p = C.page;
+await p.goto(kit.PUBLIC+'/home'); await p.waitForTimeout(9000);
+const last = DACC.slice(-4).toLowerCase(), own = C.madeWallet();
+let b=await p.locator('body').innerText(); print('home mentions the typed account:', b.toLowerCase().includes(last));
+await p.getByRole('button',{name:'Your account'}).first().click({timeout:12000}); await p.waitForTimeout(8000); await C.snap('stranger-account');
+b=await p.locator('body').innerText(); print('account page mentions it:', b.toLowerCase().includes(last)); print(b.slice(b.lastIndexOf('Your account')).slice(0,500).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
+const door = p.locator('button.k-door').filter({hasText:/waits|Protected|protected/}).first();
+if (await door.count()) { await door.click(); await p.waitForTimeout(5000); await C.snap('stranger-protected'); b=await p.locator('body').innerText(); print('protected page mentions it:', b.toLowerCase().includes(last)); }
