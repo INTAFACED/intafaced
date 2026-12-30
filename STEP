@@ -1,4 +1,7 @@
-await page.keyboard.press('Escape');
-await kit.wait(2500);
-await t.snap('after-esc');
-print(await page.evaluate(() => { const t=document.querySelector('.workArea .ticket'); return {text:t.innerText.replace(/\s+/g,' ').slice(0,500), inputs:[...t.querySelectorAll('input,select')].map(i=>[i.getAttribute('aria-label')||i.placeholder||i.name||i.type, i.value])}; }));
+const h = await home('laptop'); const pg = h.page;
+const label = () => pg.evaluate(() => [...document.querySelectorAll('.workArea .ticket')].map(t=>t.dataset.market+':'+(t.querySelector('form.orderForm [data-label]')?.getAttribute('data-label'))+':'+(t.querySelector('form.orderForm input')?.value)));
+await pg.getByRole('button',{name:'Desk'}).or(pg.getByRole('link',{name:'Desk'})).first().click().catch(e=>print('nodeskbtn'));
+for (let i=0;i<6;i++){ await kit.wait(1500); print(i, await label()); }
+await pg.evaluate(()=>{ window.__log=[]; const read=()=>[...document.querySelectorAll('.workArea .ticket')].map(t=>t.dataset.market+':'+t.querySelector('form.orderForm [data-label]')?.getAttribute('data-label')).join(); let last=''; new MutationObserver(()=>{const v=read(); if(v!==last){last=v; window.__log.push([Math.round(performance.now()), v]);}}).observe(document.body,{subtree:true,childList:true,attributes:true}); });
+await pg.keyboard.press('Control+k'); await pg.keyboard.type('compare btc eth',{delay:30}); await kit.wait(2500); await pg.keyboard.press('Enter'); await kit.wait(4000);
+print('eth', await label(), await pg.evaluate(()=>window.__log));
