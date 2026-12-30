@@ -1238,7 +1238,7 @@ describe(`${ROUNDS} random rounds from seed ${SEED}`, () => {
     if (typeof value !== 'string') return value;
     const digits = [...value].flatMap((x, i) => (/[0-9a-f]/i.test(x) && i !== 1 ? [i] : []));
     const [at] = digits.slice(r.whole(0, Math.max(0, digits.length - 1)));
-    const other = /^0x/.test(value) ? r.one(['0', '1', '7', 'a', 'f']) : r.one(['0', '1', '5', '9']);
+    const other = value.startsWith('0x') ? r.one(['0', '1', '7', 'a', 'f']) : r.one(['0', '1', '5', '9']);
     return at === undefined ? value : `${value.slice(0, at)}${other}${value.slice(at + 1)}`;
   }
 
