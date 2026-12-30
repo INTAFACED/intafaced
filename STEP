@@ -1,9 +1,7 @@
 const p = B.page;
-globalThis.oldKey = await p.evaluate(()=>{ const o={}; for (const k of Object.keys(localStorage)) if (/main-key/.test(k)) { o[k]=localStorage.getItem(k); localStorage.removeItem(k); } return o; });
-await p.reload();
-await p.getByRole('button',{name:/Protected money|Protect your money/}).first().click();
-await p.getByRole('button',{name:'I lost my main key'}).first().click();
-await p.getByRole('button',{name:'Make a new main key'}).click();
+const lost = p.getByRole('button',{name:'I lost my main key'}).first(), make = p.getByRole('button',{name:'Make a new main key'});
+if (!(await make.isVisible())) await lost.click({timeout:8000});
+await make.click({timeout:12000});
 const send = p.getByRole('button',{name:/Send my link|Copy my link/}); await send.waitFor({timeout:30000});
 await p.evaluate(()=>{ navigator.share=(o)=>{window.__shared=o.url;return Promise.resolve();}; navigator.clipboard.writeText=(s)=>{window.__shared=s;return Promise.resolve();}; });
 await send.click(); await p.waitForTimeout(800);
