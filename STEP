@@ -22,8 +22,12 @@ const lab = async (page) => {
   });
 };
 const WORDS = 'Buy BTC on the 1 hour chart when the 8 EMA crosses above the 21 EMA, $400 a trade, sell when it crosses back below, stop at 3%';
-const K = kit;
+const K = kit, who = kit.freshTester();
+const a = await kit.openTester({ size: 'laptop' }); await kit.signUp(a, who); await a.ctx.close();
 const v = await kit.openTester({ size: 'laptop' }); const p = v.page; await lab(p); await p.goto(K.PUBLIC + '/lab'); await p.waitForTimeout(3500);
-print(await p.locator('main.lab').innerText().then((x) => x.slice(0, 400)).catch(async () => p.url() + ' ' + (await p.locator('body').innerText()).slice(0, 500)));
-await p.locator('.lab-say textarea').fill('buy ETH when it falls 4% in a day, stop at 3%'); await v.snap('visitor'); await p.getByRole('button', { name: 'Sign in to test it' }).click(); await p.waitForTimeout(3000); print(p.url()); await v.snap('door'); print((await p.locator('body').innerText()).slice(0, 700));
-print(Object.keys(kit).join());
+let asked = 0; p.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/api/lab')) asked++; });
+await p.locator('.lab-say textarea').fill('buy ETH when it falls 4% in a day, stop at 3%'); await p.getByRole('button', { name: 'Sign in to test it' }).click(); await p.waitForTimeout(2500);
+await K.btn(p, 'Password').click(); await K.field(p, 'Email, phone or handle').fill(who.email); await K.field(p, 'Password').fill(who.password); await K.btn(p, 'Sign in').click();
+await p.waitForTimeout(4000);
+if (await p.getByRole('heading', { name: 'New on this browser', exact: true }).isVisible()) await K.field(p, 'The 6 digits').fill(await v.mailedCode(who.email, 'new-device-code'));
+await p.waitForTimeout(6000); print(p.url()); print('kept: ' + await p.locator('.lab-say textarea').inputValue().catch((e) => 'no field')); print('button: ' + (await p.locator('.lab-go').innerText().catch(() => 'none'))); print('asked by itself: ' + asked); await v.snap('returned');
