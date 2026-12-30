@@ -1,6 +1,6 @@
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Desk',exact:true}).or(page.getByRole('link',{name:'Desk',exact:true})).first().click();
+await page.getByRole('button',{name:'Open the desk'}).first().click();
 await page.waitForTimeout(5000);
 print('URL', page.url());
 await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
