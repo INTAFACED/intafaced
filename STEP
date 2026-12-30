@@ -1,8 +1,7 @@
-const r=page.locator('.receipt');
-const say=async l=>print(l+': '+(await r.innerText({timeout:2000}).catch(()=> 'none')).replace(/\n+/g,' | ').slice(0,200));
-await say('still unread'); await t.snap('flip-half-unread');
-await page.context().unroute('**/venue/submit*').catch(()=>{});
-await page.unrouteAll({behavior:'ignoreErrors'}).catch(e=>print(e.message));
-const t1=Date.now();
-for(const s of [2,5,10,30]){await page.waitForTimeout(Math.max(0,s*1000+t1-Date.now())); await say('+'+s+'s after');}
-await t.snap('flip-half-none');
+await page.locator('.window.review').getByRole('button',{name:'Done'}).click().catch(()=>{});
+const p=await home('phone'), ph=p.page; await ph.reload(); await ph.waitForTimeout(2500);
+print(await p.long('BTC',1000,{stop:45000}).catch(e=>e.message));
+await ph.waitForTimeout(2000);
+print('rev buttons '+await ph.getByRole('button',{name:/Reverse/}).count());
+print(JSON.stringify((await ph.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,30)));
+await p.snap('after-long');
