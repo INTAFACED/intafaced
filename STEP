@@ -57,33 +57,31 @@ const setDraft=async(n,c)=>{const f=form(n),short=c==='BTC',b=name=>f.getByRole(
 await b(short?'Sell / Short':'Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('combobox',{name:'Size in'});if(!/USDC/.test(await txt(u))){await u.click();await page.locator('[data-unit="quote"]:visible').click()}await W(350);
 await fill('Size',short?'731':'237');await fill('Limit price',short?'51234':'2901');await fill(short?'Auto-close price':'Auto-sell price',short?'53789':'2803');await W(450)};
 try{
-await kit.price('ETH',3000);await kit.price('BTC',50000);
-await page.setViewportSize({width:1920,height:1080});
-const now=()=>Date.now();const start=now();
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP');await attach();
-const fits=page.locator('.study.fits:visible').first(), picked=fits.locator('tbody tr.selected'),cap=fits.locator('.fitHow');
-await one.waitFor({timeout:18000});await picked.waitFor({timeout:16000});await W(500);print('desk ms',now()-start);
-const observe=async label=>{
-const state=await fits.evaluate(e=>({rules:e.querySelector('.fitHow')?.innerText,m:e.querySelector('tr.selected b')?.textContent,cells:[...e.querySelectorAll('tr.selected td')].map(c=>c.textContent.trim()),rows:e.querySelectorAll('tbody tr').length,buttons:[...e.querySelectorAll('tbody button[aria-label]')].map(b=>b.getAttribute('aria-label'))}));
-print(label,state,await draft(),'permission needed',/Allow trading/i.test(await txt(one)));return state};
-const prove=async(label,s)=>{
- const row=await observe(label);check(row.rules.includes('1× '+s)&&row.rules.includes('$500')&&row.rules.includes('2% stop')&&row.m==='ETH'&&row.rows===12&&row.buttons.length===12&&row.buttons.every(x=>x.endsWith(s+' at 1×')),'all twelve agree on '+s);
- check(row.cells[7]===(s==='short'?'3,060.0':'2,940.0'),'own 2% stop agrees');
- check(await cap.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.querySelector('span').getClientRects().length>0),'basis visible without clipping');
-};
-const turn=async(word,s)=>{ const n=now();await btn(word).click();const click=now()-n;const ok=await cap.getByText('× '+s,{exact:false}).waitFor({timeout:7000}).then(()=>true,()=>false);print('turn',s,{ok,click,elapsed:now()-n});await prove(s,s);};
-await prove('first','long');await turn('Sell / Short','short');
-await btn(/^market$/i).click();await quote();await field('Size').fill('300');await W(400);await prove('entered','short');
-await turn('Buy / Long','long');await turn('Sell / Short','short');
-await field('Size').fill('');await W(150);await prove('empty','short');
-await field('Size').fill('0');await W(150);await prove('zero','short');
-await field('Size').fill('300');await W(150);await prove('restored','short');
-await page.locator('.marginFace:visible').first().click();
-await page.locator('.marginChoices').getByRole('button',{name:'5×',exact:true}).click();
-await K('Escape');await W(280);await prove('higher leverage','short');
-check((await field('Size').inputValue())==='300'&&/Allow trading/i.test(await txt(one)),'draft and permission unchanged');
-const switchMarket=async c=>{await K('Control+k');await page.keyboard.type(c.toLowerCase(),{delay:45});await W(800);check((await txt(dial)).includes('Open '+c),'offered '+c);await K('Enter',950);await expectMarket(c);print('market switch',await draft(),(await txt(cap)))};
-await switchMarket('BTC');check((await txt(cap)).includes('1× long'),'other market independent');await switchMarket('ETH');await prove('returned','short');check((await field('Size').inputValue())==='300','300 resumed');
-const trial=picked.locator('button[aria-label]');print('try enabled',await trial.isEnabled());if(await trial.isEnabled()){await trial.click();await W(750);print('applied',await draft());check((await field('Size').inputValue())==='500'&&(await draft()).pressed.includes('Sell / Short'),'Try copies the example only');}
+const tab=n=>page.locator('[data-tab="'+ID(n)+'"]:visible');
+const stack=async()=>{const b=page.locator('.box[data-box="ticket2"]:visible'), dest=await page.locator('.box[data-box="ticket1"]:visible').boundingBox();
+const pt=await b.evaluate(e=>{const r=e.getBoundingClientRect();for(let y=r.y+5;y<r.y+33;y+=5)for(let x=r.x+12;x<r.right-8;x+=5){const h=document.elementFromPoint(x,y);if(h?.closest('[data-tab],.head,.tools,.strip')&&(!h.closest('button,select,input,label,[popover]')||h.closest('[data-tab]')))return [x,y,h.className]}});
+print('tab drag',pt,dest);check(!!pt,'found handle');await page.mouse.move(pt[0],pt[1]);await page.mouse.down();try{await page.mouse.move(dest.x+dest.width*.48,dest.y+dest.height*.45,{steps:24});await W(300);print('target',await page.locator('.landing:visible').allInnerTexts());check(!!await page.locator('.landing[data-onto=true]:visible').count(),'tab drop target')}finally{await page.mouse.up()}await W(850);check(await tab(1).isVisible()&&await tab(2).isVisible(),'true sibling tabs')};
+await page.setViewportSize({width:2200,height:1500});await W(500);
+const cap=page.locator('.study.fits:visible .fitHow').first();
+const header=async tag=>print(tag,await forms(),await cap.isVisible()?await txt(cap):'no study',await page.locator('.ledger:visible .pending').allInnerTexts());
+await header('before duplicate');
+await menu(1).click();await page.getByRole('button',{name:/^Duplicate/}).click();await W(950);await header('duplicated');
+if((await form(2).getAttribute('aria-label'))!=='Order for ETH-PERP')await setMarket(2,'ETH',true);
+const unit2=form(2).getByRole('combobox',{name:'Size in'});if(!/USDC/.test(await txt(unit2))){await unit2.click();await page.locator('[data-unit="quote"]:visible').click()}
+await form(2).getByRole('button',{name:'Buy / Long',exact:true}).click();await form(2).locator('[data-label="Size"] input').fill('421');await W(300);
+await header('conflict');
+check((await forms()).filter(x=>x.shown&&x.market==='Order for ETH-PERP').length===2,'two ETH drafts');
+check(!await cap.isVisible()&&await page.getByText('Show a single ETH ticket to compare order sizes.').first().isVisible(),'no arbitrary study direction with competing tickets');
+await stack();await header('stacked');
+for(const n of [1,2,1,2]){
+ await tab(n).click();await W(450);const side=n===1?'short':'long';
+ await header('tab '+n);
+ check((await txt(cap)).includes('1× '+side),'active tab '+n+' supplies '+side);
+ check((await form(n).locator('[data-label="Size"] input').inputValue())===(n===1?'500':'421'),'retained size for '+n);
+}
+await page.locator('.study.fits:visible tr.selected button[aria-label]').first().click();await W(500);
+check((await form(2).locator('[data-label="Size"] input').inputValue())==='500','Try fills visible ticket');
+await tab(1).click();await W(660);await header('after hidden');
+check((await txt(cap)).includes('1× short')&&(await draft()).pressed.includes('Sell / Short'),'hidden draft never adopts the other example');
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
