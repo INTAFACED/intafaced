@@ -1,2 +1,2 @@
-await t.snap('frozen-refusal');
-const p = await home('phone').catch(async e => { print('sign-in note', e.message.slice(0,60)); return null; });
+const p = await home('phone').catch(()=>null);
+const P = p ? p.page : null; print('p', !!P);
