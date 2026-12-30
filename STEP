@@ -1,5 +1,4 @@
-await page.waitForTimeout(20000);
+await page.unroute('**/*', globalThis.startRoute);
+await page.waitForTimeout(15000);
 const s = await page.locator('body').innerText(); const i = s.indexOf('What your wallet may be asked for');
-print(s.slice(i < 0 ? 0 : i - 900).replace(/\n+/g, ' / ').slice(0, 1400));
-print(wire);
-print(await page.evaluate(() => performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => /api|trpc/.test(p)).slice(-25)));
+print(s.slice(i, i + 700).replace(/\n+/g, ' / '));
