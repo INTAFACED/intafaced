@@ -1,7 +1,16 @@
+await page.getByRole('dialog').last().getByRole('button',{name:/^Confirm buy/}).click();
+await page.waitForTimeout(4000);
+let b = await kit.venueBook(user); print(JSON.stringify(b.orders.map(o=>[o.side,o.type,o.timeInForce,o.postOnly,o.price,o.remaining,o.status,o.waitsForEntry])), JSON.stringify(b.positions.map(p=>p.size)));
+print(await t.snap('po-sent'));
+await page.keyboard.press('Escape');
 const f = page.getByRole('form',{name:'Order for SOL-PERP',exact:true});
-const lim = f.getByRole('textbox',{name:'Limit price'});
-await page.getByRole('button',{name:/^149\.97 /}).first().click(); await page.waitForTimeout(700);
-print('after size+pick', await lim.inputValue(), await f.getByRole('checkbox',{name:'Post only'}).isChecked());
-await f.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
-print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,700));
-print(await t.snap('po-review'));
+await f.getByRole('button',{name:'limit',exact:true}).click();
+const po = f.getByRole('checkbox',{name:'Post only'});
+print('after send postOnly=', await po.isChecked());
+await po.uncheck().catch(()=>{});
+for (const px of ['149.95','149.93']) { await page.getByRole('button',{name:new RegExp('^'+px.replace('.','\\.')+' ')}).first().click(); await page.waitForTimeout(700); print(px,'limit=',await f.getByRole('textbox',{name:'Limit price'}).inputValue(),'postOnly=',await po.isChecked()); }
+await page.getByRole('button',{name:'Cancel all'}).or(page.getByRole('button',{name:/^Cancel SOL/})).first().click().catch(e=>print('cancel', e.message.slice(0,100)));
+await page.waitForTimeout(2500);
+const c = page.getByRole('dialog').last().getByRole('button',{name:/^Confirm/});
+if (await c.count()) { await c.click(); await page.waitForTimeout(3000); }
+b = await kit.venueBook(user); print('end', JSON.stringify(b));
