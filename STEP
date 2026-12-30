@@ -1,8 +1,0 @@
-const r = third.page;
-await r.evaluate(() => { window.cut = 0; });
-await r.locator('.alone-start button[type=submit]').click();
-await r.waitForTimeout(12000);
-print('THEN ' + (await r.locator('.lab-answer').first().innerText()).replace(/\n+/g, ' | '));
-await r.goto(kit.PUBLIC + '/money');
-await r.waitForTimeout(5000);
-print('MONEY ' + (await r.locator('body').innerText()).replace(/\n+/g, ' | ').slice(80, 330));
