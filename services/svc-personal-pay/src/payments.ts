@@ -97,11 +97,12 @@ async function iPay(app: App, who: Who, id: string): Promise<PaymentView> {
 }
 const answer = async (app: App, who: Who, id: string): Promise<Payment> => paymentOf(app, await mine(app, who, id), who.id);
 
+type Words = { payment: Payment; paidTo: Address; toSign: ToSign[] };
 export async function createSend(
   app: App,
   who: Who,
   input: { id: string; to: string; amount: string; note: string; sawChange?: string | undefined },
-): Promise<{ payment: Payment; toSign: ToSign[] }> {
+): Promise<Words> {
   const me = await walletOf(app, who);
   const [units, hash] = [positive(input.amount), hashOf(['send', input.to, input.amount, input.note])];
   const known = async (db: Db) => {
@@ -127,15 +128,15 @@ export async function wordsFor(
   app: App,
   who: Who,
   { id, again = false, saw }: { id: string; again?: boolean; saw?: string | undefined },
-): Promise<{ payment: Payment; toSign: ToSign[] }> {
+): Promise<Words> {
   const row = await fromTheirWallet(app, who, await iPay(app, who, id));
-  const payment = paymentOf(app, row, who.id);
+  const [payment, paidTo] = [paymentOf(app, row, who.id), row.to_wallet];
   // Made before, and signed or over by now: the answer to the same call again is what became of it.
-  if (row.signature !== null || (again && row.outcome !== null)) return { payment, toSign: [] };
+  if (row.signature !== null || (again && row.outcome !== null)) return { payment, paidTo, toSign: [] };
   open(app, row);
   await lookedAt(app, [row], saw);
   await withMoney(app, { id: who.id, wallet: row.from_wallet }, (_, enough) => enough(BigInt(row.units)));
-  return { payment, toSign: [{ id: row.id, typedData: app.network.payData(termsOf(row)) }] };
+  return { payment, paidTo, toSign: [{ id: row.id, typedData: app.network.payData(termsOf(row)) }] };
 }
 /** Nobody gets the words for paying somebody else than they think: who has the name now is shown first, whoever typed or asked. */
 export async function lookedAt(app: App, rows: readonly PaymentView[], saw: string | undefined): Promise<void> {

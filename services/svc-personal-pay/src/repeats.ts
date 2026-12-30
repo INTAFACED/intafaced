@@ -40,7 +40,7 @@ export async function createRepeat(
   app: App,
   who: Who,
   input: { id: string; to: string; amount: string; note: string; every: Every; times: number; sawChange?: string | undefined },
-): Promise<{ repeat: Repeat; toSign: ToSign[] }> {
+): Promise<{ repeat: Repeat; paidTo: string; toSign: ToSign[] }> {
   const me = await walletOf(app, who);
   const [units, hash] = [positive(input.amount), hashOf(['repeat', input.to, input.amount, input.note, input.every, input.times])];
   const known = async (db: Db) => {
@@ -78,8 +78,11 @@ export async function createRepeat(
   const { repeat, payments } = await mineWith(app, who, input.id);
   const unsigned = payments.filter((p) => p.signature === null && p.outcome === null);
   await lookedAt(app, unsigned, input.sawChange);
+  const [first] = payments;
+  if (!first) throw new Error('a repeat without payments');
   return {
     repeat: repeatOf(app, repeat, payments),
+    paidTo: first.to_wallet,
     toSign: unsigned.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })),
   };
 }
