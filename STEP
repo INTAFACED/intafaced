@@ -1,5 +1,9 @@
-const st = () => page.evaluate(()=>{const a=document.activeElement; const d=[...document.querySelectorAll('[role=dialog],[role=listbox],[role=menu],[role=combobox]')].filter(e=>e.offsetParent!==null||e.getClientRects().length).map(e=>e.getAttribute('role')+':'+(e.getAttribute('aria-label')||'')+' '+e.innerText.replace(/\n+/g,' | ').slice(0,300)); return JSON.stringify({f:a?.tagName+' '+(a.getAttribute('aria-label')||a.placeholder||'')+' v='+a.value, d})});
+await t.go('/desk').catch(async e=>{print('go failed '+e.message); await page.getByRole('link',{name:/desk/i}).first().click();});
+await page.waitForTimeout(3000);
+print(page.url());
+await page.keyboard.press('Control+k'); await page.waitForTimeout(1500);
+const st = () => page.evaluate(()=>{const a=document.activeElement; const d=[...document.querySelectorAll('[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,500)); return JSON.stringify({f:a?.tagName+' '+(a.getAttribute('aria-label')||a.placeholder||'')+' v='+a.value, d})});
 print(await st());
-await page.keyboard.press('Control+k'); await page.waitForTimeout(800); print('after k', await st());
-await page.keyboard.type('dogecoin',{delay:40}); await page.waitForTimeout(800); print('typed', await st());
-await page.keyboard.press('Control+k'); await page.waitForTimeout(800); print('menu', await st());
+await page.keyboard.type('doge',{delay:60}); await page.waitForTimeout(1000); print(await st());
+await page.keyboard.press('Control+k'); await page.waitForTimeout(800); print(await st());
+await t.snap('desk-actions');
