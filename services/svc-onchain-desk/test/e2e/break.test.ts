@@ -442,7 +442,7 @@ describe('one order and the approval of another', () => {
     w.cow.solving = true;
     await w.chain.setPrice(1_890);
     await w.until('the new stop', async () => (await c.units(WETH)) === eth(2));
-    expect((await c.view()).balances[1]).toMatchObject({ allowedForPlans: '1', neededForPlans: '1', planApproval: 'right' });
+    expect((await c.judged()).balances[1]).toMatchObject({ allowedForPlans: '1', neededForPlans: '1', planApproval: 'right' });
     await w.chain.setPrice(1_790);
     await w.until('the earlier stop', async () => (await c.units(WETH)) === eth(1));
   });
@@ -453,9 +453,9 @@ describe('one order and the approval of another', () => {
     await c.untilPlan(plan.planId, 'the order', () => true);
     await w.chain.goTo(plan.firstAt + HOUR + 10);
     await c.untilPlan(plan.planId, 'its end', (p) => p.state === 'finished');
-    expect((await c.view()).balances[0]).toMatchObject({ allowedForPlans: '100', neededForPlans: '0', planApproval: 'high' });
+    expect((await c.judged()).balances[0]).toMatchObject({ allowedForPlans: '100', neededForPlans: '0', planApproval: 'high' });
     await c.do((await w.ok<{ steps: Step[] }>('POST', `/v1/wallets/${c.address}/approval`, { to: 'needed' })).steps);
-    expect((await c.view()).balances[0]).toMatchObject({ allowedForPlans: '0', planApproval: 'right' });
+    expect((await c.judged()).balances[0]).toMatchObject({ allowedForPlans: '0', planApproval: 'right' });
   });
 
   it('orders whose account lets CoW take nothing need nothing, and what waits there can come home', async () => {
@@ -474,7 +474,7 @@ describe('one order and the approval of another', () => {
       },
       { label: '', to: USDC.address, data: approve(USDC.address, COW.poller.address, 0n).callData, value: '0', onlyIf: null },
     ]);
-    const { balances, plans } = await c.view();
+    const { balances, plans } = await c.judged();
     expect(balances[0]).toMatchObject({ allowedForPlans: '0', neededForPlans: '0', planApproval: 'right', home: 'free' });
     expect(plans[0]!.note).toContain('cannot trade');
     expect((await w.ok('POST', `/v1/wallets/${c.address}/approval`, { to: 'needed' })).steps).toEqual([]);
@@ -780,7 +780,7 @@ describe('orders that this desk could not have made, and orders that were cancel
     await w.chain.setPrice(1_790);
     await w.rounds(10);
     await w.settled();
-    const { plans, balances } = await c.view();
+    const { plans, balances } = await c.judged();
     expect(plans[0]).toMatchObject({ id, state: 'stopped', partsFilled: 0, canStop: true, parts: [{ state: 'cancelled', fill: null }] });
     expect(balances[1]).toMatchObject({ wallet: '2', neededForPlans: '0', planApproval: 'high' });
     expect(w.cow.posts).not.toContain(uid);

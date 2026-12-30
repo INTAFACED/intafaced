@@ -32,7 +32,7 @@ describe('whose a wallet is', () => {
     const { typedData, at } = await proofFor(c, 'anna');
     const signature = await c.sign(typedData);
     expect((await hand(c, 'ben', { at, signature })).body.error?.code).toBe('onchain_desk.signature_invalid');
-    expect((await hand(c, 'anna', { at: at + 1, signature })).body.error?.code).toBe('onchain_desk.signature_invalid');
+    expect((await hand(c, 'anna', { at: at - 1, signature })).body.error?.code).toBe('onchain_desk.signature_invalid');
     const other = await fresh();
     expect((await hand(c, 'anna', { at, signature: await other.sign(typedData) })).body.error?.code).toBe('onchain_desk.signature_invalid');
     expect((await hand(c, 'anna', { at, signature: '0x' })).body.error?.code).toBe('onchain_desk.signature_invalid');
@@ -48,6 +48,21 @@ describe('whose a wallet is', () => {
     expect((await hand(c, 'anna', { at, signature })).body.error?.code).toBe('onchain_desk.proof_expired');
     expect((await w.call('GET', `/v1/wallets/${c.address}`, undefined, 'anna')).status).toBe(403);
     expect((await hand(c, 'anna', { at: at - 3_600, signature })).body.error?.code).toBe('onchain_desk.proof_expired');
+  });
+
+  // Catches: a proof with a time that hasn't come. It would count as the newest, and its owner couldn't prove the wallet until then.
+  it('takes no proof that is ahead of our clock', async () => {
+    const c = await fresh();
+    const { typedData, at } = await proofFor(c, 'anna');
+    expect((await hand(c, 'anna', { at, signature: await c.sign(typedData) })).status).toBe(200);
+    for (const ahead of [30, 55]) {
+      const said = { ...typedData, message: { ...typedData.message, at: String(at + ahead) } };
+      expect((await hand(c, 'anna', { at: at + ahead, signature: await c.sign(said) })).body.error?.code).toBe(
+        'onchain_desk.proof_expired',
+      );
+    }
+    const again = await proofFor(c, 'anna');
+    expect((await hand(c, 'anna', { at: again.at, signature: await c.sign(again.typedData) })).status).toBe(200);
   });
 
   // Catches: a call that forgets to ask whose the wallet or the order is, or that answers a stranger in another way than for nothing at all.
@@ -156,7 +171,7 @@ describe('what CoW may take', () => {
     const all = { 'USDC orders': 150_500_000n, 'USDC plans': 80_000_000n, 'USDC account': 80_000_000n };
     const half = 5n * 10n ** 17n;
     expect(await allowed(c)).toMatchObject({ ...all, 'WETH plans': half, 'WETH account': half });
-    expect((await c.view()).balances[0]).toMatchObject({ orderApproval: 'right', planApproval: 'right', accountApproval: 'right' });
+    expect((await c.judged()).balances[0]).toMatchObject({ orderApproval: 'right', planApproval: 'right', accountApproval: 'right' });
 
     await c.do((await w.ok<{ steps: Step[] }>('POST', `/v1/plans/${weekly.planId}/stop`, { wallet: c.address })).steps);
     await c.untilPlan(weekly.planId, 'its end', (p) => p.state === 'stopped');
