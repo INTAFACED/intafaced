@@ -342,7 +342,7 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   [/\b(sell|out|exit|cover|close) a (day|week) later\b/g, '$1 after 1 $2'],
   // "Monday to Friday at 1pm".
   [
-    /(^|[.,|] )((?:buy|short|long)(?: (?!(?:on|only|monday|weekdays?|when|if) )\uE000?[a-z]\w*)?) (?:(?:on|only) )*(?:monday (?:to|through|till|until) friday|weekdays?) at (\d\d?:\d\d|\d\d? ?[ap]m)(?: utc)?(?= |$)/g,
+    /(^|[.,|:] )((?:buy|short|long)(?: (?!(?:on|only|monday|weekdays?|when|if) )\uE000?[a-z]\w*)?) (?:(?:on|only) )*(?:monday (?:to|through|till|until) friday|weekdays?) at (\d\d?:\d\d|\d\d? ?[ap]m)(?: utc)?(?= |$)/g,
     '$1$2 at $3 , only on weekdays ,',
   ],
   // "A 5% pop within an hour".
