@@ -4,7 +4,7 @@
  */
 import type { DeskView, WalletView } from '@intafaced/onchain-desk-contract';
 import { homeStep, lowerHex, wayHomeOf } from '@intafaced/onchain-desk-contract/signed';
-import { utcDay } from '../../../shared/time';
+import { dayDate } from '../../../shared/time';
 import { networkOf } from './items';
 import { unitsOf } from './steps';
 
@@ -21,7 +21,7 @@ export function wayHomeFile({ wallet, desk, view, at }: { wallet: string; desk: 
       return units > 0n ? [homeStep({ address: lowerHex(is.address), symbol: is.symbol }, { to: me, units, text })] : [];
     }),
     steps = [...end, ...there],
-    day = utcDay(at);
+    day = dayDate(at, undefined, at, { year: true });
   return [
     `The way home for the wallet ${wallet}`,
     `Saved on ${day}`,
