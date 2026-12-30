@@ -1,10 +1,5 @@
-await page.getByRole('dialog').last().getByRole('button',{name:'Hold to buy SOL'}).click({delay:1500}); await page.waitForTimeout(8000);
-print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,400));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-// a second coin, so the day holds parts of cents
-await page.goto(new URL('/coin/ETH',page.url()).href); await page.waitForTimeout(4000);
-if (!(await page.getByRole('dialog').count())) await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().click();
+await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().click(); await page.waitForTimeout(3000);
 const s=page.getByRole('dialog').last(); await s.getByRole('textbox',{name:/You pay/}).fill('987.65'); await page.waitForTimeout(3000);
 await s.getByRole('button',{name:'Review'}).click(); await page.waitForTimeout(3000);
 await page.getByRole('dialog').last().getByRole('button',{name:/^Hold to buy/}).click({delay:1500}); await page.waitForTimeout(8000);
-print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,300));
+print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').match(/Bought.{0,150}/)?.[0]);
