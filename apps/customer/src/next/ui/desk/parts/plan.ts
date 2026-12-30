@@ -184,7 +184,7 @@ export function usePlan(m: Market) {
       limitTo(events.limit.price);
       if (events.limit.side) sideChange(events.limit.side);
       waitFor(null);
-      lastsFor('rests');
+      if (lasts !== 'maker only') lastsFor('rests');
     }
   });
   // Apply the price before paint so the ticket can focus Size before the next digit.
