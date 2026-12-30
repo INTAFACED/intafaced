@@ -1,6 +1,6 @@
-await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
-print(await t.long('ETH', 100, { stop: false }));
+await page.getByRole('button',{name:'Go back'}).click().catch(()=>{});
 print(await t.long('BTC', 100, { stop: false }));
+await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
 await page.getByText(/^Positions/).first().click(); await page.waitForTimeout(1500);
 await t.snap('positions');
 print(await page.getByRole('button').evaluateAll(a=>a.map(b=>b.getAttribute('aria-label')||b.innerText).filter(x=>/close|flat/i.test(x))));
