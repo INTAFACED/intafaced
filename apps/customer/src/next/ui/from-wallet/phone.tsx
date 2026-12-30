@@ -38,6 +38,7 @@ import {
   short,
   stateOf,
   sum,
+  thereIs,
   titleOf,
   underOf,
   warns,
@@ -247,7 +248,7 @@ function WalletForm({
         off={!f.ready}
         press={() => f.ask && open({ k: 'surewallet', ask: f.ask }, at)}
         step={f.step}
-        note={f.proves ? 'One signature. It is free and moves nothing.' : haveWords(f.now, unit, sum)}
+        note={f.proves ? 'One signature. It is free and moves nothing.' : haveWords(f.now, unit, thereIs)}
         answer={stops ? f.trouble!.words : f.gets ? <>You get about {about(f.gets)}</> : null}
       >
         Review

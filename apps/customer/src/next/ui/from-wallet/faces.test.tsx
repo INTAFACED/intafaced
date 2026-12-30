@@ -204,7 +204,7 @@ test('a weekly buy says what protects each time, and never its emergency floor a
     });
   await show(plugOf(wallet({ review: async () => r })), <PhoneSureWallet ask={ask} at={0} />);
   await vi.waitFor(() => expect(box.textContent).toContain('Each timeMarket price then, at most 2 % worse'));
-  expect(box.textContent).toContain('If that price itself were wrong, never less than0.008333 ETH each');
+  expect(box.textContent).toContain('Floor, if that price is wrong0.008333 ETH each');
   expect(box.textContent).not.toMatch(/You get at least|At worst|\$12,000/);
 });
 

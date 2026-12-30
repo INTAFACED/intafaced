@@ -58,10 +58,12 @@ export function nameOf(x: WalletOrder, bare = false): string {
 /** On the page of a coin, where nothing of it lies in trading. */
 export const onlyThere = (amount: Dec, coin: string): string =>
   `You have ${many(amount, 6)} ${coin} in your own wallet, and none in trading.`;
+/** What there is of it. Dollars in cents, rounded down: never more than there are. */
+export const thereIs = (x: Sum): string => sum(x.asset === 'USDC' ? { ...x, amount: round(x.amount, 2, 'floor') } : x);
 /** What lies in the wallet that trades it. Null: nothing does, or nobody could read it. */
 export function holds(now: { wallet: string; have: Readonly<Record<string, Dec>> } | null | undefined): string | null {
   const all = now?.wallet === 'ready' ? Object.entries(now.have).filter(([, amount]) => cmp(amount, '0') > 0) : [];
-  return all.length ? `${all.map(([asset, amount]) => sum({ asset, amount })).join(' and ')} in it` : null;
+  return all.length ? `${all.map(([asset, amount]) => thereIs({ asset, amount })).join(' and ')} in it` : null;
 }
 /** Somebody who looks into their wallet finds another name there, and the same coin beside it that pays the network. */
 export const calledThere = (coin: string, now: { calls?: Readonly<Record<string, string>> } | null | undefined): string | null => {
@@ -106,7 +108,7 @@ export function factsOf(r: WalletReviewed, fuelPrice: Dec | null): readonly (rea
           ...(last ? ([['Last', fullDay(last)]] as const) : []),
           ['All of them together', short(r.gives)],
           // What they sign has a floor too. It stands last and says what it is for: on an ordinary day a time brings far more.
-          ['If that price itself were wrong, never less than', `${about({ ...r.least, amount: each.least })} each`],
+          ['Floor, if that price is wrong', `${about({ ...r.least, amount: each.least })} each`],
         ] as const)
       : ([['You get at least', about(r.least)]] as const)),
     ...(r.price && r.ask.do !== 'stop' && !each ? ([[`At worst, for one ${r.ask.coin}`, priceWords(r.price)]] as const) : []),
@@ -289,7 +291,8 @@ export const allows = (p: Permit): readonly [string, string] => [
 /** The rows of the page of one order. */
 export function orderFacts(x: WalletOrder): readonly (readonly [string, string])[] {
   const traded = x.state === 'traded',
-    over = isOver(x) || traded,
+    // Called off for good, but for the few minutes in which the network could take that back.
+    over = isOver(x) || traded || (x.state === 'stopping' && !x.may.includes('rule out')),
     nothing = over && !x.got;
   return [
     ...(x.got ? ([['You got', sum(x.got)]] as const) : []),

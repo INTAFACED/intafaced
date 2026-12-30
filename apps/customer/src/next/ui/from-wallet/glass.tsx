@@ -40,6 +40,7 @@ import {
   short,
   stateOf,
   sum,
+  thereIs,
   titleOf,
   underOf,
   warns,
@@ -191,7 +192,7 @@ function WalletForm({
                 ' '
               )}
             </span>
-            <span>{haveWords(f.now, unit, sum)}</span>
+            <span>{haveWords(f.now, unit, thereIs)}</span>
           </>
         }
       />
