@@ -1,38 +1,25 @@
 t = await open('laptop'); page = t.page;
-await page.addInitScript(() => {
-  window.__rec2 = []; window.__lies = 0; window.__asked = [];
-  const F = window.fetch;
-  window.fetch = async (...a) => {
-    const res = await F(...a);
-    const u = String(a[0]?.url ?? a[0]);
-    if (!/venue\/(markets|tickers)/.test(decodeURIComponent(u))) return res;
-    const body = await res.clone().text();
-    const i = body.indexOf('BTC-PERP');
-    if (window.__asked.length < 3) window.__asked.push([decodeURIComponent(u).slice(-90), res.status, i < 0 ? 'no BTC' : body.slice(i - 40, i + 200)]);
-    if (!window.__lie || i < 0 || res.status !== 200) return res;
-    const changed = body.replace(/("mark(?:Price|Px)?":\s*")4\d{4}(?:\.\d+)?(")/g, '$111111$2');
-    if (changed === body) return res;
-    window.__lies++; await new Promise(r => setTimeout(r, 4000));
-    return new Response(changed, { status: res.status, headers: res.headers });
-  };
-  const last = new Map();
-  new MutationObserver(() => {
+await page.evaluate(() => {
+  window.__rec2 = []; const ids = new WeakMap(); let n = 0; const last = new WeakMap();
+  const scan = () => {
     for (const el of document.querySelectorAll('button.item')) {
       const s = el.textContent; if (!/^Bitcoin/.test(s)) continue;
       const m = s.match(/(?:\D|^)(\d\d,\d{3}(?:\.\d)?)/); if (!m) continue;
-      const k = el.className + (el.dataset.goes || ''), v = Number(m[1].replace(/,/g, ''));
-      if (last.get(k) !== v) { last.set(k, v); window.__rec2.push([Date.now(), k.slice(0, 12), v]); }
+      if (!ids.has(el)) ids.set(el, n++);
+      const v = Number(m[1].replace(/,/g, ''));
+      if (last.get(el) !== v) { last.set(el, v); window.__rec2.push([Date.now(), ids.get(el) + ':' + el.className.trim() + ':' + (el.dataset.goes||''), v]); }
     }
-  }).observe(document, { subtree: true, childList: true, characterData: true });
+  };
+  scan(); new MutationObserver(scan).observe(document, { subtree: true, childList: true, characterData: true });
+  window.__lie = true; window.__lies = 0; window.__rec.length = 0;
 });
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(8000);
-await page.evaluate(() => { window.__lie = true; });
-await page.waitForTimeout(160000);
-const d = await page.evaluate(() => ({ rec: window.__rec, rec2: window.__rec2, lies: window.__lies, asked: window.__asked }));
-const ws = d.rec.filter(x => x[1] === 'ws');
-let i = 0, cur = null, bad = [];
-for (const [at, k, v] of d.rec2) { while (i < ws.length && ws[i][0] <= at) cur = ws[i++][2]; if (cur !== null && Math.abs(v - cur) > 1) bad.push([((at - d.rec2[0][0]) / 1000).toFixed(1), k, v, 'stream', cur]); }
-print('asked', d.asked.slice(0,2));
-print('doctored', d.lies, 'stream msgs', ws.length, 'screen changes', d.rec2.length, 'off the stream by >$1:', bad.length, bad.slice(0, 10), '11111 shown:', d.rec2.some(x => x[2] === 11111));
-await t.snap('l-home-marks');
+await page.waitForTimeout(100000);
+const d = await page.evaluate(() => ({ rec: window.__rec, rec2: window.__rec2, lies: window.__lies }));
 await page.evaluate(() => { window.__lie = false; });
+const ws = d.rec.filter(x => x[1] === 'ws');
+const t0 = d.rec2[0][0];
+const by = {};
+for (const [at, k, v] of d.rec2) (by[k] ??= []).push([((at - t0) / 1000).toFixed(1), v]);
+print('doctored', d.lies, 'stream msgs', ws.length);
+print('stream', ws.slice(0, 60).map(x => [((x[0] - t0) / 1000).toFixed(1), x[2]]).filter((x,i,a)=>!i||a[i-1][1]!==x[1]));
+for (const k in by) print(k, by[k].length, by[k].slice(0, 40));
