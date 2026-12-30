@@ -1,6 +1,4 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'Let it trade by itself'}).click(); await t.draws(8);
-await t.snap('11-alone');
-const d = page.getByRole('dialog'); const s = await d.count() ? d : page.locator('body');
-print((await s.allInnerTexts()).join(' ').replace(/\n+/g,' | ').slice(-1500));
-print(await s.locator('input').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label')||i.labels?.[0]?.innerText, i.value])));
+await page.getByLabel('It gets').fill('300'); await t.draws(4);
+await t.snap('12-gets');
+const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = a.indexOf('It gets'); print(a.slice(Math.max(0,i-500), i+1200));
