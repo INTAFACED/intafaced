@@ -1,3 +1,5 @@
-const s = Date.now(); await page.keyboard.press('Escape'); await page.goto(kit.PUBLIC + '/lab'); await page.waitForTimeout(3000); await page.locator('.alone-list .lab-idea').first().click(); await page.waitForTimeout(2000);
-while (Date.now() - s < 255000) await page.waitForTimeout(5000);
+const s = Date.now(); if (await page.locator('.veil').count()) await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+await page.waitForTimeout(800); print(page.url());
+if (!(await page.locator('main.lab.trading').count())) await page.locator('.alone-list .lab-idea').first().click(); await page.waitForTimeout(2000);
+while (Date.now() - s < 250000) await page.waitForTimeout(5000);
 print(await txt('.lab-answer') + ' ## ' + await txt('.alone-against') + ' ## ' + await txt('.alone-did')); await t.snap('run-many', { type: 'png' });
