@@ -20,6 +20,7 @@ import type {
   Plug,
   Position,
   Preview,
+  Quote,
   Reviewed,
   Told,
   Trade,
@@ -47,6 +48,8 @@ import { asked, useAskedTime } from './asked.tsx';
 import { useLines as macLines } from './home.tsx';
 import { EndsFoot, WhatSum } from './sums.tsx';
 import { Everything } from './stage-lists.tsx';
+import { MarginForm } from './stage-forms.tsx';
+import { LinesAt, type Line as ChartLine } from './stage-lines.ts';
 import { Big, Press } from './stage-parts.tsx';
 import { Ends, LostIs, Receipt, Review } from './stage-sure.tsx';
 import { ENTER } from '../../base/keys.ts';
@@ -110,6 +113,49 @@ beforeEach(() => {
   root = createRoot(box);
 });
 afterEach(() => act(() => root.unmount()));
+
+// Catches: Most following a drag or losing its mark when the limit moves (#20696). A fixed quote hides both.
+test('Most stops following when the liquidation line is dragged', () => {
+  const market = 'BTC-PERP',
+    changes = cell(0),
+    quote = cell(partial<Quote>({ mark: '100000' }));
+  let most = '250',
+    drag: ChartLine['drag'];
+  draw(
+    <LinesAt.Provider
+      value={(shown) => {
+        drag = shown?.lines.find((l) => l.drag)?.drag;
+      }}
+    >
+      <MarginForm id="BTC" market={market} way="take" />
+    </LinesAt.Provider>,
+    {
+      previewChanges: changes,
+      positions: cell([partial<Position>({ market, marginMode: 'isolated', side: 'long', entry: '100000', size: '1' })]),
+      quote: () => quote,
+      marginFor: () => ({ change: 'take', amount: '120' }),
+      preview: () =>
+        partial<Preview>({
+          problems: [],
+          liquidation: { before: '65000', after: '75000' },
+          ownMargin: { asset: 'USDC', most, keeps: '100', before: { margin: '400', free: '600' }, after: null },
+        }),
+    },
+  );
+  const field = box.querySelector('input')!,
+    pick = box.querySelector<HTMLButtonElement>('.picks button')!;
+  act(() => pick.click());
+  expect(field.value).toBe('250');
+  most = '248.987';
+  act(() => changes.set(1));
+  expect(field.value).toBe('248.98');
+  expect(pick.getAttribute('aria-pressed')).toBe('true');
+  act(() => drag!('73000'));
+  most = '255';
+  act(() => changes.set(2));
+  expect(field.value).toBe('120');
+  expect(pick.getAttribute('aria-pressed')).toBe('false');
+});
 
 // Catches: the plate somebody is about to hold dropping by 150 to 240 px when the words and figures of the review come in above it (25 Dec 2026).
 test('what is held stands last, alone in the foot, before the words come, with them and while the order goes out', async () => {
