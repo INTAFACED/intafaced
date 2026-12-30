@@ -1,6 +1,5 @@
 const red=s=>s.replace(/0x[0-9a-fA-F]{8,}/g,'0x[hidden]');
-globalThis.red=red;
-await page.getByRole('button',{name:/Take everything away/}).first().click();
-await page.waitForTimeout(30000);
-const s=red((await page.locator('[role=dialog]').allInnerTexts()).join('\n')||await page.locator('body').innerText()); const i=s.indexOf('From your wallet'); print(s.slice(i,i+1500));
-await t.snap('taken');
+await page.getByText('Sell 1 ETH if it falls to $1,499.50').first().click();
+await page.waitForTimeout(5000);
+const s=red((await page.locator('[role=dialog]').allInnerTexts()).join('\n')||await page.locator('body').innerText()); const i=s.lastIndexOf('Sell 1 ETH'); print(s.slice(i,i+1500));
+await t.snap('stuck-laptop');
