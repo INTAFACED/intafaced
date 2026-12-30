@@ -1,3 +1,11 @@
-const p = await open('phone'); const pg = p.page;
-print((await pg.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(800,2600));
-print((await pg.getByRole('dialog').allInnerTexts()).join(' || ').replace(/\n+/g,' / ').slice(0,900));
+const p = await open('phone'); const pg = p.page; await p.go('/lab'); await p.draws(20);
+await pg.getByRole('button',{name:'New idea'}).click({timeout:3000}).catch(()=>{});
+await pg.locator('main textarea').last().fill('Buy ETH on the 1 hour chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%');
+await pg.getByRole('button',{name:'Read it back to me'}).click({timeout:8000});
+const yes = pg.getByRole('button',{name:'Yes, test this'}); await yes.waitFor({timeout:20000}); await yes.click();
+const un = pg.getByRole('button',{name:'Test these days without a final check'});
+await un.or(pg.getByRole('button',{name:'Test it anyway'})).first().waitFor({timeout:20000}).catch(()=>print('neither'));
+if (await un.count()) { await un.click(); await pg.getByRole('button',{name:'Test it anyway'}).waitFor({timeout:20000}).catch(()=>print('no anyway')); }
+const s=(await pg.locator('main').last().innerText()).replace(/\n+/g,' / '); const i=s.indexOf('set aside'); print(s.slice(Math.max(0,i-100), i+800));
+await pg.getByRole('button',{name:'Test it anyway'}).scrollIntoViewIfNeeded().catch(()=>{});
+await p.snap('loses');
