@@ -1,41 +1,35 @@
-const CSS="/* The form, what is between people and what their wallet has going can be taller than the window. Then the column scrolls and each of them stays whole:\n   the one that gave way lay with its rows under the next one, where nobody could press them. */\n.money .hand:has(> :is(.pay-between, .fw-between)) {\n  overflow-y: auto;\n  scrollbar-width: none;\n  overscroll-behavior: contain;\n  & > :is(.m-hand, .pay-between, .m-rest) {\n    flex: none;\n    overflow: visible;\n  }\n  & > .pay-between .pay-list {\n    overflow: visible;\n    padding-bottom: 0;\n    mask: none;\n  }\n  /* The wheel over the form moves the column. */\n  & .m-scroll {\n    overscroll-behavior: auto;\n  }\n}\n/* What the wallet has going stands under what is between people, beside the form. Rows as tall as what is in them: the column scrolls here as well. */\n@media (max-width: 1160px) {\n  .money .hand:has(> :is(.pay-between, .fw-between)) {\n    grid-template-rows: max-content max-content minmax(max-content, 1fr);\n    grid-auto-rows: max-content;\n    overflow-y: auto;\n    & > .pay-between:has(+ .fw-between) {\n      grid-row-end: 3;\n    }\n    & > .pay-between + .fw-between {\n      grid-area: 3 / 2;\n    }\n  }\n}\n";globalThis.SNAP=true;
-await page.goto(`${kit.PUBLIC}/money`); await kit.settlePage(page);
-const back=page.locator('.money .m-back'); if (await kit.vis(back)) await back.click();
-await page.addStyleTag({content:CSS});
-await page.getByRole('tab',{name:'People',exact:true}).click({timeout:6000});
-const look = async (name, sizes, prep) => { for (const [width,height] of sizes) {
-  await page.setViewportSize({width,height}); await page.waitForTimeout(250);
-  print(name, `${width}x${height}`, await page.evaluate((prep) => {
-    const hand=document.querySelector('.money .hand');
-    const more=(q,n)=>{const l=hand.querySelector(q); while(l.children.length<n) {const c=l.firstElementChild.cloneNode(true); c.dataset.copy=1; l.prepend(c);} };
-    if (prep==='many') { more('.pay-list',8); more('.fw-list',6); }
-    if (prep==='mine' && !hand.querySelector('.pay-between')) hand.querySelector('.m-hand').after(window.kept.cloneNode(true));
-    if (prep==='many' ) window.kept ??= (()=>{const c=hand.querySelector('.pay-between').cloneNode(true); c.querySelectorAll('[data-copy]').forEach(x=>x.remove()); return c;})();
-    hand.scrollTop=0;
-    const boxes=[...hand.children].map(x=>{const b=x.getBoundingClientRect(); return `${(x.ariaLabel||x.className).slice(0,16)} ${[b.x,b.y,b.width,b.height].map(Math.round)}`});
-    const bad=[], rows=[...hand.querySelectorAll('.pay-list button, .fw-list button, .m-hand button, .m-hand input, .m-rest button')];
-    for (const r of rows) { r.scrollIntoView({block:'nearest'}); const b=r.getBoundingClientRect();
-      const e=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
-      if (!r.contains(e) && !r.closest('label')?.contains(e)) bad.push((r.innerText||r.ariaLabel||'field').replace(/\s+/g,' ').slice(0,24)); }
-    const end=hand.scrollTop; hand.scrollTop=0;
-    return JSON.stringify({column:[hand.clientHeight,hand.scrollHeight],boxes,tried:rows.length,covered:bad});
-  }, prep));
-  if (globalThis.SNAP!==false) await t.snap(`${name}-${width}x${height}`);
-} };
-await look('many',[[1366,768],[1100,900]],'many');
-await page.evaluate(()=>document.querySelectorAll('[data-copy]').forEach(x=>x.remove()));
-await page.getByRole('tab',{name:'Withdraw',exact:true}).or(page.getByRole('tab',{name:'Move',exact:true})).first().click({timeout:6000});
-await page.waitForTimeout(400);
-await look('mine',[[1440,900],[1100,900],[1920,1080]],'mine');
-
-
-await page.evaluate(()=>document.querySelectorAll('.money .hand > .pay-between').forEach(x=>x.remove()));
-await look('orders',[[1440,900],[1366,768],[1100,900]],'none');
-await page.setViewportSize({width:1366,height:768});
-for (const n of ['Move, send, add','From your wallet']) {
-  await page.evaluate(()=>{document.querySelector('.money .hand').scrollTop=0});
-  const b=await page.getByRole('region',{name:n}).boundingBox(); await page.mouse.move(b.x+150,Math.min(b.y+120,740)); await page.mouse.wheel(0,2000); await page.waitForTimeout(400);
-  print('wheel over', n, await page.evaluate(()=>{const h=document.querySelector('.money .hand'); return [Math.round(h.scrollTop),h.scrollHeight-h.clientHeight]}));
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=ETH-PERP`);
+await kit.settlePage(page);
+const front = await import(`${process.cwd()}/apps/customer/tests/real-app/next-front.mjs`);
+const panel = await front.marginPanel(page);
+await panel.getByRole('button', { name: 'Isolated', exact: true }).click();
+await panel.getByRole('textbox', { name: 'Leverage', exact: true }).fill('5');
+await page.keyboard.press('Enter');
+await kit.wait(1500);
+print(await t.long('ETH', 2000, { stop: 2500 }));
+await kit.price('ETH', 3100);
+await kit.wait(2500);
+await front.windowsAway(page);
+await page.getByRole('button', { name: 'Edit ETH exits' }).first().click();
+await page.getByText(/^Margin and leverage/).click();
+await page.getByRole('button', { name: 'Edit margin', exact: true }).click();
+const card = page.getByRole('dialog').last();
+await card.getByText('Remove', { exact: true }).click();
+const box = card.getByRole('textbox', { name: 'Remove margin' });
+const max = card.getByRole('button', { name: 'Max', exact: true });
+await max.waitFor();
+await kit.wait(2000);
+const look = async (what) => print(`${what}: amount "${await box.inputValue()}", Review ${await card.getByRole('button', { name: /^Review margin/ }).isEnabled() ? 'on' : 'OFF'}, says "${(await card.innerText()).match(/[^\n]*(can come out|Max to remove[\s\S]{0,12})[^\n]*/g)?.join(' | ')}"`);
+await max.click();
+await kit.wait(1000);
+await look('Max pressed at 3100');
+for (const at of [3095, 3104]) {
+  await kit.price('ETH', at);
+  await kit.wait(6000);
+  await look(`price ${at}`);
 }
-await t.snap('wheel-end');
-
+await t.snap('desk-max');
+await box.fill('5');
+await kit.price('ETH', 3099);
+await kit.wait(6000);
+await look('typed 5, price 3099');
