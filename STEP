@@ -1,7 +1,7 @@
 const p=ap.page; await p.bringToFront();
-await p.getByRole('button',{name:/^Buy BTC when it falls/}).first().tap(); await kit.wait(4000);
-await ap.snap('run-phone');
-await p.getByRole('button',{name:'Stop it'}).first().tap(); await kit.wait(8000);
-print((await p.locator('body').innerText()).slice(0,700));
+await p.getByRole('button',{name:/^Bring its \$200/}).tap(); await kit.wait(20000);
+print((await p.locator('body').innerText()).slice(0,450));
 print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
-await ap.snap('run-stopped-phone');
+await ap.snap('run-brought-phone');
+await page.bringToFront(); await page.goto('https://app.local-test.invalid/money'); await kit.wait(5000);
+print((await page.locator('body').innerText()).match(/Free in trading[\s\S]{0,60}/)?.[0]);
