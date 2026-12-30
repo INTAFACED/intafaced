@@ -183,15 +183,19 @@ interface Attachment {
 
 const ALERT_MEASURE_WORDS = { refusal_rate: 'Refusal rate', failure_rate: 'Failure rate', cost: 'Cost in the fee asset' } as const;
 
+/** Of something that can cost somebody everything: a database that is away for an hour mustn't be the end of it. The tries come 8 seconds apart. */
+const A_DAY_OF_TRIES = 10_800;
+
 async function attach<K extends EventName>(
   bus: EventBus,
   event: K,
   subject: string,
   durable: string,
   handler: Handler<K>,
+  maxDeliver?: number,
 ): Promise<Attachment> {
   try {
-    return { subscription: await bus.subscribe(event, handler, { durable }), pending: null };
+    return { subscription: await bus.subscribe(event, handler, { durable, ...(maxDeliver && { maxDeliver }) }), pending: null };
   } catch (err) {
     return {
       subscription: null,
@@ -987,6 +991,7 @@ export async function subscribeNotificationEvents(
           }),
         );
       },
+      A_DAY_OF_TRIES,
     ),
   );
 

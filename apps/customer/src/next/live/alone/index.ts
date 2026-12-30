@@ -172,6 +172,11 @@ export function createAlone(deps: AloneDeps): AlonePart {
     });
 
   const no = (words: string, begun = false): AloneStarted => ({ is: 'no', words, begun });
+  /** One of this idea stands that they didn't see here. */
+  const stands = (state: Listed['state']): AloneStarted =>
+    no(
+      `This idea ${state === 'running' ? 'trades by itself already' : 'was begun already and waits for your wallet'}: you started it in another tab or on another device. Nothing more was started.`,
+    );
   /** One signature, after everything in it was held against what the person read. */
   async function signed(
     typed: Typed,
@@ -211,30 +216,30 @@ export function createAlone(deps: AloneDeps): AlonePart {
     // Another tab may have begun one for this test since this form was opened. Its number stays the only one, or its money would have no way on.
     deps.asks.look();
     const other = asks().find((one) => one.test === ask.test && one.id !== ask.id);
-    if (!other) keep(ask);
+    // That they want another one beside those that stand was said with the first press, and it goes for the whole start.
+    const beside = ask.beside ?? asks().find((one) => one.id === ask.id)?.beside ?? [],
+      whole: AloneAsk = beside.length > 0 ? { ...ask, beside } : ask;
+    if (!other) keep(whole);
     if (!begun) {
       // One that finished in another tab, or was begun on another device, is asked for now. The list on this page can be older than that.
-      const stands = await api().call(STRATEGY_RUNS_LIST, {});
+      const listed = await api().call(STRATEGY_RUNS_LIST, {});
       if (changed()) return no(OTHER);
-      if (!stands.ok)
-        return no(isSaid(stands) ? wordsOf(stands) : 'Nobody can say right now whether this idea trades already, so nothing was started.');
+      if (!listed.ok)
+        return no(isSaid(listed) ? wordsOf(listed) : 'Nobody can say right now whether this idea trades already, so nothing was started.');
       if (other) {
-        const state = stands.data.runs.find((one) => one.runId === other.id)?.state ?? 'waiting';
+        const state = listed.data.runs.find((one) => one.runId === other.id)?.state ?? 'waiting';
         if (state === 'waiting')
           return no(
             'You began this in another tab already, so nothing more was started. It stands here now with the amounts from there. Go on with that one.',
             true,
           );
         // Another device finished that one, and this browser never heard of it.
-        keep(ask);
+        keep(whole);
       }
-      const first = stands.data.runs.find(
-        (one) => one.testId === ask.test && one.state !== 'over' && one.runId !== ask.id && !ask.beside?.includes(one.runId),
+      const first = listed.data.runs.find(
+        (one) => one.testId === ask.test && one.state !== 'over' && one.runId !== ask.id && !beside.includes(one.runId),
       );
-      if (first)
-        return no(
-          `This idea ${first.state === 'running' ? 'trades by itself already' : 'was begun already and waits for your wallet'}: you started it in another tab or on another device. Nothing more was started.`,
-        );
+      if (first) return stands(first.state);
     }
     const call = (with_: Signature | null) =>
       api().call(STRATEGY_RUNS_START, {
@@ -248,6 +253,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         stopPercent: ask.stop,
         source: 'strategy',
         testId: ask.test,
+        another: beside.length > 0,
         named: ask.named.map((one) => (one === 'candle' ? 'interval' : 'size')),
         yes:
           (ask.accepts ?? null) === null && !ask.bigger
@@ -287,6 +293,11 @@ export function createAlone(deps: AloneDeps): AlonePart {
         return no(wordsAtStart(answer, begun), begun);
       }
       const { run, sign, test } = answer.data;
+      // Pressed on two devices at once: our service stored the other one, so this start stands nowhere and moved no money.
+      if (run && run.runId !== ask.id) {
+        drop(ask.id);
+        return stands(run.state);
+      }
       begun ||= run !== null || (sign !== null && sign.step !== 'open_account');
       if (test?.needsYes) return { is: 'asks', verdict: test.verdict, says: test.says, big: test.isSizeFar, begun };
       if (run?.state === 'over') {

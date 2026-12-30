@@ -2179,7 +2179,17 @@ export class Stage implements Drawn {
     const was = this.reading.read(),
       last = place === this.shown.length - 1;
     const c = last && this.setup.style !== 'heikin' ? this.lastTrue() : (this.shown[place] ?? null);
-    if (was.place !== place || was.chosen !== chosen || was.candle?.c !== c?.c || was.candle?.v !== c?.v || was.candle?.t !== c?.t)
+    const prev = was.candle;
+    if (
+      was.place !== place ||
+      was.chosen !== chosen ||
+      prev?.t !== c?.t ||
+      !Object.is(prev?.c, c?.c) ||
+      !Object.is(prev?.v, c?.v) ||
+      !Object.is(prev?.o, c?.o) ||
+      !Object.is(prev?.h, c?.h) ||
+      !Object.is(prev?.l, c?.l)
+    )
       this.reading.set({ place, candle: c, chosen });
   }
   private lastTrue(): Candle | null {

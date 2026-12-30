@@ -1,4 +1,5 @@
 import { formatAmount, parseAmount } from '@intafaced/money-math';
+import { claims, speaksOfOthers } from './harmless.js';
 
 /**
  * A second look at a sentence the grammar could not follow: what each word is, whatever the order.
@@ -862,6 +863,7 @@ class Gist {
   constructor(
     private readonly keepsWords: boolean,
     private readonly isPart = false,
+    private readonly remark: (words: string) => void = () => {},
   ) {}
 
   /** What stands beside any rule: the coin, the length of the candles, that a short is covered. False where two are named. */
@@ -883,9 +885,40 @@ class Gist {
     }
     return true;
   }
+  /** Whether the last stretch was a stop, a target or a size. */
+  private isBehindSetting = false;
+  /** Whether a sentence began with small talk that says something: "there is momentum and ...". */
+  private front = false;
+  /** Small talk where a condition would stand: "when everyone is long", "... and there is momentum". Nobody may leave that out without a word. */
+  private isClaim(heard: readonly Heard[], joint: Joint): boolean {
+    const isTalk = ({ token: [k] }: Heard): boolean => /^(?:talk|buy|short|)$/.test(k);
+    const wordsOf = (some: readonly Heard[]): string => some.map(({ said }) => said).join(' ');
+    if (speaksOfOthers(wordsOf(heard))) return true;
+    const whens = heard.flatMap(({ token: [k], said }, i) => (k === '' && /^(?:when|whenever|if|once|while)$/.test(said) ? [i] : []));
+    const isAfterWhen = whens.some((from, i) => {
+      const part = heard.slice(from + 1, whens[i + 1]);
+      return part.every(isTalk) && part.some(({ token: [k] }) => k === 'talk') && claims(wordsOf(part));
+    });
+    if (isAfterWhen) return true;
+    const { front } = this;
+    this.front = false;
+    if (
+      front &&
+      (joint === 'and' || joint === 'or') &&
+      whens.length === 0 &&
+      !heard.some(({ token: [k] }) => /^(?:buy|short|exit)$/.test(k))
+    )
+      return true;
+    const isRemark = heard.every(({ token: [k] }) => k === 'talk' || k === '') && claims(wordsOf(heard));
+    this.front = isRemark && joint === 'end';
+    if (!isRemark || this.front || joint === null) return false;
+    if (joint !== 'comma' && !this.isBehindSetting) return true;
+    this.remark(wordsOf(heard));
+    return false;
+  }
   /** Takes in one stretch and what stands between it and the one before. */
   private take(heard: readonly Heard[], joint: Joint): boolean {
-    if (!heard.every(({ token }) => this.aside(token))) return false;
+    if (this.isClaim(heard, joint) || !heard.every(({ token }) => this.aside(token))) return false;
     const p = new Piece(heard.map(({ token }) => token).filter(([k]) => !/^(?:coin|covers|frame|sized|size|talk|)$/.test(k)));
     // "Honestly my friend swears by it."
     if (p.all.length === 0) return true;
@@ -898,6 +931,7 @@ class Gist {
     // "A 3% stop of the candle" is no stop from the entry.
     const isOfCandle = p.all.some(([k, of]) => k === 'price' && of === 'candle');
     const setting = isOfCandle ? null : (firstOf(SETTINGS, p) ?? this.orStop(p, joint));
+    this.isBehindSetting = setting !== null;
     if (setting !== null) {
       this.settings.push(setting);
       return true;
@@ -1074,15 +1108,19 @@ class Gist {
 }
 
 /** The whole text in plain sentences, or each of its sentences that has a gist. Nothing where none has. */
-export function gistOf(s: string, keepsWords = false): string | null {
-  const whole = new Gist(keepsWords).read(s);
+export function gistOf(s: string, keepsWords: boolean, remark: (words: string) => void): string | null {
+  const remarks: string[] = [];
+  const whole = new Gist(keepsWords, false, (words) => remarks.push(words)).read(s);
+  if (whole !== null) remarks.forEach(remark);
   if (whole !== null) return whole === '' ? null : `${whole} . | `;
   let isAny = false;
   const parts = s.split(/(?<= )(?=[.|;?!] )/).map((part) => {
     const [, mark = '', words = ''] = /^([.|;?!] )?(.*)$/s.exec(part) ?? [];
-    const plain = words.trim() === '' ? null : new Gist(keepsWords, true).read(words);
+    const said: string[] = [];
+    const plain = words.trim() === '' ? null : new Gist(keepsWords, true, (remarked) => said.push(remarked)).read(words);
     if (plain === null || plain === '') return part;
     isAny = true;
+    said.forEach(remark);
     return `${mark}${plain} `;
   });
   return isAny ? parts.join('') : null;

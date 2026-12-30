@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { beside } from '../../base/windows';
 import { ticketChoice, visibleTickets, type TicketChoice } from './ticket-target';
 import { MovingStop } from './parts/StopKeys';
@@ -598,7 +599,13 @@ const useSharp = () => {
   const size = useContext(DeskSize);
   return useSyncExternalStore(resized, () => (size === null ? sharpOf() : (devicePixelRatio || 1) * size));
 };
-type Pressed = NonNullable<DeskEventState['limit']>;
+type TicketQuestion = NonNullable<DeskEventState['limit']> | Intent;
+function purpose(intent: Intent) {
+  if (intent.example) return 'for the example order';
+  if (intent.action === 'Focus size') return 'to focus Size';
+  if (intent.action.startsWith('Size ')) return 'to set Size to ' + intent.action.slice(5);
+  return 'for ' + intent.action;
+}
 function WorkspaceApp({
   at,
   leave,
@@ -654,15 +661,15 @@ function WorkspaceApp({
       words: string;
       good: boolean;
       hint?: 'ticket' | undefined;
-      /** The price that waits for a ticket. It is kept nowhere else, so it goes with the question. */
-      asks?: Pressed | undefined;
+      /** The price or shortcut that waits for a ticket. It is kept nowhere else, so it goes with the question. */
+      asks?: TicketQuestion | undefined;
     }>({
       account: noticeAccount,
       words: '',
       good: false,
     }),
     tell = useCallback(
-      (words: string, good = false, hint?: 'ticket', asks?: Pressed) => {
+      (words: string, good = false, hint?: 'ticket', asks?: TicketQuestion) => {
         say((now) => (now.account === noticeAccount ? { account: noticeAccount, words, good, hint, asks } : now));
       },
       [noticeAccount],
@@ -674,20 +681,36 @@ function WorkspaceApp({
     if (notice.hint !== 'ticket') return;
     const { asks } = notice;
     let from: { x: number; y: number } | null = null;
-    const end = () => say((now) => (now === notice ? { account: noticeAccount, words: '', good: false } : now));
+    const dragged = (event: MouseEvent) => from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 4;
+    let ended = false;
+    const end = () => {
+      ended = true;
+      say((now) => (now === notice ? { account: noticeAccount, words: '', good: false } : now));
+    };
     const take = (one: TicketChoice) => {
       end();
       if (!asks) return;
+      const stay = one.typing();
+      if ('price' in asks) {
+        instruct(null);
+        limitTo({ ...asks, seat: one.seat, stay });
+        return;
+      }
+      // Finish the shortcut before React runs the button's own click, even when it chooses the opposite side.
+      flushSync(() => instruct({ ...asks, ticket: one.seat, stay }));
+      // The chosen ticket has heard it, even if it only moved the keyboard and kept no draft.
       instruct(null);
-      limitTo({ ...asks, seat: one.seat, stay: one.typing() });
     };
     /** A press or a key inside one of the tickets answers the question. True while it stays open. */
     const answers = (event: Event): boolean => {
       if (!asks) return false;
+      // A drag can end without a click, or back where it began.
+      if (event.type === 'pointermove') return !dragged(event as PointerEvent);
+      if (event.type === 'pointercancel') return false;
       // On the way there: the keyboard goes past the other ticket, and a ticket can wait behind a tab.
       if (event.type === 'focusin') return true;
       if (event.type !== 'resize' && (event.target as Partial<Element> | null)?.closest?.('[data-tab]')) return true;
-      const one = ticketChoice(event.target, asks.market);
+      const one = ticketChoice(event.target, asks.market, 'price' in asks ? 'price' : 'shortcut');
       if (event.type === 'keydown') {
         const { key } = event as KeyboardEvent;
         if (key === 'Tab' || key === 'Shift') return true;
@@ -695,7 +718,7 @@ function WorkspaceApp({
         // The button's own click follows, and says it.
         if (one.clicks(key)) return true;
         if (key !== 'Enter') return false;
-        // This Enter says which ticket. The next one opens its review, with the price in it.
+        // This Enter says which ticket. The next one opens its review.
         event.preventDefault();
         event.stopPropagation();
         take(one);
@@ -709,18 +732,33 @@ function WorkspaceApp({
       if (event.type !== 'click') return false;
       // The press itself has already ended it anywhere else.
       if (!one) return true;
-      const { clientX: x, clientY: y, detail } = event as MouseEvent;
-      // A drag moves a figure or the panel, and chooses nothing.
-      if (one.acts || (detail && from && Math.hypot(x - from.x, y - from.y) > 4)) return false;
+      const click = event as MouseEvent;
+      if (one.acts || (click.detail && dragged(click))) return false;
+      const box = event.target as HTMLInputElement;
+      if (box.type === 'checkbox') {
+        // A redraw in the middle of its own click puts the tick back. It is pressed once the ticket has what waited.
+        event.preventDefault();
+        event.stopPropagation();
+        setTimeout(() => box.isConnected && box.click());
+      }
       take(one);
       return true;
     };
     const dismiss = (event: Event) => {
+      if (ended) return;
       if (event.type === 'keydown' && ((event as KeyboardEvent).repeat || (event as KeyboardEvent).isComposing)) return;
       if (event.type === 'focusin' && !(event.target as Partial<Element> | null)?.closest?.('.orderForm')) return;
       if (!answers(event)) end();
     };
-    const changes = ['pointerdown', 'keydown', 'focusin', 'resize', 'pagehide', ...(asks ? (['click'] as const) : [])] as const;
+    const changes = [
+      'pointerdown',
+      'keydown',
+      'focusin',
+      'resize',
+      'pagehide',
+      ...(asks ? (['click'] as const) : []),
+      ...(asks && 'action' in asks ? (['pointermove', 'pointercancel'] as const) : []),
+    ] as const;
     const windows = [window, ...beside].filter((win) => !win.closed);
     for (const win of windows) for (const name of changes) win.addEventListener(name, dismiss, true);
     return () => {
@@ -787,8 +825,9 @@ function WorkspaceApp({
     if (!reviewing) tell(told.words, told.reached);
   }, [told, reviewing, tell, noticeAccount]);
   const drafts = useMemo(() => (void p, makeDrafts()), [p]);
-  // As what was typed: a price that waits for its ticket never reaches another account, copy or run.
-  useEffect(() => drafts.watch(() => say((now) => (now.asks ? { account: now.account, words: '', good: false } : now))), [drafts]);
+  // A new choice, account, copy or run ends any question about a ticket.
+  const forgetQuestion = useCallback(() => say((now) => (now.asks ? { account: now.account, words: '', good: false } : now)), []);
+  useEffect(() => drafts.watch(forgetQuestion), [drafts, forgetQuestion]);
   const [settings, keepSettings] = useStored<DeskOptions>('desk', { volume: true, rail: true, levels: true });
   // It is a new function at every draw. As one that stays, the shell below stays too, and with it every box that reads it: a new shell draws the whole desk.
   const keeps = useRef(keepSettings);
@@ -814,24 +853,39 @@ function WorkspaceApp({
     },
     [],
   );
+  const askTicket = useCallback(
+    (asks: TicketQuestion) => {
+      const why =
+        'price' in asks
+          ? 'for ' +
+            priced(
+              asks.price,
+              val(p.markets.read())?.find((one) => one.id === asks.market),
+            )
+          : purpose(asks);
+      tell(`Choose the ${called(asks.market)} ticket ${why}: click it, or press Enter in it.`, false, 'ticket', asks);
+    },
+    [p, tell],
+  );
   const prepare = useCallback(
     (intent: Intent) => {
-      // Do not publish a shortcut that could focus or edit two orders, even after one tab is hidden.
+      press(null);
+      forgetQuestion();
       const { visible, matching } = visibleTickets(intent.market);
-      if (matching.length > 1) {
-        tell(`Choose the ${called(intent.market)} ticket you want to edit.`, false, 'ticket');
-        return;
-      }
       if (!intent.example && intent.market === place.market && visible.length && !matching.length) {
         tell(`Open the ${called(intent.market)} ticket to edit this order.`, false, 'ticket');
         return;
       }
-      // Two tickets would go along to that market. Both keep what was typed for it, and somebody says which one is meant.
-      if (intent.market !== place.market && !matching.length && visibleTickets(place.market).matching.length > 1) {
-        setPlace({ page: 'desk', market: intent.market });
+      // A mounted follower can still be waiting for layout. Keep both drafts before changing markets.
+      const follows =
+        intent.market !== place.market &&
+        !matching.length &&
+        (drafts.seats(place.market).length > 1 || visibleTickets(place.market).matching.length > 1);
+      if (matching.length > 1 || follows) {
+        if (follows) setPlace({ page: 'desk', market: intent.market });
         limitTo(null);
         instruct(null);
-        tell(`Choose the ${called(intent.market)} ticket you want to edit.`, false, 'ticket');
+        askTicket(intent);
         return;
       }
       const ticket = matching[0]?.dataset.seat;
@@ -841,7 +895,7 @@ function WorkspaceApp({
       limitTo(null);
       instruct(ticket ? { ...intent, ticket } : intent);
     },
-    [drafts, tell, place.market],
+    [drafts, tell, place.market, askTicket, forgetQuestion],
   );
   // After a confirmed market switch the followers have registered their new market, including detached tickets.
   // Address just one ticket before paint. A hidden tab must never inherit the click when it comes back.
@@ -850,23 +904,18 @@ function WorkspaceApp({
     press(null);
     const seats = drafts.seats(pressed.market);
     if (seats.length === 1) limitTo({ ...pressed, seat: seats[0]! });
-    else if (seats.length > 1) {
-      const m = val(p.markets.read())?.find((one) => one.id === pressed.market);
-      tell(
-        `Choose the ${called(pressed.market)} ticket for ${priced(pressed.price, m)}: click it, or press Enter in it.`,
-        false,
-        'ticket',
-        pressed,
-      );
-    } else tell(`Open the ${called(pressed.market)} ticket to edit this order.`, false, 'ticket');
-  }, [pressed, drafts, tell, p]);
-  const take = useCallback((price: string, market: string, side?: 'long' | 'short') => {
-    // A newer price takes the place of one that still waits for its ticket.
-    say((now) => (now.asks ? { account: now.account, words: '', good: false } : now));
-    instruct(null);
-    limitTo(null);
-    press({ market, price, side });
-  }, []);
+    else if (seats.length > 1) askTicket(pressed);
+    else tell(`Open the ${called(pressed.market)} ticket to edit this order.`, false, 'ticket');
+  }, [pressed, drafts, tell, askTicket]);
+  const take = useCallback(
+    (price: string, market: string, side?: 'long' | 'short') => {
+      forgetQuestion();
+      instruct(null);
+      limitTo(null);
+      press({ market, price, side });
+    },
+    [forgetQuestion],
+  );
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
       show(null);
