@@ -4872,13 +4872,3 @@ it('the laws met what they are about', () => {
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
 });
-
-it('DBG', async () => {
-  const out: unknown[] = [];
-  for (const [n, , d] of SCREENS.filter(([x]) => /^desk (account of a visitor who|ticket of an order that|markets beside|after a long)|widest|can’t be read|activity that goes/.test(x))) {
-    await show(<b />);
-    await show(d(plugOf()));
-    out.push(n + ' :: ' + [...pressable('').keys()].join(' ; ').slice(-700));
-  }
-  expect(out).toEqual(['none']);
-});
