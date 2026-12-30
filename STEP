@@ -1,10 +1,9 @@
 t = await open('phone'); page = t.page;
+await page.getByRole('button',{name:'Add margin',exact:true}).click(); await page.waitForTimeout(800);
+await page.getByRole('button',{name:'50%, put into this trade'}).click(); await page.waitForTimeout(700);
 const field = page.getByRole('textbox').last();
-const state = async (label) => {
-  const s = await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(20%|30%|50%|Most)$/.test(b.textContent)).map(b=>b.textContent+(b.getAttribute('aria-pressed')==='true'?'*':'')+(b.disabled?'(off)':'')));
-  print(label, '| amount=', await field.inputValue().catch(()=>'?'), '|', s.join(' '));
-};
-await page.getByRole('button',{name:'Take out',exact:true}).click(); await page.waitForTimeout(1200); await state('switched to take out');
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(20%|30%|50%|Most)$/.test(b.textContent)).map(b=>b.getAttribute('aria-label'))));
-await t.snap('p-take');
-print((await page.locator('body').innerText()).slice(-900));
+print('picked 50%:', await field.inputValue());
+await page.getByRole('button',{name:'Review',exact:true}).click(); await page.waitForTimeout(2000);
+await t.snap('p-add-review');
+print((await page.locator('body').innerText()).slice(-500));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-4));
