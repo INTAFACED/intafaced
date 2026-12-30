@@ -1,1 +1,3 @@
-print(await page.evaluate(()=>{const f=document.querySelector('.scanFace'); return f? f.outerHTML.slice(0,500)+' || '+f.closest('[class*=scanner],[data-box],section')?.innerText.slice(0,300):'none'}));
+const menu=async()=>{ if(!(await page.locator(':popover-open').count())) await page.locator('button.scanFace').first().click(); await page.waitForTimeout(700); return page.locator(':popover-open').last(); };
+let p=await menu(); print(await p.innerText());
+print(await p.evaluate(e=>[...e.querySelectorAll('input,select,button')].map(x=>x.tagName+':'+(x.getAttribute('aria-label')||x.innerText||'').replace(/\n/g,' ')+'='+x.value).join(' | ')));
