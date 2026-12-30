@@ -269,7 +269,7 @@ export const walletSchema = z.object({
       account: chainAmountSchema,
       /** Whether that can come home. `order`: an order there can still trade this token. `other_app`: one from elsewhere may. */
       home: z.enum(['nothing', 'free', 'order', 'other_app']),
-      /** How much CoW may take for signed orders, and for repeated and stop orders. `needed` is what open orders use. */
+      /** How much CoW may take for signed orders, and for repeated and stop orders. `needed` is what those that can still trade use. */
       allowedForOrders: chainAmountSchema,
       neededForOrders: chainAmountSchema,
       allowedForPlans: chainAmountSchema,
