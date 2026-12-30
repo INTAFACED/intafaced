@@ -16,20 +16,36 @@ function run(label,zone,code=original,conf=config,cold=false){
  print(label, r.status,Date.now()-t,lines.filter(l=>l.length<350).filter(l=>/PHASE|PROFILE|COUNTS|Tests +|Duration|FAIL|Error:|^\+.*(week|wrong|WEEK|[0-9])/.test(l)).slice(0,92).join('\n'))
  if(!lines.some(l=>l.includes('PHASE')))print(lines.slice(0,18).join('\n'))
 }
-const detailed=original.replace('await mount(views);',`
-const {Session}=await import('node:inspector/promises');const session=new Session();session.connect();await session.post('Profiler.enable');await session.post('Profiler.start');
-await mount(views);`).replace('if (process.env.TOLD',`
-const {profile}=await session.post('Profiler.stop');session.disconnect()
-const sums=new Map(),calls=new Map(profile.nodes.map(n=>[n.id,n]))
-function count(id){
-const n=calls.get(id);const name=n.callFrame.url.split('/').at(-1)+':'+n.callFrame.functionName+':'+n.callFrame.lineNumber;
-const val=n.hitCount+(n.children??[]).reduce((a,i)=>a+count(i),0)
-if(name.includes('laws-told')||name.includes('Element.js:')||name.includes('react-dom')||name.includes('Node.js:')||name.includes('QuerySelector')||name.includes('services.ts')) sums.set(name,(sums.get(name)||0)+val)
-return val}
-count(1)
-for(const [name,c] of [...sums].sort((a,b)=>b[1]-a[1]).slice(0,75))console.log('PROFILE',name,c)
-if (process.env.TOLD`)
+const two=original.replace("  w.lose(FILLS[0]!);",`
+  const every = new Map<string, {handle: ReturnType<typeof setInterval>; listeners: Set<() => void>}>();
+  const ticks = new Map<object, () => void>();
+  const schedule = setInterval, cancel = clearInterval;
+  vi.stubGlobal('setInterval', (work: () => void, ms: number, ...args: []) => {
+    const key = Date.now() + ':' + ms;
+    let group = every.get(key);
+    if (!group) {
+      const listeners = new Set<() => void>();
+      const handle = schedule(() => listeners.forEach((fn) => fn()),ms);
+      every.set(key,group = {handle,listeners});
+    }
+    const tick = () => work(...args);
+    group.listeners.add(tick);
+    ticks.set(tick, () => {
+      group!.listeners.delete(tick);
+      if (!group!.listeners.size) {
+        cancel(group!.handle);
+        every.delete(key);
+      }
+      ticks.delete(tick);
+    });
+    return tick;
+  });
+  vi.stubGlobal('clearInterval',(handle: ReturnType<typeof setInterval>) => {
+    const stop = ticks.get(handle);
+    if (stop) stop(); else cancel(handle);
+  });
+  w.lose(FILLS[0]!);`)
 
 try {
-run('corrected','UTC',detailed)
+run('interval','UTC',two)
 } finally {writeFileSync(path,original);writeFileSync(cfg,config)}
