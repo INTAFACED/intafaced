@@ -51,7 +51,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     await app.sql`SELECT 1 FROM people LIMIT 1`;
     return sees(app) ? alive : reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: 'the network can’t be seen' });
   });
-  const watch = new Watch(app, relayer, stopAt);
+  const watch = new Watch(app, relayer, { stopAt });
   return {
     app,
     server,
