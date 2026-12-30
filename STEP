@@ -1,10 +1,11 @@
 const sample=async phase=>print(phase,await page.evaluate(()=>{const box=id=>document.querySelector('[data-menu="'+id+'"]')?.closest('.box'), txt=(e,n=75)=>e?.innerText.replace(/\s+/g,' ').slice(0,n), c=box('chart1'),b=box('book1'),p=box('trades1'),o=box('ticket1');return {at:new Date().toISOString(),online:navigator.onLine,groups:[c,b,p,o].map(e=>txt(e?.querySelector('[data-pick]'))),chart:c?.querySelector('[aria-label*=" chart,"]')?.ariaLabel?.split('.')[0],bars:txt(c,112),ask:txt(b?.querySelector('.asks .level')),bid:txt(b?.querySelector('.bids .level')),mid:txt(b?.querySelector('.mid')),prints:txt(p?.querySelector('.printsList'),83),ticket:o?.querySelector('form')?.ariaLabel,other:txt(box('chart2'),79),status:document.body.innerText.match(/.{0,10}(?:offline|reconnect|connection|connecting|can’t reach|ago|as of).{0,24}/ig)?.slice(0,5),dim:[b,p].map(e=>!!e?.querySelector('.before'))}}))
 const check=async()=>{const b=await kit.venueBook(user);print(kit.here.sha,b.orders.length,b.positions.length,String(await kit.venueMoney(user)))}
-const observe=async (secs)=>{for(let i=0;i<secs;i++){print(await page.evaluate(()=>{const box=id=>document.querySelector('[data-menu="'+id+'"]')?.closest('.box'),txt=(e,n=24)=>e?.innerText.replace(/\s+/g,' ').slice(0,n),b=box('book1'),c=box('chart1'),p=box('trades1');return [new Date().toISOString().slice(11,23),navigator.onLine,txt(b?.querySelector('.mid'),33),txt(b?.querySelector('.bids .level')),txt(p?.querySelector('.printsList')),txt(c,125)?.match(/C [\d,.]+/)?.[0],txt(box('ticket1')?.querySelector('[data-pick]')),!!b?.querySelector('.before')]}));await page.waitForTimeout(1000)}}
-await observe(6)
-try{await page.context().setOffline(true)
-await page.waitForTimeout(1800)
-await kit.price('ETH',3050)
-await observe(3)}finally{await page.context().setOffline(false)}
-await observe(19)
+await sample("wake")
+await page.waitForTimeout(4500)
+const chart=page.getByRole('application',{name:/^ETH chart, 1m\./}).first()
+await chart.press('End',{timeout:3000})
+await page.waitForTimeout(350)
+print(await chart.locator('..').getByRole('status').filter({hasText:/open .*high .*low .*close/i}).allTextContents())
+await sample("stable")
 await check()
+print(await page.evaluate(()=>[document.documentElement.dataset.try,document.querySelector('.historyTable')?.innerText?.includes('No fills yet')]))
