@@ -1,10 +1,8 @@
 page.setDefaultTimeout(8000);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
-await page.keyboard.type('close btc',{delay:80}); await page.waitForTimeout(1200);
-const dlg=page.locator('dialog.ink[open]').first();
-print('search: '+(await dlg.innerText()).replace(/\s+/g,' ').slice(0,350));
-await t.snap('08-close-btc');
-await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
-print('after enter: '+((await dlg.count())?(await dlg.innerText()).replace(/\s+/g,' ').slice(0,300):'closed'));
-print(await page.getByRole('button').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\s+/g,' ').trim()).filter(x=>/confirm|close|hold|sell/i.test(x)).join(' | ')));
-await t.snap('09-close-review');
+await page.getByRole('button',{name:/Confirm close position/}).click(); await page.waitForTimeout(5000);
+const b=(await page.locator('body').innerText()).replace(/\s+/g,' ');
+print(b.slice(b.indexOf('Positions'),b.indexOf('Positions')+120));
+const o=b.indexOf('Open orders'); print(b.slice(o,o+160));
+const h=b.indexOf('History'); print(b.slice(h,h+400));
+print('trading: '+b.slice(b.indexOf('Trading $'),b.indexOf('Trading $')+120));
+await t.snap('10-closed');
