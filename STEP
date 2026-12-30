@@ -1,5 +1,4 @@
-const to = page.getByRole('textbox', { name: 'To' });
-print('value', await to.inputValue());
-await to.click(); await to.press('Enter'); await t.draws(60);
-print((await page.locator('body').innerText()).split('Add money').slice(-1)[0].slice(0,600));
-await t.snap('pay-who');
+print(await t.out(500));
+await t.go('/money'); await t.draws(20);
+const x = await page.locator('body').innerText();
+print(x.slice(x.indexOf('From outside'), x.indexOf('Pay somebody')));
