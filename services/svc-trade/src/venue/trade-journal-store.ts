@@ -87,7 +87,13 @@ export class InMemoryTradeJournalStore implements TradeJournalStore {
     }
     for (const trade of trades) {
       const was = rows.get(trade.tradeId);
-      if (!was || (!journalTradeComplete(was.trade) && journalTradeComplete(trade))) rows.set(trade.tradeId, { trade, storedAt: at });
+      const settled = trade.settlementAdjustment !== undefined && was?.trade.settlementAdjustment === undefined;
+      if (
+        !was ||
+        (!journalTradeComplete(was.trade) && journalTradeComplete(trade)) ||
+        (settled && (!journalTradeComplete(was.trade) || journalTradeComplete(trade)))
+      )
+        rows.set(trade.tradeId, { trade, storedAt: at });
     }
   }
   async list(book: JournalBook, since: Date, limit: number) {
@@ -194,7 +200,10 @@ export class SqlTradeJournalStore implements TradeJournalStore {
         ) AS r(trade_id, symbol, closed_at, complete, trade)
         ON CONFLICT (venue_id, owner, sub_account, trade_id) DO UPDATE SET
           complete = EXCLUDED.complete, trade = EXCLUDED.trade, stored_at = EXCLUDED.stored_at
-        WHERE NOT trade.user_venue_journal_trades.complete AND EXCLUDED.complete`;
+        WHERE (NOT trade.user_venue_journal_trades.complete AND EXCLUDED.complete)
+           OR ((NOT trade.user_venue_journal_trades.complete OR EXCLUDED.complete)
+               AND trade.user_venue_journal_trades.trade->>'settlementAdjustment' IS NULL
+               AND EXCLUDED.trade->>'settlementAdjustment' IS NOT NULL)`;
     }
   }
 

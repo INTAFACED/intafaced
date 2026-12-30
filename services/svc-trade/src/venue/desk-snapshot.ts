@@ -100,13 +100,21 @@ async function readOpen(
   const dayStart = dayStartOf(deps.now());
   const span = (start: Date) => {
     let realised = ZERO;
+    let adjustment = ZERO;
     let fees = ZERO;
     for (const f of perpFills) {
       if (f.filledAt.getTime() < start.getTime()) continue;
       if (f.realisedPnl !== null) realised = add(realised, f.realisedPnl);
+      adjustment = add(adjustment, f.settlementAdjustment ?? ZERO);
       fees = add(fees, add(f.venueFee, f.builderFee));
     }
-    return { asset, realisedPnl: formatAmount(realised), fees: formatAmount(fees), profit: formatAmount(sub(realised, fees)) };
+    return {
+      asset,
+      realisedPnl: formatAmount(realised),
+      ...(adjustment === ZERO ? {} : { settlementAdjustment: formatAmount(adjustment) }),
+      fees: formatAmount(fees),
+      profit: formatAmount(sub(add(realised, adjustment), fees)),
+    };
   };
 
   return {
@@ -124,6 +132,7 @@ async function readOpen(
         price: formatAmount(f.price),
         amount: formatAmount(f.amount),
         realisedPnl: f.realisedPnl === null ? null : formatAmount(f.realisedPnl),
+        ...(f.settlementAdjustment === undefined ? {} : { settlementAdjustment: formatAmount(f.settlementAdjustment) }),
         fee: formatAmount(add(f.venueFee, f.builderFee)),
         feeAsset: f.feeAsset,
         filledAt: f.filledAt.toISOString(),

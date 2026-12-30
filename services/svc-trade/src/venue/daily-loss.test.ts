@@ -102,6 +102,21 @@ describe('what trading lost since the day began', () => {
     expect(await count({ fills: [sold], before: '50000' })).toEqual({ result: '-320', loss: '320' });
   });
 
+  it.each([
+    ['94000', '-600', '104.5', '0', '500', '395.5'],
+    ['95759', '-424.1', '-71.4', '0', '500', '395.5'],
+    ['95883', '-411.7', '0', '4.314735', '420.514735', '316.014735'],
+  ])(
+    'counts the settlement at %s once, including when the position crossed midnight UTC',
+    async (price, realised, adjustment, fee, today, carried) => {
+      const entry = fill({ side: 'buy', amount: '0.1', price: '100000', before: '0', fee: '4.5' });
+      const closed = { ...fill({ side: 'sell', amount: '0.1', price, before: '0.1', realised, fee }), settlementAdjustment: a(adjustment) };
+      expect(await count({ fills: [entry, closed] })).toEqual({ result: '-' + today, loss: today });
+      // Already down 100 at midnight. Yesterday's entry fee is also outside today's window.
+      expect(await count({ fills: [{ ...closed, filledAt: SINCE }], before: '99000' })).toEqual({ result: '-' + carried, loss: carried });
+    },
+  );
+
   it('a position turned around today counts both halves', async () => {
     const turned = [
       fill({ side: 'sell', amount: '1', price: '50100', before: '1', realised: '0' }),

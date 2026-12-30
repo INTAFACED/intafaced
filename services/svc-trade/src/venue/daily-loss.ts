@@ -4,6 +4,7 @@ import {
   VenueRefusalError,
   type AccountCopyMade,
   type AsOf,
+  type FillResultInput,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueAccountCopy,
@@ -13,10 +14,7 @@ import {
   type VenueCandleInterval,
 } from '@intafaced/venue-contracts';
 
-export function dailyLossOf(
-  fills: readonly Pick<UserVenueFill, 'symbol' | 'price' | 'venueFee' | 'builderFee' | 'feeAsset' | 'realisedPnl'>[],
-  asset: string,
-): Amount | null {
+export function dailyLossOf(fills: readonly FillResultInput[], asset: string): Amount | null {
   let result = ZERO;
   for (const f of fills) {
     const one = fillResultOf(f, asset);
@@ -47,10 +45,7 @@ export class DayUnreadError extends Error {
   }
 }
 
-type DayFill = Pick<
-  UserVenueFill,
-  'symbol' | 'side' | 'price' | 'amount' | 'venueFee' | 'builderFee' | 'feeAsset' | 'realisedPnl' | 'filledAt' | 'positionBefore'
->;
+type DayFill = FillResultInput & Pick<UserVenueFill, 'side' | 'amount' | 'filledAt' | 'positionBefore'>;
 type DayPosition = Pick<UserVenuePosition, 'symbol' | 'side' | 'size' | 'markPrice' | 'unrealisedPnl'>;
 
 /** External: Hyperliquid names the money on its perpetuals side after that side (`USDC-PERP`, also what funding is paid in). It is the same coin. */
@@ -91,6 +86,7 @@ export function dayResultOf(day: {
   const { asset, positions, fills, funding, atStart, priceAtStart } = day;
   let result = ZERO;
   for (const f of fills) {
+    // A carried position counts from midnight. Only the price result is replaced: collateral settled today still counts.
     const one = fillResultOf(atStart.has(f.symbol) ? { ...f, realisedPnl: null } : f, asset);
     if (one === null) throw new DayUnreadError('uncountable', `a fill today paid its fee in an asset with no ${asset} price here`);
     result = add(result, one);
