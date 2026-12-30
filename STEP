@@ -1,6 +1,16 @@
-const h = await home('laptop'); const pg = h.page;
-await pg.getByRole('button', { name: 'Ask', exact: true }).or(pg.getByRole('tab', { name: 'Ask', exact: true })).filter({ visible: true }).first().click(); await pg.waitForTimeout(1500);
-const boxes = pg.getByRole('textbox').filter({ visible: true });
-await boxes.nth(0).fill('7'); await pg.getByPlaceholder('Their @handle').or(pg.getByRole('textbox', { name: 'Their @handle' })).first().fill(who.handle); await pg.waitForTimeout(3000);
-await pg.getByPlaceholder('Say what it is for').or(pg.getByRole('textbox', { name: 'Say what it is for' })).first().fill('TEST lunch'); await pg.waitForTimeout(1500);
-await h.snap('a-ask'); print((await pg.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-8).join(' | ').replace(/\n/g, ' '));
+globalThis.toPeople = async (tab, size = 'laptop') => {
+  const h = await home(size); const pg = h.page;
+  const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
+  await pg.goto(base + '/money'); await pg.waitForTimeout(2500);
+  if (size === 'laptop') { await pg.getByRole('button', { name: /^Pay somebody/ }).filter({ visible: true }).last().click(); await pg.waitForTimeout(2500); }
+  else { await pg.getByRole('button', { name: /^(Pay somebody|Pay|Ask|Split)/ }).filter({ visible: true }).first().scrollIntoViewIfNeeded(); }
+  await pg.getByText(tab, { exact: true }).filter({ visible: true }).first().click(); await pg.waitForTimeout(1500);
+  return h;
+};
+globalThis.fillAsk = async (pg, amount, handle, note) => {
+  await pg.getByRole('textbox').filter({ visible: true }).first().fill(amount);
+  await pg.getByRole('textbox', { name: /handle/i }).or(pg.getByPlaceholder(/handle/i)).filter({ visible: true }).first().fill(handle); await pg.waitForTimeout(3500);
+  await pg.getByRole('textbox', { name: /what it is for/i }).or(pg.getByPlaceholder(/what it is for/i)).filter({ visible: true }).first().fill(note); await pg.waitForTimeout(1500);
+};
+globalThis.said = async (pg) => (await pg.locator('body').innerText()).replace(/\s+/g, ' ');
+const h = await toPeople('Ask'); await fillAsk(h.page, '7', who.handle, 'TEST lunch'); await h.snap('a-ask');
