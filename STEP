@@ -1,5 +1,6 @@
-const h = await home('laptop'); const pg = h.page; await pg.unrouteAll({ behavior: 'ignoreErrors' });
-const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
-await pg.goto(base + '/money'); await pg.waitForTimeout(3000);
-await pg.getByRole('button', { name: /^Pay somebody/ }).filter({ visible: true }).last().click(); await pg.waitForTimeout(4000);
-await h.snap('a-pay'); print(await pg.getByRole('button').filter({ visible: true }).allInnerTexts().then((a) => a.slice(0, 20).join(' | ').replace(/\n/g, ' ')), await pg.getByRole('tab').filter({ visible: true }).allInnerTexts().then((a) => a.join('|')), await pg.getByRole('textbox').filter({ visible: true }).evaluateAll((a) => a.map((e) => e.getAttribute('aria-label') || e.placeholder)));
+const h = await home('laptop'); const pg = h.page;
+await pg.getByRole('button', { name: 'Ask', exact: true }).or(pg.getByRole('tab', { name: 'Ask', exact: true })).filter({ visible: true }).first().click(); await pg.waitForTimeout(1500);
+const boxes = pg.getByRole('textbox').filter({ visible: true });
+await boxes.nth(0).fill('7'); await pg.getByPlaceholder('Their @handle').or(pg.getByRole('textbox', { name: 'Their @handle' })).first().fill(who.handle); await pg.waitForTimeout(3000);
+await pg.getByPlaceholder('Say what it is for').or(pg.getByRole('textbox', { name: 'Say what it is for' })).first().fill('TEST lunch'); await pg.waitForTimeout(1500);
+await h.snap('a-ask'); print((await pg.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-8).join(' | ').replace(/\n/g, ' '));
