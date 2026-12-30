@@ -474,6 +474,7 @@ it('what is looked up ahead doesn’t fill the minute between two pieces of a tr
   isReading = false;
   clearInterval(looking);
   line.close();
+  await vi.advanceTimersByTimeAsync(1_000);
   await reading;
 });
 
