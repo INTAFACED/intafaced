@@ -1,1 +1,1 @@
-print(secs(), await txt(t.page,'.fo-looks')); print(await txt(t.page,'.fo-certain')); for (const i of [0,1,2]) { await t.page.locator('.fo-looks button').nth(i).click(); await kit.wait(1800); print(i, await txt(t.page,'.fo-certain')); }
+await kit.wait(14000); print(secs(), await txt(t.page,'.fo-looks')); for (const i of [0,1,2]) { await t.page.locator('.fo-looks button').nth(i).click(); await kit.wait(1700); print(i, (await txt(t.page,'.fo-certain')).slice(0,220)); }
