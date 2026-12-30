@@ -35,6 +35,14 @@ const reconcile = async () => { const st = await state(); let c = u('10000'), fe
   for (const x of st.fills) { const n = u(x.price) * u(x.amount) / D; const v = n * (x.role === 'maker' ? 15n : 45n) / 100000n / M * M; const b = u(x.builderFee); if (u(x.venueFee) !== v) print('FEE DIFFERS', drop(x), s(v)); c += (x.side === 'sell' ? n : -n) - v - b; fees += v + b; }
   const net = st.fills.reduce((n, x) => n + (x.side === 'buy' ? 1n : -1n) * u(x.amount), 0n);
   print('RECONCILE fills', st.fills.length, 'net size', s(net), 'fees', s(fees), 'by hand', s(c), 'exchange free', st.free, 'equity', st.summary.equity ?? st.summary.accountValue ?? '?', 'positions', st.positions.length, 'orders', st.orders.length, 'funding', st.funding.length); return st; };
-await page.getByRole('button', { name: /^Allow trading/ }).filter({ visible: true }).click(); await kit.wait(4000);
-const r = await crossing({ cross: '150.01', back: '151', act: () => t.long('SOL', 180000, { limit: 150.03, stop: 150.01, leverage: 20 }) });
-print(r.got); r.seen.forEach((x) => print(x)); print('receipt', await receipt()); await t.snap('after-cross'); await reconcile();
+const texts = async () => { const g = {}; for (const n of ['Open orders', 'Positions']) g[n] = (await page.getByRole('table', { name: n }).filter({ visible: true }).allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 300); g.dialog = await receipt(); return g; };
+const buttons = await page.getByRole('button', { name: /^Cancel / }).filter({ visible: true }).evaluateAll((xs) => xs.map((x) => x.getAttribute('aria-label') ?? x.innerText)); print('cancel buttons', buttons);
+if (!buttons.length) { const tab = page.getByRole('tab', { name: /^Open orders|^Orders/ }).filter({ visible: true }).first(); if (await tab.count()) { await tab.click(); await kit.wait(500); print(await page.getByRole('button', { name: /^Cancel / }).filter({ visible: true }).evaluateAll((xs) => xs.map((x) => x.getAttribute('aria-label') ?? x.innerText))); } }
+let submits = 0; await page.route(/\/venue\/submit$/, async (route) => { submits++; const answer = await route.fetch().catch(() => null); print('exchange answered the cancel', answer?.status(), 'and the browser loses it'); await page.context().setOffline(true); await route.abort('connectionreset').catch(() => {}); });
+await page.getByRole('button', { name: /^Cancel .*150\.03/ }).filter({ visible: true }).first().click(); await kit.wait(1200); print('review', await receipt());
+const yes = page.getByRole('dialog').filter({ visible: true }).getByRole('button', { name: /cancel it|cancel order|^cancel|confirm/i }).last(); if (await yes.count()) await yes.click();
+for (let i = 0; i < 4; i++) { await kit.wait(i ? 2500 : 400); print('offline', i, await texts()); }
+const st = await state(); print('exchange', 'positions', st.positions.length, 'orders', st.orders.length, 'free', st.free, 'equity', st.summary.equity);
+await t.snap('lost-answer'); await page.context().setOffline(false); await page.unroute(/\/venue\/submit$/);
+for (let i = 0; i < 3; i++) { await kit.wait(2000); print('online', i, await texts()); }
+print('submits', submits); await reconcile(); await t.snap('back-online');
