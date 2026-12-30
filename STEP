@@ -28,9 +28,7 @@ const d = page.locator('dialog.review'), yes = d.locator('.confirmFoot').getByRo
 const leverFace = () => kit.squash(page.getByRole('button', { name: 'Margin mode and leverage', exact: true }));
 const book = async () => { const x = await state(); return { free: x.free, equity: x.summary.equity, positions: x.positions, orders: x.orders, fills: x.fills }; };
 const F=await import((await import('node:path')).join(process.cwd(),'apps/customer/tests/real-app/next-front.mjs'));
-const st=await state();globalThis.__sent.length=0;
-print('balances',(await ask('/balances')).map(b=>[b.asset,b.free,b.locked,b.total]));const h=await ask('/order-history',EPOCH);
-print("history",h.map(o=>[o.symbol,o.side,o.status,o.origin,o.amount,o.filled,o.remaining,o.reduceOnly,o.trigger?.price,o.trigger?.state,!!o.parentClientOrderId&&h.some(x=>x.venueClientOrderId===o.parentClientOrderId),st.fills.filter(f=>!!o.venueOrderId&&o.venueOrderId===f.venueOrderId).length]));
-await page.goto(kit.PUBLIC+'/money/activity');const list=page.getByRole('region',{name:'What happened',exact:true});await list.getByRole('tab',{name:'Trades',exact:true}).click({timeout:16000});await kit.wait(2000);
-const sold=list.getByRole('button').filter({hasText:'SOL'}).filter({hasText:'718.65'}).first();await sold.click();await kit.wait(700);print('final fill',(await kit.squash(list)).slice(0,1000));const whole=page.getByRole('button',{name:/The whole trade/i}).first();if(await whole.isVisible()){await whole.click();await kit.wait(800);print('trade',(await kit.squash(page.locator('dialog[open]').last())).slice(0,750))}
-print('final',kit.readStatus().sha,sent(),same((await state()).fills,st.fills),(await state()).free);
+const st=await state();const h=(await ask('/order-history',EPOCH)).map(x=>x.order);
+for(const o of h){const fills=st.fills.filter(f=>o.venueOrderId&&f.venueOrderId===o.venueOrderId||o.venueClientOrderId&&f.venueClientOrderId===o.venueClientOrderId);
+print(o.symbol,o.side,o.status,o.origin,o.amount,o.filled,o.reduceOnly,o.trigger?.price??'-',o.trigger?.state??'-',o.trigger?.triggeredAt??'-','parent index',o.parentClientOrderId?h.findIndex(x=>x.venueClientOrderId===o.parentClientOrderId):-1,'fills',fills.length,s(fills.reduce((a,f)=>a+u(f.amount),0n)))}
+print('final',kit.readStatus().sha,st.free,st.positions.length,st.orders.length,st.fills.length,st.funding.length);
