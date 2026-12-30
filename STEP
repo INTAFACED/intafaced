@@ -1,10 +1,8 @@
-const d = page.getByRole('dialog', { name: 'Solana' });
-await d.getByRole('tab', { name: 'SOL', exact: true }).click();
-await d.locator('input').last().fill('8.18');
+await page.getByRole('tab', { name: 'SOL', exact: true }).click();
+await page.waitForTimeout(400);
+const box = page.getByRole('textbox', { name: /SOL|You/ }).last();
+await box.fill('8.18');
 await page.waitForTimeout(1500);
-const list = () => page.evaluate(() => [...document.querySelectorAll('[role=dialog] button')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\n/g,' ')).slice(-6).join(' | '));
+const list = () => page.evaluate(() => [...document.querySelectorAll('button')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\n/g,' ')).slice(-8).join(' | '));
 print(await list());
-await d.locator('button:visible').last().click();
-await page.waitForTimeout(1500);
-print(await list());
-await t.snap('review');
+await t.snap('filled');
