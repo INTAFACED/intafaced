@@ -357,7 +357,15 @@ it('keeps no part of a key, a phrase or an address, however the box is left, and
 
 // Catches: on a laptop that two people use, the next one finding whom the one before paid, asked or split a bill with, and how much.
 it('keeps no line about paying somebody, however the box is left, and drops one kept before', () => {
-  const lines = ['pay @alice 50', 'request @bob 20', 'split 120 with ana, ben and leo', 'pay @alice'],
+  const lines = [
+      'split the dinner bill with alice',
+      'share the dinner bill with bob',
+      'send ana the taxi money',
+      'pay @alice 50',
+      'request @bob 20',
+      'split 120 with ana, ben and leo',
+      'pay @alice',
+    ],
     kept: string[] = [];
   let now: unknown = {
     uses: { 'page:money': { points: 1, at: 0, texts: ['pay @alice 50'] } },
@@ -1221,6 +1229,68 @@ it('on a borrowed desk offers nothing to get ready, and goes back to the page th
   await soon(() => expect(went).toEqual([{ room: 'markets' }]));
   expect(look).toHaveBeenCalledWith(null);
   vi.unstubAllGlobals();
+});
+
+// Catches: the selected “star” action turning into “Stop watching” on a live update, then appearing twice after another press.
+it.each(['star', 'unstar'])('keeps the direction of %s through refresh, stale taps and repeated Enter', (verb) => {
+  const add = verb === 'star',
+    before = add ? ['BTC-PERP'] : ['BTC-PERP', ETH.id],
+    after = add ? ['BTC-PERP', ETH.id] : ['BTC-PERP'];
+  let ids = before,
+    now = 1000,
+    refresh = (): void => {};
+  const publish = (next: readonly MarketId[]) => {
+    ids = [...next];
+    refresh();
+  };
+  const set = vi.fn(publish);
+  const box = new Command(
+    {
+      ...plug,
+      watchlist: {
+        read: () => ({ is: 'known', value: ids, at: now }),
+        watch: (tell) => {
+          refresh = tell;
+          return () => {};
+        },
+        set,
+      },
+    },
+    { here: () => ETH.id, open: () => undefined },
+    { now: () => now },
+  );
+  box.open();
+  box.type(verb + ' ETH');
+  const selected = () => box.read().rows[box.read().at]!;
+  const first = selected();
+  expect(first.title).toBe(add ? 'ETH: Watch' : 'ETH: Stop watching');
+  box.key({ key: 'Enter' });
+  expect(set.mock.calls).toEqual([[after]]);
+  const done = selected();
+  expect(box.read().rows).toHaveLength(1);
+  expect(done.off).toBe(add ? 'Nothing to add.' : 'Nothing to take out.');
+  now += UNSEEN + 1;
+  box.run(first);
+  box.run(done);
+  box.key({ key: 'Enter' });
+  box.repeat();
+  expect(set.mock.calls).toEqual([[after]]);
+
+  // Another tab reverses the change. A tap on the old status must never trigger the newly available action.
+  publish(before);
+  now += UNSEEN + 1;
+  box.run(done);
+  expect(set).toHaveBeenCalledTimes(1);
+  expect(box.read().rows).toHaveLength(1);
+  expect(selected().title).toBe(first.title);
+  box.run(selected());
+  expect(set.mock.calls).toEqual([[after], [after]]);
+  box.type('ETH');
+  const coin = box.read().rows.find((r) => r.id === 'market:' + ETH.id);
+  box.run(coin, 'watch');
+  box.run(coin, 'watch');
+  expect(set.mock.calls.slice(2)).toEqual([[before], [after]]);
+  box.close();
 });
 
 // Catches: a market put on the watchlist from ⌘K that leaves it again when it couldn't be saved, with nobody told and an "Undo" of what never held (#19374);

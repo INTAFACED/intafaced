@@ -216,7 +216,11 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
   const few = `That rests on only ${many(follower.closed, 'finished trade')}. It may just as well be luck.`;
   if (isLuck) out.push(`Too few trades to tell: ${many(follower.closed, 'finished trade')} may just as well be luck.`);
   const start = `Following them with ${dollars(money)} for ${many(days, 'day')} would have left you`;
-  const why = unsure.filter((one) => one !== 'few_trades' || !isLuck).map((one) => WHY[one]);
+  // Where money is left at worst, only a single position can have been closed, and the markets where that can happen are no second reason.
+  const isOneForced = follower.forcedAtMs === null && unsure.includes('forced') && between.least > ZERO;
+  const why = unsure
+    .filter((one) => (one !== 'few_trades' || !isLuck) && !(isOneForced && one === 'own_margin'))
+    .map((one) => (isOneForced && one === 'forced' ? 'the exchange may have closed a position by force on the way' : WHY[one]));
   // All of them stand in `unknown`. A sentence with six reasons in it is read by nobody.
   const because = `${why.slice(0, 2).join(', and because ')}${why.length > 2 ? `, and for ${many(why.length - 2, 'more reason')}` : ''}`;
   const ends = `${start} between ${dollars(between.least)} and ${dollars(between.most)} after costs`;
@@ -254,9 +258,13 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
   }
   if (follower.forcedAtMs !== null)
     out.push(
-      `On ${day(follower.forcedAtMs)} the exchange would have closed everything by force, because too little of your money was left behind it.`,
+      `On ${day(follower.forcedAtMs)} the exchange would${between.most > ZERO ? ' most likely' : ''} have closed everything by force, because too little of your money was left behind it.`,
     );
-  if (follower.stoppedAtMs !== null) out.push(`Your loss limit would have ended it on ${day(follower.stoppedAtMs)}.`);
+  if (follower.stoppedAtMs !== null) {
+    // Where the better end lies above what the limit leaves, it didn't come to that there.
+    const isSure = between.most <= money - mul(money, sum.mostLoss, 'floor');
+    out.push(`Your loss limit would${isSure ? '' : ' most likely'} have ended it on ${day(follower.stoppedAtMs)}.`);
+  }
   if (starts.length > 0) {
     const won = starts.filter(({ isGain }) => isGain).length;
     out.push(

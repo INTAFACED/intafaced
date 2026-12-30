@@ -74,9 +74,9 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
   return (
     <div className="k-try">
       <div className="k-say">
-        <h1>A stolen everyday key gets {cash(choice.dollarsADay, false, 0)} a day, not everything</h1>
+        <h1>A stolen everyday wallet gets {cash(choice.dollarsADay, false, 0)} a day, not everything</h1>
         <p>
-          Your money moves to an address of its own with two keys. The everyday one pays, up to your limit. The main one stays on your
+          Your money moves to an address of its own. Your everyday wallet pays out of it, up to your limit. The main key stays on your
           phone. If you lose it, your friends bring you back.
         </p>
       </div>

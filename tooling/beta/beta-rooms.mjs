@@ -548,7 +548,7 @@ function serve() {
 async function status() {
   for (const part of PARTS)
     console.log(
-      `${part.is}: ${part.waitsOnBeta ? `not on the beta yet: ${part.waitsOnBeta}` : `part of ${part.service}, on the beta's own chain`}`,
+      `${part.is}: ${part.waitsOnBeta ? `not on the beta yet: ${part.waitsOnBeta}` : `part of ${part.service}, with practice money`}`,
     );
   for (const room of ROOMS) {
     if (room.waitsOnBeta) {

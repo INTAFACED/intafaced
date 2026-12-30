@@ -172,6 +172,28 @@ it('says what the wallet can take that owns an account itself', async () => {
   expect(said).not.toContain('could take $0');
   expect(said).toContain('all of it after 3 days');
 });
+// Catches: "everyday key" in the offer and the account's row, beside lines that call the same thing the everyday wallet (#20507).
+it('calls the everyday wallet that in the offer, in the account and on its row', async () => {
+  const drawn = async (...accounts: Account[]) => {
+    const plug = partial<Plug>({
+      protected: partial<Protected>({ here: is(true), offer: is(partial<Offer>({ waits })), helps: is([]), accounts: some(...accounts) }),
+    });
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <State go={vi.fn()} />
+          <KeptRoom act={{ do: accounts.length ? 'kept money' : 'protect' }} shut={vi.fn()} go={vi.fn()} />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(document.body.textContent).not.toMatch(/everyday (key|one)/i);
+  };
+  await drawn();
+  expect(document.querySelector('.k-try h1')!.textContent).toMatch(/^A stolen everyday wallet gets \$\d+ a day, not everything$/);
+  await drawn(account({ everyday: '0xday', heir: null, caps: [] } as Partial<Account>));
+  expect(document.querySelector('.k-door small')!.textContent).toBe('A stolen everyday wallet could take $500 today');
+  expect(document.querySelector('.y-act')!.textContent).toContain('A stolen everyday wallet could take $500 today.');
+});
 it('shows nothing of it where it is switched off', async () => {
   expect(await show({ here: is(false), accounts: some(account()) }, 'trouble')).toBe('');
 });

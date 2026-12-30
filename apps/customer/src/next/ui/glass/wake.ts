@@ -1,5 +1,7 @@
 /** Follow the pointer on the primary action alone. A moving chart or a scroll never needs a layout read. */
 import { useEffect } from 'react';
+// The desk, Home and the door share this module. CSS @imports would inline the same button rules into both desktop sheets.
+import './primary.css';
 
 /** Matches primary.css so hovering ordinary buttons never forces a getComputedStyle flush. */
 const LEAD =
