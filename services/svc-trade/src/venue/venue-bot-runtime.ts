@@ -140,7 +140,8 @@ export class VenueBotRuntime {
     if (fee === null || !builder) throw spec.onUnpublished();
     if (!fee.carries) return;
     const approved = (await venue.builderFeeApproval(account, builder.address)).value;
-    if (compare(approved, fee.feeBps) < 0) throw spec.onUnapproved(venue.venue.displayName, formatAmount(fee.feeBps));
+    // Who agreed to less sells at that (the door's `withinAgreed`). Only who never agreed to any couldn't sell.
+    if (compare(approved, fee.feeBps) < 0 && approved <= ZERO) throw spec.onUnapproved(venue.venue.displayName, formatAmount(fee.feeBps));
   }
 
   async mayTrade(userId: string, region: string, tier: Principal['tier']): Promise<boolean> {

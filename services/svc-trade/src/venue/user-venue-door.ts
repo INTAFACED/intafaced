@@ -660,6 +660,10 @@ const moveAnswered = (row: StoredVenueAction): boolean =>
 const personPresses = (caller: DoorCaller): boolean =>
   !caller.agentAccount && !caller.liveRun && !caller.convert && !caller.protectionEngine;
 
+/** Nobody is there who could be asked something: a strategy, an assistant or a job of ours sends it, and no sign-in or key of theirs does. */
+const tradesByItself = (principal: Principal, caller?: DoorCaller): boolean =>
+  caller?.agentAccount === true || caller?.liveRun === true || !(principal.sid || isApiKeyPrincipal(principal));
+
 const approvalBase = (key: string) => key.replace(/:\d+$/, '');
 
 const IDEMPOTENCY_KEY_MAX = 255;
@@ -1890,6 +1894,39 @@ export class UserVenueDoor {
   }
 
   /**
+   * An exchange refuses an order with a higher fee of ours than its account agreed to. So whoever agreed before our fee rose pays what they agreed,
+   * on every way out and on what trades without them, and says yes to the new one with their own next order. Who never agreed to any closes a
+   * perpetual without a fee, and is asked first for everything else.
+   */
+  private async withinAgreed(
+    venue: UserVenue,
+    account: UserVenueAccount,
+    { intent, byItself }: { readonly intent: VenueIntent; readonly byItself: boolean },
+  ): Promise<VenueIntent> {
+    const paying = newOrdersOf(intent).filter((order) => order.builderFee);
+    const [first] = paying;
+    if (!first?.builderFee) return intent;
+    const closes = paying.every((order) => order.reduceOnly);
+    if (!closes && !byItself) {
+      const sells = await Promise.all(
+        paying.map(async (order) => order.side === 'sell' && (await this.marketKind(venue, order.symbol)) === 'spot'),
+      );
+      if (!sells.every(Boolean)) return intent;
+    }
+    // Where it can't be read the exchange decides, as it would have without this.
+    const read = await venue.builderFeeApproval(account, first.builderFee.builder).catch(() => null);
+    if (read === null) return intent;
+    const agreed = read.value - (read.value % TENTH_BPS);
+    if (agreed <= ZERO && !closes) return intent;
+    if (paying.every((order) => compare(order.builderFee?.feeBps ?? ZERO, agreed) <= 0)) return intent;
+    return eachOrder(intent, async (order) => {
+      const fee = order.builderFee;
+      if (!fee || compare(fee.feeBps, agreed) <= 0) return order;
+      return { ...order, builderFee: agreed > ZERO ? { ...fee, feeBps: agreed } : null };
+    });
+  }
+
+  /**
    * Our fee as the owner's desk has it, and what is still to do about the leader's part. A desk is about perpetuals, and until real money is
    * decided only a test network or a practice exchange carries a part. An action has one fee, so one that mixes coins and perpetuals can't.
    */
@@ -2747,14 +2784,19 @@ export class UserVenueDoor {
       const { intent: carried } = await this.forTheLeader(venue, order, desk);
       return carried.kind === 'place_order' ? carried : order;
     };
-    const [priced, undiscounted] = [await feeOf(discounted), await feeOf(withFee)];
-    const answered = await venue.preview(account ?? (await this.account(owner)), priced);
+    const mine = account ?? (await this.account(owner));
+    const within = await this.withinAgreed(venue, mine, { intent: discounted, byItself: false });
+    const agreed = within.kind === 'place_order' ? within : discounted;
+    // They agreed to less than even the discounted fee, so that is what it costs and no discount had a part in it.
+    const isLess = agreed !== discounted;
+    const [priced, undiscounted] = [await feeOf(agreed), await feeOf(isLess ? agreed : withFee)];
+    const answered = await venue.preview(mine, priced);
     return {
       ...answered,
       value: {
         ...answered.value,
         builderFeeBps: undiscounted.builderFee ? undiscounted.builderFee.feeBps : null,
-        feeDiscount: discount,
+        feeDiscount: isLess ? null : discount,
       },
     };
   }
@@ -3558,6 +3600,9 @@ export class UserVenueDoor {
           (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
         true,
       );
+      // A program with a key of theirs can't be asked anything either.
+      const byItself = tradesByItself(principal, caller) || !principal.sid;
+      finalIntent = await this.withinAgreed(venue, account, { intent: finalIntent, byItself });
       const forLeader = await this.forTheLeader(venue, finalIntent, desk);
       finalIntent = forLeader.intent;
       await this.assertConfirmed(confirmed(finalIntent), key);
@@ -3997,8 +4042,8 @@ export class UserVenueDoor {
     return eachFee(intent, async (order) => {
       const was = storedOrders.get(order.clientOrderKey);
       const base = bases[order.clientOrderKey];
-      if (!order.builderFee || !was?.builderFee || base === undefined) return order;
-      const unchanged = order.builderFee.feeBps === base && order.builderFee.builder === was.builderFee.builder;
+      if (!order.builderFee || !was || base === undefined) return order;
+      const unchanged = order.builderFee.feeBps === base && (!was.builderFee || order.builderFee.builder === was.builderFee.builder);
       return unchanged ? { ...order, builderFee: was.builderFee } : order;
     });
   }
@@ -4492,7 +4537,7 @@ export class UserVenueDoor {
   /** What our own key signs for a person who isn't there opens nothing before it said what it is, and with that can be turned off. */
   private async assertSenderNamed(principal: Principal, { signer, intent }: PreparedVenueAction, caller?: DoorCaller): Promise<void> {
     if (caller?.sentBy !== undefined || caller?.protectionEngine === true || signer.role !== 'agent') return;
-    if (caller?.agentAccount !== true && caller?.liveRun !== true && (principal.sid || isApiKeyPrincipal(principal))) return;
+    if (!tradesByItself(principal, caller)) return;
     const venue = await this.venue();
     await eachOrder(intent, async ({ reduceOnly, side, symbol }) => {
       if (reduceOnly || (side === 'sell' && (await this.marketKind(venue, symbol)) === 'spot')) return;
