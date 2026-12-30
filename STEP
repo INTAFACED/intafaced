@@ -1,1 +1,1 @@
-print((await pane().catch(()=>'')).slice(0,1500)); print('acc', String(await bal(USDC,acc)), typeof openPane)
+await page.getByRole('button',{name:'Bring it back to my wallet',exact:true}).last().click(tm); for(let i=0;i<3;i++){ await S(3000); print((await pane()).slice(0,330)) } print('in the order account', String(await bal(USDC,acc)), 'in the wallet', String(await bal(USDC,me)));
