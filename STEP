@@ -10,6 +10,8 @@ for (let n = 0; n < 30 && !theirs; n += 1) await G.wait(1000);
 const me = await fp.evaluate(async (bearer) => (await fetch('/api/identity/trpc/me', { headers: { authorization: bearer } })).json(), theirs);
 const handle = me.result?.data?.handle;
 print('friend is called', handle);
+print('out of trading', await t.out(500));
+await G.wait(5000);
 const id = crypto.randomUUID();
 const { toSign } = await G.room('/api/people-pay/v1/repeats', { id, to: handle, amount: '10', note: 'TEST rent', every: 'week', times: 3 });
 const signatures = [];
