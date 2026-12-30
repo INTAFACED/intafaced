@@ -1,5 +1,13 @@
 t = await open('phone'); page = t.page;
 const field = page.getByRole('textbox').last();
-const info = async (label) => print(label, await field.inputValue(), await page.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>x.textContent==='Review').pop(); const most=[...document.querySelectorAll('button')].find(x=>x.textContent==='Most'); const s=document.body.innerText; return {review: b? (b.disabled||b.getAttribute('aria-disabled')): 'none', most: most?.getAttribute('aria-pressed'), line:(s.match(/At most[^\n]*|\$[\d.,]+ can come out/g)||[]).join(' / ')};}));
-if (!(await page.getByRole('button',{name:'Most, take out of this trade'}).count())) { print('sheet closed'); return; }
-for (let i=0;i<5;i++){ await page.getByRole('button',{name:'Most, take out of this trade'}).click(); await page.waitForTimeout(150); await info('press '+i+' +0.15s'); await page.waitForTimeout(4000); await info('press '+i+' +4s'); }
+await page.getByRole('button',{name:'30%, take out of this trade'}).click(); await page.waitForTimeout(500);
+print('30% picked', await field.inputValue());
+await field.fill(''); await field.fill('5'); await page.waitForTimeout(300);
+print('typed 5', await field.inputValue(), await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(20%|30%|50%|Most)$/.test(b.textContent)).map(b=>b.textContent+':'+b.getAttribute('aria-pressed'))));
+await page.getByRole('button',{name:'20%, take out of this trade'}).click(); await page.waitForTimeout(800);
+const picked = await field.inputValue(); print('20% picked', picked);
+await page.getByRole('button',{name:'Review',exact:true}).click(); await page.waitForTimeout(2000);
+print((await page.locator('body').innerText()).slice(-420));
+const b = page.getByRole('button',{name:/^Hold to take/});
+if (await b.count()) { const bb = await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(3500);
+ await t.snap('p-taken'); print('AFTER', (await page.locator('body').innerText()).slice(-420)); }
