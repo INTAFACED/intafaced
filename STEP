@@ -1,19 +1,6 @@
-print(await t.out(500));
-const fs = await import('node:fs'), cp = await import('node:child_process'), http = await import('node:http');
-const env = Object.fromEntries(fs.readFileSync('/proc/3995/environ','utf8').split('\0').filter(Boolean).map(x=>[x.slice(0,x.indexOf('=')),x.slice(x.indexOf('=')+1)]));
-const room = cp.spawn(process.execPath, ['dist/index.js'], {cwd:'/home/runner/work/intafaced/intafaced/services/svc-personal-pay', env:{...env, HTTP_PORT:'40380'}, stdio:'ignore', detached:true});
-room.unref();
-process.kill(3995);
-await page.waitForTimeout(4000);
-globalThis.fault = null; globalThis.seenReq = [];
-const srv = http.createServer((q,a)=>{ const chunks=[]; q.on('data',c=>chunks.push(c)); q.on('end',()=>{
-  const up = http.request({host:'127.0.0.1',port:40380,method:q.method,path:q.url,headers:q.headers}, r=>{ const out=[]; r.on('data',c=>out.push(c)); r.on('end',()=>{
-    const f = q.method!=='GET' && globalThis.fault;
-    globalThis.seenReq.push(`${q.method} ${q.url.split('?')[0].replace(/0x[0-9a-fA-F]+/g,'0x…')} room=${r.statusCode} shown=${f?f[0]:r.statusCode}`);
-    if (f) { a.writeHead(f[0], {'content-type': f[2]||'text/plain'}); return a.end(f[1]); }
-    a.writeHead(r.statusCode, r.headers); a.end(Buffer.concat(out)); }); });
-  up.on('error',()=>{a.writeHead(502); a.end();}); up.end(Buffer.concat(chunks)); }); });
-await new Promise((ok,no)=>{srv.on('error',no); srv.listen(4038,'127.0.0.1',ok)});
-print(cp.execSync("ss -ltn | grep -E ':(4038|40380)\\b' || true",{encoding:'utf8'}));
-await t.go('/home'); await t.go('/money'); await t.settle?.();
-print(globalThis.seenReq.join('\n'));
+await page.reload(); await page.waitForTimeout(6000);
+print(globalThis.seenReq.splice(0).join('\n'));
+await t.ask('pay link 5'); await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+await t.snap('link');
+print(await page.locator('input,textarea,select').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>[e.getAttribute('aria-label'),e.placeholder,e.labels?.[0]?.innerText,e.value])));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.join(' | ')));
