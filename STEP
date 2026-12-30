@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Buy',exact:true}).first().click(); await page.waitForTimeout(1500);
-print('url',page.url(), await page.evaluate(()=>[...document.querySelectorAll('.side input, .side button, dialog[open] input, dialog[open] button')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText||b.placeholder||'input').replace(/\n/g,' ').slice(0,40)).join(' | ')));
+const sheet=page.getByRole('dialog',{name:'Ethereum'});
+await sheet.getByRole('button',{name:'Buy',exact:true}).click(); await page.waitForTimeout(1500);
+print(page.url(), await sheet.evaluate(e=>[...e.querySelectorAll('.side input, .side button')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText||b.placeholder||'input').replace(/\n/g,' ').slice(0,40)).join(' | ')));
 await t.snap('home-buy');
