@@ -409,6 +409,17 @@ export class RunsJudge {
         AND o.settled_at IS NULL AND o.created_at > ${new Date(now - 2 * MINUTE)}`;
     return rows.length > 0;
   }
+  /**
+   * An order that opens was signed and has no answer yet. It can arrive for a minute, and for one more the exchange's clock may lag behind ours. As long
+   * as that, what it opens could come after an order that closes everything, so that one waits. Not a look longer.
+   */
+  async isOpeningOnItsWay(place: string): Promise<boolean> {
+    const rows = await this.of.sql`
+      SELECT 1 FROM trade.quant_live_run_orders o JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE o.user_id = ${this.of.world.userId} AND lower(r.sub_account) = ${place.toLowerCase()} AND NOT o.reduce_only
+        AND o.settled_at IS NULL AND o.created_at > ${new Date(this.now - 2 * MINUTE - SECOND)}`;
+    return rows.length > 0;
+  }
   /** What is still to be lost on an account down to its stops, of which each part of a position can have its own. What no stop closes can be lost whole. */
   private async riskAt(place: string, only?: string): Promise<Amount> {
     const orders = (await this.of.exchange.openOrders(this.at(place))).value;

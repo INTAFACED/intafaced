@@ -84,7 +84,7 @@ import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
 import type { Token } from './protected/view';
-import { asksIdeas, countsIdeas, movesToIdea } from './money/ideas';
+import { asksIdeas } from './money/ideas';
 import { ideaReads } from './money/ideas-reads';
 import { asksOrdersWallet } from './money/orders-wallet';
 import { asksProtected } from './money/protected';
@@ -578,11 +578,11 @@ const signsHere = {
   },
   sign,
 };
-const byItself = countsIdeas(
-  aloneLater(
-    later(async () => {
-      const { createAlone } = await import('./alone');
-      return createAlone({
+const byItself = aloneLater(
+  later(async () => {
+    const [{ createAlone }, { countsIdeas }] = await Promise.all([import('./alone'), import('./money/ideas-moves')]);
+    return countsIdeas(
+      createAlone({
         api: () => api.read(),
         userId,
         ...signsHere,
@@ -595,9 +595,9 @@ const byItself = countsIdeas(
         walletActs: kept<boolean>('alone-wallet-acts', false),
         asks: kept<readonly AloneAsk[]>('alone-asks', []),
         endWallet: (elsewhere) => fromWallet.endAll(elsewhere),
-      });
-    }),
-  ),
+      }),
+    );
+  }),
 );
 const also = createAlso({ alone: byItself, fromWallet, pay });
 const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
@@ -1160,7 +1160,7 @@ const plug: Plug = {
   lab: labLater(labEngine),
   follow: followLater(
     later(async () => {
-      const { createFollow } = await import('./follow');
+      const [{ createFollow }, { movesToIdea }] = await Promise.all([import('./follow'), import('./money/ideas-moves')]);
       return createFollow({
         api: () => api.read(),
         userId,

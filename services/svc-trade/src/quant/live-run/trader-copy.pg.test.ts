@@ -297,6 +297,24 @@ describe('a run that follows a trader', () => {
     expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
   });
 
+  // Catches: a process that saw nothing while nothing was open, and counts those minutes against what another one has opened since.
+  it('goes on when another process saw them again and opened something', async () => {
+    const { w, trader, looks, run } = await follows();
+    const other = w.process();
+    trader.state.isSilent = true;
+    await looks(2);
+    w.wait(10 * 60_000);
+    trader.state.isSilent = false;
+    trader.holds('BTC', '0.03');
+    expect((await looks(1, other)).held).toEqual({ BTC: '0.03' });
+    trader.state.isSilent = true;
+    expect((await looks()).held).toEqual({ BTC: '0.03' });
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+    // From here on it counts: five minutes with something open, and it goes.
+    expect((await looks(120)).held).toEqual({});
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'trader_unread' });
+  });
+
   // Catches: a trader who is over, and a copy that keeps what it holds or says something else about why.
   it('closes and ends in the words of whoever knows that they are over', async () => {
     const { w, trader, looks, run, words } = await follows();

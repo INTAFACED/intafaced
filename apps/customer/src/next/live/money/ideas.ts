@@ -6,7 +6,6 @@ import type { STRATEGY_RUNS_LIST, STRATEGY_RUNS_RESULT } from '@intafaced/contra
 import type { z } from 'zod';
 import { dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec } from '../../plug';
-import type { AlonePart } from '../../plug/alone';
 import { userId, type Reading } from '../services';
 import { derive, has, LOADING, type Answer, type Get, type Store } from '../store';
 import type { Way } from './once';
@@ -27,6 +26,13 @@ export interface IdeaReads {
 let reads: IdeaReads | null = null;
 /** Said once, where the page is put together (`live/index.ts`). */
 export const asksIdeas = (one: IdeaReads | null): void => void (reads = one);
+
+/** One of theirs, as it was read last. */
+export const ideaRun = (user: string, id: string): Run | undefined =>
+  reads
+    ?.list(user, true)
+    .read()
+    .data?.runs.find((one) => one.runId === id);
 
 /**
  * Money left the trading account, or came there, and no list says why: it can have gone to an idea that was started on their phone. That is asked once a
@@ -183,65 +189,18 @@ export const readsIdeas = (get: Get): boolean => {
 
 // ---------------------------------------------------------------- on its way there and back
 
-/** So long after it left, the account it went to can still be read as it was before. */
-const LATELY_MS = 2 * 60_000;
-type Going = Way & { readonly user: string };
+export type Going = Way & { readonly user: string };
 let going: readonly Going[] = [];
 const told = new Set<() => void>();
 const ways: Store<readonly Going[]> = { read: () => going, watch: (tell) => (told.add(tell), () => void told.delete(tell)) };
-const put = (id: string, one: Going | null): void => {
+/** Null: both places show it by now. What tells of it comes with the file of the part that moves it (`ideas-moves.ts`). */
+export const nowMoves = (id: string, one: Going | null): void => {
   going = [...going.filter((each) => each.id !== id), ...(one ? [one] : [])];
   for (const tell of told) tell();
 };
+export const isMoving = (id: string): boolean => going.some((one) => one.id === id);
 /** What goes to an idea or comes back from one, from the press in this tab until both places surely show it. */
 export const waysOfIdeas = (get: Get): readonly Way[] => {
   const user = get(userId);
   return get(ways).flatMap(({ user: whose, ...way }) => (whose === user ? [way] : []));
 };
-/** What one press moves, told to whoever counts all their money. */
-function movesOf(id: string, of: Pick<Way, 'from' | 'to' | 'amount'>): { leaves(): void; ends(arrived: boolean): void } {
-  const user = userId.read();
-  const way = { id, ...of, asset: 'USDC', takes: of.amount, user: user ?? '' };
-  return {
-    leaves: () => put(id, { ...way, unsaid: true }),
-    // it stands there until both places were read after it
-    ends(arrived: boolean) {
-      if (!going.some((one) => one.id === id)) return;
-      if (arrived) put(id, { ...way, there: true });
-      setTimeout(() => put(id, null), LATELY_MS);
-    },
-  };
-}
-export const movesToIdea = (id: string, amount: Dec) => movesOf(id, { from: 'trading', to: 'ideas', amount });
-/** The same part, with what each press moves told to whoever counts all their money. */
-export function countsIdeas(part: AlonePart): AlonePart {
-  return {
-    ...part,
-    async start(ask, step) {
-      const money = movesToIdea(`idea-in:${ask.id}`, ask.money);
-      const end = await part.start(ask, (now) => {
-        if (now === 'move_money') money.leaves();
-        step(now);
-      });
-      money.ends(end.is === 'trades');
-      return end;
-    },
-    async bringBack(id, closes) {
-      const user = userId.read();
-      const run =
-        user === null
-          ? undefined
-          : reads
-              ?.list(user, true)
-              .read()
-              .data?.runs.find((one) => one.runId === id);
-      const worth = dec(run?.made?.worth ?? run?.worth);
-      if (worth === null || worth <= ZERO) return part.bringBack(id, closes);
-      const money = movesOf(`idea-out:${id}:${Date.now()}`, { from: 'ideas', to: 'trading', amount: str(worth) });
-      money.leaves();
-      const end = await part.bringBack(id, closes);
-      money.ends(end.ok);
-      return end;
-    },
-  };
-}

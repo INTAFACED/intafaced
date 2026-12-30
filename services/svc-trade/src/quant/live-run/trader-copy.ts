@@ -61,8 +61,11 @@ export class TraderCopy {
   private isSlow = false;
   /** The last answer about each run that fitted what the run held. */
   private readonly told = new Map<string, TraderWants>();
-  /** The first question since the last answer that said something new. The silence counts from here: before it nobody had asked. */
-  private readonly unseen = new Map<string, number>();
+  /**
+   * The first question since the last answer that said something new. The silence counts from here: before it nobody had asked. One asked while nothing
+   * was open begins no silence: nothing was in danger, and another process can have seen them since and opened something.
+   */
+  private readonly unseen = new Map<string, { readonly at: number; readonly isFlat: boolean }>();
 
   constructor(
     private readonly deps: {
@@ -144,7 +147,7 @@ export class TraderCopy {
     const last = this.told.get(r.runId);
     // Read together with it: a late answer can arrive while the rest is read, and then what was known before it isn't a silence. Neither is an answer that
     // doesn't know all that is held: another process can have opened something since. The next look asks anew.
-    const askedMs = this.unseen.get(r.runId) ?? last?.asOfMs ?? this.deps.now().getTime();
+    const askedMs = this.unseen.get(r.runId)?.at ?? last?.asOfMs ?? this.deps.now().getTime();
     const says = last ? fitting(last, { followId: terms.followId, held }) : null;
     const changed = (says?.wants ?? []).filter((one) => one.size !== (held.get(one.symbol) ?? ZERO));
     const [answered, limits, markets, prices] = await Promise.all([
@@ -182,7 +185,7 @@ export class TraderCopy {
     const at = this.deps.now().getTime();
     const last = this.asked.get(r.runId);
     if (last && (last.isOpen || at - last.at < ASK_AGAIN_MS)) return;
-    this.unseen.set(r.runId, this.unseen.get(r.runId) ?? at);
+    if (this.unseen.get(r.runId)?.isFlat !== false) this.unseen.set(r.runId, { at, isFlat: open.length === 0 });
     const { asks } = this.deps;
     if (!asks) return hands.noAnswer(new Unreadable('nobody here can say what a trader holds'));
     const held = heldIn(open);

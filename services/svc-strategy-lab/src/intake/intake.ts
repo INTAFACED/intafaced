@@ -21,6 +21,7 @@ import { asTheyWrote } from './quote.js';
 import { plainText } from './talk/plain-text.js';
 import { NO_ENTRY, heldAgainst, readTalk, withCoins } from './talk/talk.js';
 import type { Said } from './talk/said.js';
+import { WHICH_HOUR, hourWithoutPlace } from './numbers.js';
 import { readOnce, readWords, unreadIn, wordsIn, type FromWords, type Word } from './words.js';
 
 export interface Draft {
@@ -376,6 +377,8 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
           why: talk !== null && 'why' in talk ? talk.why : `the lab ${UNKNOWN} here`,
         },
       ]);
+    const hour = got.problems.length === 0 ? null : hourWithoutPlace(request.text);
+    if (hour !== null) refuseFirst([{ line: null, text: hour, why: WHICH_HOUR }]);
     refuseFirst(got.problems);
     return fromRead(got, { form, isByDay, name });
   }

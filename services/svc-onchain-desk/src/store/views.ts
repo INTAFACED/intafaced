@@ -4,6 +4,7 @@ import { getAddress, type Address, type Hex } from 'viem';
 import type { App } from '../app.js';
 import type { Block } from '../chain/chain.js';
 import { COW, tokenAt, TOKENS, type Token } from '../chain/network.js';
+import type { Read } from '../chain/reports.js';
 import { hashesOf, readCursor, type Cursor } from '../chain/scanner.js';
 import { digestInUid, onTheWire, orderUid, uidOf } from '../cow/order.js';
 import { orderOfStop, readTerms, type PlanParams, type Terms } from '../cow/plan.js';
@@ -38,6 +39,16 @@ const fillView = (row: FillRow, { sell, buy, final }: { sell: Token; buy: Token;
 });
 
 type Says = 'traded' | 'cancelled' | 'nothing';
+/**
+ * What the contract says of an order, and what happened in the blocks after our copy (`read`). The contract forgets a trade as soon as the owner rules the
+ * order out after it: then "cancelled" is all it says, though the money moved. Only the trade itself tells. `unread`: nobody has shown us yet what became of it.
+ */
+function whatBecame(uid: string, says: Says, read: Read | null): Says | 'unread' {
+  if (says !== 'cancelled') return says;
+  const kinds = (read?.events ?? []).flatMap((e) => ('uid' in e && e.uid === uid ? [e.kind] : []));
+  if (kinds.includes('trade')) return 'traded';
+  return read?.sure === true && kinds.includes('invalidated') ? 'cancelled' : 'unread';
+}
 /** So far behind the newest block an ordinary node has forgotten what the contracts knew at the last one of our copy. */
 export const OLDEST_COPY = 900;
 /**
@@ -73,6 +84,7 @@ async function copyAsked(app: App, cursor: Cursor | null): Promise<Hex | null> {
   return newest && newest.time - cursor.time <= BigInt(OLDEST_COPY) ? cursor.hash : null;
 }
 
+const UNREAD = 'It can’t trade any more. Whether it traded before you stopped it is still being looked up.';
 const NOT_FINAL = 'If the network takes that back, the order can trade again.';
 /** What to say of an order that is over as far as we see, while the network can still take that back. */
 const endsSoon = (state: OrderState): string | null =>
@@ -87,10 +99,11 @@ const OPEN: readonly OrderState[] = ['stored', 'open', 'cancelling'];
  * Whether an order traded, was made impossible or ran out is what the chain says. The stored word is what we did about it, and loses
  * when the two disagree: the chain can take blocks back, and then an order that had run out is open again.
  * `now`: the moment at which its time is held against what the wallet needs, and `at` the block of that. Without them it is the last one that was counted.
+ * `read`: what happened between our copy and that block.
  */
 export async function orderViews(
   app: App,
-  by: { uid: string } | { wallet: Address; now: bigint; at?: Hex | undefined },
+  by: { uid: string } | { wallet: Address; now: bigint; at?: Hex | undefined; read: Read | null },
 ): Promise<OrderView[]> {
   const now = 'now' in by ? app.sql`${by.now}::bigint` : app.sql`COALESCE((SELECT max(block_time) FROM scan_cursor), 0)`;
   // From one moment: were a trade written down between the two, the contract would be asked at its block about a row that doesn't have it yet.
@@ -134,19 +147,22 @@ export async function orderViews(
     const sell = token(row.sell_token);
     const buy = token(row.buy_token);
     const traded = filledRow(row);
-    const said = says.get(row.uid);
+    const asked = says.get(row.uid);
+    const said = asked && whatBecame(row.uid, asked, 'read' in by ? by.read : null);
     // That its time is over ends it only once the contract has said that it didn't trade. While nobody can be asked, it may have.
     const untraded = row.over && (row.untraded || said === 'nothing');
     const ranOut = untraded && OPEN.includes(row.state);
     const stored = ranOut ? 'expired' : row.state === 'expired' && !row.over ? 'open' : row.state;
-    const gone = row.gone_block !== null || said === 'cancelled';
+    const isUnread = row.gone_block === null && said === 'unread';
+    const gone = row.gone_block !== null || said === 'cancelled' || isUnread;
     const state: OrderState = traded || said === 'traded' ? 'filled' : gone ? 'cancelled' : stored;
     const fill = traded ? fillView(traded, { sell, buy, final }) : null;
     // CoW dropping or refusing it is nobody's last word: its signature is out. Its time being over is, once a final block says so.
     const settled =
       state === 'filled'
         ? fill?.settled === true
-        : (state === 'cancelled' || state === 'expired' || state === 'refused') &&
+        : !isUnread &&
+          (state === 'cancelled' || state === 'expired' || state === 'refused') &&
           ((row.gone_block !== null && row.gone_block <= final) || ((untraded || gone) && row.valid_to < (cursor?.finalTime ?? 0n)));
     const ends = (state === 'filled' && traded) || (state === 'cancelled' && gone) ? endsSoon(state) : null;
     return {
@@ -162,11 +178,13 @@ export async function orderViews(
       note:
         state === 'filled' && !traded
           ? 'It traded. We are looking up the amounts.'
-          : ends !== null && !settled
-            ? ends
-            : state === row.state
-              ? row.note
-              : null,
+          : isUnread
+            ? UNREAD
+            : ends !== null && !settled
+              ? ends
+              : state === row.state
+                ? row.note
+                : null,
       fill,
       // Whoever has it already is not asked, neither while CoW is being told nor after that, nor when CoW itself didn't want it.
       mayStillTrade: (state === 'cancelling' || state === 'cancelled' || state === 'refused') && !gone && !untraded,
@@ -273,7 +291,13 @@ export interface Other {
  */
 export async function ordersOf(
   app: App,
-  { wallet, account, block, at }: { wallet: Address; account: Address; block: Pick<Block, 'number' | 'time'>; at: At },
+  {
+    wallet,
+    account,
+    block,
+    at,
+    read: newer = null,
+  }: { wallet: Address; account: Address; block: Pick<Block, 'number' | 'time'>; at: At; read?: Read | null },
 ): Promise<AccountOrders> {
   const now = block.time;
   const select = (over: boolean, limit: number) => app.sql<PlanRow[]>`
@@ -301,7 +325,7 @@ export async function ordersOf(
     read.push(
       ...(await Promise.all(
         rows.slice(i, i + PLANS_AT_ONCE).map(async (row) => {
-          const plan = await readPlan(app, { reads, wallet, account, row, now, cursor, final: final ?? null, spendable, at });
+          const plan = await readPlan(app, { reads, wallet, account, row, now, cursor, final: final ?? null, spendable, at, read: newer });
           // Nothing is left out in silence: what cannot be read or written down is shown as an order from elsewhere.
           if (plan !== null && planSchema.safeParse(planView(plan, null)).success)
             return plan.settled && !row.ended ? { plan, proven: row.plan } : { plan };
@@ -378,6 +402,7 @@ async function readPlan(
     final,
     spendable,
     at,
+    read,
   }: {
     reads: ReturnType<typeof planReads>;
     wallet: Address;
@@ -389,6 +414,8 @@ async function readPlan(
     final: Hex | null;
     spendable: ReadonlyMap<string, bigint>;
     at: At;
+    /** What happened between our copy and that block, where it was read. */
+    read: Read | null;
   },
 ): Promise<Plan | null> {
   const params: PlanParams = { handler: row.handler, salt: row.salt, staticInput: row.static_input };
@@ -441,6 +468,7 @@ async function readPlan(
           part.digests.map(async (digest) => {
             const uid = uidOf(digest, account, part.to);
             const { at: what } = await app.chain.filled(uid, at);
+            if (whatBecame(uid, what, read) === 'traded') return 'traded';
             if (what !== 'cancelled') return what;
             // Its owner made it impossible on the chain. We saw no trade of it, and there can be none any more.
             const forGood =
