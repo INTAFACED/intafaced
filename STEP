@@ -1,7 +1,4 @@
-await globalThis.cdp.send('Fetch.disable').catch(()=>{});
-print(await t.long('BTC', 100, { limit: 42000, stop: false }));
-t = await home('phone'); page = t.page;
-await t.go('/money'); await page.waitForTimeout(500);
-await page.goto('https://app.local-test.invalid/coin/BTC'); await page.waitForTimeout(4000);
-print((await page.locator('body').innerText()).slice(0,900));
-print(await t.snap('phone-coin'));
+await page.getByRole('button',{name:/Buy 0\.00238 BTC|42,000/}).first().tap().catch(async()=>{ await page.getByText('42,000').first().tap(); });
+await page.waitForTimeout(1500);
+print((await page.locator('body').ariaSnapshot()).match(/- dialog[\s\S]{0,900}/)?.[0] ?? 'no dialog');
+print(await t.snap('phone-order'));
