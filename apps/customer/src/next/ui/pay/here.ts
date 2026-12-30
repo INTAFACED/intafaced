@@ -13,12 +13,16 @@ export function usePay(): Pay | null {
 }
 /** What asks for an answer of theirs. */
 export const useAsksMe = (): readonly PayItem[] => (useKnown(usePlug().pay?.items) ?? []).filter(needsMe);
-/** Opens a link that came as soon as it is read, and puts it away once its page is closed. It never collects by itself. */
+/** Opens a link that came as soon as it is read, and puts it away once its page is closed. A used one is shown once. It never collects by itself. */
 export function useCollects(plug: Plug, stands: boolean, open: () => void): void {
   const came = useKnown(plug.pay?.came) ?? null,
     was = useRef(false);
   useOn([came === null], () => {
     if (came) open();
+  });
+  const over = stands && !!came?.over;
+  useOn([over, plug], () => {
+    if (over) plug.pay?.shown();
   });
   useOn([stands, plug], () => {
     if (was.current && !stands) plug.pay?.forget();

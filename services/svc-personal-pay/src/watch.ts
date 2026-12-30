@@ -137,7 +137,8 @@ export class Watch {
         if (l.seen !== is || l.seen_block_hash !== trace.blockHash || outcome !== null)
           await sql`
             UPDATE links SET seen = ${is}, seen_to = ${to}, seen_tx = ${trace.tx}, seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash},
-              problem = NULL, outcome = ${outcome} WHERE id = ${l.id} AND outcome IS NULL`;
+              collected_at = CASE WHEN ${is === 'collected'} THEN coalesce(collected_at, now()) END, problem = NULL, outcome = ${outcome}
+            WHERE id = ${l.id} AND outcome IS NULL`;
       } catch (err) {
         log.warn({ err: messageOf(err), link: l.id }, 'a link could not be read');
       }

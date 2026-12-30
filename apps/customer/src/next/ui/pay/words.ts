@@ -53,7 +53,7 @@ export const STATE: Record<PayState, readonly [string, Tone]> = {
   'on its way': ['On its way', 'wait'],
   arrived: ['Arrived', 'good'],
   unsure: ['Not certain yet', 'doubt'],
-  stopping: ['Stopping, not certain yet', 'doubt'],
+  stopping: ['Being stopped', 'wait'],
   stopped: ['Stopped, nothing left', 'over'],
   'never left': ['Didn’t go, nothing left', 'over'],
   'not there': ['Nothing left so far', 'doubt'],
@@ -112,7 +112,7 @@ export function meansOf(x: PayItem): string | null {
           ? `It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out${untilOf(x)}. Finish this one instead of a new one: it can never go twice.`
           : `It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out${untilOf(x)}. After that nothing leaves for it.`;
     case 'stopping':
-      return 'Until the network confirms the stop, it can still be paid.';
+      return `${x.settles ? `Usually settled within ${x.settles === 1 ? 'a minute' : `${x.settles} minutes`}. ` : ''}Until the network confirms the stop, it can still be paid.`;
     case 'asked':
       return x.way === 'in' ? null : x.ends ? `They can pay until ${fullDay(x.ends)}.` : null;
     case 'waits':

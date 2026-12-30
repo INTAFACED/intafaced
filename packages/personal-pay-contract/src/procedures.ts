@@ -455,6 +455,21 @@ export const OUTCOME_READ = defineProcedure({
   output: outcomeSchema,
 });
 
+/**
+ * They went back from a review without confirming it, so what was made for it is dropped. Only while nobody has signed it: what is signed, or was asked for
+ * by somebody else, stays as it is. The answer says what stands under this id now, as `OUTCOME_READ` does.
+ */
+export const REVIEW_LEAVE = defineProcedure({
+  ...base,
+  name: 'personal_pay.reviews.leave',
+  method: 'POST',
+  path: '/v1/reviews/:id/leave',
+  params: byId,
+  access,
+  refusals: CALL,
+  output: outcomeSchema,
+});
+
 export const OVERVIEW_READ = defineProcedure({
   ...base,
   name: 'personal_pay.overview.read',
