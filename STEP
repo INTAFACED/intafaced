@@ -1,3 +1,5 @@
+await kit.btn(page.locator('body'), /Pay somebody/, false).first().click(); await t.settle();
+await t.snap('a-pay-form');
 print(page.url());
-print(await page.getByRole('button').evaluateAll(a=>a.map(x=>x.getAttribute('aria-label')||x.innerText).filter(Boolean).slice(0,60).join(' | ').replace(/\n+/g,' ')));
-print(await page.getByRole('link').evaluateAll(a=>a.map(x=>(x.getAttribute('aria-label')||x.innerText)+'>'+x.getAttribute('href')).slice(0,40).join(' | ').replace(/\n+/g,' ')));
+const top = page.getByRole('dialog').last();
+print((await (await top.count() ? top : page.locator('main').first()).innerText()).replace(/\n+/g,' | ').slice(0, 1500));
