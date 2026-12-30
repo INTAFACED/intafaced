@@ -95,8 +95,8 @@ function leave(reads: ToldReads, topic: Topic | null): Told | null {
   const about = { kind: 'move', id: null } as const;
   // What could leave when it was read is no promise for now. It stays as the reason, with its time, and never as the answer.
   const unsure = (at: Time) => ({
-    title: 'What can leave now can’t be confirmed',
-    before: `As it was ${readAt(at, reads.now())}. It may have changed since, and we keep checking.`,
+    title: 'What can leave now is being checked',
+    before: `As it was ${readAt(at, reads.now())}. It may have changed since.`,
   });
   const could = (at: Time | null) => (at === null ? 'Can leave now' : `Could leave ${readAt(at, reads.now())}`);
   if (places && all !== null) {

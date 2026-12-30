@@ -173,8 +173,8 @@ describe('questions about the own account', () => {
     const account = reads.account.read() as Extract<Known<Account>, { value: Account }>;
     reads.account.set({ ...account, is: 'old', at });
     const unsure = {
-      title: 'What can leave now can’t be confirmed',
-      before: 'As it was at 14:30. It may have changed since, and we keep checking.',
+      title: 'What can leave now is being checked',
+      before: 'As it was at 14:30. It may have changed since.',
     };
     expect(told(why)).toMatchObject({ ...unsure, lines: [{ amount: '1000' }, { amount: '399.5' }, { words: 'Could leave at 14:30' }] });
     reads.account.set(account);

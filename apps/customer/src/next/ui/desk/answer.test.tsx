@@ -640,11 +640,11 @@ test.each([
   [
     "Why can't I withdraw?",
     /\$600\.50 can leave your trading account.*Behind positions and orders/,
-    /What can leave now can’t be confirmed.*As it was .*at 14:30/,
+    /What can leave now is being checked.*As it was .*at 14:30/,
   ],
-  ['Why can’t I withdraw?', /\$600\.50 can leave your trading account/, /What can leave now can’t be confirmed/],
-  ['How much can I withdraw?', /\$600\.50 can leave your trading account/, /What can leave now can’t be confirmed/],
-  ['Why cant I withdraw my money?', /\$600\.50 can leave your trading account/, /What can leave now can’t be confirmed/],
+  ['Why can’t I withdraw?', /\$600\.50 can leave your trading account/, /What can leave now is being checked/],
+  ['How much can I withdraw?', /\$600\.50 can leave your trading account/, /What can leave now is being checked/],
+  ['Why cant I withdraw my money?', /\$600\.50 can leave your trading account/, /What can leave now is being checked/],
   ['How much leverage do I use?', /Your trades are worth 2\.0 times what lies in trading/, /Your current risk can’t be confirmed/],
   ['What is my leverage?', /Your trades are worth 2\.0 times what lies in trading/, /Your current risk can’t be confirmed/],
 ])('%s is answered in the desk’s search, as of now or not at all', async (text, fresh, old) => {
