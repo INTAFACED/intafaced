@@ -1,0 +1,13 @@
+await t.go('/lab');
+const b = (n) => page.getByRole('button', { name: n }).filter({ visible: true }).first();
+await page.getByRole('textbox', { name: /^Your idea/ }).fill("Buy BTC on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%");
+await b(/^Read it back to me/).click();
+await b(/^Yes, test this/).click({ timeout: 40000 });
+const offer = b(/^Let it trade (by itself|anyway)/);
+await offer.waitFor({ timeout: 60000 }).catch(() => {});
+print((await kit.squash(page.locator('.lab-hero'))).slice(0, 900));
+await offer.click();
+for (const [n, v] of [['It gets', '2000'], ['One trade is worth', '1000'], ['Stop after losing in a day', '200'], ['Stop after losing in all', '400']]) await page.getByRole('textbox', { name: n }).first().fill(v);
+print(await kit.squash(page.locator('form.alone-start')));
+print((await page.locator('form.alone-start button').allInnerTexts()).join(' | '));
+await t.snap('form');
