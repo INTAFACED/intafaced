@@ -1,7 +1,3 @@
-t = await home('laptop'); page = t.page;
-print(await t.out(60));
-await new Promise(r=>setTimeout(r,12000));
-await t.go('/money'); await new Promise(r=>setTimeout(r,2000));
-print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1800));
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | ').slice(0,900));
-await t.snap('money');
+await page.getByRole('button',{name:'Your account',exact:true}).click(); await new Promise(r=>setTimeout(r,2500));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(Boolean).join(' | ').slice(0,1500));
+await t.snap('account');
