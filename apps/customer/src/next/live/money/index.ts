@@ -22,6 +22,7 @@ import { coinsReadAt, landedIn, listed, passages } from './lists';
 import type { Moved } from './moved';
 import { createOnce, type Lying, type Way } from './once';
 import { cameIn, isDollar } from './past';
+import { type InProtected, inProtected, outOfProtected, protectedMoves } from './protected';
 import { credits, depositRoute, intoSpending, spending, wallet } from './reads';
 import { whichOne } from './settled';
 import { createStands } from './stands';
@@ -133,7 +134,8 @@ const nameOf = <T extends { readonly txHash: string }>(rows: readonly T[], other
 /** What its list says is between two of the person's own places, or is there by now. */
 function between(get: Get): Answer<readonly Way[]> {
   const { address } = get(owner);
-  const [coming, sent] = [account.deposits(get), get(its) ?? []];
+  const [coming, sent, kept] = [account.deposits(get), get(its) ?? [], get(protectedMoves).at];
+  const isProtected = (to: string | null) => to !== null && kept.includes(to.toLowerCase());
   const waits = has(coming) && coming.value.some((one) => one.status === 'confirming');
   // only a deposit that is under way needs to know whose money it can be
   const route: ReturnType<typeof depositRoute> = waits ? depositRoute(get) : { value: null, at: Date.now() };
@@ -180,12 +182,20 @@ function between(get: Get): Answer<readonly Way[]> {
       ...sent.flatMap((one): Way[] => {
         const id = one.kind === 'withdraw' ? one.nonce : one.kind === 'deposit' || one.kind === 'fill' ? one.tx?.toLowerCase() : null;
         const out = one.is === 'going' || one.is === 'asking' || one.is === 'left';
-        if (!id || !out || one.to !== null || listed.has(id) || one.sentAt === null || Date.now() - one.sentAt > UNSEEN_MS) return [];
+        if (
+          !id ||
+          !out ||
+          (one.to !== null && !isProtected(one.to)) ||
+          listed.has(id) ||
+          one.sentAt === null ||
+          Date.now() - one.sentAt > UNSEEN_MS
+        )
+          return [];
         return [
           {
             id,
             from: one.kind === 'withdraw' ? 'trading' : 'wallet',
-            to: one.kind === 'deposit' ? 'trading' : one.into === null ? 'wallet' : 'spending',
+            to: one.to !== null ? 'protected' : one.kind === 'deposit' ? 'trading' : one.into === null ? 'wallet' : 'spending',
             asset: one.coin,
             amount: str(sub(dec(one.amount) ?? ZERO, dec(one.fee) ?? ZERO)),
             takes: one.amount,
@@ -193,6 +203,16 @@ function between(get: Get): Answer<readonly Way[]> {
           },
         ];
       }),
+      // From the wallet to a protected account only this browser says it, also once it is there: the two places are read apart.
+      ...sent.flatMap((one): Way[] => {
+        const over = one.is === 'over' || (one.endedAt !== null && Date.now() - one.endedAt > UNSEEN_MS);
+        if (one.kind !== 'send' || !one.tx || over || !isProtected(one.to)) return [];
+        const end = one.endedAt === null ? { unsaid: true as const } : { there: true as const };
+        return [
+          { id: one.tx.toLowerCase(), from: 'wallet', to: 'protected', asset: one.coin, amount: one.amount, takes: one.amount, ...end },
+        ];
+      }),
+      ...outOfProtected(get, address),
       ...landing
         .filter((one) => one.status !== 'not_credited' && by?.credits !== 'account')
         .map((one) => ({
@@ -207,7 +227,13 @@ function between(get: Get): Answer<readonly Way[]> {
         })),
       // one without an answer may still lie in the trading account, so counting it here could count it twice
       ...going.flatMap((one): Way[] => {
-        const to = ownEnd(address, one.destination) ? 'wallet' : till && ownEnd(till.address, one.destination) ? 'spending' : null;
+        const to = ownEnd(address, one.destination)
+          ? 'wallet'
+          : till && ownEnd(till.address, one.destination)
+            ? 'spending'
+            : isProtected(one.destination)
+              ? 'protected'
+              : null;
         if (to === null || one.unanswered || one.status === 'failed') return [];
         const [asked, credit] = [dec(one.amount) ?? ZERO, to === 'spending' ? seen(one.txHash) : undefined];
         // Spending has seen it, and it is the same money: it stands there once more in its own list
@@ -244,7 +270,7 @@ function between(get: Get): Answer<readonly Way[]> {
   });
 }
 /** What lies in each of the person's places by itself. In trading that is the cash: its worth changes with every price. */
-function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending']): Lying[] {
+function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending'], behind: Seen['protected']): Lying[] {
   const [cash, now] = [account.balances(get), account.summary(get)];
   const known = (coins: Answer<readonly Coin[]>) => (has(coins) && !coins.late ? coins.value.filter((one) => one.sure) : null);
   const atOf = (one: Answer<unknown>) => (has(one) ? one.at : undefined);
@@ -263,6 +289,17 @@ function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending']): L
     })),
     ...(bank
       ? [{ id: 'spending', where: 'spending' as const, coins: known(map(bank, (one) => one.coins)), at: atOf(bank), silent: silent(bank) }]
+      : []),
+    ...(behind
+      ? [
+          {
+            id: 'protected',
+            where: 'protected' as const,
+            coins: known(map(behind, (one) => one.coins)),
+            at: atOf(behind),
+            silent: silent(behind),
+          },
+        ]
       : []),
   ];
 }
@@ -284,18 +321,33 @@ let whole: { readonly whose: string; readonly seen: Answer<Seen> } | null = null
 function seenNow(get: Get): Answer<Seen> {
   const whose = account.whose(get) ?? '';
   const [coins, bank] = [wallet(get), spending(get)];
-  const moving = once(whose, lyingNow(get, coins, bank), between(get));
-  const seen = seenOf(get, coins, bank, moving);
+  const priced = pricesOf(asAnswer(get(quotes)));
+  const behind = inProtected(get, (asset) => priced.price(asset, 'protected') !== null);
+  const moving = once(whose, lyingNow(get, coins, bank, behind), between(get));
+  const seen = seenOf(get, coins, bank, behind, moving);
   if (moving.apart && whole?.whose === whose && has(whole.seen) && has(seen)) return whole.seen;
   whole = { whose, seen };
   return seen;
 }
-function seenOf(get: Get, coins: Seen['wallet'], bank: Seen['spending'], moving: Seen['between']): Answer<Seen> {
+function seenOf(
+  get: Get,
+  coins: Seen['wallet'],
+  bank: Seen['spending'],
+  behind: Answer<InProtected> | null,
+  moving: Seen['between'],
+): Answer<Seen> {
   const { address } = get(owner);
   const [own, prices] = [trading(get), asAnswer(get(quotes))];
   const copied = copyStands(get);
   const till = bank ? intoSpending(get) : null;
-  const parts: readonly Answer<unknown>[] = [own, ...coins.map((one) => one.coins), ...(bank ? [bank] : []), moving, prices];
+  const parts: readonly Answer<unknown>[] = [
+    own,
+    ...coins.map((one) => one.coins),
+    ...(bank ? [bank] : []),
+    ...(behind ? [behind] : []),
+    moving,
+    prices,
+  ];
   // a total that grows while its parts come in looks like money that arrived
   if (address === null) return has(own) ? LOADING : own;
   if ([copied, ...parts].some((one) => !has(one) && one.missing === 'loading')) return LOADING;
@@ -309,6 +361,7 @@ function seenOf(get: Get, coins: Seen['wallet'], bank: Seen['spending'], moving:
       wallet: coins,
       // a bank that names no address for this person pays nothing out for them either
       spending: bank && has(bank) && till && has(till) ? { ...bank, value: { ...bank.value, stays: till.value === null } } : bank,
+      ...(behind ? { protected: behind } : {}),
       between: moving,
       ...pricesOf(prices),
       copied: copied.value,
@@ -386,7 +439,8 @@ export const mayLeave: Live<Dec> = live(account.whose, (get) => {
   const counted = written(now.value).places.filter((one) => !one.aside);
   const sum = sumOf(counted.map((one) => dec(one.mayLeave) ?? ZERO));
   // A separate account with no price makes trading's total unknown, but the main account still says what may leave.
-  if (sum === ZERO && counted.some((one) => one.where !== 'trading' && one.read === 'unknown')) return { missing: 'unread', why: UNSAID };
+  if (sum === ZERO && counted.some((one) => one.where !== 'trading' && one.where !== 'protected' && one.read === 'unknown'))
+    return { missing: 'unread', why: UNSAID };
   // what a place said before it fell silent is no promise for now: the sum is of that time
   const { stands } = now.value;
   return { ...now, value: str(sum), ...(stands && stands.without.length > 0 ? { at: stands.since, late: true } : {}) };

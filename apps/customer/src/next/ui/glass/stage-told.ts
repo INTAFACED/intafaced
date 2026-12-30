@@ -53,7 +53,7 @@ import { broughtWords, guardsUnread, sharesOf, shareText, soon, waitingFor, type
 import { leavesOf } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
 import { leftFor } from '../columns/left.ts';
-import { baseOf, isStanding, known, leadsTo, needs, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, isStanding, known, leadsTo, needs, placePage, type Need, type Page } from '../columns/trail.ts';
 import { became, countedSince, isChecked, spanFrom, told as partsOf } from './since.ts';
 import { splitCents } from '../first/parts.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
@@ -382,7 +382,7 @@ const unpriced = (of: readonly string[]): Line[] => (of.length ? [says('Not coun
 /** Their own money beside a copied account. */
 const NOT_COUNTED = ', not counted';
 const NOT_READ = 'not read';
-const WHERE = { wallet: 'In your wallet', trading: 'In trading', spending: 'To spend' } as const;
+const WHERE = { wallet: 'In your wallet', trading: 'In trading', spending: 'To spend', protected: 'In protected money' } as const;
 /** "How much btc do I have", "my sol", "how much money do I have". */
 function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const asks =
@@ -423,7 +423,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     places = known(read) ?? [],
     account = known(plug.account.read());
   if (!account) return null;
-  const where = /\b(?:in|on|inside) (?:my |the )?(wallet|trading|spending)\b/.exec(t)?.[1] as keyof typeof WHERE | undefined,
+  const where = /\b(?:in|on|inside) (?:my |the )?(wallet|trading|spending|protected)\b/.exec(t)?.[1] as keyof typeof WHERE | undefined,
     place = places.find((p) => p.where === where);
   if (where && /\b(how much|what|money|cash)\b/.test(t) && !/\b(send|move|put|did|get)\b/.test(t)) {
     const no = noCoins(plug) ?? notRead('balances', plug.money?.places);
@@ -433,7 +433,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       return say(
         `${hadWords(place.at, place.name)}: ${usd(place.value, false)}`,
         [],
-        ['Open it', { k: 'place', where: place.where }],
+        ['Open it', placePage(place.where)],
         'This is the last balance we read.',
       );
     const here = (known(plug.holdings.read()) ?? []).filter((h) => h.where === where && !h.onItsWay),
@@ -447,7 +447,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ...(all.length > 5 ? [says(`${all.length - 5} more`, usd(tot(all.slice(5).map((h) => inCents(h)!)), false))] : []),
         ...unpriced(dark),
       ],
-      ['Open it', { k: 'place', where: place.where }],
+      ['Open it', placePage(place.where)],
       notAll(unread),
     );
   }

@@ -13,6 +13,7 @@ const PARTS = {
   './index': () => import('./index'),
   './copied': () => import('./copied'),
   './lists': () => import('./lists'),
+  './protected': () => import('./protected'),
   './rooms': () => import('./rooms'),
   './settled': () => import('./settled'),
   './stands': () => import('./stands'),

@@ -40,7 +40,7 @@ import {
   when,
   seenOf,
 } from '../columns/kit.tsx';
-import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, known, placePage, type Page } from '../columns/trail.ts';
 import { brought, onlyPaid } from '../columns/trade-line.ts';
 import { Did, SOME, useHad, useUnread, Why as Said } from '../columns/state.tsx';
 import { shadeOf, useLook } from './tone.ts';
@@ -56,8 +56,8 @@ import { trades } from '../columns/landed.ts';
 import { useRecordOf } from '../columns/made.ts';
 import { useKept } from '../columns/kept.ts';
 
-const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' },
-  SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card' };
+const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending', protected: 'Protected money' },
+  SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card', protected: 'shield' };
 const KIND: Record<string, string> = {
   deposit: 'in',
   withdrawal: 'out',
@@ -235,7 +235,7 @@ export function Everything(): JSX.Element {
         {places.map((p) => (
           <Line
             key={p.where}
-            to={{ k: 'place', where: p.where }}
+            to={placePage(p.where)}
             face={<Sign of={SIGN[p.where]} />}
             name={NAME[p.where]}
             more={p.where === 'wallet' ? 'only you hold it' : p.keptBy}
