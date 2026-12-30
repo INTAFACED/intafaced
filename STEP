@@ -1,5 +1,4 @@
-await S(6000); print('stop:', (await pane()).slice(0, 420)); await t.snap('stop-now');
-await page.mouse.click(1083, 95); await S(1500); await b('Buy').click(tm); await S(1500); await t.snap('buy-again'); print((await pane()).slice(0, 300)); 
-if (!(await page.getByText('Regularly', { exact: true }).filter({ visible: true }).count())) { await page.getByText('From my wallet', { exact: true }).filter({ visible: true }).last().click({ timeout: 2500 }).catch(() => print('no From my wallet')); await S(1200); }
-await way('Regularly'); await page.locator('input:visible').nth(1).fill('50', tm); await S(1500); await b(/^Review/).click(tm); await S(3000); print((await pane()).slice(0, 500)); await t.snap('week-review');
-await holdIt(); await done(25, /Next|first one|It repeats/); print(count()); await t.snap('week');
+await page.mouse.click(1083, 95); await S(1200); await b('Sell').click(tm); await S(1500); await b('Stop it').click(tm); await S(1500); await t.snap('end-review'); print((await pane()).slice(-300));
+await holdIt().catch((e) => print(kit.why(e))); await done(30, /Stopped|It is over/); print(count()); await t.snap('ended');
+await page.mouse.click(1083, 95); await S(1200); await b('Buy').click(tm); await S(1500); print((await pane()).slice(0, 260));
+const rpc = async (method, params = []) => (await (await fetch('http://127.0.0.1:6262', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result; print('blocks', parseInt((await rpc('eth_getBlockByNumber', ['latest', false])).number), parseInt((await rpc('eth_getBlockByNumber', ['finalized', false])).number));
