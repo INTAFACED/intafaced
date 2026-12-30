@@ -147,6 +147,7 @@ export function rowsOf({ tests }: TestsReply, strategies: readonly StrategyReply
         id: one.testId,
         kind: one.kind,
         nr: one.tryNumber,
+        name: now?.name ?? null,
         at: at(one.startedAt),
         state: one.state,
         netPercent: one.netPercent && fig(one.netPercent),

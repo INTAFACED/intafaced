@@ -175,6 +175,8 @@ it('goes on from where a lost answer left it', async () => {
       };
       return lost;
     }
+    // It is still away when the list is asked whether the idea was made.
+    if (path === '/v1/ideas' && nth === 2) return { ok: false, reason: 'unreachable', message: 'away' };
     if (path === '/v1/ideas') return { ok: true, data: { ideas: made ? [made] : [] } };
     return method === 'POST' && path.endsWith('/tests') && nth !== 4 ? lost : undefined;
   });

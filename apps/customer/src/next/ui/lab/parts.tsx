@@ -977,7 +977,8 @@ function IdeaLine({ lab, one, on }: { lab: Lab; one: LabIdea; on: boolean }): JS
     >
       <Face of={one.coin} />
       <span className="name">
-        {one.name}
+        {/* The words of the result beside them. An idea may have begun with others. */}
+        {(last ?? newest)?.name ?? one.name}
         <small>
           {countOf(one.tries.idea, 'try').replace('trys', 'tries')} · {KEPT[one.kept.state]}
         </small>
@@ -1032,11 +1033,6 @@ export function Elsewhere({ lab, test }: { lab: Lab; test: LabTest }): JSX.Eleme
         <p className="words">{why}</p>
       )}
       {lab.waits && lab.busy === 'also' ? <Longer wait={lab.waits} name={lab.nameOf(asked ?? '')} /> : null}
-      {(all && all.rows.length > 1 ? all.says : []).map((one) => (
-        <p key={one} className="words">
-          <Lit of={one} />
-        </p>
-      ))}
       {next.length ? (
         <div className="picks lab-next" role="group" aria-label="Try it on another coin">
           {next.map((one) => (
@@ -1055,6 +1051,12 @@ export function Elsewhere({ lab, test }: { lab: Lab; test: LabTest }): JSX.Eleme
           ))}
         </div>
       ) : null}
+      {/* Under the next coin to press, which would otherwise be out of sight after the first one. */}
+      {(all && all.rows.length > 1 ? all.says : []).map((one) => (
+        <p key={one} className="words">
+          <Lit of={one} />
+        </p>
+      ))}
     </>
   );
 }

@@ -79,8 +79,8 @@ const AGAIN_MS = 2_000;
  * phone in a pocket asks nothing: whoever takes it out again finds the wait going on, not over. A lab that stopped is back sooner, or not at all.
  */
 const MOST_ASKED: Readonly<Record<LabWait['for'], number>> = { past: 200, lab: 60 };
-/** The lab writes such a test down before it works it out, and finds it again when it is asked for the same: so it can be asked for until it answers. */
-const ONE_ROW: ReadonlySet<Call> = new Set<Call>([LAB_TRY, LAB_FINAL, LAB_ELSEWHERE]);
+/** The lab writes such a thing down before it works on it, and finds it again when it is asked for the same: so it can be asked for until it answers. */
+const ONE_ROW: ReadonlySet<Call> = new Set<Call>([LAB_CONFIRM, LAB_TRY, LAB_FINAL, LAB_ELSEWHERE]);
 /** What stops the fetch for a moment. The lab goes on where it was, as soon as somebody asks again. */
 const STUMBLES: ReadonlySet<string | undefined> = new Set<RefusalCode>(['lab.source_down', 'lab.database_down']);
 const MOST_STUMBLES = 30;
@@ -126,18 +126,23 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
     read: () => waiting.all[0] ?? null,
     watch: (tell) => (waiting.tell.add(tell), () => void waiting.tell.delete(tell)),
   };
-  const waitsFor = (record: Call, answer: ApiResult<unknown>): LabWait['for'] | null =>
-    answer.ok ? null : answer.code === COLLECTING ? 'past' : answer.reason === 'uncertain' && ONE_ROW.has(record) ? 'lab' : null;
+  const waitsFor = (isPatient: boolean, answer: ApiResult<unknown>): LabWait['for'] | null => {
+    if (answer.ok) return null;
+    if (answer.code === COLLECTING) return 'past';
+    const isLost = answer.reason === 'uncertain' || (answer.reason === 'unreachable' && !wentNowhere(answer));
+    return isPatient && isLost ? 'lab' : null;
+  };
   async function ask<R extends Call>(
     record: R,
     ids: Readonly<Record<string, string>>,
     body?: unknown,
     stop?: AbortSignal,
+    /** Asked until somebody answers, and not once. */ isPatient = ONE_ROW.has(record),
   ): Promise<ApiResult<Out<R>>> {
     const user = userId.read(),
       since = Date.now();
     let answer = await once(record, ids, body),
-      why = waitsFor(record, answer),
+      why = waitsFor(isPatient, answer),
       mine: LabWait | null = null;
     const show = (next: LabWait | null): void => {
       setWaiting([...waiting.all.filter((one) => one !== mine), ...(next ? [next] : [])]);
@@ -152,7 +157,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
         const now = await once(record, ids, body);
         // A connection that was away sent nothing, and one that stumbled lost nothing: neither ends a wait of minutes.
         if (!now.ok && (wentNowhere(now) || STUMBLES.has(now.code)) && ++stumbled <= MOST_STUMBLES) continue;
-        [answer, why, stumbled] = [now, waitsFor(record, now), 0];
+        [answer, why, stumbled] = [now, waitsFor(isPatient, now), 0];
       }
       return answer;
     } finally {
@@ -424,8 +429,9 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
         else {
           // The answer got lost, after minutes of waiting perhaps. Whether the idea was made stands in their list, so no second one is.
           await sleep(AGAIN_MS);
-          const now = await ask(LAB_IDEAS, {});
+          const now = await ask(LAB_IDEAS, {}, undefined, how.stop, true);
           if (isOther(user)) return OTHER;
+          if (how.stop?.aborted) return STOPPED;
           if (!now.ok) return noOf(made);
           const before = new Set(kept.mine.map((one) => one.ideaId));
           idea = now.data.ideas.find(

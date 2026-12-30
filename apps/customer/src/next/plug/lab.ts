@@ -198,6 +198,8 @@ export interface LabRow {
   readonly id: string;
   readonly kind: 'try' | 'final';
   readonly nr: number;
+  /** The words it tested, which may be others than those the idea began with. Null: not known. */
+  readonly name: string | null;
   readonly at: Time;
   readonly state: 'running' | 'done' | 'failed';
   readonly netPercent: Dec | null;
