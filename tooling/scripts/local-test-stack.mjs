@@ -2840,6 +2840,10 @@ function helperArgsFor(name, env) {
       strict: venueSimStrictOn(env.TEST_VENUE_STRICT),
       hl: hlSource(env),
       practiceFile: practiceAccountsFile(STATE),
+      // Local to this stack, passed privately to the helper. Never take a database URL from the venue environment.
+      ...(env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' && startsPractice(env.TEST_VENUE_KIND) && env.TEST_VENUE_DEPOSIT_TOKEN
+        ? { protocolDb: dbUrl('svc_protocol', readJson(P.secrets)) }
+        : {}),
     };
   }
   if (name === 'test-venue-b') {
@@ -2937,6 +2941,9 @@ export function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.e
     TEST_VENUE_RPC_URL: chain?.usdToken ? `http://${HOST}:${CHAIN_PORTS.anvil}` : '',
     TEST_VENUE_DEPOSIT_TOKEN: chain?.usdToken ?? '',
     TEST_VENUE_KIND: kind,
+    ...(startsPractice(kind) && env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey'
+      ? { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }
+      : {}),
     TEST_VENUE_STRICT: strictOn ? 'on' : 'off',
     LOCAL_STACK_HL_RECORDING: hl.recording ?? '',
     LOCAL_STACK_HL_TRADER: hl.trader ?? '',
@@ -4504,20 +4511,7 @@ async function runCli() {
       rpcUrls: walletNodeUrls(process.env.TEST_WALLET_PROVIDER_RPC_URLS),
       noPasskey: process.env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
     });
-  else if (cmd === '__serve-test-venue')
-    await serveTestVenue({
-      host: HOST,
-      port: PORTS['test-venue'],
-      appEnv: process.env.APP_ENV,
-      chainId: testVenueChainId(process.env.TEST_VENUE_CHAIN_ID),
-      rpcUrl: process.env.TEST_VENUE_RPC_URL,
-      depositToken: process.env.TEST_VENUE_DEPOSIT_TOKEN,
-      id: testVenueId(process.env.TEST_VENUE_ID),
-      kind: testVenueKind(process.env.TEST_VENUE_KIND),
-      strict: venueSimStrictOn(process.env.TEST_VENUE_STRICT),
-      hl: hlSource(process.env),
-      practiceFile: practiceAccountsFile(STATE),
-    });
+  else if (cmd === '__serve-test-venue') await serveTestVenue(helperArgsFor('test-venue', process.env));
   else if (cmd === '__serve-test-venue-b')
     await serveTestVenue({
       host: HOST,
