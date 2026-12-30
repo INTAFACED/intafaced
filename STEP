@@ -1,1 +1,18 @@
-print('A'); const no = page.getByRole('button', {name:/No, change the words|Change it/}); print(await no.count()); print((await page.locator('body').innerText()).slice(0,700));
+globalThis.say2 = async (text) => {
+  const no = page.getByRole('button', {name:/No, change the words/}); if (await no.count() && await no.first().isVisible()) { await no.first().click(); await t.draws(20); }
+  await page.locator('textarea').first().fill(text); await t.draws(10);
+  await page.getByRole('button', {name:/Read it back/}).first().click(); await t.draws(20); await kit.wait(2500); await t.draws(30);
+  const a = await page.locator('body').innerText(); let s = a.slice(a.indexOf('Pine code\n', a.indexOf('Desk\n'))+10, a.indexOf('Bitcoin, day by day'));
+  s = s.split('With what')[0].replace('This is what will be tested. Is it what you meant?\n','').replace(/\n+/g,' | ').replace(/One position at a time\. It never adds to one\. \| |Each trade uses all the money there is at that moment\. \| |It decides only when a candle closes\./g,'');
+  return '>> '+text.slice(0,70)+'\n   '+s.slice(0,520);
+};
+for (const x of [
+ 'Open long on ETH when 9-EMA crosses above 21-EMA and RSI above 55, close the long when 9-EMA crosses below 21-EMA, 2% stop loss',
+ 'get in btc when price reclaims the 200 ema on the 4h, get out when it loses it, stop 5%',
+ 'Purchase ETH whenever the price sits 10% below its 30 bar average. Let it go when price returns to the average. 15% stop.',
+ 'Buy bitcoin once the MACD line crosses above the signal line while price is over the 200 EMA. Exit on the opposite cross. Stop 3%.',
+ 'please buy some eth if it crashes more than 8 percent in one day. i would sell it when i am 5 percent in profit. never lose more than 6 percent',
+ 'Buy BTC if yesterday was a red day, sell after 24 hours, stop 4%',
+ 'Buy BTC when RSI is below 30 for the second time, stop 3%',
+ 'Buy BTC when volume doubles, stop 3%',
+]) print(await say2(x));
