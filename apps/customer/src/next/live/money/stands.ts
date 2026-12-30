@@ -2,6 +2,7 @@
  * A place that had answered and doesn't any more keeps what it said, with its time, and the total stays the last whole one: a smaller one would look
  * like money that is gone. Only while the page is open. A place that never answered is left out by name (`have.ts`).
  */
+import { isPlaceGap } from '../../base/total';
 import type { Dec, Time } from '../../plug';
 import { has, type Answer } from '../store';
 import { haveOf, type Have, type Network, type Seen } from './have';
@@ -54,7 +55,6 @@ function filled(now: Seen, was: Seen): Seen {
       };
 }
 
-const PLACE = /^(trading|spending|protected|ideas|orders)$|^(wallet|protected|orders)-/;
 interface Last {
   readonly whose: string;
   readonly seen: Seen;
@@ -84,7 +84,7 @@ export function createStands(): (whose: string, now: Answer<Seen>) => Answer<Hav
     }
     const { whole } = last;
     last = { whose, seen, whole, way };
-    const lost = haveOf(now.value, now.at).gaps.filter((one) => PLACE.test(one.id) && !have.gaps.some((other) => other.id === one.id));
+    const lost = haveOf(now.value, now.at).gaps.filter((one) => isPlaceGap(one.id) && !have.gaps.some((other) => other.id === one.id));
     const value: Have = {
       ...have,
       gaps: [...have.gaps, ...lost],

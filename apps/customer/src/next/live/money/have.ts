@@ -3,6 +3,7 @@
  * that trade by themselves, and what is on its way between those. A part that couldn't be read, or a coin without a price, is left out of the total by name (`gaps`), never as a zero.
  */
 import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { lacks } from '../../base/total';
 import type { Dec, Draft, Holding, MarketId, Time } from '../../plug';
 import type { Gap, Place, Stuck, StuckPart, Where } from '../../plug/money';
 import { has, type Answer } from '../store';
@@ -117,8 +118,7 @@ export const lacksTrading = ({ gaps, stands }: Pick<Have, 'gaps' | 'stands'>): b
  * A place that counts couldn't be read, so `everything` is less than they have. The screen names the gap beside it. Kept for the next visit it would
  * stand there without the gap, as all they have.
  */
-export const lacksPlace = ({ gaps }: Pick<Have, 'gaps'>): boolean =>
-  gaps.some((one) => !one.aside && /^(trading|spending|between|protected|ideas|orders)$|^(wallet|protected|orders)-/.test(one.id));
+export const lacksPlace = ({ gaps }: Pick<Have, 'gaps'>): boolean => gaps.some((one) => !one.aside && lacks(one.id));
 
 const positive = (value: Dec): boolean => (dec(value) ?? ZERO) !== ZERO;
 const least = (a: Scaled, b: Scaled): Scaled => (compare(a, b) < 0 ? a : b);
@@ -407,7 +407,7 @@ export function haveOf(seen: Seen, now: number): Have {
       };
       if (value !== ZERO) place('ideas', keeper, null, value, [stuck], late ? 'old' : 'known', at);
     } else {
-      if (seen.ideas.missing === 'unread') gap('ideas', 'ideas', 'What your ideas trade with couldn’t be read');
+      if (seen.ideas.missing === 'unread') gap('ideas', 'ideas', 'What your ideas trade with couldn’t be read', 'USDC');
       place('ideas', keeper, null, ZERO, [], 'unknown', now);
     }
   }

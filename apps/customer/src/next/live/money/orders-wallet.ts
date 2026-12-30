@@ -17,7 +17,7 @@ interface Joined {
   readonly now: Store<Answer<WalletNow>>;
   /** What its orders put apart, and what comes back to the wallet only by a press. No wallet shows it. */
   readonly aside: Store<Answer<readonly Sum[]>>;
-  /** The network's own coin there, which pays for every move and isn't among the coins it trades. */
+  /** The network's own coin there, which pays for every move and isn't among the coins it trades. Asked of the open wallet where the service didn't say it. */
   readonly fuel: (addressAndChain: string) => Store<Answer<Dec>>;
 }
 let joined: Joined | null = null;
@@ -50,12 +50,12 @@ export function inOrders(get: Get, counted: readonly number[]): Answer<InOrders>
   if (!runs.value) return known?.length ? AWAY : null;
   const now = get(joined.now);
   if (!has(now)) return now.missing === 'loading' ? LOADING : AWAY;
-  const { wallet, chainId, network, have, reading } = now.value;
+  const { wallet, chainId, network, have, reading, fuel: told } = now.value;
   const none = () => (memory.keep(user, []), null);
   if (wallet !== 'ready' || chainId === undefined) return none();
   if (reading) return LOADING;
   const [put, isCounted] = [get(joined.aside), counted.includes(chainId)];
-  const fuel = isCounted ? null : get(joined.fuel(`${address} ${chainId}`));
+  const fuel = isCounted ? null : told !== undefined ? { ...now, value: told } : get(joined.fuel(`${address} ${chainId}`));
   const reads = [now, ...(has(put) ? [put] : []), ...(fuel && has(fuel) ? [fuel] : [])];
   if (!isCounted && Object.keys(have).length === 0) return AWAY;
   if (fuel && !has(fuel) && fuel.missing === 'loading') return LOADING;

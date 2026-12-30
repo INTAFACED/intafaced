@@ -459,6 +459,11 @@ export class Chain {
     );
   }
 
+  /** The network's own coin, in wei. */
+  fuel(owner: Address, at?: bigint | Hex): Promise<bigint> {
+    return this.reading(() => this.client.getBalance({ address: owner, ...from(at) }), at);
+  }
+
   allowance(token: Address, { owner, spender }: { owner: Address; spender: Address }, at?: bigint | Hex): Promise<bigint> {
     return this.reading(
       () => this.client.readContract({ address: token, abi: TOKEN_ABI, functionName: 'allowance', args: [owner, spender], ...from(at) }),

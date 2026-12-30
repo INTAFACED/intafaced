@@ -273,6 +273,8 @@ export const walletSchema = z.object({
   countedTo: z.number().int(),
   countedHash: hashSchema,
   late: z.boolean(),
+  /** The network's own coin in the wallet, which pays for its transactions. Left out: it couldn't be read right now. */
+  fuel: chainAmountSchema.optional(),
   /** Empty while we catch up after an absence: then only what we had read is shown. */
   balances: z.array(
     z.object({

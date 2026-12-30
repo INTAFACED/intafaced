@@ -3453,7 +3453,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
   });
 
   const desk = (more: Row = {}) => ({
-    value: { wallet: 'ready', chainId: 9, network: 'our own network', have: { USDC: '300', ETH: '0' }, ...more },
+    value: { wallet: 'ready', chainId: 9, network: 'our own network', have: { USDC: '300', ETH: '0' }, fuel: '0', ...more },
     at: Date.now(),
   });
   async function orders(now: unknown, runs: unknown = { value: true, at: 1 }) {
@@ -3462,7 +3462,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
       now: is,
       aside: w.store({ value: [], at: 1 }),
       runs: on,
-      fuel: () => w.store({ value: '0', at: Date.now() }),
+      fuel: () => w.store({ missing: 'unread', why: '' }),
     } as never);
     return { is, on };
   }
@@ -3475,6 +3475,11 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     expect(value<unknown[]>(money.places)).toContainEqual(
       expect.objectContaining({ where: 'orders', value: '300', mayLeave: '0', on: ['our own network'] }),
     );
+    // Catches: the same wallet $1,585 poorer on the phone, where only its service can say what pays the network.
+    is.set(desk({ fuel: '1' }));
+    expect(value<{ words: string }[]>(money.gaps).map((one) => one.words)).toEqual(['1 ETH has no price']);
+    is.set(desk({ fuel: undefined }));
+    expect(value<{ words: string }[]>(money.gaps).map((one) => one.words)).toEqual(['ETH in your wallet for orders couldn’t be read']);
     is.set(desk({ chainId: 84532 }));
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
     is.set({ missing: 'unread', why: '' });

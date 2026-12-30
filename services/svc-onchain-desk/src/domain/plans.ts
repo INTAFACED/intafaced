@@ -785,12 +785,14 @@ async function viewAt(
 ): Promise<WalletView> {
   // The node that said what is newest may stand still, far behind what we have counted already. A part that is over must not be ahead again.
   const time = cursor !== null && cursor.time > head.time ? cursor.time : head.time;
-  const [accountOrders, orders, code, strays, elsewhere] = await Promise.all([
+  const [accountOrders, orders, code, strays, elsewhere, fuel] = await Promise.all([
     ordersOf(app, { wallet, account, block: { number: at === head.hash || cursor === null ? head.number : cursor.number, time }, at }),
     orderViews(app, { wallet, now: time, at: at === head.hash ? head.hash : undefined }),
     at === 'stored' ? undefined : app.chain.code(account),
     unmatchedTrades(app, account),
     fetchesElsewhere(app, wallet, account),
+    // no order hangs on it, so a node that can't say it doesn't cost the rest of the answer
+    at === 'stored' ? null : app.chain.fuel(wallet, at).catch(() => null),
   ]);
   const { plans } = accountOrders;
   // What its owner ended on the chain, also before we counted it. One that only CoW dropped can still trade.
@@ -891,6 +893,7 @@ async function viewAt(
     countedTo: Number(counted?.number ?? 0n),
     countedHash: counted?.hash ?? zeroHash,
     late,
+    ...(fuel === null ? {} : { fuel: wire({ decimals: 18 }, fuel) }),
     balances: balances.map((b, i) => {
       const { home, free } = homeOf(accountOrders, b.token, b.waiting);
       // What its orders sell comes from the same money in the wallet, whichever trades first.

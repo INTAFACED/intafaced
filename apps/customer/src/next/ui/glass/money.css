@@ -304,6 +304,42 @@
   margin-top: 11px;
   & .vessel {
     flex: 1 1 45%;
+    min-width: 0;
+  }
+}
+/* Two beside each other: the figure takes the line under the name, which would be cut off next to it. Of three, none has room for its sign. */
+.money .aparts:has(.vessel + .vessel) {
+  & .v-head {
+    height: 50px;
+    display: grid;
+    align-content: center;
+    gap: 0;
+    padding-inline: 8px;
+  }
+  & .v-head > button {
+    padding-block: 0;
+  }
+  & .v-head small {
+    display: none;
+  }
+  & .v-head strong {
+    font-size: 15px;
+    line-height: 18px;
+    padding-inline-start: 39px;
+  }
+}
+.money .aparts:has(.vessel:nth-child(3)) {
+  & .vessel {
+    flex-basis: 28%;
+  }
+  & .v-head > button {
+    padding-inline: 4px;
+  }
+  & .v-head svg {
+    display: none;
+  }
+  & .v-head strong {
+    padding-inline-start: 4px;
   }
 }
 .money .offers {

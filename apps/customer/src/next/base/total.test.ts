@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Gap, Place } from '../plug/money.ts';
-import { placeShares, tenthsText } from './total.ts';
+import { placeShares, tenthsText, unreadOf } from './total.ts';
 
 const at = (where: Place['where'], value: string, more: Partial<Place> = {}): Place => ({ where, value, read: 'known', ...more }) as Place;
 
@@ -46,4 +46,12 @@ it('writes a share under a tenth of a percent as one, and only a real nothing as
   expect(tenthsText(0n, '0', '10000')).toBe('0.0%');
   expect(tenthsText(0n, '0', '0')).toBe('0.0%');
   expect(tenthsText(69n, '696', '10001.64')).toBe('6.9%');
+});
+
+// Catches: "Everything you have $27,941" with $1,585 of a wallet for orders unread, and nothing that said so (30 Dec 2026).
+it('a total that lacks a part of any place it counts never calls itself whole', () => {
+  const gap = (id: string) => ({ id, asset: null }) as Gap;
+  for (const id of ['trading', 'spending', 'between', 'wallet-Base', 'protected', 'protected-ETH', 'ideas', 'orders', 'orders-ETH'])
+    expect(unreadOf([gap(id)]).length, id).toBe(1);
+  for (const id of ['leaves-trading', 'price-wallet-TEST', 'vaults', 'unproven']) expect(unreadOf([gap(id)]), id).toEqual([]);
 });
