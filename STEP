@@ -1,9 +1,6 @@
 t = await open('phone'); page = t.page;
 const dlg=async()=>(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,900)))).join(' / ').replace(/\n+/g,' | ');
-const h=page.getByRole('button',{name:/Hold to close everything/});
-const b=await h.boundingBox();
-await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(10000); print(await dlg()); await t.snap('close-all-receipt');
-await page.getByRole('button',{name:/^Done/}).filter({visible:true}).first().click().catch(e=>print('no done')); await page.waitForTimeout(2000);
-print(await page.getByRole('button').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').slice(0,60)).filter(x=>/cancel|SOL|waits|order/i.test(x))));
-await t.snap('after-close');
+await page.getByRole('button',{name:/Cancel the SOL order/}).filter({visible:true}).first().click(); await page.waitForTimeout(3500);
+print(await dlg()); await t.snap('cancel-review');
+const h=page.getByRole('button',{name:/^(Hold to|Confirm|Cancel)/}).filter({visible:true});
+print(await h.allInnerTexts());
