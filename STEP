@@ -1,6 +1,0 @@
-t=await home('phone'); const p=t.page; await t.go('/home'); await t.draws(10);
-await p.getByRole('button',{name:/Wallet orders/}).first().click({timeout:8000}); await p.waitForTimeout(6000); await t.draws(20);
-p.on('request',r=>{ const u=r.url(); if(/rpc|:62\d\d|wallet-rpc/i.test(u)) (t.rpc??=new Set()).add(new URL(u).pathname); });
-await p.getByRole('button',{name:'Take everything away'}).click({timeout:8000}); await p.waitForTimeout(15000); await t.draws(20);
-let x=await p.locator('body').innerText(); const i=x.lastIndexOf('What it allows'); print(x.slice(i,i+300)); print([...(t.rpc??[])]);
-await t.snap('taken3');
