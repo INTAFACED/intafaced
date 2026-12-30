@@ -1,7 +1,22 @@
 const b = globalThis.__b;
-await b.go('/home');
-await b.page.getByRole('button',{name:'Your account'}).first().click(); await b.page.waitForTimeout(6000);
-await b.snap('account-b');
-print(b.page.url());
-print((await b.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1800));
-print((await kit.pressable(b.page)).slice(-1800));
+const c = await kit.another('laptop','c'); globalThis.__c = c;
+const id = Date.now().toString(36).slice(-6);
+globalThis.__n = { one: 'bee'+id, two: 'bee2'+id, a: 'ay'+id, cn: 'cee'+id };
+globalThis.__rename = async (p, name) => {
+  await p.go('/home');
+  await p.page.getByRole('button',{name:'Your account'}).first().click();
+  await p.page.getByRole('button',{name:/the name others see/}).click();
+  const box = p.page.getByRole('textbox',{name:'Others see'});
+  await box.fill(name);
+  await p.page.getByRole('button',{name:'Take it'}).click();
+  await p.page.waitForTimeout(5000);
+  return (await p.page.locator('body').innerText()).includes(name);
+};
+print('b', await globalThis.__rename(b, globalThis.__n.one));
+print('c', await globalThis.__rename(c, globalThis.__n.cn));
+print('a', await globalThis.__rename(t, globalThis.__n.a));
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(4000);
+await t.snap('pay-a');
+print(page.url()); print((await kit.pressable(page)).slice(-1200));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-800));
