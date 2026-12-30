@@ -2,7 +2,7 @@
 import type { RefusalCode } from '@intafaced/strategy-lab-contract';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
 import { timeWords } from '../../base/locale';
-import type { LabNo } from '../../plug/lab';
+import type { LabNo, LabOffer } from '../../plug/lab';
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -72,6 +72,9 @@ export function failedAs(code: string | undefined): { readonly words: string; re
     : { words: 'Something broke on our side while it was tested. It isn’t your idea, and it doesn’t count as a try.', ours: true };
 }
 
+/** A kind this page doesn't know yet is never called theirs. */
+const kindOf = (kind: string): LabOffer['kind'] => (kind === 'almost' || kind === 'to_start' ? kind : 'like_it');
+
 export function noOf(failure: Failure): LabNo {
   const { code, problems, offers } = failure;
   if (code === 'lab.sign_in' || failure.reason === 'unauthorized') return { ok: false, words: DOOR, door: true };
@@ -86,7 +89,7 @@ export function noOf(failure: Failure): LabNo {
     words,
     ...(code === 'lab.held_back_seen' ? { seen: true as const } : {}),
     ...(problems?.length ? { asks: problems.map(({ line, text, why }) => ({ line, about: text.trim() || null, why })) } : {}),
-    ...(offers?.length ? { offers: offers.map(({ kind, text, changed }) => ({ words: text, changed, common: kind === 'to_start' })) } : {}),
+    ...(offers?.length ? { offers: offers.map(({ kind, text, changed }) => ({ words: text, changed, kind: kindOf(kind) })) } : {}),
   };
 }
 /** The same for a list or a test that is only read. */

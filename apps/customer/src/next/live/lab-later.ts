@@ -11,6 +11,9 @@ export function labLater(lab: Later<LabPart>): LabPart {
     return now ? work(now) : LOST;
   };
   return {
+    turn: lab.live((now) => now.turn),
+    carry: (words) => lab.here()?.carry(words),
+    carried: () => lab.here()?.carried() ?? '',
     waits: lab.live((now) => now.waits),
     ideas: lab.live((now) => now.ideas),
     unfinished: lab.live((now) => now.unfinished),

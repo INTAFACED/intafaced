@@ -32,8 +32,9 @@ import {
   Versus,
   Waiting,
   whyOf,
+  Wrote,
 } from './parts.tsx';
-import { useLab, type Lab } from './state.ts';
+import { useLab, useTurn, type Lab } from './state.ts';
 import { countOf, numbersSaid } from './words.ts';
 import './lab.css';
 
@@ -54,7 +55,7 @@ const Part = ({ name, more, children }: { name: string; more?: ReactNode; childr
 
 export function LabPhone({ plug, back, door }: LabPhoneProps): JSX.Element {
   return plug.lab ? (
-    <Room plug={plug} part={plug.lab} back={back} door={door} />
+    <Whose plug={plug} part={plug.lab} back={back} door={door} />
   ) : (
     <main className="lab" data-open>
       <Way back={back} />
@@ -64,6 +65,9 @@ export function LabPhone({ plug, back, door }: LabPhoneProps): JSX.Element {
     </main>
   );
 }
+const Whose = (all: { plug: Plug; part: LabPart; back: () => void; door: () => void }): JSX.Element => (
+  <Room key={useTurn(all.part)} {...all} />
+);
 const Way = ({ back, name = '← Home', children }: { back: () => void; name?: string; children?: ReactNode }): JSX.Element => (
   <header className="lab-way">
     <button type="button" className="back-to" onClick={back}>
@@ -119,6 +123,7 @@ function Asking({ lab, back }: { lab: Lab; back: () => void }): JSX.Element {
       <Way back={back}>Test an idea</Way>
       <Pane className="lab-hero">
         <Say lab={lab} placeholder="Say it in your own words" />
+        <Wrote lab={lab} />
         {lab.pine ? <Missing lab={lab} /> : null}
         {lab.no ? <Asks no={lab.no} lab={lab} /> : null}
         {lab.draft ? (
