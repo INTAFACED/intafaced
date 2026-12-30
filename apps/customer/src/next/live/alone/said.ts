@@ -29,10 +29,11 @@ export const SILENT = 'No answer came. Press again: it goes on where it was, and
 export const UNSAID = 'quant.live_plan_unavailable';
 /** Something couldn't be asked just now, so nothing was decided. The same call may be made again. */
 export const UNASKED = 'quant.strategy_unavailable';
-/** The exchange said no for good, in its own words. */
-const REFUSED = 'quant.strategy_refused';
-/** After one of these the number of a start never works again: the next one needs a new number. */
-export const OVER: ReadonlySet<string> = new Set([REFUSED, 'quant.run_not_signing', 'quant.live_run_reused']);
+/**
+ * After one of these the number of a start never works again: the next one needs a new number. `quant.strategy_refused` isn't one of them. It also stands
+ * for what can lift, such as a frozen account, and its money can lie in the start's account by then: a new number would move that a second time.
+ */
+export const OVER: ReadonlySet<string> = new Set(['quant.run_not_signing', 'quant.live_run_reused']);
 export const OTHER = 'Another account or wallet is open now. Nothing more was signed.';
 export const AWAY = 'This can’t be read right now, so nobody can say that nothing trades.';
 
@@ -45,7 +46,4 @@ const sentence = (words: string): string => {
   const said = words.trim();
   return said ? `${said[0]!.toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? '' : '.'}` : 'That was turned down. Nothing was started.';
 };
-export const wordsOf = ({ code, message }: Failure): string =>
-  code === REFUSED
-    ? `${sentence(message)} So this start is over, and the next press begins a new one. If money had moved already, it waits in your list, where you take it back.`
-    : (code !== undefined && SAID[code]) || sentence(message);
+export const wordsOf = ({ code, message }: Failure): string => (code !== undefined && SAID[code]) || sentence(message);

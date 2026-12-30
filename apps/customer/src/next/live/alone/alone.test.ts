@@ -343,17 +343,30 @@ it('brings a signature that never got through again with the next press, and ask
   expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
 });
 
-// Catches: "Go on" for ever on a start that the exchange said no to for good, under a number that never works again.
-it('lets go of a start that was refused for good, and says so', async () => {
-  const one = tradesOf();
+// Catches: the money moved a second time under a new number, because the account was frozen for a while after it had moved.
+it('goes on with the same start after a refusal that lifts, and lets go of it only once it is over', async () => {
+  const one = tradesOf(),
+    start = () => one.alone.start(ASK, () => undefined);
+  let frozen = true;
   one.world.answers = (path) =>
-    path === 'strategyRuns.start' && one.world.at === 3
-      ? { ok: false, reason: 'error', status: 400, message: 'that account may not trade', code: 'quant.strategy_refused' }
+    path === 'strategyRuns.start' && one.world.at === 3 && frozen
+      ? { ok: false, reason: 'error', status: 400, message: 'you froze this account', code: 'quant.strategy_refused' }
       : undefined;
-  const end = await one.alone.start(ASK, () => undefined);
-  expect(end).toMatchObject({ is: 'no', begun: false });
-  expect('words' in end && end.words).toMatch(/^That account may not trade\. .*new one/);
-  expect(one.alone.begun('test-1')).toBeNull();
+  expect(await start()).toEqual({ is: 'no', words: 'You froze this account.', begun: true });
+  expect(one.alone.begun('test-1')).toEqual(ASK);
+  frozen = false;
+  expect(await start()).toEqual({ is: 'trades', id: RUN });
+  expect(one.signs).toHaveLength(4);
+  expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
+
+  const ended = tradesOf();
+  ended.world.at = 3;
+  ended.world.answers = () => ({
+    ok: true,
+    data: { run: { runId: RUN, state: 'over', account: ACCOUNT, ended: null }, sign: null, test: null },
+  });
+  expect(await ended.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun: false });
+  expect(ended.alone.begun('test-1')).toBeNull();
 });
 
 // Catches: a signature that moves more than they typed, another account's permission, or anything that a real exchange would take.
