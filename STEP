@@ -1,11 +1,15 @@
-const ph=await home('phone'); const p=ph.page;
-await p.goto(kit.PUBLIC+'/coin/ETH'); await p.waitForTimeout(3500);
-await p.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().tap(); await p.waitForTimeout(2000);
-let d=p.getByRole('dialog').last();
-await d.getByRole('textbox',{name:'You pay'}).fill('100'); await p.waitForTimeout(2000);
-const allow=d.getByRole('button',{name:'Allow trading',exact:true}); if(await allow.count()){ await allow.tap(); await p.waitForTimeout(4000); }
-const rv=p.getByRole('dialog').last().getByRole('button',{name:'Review',exact:true}); if(await rv.count()){ await rv.tap(); await p.waitForTimeout(3500); }
-d=p.getByRole('dialog').last();
-print((await d.innerText()).slice(-800));
-print((await d.getByRole('button').allInnerTexts()).slice(-6).join(' | '));
-await ph.snap('eth-review');
+const ph=await browser? null : null; const p=(await open('phone')).page;
+const b=globalThis.__b; await b.bringToFront(); await b.goto(kit.PUBLIC+'/money'); await b.waitForTimeout(3000);
+await b.getByRole('button',{name:'Your account',exact:true}).click(); await b.waitForTimeout(1500);
+await b.getByRole('button',{name:/^The money here/}).click(); await b.waitForTimeout(1500);
+let release; const gate=new Promise(r=>release=r);
+const only=async (route)=>{ if(route.request().method()==='GET') await gate; await route.fallback().catch(()=>{}); };
+await p.route('**/api/**', only);
+await b.getByRole('button',{name:'Begin again with $10,000'}).click(); await b.waitForTimeout(3000);
+print('other device:', (await b.locator('body').innerText()).match(/You begin again[^\n]*/)?.[0]);
+await p.bringToFront();
+await p.getByRole('button',{name:/^Hold to buy/}).click({delay:1200}); await p.waitForTimeout(6000);
+print('phone after hold:', (await p.getByRole('dialog').last().innerText()).slice(-260));
+await (await open('phone')).snap('eth-stale');
+release(); await p.unroute('**/api/**', only);
+print('book:', await t.book());
