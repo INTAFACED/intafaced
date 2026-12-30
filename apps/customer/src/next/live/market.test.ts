@@ -58,7 +58,10 @@ describe('a chart whose candles did not come', () => {
     const saved = Date.now() - 2 * HOUR;
     let held = true;
     vi.stubGlobal('fetch', () => Promise.resolve(held ? drawn(saved, true) : drawn(Date.now())));
-    const feed = new Feed({ candles } as never, 'HELD-PERP', '1h', () => undefined);
+    // A fresh browser gets its own API client, independent of the previous test's fetch.
+    vi.resetModules();
+    const market = await import('./market');
+    const feed = new Feed({ candles: market.candles } as never, 'HELD-PERP', '1h', () => undefined);
     await vi.advanceTimersByTimeAsync(1_000);
     expect([feed.state, feed.at]).toEqual(['old', saved]);
     expect(feed.list.length).toBeGreaterThanOrEqual(2);
