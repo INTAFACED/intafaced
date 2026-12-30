@@ -1,0 +1,4 @@
+await t.go('/trade');
+print(await page.locator('body').innerText().then(x=>x.slice(0,1500)));
+await t.go('/money');
+print(await page.locator('body').innerText().then(x=>x.slice(0,2500)));
