@@ -1,3 +1,4 @@
-await page.waitForTimeout(8000);
+await page.getByRole('button', { name: 'Stop it and close' }).first().evaluate(b=>b.click()); await page.waitForTimeout(22000);
 const x = await page.locator('body').innerText();
-print(x.match(/[^\n]*(trades by itself|holds|It has (made|lost)|lies)[^\n]*/g));
+print(x.match(/[^\n]*(lies in|over since|is back|It holds|It has (made|lost)|It (made|lost)|closed)[^\n]*/g)?.slice(0,8), (await page.getByRole('button').allInnerTexts()).filter(s=>/stop|bring|close/i.test(s)));
+await t.snap('clean-closed');
