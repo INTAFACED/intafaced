@@ -42,9 +42,9 @@ import {
   Did,
   Everything,
   hasAlone,
-  Holds,
   LeftOut,
   Limits,
+  listName,
   Offer,
   RunHead,
   RunSaid,
@@ -178,17 +178,14 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
       </Pane>
       {run ? (
         <>
-          <Part name="What it holds">
-            <Holds run={run} />
-          </Part>
-          <Part name="What it may lose">
-            <Limits run={run} />
-          </Part>
           {result && t && r ? (
             <Part name="Beside its test">
               <Compared run={run} result={result} test={t} of={r} />
             </Part>
           ) : null}
+          <Part name="What it may lose">
+            <Limits run={run} />
+          </Part>
           <Part name="What it left out, and why">
             <LeftOut result={result} />
           </Part>
@@ -237,7 +234,7 @@ function Asking({ lab, alone, back }: { lab: Lab; alone: Alone; back: () => void
         <Gone lab={lab} />
       </Pane>
       {hasAlone(alone) && !lab.draft && !lab.no ? (
-        <Part name="Trading by itself">
+        <Part name={listName(alone)}>
           <AloneList alone={alone} />
         </Part>
       ) : null}
@@ -282,7 +279,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             <q>{t.name}</q>
           </p>
           <Answer test={t} result={r} name={name} />
-          <Start alone={alone} lab={lab} test={t} />
+          <Start alone={alone} lab={lab} test={t} result={r} />
         </Pane>
         <Part name="How much its test could hurt">
           <Hurts result={r} />

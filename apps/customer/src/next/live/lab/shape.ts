@@ -261,6 +261,7 @@ export function testOf(
             stop: of.strategy.stopPercent,
             // An answer that doesn't say what was named is taken as one that named nothing.
             open: (of.notNamed ?? ['interval', 'size']).map((one) => (one === 'interval' ? 'candle' : 'size')),
+            each: t.loss?.oneTrade ? fig(t.loss.oneTrade.usd) : null,
           }
         : null,
     madeUp: isPretend(t.data),

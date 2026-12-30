@@ -110,9 +110,23 @@ export interface AloneActs {
   /** The wallet that alone can end it. Null: we can. */
   readonly wallet: string | null;
 }
+/** A payment of theirs that repeats. It is no trade, so nothing here ends it: they do, where they pay people. */
+export interface AlonePays {
+  readonly id: string;
+  /** Null: whoever gets it shows no name. */
+  readonly to: string | null;
+  readonly amount: Dec;
+  /** "week". */
+  readonly every: string;
+  /** They stopped it already, and its last one could still be taken. */
+  readonly stopping: boolean;
+}
 export interface AloneNow {
-  /** Everything was read, by everybody who knows a part, and nothing of theirs trades without them. */
+  /** Everything was read, by everybody who knows a part, and nothing of theirs trades or pays without them. */
   readonly off: boolean;
+  /** The same for what trades. With `off` false, a payment goes on or couldn't be read. */
+  readonly tradesNothing: boolean;
+  readonly pays: readonly AlonePays[];
   readonly acts: readonly AloneActs[];
   /** What couldn't be read, as it is called: something of it may still trade. */
   readonly unread: readonly string[];
@@ -129,6 +143,8 @@ export interface AlonePart {
   readonly now: Live<AloneNow>;
   /** This person's own, the newest first. */
   readonly runs: Live<readonly AloneRun[]>;
+  /** What lies in the accounts of these ideas, which no total of the app counts. Null: nothing. `worth` null: it can't be read right now. */
+  readonly money: Live<{ readonly worth: Dec | null; readonly trades: boolean } | null>;
   result(id: string): Live<AloneResult>;
   /** What was begun for this test and isn't done, with everything they said. Null: nothing. */
   begun(test: string): AloneAsk | null;

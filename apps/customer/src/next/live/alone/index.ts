@@ -26,7 +26,7 @@ import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { wrongWith, type Allowed } from './may-sign';
 import { AWAY, isLost, OTHER, SILENT, wordsOf } from './said';
-import { nowOf, resultOf, runOf } from './shape';
+import { moneyOf, nowOf, resultOf, runOf } from './shape';
 
 type Signature = z.input<typeof strategyRunSignedSchema>;
 /** The exchange behind the app, as it says itself. */
@@ -65,6 +65,8 @@ type Typed = NonNullable<z.output<(typeof STRATEGY_RUNS_START)['output']>['sign'
 const LOOK_MS = 10_000;
 const RETRY_MS = 3_000;
 const RESULT_MS = 30_000;
+/** A line beside a total, on pages that are open all day. A press here asks at once. */
+const MONEY_MS = 60_000;
 /** Between a signature and the next one the exchange has to answer. */
 const AGAIN_MS = [600, 1_500, 3_000] as const;
 /** Four signatures, and a lost answer after each of them. */
@@ -91,6 +93,9 @@ export function createAlone(deps: AloneDeps): AlonePart {
   );
   const listRead = perKey((user) =>
     deps.read(key(user, 'runs'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), LOOK_MS, RETRY_MS),
+  );
+  const moneyRead = perKey((user) =>
+    deps.read(key(user, 'money'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), MONEY_MS, LOOK_MS),
   );
   const actingRead = perKey((user) =>
     deps.read(
@@ -119,7 +124,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
   });
   const refresh = (id?: string): void => {
     const user = userId.read();
-    if (user !== null) deps.again(...['now', 'runs', 'wallets', ...(id ? [`result:${id}`] : [])].map((what) => key(user, what)));
+    if (user !== null) deps.again(...['now', 'runs', 'money', 'wallets', ...(id ? [`result:${id}`] : [])].map((what) => key(user, what)));
   };
   const mine = <T>(of: (get: Get, user: string) => Answer<T>) =>
     live(
@@ -339,6 +344,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
     runs: mine((get, user) =>
       map(kept(get(listRead(user))), ({ runs }) => runs.map(runOf).sort((a, b) => (b.began ?? Infinity) - (a.began ?? Infinity))),
     ),
+    money: mine((get, user) => map(kept(get(moneyRead(user))), ({ runs }) => moneyOf(runs))),
     result: perKey((id) => mine((get, user) => map(kept(get(resultRead(`${user} ${id}`))), resultOf))),
     begun: (test) => (userId.read() === null ? null : (asks().find((one) => one.test === test) ?? null)),
     start,

@@ -8,14 +8,15 @@ import type { AloneResult, AloneRun, AloneStep } from '../../../plug/alone.ts';
 import type { LabTest } from '../../../plug/lab.ts';
 import { useKept } from '../../columns/kept.ts';
 import { known } from '../../columns/trail.ts';
-import { askOf, formOf, wrongIn, type Field, type Form, type Room } from './words.ts';
+import { amountsOf, askOf, formOf, missingIn, wrongIn, type Field, type Form, type Know, type Room } from './words.ts';
 
 /** `start`: the form of this test. `run`: one of theirs. `all`: everything that trades without them. */
 export type View =
   { readonly is: 'start'; readonly test: string } | { readonly is: 'run'; readonly id: string } | { readonly is: 'all' } | null;
 const LOADING = still<never>({ is: 'loading' });
 const EMPTY = { money: '', each: '', day: '', total: '' } as const;
-const fresh = (): Form => ({ id: crypto.randomUUID(), typed: EMPTY, candle: false });
+const fresh = (): Form => ({ id: crypto.randomUUID(), typed: EMPTY, candle: false, knows: false });
+const ANY: Room = { largest: null, least: null, leaves: null, times: null };
 const LOST = 'That didn’t work. Look at what stands here before you press again.';
 
 /** The last time somebody came from Search to stop things. The room may only open now, and then it opens there. */
@@ -105,30 +106,35 @@ export function useAlone(plug: Plug) {
       return all.find((one) => one.state !== 'over') ?? all[0] ?? null;
     },
     begun: (test: string): boolean => begunOf(test) !== null,
-    /** The form of a test: what was begun and has no end yet, or what they typed. */
-    form(test: LabTest) {
+    /** The form of a test: what was begun and has no end yet, or what they typed. `know`: what the lab holds against it. */
+    form(test: LabTest, know: Know | null) {
       const begun = begunOf(test.id),
         form = begun ?? forms[test.id] ?? null,
         at = `start:${test.id}`,
-        of = room(test.coin);
+        // What was begun was right when it was signed, and its money has left the account since.
+        of = begun ? ANY : room(test.coin),
+        turn = (what: 'candle' | 'knows') => (): void =>
+          setForms((all) => {
+            const was = all[test.id] ?? fresh();
+            return { ...all, [test.id]: { ...was, [what]: !was[what] } };
+          });
       return {
         form,
         /** Something of it stands already, so its amounts can't be changed any more. */ begun: begun !== null,
         room: of,
         wrong: form ? wrongIn(form, test, of) : {},
-        ready: form ? askOf(form, test, of) : null,
+        /** What the amounts come to, as soon as they are right. */ means: form ? amountsOf(form, test, of) : null,
+        /** What would be signed now. */ ready: form ? askOf(form, test, of, know) : null,
+        missing: form ? missingIn(form, test, know) : null,
         set: (what: Field, value: string): void =>
           setForms((all) => {
             const was = all[test.id] ?? fresh();
             return { ...all, [test.id]: { ...was, typed: { ...was.typed, [what]: value } } };
           }),
-        candle: (): void =>
-          setForms((all) => {
-            const was = all[test.id] ?? fresh();
-            return { ...all, [test.id]: { ...was, candle: !was.candle } };
-          }),
+        candle: turn('candle'),
+        knows: turn('knows'),
         go(): void {
-          const ask = form && askOf(form, test, begun ? { largest: null, least: null, leaves: null, times: null } : of);
+          const ask = form && askOf(form, test, of, know);
           if (!ask || !part) return;
           void press(
             at,

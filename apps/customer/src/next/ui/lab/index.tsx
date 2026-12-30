@@ -43,9 +43,9 @@ import {
   Did,
   Everything,
   hasAlone,
-  Holds,
   LeftOut,
   Limits,
+  listName,
   Offer,
   RunHead,
   RunSaid,
@@ -112,7 +112,7 @@ function Mine({ lab, alone, on }: { lab: Lab; alone: Alone; on?: string | null }
     <div className="lab-mine">
       {hasAlone(alone) ? (
         <Pane className="alone-list">
-          <Title>Trading by itself</Title>
+          <Title>{listName(alone)}</Title>
           <div className="list">
             <AloneList alone={alone} />
           </div>
@@ -165,18 +165,14 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           <Title>Beside its test</Title>
           {run && result && t && r ? <Compared run={run} result={result} test={t} of={r} /> : null}
         </Pane>
-        <Pane>
-          <Title>What it holds</Title>
-          {run ? <Holds run={run} /> : null}
-        </Pane>
         <Pane className="lab-luck">
-          <Title>What it may lose</Title>
-          {run ? <Limits run={run} /> : null}
+          <Title>What it did</Title>
+          <div className="list">{run ? <Did run={run} /> : null}</div>
         </Pane>
       </div>
       <Pane className="lab-again">
-        <Title>What it did</Title>
-        <div className="list">{run ? <Did run={run} /> : null}</div>
+        <Title>What it may lose</Title>
+        <div className="list">{run ? <Limits run={run} /> : null}</div>
       </Pane>
       <Pane className="lab-every">
         <Title more={result?.trades.length ? `${result.won} of ${result.won + result.lost} made money` : undefined}>Every trade</Title>
@@ -293,7 +289,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
         ) : null}
         {t && r && !starts ? <Offer alone={alone} lab={lab} test={t} result={r} /> : null}
         {t && r && starts ? (
-          <Start alone={alone} lab={lab} test={t} />
+          <Start alone={alone} lab={lab} test={t} result={r} />
         ) : t && r ? (
           <LabChart
             key={t.id}

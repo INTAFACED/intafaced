@@ -82,7 +82,7 @@ const STEPS = [
     validUntil: '2027-01-30T00:00:00.000Z',
   }),
 ];
-const OFF = { canStart: true, largestOrder: '5000', isOff: true, runs: [], others: [], unread: [] };
+const OFF = { canStart: true, largestOrder: '5000', isOff: true, tradesNothing: true, runs: [], others: [], unread: [], stillActs: [] };
 type Wallet = { wallet: string; known: boolean; runs: { id: string; kind: string }[]; stays: []; elsewhere: string[]; settled: boolean };
 const walletWith = (runs: number): { isOff: boolean; wallets: Wallet[] } => ({
   isOff: runs === 0,
@@ -182,6 +182,44 @@ it('says that everything is off only when the wallet has ended its own buys too'
   one.rooms.set(true);
   expect(await one.alone.endWallet(false)).toEqual({ ok: true });
   await vi.waitFor(() => expect(now(one)?.off).toBe(true));
+  stop();
+});
+
+// Catches: "Everything is off" while a payment goes out every week, a strategy still closes what it holds, or our service couldn't ask the wallets.
+it('names a payment that repeats and what is still being closed, and says off to neither', async () => {
+  const pays = { kind: 'payment', id: 'p', to: 'ada', amount: '25', every: 'week', isStopping: false },
+    closing = { runId: RUN, name: 'Buy the dip', trades: false, isClosing: true, open: [], isCertain: true },
+    bought = { kind: 'wallet_orders', wallet: OWNER, orders: ['0x1'], ofOtherApps: [] };
+  for (const [ours, says] of [
+    [
+      { ...OFF, isOff: false, stillActs: [pays] },
+      { off: false, tradesNothing: true, pays: [{ to: 'ada', amount: '25' }] },
+    ],
+    [
+      { ...OFF, isOff: false, unread: ['payment'] },
+      { off: false, tradesNothing: true, unread: ['Payments that repeat'] },
+    ],
+    [
+      { ...OFF, runs: [closing] },
+      { off: false, tradesNothing: false, acts: [{ state: 'closing' }] },
+    ],
+    [
+      { ...OFF, isOff: false, tradesNothing: false, unread: ['wallet_orders'] },
+      { off: false, tradesNothing: false, unread: ['What your own wallet does by itself'] },
+    ],
+  ] as const) {
+    const one = tradesOf();
+    one.world.ours = ours;
+    const stop = one.alone.now.watch(() => undefined);
+    await vi.waitFor(() => expect(now(one)).toMatchObject(says));
+    stop();
+  }
+  // The app itself can't ask about the wallets, and our service could.
+  const heard = tradesOf();
+  heard.rooms.set(false);
+  heard.world.ours = { ...OFF, isOff: false, tradesNothing: false, stillActs: [bought] };
+  const stop = heard.alone.now.watch(() => undefined);
+  await vi.waitFor(() => expect(now(heard)).toMatchObject({ off: false, wallets: [{ wallet: OWNER, count: 1 }] }));
   stop();
 });
 

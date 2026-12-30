@@ -129,7 +129,7 @@
 :is(.glass, .ph) .alone-fields {
   display: grid;
   gap: 8px;
-  & > div:not(.alone-candle) {
+  & > div:not(.alone-asks) {
     display: grid;
     grid-template-columns: 268px minmax(0, 1fr);
     align-items: center;
@@ -163,11 +163,20 @@
     color: var(--warn);
   }
 }
-/* What they never said, as bright as in the room's own question before a test. */
-:is(.glass, .ph) .alone-candle {
+/* What they never said and what speaks against it, as bright as in the room's own question before a test. */
+:is(.glass, .ph) .alone-start h3:not(:first-child) {
+  margin-top: 18px;
+}
+:is(.glass, .ph) .alone-asks {
   display: grid;
   gap: 8px;
   margin-top: 4px;
+  &.heavy {
+    box-shadow: 0 0 0 var(--hl) color-mix(in srgb, var(--down) 55%, transparent);
+  }
+  & h3 {
+    margin: 0;
+  }
   padding: 11px 13px 12px;
   border-radius: var(--r);
   background: rgba(var(--t3), 0.05);
@@ -465,7 +474,7 @@
   }
   & .alone-fields {
     gap: 12px;
-    & > div:not(.alone-candle) {
+    & > div:not(.alone-asks) {
       grid-template-columns: minmax(0, 1fr);
       gap: 5px;
     }
@@ -482,7 +491,7 @@
       display: none;
     }
   }
-  & .alone-candle .picks button {
+  & .alone-asks .picks button {
     flex: 1 1 auto;
     min-height: 40px;
     justify-content: center;

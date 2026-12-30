@@ -2,7 +2,9 @@
 import type { STRATEGY_RUNS_LIST, STRATEGY_RUNS_NOW, STRATEGY_RUNS_RESULT } from '@intafaced/contracts/trade-strategy-runs-procedures';
 import type { ActingView } from '@intafaced/onchain-desk-contract';
 import type { z } from 'zod';
-import type { AloneActs, AloneNow, AloneResult, AloneRun, AloneTrade } from '../../plug/alone';
+import { add, sign } from '../../base/dec.ts';
+import type { Dec } from '../../plug';
+import type { AloneActs, AloneNow, AlonePays, AloneResult, AloneRun, AloneTrade } from '../../plug/alone';
 import { tradePercent } from '../trade-percent';
 
 type RunView = z.output<(typeof STRATEGY_RUNS_LIST)['output']>['runs'][number];
@@ -61,7 +63,25 @@ export const UNREAD = {
   order_in_parts: 'Orders in parts',
   agent_plan: 'Plans of your agents',
   assistant: 'Assistants',
+  payment: 'Payments that repeat',
 } as const;
+/** The service's own names, where they aren't ours. */
+const CALLED: Readonly<Record<string, string>> = { ...UNREAD, wallet_orders: UNREAD.wallets };
+
+/**
+ * What lies in the accounts of the runs. An account goes to the next run once it is empty, so what stands there belongs to the newest one on it, and
+ * they come the newest first.
+ */
+export function moneyOf(runs: readonly RunView[]): { readonly worth: Dec | null; readonly trades: boolean } | null {
+  const newest = new Map<string, RunView>();
+  for (const one of runs) if (!newest.has(one.account)) newest.set(one.account, one);
+  const all = [...newest.values()].filter((one) => one.state !== 'waiting' || (one.made !== null && sign(one.made.worth) !== 0));
+  if (all.every((one) => one.made !== null && sign(one.made.worth) === 0)) return null;
+  return {
+    worth: all.every((one) => one.made !== null) ? add('0', ...all.map((one) => one.made!.worth)) : null,
+    trades: all.some((one) => one.trades),
+  };
+}
 const short = (wallet: string): string => `${wallet.slice(0, 6)}…${wallet.slice(-4)}`;
 
 /**
@@ -70,9 +90,12 @@ const short = (wallet: string): string => `${wallet.slice(0, 6)}…${wallet.slic
  */
 export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null, open: string | null): AloneNow {
   const acts: AloneActs[] = [],
-    unread: string[] = [],
+    pays: AlonePays[] = [],
+    unread = new Set<string>(),
     stays = new Set<string>();
-  if (!ours) unread.push(UNREAD.ours);
+  /** What the wallets do as our own service heard it. It counts while nobody told the app itself. */
+  const heard: ActingView['wallets'] = [];
+  if (!ours) unread.add(UNREAD.ours);
   else {
     for (const r of ours.runs)
       acts.push({
@@ -83,26 +106,39 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
         wallet: null,
       });
     for (const o of ours.others) acts.push({ id: o.id, kind: o.kind, name: null, state: o.trades ? 'on' : 'off', wallet: null });
-    for (const kind of ours.unread) unread.push(kind in UNREAD ? UNREAD[kind as keyof typeof UNREAD] : UNREAD.ours);
+    for (const kind of ours.unread) unread.add(CALLED[kind] ?? UNREAD.ours);
+    for (const one of ours.stillActs)
+      if (one.kind === 'payment') pays.push({ id: one.id, to: one.to, amount: one.amount, every: one.every, stopping: one.isStopping });
+      else
+        heard.push({
+          wallet: one.wallet,
+          known: true,
+          runs: one.orders.map((id) => ({ id, kind: 'repeat' })),
+          stays: [],
+          elsewhere: one.ofOtherApps,
+          settled: false,
+        });
   }
-  if (wallets === null) unread.push(UNREAD.wallets);
-  const own = wallets === null || wallets === 'none' ? [] : wallets.wallets;
+  if (wallets === null) unread.add(UNREAD.wallets);
+  const own = wallets === null || wallets === 'none' ? heard : wallets.wallets;
   for (const w of own) {
-    if (!w.known) unread.push(`Your wallet ${short(w.wallet)}`);
+    if (!w.known) unread.add(`Your wallet ${short(w.wallet)}`);
     for (const r of w.runs) acts.push({ id: r.id, kind: 'wallet', name: null, state: 'on', wallet: w.wallet });
     for (const id of w.elsewhere) acts.push({ id, kind: 'elsewhere', name: null, state: 'on', wallet: w.wallet });
     for (const s of w.stays)
       stays.add(s.why === 'protects' ? 'Stops that protect a coin in your wallet' : 'Orders you signed for one price in your wallet');
   }
-  const isOff =
-    unread.length === 0 &&
-    ours?.isOff === true &&
+  const tradesNothing =
+    [...unread].every((one) => one === UNREAD.payment) &&
+    ours?.tradesNothing === true &&
     (wallets === 'none' || (wallets !== null && wallets.isOff)) &&
     acts.every((one) => one.state === 'off');
   return {
-    off: isOff,
+    off: tradesNothing && unread.size === 0 && pays.length === 0 && ours?.isOff === true,
+    tradesNothing,
+    pays,
     acts: acts.filter((one) => one.state !== 'off'),
-    unread,
+    unread: [...unread],
     wallets: own.flatMap((w) => {
       const count = w.runs.length + w.elsewhere.length;
       return count

@@ -184,7 +184,12 @@ export interface LabTest {
    * What it takes to let exactly this trade by itself. `open`: what they never said, so the test filled it in, and nothing starts before they chose it.
    * Null: it was tried on another coin than the one it names, and stands for that coin only once their words name it.
    */
-  readonly asRun: { readonly stop: Dec; readonly open: readonly ('candle' | 'size')[] } | null;
+  readonly asRun: {
+    readonly stop: Dec;
+    readonly open: readonly ('candle' | 'size')[];
+    /** What its first trade was worth, in dollars. Null: not known. */
+    readonly each: Dec | null;
+  } | null;
   /** The prices are made up. The page says so. */
   readonly madeUp: boolean;
   readonly notAPromise: string;
@@ -295,4 +300,5 @@ export interface LabPart {
   /** What this test tested, on another market. */
   also(test: string, coin: LabCoin): Promise<LabAnswer<LabStarted>>;
   /** Deletes an idea for good, with its words, tests and results. How often somebody tried stays, and the answer says so. */
-  forget(idea: string): Promise<LabAnswer<{ readonly says: string }>>;}
+  forget(idea: string): Promise<LabAnswer<{ readonly says: string }>>;
+}

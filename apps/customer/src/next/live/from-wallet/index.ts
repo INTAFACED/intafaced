@@ -1073,7 +1073,17 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if ('refused' in r) return r;
       const d = await draftSteps(`/v1/wallets/${r.wallet}/acting/end`, { ...after(r.wallet), ...(elsewhere ? { elsewhere } : {}) });
       if (changed(r)) return OTHER;
-      return 'refused' in d ? d : run(r, d.steps);
+      if ('refused' in d) return d;
+      // Whatever buys, by the time or at a price. A stop that sells a coin protects somebody, and a transaction that would end one isn't signed here.
+      const dollars = tokenOf(r.desk, DOLLARS)?.address ?? '',
+        plans = [
+          ...r.view.plans.filter((p) => p.kind === 'repeat' || same(p.sellToken, dollars)),
+          ...(elsewhere ? r.view.elsewhere.map(({ id }) => ({ id, schedule: null, sellToken: dollars })) : []),
+        ],
+        done = await run(r, d.steps, { does: 'end', plans });
+      return elsewhere && 'refused' in done && done.refused === 'next.order_differs'
+        ? no('next.order_differs', 'One of them can only be ended in the app that made it. Nothing was sent.')
+        : done;
     }, BUSY);
 
   async function prove(): Promise<{ ok: true } | Refused> {

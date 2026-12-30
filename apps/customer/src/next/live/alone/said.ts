@@ -13,6 +13,7 @@ const SAID: Readonly<Record<string, string>> = {
   'quant.signal_account_in_use': 'Something is still open there or being closed. Try again when it is closed.',
   'quant.test_without_real_costs':
     'That test left out a cost that every real trade pays, so it says nothing about a real one. Test it again first.',
+  'quant.test_without_trades': 'It never traded in its test, so nobody can say what it does with money. Nothing was started.',
   'quant.test_not_named': 'You never said how long a candle is, or how large a trade is. Choose it yourself first.',
   'quant.test_differs': 'This isn’t what was tested. Test exactly this first, then let it trade.',
   'quant.test_unfinished': 'That test has no answer yet. Nothing was started.',

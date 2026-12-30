@@ -1,9 +1,9 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
-import { add, cmp, div, isDec, isZero, mul, plain, round, sign, sub } from '../../../base/dec.ts';
+import { add, cmp, div, inUnits, isDec, isZero, mul, plain, round, sign, sub } from '../../../base/dec.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
 import type { LabResult, LabRow, LabStep, LabTest } from '../../../plug/lab.ts';
-import { countOf, exact, pct } from '../words.ts';
+import { countOf, exact, pct, STEP } from '../words.ts';
 
 export const STEP_MS: Readonly<Record<LabStep, number>> = {
   '1m': 60_000,
@@ -14,29 +14,61 @@ export const STEP_MS: Readonly<Record<LabStep, number>> = {
   '1d': 86_400_000,
 };
 
-/** Why this test starts nothing, in one line. Null: it may. */
-export function whyNot(test: LabTest, r: LabResult, rows: readonly LabRow[]): string | null {
-  const final = rows.find((one) => one.kind === 'final' && one.state === 'done');
+/** Why this test starts nothing, in one line. Null: it may, though perhaps only after a yes of its own (`knowOf`). */
+export function whyNot(test: LabTest, r: LabResult): string | null {
   if (test.madeUp) return 'These prices are made up, so nothing can trade because of them.';
   if (r.trust?.realCosts !== true) return 'It wasn’t tested with the costs a real trade pays, so it can’t trade by itself.';
   if (r.trades === 0) return 'It never traded in its test, so there is nothing that could go on by itself.';
-  if (sign(r.net) <= 0) return 'It lost money in its test, so it can’t trade by itself.';
   if (r.trust.verdict === 'broken') return 'This test can’t be trusted, so nothing can trade because of it.';
-  if (r.trust.verdict === 'failed_held_back' || (final?.netPercent && sign(final.netPercent) <= 0))
-    return 'It didn’t hold up on the days kept back, so it can’t trade by itself.';
   if (!test.asRun)
     return `Its words name another coin. Say them with ${test.coin} and test that, then it can trade ${test.coin} by itself.`;
   return null;
+}
+/** What the lab holds against it, in the lab's own words, and the yes that somebody has to say to exactly that before it may start. */
+export interface Know {
+  readonly heavy: boolean;
+  readonly says: string;
+  readonly yes: string;
+}
+/** Null: nothing speaks against it. */
+export function knowOf(r: LabResult, rows: readonly LabRow[]): Know | null {
+  const final = rows.find((one) => one.kind === 'final' && one.state === 'done'),
+    failed = r.trust?.verdict === 'failed_held_back' || (final?.netPercent && sign(final.netPercent) <= 0),
+    says = r.trust?.says ?? '';
+  if (sign(r.net) <= 0) return { heavy: true, says, yes: 'I know it lost money' };
+  if (failed) {
+    const held = 'It didn’t hold up on the days nobody had looked at.';
+    return { heavy: true, says: r.trust?.verdict === 'failed_held_back' && says ? says : held, yes: 'I know it failed the final check' };
+  }
+  const v = r.trust?.verdict;
+  if (v === 'nothing_against_it') return null;
+  return { heavy: false, says, yes: v === 'fragile' ? 'I know it falls apart easily' : 'I know this may be luck' };
 }
 
 // ---------------------------------------------------------------- what they type
 
 export type Field = 'money' | 'each' | 'day' | 'total';
+export const FIELDS: readonly (readonly [Field, string])[] = [
+  ['money', 'It gets'],
+  ['each', 'One trade is worth'],
+  ['day', 'Stop after losing in a day'],
+  ['total', 'Stop after losing in all'],
+];
+const MISSING: Readonly<Record<Field, string>> = {
+  money: 'what it gets',
+  each: 'what one trade is worth',
+  day: 'its limit for a day',
+  total: 'its limit in all',
+};
+/** "every hour", "every 4 hours". */
+export const everyOf = (step: LabStep): string => STEP[step].replace(/^1 /, '');
 export interface Form {
   readonly id: string;
   readonly typed: Readonly<Record<Field, string>>;
   /** They agreed to the length of a candle that the test had filled in. */
   readonly candle: boolean;
+  /** They said yes to what the lab holds against it. */
+  readonly knows: boolean;
 }
 /** What the exchange and this person's account allow. Null: not known, and then the service says it. */
 export interface Room {
@@ -77,14 +109,27 @@ export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<F
   else if (total && day && cmp(total, day) < 0) wrong.total = 'At least what it may lose in a day.';
   return wrong;
 }
-/** What would be signed. Null: something is missing or wrong, or wasn't chosen yet. */
-export function askOf(form: Form, test: LabTest, room: Room): AloneAsk | null {
+/** What is still missing before it can be signed, in the order it stands on the page. Null: nothing. */
+export function missingIn(form: Form, test: LabTest, know: Know | null): string | null {
+  if (know && !form.knows) return 'Say yes to what its test found first.';
+  const left = FIELDS.filter(([what]) => !form.typed[what].trim()).map(([what]) => MISSING[what]);
+  if (left.length === FIELDS.length) return 'These four amounts are yours to say. Nothing is filled in for you.';
+  if (left.length) return `Still missing: ${left.join(', ')}.`;
+  if (test.asRun?.open.includes('candle') && !form.candle) return 'Say how often it looks at the price.';
+  return null;
+}
+/** What would be signed. Null: something is missing or wrong, or wasn't agreed to yet. */
+export function askOf(form: Form, test: LabTest, room: Room, know: Know | null): AloneAsk | null {
+  if ((know && !form.knows) || (test.asRun?.open.includes('candle') && !form.candle)) return null;
+  return amountsOf(form, test, room);
+}
+/** The amounts alone, as soon as they are right, so that what they come to stands there before the rest is agreed to. */
+export function amountsOf(form: Form, test: LabTest, room: Room): AloneAsk | null {
   const { money, each, day, total } = Object.fromEntries(
       (Object.keys(form.typed) as Field[]).map((k) => [k, amountIn(form.typed[k])]),
     ) as Record<Field, Dec | null>,
     open: readonly LeftOpen[] = test.asRun?.open ?? [];
   if (!test.asRun || !money || !each || !day || !total || Object.keys(wrongIn(form, test, room)).length) return null;
-  if (open.includes('candle') && !form.candle) return null;
   return {
     id: form.id,
     test: test.id,
@@ -104,6 +149,7 @@ export const formOf = (ask: AloneAsk): Form => ({
   id: ask.id,
   typed: { money: ask.money, each: ask.each, day: ask.limits.day, total: ask.limits.total },
   candle: true,
+  knows: true,
 });
 
 export const SIGNS: readonly AloneStep[] = ['open_account', 'app_fee', 'move_money', 'let_it_trade'];
@@ -129,33 +175,49 @@ export const testedOf = (r: LabResult): readonly Dec[] =>
 const sum = (all: readonly Dec[]): Dec => (all.length ? add(...all) : '0');
 export const meanOf = (all: readonly Dec[]): Dec | null => (all.length ? div(sum(all), String(all.length), 'half-up') : null);
 
-/** After as many trades in a row, the worst and the best its test ever stood at, and its usual pace. */
+/** After as many trades, where nine of ten ways to draw them from the test's own trades end, and its usual pace. */
 export interface Lane {
   readonly n: number;
-  readonly worst: Dec;
-  readonly best: Dec;
+  readonly low: Dec;
+  readonly high: Dec;
   readonly usual: Dec;
 }
+const PLAYS = 1_000;
+/** One in twenty ends under the lane and one in twenty over it. */
+const EDGE = PLAYS / 20;
+/** The same draws every time, so that the lane never moves under a trade that didn't change. */
+function draws(): () => number {
+  let at = 0x1f2e3d4c;
+  return () => {
+    at = (at + 0x6d2b79f5) | 0;
+    let t = Math.imul(at ^ (at >>> 15), 1 | at);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+/**
+ * The trades of the test in any order and any mix, a thousand times. Its real stretches alone would not do: thirteen trades have only a handful of
+ * them, and all look alike. Counted in whole ten-thousandths of a percent, so nothing is rounded on the way.
+ */
 export function laneOf(test: readonly Dec[], most: number): readonly Lane[] {
   const mean = meanOf(test),
-    lanes: Lane[] = [{ n: 0, worst: '0', best: '0', usual: '0' }];
+    lanes: Lane[] = [{ n: 0, low: '0', high: '0', usual: '0' }];
   if (mean === null) return lanes;
-  const upTo: Dec[] = ['0'];
-  for (const one of test) upTo.push(add(upTo.at(-1)!, one));
-  for (let n = 1; n <= Math.min(most, test.length); n++) {
-    let worst: Dec | null = null,
-      best: Dec | null = null;
-    for (let i = n; i < upTo.length; i++) {
-      const row = sub(upTo[i]!, upTo[i - n]!);
-      if (worst === null || cmp(row, worst) < 0) worst = row;
-      if (best === null || cmp(row, best) > 0) best = row;
-    }
-    lanes.push({ n, worst: worst!, best: best!, usual: mul(mean, String(n), 'half-up') });
+  const each = test.map((one) => Number(inUnits(one, 4, 'half-up'))),
+    next = draws(),
+    stands = Array.from({ length: PLAYS }, () => 0),
+    back = (units: number): Dec => div(String(units), '10000', 'half-up');
+  for (let n = 1; n <= most; n++) {
+    for (let i = 0; i < PLAYS; i++) stands[i]! += each[Math.floor(next() * each.length)]!;
+    const inOrder = stands.toSorted((a, b) => a - b);
+    lanes.push({ n, low: back(inOrder[EDGE]!), high: back(inOrder[PLAYS - 1 - EDGE]!), usual: mul(mean, String(n), 'half-up') });
   }
   return lanes;
 }
 /** From this many trades on it is said whether it is ahead or behind. Before that one trade decides it. */
 export const ENOUGH = 5;
+/** So few in a row can be bad in any test. From here on, a run under the lane is said to be worse than its test. */
+const SOON = 3;
 /** How it stands beside its test, in one sentence. Behind is said as plainly as ahead. */
 export function besideWords(run: readonly Dec[], test: readonly Dec[]): { readonly tone: '' | 'up' | 'down'; readonly words: string } {
   const n = run.length,
@@ -166,8 +228,8 @@ export function besideWords(run: readonly Dec[], test: readonly Dec[]): { readon
     all = sum(run),
     pace = `${pct(mine, 2)} a trade, and its test ${pct(its, 2)}`,
     diff = cmp(round(mine, 2, 'half-up'), round(its, 2, 'half-up'));
-  if (lane.n === n && cmp(all, lane.worst) < 0)
-    return { tone: 'down', words: `Worse than ${n === 1 ? 'any trade' : `any ${countOf(n, 'trade')} in a row`} of its test: ${pace}.` };
+  if (n >= SOON && cmp(all, lane.low) < 0)
+    return { tone: 'down', words: `Much worse than its test: ${pace}. Its test would have a stretch that bad once in 20 times at most.` };
   if (n < ENOUGH) return { tone: '', words: `Too early to say after ${countOf(n, 'trade')}: ${pace}.` };
   if (diff === 0) return { tone: '', words: `As good as its test: ${pct(mine, 2)} a trade.` };
   return diff > 0 ? { tone: 'up', words: `Ahead of its test: ${pace}.` } : { tone: 'down', words: `Behind its test: ${pace}.` };
@@ -257,9 +319,10 @@ export interface Kind {
   readonly ours: boolean;
   readonly state: string;
 }
-/** What acts, by its kind: "2 repeated buys". */
+/** What acts, by its kind: "2 repeated buys". Ideas have names, so each of them has a line of its own (`namedOf`). */
 export const kindsOf = (now: AloneNow): readonly Kind[] =>
   (Object.keys(KIND) as AloneActs['kind'][]).flatMap((kind) => {
+    if (kind === 'strategy') return [];
     const all = now.acts.filter((one) => one.kind === kind);
     if (!all.length) return [];
     const closing = all.every((one) => one.state === 'closing'),
@@ -278,16 +341,38 @@ export const kindsOf = (now: AloneNow): readonly Kind[] =>
       },
     ];
   });
-/** The first line of the page. "Off" stands here only when everybody who knows a part of it said so. */
+/** What an idea holds, in half a sentence. Null: it isn't known, which doesn't mean that it holds nothing. */
+export const holdingOf = (holds: AloneRun['holds']): string | null =>
+  holds && (holds.length ? holds.map((one) => `${one.size} ${one.coin} ${one.side === 'long' ? 'bought' : 'sold short'}`).join(', ') : '');
+/** Ideas by their names, with what each still does. What is on its way out is said as that. */
+export const namedOf = (now: AloneNow, runs: readonly AloneRun[]): readonly { id: string; name: string; state: string }[] =>
+  now.acts.flatMap((one) => {
+    if (one.kind !== 'strategy') return [];
+    const run = runs.find((r) => r.id === one.id),
+      has = run ? holdingOf(run.holds) : null;
+    return [
+      {
+        id: one.id,
+        name: one.name ?? 'An idea of yours',
+        state:
+          one.state === 'closing'
+            ? `opens nothing any more${has ? `, and is closing ${has}` : ', and closes what it holds'}`
+            : one.state === 'unsure'
+              ? 'nobody can say yet whether it stopped'
+              : `trades by itself${has ? `, and holds ${has}` : has === '' ? ', and holds nothing' : ''}`,
+      },
+    ];
+  });
+/** The first line of the page. "Off" stands here only when everybody who knows a part of it said so, and nothing is still on its way out. */
 export function headOf(now: AloneNow): string {
   if (now.off) return 'Everything is off.';
-  const on = now.acts.length;
-  if (!on) return 'Not everything can be checked right now.';
-  if (now.acts.every((one) => one.state === 'closing')) return 'Stopped, and still closing.';
-  return on === 1 ? 'One thing still trades by itself.' : `${on} things still trade by themselves.`;
+  if (now.tradesNothing) return 'Nothing trades for you any more.';
+  const on = now.acts.filter((one) => one.state !== 'closing').length;
+  if (on) return on === 1 ? 'One thing still trades by itself.' : `${on} things still trade by themselves.`;
+  return now.unread.length || !now.acts.length ? 'Not everything can be checked right now.' : 'Stopped, and still closing.';
 }
 /** Whether there is anything left for the one press: something of ours acts, or a part of ours couldn't be read. */
 export const mayStop = (now: AloneNow): boolean =>
   now.acts.some((one) => one.wallet === null && one.state !== 'closing') ||
-  (!now.off && now.acts.every((one) => one.wallet !== null) && now.unread.length > 0);
+  (!now.tradesNothing && now.acts.every((one) => one.wallet !== null) && now.unread.length > 0);
 export const madeZero = (of: Dec): boolean => isZero(round(of, 2, 'half-up'));

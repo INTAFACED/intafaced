@@ -23,6 +23,7 @@ import {
   planAppData,
   planId,
   proofToSign,
+  removeCall,
   scheduleId,
   startCalls,
   throughAccount,
@@ -484,6 +485,20 @@ describe('before anybody signs', () => {
     for (const press of [() => s.it.act(plan.id, 'stop'), () => s.it.allow('nothing'), () => s.it.allow('needed'), () => s.it.bringBack()])
       expect(await press()).toHaveProperty('refused', 'next.order_differs');
     expect(s.pay).not.toHaveBeenCalled();
+  });
+  // Catches: "stop everything" that takes away a stop which protects a coin, or moves one.
+  it('ends with one transaction what buys by itself, and never a stop that protects', async () => {
+    const view = EXAMPLES.wallet.running,
+      [buys, protects] = [view.plans.find((p) => p.kind === 'repeat')!, view.plans.find((p) => p.kind === 'stop')!],
+      pressed = async (...calls: Call_[]) => {
+        const steps = [{ label: 'TEST', to: desk.contracts.accounts, data: throughAccount(calls), value: '0', onlyIf: null }],
+          s = stand({ view, answer: (c) => (c.path.endsWith('/acting/end') ? { ok: true, data: { ends: [], steps, tidy: [] } } : null) });
+        return { said: await s.it.endAll(false), sent: s.pay.mock.calls.length };
+      },
+      ends = (p: { id: string }) => removeCall(p.id as `0x${string}`);
+    expect(await pressed(ends(buys))).toEqual({ said: { ok: true }, sent: 1 });
+    for (const more of [ends(protects), transferCall(USDC as Address, { to: THEIRS, units: 1n })])
+      expect(await pressed(ends(buys), more)).toMatchObject({ said: { refused: 'next.order_differs' }, sent: 0 });
   });
   // Catches: a signature for something else, under a name that isn’t on a list of what is forbidden.
   it('signs only whose wallet it is, and the end of the one order that was pressed', async () => {
