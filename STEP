@@ -1,16 +1,9 @@
 const p2=await page.context().newPage(); await p2.setViewportSize({width:1440,height:900});
-await page.locator('input[placeholder*="lose"], input[aria-label*="lose"]').or(page.getByRole('textbox',{name:/lose/i})).first().fill('10'); await kit.wait(2500);
-await page.getByRole('button',{name:/^Review · long/}).click(); await kit.wait(2500);
-await t.snap('old-review');
-print('old window holds a review:', (await page.getByRole('button',{name:/^Confirm/}).allInnerTexts()));
-await p2.goto('https://app.local-test.invalid/uc/account'); await kit.wait(5000);
-await p2.getByText('The money here').first().click(); await kit.wait(2500);
-await p2.getByRole('button',{name:'Begin again with $10,000'}).click();
+for (const p of [page,p2]) { await p.goto('https://app.local-test.invalid/uc/account'); await kit.wait(5000); await p.getByText('The money here').first().click(); await kit.wait(2500); }
+const txt=async p=>(await p.locator('.y-form').first().innerText()).replace(/\s+/g,' ').split('$1,000 $10,000')[0].replace('It came from us, to trade with at real prices. It isn’t real money. ','');
+await page.getByLabel('Another amount',{exact:true}).fill('777');
+await p2.getByLabel('Another amount',{exact:true}).fill('20000'); await p2.getByRole('button',{name:/^Begin again with \$20,000/}).click();
 await p2.getByText('You begin again with').waitFor({timeout:15000});
-const c=page.getByRole('button',{name:/^Confirm buy/});
-if(await c.count() && !(await c.isDisabled())) { await c.click({timeout:3000}).then(()=>print('pressed the old review'),()=>print('old review could not be pressed')); } else print('old review withdrawn before the press');
-await kit.wait(9000);
-await t.snap('stale-after');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,100}(review it again|changed|nothing was sent|not sent|another account|stands).{0,100}/i)?.[0]);
-print('new account:', kit.bookLine(await kit.venueBook(user)), String(await kit.venueMoney(user)));
+await page.getByRole('button',{name:'Add $777'}).click(); await kit.wait(7000);
+print('stale window:', await txt(page)); print('new account:', String(await kit.venueMoney(user)));
 await p2.close();
