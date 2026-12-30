@@ -244,7 +244,6 @@ const EVERY_ROOM = [
     name: 'onchain',
     is: 'On-chain orders',
     edge: 'ONCHAIN_DESK_URL',
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     port: 4039,
     service: 'svc-onchain-desk',
     schema: 'onchain_desk',

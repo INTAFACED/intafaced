@@ -317,9 +317,15 @@ test("a room behind the app's front door can check who is asking and never say i
 
 // Catches: a room that moves money running on the beta, or only its tables there, before it has passed on a machine for a walk.
 test('a room that waits is nowhere on the beta, and everywhere on a machine for a walk', async () => {
-  const all = roomsIn(everyService());
-  const waits = all.filter((one) => one.waitsOnBeta).map((one) => one.name);
-  assert.deepEqual(waits, ['onchain']);
+  const real = roomsIn(everyService());
+  assert.deepEqual(
+    real.filter((one) => one.waitsOnBeta).map((one) => one.name),
+    [],
+    'none waits now',
+  );
+  // The one that would do the most harm stands for whichever waits next.
+  const all = real.map((one) => (one.name === 'onchain' ? { ...one, waitsOnBeta: 'why' } : one));
+  const waits = ['onchain'];
   const paths = roomPaths(folder('waits'));
   // Whatever stands on the box, its settings among it, changes nothing about that.
   fs.mkdirSync(paths.rooms, { recursive: true });
@@ -361,7 +367,8 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
     'no build, no role and no tables for the one that waits',
   );
   assert.deepEqual((await begins(rooms, asWalk)).started.sort(), [4037, 4038, 4039, 4061]);
-  assert.deepEqual(Object.keys(edgeRooms('on')).sort(), ['FOLLOW_URL', 'LAB_URL', 'PERSONAL_PAY_URL']);
+  assert.deepEqual(Object.keys(edgeRooms('on', rooms)).sort(), ['FOLLOW_URL', 'LAB_URL', 'PERSONAL_PAY_URL']);
+  assert.deepEqual(Object.keys(edgeRooms('on')).sort(), ['FOLLOW_URL', 'LAB_URL', 'ONCHAIN_DESK_URL', 'PERSONAL_PAY_URL']);
   assert.equal(Object.keys(edgeRooms('all')).length, 4);
   assert.deepEqual(edgeRooms(undefined), {}, 'an ordinary stack has none');
   // The word is all there is to it.
@@ -567,18 +574,17 @@ test("a room is built here with everything that its service's own build makes", 
 // Catches: the beta's wallet sending to a room's practice network before the room may run there, or losing the network it knows today.
 test('the TEST wallet of the app finds the network of a room only where that room runs', () => {
   const all = roomsIn(everyService());
+  const held = all.map((one) => ({ ...one, waitsOnBeta: 'why' }));
   const own = '{"421614":"https://sepolia-rollup.arbitrum.io/rpc"}';
   for (const known of ['', own]) {
     for (const which of ['on', undefined, ''])
-      assert.equal(walletNodesWith(known, which, all), known, `${which}: as it is without the rooms`);
+      assert.equal(walletNodesWith(known, which, held), known, `${which}: as it is without the rooms`);
     assert.equal(walletNodesWith(known, 'all', []), known, 'nothing of a room whose service is not here');
   }
   assert.deepEqual(JSON.parse(walletNodesWith('', 'all', all)), { 11155111: 'http://127.0.0.1:6262' });
   assert.deepEqual(JSON.parse(walletNodesWith(own, 'all', all)), { 11155111: 'http://127.0.0.1:6262', ...JSON.parse(own) });
-  const [one] = all.filter((r) => r.walletNodes);
-  const { waitsOnBeta, ...free } = one;
-  assert.ok(waitsOnBeta);
-  assert.match(walletNodesWith('', 'on', [free]), /6262/);
+  assert.deepEqual(JSON.parse(walletNodesWith('', 'on', all)), { 11155111: 'http://127.0.0.1:6262' }, 'on the beta once it runs there');
+  for (const which of [undefined, '']) assert.equal(walletNodesWith('', which, all), '', 'an ordinary stack has none');
 });
 
 // Catches: a room that left its practice network, while the app's wallet goes on sending to that network under the public one's number.
