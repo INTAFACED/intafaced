@@ -1,6 +1,22 @@
 const p = await home('phone'); const pg = p.page;
+const cdp = await pg.context().newCDPSession(pg);
+await cdp.send('Network.enable'); await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
 const box = pg.getByPlaceholder('Am I safe?').or(pg.getByRole('searchbox')).or(pg.getByRole('combobox')).first();
-await box.click(); await pg.waitForTimeout(800);
-await pg.keyboard.type('compare btc eth', {delay: 30}); await pg.waitForTimeout(4000);
-await p.snap('cmp');
-print(await pg.evaluate(()=>[...document.querySelectorAll('.coin')].map(e=>{const b=e.getBoundingClientRect(); const c=e.closest('button,a'); return e.tagName+' '+e.className+' '+(e.getAttribute('src')||e.textContent)+' w'+Math.round(b.width)+' y'+Math.round(b.y)+' in '+(c?c.innerText.replace(/\s+/g,' ').slice(0,40):'-')}).filter(s=>!s.includes(' w0'))));
+const out = [];
+const state = () => pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => /^Open Bitcoin/.test(e.innerText.trim())); if (!b) return 'no answer'; return [...b.querySelectorAll('.coin')].map(e => e.tagName + (e.classList.contains('letters') ? ':LETTER ' + e.textContent : e.querySelector('canvas') ? ':held-canvas' : e.tagName === 'IMG' ? ':img op=' + getComputedStyle(e).opacity + (e.complete ? ' done' : ' loading') : '')).join(' | '); });
+async function openAsk() { await box.click(); await pg.waitForTimeout(500); if (!(await box.inputValue())) await pg.keyboard.type('compare btc eth'); await pg.getByRole('button', { name: /^Open Bitcoin/ }).waitFor(); await pg.waitForTimeout(1500); }
+await openAsk();
+for (let i = 0; i < 10; i++) {
+  await pg.getByRole('button', { name: /^Open Bitcoin/ }).click(); await pg.waitForTimeout(1500);
+  await pg.evaluate(() => { window.__seen = []; window.__mo = new MutationObserver(() => { for (const e of document.querySelectorAll('.coin.letters')) { const t = e.textContent; if (e.offsetWidth) window.__seen.push(t + ' @' + Math.round(performance.now())); } }); window.__mo.observe(document.body, { subtree: true, childList: true, attributes: true }); });
+  const byClose = i % 2 === 0;
+  if (byClose) { const c = pg.getByRole('button', { name: /^(Close|Back)/ }).last(); await c.click(); } else await pg.goBack();
+  const trail = [];
+  for (let j = 0; j < 8; j++) { trail.push(await state()); await pg.waitForTimeout(60); }
+  await pg.waitForTimeout(800);
+  const letters = await pg.evaluate(() => { window.__mo.disconnect(); return window.__seen; });
+  out.push({ i, by: byClose ? 'close' : 'back', letters, first: trail[0], last: await state(), field: await box.inputValue(), focus: await pg.evaluate(() => document.activeElement.innerText?.replace(/\s+/g, ' ').slice(0, 30) || document.activeElement.tagName) });
+}
+await p.snap('cmp-after');
+print(out.map(o => JSON.stringify(o)).join('\n'));
+await cdp.send('Network.setCacheDisabled', { cacheDisabled: false });
