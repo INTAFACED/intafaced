@@ -5649,7 +5649,7 @@ Equity @ desk sure → $5,261.40 | $5,261.11 | $5,260.83 | $5,260.99 | $5,260.55
 Est. fee → $0.26 | $0.56 | $0.32 | $0.23
 Est. round trip @ desk a → $4.93
 Est. round trip @ desk ticket → $0.06
-Estimated P&L → −$61.00
+Estimated P&L → −$62.75
 Estimated gain from now, including the exit fee @ phone exit → +$49.67
 Estimated loss from now, including the exit fee @ glass exit → −$10.59
 Estimated loss from now, including the exit fee @ phone exit → −$10.59

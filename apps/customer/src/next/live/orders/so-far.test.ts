@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../features/trade/plain';
 import { dec, str } from './amounts';
-import { aheadAt, atExit, atStop, atTarget, entryAt, sinceAt, wholeAhead } from '../../base/exits';
+import { aheadAt, atExit, atStop, atTarget, sinceAt, stopOf, wholeAhead } from '../../base/exits';
 import { exitTold } from '../figures';
 import { walked } from '../trades-of';
 import type { Facts } from './facts';
@@ -343,7 +343,11 @@ describe('what a review says about a trade that was closed in part', () => {
     // 1 more at 110, out at 105: 5 and the fees 0.0275 in and 0.05775 out. The 1 at 100 leaves at its own 95: 5.05225, after the 9.2295 so far
     const both = judgeOpen({ ...add, stop: '105', target: '120' }, f).preview;
     expect(both).toMatchObject({ effect: 'adds', ownIfStop: '-5.08525', ifStop: '-0.908', restIfStop: '-10.11' });
-    expect(entryAt(both, 'stop')).toBe('-10.5425');
+    // Whole position in the review and ticket includes both the carried 0.405 and the new 0.0275.
+    expect(atStop(both)).toBe('-10.5425');
+    expect(stopOf(both)).toMatchObject({ makes: '-5.08525', whole: '-10.5425' });
+    expect(atTarget({ ...both, restIfTarget: '10' })).toBe('9.5675');
+    expect(atStop({ ...both, carriedByRest: null })).toBeNull();
     // out at 120: 10 less 0.0275 and 0.066. What was there has no target, so the whole of it has none
     expect(both).toMatchObject({ ownIfTarget: '9.9065', ifTarget: null });
     expect(both).not.toHaveProperty('restIfTarget');

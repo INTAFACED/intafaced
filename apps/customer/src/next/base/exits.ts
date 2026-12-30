@@ -8,13 +8,13 @@ import { round, sub } from './dec.ts';
 import { stopCap, stopNoun, type ExitSide } from './stop-words.ts';
 
 export const atExit = (e: Exit | null | undefined): Dec | null => e?.ahead ?? e?.rest ?? e?.result ?? null;
-export const atStop = (v: Preview | null | undefined): Dec | null => v?.aheadIfStop ?? v?.restIfStop ?? v?.ifStop ?? null;
-export const atTarget = (v: Preview | null | undefined): Dec | null => v?.aheadIfTarget ?? v?.restIfTarget ?? v?.ifTarget ?? null;
+export const atStop = (v: Preview | null | undefined): Dec | null => v?.aheadIfStop ?? entryAt(v, 'stop');
+export const atTarget = (v: Preview | null | undefined): Dec | null => v?.aheadIfTarget ?? entryAt(v, 'target');
 /** The same where it counts from the price of now. Null: the trade isn't open yet, or nobody knows. A screen always says "from now" beside it. */
 export const aheadAt = (v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null =>
   (what === 'stop' ? v?.aheadIfStop : v?.aheadIfTarget) ?? null;
 /** The open part's entry costs belong in this display, never in a projection measured from now. */
-export function entryAt(v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null {
+function entryAt(v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null {
   if (!v) return null;
   const rest = what === 'stop' ? v.restIfStop : v.restIfTarget;
   if (rest === undefined) return (what === 'stop' ? v.ifStop : v.ifTarget) ?? null;
