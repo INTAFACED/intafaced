@@ -1,16 +1,1 @@
-await page.addInitScript(() => { const f = window.fetch; window.cuts = []; let n = 0; window.fetch = async function (u, o) { const url = String(u?.url ?? u); const a = await f.call(window, u, o); if (!/strategyRuns[./]start|strategy-runs\/start/i.test(url)) return a; n++; const b = await a.clone().text(); const cut = n >= 3 && n <= 6; window.cuts.push(n + (cut ? ' CUT ' : ' ') + a.status + ' ' + (/"step":"(\w+)"/.exec(b)?.[1] ?? '-') + ' ' + (/"state":"(\w+)"/.exec(b)?.[1] ?? '-')); if (cut) throw new TypeError('Failed to fetch'); return a; }; });
-await page.goto(kit.PUBLIC + '/lab'); await page.waitForTimeout(4000);
-await page.locator('.lab-mine .lab-ideas .lab-idea, .lab-ideas button', { hasText: 'SOL' }).first().click();
-await page.waitForTimeout(3500);
-print('offer: ' + await txt('.alone-offer'));
-await page.locator('.alone-offer button').first().click(); await page.waitForTimeout(400);
-await page.getByRole('button', { name: 'I know it lost money' }).click();
-await say('It gets', '400'); await say('One trade is worth', '200'); await say('Stop after losing in a day', '20'); await say('Stop after losing in all', '100');
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
-await follow(60000);
-print((await page.evaluate(() => window.cuts)).join('\n'));
-await page.goto(kit.PUBLIC + '/lab'); await page.waitForTimeout(4000);
-print('list after leaving: ' + await txt('.alone-list'));
-await t.snap('waiting-list', { type: 'png' });
-if (await page.locator('.alone-list .lab-idea', { hasText: 'Waits' }).count()) { await page.locator('.alone-list .lab-idea').first().click(); await page.waitForTimeout(1500); print(await txt('main.lab')); await t.snap('waiting-run', { type: 'png' }); }
-print(errors.join('; '));
+await page.goto(kit.PUBLIC + '/lab'); await page.waitForTimeout(4000); print(await txt('.alone-list')); await page.locator('.alone-list .lab-idea').first().click(); await page.waitForTimeout(2500); print(await txt('main.lab')); await t.snap('run-1',{type:'png'}); print(errors.join('; '));
