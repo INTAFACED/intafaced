@@ -1,4 +1,0 @@
-print(Math.round((Date.now() - t0) / 1000), await txt(t.page, '.fo-looks'));
-globalThis.ph = await home('phone'); await ph.page.goto(new URL('/follow', ph.page.url()).href); await kit.wait(5000);
-print(await ph.page.evaluate(() => document.querySelector('.fo-looks')?.innerText.replace(/0x\S+/g, '0x')));
-await ph.snap('p1'); await ph.page.evaluate(() => document.querySelector('main.fo').closest('.room').scrollTo(0, 700)); await kit.wait(600); await ph.snap('p2');
