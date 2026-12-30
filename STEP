@@ -1,7 +1,8 @@
-globalThis.PR = print; const { l, h } = W; W.P = () => JSON.stringify(W.view.plans.map((p) => [p.kind, p.trigger, p.state, p.settled, p.canStop, p.note]));
-W.hit = async (x, name, until, secs = 30) => { await W.tap(x, name); let was = ''; for (let i = 0; i < secs / 1.5; i++) { await kit.wait(1500); const s = await W.said(x); if (s !== was) print(i * 1.5, s.slice(0, 1500)); was = s; if (until.test(s)) break; } };
-await W.page(h, 'What it allows'); await W.hit(h, 'Bring it back to my wallet', /^(?!.*Can come back)/, 30); await h.snap('p-home-done'); await W.now('home 1'); print(W.P());
-await W.page(l, 'What it allows'); await W.hit(l, 'Take everything away', /Nobody may take/, 40); await l.snap('m-nothing-allowed'); await W.now('nothing allowed'); print(W.P(), JSON.stringify(W.view.balances.map((b) => [b.home, b.free, b.allowedFromAccount])));
-const U = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', E = '0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14';
-await W.give(U, '60123456', W.view.account); await kit.wait(3000); await W.give(E, '250000000000000007', W.view.account); await kit.wait(9000);
-print('phone', await W.page(h, 'What it allows')); await h.snap('p-home-ends'); print('mac', await W.page(l, 'What it allows')); await l.snap('m-home-ends');
+globalThis.PR = print; const { l, h } = W;
+W.said = async (x) => x === h ? W.top(x) : kit.squash(x.page.locator('.fw-item, .fw-place, .side').last()).catch(() => '(none)');
+await W.page(l, 'What it allows'); await W.hit(l, 'Bring it back to my wallet', /^(?!.*Can come back)/, 40); await l.snap('m-home-ended'); await W.now('home 2'); print(W.P());
+print('phone', await W.page(h, 'What it allows')); await h.snap('p-home-ended');
+await W.order(l, 'm-stopA', 'Sell', 'If it falls', [[/You sell/, '1'], [/falls to/, '1500']]);
+await W.order(h, 'p-stopB', 'Sell', 'If it falls', [[/You sell/, '1.5'], [/falls to/, '1400']]);
+await W.now('two stops'); await W.page(h, 'falls to $1,500'); await W.hit(h, 'Stop it', /^(?!.*Stop it)(?!.*It went out).*Stopped/, 40); await h.snap('p-one-stopped');
+await W.now('one stopped'); print('phone', await W.page(h, 'What it allows')); await h.snap('p-one-place'); print('mac', await W.page(l, 'falls to $1,400')); await l.snap('m-other'); print(W.P());
