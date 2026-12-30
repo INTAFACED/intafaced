@@ -218,7 +218,8 @@ export function useGlassStand(
       wasUnder.current = false;
       const before = underAt.current;
       underAt.current = null;
-      if (before !== key) {
+      // The link they signed in for stays open wherever the door leads: taken away here, it would count as closed by them, and be gone.
+      if (before !== key && !standRef.current.trail.some((p) => p.k === 'collect')) {
         const next = standAt(at);
         if (next.room !== standRef.current.room || JSON.stringify(next.trail) !== JSON.stringify(standRef.current.trail)) {
           catchingUp.current = true;

@@ -391,6 +391,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   useCollects(
     plug,
     live.some((x) => x.page.k === 'collect'),
+    !!under,
     () => open({ k: 'collect' }),
   );
   // One line runs through the page: the total, every trade and every coin stand at the moment the thumb is on.

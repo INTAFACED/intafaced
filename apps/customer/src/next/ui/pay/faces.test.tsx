@@ -14,6 +14,8 @@ import { formsOf } from '../glass/stage-ask.ts';
 import { Presses } from '../phone/home.tsx';
 import { Opens } from '../phone/opens.ts';
 import { useCollects } from './here.ts';
+import { useGlassStand } from '../glass/way-back.ts';
+import type { Visit } from '../../base/house.ts';
 import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
 import { PhoneAsks } from './lines.tsx';
@@ -190,7 +192,7 @@ test.each(FACES)('a link that came opens its page on %s, and collects only when 
   const collect = vi.fn(async (): Promise<PayOutcome> => ({ result: 'accepted', item: 'c1' })),
     came: PayCame = { item: item({ id: 'c1', kind: 'link', state: 'waits', amount: '20', may: [] }), from: ana, words: null, can: true },
     plug = plugOf(payOf({ came: live(came), collect })),
-    Opener = (): null => (useCollects(plug, false, () => opened.push({ k: 'collect' })), null);
+    Opener = (): null => (useCollects(plug, false, false, () => opened.push({ k: 'collect' })), null);
   await show(
     plug,
     <>
@@ -262,6 +264,85 @@ test.each(FACES)('whoever asked reads that the name is somebody else’s now, on
   expect(box.textContent).not.toContain('somebody else');
 });
 
+/** The big screen with its door, a link that came, and who is signed in. */
+const arrival = () => {
+  const signedOut = partial<PayCame>({ item: null, from: null, words: 'TEST sign in', can: false }),
+    waits: PayCame = { item: item({ id: 'c1', kind: 'link', state: 'waits', amount: '20', may: [] }), from: ana, words: null, can: true },
+    watchers = new Set<() => void>();
+  let now: Known<PayCame | null> = { is: 'known', value: signedOut, at: 0 };
+  const came: Live<PayCame | null> = { read: () => now, watch: (tell) => (watchers.add(tell), () => void watchers.delete(tell)) },
+    say = (next: Known<PayCame | null>): void => {
+      now = next;
+      watchers.forEach((tell) => tell());
+    },
+    forget = vi.fn(() => say({ is: 'known', value: null, at: 0 })),
+    plug = plugOf(payOf({ came, forget }));
+  let set: ReturnType<typeof useGlassStand>['set'];
+  const Big = ({ at, under }: { at: Visit; under: boolean }): JSX.Element => {
+      const s = useGlassStand(at, under, (v) => `/${v.room}`);
+      set = s.set;
+      useCollects(
+        plug,
+        s.trail.some((p) => p.k === 'collect'),
+        under,
+        () => {
+          s.go('home');
+          s.set([{ k: 'collect' }]);
+        },
+      );
+      return <i data-trail={s.trail.map((p) => p.k).join(' ')} />;
+    },
+    draw = (room: Visit['room'], under: boolean): Promise<void> => show(plug, <Big at={{ room }} under={under} />);
+  return {
+    draw,
+    forget,
+    asks: () => act(async () => say({ is: 'loading' })),
+    read: () => act(async () => say({ is: 'known', value: waits, at: 0 })),
+    close: () => act(async () => set([])),
+    stands: () => box.querySelector('i')!.dataset['trail'],
+  };
+};
+// Catches: a link opened signed out that was gone once its new owner had signed in (#20517).
+test.each([
+  ['read before the door has gone', true],
+  ['read after it', false],
+])('a link stands open for whoever signs in for it, %s, and goes once they close it', async (_when, before) => {
+  history.replaceState(null, '', '/login?redirect=%2Fmoney');
+  const a = arrival();
+  await a.draw('home', true);
+  // Half hidden behind the door it would say nothing to anybody.
+  expect(a.stands()).toBe('');
+  await a.asks();
+  if (before) await a.read();
+  history.replaceState(null, '', '/money');
+  await a.draw('money', false);
+  if (!before) await a.read();
+  expect(a.forget).not.toHaveBeenCalled();
+  expect(a.stands()).toBe('collect');
+  await a.close();
+  expect(a.forget).toHaveBeenCalledTimes(1);
+  expect(a.stands()).toBe('');
+});
+// Catches: the same loss for whoever looks around first and goes to the door from the page of the link.
+test.each(['home', 'money'] as const)('a link stays through a door that was opened over it and leads to %s', async (to) => {
+  history.replaceState(null, '', '/login?redirect=%2Fmoney');
+  const a = arrival();
+  await a.draw('home', true);
+  history.replaceState(null, '', '/home');
+  await a.draw('home', false);
+  expect(a.stands()).toBe('collect');
+  history.pushState(null, '', `/login?redirect=%2F${to}`);
+  await a.draw('home', true);
+  await a.asks();
+  history.replaceState(null, '', `/${to}`);
+  await a.draw(to, false);
+  await a.read();
+  expect(a.forget).not.toHaveBeenCalled();
+  expect(a.stands()).toBe('collect');
+  await a.close();
+  expect(a.forget).toHaveBeenCalledTimes(1);
+});
+
 // Catches: a used link that opens its dialog at every page load.
 test('a link with nothing left to do is shown once, and one that can be collected stays', async () => {
   for (const over of [true, undefined]) {
@@ -269,7 +350,7 @@ test('a link with nothing left to do is shown once, and one that can be collecte
       came = partial<PayCame>({ item: null, from: ana, words: 'TEST', can: !over, ...(over ? { over } : {}) }),
       plug = plugOf(payOf({ came: live(came), shown }));
     opened = [];
-    const Opener = ({ stands }: { stands: boolean }): null => (useCollects(plug, stands, () => opened.push({ k: 'collect' })), null);
+    const Opener = ({ stands }: { stands: boolean }): null => (useCollects(plug, stands, false, () => opened.push({ k: 'collect' })), null);
     await show(plug, <Opener key={String(over)} stands={false} />);
     expect(opened).toEqual([{ k: 'collect' }]);
     expect(shown).not.toHaveBeenCalled();
