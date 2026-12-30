@@ -1,7 +1,8 @@
-await t.page.bringToFront().catch(()=>{});
-globalThis.signs=[];
-await page.getByRole('button',{name:'Take back',exact:true}).click();
-await page.waitForTimeout(6000);
-await t.snap('a-link-takeback');
-print(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent && x.getBoundingClientRect().x>1040).map(x=>x.innerText.replace(/\s+/g,' ').trim()).join(' | ')));
-print(globalThis.signs.map(s=>s.replace(/\/links\/[^/]+/,'/links/…')));
+const b = globalThis.b, p = b.page;
+await page.waitForTimeout(20000);
+await t.snap('a-link-back');
+await p.bringToFront().catch(()=>{});
+const take = p.getByRole('button',{name:/^Take \$3\.21/});
+if (await take.count()) { await take.click(); await p.waitForTimeout(10000); }
+await b.snap('b-link-after');
+print(globalThis.bsigns);
