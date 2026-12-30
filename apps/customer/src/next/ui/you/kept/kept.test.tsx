@@ -200,6 +200,11 @@ describe('whom one helps', () => {
     // Another friend, who may know that they are only on a long journey.
     expect(await say(150, false, 200)).toContain('The heir of Nora asked for the account');
   });
+  // Catches: a friend who opens the link that is meant for somebody else, says it is theirs, and hears nothing.
+  it('says to a friend that the page of the bad day isn’t for them', async () => {
+    const said = await show({ accounts: is([]), helps: friend({}, { guardian: true, heir: false }) }, 'key lost', vi.fn(), address);
+    expect(said).toContain('This is the account of Nora, whom you help');
+  });
   it('goes on to the money once the heir has it', async () => {
     const go = vi.fn();
     await show({ accounts: is([]), helps: friend({ heir: { ...heir, opens: 1 }, now: 2 }, { guardian: false, heir: true }) }, 'helped', go);

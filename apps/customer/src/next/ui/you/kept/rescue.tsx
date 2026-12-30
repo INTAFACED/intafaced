@@ -275,7 +275,9 @@ function Unknown({
   said: Refused | ProtectedOutcome | null;
   busy: boolean;
 }): JSX.Element {
-  const [address, set] = useState(first);
+  const [address, set] = useState(first),
+    /** Whoever opens the link that is meant for their friend. */
+    friend = useKnown(usePlug().protected?.helps)?.find(({ who }) => same(who.address, address.trim()));
   return (
     <div className="k-set">
       <p className="y-lead">
@@ -291,8 +293,13 @@ function Unknown({
         aria-label="The address of your protected account"
         spellCheck={false}
       />
+      {friend ? (
+        <p className="y-wrong">
+          This is the account of {friend.who.name ?? 'a friend'}, whom you help. This page is for them: send them the link instead.
+        </p>
+      ) : null}
       {said ? <Heard of={said} /> : null}
-      <Press off={busy || !address.trim()} press={() => void follow(address.trim())}>
+      <Press off={busy || !address.trim() || !!friend} press={() => void follow(address.trim())}>
         Go on
       </Press>
     </div>
