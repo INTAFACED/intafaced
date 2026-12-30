@@ -1,5 +1,31 @@
 const p = await home('phone'); const pg = p.page;
-const c = pg.getByRole('button', { name: 'Close this page' }); if (await c.isVisible().catch(()=>false)) await c.click(); await pg.waitForTimeout(800);
-print(await pg.evaluate(() => [...document.querySelectorAll('button,a,[role=tab]')].filter(e => /^Markets$/.test(e.innerText?.trim())).map(e => e.tagName + ' ' + e.getAttribute('role') + ' ' + e.getAttribute('aria-label') + ' ' + e.getAttribute('href') + ' y' + Math.round(e.getBoundingClientRect().y))));
 await pg.getByText('Markets', { exact: true }).last().click(); await pg.waitForTimeout(2000);
-print('at ' + new URL(pg.url()).pathname); await p.snap('markets');
+print('at ' + new URL(pg.url()).pathname);
+const out = []; let hits = 0, hold = 0;
+const h = async r => { hits++; if (hold) await new Promise(s => setTimeout(s, hold)); await r.continue().catch(()=>{}); };
+await pg.route('**/coins/btc.svg', h);
+const cdp = await pg.context().newCDPSession(pg);
+await cdp.send('Network.enable'); await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+const box = pg.getByPlaceholder('Am I safe?').or(pg.getByRole('searchbox')).or(pg.getByRole('combobox')).first();
+const state = () => pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => /^Open Bitcoin/.test(e.innerText.trim())); if (!b) return 'no answer'; return [...b.querySelectorAll('.coin')].map(e => e.tagName + (e.classList.contains('letters') ? ':LETTER' : e.querySelector('canvas') ? ':held-canvas' : e.tagName === 'IMG' ? ':img op=' + getComputedStyle(e).opacity : '')).join(' | '); });
+await box.click(); await pg.waitForTimeout(500); await box.fill('compare btc eth'); await pg.getByRole('button', { name: /^Open Bitcoin/ }).waitFor(); await pg.waitForTimeout(2000);
+await p.snap('mk');
+for (let i = 0; i < 4; i++) {
+  await pg.getByRole('button', { name: /^Open Bitcoin/ }).click(); await pg.waitForTimeout(1500);
+  const before = hits; hold = 4000;
+  await pg.evaluate(() => { window.__seen = []; window.__mo = new MutationObserver(() => { for (const e of document.querySelectorAll('.coin.letters')) if (e.offsetWidth) window.__seen.push(e.textContent); }); window.__mo.observe(document.body, { subtree: true, childList: true, attributes: true }); });
+  if (i % 2 === 0) await pg.getByRole('button', { name: /^(Close|Back)/ }).last().click(); else await pg.goBack();
+  await pg.getByRole('button', { name: /^Open Bitcoin/ }).waitFor(); await pg.waitForTimeout(700);
+  const during = await state(); if (i === 0) await p.snap('held-mk');
+  const letters = await pg.evaluate(() => { window.__mo.disconnect(); return window.__seen.length; });
+  hold = 0; await pg.waitForTimeout(4500);
+  out.push(`Markets #${i} ${i % 2 ? 'back' : 'close'} refetched=${hits - before} during=[${during}] lettersSeen=${letters} after=[${await state()}] field=${await box.inputValue()} path=${new URL(pg.url()).pathname}`);
+}
+await box.fill('compare sol eth'); await pg.waitForTimeout(2500);
+out.push('sol: ' + await pg.evaluate(() => [...document.querySelectorAll('button')].filter(e => /^Open (Solana|Ethereum|Bitcoin)/.test(e.innerText.trim())).map(e => e.innerText.replace(/\s+/g, ' ') + ' imgs=' + [...e.querySelectorAll('img')].map(i => i.getAttribute('src')).join(',') + ' canvas=' + e.querySelectorAll('canvas').length).join(' ; ')));
+await box.fill(''); await pg.keyboard.press('Escape');
+await pg.unroute('**/coins/btc.svg', h); await cdp.send('Network.setCacheDisabled', { cacheDisabled: false });
+print(out.join('\n'));
+const l = await home('laptop'); const lp = l.page;
+await l.snap('lap-home');
+print(await lp.locator('button:visible').allInnerTexts().then(a=>a.map(s=>s.replace(/\s+/g,' ').slice(0,30)).slice(0,60).join(' / ')));
