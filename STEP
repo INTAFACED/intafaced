@@ -1,5 +1,5 @@
-globalThis.fault = null;
-await page.getByRole('button',{name:'Back'}).click(); await page.waitForTimeout(1500);
+globalThis.fault = null; globalThis.seenReq.splice(0);
+await page.getByRole('button',{name:'Back',exact:true}).click(); await page.waitForTimeout(1500);
 await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(1500);
 const bl = page.getByRole('button',{name:'By link'}); if (await bl.isVisible()) await bl.click(); await page.waitForTimeout(800);
 await page.locator('input[placeholder="0"]:visible').first().fill('3'); await page.waitForTimeout(1500);
