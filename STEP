@@ -1,2 +1,5 @@
-await page.mouse.click(1083, 95); await S(1500); await b('Sell').click(tm); await S(1500); await page.getByText('From my wallet', { exact: true }).filter({ visible: true }).last().click({ timeout: 3000 }).catch(() => {}); await S(1000); print((await pane()).slice(0, 400)); await b(/If it falls/).click(tm); await S(900); await t.snap('stop-form');
+globalThis.way = async (name) => { await page.getByText(name, { exact: true }).filter({ visible: true }).last().click(tm); await S(900); };
+await way('If it falls'); await t.snap('stop-form');
 print(await page.locator('input:visible').evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || '') + '|' + x.placeholder + '|' + x.value))); print((await pane()).slice(0, 600));
+await page.locator('input:visible').nth(1).fill('0.05', tm); await S(1500); print((await pane()).slice(0, 700)); await b(/^Review/).click(tm); await S(3000); print((await pane()).slice(-420)); await t.snap('stop-review');
+await holdIt(); await done(30, /It waits|watches|Waits/); print(count()); await t.snap('stop');
