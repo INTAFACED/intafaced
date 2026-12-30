@@ -1,3 +1,2 @@
-await page.getByRole('button',{name:/^Review/}).click(); await t.draws(30); await page.waitForTimeout(1500); await t.snap('review'); 
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).join(' | ').slice(-500));
-const b = page.getByRole('button',{name:/^(Send|Move|Confirm|Withdraw)/}).last(); print(await b.innerText()); await b.click(); await page.waitForTimeout(30000); await t.snap('moved'); print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900));
+await t.go('/money'); await t.draws(30); print(await t.out(100)); await page.waitForTimeout(20000); await t.go('/money'); await t.draws(30); await t.snap('after-out');
+const s = (await page.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.indexOf('All your money'), s.indexOf('Coins you can own'))); print(s.slice(s.indexOf('Your wallet / Only'), s.indexOf('Month by month')));
