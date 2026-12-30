@@ -42,6 +42,7 @@ import { mayLeave, useLeft } from '../columns/left.ts';
 import { useOnce, useSellUnread, Why } from '../columns/state.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
+import { Aged } from './aged.tsx';
 import { PhoneCandles } from './candles.tsx';
 import { Finger } from './finger.tsx';
 import { useOpens, type Any } from './opens.ts';
@@ -230,6 +231,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             ) : null}
           </span>
         </div>
+        <Aged id={a.main} told />
         <LateHere markets={a.markets} />
         <Risk a={a} at={at} primary={market} />
         <div className="c-chart">
@@ -397,9 +399,14 @@ export function CoinSlim({ id }: { id: string }): JSX.Element | null {
         {m?.quote === 'USDC' ? '$' : ''}
         <Price live id={a.main} />
       </span>
-      <small>
-        <Moved live id={a.main} />
-      </small>
+      <Aged
+        id={a.main}
+        or={
+          <small>
+            <Moved live id={a.main} />
+          </small>
+        }
+      />
     </>
   );
 }

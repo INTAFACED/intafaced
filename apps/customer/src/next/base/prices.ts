@@ -44,9 +44,10 @@ export function pricesSay(q: Known<unknown>, online: boolean, quiet: boolean, un
   if (q.is === 'known' && unsure) return 'Checking your account…';
   if (q.is === 'known') return tradesLate ? TRADES_LATE : prices.word;
   // what stands there from the last visit says so from the first moment
-  if (quiet && (q.is !== 'old' || Date.now() - q.at < AGO_MS)) return 'Connecting…';
+  if (quiet && (q.is !== 'old' || Date.now() - q.at < AGO_MS)) return CONNECTING;
   return q.is === 'old' ? `Prices of ${clock(q.at)}` : 'Reading prices…';
 }
+const CONNECTING = 'Connecting…';
 const ANY = (): boolean => true;
 export const READY: Live<readonly unknown[]> = still<readonly unknown[]>({ is: 'known', value: [], at: 0 });
 /**
@@ -83,4 +84,21 @@ export function usePrices(q: Known<unknown>, unsure = false, tradesLate = false)
     live: online && q.is === 'known' && !unsure && !tradesLate,
     quiet: (quiet && online) || checks,
   };
+}
+const STATUS = (): number => 0;
+/** The same from the prices themselves. It draws again when they stop or come back, not at every price, and says when the last one came, not the first. */
+export function usePricesOf(live: Live<unknown>, unsure = false): ReturnType<typeof usePrices> {
+  usePart(live, STATUS);
+  return usePrices(live.read(), unsure);
+}
+/** Beside one price: the same words, and only once it isn't of now. Null while it moves or comes in, and online also where there is none: the page says that itself. */
+export function useAge(live: Live<unknown>): { say: string; quiet: boolean } | null {
+  const { say, live: moves, quiet } = usePricesOf(live),
+    online = useSyncExternalStore(
+      network,
+      () => navigator.onLine,
+      () => true,
+    );
+  if (online && (moves || live.read().is !== 'old' || say === CONNECTING)) return null;
+  return { say, quiet };
 }
