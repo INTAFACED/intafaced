@@ -1,26 +1,20 @@
-// back again: rows should open once more
-await page.unroute('**/api/rooms');
-await page.waitForTimeout(36000);
-const pages = [['A trader’s record'], ['Payout desk'], ['Partner desk']];
-for (const [name] of pages) {
-  const el = page.getByText(name, { exact: true }).last(); await el.scrollIntoViewIfNeeded();
-  const row = await el.evaluate(e => (e.closest('button,a,.y-row')).textContent);
+for (const name of ['A trader’s record', 'Payout desk', 'Partner desk']) {
+  const el = page.getByRole('button', { name: new RegExp('^' + name) }).first(); await el.scrollIntoViewIfNeeded();
+  const row = await el.textContent();
   const popup = page.context().waitForEvent('page', { timeout: 15000 }).catch(() => null);
   await el.click(); const p = await popup;
-  print(name + ' row: ' + row + ' | opened ' + (p ? p.url() : 'nothing'));
+  print(row + ' | opened ' + (p ? p.url() : 'nothing'));
   if (p) await p.close();
 }
 await t.snap('back-account-rows');
-// held: still being read
 let let_go; const held = new Promise(r => let_go = r);
 await page.route('**/api/rooms', async r => { await held; await r.continue().catch(() => {}); });
-await page.reload(); await page.waitForTimeout(1500);
+await page.reload(); await page.waitForTimeout(1200);
 const a = await t.ask('payouts').catch(e => e.message); print('held, first seconds: ' + String(a).slice(0, 200)); await t.snap('checking-search');
 await page.waitForTimeout(7000);
 const list = await page.locator('[role=listbox]').first().innerText().catch(() => 'none'); print('after 5 s: ' + list.replace(/\s+/g, ' ').slice(0, 200));
 await page.keyboard.press('Escape');
 let_go(); await page.unroute('**/api/rooms');
-// read, but one page not in it
 await page.route('**/api/rooms', async r => { const res = await r.fetch(); const j = await res.json(); j.rooms = j.rooms.filter(x => x.name !== 'payouts'); await r.fulfill({ json: j }); });
 await page.reload(); await page.waitForTimeout(6000);
 const b = await t.ask('payouts').catch(e => e.message); print('list without payouts: ' + String(b).slice(0, 200)); await page.keyboard.press('Escape');
