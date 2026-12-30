@@ -511,6 +511,21 @@ body {
   white-space: normal;
   color: var(--w3);
 }
+.glass .doors {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  & svg {
+    width: 12px;
+    height: 12px;
+    margin-left: 2px;
+    vertical-align: -2px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    opacity: 0.45;
+  }
+}
 .glass button.beside:hover {
   color: var(--w1);
 }

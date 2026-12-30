@@ -3,10 +3,28 @@ import type { MarketId, Plug } from '../plug.ts';
 import { ALONE_ALSO, ALONE_CALLED, ALONE_TITLE, aloneAsked } from './alone-of.ts';
 import type { Place } from './command/rows.ts';
 import type { Visit } from './house.ts';
+import { keptPlace } from './kept-of.ts';
 
 export const LAB_TITLE = 'Test an idea';
-export const LAB_CALLED = ['strategy', 'backtest', 'idea', 'test an idea'];
-export const LAB_ALSO = 'backtesting pine script tradingview rules would it have made money past';
+export const LAB_CALLED = [
+  'strategy',
+  'strategies',
+  'backtest',
+  'idea',
+  'ideas',
+  'my ideas',
+  'test an idea',
+  'test my idea',
+  'test a strategy',
+  'let an idea trade',
+  'let it trade',
+  'trade by itself',
+  'bot',
+  'bots',
+  'trading bot',
+  'automated trading',
+];
+export const LAB_ALSO = 'backtesting pine script tradingview rules would it have made money past automatic automate algo robot';
 
 /** Whether the lab runs now, as the front door says it. Null: nobody knows yet, or not any more, and then nothing leads there. */
 export function labRuns({ lab, nextDoor }: Pick<Plug, 'lab' | 'nextDoor'>): boolean | null {
@@ -14,9 +32,9 @@ export function labRuns({ lab, nextDoor }: Pick<Plug, 'lab' | 'nextDoor'>): bool
   return !lab ? false : now?.is === 'known' ? now.value.some((one) => one.name === 'lab') : null;
 }
 
-/** Lab and autonomous-stop room entries for Search, shared by Home, Phone and Desk. */
+/** What Search offers of the parts that aren't rooms of the menu, shared by Home, Phone and Desk: the lab, the page that stops everything, and Protected money. */
 export function labPlaces(
-  plug: Pick<Plug, 'lab' | 'alone' | 'nextDoor' | 'mode' | 'borrowed' | 'replayAt'>,
+  plug: Pick<Plug, 'lab' | 'alone' | 'nextDoor' | 'mode' | 'borrowed' | 'replayAt' | 'protected'>,
   {
     here,
     visit,
@@ -25,8 +43,11 @@ export function labPlaces(
     visit(to: Visit): void;
   },
 ): readonly Place[] {
-  if (plug.mode === 'watching' || plug.borrowed || plug.replayAt !== undefined || !plug.lab) return [];
-  const out: Place[] = [];
+  if (plug.mode === 'watching' || plug.borrowed || plug.replayAt !== undefined) return [];
+  const out: Place[] = [],
+    kept = keptPlace(plug, visit);
+  if (kept) out.push(kept);
+  if (!plug.lab) return out;
   if (labRuns(plug))
     out.push({
       id: 'lab',
@@ -46,6 +67,7 @@ export function labPlaces(
       id: 'alone',
       title: ALONE_TITLE,
       called: ALONE_CALLED,
+      whole: true,
       also: ALONE_ALSO,
       now: () => 'See everything that trades without you, and stop it in one press.',
       kind: 'room',
