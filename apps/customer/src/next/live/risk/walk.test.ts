@@ -634,7 +634,7 @@ describe('our own reading of it', () => {
     put('next-placed', good([]));
     put('next-programs', good([]));
     put('next-our-programs', good([]));
-    put('next-sub-accounts-in-use', good(0));
+    put('next-sub-accounts-used', good([]));
     put('perps-account-summary', good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
     const get = (<T>(one: Store<T>) => (says.has(one) ? says.get(one) : one.read())) as Parameters<typeof reading>[0];
     const about = { closed: () => null, silent: () => false, now: NOW };
@@ -669,7 +669,7 @@ describe('our own reading of it', () => {
     const put = (key: string, answer: unknown) => says.set(read(key, none, 1e9), answer);
     for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs']) put(`${one}:${ME}`, good([]));
     put(`risk-mode:${ME}`, good({ mode: 'standard' }));
-    put(`next-sub-accounts-in-use:${ME}`, good(0));
+    put(`next-sub-accounts-used:${ME}`, good([]));
     put(`perps-account-summary:${ME}`, good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
     const near = { bids: [line(['48877', '20']), line(['48858', '10'])], asks: [line(['48878', '5'])] };
     put('next-held-book:BTC-PERP', good(near));
