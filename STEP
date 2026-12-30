@@ -1,11 +1,5 @@
-await page.setViewportSize({ width: 9000, height: 1440 }); await page.waitForTimeout(3000);
-const rows = page.getByRole('button', { name: /ETH long/ });
-for (let i = 0; i < await rows.count(); i++) {
-  const el = rows.nth(i), what = await el.evaluate((e) => [e.tagName, e.className, e.closest('section, .pane, aside')?.className, Math.round(e.getBoundingClientRect().x), Math.round(e.getBoundingClientRect().y)].join(' | '));
-  await page.mouse.move(5, 5); await page.waitForTimeout(500);
-  const b = await el.boundingBox();
-  await page.mouse.move(b.x + 40, b.y + b.height / 2, { steps: 5 }); await page.waitForTimeout(1500);
-  print(what, await page.evaluate(() => JSON.stringify({ lit: document.querySelectorAll('.a-days.lit').length, on: [...document.querySelectorAll('.a-blocks.hours > i.on')].map((i) => i.title) })));
-}
-await t.snap('c8-lit');
-await page.setViewportSize({ width: 1440, height: 900 });
+print(await t.long('BTC', 3000, { leverage: 3, stop: 57000 }));
+print(JSON.stringify(await kit.venueBook(user)).replace(/0x[0-9a-fA-F]{8,}/g, '0x[hidden]'));
+await kit.price('BTC', 56900);
+await kit.wait(2000);
+print('after the price fell', JSON.stringify(await kit.venueBook(user)).replace(/0x[0-9a-fA-F]{8,}/g, '0x[hidden]'), String(await kit.venueMoney(user)));
