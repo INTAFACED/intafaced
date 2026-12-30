@@ -1,7 +1,5 @@
-await page.keyboard.press('Escape');
 await page.goto(new URL('/trade/perps?symbol=BTC-PERP', page.url()).href);
-await kit.settlePage?.(page); await kit.wait(1500);
-const allow = page.locator('[data-box=ticket1]').getByRole('button',{name:/^Allow trading/}).first();
-if (await allow.count()) { await allow.click(); await kit.wait(6000); }
-print(await t.long('ETH', 900, {stop: 2850}));
-print(await t.long('SOL', 500, {limit: 140, stop: 130}));
+await kit.settlePage?.(page); await kit.wait(2500);
+print(await page.evaluate(()=>document.querySelector('[data-box=ticket1]').innerText.replace(/\s+/g,' ').slice(0,900)));
+print(await page.evaluate(()=>[...document.querySelectorAll('[data-box=ticket1] :is(input,button,select)')].filter(e=>e.checkVisibility()).map(e=>e.tagName+':'+(e.ariaLabel||e.innerText||e.labels?.[0]?.innerText||'').replace(/\s+/g,' ').slice(0,40)+(e.value?'='+e.value:'')).join(' | ')));
+await t.snap('with-trades');
