@@ -3,33 +3,20 @@ try{
  const p=tester.page
  await tester.draws(60)
  await p.setViewportSize({width:1920,height:953})
- const route=kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions'
- await p.goto(route,{waitUntil:'commit'})
- const quote='[data-box=strip1] .strip strong[title]'
- await p.waitForSelector(quote)
- await p.waitForSelector('[data-box=chart1] .ohlc b')
- let release
- const gate=new Promise(r=>{release=r})
- let held=0
- await p.route(/\/(tickers|market-states|chart-candles)(\?|$)/,async r=>{held++;await gate;await r.continue()})
- await p.reload({waitUntil:'commit'})
- await p.waitForSelector('[data-box=chart1] .ohlc b')
- await p.waitForTimeout(300)
- const says=()=>p.evaluate(sel=>({
-   quote:!!document.querySelector(sel),
-   old:!!document.querySelector('.strip .asOf'),
-   chart:!!document.querySelector('[data-box=chart1] .ohlc b'),
-   details:document.querySelector('[data-box=chart1] .ohlc')?.textContent.slice(-55),
-   price:document.querySelector(sel)?.textContent
- }),quote)
- const stale=await says()
- print({held,stale})
- release()
- await p.waitForSelector(quote)
- const fresh=await says()
- print({fresh})
- if(held<3||stale.quote&&!stale.old||!fresh.quote||fresh.old)throw Error('quote timing')
- await kit.price('BTC',60123)
- await p.waitForFunction(([sel,before])=>document.querySelector(sel)?.textContent!==before,[quote,fresh.price],{timeout:8000})
- print(await says())
+ const errors=[]
+ p.on('pageerror',e=>errors.push(e.name))
+ const open=async path=>{
+  await p.goto(kit.PUBLIC+path,{waitUntil:'domcontentloaded'})
+  await p.waitForFunction(()=>/\d/.test(document.querySelector('[data-box=chart1] .ohlc b')?.textContent||'')&&document.querySelector('[data-box=strip1] .strip strong[title]'))
+  return await p.evaluate(()=>({
+    box:document.querySelector('[data-box=chart1]').innerText.slice(0,16),strip:document.querySelector('.strip button').innerText,
+    candles:performance.getEntriesByType('resource').filter(e=>e.name.includes('chart-candles')&&e.name.includes('interval=1m&')).map(e=>new URL(e.name).searchParams.get('symbol')),
+    pro:document.querySelector('.topbar .active')?.ariaLabel
+  }))
+ }
+ const entry=await open('/trade/futures?from=film&layout=pro&place=positions&symbol=ETH-PERP')
+ const other=await open('/trade/futures?symbol=ETH-PERP')
+ const back=await open('/trade/futures?symbol=BTC-PERP')
+ print({entry,other,back,errors})
+ if(entry.candles.join()!=='BTC-PERP'||other.candles.join()!=='ETH-PERP'||back.candles.join()!=='BTC-PERP'||errors.length)throw Error('Incorrect chart')
 }finally{await tester.ctx.close()}
