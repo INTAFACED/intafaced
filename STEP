@@ -1,2 +1,3 @@
-await page.reload(); await kit.wait(6000);
-print('fresh', await page.evaluate(() => [...document.querySelectorAll('.workArea .ticket')].map(t=>t.dataset.market+':'+t.querySelector('form.orderForm [data-label]')?.getAttribute('data-label')+':'+t.querySelector('form.orderForm input')?.value).join()));
+const label = () => page.evaluate(() => [...document.querySelectorAll('.workArea .ticket')].map(t=>t.dataset.market+':'+t.querySelector('form.orderForm [data-label]')?.getAttribute('data-label')+':'+t.querySelector('form.orderForm input')?.value).join());
+for (const s of [0,1,3,10,20]) { await kit.wait(s*1000); print('after+'+s, await label()); }
+await t.snap('after-return');
