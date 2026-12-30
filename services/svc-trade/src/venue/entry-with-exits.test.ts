@@ -584,6 +584,11 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
   });
 
   describe('a limit entry that rests', () => {
+    // The stops a test leaves standing go off here, or they would sell into the next trader's entry.
+    afterEach(() => {
+      sim.setMark(ETH, a('2840'));
+      sim.setMark(ETH, a('3000'));
+    });
     const waiting = async (t: Awaited<ReturnType<typeof trader>>) => {
       const sent = await t.enter(group(t.base, LIMIT));
       expect(legsOf(sent.outcome)).toMatchObject([
@@ -791,24 +796,16 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
 
     // Catches: on a venue that gives no reason, an exit that left with its entry taken for one the person cancelled, or the reverse.
     it.each([
-      { taken: 'alone', covered: false },
-      { taken: 'with the entry', covered: false },
-      { taken: 'no', covered: true },
+      { taken: true, covered: false },
+      { taken: false, covered: true },
     ])('the last part of a cancelled entry, no reason given, its stop taken off: $taken', async ({ taken, covered }) => {
       const t = await trader();
       t.venueSays.why = false;
       await waiting(t);
       await t.approveEngine();
-      const idOf = (leg: string) => ({ symbol: ETH, venueClientOrderId: venueClientOrderId(sim.venue.id, `${t.base}:${leg}`) });
       await sellInto('0.4');
-      const cancel = async (legs: readonly string[]) => {
-        const actionKey = `cancel:${t.base}:${legs.join('+')}`;
-        const intent = { kind: 'cancel_orders' as const, orders: legs.map(idOf) };
-        const made = await t.door.prepare(t.person, { owner: t.owner, signer: t.bySession, intent, actionKey, removesStop: true });
-        await t.door.submit(t.person, made.actionKey, await t.sign(made.prepared, t.session));
-      };
-      if (taken === 'alone') await cancel(['stop_loss']);
-      await cancel(taken === 'with the entry' ? ['entry', 'stop_loss'] : ['entry']);
+      for (const leg of taken ? ['stop_loss', 'entry'] : ['entry'])
+        await t.send({ kind: 'cancel_order', symbol: ETH, clientOrderKey: `${t.base}:${leg}` });
       await t.pass();
       expect(await stopSizes(t)).toEqual(covered ? [[a('0.4'), false]] : []);
       expect((await t.resting()).filter((o) => o.trigger?.role === 'take_profit').map((o) => o.amount)).toEqual([a('0.4')]);
@@ -1475,6 +1472,32 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
           expect(formatAmount(await t.standing(gone))).toBe('0');
           expect(formatAmount(await t.standing(stays))).toBe(filled);
         }
+        expect(await t.exitStore.waiting()).toEqual([]);
+      } finally {
+        t.practiceStore.close();
+      }
+    });
+
+    // Catches: the last part covered by a stop that was cancelled in the same press as its entry, only because the entry went first.
+    it.each([
+      { legs: ['entry', 'stop_loss'], covered: '0' },
+      { legs: ['stop_loss', 'entry'], covered: '0' },
+      { legs: ['entry'], covered: '0.3' },
+    ])('a part fills just before one cancel of $legs: its stop covers $covered', async ({ legs, covered }) => {
+      const t = await open(['stop_loss', 'take_profit']);
+      try {
+        t.advance(1000);
+        t.practice.onTrades('ETH', [{ id: 'just-before', px: at(-1), sz: '0.3', takerSide: closes, timeMs: t.now().getTime() }]);
+        await t.submit(
+          {
+            kind: 'cancel_orders',
+            orders: legs.map((leg) => ({ symbol: ETH, venueClientOrderId: venueClientOrderId('practice', `${KEY}:${leg}`) })),
+          },
+          `cancel:${KEY}:${legs.join('+')}`,
+        );
+        await t.settled();
+        expect(formatAmount(await t.standing())).toBe(covered);
+        expect(formatAmount(await t.standing('take_profit'))).toBe('0.3');
         expect(await t.exitStore.waiting()).toEqual([]);
       } finally {
         t.practiceStore.close();
