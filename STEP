@@ -1,5 +1,5 @@
-page.setDefaultTimeout(5000);
-await page.getByRole('button',{name:/Confirm cancel all orders/}).click();
-await page.waitForTimeout(6000);
-await t.snap('receipt');
-print((await page.locator('body').innerText()).split('\n').filter(x=>/cancel|receipt|check|waits|result/i.test(x)).join(' / ').slice(0,900));
+await page.waitForTimeout(20000);
+await t.snap('receipt2');
+const txt = await page.locator('body').innerText();
+print(txt.slice(txt.indexOf('Review · Cancel all') > -1 ? txt.indexOf('Review · Cancel all') : txt.indexOf('Receipt'), txt.length).slice(0,700));
+print(await page.getByRole('dialog').allInnerTexts());
