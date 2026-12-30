@@ -1,4 +1,6 @@
-await page.setViewportSize({width:1710,height:980});
+await btn0();
+async function btn0(){ await page.getByRole('button',{name:'Desk',exact:true}).first().click(); }
+await page.waitForTimeout(4000);
 print(page.url());
-print((await page.locator('body').innerText()).slice(0,1500));
-await t.snap('start');
+await t.snap('desk1710');
+print(await page.evaluate(()=>({charts:document.querySelectorAll('.chart').length, boxes:[...document.querySelectorAll('.box')].map(b=>b.dataset.box)})));
