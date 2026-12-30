@@ -1,5 +1,5 @@
-const p = await home('laptop').catch(e=>{print('sign-in note', e.message.slice(0,80)); return null;});
-const P = (p ?? t).page;
-await P.goto(new URL('/lab', P.url()).href); await P.waitForTimeout(7000);
-const s=(await P.locator('body').innerText()).replace(/\n+/g,' | ');
-print(s.slice(0,120), ' ... ', s.slice(s.search(/Waits for your wallet|What traded by itself/), s.search(/Waits for your wallet|What traded by itself/)+300));
+const main = () => page.getByRole('main').last();
+await page.getByRole('button',{name:/Over since/}).first().click({timeout:8000}); await page.waitForTimeout(4000);
+print('OVER', (await main().innerText()).replace(/\n+/g,' | ').slice(0,700));
+await main().getByRole('button',{name:'See its test'}).click({timeout:8000}); await page.waitForTimeout(4000);
+print('BUTTONS', (await main().getByRole('button').allInnerTexts()).slice(0,8));
