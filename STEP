@@ -1,8 +1,5 @@
-const pg = (await home('laptop')).page;
+const t2 = await home('laptop'); const pg = t2.page;
 const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
 await pg.goto(base + '/coin/ETH'); await pg.waitForTimeout(5000);
-await pg.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().click(); await pg.waitForTimeout(2000);
-const dlg = () => pg.locator('.glass').innerText().then((s) => s.slice(0, 900).replace(/\n+/g, ' / '));
-print(await dlg()); print(await pg.getByRole('button').filter({ visible: true }).allInnerTexts().then((a) => a.slice(0, 50).join(' | ').replace(/\n/g, ' ')));
-const own = pg.getByRole('button', { name: /From my wallet/i }).or(pg.getByRole('tab', { name: /From my wallet/i })).or(pg.getByRole('radio', { name: /From my wallet/i })).first();
-if (await own.count()) { await own.click(); await pg.waitForTimeout(3000); print('own:', await dlg()); await home('laptop'); }
+const x = pg.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true });
+print(await x.count()); await x.last().click(); await pg.waitForTimeout(2500); await t2.snap('buy-sheet');
