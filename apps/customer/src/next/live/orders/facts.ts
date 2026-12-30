@@ -53,6 +53,8 @@ export interface Facts {
   readonly stopsAllowed: boolean | null;
   /** Our fee is approved, or there is none. Null: that can't be read. */
   readonly feeAllowed: boolean | null;
+  /** The most this wallet agreed to as our fee, which may be less than what we ask now. Absent: there is none, or that can't be read. */
+  readonly feeAgreed?: string | undefined;
   /** Only for a market of coins: what buys one, and how much of it is free to sell. Null: that can't be read. */
   readonly coins?: Have | null;
   /** What the open trade in this market made or lost so far. Null: that can't be told. */
@@ -350,13 +352,15 @@ export async function readFacts(
 ): Promise<{ ok: true; facts: Facts } | { ok: false; refusal: Refusal }> {
   // A close need not wait for permissions. It must still use a fee answer that came before the position.
   const { builder } = status;
-  let feeAllowed: Facts['feeAllowed'] = builder ? null : true;
+  let fee: Pick<Facts, 'feeAllowed' | 'feeAgreed'> = { feeAllowed: builder ? null : true };
   const allowed = Promise.all([
     venue.entryExits(owner, signal),
     venue.protectionAgent(owner, signal),
     builder
-      ? venue.builderFeeApproval(owner, signal).then((fee) => {
-          if (fee.ok) feeAllowed = compare(dec(fee.data.value) ?? ZERO, dec(builder.feeBps) ?? ZERO) >= 0;
+      ? venue.builderFeeApproval(owner, signal).then((most) => {
+          if (!most.ok) return;
+          const { value } = most.data;
+          fee = { feeAllowed: compare(dec(value) ?? ZERO, dec(builder.feeBps) ?? ZERO) >= 0, feeAgreed: value };
         })
       : null,
     // Without a limit the day isn't counted, so an order costs the exchange nothing extra.
@@ -397,7 +401,7 @@ export async function readFacts(
     saidAt: Math.min(...[positions, orders].map((one) => (one.ok ? Date.parse(one.data.asOf) : 0))),
     at: Date.now(),
   };
-  early?.({ ...seen, owed: null, ownRule: null, stopsAllowed: true, feeAllowed, partial: true });
+  early?.({ ...seen, owed: null, ownRule: null, stopsAllowed: true, ...fee, partial: true });
   const [owed, agent, , loss, pause, own] = await allowed;
   return {
     ok: true,
@@ -408,7 +412,7 @@ export async function readFacts(
       ownRule: metIn({ loss: loss.ok ? loss.data : null, pause: pause.ok ? pause.data : null }, seen.at),
       ...(loss.ok && pause.ok ? {} : { rulesUnread: true as const }),
       stopsAllowed: agent.ok ? agent.data.approved : null,
-      feeAllowed,
+      ...fee,
     },
   };
 }

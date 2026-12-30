@@ -184,6 +184,8 @@ export function createAccess(person: Person, wallet: Wallet) {
     who: string;
     has: Record<Allow, boolean | null>;
     at: Record<Allow, number>;
+    /** The most of our fee they agreed to, which may be less than we ask now. Null: not answered. */
+    most: string | null;
     /** Absent: not answered yet. Null: nothing was allowed. */
     given: { [K in Given['what']]?: Given | null };
     elsewhere: readonly Elsewhere[] | null;
@@ -229,7 +231,9 @@ export function createAccess(person: Person, wallet: Wallet) {
     if (what === 'fee') {
       if (!on.builder) return true;
       const answer = await venue.builderFeeApproval(mine, signal);
-      return answer.ok ? compare(dec(answer.data.value) ?? ZERO, dec(on.builder.feeBps) ?? ZERO) >= 0 : null;
+      if (!answer.ok) return null;
+      if (!late() && of?.who === whose(userId, mine)) of.most = answer.data.value;
+      return compare(dec(answer.data.value) ?? ZERO, dec(on.builder.feeBps) ?? ZERO) >= 0;
     }
     const answer = await venue.protectionAgent(mine, signal);
     if (!answer.ok) return null;
@@ -398,7 +402,14 @@ export function createAccess(person: Person, wallet: Wallet) {
       });
     const who = whose(userId, mine);
     if (of?.who !== who) {
-      of = { who, has: { trading: null, fee: null, stops: null }, at: { trading: 0, fee: 0, stops: 0 }, given: {}, elsewhere: null };
+      of = {
+        who,
+        has: { trading: null, fee: null, stops: null },
+        at: { trading: 0, fee: 0, stops: 0 },
+        most: null,
+        given: {},
+        elsewhere: null,
+      };
       current = null;
       held = null;
     }
@@ -574,6 +585,11 @@ export function createAccess(person: Person, wallet: Wallet) {
     const userId = person.userId();
     return userId && of?.who === whose(userId, mine) ? of.has.fee : null;
   };
+  /** The most of our fee this wallet agreed to: what it sells a coin at while that is less than we ask now. Null: not answered yet, or there is none. */
+  const feeMost = (mine: string): string | null => {
+    const userId = person.userId();
+    return userId && of?.who === whose(userId, mine) ? of.most : null;
+  };
   /** Another account stands behind the address, as after a copy: what it agreed to is asked at once, and nothing said before counts for it. */
   let turned = { mine: '', turn: 0 };
   function onTurn(): void {
@@ -588,6 +604,7 @@ export function createAccess(person: Person, wallet: Wallet) {
         of.has[what] = null;
         settled[what] = asks[what];
       }
+      of.most = null;
     }
     void (running ?? Promise.resolve()).finally(() => look());
   }
@@ -598,6 +615,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     status,
     acting,
     feeAgreed,
+    feeMost,
     allow,
     end,
     look,

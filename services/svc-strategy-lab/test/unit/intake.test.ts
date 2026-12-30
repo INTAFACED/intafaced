@@ -464,6 +464,30 @@ describe('plain words', () => {
     expect(refusal(() => words(AVERAGES, { stopPercent: '4' })).code).toBe('lab.contradiction');
     expect(words(AVERAGES, { stopPercent: '3', coin: 'BTC' }).strategy.stopPercent).toBe('3');
   });
+
+  it('a coin in the words is the one that is meant, and the coin of the page beside them is told (#20575)', () => {
+    const rest = 'on the 4 hour chart when it falls 5% in a day, sell when it is up 3%, stop at 4%';
+    for (const [said, coin] of [
+      ['sui', 'SUI'],
+      ['$near', 'NEAR'],
+      ['NEAR', 'NEAR'],
+      ['litecoin', 'LTC'],
+    ] as const) {
+      const { strategy, notes } = draftFrom({ from: 'words', text: `buy ${said} ${rest}`, settings: { coin: 'BTC' } }, [
+        'BTC',
+        'SUI',
+        'NEAR',
+        'LTC',
+      ]);
+      expect(strategy.coin).toBe(coin);
+      expect(notes.map((n) => n.why)).toContain(
+        `You wrote ${coin}, so this is about ${coin} and not about BTC, the coin beside your words.`,
+      );
+    }
+    const same = draftFrom({ from: 'words', text: `buy bitcoin ${rest}`, settings: { coin: 'BTC' } }, ['BTC']);
+    expect(same.notes.map((n) => n.why).join()).not.toContain('You wrote');
+    expect(draftFrom({ from: 'words', text: `buy ${rest}`, settings: { coin: 'SUI' } }, ['SUI']).strategy.coin).toBe('SUI');
+  });
 });
 
 const PINE = `//@version=5
