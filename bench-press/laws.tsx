@@ -2720,7 +2720,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Trade with it$|^Buy a coin to own$/, is('markets', { buy: true })],
   [/^(What you own|Where it lies|What it is made of|Everything you have|Dollars \$|\d+ more\b)/, is('worth')],
   [/^(In the last 24 hours|What moved lately|Your trades and other fees|\d+ earlier|See it under Activity)\b/, is('activity')],
-  [/^(What )?[Cc]omes next\b/, is('next')],
+  [/^(What )?[Cc]omes next\b/, any(is('next'), (d) => d['part'] === 'next')],
   [/^(Where this money is|Money arrives)\b/, is('move')],
   [/^This trade, from its first\b/, is('deal')],
   [/^Look at your\b/, is('place')],
@@ -2765,6 +2765,9 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^No file here\b/, is('paper')],
   [/^Apply now$/, (d) => d.draft?.do === 'leverage'],
   [/^Open it$/, is('coin')],
+  [/^Open Activity\b/, any(is('activity'), (d) => d['room'] === 'activity')],
+  [/^Open Money\b/, (d) => d['room'] === 'money'],
+  [/^Open Markets\b/, any(is('markets'), (d) => d['room'] === 'markets')],
   [/^Show the .* trade$|^([A-Z] )?Something small\b/, is('line')],
   [/^Set [\d.,]+ again$/, (d) => d.draft?.do === 'protect'],
   [/^Set a stop for\b/, is('exit', { what: 'stop' })],
@@ -3086,20 +3089,27 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
     through = new Map<string, string>(),
     again = new Map<string, number>(),
     like = new Map<string, number>();
+  /** What chooses or filters can take away what still has to be pressed, and what finishes a form takes away all of it. */
+  const turn = (b: HTMLElement): number =>
+    b.matches('button.press:not(.quiet),button[type=submit],.cta') || /^Review\b/.test(wordsOf(b)) ? 2 : chosenOf(b) === null ? 0 : 1;
   let last: string | undefined,
     second = false;
   const lost = new Set<string>();
   /** Goes the way again that led to one that went away unpressed. */
   const retrace = async (): Promise<HTMLElement | null | undefined> => {
     const to =
-      second && lost.size < 5
-        ? [...through].find(([x, y]) => y && !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0]
+      lost.size < (second ? 5 : /guest/.test(screen) ? 0 : /^desk( after .*)?$/.test(screen) ? 1 : 6)
+        ? [...through].find(([x]) => !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0]
         : undefined;
     if (to === undefined) return undefined;
     lost.add(to);
     const way: string[] = [];
     for (let x = through.get(to); x && !way.includes(x); x = through.get(x)) way.unshift(x);
+    const waits_ = [...asleep].map(wordsOf);
+    asleep.clear();
     await anew!();
+    for (const b of box.querySelectorAll<HTMLButtonElement>('button:disabled,button[aria-disabled=true]'))
+      if (waits_.includes(wordsOf(b))) asleep.add(b);
     for (const x of way) {
       await fill();
       const b = pressable('').get(x);
@@ -3122,11 +3132,13 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
       // A long list is one list in the code: its first two lines say it for all.
       // What chooses or filters comes last: it can take away what still has to be pressed.
       const left = [...now].filter(([x]) => !done.has(x));
-      const k = [...left.filter(([, b]) => chosenOf(b) === null), ...left.filter(([, b]) => chosenOf(b) !== null)].find(([x]) => {
-        const n = (like.get(kindOfRow(x)) ?? 0) + 1;
-        if (n > 2) done.add(x);
-        return n <= 2;
-      })?.[0];
+      const k = left
+        .sort((x, y) => turn(x[1]) - turn(y[1]))
+        .find(([x]) => {
+          const n = (like.get(kindOfRow(x)) ?? 0) + 1;
+          if (n > 2) done.add(x);
+          return n <= 2;
+        })?.[0];
       if (k !== undefined) {
         // What stands there from the start came through nothing.
         if (!last) for (const x of now.keys()) through.set(x, '');
@@ -3199,7 +3211,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         chosen = chosenOf(b),
         want = named(b, page);
       opened.length = calls.length = 0;
-      const stood = location.href,
+      const inside = !!modal()?.contains(b),
+        stood = location.href,
         beside = stepOf(says) ? [nearby(b)].filter((x) => x !== null) : null;
       // A button that shows Enter is what Enter in its field does.
       let led = '';
@@ -3230,6 +3243,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
           }
         }
       }
+      // One that leads to the field finds the keyboard elsewhere.
+      if (says.startsWith('Use my own trades')) act(() => (document.activeElement as HTMLElement).blur());
       // A press that puts the keyboard somewhere did something too.
       const from = document.activeElement as HTMLElement,
         went = (): boolean =>
@@ -3309,7 +3324,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
           if (want[kind] && !want[kind].includes(id))
             wrong.push(`“${says}” names ${want[kind]!.join(', ')} and opens ${JSON.stringify(d)}`);
         // A trade that is over is one of theirs, and of the coin it stands with.
-        if (d.k === 'deal' && d.id && !DEALS.has(d.id)) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
+        if ((d.k === 'deal' && d.id && !DEALS.has(d.id)) || (d.k === 'move' && !/^[mx]\d+$/.test(d.id!)))
+          wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
         if (mine && (d.k === 'deal' || d.k === 'move') && d.id !== OF_LINE[mine])
           wrong.push(`“${says}” of ${mine} opens ${JSON.stringify(d)}`);
         // Whoever isn’t known yet is who was typed.
@@ -3346,12 +3362,18 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
       const over = WINDOWS.find(([w]) => w.test(says));
       if (over && !opened.length && !calls.length && modal() && !modal()!.contains(b) && !over[1].test(wordsOf(modal()!)))
         wrong.push(`“${says}” opens “${wordsOf(modal()!).slice(0, 60)}”`);
+      if (/^(Esc )?Open\b/.test(says) && inside && !modal() && !opened.length && !calls.length) wrong.push(`“${says}” closes the window`);
+      if (says.endsWith('couldn’t be read') && b.getAttribute('aria-expanded') === 'true') {
+        await key(b, 'Escape');
+        if (b.getAttribute('aria-expanded') === 'true') wrong.push(`Escape keeps “${says}” open`);
+      }
       const ends = STANDS.find(([w]) => w.test(says))?.[1],
         stand = here('[aria-label=From],[aria-label=To]').map((x) =>
           wordsOf([...x.querySelectorAll('[aria-checked=true],[aria-pressed=true]')][0] ?? x),
         );
       if (ends && stand.length > 1 && ends.some((e, i) => !e.test(stand[i]!))) wrong.push(`“${says}” moves it from ${stand.join(' to ')}`);
       const send = SENDS.find(([w]) => w.test(says));
+      if (send && opened.length && !calls.length && !says.startsWith('Go on')) wrong.push(`“${says}” only opens ${JSON.stringify(opened)}`);
       if (send) for (const c of calls) if (!send[1].test(c)) wrong.push(`“${says}” does “${c}”`);
       // One that can be chosen is chosen after its press.
       if (
@@ -3469,6 +3491,13 @@ async function escape(small?: HTMLElement | null): Promise<void> {
     const d = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
     if (d?.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close();
   });
+}
+/** Every window of the desk shut, or it is said: a law that waits for ever says nothing. */
+async function allShut(): Promise<void> {
+  for (let n = 0; document.querySelector('dialog[open]'); n++) {
+    if (n === 9) throw new Error('Escape leaves a window open');
+    await escape();
+  }
 }
 /** They unfold a part of the page itself, over nothing: there Escape belongs to the page. */
 const FOLDS = /^(More|At each level)\b/;
@@ -4118,7 +4147,7 @@ it('the desk: a market typed in the search and Enter show that market', async ()
     const at = (opened as Dest[]).findLast((d) => d?.market)?.market;
     if (at?.split('-')[0] !== id) wrong.push(`“${words}” and Enter show ${at ?? 'nothing'}`);
     if (document.querySelector('dialog[open]')) wrong.push(`the search stays over ${id}`);
-    while (document.querySelector('dialog[open]')) await escape();
+    await allShut();
   }
   expect(wrong).toEqual([]);
 });
@@ -4176,7 +4205,7 @@ it('the desk: a command typed in the search does what it says', async () => {
     await key(document.activeElement!, 'Enter');
     await settle();
     if (!done()) wrong.push(`“${words}”: ${over() || JSON.stringify(opened)}`);
-    while (modal()) await escape();
+    await allShut();
   }
   expect(wrong).toEqual([]);
 });
@@ -4917,7 +4946,7 @@ it.each(WALKS)('%s: arrow down goes to the next row and arrow up to the one befo
     all()[0]!.focus();
     if (on() < 0) await step('ArrowDown');
   }
-  while (on() > 0) await step('ArrowUp');
+  for (let n = count; on() > 0 && n > 0; n--) await step('ArrowUp');
   const down = [on()],
     up: number[] = [];
   for (let i = 1; i < count; i++) down.push(await step('ArrowDown'));
@@ -4992,25 +5021,40 @@ it('Mac: Enter with Ctrl takes the other answer, and “Keep it so” does what 
   const after = async (words: string, more: KeyboardEventInit | null): Promise<string> => {
     const field = await ask('Mac', words);
     if (more) await key(field, 'Enter', more);
-    else await press(here('.price-keep')[0]!);
+    else await press(here('.price-keep,[data-both]')[0]!);
     await settle();
     const out = `${url()} ${inSight()}`;
     await leaveSearch('Mac');
     return out;
   };
-  for (const [words, first, other] of [
-    ['btc or eth?', '/coin/BTC', '/coin/ETH'],
-    ['eth', '/coin/ETH', '/home'],
-  ] as const)
-    expect([words, (await after(words, {})).split(' ')[0], (await after(words, { ctrlKey: true })).split(' ')[0]]).toEqual([
-      words,
-      first,
-      other,
-    ]);
+  const led = async (words: string, more: KeyboardEventInit | null): Promise<string> => (await after(words, more)).split(' ')[0]!;
+  expect([await led('eth', {}), await led('eth', { ctrlKey: true })]).toEqual(['/coin/ETH', '/home']);
+  // Of two coins the second one has a button, too.
+  expect([await led('btc or eth?', {}), await led('btc or eth?', { ctrlKey: true }), await led('btc or eth?', null)]).toEqual([
+    '/coin/BTC',
+    '/coin/ETH',
+    '/coin/ETH',
+  ]);
   const falls = 'what if everything falls 10%',
     was = `${url()} ${inSight()}`,
     kept = await after(falls, {});
   expect([kept !== was, await after(falls, null)]).toEqual([true, kept]);
+});
+// Catches: an amount kept apart that stays after it was given up, and a key of the desk that no longer brings the last words back; neither has a button that shows it everywhere.
+it('what is kept apart can be given up, and the desk’s key brings the search back', async () => {
+  for (const page of [<MoneyRoom key="m" trail={[]} {...way0} />, <PhoneMoney key="p" />]) {
+    await show(mac(page, switched(worried(plugOf()))));
+    const change = button(/^Change$/),
+      form = change.closest('section')!;
+    await press(change);
+    calls.length = 0;
+    await press([...form.querySelectorAll<HTMLElement>('form button')].at(-1)!);
+    expect(calls).toEqual(['safe off']);
+  }
+  await show(desktop(plugOf()));
+  await key(document.body, '.', { ctrlKey: true });
+  await settle();
+  expect(modal()?.querySelector('input[role=combobox]')).toBeTruthy();
 });
 // Catches: a distance under the stop or the target that writes nothing, the same as its neighbour or into the other field; they stand there only while the field has the keyboard.
 it('the desk: each distance under a field writes its own price there', async () => {
@@ -5061,7 +5105,7 @@ it('the desk: what hurts, and the trade over the chart, open what they say', asy
   await press(button('What can hurt me?', modal()));
   await settle();
   const hurts = wordsOf(modal()!);
-  while (modal()) await escape();
+  await allShut();
   await press(here('.stripPos')[0]!);
   await settle();
   expect([hurts.slice(0, 17), /ETH/.test(modal() ? wordsOf(modal()!) : '')]).toEqual(['What can hurt me?', true]);
@@ -5077,7 +5121,7 @@ it('the desk of a visitor: “Sign in” and “Create an account” lead to the
       opened.length = 0;
       await press(button(words, modal()));
       doors.push(`${words}: ${JSON.stringify(opened)}`);
-      while (modal()) await escape();
+      await allShut();
     }
   expect(doors).toEqual(
     [...doors.keys()].map((i) => (i % 2 ? 'Create an account: [{"room":"door","part":"new"}]' : 'Sign in: [{"room":"door"}]')),
@@ -5491,6 +5535,8 @@ it.each(SEARCHES.filter(([x]) => x !== 'Mac'))(
         if (!did && !opened.length) wrong.push(`“${says}” under “${words}” does nothing`);
         if (to && !opened.length && !to[1].test(over)) wrong.push(`“${says}” under “${words}” opens “${over.slice(0, 80)}”`);
         for (const d of opened as Dest[]) {
+          const mean = MEANS.find(([w]) => w.test(says));
+          if (mean && !mean[1](d)) wrong.push(`“${says}” under “${words}” opens ${JSON.stringify(d)}`);
           if (/^Open\b/.test(says) && coin && d['room'] && !['coin', 'desk'].includes(d['room'] as string))
             wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
           if (d.market && coin && d.market.split('-')[0] !== coin) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
@@ -5523,9 +5569,9 @@ async function ask(name: string, words: string): Promise<HTMLInputElement> {
 }
 /** Back to the page as it stood before the search. */
 async function leaveSearch(name: string): Promise<void> {
-  if (name === 'desk') while (modal()) await escape();
+  if (name === 'desk') await allShut();
   else {
-    while (lies()) await back();
+    for (let n = 0; lies() && n < 9; n++) await back();
     await escape();
     await escape();
     act(() => (document.activeElement as HTMLElement).blur());
@@ -5697,7 +5743,7 @@ it.each(SEARCHES)('%s: the search goes one step back, and opens again under what
       expect([how, asks !== was, over()]).toEqual([how, true, was]);
       await leaveSearch(name);
     }
-  else {
+  if (name !== 'desk') {
     const field = await ask(name, 'btc'),
       was = over();
     await escape();
