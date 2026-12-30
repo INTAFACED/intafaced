@@ -1,7 +1,10 @@
+const h=page.getByRole('button',{name:/^Hold to close everything/}); const b=await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await page.mouse.up();
+await new Promise(r=>setTimeout(r,6000));
+await t.snap('closed-all');
 await t.go('/money'); await t.draws(10);
-await page.getByRole('combobox').fill('close all',{timeout:4000});
+await page.getByRole('combobox').fill('buy $20 of ETH every day',{timeout:4000});
 await new Promise(r=>setTimeout(r,2500));
 await page.keyboard.press('Enter');
-await new Promise(r=>setTimeout(r,4000));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/^(Allow|Agree|Hold|Review)/i.test(x)));
-await t.snap('close-all');
+await new Promise(r=>setTimeout(r,4500));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/^(Allow|Agree|Hold|Review|Start)/i.test(x)));
+await t.snap('repeat-buy');
