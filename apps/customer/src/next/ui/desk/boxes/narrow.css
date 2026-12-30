@@ -184,7 +184,7 @@
 /* A little wider, with letters wider than ours. */
 @container room (min-width:200.01px) and (max-width:270px) {
   .summit .boxHost .book .head:has(> .boxTabs) {
-    gap: 7px;
+    gap: 5px;
   }
 }
 /* Over a narrow order the tabs take all that its leverage leaves, so that its name and the way to the others stay whole. */
