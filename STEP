@@ -1,5 +1,5 @@
-const ph = global.ph?.page ? global.ph : await home('phone'); const p = ph.page; global.ph = ph;
-await p.goto(new URL('/lab', page.url()).href); await p.waitForTimeout(5000);
-await p.getByRole('button',{name:'Stop everything',exact:true}).filter({visible:true}).first().click().catch(e=>print(e.message.split('\n')[0])); await p.waitForTimeout(7000);
-const s=(await p.locator('body').innerText()).replace(/\s+/g,' '); print(s.slice(0,500));
-await ph.snap('stop-phone');
+const p = global.ph.page;
+await p.goto(new URL('/home', page.url()).href); await p.waitForTimeout(5000);
+await global.ph.ask?.('stop everything').catch(e=>print(e.message.split('\n')[0]));
+await p.waitForTimeout(2000);
+print(await p.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,50).replace(/\n/g,' ')).filter(x=>/stop|without|everything/i.test(x)).join(' | ')));
