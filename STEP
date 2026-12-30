@@ -1,9 +1,11 @@
 page.setDefaultTimeout(6000);
-const s = await page.locator('body').innerText(); const i = s.indexOf('Your wallet for orders count'); print(s.slice(i, i+200));
 await t.ask('how much did I make today'); await page.waitForTimeout(3000);
-const b = (await page.locator('body').innerText()); const k = b.search(/isn.t in this sum|since when you have/); print(b.split('Home\nMarkets')[0].slice(0,100)); 
-const dl = page.getByRole('dialog').or(page.getByRole('listbox')); print(((await dl.count()) ? await dl.last().innerText() : b.slice(-900)).replace(/\n+/g,' | ').slice(0,900));
-await t.snap('search-made');
+const b = await page.locator('body').innerText(); const k = b.search(/You (broke even|made|lost)/); print(b.slice(Math.max(0,k-150), k+500));
+await t.snap('search-made2');
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.long('BTC', 1000, { stop: false }); print((await t.close('BTC'))?.toString().slice(0,300));
-await t.out(100);
+await t.go('/money'); await page.waitForTimeout(4000);
+let s = await page.locator('body').innerText(); const i = s.indexOf('Everything you have', 120); print('MONEY: ' + s.slice(i, i+600).replace(/\n+/g,' | '));
+await t.snap('money-total');
+await t.go('/activity'); await page.waitForTimeout(5000);
+s = await page.locator('body').innerText(); const j = s.search(/Trades and fees|Trading made|Trading today|Your trades and fees/); print('ACTIVITY: ' + s.slice(Math.max(0,j-100), j+500).replace(/\n+/g,' | '));
+await t.snap('activity-laptop');
