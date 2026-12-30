@@ -1,9 +1,14 @@
 globalThis.P = print;
-await pp.waitForFunction(() => /still open/.test(document.querySelector('main.lab')?.innerText ?? ''), null, { timeout: 200000, polling: 1000 }).catch(() => P('not open yet'));
 await ends(user, Date.now() - 6e4);
 await pp.getByRole('button', { name: 'Let it go on', exact: true }).waitFor({ timeout: 90000 });
-await say('phone-over', 700);
-await tap('Let it go on');
-await pp.getByText('It trades again').waitFor({ timeout: 30000 }).catch(() => P('no word'));
-await say('phone-again', 700);
-await runsOf(user);
+await tap('Stop it and close');
+await pp.getByRole('button', { name: 'Close its trade and bring its money back', exact: true }).waitFor({ timeout: 60000 });
+await say('phone-needs-them', 800);
+globalThis.SUB = (await X('/sub-accounts', acc(user))).at(-1).subAccount;
+await tap('Close its trade and bring its money back');
+let last = '';
+for (let i = 0; i < 60; i++) { await pp.waitForTimeout(400); const now = flat(await pp.locator('main.lab').first().innerText()).slice(20, 620); if (now !== last) P(i + ' ' + now); last = now; if (/is back with/.test(now)) break; }
+await say('phone-back', 800);
+P('ITS ACCOUNT ' + JSON.stringify(await book(user, SUB)).slice(0, 300));
+P('OWN ' + JSON.stringify(await book(user)).slice(0, 300));
+P('FILLS ' + JSON.stringify(await X('/fills', { ...acc(user, SUB), since: new Date(Date.now() - 72e5).toISOString() })).slice(0, 900));
