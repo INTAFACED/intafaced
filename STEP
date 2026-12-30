@@ -1,6 +1,10 @@
+await page.context().unrouteAll({behavior:'ignoreErrors'});
+const seen = new Set(); const on = r => { if (r.method()==='POST') seen.add(r.url().replace(/https:\/\//,'').split('?')[0] + ' :: ' + ((r.postData()||'').match(/"method":"[a-zA-Z_]+"/)?.[0]||'')); };
+page.context().on('request', on);
 await page.getByRole('button',{name:'Close'}).last().click({timeout:4000}).catch(()=>{}); await page.waitForTimeout(800);
 await page.getByRole('button',{name:'Buy',exact:true}).first().click({timeout:4000}); await page.waitForTimeout(1500);
 const eth = page.getByRole('button',{name:/^Ethereum/}).last(); if (await eth.count()) await eth.click({timeout:4000}).catch(()=>{}); await page.waitForTimeout(1500);
 const fm = page.getByText('From my wallet',{exact:true}).last(); if (await fm.count()) await fm.click({timeout:4000}).catch(()=>{});
-print('WITH SEND BLOCKED:', await page.__buy('900'), 'blocked', page.__blocked);
-print(await t.snap('half2'));
+print((await page.__buy('1500')).slice(-350));
+page.context().off('request', on);
+print([...seen].join('\n'));
