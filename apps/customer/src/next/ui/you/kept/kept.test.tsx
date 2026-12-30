@@ -435,6 +435,41 @@ describe('several accounts', () => {
     expect(said).toContain('Nora, 0xbbbb…bbbb');
     expect(said).toContain('No wallet pays every day any more');
   });
+  // Catches: money that has no way out once the stolen wallet is switched off, and a switch for a wallet that isn't there.
+  it('asks where it goes while no everyday wallet is named, and never offers one by itself', async () => {
+    const review = vi.fn(async (order: ProtectedOrder) =>
+        partial<ProtectedReviewed>({
+          order,
+          signs: 'main key',
+          fee: { asset: 'ETH', amount: '0.1' },
+          gift: null,
+          means: null,
+          waits: null,
+        }),
+      ),
+      to = `0x${'e'.repeat(40)}`,
+      button = (words: string) => [...document.querySelectorAll('button')].find((one) => one.textContent?.includes(words))!,
+      type = (label: string, text: string) =>
+        act(async () => {
+          const field = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    await show({ accounts: all({ key: 'main', everyday: null }), review }, 'kept money', vi.fn(), hers);
+    await act(async () => button('Everyday wallet').click());
+    expect(document.querySelector('.k-in')!.textContent).toContain('No wallet pays every day');
+    expect(document.querySelector('.k-in')!.textContent).not.toMatch(/stolen\?|Switch it off/);
+    await act(async () => button('Send back').click());
+    expect(document.querySelector('.k-in')!.textContent).toContain('say where it goes');
+    expect(document.querySelector('.k-in')!.textContent).not.toContain('It goes to your');
+    await type('How much', '1');
+    const send = () => document.querySelector<HTMLButtonElement>('.k-in .k-order button, .k-in button')!;
+    await act(async () => send().click());
+    expect(review).not.toHaveBeenCalled();
+    await type('The address of the wallet it goes to', to);
+    await act(async () => send().click());
+    expect(review).toHaveBeenCalledWith(expect.objectContaining({ do: 'pay', account: hers, amount: '1', to }));
+  });
   it('never answers for one it doesn’t know with another one', async () => {
     const said = await show({ accounts: all() }, 'key lost', vi.fn(), `0x${'c'.repeat(40)}`);
     expect(said).toContain('the account your link names');

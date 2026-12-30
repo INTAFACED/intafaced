@@ -35,6 +35,8 @@ export type Popup =
 export type Intent = {
   /** A shortcut addressed to an existing ticket stays there if another tab opens later. */
   ticket?: string;
+  /** Keep the keyboard in the field that chose the ticket. */
+  stay?: boolean;
   action: string;
   market: string;
   example?: { amount: Dec; unit: 'base' | 'quote'; leverage: Dec; stop: Dec; side: 'long' | 'short' };
@@ -45,7 +47,8 @@ export type DeskOptions = { volume: boolean; rail: boolean; levels: boolean };
 export const Engine = createContext<Plug>(null!);
 export const usePlug = () => useContext(Engine);
 export type DeskEventState = {
-  limit: { price: Dec; market: MarketId; seat?: string; review?: boolean; side?: 'long' | 'short' } | null;
+  /** `stay`: its ticket was chosen by a press into a field, which keeps the keyboard. */
+  limit: { price: Dec; market: MarketId; seat?: string; review?: boolean; side?: 'long' | 'short'; stay?: boolean } | null;
   accepted: Draft | null;
   /** What the open review asks about. */
   asking?: Draft | null;

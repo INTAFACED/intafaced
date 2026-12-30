@@ -28,7 +28,7 @@ vi.mock('./parts/Levels', () => ({ AtLevels: () => null, Profile: () => null }))
 vi.mock('./parts/DepthCost', () => ({ DepthCost: () => null }));
 vi.mock('./parts/Snapshot', () => ({ LastWeek: () => null, Snapshot: () => null }));
 vi.mock('./parts/PriceStudy', () => ({ StopHistory: () => null }));
-vi.mock('./parts/Exposure', () => ({ Exposure: () => null }));
+vi.mock('./parts/Exposure', () => ({ Exposure: ({ draft }: { draft: Draft | null }) => (draft ? <i data-exposure /> : null) }));
 vi.mock('./boxes/Boxes', async () => {
   const { ticket: Ticket } = await import('./parts/Views');
   const box = { show: () => {}, w: 300, h: 700, chosen: {}, choose: () => {} };
@@ -69,6 +69,18 @@ vi.mock('./boxes/Boxes', async () => {
           <button type="button" data-warn onClick={() => shell.tell('TEST order warning')} />
           <button type="button" data-key="focus" onClick={() => shell.prepare({ action: 'Focus size', market: shell.market })} />
           <button type="button" data-key="half" onClick={() => shell.prepare({ action: 'Size 50%', market: shell.market })} />
+          <button
+            type="button"
+            data-key="example"
+            onClick={() =>
+              shell.prepare({
+                action: 'Try trade',
+                market: shell.market,
+                example: { amount: '131', unit: 'quote', leverage: '2', stop: '63000', side: 'short' },
+              })
+            }
+          />
+          <button type="button" data-key="sell ETH" onClick={() => shell.prepare({ action: 'Sell at market', market: 'ETH-PERP' })} />
           <button type="button" data-key="buy ETH" onClick={() => shell.prepare({ action: 'Buy at market', market: 'ETH-PERP' })} />
         </div>
       );
@@ -493,6 +505,10 @@ describe('one unsent order for each market', () => {
     expect(document.activeElement).toBe(key);
     expect(at('.notice')?.textContent).toContain('Choose the ETH-PERP ticket');
     await act(async () => field('Size', other)!.focus());
+    // Tabbing through either ticket must neither choose it nor dismiss the question.
+    expect(at('.notice')?.textContent).toContain('Choose the ETH-PERP ticket');
+    expect(document.activeElement).toBe(field('Size', other));
+    await click(field('Size', other));
     expect(at('.notice')).toBeNull();
     await click(at('[data-key="half"]'));
     expect(at('.notice')?.textContent).toContain('Choose the ETH-PERP ticket');
@@ -655,6 +671,351 @@ describe('two tickets that go to another market together', () => {
     expectOwn();
   });
 
+  /** As a mouse does it: the press, the keyboard's place, and then the click. */
+  const point = async (el: Element, to = 0) => {
+    await act(async () => void el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 0 })));
+    if (el instanceof HTMLInputElement) await act(async () => el.focus());
+    await act(async () => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: to })));
+  };
+  const key = async (el: Element, name: string, shiftKey = false) => {
+    const event = new KeyboardEvent('keydown', { key: name, shiftKey, bubbles: true, cancelable: true });
+    await act(async () => void el.dispatchEvent(event));
+    return event;
+  };
+  const limits = () => [field('Limit price')!.value, field('Limit price', twin())!.value];
+  const question = () => at('.notice')?.textContent ?? null;
+
+  describe('and one is chosen for a shortcut', () => {
+    beforeEach(() => {
+      seen();
+    });
+    const sell = () => key(document.body, 's');
+    const tabPast = async () => {
+      await key(document.body, 'Tab');
+      await act(async () => field('Size', twin())!.focus());
+      expect(question()).toBe('Choose the BTC-PERP ticket for Sell at market: click it, or press Enter in it.');
+      expectOwn();
+    };
+
+    it('S changes only the chosen ticket, once, without taking the keyboard from Size', async () => {
+      await click(button('limit', main()));
+      await click(button('limit', twin()));
+      await type('Limit price', '51500', twin());
+      await click(button('Buy / Long', twin()));
+      await sell();
+      const words = question();
+      await point(field('Size')!);
+      expect([side(), field('Size')!.value, field('Limit price')]).toEqual(['Sell / Short', '237', null]);
+      expect([side(twin()), field('Size', twin())!.value, field('Limit price', twin())!.value]).toEqual(['Buy / Long', '321', '51500']);
+      expect(document.activeElement).toBe(field('Size'));
+      expect(words).toContain('Choose the BTC-PERP ticket for Sell at market: click it, or press Enter in it.');
+      expect(question()).toBeNull();
+      await point(field('Size', twin())!);
+      expect(side(twin())).toBe('Buy / Long');
+      await click(button('Buy / Long', main()));
+      await act(async () => desk.set({ hidden: true }));
+      await act(async () => desk.set({ hidden: false }));
+      expect(side()).toBe('Buy / Long');
+      await act(async () => desk.set({ arranged: desk.read().arranged + 1 }));
+      expect(side()).toBe('Buy / Long');
+      await list('ETH');
+      await list('BTC');
+      expect(side()).toBe('Buy / Long');
+    });
+
+    it('a size key sizes just that order and leaves the keyboard alone', async () => {
+      // Drawn anew, so nobody has touched either yet.
+      await act(async () => desk.set({ arranged: desk.read().arranged + 1 }));
+      expect(main().querySelector('[data-exposure]')).toBeNull();
+      await key(document.body, '5');
+      const words = question();
+      await point(main().querySelector('form')!);
+      expect(main().querySelector('[data-exposure]')).not.toBeNull();
+      expect([field('Size')!.value, field('Size', twin())!.value]).toEqual(['4500', '321']);
+      expect(document.activeElement).toBe(field('Size', twin()));
+      expect(words).toContain('set Size to 50%');
+    });
+
+    it('Focus size leaves a pressed field alone, otherwise focuses Size only once', async () => {
+      await click(button('limit', main()));
+      await key(document.body, 'q', true);
+      await point(field('Limit price')!);
+      expect(document.activeElement).toBe(field('Limit price'));
+      expect(question()).toBeNull();
+      await key(document.body, 'q', true);
+      const words = question();
+      await point(twin().querySelector('form')!);
+      expect(document.activeElement).toBe(field('Size', twin()));
+      expect(words).toContain('focus Size');
+      expectOwn();
+      await key(document.body, 'q', true);
+      await point(main().querySelector('form')!);
+      expect(document.activeElement).toBe(field('Size'));
+      await act(async () => field('Size', twin())!.focus());
+      await act(async () => desk.set({ arranged: desk.read().arranged + 1 }));
+      expect(document.activeElement).toBe(field('Size', twin()));
+    });
+
+    it('an example fills only the chosen order', async () => {
+      await click(at('[data-key="example"]'));
+      const words = question();
+      await point(field('Size')!);
+      expect([side(), field('Size')!.value, field('Auto-close price')?.value]).toEqual(['Sell / Short', '131', '63000']);
+      expect(field('Size', twin())!.value).toBe('321');
+      expect(words).toContain('example order');
+    });
+
+    it('Shift and Tab pass by, then Enter chooses without opening Review', async () => {
+      await key(document.body, 'b', true);
+      await key(document.body, 'Shift');
+      await key(document.body, 'Tab');
+      await act(async () => field('Size')!.focus());
+      expectOwn();
+      await act(async () => field('Size', twin())!.focus());
+      const enter = await key(field('Size', twin())!, 'Enter');
+      expect(enter.defaultPrevented).toBe(true);
+      expect(side(twin())).toBe('Buy / Long');
+      expect(field('Limit price', twin())).not.toBeNull();
+      expect(field('Limit price')).toBeNull();
+      expect(at('[data-review]')).toBeNull();
+      expect((await key(field('Size', twin())!, 'Enter')).defaultPrevented).toBe(false);
+    });
+
+    it.each([
+      ['Review', { do: 'open', side: 'long', kind: 'market', size: { amount: '237' } }],
+      ['Reverse', { do: 'flip', market: 'BTC-PERP' }],
+      ['Close half', { do: 'close', market: 'BTC-PERP', share: '0.5' }],
+    ] as const)('%s ends the question and reviews what stood', async (which, expected) => {
+      if (which !== 'Review')
+        await act(async () =>
+          positions.set(
+            known([
+              partial<Position>({
+                market: 'BTC-PERP',
+                side: 'long',
+                size: '1',
+                openedAt: 1,
+                guards: [],
+                leverage: '2',
+                room: '0.02',
+                liquidation: '59000',
+              }),
+            ]),
+          ),
+        );
+      await sell();
+      await tabPast();
+      await point(which === 'Review' ? main().querySelector('.orderAction [type=submit]')! : button(which, main())!);
+      await act(async () => vi.waitFor(() => expect(at('[data-review]')).not.toBeNull()));
+      expect(JSON.parse(at('[data-review]')!.dataset['review']!)).toMatchObject(expected);
+      expect(question()).toBeNull();
+      expectOwn();
+    });
+
+    it.each(['press', 'letter', 'dismissal', 'drag', 'account', 'practice run'])('forgets the shortcut after another %s', async (way) => {
+      await sell();
+      await tabPast();
+      if (way === 'press') await point(at('[data-warn]')!);
+      else if (way === 'letter') await key(field('Size', twin())!, '5');
+      else if (way === 'drag') await point(field('Size')!, 40);
+      else if (way === 'account') await act(async () => who.set(known(partial<Who>({ as: 'person', name: 'OTHER TEST', blocked: null }))));
+      else if (way === 'practice run')
+        await act(async () => runs.set(known(partial<RunsNow>({ now: partial<RunsNow['now']>({ id: 'run 2' }) }))));
+      else await point(at('.notice button')!);
+      expect(question() ?? '').not.toContain('Choose');
+      await point(field('Size')!);
+      expect(side()).toBe('Buy / Long');
+    });
+
+    it('a drag that ends without a click also drops the shortcut', async () => {
+      await sell();
+      const form = main().querySelector('form')!;
+      await act(async () => void form.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+      expect(question()).toContain('Choose the BTC-PERP ticket');
+      await act(async () => void form.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: 1, clientX: 40 })));
+      expect(question()).toBeNull();
+      await point(field('Size')!);
+      expectOwn();
+    });
+
+    it('a newer shortcut or price replaces what waited', async () => {
+      await sell();
+      await key(document.body, 'b', true);
+      await point(field('Size', twin())!);
+      expect(side(twin())).toBe('Buy / Long');
+      expect(field('Limit price', twin())).not.toBeNull();
+      await sell();
+      await press('BTC');
+      await point(field('Size')!);
+      expect(side()).toBe('Buy / Long');
+      expect(field('Limit price')!.value).toBe('59000');
+      await press('BTC');
+      await sell();
+      await point(field('Size')!);
+      expect(side()).toBe('Sell / Short');
+      expect(field('Limit price')).toBeNull();
+    });
+
+    it('the clicked side, limit tab or size button gets the last word', async () => {
+      await click(button('limit', main()));
+      await sell();
+      await point(button('Buy / Long', main())!);
+      expect(side()).toBe('Buy / Long');
+      expect(field('Limit price')).toBeNull();
+      await sell();
+      await point(button('limit', main())!);
+      expect(side()).toBe('Sell / Short');
+      expect(field('Limit price')).not.toBeNull();
+      await key(document.body, '5');
+      await point(button('25%', main())!);
+      expect(field('Size')!.value).toBe('2250');
+      await key(document.body, 'b');
+      await point(button('10%', main())!);
+      expect(side()).toBe('Buy / Long');
+      expect(field('Size')!.value).toBe('900');
+      expect(field('Size', twin())!.value).toBe('321');
+    });
+
+    // Catches: a ticket that takes what waited and loses the tick, so an order somebody took the stop off still has one.
+    it.each(['shortcut', 'price'])('a press on a checkbox gives that ticket the waiting %s and still changes the tick', async (what) => {
+      const stop = main().querySelector<HTMLInputElement>('input[type=checkbox]:checked')!;
+      if (what === 'price') await click(button('limit', main()));
+      await (what === 'price' ? press('BTC') : sell());
+      await act(async () => void stop.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+      await click(stop);
+      await act(async () => void vi.advanceTimersByTime(1));
+      if (what === 'price') expect(field('Limit price')!.value).toBe('59000');
+      else expect(side()).toBe('Sell / Short');
+      expect(stop.checked).toBe(false);
+      expect(field('Size', twin())!.value).toBe('321');
+      expect(question()).toBeNull();
+    });
+
+    it('keeps both drafts when a follower has no layout yet at the key press', async () => {
+      await list('ETH');
+      await type('Size', '111');
+      await type('Size', '222', twin());
+      await list('BTC');
+      Object.defineProperty(twin().querySelector('form')!, 'getClientRects', { value: () => [] });
+      await click(at('[data-key="sell ETH"]'));
+      expect([field('Size')!.value, field('Size', twin())!.value]).toEqual(['111', '222']);
+      await point(field('Size', twin())!);
+      expect([side(), side(twin())]).toEqual(['Buy / Long', 'Sell / Short']);
+    });
+
+    it('keeps an unnamed shortcut when a second ticket appears during the market change', async () => {
+      await act(async () => desk.set({ hidden: true }));
+      await act(async () => {
+        at('[data-key="sell ETH"]')!.click();
+        desk.set({ hidden: false });
+      });
+      expect(main().dataset.main).toBe('ETH-PERP');
+      expect([side(), side(twin())]).toEqual(['Buy / Long', 'Buy / Long']);
+      await point(field('Size', twin())!);
+      expect([side(), side(twin())]).toEqual(['Buy / Long', 'Sell / Short']);
+      expect(question()).toBeNull();
+      await list('BTC');
+      expectOwn();
+    });
+  });
+
+  describe('and one is chosen for the pressed price', () => {
+    beforeEach(async () => {
+      await click(button('limit', main()));
+      await type('Limit price', '46000');
+      await click(button('limit', twin()));
+      await type('Limit price', '51500', twin());
+      await press('BTC');
+      expect(question()).toContain('Choose the BTC-PERP ticket for 59,000');
+      expect(limits()).toEqual(['46000', '51500']);
+    });
+
+    // Catches: a press into a ticket that only closes the question, so that the price has to be typed by hand (#20698).
+    it.each(['Limit price', 'Size'])('a press into its %s takes it, and the other stays as it was', async (label) => {
+      const pressed = field(label, twin())!;
+      await point(pressed);
+      expect(limits()).toEqual(['46000', '59000']);
+      expectOwn();
+      expect(question()).toBeNull();
+      // Whoever goes on typing types where they pressed.
+      expect(document.activeElement).toBe(pressed);
+      // One answer: a press into the other one afterwards takes nothing.
+      await point(field('Limit price')!);
+      expect(limits()).toEqual(['46000', '59000']);
+    });
+
+    it('a press beside its fields takes it too, and the size has the keyboard', async () => {
+      await point(main().querySelector('form')!);
+      expect(limits()).toEqual(['59000', '51500']);
+      expect(document.activeElement).toBe(field('Size'));
+    });
+
+    it('its own buttons still do what they say', async () => {
+      await point(button('Sell / Short', main())!);
+      expect(limits()).toEqual(['59000', '51500']);
+      expect(side()).toBe('Sell / Short');
+    });
+
+    // Catches: a review with a price that wasn't in the ticket when its button was pressed.
+    it('a press on Review reviews the order as it stood', async () => {
+      await point(main().querySelector('.orderAction [type=submit]')!);
+      await act(async () => vi.waitFor(() => expect(at('[data-review]')).not.toBeNull()));
+      expect(JSON.parse(at('[data-review]')!.dataset['review']!)).toMatchObject({ price: '46000' });
+      expect(question()).toBeNull();
+    });
+
+    it('from the keyboard, going past a ticket chooses nothing, and Enter chooses without a review', async () => {
+      await key(field('Size')!, 'Tab');
+      await act(async () => field('Size')!.focus());
+      await act(async () => field('Size', twin())!.focus());
+      expect(limits()).toEqual(['46000', '51500']);
+      expect(question()).toContain('Choose the BTC-PERP ticket');
+      const enter = await key(field('Size', twin())!, 'Enter');
+      expect(enter.defaultPrevented).toBe(true);
+      expect(limits()).toEqual(['46000', '59000']);
+      expect(at('[data-review]')).toBeNull();
+      expect((await key(field('Size', twin())!, 'Enter')).defaultPrevented).toBe(false);
+    });
+
+    it.each(['press', 'letter', 'dismissal', 'drag'])('is forgotten after a %s that chooses none', async (way) => {
+      if (way === 'press') await point(at('[data-warn]')!);
+      else if (way === 'letter') await key(field('Size')!, '5');
+      else if (way === 'drag') await point(field('Limit price')!, 40);
+      else await point(at('.notice button')!);
+      expect(question() ?? '').not.toContain('Choose');
+      await point(field('Limit price')!);
+      expect(limits()).toEqual(['46000', '51500']);
+    });
+
+    // Catches: two tickets behind tabs, where the press that shows one of them already throws the price away.
+    it('waits while somebody opens the tab a ticket is behind', async () => {
+      const tab = document.createElement('button');
+      tab.dataset.tab = 'ticket2';
+      document.querySelector('.workArea')!.append(tab);
+      await point(tab);
+      expect(question()).toContain('Choose the BTC-PERP ticket for 59,000');
+      await point(field('Size', twin())!);
+      expect(limits()).toEqual(['46000', '59000']);
+    });
+
+    it('a newer price takes its place', async () => {
+      await point(at('[data-press="BTC"]')!);
+      expect(question()).toContain('Choose the BTC-PERP ticket for 59,000');
+      await point(field('Limit price')!);
+      expect(limits()).toEqual(['59000', '51500']);
+    });
+
+    // Catches: a price that somebody pressed waiting for whoever comes next.
+    it('goes with the account it was pressed in', async () => {
+      await act(async () => who.set(known(partial<Who>({ as: 'person', name: 'OTHER TEST', blocked: null }))));
+      await turn();
+      expect(question()).toBeNull();
+      await click(button('limit', main()));
+      await point(field('Limit price')!);
+      expect(field('Limit price')!.value).not.toBe('59000');
+    });
+  });
+
   it('a confirmed market change with two followers chooses no order for the price or side', async () => {
     await list('ETH');
     await click(button('limit', main()));
@@ -672,6 +1033,10 @@ describe('two tickets that go to another market together', () => {
     expect(at('.notice')?.textContent).toContain('Choose the ETH-PERP ticket');
     expect([field('Limit price')!.value, field('Limit price', twin())!.value]).toEqual(['2900', '3100']);
     expect(side()).toBe('Buy / Long');
+    // The side that was pressed goes to the same ticket as its price.
+    await click(field('Size'));
+    expect([field('Limit price')!.value, field('Limit price', twin())!.value]).toEqual(['3060', '3100']);
+    expect([side(), side(twin())]).toEqual(['Sell / Short', 'Buy / Long']);
     await list('BTC');
     expectOwn();
   });
@@ -750,11 +1115,16 @@ describe('two tickets that go to another market together', () => {
     await list('ETH');
     await type('Size', '250');
     await type('Size', '350', twin());
+    await click(button('Sell / Short', twin()));
     await list('BTC');
     seen();
     await click(at('[data-key="buy ETH"]'));
     expect(main().dataset.main).toBe('ETH-PERP');
     expect(at('.notice')?.textContent).toContain('Choose the ETH-PERP ticket');
+    expect([field('Size')!.value, field('Size', twin())!.value]).toEqual(['250', '350']);
+    expect(side(twin())).toBe('Sell / Short');
+    await point(field('Size', twin())!);
+    expect(side(twin())).toBe('Buy / Long');
     expect([field('Size')!.value, field('Size', twin())!.value]).toEqual(['250', '350']);
     await list('BTC');
     expectOwn();

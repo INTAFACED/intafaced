@@ -20,6 +20,8 @@ export interface MarginForm {
   turn(w: Way): void;
   text: string;
   set(t: string): void;
+  picked: string | null;
+  pick(word: string): void;
   /** The hand puts the liquidation there: the amount follows, and whether it goes in or comes out. */
   drag(price: Dec): void;
   draft: Draft | null;
@@ -75,8 +77,11 @@ export function useMarginForm(market: MarketId, first: { way?: Way | undefined; 
     p = useKnown(plug.positions)?.find((x) => x.market === market) ?? null,
     mark = known(useLive(plug.quote(market)))?.mark ?? null,
     [way, turn] = useState<Way>(first.way ?? 'add'),
-    [text, set] = useState<string>(first.amount ?? ''),
+    [text, write] = useState<string>(first.amount ?? ''),
+    [picked, choose] = useState<string | null>(null),
+    following = picked === 'Most',
     amount = good(text);
+  useKnown(following ? plug.previewChanges : undefined);
   const asked: Draft = { do: 'margin', market, change: way, amount: amount ?? '0' },
     v = plug.preview(asked),
     own = v.ownMargin,
@@ -96,6 +101,14 @@ export function useMarginForm(market: MarketId, first: { way?: Way | undefined; 
     return x && x.change === way && cmp(x.amount, own.most) <= 0 ? x.amount : '';
   };
   const most = own && cmp(own.most, '0') > 0 ? toStep(own.most, '0.01', 'floor') : '';
+  // Only Most follows the limit. Keep the last amount while the limit is unread or nothing can come out.
+  if (following && good(most) && most !== text) write(most);
+  const picks: (readonly [string, string])[] = FAR[way].map((x) => [`${Math.round(x * 100)}%`, to(x)] as const).filter(([, x]) => x);
+  if (way === 'take' && most) {
+    // Keep a place for the chosen Most even if all five distances become available.
+    if (following && picks.length === 5) picks.pop();
+    if (picks.length < 5) picks.push(['Most', most]);
+  }
   return {
     m,
     p,
@@ -103,15 +116,27 @@ export function useMarginForm(market: MarketId, first: { way?: Way | undefined; 
     way,
     turn(w) {
       turn(w);
-      set('');
+      choose(null);
+      write('');
     },
     text,
-    set,
+    set(t) {
+      choose(null);
+      write(t);
+    },
+    picked,
+    pick(word) {
+      const pick = picks.find(([w]) => w === word);
+      if (!pick) return;
+      choose(word);
+      write(pick[1]);
+    },
     drag(price) {
+      choose(null);
       const x = plug.marginFor?.(market, price);
       if (!x) return;
       turn(x.change);
-      set(x.amount);
+      write(x.amount);
     },
     draft: amount ? asked : null,
     v,
@@ -123,9 +148,6 @@ export function useMarginForm(market: MarketId, first: { way?: Way | undefined; 
       now: own ? end(v.liquidation.before, !!own.safe) : end(p?.liquidation ?? null, !!p?.noLiquidation),
       after: own?.after ? end(v.liquidation.after, !!v.noLiquidationAfter) : null,
     },
-    picks: [
-      ...FAR[way].map((x) => [`${Math.round(x * 100)}%`, to(x)] as const).filter(([, x]) => x),
-      ...(way === 'take' && most ? [['Most', most] as const] : []),
-    ].slice(0, 5),
+    picks,
   };
 }

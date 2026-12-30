@@ -2124,7 +2124,12 @@ export function EditMargin({ r }: { r: Position }) {
     positions = useFeed(p.positions),
     current = currentPosition(positions, r.market);
   const [change, setChange] = useState<'add' | 'take'>('add'),
-    [amount, setAmount] = useState('');
+    [amount, write] = useState(''),
+    [max, follow] = useState(false);
+  const setAmount = (value: string, useMax = false) => {
+    follow(useMax);
+    write(value);
+  };
   useFeed(p.previewChanges ?? NOT_YET);
   const title = base(r.market) + ' · Margin';
   let unavailable: ReactNode;
@@ -2154,8 +2159,9 @@ export function EditMargin({ r }: { r: Position }) {
     adding = change === 'add',
     shares = adding ? ['0.25'] : ['0.25', '0.5'],
     maxText = own && '$' + money(round(own.most, 2, 'floor'));
+  if (max && own && valid(own.most) && own.most !== amount) write(own.most);
   const chip = (label: string, pick: string, title = cash(pick)) => (
-    <button type="button" key={label} disabled={!valid(pick)} title={title} onClick={() => setAmount(pick)}>
+    <button type="button" key={label} disabled={!valid(pick)} title={title} onClick={() => setAmount(pick, label === 'Max')}>
       {label}
     </button>
   );
@@ -2164,6 +2170,8 @@ export function EditMargin({ r }: { r: Position }) {
     <Card typed title={title}>
       <form
         className="marginEdit"
+        // Even a decimal point that leaves the amount unchanged ends Max.
+        onInput={() => follow(false)}
         onSubmit={(e) => {
           e.preventDefault();
           if (after) review(draft);
@@ -2186,7 +2194,10 @@ export function EditMargin({ r }: { r: Position }) {
           startHere
           label={adding ? 'Add margin' : 'Remove margin'}
           value={amount}
-          change={setAmount}
+          // Field repeats the current value on focus.
+          change={(value) => {
+            if (value !== amount) setAmount(value);
+          }}
           unit={own?.asset ?? 'USDC'}
           step="1"
         />

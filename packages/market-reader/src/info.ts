@@ -29,6 +29,12 @@ const REPLAY_WEIGHT = 720;
  * waited for it: 2,600 after every start, and for four to five minutes nobody's months moved.
  */
 const FOLLOW_WEIGHT = 300;
+/**
+ * While something of `ahead` stands in the line. It fills what others leave below its own ceiling, so what goes to these months comes out of its part and
+ * all turns together go no higher. With the small share a trader in 65 markets took twenty minutes, while as much again went to what nobody had asked for
+ * (seen on the beta, 31 Dec 2026).
+ */
+const FOLLOW_BEFORE_AHEAD_WEIGHT = 540;
 /** While nobody has opened a chart or an account for two minutes. All turns together still stop at `MOST_WEIGHT.follow` for them. */
 const FOLLOW_ALONE_WEIGHT = 600;
 /**
@@ -308,7 +314,8 @@ export class InfoLine {
   }
 
   private shareOfFollow(now: number): number {
-    return now - Math.max(this.personMs, this.accountMs) < PEOPLE_LEFT_MS ? FOLLOW_WEIGHT : FOLLOW_ALONE_WEIGHT;
+    if (now - Math.max(this.personMs, this.accountMs) >= PEOPLE_LEFT_MS) return FOLLOW_ALONE_WEIGHT;
+    return [...this.waiting].some((one) => one.turn === 'ahead') ? FOLLOW_BEFORE_AHEAD_WEIGHT : FOLLOW_WEIGHT;
   }
 
   private bookGoes({ request, weight }: Waiting): boolean {

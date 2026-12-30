@@ -65,7 +65,7 @@ export function sinceUnknown(all: Change | null | undefined, holdings: Plug['hol
   if (!all?.by) return null;
   // one of which a part went out again stands there with nothing made
   const isIn = (h: Holding): boolean =>
-      all.by!.some((x) => x.where === h.where && x.asset === h.asset && (h.day !== null || Number(x.exact) !== 0)),
+      all.by!.some((x) => x.where === h.where && x.asset === h.asset && (h.day !== null || !zero(cents(x.exact)))),
     out = countedIn(known(holdings.read()) ?? []).filter((h) => LIES[h.where] && h.asset !== 'USDC' && Number(h.value) && !isIn(h)),
     names = [...new Set(out.map((h) => h.name ?? h.asset))],
     places = [...new Set(out.map((h) => LIES[h.where]!))];
@@ -107,7 +107,8 @@ function becameOf(plug: Plug, all: Change | null | undefined, holdings: Plug['ho
   const exact = exactGain(all),
     made = cents(exact),
     by = new Map<string, CoinChange[]>();
-  for (const x of all.by ?? []) if (!zero(x.made) || own.some((h) => h.asset === x.asset)) by.set(x.asset, [...(by.get(x.asset) ?? []), x]);
+  for (const x of all.by ?? [])
+    if (!zero(x.made) || own.some((h) => h.asset === x.asset && h.day !== null)) by.set(x.asset, [...(by.get(x.asset) ?? []), x]);
   const each = [...by]
       .map(([asset, parts]): Moved => {
         const had = sum(parts.map((x) => x.had));

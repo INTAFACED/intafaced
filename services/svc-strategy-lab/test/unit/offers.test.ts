@@ -143,7 +143,7 @@ describe('an offer never passes for something else', () => {
     ['short btc when rsi 4h > 75 and rsi 1h > 80, stop 3%', /\b4 RSI/],
     // The same thing the other way round is not near.
     ['buy sol when volume dries up and price is flat, stop 3%', /above 2 times the average volume/],
-    ['Buy BTC when MACD is over zero and falling, stop 4%', /MACD crosses above/],
+    ['Buy BTC when MACD is over zero and falling hard, stop 4%', /MACD crosses above/],
     ['Short BTC when the bands squeeze and price breaks up, stop 2%', /below the lower/],
     // Whoever sells what they have, or leaves a trade, does not sell short and does not buy on it.
     ['sell half my eth at 4000 and the rest at 4500', /Short/],

@@ -196,6 +196,8 @@ export interface RunNow {
   readonly open: readonly Held[] | null;
   /** It is over, and only its person can close what it holds: its permission is gone. */
   readonly needsThem: boolean;
+  /** It is over and something of it is still to be closed, by it or by its person, or nobody can read whether anything is open. */
+  readonly isLeft: boolean;
 }
 
 export interface LiveRunFunding {
@@ -1262,7 +1264,8 @@ export class LiveRuns {
     const may = holdsPermission(now, this.deps.now());
     const isClosing = wantsFlat && may && (isOnItsWay || open === null || open.length > 0);
     const [trades, needsThem] = [!isOver || isOnItsWay, isOver && !may && (open?.length ?? 0) > 0];
-    return { runId, name: r.strategyName, state: now.state, trades, isOnItsWay, isCertain, isClosing, open, needsThem };
+    const isLeft = isClosing || needsThem || (isSignals && isOver && open === null);
+    return { runId, name: r.strategyName, state: now.state, trades, isOnItsWay, isCertain, isClosing, open, needsThem, isLeft };
   }
 
   /** Whether an opening of a run that is over had left before that, and may still fill. What can't be read may. */
