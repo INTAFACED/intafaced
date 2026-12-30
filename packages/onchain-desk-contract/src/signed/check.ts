@@ -54,7 +54,7 @@ export type Act =
   /** Brings home what waits in the order account. */
   | { readonly does: 'bring home' };
 
-type Ended = Pick<PlanView, 'id' | 'schedule' | 'sellToken'>;
+type Ended = Pick<PlanView, 'id' | 'schedule' | 'sellToken' | 'stillTakes' | 'stillUses'>;
 interface Placed<T> {
   readonly id: Hex;
   readonly fee: Fee;
@@ -282,25 +282,33 @@ function ordering({ token, units }: Extract<Act, { does: 'order' }>, { view }: A
   const is = figuresOf(view, token)?.orders;
   if (is === undefined) return null;
   const all = is.needed + units;
-  return new Map([[permission('orders', token), { must: is.allowed < all, right: (c) => c.units === all }]]);
+  // Too much is set right as well. One without a limit was given by another app, and stays.
+  return new Map([[permission('orders', token), { must: is.allowed !== all && is.allowed < NO_LIMIT, right: (c) => c.units === all }]]);
 }
-/** The others that sell this coin and still go on. What they take stays allowed, from the wallet and from the order account. */
-function othersNeed(view: WalletView, token: string, ended: readonly Ended[]): { wallet: bigint; account: bigint } | null {
-  const is = tokenAt(token);
-  if (is === undefined) return null;
-  const all = view.plans.filter((p) => same(p.sellToken, token) && !ended.some((e) => same(e.id, p.id)));
-  const sum = (of: 'stillTakes' | 'stillUses') => all.reduce((n, p) => n + parseUnits(p[of], is.decimals), 0n);
-  return { wallet: sum('stillTakes'), account: sum('stillUses') };
+/**
+ * How far the permissions for one coin may go down once these have ended, from the figure that is there: to what the others that sell it still take. Where
+ * another app may need some of it, only by what these took.
+ */
+function floorsOf(view: WalletView, token: string, ended: readonly Ended[]) {
+  const [is, b] = [tokenAt(token), view.balances.find((x) => same(x.token, token))];
+  if (is === undefined || b === undefined) return null;
+  const others = view.plans.filter((p) => !ended.some((e) => same(e.id, p.id)));
+  const floor = (of: 'stillTakes' | 'stillUses', how: string) => {
+    const sum = (plans: readonly Ended[]) =>
+      plans.filter((p) => same(p.sellToken, token)).reduce((n, p) => n + parseUnits(p[of], is.decimals), 0n);
+    const [need, took] = [sum(others), sum(ended)];
+    return (before: bigint) => (how === 'shared' && before - took > need ? before - took : need);
+  };
+  return { wallet: floor('stillTakes', b.planApproval), account: floor('stillUses', b.accountApproval) };
 }
-/** The coins these sold, each with what the others need of it. Null: one of them isn't known. */
-function coinsOf(plans: readonly Ended[], view: WalletView) {
-  const all = [...new Set(plans.map((p) => lowerHex(hexOf(p.sellToken))))].map((token) => ({
-    token,
-    need: othersNeed(view, token, plans),
-  }));
-  return all.flatMap(({ token, need }) => (need === null ? [] : [{ token, need }]));
-}
-const lowers = (need: bigint, before: bigint | null, units: bigint): boolean => before !== null && units < before && units >= need;
+/** The coins these sold, each with how far its permissions may go down. One that isn't known is left out, and so none of its may change. */
+const coinsOf = (plans: readonly Ended[], view: WalletView) =>
+  [...new Set(plans.map((p) => lowerHex(hexOf(p.sellToken))))].flatMap((token) => {
+    const floors = floorsOf(view, token, plans);
+    return floors === null ? [] : [{ token, floors }];
+  });
+const lowers = (floor: (before: bigint) => bigint, before: bigint | null, units: bigint): boolean =>
+  before !== null && units < before && units >= floor(before);
 
 /**
  * Each of them by name, out of the order account and out of what is fetched from the wallet. What may be taken for their coin may be lowered with it, down
@@ -313,18 +321,18 @@ function ending(plans: readonly Ended[], { view }: Asked): Statement | null {
     says.set(removal(id), { must: true, right: always });
     if (schedule !== null) says.set(revocation(schedule), { must: true, right: always });
   }
-  for (const { token, need } of coinsOf(plans, view)) {
+  for (const { token, floors } of coinsOf(plans, view)) {
     const allowed = figuresOf(view, token)?.account.allowed ?? 0n;
-    says.set(permission('account', token), { must: false, right: (c) => lowers(need.account, allowed, c.units) });
-    says.set(permission('plans', token), { must: false, right: (c) => lowers(need.wallet, c.before, c.units) });
+    says.set(permission('account', token), { must: false, right: (c) => lowers(floors.account, allowed, c.units) });
+    says.set(permission('plans', token), { must: false, right: (c) => lowers(floors.wallet, c.before, c.units) });
   }
   return says;
 }
 function lowering(plans: readonly Ended[], { view }: Asked): Statement {
   return new Map(
-    coinsOf(plans, view).map(({ token, need }) => [
+    coinsOf(plans, view).map(({ token, floors }) => [
       permission('plans', token),
-      { must: true, right: (c) => lowers(need.wallet, c.before, c.units) },
+      { must: true, right: (c) => lowers(floors.wallet, c.before, c.units) },
     ]),
   );
 }
