@@ -1,13 +1,6 @@
-await t.close('SOL');
-await kit.price('SOL', 150);
-await page.waitForTimeout(2000);
-const short = async (tag) => { const b = await kit.venueBook(user); print(tag, JSON.stringify({p:b.positions.map(p=>[p.side,p.size]), o:b.orders.map(o=>[o.side,o.type,o.remaining,o.filled,o.trigger?.price??o.price,o.waitsForEntry?'WAITS':'active'])})); };
-let done=false;
-const sending = t.long('SOL', 75000, { limit: 150.01, stop: 146.5, target: 153, leverage: 10 }).then(x=>{done=true;return x});
-for (let i=0;i<600;i++){ const b = await kit.venueBook(user); if (b.positions.length) break; await new Promise(r=>setTimeout(r,50)); }
-await kit.price('SOL', 151);
-await short('partial');
-print(await sending);
-await page.waitForTimeout(3000);
-await short('partial+3s');
-print(await t.snap('partial'));
+await page.getByText(/^Open orders/).first().click();
+await page.waitForTimeout(800);
+print(await t.snap('open-orders'));
+const names = await page.getByRole('button').evaluateAll(a=>a.map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\s+/g,' ').trim()).filter(x=>/cancel|edit|change|150|move/i.test(x)));
+print(JSON.stringify(names));
+print(JSON.stringify(Object.keys(kit).join(' ')), kit.SIZES ? JSON.stringify(kit.SIZES):'');
