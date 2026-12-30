@@ -1,5 +1,20 @@
-const show = print;
-globalThis.fixed = (me) => { me.trpc = async (name, body = {}) => { const r = await me.call('/api/identity/trpc/' + name, body, { method: 'POST' }); return r.body?.result?.data ?? { no: r.status, why: r.body?.error?.message ?? r.body }; }; };
-globalThis.P = show; fixed(old);
-old.ownKey = await makeKey(old, 'my program', 'personal', ['trade:read', 'trade:write']);
-old.helperKey = await makeKey(old, 'my assistant', 'agent', ['trade:read', 'trade:write']);
+globalThis.P = print;
+globalThis.midOfBtc = async () => { const b = await X('/book', { venueId: VEN, symbol: 'BTC-PERP', depth: 1 }); const s = JSON.stringify(b); const m = /"(?:bids|asks)":\[\{?[^\]]*?"price":"([\d.]+)"/.exec(s); return m ? Number(m[1]) : P('book ' + s.slice(0, 200)); };
+/** One order of a program: it prepares, the person's wallet signs, it sends. */
+globalThis.byKey = async (me, side, reduceOnly) => {
+  const mid = (await midOfBtc()) ?? 0;
+  const price = String(Math.round(mid * (side === 'buy' ? 1.02 : 0.98)));
+  const id = process.getBuiltinModule('node:crypto').randomUUID();
+  const intent = { kind: 'place_order', symbol: 'BTC-PERP', side, type: 'market', amount: '0.01', price, timeInForce: 'IOC', reduceOnly, clientOrderKey: `program-${id}`, builderFee: null };
+  const made = await program(me.ownKey, '/api/v1/venue/prepare', { owner: me.owner, subAccount: null, signer: { role: 'owner', address: me.owner }, intent, slippageBps: 200 });
+  if (!made.body?.prepared) return P(`key ${side}: prepare ${made.status} ${said(made.body)}`);
+  P(`key ${side}: prepared, our fee in it ${said(made.body.prepared.intent.builderFee)}`);
+  const signature = await me.sign(made.body.prepared);
+  if (signature.no) return P('sign ' + said(signature));
+  const sent = await program(me.ownKey, '/api/v1/venue/submit', { actionKey: made.body.actionKey ?? intent.clientOrderKey, signature });
+  P(`key ${side}: sent ${sent.status} ${said(sent.body?.outcome ?? sent.body).slice(0, 400)}`);
+};
+const terms = await old.call('/api/v1/venue/agent-accounts/terms');
+P('terms ' + said(terms.body));
+await byKey(old, 'buy', false);
+P('FILLS ' + (await fillsOf(old.owner)));
