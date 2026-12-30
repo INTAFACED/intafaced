@@ -1,12 +1,8 @@
 page.setDefaultTimeout(20000);
-const ph = await home('phone'); const P = ph.page;
-await P.getByText('TAO3×').first().tap(); await P.waitForTimeout(4000);
-print(P.url(), (await P.locator('.risk').allInnerTexts()).join(' '), (await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600));
-await ph.snap('phone-tao-coin');
-print(await P.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('glass:left')).map(k=>Object.keys(JSON.parse(localStorage.getItem(k))))));
-await P.evaluate(()=>{Object.keys(localStorage).filter(k=>k.startsWith('glass:left')).forEach(k=>localStorage.removeItem(k))});
-await P.reload(); await P.waitForTimeout(7000);
-print('phone after forgetting:', (await P.locator('.risk').allInnerTexts()).join(' ').replace(/\s+/g,' '));
-const leave = P.getByRole('button',{name:'Leave it'});
-if (await leave.count()) { await leave.first().tap(); await P.waitForTimeout(1500); print('after tap:', JSON.stringify((await P.locator('.risk').allInnerTexts()).join(' '))); await P.reload(); await P.waitForTimeout(7000); print('after reload:', JSON.stringify((await P.locator('.risk').allInnerTexts()).join(' '))); }
-await ph.snap('phone-tao-left');
+await t.go('/trade/futures').catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(3000);
+const posts=[];
+await page.route('**/*', async r=>{ const q=r.request(); const u=new URL(q.url()); if (q.method()==='POST' && /order/i.test(u.pathname)) { posts.push(u.pathname); return r.abort('connectionreset'); } return r.fallback(); });
+print(await t.long('ETH', 100, {stop:false}).catch(e=>e.message.slice(0,600)));
+print('posts', posts);
+for (let i=0;i<8;i++){ await page.waitForTimeout(5000); const d=(await page.locator('dialog[open]').allInnerTexts()).join(' ').replace(/\s+/g,' '); print(i, d.slice(0,250), '| notices:', (await page.locator('.notice').allInnerTexts()).join(' / ')); if (/never|did not|didn’t|didn't|not placed|nothing/i.test(d)) break; }
+await t.snap('lost-order');
