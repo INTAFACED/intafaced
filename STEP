@@ -1,4 +1,10 @@
-const { b } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
-print(await b.page.evaluate(() => Object.keys(localStorage).filter((k) => /pay/.test(k)).map((k) => k.replace(/0x\w+|[0-9a-f-]{30,}/g, '…'))));
-print((await kit.squash(b.page.locator('body'))).slice(100,400)); await kit.wait(6000); 
-await b.page.getByRole('button', { name: /To @trader/ }).first().tap(); await kit.wait(3000); await b.snap('unsure2'); print('page', await top(b), await kit.pressable(b.page)); print(P.net.length, P.net.at(-1));
+const { h, b, c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
+const moved = async (x) => (await kit.squash(x.page.locator('body'))).match(/Money you moved.*/)?.[0].slice(0,400);
+await b.page.getByRole('button', { name: 'Hold to try it again' }).last().click({ delay: 1300 }); await kit.wait(3000); await b.snap('again'); print('again', await top(b)); await kit.wait(14000); print('later', await top(b));
+await b.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(b.page); await kit.wait(2000); print('b', await moved(b)); await h.page.reload(); await kit.settlePage(h.page); await kit.wait(2500); print('h', await moved(h)); 
+// the tester has $30 in the wallet: a link of $5, then reload, then back; and $5 every week, then stop
+await h.page.getByRole('button', { name: 'Pay', exact: true }).tap(); await kit.wait(1000); let d = h.page.getByRole('dialog').last();
+await d.getByRole('button', { name: 'By link' }).tap(); await d.getByRole('textbox').first().fill('5'); await kit.wait(1200); await d.locator('.f-go .go').tap(); await kit.wait(3000);
+await h.page.getByRole('button', { name: /^Hold to make/ }).last().click({ delay: 1300 }); await kit.wait(14000); print('link', await top(h));
+await h.page.reload(); await kit.settlePage(h.page); await kit.wait(2500); print('h with link', await moved(h)); await h.snap('names');
+await h.page.getByRole('button', { name: /Your link/ }).first().tap(); await kit.wait(1500); await h.page.getByRole('button', { name: 'Take back' }).last().tap(); await kit.wait(2500); await h.snap('back'); print('back', await top(h), await kit.pressable(h.page));
