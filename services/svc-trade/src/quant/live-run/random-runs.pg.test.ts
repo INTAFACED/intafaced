@@ -783,6 +783,8 @@ class Story {
     await this.limitsThemselves(this.r.one(['20', '100', '300', '300'])!);
   }
   private async limitsThemselves(limit: string) {
+    // A looser one holds 24 hours later, so none makes room again on the day on which they reached theirs.
+    if (this.judge.isDayOver && (this.judge.limit === null || compare(a(limit), this.judge.limit) > 0)) return;
     // The desk only warns of some limits. Nobody is there to read that when an idea trades, so it holds an idea back like any other.
     const mode = this.r.one(['blocking', 'advisory'] as const)!;
     this.say(`their own limit for the day: ${limit}, ${mode}`);
@@ -804,6 +806,8 @@ class Story {
 
   /** The day turns at midnight, at the price of just that moment. */
   private async pass(ms: number) {
+    const missed = this.judge.missedMidnight;
+    if (missed !== null) await this.judge.midnight(missed, { isPriceKnown: false, isUnsure: true });
     const now = this.w.now().getTime();
     const midnight = Math.floor(now / DAY) * DAY + DAY;
     if (now + ms < midnight) return this.w.wait(ms);
@@ -1168,6 +1172,7 @@ class Story {
 
   /** A start stands still, or its process ends, before it has an account for itself. Another idea has that one meanwhile and leaves something there. */
   private async startComesBack() {
+    if (this.r.is(0.4)) return this.startDiesAndComesBack();
     const { r } = this;
     const first = await this.startWhole(ROOMY);
     if (first.key === null) return;
@@ -1192,6 +1197,38 @@ class Story {
     for (let signs = 5; signs > 0 && came?.over === null && came.key === null; signs -= 1) await this.goOn(came, false);
     await this.tick(2);
     for (const one of left) await this.stop(one, 'close');
+    await this.quiet();
+  }
+
+  /** The same with a process that ends at any step of the start, once or more often, and another idea that takes the account in between. */
+  private async startDiesAndComesBack() {
+    const { r } = this;
+    const before = this.runs.length;
+    const money = { ...ROOMY, money: '1000' };
+    for (let times = r.whole(1, 4); times > 0; times -= 1) {
+      this.hasDied = true;
+      this.death = new Death(r.whole(1, 14), r.one(['before', 'after'] as const)!);
+      this.on = this.process({ death: this.death });
+      for (let signs = r.whole(1, 3); signs > 0; signs -= 1) {
+        const came = this.runs[before];
+        await (came ? this.goOn(came, false) : this.start(money));
+      }
+      this.say('a new process');
+      this.on = this.process();
+      this.death = null;
+      this.hasDied = false;
+    }
+    const came = this.runs[before];
+    if (!came) return;
+    await this.pass(r.one([61 * SECOND, 3 * MINUTE])!);
+    const next = await this.startWhole(money);
+    if (next.key !== null && next.over === null) {
+      if (r.is(0.5)) await this.hears(next, r.one(['long', 'short'] as const)!);
+      await this.tick(2);
+      await this.stop(next, 'close');
+      await this.tick(2);
+    }
+    for (let signs = 6; signs > 0 && came.over === null && came.key === null; signs -= 1) await this.goOn(came, false);
     await this.quiet();
   }
 
@@ -1271,11 +1308,14 @@ class Story {
     await this.stop(run, 'keep');
     const { runId } = run.asked;
     const { caller } = this;
+    const place = (await this.judge.stored()).find((one) => one.run_id === runId)?.place;
     const shown: Sign[] = [];
     for (let looks = r.whole(1, 3); looks > 0; looks -= 1) {
+      const mayWait = place !== undefined && (await this.judge.isCloseOnItsWay(place));
       const answer = await this.asks(`close ${short(runId)} themselves`, () => caller.bringBack({ runId, closes: true }));
       if (!('no' in answer) && answer.is.sign) shown.push(answer.is.sign);
-      else if ('no' in answer && !this.isShaky) this.must(false, `they can't close what ${short(runId)} holds: ${answer.no}`);
+      else if ('no' in answer && !this.isShaky && !(mayWait && answer.no.includes('still waiting for its answer')))
+        this.must(false, `they can't close what ${short(runId)} holds: ${answer.no}`);
       await this.pass(r.one([SECOND, 20 * SECOND])!);
       // At another price the order they were shown closes nothing any more, and they are shown another one.
       if (looks > 1 && r.is(0.5)) await this.price(r.one([-0.01, 0.01])!);

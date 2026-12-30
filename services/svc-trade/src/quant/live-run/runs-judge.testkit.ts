@@ -129,7 +129,12 @@ export class RunsJudge {
   /** The last time that anything but an idea changed a figure: the price, a trade by hand, a limit. */
   private changedAt = 0;
 
-  constructor(private readonly of: Judged) {}
+  /** The day on which the story began. */
+  private readonly firstDay: number;
+
+  constructor(private readonly of: Judged) {
+    this.firstDay = dayOf(this.now);
+  }
 
   must(holds: boolean, what: string): void {
     if (!holds) this.wrong.push(what);
@@ -182,7 +187,17 @@ export class RunsJudge {
   }
   /** False: the day turned while something else happened, and nobody can say which of the two was first. */
   get knowsDay(): boolean {
-    return this.night?.at !== dayOf(this.now) || this.night.held !== null;
+    const day = dayOf(this.now);
+    return this.night?.at === day ? this.night.held !== null : day === this.firstDay;
+  }
+  /** The day turned while the service waited for something, and nobody looked at that moment. */
+  get missedMidnight(): number | null {
+    const day = dayOf(this.now);
+    return day === (this.night?.at ?? this.firstDay) ? null : day;
+  }
+  /** Whether nothing opens any more today, because they reached their own limit. */
+  get isDayOver(): boolean {
+    return this.reachedOn === dayOf(this.now);
   }
 
   /** What each account had made by midnight, and where something was open. `isUnsure`: something else goes on in this moment. */
@@ -348,6 +363,20 @@ export class RunsJudge {
       compare(add(lost, all), add(this.limit, CENT)) <= 0,
       `they lost ${formatAmount(lost)} today, their ideas risk ${formatAmount(all)} with ${short(run)}, and their limit is ${formatAmount(this.limit)}`,
     );
+  }
+  /**
+   * An order that closes and that they signed themselves has no answer yet. Until it can't arrive any more, 6 minutes after its signature, no second one
+   * goes out beside it. And one that they were only shown has its market to itself for 15 seconds.
+   */
+  async isCloseOnItsWay(place: string): Promise<boolean> {
+    const now = this.now;
+    const rows = await this.of.sql`
+      SELECT 1 FROM trade.user_venue_actions
+      WHERE user_id = ${this.of.world.userId} AND starts_with(business_key, 'run-close:')
+        AND lower(prepared #>> '{account,subAccount}') = ${place.toLowerCase()}
+        AND ((signature IS NULL AND created_at > ${new Date(now - 16 * SECOND)})
+          OR (signed_at > ${new Date(now - 7 * MINUTE)} AND (last_outcome ->> 'accepted') IS DISTINCT FROM 'true'))`;
+    return rows.length > 0;
   }
   /** What is still to be lost on an account down to its stops. */
   private async riskAt(place: string): Promise<Amount> {
@@ -542,7 +571,7 @@ export class RunsJudge {
       const isKnown = agents.some(({ address }) => address.toLowerCase() === one.agent_address);
       const open = await this.open(one.place);
       const mayTrade = one.permission !== 'revoked' && (one.permission_until === null || one.permission_until.getTime() > now);
-      if (one.state === 'stopped' && one.wants_flat && one.is_answered && mayTrade && isKnown)
+      if (one.state === 'stopped' && one.wants_flat && one.is_answered && mayTrade && isKnown && !(await this.isCloseOnItsWay(one.place)))
         say(open.length === 0, 'closes what it holds, and it is still there');
       if (one.state !== 'running') continue;
       if (isLong) say(!mayTrade || isKnown, 'trades, and the exchange knows nothing of its permission');
@@ -550,7 +579,8 @@ export class RunsJudge {
       const waits = await this.of.sql<{ candle: Date }[]>`
         SELECT candle FROM trade.quant_run_signals
         WHERE user_id = ${this.of.world.userId} AND run_id = ${one.run_id} AND acted_at IS NULL AND received_at < ${new Date(since)}`;
-      const isHeld = !mayTrade && open.length > 0;
+      // Without its permission it closes nothing. That it notices the loss is asked above.
+      const isHeld = (!mayTrade && open.length > 0) || !isKnown;
       if (!isHeld) say(waits.length === 0, `heard ${waits.length} words, and nobody says what became of them`);
       if (!mayTrade || !isKnown) continue;
       const nightAt = this.night?.at ?? 0;
