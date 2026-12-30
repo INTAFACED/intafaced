@@ -1,5 +1,4 @@
-t = PHT; page = PH;
-globalThis.hook = () => page.evaluate(() => { if (window.__asks) return; window.__asks = []; for (const k of ['get', 'create']) { const was = CredentialsContainer.prototype[k]; CredentialsContainer.prototype[k] = function (o) { window.__asks.push(k + ' ' + (o?.publicKey?.extensions?.prf ? 'main key' : 'wallet')); return was.call(this, o); }; } });
-globalThis.asks = () => page.evaluate(() => (window.__asks ?? []).splice(0));
-await hook();
-await b('$200').click(tm); await S(600); await b('Look at it once more').click(tm); await S(4000); await shot('protect-3'); print(await dlg(4000), await asks());
+t = PHT; page = PH; const acc = process.getBuiltinModule('node:module').createRequire(process.cwd() + '/services/svc-protocol/package.json')('viem/accounts');
+globalThis.FR ??= [1, 2, 3].map(() => acc.privateKeyToAccount(acc.generatePrivateKey()));
+for (const f of FR) { const box = page.getByRole('textbox', { name: /^A friend/ }).last(); await box.fill(f.address); await S(300); await page.getByRole('button', { name: 'Add', exact: true }).filter({ visible: true }).first().click(tm); await S(1200); }
+await shot('protect-3'); print(await dlg(4000), await asks());
