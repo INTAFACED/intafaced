@@ -619,6 +619,45 @@ describe('two tickets that go to another market together', () => {
     expect([side(twin()), field('Size', twin())!.value]).toEqual(['Sell / Short', '321']);
   };
 
+  it('asks which ticket instead of editing both limits, and never replays a refused price', async () => {
+    await click(button('limit', main()));
+    await type('Limit price', '46000');
+    await click(button('limit', twin()));
+    await type('Limit price', '51500', twin());
+    await press('BTC');
+    expect([field('Limit price')!.value, field('Limit price', twin())!.value]).toEqual(['46000', '51500']);
+    expectOwn();
+    expect(at('.notice')?.textContent).toContain('Choose the BTC-PERP ticket');
+    await act(async () => desk.set({ hidden: true }));
+    expect(field('Limit price', twin())!.value).toBe('51500');
+    await press('BTC');
+    expect(field('Limit price', twin())!.value).toBe('59000');
+    await act(async () => desk.set({ hidden: false }));
+    expect(field('Limit price')!.value).toBe('46000');
+    expectOwn();
+  });
+
+  it('a confirmed market change with two followers chooses no order for the price or side', async () => {
+    await list('ETH');
+    await click(button('limit', main()));
+    await type('Limit price', '2900');
+    await click(button('limit', twin()));
+    await type('Limit price', '3100', twin());
+    await list('BTC');
+    await press('ETH short');
+    expect(ask()!.textContent).toContain('choose one to edit');
+    expect(ask()!.textContent).toContain('limit 2,900');
+    expect(ask()!.textContent).toContain('limit 3,100');
+    await read();
+    await click(button('Change order to ETH', ask()!));
+    expect(main().dataset.main).toBe('ETH-PERP');
+    expect(at('.notice')?.textContent).toContain('Choose the ETH-PERP ticket');
+    expect([field('Limit price')!.value, field('Limit price', twin())!.value]).toEqual(['2900', '3100']);
+    expect(side()).toBe('Buy / Long');
+    await list('BTC');
+    expectOwn();
+  });
+
   // Catches: the side and the size of one ticket in the other after a look at another market (#20358).
   it('each comes back with its own side and size', async () => {
     await list('ETH');

@@ -116,6 +116,7 @@ export function makeDrafts() {
         else here.delete(seat);
       };
     },
+    seats: (market: MarketId) => [...(tickets.get(market)?.keys() ?? [])],
     has: (market: MarketId) => !!tickets.get(market)?.size,
     /** Another account, copy or practice run: nothing that was typed for the last one stays, also not in the ticket that stands. */
     belongs: (next: Whose) => {
