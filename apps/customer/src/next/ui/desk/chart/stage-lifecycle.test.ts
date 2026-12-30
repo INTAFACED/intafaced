@@ -162,7 +162,7 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     act(() => beside.level('101'));
     const drawn = beside.drawings;
     expect(stage.drawings).toBe(drawn);
-    // The colour it has already is no step.
+    // What changes nothing is no step.
     act(() => beside.alter(first[0]!.id, {}));
     key({ ctrlKey: true });
     for (const s of [stage, beside]) expect(s.drawings).toEqual(first);
@@ -172,6 +172,7 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     key({ ctrlKey: true }, 1);
     for (const s of [stage, beside]) expect(s.drawings).toEqual(drawn);
     expect(apart.drawings).toBe(elsewhere);
+    // Its candles aren't drawn yet: Undo works there all the same, instead of going to the desk's layout.
     key({ ctrlKey: true }, 2);
     expect(apart.drawings).toEqual([]);
     key({ ctrlKey: true }, 2);
