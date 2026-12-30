@@ -1,4 +1,2 @@
-t = await home('phone'); page = t.page;
-await t.go('/money').catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(3000);
-print(await t.snap('money-phone'));
-print((await page.getByRole('button').or(page.getByRole('link')).or(page.getByRole('tab')).allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).join(' | ').slice(0,700));
+await page.getByRole('button',{name:'Add',exact:true}).tap(); await page.waitForTimeout(2500); await t.draws(3);
+print(await t.snap('add-phone'));
