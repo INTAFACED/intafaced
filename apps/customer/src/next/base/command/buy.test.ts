@@ -547,3 +547,42 @@ it('answers every sentence that the empty search suggests to a visitor, and says
   // Without anything to do it stays a question about their trades.
   expect(search('if btc goes to 47500')[0]).toMatchObject({ id: 'question' });
 });
+
+// Catches: a size typed for BTC returning on another market, or a held repeat key preparing another order.
+it('expires the trade line sooner after review and repeats only into review for the original market', () => {
+  const line = 'long $99.75 no stop';
+  let here = 'BTC-PERP',
+    time = 100_000;
+  const review = vi.fn(),
+    send = vi.fn();
+  const box = new Command({ ...plug, send }, { here: () => here, open: () => undefined, review }, { now: () => time });
+  const reopen = (after: number) => {
+    time += after;
+    box.open();
+    return box.read().text;
+  };
+  box.open(line);
+  box.close();
+  expect(reopen(89_999)).toBe(line);
+  box.close();
+  expect(reopen(90_000)).toBe('');
+  box.type(line);
+  box.key({ key: 'Enter' });
+  const btc = { do: 'open', market: 'BTC-PERP', side: 'long', size: { in: 'quote', amount: '99.75' } };
+  expect(review).toHaveBeenCalledWith(expect.objectContaining(btc));
+  expect(reopen(14_999)).toBe(line);
+  box.key({ key: 'Enter' });
+  expect(review).toHaveBeenCalledTimes(2);
+  expect(reopen(15_000)).toBe('');
+  box.type(line);
+  box.close();
+  here = 'xyz:NVDA-PERP';
+  expect(reopen(1)).toBe('');
+  const again = { key: '.', ctrlKey: true };
+  box.key({ ...again, repeat: true });
+  expect(review).toHaveBeenCalledTimes(2);
+  box.key(again);
+  expect(review).toHaveBeenCalledTimes(3);
+  expect(review).toHaveBeenLastCalledWith(expect.objectContaining(btc));
+  expect(send).not.toHaveBeenCalled();
+});

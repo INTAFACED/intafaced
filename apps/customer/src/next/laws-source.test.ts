@@ -9161,20 +9161,22 @@ ui/lab/state.ts
   ask() then#0 → value
 ui/lab/words.ts
   # ## lost made → start
-  #, and funding paid it mor → abs#0:gross
+  #, and funding paid it mor → gross
   , # to → from
   =apartWords → apart
   =at → add#0:at | add#1:adds
   =before → round·2·half-up | round#0:gross
   =cents → adds
-  =cost → abs#0:took
-  =costsOf → sub#0:round·2·half-up | round#0:gross | sub#1:round·2·half-up | round#0:net
+  =costsOf → sub#0:gross | sub#1:net
   =dollars → money· | of
   =exact → of
   =h → max·1
+  =inCents → round·2·half-up | round#0:of
   =pct → money· | of
   =rows → adds
   =s → round·2·half-up ×3 | round#0:of | round#0:net | round#0:held
+  =small → abs#0:x
+  =whole → round·0·half-up | round#0:of
   =withUnit → value ×3
   Arriving # late# .adds → neg#0:late
   Between buyer and seller .adds → neg#0:spread
@@ -9184,11 +9186,13 @@ ui/lab/words.ts
   Funding it was paid Funding it paid .adds → neg#0:funding
   INTAFACED’s fee .adds → neg#0:app
   INTAFACED’s fee, each way → app
-  It lost # before any cost, and cos → abs#0:gross
+  It lost # before any cost, and cos → gross
   The idea itself made #. Costs took → gross
   Worse price than seen → slips
   Worse prices than seen .adds → neg#0:slips
-  answerOf() dollars#0 → abs#0:net
+  amountsIn() inCents#0 → gross | net
+  amountsIn() withDollar#0 → money·
+  answerOf() #0 → net
   of the # it made. → gross
   on #. → start
   restWords() → trust.says
