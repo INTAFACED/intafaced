@@ -1,17 +1,7 @@
-const w=page.context().pages().find(p=>p!==page);
-const posts=[]; const on=r=>{ if(r.method()!=='GET' && /order|trade|exchange/i.test(r.url())) posts.push(r.method()+' '+new URL(r.url()).pathname); };
-page.context().on('request',on);
-const d=page.locator('dialog[open]');
-if(!await d.count()){ await w.locator('form.orderForm input:not([type=checkbox]):visible').last().press('Enter'); await page.waitForTimeout(1500); }
-print((await d.innerText()).slice(0,120));
-const c=d.getByRole('button',{name:/Confirm/});
-await c.dblclick();
-await page.keyboard.press('Enter');
-await page.waitForTimeout(5000);
-page.context().off('request',on);
-print('posts',posts);
-print('dialogs', (await d.allInnerTexts()).map(x=>x.slice(0,600)));
-print(await page.locator('[data-box="positions1"]').innerText());
-const read=async pg=>pg.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')));
-print('main',await read(page),'out',await read(w));
-await t.snap('after-confirm');
+await page.locator('dialog[open]').getByRole('button',{name:/Done/}).click();
+await page.locator('[data-box="positions1"]').getByRole('button',{name:/History/}).or(page.locator('[data-box="positions1"] [role=tab]',{hasText:'History'})).first().click().catch(async()=>{await page.getByText('History',{exact:true}).first().click()});
+await page.waitForTimeout(2000);
+print((await page.locator('[data-box="history1"], [data-box="positions1"]').allInnerTexts()).join('|').slice(0,900));
+await t.close('BTC');
+await page.waitForTimeout(2000);
+print((await page.locator('[data-box="positions1"], [data-box="history1"]').allInnerTexts()).join('|').slice(0,900));
