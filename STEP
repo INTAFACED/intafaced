@@ -1,4 +1,6 @@
-const p = two.page; await kit.go(p, '/money'); await p.waitForTimeout(3000);
-await p.getByRole('button', { name: /^Ethereum/ }).first().click(); await p.waitForTimeout(3000);
-await two.snap('two-eth');
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/Send|Buy|Sell/.test(x)).join(' || ').replace(/\n/g,' '));
+const p = two.page;
+await p.getByRole('button', { name: /^ETH|Ethereum$/ }).or(p.getByRole('radio', { name: /ETH|Ethereum/ })).last().click(); await p.waitForTimeout(1500);
+await p.getByRole('textbox', { name: /^To/ }).first().fill(user); 
+await p.getByRole('textbox', { name: /^Amount/ }).fill('0.001'); await p.waitForTimeout(3000);
+await two.snap('two-ethform');
+print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-4).join(' || ').replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n/g,' '));
