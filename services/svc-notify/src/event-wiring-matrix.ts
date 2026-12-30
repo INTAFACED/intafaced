@@ -85,6 +85,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Inbox row when a sign-in factor is turned on, off, replaced, added or removed, or the password is changed',
   },
   {
+    event: 'protocolProtectedAccountWarned',
+    durable: 'notify-protected-account-warned',
+    subject: 'intafaced.protocol.protected_account.triggered',
+    effect: 'Inbox row, and every channel switched on, when something is under way on a protected account the person follows',
+  },
+  {
     event: 'rankUpdated',
     durable: 'notify-rank-updated',
     subject: 'intafaced.identity.rank.updated',

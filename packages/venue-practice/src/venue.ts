@@ -2221,16 +2221,33 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     ]);
   }
 
-  /** Dollars the chain shows at the exchange's address. The same transfer is credited once, whatever happens in between. */
+  /**
+   * Dollars the chain shows at the exchange's address. The same transfer is credited once, whatever happens in between, and to the account it was
+   * confirmed for, wherever that is by now. One that names none is for the account that stands there.
+   */
   credit(account: UserVenueAccount, paid: Parameters<ChainAccounts['credit']>[1]): boolean {
     const { no, owner } = this.of(account);
     if (this.store.arrived(owner, paid.ref)) return false;
-    this.change(no, (tx) => payIn(tx, paid));
+    const to = this.runNamed(account, paid.run);
+    if (to === no) this.change(no, (tx) => payIn(tx, paid));
+    else this.changeAside(to, no, (tx) => payIn(tx, paid));
     return true;
   }
 
-  trackChainDeposit(account: UserVenueAccount, seen: Omit<UserVenueDeposit, 'seenAt' | 'explorerUrl'>): void {
-    const { no } = this.of(account);
+  readonly namedRuns = {
+    asks: (ref: string): boolean => this.store.chainDeposit(ref)?.status !== 'credited',
+    has: (account: UserVenueAccount, run: string): boolean => this.store.isOf(Number(run), this.of(account).owner),
+  };
+
+  private runNamed(account: UserVenueAccount, run: string | undefined): number {
+    const { no, owner } = this.of(account);
+    if (run === undefined) return no;
+    if (!this.store.isOf(Number(run), owner)) throw new Error(`practice account ${run} is not one of the wallet that paid`);
+    return Number(run);
+  }
+
+  trackChainDeposit(account: UserVenueAccount, seen: Omit<UserVenueDeposit, 'seenAt' | 'explorerUrl'>, run?: string): void {
+    const no = this.runNamed(account, run);
     const before = this.store.chainDeposit(seen.depositRef);
     if (before?.status === 'credited' || (before?.status === seen.status && before.confirmations >= seen.confirmations)) return;
     this.store.keepChainDeposit(no, { ...seen, seenAt: before?.seenAt ?? this.clock(), explorerUrl: null });

@@ -37,7 +37,7 @@ Nothing in `contracts/` is audited. Do not deploy to a chain holding real value 
 
 ### The protected account
 
-`contracts/keeper/AccountKeeper.sol` keeps money that a stolen everyday key can't empty, that friends can get back for its owner, and that has an heir. Nothing names a deployed one yet, so nobody's account uses it. It isn't audited.
+`contracts/keeper/AccountKeeper.sol` keeps money that a stolen everyday key can't empty, that friends can get back for its owner, and that has an heir. It isn't audited, so it is switched off: `PROTOCOL_ACCOUNT_KEEPERS` is blank and takes test networks only. A test stack puts one on its own chain. `protectedAccount.where` names it to the app once the code there, and the Safe under it, is the code we know (`src/keeper/where.ts`).
 
 - The money lies in a Safe 1.4.1 of the person's own, unchanged and as Safe deployed it. The keeper is its only owner. The keeper has no admin, no upgrade and no address of ours, and it never may: the platform is nobody's guardian or heir (`docs/adr/2026-08-08-inheritance-never-platform-guardian.md`).
 - Money leaves only as a `transfer` to an address. A free contract call, an approval or a signature by the account would each be a way around the limits, so none is offered. Don't add one: a new way out needs a limit that holds for it.
@@ -45,6 +45,8 @@ Nothing in `contracts/` is audited. Do not deploy to a chain holding real value 
 - Every recovery that starts, is stopped or ends moves `round` on, and all that was asked for or signed before is void.
 - `leave` hands the whole Safe over at the same address, so a person, or a later version, is never locked in.
 - A test deployment may use short waits. They are fixed when the contract is made and anybody can read them.
+
+Warnings (`src/keeper/warnings.ts`): a person follows their own account, or one they guard or inherit, with `protectedAccount.follow`. Every 20 seconds the service reads the contract's events and says what is under way: a payment above the limits, the end of the protection, another change, a new everyday key, a named or a new main key, the heir. A long silence is told at 50, 75 and 90 percent. Each word goes to svc-notify once (`protocolProtectedAccountWarned`) and can't be muted. Following gives no right over the account, and switching it off is itself told. The chain decides alone; when we are down, only the warnings are late.
 
 `test/forge/AccountKeeper*.t.sol` attack it in every role against Safe's own published code (`contracts/keeper/safe-1.4.1.json`), and `src/keeper/keeper.onchain.test.ts` does the lost-key story on a chain with real keys. `contracts/keeper/openzeppelin/` is OpenZeppelin 5.0.2, unchanged (MIT).
 

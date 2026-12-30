@@ -21,6 +21,8 @@ export const venueDepositRouteSchema = z.object({
   warning: z.string().min(1).nullable().optional(),
   credits: z.enum(['sender', 'account']).optional(),
   arrivalSeconds: z.number().int().positive().nullable().optional(),
+  /** The payment says which of the wallet's accounts it is for. Only practice on its TEST chain reads that. */
+  namesAccount: z.literal(true).optional(),
 });
 export type VenueDepositRoute = z.infer<typeof venueDepositRouteSchema>;
 

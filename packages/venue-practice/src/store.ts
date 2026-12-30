@@ -504,6 +504,32 @@ export class PracticeStore {
     });
   }
 
+  /** Whether this account is this person's, standing or set aside. */
+  isOf(no: number, owner: string): boolean {
+    return this.row('SELECT 1 FROM accounts WHERE no = ? AND owner IN (?, ?)', no, owner, `${owner}${SET_ASIDE}${no}`) !== undefined;
+  }
+
+  /**
+   * A change of an account that is set aside. In the same write it becomes one that can be brought back: nobody kept it while it was unused, or while
+   * a copy was taken back. One that the way back out of the copy standing there leads to anyway stays where it is.
+   */
+  commitAside(change: Change, standing: number): void {
+    const { no } = change.state;
+    const version = whole(this.row('SELECT version FROM accounts WHERE no = ?', no), 'version');
+    this.atomic(() => {
+      this.write(change, version);
+      this.run(
+        `WITH RECURSIVE behind (no) AS (SELECT before FROM copies WHERE account = ?1 UNION SELECT before FROM copies JOIN behind ON account = behind.no)
+          INSERT INTO runs (account, kept_at) SELECT ?2, ?3 WHERE ?2 NOT IN (SELECT no FROM behind)
+          ON CONFLICT (account) DO UPDATE SET kept_at = coalesce(kept_at, excluded.kept_at)`,
+        standing,
+        no,
+        change.at.getTime(),
+      );
+    });
+    this.forgetLists(no);
+  }
+
   /** What this account was given on top of its start, and how many times. */
   grants(no: number): { readonly nth: number; readonly added: Amount } {
     const all = this.rows("SELECT amount FROM entries WHERE account = ? AND ref >= 'grant:' AND ref < 'grant;'", no);

@@ -2142,6 +2142,7 @@ function testChain() {
     p2pEscrow: record.p2pEscrow ?? null,
     p2pEscrowJudge: record.p2pEscrowJudge ?? null,
     pqFactory: record.pqFactory ?? null,
+    accountKeeper: record.accountKeeper ?? null,
     accountFactory: record.accountFactory ?? null,
     accountImplementation: record.accountImplementation ?? null,
     wrappedNative: record.wrappedNative ?? null,
