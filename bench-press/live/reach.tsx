@@ -951,7 +951,8 @@ beforeEach(() => {
       disconnect() {}
     },
   );
-  const pen: unknown = new Proxy(() => undefined, { get: (_, k) => (k === 'width' ? 1 : pen), apply: () => pen, set: () => true });
+  const sheet = document.createElement('canvas'),
+    pen: unknown = new Proxy(() => undefined, { get: (_, k) => (k === 'width' ? 1 : k === 'canvas' ? sheet : pen), apply: () => pen, set: () => true });
   vi.stubGlobal(
     'Path2D',
     class {
