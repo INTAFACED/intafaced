@@ -54,6 +54,7 @@ const { desk, quote } = EXAMPLES,
   SIG = `0x${'11'.repeat(65)}`,
   LOST = { ok: false, reason: 'uncertain', message: '' } as const,
   hex = (n: bigint, bytes = 32): string => n.toString(16).padStart(bytes * 2, '0');
+const isAt = (one: string, other: string): boolean => one.toLowerCase() === other.toLowerCase();
 const partial = <T>(some: Partial<T>): T => some as T;
 const known = <T>(k: Known<T>): T => {
   if (!('value' in k)) throw new Error(`not known: ${JSON.stringify(k)}`);
@@ -253,9 +254,11 @@ function stand(
     if (method === 'eth_blockNumber') return newest();
     if (method === 'eth_getTransactionReceipt') return chain.waiting ? null : { status: '0x1', blockNumber: newest(), logs: [] };
     if (method === 'eth_call') {
-      const { to, data } = params[0] as { to: string; data: string };
-      if (to === desk.contracts.composable) return [...chain.there].some((x) => x.startsWith(desk.contracts.accounts)) ? IS_THERE : NOT_YET;
-      const last = [...chain.there]
+      const [to, data] = [(params[0] as { to: string }).to.toLowerCase(), (params[0] as { data: string }).data.toLowerCase()],
+        // An address is the same one however its letters are written.
+        there = [...chain.there].map((x) => x.toLowerCase());
+      if (isAt(desk.contracts.composable, to)) return there.some((x) => isAt(desk.contracts.accounts, x.slice(0, 42))) ? IS_THERE : NOT_YET;
+      const last = there
         .filter((x) => x.startsWith(to))
         .at(-1)
         ?.split(' ')[1];
@@ -1333,13 +1336,13 @@ describe(`${ROUNDS} random rounds from seed ${SEED}`, () => {
       const units = unitsOf(ask.give, give)!,
         least = unitsOf(page.least.amount, about)!,
         paid = s.pay.mock.calls.map(([tx]) => tx),
-        allowed = paid.filter((tx) => tx.to !== desk.contracts.accounts).map((tx) => BigInt(`0x${tx.data.slice(-64)}`)),
+        allowed = paid.filter((tx) => !isAt(desk.contracts.accounts, tx.to)).map((tx) => BigInt(`0x${tx.data.slice(-64)}`)),
         all = ask.do === 'repeat' ? units * BigInt(ask.times) : units;
       expect(unitsOf(page.gives.amount, give), 'what they give').toBe(all);
       expect(allowed, 'what may be taken').toEqual([all]);
       expect(page.permits.map((p) => unitsOf(p.most, give))).toEqual([all]);
       if (by) {
-        const placed = paid.filter((tx) => tx.to === desk.contracts.accounts);
+        const placed = paid.filter((tx) => isAt(desk.contracts.accounts, tx.to));
         expect(placed).toHaveLength(1);
         const words =
           ask.do === 'repeat'
@@ -1405,7 +1408,7 @@ describe(`${ROUNDS} random rounds from seed ${SEED}`, () => {
         chain.block += 1;
         chain.nonce += 1;
         chain.there.add(`${tx.to} ${tx.data}`);
-        if (tx.to === desk.contracts.accounts) placedAt = chain.block;
+        if (isAt(desk.contracts.accounts, tx.to)) placedAt = chain.block;
       };
       const waits: { to: string; data: string }[] = [];
       s.pay.mockImplementation(async (tx) => {
@@ -1428,7 +1431,7 @@ describe(`${ROUNDS} random rounds from seed ${SEED}`, () => {
 
       // They are back at once. The network may have taken the rest by now, and the service has read some of it.
       const [tx] = waits;
-      const isOut = placedAt !== null || tx?.to === desk.contracts.accounts;
+      const isOut = placedAt !== null || (tx !== undefined && isAt(desk.contracts.accounts, tx.to));
       if (tx && r.next() < 0.5) {
         mined(tx);
         chain.waiting = 0;
