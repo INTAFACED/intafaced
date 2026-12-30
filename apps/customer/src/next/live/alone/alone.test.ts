@@ -174,6 +174,9 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS, browser: 
   });
   return { alone, calls, signs, world, rooms, say, userId, address };
 }
+/** What our service was asked to start. Before that it is asked what stands already. */
+const startsOf = (one: ReturnType<typeof tradesOf>): readonly Record<string, unknown>[] =>
+  one.calls.filter(({ path }) => path === 'strategyRuns.start').map(({ input }) => input);
 /** One that is over, with money still on its account. */
 const ENDED = {
   runId: RUN,
@@ -244,6 +247,14 @@ it('names a payment that repeats and what is still being closed, and says off to
       { ...OFF, runs: [closing] },
       { off: false, tradesNothing: false, acts: [{ state: 'closing' }] },
     ],
+    // Stopped without a valid permission, with a trade that nobody can close for them.
+    [
+      {
+        ...OFF,
+        runs: [{ ...closing, isClosing: false, needsThem: true, open: [{ symbol: 'BTC-PERP', side: 'long', size: '0.016', stop: null }] }],
+      },
+      { off: false, tradesNothing: true, acts: [{ state: 'needs' }] },
+    ],
     [
       { ...OFF, isOff: false, others: [{ kind: 'recurring_buy', id: 'b', trades: false, isOnItsWay: true }] },
       { off: false, tradesNothing: false, acts: [{ kind: 'recurring_buy', state: 'leaving' }] },
@@ -276,11 +287,11 @@ it('makes one of it, however often an answer gets lost', async () => {
   expect(await one.alone.start(ASK, (step) => steps.push(step))).toEqual({ is: 'trades', id: RUN });
   expect(steps).toEqual(['open_account', 'app_fee', 'move_money', 'let_it_trade']);
   expect(one.signs).toHaveLength(4);
-  expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
+  expect(new Set(startsOf(one).map((input) => input['runId']))).toEqual(new Set([RUN]));
   expect(one.alone.begun('test-1')).toBeNull();
 
   const silent = tradesOf();
-  silent.world.answers = () => lost;
+  silent.world.answers = (path) => (path === 'strategyRuns.start' ? lost : undefined);
   expect(await silent.alone.start(ASK, () => undefined)).toMatchObject({ is: 'unanswered' });
   // What they said is kept, so the same press goes on with the same one.
   expect(silent.alone.begun('test-1')).toEqual(ASK);
@@ -314,6 +325,42 @@ it('shows in every tab at once what was begun in one of them, and asks what trad
   }
 });
 
+// Catches: two ideas with twice the money, because Start was pressed in two tabs, and the number of one of them forgotten with its money on its way.
+it('starts one when two tabs press at once, and another one only for somebody who saw the first', async () => {
+  const SECOND = '8b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d',
+    browser = { asks: [] as readonly AloneAsk[] },
+    [here, there] = [tradesOf(STEPS, browser), tradesOf(STEPS, browser)],
+    second = { ...ASK, id: SECOND };
+  here.say.sign = (nth) => (nth === 4 ? { status: 'rejected' } : null);
+  const [first, other] = await Promise.all([here.alone.start(ASK, () => undefined), there.alone.start(second, () => undefined)]);
+  expect(first).toMatchObject({ is: 'no', begun: true });
+  expect(other).toMatchObject({ is: 'no', begun: true, words: expect.stringContaining('another tab') });
+  expect([startsOf(there), there.signs]).toEqual([[], []]);
+  expect(browser.asks.map(({ id }) => id)).toEqual([RUN]);
+  // Pressed once more after the first tab let go of it for a moment: it still has the only number.
+  expect(await there.alone.start(second, () => undefined)).toMatchObject({ is: 'no', begun: true });
+  expect(browser.asks.map(({ id }) => id)).toEqual([RUN]);
+  // It trades now, there or on another device, and this tab's own list is older than that.
+  browser.asks = [];
+  there.world.ours = { runs: [{ ...ENDED, state: 'running' }] };
+  expect(await there.alone.start(second, () => undefined)).toMatchObject({
+    is: 'no',
+    begun: false,
+    words: expect.stringContaining('already'),
+  });
+  expect([startsOf(there), there.signs, browser.asks]).toEqual([[], [], []]);
+  // Nobody can say what stands: it starts none.
+  there.world.answers = (path) => (path === 'strategyRuns.list' ? lost : undefined);
+  expect(await there.alone.start(second, () => undefined)).toMatchObject({ is: 'no' });
+  expect(startsOf(there)).toEqual([]);
+  there.world.answers = null;
+  expect(await there.alone.start({ ...second, beside: [RUN] }, () => undefined)).toEqual({ is: 'trades', id: SECOND });
+  // The first one ended on another device, and this browser still keeps what was typed for it. That is no reason to start none again.
+  const later = tradesOf(STEPS, { asks: [ASK] });
+  later.world.ours = { runs: [ENDED] };
+  expect(await later.alone.start(second, () => undefined)).toEqual({ is: 'trades', id: SECOND });
+});
+
 // Catches: the money moved a second time, because "Go on" couldn't ask anybody for a moment and the press after it began with a number of its own.
 it('keeps what was begun until our service says that it is over', async () => {
   const one = tradesOf();
@@ -333,7 +380,7 @@ it('keeps what was begun until our service says that it is over', async () => {
   one.world.answers = null;
   expect(await goOn()).toEqual({ is: 'trades', id: RUN });
   expect(one.signs).toHaveLength(5);
-  expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
+  expect(new Set(startsOf(one).map((input) => input['runId']))).toEqual(new Set([RUN]));
 });
 
 // Catches: an idea that lost money and never starts although they said yes to that, or one that starts on a yes to something else the lab said before.
@@ -363,7 +410,7 @@ it('starts what needs a yes only after a yes to just that', async () => {
       big: true,
       begun: false,
     });
-  expect(one.calls.map(({ input }) => input['yes'])).toEqual([
+  expect(startsOf(one).map((input) => input['yes'])).toEqual([
     null,
     { ...yes, verdict: 'maybe_luck' },
     { ...yes, size: null },
@@ -404,7 +451,7 @@ it('brings a signature that never got through again with the next press, and ask
   away = false;
   expect(await one.alone.start(ASK, () => undefined)).toEqual({ is: 'trades', id: RUN });
   expect(one.signs).toHaveLength(4);
-  expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
+  expect(new Set(startsOf(one).map((input) => input['runId']))).toEqual(new Set([RUN]));
 });
 
 // Catches: the money moved a second time under a new number, because the account was frozen for a while after it had moved.
@@ -435,14 +482,12 @@ it('goes on with the same start after a refusal that lifts, and lets go of it on
   frozen = false;
   expect(await start()).toEqual({ is: 'trades', id: RUN });
   expect(one.signs).toHaveLength(4);
-  expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
+  expect(new Set(startsOf(one).map((input) => input['runId']))).toEqual(new Set([RUN]));
 
   const ended = tradesOf();
   ended.world.at = 3;
-  ended.world.answers = () => ({
-    ok: true,
-    data: { run: { runId: RUN, state: 'over', account: ACCOUNT, ended: null }, sign: null, test: null },
-  });
+  const over = { ok: true, data: { run: { runId: RUN, state: 'over', account: ACCOUNT, ended: null }, sign: null, test: null } } as const;
+  ended.world.answers = (path) => (path === 'strategyRuns.start' ? over : undefined);
   expect(await ended.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun: false });
   expect(ended.alone.begun('test-1')).toBeNull();
 });

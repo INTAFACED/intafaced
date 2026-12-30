@@ -38,6 +38,8 @@ export interface AloneAsk {
   readonly accepts: string | null;
   /** They read that one trade is far larger here than in the test, and want just these amounts. */
   readonly bigger: boolean;
+  /** The ones of this test that stood already when they said that they want another. Any other one that stands turns the start down. */
+  readonly beside?: readonly string[];
   readonly limits: AloneLimits;
 }
 
@@ -133,9 +135,10 @@ export interface AloneActs {
   readonly name: string | null;
   /**
    * `on`: it may open something. `leaving`: it is stopped, and an order that had left before has no answer yet, so it may still open something.
-   * `closing`: it is over and closes what it holds. `unsure`: nobody could say. `off`: it is over.
+   * `closing`: it is over and closes what it holds. `needs`: it is over and its trade is still open, and only their own wallet can close that
+   * (`bringBack`). `unsure`: nobody could say. `off`: it is over.
    */
-  readonly state: 'on' | 'leaving' | 'closing' | 'unsure' | 'off';
+  readonly state: 'on' | 'leaving' | 'closing' | 'needs' | 'unsure' | 'off';
   /** The wallet that alone can end it. Null: we can. */
   readonly wallet: string | null;
 }
@@ -151,9 +154,9 @@ export interface AlonePays {
   readonly stopping: boolean;
 }
 export interface AloneNow {
-  /** Everything was read, by everybody who knows a part, and nothing of theirs trades or pays without them. */
+  /** Everything was read, by everybody who knows a part, nothing of theirs trades or pays without them, and no trade waits for their wallet. */
   readonly off: boolean;
-  /** The same for what trades. With `off` false, a payment goes on or couldn't be read. */
+  /** The same for what trades. With `off` false, a payment goes on or couldn't be read, or a trade is open that only their wallet can close. */
   readonly tradesNothing: boolean;
   readonly pays: readonly AlonePays[];
   readonly acts: readonly AloneActs[];

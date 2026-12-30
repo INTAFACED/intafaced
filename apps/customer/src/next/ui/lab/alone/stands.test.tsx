@@ -4,7 +4,7 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { still } from '../../../base/still.ts';
-import type { Known, Plug } from '../../../plug.ts';
+import type { Known, Plug, Who } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
 import type { Lab } from '../state.ts';
@@ -87,12 +87,56 @@ it('has a way to stop for as long as anything may still trade', async () => {
   await show(<All now={known({ ...NOW, acts: [buy] })} runs={[]} />);
   expect(buttons()).toEqual(['Stop everything']);
   expect(box.textContent).not.toMatch(/clos|kept/i);
-  await show(<All now={{ is: 'loading' }} runs={[]} />);
-  expect(buttons()).toEqual([close, keep]);
+  // Just when nobody can say what trades, somebody wants them most.
+  for (const now of [{ is: 'loading' }, { is: 'unknown', why: 'This can’t be read right now.' }] as const) {
+    await show(<All now={now} runs={[]} />);
+    expect(buttons()).toEqual([close, keep]);
+  }
+  expect(box.textContent).toContain('This can’t be checked right now.');
+  await show(
+    <Shown
+      plug={{ ...plugWith({ now: still({ is: 'unknown', why: 'Sign in first.' }) }), who: still(known(partial<Who>({ as: 'visitor' }))) }}
+    />,
+  );
+  expect(buttons()).toEqual([]);
   // Kept by their own press, and closed by the next one.
   const holds = [{ side: 'long', size: '0.1', coin: 'BTC', stop: null }] as const;
   await show(<All now={known({ ...NOW, off: true, tradesNothing: true })} runs={[{ ...RUN, holds }]} />);
   expect(buttons()).toContain('Close what you kept');
+});
+
+const HOLDS = [{ side: 'long', size: '0.016', coin: 'BTC', stop: null }] as const;
+// Catches: "Everything is off" and "Close what you kept" over a trade that nobody can close for them, on a button that does nothing.
+it('has their wallet close what is still open once the permission of an idea is gone', async () => {
+  const did: string[] = [],
+    stuck = { ...RUN, holds: HOLDS, needsThem: true },
+    does = {
+      stop: async (id: string) => (did.push(`stop ${id}`), { ok: true } as const),
+      stopAll: async () => (did.push('stop all'), { ok: true } as const),
+      bringBack: async (id: string) => (did.push(`back ${id}`), { ok: true, amount: '499.65' } as const),
+    },
+    now = known({ ...NOW, tradesNothing: true, acts: [idea('needs')] }),
+    press = (words: string): Promise<void> =>
+      act(async () => [...box.querySelectorAll('button')].find((one) => one.textContent === words)!.click());
+  // The list of their ideas can be a moment older than what stands now.
+  for (const run of [stuck, { ...stuck, needsThem: false }]) {
+    await show(<Shown plug={plugWith({ ...does, now: still(now), runs: still(known([run])) })} />);
+    expect(box.querySelector('h2')!.textContent).toBe('One trade is still open, and only your wallet can close it.');
+    expect(box.textContent).toContain('0.016 BTC');
+    expect(box.textContent).not.toMatch(/is off|you kept/);
+    expect(buttons().filter((one) => /^(Stop|Close)/.test(one))).toEqual(['Close it with your wallet and bring its money back']);
+  }
+  await press('Close it with your wallet and bring its money back');
+  expect(did.splice(0)).toEqual(['back r']);
+  expect(box.textContent).toContain('$499.65 is back');
+  // Before it is stopped: one press does both, because stopping alone would leave the trade open.
+  const over: AloneRun = { ...RUN, state: 'running', holds: HOLDS, permission: { until: 1, over: true, renews: true } };
+  function One(): JSX.Element {
+    return <StopIt alone={useAlone(plugWith({ ...does, runs: still(known([over])) }))} run={over} lab={partial<Lab>({})} />;
+  }
+  await show(<One />);
+  await press('Stop it and close with your wallet');
+  expect(did).toEqual(['stop r', 'back r']);
 });
 
 const Stops = ({ run }: { run: AloneRun }): JSX.Element => (
@@ -276,6 +320,36 @@ it('asks again for every other size, and never twice for the same one', async ()
     ['500', false],
     ['500', true],
   ]);
+});
+
+// Catches: a second idea with money of its own, started by somebody who never saw that the first one trades already.
+it('starts another one beside one that stands only after a press that says so', async () => {
+  const asked: AloneAsk[] = [],
+    first: AloneRun = { ...RUN, id: 'first', state: 'running' },
+    start = async (ask: AloneAsk): Promise<AloneStarted> => (asked.push(ask), { is: 'trades', id: ask.id });
+  let set!: (what: 'money' | 'each' | 'day' | 'total', value: string) => void;
+  function Form({ runs }: { runs: readonly AloneRun[] }): JSX.Element {
+    const alone = useAlone(plugWith({ start, runs: still(known(runs)) }));
+    set = alone.form(TEST, null, '1000').set;
+    return <Start alone={alone} lab={partial<Lab>({ rows: LOADING.read() })} test={TEST} result={RESULT} />;
+  }
+  await show(<Form runs={[]} />);
+  for (const [what, value] of Object.entries({ money: '500', each: '100', day: '20', total: '100' }))
+    await act(async () => set(what as Parameters<typeof set>[0], value));
+  const submit = () => box.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  expect([submit().textContent, submit().disabled]).toEqual(['Let it trade', false]);
+  // Now another tab started it, and this one hears of it with the form filled in.
+  await show(<Form runs={[first]} />);
+  expect(box.textContent).toContain('This idea already trades by itself');
+  expect([submit().textContent, submit().disabled]).toEqual(['Start another one', true]);
+  await act(async () => [...box.querySelectorAll('button')].find((one) => one.textContent === 'I want another one')!.click());
+  expect(submit().disabled).toBe(false);
+  // A yes to another one beside this one says nothing about a third.
+  await show(<Form runs={[{ ...first, id: 'next' }, first]} />);
+  expect(submit().disabled).toBe(true);
+  await show(<Form runs={[first]} />);
+  await act(async () => submit().click());
+  expect(asked.map((one) => one.beside)).toEqual([['first']]);
 });
 
 const Listed = ({ runs }: { runs: readonly AloneRun[] }): JSX.Element => (

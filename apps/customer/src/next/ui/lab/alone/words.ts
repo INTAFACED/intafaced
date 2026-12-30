@@ -575,11 +575,13 @@ export const namedOf = (now: AloneNow, runs: readonly AloneRun[]): readonly { id
             ? `opens nothing any more${has ? `, and is closing ${has}` : ', and closes what it holds'}`
             : one.state === 'leaving'
               ? LEAVING
-              : one.state === 'unsure'
-                ? 'nobody can say yet whether it stopped'
-                : waits(runs, one)
-                  ? 'waits for your wallet, and trades nothing before that'
-                  : `${run?.permission?.over ? 'opens nothing until you let it go on' : 'trades by itself'}${has ? `, and holds ${has}` : has === '' ? ', and holds nothing' : ''}`,
+              : one.state === 'needs'
+                ? `opens nothing any more, and still holds ${has || 'its trade'}`
+                : one.state === 'unsure'
+                  ? 'nobody can say yet whether it stopped'
+                  : waits(runs, one)
+                    ? 'waits for your wallet, and trades nothing before that'
+                    : `${run?.permission?.over ? 'opens nothing until you let it go on' : 'trades by itself'}${has ? `, and holds ${has}` : has === '' ? ', and holds nothing' : ''}`,
       },
     ];
   });
@@ -588,8 +590,11 @@ export function headOf(now: AloneNow, runs: readonly AloneRun[] = []): string {
   // An order at a price, or a stop in their own wallet, was signed and stays. It trades with nobody there, so the line says so.
   const but = now.stays.length ? ', except what stays below' : '';
   if (now.off) return `Everything is off${but}.`;
+  const theirs = now.acts.filter((one) => one.state === 'needs').length;
+  if (now.tradesNothing && theirs)
+    return `${theirs === 1 ? 'One trade is' : `${theirs} trades are`} still open, and only your wallet can close ${theirs === 1 ? 'it' : 'them'}.`;
   if (now.tradesNothing) return `Nothing trades for you any more${but}.`;
-  const left = now.acts.filter((one) => one.state !== 'closing' && one.state !== 'leaving'),
+  const left = now.acts.filter((one) => one.state !== 'closing' && one.state !== 'leaving' && one.state !== 'needs'),
     on = left.filter((one) => !waits(runs, one)).length;
   if (on) return on === 1 ? 'One thing still trades by itself.' : `${on} things still trade by themselves.`;
   if (left.length && !now.unread.length)
@@ -597,18 +602,19 @@ export function headOf(now: AloneNow, runs: readonly AloneRun[] = []): string {
   if (now.unread.length || !now.acts.length) return 'Not everything can be checked right now.';
   return now.acts.some((one) => one.state === 'leaving') ? 'Stopped, and one order is still under way.' : 'Stopped, and still closing.';
 }
+/** A press of ours can still end something of it. */
+const isOurs = (one: AloneActs): boolean => one.wallet === null && one.state !== 'closing' && one.state !== 'needs';
 /**
  * Whether the one press stands there: something of ours may still trade, or something couldn't be read. An order that left before the first press counts
  * too, because whoever said "keep" then can still say "close". What is being closed already needs no press.
  */
-export const mayStop = (now: AloneNow): boolean =>
-  now.acts.some((one) => one.wallet === null && one.state !== 'closing') || (!now.tradesNothing && now.unread.length > 0);
+export const mayStop = (now: AloneNow): boolean => now.acts.some(isOurs) || (!now.tradesNothing && now.unread.length > 0);
 /**
  * All that is left of ours is stopped, with an order still under way. Null: more than that. `says` is true of every one of them: only an idea closes
  * what it opened, a repeated buy or a plan doesn't. `closes`: one more press can close something.
  */
 export function onlyLeaving(now: AloneNow, runs: readonly AloneRun[]): { readonly says: string; readonly closes: boolean } | null {
-  const left = now.acts.filter((one) => one.wallet === null && one.state !== 'closing');
+  const left = now.acts.filter(isOurs);
   if (!left.length || now.unread.length || left.some((one) => one.state !== 'leaving')) return null;
   const ideas = left.map((one) => (one.kind === 'strategy' ? runs.find((r) => r.id === one.id) : undefined)),
     all = (closing: boolean): boolean => ideas.every((one) => one?.closing === closing);
