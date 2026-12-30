@@ -1,4 +1,6 @@
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(7000);
-const y=(await page.locator('body').innerText()).replace(/\s+/g,' '); const i=y.indexOf('From your wallet'); print(y.slice(i, i+400));
-const o=page.getByText(/Buy ETH for \$100/).filter({visible:true}).first();
-if (await o.count()) { await o.click(); await page.waitForTimeout(3000); const d=page.getByRole('dialog').last(); print((await d.innerText()).replace(/\s+/g,' ').split('Ethereum Buy').slice(-1)[0].slice(0,900)); await t.snap('order-after-stop'); }
+const d=page.getByRole('dialog').last();
+await d.getByRole('button',{name:'Make certain that it can’t trade'}).click(); await page.waitForTimeout(3000);
+const b=page.getByRole('dialog').last().getByRole('button',{name:/^Hold to|^Make certain/}).filter({visible:true}).last();
+if (await b.count()) { const n=(await b.innerText()).trim(); print('press', n); if (/^Hold/.test(n)) { await b.hover(); await page.mouse.down(); await page.waitForTimeout(1800); await page.mouse.up(); } else await b.click(); }
+await page.waitForTimeout(12000);
+print((await page.getByRole('dialog').last().innerText().catch(()=>'closed')).replace(/\s+/g,' ').split('Ethereum Buy').slice(-1)[0].slice(0,400));
