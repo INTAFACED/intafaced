@@ -1,5 +1,0 @@
-print(await t.long('BTC', 3000, { leverage: 3, stop: 57000 }));
-print(JSON.stringify(await kit.venueBook(user)).replace(/0x[0-9a-fA-F]{8,}/g, '0x[hidden]'));
-await kit.price('BTC', 56900);
-await kit.wait(2000);
-print('after the price fell', JSON.stringify(await kit.venueBook(user)).replace(/0x[0-9a-fA-F]{8,}/g, '0x[hidden]'), String(await kit.venueMoney(user)));
