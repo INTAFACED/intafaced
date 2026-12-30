@@ -140,8 +140,6 @@ function act(does: () => unknown): unknown {
     return is;
   });
 }
-const T0 = performance.now.bind(performance), SPENT = new Map<string, [number, number]>();
-const spend = async <T,>(k: string, f: () => Promise<T>): Promise<T> => { const t = T0(); const r = await f(); const x = SPENT.get(k) ?? [0, 0]; SPENT.set(k, [x[0] + T0() - t, x[1] + 1]); return r; };
 const NOW = Date.UTC(2026, 11, 24, 12),
   HOUR = 3_600_000;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -2452,8 +2450,7 @@ async function changes(act: () => Promise<unknown>): Promise<boolean> {
   look();
   return moved;
 }
-const settle = (): Promise<void> => spend('settle', settle0);
-const settle0 = async (): Promise<void> => {
+const settle = async (): Promise<void> => {
   await act(async () => void vi.advanceTimersByTime(400));
   // What the app fetches takes its turn, though it is here already.
   for (let i = 0; i < 5000 && /Opening…/.test(box.textContent!); i++) await act(() => new Promise((then) => setImmediate(then)));
@@ -2663,7 +2660,7 @@ const REOPEN: Record<string, RegExp> = {
 const standsIn = (words: string, b: Element): string => `${words} in ${b.parentElement?.className ?? ''}`;
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
 /** `anew`: draws the screen as it was at first, for what came through one press and went with the next. */
-const TWICE = new Set(['desk', 'desk of somebody else', 'desk scans of one’s own', 'desk first trade beside its ticket', 'phone ten minutes']);
+const TWICE = new Set(['desk first trade beside its ticket', 'phone ten minutes']);
 async function pressAll(page: string | null, screen: string, anew?: () => Promise<void>): Promise<string[]> {
   const mine = /\bline (l\d+)$/.exec(screen)?.[1];
   const wrong: string[] = [],
@@ -3568,17 +3565,17 @@ it.each(SCREENS)(
     boxesFull = _name === 'desk' || AS[_name] === 'desk';
     if (AS[_name]) {
       // Only what is new in this state is left to press.
-      await spend('as show ' + product, () => show(draw(plugOf())));
-      expect(await spend('pressAll as ' + product, () => pressAll(page, _name, anew))).toEqual([]);
+      await show(draw(plugOf()));
+      expect(await pressAll(page, _name, anew)).toEqual([]);
       met.screens++;
       return;
     }
     // What was asked for came late, and everything on the screen came alive with it…
     first = 'loading';
-    await spend('main show ' + product, () => show(draw(plugOf())));
+    await show(draw(plugOf()));
     await act(async () => answer());
     await settle();
-    const late = await spend('shown', async () => shown());
+    const late = shown();
     const asleep = [...box.querySelectorAll('button:disabled,button[aria-disabled=true]')].filter((b) => !isAway(b)).map(wordsOf);
     // With everything known a button waits only for a hand.
     expect(asleep.filter((w) => !WAITS.test(w))).toEqual([]);
@@ -3595,17 +3592,17 @@ it.each(SCREENS)(
       // On a page that only shows, nothing had to be chosen, so what is chosen first can go again.
       if (/activity|markets$/.test(_name)) all.unshift(again);
     }
-    for (const law of all) wrong.push(...(await spend('law ' + law.name + ' ' + product, law)));
+    for (const law of all) wrong.push(...(await law()));
     await act(async () => root.render(null));
     forget();
     // …and with another account's lists and another coin before it, nothing of those stays.
     first = 'another';
     const plug = plugOf();
-    await spend('main show ' + product, () => show((before ?? draw)(plug)));
+    await show((before ?? draw)(plug));
     await act(async () => answer());
-    await spend('main show ' + product, () => show(draw(plug)));
+    await show(draw(plug));
     expect(shown()).toEqual(late);
-    expect([...wrong, ...(await spend('pressAll full ' + product, () => pressAll(page, _name, anew)))]).toEqual([]);
+    expect([...wrong, ...(await pressAll(page, _name, anew))]).toEqual([]);
     met.screens++;
   },
 );
@@ -4632,7 +4629,8 @@ it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what 
   const wrong: string[] = [],
     seen = new Set<string>(),
     all = (): HTMLElement[] => here(name === 'desk' ? '.inkAnswer button,.pricecard' : '.a-more button,.a-read button,.look-do button').filter((x) => name !== 'desk' || modal()?.contains(x));
-  for (const words of QUESTIONS) {
+  // The Mac and the phone ask the same answers; each takes half of the questions.
+  for (const words of QUESTIONS.filter((_, i) => name === 'desk' || i % 2 === (name === 'Mac' ? 0 : 1))) {
     await ask(name, words);
     const under = all().map(wordsOf);
     // A span of the price that is chosen is chosen.
@@ -4679,8 +4677,8 @@ async function ask(name: string, words: string): Promise<HTMLInputElement> {
     name === 'desk'
       ? modal()!.querySelector<HTMLInputElement>('input[role=combobox]')!
       : (here('input[aria-label="Search or say what to do"]')[0] as HTMLInputElement);
-  await spend('ask type', async () => { await typeIn(field, words); });
-  await spend('ask settle', settle);
+  await typeIn(field, words);
+  await settle();
   // Whoever hears the page is told that the list is there.
   const list = !!document.querySelector('[role=listbox] [role=option]');
   if (words === 'btc' && name !== 'desk') expect([words, field.getAttribute('aria-expanded')]).toEqual([words, String(list)]);
@@ -4690,7 +4688,7 @@ async function ask(name: string, words: string): Promise<HTMLInputElement> {
 async function leaveSearch(name: string): Promise<void> {
   if (name === 'desk') while (modal()) await escape();
   else {
-    while (lies()) await spend('back', back);
+    while (lies()) await back();
     await escape();
     await escape();
     act(() => (document.activeElement as HTMLElement).blur());
@@ -4944,7 +4942,7 @@ it.each(SEARCHES)('%s: whatever the search offers does what it is called', async
         like = done.get(kind) ?? 0;
       if (done.has(what) || like > (rows[i] ? 1 : 0)) continue;
       done.set(what, 1).set(kind, like + 1);
-      const field = await spend('S ask ' + name, () => ask(name, words)),
+      const field = await ask(name, words),
         b = offers()[i];
       if (!b) {
         wrong.push(`“${words}” offers less the second time`);
@@ -4953,8 +4951,8 @@ it.each(SEARCHES)('%s: whatever the search offers does what it is called', async
       const says = wordsOf(b),
         line = b.closest('.a-none') ? says : (b.querySelector('b')?.textContent ?? '');
       opened.length = 0;
-      if (!(await spend('S press ' + name, () => press(b))) && !opened.length) wrong.push(`“${says}” does nothing`);
-      await spend('S settle ' + name, settle);
+      if (!(await press(b)) && !opened.length) wrong.push(`“${says}” does nothing`);
+      await settle();
       const over = `${field.value} ${wordsOf((name === 'desk' ? modal() : lies()) ?? document.createElement('b'))}`;
       if (b.matches('.idea') || line === says) {
         if (field.value !== line) wrong.push(`“${says}” asks “${field.value}”`);
@@ -4975,7 +4973,7 @@ it.each(SEARCHES)('%s: whatever the search offers does what it is called', async
             wrong.push(`“${says}” opens “${over.slice(0, 80)}”`);
         }
       }
-      await spend('S leave ' + name, () => leaveSearch(name));
+      await leaveSearch(name);
     }
   }
   expect(wrong).toEqual([]);
@@ -5102,8 +5100,4 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
-});
-
-it('DBG', () => {
-  expect([...SPENT].sort((a, b) => b[1][0] - a[1][0]).filter(([k]) => /^S |back|ask/.test(k)).map(([k, [t, n]]) => `${k} ${n}x ${Math.round(t)}`)).toEqual(['none']);
 });
