@@ -230,6 +230,45 @@ describe('the past is read once, for everybody', () => {
     }
   });
 
+  it('whoever waits for a coin goes before what is read ahead', async () => {
+    const start = Date.UTC(2026, 0, 1);
+    const [span, now] = [3_000, start + 3_000 * HOUR + 1_000_000];
+    const long = randomCandles(9, span + 1, HOUR, start).map(rowOf);
+    const busy = await new Market(
+      'BTC',
+      '1h',
+      long,
+      hourly(start, start + span * HOUR, () => '0.00001'),
+      now,
+    ).start();
+    busy.others.set('ETH', long);
+    busy.slowRatesMs = 1_000;
+    const mine = new Lab(await labDatabase(inject('postgres')), { ...env(), LAB_HISTORY_URL: busy.url, LAB_READY_COINS: 'BTC' });
+    await mine.start();
+    try {
+      // When it began, and the first page of all its rates.
+      await until('BTC is being read ahead', async () => busy.asked.filter((q) => q === 'funding BTC').length >= 2);
+      const idea = { ...PERIOD, coin: 'ETH', to: '2026-05-01', withoutHeldBack: true };
+      const there = await until('ETH is there', async () => {
+        const reply = await mine.post('/v1/ideas', idea);
+        return reply.status === 200 && reply;
+      });
+      expect(there.body.test.data.candles).toBe(120 * 24);
+      const rates = busy.asked.filter((q) => q.startsWith('funding '));
+      const [first, last] = [rates.indexOf('funding ETH'), rates.lastIndexOf('funding ETH')];
+      expect(last - first).toBeGreaterThanOrEqual(6);
+      expect(rates.slice(first, last).filter((q) => q === 'funding BTC').length).toBeLessThanOrEqual(1);
+      // And when nobody waits any more, it goes on by itself.
+      await until('BTC is there too', async () => {
+        const [known] = await mine.sql((sql) => sql`SELECT (to_ms - from_ms) / ${HOUR} AS hours FROM funding_known WHERE coin = 'BTC'`);
+        return Number(known?.hours) >= span;
+      });
+    } finally {
+      await mine.stop();
+      busy.stop();
+    }
+  });
+
   it('a hole beside a period says no only to the period it lies in', async () => {
     const mine = new Lab(await labDatabase(inject('postgres')), env());
     await mine.start();
