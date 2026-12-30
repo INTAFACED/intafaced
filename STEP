@@ -1,8 +1,9 @@
-let p = await home('phone'), pg = p.page;
-const body = async () => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-const tab = (n) => pg.getByRole('button',{name:n,exact:true}).or(pg.getByRole('tab',{name:n})).first();
-const room = async () => { await pg.goto(new URL('/home', pg.url()).href); await pg.waitForTimeout(7000); await tab('Money').click(); await pg.waitForTimeout(2000); await pg.getByRole('button',{name:/^Add$/}).first().click(); await pg.waitForTimeout(1500); await pg.getByRole('button',{name:/from us/i}).first().click(); await pg.waitForTimeout(5000); };
-const look = async (tag) => { await pg.goto(new URL('/home', pg.url()).href); await pg.waitForTimeout(8000); print(tag, (await body()).match(/(Lost \$.{0,110}|Everything you have.{0,30})/g)?.join(' || ') ?? (await body()).slice(0,150)); await p.snap('g-'+tag); };
-await look('phone-B');
-await room(); await pg.getByRole('button',{name:/^Begin again with/}).click(); await pg.waitForTimeout(8000); await look('phone-fresh');
-await room(); await pg.getByRole('button',{name:/^Bring back the account with \$9,9[0-7]\d\./}).click(); await pg.waitForTimeout(8000); await look('phone-B-back');
+let p = await home('laptop'), pg = p.page;
+await pg.keyboard.press('Control+k'); await pg.waitForTimeout(600); await pg.keyboard.type('test an idea'); await pg.waitForTimeout(2000); await pg.keyboard.press('Enter'); await pg.waitForTimeout(6000);
+await pg.getByRole('textbox').first().fill('Buy BTC on the 1 minute chart when the close is above the 2 SMA, sell when the close is below the 2 SMA, stop at 4%');
+await pg.getByRole('button',{name:/Read it back/}).click(); await pg.waitForTimeout(8000);
+await pg.getByRole('button',{name:'Yes, test this'}).click(); await pg.waitForTimeout(40000);
+const b = (await pg.locator('body').innerText()).replace(/\s+/g,' ');
+print(b.slice(0,400));
+print('BTN', (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
+await p.snap('g-lab-result');
