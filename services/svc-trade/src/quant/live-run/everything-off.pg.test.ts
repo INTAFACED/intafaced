@@ -207,23 +207,22 @@ describe('everything that trades for a person by itself, stopped at once', () =>
 
   // Catches: "everything is off" over a position that is still open, because nobody could read it at that moment.
   it.each([
-    { closes: true, hasPermission: true, isOff: false },
-    { closes: true, hasPermission: false, isOff: false },
-    { closes: false, hasPermission: false, isOff: false },
-    // What its person keeps has its stop at the exchange, and nothing is left to be done.
-    { closes: false, hasPermission: true, isOff: true },
+    { closes: true, hasPermission: true },
+    { closes: true, hasPermission: false },
+    { closes: false, hasPermission: false },
+    { closes: false, hasPermission: true },
   ])(
-    'says "off" while the exchange is silent: $isOff (closes: $closes, may still trade: $hasPermission)',
-    async ({ closes, hasPermission, isOff }) => {
+    'does not say "off" while the exchange is silent (closes: $closes, may still trade: $hasPermission)',
+    async ({ closes, hasPermission }) => {
       const w = world();
       const run = await holding(w);
       if (!hasPermission) await w.first.live.move(run.userId, run.runId, ['running'], { permission: 'revoked' });
       const silent = vi.spyOn(w.venue, 'positions').mockRejectedValue(new Error('TEST: no answer'));
-      expect(await off(w).stop(w.person, { closes })).toMatchObject({ isOff, tradesNothing: true, runs: [{ open: null }] });
-      expect(await off(w).now(w.person)).toMatchObject({ isOff, tradesNothing: true });
+      expect(await off(w).stop(w.person, { closes })).toMatchObject({ isOff: false, tradesNothing: true, runs: [{ open: null }] });
+      expect(await off(w).now(w.person)).toMatchObject({ isOff: false, tradesNothing: true });
       silent.mockRestore();
       await tick(w);
-      // Closed by it, or named as something that only its person can close.
+      // Closed by it, kept by its person under its stop, or named as something that only its person can close.
       expect(await off(w).now(w.person)).toMatchObject({
         isOff: hasPermission,
         runs: [{ needsThem: !hasPermission, open: { length: closes && hasPermission ? 0 : 1 } }],

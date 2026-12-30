@@ -55,6 +55,8 @@ const UNSENT_MS = 20_000;
 const AWAY_MS = 24 * 60 * 60 * 1000;
 /** A strategy that says nothing for three candles, and for this long at least, no longer watches its position. */
 const [SILENT_CANDLES, SILENT_MS] = [3, 15 * 60_000];
+/** No process has looked at a run for so long: then nobody has asked its strategy either. */
+const UNSEEN_MS = 60_000;
 /** A price older than this decides nothing: the exchange stopped telling it. */
 const PRICE_LASTS_MS = 15_000;
 /** Between two tries to close something that the exchange refuses. */
@@ -187,6 +189,7 @@ export class SignalRuns {
     if (now.getTime() - (r.heartbeatAt ?? r.startedAt ?? r.createdAt).getTime() > AWAY_MS)
       return void (await this.stop(r, 'service_away', true));
     let mayAsk = false;
+    if (now.getTime() - (r.heartbeatAt ?? now).getTime() > UNSEEN_MS) this.notAsked.set(r.runId, now.getTime());
     try {
       const venue = await this.deps.door.venue();
       const settled = await this.settledEarlier(r, hands);
@@ -389,7 +392,7 @@ export class SignalRuns {
     if (terms.source !== 'strategy') return false;
     const heard = (await this.store.latestSignal(r))?.candle ?? r.startedAt ?? r.createdAt;
     const isLong = (since: number) => this.deps.now().getTime() - since > Math.max(SILENT_CANDLES * terms.intervalMs, SILENT_MS);
-    // While its permission was gone or the exchange was away nobody asked it, so that time is no silence of its own.
+    // While its permission was gone, or the exchange or this service was away, nobody asked it, so that time is no silence of its own.
     if (!isLong(Math.max(heard.getTime(), this.notAsked.get(r.runId) ?? 0))) return false;
     if (r.permissionNo === 0) return true;
     const renewed = (await this.deps.runs.events(r.userId, r.runId)).findLast(({ kind }) => kind === PERMISSION_RENEWED);
