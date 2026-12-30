@@ -1,10 +1,13 @@
 const g = globalThis;
-await t.go('/home'); await t.settle();
-print('home mentions idea?', /idea/i.test(await g.see(page)));
-await page.goto('https://app.local-test.invalid/lab'); await t.settle(); await kit.wait(1500);
-let s=g.oneLine(await g.see(page,'main.lab'),1500); print('lab on return:', s);
-for (let i=0;i<150 && !(await page.locator('main.lab .lab-idea').count()) && !(await page.locator('main.lab.answered .lab-answer').count());i++) await kit.wait(1000);
-print(await kit.pressable(page));
-if (await page.locator('main.lab .lab-idea').count()) { await page.locator('main.lab .lab-idea').first().click(); await kit.wait(2000); await t.settle(); }
-print(g.oneLine(await g.see(page,'main.lab'),5500)); await t.snap('L04-answer'); await t.snap('L04-answer-full',{fullPage:true}); 
+await t.snap('L05-after-press');
+print('field:', await page.getByRole('textbox').filter({visible:true}).first().inputValue());
+await page.getByRole('button',{name:'Read it back to me'}).click();
+const yes = page.getByRole('button',{name:'Yes, test this'}); await yes.waitFor({timeout:30000});
+print('size kept as "A tenth"?', /10% of the money/.test(await g.see(page,'main.lab')), /You didn.t say this/.test(await g.see(page,'main.lab')));
+if (/You didn.t say this/.test(await g.see(page,'main.lab'))) { await page.getByRole('button',{name:'A tenth',exact:true}).click(); await kit.wait(1200); }
+const t0=Date.now(); await yes.click();
+await page.locator('main.lab.answered').waitFor({timeout:240000}).catch(e=>print('no answer',kit.why(e)));
+for (let i=0;i<60;i++){ if(/would have|never traded|can’t be trusted|broke/i.test(await g.see(page,'main.lab .lab-hero'))) break; await kit.wait(1000);} 
+print('ms',Date.now()-t0); await t.settle();
+print(g.oneLine(await g.see(page,'main.lab'),5500)); await t.snap('L05-answer'); await t.snap('L05-answer-full',{fullPage:true}); 
 print(await kit.pressable(page));
