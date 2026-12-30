@@ -1,2 +1,2 @@
-for (let i=0;i<30;i++){ await page.waitForTimeout(10000); const s = await page.locator('main, body').first().innerText(); if(!/Fetching the past|Testing|is being tested\.[\s\S]*Stop\n/.test(s) ) break; }
-print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' ~ ').slice(0,3000)); print(await t.snap('result'));
+await page.getByRole('button',{name:'Let it trade anyway'}).click(); await page.waitForTimeout(3000);
+print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' ~ ').slice(0,1800)); print(await t.snap('arm'));
