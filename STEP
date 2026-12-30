@@ -1,5 +1,7 @@
-await page.getByRole('button', { name: 'Stop it' }).first().click();
-await page.waitForTimeout(5000);
+await page.mouse.move(700,500); await page.mouse.wheel(0,-20000); await page.waitForTimeout(800);
+await page.getByRole('button', { name: 'Stop it' }).first().click({ timeout: 8000 }).catch(async e => { print(String(e).slice(0,100)); await page.getByRole('button', { name: 'Stop it' }).first().evaluate(b=>b.click()); });
+await page.waitForTimeout(8000);
+await t.snap('stopped');
+print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(s=>/bring|stop|close|back|keep/i.test(s))));
 const x = await page.locator('body').innerText();
 print(x.slice(x.indexOf('Activity\nDesk'), x.indexOf('Activity\nDesk')+600));
-print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(s=>/bring|stop|close|back|keep/i.test(s))));
