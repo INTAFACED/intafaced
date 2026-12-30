@@ -1,8 +1,8 @@
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 await t.go('/');
-await t.draws(30);
-await page.keyboard.press('Control+k');
 await t.draws(20);
-await page.keyboard.type('sell ethereum');
-await t.draws(30);
-await t.snap('g-k');
-print((await page.locator('[role=dialog], [role=listbox]').first().innerText().catch(()=> 'no dialog')).slice(0,900));
+await page.getByRole('button', { name: /Order from your own wallet/ }).click();
+await t.draws(40);
+await t.snap('g-wallet-order');
+print(await page.locator('input:visible').evaluateAll(es => es.map(e => `${e.getAttribute('aria-label')} | ${e.placeholder} | ${e.value}`)));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.slice(8)));
