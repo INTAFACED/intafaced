@@ -1,19 +1,7 @@
-t = await home('phone');
-let p = t.page; const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+t = await home('laptop'); let p = t.page; const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const text = async (l) => (await l.innerText()).replace(/\s+/g, ' ');
-const deal = p.getByRole('button', { name: /^This trade, from its first/ }).last();
-if (await deal.isVisible().catch(() => false)) { await deal.tap(); await nap(2500); print('PHONE DEAL', (await text(p.getByRole('dialog').last())).slice(0, 700)); await t.snap('5-phone-deal'); }
-await p.unroute('**/venue/submit').catch(() => {});
-await t.go('/home');
-await nap(1500);
-const card = p.locator('[aria-label="Comes next"]').first();
-await card.scrollIntoViewIfNeeded();
-print('PHONE HOME AFTER', await text(card)); await t.snap('6-phone-still-waits');
-t = await home('laptop'); p = t.page; await t.go('/home'); await nap(2000);
-await p.route('**/venue/submit', (r) => r.abort('connectionfailed'));
-await p.locator('[aria-label="Comes next"]').first().getByRole('button').filter({ hasText: 'BTC' }).first().click(); await nap(1500);
-await p.getByRole('button', { name: /^Cancel this order/ }).last().click(); await nap(2500);
-await p.getByRole('button', { name: /^(Hold to|Cancel the order)/ }).last().click({ delay: 1600 }); await nap(4000);
-const said = async () => (await text(p.locator('body'))).match(/.{0,60}never reached.{0,140}/g);
-print('MAC', await said()); await t.snap('7-mac-answer');
-await p.unroute('**/venue/submit');
+await p.goto(new URL('/coin/BTC', p.url()).href); await t.settle(); await nap(1500);
+print('MAC COIN', (await text(p.locator('body'))).match(/.{0,60}never reached.{0,140}/g));
+await t.go('/trade/futures'); await nap(3000);
+print('DESK', (await text(p.locator('body'))).match(/.{0,60}never reached.{0,140}/g), 'has Open orders:', await p.getByText('Open orders').count(), 'History:', await p.getByText('History', { exact: true }).count());
+await t.snap('8-desk');
