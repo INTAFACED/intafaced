@@ -2974,6 +2974,7 @@ async function sets(): Promise<string[]> {
       const it = (): HTMLInputElement => here(what)[i] as HTMLInputElement,
         says = it().getAttribute('aria-label') ?? wordsOf(it().closest('label') ?? it());
       met.sets++;
+      if (it().className === 'grouping') out.push('DBG set ' + here(what).length + it().outerHTML);
       if (what.includes('checkbox')) {
         for (const want of [!it().checked, it().checked]) {
           await act(async () => it().click());
@@ -3357,6 +3358,7 @@ it.each(SCREENS)(
     const holds = controls(),
       had = held.get(_name.split(' ')[0]!) ?? new Set();
     held.set(_name.split(' ')[0]!, new Set([...had, ...holds]));
+    if (here('.grouping').length) wrong.push('DBG ' + _name + '//' + holds.filter((x) => !had.has(x)).join(';').slice(0, 300));
     const all = [clears, keys, ends, saysDone, toNow, calendar, points];
     if (holds.some((x) => !had.has(x))) {
       all.push(folds, choices, again, fields, pairs, arrows, sets);
