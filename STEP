@@ -1,5 +1,4 @@
-t = await home('phone'); page = t.page;
-await t.go('/money'); await page.waitForTimeout(1500);
-await page.getByText('ETH long').first().click(); await page.waitForTimeout(1500);
-await t.snap('p-coin');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-25));
+t = await browser('phone'); page = t.page;
+await t.go('/'); await page.waitForTimeout(1500);
+await t.snap('p-home2');
+print((await page.locator('body').innerText()).slice(0,900));
