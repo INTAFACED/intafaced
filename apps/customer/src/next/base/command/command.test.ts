@@ -1260,3 +1260,36 @@ it('says that a market couldn’t be put on the watchlist, also when the box is 
   // and nothing was said of the first of the two presses, which no longer stood
   expect(told).toHaveBeenCalledTimes(1);
 });
+
+// Catches: a keyboard jump or a filtered action preparing a trade for a different row than the trader selected.
+it('keeps the highlighted market through jumps and filtering and dismisses the whole action menu on Shift Escape', () => {
+  const markets = Array.from({ length: 9 }, (_, i) => ({ ...ETH, id: `COIN${i}-PERP`, base: `COIN${i}`, name: `Coin ${i}` }));
+  const review = vi.fn(),
+    open = vi.fn();
+  const box = new Command(
+    { ...plug, markets: live(markets), watchlist: { ...live(markets.map((m) => m.id)), set: () => undefined } },
+    { here: () => markets[0]!.id, open, review },
+  );
+  box.open();
+  const rows = box.read().rows;
+  expect(rows.length).toBeGreaterThan(13);
+  for (const [key, altKey, index] of [
+    ['ArrowDown', true, 5],
+    ['PageDown', false, 13],
+    ['PageUp', false, 5],
+    ['ArrowUp', true, 0],
+  ] as const) {
+    box.key({ key, altKey });
+    box.menu();
+    expect(box.read().menu?.row.id).toBe(rows[index]!.id);
+    box.key({ key: 'Escape' });
+  }
+  box.menu(rows[5]!);
+  box.menuType('lo coin');
+  const menu = box.read().menu!;
+  expect(menu.acts.map((a) => a.title)).toEqual([`Long ${rows[5]!.title}…`]);
+  box.key({ key: 'Escape', shiftKey: true });
+  expect(box.read().open).toBe(false);
+  expect(open).not.toHaveBeenCalled();
+  expect(review).not.toHaveBeenCalled();
+});
