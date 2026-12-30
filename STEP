@@ -1,5 +1,3 @@
-const q=__p.page; q.setDefaultTimeout(4000);
-print(await kit.clock('2026-12-31T23:00:00Z'));
-await q.waitForTimeout(12000);
-let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.lastIndexOf('From your wallet')).slice(0,900));
-await __p.snap('phone-after-day');
+const q=__p.page; await q.waitForTimeout(3000);
+await __p.snap('phone-after-day2');
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.length, s.slice(0,900));
