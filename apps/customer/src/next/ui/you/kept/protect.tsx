@@ -1,5 +1,5 @@
 /** Setting it up. On the Mac somebody tries it out and takes it along to their phone. There the main key is made, and there it stays. */
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useMemo, useState, type JSX } from 'react';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { Account, MainKey, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
@@ -167,11 +167,13 @@ export function Setting({
     choice: Choice = { dollarsADay, friends: many, ...proposed(many) },
     /** The limit is said in dollars, so it stands on the coin that is one. Without one nothing is guessed. */
     dollar = offer.dollar;
-  const said = useRef(false);
-  useEffect(() => {
-    if (as === 'protect' && said.current) part?.keep({ aDay: dollarsADay, guardians: people, heir: heir[0] ?? null });
-    said.current = true;
-  }, [people, dollarsADay, heir]);
+  const typing = (next: { people?: readonly Someone[]; dollarsADay?: Dec; heir?: readonly Someone[] }): void => {
+    const all = { people, dollarsADay, heir, ...next };
+    setPeople(all.people);
+    setDollars(all.dollarsADay);
+    setHeir(all.heir);
+    if (as === 'protect') part?.keep({ aDay: all.dollarsADay, guardians: all.people, heir: all.heir[0] ?? null });
+  };
   if (!part) return <p className="y-say">It isn’t offered here.</p>;
   if (!key && !heirOf) return <KeyFirst />;
   const order: ProtectedOrder = {
@@ -198,7 +200,7 @@ export function Setting({
         <Chips<Dec>
           all={DAILY.includes(dollarsADay) ? DAILY : [dollarsADay, ...DAILY]}
           on={dollarsADay}
-          set={(to) => setDollars(to)}
+          set={(to) => typing({ dollarsADay: to })}
           say={(x) => cash(x, false, 0)}
           label="Dollars a day"
         />
@@ -207,14 +209,14 @@ export function Setting({
         <h3>
           Friends who bring you back <small>{people.length ? `${people.length} so far` : 'three or more'}</small>
         </h3>
-        <Friends all={people} set={setPeople} />
+        <Friends all={people} set={(to) => typing({ people: to })} />
         <p className="y-say">Two friends mustn’t be one person, and none of them you.</p>
       </div>
       <div className="k-part">
         <h3>
           Who gets it when you are gone <small>you can leave this open</small>
         </h3>
-        <Friends all={heir} set={setHeir} most={1} />
+        <Friends all={heir} set={(to) => typing({ heir: to })} most={1} />
         {heir[0] ? (
           <p className="y-say">
             {heir[0].name ?? 'They'} can ask for it once your main key was silent for {long(offer.waits.silence)}, and get it{' '}
