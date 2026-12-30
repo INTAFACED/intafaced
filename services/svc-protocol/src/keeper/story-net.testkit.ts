@@ -80,6 +80,8 @@ export interface Fact {
   readonly ok: boolean;
   readonly told: readonly Told[];
 }
+/** Holds every question of our service up for a while, each time another one, to play one story in many orders. */
+const HOLD = Number(process.env.HOLD ?? 0);
 const PIECE = 10_800;
 const DAY = 86_400;
 const rawTx = z.object({ hash: z.custom<Hex>(), from: address, to: address.nullable(), input: z.custom<Hex>() });
@@ -87,6 +89,7 @@ const rawBlock = z.object({ hash: z.string(), timestamp: z.custom<Hex>(), transa
 const callsSchema = z.array(z.object({ id: z.unknown(), method: z.string(), params: z.array(z.unknown()).optional() }));
 type Calls = z.infer<typeof callsSchema>;
 const hexOf = z.custom<Hex>((one) => typeof one === 'string' && one.startsWith('0x'));
+const logsOf = z.array(z.object({ blockNumber: hexOf }).loose());
 const answers = z.array(z.object({ id: z.unknown() }).loose());
 
 export interface NetDeps {
@@ -153,11 +156,18 @@ export class StoryNet {
   }
   /** The node as our service meets it. */
   async node(body: string): Promise<Response> {
+    if (HOLD > 0) await this.later(Math.floor(Math.random() * HOLD));
     const asked: unknown = JSON.parse(body);
     const calls = callsSchema.parse(Array.isArray(asked) ? asked : [asked]);
     if (this.luck() < 0.01) throw new TypeError('the node is away');
     const sends = calls.filter((one) => one.method === 'eth_sendRawTransaction');
     const said = await this.forward(calls.filter((one) => !sends.includes(one)));
+    // Behind one address stand many nodes. One that lags knows nothing of the newest blocks, and that is no error.
+    for (const one of said)
+      if (calls.some(({ id, method }) => id === one.id && method === 'eth_getLogs') && Array.isArray(one.result) && this.luck() < 0.2) {
+        const { block } = await this.head();
+        one.result = logsOf.parse(one.result).filter((log) => BigInt(log.blockNumber) <= block - 5n);
+      }
     for (const one of sends) {
       const raw = hexOf.parse(one.params?.[0]);
       const busy = { id: one.id, jsonrpc: '2.0', error: { code: -32_000, message: 'the node is busy' } };

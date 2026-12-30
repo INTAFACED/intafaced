@@ -35,6 +35,8 @@ export type Popup =
 export type Intent = {
   /** A shortcut addressed to an existing ticket stays there if another tab opens later. */
   ticket?: string;
+  /** Keep the keyboard in the field that chose the ticket. */
+  stay?: boolean;
   action: string;
   market: string;
   example?: { amount: Dec; unit: 'base' | 'quote'; leverage: Dec; stop: Dec; side: 'long' | 'short' };

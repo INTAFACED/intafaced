@@ -1,4 +1,4 @@
-import { MemoryEventBus, PROTECTED_ACCOUNT_WARNINGS } from '@intafaced/events';
+import { MemoryEventBus, nakBackoffMs, PROTECTED_ACCOUNT_WARNINGS } from '@intafaced/events';
 import { en, isMessageKey } from '@intafaced/i18n';
 import { expect, it } from 'vitest';
 import { subscribeNotificationEvents } from './events.js';
@@ -32,4 +32,18 @@ it('every warning about a protected account reaches the person once, in words, a
     expect([one.params.account, one.params.address]).toEqual(['0x0000…11cE', ACCOUNT]);
     if (one.params.from !== '') expect(one.params.from).toBe('16 January 2027 at 08:00 UTC');
   }
+});
+
+// Catches: a warning that the bus gives up on after half a minute, because the notices' database was away for that long.
+it('a warning is tried again for a day, and not five times', async () => {
+  const tries = new Map<string, number | undefined>();
+  const bus = new MemoryEventBus('svc-protocol');
+  const subscribe = bus.subscribe.bind(bus);
+  bus.subscribe = (name, handler, opts) => {
+    tries.set(opts.durable, opts.maxDeliver);
+    return subscribe(name, handler, opts);
+  };
+  await subscribeNotificationEvents(bus, new NotifyService(new MemoryNotifyStore()));
+  const most = tries.get('notify-protected-account-warned') ?? 5;
+  expect(most * nakBackoffMs(most)).toBeGreaterThanOrEqual(86_400_000);
 });

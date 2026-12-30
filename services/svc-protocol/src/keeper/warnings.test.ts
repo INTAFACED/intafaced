@@ -42,6 +42,9 @@ function setup() {
     /** Only what stands in the account can't be read. */ away: false,
     refuse: false,
     behind: 0n,
+    /** So many blocks each round reads again. */ again: 0n,
+    /** The node that is asked for events is this many blocks behind, and doesn't say so. */ lags: 0n,
+    /** Whose words aren't taken. */ stuck: null as string | null,
     /** The block that made the account. */ made: 0n,
     said: [] as Warning[],
     errors: [] as number[],
@@ -69,7 +72,7 @@ function setup() {
     },
     logs: async (_, from, to) => {
       world.reads.push(`${from}-${to}`);
-      return world.logs.filter((log) => log.block >= from && log.block <= to);
+      return world.logs.filter((log) => log.block >= from && log.block <= to && log.block <= world.block - world.lags);
     },
     madeIn: async () => 90n,
     account: async (_, account, block = world.block + 1n) => {
@@ -88,11 +91,12 @@ function setup() {
       open: () => chain,
       walletsOf: async (userId) => world.wallets[userId] ?? [],
       publish: async (warning) => {
-        if (world.refuse) throw new Error('the bus is down');
+        if (world.refuse || warning.userId === world.stuck) throw new Error('the bus is down');
         world.said.push(warning);
       },
       onError: (_, chainId) => world.errors.push(chainId),
       behind: world.behind,
+      again: world.again,
     });
   const happens = (name: string, args: Record<string, unknown>, block: bigint) =>
     world.logs.push({ name, args, block, key: `0x${block}:0` });
@@ -178,6 +182,64 @@ describe('who is told', () => {
     world.down = true;
     await warnings().tick();
     expect(world.errors).toEqual([CHAIN, CHAIN]);
+  });
+
+  // Catches: a theft nobody hears of, because the node that was asked for events was a little behind the one that knew the newest block.
+  it('looks again at the last blocks, so that a word which was lost arrives with the next round, once', async () => {
+    const { world, store, warnings, happens } = setup();
+    world.wallets[BOB] = [at(9)];
+    world.again = 10n;
+    let w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    await w.follow(BOB, { chainId: CHAIN, account: MINE });
+    // Somebody takes it from Bob, and the node keeps that to itself.
+    world.state = { ...world.state, owner: at(66) };
+    happens('OwnerChanged', { safe: MINE, from: at(9), to: at(66) }, 101n);
+    [world.block, world.lags] = [104n, 5n];
+    await w.tick();
+    expect(world.said).toEqual([]);
+    world.lags = 0n;
+    await w.tick();
+    await w.tick();
+    const heard = world.said.map((one) => [one.userId, one.warning]);
+    expect(heard).toEqual([
+      [ALICE, 'owner_changed'],
+      [BOB, 'owner_changed'],
+    ]);
+    // After a restart it is said again under the same key, by which nobody hears it twice.
+    w = warnings();
+    await w.tick();
+    expect(world.said).toHaveLength(4);
+    expect(new Set(world.said.map((one) => one.warningKey)).size).toBe(2);
+    // Bob goes once nothing can come any more, and Alice stays.
+    expect(await store.of(BOB)).toHaveLength(1);
+    world.block = 120n;
+    await w.tick();
+    expect([await store.of(BOB), await store.of(ALICE)].map((one) => one.length)).toEqual([0, 1]);
+    expect(world.said).toHaveLength(4);
+  });
+  // Catches: one person whose word can't be taken, because of whom nobody else hears of a theft.
+  it('tells everybody else when the word of one isn’t taken, and that one as soon as it is', async () => {
+    const { world, warnings, happens } = setup();
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    await w.follow(BOB, { chainId: CHAIN, account: MINE });
+    happens('HeirWaits', { safe: MINE, from: T0 + DAY }, 101n);
+    happens('DailySet', { safe: MINE }, 102n);
+    [world.block, world.stuck] = [200n, ALICE];
+    await w.tick();
+    await w.tick();
+    expect(world.said.map((one) => [one.userId, one.warning])).toEqual([
+      [BOB, 'heir_waits'],
+      [BOB, 'daily_changed'],
+    ]);
+    expect(world.errors).toEqual([CHAIN, CHAIN]);
+    world.stuck = null;
+    await w.tick();
+    expect(world.said.slice(2).map((one) => [one.userId, one.warning])).toEqual([
+      [ALICE, 'heir_waits'],
+      [ALICE, 'daily_changed'],
+    ]);
   });
 
   it('says nothing about what happened before somebody began to follow', async () => {
