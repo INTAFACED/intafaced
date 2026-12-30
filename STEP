@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/^Put .* in it/}).click(); await page.waitForTimeout(12000);
-await page.getByRole('button',{name:'Sell',exact:true}).or(page.getByRole('tab',{name:'Sell',exact:true})).or(page.getByRole('radio',{name:'Sell',exact:true})).first().click(); await page.waitForTimeout(1200);
-await page.getByRole('button',{name:'If it falls'}).or(page.getByRole('tab',{name:'If it falls'})).or(page.getByRole('radio',{name:'If it falls'})).first().click(); await page.waitForTimeout(1500);
-await t.snap('stop-form');
+await page.getByLabel(/You sell/i).first().fill('4'); await page.waitForTimeout(4000);
+await t.snap('stop-typed');
+const b = page.getByRole('button',{name:/Review|Set|Stop|Sell/}).filter({visible:true});
+print((await b.allInnerTexts()).map(s=>s.replace(/\n/g,' ')).join(' / '));
