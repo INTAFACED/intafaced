@@ -1,8 +1,9 @@
-await page.keyboard.press("Escape");
-t = await home('phone'); page = t.page;
-const mark = Number((await page.locator('body').innerText()).match(/BTC\s+([\d,]{5,})/)[1].replace(/,/g,''));
-const limit = mark + 30, stop = Math.round(mark*1.03);
-print('mark', mark, limit, stop);
-print(await t.short('BTC', 1000, { limit, stop, send: false }));
-await t.snap('ph-review');
-print(await page.getByRole('dialog').last().getByRole('button').allInnerTexts());
+const read = async () => { const d = page.getByRole('dialog').last(); return (await d.count()) ? (await d.innerText()).replace(/\s*\n\s*/g,' | ') : '(no receipt window)'; };
+await page.getByRole('button', { name: /^Hold to short/ }).last().click({ delay: 2000 });
+let last = ''; const start = Date.now(); const s = () => Math.round((Date.now()-start)/1000);
+while (Date.now() - start < 450000) {
+  const r = await read(); const key = r.replace(/[\d,.]+/g,'#');
+  if (key !== last) { print(s()+'s', r.slice(0,900)); last = key; await t.snap('ph-r-'+s()); }
+  if (/Trade filled|no receipt window/.test(r) && s() > 4) { await page.waitForTimeout(8000); print('after', await read()); await t.snap('ph-r-final'); break; }
+  await page.waitForTimeout(500);
+}
