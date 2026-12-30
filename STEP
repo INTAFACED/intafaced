@@ -1,6 +1,6 @@
-const close = page.getByRole('dialog').getByRole('button').first();
-await page.keyboard.press('Escape'); await page.waitForTimeout(500); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.getByRole('link',{name:'Desk'}).or(page.getByRole('button',{name:'Desk'})).first().click();
-await page.waitForTimeout(8000);
-print(page.url());
-await t.snap('desk');
+const st = () => page.evaluate(()=>{const a=document.activeElement; const d=[...document.querySelectorAll('[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,700)); return JSON.stringify({f:a?.tagName+' '+(a.getAttribute('aria-label')||a.placeholder||'')+' v='+a.value, d})});
+await page.keyboard.press('Control+k'); await page.waitForTimeout(2000);
+print(await st());
+await page.keyboard.type('doge',{delay:60}); await page.waitForTimeout(1500); print(await st());
+await page.keyboard.press('Control+k'); await page.waitForTimeout(800); print(await st());
+await t.snap('desk-actions');
