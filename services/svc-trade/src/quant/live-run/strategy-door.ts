@@ -954,7 +954,7 @@ export class StrategyDoor {
 
   /**
    * One move at a time. What had no answer yet goes out once more as it is, and only when it has one a new signature goes out. Whether the account is
-   * still free for it is asked once more in the step that stores that signature (`assertMayMove`): it can be older than the strategy that trades
+   * still free for it is asked once more in the step that stores that signature (`assertMayTouch`): it can be older than the strategy that trades
    * there now, and the money under that one stays. Money that was on its way there for a run that is over is never sent for again.
    */
   private async sendHome(
