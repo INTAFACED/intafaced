@@ -1,3 +1,4 @@
 const p=t.page; const txt=async(n=900)=>(await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(-n);
-await p.getByRole('button',{name:'Stop it',exact:true}).last().click(); await p.waitForTimeout(12000); print('STOPPED', await txt(700));
-await p.getByRole('button',{name:'What your wallet allows'}).last().click(); await p.waitForTimeout(6000); print('ALLOWS', await txt(1300)); await t.snap('allows');
+await p.getByRole('button',{name:'Take everything away'}).last().click(); await p.waitForTimeout(25000); print('TAKEN', await txt(800)); await t.snap('taken');
+const o=p.getByRole('button',{name:/Buy ETH for \$100 at/}).last(); if(await o.count()){ await o.click(); await p.waitForTimeout(6000); print('ORDER', await txt(700));
+ const mc=p.getByRole('button',{name:'Make certain that it can’t trade'}); if(await mc.count()){ await mc.last().click(); await p.waitForTimeout(25000); print('CERTAIN', await txt(700)); await t.snap('certain'); } }
