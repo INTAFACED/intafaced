@@ -23,7 +23,7 @@ const trace = (e) => [
   e.name,
   e.stack
     ?.split('\n')
-    .find((x) => x.includes('brave-current.mjs:'))
+    .find((x) => /brave-(current|marks)\.mjs:/.test(x))
     ?.match(/mjs:\d+:\d+/)?.[0],
 ];
 async function launch(profile) {
@@ -345,7 +345,7 @@ async function heldEnter(page, until) {
   }
 }
 
-async function firstTrade(page, ask, home, held) {
+async function firstTrade(page, ask, home, held, marks = false) {
   let stage = 'start',
     submits = 0,
     errors = 0;
@@ -451,6 +451,11 @@ async function firstTrade(page, ask, home, held) {
       report('held Enter counts', JSON.stringify(counts));
       assert.deepEqual(counts, { repeats: 18, allow: 1, confirm: 1 });
     }
+    if (marks) {
+      stage = 'visible prices';
+      const { checkMarks } = await import('./brave-marks.mjs');
+      await checkMarks(page, ask, venueUrl, load, failures);
+    }
     stage = 'close';
     const f = await import('../../apps/customer/tests/real-app/next-front.mjs');
     await page.goto(pro);
@@ -529,7 +534,7 @@ async function run(test, dimensions) {
           else if (test === 'native') {
             await foregroundMatrix(page);
             await session(page, 1);
-          } else await firstTrade(page, ask, test === 'Home', test === 'held');
+          } else await firstTrade(page, ask, test === 'Home', test === 'held', test === 'marks');
         },
         context,
       );
@@ -553,6 +558,7 @@ const screens = [
   [1920, 953, 1],
 ];
 if (process.argv[2] === 'soak') await run('soak', screens[3]);
+else if (process.argv[2] === 'marks') await run('marks', screens[3]);
 else if (process.argv[2] === 'keyboard') {
   for (const screen of screens) await run('held', screen);
 } else {
