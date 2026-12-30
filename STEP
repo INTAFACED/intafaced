@@ -1,36 +1,13 @@
-await page.addInitScript(() => {
-  const real = window.fetch;
-  window.cut = 0;
-  window.starts = [];
-  window.fetch = async function (u, o) {
-    const url = String(u?.url ?? u), sent = String(o?.body ?? (u instanceof Request ? await u.clone().text() : ''));
-    if (/strategyRuns\.start/.test(url)) {
-      const key = /"actionKey":"([a-z:_-]+)/.exec(sent)?.[1] ?? 'none';
-      const isCut = window.cut > 0 && /fund/.test(key);
-      if (isCut) window.cut--;
-      window.starts.push(key + (isCut ? ' CUT' : ''));
-      if (isCut) throw new TypeError('Failed to fetch');
-    }
-    return real.call(window, u, o);
-  };
-});
-await page.goto(kit.PUBLIC + '/lab');
-globalThis.f = page.locator('.lab-say textarea');
-await f.waitFor();
-await page.waitForTimeout(2000);
-await f.fill("Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%");
-await page.keyboard.press('Enter');
-await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
-await page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 400000 });
-await page.locator('.alone-offer button').first().click();
-globalThis.say = (n, v, pg = page) => pg.getByLabel(n, { exact: true }).fill(v);
-const hints = async () => (await page.locator('.alone-fields small').allInnerTexts()).join(' | ');
-print('EMPTY ' + (await hints()));
-await say('One trade is worth', '200'); await say('Stop after losing in a day', '20');
-await page.waitForTimeout(400);
-print('HALF ' + (await hints()));
-await say('Stop after losing in all', '100'); await say('It gets', '500');
-await page.waitForTimeout(800);
-print('FULL ' + (await page.locator('.alone-start').innerText()).replace(/\n+/g, ' | '));
-await page.mouse.move(5, 5);
-await t.snap('n-form', { type: 'png' });
+for (const b of await page.locator('.alone-asks .picks button:first-child').all()) await b.click();
+await page.evaluate(() => { window.cut = 99; });
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
+await page.waitForTimeout(25000);
+print('AFTER CUT ' + (await page.locator('.alone-start footer').innerText()).replace(/\n+/g, ' | '));
+const p2 = await page.context().newPage();
+await p2.goto(kit.PUBLIC + '/account');
+await p2.waitForTimeout(5000);
+print('ACCOUNT ' + (await p2.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 900));
+const fr = p2.getByRole('button', { name: /freeze/i });
+print('buttons ' + (await fr.allInnerTexts()).join(' / '));
+if (await fr.count()) { await fr.first().click(); await p2.waitForTimeout(2000); print('ASK ' + (await p2.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 1500)); }
+globalThis.p2 = p2;
