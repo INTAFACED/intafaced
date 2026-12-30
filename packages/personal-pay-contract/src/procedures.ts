@@ -416,6 +416,7 @@ export const LINK_COLLECT = defineProcedure({
     { verdict: 'refuse', input: { signature: '0x' } },
   ],
 });
+/** Two things to sign: one brings the money back, the other makes sure that nobody can put it in again. Also while it is still on its way in. */
 export const LINK_BACK_WORDS = defineProcedure({
   ...base,
   name: 'personal_pay.links.back_words',

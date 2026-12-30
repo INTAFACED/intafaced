@@ -81,6 +81,29 @@ contract LinkVaultTest is WithUsdc {
         vault.claim(id, other, own);
     }
 
+    // Catches: two signatures for one act, so that whoever counts them by their text sees two.
+    function test_only_the_form_that_wallets_make_is_a_signature() public {
+        bytes32 id = openLink();
+        bytes memory collects = secondForm(claimSignature(LINK_KEY, id, FRIEND));
+        bytes memory takes = secondForm(signed(SENDER, vault.takeBackDigest(id)));
+        vm.expectRevert("vault: wrong claim signature");
+        vault.claim(id, FRIEND, collects);
+        vm.expectRevert("vault: wrong sender signature");
+        vault.takeBack(id, takes);
+        vault.claim(id, FRIEND, claimSignature(LINK_KEY, id, FRIEND));
+        assertEmpty();
+    }
+
+    function secondForm(bytes memory signature) private pure returns (bytes memory) {
+        (bytes32 r, uint256 s, uint8 v) = (0, 0, 0);
+        assembly {
+            r := mload(add(signature, 32))
+            s := mload(add(signature, 64))
+            v := byte(0, mload(add(signature, 96)))
+        }
+        return abi.encodePacked(r, 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141 - s, v == 27 ? uint8(28) : uint8(27));
+    }
+
     function test_a_watched_deposit_cannot_be_turned_into_another_link(address otherKey, uint256 later, uint256 less) public {
         if (otherKey == claimKey || otherKey == address(0)) return;
         bytes32 id = vault.linkId(sender, claimKey, AMOUNT, expiresAt);

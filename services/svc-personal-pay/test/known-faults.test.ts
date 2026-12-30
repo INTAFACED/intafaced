@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/personal-pay-contract';
 import { hexOf } from '@intafaced/feature-kit';
+import { LINK_VAULT_ABI, openCall } from '@intafaced/personal-pay-vault';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { TOKEN_ABI } from '../src/network.js';
 import { USD } from './support/chain.js';
-import { until, usd, World } from './support/world.js';
+import { signWith, until, usd, World } from './support/world.js';
 
 let w: World;
 beforeAll(async () => {
@@ -80,6 +82,98 @@ it('a stopped repeat stays stopped when the network takes back the block of a pa
   await w.wait(8n * DAY);
   await expect(taken(1)).rejects.toThrow();
   expect([await w.balance(ada), await w.balance(ben)]).toEqual([usd(30), 0n]);
+});
+
+// Catches: money that somebody has taken back put into the link once more, after the network replaced the block it had gone in with.
+it('a link that was taken back is never filled again, by us or anybody else, whatever the network takes back', async () => {
+  const [jan, kai] = [await w.person('jan', { dollars: 60 }), await w.person('kai')];
+  await w.chain.mine(6);
+  const key = privateKeyToAccount(generatePrivateKey());
+  const body = { id: randomUUID(), claimKey: key.address, amount: '20', note: '', openForDays: 7 };
+  const { link, toSign } = await w.ok(jan, call.LINKS_CREATE, { body });
+  const at = { code: link.code };
+  const { signatures } = await w.sign(jan, toSign);
+  await w.ok(jan, call.LINK_SIGN, { at, body: { signatures } });
+  const open = await w.until('the link to be open', () => w.link(jan, link.code), 'open');
+  const { claim } = await w.ok(kai, call.LINK_READ, { at });
+  if (claim === null) throw new Error('it can’t be collected');
+  const wentIn = await w.chain.read.getTransactionReceipt({ hash: hexOf(open.transaction?.hash ?? '') });
+
+  const words = await w.ok(jan, call.LINK_BACK_WORDS, { at });
+  const back = await w.sign(jan, words.toSign);
+  await w.chain.automine(false);
+  expect(await w.no(jan, call.LINK_TAKE_BACK, { at, body: { signatures: back.signatures.slice(0, 1) } })).toBe(
+    '400 personal_pay.signatures_missing',
+  );
+  await w.ok(jan, call.LINK_TAKE_BACK, { at, body: back });
+  // The network takes back everything from the block it went in with, and what was waiting to go into one.
+  await w.chain.replace(Number((await w.chain.read.getBlockNumber()) - wentIn.blockNumber) + 1);
+  expect(await w.balance(jan)).toBe(usd(60));
+  await w.chain.automine(true);
+  const { network } = w.app;
+  const opened = () =>
+    w.chain.read.getContractEvents({
+      address: network.vault,
+      abi: LINK_VAULT_ABI,
+      eventName: 'Opened',
+      args: { sender: jan.wallet.address },
+      fromBlock: 0n,
+    });
+  const used = () =>
+    w.chain.read.readContract({
+      address: USD,
+      abi: TOKEN_ABI,
+      functionName: 'authorizationState',
+      args: [jan.wallet.address, hexOf(claim.message.link ?? '')],
+    });
+  await until('its number to be taken away on the new blocks', used, { good: Boolean });
+  expect(await opened()).toEqual([]);
+  // Once more, with the block that took it away.
+  await until('the service to have seen it', () => w.link(jan, link.code), { good: (l) => l.arrived && l.goes === 'back' && !l.final });
+  await w.chain.replace(2);
+  await until('it to be taken away again', used, { good: Boolean });
+
+  // Whoever kept her first signature and has the link gets nothing with them.
+  const m = toSign[0]?.typedData.message ?? {};
+  const terms = {
+    sender: jan.wallet.address,
+    claimKey: key.address,
+    amount: usd(20),
+    expiresAt: BigInt(Date.parse(link.openUntil) / 1000),
+  };
+  await expect(
+    w.chain.stranger(network.vault, openCall(terms, BigInt(m.validBefore ?? 0), hexOf(signatures[0]?.signature ?? ''))),
+  ).rejects.toThrow();
+  expect(await w.no(kai, call.LINK_COLLECT, { at, body: { signature: await signWith(key, claim) } })).toBe(
+    '409 personal_pay.link_not_open',
+  );
+  await w.chain.finish();
+  expect(await w.until('it to be back for good', () => w.link(jan, link.code), 'returned')).toMatchObject({ final: true });
+  expect(await w.ok(jan, call.OUTCOME_READ, { at: { id: link.id } })).toMatchObject({ answer: 'not_paid', final: true });
+  expect(await opened()).toEqual([]);
+  expect([await w.balance(jan), await w.balance(kai)]).toEqual([usd(60), 0n]);
+});
+
+it('a link that is still on its way in can be taken back too', async () => {
+  const lia = await w.person('lia', { dollars: 20 });
+  const key = privateKeyToAccount(generatePrivateKey());
+  const { link, toSign } = await w.ok(lia, call.LINKS_CREATE, {
+    body: { id: randomUUID(), claimKey: key.address, amount: '20', note: '', openForDays: 7 },
+  });
+  const at = { code: link.code };
+  expect(await w.no(lia, call.LINK_BACK_WORDS, { at })).toBe('409 personal_pay.link_not_open');
+  await w.chain.automine(false);
+  expect(await w.ok(lia, call.LINK_SIGN, { at, body: await w.sign(lia, toSign) })).toMatchObject({ state: 'sending', can: ['take_back'] });
+  const words = await w.ok(lia, call.LINK_BACK_WORDS, { at });
+  expect(await w.ok(lia, call.LINK_TAKE_BACK, { at, body: await w.sign(lia, words.toSign) })).toMatchObject({ goes: 'back', can: [] });
+  expect((await w.ok(lia, call.OUTCOME_READ, { at: { id: link.id } })).answer).toBe('not_certain_yet');
+  await w.chain.automine(true);
+  await w.chain.mine(1);
+  // Whichever of the two the network takes first, she has it back in the end.
+  await until('it to be back', () => w.link(lia, link.code), { good: (l) => l.arrived && l.goes === 'back' });
+  await w.chain.finish();
+  await w.until('it to be back for good', () => w.link(lia, link.code), 'returned');
+  expect(await w.balance(lia)).toBe(usd(20));
 });
 
 it('says "not certain yet" for as long as the network can still change its mind, and never calls a payment stopped that is taken after all', async () => {

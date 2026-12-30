@@ -149,7 +149,7 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
       ? 'to_sign'
       : !sees(app)
         ? 'unclear'
-        : l.seen === null
+        : l.seen === null && l.back_signature === null
           ? 'sending'
           : leaving || over
             ? 'leaving'
@@ -173,7 +173,15 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
     waitsFor: mine && (state === 'sending' || state === 'leaving') ? waiting(l.problem, app) : null,
     openUntil: iso(l.expires),
     transaction: transactionOf(app, l.seen_tx),
-    can: state === 'to_sign' && mine ? ['sign'] : state !== 'open' ? [] : mine ? ['take_back'] : ['collect'],
+    can: mine
+      ? state === 'to_sign'
+        ? ['sign']
+        : state === 'open' || state === 'sending'
+          ? ['take_back']
+          : []
+      : state === 'open'
+        ? ['collect']
+        : [],
     createdAt: l.created_at.toISOString(),
   };
 }
