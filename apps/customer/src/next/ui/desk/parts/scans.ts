@@ -4,6 +4,7 @@
  */
 import { useMemo } from 'react';
 import { isRecord } from '@intafaced/contracts/guards';
+import type { Place } from '../../../base/command';
 import type { Dec, Market, Plug } from '../../../plug';
 import { groups, ids, type Id } from '../boxes/layout';
 import type { Store } from '../boxes/store';
@@ -73,6 +74,29 @@ export function settled(raw: unknown): Settled {
     floor: oneOf(FLOORS, x['floor'], 1e6),
     when: conditionsOf(x['when']),
   };
+}
+const LOOKS: Record<Which, string> = { all: 'All markets', list: 'Watchlist', held: 'Your positions', ...GROUPS };
+const SORTED: Record<Sort, string> = {
+  market: 'name',
+  mark: 'price',
+  day: '24h change',
+  strength: 'vs BTC',
+  turnover: 'Vol 1h',
+  volume: '24h volume',
+  interest: 'open interest change',
+  open: 'open interest',
+  funding: 'funding',
+  range: '24h range',
+  out: 'most extreme',
+};
+/** What a scan asks for, the conditions first, and what of it is worth a line. The rest is only said where it tells two scans apart. */
+function wordsOf({ when, which, floor, span, sort, up }: Settled): { all: string[]; main: string[] } {
+  const main = [
+    ...when.map((one) => `${HOW[one.of].name(span)} ${signOf(one)}`),
+    LOOKS[which],
+    ...(which === 'list' || which === 'held' ? [] : [floor ? `Volume ${FLOOR_WORDS[FLOORS.indexOf(floor)]}` : FLOOR_WORDS[0]]),
+  ];
+  return { main, all: [...main, `vs BTC over ${span}h`, `${SORTED[sort]}, ${up ? 'lowest' : 'highest'} first`] };
 }
 export const alike = (a: Settled, b: Settled): boolean => JSON.stringify(settled(a)) === JSON.stringify(settled(b));
 /** What a panel holds once this scan is opened in it. */
@@ -262,6 +286,7 @@ export function useScans() {
   const newest = (): readonly Scan[] => (p.kept && !loose.has(p) ? scansOf(val(p.kept<unknown>('desk:' + KEY, NONE).read())) : scans);
   return {
     scans,
+    newest,
     /** Takes in what another tab saved. */
     refresh(): void {
       const now = newest();
@@ -299,4 +324,34 @@ export function showScan(store: Pick<Store, 'read' | 'set1' | 'show' | 'fill' | 
   store.set1(id, { chosen: opened(scan) }, scan.name);
   store.show(id);
   return id;
+}
+
+/**
+ * The scans as Search lists them. Two of one name lead with what tells them apart; the same one saved twice stands there once. `newest` is read again at the
+ * press: another tab may have changed or removed it, and somebody else may be signed in.
+ */
+export function scanPlaces(newest: () => readonly Scan[], open: (scan: Scan) => void, gone: () => void): Place[] {
+  const all = newest(),
+    named = (one: Scan): readonly Scan[] => all.filter((x) => x.name.toLowerCase() === one.name.toLowerCase());
+  return all.flatMap((one): Place[] => {
+    const twins = named(one);
+    if (twins.find((x) => alike(x.set, one.set)) !== one) return [];
+    const { all: every, main } = wordsOf(one.set),
+      others = twins.filter((x) => x !== one).map((x) => wordsOf(x.set).all),
+      apart = every.filter((word) => !others.every((x) => x.includes(word))),
+      note = (others.length ? [...apart, ...main.filter((word) => !apart.includes(word))] : main).join(' · ');
+    return [
+      {
+        id: 'scan-' + one.id,
+        title: one.name,
+        kind: 'scan',
+        now: () => note,
+        go: () => {
+          const now = newest().find((x) => x.id === one.id);
+          if (now) open(now);
+          else gone();
+        },
+      },
+    ];
+  });
 }

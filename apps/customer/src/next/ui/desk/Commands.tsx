@@ -46,6 +46,7 @@ import { parts, useBench, useDesk } from './boxes/Boxes';
 import { saveAs } from './boxes/keys';
 import { useCharts } from './boxes/DeskBar';
 import { charts, COUNTS } from './boxes/desks';
+import { scanPlaces, showScan, useScans } from './parts/scans';
 import { type ChartChoice, chartPart, Spark, STUDIES, useBars } from './chart';
 import { RowView } from './CommandRow';
 import { useBeside, useDeskWords } from './boxes/words';
@@ -530,7 +531,8 @@ export function Commands({
     p = usePlug();
   const { store, hand } = useBench(),
     now = useDesk(),
-    countCharts = useCharts();
+    countCharts = useCharts(),
+    { newest, refresh } = useScans();
   const says = useDeskWords(),
     beside = useBeside();
   const places: Place[] = useMemo(() => {
@@ -659,7 +661,22 @@ export function Commands({
   const box = useCommand(reader, {
     here: () => market,
     open: (id) => go('desk', id),
-    places,
+    // The scans are read at every key and once more at the press, so none of before is opened.
+    places: () => [
+      ...places,
+      ...scanPlaces(
+        newest,
+        (scan) => {
+          // It may come from another tab, and the scanner has to know it by its name.
+          refresh();
+          const id = showScan(store, scan);
+          hand.go(id, true);
+          // On the scan's own name, so that a screen reader says which one stands there now.
+          if (id) requestAnimationFrame(() => hand.slots.get(id)?.querySelector<HTMLElement>('.scanFace')?.focus({ preventScroll: true }));
+        },
+        () => shell.tell('That scan isn’t there any more.'),
+      ),
+    ],
     says,
     beside,
     review,
