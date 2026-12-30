@@ -1,4 +1,6 @@
-const act=()=>page.evaluate(()=>{const a=document.activeElement; return a.tagName+' '+(a.getAttribute('aria-label')||a.placeholder||'')+'='+(a.value??'')});
-print('now', await act());
-await page.getByRole('button',{name:'Market',exact:true}).or(page.getByRole('tab',{name:'Market',exact:true})).first().click(); await page.waitForTimeout(500);
-await page.mouse.click(600,600); await page.waitForTimeout(800); print('after chart click in Market mode', await act()); await t.snap('f1');
+const act=()=>page.evaluate(()=>{const a=document.activeElement; return a.tagName+' '+(a.getAttribute('aria-label')||a.placeholder||a.getAttribute('class')||'').slice(0,50)+'='+(a.value??'')});
+const lim=()=>page.locator('input:visible').first().inputValue();
+await page.locator('input:visible').nth(1).evaluate(e=>e.blur()); print('blurred', await act(), 'limit', await lim());
+await page.mouse.click(500,600); await page.waitForTimeout(800); print('chart click at 600', await act(), 'limit', await lim());
+await page.locator('input:visible').nth(1).click(); print('in ticket', await act());
+await page.mouse.click(400,300); await page.waitForTimeout(800); print('then chart click at 300', await act(), 'limit', await lim()); await t.snap('f2');
