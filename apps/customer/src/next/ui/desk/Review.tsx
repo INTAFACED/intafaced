@@ -11,7 +11,16 @@ import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
 import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { NOT_YET } from '../../base/known';
 import type { Dec, Draft, Live, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused, Side } from '../../plug';
 import {
@@ -1452,7 +1461,25 @@ function Looks({ draft }: { draft: Draft }) {
 /** No review yet. What the person can allow right here is the button, and then the same order is reviewed again: nothing is typed twice. */
 function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; close: () => void; again: () => void }) {
   const [asking, ask] = useState(false),
-    { next } = why;
+    { next } = why,
+    { ref, ...permit } = useMeant(
+      next?.words ?? '',
+      asking,
+      () => {
+        if (!next) return;
+        ask(true);
+        void next.start().finally(again);
+      },
+      true,
+    );
+  // The checking message held focus until it disappeared. Leave Dismiss alone if the person tabbed there.
+  const permission = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (button && document.activeElement === document.body) button.focus({ preventScroll: true });
+      return ref(button);
+    },
+    [ref],
+  );
   return (
     <>
       <p className="statement" role="alert">
@@ -1463,14 +1490,7 @@ function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; clos
           Try again now
         </button>
       ) : next ? (
-        <button
-          className="primary"
-          disabled={asking}
-          onClick={() => {
-            ask(true);
-            void next.start().finally(again);
-          }}
-        >
+        <button key={next.words} type="button" className="primary" disabled={asking} ref={permission} {...permit}>
           {asking ? (next.waits ?? 'Waiting for your wallet') : next.words}
         </button>
       ) : (
