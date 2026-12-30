@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:'Let it trade by itself'}).click(); await kit.wait(3000);
-const d = page.getByRole('dialog').last(); print(((await d.count())?await d.innerText():(await page.locator('body').innerText()).split('Let it trade')[1]??'').slice(0,1500));
+const click = async (n)=>page.getByRole('button',{name:n,exact:true}).first().click().then(()=>true,()=>false);
+await click('I know that is too little to go by'); await kit.wait(800); await click('Every hour is right'); await kit.wait(1500);
+await click('Let it trade'); await kit.wait(4000);
+const d = page.getByRole('dialog').last(); print(((await d.count())?await d.innerText():(await page.locator('body').innerText()).slice(0,1800)).slice(0,1800));
 print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-8).join(' | '));
-await t.snap('start-sheet');
+await t.snap('start-sheet2');
