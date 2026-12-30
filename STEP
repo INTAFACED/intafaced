@@ -1,8 +1,9 @@
+await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+const vals = async()=>page.getByLabel('Limit price').filter({visible:true}).evaluateAll(a=>a.map(x=>x.value));
+const says = async()=>page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].map(e=>e.textContent.trim()).filter(x=>/ticket/i.test(x)).join(' || '));
+print(await page.evaluate(()=>{const e=document.elementFromPoint(1290,300); return e.tagName+' '+(e.closest('button')?.textContent||e.textContent).slice(0,60)}));
 await page.mouse.click(1290, 300); await page.waitForTimeout(800);
-print('visible: '+await page.getByLabel('Limit price').filter({visible:true}).evaluateAll(a=>a.map(x=>x.value)));
-await t.snap('precedence');
-await page.getByText('+1', {exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(700);
-await t.snap('tabmenu');
-await page.getByRole('button', {name:/^Order\b(?! book)/}).or(page.getByRole('menuitem',{name:/^Order\b(?! book)/})).filter({visible:true}).last().click(); await page.waitForTimeout(1200);
-print('both: '+await page.getByLabel('Limit price').filter({visible:true}).evaluateAll(a=>a.map(x=>x.value)));
-await t.snap('precedence2');
+print('after: '+await vals()+' | '+await says());
+await page.mouse.click(1290, 360); await page.waitForTimeout(800);
+print('after2: '+await vals()+' | '+await says());
+await t.snap('precedence3');
