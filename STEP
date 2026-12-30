@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:'Buy'}).first().click();
-await page.waitForTimeout(4000);
-await t.snap('coin');
-print((await page.locator('button:visible').allInnerTexts()).join(' | ').slice(0,1500));
-print((await page.locator('body').innerText()).slice(0,2500));
+await t.go('/').catch(e=>print(e.message));
+await page.getByRole('button',{name:/^Ethereum\s*1|^Ethereum/}).first().click().catch(e=>print(e.message));
+await page.waitForTimeout(5000);
+await t.snap('eth');
+const body=await page.locator('body').innerText(); const i=body.lastIndexOf('Buy ETH'); print(body.slice(i-200,i+900));
