@@ -1,7 +1,4 @@
-await page.getByRole('button', { name: /Back/ }).first().click(); await t.draws(20);
-if (await page.getByRole('button', { name: 'Say no' }).count()) { await page.getByRole('button', { name: 'Say no' }).click(); await t.draws(30); await kit.wait(2000); await t.draws(20); print(await side(page, 500)); print((await kit.pressable(page)).slice(-200)); }
-await fresh(); await page.getByRole('tab', { name: 'Split', exact: true }).click(); await t.draws(10);
-await page.getByRole('textbox', { name: /whole bill/ }).click(); await page.keyboard.type('30');
-await page.getByRole('textbox', { name: /^(With|From|To)$/ }).fill(HB); await t.draws(20); await page.locator('.pay-found button').first().click(); await t.draws(20);
-await page.getByRole('textbox', { name: 'For', exact: true }).fill('Dinner'); await t.draws(30);
-print('--- split form'); print((await page.locator('body').innerText()).split('To an address').slice(-1)[0].slice(0,600)); await t.snap('split-form');
+await t.go('/activity'); await t.draws(10); await t.go('/money'); await t.draws(30);
+await page.getByRole('button', { name: /@trader_87b54b097ba9 asks you/ }).first().click(); await t.draws(20);
+await page.getByRole('button', { name: 'Say no' }).click(); await t.draws(30); await kit.wait(2000); await t.draws(20);
+print(await side(page, 500)); print((await kit.pressable(page)).slice(-250));
