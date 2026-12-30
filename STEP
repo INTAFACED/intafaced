@@ -1,2 +1,2 @@
-await t.go('/money'); await page.waitForTimeout(6000);
-const body = await page.locator('body').innerText(); print(body.slice(body.indexOf('Everything you have'), body.indexOf('Spending\nCan')).slice(0,2600)); await t.snap('money2');
+const body = await page.locator('body').innerText(); const i = body.search(/Your wallet for orders|Wallet for orders\n(?!\$)/); print(body.slice(body.indexOf('Spending\nCan'), body.indexOf('Month by month')+100));
+let k = body.indexOf('in it'); print('>>', body.slice(Math.max(0,k-600), k+200));
