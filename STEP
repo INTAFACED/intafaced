@@ -1,3 +1,3 @@
-globalThis.form = async (side, way) => { await page.goto(kit.PUBLIC + '/trade', { waitUntil: 'domcontentloaded' }); await page.getByText('Ethereum', { exact: true }).first().click(tm); await b(side).click(tm); await S(900); await page.getByText('From my wallet', { exact: true }).last().click(tm); if (way) await b(way).click(tm); await S(800); };
-await form('Buy', 'Regularly'); await page.locator('input:visible').last().fill('50', tm); await S(1500); await b(/^Review/).click(tm); await S(3000); print((await say(900, 'Buy ETH for')).slice(0, 700)); await t.snap('week-review');
-await holdIt(); await done(22, /It is set|It waits|Next|first/); print(count()); await t.snap('week');
+globalThis.form = async (side, way) => { await page.goto(kit.PUBLIC + '/coin/ETH', { waitUntil: 'domcontentloaded' }); await S(2500); await b(side).click(tm); await S(900); await page.getByText('From my wallet', { exact: true }).filter({ visible: true }).last().click(tm); await S(900); if (way) await b(way).click(tm); await S(800); };
+print(await pane()); await t.snap('now');
+await form('Buy', 'Regularly'); await t.snap('form'); print(await say(500));
