@@ -2682,8 +2682,39 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Try long\b/, (d) => (d['intent'] as { action?: string } | undefined)?.action === 'Try trade'],
   [/^Use my own trades\b/, (d) => d['room'] === 'home'],
   [/^No file here\b/, is('paper')],
+  [/^Apply now$/, (d) => d.draft?.do === 'leverage'],
+  [/^Open it$/, is('coin')],
+  [/^Show the .* trade$|^([A-Z] )?Something small\b/, is('line')],
+  [/^Set [\d.,]+ again$/, (d) => d.draft?.do === 'protect'],
+  [/^Set a stop for\b/, is('exit', { what: 'stop' })],
+  [/^Make it smaller$/, (d) => d.draft?.do === 'close'],
+  [/^(Move \S+ (out|to your wallet)|Still move)$/, (d) => d.draft?.do === 'move'],
+  [/^(\S+ s )?to your wallet\b/i, is('move')],
+  [/^Behind your (orders|trades)\b/, is('place', { where: 'trading' })],
+  [/^Can leave now\b/, is('shift', { from: 'trading', to: 'wallet' })],
+  [/^Dollars\b/, is('worth')],
+  [/^((AD )?Account|Frozen)\b/, (d) => d['room'] === 'account'],
+  [/^(Leave|View only)\b/, (d) => d['room'] === 'desk'],
+  [/^What if I’d done it differently\b/, (d) => d['room'] === 'replay'],
+  [/^Wait for a price$/, (d) => d['popup'] === 'search'],
+  [/^Closed [+−]/, (d) => d['room'] === 'desk'],
   // The page before this one, not the first of them all.
   [/^(Back|← )/, (d) => d['back'] === undefined || d['back'] === 1],
+];
+/** Pages about everything: words that name one coin never lead there. */
+const WIDE = ['markets', 'activity', 'money', 'worth', 'people', 'next', 'home', 'account', 'keys', 'search'];
+/** What the window says over itself that such words open on the desk. */
+const WINDOWS: [RegExp, RegExp][] = [
+  [/^What can hurt me\b/, /^What can hurt me/],
+  [/^Desk settings\b/, /^Desk settings/],
+  [/^Manage watchlists\b/, /^Watchlists/],
+  [/^(Change keys|Trading keys|\? Desk keys)\b/, /^Shortcuts/],
+  [/\b(Account details|Trading account)\b/, /account\b/],
+  [/^(Ctrl K |⌘K )?(Search|Find a market)\b/, /^Search/],
+  [/^(Trade picture|Picture)\b/, /^Trade picture/],
+  [/\breview closing\b/, /^Review · Close/],
+  [/^Cancel those$/, /^Review · Cancel/],
+  [/^↑ ↓ Markets$/, /^Markets/],
 ];
 /** What a word sends to the account's own lists and alerts. */
 const SENDS: [RegExp, RegExp][] = [
@@ -3206,6 +3237,9 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         )
           wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
         if (mean && !mean[1](d)) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
+        const coin = thingsIn(says)['coin'];
+        if (coin?.length === 1 && !about(d).length && [d.k, d['room'], d['popup']].some((x) => WIDE.includes(x as string)))
+          wrong.push(`“${says}” names ${coin[0]!} and opens ${JSON.stringify(d)}`);
       }
       if ((opened.length === 1 && opened[0] instanceof Object) || calls.length === 1) {
         const w = plainly(says),
@@ -3213,6 +3247,9 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         if (w.length > 1 && d && !/recorded|ten minutes|receipt|without money|too much|somebody else|can look/.test(screen))
           (LEDS.get(w) ?? LEDS.set(w, new Map()).get(w)!).set(screen, d);
       }
+      const over = WINDOWS.find(([w]) => w.test(says));
+      if (over && !opened.length && !calls.length && !modal()?.contains(b) && !over[1].test(modal() ? wordsOf(modal()!) : ''))
+        wrong.push(`“${says}” opens “${modal() ? wordsOf(modal()!).slice(0, 60) : ''}”`);
       const ends = STANDS.find(([w]) => w.test(says))?.[1],
         stand = here('[aria-label=From],[aria-label=To]').map((x) =>
           wordsOf([...x.querySelectorAll('[aria-checked=true],[aria-pressed=true]')][0] ?? x),
