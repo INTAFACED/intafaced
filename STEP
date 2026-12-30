@@ -1,2 +1,4 @@
-t = PHT; page = PH; const f = page.getByLabel(/How much/).last(); print(await b('Look at it once more').getAttribute('aria-disabled')); await f.fill('', tm); await f.pressSequentially('80'); await S(1500); print(await b('Look at it once more').getAttribute('aria-disabled')); 
-print(await page.evaluate(() => [Object.entries(sessionStorage).filter(([k]) => /wallet/.test(k))]), P.signatures());
+t = PHT; page = PH; await asks();
+await D().getByRole('button', { name: /^Everyday wallet/ }).last().click(tm); await S(1500); await b(/^Use 0x/).click(tm); await S(3500); await hold2(/^Hold to/); await watch(25, /Everyday wallet 0x/); await S(2500); print('NAME AGAIN', await asks(), count(), (await dlg(1500))[0].slice(0, 420));
+await D().getByRole('button', { name: /^Send back/ }).last().click(tm); await S(1500); await page.getByLabel(/How much/).last().fill('80', tm); await S(800); print('off', await b('Look at it once more').getAttribute('aria-disabled')); await b('Look at it once more').click(tm); await S(3500); print((await dlg(1800))[0].slice(100, 500));
+await hold2(/^Hold to/); await watch(25, /Protected money \$0/); await S(1500); print('END', await asks(), count()); await shot('protect-11'); print((await dlg(1500))[0].slice(0, 400));
