@@ -102,7 +102,8 @@ const height = async () => Number(await ask<Hex>(anvil.client, 'eth_blockNumber'
  */
 const states = `${file}.states`;
 async function post(body: string): Promise<Buffer> {
-  const answer = await fetch(anvil.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+  const [headers, signal] = [{ 'content-type': 'application/json' }, AbortSignal.timeout(60_000)];
+  const answer = await fetch(anvil.url, { method: 'POST', headers, body, signal });
   return Buffer.from(await answer.arrayBuffer());
 }
 async function keepStates(): Promise<void> {
