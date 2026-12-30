@@ -21,7 +21,7 @@ import { venueBoundPrice } from '../../venue/venue-price.js';
 import { lossAtStop, openingRefusal, type LimitRefusal } from './run-limits.js';
 import type { NewOrder, PersonKey, RunSignal, SignalOrder, SignalStore, SignalTerms } from './signal-store.js';
 import type { LiveRunEndReason, LiveRunRecord, LiveRunStore } from './store.js';
-import { accountNow, madeSinceOpened, movedAgainst, Unreadable, wholeDay, type AccountNow } from './whole-day.js';
+import { accountNow, madeSinceOpened, movedAgainst, openPosition, Unreadable, wholeDay, type AccountNow } from './whole-day.js';
 
 /** So far from the middle an opening may fill. A trade that costs more than this to get into isn't the one that was tested. */
 const ENTRY_BPS = parseAmount('30');
@@ -64,6 +64,14 @@ export interface SignalRunsDeps {
   readonly largestOrder: Amount | null;
   readonly now: () => Date;
   readonly days?: DayCounter;
+}
+
+/** A position of a run. `stop`: the order at the exchange that closes all of it, and about what that costs from here. Null: nothing protects it. */
+export interface Held {
+  readonly symbol: string;
+  readonly side: 'long' | 'short';
+  readonly size: Amount;
+  readonly stop: { readonly at: Amount; readonly loss: Amount } | null;
 }
 
 type Sent = { readonly is: 'accepted' | 'unknown' } | { readonly is: 'refused'; readonly why: string };
@@ -165,6 +173,27 @@ export class SignalRuns {
         `${ENDED_BECAUSE[reason]} ${closes ? 'What is open is being closed.' : 'What is open stays open, with its stop at the exchange.'}`,
       );
     return stopped;
+  }
+
+  /** What it holds now, and what stands at the exchange for it. */
+  async holds(r: LiveRunRecord): Promise<readonly Held[]> {
+    const venue = await this.deps.door.venue();
+    try {
+      const positions = await this.openOf(venue, r);
+      if (positions.length === 0) return [];
+      const orders = (await venue.openOrders(accountOf(r))).value;
+      return await Promise.all(
+        positions.map(async (position) => {
+          const { covered, lossAtStop: loss, stops } = await openPosition(position, orders, this.feeBps(venue, accountOf(r)));
+          const { symbol, side, size } = position;
+          const at = covered ? (stops[0]?.trigger?.price ?? null) : null;
+          return { symbol, side, size, stop: at === null ? null : { at, loss } };
+        }),
+      );
+    } catch (error) {
+      if (isGone(error)) return [];
+      throw error;
+    }
   }
 
   // What must end it

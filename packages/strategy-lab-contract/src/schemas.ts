@@ -143,11 +143,18 @@ export const trustSchema = z.strictObject({
   says: z.string(),
   checks: z.array(checkSchema),
   /**
-   * Of 100 versions that traded as often, in the same directions and for as long, but began at random moments, so many ended with at least as
-   * much. Each was played through the same candles with the same costs, funding, size and stop, and the same test always gives the same number.
-   * Up to 5 is what the lab wants to see. Null: fewer than 30 trades, which is too few to say.
+   * Of 100 versions that traded as often, in the same directions and for as long, but began at random moments, so many did at least as well.
+   * Each was played through the same candles with the same costs, funding and size, and the same test always gives the same number. None has a
+   * stop or a target, because that would end it earlier than the strategy's own trades; the strategy counts with the lower of its real end
+   * and the end of its own trades played that way too. A version that lost much trades on with the same dollars, as the strategy could. Up to
+   * 5 is what the lab wants to see. Null: nobody can say. There are fewer than 30 trades, or the check `random_moments` is `not_known` and says why.
    */
   luckIn100: count.max(100).nullable().optional(),
+  /**
+   * False: a cost was given lower than anybody really pays, such as no spread and slippage, or no delay. `says` then speaks of a result
+   * "without real costs", the verdict is never `nothing_against_it`, and no run may be started from this test.
+   */
+  realCosts: z.boolean().optional(),
 });
 export type Trust = z.infer<typeof trustSchema>;
 

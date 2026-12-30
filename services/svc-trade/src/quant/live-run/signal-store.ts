@@ -290,6 +290,19 @@ export class SignalStore {
     return rows.map((r) => ({ userId: r.user_id, runId: r.run_id }));
   }
 
+  /** How many of a person's runs may still send something: they trade, or close what they held, or wait for the end of an order. */
+  async working({ userId, venueId, owner }: PersonKey): Promise<number> {
+    const [mine, closing] = await Promise.all([
+      this.sql<{ run_id: string; trades: boolean }[]>`
+        SELECT r.run_id, r.state IN ('signing', 'running', 'unknown') AS trades
+        FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+        WHERE r.user_id = ${userId} AND r.venue_id = ${venueId} AND lower(r.owner) = lower(${owner})`,
+      this.unfinished(),
+    ]);
+    const isClosing = new Set(closing.filter((one) => one.userId === userId).map((one) => one.runId));
+    return mine.filter((one) => one.trades || isClosing.has(one.run_id)).length;
+  }
+
   // The limits
 
   private async versions(db: Db, { userId, runId }: RunKey) {
