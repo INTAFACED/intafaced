@@ -1,13 +1,6 @@
 const f = page.getByRole('form',{name:'Order for SOL-PERP',exact:true});
-await f.getByRole('checkbox',{name:'Post only'}).check();
 const lim = f.getByRole('textbox',{name:'Limit price'});
-for (const px of ['149.95','149.90','149.85']) {
-  await page.getByRole('button',{name:new RegExp('^'+px.replace('.','\\.')+' ')}).first().click();
-  await page.waitForTimeout(700);
-  print(px, 'limit=', await lim.inputValue(), 'postOnly=', await f.getByRole('checkbox',{name:'Post only'}).isChecked());
-}
-await f.getByRole('textbox',{name:'Size'}).fill('300');
-await page.getByRole('button',{name:new RegExp('^149\\.80 ')}).first().click(); await page.waitForTimeout(700);
+await page.getByRole('button',{name:/^149\.97 /}).first().click(); await page.waitForTimeout(700);
 print('after size+pick', await lim.inputValue(), await f.getByRole('checkbox',{name:'Post only'}).isChecked());
 await f.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
 print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,700));
