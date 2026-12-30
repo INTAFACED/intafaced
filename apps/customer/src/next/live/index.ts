@@ -53,6 +53,7 @@ import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
+import { tokenBalance } from './moves/sending/balance';
 import { nodeFor, pay as payFrom } from './moves/sending/pay';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
@@ -61,6 +62,9 @@ import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
+import type { Waiting } from './pay';
+import { payLater } from './pay/later';
+import { watchPayLinks } from './pay/link';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
 import { createLastPicture, liesOf, ofNow, tradesOf } from './last-picture';
@@ -403,6 +407,29 @@ const runsNow = (name: string): Store<boolean> =>
     return rooms.is === 'known' && rooms.value.some((one) => one.name === name);
   });
 const waitsNow = <T>(k: Known<readonly T[]>): readonly T[] => ('value' in k ? k.value : []);
+const payRuns = runsNow('people-pay'),
+  payWaits = kept<readonly Waiting[]>('pay-waits', []);
+const pay = payLater(
+  later(() =>
+    import('./pay').then(({ createPay }) =>
+      createPay({
+        api: () => api.read(),
+        userId,
+        address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+        sign,
+        asksThem,
+        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
+        again: reloadVenueReads,
+        balance: tokenBalance,
+        secrets: kept<Readonly<Record<string, `0x${string}`>>>('pay-links', {}),
+        waits: payWaits,
+        made: kept<readonly { readonly id: string; readonly ends: number }[]>('pay-made', []),
+        runs: payRuns,
+      }),
+    ),
+  ),
+  derive((get) => get(userId) !== null && (get(payRuns) || waitsNow(get(payWaits)).length > 0)),
+);
 const walletRuns = runsNow('onchain'),
   goings = kept<readonly Going[]>('from-wallet-goings', []);
 const fromWallet = fromWalletLater(
@@ -917,6 +944,7 @@ const plug: Plug = {
   lines: oneLine.lines,
   stopSold: createStopSold(soldFrom),
   shared,
+  pay,
   fromWallet,
   holds: orders.holds,
   told: orders.told,
@@ -1029,6 +1057,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
   if (visitor) beginAsVisitor();
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
+  watchPayLinks();
   // An address that opens somebody's account needs all of it: asked for only once that room stands, its answers would come a file later.
   if (!visitor && ['account', 'alerts'].includes(visitAt(location).room))
     for (const one of [person, around, acts]) void one.get().catch(() => undefined);
