@@ -1,9 +1,8 @@
 t = await home('phone'); page=t.page;
+const before = await page.evaluate(()=>Object.keys(localStorage).filter(k=>/request|asks|flight|draft/i.test(k)).map(k=>k.replace(/\.[0-9a-f-]{36}\./,'.')));
+print('stored:', before.join(' '));
+await page.evaluate(()=>Object.keys(localStorage).filter(k=>/request|asks|flight|draft/i.test(k)).forEach(k=>localStorage.removeItem(k)));
+await page.reload(); await page.waitForTimeout(8000);
 await page.getByRole('button',{name:/Protected money|Protect your money/}).first().click(); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:'I lost my main key'}).first().click(); await page.waitForTimeout(6000);
-await page.evaluate(()=>{ navigator.share = (o)=>{ window.__shared=o.url; return Promise.resolve(); }; navigator.clipboard.writeText = (s)=>{ window.__shared=s; return Promise.resolve(); }; });
-await page.getByRole('button',{name:/Send my link|Your link went out/}).click(); await page.waitForTimeout(1500);
-const url = await page.evaluate(()=>window.__shared); print('link', url ? url.replace(/0x[0-9a-fA-F]+/g,'0x…').replace(/=[^&]{12,}/g,'=…') : 'none');
-if (url) { await page.goto(url); await page.waitForTimeout(12000); await t.snap('friend');
-  const b=await page.locator('body').innerText(); print(b.slice(-1500));
-  print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-6).join(' | ')); }
+await page.getByRole('button',{name:'I lost my main key'}).first().click(); await page.waitForTimeout(8000); await t.snap('found-again');
+let b=await page.locator('body').innerText(); print(b.slice(-700));
