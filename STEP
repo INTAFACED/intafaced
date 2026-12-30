@@ -1,4 +1,5 @@
 const say = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
 await t.go('/'); await t.go('/money'); await page.waitForTimeout(5000);
-await page.getByText('Only you have the key').click(); await page.waitForTimeout(4000);
-let s = await say(); print('wallet-page', s.slice(0,1500)); await t.snap('wallet-page');
+await page.locator('[data-vessel="wallet"] .v-head button').click(); await page.waitForTimeout(4000);
+await t.snap('wallet-page');
+print(await page.locator('nav.s-do').allInnerTexts(), 'held?', /held/i.test(await say()));
