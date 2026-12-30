@@ -1,4 +1,7 @@
-print(await t.long('BTC', 100, { limit: 40500, stop: false, send: false }));
-await t.snap('review');
-print(await page.getByRole('dialog').allInnerTexts().then(a=>a.join(' | ').replace(/\s+/g,' ').slice(0,800)));
-print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' / ').slice(-500)));
+let n=0; await page.route('**/api/v1/venue/submit', async route=>{ n++; const r=await route.fetch(); await r.body(); print('forwarded', r.status()); await route.abort('connectionreset'); });
+const dlg=()=>page.getByRole('dialog').allInnerTexts().then(a=>a.join(' | ').replace(/\s+/g,' ').slice(0,700));
+await page.getByRole('button',{name:/^Confirm buy/}).click();
+let last=''; for(let i=0;i<60;i++){ await page.waitForTimeout(500); const x=await dlg(); if(x!==last){ last=x; print((i*0.5)+'s: '+x); await t.snap('lost-'+i).catch(()=>{}); } if(/Exchange answered|Declined/.test(x) && i>20) break; }
+await page.unroute('**/api/v1/venue/submit');
+print('submits', n);
+const b=await kit.venueBook(user); print(kit.bookLine(b));
