@@ -1,1 +1,1 @@
-{"runs":[{"name":"d","laws":"laws.tsx","args":["-t","what a mouse chooses|page that stopped|desk ticket"]}]}
+{"runs":[{"name":"all","laws":"laws.tsx","args":[]},{"name":"r","laws":"reach.tsx","args":[]}]}

@@ -3780,7 +3780,7 @@ it('what a mouse chooses as it goes down, the keyboard chooses too', async () =>
     (p: Plug) => mac(<GlassHome dock={null} under={false} />, p),
     (p: Plug) => mac(<ActivityRoom trail={[]} {...way0} />, p),
     (p: Plug) => mac(<MarketsRoom trail={[]} {...way0} />, p),
-    (p: Plug) => mac(<GlassAccount />, p),
+    (p: Plug) => <Glass plug={p} at={{ room: 'home' }} leave={(v) => void opened.push(v)} href={address} />,
     (p: Plug) => mac(<Stage trail={[{ k: 'coin', id: 'BTC' }]} {...way0} />, p),
   ]) {
     const kinds = new Set<string>();
@@ -3833,7 +3833,8 @@ it('a page that stopped or didn’t come can be opened again and closed', async 
   await press(button('Open it again', box));
   await press(button('Close', box));
   await press(box.querySelector<HTMLElement>('.later-veil')!);
-  expect(did).toEqual(['closed', 'It is here', 'again', 'shut', 'shut']);
+  // Only the page that was broken here on purpose broke.
+  expect([did, broke.splice(0).every((x) => x.startsWith('Error: stopped'))]).toEqual([['closed', 'It is here', 'again', 'shut', 'shut'], true]);
 });
 // Catches: a line of the chart’s own menu that buys where it says sell, at another price than the one that was pointed at, or not at all, a drawing’s bar that does something else, and a line that an arrow moves the other way; the chart’s tests ask its sums and never open its menu.
 it('the desk: what the chart offers at a price happens at that price, and its lines go where the arrows say', async () => {
