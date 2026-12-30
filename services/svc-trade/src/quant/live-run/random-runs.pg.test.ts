@@ -60,7 +60,7 @@ function numbers(seed: number) {
 type Numbers = ReturnType<typeof numbers>;
 
 type Caller = ReturnType<ReturnType<typeof strategyRunsRouter>['createCaller']>;
-type Asked = Parameters<Caller['start']>[0];
+type Asked = Exclude<Parameters<Caller['start']>[0], { source: 'trader' }>;
 type Started = Awaited<ReturnType<Caller['start']>>;
 type Sign = Omit<NonNullable<Started['sign']>, 'step'>;
 type RunSeen = NonNullable<Started['run']>;
