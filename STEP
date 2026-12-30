@@ -1,6 +1,7 @@
-t = await home('phone'); page = t.page;
-await t.go('/follow').catch(e=>print('go: '+e.message.slice(0,100)));
-if (!page.url().includes('follow')) { await page.goto(new URL('/follow', page.url()).href); }
-await page.waitForTimeout(5000);
-print(page.url()); print((await page.locator('body').innerText()).slice(0,900));
-await t.snap('phone-follow');
+print((await page.locator('button, [role=tab]').allInnerTexts()).filter(Boolean));
+print((await page.locator('dl.fo-list').allTextContents()).slice(0,4));
+await t.snap('phone-follow-full');
+await page.getByText('One nobody can say anything about').first().click({timeout:4000}).catch(e=>print('no example button'));
+await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).slice(200,900));
+await t.snap('phone-nobody');
