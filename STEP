@@ -1,10 +1,11 @@
-const ph=await open('phone'), p=ph.page;
-await p.goto(kit.PUBLIC+'/coin/ETH'); await p.waitForTimeout(3500);
-await p.getByRole('button',{name:'Sell',exact:true}).filter({visible:true}).last().tap(); await p.waitForTimeout(2000);
-let d=p.getByRole('dialog').last();
-await d.getByRole('button',{name:/^(Max|All)/}).last().tap(); await p.waitForTimeout(2500);
-const allow=d.getByRole('button',{name:'Allow trading',exact:true}); if(await allow.count()){ await allow.tap(); await p.waitForTimeout(4000); }
-const rv=p.getByRole('dialog').last().getByRole('button',{name:'Review',exact:true}); if(await rv.count()){ await rv.tap(); await p.waitForTimeout(3500); }
-await p.getByRole('button',{name:/^Hold to sell/}).click({delay:1200}); await p.waitForTimeout(6000);
-print((await p.getByRole('dialog').last().innerText()).slice(-500));
-await ph.snap('eth-sold');
+const l=await home('laptop'); const pg=l.page; await pg.bringToFront();
+if(globalThis.__b) { await globalThis.__b.close(); }
+await pg.goto(kit.PUBLIC+'/home'); await pg.waitForTimeout(2500);
+for (const words of ['alert btc 61000','alert eth 3100']) {
+ print(await l.ask?.(words) ?? await t.ask(words));
+ await pg.keyboard.press('Enter'); await pg.waitForTimeout(3000);
+ print('after enter:', (await pg.locator('.found, .inkbody').filter({visible:true}).last().innerText().catch(()=>'(closed)')).slice(0,300));
+ await pg.keyboard.press('Escape'); await pg.waitForTimeout(500); await pg.keyboard.press('Escape');
+}
+print(await t.ask('btc alert'));
+await l.snap('alert-menu');
