@@ -30,8 +30,23 @@ const drawn = { accountValueHistory: [[NOW - 100 * DAY, '1000.0']], pnlHistory: 
 const ANSWERS: Readonly<Record<string, unknown>> = {
   allPerpMetas: [{ universe: [{ name: 'BTC' }], collateralToken: 0 }],
   clearinghouseState: { time: NOW, marginSummary: { accountValue: '1000.0' }, assetPositions: [] },
-  userFills: trades(1_200),
+  userFills: trades(2_000),
+  userTwapSliceFills: trades(2_000).map((fill, twapId) => ({ twapId, fill: { ...fill, tid: 10_000 + twapId } })),
   portfolio: ['day', 'week', 'month', 'allTime', 'perpDay', 'perpWeek', 'perpMonth', 'perpAllTime'].map((name) => [name, drawn]),
+};
+
+/** What the exchange counts for a question, and one more for every twenty lines of its answer. */
+const WEIGHS: Readonly<Record<string, number>> = { clearinghouseState: 2, spotClearinghouseState: 2, userRole: 60 };
+const HAS_LINES = /^user(Fills|TwapSliceFills|NonFunding|Funding)/;
+const LATEST = { userFillsByTime: 'userFills', userTwapSliceFillsByTime: 'userTwapSliceFills' } as Record<string, string>;
+const timeOf = (row: object): number => Number(Reflect.get('fill' in row ? Object(row.fill) : row, 'time'));
+const answerTo = ({ type, startTime = 0, endTime = NOW }: { type: string; startTime?: number; endTime?: number }): unknown => {
+  const rows = ANSWERS[LATEST[type] ?? type] ?? [];
+  if (!LATEST[type] || !Array.isArray(rows)) return rows;
+  return rows
+    .filter((row) => timeOf(row) >= startTime && timeOf(row) <= endTime)
+    .reverse()
+    .slice(0, 2_000);
 };
 
 let server: http.Server | null = null;
@@ -59,6 +74,11 @@ it('twenty people who look at once share one small part of each minute, and a ch
       return { ok: true, status: 200, text: async () => '[]' };
     },
   });
+  // What this reader asks beside the prices, counted as the exchange counts it: once the answer is there, whatever was set aside for it.
+  const count = (type: string, answer: unknown) => {
+    const lines = HAS_LINES.test(type) && Array.isArray(answer) ? Math.ceil(answer.length / 20) : 0;
+    if (type !== 'allPerpMetas') past.push({ atMs: Date.now(), weight: (WEIGHS[type] ?? 20) + lines });
+  };
   const turns = new Set<string>();
   const addresses = new AddressReader({
     clock: Date.now,
@@ -66,11 +86,15 @@ it('twenty people who look at once share one small part of each minute, and a ch
       held: (ms) => reader.held(ms),
       room: async (weight, turn, signal) => {
         turns.add(turn);
-        await reader.room(weight, turn, signal);
-        past.push({ atMs: Date.now(), weight });
+        return reader.room(weight, turn, signal);
       },
     },
-    fetch: async (_url, { body }) => ({ ok: true, status: 200, text: async () => JSON.stringify(ANSWERS[JSON.parse(body).type] ?? []) }),
+    fetch: async (_url, { body }) => {
+      const question = JSON.parse(body);
+      const answer = answerTo(question);
+      count(question.type, answer);
+      return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
+    },
   });
   const answers = traderPast({ addresses, prices: reader, listed: () => [], book: () => Promise.reject(new Error('no book')), dexs: [] });
   server = http.createServer((req, res) => void answers(req, res));
@@ -105,9 +129,11 @@ it('twenty people who look at once share one small part of each minute, and a ch
       past.filter((one) => one.atMs >= atMs && one.atMs < atMs + MINUTE).reduce((all, { weight }) => all + weight, 0),
     ),
   );
-  // `follow` in packages/market-reader/src/info.ts: of 1,200 points a minute. The list of all markets is everybody's, and read once an hour.
-  expect(most).toBeLessThanOrEqual(300 + 20);
+  // `follow` in packages/market-reader/src/info.ts: of 1,200 points a minute. Each of them has two full lists, which cost
+  // six times what the question did.
+  expect(most).toBeLessThanOrEqual(300);
   expect(past.length).toBeGreaterThan(PEOPLE * 6);
+  expect(past.filter(({ weight }) => weight === 120).length).toBeGreaterThanOrEqual(PEOPLE * 2);
   expect([...turns].sort()).toEqual(['first', 'follow']);
   expect(Math.max(...waited)).toBeLessThanOrEqual(1_000);
   reader.close();
