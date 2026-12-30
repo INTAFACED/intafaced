@@ -1,7 +1,4 @@
-const form = page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
-await form.getByText('Details',{exact:true}).click();
-await page.getByRole('button',{name:/Cross · 1×/}).first().click();
-await t.draws?.(10);
-const d = page.getByRole('dialog').last();
-print(await d.innerText().catch(()=> 'nodialog'));
-await t.snap('lev');
+await page.getByRole('button',{name:'Margin mode and leverage',exact:true}).click();
+const d = page.getByRole('dialog',{name:'Margin mode and leverage',exact:true});
+print(await d.innerText());
+print((await d.getByRole('button').allInnerTexts()).join(' | '));
