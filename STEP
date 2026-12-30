@@ -1,4 +1,10 @@
 const pg = globalThis.__pg;
-await pg.goto(new URL('/home',page.url()).href); await pg.waitForTimeout(10000);
-print(await pg.evaluate(()=>[...document.querySelectorAll('button,[role=combobox],input')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.placeholder||e.innerText).filter(x=>/search|say|safe|ask/i.test(x||''))));
-await pg.screenshot({path:'/tmp/bl203/gh/phone-home.png'});
+const box = pg.getByRole('combobox').first();
+const kept = () => pg.evaluate(()=>Object.keys(localStorage).filter(k=>/\.command$/.test(k)).map(x=>localStorage.getItem(x)).join(' ## '));
+for (const l of ['split the dinner bill with zzqcz','share the dinner bill with zzqcz','ask zzqcz for the taxi money','zzqcz owes me 20','pay zzqcz 5','open bitcoin']) {
+  await box.click(); await pg.waitForTimeout(500); await box.fill(l); await pg.waitForTimeout(900);
+  if (l.startsWith('pay ')||l.startsWith('open')||l.startsWith('split')) await pg.keyboard.press('Enter'); await pg.waitForTimeout(2000);
+  await pg.screenshot({path:'/tmp/bl203/gh/phone-'+l.replace(/\W+/g,'-')+'.png'});
+  await pg.goto(new URL('/home',page.url()).href); await pg.waitForTimeout(8000);
+}
+print('phone stored: '+await kept());
