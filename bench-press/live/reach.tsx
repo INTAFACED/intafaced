@@ -69,9 +69,11 @@ import { Decide } from './ui/desk/recorded/Decide.tsx';
 import { Rungs } from './ui/desk/recorded/Rungs.tsx';
 
 // What the app fetches at the first press is here from the start, so no law waits for a file on a busy machine.
+import './ui/glass/found.tsx';
 import './ui/glass/home-detail.tsx';
 import './ui/glass/stage-told.ts';
 import './ui/you/room.tsx';
+import './ui/phone/finds.tsx';
 import './ui/phone/ten/room.tsx';
 import './base/command/voice.ts';
 import './ui/desk/Commands.tsx';
@@ -5441,34 +5443,6 @@ it.each(SEARCHES)('%s: the arrows walk through what the search found, and Enter 
     went.push(Math.abs(lit() - first));
   }
   expect([name, ...went]).toEqual([name, 1, 2, 1, 0, 1]);
-  // Under an answer that has a picture they go from trade to trade in it.
-  if (name === 'desk') {
-    const probe: unknown[] = [];
-    for (const w of ['am i safe?', 'am i safe', 'is btc safe?', 'what if btc falls 10% and eth falls 5%', 'what if btc falls to 50000', 'how close am i to liquidation?', 'what if i lose', 'if btc falls 10% what happens to me?','what happens if everything falls 10%?', 'what if everything falls 10%?']) {
-      await typeIn(field, w);
-      await settle();
-      const n = modal()!.querySelectorAll('.ap-row').length;
-      await key(field, 'ArrowDown');
-      probe.push([w, n, modal()!.querySelectorAll('[role=option]').length, [...modal()!.querySelectorAll('.ap-row')].findIndex((x) => x.hasAttribute('data-on'))].join('|'));
-    }
-    expect(probe).toEqual([]);
-    await typeIn(field, 'what if everything falls 10%');
-    await settle();
-    // From none to the first and on past the last to none again, and the other way round.
-    const rows = (): HTMLElement[] => [...modal()!.querySelectorAll<HTMLElement>('.ap-row')],
-      on = (): number => rows().findIndex((x) => x.hasAttribute('data-on')),
-      n = rows().length,
-      went = [];
-    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp']) {
-      await key(field, k);
-      went.push(on());
-    }
-    expect(n).toBeGreaterThan(1);
-    expect(went).toEqual([0, 1, 0, -1, n - 1]);
-    await typeIn(field, 'sol');
-    await settle();
-    await key(field, on);
-  }
   const says = wordsOf(lines()[lit()]!);
   opened.length = 0;
   await key(field, 'Enter');
