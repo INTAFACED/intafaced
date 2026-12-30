@@ -1,5 +1,15 @@
 const p = (await home('phone')).page;
 await p.getByText('Test an idea', { exact: true }).first().click();
-await p.waitForTimeout(3000);
-const x = await p.locator('body').innerText();
-print(x.slice(x.indexOf('Test an idea'), x.indexOf('Test an idea')+1500));
+await p.waitForTimeout(2500);
+await p.getByText('On BTC · 1 try').first().click();
+await p.waitForTimeout(4000);
+await p.getByRole('button', { name: 'Let it trade anyway' }).first().evaluate(b=>b.click());
+await p.waitForTimeout(2500);
+const d = p.locator('[aria-label="Let it trade by itself"]').first();
+await d.getByRole('button', { name: 'I know it lost money' }).click();
+for (const [i,v] of [[0,'500'],[1,'1500'],[2,'100'],[3,'200']]) await d.locator('input').nth(i).fill(v);
+await d.getByRole('button', { name: 'I want them that large' }).click();
+const look = async () => [await d.locator('input').nth(1).inputValue(), await d.getByRole('button', { name: 'I want them that large' }).evaluateAll(a=>a.map(b=>b.getAttribute('aria-pressed'))), await d.getByRole('button', { name: 'Let it trade', exact: true }).isDisabled()];
+print(await look());
+for (const v of ['1800','900','1500']) { await d.locator('input').nth(1).fill(v); await p.waitForTimeout(600); print(await look()); }
+await (await home('phone')).snap('phone-form');
