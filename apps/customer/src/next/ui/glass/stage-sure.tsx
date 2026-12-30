@@ -652,7 +652,7 @@ const Later = ({ told }: { told: ReturnType<typeof useLost>['told'] }): JSX.Elem
 /** The answer was lost: this page stays until the engine knows, and then says it. It never says by itself that something went through. */
 export function Lost({
   market,
-  words,
+  words: pending,
   since,
   only,
   review,
@@ -667,7 +667,7 @@ export function Lost({
   presses?: readonly string[];
   atOnce?: string | undefined;
 }): JSX.Element {
-  const { all, told, name, sub } = useLost(market, since, only, review ? [review] : presses);
+  const { all, told, name, sub, words } = useLost(market, since, only, review ? [review] : presses, pending, atOnce);
   return (
     <div className={`slip${all ? '' : ' bad'}`} role="status">
       <i className={`mark${all ? ' plain' : ''}`}>
@@ -676,8 +676,7 @@ export function Lost({
       <h2>{name}</h2>
       <small>{sub}</small>
       <hr />
-      {all || !words ? null : <Say warn>{plain(words)}</Say>}
-      {all && atOnce ? <Say warn>{plain(atOnce)}</Say> : null}
+      {words ? <Say warn>{plain(words)}</Say> : null}
       <Later told={told} />
     </div>
   );

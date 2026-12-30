@@ -652,7 +652,9 @@ export function useLost(
   since: number,
   only = false,
   presses?: readonly string[],
-): { all: boolean; told: readonly Told[]; name: string; sub: string } {
+  pending?: string,
+  atOnce?: string,
+): { all: boolean; words: string | undefined; told: readonly Told[]; name: string; sub: string } {
   const plug = usePlug(),
     holds = useKnown(plug.holds),
     answers = useKnown(only ? plug.became : filteredAnswers(plug)) ?? [],
@@ -668,6 +670,8 @@ export function useLost(
   useHeard(plug, told);
   return {
     all,
+    // Replace only the unanswered part. A refusal received alongside it still stands.
+    words: all ? atOnce : pending,
     told,
     name: all ? 'There is an answer now' : told.length && !market ? 'Not every answer is here yet' : 'No answer yet',
     sub: all ? timeWords(Math.max(...told.map((x) => x.at)), { hour: '2-digit', minute: '2-digit' }) : 'We are finding out',
@@ -717,7 +721,7 @@ function CloseRest({ rest }: { rest: ReturnType<typeof useLeftOpen> }): JSX.Elem
 }
 export function Lost({
   market,
-  words,
+  words: pending,
   since,
   only,
   review,
@@ -736,14 +740,13 @@ export function Lost({
 }): JSX.Element {
   const plug = usePlug(),
     b = market ? baseOf(plug, market) : '',
-    { all, told, name, sub } = useLost(market, since, only, review ? [review] : presses);
+    { all, told, name, sub, words } = useLost(market, since, only, review ? [review] : presses, pending, atOnce);
   return (
     <>
       <Head face={all && b ? <Face of={b} /> : <Sign of={all ? 'clock' : 'warn'} />} name={name} sub={sub} />
       <div className="body">
         <div role="status">
-          {all || !words ? null : <Words warn>{plain(words)}</Words>}
-          {all && atOnce ? <Words warn>{plain(atOnce)}</Words> : null}
+          {words ? <Words warn>{plain(words)}</Words> : null}
           {told.map((x) => (
             <Words key={`${x.market}:${x.at}:${x.review ?? ''}`} warn={!x.reached}>
               {plain(x.words)}
