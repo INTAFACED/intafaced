@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
 import { cell } from '../../live/cell.ts';
 import type { Entry } from '../../base/desk-entry.ts';
 import type { Known, Market, Plug } from '../../plug.ts';
+import type { Money, MoneyPreview, Somebody } from '../../plug/money.ts';
 import type { House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
 
@@ -242,6 +243,30 @@ test('offline the line says that the search didn’t load, keeps the words and a
 });
 
 const said = (): string => box.querySelector('.found')?.textContent ?? '';
+// Catches: Enter opening a second form instead of leaving the reason visible.
+test('a payment waiting for the account keeps its source and stays in search', async () => {
+  const empty = cell(known([])),
+    words = 'Reading your account.';
+  plug.money = partial<Money>({
+    places: empty,
+    ways: empty,
+    moves: empty,
+    gaps: empty,
+    statements: empty,
+    mayLeave: cell(known('0')),
+    people: cell(known([partial<Somebody>({ name: 'Mira', address: '0x' + '12'.repeat(20) })])),
+    preview: () => partial<MoneyPreview>({ problems: [{ weight: 'stops', field: 'account', words }] }),
+  });
+  type('send 5 from trading to Mira');
+  await comes();
+  await passes(1000);
+  expect(said()).toContain('from trading');
+  expect(said()).toContain(words);
+  expect(box.querySelector('[role=option][aria-disabled=true]')).toBeTruthy();
+  key('Enter');
+  expect(open).not.toHaveBeenCalled();
+  expect(said()).toContain(words);
+});
 // Catches: a question asked before the file that answers questions is here being dropped, or read as an instruction. The cases above type names of coins.
 test('a question typed before its answers are here waits for them, and Enter does nothing with it meanwhile', async () => {
   type('am i safe?');

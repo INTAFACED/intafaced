@@ -921,19 +921,7 @@ function moneyLine(s: Seen, text: string): Row | null {
       .replace(/[.!?]+$/, '')
       .replace(/(?:^|,?\s+)please$/i, '')
       .trim(),
-    made = (title: string, note: string, off: string | null, draft?: MoneyDraft): Row => ({
-      id: 'money',
-      title,
-      note,
-      word: null,
-      thing: { is: 'step' },
-      off,
-      means: `money|${JSON.stringify(draft ?? null)}`,
-      typed: true,
-      acts: draft && !off ? [{ id: 'review', title: 'Review', do: sendMoney(s, draft) }] : [],
-    });
-  const amount = a[2] ? ('all' as const) : num(a[3] ?? '');
-  if (!amount) return made(cap(verb), `${verb} 100`, 'How much?');
+    amount = a[2] ? ('all' as const) : num(a[3] ?? '');
   // Margin commands belong to the position. A blocked payment must never become a trade.
   if (/^(withdraw|take out)$/.test(verb) && /^margin(?:\s+from\s+(?:my\s+)?[\w:/-]+)?$/i.test(rest) && !/0x/i.test(rest)) return null;
   const place = (x: string) => {
@@ -951,7 +939,22 @@ function moneyLine(s: Seen, text: string): Row | null {
   const tail = source.slice(asset?.length ?? 0).trim();
   const from = place(tail.replace(/^from\s+/i, '')),
     who = behind?.trim() ?? '',
-    to = place(who);
+    to = place(who),
+    // A form may fill in a missing amount or name. A source or conflicting directions stay with this command.
+    routed = !!from || (Boolean(tail) && behind !== undefined) || extra !== undefined,
+    made = (title: string, note: string, off: string | null, draft?: MoneyDraft): Row => ({
+      id: 'money',
+      title,
+      note,
+      word: null,
+      thing: { is: 'step' },
+      off,
+      means: `money|${JSON.stringify(draft ?? null)}`,
+      ...((draft || routed) && { moneyRoute: true as const }),
+      typed: true,
+      acts: draft && !off ? [{ id: 'review', title: 'Review', do: sendMoney(s, draft) }] : [],
+    });
+  if (!amount) return made(cap(verb), `${verb} 100`, 'How much?');
   // Consume the whole instruction before offering any default route.
   if (
     (tail && !from) ||
@@ -985,11 +988,14 @@ function moneyLine(s: Seen, text: string): Row | null {
     where = `from ${PLACE.find((p) => p[1] === source)![2]} to ${PLACE.find((p) => p[1] === target)![2]}`;
   }
   const p = money.preview(draft),
-    stop = p.problems.find((x) => x.weight === 'stops')?.words ?? null;
+    stop = p.problems.find((x) => x.weight === 'stops')?.words ?? null,
+    leaves = draft.do === 'send' ? `from ${PLACE.find((p) => p[1] === draft.from)![2]}` : null;
+  // Home and the phone show the reason in place of the note when stopped.
+  if (stop && leaves) where = `${leaves} ${where}`;
   return made(
     `${draft.do === 'send' ? 'Send' : draft.from === 'trading' && draft.to === 'wallet' ? 'Withdraw' : 'Move'} ${shown} ${where}`,
     [
-      draft.do === 'send' && `from ${PLACE.find((p) => p[1] === draft.from)![2]}`,
+      !stop && leaves,
       p.arrives && `${cash(p.arrives, false, 8)} ${coin} arrives`,
       p.fee && !isZero(p.fee) && `fee ${cash(p.fee, false, 8)}`,
       p.takes && `about ${p.takes < 90 ? `${p.takes} s` : `${Math.round(p.takes / 60)} min`}`,

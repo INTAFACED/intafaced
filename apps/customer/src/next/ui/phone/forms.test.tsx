@@ -2,13 +2,27 @@
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
-import type { Account, Draft, Holding, Known, Live, Market, OrderRecord, Plug, Preview, Quote, UsualKept, Who } from '../../plug.ts';
+import type {
+  Account,
+  Draft,
+  Holding,
+  Known,
+  Live,
+  Market,
+  OrderRecord,
+  Plug,
+  Position,
+  Preview,
+  Quote,
+  UsualKept,
+  Who,
+} from '../../plug.ts';
 import type { Alert, Alerts, Asset, Done, Swap } from '../../plug/markets.ts';
 import type { Gap, Money, MoneyPreview, MoneyReviewed, Move, Way } from '../../plug/money.ts';
 import { HouseIs, useStepOf, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { Opens } from './opens.ts';
-import { AlertForm, Amount, End, GoBar, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
+import { AlertForm, Amount, End, GoBar, MarginForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { PhoneSureMoney } from './sure.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -786,5 +800,95 @@ test('an alert that could not be taken away leaves the form usable, and its word
     act(() => root.unmount());
     box.remove();
     localStorage.clear();
+  }
+});
+
+// Catches: a pick under the margin of an open trade that emptied the amount instead of filling it, or that lost its mark at the next price (#20302).
+test('a pick of margin stands in the amount and stays marked while the price moves, until somebody types', () => {
+  const partial = <T,>(some: Partial<T>): T => some as T,
+    live = <T,>(value: T): Live<T> => {
+      const now = { is: 'known', value, at: 1 } as const;
+      return { read: () => now, watch: () => () => undefined };
+    },
+    none = live([]),
+    market = partial<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', kind: 'perp', open: true, priceStep: () => '1' }),
+    asset = live(
+      partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', main: 'BTC-PERP', markets: ['BTC-PERP'], future: 'BTC-PERP' }),
+    ),
+    trade = partial<Position>({
+      market: 'BTC-PERP',
+      side: 'long',
+      size: '0.01',
+      entry: '100000',
+      leverage: '10',
+      margin: '400',
+      marginMode: 'isolated',
+    }),
+    // What a pick comes to follows the price, as it does at the exchange.
+    comes: Record<string, string> = { '70000': '30', '80000': '130', '69930': '29.44', '79920': '129.3' };
+  let quote = live(partial<Quote>({ mark: '100000' }));
+  const plug = partial<Plug>({
+      mode: 'test',
+      account: live(partial<Account>({ equity: '1000', free: '600', marginUsed: '400' })),
+      positions: live([trade]),
+      orders: none,
+      holdings: none,
+      fills: none,
+      markets: live([market]),
+      quote: () => quote,
+      candles: () => Object.assign(live([]), { older: async () => false }),
+      marginFor: (_, price) => (comes[price] ? { change: 'take', amount: comes[price] } : null),
+      preview: (draft) =>
+        partial<Preview>({
+          problems: [],
+          liquidation: { before: '65000', after: '75000' },
+          ownMargin: {
+            asset: 'USDC',
+            most: '250.5',
+            keeps: '100',
+            before: { margin: '400', free: '600' },
+            after: draft.do === 'margin' && Number(draft.amount) ? { margin: '270', free: '730' } : null,
+          },
+        }),
+      daily: partial<NonNullable<Plug['daily']>>({ asset: () => asset, assets: none }),
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    show = () =>
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug: { ...plug } })}>
+            <MarginForm id="BTC" market="BTC-PERP" way="take" at={0} />
+          </HouseIs.Provider>,
+        ),
+      ),
+    field = () => box.querySelector<HTMLInputElement>('input[aria-label="Take out of this trade"]')!,
+    button = (word: string) => [...box.querySelectorAll('button')].find((b) => b.textContent === word)!,
+    marked = () => [...box.querySelectorAll('.f-amount + .f-chips button[aria-pressed="true"]')].map((b) => b.textContent);
+  try {
+    show();
+    expect(marked()).toEqual([]);
+    act(() => button('20%').click());
+    expect(field().value).toBe('130');
+    expect(marked()).toEqual(['20%']);
+    // The price moves: what was picked keeps its amount and its mark.
+    quote = live(partial<Quote>({ mark: '99900' }));
+    show();
+    expect(field().value).toBe('130');
+    expect(marked()).toEqual(['20%']);
+    act(() => button('Most').click());
+    expect(field().value).toBe('250.5');
+    expect(marked()).toEqual(['Most']);
+    type(field(), '40');
+    expect(field().value).toBe('40');
+    expect(marked()).toEqual([]);
+    // The other way begins empty, with nothing marked.
+    act(() => button('Most').click());
+    act(() => button('Add margin').click());
+    expect(box.querySelector<HTMLInputElement>('input[aria-label="Put into this trade"]')!.value).toBe('');
+    expect(marked()).toEqual([]);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
   }
 });

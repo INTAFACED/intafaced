@@ -341,6 +341,8 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   if (ACCOUNT.test(t)) return [];
   const hit = DEEDS.find(([, re]) => re.test(t));
   if (!hit) return [];
+  // A named source belongs to the command. Neither the address form nor its recipient picker can carry it.
+  if ((hit[0] === 'send' || hit[0] === 'withdraw' || hit[0] === 'add') && /\b(?:from|out of)\b/i.test(typed)) return [];
   // Never turn a withdrawal with a stray address into a transfer to the person's own wallet.
   if (
     hit[0] === 'withdraw' &&

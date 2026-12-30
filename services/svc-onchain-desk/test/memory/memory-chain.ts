@@ -21,6 +21,7 @@ import {
   type Header,
   type Price,
 } from '../../src/chain/chain.js';
+import { NETWORK } from '@intafaced/onchain-desk-contract';
 import { COW, TOKENS, tokenAt, type Token } from '../../src/chain/network.js';
 import { ACCOUNTS_ABI, COMPOSABLE_ABI, POLLER_ABI, REPEAT_ABI, SETTLEMENT_ABI, TOKEN_ABI } from '../../src/cow/abi.js';
 import { BALANCE_ERC20, digestInUid, DOMAIN, KIND_SELL, uidOf } from '../../src/cow/order.js';
@@ -71,7 +72,7 @@ export const uidOnChain = (o: CowOrderOnChain, owner: Address): Hex =>
 
 const lower = <T extends string>(text: T): T => text.toLowerCase() as T;
 const FINAL_AFTER = 768n;
-export const REPEAT: Address = '0x00000000000000000000000000000000000e9ea7';
+export const REPEAT: Address = lower(NETWORK.ours.repeatOrder);
 const BPS = 10_000n;
 
 interface Schedule {
