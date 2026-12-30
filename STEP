@@ -1,3 +1,4 @@
-const p = t.page; print(Math.round((Date.now() - t0) / 1000), await txt(p, '.fo-looks'));
-const l = p.locator('.fo-looks button'); await l.nth(2).click(); await kit.wait(1500);
-print(await txt(p, '.fo-hero')); await t.snap('e-good');
+const p = t.page; const l = p.locator('.fo-looks button');
+await l.nth(1).click(); await kit.wait(1500); print(await txt(p, '.fo-hero')); await t.snap('f-bad');
+await p.getByRole('button', { name: 'See it with their open trades joined' }).click().catch((e) => print('no try'));
+await kit.wait(6000); print(Math.round((Date.now() - t0) / 1000), await txt(p, '.fo-looks')); await t.snap('f-joined');
