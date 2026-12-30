@@ -212,6 +212,9 @@ describe('an address from before', () => {
     expect(hrefOf({ room: 'replay' })).toBe('/replay');
     expect(visitAt({ pathname: '/follow', search: '' })).toEqual({ room: 'follow' });
     expect(hrefOf({ room: 'follow' })).toBe('/follow');
+    // The address a notice carries: the answer it tells of, not only the room.
+    expect(at('/follow?look=l1')).toEqual({ room: 'follow', part: 'l1' });
+    expect(hrefOf({ room: 'follow', part: 'l1' })).toBe('/follow?look=l1');
     expect(visitAt({ pathname: '/lab', search: '?symbol=ETH-PERP&run=1' })).toEqual({ room: 'lab', market: 'ETH-PERP' });
     expect(hrefOf({ room: 'lab', market: 'ETH-PERP' })).toBe('/lab?symbol=ETH-PERP');
     expect(hrefOf({ room: 'lab' })).toBe('/lab');

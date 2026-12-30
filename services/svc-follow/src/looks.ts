@@ -36,6 +36,8 @@ export interface LooksOptions {
   readonly appFeeBps: Amount;
   /** What went wrong, without a word about whose past it was. */
   readonly warn: (what: string) => void;
+  /** One is over, and its person may have to be told. */
+  readonly over?: () => void;
   readonly clock?: () => number;
   readonly againMs?: number;
 }
@@ -141,7 +143,12 @@ export class Looks {
     const tries = await store.tried(look.id, againMs);
     if (tries === null) return;
     this.warn(error);
-    if (tries >= TRIES) await store.fail(look.id, FAILED);
+    if (tries >= TRIES) await this.fail(look);
+  }
+
+  private async fail({ id }: Waiting): Promise<void> {
+    await this.options.store.fail(id, FAILED);
+    this.options.over?.();
   }
 
   /** Those whose time came after the line was found empty are among them, or nobody would wake up for them. */
@@ -161,7 +168,7 @@ export class Looks {
     const { store } = this.options;
     for (let look = await store.next(quick); look && !this.stopped.signal.aborted; look = await store.next(quick)) {
       if (look.tries >= TRIES) {
-        await store.fail(look.id, FAILED);
+        await this.fail(look);
         continue;
       }
       this.asks = 0;
@@ -280,6 +287,7 @@ export class Looks {
   /** Another question about the same trader that waited goes on at once. */
   private async done(look: Waiting, end: End): Promise<void> {
     await this.options.store.finish(look.id, end);
+    this.options.over?.();
     this.wake();
   }
 

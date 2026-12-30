@@ -46,6 +46,7 @@ Publishes none. `src/event-wiring-matrix.ts` must match `src/events.ts`.
 - bank: `intafaced.bank.personal_transfer.posted` (`notify-personal-transfer-posted`)
 - pay: `intafaced.pay.deposit_credit.posted` (`notify-pay-deposit-credit-posted`)
 - agents: `intafaced.agents.usage_alert.crossed` (`notify-agent-usage-alert`), `intafaced.agents.alert.triggered` (`notify-agent-alert-fired`), `intafaced.agents.approval.requested` (`notify-agent-approval-requested`), `intafaced.agents.run.completed` (`notify-agent-run-completed`), `intafaced.agents.action.rejected` (`notify-agent-action-rejected`), `intafaced.agents.action.completed` (`notify-agent-action-completed`)
+- follow: `intafaced.follow.look.completed` (`notify-follow-look-completed`, push-only to users who allowed push)
 - support: `intafaced.support.ticket.resolved` (`notify-support-ticket-resolved`)
 - ledger: `intafaced.ledger.freeze.updated` (`notify-ledger-freeze-updated`)
 - core-ops: `intafaced.core-ops.reconciliation_alert.opened` (`notify-recon-alert-opened`), `intafaced.core-ops.reconciliation_alert.updated` (`notify-recon-alert-updated`), `intafaced.core-ops.reconciliation_alert.resolved` (`notify-recon-alert-resolved`), `intafaced.core-ops.reconciliation_alert.accepted` (`notify-recon-alert-accepted`)

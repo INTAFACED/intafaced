@@ -1233,6 +1233,9 @@ importers:
       '@intafaced/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@intafaced/events':
+        specifier: workspace:*
+        version: link:../../packages/events
       '@intafaced/feature-kit':
         specifier: workspace:*
         version: link:../../packages/feature-kit

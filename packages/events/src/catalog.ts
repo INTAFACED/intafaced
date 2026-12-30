@@ -660,6 +660,21 @@ export const agentRunCompleted = defineEvent(
   'A background run of an agent session finished. Published once per run, so the person is told once.',
 );
 
+export const followLookCompleted = defineEvent(
+  'follow',
+  'look',
+  'completed',
+  1,
+  z.object({
+    lookId: z.string().guid(),
+    userId: userIdSchema,
+    /** `failed`: their past could not be read. That nobody can say what it would have left is an answer. */
+    outcome: z.enum(['answered', 'failed']),
+    askedAt: z.string().datetime(),
+  }),
+  'What following a trader would have left is worked out, or could not be read, and the person who asked wasn’t looking. Published once per look. At whom they looked is their own matter and stands nowhere in it.',
+);
+
 export const p2pOfferCreated = defineEvent(
   'p2p',
   'offer',
@@ -1493,6 +1508,7 @@ export const EVENT_CATALOG = {
   agentAlertFired,
   agentApprovalRequested,
   agentRunCompleted,
+  followLookCompleted,
   p2pOfferCreated,
   p2pEscrowLocked,
   p2pEscrowReleased,
