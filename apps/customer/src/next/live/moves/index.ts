@@ -10,7 +10,7 @@ import * as market from '../market';
 import { PRICE_LIVES_MS } from '../orders/facts';
 import { ourWayOut } from '../orders/so-far';
 import { feeFirst, feeWords, refusedAs, type Refusal } from '../orders/words';
-import { compare, dec, ZERO } from '../../../data/decimal';
+import { dec, ZERO } from '../../../data/decimal';
 import { api, listing, read, userId, type Reading } from '../services';
 import { derive, has, type Answer, type Get, type Store } from '../store';
 import { createCoinStops, type CoinNow } from './coin-stops';
