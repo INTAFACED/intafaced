@@ -1,5 +1,8 @@
-await page.getByRole('button', { name: 'Let it trade anyway' }).first().click();
-await page.waitForTimeout(3000);
 const d = page.locator('[aria-label="Let it trade by itself"]').first();
-print((await d.innerText()).slice(0, 3000));
-await t.snap('start-form');
+await d.getByRole('button', { name: 'I know it lost money' }).click();
+const f = d.locator('input');
+for (const [i,v] of [[0,'500'],[1,'1500'],[2,'100'],[3,'200']]) await f.nth(i).fill(v);
+await page.waitForTimeout(1500);
+const txt = await d.innerText();
+print(txt.slice(txt.indexOf('How much may it use?')));
+await t.snap('form-far');
