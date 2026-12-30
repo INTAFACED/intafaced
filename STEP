@@ -1,6 +1,5 @@
-await page.mouse.move(600, 300);
-await page.getByRole('button', { name: 'Edit exits' }).click(); await page.waitForTimeout(1500);
-let d = page.getByRole('dialog').last();
-await d.getByRole('button', { name: 'Close half', exact: true }).click(); await page.waitForTimeout(1500);
-print('---CLOSEHALF', (await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0, 900));
-await t.snap('close-half-review');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const p = await home('phone');
+await p.page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await p.page.waitForTimeout(5000);
+await p.snap('coin');
+let x = await p.page.locator('body').innerText(); print(x.slice(0, 1800));
