@@ -227,7 +227,7 @@ describe('a result nobody can be sure of', () => {
     expect(startsWords(unsure)).toEqual(['2 of 3', 'days ended above $1,000 by what is known, none of them surely.']);
     expect(startRests(unsure, open)).toBe(' by what is known');
     expect(startRests(unsure, lost)).toBe(' by what is known');
-    expect(slowerWords(unsure)).toBe('If you were slower, at worst by what is known');
+    expect(slowerWords(unsure)).toBe('If slower, at worst by what is known');
     // Also where the answer is sure and only this one day isn't.
     expect(startRests(strange, open)).toBe(' by what is known');
     // The control: where all of it is known, the worst is the worst. Few trades make no price less known.
