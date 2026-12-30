@@ -187,7 +187,7 @@ export const nothingLeft = (held: Held, found: Exclude<Found, { is: 'waiting' }>
   !BESIDE.test(held.words);
 
 function endOf(
-  { market, does, since, words, after = [] }: Held,
+  { market, does, since, words, sent, after = [] }: Held,
   found: Exclude<Found, { is: 'waiting' }>,
   lacks: readonly string[],
 ): string {
@@ -208,6 +208,8 @@ function endOf(
   if (found.is === 'refused')
     return `The exchange turned down what was sent in ${coin}${found.why ? `: ${found.why}` : ''}. Nothing was bought or sold.`;
   if (found.is === 'elsewhere') return `What was sent in ${coin} ${FORMER_EXCHANGE}`;
+  if (found.is === 'never' && does === 'other' && sent.length === 1 && sent[0]?.by === 'gone')
+    return `Your cancellation in ${coin} at ${clock(since)} never reached the exchange. Check Open orders and History for fills.`;
   // A lost order is no longer told once one like it was taken. Of a change nobody can tell that, so it says which one it was.
   if (found.is === 'never')
     return does === 'other'
