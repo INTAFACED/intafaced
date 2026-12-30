@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Orders from somebody's own wallet: nobody signs something else than they read, nothing goes out twice whatever becomes of an answer, and what waits is told as it is. */
+import { timeWords } from '../../base/locale';
 import {
   type CowOrderWire,
   EXAMPLES,
@@ -1231,6 +1232,43 @@ describe('what is said of it', () => {
     expect(notes[1]).toBe('TEST a third thing');
     expect(notes[2]).toContain('Another app');
     expect(notes[3]).toContain('0.25 ETH is put aside for an order that still runs');
+  });
+  // Catches: a stop that somebody relies on and that sells nothing, while the page says that it waits.
+  it('says that a stop has no price young enough to go by, and afterwards from when to when that was', () => {
+    const { running } = EXAMPLES.wallet,
+      of = (note: string | null) => {
+        const s = stand({ view: { ...running, plans: running.plans.map((p) => (p.kind === 'stop' ? { ...p, note } : p)) } });
+        return { said: note, notes: known(s.it.now.read()).notes ?? [], stop: known(s.it.items.read()).find((x) => x.do === 'stop')! };
+      };
+    const old = of(
+      'There is no price now that is new enough to go by, so this stop cannot sell, however far the market falls. It works again by itself with the next price.',
+    );
+    expect(old.stop).toMatchObject({ state: 'waits', stuck: { is: 'other' }, words: expect.stringContaining('sells nothing') });
+    expect(old.notes).toEqual([expect.stringMatching(/^Your stop can’t sell right now/)]);
+    const two = stand({
+      view: {
+        ...running,
+        plans: running.plans.flatMap((p) =>
+          p.kind === 'stop'
+            ? [
+                { ...p, note: old.said },
+                { ...p, id: `0x${'44'.repeat(32)}` },
+              ]
+            : [p],
+        ),
+      },
+    });
+    expect(known(two.it.now.read()).notes).toEqual([expect.stringMatching(/^1 of your 2 stops can’t sell right now/)]);
+    const again = of(
+      'This stop works again. From 2026-12-30 09:12 UTC to 2026-12-30 11:03 UTC there was no price new enough to go by, so it could not sell.',
+    );
+    const minute = (when: string) => timeWords(Date.parse(when), { hour: '2-digit', minute: '2-digit' });
+    expect(again.stop.stuck).toBeUndefined();
+    expect(again.stop.words).toContain('It works again');
+    for (const text of [again.stop.words, again.notes[0]])
+      for (const when of ['2026-12-30T09:12Z', '2026-12-30T11:03Z']) expect(text).toContain(minute(when));
+    expect(again.notes).toHaveLength(1);
+    expect(of(null)).toMatchObject({ notes: [], stop: { words: null } });
   });
   // Catches: “all is right” for two orders that live on the same money, and money of a running order offered as free.
   it('says when orders share too little money, and offers only what no order needs', () => {

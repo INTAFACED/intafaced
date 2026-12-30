@@ -3,6 +3,7 @@
  * it sells nothing. It is said again here in words for somebody who never used a wallet, and one that nobody here knows is shown as it came.
  */
 import type { DeskView, OrderView, PlanView, WalletView } from '@intafaced/onchain-desk-contract';
+import { dateWords, timeWords } from '../../base/locale';
 import { add, compare, dec, str, sub, ZERO } from '../../../data/decimal';
 import type { WalletOrder } from '../../plug/from-wallet';
 
@@ -19,6 +20,19 @@ const tidy = (note: string): string => note.replace(/\bWETH\b/g, 'ETH');
 const grouped = (amount: string): string => {
   const [whole = '', part] = amount.split('.');
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (part ? `.${part}` : '');
+};
+
+const OLD = /^There is no price now that is new enough/;
+/** Its times stand in it as the service writes them. */
+const FRESH = /^This stop works again\. From (\S+ \S+) UTC to (\S+ \S+) UTC/;
+/** A minute of the service, by the clock of whoever reads it. */
+const minute = (said: string): string => {
+  const when = Date.parse(`${said.replace(' ', 'T')}Z`);
+  return `${dateWords(when, { weekday: 'short', day: 'numeric', month: 'short' })}, ${timeWords(when, { hour: '2-digit', minute: '2-digit' })}`;
+};
+const between = (note: string): { from: string; to: string } | null => {
+  const [, from, to] = FRESH.exec(note) ?? [];
+  return from && to ? { from: minute(from), to: minute(to) } : null;
 };
 
 /** By how each begins. `null`: a state, a figure or another line of the page says it already. */
@@ -49,6 +63,12 @@ const PLAN: readonly (readonly [RegExp, Said | null])[] = [
     other('No more money is taken from your wallet for it. Only what was put aside already can still trade. Stop it to end that too.'),
   ],
   [
+    OLD,
+    other(
+      'The price it goes by is too old right now, so it sells nothing, however far the market falls. It works again by itself as soon as a new price comes.',
+    ),
+  ],
+  [
     /^CoW Protocol may take .* and your running orders need .*The last parts cannot trade/,
     { words: 'Your permission isn’t enough for all that waits: what comes last won’t trade. Allow the rest again, or stop one of them.' },
   ],
@@ -68,6 +88,8 @@ export function ofPlanNote(p: PlanView, v: WalletView | null): Said {
   if (p.state === 'settling' && p.kind === 'repeat') return { words: LAST_TRADED };
   const known = p.note === null ? undefined : PLAN.find(([begins]) => begins.test(p.note!));
   if (known) return known[1] ?? NOTHING;
+  const was = p.note === null ? null : between(p.note);
+  if (was) return { words: `It works again. From ${was.from} to ${was.to} the price it goes by was too old, and it could not sell.` };
   const next = p.state === 'active' ? p.parts.find((x) => x.state === 'open' || x.state === 'upcoming') : undefined,
     b = v?.balances.find((x) => same(x.token, p.sellToken));
   // Money that was put aside for it already doesn't have to be in the wallet.
@@ -127,7 +149,22 @@ export function notesOf(desk: DeskView, v: WalletView): string[] {
     all = (b: WalletView['balances'][number]): string => str(add(dec(b.neededForOrders) ?? ZERO, dec(b.neededForPlans) ?? ZERO)),
     // One alone says itself what it lacks. By the figures: they hold also where more is allowed than all of them need.
     shared = v.balances.filter((b) => less(b.wallet, all(b)) && sellers(b.token) > 1);
+  const waits = v.plans.filter((p) => p.kind === 'stop' && p.state === 'active'),
+    old = waits.filter((p) => p.note !== null && OLD.test(p.note)).length,
+    one = waits.length === 1,
+    // They can go by the same price, and then one sentence is enough for all of them.
+    again = [
+      ...new Set(waits.flatMap((p) => (p.note === null ? [] : [between(p.note)])).flatMap((x) => (x ? [`From ${x.from} to ${x.to}`] : []))),
+    ];
   return [
+    ...(old
+      ? [
+          `${old < waits.length ? `${old} of your ${waits.length} stops` : one ? 'Your stop' : 'Your stops'} can’t sell right now: the price to go by is too old. That ends by itself as soon as a new one comes.`,
+        ]
+      : []),
+    ...again.map(
+      (when) => `${one ? 'Your stop works' : 'Your stops work'} again. ${when} the price to go by was too old, and nothing could be sold.`,
+    ),
     ...v.notes.flatMap((note) => {
       const [, amount, symbol, tx] = sold.exec(note) ?? [];
       if (amount)
