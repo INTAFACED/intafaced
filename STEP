@@ -1,4 +1,3 @@
-await page.waitForTimeout(40000);
+await page.waitForTimeout(48000);
 const s = await page.locator('body').innerText();
-print(s.slice(s.lastIndexOf('Follow a trader\nA trader')+1, s.indexOf('What comes off before')).split('As large as theirs')[1]?.slice(0,2500));
-print('--- list: '+s.slice(s.indexOf('Whom you looked at'), s.indexOf('What you get, on made')));
+print(s.slice(s.indexOf('Whom you looked at'), s.indexOf('What you get, on made')).replace(/\$1,000, 90 days, 10 s\n/g,''));
