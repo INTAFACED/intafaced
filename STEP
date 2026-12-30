@@ -12,9 +12,11 @@ g.hold = async (p, name) => { const h=p.getByRole('button',{name}).last(); await
 g.until = async (f, s=60) => { for(let i=0;i<s*2;i++){ if(await f()) return true; await g.kitt.wait(500);} return false; };
 g.dlg = async (p, n=1200) => g.oneLine(await p.locator('[role=dialog], dialog[open]').last().innerText().catch(e=>'(no dialog)'), n);
 g.payForm = async (tt, amount, name, note) => { const p=tt.page; if(!await p.getByRole('textbox',{name:'They get $'}).count()){ await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await g.kitt.wait(1200);} await p.getByRole('textbox',{name:'They get $'}).fill(String(amount)); await p.getByRole('textbox',{name:'To',exact:true}).fill('@'+name); await g.kitt.wait(2500); await p.getByRole('button',{name:new RegExp('@'+name)}).last().click(); if(note) await p.getByRole('textbox',{name:'For'}).fill(note); await g.kitt.wait(900); };
-g.right = async (p,n=900)=>{ const l=p.locator('main').last(); const s=await g.see(p); return g.oneLine(s.slice(-n),n); };
-await page.getByRole('textbox',{name:/The whole bill/}).fill('10'); await page.getByRole('button',{name:'walkbenyqv3',exact:true}).click(); await page.getByRole('textbox',{name:'For'}).fill('pizza'); await kit.wait(1500);
-print(await kit.pressable(page).then(x=>x.slice(-700))); await t.snap('L25-split');
-const b=page.getByRole('button',{name:/^(Ask|Split|Review|Send)\b.*/}).filter({visible:true}).last(); print('press', await b.innerText()); await b.click(); await kit.wait(3000); print(await kit.pressable(page).then(x=>x.slice(-500))); await t.snap('L25-asked');
-const s=await g.see(page); print('totals', g.sumsOf(s).filter(x=>/All your|You have now|Not counted|Sent to|People|free by name|Your wallet/.test(x)).join(' ; '));
-await g.b.go('/home'); await kit.wait(3000); print('B home', g.oneLine((await g.see(g.b.page)).slice(0,900))); await g.b.snap('L25-home');
+const bp=g.b.page;
+await bp.getByRole('button',{name:/Answer|asks you/}).first().click(); await kit.wait(2000); print(await kit.pressable(bp).then(x=>x.slice(-300))); 
+const y=bp.getByRole('button',{name:/^(Pay|Yes|Review)\b/}).filter({visible:true}).last(); print('press', await y.innerText()); await y.click(); await kit.wait(2500); await g.b.snap('L26-answer'); print(await kit.pressable(bp).then(x=>x.slice(-300)));
+await g.hold(bp,/^Hold to pay/); await g.until(async()=>await g.usdc(user)!=='5.000000',40); print('chain A', await g.usdc(user),'B', await g.usdc(g.b.user));
+await kit.wait(6000);
+await t.go('/home'); await kit.wait(1000); await t.go('/money'); await kit.wait(2500); let s=await g.see(page); print('A money', g.sumsOf(s).filter(x=>/All your|You have now|Not counted|walkben|leave now|wallet/i.test(x)).join(' ; ')); await t.snap('L26-money');
+await page.getByRole('tab',{name:'People'}).click(); await kit.wait(1500); print('A people', await g.right(page,420)); await t.snap('L26-people');
+await t.go('/money/activity'); await kit.wait(1500); print('ACT', g.oneLine(await g.see(page),2200)); await t.snap('L26-activity');
