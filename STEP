@@ -22,7 +22,8 @@ const lab = async (page) => {
   });
 };
 const WORDS = 'Buy BTC on the 1 hour chart when the 8 EMA crosses above the 21 EMA, $400 a trade, sell when it crosses back below, stop at 3%';
-const K = await import(process.cwd() + '/tooling/walk/kit.mjs');
-const v = await K.openTester({ size: 'laptop' }); const p = v.page; await lab(p); await p.goto(K.PUBLIC + '/lab'); await p.waitForTimeout(3500);
+const K = kit;
+const v = await kit.openTester({ size: 'laptop' }); const p = v.page; await lab(p); await p.goto(K.PUBLIC + '/lab'); await p.waitForTimeout(3500);
 print(await p.locator('main.lab').innerText().then((x) => x.slice(0, 400)).catch(async () => p.url() + ' ' + (await p.locator('body').innerText()).slice(0, 500)));
 await p.locator('.lab-say textarea').fill('buy ETH when it falls 4% in a day, stop at 3%'); await v.snap('visitor'); await p.getByRole('button', { name: 'Sign in to test it' }).click(); await p.waitForTimeout(3000); print(p.url()); await v.snap('door'); print((await p.locator('body').innerText()).slice(0, 700));
+print(Object.keys(kit).join());
