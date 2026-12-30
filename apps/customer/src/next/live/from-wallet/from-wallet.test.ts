@@ -1751,6 +1751,9 @@ describe('an order whose owner signs out before its last step', () => {
     // Ordering the same afresh names the one from before first.
     expect((await reviewed(back, ask)).open).toMatchObject([{ id: r.id }]);
     expect(await back.it.act(r.id, 'go on')).toEqual({ ok: true });
+    // It has a new number now. Whoever still has the page of the old one open sees this one there, and not that it is gone.
+    expect(card()).toMatchObject([{ was: r.id, do: ask.do }]);
+    expect(card()[0]!.id).not.toBe(r.id);
     expect(b.all()).toBe(1);
     expect(b.told.away.has(r.id)).toBe(true);
     expect(await back.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.gone' });
@@ -2525,6 +2528,21 @@ describe('what is said of it', () => {
       words: expect.stringMatching(/^The price it goes by is too old right now.*Your permission isn’t enough/),
     });
     expect(short.notes).toEqual([expect.stringMatching(/^Your stop can’t sell right now/)]);
+    // Catches: "It works again by itself" over a stop whose money is missing too.
+    expect(old.stop.words).toContain('works again by itself');
+    expect(short.stop.words).not.toContain('by itself');
+    const poor = itemsOf(
+      desk,
+      {
+        ...running,
+        plans: running.plans.flatMap((p) => (p.kind === 'stop' ? [{ ...p, note: old.said }] : [])),
+        balances: running.balances.map((b) => ({ ...b, wallet: '0' })),
+      },
+      Date.now(),
+    )[0]!;
+    expect(poor.stuck).toMatchObject({ is: 'money', has: '0' });
+    expect(poor.words).toContain('sells nothing');
+    expect(poor.words).not.toContain('by itself');
     const again = of(
       'This stop works again. From 2026-12-30 09:12 UTC to 2026-12-30 11:03 UTC there was no price new enough to go by, so it could not sell.',
     );

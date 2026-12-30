@@ -134,6 +134,12 @@ export function meansOf(x: PayItem): string | null {
       return null;
   }
 }
+/** Under their own link, when they open it themselves: that it is theirs, and what became of it. */
+export function ownLinkSays(x: PayItem): string {
+  const when = x.state === 'collected' && x.collectedAt ? ` ${dayOf(x.collectedAt)}` : '',
+    means = meansOf(x);
+  return `This is your own link. ${stateOf(x)[0]}${when}.${means ? ` ${means}` : ''}`;
+}
 /** Of a bill: who paid. A payment that is still on its way hasn't. */
 export const hasPaid = (x: Pick<PayItem, 'state'>): boolean => x.state === 'arrived';
 export const isOpen = (x: Pick<PayItem, 'state'>): boolean => ['asked', 'on its way', 'unsure', 'planned'].includes(x.state);

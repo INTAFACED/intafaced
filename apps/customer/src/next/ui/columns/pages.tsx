@@ -140,7 +140,7 @@ export function titleOf(plug: Plug, p: Page): string {
     case 'paid':
       return 'Between you';
     case 'collect':
-      return 'For you';
+      return known(plug.pay?.came.read())?.item?.way === 'out' ? 'Your link' : 'For you';
     case 'shift':
       return p.to === 'wallet' ? 'Withdraw' : 'Move';
     case 'sure':

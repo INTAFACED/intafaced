@@ -41,6 +41,8 @@ export interface Compared {
   readonly orEqual?: boolean;
   /** Held against a line some way from the named one: "5% below the average". */
   readonly away?: boolean;
+  /** "Falls back below": the line of the entry once more. */
+  readonly again?: boolean;
 }
 export type Cond =
   | { readonly is: 'all' | 'any'; readonly of: readonly Cond[] }
@@ -168,6 +170,15 @@ function usualIn(s: string): Usual {
 }
 
 /** Reads phrases from left to right. A phrase takes all its words or none of them. */
+const GREEN = line.above(line.CLOSE, line.price('open'));
+const RED = line.below(line.CLOSE, line.price('open'));
+/** The high of the day so far has this candle in it, so no close is ever above it: what a price breaks is the one of a candle earlier. */
+function beforeNow(e: Expr, which: 'high' | 'low'): Expr {
+  if ('day' in e) return e.day === which && e.ago === 0 ? line.ago(e, 1) : e;
+  return 'op' in e && 'b' in e ? { ...e, a: beforeNow(e.a, which), b: beforeNow(e.b, which) } : e;
+}
+const madeBefore = (at: Value): Value => (at.side === undefined ? at : { ...at, e: beforeNow(at.e, at.side ? 'high' : 'low') });
+
 export class Phrases {
   at = 0;
   readonly notes: string[] = [];
@@ -320,6 +331,8 @@ export class Phrases {
       );
       if (tf !== null) this.isInterval((tf[1] ?? '') === '' ? need(tf[2]) : need(tf[1]));
       const got = this.take(`<n>(?: ${'(candle|minute|hour|day|week|month)'})?(?: closes?)? ${MA}${OF}`);
+      // "The 20 candle average volume" is no average of the price.
+      if (got !== null && this.sees('volume')) return null;
       if (got !== null) return this.average(need(got[3]), this.length(need(got[1]), got[2]));
       const other =
         this.take(`${MA}${OF} (?:\\( )?<n>(?: (candle|minute|hour|day|week|month))?(?: \\))?`) ??
@@ -354,6 +367,7 @@ export class Phrases {
   }
   /** "the 20 day high", "the highest high of the last 20 candles", "yesterday's low". */
   private extreme(): Value | null {
+    if (this.isThatOne()) return null;
     return this.attempt(() => {
       const high = (word: string): boolean => /^(high|highest|top|peak|max|roof|resistance)/.test(word);
       const made = (isHigh: boolean, n: string, of: (typeof PART)[number] = isHigh ? 'high' : 'low'): Value => ({
@@ -393,6 +407,11 @@ export class Phrases {
       );
       if (last !== null) {
         if (last[3] === '' && last[4] === 'candle') return null;
+        if (last[3] === '' && last[4] === 'day' && !/last|past|previous|prior|preceding|recent|before/.test(need(last[0])) && !last[2]) {
+          const isHigh = high(need(last[1]));
+          this.has('so far');
+          return { e: { day: isHigh ? 'high' : 'low', ago: 0 }, is: 'price', side: isHigh };
+        }
         return made(
           high(need(last[1])),
           this.length(last[3] || '1', last[4]),
@@ -490,7 +509,12 @@ export class Phrases {
         const middle = line.over('sma', line.CLOSE, n);
         return { e: line.times(line.by(line.minus(line.band('+', n, wide), line.band('-', n, wide)), middle), 100), is: 'percent' };
       }
-      if (!/bollinger|keltner|donchian/.test(this.s)) return null;
+      if (!/bollinger|keltner|donchian/.test(this.s)) {
+        // "The lower band" with no name is the one of Bollinger, and the read-back says so.
+        if (/vwap|supertrend|envelope|channel|atr|cloud|deviation/.test(this.s)) return null;
+        const plain = this.take('<a>(upper|lower|top|bottom|middle) (?:band|bb)');
+        return plain === null ? null : this.bandOf(need(plain[1]));
+      }
       const bare = this.take(
         '<a>(upper|lower|middle|mid|top|bottom|basis|center|central|opposite)(?: (?:band|line|one|channel|average|ema|sma)|(?= (?:[.,;|)]|then|and|or|sell|exit|buy|touch|tag|bounce|hit|breakout|test)))(?: \\( [^)]*\\))?',
       );
@@ -502,9 +526,11 @@ export class Phrases {
     const LEN = `(?: (?:\\( )?${N}(?: (?:candle|day|hour|week))?(?: \\))?)?`;
     return this.attempt(() => {
       this.lead('(?:(?:the|its|an?|current) )+');
-      const tf = this.take(`(\\d+ (?:minute|hour|day)|daily|hourly|weekly)(?= (?:\\d+ )?(?:rsi|macd|stochastic|stochrsi|adx|histogram))`);
+      const tf = this.take(`(\\d+ (?:minute|hour)|1 day|daily|hourly|weekly)(?= (?:\\d+ )?(?:rsi|macd|stochastic|stochrsi|adx|histogram))`);
       if (tf !== null) this.isInterval(need(tf[1]));
-      const first = this.take('<n>(?: (?:candle|day|hour|week|minute))?(?= (?:rsi|adx|cci|mfi|williams|roc))');
+      const first = this.take('<n>(?: (candle|day|hour|week|minute))?(?= (?:rsi|adx|cci|mfi|williams|roc))');
+      // "Its 14 day RSI" looks at candles of a day.
+      if (first !== null && first[2]) first[1] = this.length(need(first[1]), first[2]);
       const length = (n: string | undefined, or: string, name: string): string => {
         const said = n || first?.[1];
         if (said === undefined) this.note(`You named no length for the ${name}, so it looks back over the usual ${or} candles.`);
@@ -643,7 +669,12 @@ export class Phrases {
         return { ...base, e: line.times(base.e, by) };
       }
       if (factor !== null) return null;
-      return this.has('<a>(?:trading )?volume') ? { e: vol, is: 'volume' } : null;
+      if (
+        this.has('<a>(?:last|previous|prior) (?:candle|bar|day)s? volume|<a>volume of (?:the )?(?:last|previous|prior) (?:candle|bar|day)')
+      )
+        return { e: line.ago(vol, 1), is: 'volume' };
+      if (this.has('(?:(?:this|the|current) )*candles? volume')) return { e: vol, is: 'volume' };
+      return this.has('<a>(?:(?:current|present|latest|todays|its|of) )*(?:trading )?volume') ? { e: vol, is: 'volume' } : null;
     });
   }
   /** Any price, average, line or number. */
@@ -655,11 +686,35 @@ export class Phrases {
     const back = this.take('of <n> candle ago');
     return back === null ? value : { ...value, e: line.ago(value.e, Number(need(back[1]))) };
   }
+  /** "50% retracement of the last 20 candles", "the middle of the 20 day range". */
+  private withinRange(): Value | null {
+    return this.attempt(() => {
+      const of =
+        '(?:of|from) (?:(?:the|its|a|last|past|previous) )*<n> (candle|minute|hour|day|week|month)(?: (?:trading |price )?(?:range|move|swing|high to low))?';
+      const back = this.take(`(?:the |a )?<n> %? ?(?:fib(?:onacci)? )?(?:retracement|retrace|fib(?:onacci)?|pullback)(?: level)? ${of}`);
+      const mid = back === null ? this.take(`(?:the )?(?:middle|mid|midpoint|center|half) ${of.replace('))?', ')) ?')}`) : null;
+      if (back === null && mid === null) return null;
+      const n = this.length(need((back ?? mid)?.[back === null ? 1 : 2]), need((back ?? mid)?.[back === null ? 2 : 3]));
+      const said = back === null ? 50 : Number(back[1]);
+      const deep = said < 1 ? said * 100 : said;
+      if (!(deep > 0 && deep < 100)) return this.fail('say the part of the move in percent, as "50% retracement of the last 20 candles"');
+      const [top, low] = [line.over('highest', line.price('high'), n), line.over('lowest', line.price('low'), n)];
+      if (back !== null) this.note('How far it has come back is measured down from the highest high of these candles to their lowest low.');
+      return { e: line.minus(top, line.times(line.minus(top, low), String(Math.round(deep * 1000) / 100000))), is: 'price' };
+    });
+  }
   private plainValue(): Value | null {
+    const past = this.take('(?:the )?(open|high|low|close)(?: price)? of <n> candle ago');
+    if (past !== null) {
+      const which = need(past[1]);
+      const e = line.price(which === 'open' ? 'open' : which === 'high' ? 'high' : which === 'low' ? 'low' : 'close');
+      return { e: line.ago(e, Number(need(past[2]))), is: 'price' };
+    }
     // "BTC 1 day return": the coin is the one of the test.
     if (this.sees('<coin> (?:<n> (?:candle|hour|day|week) )?(?:roc|return|rsi|volume|macd|adx|close|high|low|open)')) this.lead('<coin> ');
     return (
       this.attempt(() => this.times()) ??
+      this.withinRange() ??
       this.movingAverage() ??
       this.band() ??
       this.oscillator() ??
@@ -788,9 +843,16 @@ export class Phrases {
       });
     });
   }
+  /** "Breaks the 50 day high, sell when it closes back below that high": the one it broke. */
+  private isThatOne(): boolean {
+    const right = this.last?.right;
+    return right?.side !== undefined && 'of' in right.e && this.sees(`(?:that|the same) ${right.side ? 'high' : 'low'}`);
+  }
   private own(): Value | null {
-    if (this.last?.right.side !== undefined && this.sees('(?:that|the same) (?:high|low)'))
+    if (this.last?.right.side !== undefined && this.sees('(?:that|the same) (?:high|low)')) {
+      if (this.isThatOne()) return null;
       return this.fail('it is not clear which high or low is meant');
+    }
     const got = this.take(
       '(?:(?:the|its|that|this|days|candle|same) )*(open|high|low)(?: price)?(?: of (?:(?:the|that|this|its|same|current) )*(?:candle|day))?(?! (?:of(?! \\d+ candle ago)|volume))',
     );
@@ -937,7 +999,7 @@ export class Phrases {
     // In "and closes back above" nobody says what closes.
     if (this.sees('(?:closes|closing)(?! (?:of|price))')) return { value: PRICE, named: false, it };
     const named = this.has(
-      '(?:(?:when|if|a|an|the|its|that|this|current|full|completed|closed|daily|hourly|whole) )*(?:<it>|(?:candle|close|closes|closing price|body|closing)(?: price)?)(?: of <coin>| of the (?:candle|day))?',
+      '(?:(?:when|if|a|an|the|its|that|this|current|full|completed|closed|daily|hourly|whole) )*(?:<it>|(?:this|the current) one|(?:candle|close|closes|closing price|body|closing)(?: price)?)(?: of <coin>| of the (?:candle|day))?',
     );
     return { value: PRICE, named, it };
   }
@@ -1017,17 +1079,16 @@ export class Phrases {
       const left = spoken ?? subject;
       this.lead('<x>(?=(?:the|its|a|an|\\d|zero|that|previous|yester|upper|lower|average|high|low|volume|signal|coin_))');
       const two = this.take(
-        '(?:both )?(?:the |its )?<n>(?: (candle|day|hour|week))? (?:and|&) (?:the )?<n>(?: (candle|day|hour|week))? (ema|sma|ma|moving average|average)(?= (?:[.,;:|)]|and|or|then|buy|sell|go|enter|long|short|close|exit|cover|on|with|i|we|while|when|if|at|but) )',
+        '(?:both |all (?:of |three )*)?(?:the |its )?(?:<n>(?: (candle|day|hour|week))? , (?:the )?)?<n>(?: (candle|day|hour|week))? (?:, )?(?:and|&) (?:the )?<n>(?: (candle|day|hour|week))? (ema|sma|ma|moving average|average)(?= (?:[.,;:|)]|and|or|then|buy|sell|go|enter|long|short|close|exit|cover|on|with|i|we|while|when|if|at|but) )',
       );
       if (two !== null && op.up !== null) {
         const { up: isAbove, crosses } = op;
-        const [, a = '', unit = '', b = '', other = '', kind = ''] = two;
+        const [, more = '', its = '', a = '', unit = '', b = '', other = '', kind = ''] = two;
         return {
           is: 'all',
-          of: [
-            [a, unit || other],
-            [b, other || unit],
-          ].map(([n = '', u]) => this.keep({ left, right: this.average(kind, this.length(n, u)), up: isAbove, crosses })),
+          of: [...(more === '' ? [] : [[more, its || unit || other]]), [a, unit || other], [b, other || unit]].map(([n = '', u]) =>
+            this.keep({ left, right: this.average(kind, this.length(n, u)), up: isAbove, crosses }),
+          ),
         };
       }
       const share100 = left.is === 'percent' ? this.take('(?:plus )?<n> %') : null;
@@ -1049,7 +1110,26 @@ export class Phrases {
           ...(op.orEqual ? { orEqual: true } : {}),
         });
       const isBoth = /both (?:the )?$/.test(this.s.slice(0, this.at)) || this.has('both(?: the)?');
-      const right = this.value();
+      const said0 = this.value();
+      // "Volume above its 20 candle average" is the average of the volume.
+      const [, over] = said0 !== null && 'fn' in said0.e ? said0.e.args : [];
+      const found: Value | null =
+        left.is === 'volume' && said0?.is === 'price' && 'fn' in said0.e && /^(?:sma|ema)$/.test(said0.e.fn) && over !== undefined
+          ? { e: { fn: said0.e.fn, args: [line.price('volume'), over] }, is: 'volume' }
+          : said0;
+      // "Yesterday's close was below its open", or below the average: both are those of that day.
+      const then = 'of' in left.e && 'price' in left.e.of ? left.e.ago : 0;
+      const isIts =
+        found !== null &&
+        then > 0 &&
+        (('fn' in found.e && /^(?:sma|ema|wma)$/.test(found.e.fn)) ||
+          ('price' in found.e && / its (?:own )?\S+ $/.test(this.s.slice(0, this.at))));
+      const right = found !== null && isIts ? { ...found, e: line.ago(found.e, then) } : found;
+      if (right !== null && found !== null && isIts && op.up !== null && 'fn' in found.e) {
+        const past = this.keep({ left, right, up: op.up, crosses: false, ...(op.orEqual ? { orEqual: true } : {}) });
+        this.last = { left: PRICE, right: found, up: op.up, crosses: false };
+        return past;
+      }
       if (right !== null && isBoth && op.up !== null && op.inside === undefined) {
         const { up: isAbove, crosses } = op;
         const other = this.has('and(?: the)?') ? this.value() : null;
@@ -1099,16 +1179,24 @@ export class Phrases {
           this.keep({ left, right: { e: line.over(left.e.fn, line.CLOSE, this.length(num)), is: 'price' }, up, crosses: op.crosses }),
         );
       }
+      const further = up === null ? null : this.further(right, up, who);
+      if (further !== null) return further;
       const one = this.keep({ left: who, right, up, crosses: op.crosses || from !== null, ...(op.orEqual ? { orEqual: true } : {}) });
       const also =
         right.is === 'price' && 'fn' in right.e
           ? this.attempt(() => {
-              if (!this.has('and(?: the)?')) return null;
+              // "Above the 50 EMA, the 100 EMA and the 200 EMA".
+              const between = this.attempt(() => (this.has(',(?: the)?') ? this.movingAverage() : null));
+              if (!this.has('(?:, )?and(?: the)?')) return null;
               const v = this.movingAverage();
-              return v !== null && this.sees('[.,;|)]|then|buy|sell|go|enter|i') ? v : null;
+              return v !== null && this.sees('[.,;|)]|then|buy|sell|go|enter|i') ? [...(between === null ? [] : [between]), v] : null;
             })
           : null;
-      if (also !== null) return { is: 'all', of: [one, this.keep({ left: who, right: also, up, crosses: op.crosses || from !== null })] };
+      if (also !== null)
+        return {
+          is: 'all',
+          of: [one, ...also.map((other) => this.keep({ left: who, right: other, up, crosses: op.crosses || from !== null }))],
+        };
       return this.chain(one);
     });
   }
@@ -1158,7 +1246,7 @@ export class Phrases {
     }
     if ('inside' in op && last.right.side === undefined) return null;
     const isNamed = this.has(
-      '(?:it|that|them|that (?:weekly |daily |monthly |same )?(?:high|low)|that one|the same one|that same one|that line|this|again|the line|the same|there|that same one|the same line|its average|the average|the ma|the ema|the level|the band|the other one)',
+      '(?:it|that (?:weekly |daily |monthly |same )?(?:high|low)|that|them|that one|the same one|that same one|that line|(?:the |its |that )?break ?(?:out|down) (?:level|point|price|line)|this|again|the line|the same|there|that same one|the same line|its average|the average|the ma|the ema|the level|the band|the other one)',
     );
     if (!this.sees('[.,;:|)?!]|and|or|then|buy|sell|exit|close|short|long|again|with|stop|take|go|cover|get|out|=') && !this.done)
       return null;
@@ -1171,7 +1259,7 @@ export class Phrases {
     const right =
       last.right.other !== undefined && up !== last.up ? { ...last.right, e: last.right.other, other: last.right.e } : last.right;
     const its = spoken !== null && last.left.is === 'price' ? spoken : last.left;
-    return this.keep({ ...last, left: its, right, up, crosses: op.crosses || last.crosses });
+    return this.keep({ ...last, left: its, right, up, crosses: op.crosses || last.crosses, again: true });
   }
   /** Whether a line from 0 to 100 was compared, as the RSI is. */
   private spokeOfPercent = false;
@@ -1179,13 +1267,18 @@ export class Phrases {
     const of = ({ e, is }: Value): Measure => ('num' in e ? (is === 'price' ? 'price' : 'number') : is);
     const [a, b] = [of(c.left), of(c.right)];
     if (a !== b && a !== 'number' && b !== 'number') this.fail('these two cannot be compared with each other');
+    if (/"fn":"rsi"/.test(JSON.stringify(c.left.e)) && 'neg' in c.right.e) this.fail('this line only goes from 0 to 100');
+    if (a === 'volume' && b === 'number' && 'fn' in c.left.e)
+      this.fail('say the volume against its average, as "volume above its 20 candle average"');
     if (a === 'percent' && 'num' in c.right.e && Number(c.right.e.num) > 100) this.fail('this line only goes from 0 to 100');
     if (a === 'other' && b === 'number' && 'num' in c.right.e && c.right.e.num !== '0')
       this.fail('the lab compares the MACD with its signal line or with zero');
     if (a === 'percent' && 'num' in c.right.e && c.left.e !== undefined && !('num' in c.left.e)) this.take('%');
     this.last = c;
     this.spokeOfPercent ||= a === 'percent';
-    return { is: 'compared', c };
+    const up = c.up ?? c.right.side;
+    if (up === undefined || c.left.is !== 'price') return { is: 'compared', c };
+    return { is: 'compared', c: { ...c, right: { ...c.right, e: beforeNow(c.right.e, up ? 'high' : 'low') } } };
   }
 
   /** "between 50 and 70", "9 EMA > 21 EMA > 50 EMA". */
@@ -1216,7 +1309,7 @@ export class Phrases {
       );
       this.lead('<x>');
       const got = this.take(
-        '<n> (?:times )?(?:the )?(%|atrs?|standard deviations?|std|stdevs?|sigma|deviations?)(?: \\( \\d+ \\)| \\d+)?(?: or more| or so| away)?',
+        '<n> (?:times )?(?:the )?(%|atrs?|standard deviations?|std dev(?:iation)?s?|std|stdevs?|sigma|deviations?)(?: \\( \\d+ \\)| \\d+)?(?: or more| or so| away)?',
       );
       if (got === null) return null;
       this.take('<up>(?= (?:above|over|from))|<down>(?= (?:below|under|from|off))|away|cheaper');
@@ -1281,6 +1374,9 @@ export class Phrases {
   private moved(): Cond | null {
     const from0 = this.at;
     return this.attempt(() => {
+      // A part of a move that was made, and not a move of so much.
+      if (this.sees('(?:(?:at|to|on|the|a|<it>) )*<n> % (?:fib(?:onacci)? )?(?:retracement|retrace|fib)(?: level)? (?:of|from)'))
+        return null;
       this.has(
         '(?:<it>|it is|we are|i am|im|the (?:trade|position))(?= (?:plus|minus|<be>(?:<up>|<down>)|<n> %|make|makes|made|has|had|have|gets|get|close|closes))',
       );
@@ -1335,7 +1431,7 @@ export class Phrases {
         const beside =
           signed === null
             ? this.take(
-                '(?:(?:goes|gets|moves|is|trades|its) )?<x><n> % (?:(higher|up|above|more)|(lower|down|below|cheaper|less))(?= (?:than|from|above|below|what|where|i |[.,;|)]|and|or|then|buy|sell|i|in|over|within))',
+                '(?:(?:goes|gets|moves|is|trades|its) )?<x><n> % (?:(higher|up|above|over|more)|(lower|down|below|under|beneath|cheaper|less))(?= (?:than|from|above|below|(?:my |the |our )?(?:entry|buy|purchase|what)|where|i |[.,;|)]|and|or|then|buy|sell|i|in|over|within))',
               )
             : null;
         const verb =
@@ -1426,14 +1522,14 @@ export class Phrases {
       const LAST =
         '(?:(?:the|a|an|one|1|last|past|single|less than|under|same|just|only|space of|matter of|course of|that|any|span of|about|at most|previous) )*';
       const bar = this.take(
-        `(?:(?:in|within|on|during|over|for) )?${LAST}(\\d+ (?:minute|hour)|daily|hourly|1 day) (?:candle|close|period)`,
+        `(?:(?:in|within|on|during|over|for) )?${LAST}(\\d+ (?:minute|hour)|daily|hourly|1 day) (?:candle|close|period|chart)`,
       );
       if (bar !== null) {
         this.isInterval(need(bar[1]));
         return '1 candle';
       }
       const many = this.take(
-        `(?:in|within|over|during|for|on|across|inside|since|by) ${LAST}<n> <u>(?: (?:candle|period|or less|span|window|straight))?`,
+        `(?:in|within|over|during|for|on|across|inside|since|by) ${LAST}<n> <u>(?: (?:candle|period|or less|span|window|straight|stretch|timeframe))?`,
       );
       if (many !== null) return `${need(many[1])} ${need(many[2])}`;
       const one = this.take(`(?:in|within|over|during|for|on|across|inside|per) ${LAST}<u>(?: or less| span)?`);
@@ -1458,6 +1554,14 @@ export class Phrases {
       const turned = this.take(
         '(?:(?:a|the|on|buy|first|next) )*(green|red)(?: (?:candle|close|day|one))? (?:after|following) (?:(?:at least|a|the|like) )*<n> (?:(?:straight|consecutive) )*(green|red)s?(?: (?:candle|close|day|ones))?(?: (?:in a row|straight))?',
       );
+      const one = this.take(
+        '(?:(?:the|a) )*(?:(previous|last|prior)|(this|current)) (?:candle|bar|one)(?: (?:is|was|closes|closed|ends|ended|turns))* (green|red|bullish|bearish)(?: (?:candle|one))?',
+      );
+      if (one !== null) {
+        const now = isUp(need(one[3])) ? GREEN : RED;
+        const other = isUp(need(one[3])) ? RED : GREEN;
+        return (one[1] ?? '') !== '' ? { is: 'so', e: line.ago(now, 1), mirror: line.ago(other, 1) } : { is: 'so', e: now, mirror: other };
+      }
       if (turned !== null)
         return turned[1] === turned[3]
           ? null
@@ -1494,7 +1598,7 @@ export class Phrases {
           )
         )
           this.note('How big such a candle has to be you did not say, so any size counts.');
-        this.has('close|closes|closed|finished|prints');
+        this.has('(?:close|closes|closed|finished|prints)(?! (?:back )?(?:above|below|over|under|outside|inside|beneath)(?= ))');
         const n = count === null ? '1' : need(count[1]);
         if (count === null && straight) return null;
         if (this.sees('of|than|%')) return null;
@@ -1573,7 +1677,7 @@ export class Phrases {
       many < 2
         ? null
         : this.take(
-            '(?:, )?(?:that |which |with )?(?:each|all|every one|all of them)(?: of them|one)? (?:closes?|closing) (?:(above|over|higher than)|(below|under|lower than)|(outside)) ',
+            '(?:, )?(?:(?:that |which |with )?(?:each|all|every one|all of them)(?: of them|one)? |that |which )?(?:closes?|closing) (?:(above|over|higher than)|(below|under|lower than)|(outside)) ',
             '',
           );
     if (each !== null) {
@@ -1888,13 +1992,34 @@ export class Phrases {
       const side = from ?? came;
       return {
         is: 'touch',
-        at: side === null ? at : { ...at, side },
+        at: side === null ? madeBefore(at) : { ...madeBefore(at), side },
         ...(side === null ? {} : { sided: true }),
         bounces: bounced || (got[2] ?? '') !== '',
       };
     });
   }
   /** "200 MA long and short": over it one way, and under it the other. */
+  /** "RSI is at its lowest in 20 candles", "volume is the highest of the last 10 candles", "band width at a 50 candle low". */
+  private ownExtreme(): Cond | null {
+    return this.attempt(() => {
+      const v = this.value();
+      if (v === null || v.is === 'price' || 'num' in v.e) return null;
+      const got =
+        this.take(
+          '(?:(?:is|at|hits|makes|reaches|near|on|a|an|the|its|new|fresh) )*<n> (candle|minute|hour|day|week|month) (high|low)(?= (?:[.,;:|)]|and|then|buy|sell|go|long|short|enter|with|stop|while|when))',
+        ) ??
+        this.take(
+          '(?:(?:is|at|hits|makes|reaches|the|its) )*(highest|lowest)(?: (?:level|value|reading|point|it has been))? (?:of|in|over|for|within) (?:the )?(?:last |past |previous )?<n> (candle|minute|hour|day|week|month)',
+        );
+      if (got === null) return null;
+      if (/\bnear\b/.test(need(got[0]))) return this.fail('"near" names no distance. Say "at its lowest of the last 50 candles"');
+      const isFirst = /^\d/.test(need(got[1]));
+      const [n, unit, which] = isFirst ? [need(got[1]), need(got[2]), need(got[3])] : [need(got[2]), need(got[3]), need(got[1])];
+      const isHigh = which.startsWith('high');
+      const all = line.over(isHigh ? 'highest' : 'lowest', v.e, this.length(n, unit));
+      return { is: 'so', e: { op: isHigh ? '>=' : '<=', a: v.e, b: all } };
+    });
+  }
   private flips(): Cond | null {
     return this.attempt(() => {
       this.lead('(?:(?:the|a|on|with|using) )+(?=\\d|ema|sma)');
@@ -1927,7 +2052,7 @@ export class Phrases {
       this.last = { left: PRICE, right: at, up: at.side ?? null, crosses: true };
       return {
         is: 'touch',
-        at: from === null ? at : { ...at, side: from },
+        at: from === null ? madeBefore(at) : { ...madeBefore(at), side: from },
         ...(from === null ? {} : { sided: true }),
         bounces: (got[2] ?? '') !== '',
       };
@@ -1937,7 +2062,7 @@ export class Phrases {
   private broken(): Cond | null {
     return this.attempt(() => {
       this.lead(
-        '(?:(?:there is|we get|on|after|when|if|a|an|the|every|each|first|clean|classic|new|<it>|price|it|makes?|sets?|hits?|prints?|reaches|is|at|buying|buy|with|closes?|that|gets?|puts in|gives|touches|goes to|takes out|at any|any|has|breaks?(?: out of)?|breaking|breaks above|fresh|close|does|that is|trades at|as a|for|then|has a) )+(?=(?:<n>|new|breakout|breakdown|fresh|high|low|previous|last|donchian|its|all))',
+        '(?:(?:there is|we get|on|after|when|if|a|an|the|every|each|first|clean|classic|new|<it>|price|it|makes?|sets?|hits?|prints?|reaches|is|at|buying|buy|with|closes?|that|gets?|puts in|gives|touches|goes to|takes out|at any|any|has|breaks?(?: out of)?|breaking|breaks above|fresh|close|does|that is|trades at|as a|for|then|has a) )+(?=(?:<n>|new|breakout|breakdown|fresh|high|low|daily|day|todays|previous|last|donchian|its|all))',
       );
       const isNew =
         /\b(new|fresh|breaks?|breaking|makes?|hits?|sets?|prints?|reaches|at|on|closes?|takes out|close|is|touches) (?:(?:a|the|its|any|that is) )*$/.test(
@@ -1973,7 +2098,8 @@ export class Phrases {
           : { is: 'so', e: way(true), mirror: way(false) };
       }
       const isClose = /\b(?:closes?|closing price) (?:(?:is|at|the|its|a) )*$/.test(this.s.slice(0, this.at));
-      const v = this.extreme();
+      const v =
+        this.extreme() ?? this.attempt(() => (this.sees('(?:(?:the|its) )*(?:daily|day|todays) (?:high|low)') ? this.before() : null));
       if (v === null || v.side === undefined || !isNew) return null;
       // "The close is the highest in 20 days": the highest close, and not above all wicks.
       if (isClose && 'of' in v.e && 'fn' in v.e.of && /\bclos(?:e|ing price) is the /.test(this.s.slice(0, this.at))) {
@@ -1983,8 +2109,17 @@ export class Phrases {
           return this.keep({ left: PRICE, right, up: v.side, crosses: false });
         }
       }
-      return this.keep({ left: PRICE, right: v, up: v.side, crosses: false });
+      return this.further(v, v.side) ?? this.keep({ left: PRICE, right: v, up: v.side, crosses: false });
     });
+  }
+  /** "Breaks the 20 day high by 1%". */
+  private further(right: Value, up: boolean, left: Value = PRICE): Cond | null {
+    if (right.is !== 'price' || 'num' in right.e) return null;
+    const by = this.take('by (?:(?:at least|more than|over|a|about) )*<n> %(?: or more)?');
+    if (by === null) return null;
+    const passed = this.keep({ left, right: { ...right, e: line.times(right.e, share(need(by[1]), up)) }, up, crosses: false });
+    this.last = { left, right, up, crosses: false, away: true };
+    return passed;
   }
   /** "the 50 EMA is rising", "200 EMA sloping up", "rising volume", "high volume". */
   private sloped(): Cond | null {
@@ -2021,6 +2156,17 @@ export class Phrases {
         if (!much[2]) this.note('The usual volume is read as its average of 20 candles.');
         const usual = line.over('sma', line.price('volume'), much[2] || '20');
         return { is: 'so', e: { op: '>=', a: line.price('volume'), b: line.times(usual, need(much[1])) } };
+      }
+      const twice = this.take(
+        '(?:on|with|and) (?:(?:about|at least|over|more than|around) )*(?:(double|twice)|(triple)|<n> times) (?:the )?(?:(?:usual|normal|average) )?volume(?= (?:[.,;|)]|and|or|then|buy|sell|go|with))',
+      );
+      if (twice !== null) {
+        this.note('The usual volume is read as its average of 20 candles.');
+        const usual = line.over('sma', line.price('volume'), '20');
+        return {
+          is: 'so',
+          e: { op: '>=', a: line.price('volume'), b: line.times(usual, twice[1] ? '2' : twice[2] ? '3' : need(twice[3])) },
+        };
       }
       const lead = this.take(
         `(?:(?:on|with|and|there is|a|the) )*(?:(rising|increasing|growing|expanding|more|higher)|(high|big|strong|heavy|decent|good|large|above average|huge|solid|elevated)) volume`,
@@ -2232,15 +2378,49 @@ export class Phrases {
 
   /** "the 4 hour candle", "a daily close": the candles of the test, said beside a condition. */
   private frame(): void {
-    const got = this.take(
-      '(?:(?:the|a|an|any|each|every|this|on|in|one|its|of) )*(\\d+ (?:minute|hour)|daily|hourly|1 day)(?= (?:candle|close|closes|closing|chart|price|coin_|it|bar|timeframe))',
-    );
+    const got =
+      this.take(
+        '(?:(?:the|a|an|any|each|every|this|on|in|one|its|of) )*(\\d+ (?:minute|hour)|daily|hourly|1 day)(?= (?:candle|close|closes|closing|chart|price|coin_|it|bar|timeframe))',
+      ) ?? this.take('(?:the )?<coin> (\\d+ (?:minute|hour)|daily|hourly|1 day)(?= (?:candle |bar )?(?:close|closes|price) )');
     if (got !== null) this.isInterval(need(got[1]));
+  }
+  /** "Buy if it drops 3% and then rises 1%": a second step of the way in, and no target. */
+  stepByStep(lead: string): void {
+    const isStep = this.sees(
+      `${lead}(?:(?:<it>|it|price|when|starts to|is|goes) )*(?:rises|rise|bounces|jumps|climbs|recovers|goes up|gains|rallies|up|falls|drops|dips|pulls back|goes down|loses|down)(?: back)?(?: up| down)?(?: by)? <n> %(?= (?:[.,;|)]|again|from|stop|with|and (?!(?:i |then |we )*(?:sell|exit|close|take|get out|cover))))`,
+    );
+    if (isStep)
+      throw new Doubt(
+        '',
+        'the lab does not follow a price step by step, first one way and then the other. Say one of the two, with its time, and "sell at +5%" for a target',
+      );
+  }
+  /** "Drops 3% and then turns green": the green candle comes later, and the price is still down then. */
+  stays(first: Cond, next: Cond): Cond {
+    if (first.is === 'move' && next.is === 'so' && same(next.e, first.up ? RED : GREEN)) {
+      this.note(`You did not say in what time it ${first.up ? 'rises' : 'falls'} by ${first.n}%, so the lab looks at 24 hours.`);
+      return this.movedOver({ up: first.up, n: first.n, crosses: false }, Number(this.candles('24', 'hour', true)));
+    }
+    if (first.is !== 'compared' || next.is !== 'so' || !first.c.crosses || first.c.up === null || !same(first.c.left.e, line.CLOSE))
+      return first;
+    const isMove = 'op' in first.c.right.e && 'ago' in first.c.right.e.a;
+    return isMove && same(next.e, first.c.up ? RED : GREEN) ? { is: 'compared', c: { ...first.c, crosses: false } } : first;
   }
   /** One condition. What takes the most words is what was meant. */
   one(): Cond | null {
     return this.attempt(() => {
       this.frame();
+      // "The Hull average turns green, long; turns red, short": the line again, and no candle.
+      if (
+        this.slopeOf !== null &&
+        this.sees('(?:(?:it|they|then|and) )*(?:turns?|flips?|goes|gets) (?:back )?(?:red|green)(?! (?:candle|day|bar))')
+      ) {
+        this.lead('(?:(?:it|they|then|and) )+(?=(?:turn|flip|goes|gets))');
+        const way = need(this.take('(?:turns?|flips?|goes|gets) (?:back )?(red|green)'))[1] === 'green';
+        const { e } = this.slopeOf;
+        const [rises, falls] = [line.above(e, line.ago(e, 1)), line.below(e, line.ago(e, 1))];
+        return way ? { is: 'so', e: rises, mirror: falls } : { is: 'so', e: falls, mirror: rises };
+      }
       return this.inBrackets() ?? this.best();
     });
   }
@@ -2282,6 +2462,7 @@ export class Phrases {
       () => this.touched(),
       () => this.touchedAs(),
       () => this.flips(),
+      () => this.ownExtreme(),
       () => this.broken(),
       () => this.sloped(),
       () => this.gained(),
@@ -2325,21 +2506,67 @@ export class Phrases {
     if (cond !== null) {
       const after = this.afterSome();
       if (after !== null) return { is: 'all', of: [cond, after] };
+      const row = this.inARow(cond);
+      if (row !== null) return row;
     }
+    this.hadBeen = null;
     this.trailing();
-    return cond;
+    const had: Cond | null = this.hadBeen;
+    return cond === null || had === null ? cond : { is: 'all', of: [cond, had] };
+  }
+  /** "Back above 35 after dipping below 30": the other level was reached before, not long ago. */
+  private hadBeen: Cond | null = null;
+  private wasBeyond(last: Compared): Cond | null {
+    const got = this.take(
+      '(?:, )?(?:after|following|having) (?:(?:it|a|the|has|had|having|been|being|was|dipping|dropping|falling|going|dipped|dropped|fell|gone|rising|spiking|climbing|first|dip|drop|spike|move|get|getting|into|in|oversold|overbought|territory|zone|area) )*(?:(below|under|beneath)|(above|over)) <n>(?= (?:[.,;:|)]|and|then|buy|sell|go|long|short|enter|with|stop))',
+    );
+    if (got === null || last.up === null || ((got[1] ?? '') !== '') !== last.up) return null;
+    const level = need(got[3]);
+    if (!('num' in last.right.e) || (last.up ? Number(level) > Number(last.right.e.num) : Number(level) < Number(last.right.e.num)))
+      return null;
+    this.note('The first of the two has to have happened within the last 10 candles.');
+    const best = last.up ? line.over('lowest', last.left.e, '10') : line.over('highest', last.left.e, '10');
+    return { is: 'so', e: last.up ? line.below(best, line.num(level)) : line.above(best, line.num(level)) };
+  }
+  /** "Closes below the 20 SMA two days in a row". */
+  private inARow(cond: Cond): Cond | null {
+    if (cond.is !== 'compared' || cond.c.up === null) return null;
+    const { c } = cond;
+    return this.attempt(() => {
+      const got = this.take(
+        '(?:for )?(?:(?:at least|the) )*<n> (?:(?:straight|consecutive) )*(candle|closes?|day|hour|times?)(?: (in a row|straight|running|consecutively|one after another|back to back))?',
+      );
+      if (got === null || (!/straight|consecutive/.test(need(got[0])) && !got[3])) return null;
+      if (c.crosses) return this.fail('a line is crossed once, and not several times in a row. Say "closes above it 2 days in a row"');
+      const unit = /^(?:clos|time)/.test(need(got[2])) ? 'candle' : need(got[2]);
+      if (unit !== 'candle' && TF[unit] !== this.interval) {
+        if (unit === 'day') this.speaksOfDays = true;
+        return this.fail(`to look at each ${unit} by itself it needs candles of one ${unit}`);
+      }
+      const many = Number(got[1]);
+      if (!Number.isInteger(many) || many < 2 || many > 30) return this.fail('say how many in a row, from 2 to 30');
+      const one: Expr = { op: c.up === true ? (c.orEqual ? '>=' : '>') : c.orEqual ? '<=' : '<', a: c.left.e, b: c.right.e };
+      return { is: 'so', e: Array.from({ length: many - 1 }, (_, i) => line.ago(one, i + 1)).reduce(line.and, one) };
+    });
   }
   /** "Reclaims the 21 EMA after at least a week below": the closes before it were all on the other side. */
   private afterSome(): Cond | null {
     const { last } = this;
-    if (last?.crosses !== true || last.up === null) return null;
+    if (last === null || last.up === null || last.away === true) return null;
     return this.attempt(() => {
       const got = this.take(
         '(?:(?:,|and) )?(?:after|following|having spent) (?:(?:at least|a|being|spending|about|the|full|last|more than) )*(?:<n> )?(?:(?:straight|consecutive|full) )*(candle|closes?|day|hour|week)(?: (?:in a row|straight|or more))?(?: (?:spent|of being|closing|closed))? (?:(below|under|beneath)|(above|over))(?: (?:it|that|the line|the average))?',
       );
-      if (got === null || ((got[4] ?? '') !== '') === last.up) return null;
-      const unit = need(got[2]).startsWith('clos') ? 'candle' : need(got[2]);
-      const many = Number(this.candles(got[1] || '1', unit));
+      const turned =
+        got === null
+          ? this.take(
+              '(?:(?:,|and) )?(?:after|following) (?:(?:it|has|had|having|been|being|spending|staying|closing|was|trading) )*(?:(below|under|beneath)|(above|over))(?: (?:it|that|the line|the average))? for (?:(?:at least|a|about|the|full|last|more than|over) )*(?:<n> )?(?:(?:straight|consecutive|full) )*(candle|closes?|day|hour|week)(?: (?:in a row|straight|or more))?',
+            )
+          : null;
+      const [, wide = '', of = '', isUnder = ''] = got ?? (turned === null ? [] : ['', turned[3] ?? '', turned[4] ?? '', turned[1] ?? '']);
+      if ((got === null && turned === null) || (isUnder !== '') === !last.up) return null;
+      const unit = of.startsWith('clos') ? 'candle' : of;
+      const many = Number(this.candles(wide || '1', unit));
       if (many > 60) return this.fail('that is too long to look at each candle by itself');
       const one = last.up === true ? line.below(last.left.e, last.right.e) : line.above(last.left.e, last.right.e);
       return { is: 'so', e: Array.from({ length: many - 1 }, (_, i) => line.ago(one, i + 2)).reduce(line.and, line.ago(one, 1)) };
@@ -2359,6 +2586,10 @@ export class Phrases {
         return got === null || ((got[2] ?? '') !== '') === last.up ? null : true;
       });
       if (was === true) return;
+    }
+    if (last?.crosses === true && last.up !== null && 'num' in last.right.e) {
+      const was = this.attempt(() => this.wasBeyond(last));
+      if (was !== null) this.hadBeen = was;
     }
     this.take(
       '(?:on|at|by|upon|after|confirmed (?:on|by|at)|and wait for|wait for) (?:(?:the|a|an|that|its|candle|daily|closed) )*(?:close|candle close|closing|closed candle|closing basis|close basis)(?: price)?(?: of (?:the|that) candle)?(?= (?:[.,;:|)]|and|or|then|buy|sell|go|long|short|enter|with|i|stop|exit|open|we|=))|(?:again|though|already|right now|as well|too|first|for once|itself|at all)(?= (?:[.,;:|)]|and|or|then|buy|sell|go|long|short|enter|with|i|stop|exit|open|we))',
@@ -2449,6 +2680,22 @@ export class Phrases {
       this.lead(
         '(?:(?:<it>|it|and|the|a|candle|day|daily|that|this|when|which|with) )+(?=(?:clos|finish|end|has|have|leav|long|big|huge|super|lower|upper))',
       );
+      const area = this.take(
+        '(?:(?:<it>|it|is|it is|trades?|trading|sits|closes?|gets?|falls?|drops?|rises?|to|in|into|within|at|near|the) )*(?:(top|upper|highest)|(bottom|lower|lowest)) (?:<n> %|(half|third|quarter))(?: part)? of (?:(?:its|the|a) )*(?:(?:last|past|previous) )?<n> (candle|hour|day|week|month) (?:(?:trading|price|high low) )?range',
+      );
+      if (area !== null) {
+        const percent = area[3] || (area[4] === 'half' ? '50' : area[4] === 'quarter' ? '25' : null);
+        if (percent === null || Number(percent) >= 100)
+          return this.fail('say the part in percent, as "in the bottom 30% of its 20 day range"');
+        const n = this.length(need(area[5]), need(area[6]));
+        const [top, low] = [line.over('highest', h, n), line.over('lowest', l, n)];
+        const size = line.times(line.minus(top, low), share(percent, true).replace(/^1/, '0'));
+        const [high, under]: readonly [Expr, Expr] = [
+          { op: '>=', a: c, b: line.minus(top, size) },
+          { op: '<=', a: c, b: line.plus(low, size) },
+        ];
+        return (area[1] ?? '') !== '' ? { is: 'so', e: high, mirror: under } : { is: 'so', e: under, mirror: high };
+      }
       const part = this.take(
         '(?:closes?|closing|closed|finishes|finishing|ends) (?:in|within|at) (?:the )?(?:(top|upper|highest)|(bottom|lower|lowest)) (?:<n> %|(half|third|quarter))(?: part)? of (?:(?:its|the|that|day|days|daily|candle|own|total|whole|entire) )*range',
       );
@@ -2496,7 +2743,7 @@ export class Phrases {
       this.has('in a row|straight|running');
       const isUp = got[2] ? true : got[3] ? false : (right.side ?? null);
       if (isUp === null) return this.fail('say above or below what');
-      if (/ day /.test(need(got[0])) && this.interval !== '1d') {
+      if (/ (?:day|daily) /.test(need(got[0])) && this.interval !== '1d') {
         this.speaksOfDays = true;
         return this.fail('to look at each day by itself it needs candles of one day');
       }
@@ -2644,6 +2891,7 @@ export class Phrases {
     if (first === null) return null;
     let made: Cond = first;
     for (;;) {
+      this.stepByStep('(?:, )?(?:and )?then ');
       const before: Cond = made;
       const turn: Cond | null = this.attempt((): Cond | null => {
         const follows = this.take(
@@ -2665,12 +2913,31 @@ export class Phrases {
         made = turn;
         continue;
       }
+      // "A red candle closes below the 20 EMA" is one candle that does both.
+      if (made.is === 'so' && /\b(?:red|green|bullish|bearish) (?:candle|bar|one) $/.test(this.s.slice(0, this.at))) {
+        const does: Cond | null = this.attempt(() =>
+          this.lead(
+            '(?:that |which )?(?=(?:closes|closing|close|closed|ends|finishes) (?:back )?(?:above|below|over|under|outside|inside) )',
+          ) || this.sees('(?:closes|closing|close|closed) (?:back )?(?:above|below|over|under)')
+            ? this.one()
+            : null,
+        );
+        if (does !== null) {
+          made = { is: 'all', of: [made, does] };
+          continue;
+        }
+      }
       const next: { readonly isOr: boolean; readonly cond: Cond; readonly isLoose: boolean } | null = this.attempt(() => {
         const join =
           this.take(
             '(?:, )?(?:(and also|and then only if|and only if|but only if|but only when|only if|only when|and if|and when|as long as|while also|while|provided|with|and|but|plus|when|given that|but also|and also when|if|in a|whilst|and while|at the same time as|/)|(or if|or when|or|or once|or as soon as|and/or))(?: (?:when|if|the|still|also|only|that|its))*(?= )',
           ) ??
           this.take('()(?=(?:above|below|over|under|with|while) (?:the |its |\\d|zero|vwap|ema|sma|ma))', '') ??
+          (this.sees(
+            'on (?:(?:about|at least|over|more than|around) )*(?:double|twice|triple|<n> times) (?:the )?(?:(?:usual|normal|average) )?volume',
+          )
+            ? ['', 'on', '']
+            : null) ??
           this.take('(,)(?! (?:sell|exit|buy|then|go|short|long|stop|take))');
         if (join === null || this.sees('(?:close|closing) (?:it|at|out|all|half|when|if|on|after|the (?:trade|position)|my|everything)'))
           return null;
