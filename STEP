@@ -1,1 +1,4 @@
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>{const r=b.getBoundingClientRect();return r.top<40&&r.width?`${Math.round(r.left)} [${b.getAttribute('aria-label')||b.title||b.innerText.trim()}]`:null}).filter(Boolean).join(' ; ')));
+await page.getByRole('button',{name:'Desks',exact:true}).click();
+await t.draws(20);
+await t.snap('desks-list');
+print((await page.locator('body').innerText()).split('\n').filter(x=>/scan|desk|charts/i.test(x)).slice(0,30).join(' | '));
