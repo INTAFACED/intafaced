@@ -462,3 +462,37 @@ test('with fewer charts than named markets the line says what it does and who is
   });
   expect(besideWords(['BTC', 'ETH'], 0).off).toBe('No chart stands beside the main one. Add one first.');
 });
+
+// Catches: two windows both calling their first BTC ticket ticket1. A panel id alone aliases their drafts and routes one price to both.
+test('a second desk owns different tickets even when both have ticket1', () => {
+  const kept = account(null),
+    main = opens(kept),
+    second = () => new Store(kinds, kept, undefined, () => [], { on: 'execution', opener: main }),
+    a = second(),
+    b = second(),
+    key = 'ticket1:ticket';
+  expect(new Set([main.seat(key), a.seat(key), b.seat(key)]).size).toBe(3);
+  const seat = a.seat(key);
+  expect(a.leave('ticket1')).toBe(true);
+  expect(a.seat(key)).toBe(seat);
+});
+
+// Catches: a BTC ticket on a second desk taking over an ETH group because the first desk is absent from the local layout.
+test('joining a live group in another window keeps its market and stops counting it when closed', () => {
+  const kept = account(null),
+    main = new Store(kinds, kept, undefined, () => [], undefined, 'pro', { w: 5000, h: 1300 }),
+    stop = main.listen();
+  main.link('chart2', 2, 'ETH-PERP');
+  const room = new Store(kinds, kept, undefined, () => [], { on: 'execution', opener: main }),
+    close = room.listen();
+  expect(room.joined(2, 'chart2')).toBe(true);
+  room.link('ticket1', 2, 'BTC-PERP');
+  expect(main.read().desks.links[2]).toBe('ETH-PERP');
+  room.market('ticket1', 'SOL-PERP');
+  expect(main.read().desks.links[2]).toBe('SOL-PERP');
+  main.link('chart2', 1, 'SOL-PERP');
+  expect(main.joined(2, null, true)).toBe(true);
+  close();
+  expect(main.joined(2, null, true)).toBe(false);
+  stop();
+});

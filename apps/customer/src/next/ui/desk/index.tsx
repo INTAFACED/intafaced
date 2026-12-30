@@ -1,3 +1,4 @@
+import { beside } from '../../base/windows';
 import { visibleTickets } from './ticket-target';
 import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
@@ -666,10 +667,12 @@ function WorkspaceApp({
       if (event.type === 'focusin' && !(event.target instanceof Element && event.target.closest('.orderForm'))) return;
       say((now) => (now === notice ? { account: noticeAccount, words: '', good: false } : now));
     };
-    const changes = ['pointerdown', 'keydown', 'focusin', 'resize'] as const;
-    for (const name of changes) window.addEventListener(name, dismiss, true);
+    const changes = ['pointerdown', 'keydown', 'focusin', 'resize', 'pagehide'] as const;
+    const windows = [window, ...beside].filter((win) => !win.closed);
+    for (const win of windows) for (const name of changes) win.addEventListener(name, dismiss, true);
     return () => {
-      for (const name of changes) window.removeEventListener(name, dismiss, true);
+      for (const win of windows)
+        if (win === window || beside.has(win)) for (const name of changes) win.removeEventListener(name, dismiss, true);
     };
   }, [notice, noticeAccount]);
   // Settled before anything below is drawn, so no box begins with a market that doesn't exist.
@@ -776,7 +779,7 @@ function WorkspaceApp({
         tell(`Choose the ${called(intent.market)} ticket you want to edit.`, false, 'ticket');
         return;
       }
-      const ticket = matching[0]?.closest<HTMLElement>('[data-box]')?.dataset.box;
+      const ticket = matching[0]?.dataset.seat;
       // "Buy at market" is said about a market that isn't in the ticket: that is a whole new order, and nothing of an older one there slips into it.
       if (!drafts.has(intent.market) && (intent.example || /^(Buy|Sell)/.test(intent.action))) drafts.drop(intent.market);
       setPlace({ page: 'desk', market: intent.market });

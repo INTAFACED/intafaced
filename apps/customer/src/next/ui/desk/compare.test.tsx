@@ -4,6 +4,7 @@ import './no-owner-stacks.testkit.ts';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { beside } from '../../base/windows.ts';
 import { cell } from '../../live/cell.ts';
 import type { Account, Draft, Fill, Known, Market, Order, Plug, Position, Quote, Reviewed, Who } from '../../plug.ts';
 import type { Asset, Figures, MarketsPart } from '../../plug/markets.ts';
@@ -244,8 +245,23 @@ test('after comparison only the unique visible ticket for that exact market can 
   await press('Enter');
   expect(other.submit).not.toHaveBeenCalled();
   expect(eth.submit).toHaveBeenCalledTimes(1);
-  other.panel.remove();
-  eth.panel.remove();
+  // Catches: the two matching tickets live in different documents. Enter must still refuse to choose.
+  const popup = Object.assign(new EventTarget(), { document: document.implementation.createHTMLDocument('Trading') }) as Window;
+  beside.add(popup);
+  try {
+    popup.document.body.className = 'deskWindow';
+    popup.document.body.append(other.panel);
+    await press('Enter');
+    expect(other.submit).not.toHaveBeenCalled();
+    expect(eth.submit).toHaveBeenCalledTimes(1);
+    eth.panel.remove();
+    await press('Enter');
+    expect(other.submit).toHaveBeenCalledTimes(1);
+  } finally {
+    beside.delete(popup);
+    other.panel.remove();
+    eth.panel.remove();
+  }
   await press('Enter');
   expect(hidden.submit).not.toHaveBeenCalled();
   expect(spot.submit).not.toHaveBeenCalled();

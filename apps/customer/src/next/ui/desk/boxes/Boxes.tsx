@@ -122,7 +122,7 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       windows: new Map(),
       homes: new Map(),
       room: () => {},
-      second: (on) => make(new Store(kinds, kept, undefined, top, { desks: store.read().desks, on })),
+      second: (on) => make(new Store(kinds, kept, undefined, top, { on, opener: store })),
     });
     const room = typeof window !== 'undefined' ? roomOf(window, opens.current ?? undefined) : null;
     // The bars above and below, as `desk.css` puts them on whole dots. One point off, and the whole desk is drawn and laid out twice as it opens.
@@ -780,7 +780,7 @@ export function Desk() {
                 <Content
                   id={id}
                   at={at}
-                  seat={key}
+                  seat={store.seat(key)}
                   box={b}
                   g={g}
                   marked={marked(b)}
