@@ -1,0 +1,5 @@
+await page.setViewportSize({width:1680,height:1024})
+await t.go('/trade/futures')
+print(await page.evaluate(()=>[document.documentElement.dataset.try??'normal',location.pathname,document.querySelector('form[aria-label^=Order]')?.getAttribute('aria-label'),document.body.innerText.includes('TEST')]))
+print((await page.locator('body').innerText()).split('\n').filter(s=>/play|open orders|no orders|no open|positions|practice|allow trading|10,000/i.test(s)).slice(0,18))
+print(await t.long('ETH',300,{stop:2930,send:false}))
