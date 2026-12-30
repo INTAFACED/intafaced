@@ -3,23 +3,37 @@ import { z } from 'zod';
 
 const amount = z.string().regex(/^-?\d+(\.\d+)?$/);
 const side = z.enum(['buy', 'sell']);
+const fillsSchema = z.array(
+  z.object({
+    id: z.string(),
+    coin: z.string(),
+    side,
+    price: amount,
+    size: amount,
+    before: amount,
+    fee: amount.nullable(),
+    atMs: z.number(),
+  }),
+);
+const partMovesSchema = z.array(z.object({ atMs: z.number(), futures: amount.nullable(), dollars: amount.nullable() })).nullable();
+/** What a trader holds this moment, and the money behind it. */
+const standingSchema = z.object({
+  atMs: z.number(),
+  kept: z.enum(['apart', 'together']).nullable(),
+  dollars: amount,
+  futures: amount,
+  open: z.array(z.object({ coin: z.string(), size: amount, price: amount })),
+});
+/** Null: more than one answer tells. */
+const tradesSchema = z.object({ fills: fillsSchema.nullable(), moves: partMovesSchema });
+export type StandingReading = z.infer<typeof standingSchema>;
+export type TradesReading = z.infer<typeof tradesSchema>;
 export const readingSchema = z.object({
   knownFromMs: z.number().nullable(),
   role: z.enum(['account', 'sub-account', 'vault', 'never used', 'trading key']),
   /** How many other accounts the same person has beside it. */
   others: z.number().int().nonnegative(),
-  fills: z.array(
-    z.object({
-      id: z.string(),
-      coin: z.string(),
-      side,
-      price: amount,
-      size: amount,
-      before: amount,
-      fee: amount.nullable(),
-      atMs: z.number(),
-    }),
-  ),
+  fills: fillsSchema,
   open: z.array(z.object({ coin: z.string(), size: amount })),
   /** When that was. The trades reach up to it. */
   openAtMs: z.number(),
@@ -35,7 +49,7 @@ export const readingSchema = z.object({
       kept: z.enum(['apart', 'together']).nullable(),
       dollars: amount.nullable(),
       futures: z.array(z.object({ atMs: z.number(), worth: amount, made: amount })),
-      moves: z.array(z.object({ atMs: z.number(), futures: amount.nullable(), dollars: amount.nullable() })).nullable(),
+      moves: partMovesSchema,
     })
     .default({ kept: null, dollars: null, futures: [], moves: null }),
 });
@@ -106,6 +120,17 @@ export class Source {
     signal: AbortSignal,
   ): Promise<readonly BarReading[]> {
     return this.ask({ name: 'bars', body: q, how: barsSchema }, signal);
+  }
+
+  /** What a trader holds now. */
+  standing(q: { readonly address: string }, signal: AbortSignal): Promise<StandingReading> {
+    return this.ask({ name: 'standing', body: q, how: standingSchema }, signal);
+  }
+  trades(
+    q: { readonly address: string; readonly fromMs: number; readonly movesFromMs: number },
+    signal: AbortSignal,
+  ): Promise<TradesReading> {
+    return this.ask({ name: 'trades', body: q, how: tradesSchema }, signal);
   }
 
   private async ask<S extends z.ZodType>(

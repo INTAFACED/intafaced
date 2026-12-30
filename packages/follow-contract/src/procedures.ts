@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure } from '@intafaced/contracts/procedure';
-import { answerSchema, lookRequestSchema, lookSchema } from './schemas.js';
+import { answerSchema, followSchema, lookRequestSchema, lookSchema } from './schemas.js';
 
 const service = 'svc-follow';
 /** The person that the front door says is signed in. Nobody else can find out that a look exists. */
@@ -91,4 +91,56 @@ export const LOOK_FORGET = defineProcedure({
   access,
   refusals: { ...SIGN_IN, ...INVALID, 'follow.look_not_found': 'NOT_FOUND' },
   output: z.object({ forgotten: z.number().int().positive() }),
+});
+
+const FOLLOW = '0b0e7d52-7c0f-4d0e-9d2f-1f6f3c1f9a11';
+/**
+ * Writes down whom somebody wants to follow, by which answer, and what they said yes to. It sends no order and moves no money: a run with limits in
+ * svc-trade trades, and only once its person has signed for it. `id` is chosen by whoever asks, so the same call made again changes nothing.
+ */
+export const FOLLOW_MAKE = defineProcedure({
+  name: 'follow.follows.make',
+  service,
+  transport: 'http',
+  method: 'POST',
+  path: '/v1/follows',
+  access,
+  refusals: {
+    ...SIGN_IN,
+    ...INVALID,
+    'follow.look_not_found': 'NOT_FOUND',
+    /** The answer isn't there yet, or could not be found. */
+    'follow.look_not_ready': 'CONFLICT',
+    /** They said yes to another answer than the one that stands there. */
+    'follow.yes_differs': 'CONFLICT',
+    /** A vault, a trading key, an account nobody used, or one that trades faster than anybody can copy. */
+    'follow.cannot_follow': 'CONFLICT',
+    'follow.follow_differs': 'CONFLICT',
+    'follow.too_many_follows': 'TOO_MANY_REQUESTS',
+  },
+  input: z.strictObject({
+    id: z.string().uuid(),
+    lookId: z.string().uuid(),
+    /** What they were shown. A loss, luck or "nobody can say" is said yes to by its name. */
+    yes: z.strictObject({ verdict: answerSchema.shape.verdict, few: z.boolean() }),
+  }),
+  output: followSchema,
+  samples: [
+    { verdict: 'accept', input: { id: FOLLOW, lookId: FOLLOW, yes: { verdict: 'less', few: false } } },
+    { verdict: 'refuse', input: { id: FOLLOW, lookId: FOLLOW } },
+    { verdict: 'refuse', input: { id: FOLLOW, lookId: FOLLOW, yes: { verdict: 'fine', few: false } } },
+  ],
+});
+
+/** One they follow or followed: what the trader did since, and what the copy should hold after each trade. */
+export const FOLLOW_GET = defineProcedure({
+  name: 'follow.follows.read',
+  service,
+  transport: 'http',
+  method: 'GET',
+  path: '/v1/follows/:id',
+  params: id,
+  access,
+  refusals: { ...SIGN_IN, 'follow.follow_not_found': 'NOT_FOUND' },
+  output: followSchema,
 });

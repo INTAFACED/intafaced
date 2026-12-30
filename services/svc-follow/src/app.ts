@@ -1,8 +1,19 @@
 import type { SignedInOf } from '@intafaced/feature-kit';
 import { person, Refusal, writtenCalls } from '@intafaced/feature-kit';
-import { LOOK_CREATE, LOOK_FORGET, LOOK_READ, LOOKS_LIST, termsSchema } from '@intafaced/follow-contract';
-import Fastify, { type FastifyInstance } from 'fastify';
+import {
+  FOLLOW_GET,
+  FOLLOW_MAKE,
+  LOOK_CREATE,
+  LOOK_FORGET,
+  LOOK_READ,
+  LOOKS_LIST,
+  termsSchema,
+  wantsAskedSchema,
+} from '@intafaced/follow-contract';
+import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { Follows, isFew, NoSuchFollow, Unread } from './follows.js';
 import type { Looks } from './looks.js';
 import { FRESH_MS } from './looks.js';
 import type { Store } from './store.js';
@@ -11,6 +22,8 @@ export interface AppOptions {
   readonly store: Store;
   /** Null: what it needs isn't set, and `unset` says which. */
   readonly looks: Looks | null;
+  /** Null: as `looks`. */
+  readonly follows: Follows | null;
   readonly unset: 'follow.app_fee_unset' | 'follow.source_unset' | null;
   readonly signedIn: SignedInOf;
   readonly perHour: number;
@@ -25,7 +38,13 @@ const UNSET = {
   'follow.source_unset': 'Past trades can’t be read here yet.',
 } as const;
 
-export function buildApp({ store, looks, unset, signedIn, perHour, logLevel, logTo, isUp }: AppOptions): FastifyInstance {
+const HERE: ReadonlySet<string> = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+const CAME_THROUGH_A_DOOR = [EDGE_PRINCIPAL_HEADER, 'x-forwarded-for', 'x-forwarded-host', 'forwarded', 'cf-connecting-ip', 'origin'];
+const isFromHere = ({ socket, headers }: FastifyRequest['raw']): boolean =>
+  HERE.has(socket.remoteAddress ?? '') && CAME_THROUGH_A_DOOR.every((name) => headers[name] === undefined);
+const standsAsked = z.strictObject({ followId: z.string().uuid(), userId: z.string().uuid() });
+
+export function buildApp({ store, looks, follows, unset, signedIn, perHour, logLevel, logTo, isUp }: AppOptions): FastifyInstance {
   const app = Fastify({
     bodyLimit: 16 * 1024,
     trustProxy: false,
@@ -81,6 +100,49 @@ export function buildApp({ store, looks, unset, signedIn, perHour, logLevel, log
     // Whatever is being read for them just now stops in the middle.
     looks?.drop(forgotten);
     return { forgotten: forgotten.length };
+  });
+
+  serve(FOLLOW_MAKE, async ({ input, req }) => {
+    const me = who(req);
+    const look = await store.read(me, input.lookId);
+    if (look === null) throw notFound();
+    if (unset !== null || !follows) throw new Refusal('follow.cannot_follow', 'Nobody can be followed here yet.');
+    if (look.state !== 'ready' || !look.answer) throw new Refusal('follow.look_not_ready', 'Wait for the answer about them first.');
+    if (input.yes.verdict !== look.answer.verdict || input.yes.few !== isFew(look))
+      throw new Refusal('follow.yes_differs', 'The answer about them has changed. Look at it again before you follow.');
+    const why = Follows.cannot(look);
+    if (why !== null) throw new Refusal('follow.cannot_follow', why);
+    const made = await follows.make(me, input.id, look);
+    if (made === 'different') throw new Refusal('follow.follow_differs', 'That one stands for another trader already. Begin again.');
+    if (made === 'too_many') throw new Refusal('follow.too_many_follows', 'You began many of these today. Try again tomorrow.');
+    return made;
+  });
+  serve(FOLLOW_GET, async ({ params, req }) => {
+    const id = z.string().uuid().safeParse(params.id);
+    const one = id.success && follows ? await follows.show(who(req), id.data) : (who(req), null);
+    if (one === null) throw new Refusal('follow.follow_not_found', 'There is no such one of yours.');
+    return one;
+  });
+
+  // For the runs in svc-trade that follow somebody. Only a program on this machine asks here: the front door passes nothing on that begins with
+  // /internal (`isS2sPath` in services/svc-edge/src/routes.ts), and what came through any door is not answered.
+  app.post('/internal/wants', async (req, reply) => {
+    if (!isFromHere(req.raw) || !follows) return reply.status(404).send({ code: 'follow.not_found' });
+    const asked = wantsAskedSchema.safeParse(req.body);
+    if (!asked.success) return reply.status(400).send({ code: 'follow.input_invalid' });
+    try {
+      return await follows.wants(asked.data);
+    } catch (error) {
+      if (error instanceof NoSuchFollow) return reply.status(404).send({ code: 'follow.follow_not_found' });
+      if (error instanceof Unread) return reply.status(503).send({ code: 'follow.unread', message: error.message });
+      throw error;
+    }
+  });
+  app.post('/internal/follow-stands', async (req, reply) => {
+    if (!isFromHere(req.raw) || !follows) return reply.status(404).send({ code: 'follow.not_found' });
+    const asked = standsAsked.safeParse(req.body);
+    if (!asked.success) return reply.status(400).send({ code: 'follow.input_invalid' });
+    return follows.stands(asked.data.userId, asked.data.followId);
   });
 
   app.get('/health', async () => ({ ok: true, service: 'svc-follow' }));

@@ -8,6 +8,7 @@ import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { Follows } from '../src/follows.js';
 import { Looks } from '../src/looks.js';
 import { Source } from '../src/source.js';
 import { openDatabase, Store, type Sql } from '../src/store.js';
@@ -61,7 +62,7 @@ afterEach(async () => {
   exchange.letGo();
   for (const one of running.splice(0)) await one.stop();
   await exchange.close();
-  await sql`TRUNCATE looks, first_readings, readings, bars, took`;
+  await sql`TRUNCATE looks, first_readings, readings, bars, took, follows, heard`;
 });
 
 /** A busy database: whoever asks when somebody is tried again is answered only once that time has come. */
@@ -96,6 +97,7 @@ function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, 
   const app = buildApp({
     store,
     looks,
+    follows: new Follows({ sql, source: new Source(exchange.url), warn: (what) => (log += `${what}\n`) }),
     unset,
     signedIn,
     perHour,
@@ -123,7 +125,11 @@ function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, 
       seconds: 60,
       everyMs: 20,
     });
-  return { ask, create, ready, looks, stop };
+  const inside = async (url: string, payload: object, headers = {}) => {
+    const got = await app.inject({ method: 'POST', url: `/internal/${url}`, payload, headers });
+    return { status: got.statusCode, body: got.json() as Record<string, unknown> };
+  };
+  return { ask, create, ready, looks, stop, inside };
 }
 
 // Catches: a fixture a screen is built on that the service would never give.
@@ -572,4 +578,52 @@ it('an address nobody ever used gets an answer and not an error', async () => {
   const { create, ready } = service();
   const { answer } = await ready('anna', (await create('anna', NOBODY)).id);
   expect(answer).toMatchObject({ verdict: 'cannot', cannot: 'never_used', left: null });
+});
+
+// Catches: a follow begun by a yes to something else than the answer says, by somebody else's answer, or a second one out of a repeated call.
+it('somebody follows only by a yes to exactly what they were shown', async () => {
+  const { ask, create, ready, inside } = service();
+  const { id: lookId, answer } = await ready('anna', (await create('anna', HOLDER)).id);
+  const few = answer?.unknown.some(({ what }) => what === 'few_trades') ?? false;
+  const yes = { verdict: answer?.verdict, few };
+  const id = '0b0e7d52-7c0f-4d0e-9d2f-1f6f3c1f9a11';
+  const make = (name: string, body: object) => ask(name, 'POST', '/v1/follows', { id, lookId, yes, ...body });
+  for (const wrong of [{ yes: { verdict: 'cannot', few } }, { yes: { ...yes, few: !few } }])
+    expect(await make('anna', wrong)).toMatchObject({ status: 409, body: { code: 'follow.yes_differs' } });
+  expect(await make('boris', {})).toMatchObject({ status: 404, body: { code: 'follow.look_not_found' } });
+  const made = await make('anna', {});
+  expect(made).toMatchObject({ status: 200, body: { id, lookId, address: HOLDER, verdict: yes.verdict, asOf: null, trades: [] } });
+  expect((await make('anna', {})).body).toEqual(made.body);
+  // The same number for another trader isn't the same follow.
+  const other = await ready('anna', (await create('anna', HOLDER, { terms: { money: '5000' } })).id);
+  expect(await make('anna', { lookId: other.id })).toMatchObject({ status: 409, body: { code: 'follow.follow_differs' } });
+  // A vault holds the money of many, and whoever trades every few minutes is gone before a copy arrives.
+  const shown = lookSchema.parse(other);
+  expect(Follows.cannot(shown)).toBeNull();
+  const often = shown.answer?.orders && { ...shown.answer, orders: { ...shown.answer.orders, tooSmall: 90 * 301 } };
+  expect(Follows.cannot({ ...shown, answer: often ?? null })).toContain('too late');
+  const from = new Date(Date.parse(shown.readAt ?? '') - 5 * 86_400_000).toISOString();
+  const trader = { made: null, onYourMoney: null };
+  const soFar = { from, madeSince: from, trades: 5 * 301, markets: 1, lastTradeAt: null, trader };
+  expect(Follows.cannot({ ...shown, soFar })).toContain('too late');
+  expect(Follows.cannot({ ...shown, answer: shown.answer && { ...shown.answer, cannot: 'vault' } })).not.toBeNull();
+  // Nobody else finds out that it exists, and a run of somebody else can't be fed by it.
+  expect(await ask('boris', 'GET', `/v1/follows/${id}`)).toMatchObject({ status: 404, body: { code: 'follow.follow_not_found' } });
+  expect((await ask('anna', 'GET', `/v1/follows/${id}`)).body).toEqual(made.body);
+  expect((await inside('follow-stands', { followId: id, userId: door.account('boris') })).body).toEqual({ is: 'not_theirs', shown: null });
+  expect((await inside('follow-stands', { followId: id, userId: door.account('anna') })).body).toMatchObject({
+    is: 'may_run',
+    shown: { verdict: yes.verdict, few, says: answer?.says[0] },
+  });
+});
+
+// Catches: what a trader holds, or whom somebody follows, told to whoever comes through a door.
+it('only a program on this machine is told what to hold', async () => {
+  const { inside } = service();
+  const asked = { followId: '0b0e7d52-7c0f-4d0e-9d2f-1f6f3c1f9a11', worth: '1000', held: [] };
+  expect(await inside('wants', asked)).toMatchObject({ status: 404, body: { code: 'follow.follow_not_found' } });
+  expect(await inside('wants', { ...asked, worth: 1000 })).toMatchObject({ status: 400 });
+  for (const headers of [door.says('anna'), { 'x-forwarded-for': '203.0.113.9' }, { origin: 'https://example.com' }])
+    for (const url of ['wants', 'follow-stands'])
+      expect(await inside(url, asked, headers)).toMatchObject({ status: 404, body: { code: 'follow.not_found' } });
 });

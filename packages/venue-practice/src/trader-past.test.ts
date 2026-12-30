@@ -29,6 +29,7 @@ const history = (all: readonly RealFill[], { newest, most, keeps = all.length }:
   const asked: string[] = [];
   type Reads = NonNullable<TraderPastOptions['addresses']>;
   const reads: Reads = {
+    account: () => Promise.reject(new Error('nobody asks what they hold now')),
     fills: async () => {
       const lines = told.slice(-newest);
       return { lines, fromMs: told.length <= newest ? null : (lines[0]?.atMs ?? null) };
@@ -251,4 +252,38 @@ it('what a long paid a short each hour is told as the exchange wrote it down, an
   expect(asked).toMatchObject([question]);
   server.close();
   expect((await (await door(past(true)))('rates', question)).status).toBe(400);
+});
+
+// Catches: a short told as a long, dollars of another coin counted, and a list with a hole told as a whole one.
+it('tells what they hold now with the money behind it, and their trades since a moment', async () => {
+  const at = (coin: string, size: string, value: string) => ({ coin, size: parseAmount(size), value: parseAmount(value) });
+  const lists = [
+    { worth: parseAmount('900'), positions: [at('BTC', '-0.5', '-30000'), at('ETH', '0', '0')] },
+    { worth: parseAmount('100.5'), positions: [at('xyz:GOLD', '2', '8000')] },
+  ];
+  const coins = [
+    { token: 0, total: parseAmount('250.25') },
+    { token: 7, total: parseAmount('9') },
+  ];
+  const all = [fill(END - DAY, 'old'), fill(END - 5, 'a'), fill(END - 3, 'b')];
+  const { reads } = history(all, { newest: 9, most: 2 });
+  const account = async () => ({ atMs: END, money: 'together', lists, coins }) as unknown as Awaited<ReturnType<typeof reads.account>>;
+  const ask = await door({ addresses: { ...reads, account } });
+  expect((await ask('standing', { address: ADDRESS })).body).toEqual({
+    atMs: END,
+    kept: 'together',
+    dollars: '250.25',
+    futures: '1000.5',
+    open: [
+      { coin: 'BTC', size: '-0.5', price: '60000' },
+      { coin: 'xyz:GOLD', size: '2', price: '4000' },
+    ],
+  });
+  const since = (await ask('trades', { address: ADDRESS, fromMs: END - 10, movesFromMs: END - 10 })).body;
+  expect(since.fills.map(({ id }: { id: string }) => id)).toEqual(['a:buy', 'b:buy']);
+  expect((await ask('trades', { address: ADDRESS, fromMs: 0, movesFromMs: 0 })).body.fills).toBeNull();
+  for (const name of ['standing', 'trades']) {
+    expect((await ask(name, { address: 'nobody', fromMs: 0, movesFromMs: 0 })).status).toBe(400);
+    expect((await ask(name, { address: ADDRESS, fromMs: 0, movesFromMs: 0 }, { 'x-forwarded-for': '203.0.113.9' })).status).toBe(403);
+  }
 });

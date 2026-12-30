@@ -18,7 +18,7 @@ import { MARKETS_MOST, tapeOf } from './tape.js';
 import { abs, formatAmount, mul, parseAmount, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
 /** Hyperliquid takes no order below this, unless it closes a whole position (`MIN_ORDER_NOTIONAL` in packages/venue-practice). */
-const SMALLEST_ORDER = '10';
+export const SMALLEST_ORDER = '10';
 
 export const sumTerms = (terms: Terms, { untilMs, appFeeBps }: { readonly untilMs: number; readonly appFeeBps: Amount }): SumTerms => ({
   money: parseAmount(terms.money),
