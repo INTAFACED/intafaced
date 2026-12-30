@@ -1446,9 +1446,25 @@ describe('the margin an order names', () => {
     const w = world();
     const tab = w.tab();
     const same = await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }));
-    expect(same.words).not.toContain('leverage');
+    expect(same.words).toMatch(/^Buy .* Your leverage in ETH stays 5×, cross margin\.$/);
     const both = await reviewed(tab, buy({ leverage: '3', marginMode: 'isolated' }));
     expect(both.words).toMatch(/^Buy .* Your leverage in ETH becomes 3×, isolated margin\.$/);
+  });
+
+  // Catches: a review that leaves out the leverage or the margin because the order changes neither.
+  it('is said with the leverage where the draft names neither, and sends no change of it', async () => {
+    const w = world();
+    w.state.set = { leverageBps: 200_000, marginMode: 'cross' };
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    expect(made.words).toMatch(/^Buy .* Your leverage in ETH stays 20×, cross margin\.$/);
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect(sent(w).map(({ kind }) => kind)).toEqual(['place_orders']);
+  });
+  it('is said to be unread where the exchange gives none, and never made up', async () => {
+    const w = world();
+    w.venue.leverage.mockResolvedValue(ok({ venueId: 'sim', value: null, asOf: new Date().toISOString() }) as never);
+    expect((await reviewed(w.tab())).words).toMatch(/ Your leverage in ETH can't be read right now\.$/);
   });
 
   // Catches: a review that says "5× cross" and an order that goes out isolated, because another tab changed the market in between.
@@ -1524,7 +1540,9 @@ describe('the margin an order names', () => {
       refused: 'next.margin_mode_open',
       words: 'Isolated or cross can only be changed while you have nothing open in ETH.',
     });
-    expect((await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }))).words).not.toContain('our leverage');
+    expect((await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }))).words).toMatch(
+      / Your leverage in ETH stays 5×, cross margin\.$/,
+    );
   });
 
   it('is refused where the market doesn’t take it', async () => {

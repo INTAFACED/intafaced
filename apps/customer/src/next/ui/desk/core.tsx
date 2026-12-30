@@ -228,6 +228,18 @@ export function useAccountScope(active = true): string | null {
   return `${p.mode}:${who.name ?? ''}:${wallet}:${copyPart}`;
 }
 
+/** One store for each name, so that a change in Settings reaches every open ticket: `kept` gives each caller a reader of its own. */
+const keptBy = new WeakMap<Plug, Map<string, Live<never> & { set(next: never): void }>>();
+function keptOnce<T>(p: Plug, name: string, first: T): (Live<T> & { set(next: T): void }) | null {
+  if (!p.kept) return null;
+  const all = keptBy.get(p) ?? new Map<string, Live<never> & { set(next: never): void }>();
+  keptBy.set(p, all);
+  const known = all.get(name) as (Live<T> & { set(next: T): void }) | undefined,
+    one = known ?? p.kept(name, first);
+  if (!known) all.set(name, one as never);
+  return one;
+}
+
 export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] {
   const p = usePlug(),
     initial = useRef(fallback);
@@ -245,7 +257,8 @@ export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] 
       const empty: Known<T> = { is: 'known', value: initial.current, at: 0 };
       return { read: () => empty, watch: () => () => {}, set: () => {} };
     }
-    if (p.kept) return p.kept(keptKey, initial.current);
+    const shared = keptOnce(p, keptKey, initial.current);
+    if (shared) return shared;
     let value = initial.current;
     try {
       value = JSON.parse(localStorage.getItem(k) ?? 'null') ?? value;

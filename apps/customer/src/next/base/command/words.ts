@@ -47,7 +47,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
           d.stop === 'none' ? (m?.kind === 'spot' ? '' : 'no stop') : `stop ${at(d.stop)}`,
           d.target !== 'none' && `target ${at(d.target)}`,
-          d.leverage && `${short(d.leverage)}×`,
+          d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),
         ]
           .filter(Boolean)
           .join(' · '),
@@ -60,7 +60,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           `${d.count} orders from ${at(d.from)} to ${at(d.to)}`,
           d.stop === 'none' ? 'no stop' : `stop ${at(d.stop)}`,
           d.target !== 'none' && `target ${at(d.target)}`,
-          d.leverage && `${short(d.leverage)}×`,
+          d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),
         ]
           .filter(Boolean)
           .join(' · '),
@@ -220,7 +220,18 @@ export function meaning(d: Draft | null): string {
   if (!d) return '';
   const m = 'market' in d ? (d.market ?? '') : '';
   if (d.do === 'open')
-    return ['open', m, d.side, d.size.in, d.size.amount, d.kind, d.price ?? '', d.stop === 'none', d.leverage ?? ''].join('|');
+    return [
+      'open',
+      m,
+      d.side,
+      d.size.in,
+      d.size.amount,
+      d.kind,
+      d.price ?? '',
+      d.stop === 'none',
+      d.leverage ?? '',
+      d.marginMode ?? '',
+    ].join('|');
   if (d.do === 'protect') return ['protect', m, d.stop === 'none', d.target === 'none'].join('|');
   if (d.do === 'protect all') return ['protect all', ...d.stops.map((one) => one.market)].join('|');
   return JSON.stringify(d);

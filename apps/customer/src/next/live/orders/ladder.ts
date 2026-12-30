@@ -38,6 +38,7 @@ import {
   sameBehind,
   settingMoved,
   unchanged,
+  leverageWords,
   sharesSaid,
   type Planned,
   type RungOf,
@@ -672,7 +673,14 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
     plan: {
       market: market.symbol,
       preview,
-      words: [...before, ...keeps, wordsOf(draft, order, preview, coin), ...sharesSaid(preview, side, market.quoteAsset)].join(' '),
+      words: [
+        ...before,
+        ...keeps,
+        wordsOf(draft, order, preview, coin),
+        ...sharesSaid(preview, side, market.quoteAsset),
+        // Where it is set first, its step has said it.
+        ...(wanted.changes ? [] : [leverageWords(f, wanted)]),
+      ].join(' '),
       steps,
       spends: true,
       closes: false,
