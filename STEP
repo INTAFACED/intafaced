@@ -1,7 +1,6 @@
 t = await open('phone'); page = t.page;
-await page.getByPlaceholder('Say it another way').fill('5% in a day');
-await page.getByRole('button',{name:'Change it'}).click();
-await page.waitForTimeout(4000);
-await t.snap('answered');
-print((await page.locator('body').innerText()).slice(0,1500));
-print(await page.locator('textarea:visible').first().inputValue().catch(()=> 'no textarea'));
+await page.getByRole('button',{name:'5%',exact:true}).first().click();
+await page.getByRole('button',{name:'Take this'}).click();
+await page.waitForTimeout(3000);
+await t.snap('ready-yes');
+print((await page.locator('body').innerText()).slice(0,2000));
