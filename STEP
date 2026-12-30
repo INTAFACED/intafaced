@@ -1,6 +1,7 @@
 page.__side = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/(Buy|Sell) \| (It lands|It goes|From).{0,800}|(Buy|Sell) ETH.{0,700}/)?.[0]?.slice(0,600) ?? '?';
-await page.getByRole('button',{name:'Ethereum',exact:true}).click({timeout:5000}); await page.waitForTimeout(1500);
-const from = page.getByRole('tab',{name:'From my wallet'}).or(page.getByRole('button',{name:'From my wallet'})).or(page.getByRole('radio',{name:'From my wallet'}));
+
+await page.getByRole('button',{name:'Buy',exact:true}).last().click({timeout:5000}); await page.waitForTimeout(1500);
+const from = page.getByRole('button',{name:'From my wallet'}).or(page.getByRole('radio',{name:'From my wallet'})).or(page.getByRole('tab',{name:'From my wallet'}));
 if (await from.count()) await from.first().click({timeout:4000}).catch(()=>{});
 await page.getByRole('textbox',{name:/You pay/}).fill('101',{timeout:5000}); await page.waitForTimeout(4000);
 await page.getByRole('button',{name:'Review'}).click({timeout:5000}); await page.waitForTimeout(3000);
