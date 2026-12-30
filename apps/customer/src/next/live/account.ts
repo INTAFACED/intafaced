@@ -16,7 +16,6 @@ import type {
   VenueMarket,
   VenueOrder,
   VenuePosition,
-  VenueUp,
 } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { createVenueAccountApi, type VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
@@ -87,6 +86,9 @@ export const tier = own(
   (from, one, signal) => from.feeTier(one, signal),
   300_000,
 );
+export const feeMostKey = (address: string): string => `next-builder-fee:${address}`;
+/** The most of our own fee this wallet agreed to, in hundredths of a percent: "0" when it never did. */
+export const feeMost = own(feeMostKey, (from, one, signal) => from.builderFeeApproval(one, signal), 60_000);
 export const ownListing = derive((get): Answer<VenueMarket[]> => {
   const mine = tier(get);
   return map(answered(get(listing)), (rows) => withOwnRates(rows, has(mine) ? (mine.value.account?.perpetual ?? null) : null));
@@ -378,10 +380,10 @@ export function positionOf(
   open: Answer<VenueOrder[]>,
   sum: SoFar | null,
   market: VenueMarket | undefined,
-  up: VenueUp | null,
+  leaving: Scaled | null,
 ): Position {
   const orders = has(open) ? open.value : null;
-  const trade: Trade = { sum, bps: market && up ? wayOutBps({ market, status: up }) : null };
+  const trade: Trade = { sum, bps: leaving };
   const mark = dec(one.markPrice) ?? ZERO;
   const size = dec(one.size) ?? ZERO;
   const entry = dec(one.entryPrice) ?? ZERO;
@@ -461,7 +463,6 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
   const open = openOrders(get);
   const sums = get(soFars);
   const rules = orNull(get(ownListing)) ?? [];
-  const { up } = get(venueStatus);
   return map(held, (rows) =>
     tradesInCents(
       rows.map((one) =>
@@ -470,7 +471,7 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
           open,
           'value' in sums ? (sums.value.get(one.symbol) ?? null) : null,
           rules.find((market) => market.symbol === one.symbol),
-          up,
+          leaveBps(get, one.symbol),
         ),
       ),
     ),
@@ -540,11 +541,18 @@ const everywhere = derive((get): Standing | null => {
 });
 /** What is open and what rests in every market, for a press that is about all of them. */
 export const whole = (): Standing | null => everywhere.read();
-/** What leaving a position at the market costs, in hundredths of a percent. Null: not known. */
+/**
+ * What leaving a position at the market costs this person, in hundredths of a percent: our part of it is never more than they agreed to, because a
+ * way out asks for no other fee. An agreement that can't be read counts as today's, as in the review. Null: not known.
+ */
 export const leaveBps = (get: Get, market: string, resting = false): Scaled | null => {
   const rules = orNull(get(ownListing))?.find((one) => one.symbol === market);
   const { up } = get(venueStatus);
-  return rules && up ? wayOutBps({ market: resting ? { takerFeeBps: rules.makerFeeBps } : rules, status: up }) : null;
+  if (!rules || !up) return null;
+  const most = up.builder ? feeMost(get) : null;
+  if (most && 'missing' in most && most.missing === 'loading') return null;
+  const feeAgreed = (most && orNull(most)) ?? undefined;
+  return wayOutBps({ market: resting ? { takerFeeBps: rules.makerFeeBps } : rules, status: up, feeAgreed });
 };
 
 export function orderOf(one: VenueOrder, at: number): Order {

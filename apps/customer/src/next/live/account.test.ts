@@ -7,6 +7,8 @@ import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 
 const w = vi.hoisted(() => {
   let spotUsdc = '100';
+  /** The most of our fee that was agreed to. */
+  const most = { now: '0.5' };
   const calls: string[] = [];
   const asked: string[] = [];
   const waits: unknown[] = [];
@@ -16,7 +18,19 @@ const w = vi.hoisted(() => {
     calls,
     asked,
     waits,
+    most,
     owner: store({ address: '0x00000000000000000000000000000000000000aa' as string | null, unknown: false }),
+    venueStatus: store({ up: { builder: { address: '0xb', feeBps: '2.5' } }, closed: null }),
+    listing: store({
+      data: {
+        value: [
+          { symbol: 'ETH-PERP', kind: 'perpetual', makerFeeBps: { known: true, value: '1.5' }, takerFeeBps: { known: true, value: '4.5' } },
+        ],
+        asOf: '2026-12-31T00:00:00.000Z',
+      },
+      failure: null,
+      at: 1,
+    }),
     userId: store<string | null>('ann'),
     venue: store({
       accountMode: async (owner: string) => {
@@ -34,6 +48,7 @@ const w = vi.hoisted(() => {
           },
         };
       },
+      builderFeeApproval: async () => ({ ok: true as const, data: { value: most.now, asOf: new Date().toISOString() } }),
       positions: async () => ({ ok: true as const, data: { value: [], asOf: new Date().toISOString() } }),
       openOrders: async () => ({ ok: true as const, data: { value: waits, asOf: new Date().toISOString() } }),
       leverage: async (_: string, symbol: string) => {
@@ -47,7 +62,7 @@ const w = vi.hoisted(() => {
 
 vi.mock('./services', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./services')>();
-  return { ...actual, owner: w.owner, userId: w.userId, venue: w.venue };
+  return { ...actual, owner: w.owner, userId: w.userId, venue: w.venue, listing: w.listing, venueStatus: w.venueStatus };
 });
 
 import { waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
@@ -358,6 +373,29 @@ it('says that newer orders are on their way right after an order left, and that 
     expect(told(before)).toEqual(['unknown', undefined]);
   } finally {
     vi.restoreAllMocks();
+    stop();
+  }
+});
+
+// Catches: what a trade makes "if closed now" told with today's fee to somebody who agreed to a lower one, which is all that a close takes.
+it('counts a way out at the fee they agreed to, and at today’s once they agreed to that', async () => {
+  const { feeMostKey, leaveBps } = await import('./account');
+  const { reloadVenueReads } = await import('../../features/trade/venue/shared-read');
+  const out = derive((get) => [leaveBps(get, 'ETH-PERP'), leaveBps(get, 'ETH-PERP', true)]);
+  const stop = out.watch(() => {});
+  const again = (now: string) => {
+    w.most.now = now;
+    reloadVenueReads(feeMostKey(w.owner.read().address!));
+  };
+  try {
+    expect(out.read()).toEqual([null, null]);
+    await vi.waitFor(() => expect(out.read()).toEqual([dec('5'), dec('2')]));
+    again('2.5');
+    await vi.waitFor(() => expect(out.read()).toEqual([dec('7'), dec('4')]));
+    // who never agreed to any closes without it
+    again('0');
+    await vi.waitFor(() => expect(out.read()).toEqual([dec('4.5'), dec('1.5')]));
+  } finally {
     stop();
   }
 });
