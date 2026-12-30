@@ -1,6 +1,11 @@
-await page.getByRole('button', { name: 'By link', exact: true }).click();
-await t.draws(20);
-await page.getByLabel('They get').first().fill('10').catch(async()=>{ await page.locator('input[placeholder="0"]').last().fill('10'); });
-await t.draws(20);
-await t.snap('link-form');
-print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(-500));
+await page.keyboard.press('Escape');
+const who = kit.freshTester();
+const b = await kit.openTester({ size: 'phone' });
+await kit.signUp(b, who);
+await kit.getFunded(b);
+globalThis.B = b;
+await b.go('/money');
+await b.draws(10);
+await b.snap('b-money');
+print((await b.page.locator('body').innerText()).slice(0, 900));
+print((await b.page.getByRole('button').allInnerTexts()).filter(x=>/name|pay|people/i.test(x)).join(' | '));
