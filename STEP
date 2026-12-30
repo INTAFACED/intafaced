@@ -12,7 +12,10 @@ g.hold = async (p, name) => { const h=p.getByRole('button',{name}).last(); await
 g.until = async (f, s=60) => { for(let i=0;i<s*2;i++){ if(await f()) return true; await g.kitt.wait(500);} return false; };
 g.dlg = async (p, n=1200) => g.oneLine(await p.locator('[role=dialog], dialog[open]').last().innerText().catch(e=>'(no dialog)'), n);
 g.payForm = async (tt, amount, name, note) => { const p=tt.page; if(!await p.getByRole('textbox',{name:'They get $'}).count()){ await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await g.kitt.wait(1200);} await p.getByRole('textbox',{name:'They get $'}).fill(String(amount)); await p.getByRole('textbox',{name:'To',exact:true}).fill('@'+name); await g.kitt.wait(2500); await p.getByRole('button',{name:new RegExp('@'+name)}).last().click(); if(note) await p.getByRole('textbox',{name:'For'}).fill(note); await g.kitt.wait(900); };
-g.ticket = async (tt, side='Buy') => { const p=tt.page; await p.goto('https://app.local-test.invalid/coin/ETH'); await tt.settle(); await g.kitt.wait(1500); await p.locator('[role=dialog], dialog[open]').last().getByRole('button',{name:'Buy',exact:true}).first().click(); await g.kitt.wait(1200); await p.getByRole('tab',{name:'From my wallet'}).click(); await g.kitt.wait(1500); if(side!=='Buy'){ await p.getByRole('tab',{name:side,exact:true}).click(); await g.kitt.wait(500);} };
-await g.ticket(t); await page.getByRole('tab',{name:'At a price'}).click(); await kit.wait(800); print(await kit.pressable(page).then(x=>x.slice(-500)));
-await page.getByRole('textbox',{name:/You pay/}).fill('100');
-const pr=page.getByRole('textbox').filter({visible:true}); print(await pr.evaluateAll(a=>a.map(x=>(x.ariaLabel||x.labels?.[0]?.innerText||x.placeholder)+'='+x.value)));
+g.orderIt = async (tag)=>{ await page.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click(); await kit.wait(3500); print(tag+' REVIEW', (await g.dlg(page,2600)).slice(300)); await t.snap('L34-'+tag+'-review');
+ const h=page.getByRole('button',{name:/^Hold to/}); if(!await kit.vis(h.last())) { print('no hold', await kit.pressable(page).then(x=>x.slice(-300))); return; }
+ await g.hold(page,/^Hold to/); await kit.wait(14000); print(tag+' AFTER', (await g.dlg(page,1800)).slice(300)); await t.snap('L34-'+tag+'-after'); };
+await page.getByRole('textbox',{name:/At or below/}).fill('1500'); await kit.wait(1500); print((await g.dlg(page,1600)).slice(330));
+await g.orderIt('price');
+await g.ticket(t); await page.getByRole('tab',{name:'Regularly'}).click(); await kit.wait(800); await page.getByRole('textbox',{name:/pay|each/i}).first().fill('50'); await kit.wait(1500);
+print('REG', (await g.dlg(page,1700)).slice(330)); print(await kit.pressable(page).then(x=>x.slice(-420))); await t.snap('L34-reg');
