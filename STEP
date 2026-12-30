@@ -1,6 +1,12 @@
 await page.keyboard.press('Escape');
-t = await home('phone'); page = t.page;
-await page.reload(); await page.waitForTimeout(5000);
+t = await home('laptop'); page = t.page;
+await page.keyboard.press('Escape');
+print(await t.ask('Bin ich sicher?'));
+await t.snap('safe-stop-de');
+await page.keyboard.press('Escape');
+print(await t.close('BTC'));
+print(await t.long('BTC', 3000, {stop:false, leverage:1}));
+await t.go('/home').catch(()=>{});
 print(await t.ask('Am I safe?'));
 await page.waitForTimeout(1500);
-await t.snap('safe-short-stop');
+await t.snap('safe-long-open');
