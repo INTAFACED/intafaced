@@ -158,7 +158,7 @@ export function Chart({ m, small = false, id = 'main' }: { m: Market; small?: bo
   return <View m={m} chosen={chosen} choose={choose} whole={!small} />;
 }
 /** The chart for the boxes. */
-function Boxed({ market, chosen, choose }: BoxProps<ChartChoice>) {
+function Boxed({ market, chosen, choose, w }: BoxProps<ChartChoice>) {
   const m = useMarket(market),
     markets = useFeed(usePlug().markets);
   const shell = useShell(),
@@ -166,7 +166,7 @@ function Boxed({ market, chosen, choose }: BoxProps<ChartChoice>) {
   const other = market === shell.market && move && market !== move.row.market ? val(markets)?.find((x) => x.id === move.row.market) : null;
   return m ? (
     <>
-      <View key={m.id} m={m} chosen={chosen} choose={choose} />
+      <View initialWidth={w} key={m.id} m={m} chosen={chosen} choose={choose} />
       {other && (
         <Shell.Provider value={{ ...shell, market: other.id }}>
           <FrameContext.Provider
@@ -181,7 +181,7 @@ function Boxed({ market, chosen, choose }: BoxProps<ChartChoice>) {
               menu: null,
             }}
           >
-            <View key={other.id} m={other} chosen={chosen} choose={choose} />
+            <View initialWidth={w} key={other.id} m={other} chosen={chosen} choose={choose} />
           </FrameContext.Provider>
         </Shell.Provider>
       )}
@@ -205,12 +205,14 @@ function View({
   m,
   chosen: raw,
   choose,
+  initialWidth,
   whole = false,
 }: {
   m: Market;
   chosen: ChartChoice;
   choose: (c: ChartChoice) => void;
   whole?: boolean;
+  initialWidth?: number;
 }) {
   const chosen = { ...FIRST, ...raw };
   const plug = usePlug(),
@@ -220,7 +222,9 @@ function View({
     { settings, workspace } = shell;
   const host = useRef<HTMLDivElement>(null),
     sheets = [useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null)],
-    { w } = useBox(host);
+    // During a workspace switch, reading each new plot here forces the browser to lay out the desk between charts.
+    // The box already has its width. ResizeObserver follows the actual plot, including later resizes.
+    { w } = useBox(host, { w: initialWidth ?? 0, h: 0 }, initialWidth === undefined ? 'immediate' : 'laid out');
   const [stage, ready] = useState<Stage | null>(null);
   const [tool, hold] = useState<Shape | null>(null);
   const [writing, write] = useState<Drawing | null>(null);
