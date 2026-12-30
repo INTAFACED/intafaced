@@ -20,9 +20,11 @@ globalThis.check = (list) => {
     return `${k}: ${rs.length} reads ${[...new Set(rs.map(r=>r.s))]} rows ${prev?.length} last ${last?.openAt?.slice(11,19)} close ${last?.closePrice} newBars ${roll} changed ${moved} gaps ${gaps} rewritten ${rewritten.length} bad ${bad.slice(0,3)}`;
   });
 };
-globalThis.cs.length = 0;
-await page.getByRole('button', { name: '1m', exact: true }).first().click();
-await page.waitForTimeout(150000);
-print(check(cs));
-print((await page.locator('.boxes').innerText()).match(/BTC[^\n]*/g)?.slice(0,3));
-await t.snap('charts-1710-after');
+const series = [['BTC-PERP','1m',240],['ETH-PERP','1m',240],['SOL-PERP','1m',720],['BTC-PERP','5m',240],['ETH-PERP','15m',240],['SOL-PERP','1h',240],['HYPE-PERP','1m',1000],['ZEC-PERP','1m',1200],['BTC-PERP','1m',60]];
+const out = []; const end = Date.now() + 200000; let n = 0;
+while (Date.now() < end) {
+  const rs = await page.evaluate(async (series) => Promise.all(series.map(async ([s,iv,l]) => { const r = await fetch(`/api/v1/venue/candles?symbol=${s}&interval=${iv}&limit=${l}`); return { k: `${s} ${iv} ${l}`, s: r.status, j: r.ok ? await r.json() : null }; })), series);
+  out.push(...rs); n++; await page.waitForTimeout(3000);
+}
+print('rounds', n); print(check(out));
+globalThis.out = out;
