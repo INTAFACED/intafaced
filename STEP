@@ -1,9 +1,13 @@
-await page.getByRole('dialog').last().getByRole('button',{name:'Confirm cancel order'}).click();
-await page.waitForTimeout(3000);
+t = await home('phone'); page = t.page;
+await kit.price('SOL',150); await page.waitForTimeout(2000);
 const sum = async(tag)=>{const b = await kit.venueBook(user); print(tag, JSON.stringify({p:b.positions.map(p=>p.size), o:b.orders.map(o=>[o.type,o.remaining,o.trigger?.price??o.price,o.waitsForEntry?'WAITS':'active'])}));};
-await sum('cancelled');
-await page.keyboard.press('Escape');
-print(await t.snap('cancelled'));
-await page.reload(); await page.waitForTimeout(5000); await sum('reload');
-await kit.price('SOL',146); await page.waitForTimeout(3000); await sum('stop crossed');
-print(await t.snap('stopped'));
+await sum('start');
+const sending = t.long('SOL', 60000, { limit: 150.01, stop: 146.5, target: 153, leverage: 10 });
+let caught=false;
+for (let i=0;i<900;i++){ const b = await kit.venueBook(user); if (b.positions.length) {caught=true;break;} await new Promise(r=>setTimeout(r,50)); }
+if (caught) await kit.price('SOL', 151);
+await sum('partial');
+print(await sending);
+await page.waitForTimeout(2000);
+await sum('settled');
+print(await t.snap('phone-partial'));
