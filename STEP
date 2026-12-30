@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:/^Review/}).click({timeout:8000}); await page.waitForTimeout(3000);
-await t.snap('buy-review');
-const b = await page.getByRole('button').allInnerTexts(); print(b.filter(x=>x).slice(-12));
+const h = page.getByRole('button',{name:'Hold to buy BTC'}); const b = await h.boundingBox();
+await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(6000);
+await t.snap('bought');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600));
