@@ -1,0 +1,24 @@
+globalThis.P = print;
+globalThis.flat = (s) => s.replace(/\n+/g, ' | ');
+globalThis.idea = async (pg, words) => {
+  await pg.goto(kit.PUBLIC + '/lab');
+  await pg.locator('.lab-say textarea').waitFor();
+  await pg.waitForTimeout(1500);
+  await pg.locator('.lab-say textarea').fill(words);
+  await pg.keyboard.press('Enter');
+  await pg.locator('.lab-asks, .lab-back').first().waitFor({ timeout: 60000 });
+  await pg.waitForTimeout(400);
+  await pg.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 20000 });
+  await pg.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 200000 });
+};
+globalThis.said = async (pg) => flat(await pg.locator('.lab-answer').first().innerText());
+globalThis.WORDS = [
+  'Buy HYPE on the 4 hour chart when it closes above the highest high of the last 20 candles, take profit at 8%, stop at 4%',
+  'Buy HYPE on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%',
+];
+for (const w of WORDS) try {
+  const t0 = Date.now();
+  await idea(page, w);
+  P(Math.round((Date.now() - t0) / 1000) + 's ' + (await said(page)));
+  await t.snap('laptop-' + WORDS.indexOf(w));
+} catch (e) { P('FAILED ' + String(e).slice(0, 160) + ' ' + flat(await page.locator('main.lab').innerText()).slice(0, 600)); await t.snap('failed-' + WORDS.indexOf(w)); }
