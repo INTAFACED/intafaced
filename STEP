@@ -1,5 +1,7 @@
-await t.go('/trade/futures?symbol=ETH-PERP').catch(async (e) => { print(String(e).slice(0,100)); await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href); });
-await page.waitForTimeout(8000);
-const txt = await page.locator('body').innerText();
-print(page.url().replace(/^https:\/\/[^/]+/, ''), 'noCandles:', /No candles yet/.test(txt));
-print(await t.snap('eth-signedin'));
+await page.getByText('BTC', { exact: true }).first().click();  // watchlist: ticket to BTC
+await page.waitForTimeout(1500);
+const boxes = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.x > 740 && r.x < 960 && r.y > 75 && r.y < 390; }).map((b) => { const r = b.getBoundingClientRect(); return [b.innerText.replace(/\n/g, ' '), b.getAttribute('aria-label'), Math.round(r.x), Math.round(r.y)]; }));
+print(boxes);
+await page.mouse.click(760, 87);
+await page.waitForTimeout(1500);
+print(await t.snap('second-pick'));
