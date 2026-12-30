@@ -1,9 +1,3 @@
-for (const i of [1,2]) {
-  await t.go('/money'); await t.draws(10);
-  await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await t.draws(15);
-  const amt = page.getByRole('textbox', { name: /They get/ }), note = page.getByRole('textbox', { name: 'For' }), to = page.getByRole('textbox', { name: 'To' });
-  print('opened: amount', await amt.inputValue(), 'note', await note.inputValue(), 'toboxes', await to.count());
-  if (await to.count()) { await to.fill(HB); await t.draws(20); await page.getByRole('button', { name: new RegExp('@' + HB + ' ') }).first().click(); await t.draws(20); }
-  print('chosen: amount', await amt.inputValue(), 'focused', await page.evaluate(() => document.activeElement?.outerHTML.slice(0,160)));
-  await amt.fill('20'); print('filled: amount', await amt.inputValue()); await t.draws(30); print('after draws: amount', await amt.inputValue());
-}
+print(await side()); await t.snap('after-fill-empty');
+const boxes = page.getByRole('textbox');
+print(await boxes.evaluateAll((xs) => xs.map((x) => `${x.getAttribute('aria-label') ?? x.closest('label')?.innerText.replace(/\s+/g,' ')} = "${x.value}" ${x.getBoundingClientRect().x|0},${x.getBoundingClientRect().y|0}`)));
