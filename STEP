@@ -1,0 +1,6 @@
+await t.long('ETH', 1000, { stop: 2700, target: false });
+const a = await t.long('BTC', 500, { limit: 55000, stop: false });
+print(a);
+await t.ask('more dollars');
+print((await page.locator('body').innerText()).slice(0, 1500));
+await t.snap('ask-more');
