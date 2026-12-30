@@ -1,4 +1,6 @@
-page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'Stop everything',exact:true}).click(); await page.waitForTimeout(8000);
-print('focus: '+await page.evaluate(()=>{const e=document.activeElement;return e.tagName+' "'+(e.innerText||'').replace(/\s+/g,' ').slice(0,120)+'"'}));
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,500)); await t.snap('25-after-stop-all');
+t = await home('phone'); page=t.page; page.setDefaultTimeout(8000);
+await page.goto(new URL('/lab',page.url()).href); await page.waitForTimeout(5000);
+const names=()=>page.getByRole('button').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,600));
+print(await names());
+const idea=page.getByRole('button',{name:/1 try · Final check/}).first(); await idea.click(); await page.waitForTimeout(6000);
+print(await names());
