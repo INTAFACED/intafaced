@@ -50,59 +50,73 @@ export interface Whose {
 }
 const VISITOR = 'visitor';
 
+/** Which ticket it was typed in: two tickets can show the same market, each with an order of its own. */
+export type Seat = string;
+
 /**
- * One unsent order for each market, for as long as this desk is open and the account stays the same. It lives in this page's memory only and never
- * goes to a server or to storage. An order that went out, or whose answer is awaited, is no longer here.
+ * One unsent order for each market in each ticket, for as long as this desk is open and the account stays the same. It lives in this page's memory
+ * only and never goes to a server or to storage. An order that went out, or whose answer is awaited, is no longer here.
  */
 export function makeDrafts() {
-  const all = new Map<MarketId, KeptDraft>(),
+  const all = new Map<MarketId, Map<Seat, KeptDraft>>(),
     /** What stood there as an order left for that market. */
-    away = new Map<MarketId, KeptDraft>(),
-    tickets = new Map<MarketId, number>(),
+    away = new Map<MarketId, Map<Seat, KeptDraft>>(),
+    tickets = new Map<MarketId, Map<Seat, number>>(),
     watchers = new Set<() => void>();
+  const put = (market: MarketId, seat: Seat, draft: KeptDraft) => {
+      const seats = all.get(market) ?? new Map<Seat, KeptDraft>();
+      all.set(market, seats.set(seat, draft));
+    },
+    remove = (market: MarketId, seat: Seat) => void all.get(market)?.delete(seat);
   let whose: Whose = {},
     epoch = 0;
   return {
-    read: (market: MarketId): KeptDraft | null => all.get(market) ?? null,
-    keep: (market: MarketId, draft: Omit<KeptDraft, 'at'> | null) => {
-      if (draft) all.set(market, { ...draft, at: Date.now() });
-      else all.delete(market);
+    read: (market: MarketId, seat: Seat): KeptDraft | null => all.get(market)?.get(seat) ?? null,
+    /** What was typed for `market` in the tickets that show `on` now, or in any where none can be seen. */
+    behind: (market: MarketId, on: MarketId): readonly KeptDraft[] => {
+      const seen = tickets.get(on);
+      return [...(all.get(market) ?? [])].flatMap(([seat, draft]) => (!seen?.size || seen.has(seat) ? [draft] : []));
+    },
+    keep: (market: MarketId, seat: Seat, draft: Omit<KeptDraft, 'at'> | null) => {
+      if (draft) put(market, seat, { ...draft, at: Date.now() });
+      else remove(market, seat);
     },
     /** The trade beside it changed. It never brings a draft back that is gone. */
-    beside: (market: MarketId, beside: Beside) => {
-      const was = all.get(market);
+    beside: (market: MarketId, seat: Seat, beside: Beside) => {
+      const was = all.get(market)?.get(seat);
       if (!was) return;
       // Never rebind a percentage of the previous position to a new one on the next visit.
       if (was.typed.reduce && (!beside.side || beside.side !== was.beside.side || beside.openedAt !== was.beside.openedAt))
-        all.delete(market);
-      else all.set(market, { ...was, beside });
+        remove(market, seat);
+      else put(market, seat, { ...was, beside });
     },
+    /** In every ticket: nobody says which one an order that went out was typed in. */
     drop: (market: MarketId) => {
       all.delete(market);
       away.delete(market);
     },
     /** An order in that market is on its way, and it may be this one: it is out of reach until the exchange has said no. */
     leaves: (market: MarketId) => {
-      const was = all.get(market);
-      if (was) away.set(market, was);
+      for (const [seat, was] of all.get(market) ?? []) away.set(market, (away.get(market) ?? new Map<Seat, KeptDraft>()).set(seat, was));
       all.delete(market);
     },
     /** The exchange said no: nothing went out, so what was typed is still unsent. */
     refused: (market: MarketId) => {
       const was = away.get(market);
       away.delete(market);
-      if (was && !all.has(market)) all.set(market, was);
+      for (const [seat, draft] of was ?? []) if (!all.get(market)?.has(seat)) put(market, seat, draft);
     },
     /** A ticket for this market can be seen on the desk. */
-    stands: (market: MarketId) => {
-      tickets.set(market, (tickets.get(market) ?? 0) + 1);
+    stands: (market: MarketId, seat: Seat) => {
+      const here = tickets.get(market) ?? new Map<Seat, number>();
+      tickets.set(market, here.set(seat, (here.get(seat) ?? 0) + 1));
       return () => {
-        const left = (tickets.get(market) ?? 1) - 1;
-        if (left > 0) tickets.set(market, left);
-        else tickets.delete(market);
+        const left = (here.get(seat) ?? 1) - 1;
+        if (left > 0) here.set(seat, left);
+        else here.delete(seat);
       };
     },
-    has: (market: MarketId) => tickets.has(market),
+    has: (market: MarketId) => !!tickets.get(market)?.size,
     /** Another account, copy or practice run: nothing that was typed for the last one stays, also not in the ticket that stands. */
     belongs: (next: Whose) => {
       const other = (['who', 'wallet', 'copy', 'run'] as const).some(
