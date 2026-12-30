@@ -1,4 +1,4 @@
-await t.go('/money'); await page.getByRole('button',{name:/^EthereumETH/}).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Close',exact:true}).click(); await page.waitForTimeout(800); await t.go('/money'); await page.getByRole('button',{name:/^EthereumETH/}).first().click(); await page.waitForTimeout(1500);
 await page.getByRole('button',{name:'Sell',exact:true}).or(page.getByRole('tab',{name:'Sell',exact:true})).first().click().catch(async()=>page.getByText('Sell',{exact:true}).first().click()); await page.waitForTimeout(800);
 await page.getByText('From my wallet',{exact:true}).first().click().catch(()=>{}); await page.waitForTimeout(1500);
 await page.getByText('At a price',{exact:true}).first().click(); await page.waitForTimeout(1500);
