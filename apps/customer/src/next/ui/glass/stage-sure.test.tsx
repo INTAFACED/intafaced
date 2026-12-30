@@ -342,7 +342,7 @@ test('"See" on one of several received orders tells about that one, and leaves t
   const became = cell<readonly Told[]>([did(1, '4'), did(2, '3'), did(3, '2')]);
   // Another order in that market has no answer yet: that is no word about this one.
   holds.set([{ market: 'SOL-PERP', since: at } as Hold]);
-  const lines = () => received(partial<Plug>({ markets: cell([]), became }));
+  const lines = () => received(partial<Plug>({ markets: cell([]), became, noticeScope }));
   const three = lines().find((x) => x.says?.includes('3 SOL'))!;
   expect(three.page.k).toBe('lost');
   draw(<LostIs {...(three.page as Extract<Page, { k: 'lost' }>)} />, { became, told: became });
