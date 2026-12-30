@@ -1,0 +1,19 @@
+{
+  "name": "@intafaced/svc-strategy-lab",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json"
+  },
+  "dependencies": {
+    "@intafaced/contracts": "workspace:*",
+    "@intafaced/feature-kit": "workspace:*",
+    "fastify": "^5.12.10",
+    "postgres": "^4.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.0.2"
+  }
+}
