@@ -263,7 +263,7 @@ function KeyFirst(): JSX.Element {
     </div>
   );
 }
-/** Who they are. An address is long, so a name stands before it, and only this device knows the name. */
+/** Who they are. An address is long, so a name stands before it. It is kept with the person's account, and nobody else sees it. */
 export function Friends({
   all,
   set,

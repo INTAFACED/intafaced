@@ -106,6 +106,23 @@ describe('alerts from outside', () => {
     expect((await w.look(run.subAccount)).positions).toMatchObject([{ side: 'short' }]);
   });
 
+  // Catches: a way out that is carried out after the entry which followed it, and with it takes away what that entry wanted.
+  it('gets out first and then in again where both came before anything traded', async () => {
+    const w = world();
+    const { run, key } = await listening(w);
+    const { send } = doorOf(w);
+    const say = (want: string) => send(JSON.stringify({ key, want, at: fired(w) }));
+    await say('long');
+    await w.first.runs.tick();
+    w.wait(60_000);
+    await say('flat');
+    w.wait(2_000);
+    await say('long');
+    for (let look = 0; look < 4; look += 1) await w.first.runs.tick();
+    // In, out and in again.
+    expect(await w.look(run.subAccount)).toMatchObject({ positions: [{ side: 'long' }], stops: [{}], fills: { length: 3 } });
+  });
+
   // Catches: an old key that still works, a key that reaches another run, and one that can be read in the database.
   it('hears only the newest key of a run, and none once it was ended or the run is over', async () => {
     const w = world();

@@ -38,17 +38,18 @@ const account = (more: Partial<Account> = {}): Account =>
     need: 3,
     overrule: 4,
     next: null,
+    restsUntil: null,
     waiting: [],
     ...more,
   });
-const show = async (part: Partial<Protected>, what: 'key lost' | 'key taken' | 'trouble'): Promise<string> => {
+const show = async (part: Partial<Protected>, what: 'key lost' | 'key taken' | 'kept money' | 'trouble', go = vi.fn()): Promise<string> => {
   const plug = partial<Plug>({
     protected: partial<Protected>({ here: is(true), offer: is(partial<Offer>({ waits })), key: is(null), mine: is(null), ...part }),
   });
   await act(async () =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug })}>
-        {what === 'trouble' ? <KeptTrouble go={vi.fn()} /> : <KeptSheet act={{ do: what }} go={vi.fn()} />}
+        {what === 'trouble' ? <KeptTrouble go={go} /> : <KeptSheet act={{ do: what }} go={go} />}
       </HouseIs.Provider>,
     ),
   );
@@ -68,6 +69,24 @@ it('hands nothing in before enough friends have signed, and shows the letters un
   expect(await show({ account: is(account()), mine: is(request), asked: asked(2) }, 'key lost')).toContain('ABCDEFGHJKLM');
   expect(document.body.textContent).not.toContain('Hand it in');
   expect(await show({ account: is(account()), mine: is(request), asked: asked(3) }, 'key lost')).toContain('Hand it in now.');
+});
+// Catches: somebody who has just got their account back reading "none of your friends has signed", as at the start of the bad day.
+it.each(['key lost', 'key taken'] as const)('goes on to the money once the new key has the account (%s)', async (what) => {
+  const go = vi.fn(),
+    next = { key: '0xnew', by: 'guardians' as const, from: 5, until: 99, overrules: false },
+    held = { mine: is(request), asked: () => is(partial<Asked>({ letters: '', signed: [] })) };
+  await show({ ...held, account: is(account({ key: 'next', now: 6, next })) }, what, go);
+  expect(go).not.toHaveBeenCalled();
+  await show({ ...held, account: is(account({ key: 'main' })) }, what, go);
+  expect(go).toHaveBeenCalledWith({ do: 'kept money' });
+});
+// Catches: a payment above the limit that nobody can ever make, because after its wait there is nothing to press.
+it('offers what waited once its time has come, and only on the main key', async () => {
+  const one = { id: '0x1', deed: { what: 'unknown' as const }, from: 100, until: 900 },
+    say = (now: number, key: 'main' | null) => show({ account: is(account({ now, key, waiting: [one] })) }, 'kept money');
+  expect(await say(50, 'main')).not.toContain('do it now');
+  expect(await say(100, null)).not.toContain('do it now');
+  expect(await say(100, 'main')).toContain('It was me, do it now');
 });
 it('shows nothing of it where it is switched off', async () => {
   expect(await show({ here: is(false), account: is(account()) }, 'trouble')).toBe('');

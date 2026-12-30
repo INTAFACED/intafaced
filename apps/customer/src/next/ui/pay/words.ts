@@ -73,6 +73,11 @@ const untilOf = (x: PayItem): string =>
 /** Before somebody is paid a second time: what is still open towards them. */
 export function openSays(x: PayItem): string {
   const what = `${sum(x.amount)} to ${withOf(x)}`;
+  if (x.kind === 'repeat' && x.state === 'runs') {
+    // Of a repeat it is the time that has come last.
+    const last = x.each?.filter((e) => e.state !== 'planned').at(-1);
+    return `${openSays({ ...x, kind: 'payment', state: last?.state ?? 'unsure', note: null })} It is what you pay them ${x.every ? EVERY[x.every] : 'again and again'}.`;
+  }
   return x.state === 'on its way'
     ? `${what} is on its way already.`
     : x.state === 'unsure'

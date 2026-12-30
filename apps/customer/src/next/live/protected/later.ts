@@ -1,0 +1,47 @@
+/** The same contract while its file is still on the way. Only somebody who is signed in and opens their account fetches it. */
+import type { Known, Live, Refused } from '../../plug';
+import type { Protected, ProtectedOutcome } from '../../plug/protected';
+import type { Later } from '../later';
+import { derive, type Store } from '../store';
+
+const LOST: Refused = {
+  refused: 'next.not_loaded',
+  words: 'A part of the app didn’t load, so nothing was sent. Reload the page and try again.',
+};
+export function protectedLater(part: Later<Protected>, may: Store<boolean>): Protected {
+  const work = async <T>(go: (now: Protected) => Promise<T>): Promise<T | Refused> => {
+    const now = part.here() ?? (await part.get().catch(() => null));
+    return now ? go(now) : LOST;
+  };
+  const outcome = async (go: (now: Protected) => Promise<ProtectedOutcome>): Promise<ProtectedOutcome> => {
+    const out = await work(go);
+    return 'refused' in out ? { result: 'refused', code: out.refused, words: out.words } : out;
+  };
+  const runs = part.live((now) => now.here),
+    here = derive((get): Known<boolean> => (get(may) ? get(runs) : { is: 'known', value: false, at: 0 }));
+  /** Where it is switched off nothing more than that is asked. */
+  const once = <T>(pick: (now: Protected) => Live<T>): Live<T> => {
+    const all = part.live(pick);
+    return derive((get): Known<T> => {
+      const is = get(here);
+      return 'value' in is && is.value ? get(all) : { is: 'loading' };
+    });
+  };
+  return {
+    here,
+    offer: once((now) => now.offer),
+    account: once((now) => now.account),
+    helps: once((now) => now.helps),
+    key: once((now) => now.key),
+    fuel: once((now) => now.fuel),
+    mine: once((now) => now.mine),
+    asked: (request) => once((now) => now.asked(request)),
+    makeKey: () => work((now) => now.makeKey()),
+    findKey: () => work((now) => now.findKey()),
+    review: (order) => work((now) => now.review(order)),
+    send: (reviewed, step) => outcome((now) => now.send(reviewed, step)),
+    follow: (address) => work((now) => now.follow(address)),
+    ask: (old) => work((now) => now.ask(old)),
+    vouch: (request) => outcome((now) => now.vouch(request)),
+  };
+}
