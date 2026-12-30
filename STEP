@@ -1,5 +1,5 @@
-await page.getByRole('button', { name: /^Review/ }).first().evaluate(b=>b.click());
-await page.waitForTimeout(5000);
+await page.waitForTimeout(2000);
 const x = await page.locator('body').innerText();
-print(x.slice(x.indexOf('From my wallet'), x.indexOf('From my wallet')+1500));
-await t.snap('review-shared');
+const i = x.search(/Permission for|You pay|Review/);
+print(x.slice(Math.max(0,i-300), i+1500));
+await t.snap('review-shared2');
