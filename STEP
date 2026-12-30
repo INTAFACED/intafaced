@@ -1,8 +1,6 @@
 const f = page.getByRole('form',{name:'Let it trade by itself'});
-await f.getByRole('button',{name:'I know it lost money'}).click();
-const i = f.locator('input');
-await i.nth(0).fill('200'); await i.nth(1).fill('20'); await i.nth(2).fill('10'); await i.nth(3).fill('20');
-await page.waitForTimeout(2000);
-print((await f.innerText()).slice(0,3000));
-print(await f.getByRole('button').allInnerTexts());
-await t.snap('start-filled');
+await f.getByRole('button',{name:'Let it trade'}).dblclick();
+await page.waitForTimeout(25000);
+print((await page.locator('body').innerText()).slice(0,3000));
+print((await page.getByRole('button').allInnerTexts()).filter(n=>n.trim()).slice(-20));
+await t.snap('started');
