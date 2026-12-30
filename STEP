@@ -1,6 +1,5 @@
-globalThis.P = print;
-const was = old.call;
-const fixed = (me) => { const t0 = me.trpc; me.trpc = async (name, body) => { const r = await me.call('/api/identity/trpc/' + name, body, { method: 'POST' }); return r.body?.result?.data ?? { no: r.status, why: r.body?.error?.message ?? r.body }; }; };
-globalThis.fixed = fixed; fixed(old);
+const show = print;
+globalThis.fixed = (me) => { me.trpc = async (name, body = {}) => { const r = await me.call('/api/identity/trpc/' + name, body, { method: 'POST' }); return r.body?.result?.data ?? { no: r.status, why: r.body?.error?.message ?? r.body }; }; };
+globalThis.P = show; fixed(old);
 old.ownKey = await makeKey(old, 'my program', 'personal', ['trade:read', 'trade:write']);
 old.helperKey = await makeKey(old, 'my assistant', 'agent', ['trade:read', 'trade:write']);
