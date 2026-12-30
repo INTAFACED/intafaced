@@ -1,3 +1,6 @@
-await page.getByRole('textbox', { name: 'With', exact: true }).fill(HB); await t.draws(20); await page.getByRole('button', { name: 'trader_87b54b097ba9' }).first().click(); await t.draws(20);
+await fresh(); await page.getByRole('tab', { name: 'Split', exact: true }).click(); await t.draws(10);
+await page.getByRole('textbox', { name: /whole bill/ }).click(); await page.keyboard.type('30');
+await page.getByRole('textbox', { name: 'With', exact: true }).fill(HB); await t.draws(20);
+await page.locator('.pay-found button').first().click(); await t.draws(20);
 await page.getByRole('textbox', { name: 'For', exact: true }).fill('Dinner'); await t.draws(30);
-print('--- split form'); print((await page.locator('body').innerText()).split('To an address').slice(-1)[0].slice(0,600)); print((await kit.pressable(page)).split('tab "Split"')[1]?.slice(0,400)); await t.snap('split-form');
+print((await page.locator('body').innerText()).split('To an address').slice(-1)[0].slice(0,300)); await t.snap('split-form');
