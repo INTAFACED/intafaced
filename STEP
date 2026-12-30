@@ -1,6 +1,4 @@
 const s = page.locator('.scanner').first();
 print('lines', globalThis.lines && Object.keys(globalThis.lines).length);
 print(await kit.squash(s.locator('.whyLine')));
-const urls = []; const f = (r) => urls.push(decodeURIComponent(r.url()).slice(30, 110) + (/facts\.dayLines/.test(r.url()) ? ' HAS' : ''));
-page.on('request', f); await kit.wait(20000); page.off('request', f);
-print([...new Set(urls)].slice(0, 25).join('\n'));
+print((await kit.squash(s.locator('.scroll'))).slice(0, 900));
