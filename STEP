@@ -1,5 +1,20 @@
 const read = () => page.evaluate(()=>[...document.querySelectorAll('section.panel.ticket')].map(s=>({m:s.dataset.market, side:s.querySelector('.side [aria-pressed=true]')?.textContent, inputs:[...s.querySelectorAll('input')].filter(i=>i.type==='text'||i.inputMode).map(i=>i.value), kept:s.querySelector('.keptDraft')?.textContent??null})));
+await page.getByRole('button',{name:'Go back'}).click(); await page.waitForTimeout(1000);
 const f = page.locator('section.panel.ticket');
-await f.nth(0).getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(2000);
-const rv = page.getByRole('dialog',{name:/^Review/}); print(await rv.count()? (await rv.innerText()).slice(0,500): 'no review');
-if (await rv.count()) { await rv.getByRole('button',{name:/^Confirm/}).click(); await page.waitForTimeout(6000); print((await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).slice(0,400)); await t.snap('refused'); }
+const book = () => page.evaluate(()=>{ const rows=[...document.querySelectorAll('button')].map(b=>b.textContent.trim()).filter(t=>/^\d{2},\d{3}\s*\d+\.\d{5}/.test(t)); const p=rows.map(t=>+t.slice(0,6).replace(',','')); return [p[rows.length/2-1], p[rows.length/2]]; });
+await f.nth(0).getByRole('checkbox',{name:'Post only'}).click();
+let done=false;
+for (let k=0;k<5 && !done;k++) {
+  const [ask,bid]=await book(); print('book',ask,bid);
+  await f.nth(0).getByRole('textbox',{name:'Limit price'}).fill(String(ask-1)); await page.waitForTimeout(300);
+  const r = f.nth(0).getByRole('button',{name:/^Review/});
+  if (!await r.isEnabled()) continue;
+  await r.click();
+  const rv = page.getByRole('dialog',{name:/^Review/});
+  const end=Date.now()+25000; let crossed=false;
+  while (Date.now()<end) { const [a] = await book(); if (a<=ask-1) { crossed=true; break; } await page.waitForTimeout(150); }
+  const c = rv.getByRole('button',{name:/^Confirm/});
+  if (crossed && await c.count() && await c.isEnabled()) { await c.click(); await page.waitForTimeout(6000); print('crossed, confirmed', (await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).slice(0,500)); done=true; }
+  else { print('no cross', crossed, (await rv.innerText().catch(()=>'')).slice(0,200)); await page.getByRole('button',{name:/Go back|Dismiss|Close/}).first().click().catch(()=>{}); await page.keyboard.press('Escape'); await page.waitForTimeout(800); }
+}
+await t.snap('refused'); print('after', await read());
