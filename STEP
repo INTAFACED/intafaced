@@ -1,3 +1,3 @@
-t = await home(); page=t.page; await page.getByRole('button',{name:/Protect your money|Protected money/}).first().click(); await page.waitForTimeout(8000); await t.snap('protected');
-let b=await page.locator('body').innerText(); print(b.slice(-1500));
+await page.getByRole('button',{name:'Your account'}).last().click(); await page.waitForTimeout(6000); await t.snap('protected-acct');
+let b=await page.locator('body').innerText(); print(b.slice(-900));
 print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
