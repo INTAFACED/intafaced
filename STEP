@@ -1,8 +1,10 @@
-print(await t.long('BTC', 1234));
+print(await t.out(500));
 await page.waitForTimeout(3000);
-print(await t.close('BTC'));
-print(await t.long('ETH', 777));
+print(await t.back());
+await t.go('/home');
 await t.go('/money');
-await page.waitForTimeout(4000);
-await t.snap('money-1');
-print(await page.locator('body').innerText());
+await page.waitForTimeout(6000);
+await t.snap('money-2');
+for (const l of ['What moved lately','Month by month']) print(l, '=>', (await page.getByLabel(l,{exact:true}).first().innerText()).replace(/\n+/g,' | '));
+const [dl] = await Promise.all([page.waitForEvent('download'), page.getByLabel('Month by month',{exact:true}).getByRole('button',{name:'Save it as a file'}).click()]);
+const fs = await import('node:fs'); print(dl.suggestedFilename(), fs.readFileSync(await dl.path(),'utf8'));
