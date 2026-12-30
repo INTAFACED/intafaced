@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/BTC bought/}).first().click(); await t.draws(5);
-await t.snap('04-trade-row');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-const all = await page.locator('body').innerText(); print((all.match(/.{0,100}(fee|Fee).{0,100}/g)||[]).join(' ## '));
+page.setDefaultTimeout(5000);
+const all = await page.locator('body').innerText();
+print((all.match(/.{0,120}(fee|Fee).{0,120}/g)||[]).join(' ## ').slice(0,900));
+const dlg = page.getByRole('dialog'); print(await dlg.count() ? (await dlg.allInnerTexts()).join(' ').replace(/\n+/g,' | ').slice(0,1200) : 'no dialog');
