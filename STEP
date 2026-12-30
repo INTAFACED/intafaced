@@ -1,3 +1,8 @@
 const b = globalThis.B;
-await b.page.getByRole('button',{name:/asks you/}).first().click(); await kit.wait(3000); await b.snap('b-ask-page');
+await b.page.getByRole('button',{name:/^Pay \$12\.34/}).click(); await kit.wait(3500); await b.snap('b-ask-review');
 print('PAGE', await kit.within(5000, kit.pressable(b.page),'x'));
+const h = b.page.getByRole('button',{name:/Hold to pay/}); if(await h.count()){ await h.hover(); await b.page.mouse.down(); await kit.wait(2500); await b.page.mouse.up(); }
+await kit.wait(20000); await b.snap('b-ask-paid');
+const s = await kit.squash(b.page.locator('body')); print('B:', (s.match(/.{0,60}(Arrived|Paid|On its way|Not certain).{0,200}/)||[''])[0]); print('B wallet', (s.match(/Your wallet.{0,20}/)||[''])[0]);
+await t.go('/home'); await t.go('/money'); await kit.wait(6000); await t.snap('a-got');
+const a = await kit.squash(page.locator('body')); print('A between', (a.match(/Between you and others.{0,300}/)||[''])[0]); print('A wallet', (a.match(/Your wallet.{0,20}/)||[''])[0]);
