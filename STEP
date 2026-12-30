@@ -1,6 +1,4 @@
-const seen=async()=>({dialogs:await page.getByRole('dialog').count(), text:(await page.getByRole('dialog').count())?(await page.getByRole('dialog').first().innerText()).slice(0,300):'', focus: await page.evaluate(()=>document.activeElement?.tagName+' '+(document.activeElement?.getAttribute('aria-label')||'')+' '+(document.activeElement?.closest('[data-label]')?.getAttribute('data-label')||'')+' '+(document.activeElement?.value||''))});
-await page.mouse.click(5,500);
-await page.keyboard.press('m'); await page.waitForTimeout(1500);
-print('after old M', await seen()); await t.snap('after-m');
+await page.getByRole('button',{name:/^BTC\b/}).first().click().catch(async e=>{await page.getByText('BTC',{exact:true}).first().click()});
+await page.waitForTimeout(2500); print(page.url());
 await page.keyboard.press('g'); await page.waitForTimeout(1500);
-print('after new G', await seen()); await t.snap('after-g');
+await t.snap('btc-g');
