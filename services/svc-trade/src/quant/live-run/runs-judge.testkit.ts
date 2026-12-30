@@ -107,6 +107,8 @@ export class RunsJudge {
   readonly wrong: string[] = [];
   /** What the account of an idea had made when that idea began, and when that was. All that is made there from then on is its own. */
   readonly began = new Map<string, { readonly made: Amount; readonly at: number }>();
+  /** What each idea may put into one trade and how far away its stop is, as its person chose it. */
+  readonly chosen = new Map<string, { readonly orderValue: string; readonly stopPercent: string }>();
   /** The person's own limit for the day. */
   limit: Amount | null = null;
 
@@ -381,8 +383,27 @@ export class RunsJudge {
         `a permission for ${short(permitted ?? '')} arrived on an account that ${others.map(short).join()} has`,
       );
       if (place && isTheirClose(prepared) && (await this.open(place)).length === 0) this.closed.add(place);
-      if (place && openingOf(prepared)) this.closed.delete(place);
+      const opening = openingOf(prepared);
+      if (!place || !opening) return;
+      this.closed.delete(place);
+      await this.isAsChosen(opening, place);
     };
+  }
+  /** What it opened is no larger than its person chose, and its stop at the exchange stands no farther away. */
+  private async isAsChosen({ run, key }: Opening, place: string): Promise<void> {
+    const chosen = this.chosen.get(run);
+    const [held] = await this.open(place);
+    const decided = (await this.openings()).find((one) => one.action_key === key)?.created_at.getTime() ?? 0;
+    if (!chosen || !held || decided <= this.changedAt) return;
+    const { orderValue, stopPercent } = chosen;
+    const [worth, risk] = [mul(held.size, held.markPrice), await this.riskAt(place)];
+    // A price between two steps of the exchange, and no more than that.
+    const isWithin = (one: Amount, most: Amount) => compare(one, mul(most, a('1.05'))) <= 0;
+    this.must(isWithin(worth, a(orderValue)), `${short(run)} opened ${formatAmount(worth)}, and its person chose ${orderValue}`);
+    this.must(
+      isWithin(risk, riskOfOne(orderValue, stopPercent)),
+      `${short(run)} can lose ${formatAmount(risk)} with one trade, and its person chose ${stopPercent}% of ${orderValue}`,
+    );
   }
   /** Money for an idea arrived. All of it together is never more than they said. */
   funded(run: string, amount: Amount, asked: Amount): void {

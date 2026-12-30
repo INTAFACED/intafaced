@@ -485,7 +485,8 @@ class Story {
       wants: null,
     };
     this.runs.push(run);
-    this.count(`started: ${run.asked.source}`);
+    this.judge.chosen.set(asked.runId, asked);
+    this.count(`started:${run.asked.source}`);
     await this.goOn(run, false);
     return run;
   }
