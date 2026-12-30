@@ -1,15 +1,54 @@
 import { describe, expect, it } from 'vitest';
-import { handInLimit } from './hand-in.js';
-import { askOf, standsNeeded, stillAsked, type KeeperEvent } from './look.js';
+import { keccak256, RpcRequestError } from 'viem';
+import { handIn, handInLimit } from './hand-in.js';
+import { askOf, keeperClient, standsNeeded, stillAsked, type KeeperEvent } from './look.js';
 
 describe('how much one person may hand in', () => {
   // Catches: one signed-in person using up the node that everybody's accounts are read from.
   it('counts each person alone, over the last hour', () => {
     let now = 0;
     const may = handInLimit(2, () => now);
-    expect([may('a'), may('a'), may('a'), may('b')]).toEqual([true, true, false, true]);
+    expect([may('a', '1'), may('a', '2'), may('a', '3'), may('b', '3')]).toEqual([true, true, false, true]);
     now = 3_600_001;
-    expect(may('a')).toBe(true);
+    expect(may('a', '3')).toBe(true);
+  });
+  // Catches: one payment that nobody has seen yet using up the hour by being handed in again, so that the stop after it is refused.
+  it('counts the same transaction once, however often it comes', () => {
+    const may = handInLimit(2, () => 0);
+    expect(Array.from({ length: 9 }, () => may('a', '1'))).toEqual(Array(9).fill(true));
+    expect([may('a', '2'), may('a', '3'), may('a', '1')]).toEqual([true, false, true]);
+  });
+});
+
+describe('what became of a transaction that was handed in', () => {
+  const raw = '0x02c0' as const;
+  /** `seen`: whether the network knows it when it is asked the first, the second time. */
+  const node = (seen: readonly boolean[], code: number, message: string) => {
+    let asked = 0;
+    return Object.assign(keeperClient('http://127.0.0.1:1'), {
+      getTransaction: () => (seen[asked++] ? Promise.resolve({}) : Promise.reject(new Error('not found'))),
+      sendRawTransaction: () => Promise.reject(new RpcRequestError({ body: {}, url: 'http://node', error: { code, message } })),
+    });
+  };
+  // Catches: a node that is only busy or behind counting as a no, after which the same payment is made a second time.
+  it('is a no only where the node says that this transaction can’t go', async () => {
+    for (const [code, message] of [
+      [-32000, 'insufficient funds for gas * price + value: balance 1, tx cost 2'],
+      [-32003, 'max fee per gas less than block base fee'],
+      [-32000, 'intrinsic gas too low: gas 1, minimum needed 21000'],
+    ] as const)
+      expect(await handIn(node([], code, message), raw)).toEqual({ refused: 'the network turned it down' });
+    for (const [code, message] of [
+      [-32005, 'rate limit exceeded'],
+      [-32603, 'internal error'],
+      [-32000, 'nonce too low: next nonce 6, tx nonce 5'],
+      [-32000, 'replacement transaction underpriced'],
+      [-32000, 'txpool is full'],
+      [429, 'too many requests'],
+    ] as const)
+      await expect(handIn(node([], code, message), raw)).rejects.toThrow();
+    // And one that it knows after all is in, whatever it said.
+    expect(await handIn(node([false, true], -32000, 'insufficient funds'), raw)).toEqual({ hash: keccak256(raw) });
   });
 });
 

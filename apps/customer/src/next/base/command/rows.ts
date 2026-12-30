@@ -1513,6 +1513,45 @@ const actRow = (s: Seen, from: Row, id: string, a: Act): Row => ({
   id: `act:${id}:${a.id}`,
   acts: [{ id: a.id, title: a.title, do: a.do, ...(a.danger ? { danger: a.danger } : {}), ...(a.off ? { off: a.off } : {}) }],
 });
+/** The menu offers the next change. A press on its old button must never make the opposite change. */
+function watchAction(plug: Plug, m: Market, now: readonly MarketId[]): Act {
+  const remove = now.includes(m.id);
+  const put = async (next: readonly MarketId[]): Promise<Refused | null> => {
+    const is = await watched(m.id, Promise.resolve(plug.watchlist.set(next)));
+    return is && 'refused' in is ? { ...is, words: `${m.base}: ${is.words}` } : null;
+  };
+  return {
+    id: 'watch',
+    title: remove ? 'Stop watching' : 'Watch',
+    key: 'mod+shift+f',
+    do: {
+      to: 'stay',
+      run: () => {
+        const w = val(plug.watchlist.read());
+        if (!w || w.includes(m.id) !== remove) return;
+        return put(remove ? w.filter((x) => x !== m.id) : [...w, m.id]);
+      },
+      undo: {
+        words: remove ? `taking ${m.base} off the watchlist` : `watching ${m.base}`,
+        do: { to: 'stay', run: () => put(now) },
+      },
+    },
+  };
+}
+
+/** The typed direction belongs to the row, even on refresh and Repeat. The answer takes the same place with a different meaning. */
+function watchRow(s: Seen, names: Shelf, m: Market, add: boolean): Row {
+  const id = `${add ? 'star' : 'unstar'}:${m.id}`,
+    now = val(s.plug.watchlist.read());
+  if (now && now.includes(m.id) !== add)
+    return { ...actRow(s, marketRow(s, m, names.by), m.id, watchAction(s.plug, m, now)), id, means: id };
+  const title = now ? `${label(m, names.by)} is ${add ? 'already' : 'not'} on your watchlist` : label(m, names.by),
+    off = !now ? 'Your watchlist isn’t available.' : add ? 'Nothing to add.' : 'Nothing to take out.';
+  return {
+    ...row(s, id, title, '', { is: 'step' }, `${id}|off`, off),
+    acts: [{ id: 'watch', title, off, do: { to: 'stay', run: () => {} } }],
+  };
+}
 /** What the menu of a market and of the position in it holds. */
 function menuOf(s: Seen, names: Shelf, id: MarketId): { from: Row; act: Act }[] {
   const m = names.by.get(id),
@@ -1550,20 +1589,9 @@ function actRows(s: Seen, names: Shelf, typed: string): Row[] {
   const t = typedOf(rest.join(' '));
   const m = names.by.get(id),
     seen = val(s.plug.watchlist.read())?.includes(id);
-  // Asked to add what is there already, or to take out what isn't: say so, and never offer the opposite.
   const onList = rest.some((w) => /^(watch|watchlist|star|favou?rites?|list|unstar)$/.test(w)),
     wants = !rest.some((w) => /^(remove|delete|unstar|stop|out|off)$/.test(w));
-  if (m && onList && seen !== undefined && wants === seen)
-    return [
-      step(
-        s,
-        `watched:${id}`,
-        `${label(m, names.by)} is ${seen ? 'already' : 'not'} on your watchlist`,
-        '',
-        { to: 'stay', run: () => {} },
-        seen ? 'Nothing to add.' : 'Nothing to take out.',
-      ),
-    ];
+  if (m && onList && seen === wants) return [watchRow(s, names, m, wants)];
   const waits = WAITS.test(typed),
     // "Close btc" is all of it. The menu's "Close half" stands above "Close all of it" and fits those words too, but nobody said a part.
     first = CLOSES.test(typed) && !PARTLY.test(typed) ? 'close' : null;
@@ -1582,7 +1610,7 @@ function actRows(s: Seen, names: Shelf, typed: string): Row[] {
     .filter(({ act }) => !(act.do.to === 'line' && act.do.text.trim().toLowerCase() === typed))
     .sort((a, b) => Number(b.act.id === first) - Number(a.act.id === first))
     .slice(0, 5)
-    .map(({ from, act }) => actRow(s, from, id!, act));
+    .map(({ from, act }) => (m && onList && act.id === 'watch' ? watchRow(s, names, m, wants) : actRow(s, from, id!, act)));
 }
 function saidRow(s: Seen, text: string): Row | null {
   const p = s.host.says?.(text);
@@ -1785,6 +1813,11 @@ export function byId(s: Seen, names: Shelf, id: string): Row | null {
       const w = s.mine.word(rest);
       return w && 'line' in w ? wordRow(s, w) : null;
     }
+    case 'star':
+    case 'unstar': {
+      const m = names.by.get(rest);
+      return m ? watchRow(s, names, m, kind === 'star') : null;
+    }
     case 'act': {
       const at = rest.lastIndexOf(':'),
         id = rest.slice(0, at),
@@ -1810,7 +1843,6 @@ export function again(s: Seen, r: Row, typed: string): Row | null {
   if (r.id === 'said') return saidRow(s, text);
   if (r.typed) return typedRow(s, marketsOf(s.plug), expand(s, text)) ?? typedRow(s, marketsOf(s.plug), shorter(text) ?? '');
   if (r.id === 'step:none') return r;
-  if (r.id.startsWith('step:watched:')) return actRows(s, marketsOf(s.plug), text.trim().toLowerCase())[0] ?? null;
   if (r.thing.is === 'more' || r.thing.is === 'look' || r.id.startsWith('topic:')) return r;
   // it stands under a typed address and nowhere else, so no list has it
   if (r.id.startsWith(USE)) return s.plug.copy ? useRow(s, s.plug.copy, r.id.slice(USE.length)) : null;
@@ -1852,31 +1884,6 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         shut,
       );
   };
-  const watch = (m: Market): void => {
-    const now = val(plug.watchlist.read());
-    /** Of two quick ones on this market only the last says how it ended. */
-    const put = async (next: readonly MarketId[]): Promise<Refused | null> => {
-      const is = await watched(m.id, Promise.resolve(plug.watchlist.set(next)));
-      return is && 'refused' in is ? { ...is, words: `${m.base}: ${is.words}` } : null;
-    };
-    if (now)
-      act(
-        'watch',
-        now.includes(m.id) ? 'Stop watching' : 'Watch',
-        {
-          to: 'stay',
-          run: () => {
-            const w = list(plug.watchlist);
-            return put(w.includes(m.id) ? w.filter((x) => x !== m.id) : [...w, m.id]);
-          },
-          undo: {
-            words: now.includes(m.id) ? `taking ${m.base} off the watchlist` : `watching ${m.base}`,
-            do: { to: 'stay', run: () => put(now) },
-          },
-        },
-        { key: 'mod+shift+f' },
-      );
-  };
   /** Into or out of one of the person's own lists. The first list is the watchlist, and has its own key. */
   const put = (m: Market): void => {
     const lists = plug.daily?.lists;
@@ -1911,7 +1918,8 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         say(t.market, (n) => `alert ${n} `),
       );
       act('what if', 'What if it moves…', { to: 'line', text: `what if ${typable(t.market, names.by)} -10` });
-      watch(t.market);
+      const watchingNow = val(plug.watchlist.read());
+      if (watchingNow) out.push(watchAction(plug, t.market, watchingNow));
       put(t.market);
       if (t.market.kind === 'perp')
         act(

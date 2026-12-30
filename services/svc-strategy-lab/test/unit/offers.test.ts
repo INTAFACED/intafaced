@@ -104,6 +104,22 @@ describe('a sentence that is not understood gets ideas near it', () => {
     for (const { text } of offers) expect(read(text).strategy).toMatchObject({ coin: 'LTC', stopPercent: '2', interval: '4h' });
   });
 
+  // Catches: "Of what you wrote it keeps the coin", said to somebody who named none and only had SOL open.
+  it('calls nothing their words that only stands in the form', () => {
+    const wrote = (text: string, settings?: DraftRequest['settings']): string =>
+      told(offersFor({ from: 'words', text, ...(settings && { settings }) }));
+    const open = wrote('buy when Elon tweets about it, stop 7%', { coin: 'SOL' });
+    expect(open).toContain('Of what you wrote it keeps the stop, and nothing else.');
+    expect(open).toContain('The lab found no coin in your words that it can test, so this is SOL.');
+    expect(wrote('buy when Elon tweets about it', { coin: 'SOL', stopPercent: '7' })).not.toContain('Of what you wrote');
+    // What they did name is still theirs, also where the form says the same.
+    const named = 'Buy SOL when Elon tweets about it, stop 7%';
+    for (const said of [wrote(named), wrote(named, { coin: 'SOL' })]) {
+      expect(said).toContain('Of what you wrote it keeps the coin and the stop, and nothing else.');
+      expect(said).not.toContain('no coin in your words');
+    }
+  });
+
   it('only words get offers, and what is understood gets none', () => {
     expect(offersFor({ from: 'pine', text: '//@version=6\nstrategy("x")\nplot(foo)' })).toEqual([]);
     expect(read('buy BTC when it falls 5% in a day, stop 4%').strategy.coin).toBe('BTC');

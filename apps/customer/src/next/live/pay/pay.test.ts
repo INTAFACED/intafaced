@@ -1445,6 +1445,25 @@ describe('a link', () => {
     expect(cameLink.read()).toBeNull();
     stop();
   });
+  // Catches: on a computer two people use, whom somebody chose as friends, which accounts are theirs, and the key that opens them.
+  it('leaves nothing of somebody’s protected money after their sign-out, and nothing of anybody else’s goes', () => {
+    const names = ['draft', 'theirs', 'requests', 'flights'].map((one) => `protected-${one}`),
+      ofSam = [...names, 'main-key', 'main-key-shown'].map((one) => `intafaced.next.sam.${one}`).concat('if.next.protected-at.sam'),
+      // How they set up their screens is no secret (`left-behind.ts`).
+      stays = ['intafaced.next.sam.desk:boxes', 'intafaced.next.sam.desk:keys', 'if.next.protected-atlas.sam'];
+    for (const one of [...ofSam, ...stays]) localStorage.setItem(one, '"0xsafe"');
+    const { who, stop } = open('sam'),
+      has = (all: readonly string[]) => all.filter((one) => localStorage.getItem(one) !== null);
+    expect(has(ofSam)).toEqual(ofSam);
+    // While the app asks who they are after a reload, everything waits.
+    who.set(undefined);
+    expect(has(ofSam)).toEqual(ofSam);
+    who.set(null);
+    expect(has(ofSam)).toEqual([]);
+    expect(has(stays)).toEqual(stays);
+    stays.forEach((one) => localStorage.removeItem(one));
+    stop();
+  });
   it('never shows it to somebody else who comes without a sign-out in between, not for one read', () => {
     const { who, stop } = open('sam'),
       seen: unknown[] = [];

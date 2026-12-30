@@ -25,10 +25,6 @@ const SAID: Readonly<Record<string, string>> = {
   'trade.venue_unavailable': 'The exchange couldn’t be asked right now. Try again in a moment.',
 };
 export const SILENT = 'No answer came. Press again: it goes on where it was, and nothing happens twice.';
-/** The service's own word for it: the exchange hasn't said yet what became of a signature. The same call asks again. */
-export const UNSAID = 'quant.live_plan_unavailable';
-/** Something couldn't be asked just now, so nothing was decided. The same call may be made again. */
-export const UNASKED = 'quant.strategy_unavailable';
 /**
  * After one of these the number of a start never works again: the next one needs a new number. `quant.strategy_refused` isn't one of them. It also stands
  * for what can lift, such as a frozen account, and its money can lie in the start's account by then: a new number would move that a second time.
@@ -37,13 +33,41 @@ export const OVER: ReadonlySet<string> = new Set(['quant.run_not_signing', 'quan
 export const OTHER = 'Another account or wallet is open now. Nothing more was signed.';
 export const AWAY = 'This can’t be read right now, so nobody can say that nothing trades.';
 
-/** Nobody can say whether it happened. Asking the same again is safe for everything here: each has a number of its own, or only turns something off. */
-export const isLost = ({ reason, code }: Failure): boolean =>
-  (reason === 'uncertain' || reason === 'unreachable' || reason === 'invalid_response') && !(code !== undefined && code in SAID);
+/**
+ * "Not now", whatever name it has: nobody can say whether it happened, or it couldn't be asked. A new name for that needs no line here. Asking the same
+ * again is safe for everything here: each has a number of its own, or only turns something off.
+ */
+export const isLost = ({ reason, status }: Failure): boolean =>
+  reason === 'uncertain' || reason === 'unreachable' || reason === 'invalid_response' || (status ?? 0) >= 500 || status === 429;
+/** There are words of ours for it. */
+export const isSaid = ({ code }: Failure): boolean => code !== undefined && code in SAID;
 
 /** The exchange's own reason, as a sentence. */
 const sentence = (words: string): string => {
   const said = words.trim();
   return said ? `${said[0]!.toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? '' : '.'}` : 'That was turned down. Nothing was started.';
 };
-export const wordsOf = ({ code, message }: Failure): string => (code !== undefined && SAID[code]) || sentence(message);
+/** These can lift. A start waits for that. */
+const LIFTS: Readonly<Record<string, string>> = {
+  'quant.account_frozen': 'Your account is frozen, so nothing trades for you. Open it again in your account.',
+  'quant.strategy_halted': 'We have stopped this one for now, so it can’t trade.',
+};
+/**
+ * Any other "no". The record calls it `quant.strategy_refused`, and what arrives is the name of its cause, if that has one. Its text is written for us, so it
+ * is said as a reason and not as our own sentence.
+ */
+const isTurnedDown = (no: Failure): boolean =>
+  !isSaid(no) &&
+  no.messageCopy === undefined &&
+  no.status !== undefined &&
+  no.status >= 400 &&
+  no.status < 500 &&
+  (no.reason === 'error' || no.code?.startsWith('quant.') === true);
+export const wordsOf = (no: Failure): string => {
+  const { code, message } = no,
+    known = code === undefined ? undefined : (SAID[code] ?? LIFTS[code]);
+  return known ?? (isTurnedDown(no) && message.trim() ? `That was turned down. The reason given: ${sentence(message)}` : sentence(message));
+};
+/** The same for a start of which something stands already: what they can do now. */
+export const wordsAtStart = (no: Failure, begun: boolean): string =>
+  begun && isTurnedDown(no) ? `${wordsOf(no)} Once that is settled, go on from here, or take it back.` : wordsOf(no);

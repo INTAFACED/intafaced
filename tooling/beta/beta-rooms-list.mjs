@@ -343,7 +343,7 @@ export const walletNodesWith = (known, which = process.env.LOCAL_STACK_ROOMS, ro
 };
 
 /**
- * Rooms that are no process of their own: a service of the app's stack carries them, on the beta's own chain. `switch` is the setting that opens one,
+ * Rooms that are no process of their own: a service of the app's stack carries them, on the beta's own chain or practice exchange. `switch` is the setting that opens one,
  * and `waitsOnBeta` keeps it back exactly as it does above. No key, no port and no tables belong to them.
  */
 export const PARTS = Object.freeze([
@@ -355,6 +355,14 @@ export const PARTS = Object.freeze([
     // minutes, so that a whole bad day fits into ten. The page says that they are shorter than for real.
     switch: 'LOCAL_STACK_PROTECTED_ACCOUNT',
     waitsOnBeta: 'it moves money, and has to pass on a test machine first',
+  },
+  {
+    name: 'ideas-alone',
+    is: 'A tested idea that trades by itself',
+    service: 'svc-trade',
+    // Read by tooling/scripts/local-stack-services/trade.mjs. It trades on the practice exchange, with practice money.
+    switch: 'LOCAL_STACK_STRATEGY_RUNS',
+    waitsOnBeta: 'it trades by itself, and has to pass on a test machine first',
   },
 ]);
 

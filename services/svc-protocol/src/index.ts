@@ -132,11 +132,12 @@ const embeddedWalletSetting = embeddedWalletFromSetting(
   { internalSecret: env.INTERNAL_SERVICE_SECRET, s2sMode: s2s.s2sMode, signer: s2s.signer },
 );
 const walletNodes = walletNodesFromSetting(env.PROTOCOL_WALLET_NODE_URLS);
+const keepers = keepersFromSetting(env.PROTOCOL_ACCOUNT_KEEPERS);
 const keeperNodeOf = (chainId: number) =>
   (walletNodes.kind === 'set' ? walletNodes.urls.get(chainId) : undefined) ??
   (chainId === env.PROTOCOL_CHAIN_ID ? env.PROTOCOL_RPC_URL : undefined);
 const protectedAccountPlaces = keeperPlaces({
-  keepers: keepersFromSetting(env.PROTOCOL_ACCOUNT_KEEPERS),
+  keepers,
   nodeOf: keeperNodeOf,
   dollarsOn: (chainId) => (chainId === env.PROTOCOL_CHAIN_ID && env.PROTOCOL_PRICE_USD_TOKENS) || new Set(),
 });
@@ -152,10 +153,20 @@ const protectedAccountUses = protectedAccountUse({
   since: (chainId, account) => followStore.since(chainId, account),
   vouches: postgresVouchStore(db.sql),
 });
+/** Every wallet this person is known to hold: the one we made for them, a second one, and each they connected with a signature. */
+const heldWallets = async (userId: string): Promise<string[]> => {
+  const [made, second, connected] = await Promise.all([
+    embeddedWalletStore.find(userId),
+    secondWallets?.find(userId),
+    venueConnectionStore.list(userId, venueWalletDeps.chainId()),
+  ]);
+  return [...(made ? [made.address] : []), ...(second ? [second.address] : []), ...connected.map((one) => one.address)];
+};
 const protectedAccountWarnings = new ProtectedAccountWarnings({
   places: protectedAccountPlaces,
   store: followStore,
   open: (chainId) => watchedChain(keeperNode(chainId)),
+  walletsOf: heldWallets,
   publish: async (warning) => {
     await bus.publish('protocolProtectedAccountWarned', warning, { idempotencyKey: warning.warningKey });
   },
@@ -183,9 +194,11 @@ const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
 const venueConnectionStore = new PostgresVenueConnectionStore(db.sql);
 const embeddedWalletStore = new PostgresEmbeddedWalletStore(db.sql);
 const secondWallets = shortcuts.testWalletWithoutPasskey ? postgresSecondWallets(db.sql) : null;
-const keeperPractice = practiceFromSetting(env.PROTOCOL_ACCOUNT_KEEPER_PRACTICE, env.PROTOCOL_RPC_URL)
+/** The fee is paid where the contract stands, whatever other networks this service reads. */
+const practiceNode = keeperNodeOf([...keepers.keys()][0] ?? env.PROTOCOL_CHAIN_ID) ?? env.PROTOCOL_RPC_URL;
+const keeperPractice = practiceFromSetting(env.PROTOCOL_ACCOUNT_KEEPER_PRACTICE, practiceNode)
   ? practiceFees({
-      node: env.PROTOCOL_RPC_URL,
+      node: practiceNode,
       walletsOf: async (userId) =>
         (await Promise.all([embeddedWalletStore.find(userId), secondWallets?.find(userId)])).flatMap((one) => (one ? [one.address] : [])),
     })

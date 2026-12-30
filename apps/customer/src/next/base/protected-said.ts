@@ -3,13 +3,39 @@ import type { Dec } from '../plug.ts';
 import type { Account } from '../plug/protected.ts';
 import { cmp } from './dec.ts';
 
-/** `sum`: how that screen writes dollars. */
-export const protectedWords = (inside: Dec | null, sum: (of: Dec) => string): string =>
-  inside === null
-    ? 'What is protected can’t be read right now'
-    : cmp(inside, '0.01') < 0
-      ? 'Nothing is protected yet'
-      : `${sum(inside)} is protected`;
+/** `sum`: how that screen writes dollars. Without friends somebody who loses the key loses the money, and that is no protection. */
+export const protectedWords = (
+  { inside, guardians, whole }: Pick<Account, 'inside' | 'guardians' | 'whole'>,
+  sum: (of: Dec) => string,
+): string => {
+  if (inside === null) return 'What is protected can’t be read right now';
+  if (cmp(inside, '0.01') < 0) return 'Nothing is protected yet';
+  const much = whole ? sum(inside) : `At least ${sum(inside)}`;
+  return guardians.length > 0 ? `${much} is protected` : `${much} is in it, and no friend can bring you back`;
+};
+
+/** Why nothing should be sent into it now: whoever gets the account gets that too. Null: nothing speaks against it. */
+export function closedWords({
+  next,
+  heir,
+  restsUntil,
+  waiting,
+  everyday,
+}: Pick<Account, 'next' | 'heir' | 'restsUntil' | 'waiting' | 'everyday'>): string | null {
+  if (next) return 'Somebody is to take this account over. Send nothing in before that is over.';
+  if (heir?.opens != null) return 'Your heir has asked for this account. Show first that you are there, and send nothing in before that.';
+  if (restsUntil !== null) return 'It isn’t settled yet whose account this is, so nothing leaves it. Send nothing in before that is over.';
+  const goes = waiting.some(
+    ({ deed }) =>
+      deed.what === 'leave' ||
+      deed.what === 'main key' ||
+      deed.what === 'unknown' ||
+      (deed.what === 'pay' && deed.to.address.toLowerCase() !== everyday?.toLowerCase()),
+  );
+  return goes
+    ? 'Something waits here that can take the money out again. Finish it or stop it first, and send nothing in before that.'
+    : null;
+}
 
 /**
  * While nothing leaves. Two times end two things, and they can lie weeks apart: from the first the new key can take the account over, and on the second

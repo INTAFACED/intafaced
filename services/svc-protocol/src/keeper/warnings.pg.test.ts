@@ -52,6 +52,13 @@ describe('who follows which protected account (Postgres)', () => {
     expect(await add(soon, '0xee')).toBe(true);
     expect(await vouches.of(asked(soon))).toEqual([{ signer: at(6), signature: '0xee' }]);
     expect(await vouches.of(asked(soon, at(8)))).toEqual([]);
+    // Whoever holds that key finds what they asked again, once for however many signed, and only while it counts.
+    await vouches.add(asked(soon), { signer: at(66), signature: '0x01' }, 2);
+    const again = { account: at(77), overrules: false };
+    expect(await vouches.asking(CHAIN, at(5), soon - 1)).toEqual([soon + 1, soon].map((deadline) => ({ ...again, deadline })));
+    expect(await vouches.asking(CHAIN, at(5), soon)).toEqual([{ ...again, deadline: soon + 1 }]);
+    expect(await vouches.asking(CHAIN, at(8), 0)).toEqual([]);
+    expect(await vouches.asking(1, at(5), 0)).toEqual([]);
     expect(await vouches.of({ ...asked(soon), claim: '1' })).toEqual([]);
     // Whether the main key can stop it is part of what was signed: neither kind is shown as the other, and each has a row of its own.
     expect(await vouches.of(asked(soon, at(5), true))).toEqual([]);
@@ -65,7 +72,7 @@ describe('who follows which protected account (Postgres)', () => {
 
   it('keeps each person’s own list, follows once, and stops at the most', async () => {
     const add = (userId: string, n: number) =>
-      store.add({ userId, chainId: CHAIN, account: at(n), seenBlock: 10n, sinceBlock: BigInt(n) }, 2);
+      store.add({ userId, chainId: CHAIN, account: at(n), seenBlock: 10n, sinceBlock: BigInt(n), key: null }, 2);
     expect([await add(ALICE, 1), await add(ALICE, 1), await add(ALICE, 2), await add(ALICE, 3), await add(BOB, 1)]).toEqual([
       true,
       true,
@@ -94,5 +101,18 @@ describe('who follows which protected account (Postgres)', () => {
     await store.remove(alice[0]!);
     expect((await store.of(ALICE)).map((row) => row.account)).toEqual([at(2)]);
     expect(await store.of(BOB)).toHaveLength(1);
+  });
+
+  // Catches: the old key forgotten when a new one is shown, so that whoever lost it hears nothing once the claim for the new one is stopped.
+  it('keeps the newest five keys a person showed, each once', async () => {
+    const add = (key: Address | null) => store.add({ userId: BOB, chainId: CHAIN, account: at(5), seenBlock: 10n, sinceBlock: 1n, key }, 9);
+    const keys = async () => (await store.of(BOB)).find((one) => one.account === at(5))?.keys;
+    await add(null);
+    expect(await keys()).toEqual([]);
+    for (const n of [31, 32, 31, 33]) await add(at(n));
+    await add(null);
+    expect(await keys()).toEqual([at(32), at(31), at(33)]);
+    for (const n of [34, 35, 36]) await add(at(n));
+    expect(await keys()).toEqual([at(31), at(33), at(34), at(35), at(36)]);
   });
 });

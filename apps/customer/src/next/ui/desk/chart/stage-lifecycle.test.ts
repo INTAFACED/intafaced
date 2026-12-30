@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
+import { act, createElement as h, type ContextType } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle, Known, Live, Market, Plug, Quote } from '../../../plug.ts';
-import type { Hands } from '../parts.ts';
+import { Engine, Shell } from '../core.tsx';
+import { HandsContext, type Hands } from '../parts.ts';
+import { Chart } from './Chart.tsx';
 import { Stage, type Ears, type Setup } from './stage.ts';
 
 const partial = <T>(fields: Partial<T>): T => fields as T;
@@ -83,6 +87,79 @@ function makeHost(): HTMLDivElement {
   });
   return host;
 }
+
+// Catches: Remove all skipping the last drawing on Undo. Stage alone cannot check how the menu saves drawings.
+it('restores every drawing in one step from the Draw menu and the keyboard', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('Path2D', StubPath2D);
+  const save = vi.fn();
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: save });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+    return fakeContext(this);
+  });
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(320);
+  const ready = vi.spyOn(Stage.prototype, 'showReady');
+  const at = Date.UTC(2026, 11, 20);
+  const live = <T>(value: T) => makeLive<T>({ is: 'known', value, at });
+  const m = partial<Market>({ id: 'ETH-PERP', base: 'ETH', priceStep: () => '0.01', sizeStep: '0.001' });
+  const plug = partial<Plug>({
+    who: live({ as: 'visitor' as const, name: null, blocked: null }),
+    markets: live([m]),
+    candles: () => Object.assign(live([{ t: at, o: 100, h: 105, l: 98, c: 102, v: 10 }]), { older: async () => false }),
+    quote: () => live(partial<Quote>({ mark: '102' })),
+    book: () => live({ bids: [], asks: [], spread: '0', mid: '102' }),
+    positions: live([]),
+    orders: live([]),
+    fills: live([]),
+  });
+  const shell = partial<ContextType<typeof Shell>>({ market: m.id, settings: { volume: false, rail: false, levels: true } });
+  const hands = partial<Hands>({ held: live(null) });
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    const chart = h(HandsContext, { value: hands }, h(Chart, { m }));
+    act(() => root.render(h(Engine, { value: plug }, h(Shell, { value: shell }, chart))));
+    const stage = ready.mock.contexts[0] as Stage;
+    act(() => stage.level('100'));
+    const first = stage.drawings;
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Copy"]')!.click());
+    const both = stage.drawings;
+    expect(both).toHaveLength(2);
+
+    // happy-dom has no popovers. Send the toggle the browser sends to Draw.
+    const panel = host.querySelector<HTMLElement>('[aria-label="Draw"] + [popover]')!;
+    const toggle = (newState: string) => panel.dispatchEvent(Object.assign(new Event('toggle'), { newState }));
+    panel.hidePopover = () => void toggle('closed');
+    const choose = (name: string) => {
+      act(() => void toggle('open'));
+      act(() => [...panel.querySelectorAll('button')].find((b) => b.textContent.startsWith(name))!.click());
+    };
+    const canvas = host.querySelector('canvas[role="application"]')!;
+    const key = (mod: KeyboardEventInit) =>
+      act(() => void canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true, ...mod })));
+    save.mockClear();
+    choose('Remove all');
+    expect(stage.drawings).toEqual([]);
+    expect(save).toHaveBeenCalledOnce();
+    choose('Undo');
+    expect(stage.drawings).toEqual(both);
+    expect(stage.picked.read()).toBeNull();
+    for (const mod of [{ ctrlKey: true }, { metaKey: true }]) {
+      key({ ...mod, shiftKey: true });
+      expect(stage.drawings).toEqual([]);
+      act(() => stage.dropAll());
+      key(mod);
+      expect(stage.drawings).toEqual(both);
+    }
+    key({ metaKey: true });
+    expect(stage.drawings).toEqual(first);
+  } finally {
+    act(() => root.unmount());
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
 
 describe('Stage pause/resume lifecycle', () => {
   beforeEach(() => {

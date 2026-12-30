@@ -886,6 +886,22 @@ describe('an entry with its stop and target', () => {
     expect(await positionOf(w, ann)).toBeNull();
   });
 
+  // Catches: another order of the same person taking away a stop that has gone off and is still closing over a thin book.
+  it('goes on closing after its stop went off, whatever else the person places meanwhile', async () => {
+    const w = btc();
+    const sent = { ...together(order('buy', { amount: '0.1', price: '99500' })), protectEachFill: true as const };
+    await send(w, ann, sent);
+    w.trade('BTC', { px: '99490', sz: '0.04', takerSide: 'sell' });
+    w.book('BTC', { bid: '98990', ask: '100010', size: '0.01' });
+    w.prices('BTC', '99000');
+    const closing = async () => (await openOf(w, ann)).filter((o) => o.trigger?.state === 'triggered').map((o) => f(o.remaining));
+    expect([f((await positionOf(w, ann))!.size), await closing()]).toEqual(['0.03', ['0.03']]);
+    expect(taken(await send(w, ann, order('buy', { amount: '0.01', price: '99400' })))).toBe(true);
+    expect([f((await positionOf(w, ann))!.size), await closing()]).toEqual(['0.03', ['0.03']]);
+    w.book('BTC', { bid: '98980', ask: '100010' });
+    expect(await positionOf(w, ann)).toBeNull();
+  });
+
   // Catches: a stop that works before its entry is whole, or stays behind when the rest of the entry is cancelled: Hyperliquid does neither.
   it('waits until the entry has filled whole, and leaves with an entry cancelled before that', async () => {
     const w = btc();

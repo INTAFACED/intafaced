@@ -1,5 +1,6 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
 import { add, cmp, div, inUnits, isDec, isZero, mul, plain, round, sign, sub } from '../../../base/dec.ts';
+import { moment } from '../../../base/reviews.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
 import type { LabResult, LabRow, LabStep, LabTest } from '../../../plug/lab.ts';
@@ -107,10 +108,16 @@ export function lossOf(each: Dec, test: Pick<LabTest, 'asRun' | 'rates'>): Dec |
   const fees = div(mul(add(test.rates.fee, test.rates.app ?? '0'), '2', 'ceil'), HUNDRED, 'ceil');
   return round(div(mul(each, add(test.asRun.stop, WORSE, fees), 'ceil'), HUNDRED, 'ceil'), 2, 'ceil');
 }
-/** How many trades that end at their stop fit into its limits: easier to picture than an amount. The service opens none that could go past one. */
-export function roomWords({ day, total }: Pick<AloneAsk['limits'], 'day' | 'total'>, one: Dec): string {
-  const n = (limit: Dec): string => figure(Number(round(div(limit, one, 'floor'), 0, 'floor')));
-  return `Its limits have room for ${n(day)} of those in a day and ${n(total)} in all.`;
+/**
+ * How many trades that end at their stop fit into a limit: easier to picture than an amount, so it stands beside that. The service opens none that could go
+ * past one. Null: one of the two amounts isn't there yet.
+ */
+export function roomWords(limit: string, each: string, test: Pick<LabTest, 'asRun' | 'rates'>): string | null {
+  const [most, size] = [amountIn(limit), amountIn(each)],
+    one = size && lossOf(size, test);
+  if (!most || !one) return null;
+  const n = Number(round(div(most, one, 'floor'), 0, 'floor'));
+  return `Room for ${figure(n)} losing ${n === 1 ? 'trade' : 'trades'}.`;
 }
 /**
  * When a new day begins for somebody who reached their own limit today, at 00:00 UTC. Before that no idea of theirs opens anything, also one that starts
@@ -123,6 +130,11 @@ export function dayOver(rules: Rules | null, runs: readonly AloneRun[] | null, n
   if (most && lost && (cmp(lost, most) >= 0 || rules?.met?.rule === 'dayLoss')) return until;
   return runs?.some((one) => one.ownLimit && one.ended !== null && one.ended >= until - DAY_MS) ? until : null;
 }
+/** That moment on their own clock. For most people the new day begins at another hour than midnight, so it always says which. */
+export const opensAt = (until: Time, now: Time): string => {
+  const at = new Date(until);
+  return at.getHours() === 0 && at.getMinutes() === 0 ? 'midnight' : moment(until, now);
+};
 const amountIn = (typed: string): Dec | null => (isDec(typed) && cmp(typed, '0') > 0 ? plain(typed) : null);
 /** What stands wrong in a field, said beside it. An empty one is no fault: it only isn't filled in yet. */
 export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<Field, string>> {

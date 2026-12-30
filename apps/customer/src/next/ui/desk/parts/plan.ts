@@ -7,11 +7,12 @@ import { useTicketOptions } from './Preferences';
 import { ticketTerms, ticketStop } from '../../../base/ticket-terms';
 import { useMargins } from '../margins';
 import { coverage } from '../protection';
-import { useRef, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useRef, useEffect, useEffectEvent, useInsertionEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
 import { useFrozen } from '../../../base/frozen';
 import { freeAt, freeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
+import { whenLaidOut } from '../../../base/rest';
 import { beginReview } from '../../../base/warm-review';
 import { startsAt, stopFor } from '../../../base/their-stop';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
@@ -77,7 +78,7 @@ function saveWays(p: Plug, w: Ways): void {
 function useWays(p: Plug, m: Market, mark: Dec | undefined, ready: boolean): Ways | null {
   const [ways, know] = useState<Ways | null>(() => readWays(p, m.id)),
     known = ways?.market === m.id ? ways : readWays(p, m.id);
-  useEffect(() => {
+  const ask = useCallback(() => {
     if (known || !ready || !mark || !valid(mark)) return;
     const at = shifted(m, mark, '1.01'),
       small = {
@@ -103,6 +104,9 @@ function useWays(p: Plug, m: Market, mark: Dec | undefined, ready: boolean): Way
     saveWays(p, found);
     know(found);
   }, [known, ready, mark, m, p]);
+  // A desk that is built behind Home has no effects yet, and its first press would wait for these five answers.
+  useInsertionEffect(() => whenLaidOut(ask), [ask]);
+  useEffect(ask, [ask]);
   return known;
 }
 

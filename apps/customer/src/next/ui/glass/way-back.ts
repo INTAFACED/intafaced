@@ -218,7 +218,7 @@ export function useGlassStand(
       wasUnder.current = false;
       const before = underAt.current;
       underAt.current = null;
-      // The link they signed in for stays open wherever the door leads: taken away here, it would count as closed by them, and be gone.
+      // A payment link that waited for them to sign in is what they came for: its page stays, and taking it away would forget the link.
       if (before !== key && !standRef.current.trail.some((p) => p.k === 'collect')) {
         const next = standAt(at);
         if (next.room !== standRef.current.room || JSON.stringify(next.trail) !== JSON.stringify(standRef.current.trail)) {
