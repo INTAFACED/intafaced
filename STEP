@@ -1,3 +1,12 @@
-const lines = ['long btc risk 1.000 stop 2%','buy 1.000 of btc','long btc 1.000 stop 2%','long btc risk 1000 stop 2%'];
-const p = await home('phone');
-for (const l of lines) { let a; try { a = await p.ask(l); } catch (e) { a = 'ERR ' + e.message; } print('phone | ' + l + ' => ' + String(a).slice(0, 220)); if (l !== lines[1]) await p.snap('phone-' + lines.indexOf(l)); }
+await t.go('/desk').catch(async () => { await page.goto(new URL('/desk', page.url()).href); });
+await page.waitForTimeout(4000);
+print(page.url());
+for (const l of ['long btc risk 1.000 stop 2%','long btc 1.000 stop 2%','long btc risk 1000 stop 2%','long btc at 45.000k risk 100 stop 2%']) {
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+  const box = page.getByRole('combobox').filter({ visible: true }).last();
+  await box.fill(''); await box.pressSequentially(l); await page.waitForTimeout(1500);
+  const d = page.getByRole('dialog').filter({ visible: true }).last();
+  print('desk | ' + l + ' => ' + (await d.innerText().catch((e) => 'ERR ' + e.message)).replace(/\s+/g, ' ').slice(0, 260));
+  await t.snap('desk-' + l.replace(/\W+/g, '-'));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.keyboard.press('Escape');
+}
