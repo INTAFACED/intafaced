@@ -5,7 +5,7 @@ globalThis.dbOf = async () => {
   let url = null;
   for (const pid of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) try { url ??= fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').find((l) => l.startsWith('DATABASE_URL=postgres://svc_trade:'))?.slice(13) ?? null; } catch {}
   const need = process.getBuiltinModule('node:module').createRequire(process.cwd() + '/packages/db/package.json');
-  return (globalThis.SQL = need('postgres')(url, { max: 1, onnotice: () => {} }));
+  return (globalThis.SQL = (need('postgres').default ?? need('postgres'))(url, { max: 1, onnotice: () => {} }));
 };
 await ends(user, Date.now() + 9 * 864e5);
 await page.reload(); await page.locator('main.lab').waitFor(); await page.waitForTimeout(5000);
