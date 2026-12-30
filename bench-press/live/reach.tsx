@@ -83,6 +83,7 @@ import './ui/desk/parts/PortfolioRisk.tsx';
 import './ui/desk/parts/Shared.tsx';
 import './ui/desk/parts/LookOnly.tsx';
 import './ui/desk/after/Away.tsx';
+import './ui/desk/recorded/Hour.tsx';
 
 // The app as people get it: React without the checks it has for whoever writes the app, which would take half of the time here.
 const waits = vi.hoisted(() => {
@@ -5382,27 +5383,29 @@ it('the desk: of two coins Enter opens the first, and Escape leads back to the q
 // Catches: a recorded hour that Escape doesn’t end, or that can’t be asked for again after it didn’t come.
 it('the desk: Escape leads from the recorded hour back to now, and one that didn’t come is asked for again', async () => {
   const at = location.href,
-    did: string[] = [];
-  for (const [hour, id] of [
-    [recorded, FIRST],
-    [unrecorded, 'another'],
-  ] as const) {
-    history.replaceState(null, '', '/trade/futures');
-    askAgain();
-    calls.length = 0;
-    await show(<b />);
-    await show(desktop(hour(plugOf())));
-    await act(async () => takeOver(id));
-    history.replaceState(null, '', location.href);
-    for (let n = 0; n < 40; n++) await act(waits.turn);
-    await settle();
-    did.push(`${location.href} ${here('.timeWaits').map(wordsOf)} | ${here('.otherTime').length} | ${calls}`);
-    await key(document.body, 'Escape');
-    await settle();
-    did.push(`${location.href} ${here('.timeWaits').map(wordsOf)} | ${here('.otherTime').length} | ${calls}`);
-  }
+    on = (): boolean => new URLSearchParams(location.search).has('recorded'),
+    go = async (whose: (p: Plug) => Plug, id: string): Promise<void> => {
+      history.replaceState(null, '', '/trade/futures');
+      askAgain();
+      calls.length = 0;
+      await show(<b />);
+      await show(desktop(whose(plugOf())));
+      await act(async () => takeOver(id));
+      // Alone in this tab: the way back is the address itself.
+      history.replaceState(null, '', location.href);
+      for (let n = 0; n < 200 && !here('.otherTime,.timeWaits button.primary').length; n++) await act(waits.turn);
+      await settle();
+    };
+  await go(recorded, FIRST);
+  const stood = [on(), here('.otherTime').length];
+  await key(document.body, 'Escape');
+  await settle();
+  expect([stood, on(), here('.otherTime').length]).toEqual([[true, 1], false, 0]);
+  await go(unrecorded, 'another');
+  await press(button('Try again'));
+  await press(button('Back to live'));
+  expect([calls, on(), here('.timeWaits').length]).toEqual([['asked', 'asked'], false, 0]);
   history.replaceState(null, '', at);
-  expect(did).toEqual(['x']);
 });
 // Catches: a “Back” of the search that keeps the question, and a search that stays closed under what is typed after Escape; each search has its own.
 it.each(SEARCHES)('%s: the search goes one step back, and opens again under what is typed', async (name, draw) => {
