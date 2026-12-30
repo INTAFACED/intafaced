@@ -5383,14 +5383,15 @@ it('the desk: Escape leads from the recorded hour back to now, and one that didn
       await act(async () => takeOver(id));
       // Alone in this tab: the way back is the address itself.
       history.replaceState(null, '', location.href);
-      for (let n = 0; n < 200 && !here('.otherTime,.timeWaits button.primary').length; n++) await act(waits.turn);
+      for (let n = 0; n < 200 && !box.querySelector('.otherTime,.timeWaits button.primary'); n++) await act(waits.turn);
       await settle();
     };
   await go(recorded, FIRST);
-  const stood = [on(), here('.otherTime').length];
+  const stood = [on(), !!box.querySelector('.otherTime')];
+  expect(box.innerHTML.slice(0, 700)).toBe('x');
   await key(document.body, 'Escape');
   await settle();
-  expect([stood, on(), here('.otherTime').length]).toEqual([[true, 1], false, 0]);
+  expect([stood, on(), !!box.querySelector('.otherTime')]).toEqual([[true, true], false, false]);
   await go(unrecorded, 'another');
   await press(button('Try again'));
   await press(button('Back to live'));
