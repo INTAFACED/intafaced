@@ -35,7 +35,7 @@ const receipt=async()=> (await d.count()?await kit.squash(d):'').slice(0,480);
 const ledger=async()=>{const st=await state();let q=0n,g=0n,fees=0n;for(const f of st.fills){const a=u(f.amount)*(f.side==='buy'?1n:-1n);q+=a;g-=a*u(f.price);fees+=u(f.venueFee)+u(f.builderFee)}
 print('totals',st.fills.length,s(q),s(g/D),s(fees),s(u('10000')+g/D-fees),st.free,st.summary.equity,st.funding.length,view(st),sent())};
 const checkout=(await import('node:child_process')).execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();print('app checkout',checkout);if(checkout!==kit.readStatus().sha)throw Error('checkout mismatch');
-const mark=150,size='400',price='150.01',stop='146.5',moves=[146];
+const mark=150,size='400',price='150.01',stop='146.5',moves=[146,150];
 const base=await state();if(base.positions.length||base.orders.length)throw Error('not flat');
 await F.windowsAway(page);
 await kit.price('SOL',mark);
@@ -58,3 +58,6 @@ print('held',(await gate)?.times(),await receipt());
 } finally {await (await gate)?.letGo().catch(()=>print('no blocked reads'))}
 await kit.wait(2500);print('released',await receipt());
 const end=await state();print('fills',end.fills.slice(base.fills.length).map(f=>[f.filledAt,f.side,f.amount,f.price,f.venueFee,f.builderFee]));await ledger();
+print('before loss',await receipt());const a=await state();
+try {await page.context().setOffline(true);await kit.wait(18000);print('offline',await page.evaluate(()=>navigator.onLine),await receipt());}finally{await page.context().setOffline(false)}
+await kit.wait(6200);print('restored',await page.evaluate(()=>navigator.onLine),await receipt());const b=await state();print('unchanged',same(show(a),show(b)));await ledger();
