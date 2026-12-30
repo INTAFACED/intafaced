@@ -1,3 +1,15 @@
-await page.getByRole('button', { name: 'Let it trade by itself' }).first().click({ timeout: 5000 });
-await new Promise(r => setTimeout(r, 3000));
-print((await page.locator('form.alone-start').innerText()).replace(/\n+/g, ' | ').slice(0, 1500));
+const f = page.locator('form.alone-start');
+await f.getByRole('button', { name: 'I know this may be luck' }).click({ timeout: 4000 });
+const set = async (label, v) => { await f.getByRole('textbox', { name: label }).or(f.getByLabel(label)).first().fill(v, { timeout: 4000 }); await new Promise(r => setTimeout(r, 400)); };
+await set('It gets', '6000'); await set('One trade is worth', '5000'); await set('Stop after losing in a day', '600'); await set('Stop after losing in all', '900');
+const big = f.getByRole('button', { name: 'I want them that large' });
+const state = async (tag) => print(tag, (await big.count()) ? await big.getAttribute('aria-pressed') : 'no-ask', 'go-disabled', await f.locator('button[type=submit]').isDisabled());
+await state('typed'); if (await big.count()) await big.click(); await state('said yes');
+await set('One trade is worth', '5000.00'); await state('same written 5000.00');
+await set('One trade is worth', '5100'); await state('changed to 5100');
+await set('One trade is worth', '5000'); await state('back to 5000');
+if (await big.count()) await big.click(); await state('yes again');
+await set('Stop after losing in all', '1000'); await state('other limit 1000');
+await set('Stop after losing in all', '900'); await state('limit back');
+print((await f.innerText()).replace(/\n+/g, ' | ').match(/.{0,200}that large.{0,10}/)?.[0]);
+await t.snap('i5');
