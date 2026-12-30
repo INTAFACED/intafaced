@@ -1,6 +1,4 @@
-const who = kit.freshTester(); const B = await kit.openTester({ size: 'laptop' });
-await kit.signUp(B, who); const w = await kit.getFunded(B); if (kit.allowTrading) await kit.allowTrading(B).catch(()=>{}); await kit.home(B, who);
-globalThis.B = B; globalThis.whoB = who; print('B is ' + who.handle);
 const A = await home('laptop'); const pg = A.page;
-await pg.getByRole('button', { name: 'Pay', exact: true }).first().click(); await pg.waitForTimeout(3000);
-await A.snap('pay-form'); print(await pg.evaluate(() => (document.querySelector('[role=dialog], .m-form')?.innerText || document.body.innerText).replace(/\s+/g, ' ').slice(0, 800)));
+print(await A.out(100));
+await home('laptop'); await pg.getByRole('button', { name: 'Pay', exact: true }).first().click(); await pg.waitForTimeout(3000);
+print((await pg.locator('body').innerText()).replace(/\s+/g, ' ').match(/\$[\d,.]+ in your wallet/)?.[0]);
