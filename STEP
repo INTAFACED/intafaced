@@ -1,6 +1,5 @@
-print((await say()).slice(0,300));
-globalThis.review=async(p,amount)=>{ await toWallet(p); await p.getByText('Regularly',{exact:true}).last().click(tm); await p.locator('input[aria-label="0"]:visible, input[placeholder="0"]:visible').last().fill(amount,tm); await p.getByRole('button',{name:/^Review/}).last().click(tm); await p.getByRole('button',{name:/^Hold to/}).last().waitFor({timeout:12000}); await S(1800); };
-await review(page,'40'); print((await say()).slice(15,400));
-globalThis.asleep=false; globalThis.wake=null; globalThis.sleepers=[];
-await page.route(/\/api\/onchain\/v1\/wallets\/0x[0-9a-fA-F]+$/, async r=>{ if(asleep){ await new Promise(k=>sleepers.push(k)) } await r.continue().catch(()=>{}) });
-log.length=0; globalThis.t1=Date.now(); asleep=true; await holdIt(page); await S(800); print('asleep in', sleepers.length, 'reads', log.join(' | '));
+globalThis.two=await page.context().newPage(); await two.setViewportSize({width:1440,height:900}); await toWallet(two); await S(2500);
+globalThis.log2=[]; two.on('request', r=>{ const b=r.postData()||''; if(/eth_sendRawTransaction/.test(b)) log2.push('two SENDS a transaction') });
+await two.getByText('What your wallet allows',{exact:true}).filter({visible:true}).last().click(tm); await S(2500); print((await say(two)).slice(-600));
+const at=Date.now(); await two.getByRole('button',{name:'Take everything away',exact:true}).last().click(tm); for(let i=0;i<5;i++){ await S(3000); print(Date.now()-at,(await say(two)).slice(-260)) } print(log2.join('\n'),'| one:',log.join(' | ')); await two.screenshot({path:'/tmp/two5.png'}).catch(()=>{});
+print('word', await two.evaluate(()=>Object.entries(localStorage).filter(([k])=>/halts/.test(k)).map(([k,v])=>k.slice(-18)+' '+v.replace(/0x[0-9a-f]+/,'0x…')).join('; ')));
