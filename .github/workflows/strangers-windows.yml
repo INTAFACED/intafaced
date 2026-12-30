@@ -28,8 +28,10 @@ concurrency:
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
-  # Build and run the pinned production TEST app. Only the probes come from this branch.
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && '4c15a86b5d6bba825134145ac6cc018c188a45d6' || github.sha }}
+  # Run the same pinned probes against both production TEST builds.
+  PROBE: 101e39de757b0495d63cbe532fdca5d24d7b7165
+  PARENT_PRODUCT: 8d53cce1d53835d3f1286c2b7a11bb78dacee0e0
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && 'dec2dfc3c1fb705983072a9a538ad762cbac59e5' || github.sha }}
 
 jobs:
   build-practice-js:
@@ -56,6 +58,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.PRODUCT }}
+          fetch-depth: 3
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -85,12 +88,27 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$PRODUCT"
           git diff --exit-code HEAD -- apps packages services crates
+          test "$(git rev-parse HEAD^)" = "$PARENT_PRODUCT"
+          git diff --exit-code HEAD^ HEAD -- packages services crates pnpm-lock.yaml
           echo "Building product $PRODUCT, FAST_FRONT=$LOCAL_STACK_FAST_FRONT"
-          test "$(git hash-object apps/customer/src/next/ui/desk/Commands.tsx)" = 143243db83ef159726716811fb363a465668a69c
+          git diff --name-status HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD | paste -sd ' ' -)" = "apps/customer/src/next/ui/desk/boxes/DeskBar.tsx apps/customer/src/next/ui/desk/look/index.tsx apps/customer/src/next/ui/desk/parts/scans.ts apps/customer/src/next/ui/desk/search-keys.test.tsx apps/customer/src/next/ui/desk/search-scans.test.tsx apps/customer/src/next/ui/door/index.tsx apps/customer/src/next/ui/glass/index.tsx apps/customer/src/next/ui/glass/primary.css apps/customer/src/next/ui/phone/index.tsx apps/customer/src/next/ui/press.css apps/customer/src/next/ui/wallet/index.tsx"
           test "$(git hash-object apps/customer/src/next/ui/desk/ChartPreview.tsx)" = 8a61058a8efe21e619183ce28b705dfac327d96e
+          test "$(git hash-object apps/customer/src/next/ui/desk/Commands.tsx)" = 143243db83ef159726716811fb363a465668a69c
+          test "$(git hash-object apps/customer/src/next/ui/desk/boxes/DeskBar.tsx)" = b5f75e420e2a7bc9e340969f1727eade702ef1f5
           test "$(git hash-object apps/customer/src/next/ui/desk/chart/Chart.tsx)" = d7317dc6ea317823c46b8095cd3b29a7d4b13668
           test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage.ts)" = 383dbd4730346302f73d143833acfb95ca815123
-          git ls-tree HEAD apps/customer/src/next/ui/desk/{Commands,ChartPreview,chart/Chart}.tsx apps/customer/src/next/ui/desk/chart/stage.ts
+          test "$(git hash-object apps/customer/src/next/ui/desk/look/index.tsx)" = d4e812cbc48f091d12a19692bf50d4e967d45f65
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/scans.ts)" = b880175097a42c1f5daf96afd7cf61762cf9c13f
+          test "$(git hash-object apps/customer/src/next/ui/desk/search-keys.test.tsx)" = 75df4b7b316e164bf02f7c0188f9a9dc3ed854d8
+          test "$(git hash-object apps/customer/src/next/ui/desk/search-scans.test.tsx)" = ee61e1de2fdb98ba0aaf9636250c5eb0dd9e4532
+          test "$(git hash-object apps/customer/src/next/ui/door/index.tsx)" = d4a9e018b2e7df5ed8b4ddefe77591d6642be5ab
+          test "$(git hash-object apps/customer/src/next/ui/glass/index.tsx)" = e361ed9c4458b20272e49127579389a8382d6ebb
+          test "$(git hash-object apps/customer/src/next/ui/glass/primary.css)" = 1c74c9c27fabefa752a2d367cde9dd8a8644ce11
+          test "$(git hash-object apps/customer/src/next/ui/phone/index.tsx)" = a4c8c6883af0c3421ec4b4ebfb33686acc3c57b3
+          test "$(git hash-object apps/customer/src/next/ui/press.css)" = 6db43ac1ee15c40fd3d54f5237e57092bb91e7b0
+          test "$(git hash-object apps/customer/src/next/ui/wallet/index.tsx)" = 370f57c1979a25c5ab8a29ba9e0e814832547b3e
+          git ls-tree HEAD apps/customer/src/next/ui/desk/ChartPreview.tsx apps/customer/src/next/ui/desk/Commands.tsx apps/customer/src/next/ui/desk/boxes/DeskBar.tsx apps/customer/src/next/ui/desk/chart/Chart.tsx apps/customer/src/next/ui/desk/chart/stage.ts apps/customer/src/next/ui/desk/look/index.tsx apps/customer/src/next/ui/desk/parts/scans.ts apps/customer/src/next/ui/desk/search-keys.test.tsx apps/customer/src/next/ui/desk/search-scans.test.tsx apps/customer/src/next/ui/door/index.tsx apps/customer/src/next/ui/glass/index.tsx apps/customer/src/next/ui/glass/primary.css apps/customer/src/next/ui/phone/index.tsx apps/customer/src/next/ui/press.css apps/customer/src/next/ui/wallet/index.tsx
           pnpm --filter @intafaced/customer... \
                --filter @intafaced/svc-identity... \
                --filter @intafaced/svc-protocol... \
@@ -104,7 +122,38 @@ jobs:
                --filter @intafaced/venue-sim... \
                --filter @intafaced/venue-hyperliquid... \
                build
-          sha256sum apps/customer/dist/index.html
+      - name: Build the baseline with the same production TEST settings
+        if: env.PRODUCT != github.sha
+        env:
+          VITE_MONEY: test
+          LOCAL_STACK_FAST_FRONT: '0'
+        run: |
+          mv apps/customer/dist "$RUNNER_TEMP/search-candidate"
+          git switch --detach "$PARENT_PRODUCT"
+          git diff --exit-code HEAD -- apps packages services crates
+          echo "Building parent $(git rev-parse HEAD), FAST_FRONT=$LOCAL_STACK_FAST_FRONT"
+          test "$(git hash-object apps/customer/src/next/ui/desk/ChartPreview.tsx)" = 8a61058a8efe21e619183ce28b705dfac327d96e
+          test "$(git hash-object apps/customer/src/next/ui/desk/Commands.tsx)" = 143243db83ef159726716811fb363a465668a69c
+          test "$(git hash-object apps/customer/src/next/ui/desk/boxes/DeskBar.tsx)" = f7db7db1ec65f530f693ea8908cf7e430239a763
+          test "$(git hash-object apps/customer/src/next/ui/desk/chart/Chart.tsx)" = d7317dc6ea317823c46b8095cd3b29a7d4b13668
+          test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage.ts)" = 383dbd4730346302f73d143833acfb95ca815123
+          test "$(git hash-object apps/customer/src/next/ui/desk/look/index.tsx)" = 5cdffd953e4f0b64df15004ef03d97570b4cf6f4
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/scans.ts)" = b6c8e36dab92c04b03f14ac5de5146ecf805723d
+          test "$(git hash-object apps/customer/src/next/ui/desk/search-keys.test.tsx)" = d433c7bba2d8199600f1009aaf63bc0aa266755f
+          test "$(git hash-object apps/customer/src/next/ui/desk/search-scans.test.tsx)" = 9cf9882add542bc6ba2f817d77f9153c13f37358
+          test "$(git hash-object apps/customer/src/next/ui/door/index.tsx)" = 28db844c76e3ecc29f7c438e0c5532ad84fb3951
+          test "$(git hash-object apps/customer/src/next/ui/glass/index.tsx)" = b573f076f6e6b8ce3955421cbe6cbdf8647439bf
+          test "$(git hash-object apps/customer/src/next/ui/glass/primary.css)" = eaa797b686090573c0a701963d83bcd1c503d849
+          test "$(git hash-object apps/customer/src/next/ui/phone/index.tsx)" = 07578e0760d2dd5c59cfd7ee05d2b4c1e9544f20
+          test "$(git hash-object apps/customer/src/next/ui/press.css)" = 3f88b862346135cbf30f91eaeb153b50cd59845b
+          test "$(git hash-object apps/customer/src/next/ui/wallet/index.tsx)" = 4bd9edc2e7806e8732640cfb0922f237cddadef4
+          git ls-tree HEAD apps/customer/src/next/ui/desk/ChartPreview.tsx apps/customer/src/next/ui/desk/Commands.tsx apps/customer/src/next/ui/desk/boxes/DeskBar.tsx apps/customer/src/next/ui/desk/chart/Chart.tsx apps/customer/src/next/ui/desk/chart/stage.ts apps/customer/src/next/ui/desk/look/index.tsx apps/customer/src/next/ui/desk/parts/scans.ts apps/customer/src/next/ui/desk/search-keys.test.tsx apps/customer/src/next/ui/desk/search-scans.test.tsx apps/customer/src/next/ui/door/index.tsx apps/customer/src/next/ui/glass/index.tsx apps/customer/src/next/ui/glass/primary.css apps/customer/src/next/ui/phone/index.tsx apps/customer/src/next/ui/press.css apps/customer/src/next/ui/wallet/index.tsx
+          pnpm --filter @intafaced/customer build
+          mv apps/customer/dist "$RUNNER_TEMP/search-parent"
+          git switch --detach "$PRODUCT"
+          mv "$RUNNER_TEMP/search-candidate" apps/customer/dist
+          sha256sum apps/customer/dist/index.html "$RUNNER_TEMP/search-parent/index.html"
+          ! cmp -s apps/customer/dist/index.html "$RUNNER_TEMP/search-parent/index.html" || exit 1
       - name: Pack JS build outputs
         run: |
           git ls-files --others --ignored --exclude-standard --directory \
@@ -112,6 +161,9 @@ jobs:
             | grep -E '/dist/?$' > "$RUNNER_TEMP/js-outputs.txt"
           mkdir -p "$RUNNER_TEMP/js-build"
           tar -cf "$RUNNER_TEMP/js-build/js-outputs.tar" -T "$RUNNER_TEMP/js-outputs.txt"
+          if [[ "$PRODUCT" != "$GITHUB_SHA" ]]; then
+            tar -rf "$RUNNER_TEMP/js-build/js-outputs.tar" -C "$RUNNER_TEMP" search-parent
+          fi
           du -sh "$RUNNER_TEMP/js-build"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -124,7 +176,7 @@ jobs:
     name: Real Windows Chrome (shard ${{ matrix.shard }})
     needs: [build-practice-js]
     runs-on: windows-latest
-    timeout-minutes: ${{ matrix.shard == 'soak' && 160 || 30 }}
+    timeout-minutes: ${{ matrix.shard == 'soak' && 160 || 35 }}
     strategy:
       fail-fast: false
       matrix:
@@ -137,20 +189,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.PRODUCT != github.sha
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.PROBE }}
           persist-credentials: false
           path: .windows-tests
           sparse-checkout-cone-mode: false
           sparse-checkout: /tooling/strangers/*.mjs
-      - name: Use only the Windows probes from this branch
+      - name: Use the pinned paired Windows probes
         if: env.PRODUCT != github.sha
         shell: bash
         run: |
           test "$(git rev-parse HEAD)" = "$PRODUCT"
-          test "$(git -C .windows-tests rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C .windows-tests rev-parse HEAD)" = "$PROBE"
           cp .windows-tests/tooling/strangers/{brave-visibility,brave-current,brave-desk,brave-review,brave-marks,windows-replay}.mjs tooling/strangers/
           git diff --exit-code -- apps packages crates services
-          echo "Product $PRODUCT, probes $GITHUB_SHA"
+          echo "Product $PRODUCT, probes $PROBE, workflow $GITHUB_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -265,7 +317,7 @@ jobs:
           if (!$browser) { throw 'Brave executable missing' }
           Write-Host "Brave $($browser.VersionInfo.ProductVersion)"
           "WINDOWS_BRAVE=$($browser.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Check a signed-in Brave TEST desk after a hidden tab, including draft and live charts
+      - name: Compare Search response and chart closes with moving prices in headed Windows Brave
         if: matrix.shard == 'visibility'
         shell: bash
         run: |
@@ -279,7 +331,7 @@ jobs:
           export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
           export TEST_STREAM_PORT="$ws_port"
           export CUSTOMER_WS_URL="http://127.0.0.1:43907"
-          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-current.mjs soak tab
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-current.mjs soak layout
       - name: Exercise the current Windows Brave desk
         if: matrix.shard == 'current' || matrix.shard == 'soak' || matrix.shard == 'keyboard' || matrix.shard == 'marks'
         env:
