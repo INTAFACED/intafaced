@@ -1,0 +1,5 @@
+await page.setViewportSize({ width: 1140, height: 800 });
+await t.go('/desk').catch(() => page.goto(new URL('/desk', page.url()).href));
+await page.waitForTimeout(1500);
+print(await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => /desk/i.test(b.textContent + (b.ariaLabel||'')+(b.dataset.menu||''))).map(b => b.outerHTML.slice(0, 200))));
+await t.snap('desk1140');
