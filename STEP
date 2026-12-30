@@ -1,5 +1,12 @@
-await page.getByRole('button',{name:/^Review/}).click();
-await page.waitForTimeout(6000);
-await t.snap('a-review');
-print((await kit.squash(page.locator('body'))).match(/(Review|They get|Back).{0,500}(Send|Pay|Confirm).{0,150}/)?.[0]?.slice(-700));
-print(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent).map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\s+/g,' ').trim()+(x.disabled?'[off]':'')).filter(s=>/Pay|Send|Confirm|Back|Enter|\$12/.test(s)).join(' | ')));
+const h = page.getByRole('button',{name:/Hold to pay/});
+globalThis.signs=[]; page.on('request',r=>{ if(/people-pay/.test(r.url())&&r.method()==='POST') globalThis.signs.push(r.url().replace(/.*\/api\/people-pay/,'').replace(/[0-9a-f-]{20,}/g,'<id>'))});
+const box = await h.boundingBox();
+await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(9000);
+await t.snap('a-paid');
+print(globalThis.signs);
+const a = await kit.squash(page.locator('body'));
+print('A', a.match(/.{0,40}Your wallet.{0,80}/)?.[0], '||', a.match(/Between you and others.{0,250}/)?.[0]);
+const b=globalThis.b; await b.go('/money'); await b.page.waitForTimeout(8000);
+const x = await kit.squash(b.page.locator('body'));
+print('B', x.match(/.{0,40}Your wallet.{0,80}/)?.[0], '||', x.match(/What moved lately.{0,150}/)?.[0]);
