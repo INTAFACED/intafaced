@@ -1,6 +1,6 @@
-const d=page.getByRole('dialog').last();
-await d.getByRole('button',{name:'Make certain that it can’t trade'}).click(); await page.waitForTimeout(3000);
-const b=page.getByRole('dialog').last().getByRole('button',{name:/^Hold to|^Make certain/}).filter({visible:true}).last();
-if (await b.count()) { const n=(await b.innerText()).trim(); print('press', n); if (/^Hold/.test(n)) { await b.hover(); await page.mouse.down(); await page.waitForTimeout(1800); await page.mouse.up(); } else await b.click(); }
-await page.waitForTimeout(12000);
-print((await page.getByRole('dialog').last().innerText().catch(()=>'closed')).replace(/\s+/g,' ').split('Ethereum Buy').slice(-1)[0].slice(0,400));
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(4000);
+const box = page.getByRole('combobox',{name:'Search or say what to do'}).filter({visible:true}).first();
+await box.fill('stop everything'); await page.waitForTimeout(1200);
+await page.getByRole('option',{name:/Stop what trades by itself/}).click(); global.t0=Date.now();
+const read = async()=>{ const y=(await page.locator('body').innerText()).replace(/\s+/g,' '); return y.slice(y.indexOf('What trades without you'), y.indexOf('What trades without you')+200); };
+await page.waitForTimeout(5000); print(await read()); await page.waitForTimeout(35000); print(await read());
