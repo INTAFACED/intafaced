@@ -34,6 +34,8 @@ export function long(seconds: number): string {
 }
 /** The network's fee, for somebody to read: two digits that count, and never less than it can be. */
 export const atMost = (fee: Dec): Dec => round(fee, (/^0\.(0*)/.exec(fee)?.[1]?.length ?? 0) + 2, 'ceil');
+/** The same for what somebody has: never more than it is. */
+export const atLeast = (has: Dec): Dec => round(has, (/^0\.(0*)/.exec(has)?.[1]?.length ?? 0) + 2, 'floor');
 /** The limit of the coin that is a dollar, whatever was used of it today. Without one, what can still be taken. */
 export const limitOf = (account: Account, { dollar }: Offer): Dec | null =>
   account.coins.find((one) => one.asset === dollar)?.aDay ?? account.canTake;

@@ -44,7 +44,7 @@ const account = (more: Partial<Account> = {}): Account =>
   });
 const show = async (
   part: Partial<Protected>,
-  what: 'key lost' | 'key taken' | 'kept money' | 'helped' | 'trouble',
+  what: 'protect' | 'key lost' | 'key taken' | 'kept money' | 'helped' | 'trouble',
   go = vi.fn(),
   id?: string,
 ): Promise<string> => {
@@ -92,6 +92,18 @@ it('offers what waited once its time has come, and only on the main key', async 
   expect(await say(50, 'main')).not.toContain('do it now');
   expect(await say(100, null)).not.toContain('do it now');
   expect(await say(100, 'main')).toContain('It was me, do it now');
+});
+// Catches: fetching the second friend's address out of another app, and finding the first one gone because the phone started the page anew.
+it('still has the friends somebody typed when the page starts anew', async () => {
+  const keep = vi.fn(),
+    key = is({ address: '0xkey', copied: false, made: 0 }),
+    draft = is({ aDay: '200', guardians: friends.slice(0, 2), heir: null });
+  const said = await show({ account: is(null), key, draft, keep }, 'protect');
+  expect(said).toContain('Friend 1');
+  expect(said).toContain('2 so far');
+  expect(keep).not.toHaveBeenCalled();
+  await act(async () => document.querySelector<HTMLButtonElement>('.k-off')!.click());
+  expect(keep).toHaveBeenLastCalledWith({ aDay: '200', guardians: [friends[1]], heir: null });
 });
 it('shows nothing of it where it is switched off', async () => {
   expect(await show({ here: is(false), account: is(account()) }, 'trouble')).toBe('');

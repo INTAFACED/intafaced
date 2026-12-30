@@ -1,5 +1,5 @@
 /** Setting it up. On the Mac somebody tries it out and takes it along to their phone. There the main key is made, and there it stays. */
-import { useMemo, useState, type JSX } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { Account, MainKey, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
@@ -158,13 +158,20 @@ export function Setting({
 }): JSX.Element {
   const part = usePlug().protected,
     key = useKnown(part?.key) ?? null,
-    [people, setPeople] = useState(start.people),
-    [dollarsADay, setDollars] = useState(start.dollarsADay),
-    [heir, setHeir] = useState<readonly Someone[]>([]),
+    draft = useKnown(part?.draft) ?? null,
+    typed = as === 'protect' ? draft : null,
+    [people, setPeople] = useState(typed?.guardians ?? start.people),
+    [dollarsADay, setDollars] = useState(typed?.aDay ?? start.dollarsADay),
+    [heir, setHeir] = useState<readonly Someone[]>(typed?.heir ? [typed.heir] : []),
     many = people.length || start.friends,
     choice: Choice = { dollarsADay, friends: many, ...proposed(many) },
     /** The limit is said in dollars, so it stands on the coin that is one. Without one nothing is guessed. */
     dollar = offer.dollar;
+  const said = useRef(false);
+  useEffect(() => {
+    if (as === 'protect' && said.current) part?.keep({ aDay: dollarsADay, guardians: people, heir: heir[0] ?? null });
+    said.current = true;
+  }, [people, dollarsADay, heir]);
   if (!part) return <p className="y-say">It isn’t offered here.</p>;
   if (!key && !heirOf) return <KeyFirst />;
   const order: ProtectedOrder = {
@@ -341,6 +348,8 @@ export function Friends({
           <Press quiet small press={add}>
             Add
           </Press>
+          {/* Without one the phone's own Go key does nothing. */}
+          <input type="submit" hidden />
         </form>
       )}
     </div>

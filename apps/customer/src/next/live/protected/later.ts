@@ -35,6 +35,8 @@ export function protectedLater(part: Later<Protected>, may: Store<boolean>): Pro
     key: once((now) => now.key),
     fuel: once((now) => now.fuel),
     mine: once((now) => now.mine),
+    draft: once((now) => now.draft),
+    keep: (draft) => part.here()?.keep(draft),
     asked: (request) => once((now) => now.asked(request)),
     makeKey: () => work((now) => now.makeKey()),
     findKey: () => work((now) => now.findKey()),

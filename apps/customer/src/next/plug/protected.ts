@@ -182,6 +182,12 @@ export interface Settings {
   readonly heir: Someone | null;
   readonly silence: number;
 }
+/** What somebody typed of a set-up that isn't there yet. */
+export interface Draft {
+  readonly aDay: Dec;
+  readonly guardians: readonly Someone[];
+  readonly heir: Someone | null;
+}
 export type ProtectedOrder =
   | ({ do: 'protect' } & Settings)
   /** `slowly`: with the main key, more than the limit, after the wait. */
@@ -241,6 +247,12 @@ export interface Protected {
   readonly key: Live<MainKey | null>;
   /** What the main key on this device has for the network's fee. Without it nothing can be stopped, so it is said before it is needed. */
   readonly fuel: Live<{ readonly asset: string; readonly has: Dec; readonly low: boolean }>;
+  /**
+   * It stays on this device until the account is there. Each friend's address is fetched out of another app, and a phone may start this page anew
+   * meanwhile. Null: nothing was typed.
+   */
+  readonly draft: Live<Draft | null>;
+  keep(draft: Draft): void;
   /** Asks the device twice, and only a key that comes back the same is kept. */
   makeKey(): Promise<MainKey | Refused>;
   /** One that is on this device already, though this browser doesn't remember it. */

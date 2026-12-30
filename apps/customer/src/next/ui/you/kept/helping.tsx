@@ -41,8 +41,11 @@ export function helpedNow({ who, account }: Helped): { readonly head: string; re
 export function Helping({ id, phone, go }: { id: string | undefined; phone: boolean; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
     all = useKnown(part?.helps),
+    own = useKnown(part?.account)?.address.toLowerCase(),
     asked = addressIn(id);
   if (!part || !all) return <p className="y-say">The network can’t be read right now.</p>;
+  if (asked && asked.toLowerCase() === own)
+    return <p className="y-say">This is your own account. Send the link to your friends: it opens on their devices, with their wallets.</p>;
   if (asked && !all.some((one) => one.who.address.toLowerCase() === asked.toLowerCase())) return <Named account={asked} />;
   if (!all.length) return <p className="y-say">Nobody has named you yet. When a friend does, they send you a link, and it opens here.</p>;
   return (

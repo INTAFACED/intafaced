@@ -224,6 +224,7 @@ beforeEach(() => {
     key: keeps(null),
     names: still(new Map()),
     call: async (address, name) => void left.push(`called ${address} ${name}`),
+    draft: keeps(null),
     theirs: keeps([]),
     request: keeps(null),
     flights: keeps([]),
@@ -351,7 +352,7 @@ describe('one press is one transaction', () => {
 
   // Catches: a payment without an answer, pressed again, that goes out a second time.
   it('sends nothing more while the last one has no answer', async () => {
-    nextCheck = { ...good, has: good.costs };
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 4n}` };
     await alone();
     landed = 'waiting';
     expect(await press(slowly)).toMatchObject({ result: 'unanswered' });

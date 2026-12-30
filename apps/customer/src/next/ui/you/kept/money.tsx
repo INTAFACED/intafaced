@@ -6,7 +6,7 @@ import type { Account, Deed, Offer, ProtectedOrder, Someone } from '../../../plu
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
-import { linkHelp, linkTo, long, proposed } from './ends.ts';
+import { atLeast, linkHelp, linkTo, long, proposed } from './ends.ts';
 import { Copy, helpedNow } from './helping.tsx';
 import { Order } from './order.tsx';
 import { Friends, NotCovered, short, Square } from './protect.tsx';
@@ -215,7 +215,8 @@ export function Kept({ phone, go }: { phone: boolean; go: Go }): JSX.Element {
       </div>
       {signs && fuel?.low ? (
         <p className="y-wrong">
-          Your main key has {fuel.has} {fuel.asset} for the network’s fee. That is too little to stop something in a hurry.
+          Your main key has {atLeast(fuel.has)} {fuel.asset} for the network’s fee. That is too little to stop something in a hurry. The
+          next thing it signs fills that up, while your everyday wallet is open here.
         </p>
       ) : null}
       <div className="k-list">
@@ -382,6 +383,7 @@ function Change({
         order={order}
         hold={pays ? 'Hold to send it back' : 'Hold to set it'}
         phone={phone}
+        done={() => pays && setAmount('')}
         off={pays ? !typed || !to : !typed && amount !== '0'}
       />
       <p className="y-say">

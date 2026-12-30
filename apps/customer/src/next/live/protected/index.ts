@@ -29,6 +29,7 @@ import type { Dec, Known, Refused } from '../../plug';
 import type {
   Account,
   Asked,
+  Draft,
   Helped,
   MainKey,
   Offer,
@@ -127,6 +128,7 @@ export interface ProtectedDeps {
   readonly call: (address: string, name: string) => Promise<unknown>;
   /** Accounts they said are theirs, on a device that has neither a key of it nor its everyday wallet. */
   readonly theirs: Keeps<readonly string[]>;
+  readonly draft: Keeps<Draft | null>;
   readonly request: Keeps<Request | null>;
   readonly flights: Keeps<readonly Flight[]>;
   readonly chain?: () => Promise<Chain>;
@@ -386,7 +388,11 @@ export function createProtected(deps: ProtectedDeps): Protected {
     );
   };
   type Good = Extract<ProtectedAccountCheck, { is: 'good' }>;
-  const short = ({ has: now, costs }: Good): bigint => (BigInt(now) >= BigInt(costs) ? 0n : BigInt(costs) * SPARE - BigInt(now));
+  /** What the main key gets for the fee. While it has enough for this one, only a wallet that is open anyway fills it up for the next hurry. */
+  const short = ({ has: now, costs }: Good): bigint => {
+    const [got, one] = [BigInt(now), BigInt(costs)];
+    return got >= one * SPARE || (got >= one && wallet.read() === null) ? 0n : one * SPARE - got;
+  };
 
   /** With the main key: it signs first, and only then does anything leave the wallet that pays its fee. */
   async function byKey(
@@ -756,6 +762,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
     // One that is refused, such as a name they gave somebody else, costs the name and never the order.
     for (const one of people) if (one?.name && one.name !== names.read().get(low(one.address))) await deps.call(one.address, one.name);
     if (order.do === 'take') deps.request.set(null);
+    else if (order.do === 'protect') deps.draft.set(null);
     if (order.do !== 'protect') return;
     const { chainId } = s.at;
     for (let n = 0; n < 5; n += 1) {
@@ -968,6 +975,8 @@ export function createProtected(deps: ProtectedDeps): Protected {
       return request;
     },
     mine: deps.request,
+    draft: deps.draft,
+    keep: (draft) => deps.draft.set(draft),
     asked: (request) => asked(textOf(request)),
     async vouch(request) {
       const user = userId.read(),
