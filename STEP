@@ -1,5 +1,0 @@
-const p = await home('laptop'); const pg = p.page;
-await pg.goto(new URL('/follow', pg.url()).href); await pg.waitForTimeout(8000);
-await pg.waitForTimeout(60000);
-print((await pg.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,1800));
-await p.snap('follow-later');
