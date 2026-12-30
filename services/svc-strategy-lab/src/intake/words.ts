@@ -1,3 +1,4 @@
+import { MONEY_EACH_TIME, settingFirst } from './talk/shorthand.js';
 import { SCALE, div, formatAmount, parseAmount } from '@intafaced/money-math';
 import type { Expr, Interval, PriceSeries, Problem, Rules, Settings } from '@intafaced/strategy-lab-contract';
 import { INTERVAL_MS, MAX_LENGTH, intervalSchema } from '@intafaced/strategy-lab-contract';
@@ -116,7 +117,8 @@ function named(line: string, lines: Map<string, string>): string {
 function split(text: string): Word[] {
   const words: Word[] = [];
   const lines = new Map<string, string>();
-  text.split('\n').forEach((raw, i) => {
+  const all = settingFirst(text);
+  all.split('\n').forEach((raw, i) => {
     const line = spokenNumbers(named(raw.replace(/[“”"'’`]/g, '').toLowerCase(), lines).replace(ASKED, '$1'))
       .replace(/&/g, ' and ')
       .replace(/\bentry \((?:long|buy)(?: only)?\)/g, 'buy')
@@ -165,6 +167,8 @@ function split(text: string): Word[] {
       .replace(/(\d+(?:\.\d{1,6})?)k\b/g, (_, n: string) => formatAmount(parseAmount(n) * 1_000n))
       .replace(/(\d)x\b/g, '$1 times')
       .replace(/(\d)\s?hrs?\b/g, '$1 hour')
+      .replace(/\b(buy|sell|short|long)( the| this)? token\b/g, '$1 the coin')
+      .replace(MONEY_EACH_TIME, '$1per trade')
       .replace(/\b(?:any|each|every)\s?time\b/g, 'whenever')
       .replace(/\bon the day\b/g, 'in a day')
       .replace(/\btp\b/g, 'take profit')
