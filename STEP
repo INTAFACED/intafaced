@@ -1,2 +1,7 @@
-await page.getByText('One that gained, and you would have lost').first().click(); await page.waitForTimeout(1500);
-const sums = await page.locator('summary, [aria-expanded]').allInnerTexts(); print(sums);
+for (const name of ['One that gained, and so would you','One that gained, and you would have lost']) {
+  await page.getByText(name).first().click(); await page.waitForTimeout(2500);
+  const all = await page.evaluate(()=>[...document.querySelectorAll('h2')].map(h=>h.textContent).join(' / '));
+  print(name+' :: '+all);
+  const h = page.locator('h2', {hasText:/slower/i}).first();
+  if (await h.count()) { await h.scrollIntoViewIfNeeded(); print((await h.locator('xpath=../..').textContent())); await t.snap('phone-slower-'+name.slice(-6).replace(/\W/g,'')); }
+}
