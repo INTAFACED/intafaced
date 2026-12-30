@@ -1,6 +1,5 @@
 const p = two.page, d = p.getByRole('dialog').last();
-await d.getByRole('button', { name: 'ETH', exact: true }).or(d.getByRole('radio', { name: 'ETH' })).or(d.getByRole('tab', { name: 'ETH' })).first().click(); await p.waitForTimeout(1500);
-await d.getByRole('textbox').first().fill(user);
-await d.getByRole('textbox', { name: /Amount/ }).fill('0.001'); await p.waitForTimeout(3000);
-await two.snap('two-ethform');
-print((await d.getByRole('button').allInnerTexts()).slice(-3).join(' || ').replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n/g,' '), (await d.innerText()).replace(/0x[0-9a-fA-F]{2,}(…[0-9a-fA-F]+)?/g,'0x…').replace(/\n+/g,' | ').slice(-400));
+await d.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(3000);
+const h = p.getByRole('button', { name: /^Hold to/ }).last(); print(await h.innerText()); await h.click({ delay: 1300 }); await p.waitForTimeout(12000);
+await two.snap('two-ethsent');
+print((await p.getByRole('dialog').last().innerText().catch(()=>'-')).replace(/0x[0-9a-fA-F]{2,}(…[0-9a-fA-F]+)?/g,'0x…').replace(/\n+/g,' | ').slice(0,400));
