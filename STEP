@@ -1,4 +1,4 @@
 page.setDefaultTimeout(3500);
-await page.getByRole('button',{name:'From my wallet'}).or(page.getByRole('tab',{name:'From my wallet'})).or(page.getByRole('radio',{name:'From my wallet'})).first().click(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/Show that it’s your wallet/}).first().click(); await page.waitForTimeout(9000);
 let d = page.locator('[role=dialog]:visible').last(); let y = await d.innerText().catch(async()=>page.locator('main, body').first().innerText()); const i=y.search(/From my wallet/); print(y.slice(i, i+900));
-await t.snap('20-from-my-wallet');
+await t.snap('21-wallet-proved');
