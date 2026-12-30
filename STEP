@@ -1,5 +1,2 @@
-t = await home('phone');
-await t.ask('buy 0.1 eth at 1000');
-await t.snap('p1-buy-line');
-print(await page.evaluate(() => document.body.innerText.slice(0, 1500)));
-print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0, 900));
+print((await page.locator('input,textarea,[contenteditable]').evaluateAll((a)=>a.map((e)=>e.outerHTML.slice(0,200)))).join('\n'));
+print((await page.locator('[role=dialog],[role=listbox],[role=option]').allInnerTexts()).join('\n--\n').slice(0,1500));
