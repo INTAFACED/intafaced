@@ -363,6 +363,11 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
     /\b(?:it is|its|it was|it has been|it closes) (red|green) (?:for )?(\d) (day|hour|candle) (?:straight|in a row|running)\b/g,
     'there are $2 $1 $3 in a row',
   ],
+  // "It is below 3000 for more than 2 days" is how long that has to be so, and never how long somebody holds.
+  [
+    /\b(?:is|its|it is|has been|been|was|stays|remains|trades|closes|goes|gets|falls|drops|rises|sits) ((?:above|below|over|under) [^.,;|]{1,40}?) for (?:more than|at least|over|longer than|a minimum of) (?=\d+ (?:candle|hour|day|minute)\b)/g,
+    'stays $1 for ',
+  ],
   // "7% below this week's high".
   [/\b(?:the|this|its) weeks? (high|low)\b/g, 'the $1 of the week'],
   [/\b(high|low) of this week\b/g, '$1 of the week'],

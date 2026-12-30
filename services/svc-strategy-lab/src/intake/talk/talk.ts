@@ -2265,6 +2265,12 @@ function readOnce(
       const day = allDay(lookedAtThen(said.rules), { s, interval, notes: said.notes });
       const [justAfter] = JUST_AFTER.exec(s) ?? [];
       if (justAfter !== undefined) throw new Doubt(justAfter, 'say how long after that, as "when it is down 2% in 1 hour at 01:00 UTC"');
+      const [howOften] = HOW_OFTEN.exec(s) ?? [];
+      if (howOften !== undefined)
+        throw new Doubt(
+          howOften,
+          'the lab sets no limit on how often it trades. It holds one position at a time and takes the next as soon as the rule is so again',
+        );
       if (leavesADayLate(day.rules, interval))
         throw new Doubt(
           '',
@@ -2319,6 +2325,9 @@ function readOnce(
   heldAgainst(heard, said);
   return said;
 }
+/** "Only once a day": a limit the lab does not have, and never one it passes over. */
+const HOW_OFTEN =
+  /\b(?:only|just|at most|not more than|no more than|max|maximum)(?: \w+)? (?:once|twice|(?:one|1|\d+) (?:times?|trades?|entry|entries))(?: (?:a|per|each|every|in a) (?:day|week|hour|month|candle))/;
 /** "Drops 2% right after midnight": the fall comes after that time, and the lab would look at the day before it. */
 const JUST_AFTER =
   /\d %(?: \w+){0,4} (?:right|just|shortly|soon|directly|straight) after (?:(?:the|at) )*(?:midnight|noon|\d|ny_|london_|new york|open)/;

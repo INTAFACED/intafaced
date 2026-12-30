@@ -188,6 +188,11 @@ describe('ideas in ordinary words', () => {
     ['buy bnb when the 1 hour candle is 3% below its open, stop 3%', ['more than 3% below the opening price']],
     ["buy ton if it's green 3 days straight, stop 6%", ['on 1 day candles', 'closes higher than it opened, 3 candles in a row']],
     ['buy btc with a third of my money when it falls 10% in a week, stop 15%', ['uses 33.33% of the money']],
+    [
+      'buy eth when it is below 3000 for more than 2 days, stop 6%',
+      ['on 1 day candles', 'is below 3000, 2 candles in a row', 'Nothing but the stop'],
+    ],
+    ['buy eth when rsi goes below 30 for at least 3 hours, stop 6%', ['is below 30, 3 candles in a row', 'Nothing but the stop']],
     ['short xrp for 24 hours whenever it rallies 8% in a day, stop 5%', ['Sell short when', 'held the short position for 24 candles']],
     [
       'if doge does 10% in an hour sell it short, stop 5%',
@@ -385,6 +390,8 @@ describe('days', () => {
     'buy sol if it drops 2% right after midnight, stop 2%',
     'buy sol if it drops 2% in an hour right after the new york open, stop 2%',
   ])('a fall right after a time is asked about, and not looked for before it: %s', (text) => expect(() => read(text)).toThrow(Refusal));
+  it('a limit on how often it trades is never passed over', () =>
+    expect(refusal('buy sol only once a day when it drops 3% in an hour, stop 2%').message).toContain('no limit on how often'));
   it('green candles after red ones are not the red ones', () =>
     expect(said('buy sui when it had 2 green candles after 3 red ones, stop 3%')).toContain(
       'the candle closes lower than it opened, 3 candles in a row 2 candles earlier and the candle closes higher than it opened, 2 candles in a row',
