@@ -128,7 +128,7 @@ describe('a repeated order', () => {
     const end = `/v1/wallets/${c.address}/acting/end`;
     expect(await w.call('POST', end, {}, theirs)).toMatchObject({ status: 403, body: { code: 'onchain_desk.wallet_not_yours' } });
 
-    const { steps, tidy } = (await w.call('POST', end, {}, mine)).body;
+    const { steps, tidy } = await w.ok('POST', end, {});
     expect([steps.length, tidy.length]).toEqual([1, 1]);
     await c.do(steps);
     const off = await w.until('the wallet to be off', async () => {
