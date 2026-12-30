@@ -1,5 +1,5 @@
-await page.getByRole('button', { name: /^Done/ }).last().click();
 await page.getByRole('tab', { name: 'History', exact: true }).click();
 await page.waitForTimeout(2000);
 await t.snap('history');
-print((await page.locator('body').innerText()).split('\n').filter(Boolean).join(' / ').split('History').slice(1).join('History').slice(0, 900));
+const tabs = await page.getByRole('tab').evaluateAll((e) => e.map((x) => x.textContent.trim())); print(tabs.join(' | '));
+const body = (await page.locator('body').innerText()).split('\n').filter(Boolean); const k = body.findIndex((x) => x === 'History'); print(body.slice(k, k + 40).join(' / '));
