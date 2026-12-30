@@ -1,1 +1,4 @@
-await page.getByRole('button',{name:'To an address',exact:true}).click(); await page.waitForTimeout(3000); await t.snap('to-address'); let tx=await page.locator('body').innerText(); print('LIST', tx.slice(-900)); print('addresses', tx.match(/0x[0-9a-fA-F]{4}[^\s]{0,3}[0-9a-fA-F]{4}/g));
+await t.go('/home'); await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Split a bill/}).click(); await page.waitForTimeout(3000);
+print(await page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.offsetParent).map(i=>`${i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder}|${i.value}`)));
+await t.snap('split'); const tx=await page.locator('body').innerText(); print(tx.slice(tx.indexOf('To an address\nPay'), tx.indexOf('To an address\nPay')+200), tx.slice(-500));
