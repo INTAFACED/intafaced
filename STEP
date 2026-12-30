@@ -1,8 +1,3 @@
 const p = (await open('phone')).page;
-await p.getByRole('button', { name: 'Stop it' }).first().evaluate(b=>b.click());
-await p.waitForTimeout(12000);
-await p.getByRole('button', { name: /Bring its .* back/ }).first().evaluate(b=>b.click());
-await p.waitForTimeout(15000);
 const x = await p.locator('body').innerText();
-print(x.slice(0, 350));
-await (await open('phone')).snap('phone-back');
+print(x.match(/[^\n]*(back|Bring)[^\n]*/g));
