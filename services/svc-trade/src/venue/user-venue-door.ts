@@ -3612,8 +3612,9 @@ export class UserVenueDoor {
           await this.deps.store.signedSince(principal.userId, reviewedAt),
         );
       }
-      if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
       prepared = await venue.prepare(account, signer, finalIntent, landBy);
+      // Behind it, because only what will be signed can show that this is a way out. Nothing is kept or shown before it is allowed.
+      if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, { key, typedData: prepared.typedData });
       stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), {
         builderFeeBases: feeBases,
         guard,

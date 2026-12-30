@@ -31,7 +31,7 @@ async function once(api: ApiClient, make: ReturnType<typeof walletMaker>, made: 
     made();
   }
   const own = wallet;
-  const client = embeddedWalletClient(provider, own, embedded.read);
+  const client = embeddedWalletClient(provider, own, embedded.read, embedded.door);
   if (!client) return 'over';
   const venue = createVenueWalletApi(api);
   const { address, providerWalletId } = own;

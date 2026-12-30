@@ -7,8 +7,12 @@ import { z } from 'zod';
 import { UserVenueDoorError } from './user-venue-door.js';
 
 export interface PaidSignatureGate {
-  spend(principal: Principal, address: string, key: string): Promise<void>;
+  /** `typedData`: exactly what will be signed. svc-protocol reads in it whether it only takes something away, which goes on when the share is used up. */
+  spend(principal: Principal, address: string, action: { readonly key: string; readonly typedData: unknown }): Promise<void>;
 }
+/** Its numbers can be too big for JSON, and as text they are the same number. */
+const written = (typedData: unknown): string =>
+  JSON.stringify(typedData, (_, value: unknown) => (typeof value === 'bigint' ? String(value) : value));
 
 const TIMEOUT_MS = 5_000;
 
@@ -33,11 +37,12 @@ export function createPaidSignatureGate(protocolUrl: string, internalSecret: str
     s2s: options.s2s,
   });
   return {
-    async spend(principal, address, key) {
+    async spend(principal, address, { key, typedData }) {
       const sent = trpcRecordRequest(PROTOCOL_EMBEDDED_WALLET_SPEND, protocolUrl, {
         userId: principal.userId,
         address,
         actionKey: key,
+        json: written(typedData),
       });
       const bodyText = sent.body ?? '';
       let res: Response;
@@ -65,8 +70,8 @@ export function createPaidSignatureGate(protocolUrl: string, internalSecret: str
         return;
       }
       const message = refusalMessage(body);
-      if (message?.startsWith('wallet.paid_signatures_spent: '))
-        throw new UserVenueDoorError(message.slice('wallet.paid_signatures_spent: '.length), 'trade.paid_signatures_spent', 429);
+      for (const code of ['wallet.paid_signatures_spent: ', 'wallet.paid_signatures_gone: '])
+        if (message?.startsWith(code)) throw new UserVenueDoorError(message.slice(code.length), 'trade.paid_signatures_spent', 429);
       if (message?.startsWith('wallet.paid_signature_ceiling_unset: '))
         throw new UserVenueDoorError(
           message.slice('wallet.paid_signature_ceiling_unset: '.length),

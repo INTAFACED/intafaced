@@ -89,8 +89,9 @@ describe('the TEST provider client', () => {
     const client = embeddedWalletClient(OWNER, { address, providerWalletId: 'org/w' }, createEmbeddedWalletApi(api).read);
     expect(await client?.read('eth_getBalance', [address, 'latest'], 421614)).toBe('0x2386f26fc10000');
     expect(asked).toEqual([['protocol.embeddedWallet.read', { chainId: 421614, method: 'eth_getBalance', params: [address, 'latest'] }]]);
-    expect(await client?.read('eth_call', [{ to: address, data: '0x' }, 'latest'], 421614)).toBeNull();
-    expect(await client?.read('eth_chainId', [], 421614)).toBeNull();
+    // Null would mean that the node says there is nothing, and nobody said that.
+    expect(await client?.read('eth_call', [{ to: address, data: '0x' }, 'latest'], 421614)).toBeUndefined();
+    expect(await client?.read('eth_chainId', [], 421614)).toBeUndefined();
   });
 
   it('planted faults: a passkey that does not pass, a provider that does not answer or refuses, signs nothing', async () => {

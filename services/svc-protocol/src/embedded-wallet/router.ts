@@ -1,11 +1,18 @@
 import { forwardedPrincipalHeaders } from '@intafaced/contracts/edge';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { getAddress, type Address } from 'viem';
 import {
   WALLET_NODE_DOWN,
   WALLET_NODE_NO_WALLET,
   WALLET_NODE_UNSET,
   type ProtocolEmbeddedWalletRefusal,
 } from '@intafaced/contracts/protocol-embedded-wallet';
+import {
+  WALLET_SEND_FEE,
+  WALLET_SEND_REAL_NETWORK,
+  WALLET_SEND_REFUSED,
+  WALLET_SEND_TOO_MANY,
+} from '@intafaced/contracts/protocol-embedded-wallet-send';
 import { gasSponsorFromSetting, type GasSponsorSetting } from './gas-sponsor.js';
 import {
   PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
@@ -15,6 +22,11 @@ import {
   PROTOCOL_EMBEDDED_WALLET_SPEND,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
 } from '@intafaced/contracts/protocol-wallet-procedures';
+import {
+  PROTOCOL_EMBEDDED_WALLET_HANDED_IN,
+  PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
+  PROTOCOL_EMBEDDED_WALLET_SEND,
+} from '@intafaced/contracts/protocol-wallet-send-procedures';
 import { mountProtocolRecord } from '../record-mount.js';
 import {
   EMBEDDED_PROVIDER_DOWN,
@@ -31,12 +43,16 @@ import {
   type EmbeddedWalletRow,
   type EmbeddedWalletStore,
 } from './embedded.js';
+import { MemoryHandedInStore, type HandedInStore } from './handed-in.js';
+import { signatureCounter } from './may-sign.js';
 import { walletNodeReader, type NodePost, type WalletNodes } from './node-read.js';
+import { walletNodeSender } from './node-send.js';
 import {
   MemoryPaidSignatureStore,
   PAID_SIGNATURE_CEILING_UNSET,
+  PAID_SIGNATURES_GONE,
   PAID_SIGNATURES_SPENT,
-  spendPaidSignature,
+  paidSignaturesLeft,
   type PaidSignatureDeps,
   type PaidSignaturesLine,
   type PaidSignatureStore,
@@ -51,6 +67,11 @@ export interface EmbeddedWalletRouterDeps extends EmbeddedWalletDeps {
   paidLog?: (line: PaidSignaturesLine) => void;
   nodes?: () => WalletNodes;
   nodePost?: NodePost;
+  /** What was handed to a node for a made wallet, so that one without an answer is found again. */
+  handedIn?: HandedInStore;
+  /** Where protected accounts are kept on a network, and whether a key is one this person showed us as theirs. */
+  keeperOn?: (chainId: number) => Address | null;
+  isOwnKey?: (userId: string, chainId: number, key: Address) => Promise<boolean>;
 }
 
 export function paidSignatureDeps(deps: EmbeddedWalletRouterDeps): PaidSignatureDeps {
@@ -68,10 +89,15 @@ const HTTP_CODE: Record<ProtocolEmbeddedWalletRefusal, TRPCError['code']> = {
   [EMBEDDED_PROVIDER_DOWN]: 'SERVICE_UNAVAILABLE',
   [EMBEDDED_WALLET_MISMATCH]: 'CONFLICT',
   [PAID_SIGNATURES_SPENT]: 'TOO_MANY_REQUESTS',
+  [PAID_SIGNATURES_GONE]: 'TOO_MANY_REQUESTS',
   [PAID_SIGNATURE_CEILING_UNSET]: 'PRECONDITION_FAILED',
   [WALLET_NODE_UNSET]: 'PRECONDITION_FAILED',
   [WALLET_NODE_NO_WALLET]: 'NOT_FOUND',
   [WALLET_NODE_DOWN]: 'SERVICE_UNAVAILABLE',
+  [WALLET_SEND_REAL_NETWORK]: 'FORBIDDEN',
+  [WALLET_SEND_REFUSED]: 'BAD_REQUEST',
+  [WALLET_SEND_TOO_MANY]: 'TOO_MANY_REQUESTS',
+  [WALLET_SEND_FEE]: 'BAD_REQUEST',
 };
 
 export function embeddedWalletTrpcError(err: unknown): TRPCError {
@@ -95,11 +121,15 @@ const embeddedWalletOut = (row: EmbeddedWalletRow, signerTicket?: string | null)
 export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
   const now = deps.now ?? (() => new Date());
   const paid = paidSignatureDeps(deps);
-  const readNode = walletNodeReader({
+  const node = {
     store: deps.store,
-    nodes: deps.nodes ?? (() => ({ kind: 'unset' })),
+    nodes: deps.nodes ?? ((): WalletNodes => ({ kind: 'unset' })),
     ...(deps.nodePost ? { post: deps.nodePost } : {}),
-  });
+  };
+  const readNode = walletNodeReader(node);
+  const counter = signatureCounter({ ...node, paid, keeperOn: deps.keeperOn, isOwnKey: deps.isOwnKey });
+  const handedIn = deps.handedIn ?? new MemoryHandedInStore();
+  const send = walletNodeSender({ ...node, handedIn, counted: counter.sent, now });
   const guarded = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
       return await work();
@@ -110,13 +140,16 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
   return router({
     status: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_STATUS, ({ ctx }) =>
       guarded(async () => {
-        const { provider, wallet, signerTicket, second, first } = await embeddedWalletStatus(deps, ctx.principal.userId);
+        const { userId } = ctx.principal;
+        const { provider, wallet, signerTicket, second, first } = await embeddedWalletStatus(deps, userId);
+        const signatures = wallet && !wallet.test ? await paidSignaturesLeft(paid, { userId, now: now() }) : null;
         return {
           provider,
           wallet: wallet ? embeddedWalletOut(wallet, signerTicket) : null,
           gasSponsor: deps.gasSponsor ?? gasSponsorFromSetting(undefined),
           ...(wallet?.backedUpAt ? { backedUpAt: wallet.backedUpAt.toISOString() } : {}),
           ...(second ? { second } : {}),
+          ...(signatures ? { signatures } : {}),
           ...(first ? { first: { provider: first.provider, wallet: embeddedWalletOut(first.wallet) } } : {}),
         };
       }),
@@ -127,6 +160,24 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
       })),
     ),
     read: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_READ, ({ ctx, input }) => guarded(() => readNode(ctx.principal.userId, input))),
+    maySign: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_MAY_SIGN, ({ ctx, input }) =>
+      guarded(() => counter.maySign(ctx.principal.userId, input, now())),
+    ),
+    handedIn: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_HANDED_IN, ({ ctx, input }) =>
+      guarded(async () => ({
+        wallet: await deps.store.find(ctx.principal.userId).then((one) => (one && !one.test ? one.address : null)),
+        handedIn: (await handedIn.last(ctx.principal.userId, input.chainId)).map((one) => ({
+          hash: one.hash,
+          nonce: one.nonce,
+          call: one.call,
+          to: one.to,
+          maxFeePerGas: one.maxFeePerGas.toString(),
+          maxPriorityFeePerGas: one.maxPriorityFeePerGas.toString(),
+          agoMs: Math.max(0, now().getTime() - one.at.getTime()),
+        })),
+      })),
+    ),
+    send: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_SEND, ({ ctx, input }) => guarded(() => send(ctx.principal.userId, input))),
     create: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_CREATE, ({ ctx, input }) =>
       guarded(async () => {
         const { row, created } = await createEmbeddedWallet(
@@ -138,7 +189,10 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
       }),
     ),
     spend: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_SPEND, ({ input }) =>
-      guarded(() => spendPaidSignature(paid, { userId: input.userId, address: input.address, key: input.actionKey, now: now() })),
+      // Only prepared so far. It is counted where its owner signs it, by what it is.
+      guarded(async () => ({
+        counted: await counter.mayPrepare({ userId: input.userId, address: getAddress(input.address), json: input.json, now: now() }),
+      })),
     ),
     outcome: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_OUTCOME, ({ input }) =>
       guarded(async () => ({ recorded: await recordProviderOutcome(deps, { ...input, now: now() }) })),
@@ -152,4 +206,5 @@ export const unwiredEmbeddedWalletStore: EmbeddedWalletStore = {
     throw new Error('embedded wallet store is not wired');
   },
   markBackedUp: async () => null,
+  paidFor: async () => 0,
 };

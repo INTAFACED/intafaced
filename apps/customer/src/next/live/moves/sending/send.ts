@@ -96,8 +96,8 @@ const NEVER_MS = 2 * 60_000;
 const AGAIN_MS = 15 * 60_000;
 
 export type Node = (method: string, params: unknown[]) => Promise<unknown>;
-/** `lost`: the wallet had it and never said whether it went out. */
-export type Paid = { is: 'sent'; hash: string } | { is: 'lost' } | { is: 'no'; refused: string; words: string };
+/** `lost`: the wallet had it and never said whether it went out. `words`: what the person has to know before they press again. */
+export type Paid = { is: 'sent'; hash: string } | { is: 'lost'; words?: string } | { is: 'no'; refused: string; words: string };
 /** What the wallet is asked to send, and on which network. */
 export type Call = ReturnType<typeof callOf> & { readonly chainId: number };
 export type Pay = (call: Call, owner: string, count: number) => Promise<Paid>;
@@ -1415,7 +1415,7 @@ export function createSending(deps: SendingDeps) {
     handed.add(one.id);
     const sent = await deps.pay(call, one.owner, count).catch((): Paid => ({ is: 'lost' }));
     if (sent.is === 'sent') kept.change(one.id, { is: 'left', tx: low(sent.hash) });
-    else if (sent.is === 'lost') kept.change(one.id, { is: 'asking' });
+    else if (sent.is === 'lost') kept.change(one.id, { is: 'asking', why: sent.words ?? null });
     else {
       handed.delete(one.id);
       const turned = no(sent.refused, sent.words);

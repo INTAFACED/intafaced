@@ -1,12 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { hashMessage, hashTypedData, recoverMessageAddress, recoverTypedDataAddress, type TypedDataDefinition } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, sign } from 'viem/accounts';
 import { embeddedProvider } from './embedded-provider';
-import { OWNER_PROVIDER_API, joinSignature, ownerProviderClient, stampChallenge, type WalletAssertion } from './provider-client';
+import type { WalletDoor } from './owner-transaction';
+import { joinSignature, OWNER_PROVIDER_API, stampChallenge } from './owner-signer';
+import { ownerProviderClient, type WalletAssertion } from './provider-client';
 
 const KEY = generatePrivateKey();
 const ACCOUNT = privateKeyToAccount(KEY);
 const WALLET = { address: ACCOUNT.address, providerWalletId: 'sub-org-1/wallet-1' };
+/** Counts everything, as our service does while there is room. */
+const DOOR: WalletDoor = {
+  maySign: async () => null,
+  handedIn: async () => ({ wallet: WALLET.address, handed: [] }),
+  handIn: async () => ({ is: 'unknown' }),
+};
 const ASSERTION: WalletAssertion = { credentialId: 'Y3JlZA', clientDataJSON: 'e30', authenticatorData: 'AA', signature: 'AA' };
 const TYPED: TypedDataDefinition = {
   domain: {
@@ -59,7 +67,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
   it('J-wallet-22 #8: the venue challenge is signed by the wallet, the passkey committing to the exact request', async () => {
     const p = provider();
     const k = passkey();
-    const client = ownerProviderClient({ wallet: WALLET, assert: k.assert, fetch: p.fetch });
+    const client = ownerProviderClient({ door: DOOR, wallet: WALLET, assert: k.assert, fetch: p.fetch });
     const signed = await client.signMessage(WALLET.providerWalletId, 'Sign in to the venue: TEST nonce 7');
     expect(signed.ok).toBe(true);
     if (!signed.ok) return;
@@ -92,7 +100,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
 
   it('J-wallet-22 #8: the trading session’s approval (EIP-712) is signed by the wallet', async () => {
     const p = provider();
-    const client = ownerProviderClient({ wallet: WALLET, assert: passkey().assert, fetch: p.fetch });
+    const client = ownerProviderClient({ door: DOOR, wallet: WALLET, assert: passkey().assert, fetch: p.fetch });
     const signed = await client.signTypedData(WALLET.providerWalletId, TYPED);
     expect(signed.ok).toBe(true);
     if (!signed.ok) return;
@@ -102,9 +110,17 @@ describe('the owner’s provider signs after the person’s passkey', () => {
 
   // Catches: wallet orders offered to a wallet that turns every transaction away, and still not offered once it sends them.
   it('says that it only signs for exactly as long as it turns transactions away', async () => {
-    const client = ownerProviderClient({ wallet: null });
-    const answer = await client.sendTransaction('x', { chainId: 1, to: '0x', data: '0x', value: '0x0', nonce: 0 });
-    expect(client.signsOnly === true).toBe(!answer.ok && answer.failure === 'unsupported');
+    const turnsAway = async (deps: Parameters<typeof ownerProviderClient>[0]) => {
+      const client = ownerProviderClient(deps);
+      const answer = await client.sendTransaction('x', { chainId: 1, to: '0x', data: '0x', value: '0x0', nonce: 0 });
+      expect(client.signsOnly === true).toBe(!answer.ok && answer.failure === 'unsupported');
+      return client.signsOnly === true;
+    };
+    const read = async () => null;
+    expect(await turnsAway({ wallet: null })).toBe(true);
+    expect(await turnsAway({ wallet: WALLET, door: DOOR })).toBe(true);
+    expect(await turnsAway({ wallet: WALLET, read })).toBe(true);
+    expect(await turnsAway({ wallet: WALLET, door: DOOR, read })).toBe(false);
   });
 
   it('the challenge is the UTF-8 hex SHA-256 of the body, as the provider checks it', async () => {
@@ -124,6 +140,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     const noPasskey = provider();
     expect(
       await ownerProviderClient({
+        door: DOOR,
         wallet: WALLET,
         assert: passkey({ ok: false, failure: 'passkey' }).assert,
         fetch: noPasskey.fetch,
@@ -139,13 +156,14 @@ describe('the owner’s provider signs after the person’s passkey', () => {
       [{ key: generatePrivateKey() }, 'refused'],
     ];
     for (const [opts, failure] of cases) {
-      const client = ownerProviderClient({ wallet: WALLET, assert: passkey().assert, fetch: provider(opts).fetch });
+      const client = ownerProviderClient({ door: DOOR, wallet: WALLET, assert: passkey().assert, fetch: provider(opts).fetch });
       expect(await client.signMessage(WALLET.providerWalletId, 'm'), JSON.stringify(opts)).toEqual({ ok: false, failure });
       expect(await client.signTypedData(WALLET.providerWalletId, TYPED), JSON.stringify(opts)).toEqual({ ok: false, failure });
     }
 
     expect(
       await ownerProviderClient({
+        door: DOOR,
         wallet: WALLET,
         assert: passkey().assert,
         fetch: () => Promise.reject(new TypeError('Failed to fetch')),
@@ -156,12 +174,14 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     });
 
     const k = passkey();
-    expect(await ownerProviderClient({ assert: k.assert, fetch: provider().fetch }).signMessage('sub-org-1/wallet-1', 'm')).toEqual({
+    expect(
+      await ownerProviderClient({ door: DOOR, assert: k.assert, fetch: provider().fetch }).signMessage('sub-org-1/wallet-1', 'm'),
+    ).toEqual({
       ok: false,
       failure: 'refused',
     });
     expect(
-      await ownerProviderClient({ wallet: WALLET, assert: k.assert, fetch: provider().fetch }).signMessage('other/wallet', 'm'),
+      await ownerProviderClient({ door: DOOR, wallet: WALLET, assert: k.assert, fetch: provider().fetch }).signMessage('other/wallet', 'm'),
     ).toEqual({
       ok: false,
       failure: 'refused',
@@ -174,6 +194,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     const p = provider();
     const k = passkey();
     const client = ownerProviderClient({
+      door: DOOR,
       wallet: WALLET,
       assert: k.assert,
       fetch: p.fetch,
@@ -239,7 +260,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
 
     const p = provider();
     const k = passkey();
-    const client = ownerProviderClient({ wallet: WALLET, assert: k.assert, fetch: p.fetch, loadViem });
+    const client = ownerProviderClient({ door: DOOR, wallet: WALLET, assert: k.assert, fetch: p.fetch, loadViem });
     // Pre-warming started once because deps.wallet is present
     expect(loads).toBe(1);
 
@@ -265,5 +286,32 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     expect(loads).toBe(loadsAfterSuccess);
     expect(k.challenges).toHaveLength(2);
     expect(p.sent).toHaveLength(2);
+  });
+
+  // Catches: a press that hangs or says nothing when the part that signs can't be loaded, or one that says a payment surely never left when nobody can say.
+  it('says so when the part that signs can’t be loaded, and asks for no passkey', async () => {
+    vi.resetModules();
+    vi.doMock('./owner-signer', () => {
+      throw new Error('offline');
+    });
+    try {
+      const { ownerProviderClient: fresh } = await import('./provider-client');
+      const p = provider();
+      const k = passkey();
+      const client = fresh({ door: DOOR, wallet: WALLET, assert: k.assert, fetch: p.fetch, read: async () => null });
+      const unloaded = { ok: false, failure: 'down', nothingSent: true };
+      expect(await client.signMessage(WALLET.providerWalletId, 'mine')).toEqual(unloaded);
+      expect(await client.signTypedData(WALLET.providerWalletId, TYPED)).toEqual(unloaded);
+      expect(
+        await client.sendTransaction(WALLET.providerWalletId, { chainId: 84532, to: ACCOUNT.address, data: '0x', value: '0x0', nonce: 0 }),
+      ).toEqual({
+        ok: false,
+        failure: 'down',
+      });
+      expect([k.challenges.length, p.sent.length]).toEqual([0, 0]);
+    } finally {
+      vi.doUnmock('./owner-signer');
+      vi.resetModules();
+    }
   });
 });

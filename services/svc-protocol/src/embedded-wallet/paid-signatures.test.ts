@@ -4,6 +4,7 @@ import { embeddedWalletKey } from '@intafaced/contracts/protocol-embedded-wallet
 import { EmbeddedWalletRefusedError, MemoryEmbeddedWalletStore, createEmbeddedWallet, type EmbeddedWalletRow } from './embedded.js';
 import {
   MemoryPaidSignatureStore,
+  keptForExits,
   paidSignatureCeilingFromSetting,
   spendPaidSignature,
   type PaidSignatureDeps,
@@ -55,32 +56,66 @@ async function refusal(work: () => Promise<unknown>) {
 }
 
 describe('the monthly ceiling on paid signatures', () => {
-  it('the 401st prepare in a month is refused with the typed error in plain words, and the 1st of the next month passes', async () => {
+  it('past what the month has for ordinary ones the next is refused in plain words, so that others and the ways out keep theirs, and the 1st of the next month passes', async () => {
     const { deps, paid, lines } = await setup(400);
     const testerId = (i: number) => `44444444-4444-4444-8444-${String(i).padStart(12, '0')}`;
     const testerAddress = (i: number) => getAddress(`0x444444444444444444444444444444444444${String(i).padStart(4, '0')}`);
     const store = deps.store as MemoryEmbeddedWalletStore;
-    for (let u = 1; u <= 10; u++) {
-      const uid = testerId(u);
-      const addr = testerAddress(u);
-      await store.insert(row(uid, addr, false));
-      for (let n = 1; n <= 40; n++)
-        expect(await spendPaidSignature(deps, { userId: uid, address: addr, key: `order:${n}`, now: NOV })).toEqual({
+    // Ten people share 320: for each of them, and for three who may still come, 12 are sure.
+    const each = [40, 40, 40, 40, 40, 32, 12, 12, 12];
+    expect(each.reduce((sum, n) => sum + n, 12 + 3 * 12)).toBeLessThanOrEqual(320);
+    for (const [u] of each.entries()) await store.insert(row(testerId(u), testerAddress(u), false));
+    for (const [u, many] of each.entries())
+      for (let n = 1; n <= many; n++)
+        expect(await spendPaidSignature(deps, { userId: testerId(u), address: testerAddress(u), key: `order:${n}`, now: NOV })).toEqual({
           counted: true,
         });
-    }
-    const refused = await refusal(() => spendPaidSignature(deps, { userId: TESTER, address: OWNER_ADDRESS, key: 'order:401', now: NOV }));
+    const more = (n: number, now = NOV) => spendPaidSignature(deps, { userId: TESTER, address: OWNER_ADDRESS, key: `order:${n}`, now });
+    let mine = 0;
+    const refused = await refusal(async () => {
+      for (;;) {
+        await more(mine + 1);
+        mine += 1;
+      }
+    });
+    expect(mine, 'whoever comes last still has what is sure').toBeGreaterThanOrEqual(12);
     expect(refused.code).toBe('wallet.paid_signatures_spent');
     expect(refused.message).toBe(
-      "This month's 400 signatures at the beta's wallet provider are used up, so nothing was prepared and nothing will be signed. Signing opens again on 2026-12-01 (UTC).",
+      "This month's 400 signatures at the beta's wallet provider are used up, but for those that are kept for others and to end things, so nothing was prepared and nothing will be signed. Signing opens again on 2026-12-01 (UTC).",
     );
-    expect(await paid.count('2026-11')).toBe(400);
-    expect(lines.at(-1)).toEqual({ msg: 'protocol.paid_signatures', month: '2026-11', count: 400, ceiling: 400, at: NOV.toISOString() });
-    expect(await spendPaidSignature(deps, { userId: TESTER, address: OWNER_ADDRESS, key: 'order:401', now: DEC_1 })).toEqual({
-      counted: true,
-    });
+    const all = each.reduce((sum, n) => sum + n, mine);
+    expect(all).toBeLessThanOrEqual(320 - 3 * 12);
+    expect(await paid.count('2026-11')).toBe(all);
+    expect(lines.at(-1)).toEqual({ msg: 'protocol.paid_signatures', month: '2026-11', count: all, ceiling: 400, at: NOV.toISOString() });
+    expect(await more(mine + 1, DEC_1)).toEqual({ counted: true });
     expect(await paid.count('2026-12')).toBe(1);
     expect(lines.at(-1)).toMatchObject({ month: '2026-12', count: 1 });
+  });
+
+  // Catches: a month that both kinds together use up twice over, or one kind that lives off what belongs to the other.
+  it('whatever is asked for, and in whatever order, the month never has more than its ceiling, and neither kind takes from the other', async () => {
+    for (const ceiling of [1, 7, 40, 400]) {
+      const { deps, paid } = await setup(ceiling);
+      const store = deps.store as MemoryEmbeddedWalletStore;
+      const people = Array.from({ length: 24 }, (_, i) => ({
+        userId: `44444444-4444-4444-8444-${String(i).padStart(12, '0')}`,
+        address: getAddress(`0x444444444444444444444444444444444444${String(i).padStart(4, '0')}`),
+      }));
+      for (const { userId, address } of people) await store.insert(row(userId, address, false));
+      const ask = async (n: number, isExit?: () => Promise<boolean>) => {
+        const of = people[n % people.length]!;
+        await spendPaidSignature(deps, { ...of, key: `one:${n}`, now: NOV, ...(isExit ? { isExit } : {}) }).catch(() => {});
+      };
+      for (let n = 0; n < 24 * 50; n += 1) await ask(n);
+      const ordinary = await paid.count('2026-11');
+      const { all: kept } = keptForExits(ceiling);
+      expect(ordinary).toBeLessThanOrEqual(ceiling - kept);
+      for (let n = 0; n < 24 * 50; n += 1) await ask(5_000 + n, async () => true);
+      const both = await paid.count('2026-11');
+      expect(both - ordinary, 'the ways out have theirs still').toBeGreaterThan(ceiling >= 40 ? 0 : -1);
+      expect(both - ordinary).toBeLessThanOrEqual(kept);
+      expect(both).toBeLessThanOrEqual(ceiling);
+    }
   });
 
   it('a blank ceiling refuses every signature at the owner’s provider; the setting is a whole number or refuses to boot', async () => {
