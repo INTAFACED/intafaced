@@ -1,7 +1,2 @@
-await page.getByRole('button', { name: 'What your wallet allows' }).filter({visible:true}).first().click();
-await page.waitForTimeout(4000);
-let s = await page.locator('body').innerText(); print('LIST', s.slice(s.lastIndexOf('Orders')).slice(0,400));
-await kit.clock(new Date(Date.now() + 25*60000).toISOString());
-await page.waitForTimeout(12000);
-s = await page.locator('body').innerText(); print('AFTER 25 MIN', s.slice(s.lastIndexOf('Orders')).slice(0,400));
-await t.snap('list-later');
+let s = await page.locator('body').innerText(); const i = s.indexOf('On our own network'); print(s.slice(i, i+500));
+await t.snap('list-later2');
