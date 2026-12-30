@@ -3924,7 +3924,9 @@ it.each(SCREENS)(
     await act(async () => answer());
     await settle();
     const late = shown();
-    const asleep = [...box.querySelectorAll('button:disabled,button[aria-disabled=true]')].filter((b) => !isAway(b)).map(wordsOf);
+    const asleep = [...box.querySelectorAll('button:disabled,button[aria-disabled=true],input:disabled,select:disabled,textarea:disabled')]
+      .filter((b) => !isAway(b))
+      .map((b) => (b.localName === 'button' ? wordsOf(b) : `${b.getAttribute('aria-label') ?? b.closest('label')?.textContent}`));
     // With everything known a button waits only for a hand.
     expect(asleep.filter((w) => !WAITS.test(w))).toEqual([]);
     const wrong = [];
@@ -5433,13 +5435,17 @@ it.each(SEARCHES)('%s: the arrows walk through what the search found, and Enter 
   if (name === 'desk') {
     await typeIn(field, 'what if everything falls 10%');
     await settle();
-    const drawn = (): string => modal()!.querySelector('.inkbody')!.innerHTML,
-      seen = [drawn()];
-    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp']) {
+    // From none to the first and on past the last to none again, and the other way round.
+    const rows = (): HTMLElement[] => [...modal()!.querySelectorAll<HTMLElement>('.ap-row')],
+      on = (): number => rows().findIndex((x) => x.dataset['on'] !== undefined),
+      n = rows().length,
+      went = [];
+    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp']) {
       await key(field, k);
-      seen.push(drawn());
+      went.push(on());
     }
-    expect([seen[1] !== seen[0], seen[2] !== seen[1], seen[3] === seen[1], seen[4] === seen[0]]).toEqual([true, true, true, true]);
+    expect(n).toBeGreaterThan(1);
+    expect(went).toEqual([0, 1, 0, -1, n - 1]);
     await typeIn(field, 'sol');
     await settle();
     await key(field, on);
