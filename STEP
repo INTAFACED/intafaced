@@ -1,4 +1,7 @@
-t=await home('phone'); page=t.page; await page.waitForTimeout(3000);
-await page.getByText('Activity',{exact:true}).last().click(); await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).slice(0,1800));
-await t.snap('activity');
+await page.getByText('Home',{exact:true}).last().click(); await page.waitForTimeout(3000);
+await page.getByText('Which trade needs attention?',{exact:false}).or(page.getByRole('combobox')).first().click(); await page.waitForTimeout(1500);
+await page.keyboard.type('long BTC 26 no stop'); await page.waitForTimeout(2000);
+await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+const o=page.getByText('Order details').first(); if(await o.count()) { await o.click().catch(e=>print(e.message)); await page.waitForTimeout(1500); }
+const d=page.getByRole('dialog').last(); print((await d.count())? await d.innerText() : (await page.locator('body').innerText()).slice(0,1500));
+await t.snap('review');
