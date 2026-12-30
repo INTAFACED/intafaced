@@ -1,3 +1,9 @@
 const p = await home('laptop'), pg = p.page;
-await pg.getByRole('button',{name:'Desk'}).first().click(); await pg.waitForTimeout(4000);
-for (const s of ['taxes','tax report for 2026']) { await pg.keyboard.press('Control+k'); await pg.waitForTimeout(500); await pg.keyboard.type(s); await pg.waitForTimeout(1500); await p.snap('desk-'+s.replace(/\W+/g,'-')); const row = pg.getByText('Tax file of 2026').first(); print(s,'rows', await row.count()); if (await row.count()) { const [d] = await Promise.all([pg.waitForEvent('download',{timeout:15000}), row.click()]).catch(e=>[null]); if (d) { const st = await d.createReadStream(); let o=''; for await (const c of st) o+=c; print(d.suggestedFilename(), o.split('\n').find(l=>l.startsWith('Together'))); } else print('no download'); } await pg.keyboard.press('Escape'); }
+const h = await p.holdBack('fills', { fail: 503 });
+await pg.reload(); await pg.waitForTimeout(5000);
+await pg.getByRole('button',{name:'Money',exact:true}).first().click().catch(()=>{}); await pg.waitForTimeout(6000);
+await p.snap('unread-money');
+await pg.keyboard.press('Control+k'); await pg.waitForTimeout(400); await pg.keyboard.type('tax report for 2026'); await pg.waitForTimeout(2500); await p.snap('unread-search'); await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
+print('door', await pg.getByRole('button',{name:'For your taxes'}).count());
+await pg.getByRole('button',{name:'For your taxes'}).first().click({timeout:5000}); await pg.waitForTimeout(3000); await p.snap('unread-page');
+print(await h.letGo());
