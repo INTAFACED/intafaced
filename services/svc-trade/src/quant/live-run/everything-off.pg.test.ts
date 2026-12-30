@@ -222,9 +222,9 @@ describe('everything that trades for a person by itself, stopped at once', () =>
 
   // Catches: a strategy that starts in the moment of beginning again, and trades on an account that nobody sees any more.
   it.each([
-    { holds: false, then: 'begins again, and the strategy ends without an order' },
-    { holds: true, then: 'does not begin again' },
-  ])('a strategy started in between (holds something: $holds) $then', async ({ holds }) => {
+    { holds: false, ends: 'begins again, and the strategy ends without an order' },
+    { holds: true, ends: 'does not begin again' },
+  ])('a strategy started in between (holds something: $holds) $ends', async ({ holds }) => {
     const w = world();
     await w.agree();
     const start = w.venue.startRun.bind(w.venue);
