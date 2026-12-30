@@ -1,9 +1,27 @@
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP&layout=pro');
-await page.locator('form.orderForm').first().waitFor({ timeout: 30000 });
-await page.waitForTimeout(1500);
-print(await page.evaluate(() => ({ w: innerWidth, h: innerHeight,
-  boxes: [...document.querySelectorAll('[data-box]')].map((b) => [b.dataset.box, b.querySelector('.chart')?.dataset.market, b.querySelector('.ticket')?.dataset.market, b.hidden]),
-  keys: Object.keys(localStorage).filter((k) => k.includes('desk')).map((k) => k.replace(/^intafaced\.next\.[^.]+/, '<me>')),
-  menus: [...document.querySelectorAll('[data-menu]')].slice(0, 4).map((b) => b.getAttribute('aria-label')),
-  desks: document.querySelector('[data-desks]')?.textContent })));
-await t.snap('desk');
+const state = () => page.evaluate(() => ({
+  tickets: [...document.querySelectorAll('.ticket')].map((x) => [x.dataset.market, ...[...x.querySelectorAll('input:not([type=checkbox])')].map((i) => (i.getAttribute('aria-label') || i.closest('label')?.textContent?.slice(0, 14) || i.name) + '=' + i.value)]),
+  charts: [...document.querySelectorAll('[data-box] .chart')].map((c) => [c.closest('[data-box]').dataset.box, c.dataset.market, /MACD/.test(c.closest('[data-box]').textContent)]) }));
+const form = page.locator('form.orderForm').first();
+await form.getByRole('textbox').first().fill('777');
+const eth = page.locator('[data-box=chart2] canvas[tabindex], [data-box=chart2] canvas').last();
+await eth.click({ position: { x: 60, y: 60 } });
+print('focus', await page.evaluate(() => [document.activeElement.tagName, document.activeElement.closest('[data-box]')?.dataset.box]));
+print('before', JSON.stringify(await state()));
+await page.keyboard.press('Control+k');
+await page.waitForTimeout(800);
+await page.keyboard.type('macd');
+await page.waitForTimeout(700);
+print('rows', await page.locator('dialog[open] [role=option]').allInnerTexts());
+await page.keyboard.press('Enter');
+await page.waitForTimeout(700);
+print('after macd', JSON.stringify(await state()));
+await t.snap('macd');
+await eth.click({ position: { x: 60, y: 60 } });
+await page.keyboard.press('Control+k');
+await page.waitForTimeout(600);
+await page.keyboard.press('Control+a');
+await page.keyboard.type('alert 1800');
+await page.waitForTimeout(700);
+print('alert rows', await page.locator('dialog[open] [role=option]').allInnerTexts());
+await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.keyboard.press('Escape');
+print('end', JSON.stringify(await state()));
