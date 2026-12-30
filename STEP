@@ -1,2 +1,4 @@
-const p = t.page; let last=''; for (let i=0;i<14;i++){ const x = await txt(p, '.fo-looks'); if (x!==last) {print(secs(), x); last=x;} await kit.wait(5000);} 
-print((await txt(p, '.fo-hero')).slice(60, 400));
+const p = t.page; for (let i=0;i<12;i++){ if (/Too few|would have become/.test(await txt(p, '.fo-hero'))) break; await kit.wait(5000);} 
+print(secs(), await txt(p, '.fo-looks')); print(await txt(p, '.fo-hero')); print(await txt(p, '.fo-begun')); print((await txt(p, '.fo-cost')).slice(0,200)); await p.mouse.move(5,5); await t.snap('better');
+if (await p.locator('.fo-starts button').count()) { await p.locator('.fo-starts button').nth(3).hover(); await kit.wait(400); print(await txt(p, '.fo-begun')); await t.snap('better-day'); await p.mouse.move(5,5); }
+await p.locator('.fo-mine button').nth(2).click(); await kit.wait(1500); print((await txt(p, '.fo-hero')).slice(60, 460)); await t.snap('worse-wait');
