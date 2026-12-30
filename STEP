@@ -30,9 +30,10 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-const ok=await g.until(async()=>await kit.vis(page.getByRole('button',{name:/^Let it trade/}).first()),240); print('ready',ok, (await g.see(page,'main.lab')).slice(-500));
-await t.snap('b4');
-if(ok){ await page.getByRole('button',{name:/^Let it trade/}).first().click(); await kit.wait(1500); await page.getByRole('button',{name:/^I know/}).click();
-for (const [n,v] of [['It gets','500'],['One trade is worth','50'],['Stop after losing in a day','10'],['Stop after losing in all','20']]) await page.getByRole('textbox',{name:n,exact:true}).fill(v);
-await kit.wait(800); await page.getByRole('button',{name:'Let it trade',exact:true}).last().click(); await kit.wait(6000); print('LAB', g.oneLine(await g.see(page,'main.lab'),900)); await t.snap('b1-lab');
-await g.money('b1', t, ['/home','/money','/trade/futures'],30);}
+await g.ticket(t,'Buy','At a price').catch(e=>print(kit.why(e)));
+await page.getByRole('button',{name:/^Show that it’s your wallet/}).click(); await kit.wait(5000); const gi=page.getByRole('button',{name:/Put \$10,000 and 5 ETH/}); if(await gi.count()){ await gi.click(); await kit.wait(6000);} 
+await page.getByRole('textbox',{name:/You pay/}).fill('100'); await page.getByRole('textbox',{name:/At or below/}).fill('1500'); await kit.wait(1500); await page.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click(); await kit.wait(3500); await g.hold(page,/^Hold to/); await kit.wait(12000); print('ORDER', (await g.dlg(page,900)).slice(330)); 
+print('chain', JSON.stringify(await g.wal()), 'eth', await g.eth(user));
+await g.money('b5', t, ['/home','/money'],22);
+g.ph=await home('phone'); await kit.wait(2000); await g.money('b5', g.ph, ['/home','/money'],22);
+await t.go('/home'); for (const q of ['am i safe','what can i lose today','what do i have open','how much money do i have']) { print('Q', q, '->', g.oneLine(String(await t.ask(q).catch(kit.why)), 420)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
