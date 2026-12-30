@@ -1,28 +1,4 @@
-t = await home("phone"); page = t.page; await page.reload(); await page.waitForTimeout(2500);
-// A stand-in for the passkey feature the test browser lacks: only requests that ask for it are answered here, sign-in stays as it is.
-const fake = () => {
-  if (window.__prf2) return; window.__prf2 = true;
-  const real = { create: navigator.credentials.create.bind(navigator.credentials), get: navigator.credentials.get.bind(navigator.credentials) };
-  const authData = () => { const a = new Uint8Array(37); a[32] = 0x05; return a.buffer; };
-  const cred = async (id, input, making) => {
-    const all = new Uint8Array([...id, ...new Uint8Array(input.buffer ?? input)]);
-    const first = await crypto.subtle.digest('SHA-256', all);
-    const own = (proto, props) => Object.create(proto, Object.fromEntries(Object.entries(props).map(([k,v]) => [k, { value: v }])));
-    const response = own(AuthenticatorAssertionResponse.prototype, { authenticatorData: authData(), getAuthenticatorData: authData });
-    return own(PublicKeyCredential.prototype, { id: btoa(String.fromCharCode(...id)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''), rawId: id.buffer, type: 'public-key', response,
-      getClientExtensionResults: () => ({ prf: { ...(making && { enabled: true }), results: { first } } }) });
-  };
-  navigator.credentials.create = async (o) => {
-    const input = o?.publicKey?.extensions?.prf?.eval?.first; if (!input) return real.create(o);
-    const id = crypto.getRandomValues(new Uint8Array(16)); localStorage.setItem('zz-test-key', JSON.stringify([...id]));
-    return cred(id, input, true);
-  };
-  navigator.credentials.get = async (o) => {
-    const input = o?.publicKey?.extensions?.prf?.eval?.first; if (!input) return real.get(o);
-    const id = localStorage.getItem('zz-test-key'); if (!id) throw new DOMException('none', 'NotAllowedError');
-    return cred(new Uint8Array(JSON.parse(id)), input, false);
-  };
-};
-await page.context().addInitScript(fake); await page.evaluate(fake);
-await page.getByRole('button',{name:/Protect your money/}).first().click(); await page.waitForTimeout(2000); await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(6000);
-print('AFTER KEY', (await page.locator('body').innerText()).split('Protect your money').pop().slice(0,1800));
+for (const [i,c] of ['a','b','c'].entries()) { const f = page.getByRole('textbox',{name:/A friend/}); await f.fill('0x'+c.repeat(40)); await page.getByRole('textbox',{name:'What you call them'}).first().fill('Friend '+(i+1)); await page.getByRole('button',{name:'Add',exact:true}).first().click(); await page.waitForTimeout(1500); }
+const b = page.getByRole('button',{name:/Look at it once more|Hold to protect/}); print(await b.allInnerTexts()); await b.first().click(); await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).split('Protect your money').pop().slice(-1500));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/hold|look|protect|confirm/i.test(x)));
