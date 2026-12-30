@@ -14,7 +14,12 @@ const wanted = new Set<Live<unknown>>();
 let soon: ReturnType<typeof setTimeout> | null = null;
 
 /** Listens until the answer is here, and no longer. Who keeps it is up to whoever read it (`live/candles-kept.ts`). */
-function ask(feed: Live<unknown>): void {
+function ask(feed: Live<unknown>, refresh = false): void {
+  const waiting = () => {
+    const { is } = feed.read();
+    return is === 'loading' || (refresh && is === 'old');
+  };
+  if (!waiting()) return;
   let off: (() => void) | null = null;
   const end = (): void => {
       clearTimeout(late);
@@ -23,7 +28,7 @@ function ask(feed: Live<unknown>): void {
     },
     late = setTimeout(end, MOST_MS),
     look = (): void => {
-      if (feed.read().is !== 'loading') end();
+      if (!waiting()) end();
     };
   off = feed.watch(look);
   look();
@@ -32,7 +37,7 @@ function askAll(): void {
   soon = null;
   const all = [...wanted];
   wanted.clear();
-  for (const feed of all) if (feed.read().is === 'loading') ask(feed);
+  for (const feed of all) ask(feed);
 }
 
 /** Only for what anybody may read: an answer about somebody's own account is never asked for before they look, or have their hand on the way there. */
@@ -60,9 +65,9 @@ export function askDesk(plug: Plug): void {
   if (atHand?.plug === plug) for (const feed of atHand.wants()) askNow(feed);
 }
 
-/** For a press that opens a chart: its question leaves with the press, and the page is drawn while the answer is on its way. */
-export function askNow(feed: Live<unknown> | undefined): void {
-  if (feed?.read().is === 'loading') ask(feed);
+/** For a press that opens a chart: ask while the page is drawn. On reload, also refresh candles kept from the last visit. */
+export function askNow(feed: Live<unknown> | undefined, refresh = false): void {
+  if (feed) ask(feed, refresh);
 }
 
 /** A hand rests on Money, or a finger is on it: what that room shows first is asked for now, and not only once it stands there without it. */

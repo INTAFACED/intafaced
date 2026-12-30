@@ -50,6 +50,7 @@ import { onceSeen } from './base/windows';
 import { Settled } from './base/way';
 import { BoxesAhead } from './base/boxes-ahead';
 import { freeMoments, thinLine } from './base/free';
+import { askNow } from './base/ask-ahead';
 import { askPublic, publicRead } from './base/figures';
 import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
@@ -709,4 +710,20 @@ export function begin(): void {
   if (came && at.room === 'desk' && opensAhead())
     void import('./enter/shown-ahead').then(({ showAhead }) => showAhead()).catch(() => undefined);
   comeAlong();
+}
+
+/** The first chart of a linked desk can ask while its code and the list of markets are still arriving. This is only a hint:
+ * the desk chooses its market and interval as usual, and only that exact feed shares the read. */
+export function askFirstChart(plug: Plug): void {
+  const chart = seat?.charts[0];
+  if (!chart || !seat?.sits() || small()) return;
+  const at = visitAt(location);
+  if (at.room !== 'desk') return;
+  const market = at.market ?? `${chart.coin}-PERP`;
+  if (at.market) {
+    // On reload only use an exact symbol from the listing, never arbitrary text from the address.
+    const markets = plug.markets.read();
+    if (!('value' in markets) || !markets.value.some((m) => m.id === market)) return;
+  }
+  askNow(plug.candles(market, chart.step), true);
 }
