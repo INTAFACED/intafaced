@@ -1,5 +1,4 @@
-print(await page.evaluate(() => new Date().toISOString()));
-await t.go('/'); await page.waitForTimeout(2000);
-await page.getByText('Test an idea', { exact: true }).first().click(); await page.waitForTimeout(4000);
 const x = await page.locator('body').innerText();
-print(x.match(/What traded by itself[\s\S]{0,400}/)?.[0]);
+const i = x.indexOf('Read it back to me'); print(x.slice(i, i+500));
+print((await page.getByRole('button').allInnerTexts()).filter(s=>/BTC/.test(s)).slice(0,8));
+await t.snap('lab-after-midnight');
