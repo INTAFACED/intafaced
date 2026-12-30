@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:'Open the desk'}).click(); await t.draws(90);
-print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print(await page.locator('[role=tab]:visible').allInnerTexts());
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,70));
-await t.snap('02-desk');
+const info = await page.evaluate(()=>[...document.querySelectorAll('.boxTabs')].map(r=>({w:r.clientWidth,sw:r.scrollWidth,tabs:[...r.querySelectorAll('[data-tab]')].map(t=>(t.hidden?'[hidden]':'')+(t.classList.contains('active')?'*':'')+t.innerText.replace(/\s+/g,' ')),more:(()=>{const m=r.querySelector('[data-rest]');return m&&!m.hidden?m.innerText:null})()})));
+print(info);
+print(await page.locator('text=/^(Scan|Portfolio|Execution|Pro|Workspaces?|Layouts?)$/').allInnerTexts());
+print(await page.evaluate(()=>[...document.querySelectorAll('[aria-label],[title]')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.getAttribute('title')).filter(Boolean).slice(0,80)));
