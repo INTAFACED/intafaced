@@ -605,7 +605,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
         signs: told.by,
         fee: { asset: gas, amount: ofUnits(BigInt(now.data.costs), 18) },
         gift: gift > 0n ? { asset: gas, amount: ofUnits(gift, 18) } : null,
-        means: order.do === 'protect' || order.do === 'take' || order.do === 'guardians' ? meaning(order) : null,
+        means: order.do === 'protect' || order.do === 'take' || order.do === 'guardians' ? meaning(order, ready.waits.slow) : null,
         waits: told.waits,
         until: Date.now() + REVIEW_MS,
       } satisfies Omit<ProtectedReviewed, symbol>);

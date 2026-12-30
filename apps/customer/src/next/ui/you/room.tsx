@@ -14,6 +14,7 @@ import { Begin } from './begin.tsx';
 import { Mark } from './bits.tsx';
 import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
+import { isKept, KeptRoom } from './kept/index.tsx';
 import { Letter, Letters } from './letters.tsx';
 import { News } from './news.tsx';
 import { Acting, In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
@@ -32,7 +33,16 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
     act = last?.k === 'account' ? last.act : undefined,
     security = useKnown(act?.do === 'remove way in' ? person?.security : undefined),
     title = act ? titleOfAct(act, security) : 'What happened',
-    go = (to: Act): void => house.open('home', 0, '', { k: 'account', act: to });
+    go = (to: Act): void => house.open('home', 0, '', { k: 'account', act: to }),
+    kept = useKnown(usePlug().protected?.here) === true && !outside && isKept(act);
+  if (kept && act)
+    return (
+      <div className="you room kept">
+        <Guard>
+          <KeptRoom act={act} shut={shut} />
+        </Guard>
+      </div>
+    );
   return (
     <>
       <div className={outside ? 'you room out' : 'you room'}>

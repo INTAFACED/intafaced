@@ -53,7 +53,7 @@ export const overruled = (needed: number | null): Refused =>
     `So many of your guardians say this together that the main key alone can’t stop it. ${needed === null ? 'Ask the others' : needed === 1 ? 'Ask one of them' : `Ask ${needed} of them`} to stand with your key. Then you can.`,
   );
 /** What a choice of guardians can do for the person and against them. It has to be true for every number of them. */
-export function meaning({ guardians, need, overrule }: Pick<Settings, 'guardians' | 'need' | 'overrule'>): string {
+export function meaning({ guardians, need, overrule }: Pick<Settings, 'guardians' | 'need' | 'overrule'>, slow: number): string {
   const all = guardians.length,
     stand = all - overrule + 1;
   if (all === 0) return 'Nobody can bring you back. If you lose your main key it stays lost, and whoever steals it can take everything.';
@@ -62,8 +62,9 @@ export function meaning({ guardians, need, overrule }: Pick<Settings, 'guardians
     return `Your friends help only when your main key is lost: ${need} of ${all} bring you back. If somebody steals it, they can take everything. If somebody copies it, neither of you gets the money out. ${apart}`;
   const [who, same_] =
     overrule === all ? [`all ${all} of your friends`, 'Together they'] : [`${overrule} of your ${all} friends`, `The same ${overrule}`];
-  const help = stand === 1 ? 'one of your friends' : `${stand} of your friends`;
-  return `If you lose your main key, ${need} of your ${all} friends bring you back. If somebody steals it, ${who} together do, and that key can’t stop them. ${same_} could also take your account. If they were fooled, you and ${help} stop it. ${apart}`;
+  const days = Math.max(1, Math.floor(slow / 86_400)),
+    help = stand === 1 ? 'one of your friends' : `${stand} of your friends`;
+  return `If you lose your main key, ${need} of your ${all} friends bring you back. If somebody steals it, ${who} together do, and that key can’t stop them. They have ${days === 1 ? 'one day' : `${days} days`} for it: after that everything can be gone. ${same_} could also take your account. If they were fooled, you and ${help} stop it. ${apart}`;
 }
 
 export function whyNot(

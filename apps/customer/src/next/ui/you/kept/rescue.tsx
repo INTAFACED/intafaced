@@ -1,0 +1,449 @@
+/**
+ * The two bad days: the main key is lost, or somebody else has it. Both go the same way, a new key and enough friends who say it is you, and differ in
+ * how many and how long. So it is one flow, and what it says of the other day stands in `DAYS`.
+ */
+import { useState, type CSSProperties, type JSX } from 'react';
+import { cmp, round } from '../../../base/dec.ts';
+import type { Dec, Refused } from '../../../plug.ts';
+import type { Account, Asked, MainKey, Offer, ProtectedOrder, ProtectedOutcome, Request } from '../../../plug/protected.ts';
+import { useKnown, usePlug, cash } from '../../columns/kit.tsx';
+import { dateWords, timeWords } from '../../columns/locale.ts';
+import { Hold } from '../../glass/hold.tsx';
+import { Mark, Press } from '../bits.tsx';
+import { DAY, linkOf, linkTo, long } from './ends.ts';
+import { Heard, short, Square } from './protect.tsx';
+
+export type Old = 'lost' | 'taken';
+export const DAYS: Readonly<Record<Old, { title: string; head: string; wait: keyof Offer['waits'] }>> = {
+  lost: { title: 'I lost my main key', head: 'Your friends bring you back', wait: 'recovery' },
+  taken: { title: 'Somebody else has my main key', head: 'Your friends shut them out', wait: 'overrule' },
+};
+export const at = (ms: number): string =>
+  `${dateWords(ms, { weekday: 'long', day: 'numeric', month: 'long' })}, ${timeWords(ms, { hour: '2-digit', minute: '2-digit' })}`;
+
+/** Where somebody stands on that way. */
+export interface Where {
+  readonly step: 'key' | 'friends' | 'hand in' | 'wait' | 'take';
+  readonly needed: number;
+  readonly signed: number;
+  readonly waits: number;
+  /** The network's time at which it is theirs. Null: the friends aren't through yet. */
+  readonly opens: number | null;
+}
+export function whereOf(old: Old, account: Account, offer: Offer, asked: Asked | null, hasKey: boolean): Where {
+  // A claim that is in counts, also when another device of theirs made it.
+  const mine = account.next?.by === 'guardians' ? account.next : null,
+    needed = old === 'taken' ? account.overrule : account.need,
+    signed = mine ? needed : (asked?.signed.length ?? 0);
+  return {
+    needed,
+    signed,
+    waits: offer.waits[DAYS[old].wait],
+    opens: mine?.from ?? null,
+    step: mine ? (account.now >= mine.from ? 'take' : 'wait') : !hasKey ? 'key' : signed < needed ? 'friends' : 'hand in',
+  };
+}
+/** From then on all of it can leave, if the friends haven't signed. What waits already says exactly when; else it is the whole wait, from now. */
+const lateOf = (account: Account, offer: Offer): { at: number | null; words: string } => {
+  const first = account.waiting.map((one) => one.from).sort((a, b) => a - b)[0];
+  return first === undefined ? { at: null, words: `in ${long(offer.waits.slow)}` } : { at: first, words: `on ${at(first)}` };
+};
+const saysOf = (it: Where, all: number): string =>
+  it.step === 'take'
+    ? 'It is yours again'
+    : it.step === 'wait'
+      ? 'Nothing leaves any more'
+      : it.step === 'hand in'
+        ? 'Enough of them signed'
+        : it.signed === 0
+          ? `${FEW[it.needed] ?? it.needed} of your ${FEW[all]?.toLowerCase() ?? all} friends have to sign`
+          : `${FEW[it.needed - it.signed] ?? it.needed - it.signed} more ${it.needed - it.signed === 1 ? 'friend has' : 'friends have'} to sign`;
+
+/** Days that are over, of those in which nothing leaves. */
+const pastOf = (it: Where, now: number): number =>
+  it.opens === null ? 0 : Math.max(0, Math.floor((now - it.opens) / (DAY * 1000) + it.waits / DAY));
+/** Whole dollars where there are no cents, and every cent where there are. */
+const sum = (of: Dec | null): string => cash(of, false, of !== null && cmp(of, round(of, 0, 'floor')) === 0 ? 0 : 2);
+const FEW = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
+
+/** The big picture on the Mac: from today until it is theirs again, with what can leave on the way. */
+export function Road({
+  old,
+  account,
+  offer,
+  asked,
+  hasKey,
+}: {
+  old: Old;
+  account: Account;
+  offer: Offer;
+  asked: Asked | null;
+  hasKey: boolean;
+}): JSX.Element {
+  const it = whereOf(old, account, offer, asked, hasKey),
+    days = Math.round(it.waits / DAY),
+    past = pastOf(it, account.now);
+  return (
+    <div className="k-road-room">
+      <div className="k-say">
+        <small>{DAYS[old].title}</small>
+        <h1>{saysOf(it, account.guardians.length)}</h1>
+        <p>
+          {it.opens === null
+            ? old === 'taken'
+              ? `Whoever has your key can take ${sum(account.canTake)} a day now, and everything ${lateOf(account, offer).words}, unless ${it.needed} friends have signed before. From then on nothing leaves for ${long(it.waits)}, and that key can’t stop it.`
+              : `Until ${it.needed} of ${account.guardians.length} have signed, everything stays as it is. Then nothing leaves for ${long(it.waits)}, so that anybody who shouldn’t do this is seen.`
+            : `By no key, not even theirs. It opens for your new key on ${at(it.opens)}.`}
+        </p>
+      </div>
+      <div
+        className="k-road"
+        role="img"
+        aria-label={`First ${it.needed} friends sign, ${it.signed} have. Then nothing leaves for ${long(it.waits)}. Then it is yours.`}
+        style={{ '--days': days } as CSSProperties}
+      >
+        <div className={`k-open ${old}`}>
+          <span className="k-top">
+            <b>{old === 'taken' ? `${sum(account.canTake)} a day can leave` : 'Nothing changes'}</b>
+            <small>until they have signed</small>
+          </span>
+          <span className="k-line">
+            {Array.from({ length: it.needed }, (_, i) => (
+              <i key={i} className={i < it.signed ? 'in' : ''}>
+                {i < it.signed ? <Mark of="check" /> : null}
+              </i>
+            ))}
+          </span>
+          <span className="k-under">
+            {it.signed} of {it.needed} signed
+            {old === 'taken' && it.opens === null ? (
+              <span className="k-late">, all of it can leave {lateOf(account, offer).words}</span>
+            ) : null}
+          </span>
+        </div>
+        <div className={`k-shut${it.opens === null ? '' : ' on'}`}>
+          <span className="k-top">
+            <b>Nothing leaves</b>
+            <small>{long(it.waits)}, by any key</small>
+          </span>
+          <span className="k-line">
+            {Array.from({ length: days }, (_, i) => (
+              <i key={i} className={i < past ? 'past' : ''} />
+            ))}
+          </span>
+          <span className="k-under k-nights">
+            {Array.from({ length: days }, (_, i) => (
+              <small key={i}>{i === 0 || i === days - 1 || days < 8 || (i + 1) % 7 === 0 ? i + 1 : ''}</small>
+            ))}
+          </span>
+        </div>
+        <div className={`k-yours${it.step === 'take' ? ' on' : ''}`}>
+          <span className="k-top">
+            <b>Yours</b>
+            <small>{it.opens === null ? 'with a new key' : dateWords(it.opens, { day: 'numeric', month: 'short' })}</small>
+          </span>
+          <span className="k-line">
+            <i />
+          </span>
+          <span className="k-under">{sum(account.inside)}</span>
+        </div>
+      </div>
+      <div>
+        <h2 className="k-head">Whom to call</h2>
+        <Circle account={account} asked={asked} />
+      </div>
+      <ul className="k-facts">
+        {(old === 'taken'
+          ? [
+              [
+                'It can’t take everything at once',
+                `${sum(account.canTake)} a day is the most, and whatever is bigger waits ${long(offer.waits.slow)}.`,
+              ],
+              ['It can’t stop your friends', `Once ${it.needed} of them have signed, the key they stole has no say in it.`],
+              [
+                'It can’t swap your friends',
+                `Other friends or a higher limit wait ${long(offer.waits.slow)} too, and end when yours have signed.`,
+              ],
+            ]
+          : [
+              ['Your everyday wallet goes on', `It still pays, up to ${sum(account.canTake)} a day, until your friends have signed.`],
+              [
+                'No friend can do it alone',
+                `It takes ${it.needed} of ${account.guardians.length}, and none of them ever sees a key of yours.`,
+              ],
+              ['Did you find the old key?', 'Then that key stops this, and the account stays yours.'],
+            ]
+        ).map(([name, words]) => (
+          <li key={name}>
+            <b>{name}</b>
+            {words}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+/** The friends, one beside the other: who said yes, and whom to call. */
+export function Circle({ account, asked }: { account: Account; asked: Asked | null }): JSX.Element {
+  return (
+    <ul className="k-circle">
+      {account.guardians.map((one) => {
+        const yes = !!asked?.signed.some((it) => it.address === one.address);
+        return (
+          <li key={one.address} className={yes ? 'yes' : ''}>
+            <Mark of={yes ? 'check' : 'person'} />
+            <span>
+              {one.name ?? short(one.address)}
+              <small>{yes ? 'signed' : one.name ? short(one.address) : 'not yet'}</small>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** What to do now. On the Mac beside the picture, on the phone the whole sheet. */
+export function Rescue({ old, phone }: { old: Old; phone?: boolean }): JSX.Element {
+  const part = usePlug().protected,
+    offer = useKnown(part?.offer) ?? null,
+    account = useKnown(part?.account) ?? null,
+    key = useKnown(part?.key) ?? null,
+    mine = useKnown(part?.mine) ?? null,
+    [said, say] = useState<Refused | ProtectedOutcome | null>(null),
+    [busy, setBusy] = useState(false);
+  const work = async (go: () => Promise<unknown>): Promise<void> => {
+    setBusy(true);
+    say(null);
+    const out = await go();
+    setBusy(false);
+    if (typeof out === 'object' && out !== null && ('refused' in out || 'result' in out)) say(out as Refused | ProtectedOutcome);
+  };
+  const press = async (order: ProtectedOrder): Promise<Refused | ProtectedOutcome> => {
+    const seen = await part!.review(order);
+    return 'refused' in seen ? seen : part!.send(seen);
+  };
+  if (!part || !offer) return <p className="y-say">It isn’t offered here.</p>;
+  if (!account) return <Which follow={(it) => work(() => part.follow(it))} said={said} busy={busy} />;
+  return <Steps {...{ old, phone: phone ?? false, offer, account, mine, said, busy, part }} held={key} work={work} press={press} />;
+}
+function Which({
+  follow,
+  said,
+  busy,
+}: {
+  follow(address: string): Promise<void>;
+  said: Refused | ProtectedOutcome | null;
+  busy: boolean;
+}): JSX.Element {
+  const [address, set] = useState('');
+  return (
+    <div className="k-set">
+      <p className="y-lead">Which account is it? A friend can read its address to you: it stands in their app under “People you help”.</p>
+      <input
+        className="k-field"
+        value={address}
+        onChange={(e) => set(e.target.value)}
+        placeholder="0x…"
+        aria-label="The address of your protected account"
+        spellCheck={false}
+      />
+      {said ? <Heard of={said} /> : null}
+      <Press off={busy || !address.trim()} press={() => void follow(address.trim())}>
+        Go on
+      </Press>
+    </div>
+  );
+}
+function Steps({
+  old,
+  phone,
+  offer,
+  account,
+  held,
+  mine,
+  said,
+  busy,
+  part,
+  work,
+  press,
+}: {
+  old: Old;
+  phone: boolean;
+  offer: Offer;
+  account: Account;
+  held: MainKey | null;
+  mine: Request | null;
+  said: Refused | ProtectedOutcome | null;
+  busy: boolean;
+  part: NonNullable<ReturnType<typeof usePlug>['protected']>;
+  work(go: () => Promise<unknown>): Promise<void>;
+  press(order: ProtectedOrder): Promise<Refused | ProtectedOutcome>;
+}): JSX.Element {
+  const asked = useKnown(mine ? part.asked(mine) : undefined) ?? null,
+    fresh = !!held && (held.address === mine?.newKey || account.key === 'next'),
+    it = whereOf(old, account, offer, asked, !!mine),
+    [sent, copy] = useState(false),
+    to = mine ? linkTo(mine) : '';
+  return (
+    <div className="k-set k-rescue">
+      {phone ? <Tally it={it} old={old} account={account} /> : null}
+      {old === 'taken' && it.opens === null ? (
+        <Meanwhile
+          account={account}
+          offer={offer}
+          off={busy}
+          shut={account.key === 'main' ? () => work(() => shutAll(account, press)) : null}
+        />
+      ) : null}
+      {it.step === 'key' ? (
+        <>
+          <p className="y-lead">
+            {phone ? 'First a new main key on this phone.' : 'First a new main key, on the phone you have now.'} The old one stops counting
+            once your friends have brought you back.
+          </p>
+          {phone ? (
+            <Press
+              off={busy}
+              press={() =>
+                void work(async () =>
+                  held && account.key !== 'main'
+                    ? part.ask(old)
+                    : ((made) => ('refused' in made ? made : part.ask(old)))(await part.makeKey()),
+                )
+              }
+            >
+              {busy ? 'Your phone asks you…' : 'Make a new main key'}
+            </Press>
+          ) : (
+            <Square of={linkOf(old)} label="A code that opens this on your phone" />
+          )}
+        </>
+      ) : it.step === 'friends' && asked && mine ? (
+        <>
+          <p className="y-lead">
+            Call them. Each opens your link, and you read these letters to each other. If one letter differs, they mustn’t sign.
+          </p>
+          <p className="k-letters" aria-label={asked.letters.split('').join(' ')}>
+            {asked.letters.match(/.{1,4}/g)?.map((part_) => (
+              <span key={part_}>{part_}</span>
+            ))}
+          </p>
+          {phone ? <Circle account={account} asked={asked} /> : null}
+          <Press
+            press={() =>
+              void (phone && navigator.share ? navigator.share({ url: to }) : navigator.clipboard.writeText(to)).then(
+                () => copy(true),
+                () => undefined,
+              )
+            }
+          >
+            {sent ? 'Your link went out' : phone ? 'Send my link' : 'Copy my link'}
+          </Press>
+          <p className="y-say">Good until {at(mine.until * 1000)}. After that you ask them again.</p>
+        </>
+      ) : it.step === 'hand in' ? (
+        <>
+          <p className="y-lead">
+            Hand it in now. From then on nothing leaves for {long(it.waits)}
+            {old === 'taken' ? ', and the old key can’t stop it alone' : ''}.
+          </p>
+          {phone ? <Circle account={account} asked={asked} /> : null}
+          <Hold off={busy} thumb={phone} go={() => void work(() => press({ do: 'bring back' }))}>
+            Hold to hand it in
+          </Hold>
+        </>
+      ) : it.step === 'wait' ? (
+        <p className="y-lead">
+          {fresh
+            ? `You have nothing to do until ${at(it.opens!)}. Keep this device: your new main key is on it.`
+            : `If this is you, open it on the phone with your new key on ${at(it.opens!)}. If it isn’t you, stop it now.`}
+        </p>
+      ) : (
+        <p className="y-lead">
+          It opens for your new key now. Say once more who your friends are and what may leave in a day: nothing from before counts any
+          more.
+        </p>
+      )}
+      {said ? <Heard of={said} /> : null}
+    </div>
+  );
+}
+/** Every limit to nothing, which counts at once. The first that is refused is what they hear. */
+async function shutAll(
+  account: Account,
+  press: (order: ProtectedOrder) => Promise<Refused | ProtectedOutcome>,
+): Promise<Refused | ProtectedOutcome> {
+  let out: Refused | ProtectedOutcome = { result: 'done', words: 'Nothing leaves by the limit any more.' };
+  for (const coin of account.coins) {
+    out = await press({ do: 'limit', asset: coin.asset, perDay: '0', perPayee: '0' });
+    if ('refused' in out || out.result !== 'done') return out;
+  }
+  return out;
+}
+/** What that key can still do, in the order in which it hurts. */
+function Meanwhile({
+  account,
+  offer,
+  shut,
+  off,
+}: {
+  account: Account;
+  offer: Offer;
+  off: boolean;
+  /** With their own copy of the key. */ shut: (() => void) | null;
+}): JSX.Element {
+  const late = lateOf(account, offer);
+  return (
+    <ul className="k-mean">
+      <li className="now">
+        <b>{sum(account.canTake)}</b>
+        <span>can leave today, and as much every day until your friends have signed</span>
+      </li>
+      <li className="now">
+        <b>{late.at === null ? long(offer.waits.slow) : dateWords(late.at, { day: 'numeric', month: 'short' })}</b>
+        <span>
+          {late.at === null
+            ? 'is all the time you have. After that everything can leave'
+            : `, ${timeWords(late.at, { hour: '2-digit', minute: '2-digit' })}: then everything can leave`}
+          , unless {account.overrule} friends have signed
+        </span>
+      </li>
+      {shut ? (
+        <li>
+          <Press off={off} press={shut}>
+            Let nothing out any more
+          </Press>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+/** The road for a thumb's width: the same three parts, standing over the steps. */
+function Tally({ it, old, account }: { it: Where; old: Old; account: Account }): JSX.Element {
+  return (
+    <div className="k-tally">
+      <h1>{saysOf(it, account.guardians.length)}</h1>
+      <span className="k-thin" aria-hidden>
+        <span className={old}>
+          {Array.from({ length: it.needed }, (_, i) => (
+            <i key={i} className={i < it.signed ? 'in' : ''} />
+          ))}
+        </span>
+        <span className="k-rest">
+          {Array.from({ length: Math.round(it.waits / DAY) }, (_, i) => (
+            <i key={i} className={i < pastOf(it, account.now) ? 'past' : ''} />
+          ))}
+        </span>
+        <b />
+      </span>
+      <p>
+        <span>
+          {it.signed} of {it.needed} signed
+        </span>
+        <span>{long(it.waits)} nothing leaves</span>
+        <span>{sum(account.inside)} yours</span>
+      </p>
+    </div>
+  );
+}

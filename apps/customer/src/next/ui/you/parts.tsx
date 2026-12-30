@@ -14,6 +14,7 @@ import type { Act } from '../columns/trail.ts';
 import { TONES, useLook } from '../glass/tone.ts';
 import { turn } from '../glass/tuner-state.ts';
 import { Mark, Press, type MarkOf } from './bits.tsx';
+import { KeptTrouble } from './kept/index.tsx';
 import { useHidden } from './eye.tsx';
 import { midway, nameOf, safeOf, secondOf, stepOf } from './words.ts';
 
@@ -570,6 +571,7 @@ export function Trouble({ go }: { go: Go }): JSX.Element {
           </button>
         )}
       </div>
+      <KeptTrouble go={go} />
     </div>
   );
 }

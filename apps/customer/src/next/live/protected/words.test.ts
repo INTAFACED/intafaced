@@ -9,13 +9,18 @@ const hands = { key: `0x${'a'.repeat(40)}`, wallet: `0x${'b'.repeat(40)}`, silen
 
 describe('what a choice of guardians means', () => {
   it('says how many of how many, for them and against them', () => {
-    const said = meaning({ guardians: friends(5), need: 2, overrule: 4 });
-    expect(said).toContain('4 of your 5 friends together do, and that key can’t stop them. The same 4 could also take your account.');
+    const said = meaning({ guardians: friends(5), need: 2, overrule: 4 }, 3 * 86_400);
+    expect(said).toContain(
+      '4 of your 5 friends together do, and that key can’t stop them. They have 3 days for it: after that everything can be gone.',
+    );
+    expect(said).toContain('The same 4 could also take your account.');
     expect(said).toContain('you and 2 of your friends stop it');
-    expect(meaning({ guardians: friends(3), need: 2, overrule: 3 })).toContain('you and one of your friends stop it');
+    expect(meaning({ guardians: friends(3), need: 2, overrule: 3 }, 86_400)).toContain('you and one of your friends stop it');
   });
   it('says that nobody gets out of a copied key that has the last word', () => {
-    expect(meaning({ guardians: friends(3), need: 2, overrule: 0 })).toContain('If somebody copies it, neither of you gets the money out.');
+    expect(meaning({ guardians: friends(3), need: 2, overrule: 0 }, 86_400)).toContain(
+      'If somebody copies it, neither of you gets the money out.',
+    );
   });
   it('takes only a number that two groups can’t both reach, as the contract does', () => {
     for (let many = 3; many <= 10; many += 1)

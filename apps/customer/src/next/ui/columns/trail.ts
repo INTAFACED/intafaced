@@ -23,7 +23,7 @@ import type { PayAsked } from '../pay/form.ts';
 
 /** One thing somebody does to their account, or a part of it that has a page of its own. It stands in the browser's history, so it never holds what was typed. */
 export interface Act {
-  do: PersonOrder['do'] | 'way' | 'news' | 'keys' | 'telling' | 'letters' | 'letter' | 'dollars';
+  do: PersonOrder['do'] | 'way' | 'news' | 'keys' | 'telling' | 'letters' | 'letter' | 'dollars' | 'protect' | 'key lost' | 'key taken';
   id?: string;
 }
 export interface Compared {
