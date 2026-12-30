@@ -1,7 +1,6 @@
-page.setDefaultTimeout(8000);
-await page.evaluate(()=>scrollTo(0,0));
+t = await home('phone'); page=t.page; page.setDefaultTimeout(8000);
 const box=page.getByLabel('Search or say what to do').first();
-const found=async(q)=>{await box.tap(); await box.fill(''); await box.type(q,{delay:25}); await page.waitForTimeout(1000); const o=(await page.locator('[role=option]').allInnerTexts()).slice(0,3).map(x=>x.replace(/\s+/g,' ').slice(0,60)); print(q+' => '+JSON.stringify(o));};
+const found=async(q)=>{await box.click(); await box.fill(''); await box.pressSequentially(q,{delay:25}); await page.waitForTimeout(1000); const o=(await page.locator('[role=option]').allInnerTexts()).slice(0,3).map(x=>x.replace(/\s+/g,' ').slice(0,60)); if(!o.length){print(q+' text: '+(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200));} else print(q+' => '+JSON.stringify(o));};
 const out=async()=>{for(let i=0;i<2;i++){await page.keyboard.press('Escape'); await page.waitForTimeout(250);}};
 for(const q of ['protected money','trading bot','let it trade']){await found(q); await out();}
 await found('stop everything'); await t.snap('17-phone-stop-search');
