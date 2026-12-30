@@ -1802,7 +1802,7 @@ const winner = but((p) => {
   };
 });
 /** Who can set themselves a limit. */
-const limited = but((p) => ({ rest: { ...teller()(p).rest!, asks: live([]) } as never }));
+const limited = but((p) => ({ rest: { ...teller()(p).rest!, asks: live([]), rules: live({ ...(NO_RULES as object), dayLoss: { now: null, coming: null } }) } as never }));
 /** Whose coin lies in the wallet and in trading. */
 const twice = but((p) => {
   const plug = seller(p),
@@ -4307,6 +4307,7 @@ it.each(SEARCHES.filter(([x]) => x !== 'desk'))('%s: what a sentence asks for is
   for (const how of ['Back', 'Escape', 'Enter', 'button']) {
     wayBack();
     await show(<b />);
+    spoken.set(known(null));
     await show(draw(limited(plugOf())));
     const field = await ask(name, 'day limit 100');
     await key(field, 'Enter');
