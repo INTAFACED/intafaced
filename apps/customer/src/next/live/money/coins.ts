@@ -166,12 +166,20 @@ export function cameBefore(moved: readonly Moved[], covers: readonly Covers[]): 
   return came.length === 0 ? moved : [...moved, ...came];
 }
 
+type Unlisted = () => ReturnType<typeof unexplained>;
+/** How many of them lie there since a moment nobody knows: what their price did can't be told as something they made. */
+export function sinceNobodyKnows(one: Of, unlisted: Unlisted, covers: readonly Covers[]): Scaled {
+  const { where, asset } = one;
+  if (isDollar(asset) || one.onItsWay || !(AS_NOW.has(where) || where === 'wallet')) return ZERO;
+  const left = unlisted().get(asset) ?? ZERO;
+  return left > ZERO && (AS_NOW.has(where) || cameUnseen(one, left, covers)) ? left : ZERO;
+}
+
 type Counts = Pick<Holding, 'where'> & { readonly asset: string; readonly amount: Scaled; readonly value: Scaled };
 /** What a coin counts as in the past of the total. What no move explains stands as the dollars it is worth now, for nobody knows that its price made them anything. */
-export function countsAs(one: Of, worth: Scaled, unlisted: () => ReturnType<typeof unexplained>, covers: readonly Covers[]): Counts[] {
+export function countsAs(one: Of, worth: Scaled, unlisted: Unlisted, covers: readonly Covers[]): Counts[] {
   const [{ where, asset }, amount] = [one, dec(one.amount) ?? ZERO];
-  const left = isDollar(asset) || one.onItsWay || !(AS_NOW.has(where) || where === 'wallet') ? ZERO : (unlisted().get(asset) ?? ZERO);
-  const old = AS_NOW.has(where) || cameUnseen(one, left, covers) ? left : ZERO;
+  const old = sinceNobodyKnows(one, unlisted, covers);
   if (old <= ZERO) return [{ where, asset, amount, value: worth }];
   const still = old >= amount ? worth : (worth * old) / amount;
   const known: Counts[] = old >= amount ? [] : [{ where, asset, amount: sub(amount, old), value: sub(worth, still) }];
