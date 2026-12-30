@@ -3,7 +3,8 @@ import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import os from 'node:os';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -113,9 +114,15 @@ async function chart(page) {
     ),
   );
 }
-async function load(page) {
+const digest = (body) => createHash('sha256').update(body).digest('hex');
+async function load(page, expected) {
   const start = Date.now();
-  await page.goto(pro, { waitUntil: 'domcontentloaded' });
+  const navigation = await page.goto(pro, { waitUntil: 'domcontentloaded' });
+  if (expected) {
+    const received = digest(await navigation.body());
+    report('served index', received);
+    assert.equal(received, expected);
+  }
   const [plot, ready] = await Promise.all([
     chart(page).then(() => Date.now() - start),
     page
@@ -139,6 +146,12 @@ async function load(page) {
     headless: navigator.userAgent.includes('HeadlessChrome'),
   }));
   report('load', JSON.stringify({ ...metrics, chartMs: plot, scanReadyMs: ready }));
+  if (expected) {
+    assert.deepEqual(
+      [metrics.width, metrics.height, metrics.dpr, metrics.focused, metrics.brave, metrics.headless],
+      [5120, 1440, 1, true, true, false],
+    );
+  }
   assert.equal(metrics.overflow, 0);
   assert.equal(metrics.visible, 'visible');
 }
@@ -289,7 +302,61 @@ async function checkKeys(page) {
   await page.locator('dialog[open] .cmdPanel').waitFor({ state: 'hidden', timeout: 5000 });
 }
 
-async function measureSearch(page, turn, native) {
+async function warmSearch(page) {
+  const root = fs.mkdtempSync(path.join(os.homedir(), 'search-builds-'));
+  const choice = path.join(process.env.LOCAL_STACK_STATE, 'customer-dist.json');
+  const builds = {};
+  for (const [arm, source] of Object.entries({ parent: 'search-parent', candidate: 'apps/customer/dist' })) {
+    const dir = path.join(root, arm);
+    fs.cpSync(source, dir, { recursive: true });
+    builds[arm] = { dir, hash: digest(fs.readFileSync(path.join(dir, 'index.html'))) };
+  }
+  assert.notEqual(builds.parent.hash, builds.candidate.hash);
+  let errors = 0,
+    feed;
+  page.on('pageerror', () => errors++);
+  page.on('websocket', (ws) => {
+    const url = new URL(ws.url());
+    if (url.pathname !== '/ws/stream' || url.host !== new URL(customerUrl).host) return;
+    const counts = feed;
+    ws.on('framereceived', ({ payload }) => {
+      try {
+        const { ch, data } = JSON.parse(String(payload));
+        if (Object.hasOwn(counts, ch) && data?.type && data.type !== 'status') counts[ch]++;
+      } catch {
+        /* Only count market updates. */
+      }
+    });
+  });
+  const order = ['parent', 'candidate', 'candidate', 'parent', 'candidate', 'parent', 'parent', 'candidate'];
+  for (const [index, arm] of order.entries()) {
+    await page.goto('about:blank');
+    const block = index + 1;
+    feed = { book: 0, marks: 0, trades: 0, candles: 0 };
+    report('block', block, arm);
+    fs.writeFileSync(choice, JSON.stringify({ path: builds[arm].dir }));
+    await load(page, builds[arm].hash);
+    await page.waitForFunction(
+      () => document.querySelector('.topbar [data-goes=account]') && document.querySelectorAll('[data-box]').length >= 9,
+    );
+    await wait(2000);
+    const plots = await page.evaluate(
+      () =>
+        [...document.querySelectorAll('.plot')].filter(
+          (el) => el.checkVisibility() && el.querySelector('canvas')?.width && /\d/.test(el.querySelector('.ohlc b')?.textContent ?? ''),
+        ).length,
+    );
+    for (let turn = 1; turn <= 14; turn++) {
+      await measureSearch(page, turn, false, { block, arm, warmup: turn <= 2 });
+      await wait(350);
+    }
+    const account = await page.locator('.topbar [data-goes=account]').count();
+    report('block-end', JSON.stringify({ block, arm, plots, errors, account, ...feed }));
+    if (!account || errors || !Object.values(feed).some(Boolean)) failures.push('desk ' + block);
+  }
+}
+
+async function measureSearch(page, turn, native, label) {
   const input = 'dialog[open] .cmdPanel input[role=combobox]:focus';
   const query = turn % 2 ? 'eth' : 'sol';
   await page.evaluate(
@@ -302,28 +369,44 @@ async function measureSearch(page, turn, native) {
       };
       const frame = () => {
         if (m !== window.searchTrial || m.after || performance.now() - m.open > 30000) return;
-        const el = document.querySelector(input),
-          now = performance.now();
+        const el = document.querySelector(input);
+        let exact = false;
         if (shown(el)) {
-          m.focus ??= now - m.open;
-          if (m.key && el.value.length) m.feedback ??= now - m.key;
-          const row = [...document.querySelectorAll('dialog[open] .cmdPanel .pricecard, dialog[open] .cmdPanel [role=option]')].find(
-            (e) => e.innerText.toLowerCase().includes(query) && shown(e),
-          );
-          if (el.value === query && row && m.key) {
-            m.first ??= now - m.key;
-            if (m.prior) {
-              m.after = now - m.key;
-              m.afterLast = now - m.last;
-              m.card = row.classList.contains('pricecard');
+          m.focus ??= performance.now() - m.open;
+          if (m.key && el.value.length) m.feedback ??= performance.now() - m.key;
+          if (el.value === query && m.key) {
+            const card = document.querySelector('dialog[open] .cmdPanel button.pricecard');
+            const symbol = card?.querySelector('b small');
+            const quote = card?.querySelector('strong');
+            exact =
+              symbol?.textContent.trim() === query.toUpperCase() &&
+              /\d/.test(quote?.firstChild?.textContent ?? '') &&
+              shown(card) &&
+              shown(symbol) &&
+              shown(quote);
+            if (exact) {
+              const now = performance.now();
+              m.first ??= now - m.key;
+              if (m.prior) {
+                m.after = now - m.key;
+                m.afterLast = now - m.last;
+                m.card = symbol.textContent.trim();
+              }
             }
-            m.prior = true;
-          } else m.prior = false;
+          }
         }
+        m.prior = exact;
         requestAnimationFrame(frame);
       };
       const controller = new AbortController();
       const opts = { capture: true, signal: controller.signal };
+      window.addEventListener(
+        'focusin',
+        (e) => {
+          if (m.open && e.target.matches?.(input)) m.domFocus ??= performance.now() - m.open;
+        },
+        opts,
+      );
       window.addEventListener(
         'keydown',
         (e) => {
@@ -369,7 +452,7 @@ async function measureSearch(page, turn, native) {
       const value = document.querySelector(input)?.value;
       return { ...window.searchTrial, length: value?.length ?? 0, match: value === window.searchTrial.query };
     }, input);
-    report('key-result', JSON.stringify({ turn, native, ...sample }));
+    report('key-result', JSON.stringify({ ...label, turn, native, ...sample }));
     if (
       !sample.match ||
       !sample.correctPrefix ||
@@ -980,7 +1063,7 @@ async function run(test, dimensions) {
   try {
     context = await launch({ width, height, deviceScaleFactor });
     context.setDefaultTimeout(20000);
-    if (test === 'soak')
+    if (test === 'soak' || test === 'search')
       await context.route('**/*', (route) => {
         const url = new URL(route.request().url());
         if (!['127.0.0.1', 'localhost'].includes(url.hostname)) return route.abort();
@@ -1039,8 +1122,9 @@ async function run(test, dimensions) {
         async (page, ask) => {
           await page.bringToFront();
           assert.ok(parseMoneyUnits((await ask('/balances')).find((b) => b.asset.startsWith('USDC')).free) > 0n);
-          if (test === 'soak') {
-            if (process.argv[3] === 'lifecycle') await session(page, 'lifecycle');
+          if (test === 'soak' || test === 'search') {
+            if (test === 'search') await warmSearch(page);
+            else if (process.argv[3] === 'lifecycle') await session(page, 'lifecycle');
             else if (process.argv[3] === 'return') await session(page, 'return');
             else await session(page, 120);
             for (const path of ['/positions', '/open-orders', '/order-history']) assert.equal((await ask(path)).length, 0);
@@ -1071,7 +1155,8 @@ const screens = [
   [3413, 855, 1.5],
   [1920, 953, 1],
 ];
-if (process.argv[2] === 'soak') {
+if (process.argv[2] === 'search') await run('search', [5120, 1440, 1]);
+else if (process.argv[2] === 'soak') {
   const { withLine } = await import('./brave-marks.mjs');
   await withLine(() => run('soak', [5120, 1440, 1]));
 } else if (process.argv[2] === 'marks') {
