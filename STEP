@@ -1,5 +1,2 @@
-const h = page.getByRole('button', { name: /^Hold to buy/ }).first(); const r = await h.boundingBox();
-await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(30000);
-const body = await page.locator('body').innerText(); print(body.slice(body.indexOf('Ethereum\nBuy')>0?body.indexOf('Ethereum\nBuy'):-1500).slice(0,1600));
-await t.snap('wallet-done');
+await t.go('/money'); await page.waitForTimeout(6000);
+const body = await page.locator('body').innerText(); print(body.slice(body.indexOf('Everything you have'), body.indexOf('Spending\nCan')).slice(0,2600)); await t.snap('money2');
