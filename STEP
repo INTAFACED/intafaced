@@ -1,7 +1,6 @@
 page.setDefaultTimeout(4000);
-await t.go('/home'); await page.waitForTimeout(800);
-await page.getByRole('button',{name:/^Ethereum 6\./}).first().click();
-await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).first().click();
+await page.waitForTimeout(1200);
 await page.getByText('From my wallet',{exact:true}).filter({visible:true}).first().click();
 await page.getByText('At a price',{exact:true}).filter({visible:true}).first().click();
 await page.waitForTimeout(800);
