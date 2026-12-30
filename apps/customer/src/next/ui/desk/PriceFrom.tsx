@@ -73,8 +73,8 @@ export function PriceFrom({
     drafts = useDrafts(),
     coin = base(market),
     old = base(from),
-    there = drafts?.read(market)?.typed,
-    here = drafts?.read(from)?.typed,
+    there = drafts?.behind(market, from) ?? [],
+    here = drafts?.behind(from, from) ?? [],
     ofHere = useMarket(from),
     [read, reads] = useState(false);
   useEffect(() => {
@@ -94,16 +94,16 @@ export function PriceFrom({
         {side ? sideWords(m, side) + ' · ' : ''}Limit {priced(price, m)}
       </Pair>
       {q && <Pair name={`${coin} now`}>{priced(q.mark, m)}</Pair>}
-      {there && (
-        <p>
-          Your unsent {coin} order comes back with this price: {draftWords(there, m, coin, { side })}.
+      {there.map(({ typed }, i) => (
+        <p key={i}>
+          Your unsent {coin} order comes back with this price: {draftWords(typed, m, coin, { side })}.
         </p>
-      )}
-      {here && (
-        <p>
-          Your unsent {old} order is kept for when you return: {draftWords(here, ofHere, old)}.
+      ))}
+      {here.map(({ typed }, i) => (
+        <p key={i}>
+          Your unsent {old} order is kept for when you return: {draftWords(typed, ofHere, old)}.
         </p>
-      )}
+      ))}
       <p>Panels that follow the order change to {coin} too.</p>
       <button
         type="button"
