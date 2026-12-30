@@ -59,6 +59,9 @@ describe('the door to strategies that trade by themselves', () => {
     const context = { principal: who, service: null, region: 'DE', requestId: 'r', forwardedPrincipal: FORWARDED } as Context;
     return strategyRunsRouter(service).createCaller(context);
   };
+  const fail = (why: string): never => {
+    throw new Error(why);
+  };
   type Caller = ReturnType<typeof callerOf>;
   type Asked = Parameters<Caller['start']>[0];
 
@@ -290,6 +293,79 @@ describe('the door to strategies that trade by themselves', () => {
     const { steps, run } = await begin(w, caller, asked(w));
     expect(steps).toEqual(['let_it_trade']);
     expect(run).toMatchObject({ state: 'running', account: over.run?.account });
+  });
+
+  const signs = async (w: SignalWorld, start: Asked, sign: Sign | null) => ({
+    ...start,
+    signed: await signed(w, sign ?? fail('nothing to sign')),
+  });
+  const SILENCE = { definite: false, reason: 'timeout' } as const;
+
+  // Catches: a wallet that is asked for a second signature because nobody heard what became of the first one, and then for ever.
+  it.each([{ arrives: false }, { arrives: true }])(
+    'asks for nothing twice while an answer is missing, and goes on by itself with the next call (it arrived: $arrives)',
+    async ({ arrives }) => {
+      const w = world();
+      const caller = callerOf(w);
+      const start = asked(w);
+      let { sign } = await caller.start(start);
+      for (const next of ['app_fee', 'move_money']) {
+        w.wire.submit = async (_prepared, forward) => {
+          if (arrives) await forward();
+          return SILENCE;
+        };
+        const said = await caller.start(await signs(w, start, sign)).catch((error: unknown) => error);
+        // Where it arrived, the exchange's own list already says so.
+        expect(said).toMatchObject(arrives ? { sign: { step: next } } : { code: 'SERVICE_UNAVAILABLE' });
+        w.wire.submit = null;
+        ({ sign } = await caller.start(start));
+        expect(sign?.step).toBe(next);
+      }
+      expect((await w.venue.subAccounts(w.main)).value).toHaveLength(1);
+      expect((await begin(w, caller, start)).run.state).toBe('running');
+    },
+  );
+
+  // Catches: a start that asks for ever for a signature that the exchange has refused already.
+  it.each([{ step: 'open_account' }, { step: 'app_fee' }])(
+    'says that a start is over once the exchange refused its $step',
+    async ({ step }) => {
+      const w = world();
+      const caller = callerOf(w);
+      const start = asked(w);
+      let { sign } = await caller.start(start);
+      if (step === 'app_fee') ({ sign } = await caller.start(await signs(w, start, sign)));
+      expect(sign?.step).toBe(step);
+      const refusal = { venueId: 'practice', code: 'venue_rejected', detail: 'TEST: no' } as const;
+      w.wire.submit = async () => ({ definite: true, accepted: false, refusal, asOf: w.now() });
+      await expect(caller.start(await signs(w, start, sign))).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+      w.wire.submit = null;
+      for (const again of [start, await signs(w, start, sign)])
+        await expect(caller.start(again)).rejects.toMatchObject({ code: expect.stringMatching(/CONFLICT|BAD_REQUEST/) });
+      expect((await begin(w, caller, asked(w))).run.state).toBe('running');
+    },
+  );
+
+  // Catches: a start that came to nothing and takes the positions and the trades of the strategy that really runs there out of sight.
+  it('goes on telling what a run holds and did while a later start on its account came to nothing', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const { run } = await begin(w, caller, start);
+    const now = w.now();
+    w.wait(1_000);
+    const second = randomUUID();
+    await db.sql`
+      INSERT INTO trade.quant_live_runs
+      SELECT (jsonb_populate_record(r, jsonb_build_object('run_id', ${second}::text, 'state', 'abandoned', 'started_at', NULL,
+        'agent_address', ${`0x${second.replaceAll('-', '')}00000000`}::text, 'created_at', ${w.now().toISOString()}::text))).*
+      FROM trade.quant_live_runs r WHERE run_id = ${start.runId}`;
+    expect(w.now() > now).toBe(true);
+    await w.signal({ userId: w.userId, runId: start.runId }, 'long');
+    await w.first.runs.tick();
+    expect((await w.look(run.account)).positions).toHaveLength(1);
+    expect(await caller.get({ runId: start.runId })).toMatchObject({ open: [{ side: 'long' }], made: { worth: expect.any(String) } });
+    expect((await caller.result({ runId: start.runId })).trades).toHaveLength(1);
   });
 
   // Catches: two strategies on one account, or a run that gets more money than its person said because an old account had it.
