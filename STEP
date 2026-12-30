@@ -1,15 +1,9 @@
 const p=await open('phone'); const pg=p.page;
-await pg.unrouteAll({behavior:'ignoreErrors'});
-const RE=/\/api\/onchain\/v1\/wallets\//;
-const w=pg.waitForResponse(r=>RE.test(r.url())&&r.request().method()==='GET',{timeout:30000});
-await pg.goto(new URL('/money', pg.url()).href);
-const res=await w; const j=await res.json();
-let shape='';
-const walk=o=>{ if(!o||typeof o!=='object') return; if(Array.isArray(o.orders)&&Array.isArray(o.plans)){ const x=o.orders[0]; shape=Object.keys(x||{}).join(','); if(x){ Object.assign(x,{state:'refused',mayStillTrade:true,note:'CoW refused it: InsufficientValidTo',fill:null}); for(const k of ['validTo','endsAt']) if(typeof x[k]==='number') x[k]=Math.floor(Date.now()/1000)+600; for(const k of ['settled','final']) if(k in x) x[k]=false; }
-   for(const s of o.plans) if(s.state==='active') s.note='This stop works again. From 2026-12-30 09:12 UTC to 2026-12-30 11:03 UTC there was no price new enough to go by, so it could not sell.'; } else Object.values(o).forEach(walk); };
-walk(j); print('order fields', shape);
-globalThis.fake=j;
-await pg.route(RE, route=> route.request().method()==='GET' ? route.fulfill({status:200, contentType:'application/json', body:JSON.stringify(j)}) : route.continue());
-await pg.goto(new URL('/money', pg.url()).href); await pg.waitForTimeout(8000);
-await p.snap('p-mock-money');
-const tx=await pg.locator('body').innerText(); const i=tx.indexOf('From your wallet'); print(tx.slice(i,i+500));
+await pg.getByRole('button',{name:/^Buy ETH for \$100/}).first().tap(); await pg.waitForTimeout(4000);
+await p.snap('p-mock-refused');
+const s=pg.getByRole('dialog').last(); print(await s.innerText());
+print(JSON.stringify(await s.locator('.fct').evaluateAll(els=>els.map(e=>{const b=e.querySelector('b'); const r=b.getBoundingClientRect(); return [e.querySelector('span')?.innerText, Math.round(r.right), b.scrollWidth>b.clientWidth+1]}))));
+await pg.goto(new URL('/money', pg.url()).href); await pg.waitForTimeout(6000);
+await pg.getByRole('button',{name:/^Sell 1 ETH/}).first().tap(); await pg.waitForTimeout(4000);
+await p.snap('p-mock-works-again');
+print(await pg.getByRole('dialog').last().innerText());
