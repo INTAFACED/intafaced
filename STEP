@@ -1,10 +1,10 @@
-await page.goto('https://app.local-test.invalid/money'); await kit.wait(6000);
-const bs=(await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')); const i=bs.findIndex(x=>/^Add money$/.test(x)); print(bs.slice(i-4,i+9));
-await page.getByRole('tab',{name:'Add money'}).click(); await kit.wait(1500);
-const after=(await page.locator('button:visible, a:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')); const j=after.findIndex(x=>/Add money/.test(x)); print(after.slice(j,j+7));
-await t.snap('addmoney-empty');
-await page.goto('https://app.local-test.invalid/trade/futures'); await kit.wait(7000);
-const low=page.getByText(/Too little for an order/).first(); print('desk says:', await low.count()? (await low.innerText()):'none');
-await t.snap('desk-empty');
-if(await low.count()){ await page.getByRole('button',{name:/Add money/}).first().click(); await kit.wait(2500);
- const x=(await page.locator('button:visible, a:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')); const k=x.findIndex(v=>/from us/i.test(v)); print(page.url(), 'from-us at', k, x.slice(Math.max(0,k-3),k+4)); await t.snap('from-desk'); }
+await page.goto('https://app.local-test.invalid/home'); await kit.wait(5000);
+await page.keyboard.press('Control+k'); await kit.wait(800);
+for (const q of ['more dollars','begin again']) { await page.keyboard.press('Control+a'); await page.keyboard.type(q,{delay:30}); await kit.wait(1500);
+ print(q, '->', (await page.locator('[role=option]:visible').allInnerTexts()).slice(0,4).map(x=>x.replace(/\s+/g,' '))); }
+await page.keyboard.press('Enter'); await kit.wait(2500);
+print(page.url(), (await page.locator('.y-form').first().innerText().catch(()=>'no form')).replace(/\s+/g,' '));
+await page.keyboard.press('Escape'); await kit.wait(800);
+await page.getByRole('button',{name:'Hide my amounts'}).first().click().catch(e=>print('no hide button')); await kit.wait(600);
+await page.goto('https://app.local-test.invalid/uc/account'); await kit.wait(3500); await page.getByText('The money here').first().click(); await kit.wait(1500);
+await t.snap('hidden-getmore'); print('hidden:', (await page.locator('.y-form').first().innerText()).replace(/\s+/g,' '));
