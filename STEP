@@ -1,4 +1,4 @@
 t = await open('phone'); page = t.page;
-await t.snap('kept');
-const names = await page.locator('button').evaluateAll(els => els.map(e => (e.getAttribute('aria-label') || e.textContent).trim().replace(/\s+/g,' ').slice(0,50)));
-print(names.filter(n => /day|friend|heir|wallet|key|Send|Stop|back|warn/i.test(n)));
+await page.getByRole('button', { name: /^A day out of it/ }).first().click(); await page.waitForTimeout(3000);
+await t.snap('limit');
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-900));
