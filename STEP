@@ -1,7 +1,7 @@
 const p = globalThis.__p, tp = globalThis.__tp;
 const sheet = async (pg) => { const i = await pg.locator('body').innerText(); const k = i.lastIndexOf('\nActivity'); return i.slice(k+9).replace(/\n+/g,' / ').slice(0,700); };
 const fill = async (pg, amt, every='Once') => { if (!(await pg.getByRole('textbox',{name:/They get/}).count())) { await pg.getByRole('button',{name:'Pay',exact:true}).click(); await kit.wait(1500); }
-  if (!(await pg.getByRole('button',{name:/Choose somebody else/}).count())) { await pg.getByRole('button',{name:/^T? ?@?trader_2d5afdc6ae4f$/}).first().click(); await kit.wait(800); }
+  if (!(await pg.getByRole('button',{name:/Choose somebody else/}).count())) { await pg.getByRole('button',{name:/^T? ?@?trader_2d5afdc6ae4f$/}).last().click(); await kit.wait(800); }
   await pg.getByRole('textbox',{name:/They get/}).fill(amt); await pg.getByRole('button',{name:every,exact:true}).click(); await kit.wait(800);
   await pg.getByRole('button',{name:/^Review/}).click(); await kit.wait(4000); };
 const hold = async (pg) => { await pg.bringToFront(); const h = pg.getByRole('button',{name:/^Hold to pay/}); await h.scrollIntoViewIfNeeded(); await h.hover(); await pg.mouse.down(); await kit.wait(2300); await pg.mouse.up(); };
