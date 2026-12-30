@@ -1,6 +1,0 @@
-var G = globalThis.__proof;
-const p = await home('phone'); await p.page.goto(new URL('/follow', page.url()).href).catch(() => {}); await G.wait(5000);
-const ph = p.page; print(await ph.locator('main').innerText().then((x) => x.slice(0, 300)));
-await ph.getByText('0x7e57').first().click().catch((x) => print(String(x).slice(0, 200))); await G.wait(3000);
-await ph.locator('.fo-offer').getByRole('button', { name: 'Follow them' }).click(); await G.wait(800);
-await ph.getByText('The sharpest hour').scrollIntoViewIfNeeded(); await G.wait(400); await p.snap('yes-phone');
