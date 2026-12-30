@@ -1,13 +1,3 @@
-t = await open('phone'); page = t.page;
-await page.evaluate(() => { delete navigator.onLine; window.dispatchEvent(new Event('online')); });
-await page.waitForTimeout(3000);
-print('phone back online', await page.evaluate(() => JSON.stringify([document.querySelector('header.top .feed')?.innerText, [...document.querySelectorAll('.c-aged')].map(e => e.innerText)])));
 t = await home('laptop'); page = t.page;
-await t.go('/trade/futures'); await page.waitForTimeout(3000);
-await page.evaluate(() => { Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }); window.dispatchEvent(new Event('offline')); });
-await page.waitForTimeout(2500);
-print('laptop offline', await page.evaluate(() => (document.body.innerText.match(/Offline[^\n]*/g) || []).join(' | ')));
-await t.snap('trade-offline');
-await page.evaluate(() => { delete navigator.onLine; window.dispatchEvent(new Event('online')); });
-await page.waitForTimeout(2500);
-print('laptop back online', await page.evaluate(() => (document.body.innerText.match(/Offline[^\n]*/g) || []).join(' | ') || 'no offline note'));
+print(await t.long('ETH', 100, { stop: false }));
+print(await page.evaluate(() => Object.keys(localStorage).filter(k => /last-seen/.test(k)).map(k => k.replace(/next\..*\.last/, 'next.<u>.last'))));
