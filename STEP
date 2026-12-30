@@ -1,3 +1,4 @@
-t = PHT; page = PH;
-await D().getByRole('button', { name: 'Send in', exact: true }).last().click(tm); await S(2500); await shot('protect-5'); print(await dlg(1800)); print(await page.locator('input:visible').evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || '') + '|' + x.placeholder + '|' + x.value)), (await btns()).slice(-10));
-const rpc = async (method, params = []) => (await (await fetch('http://127.0.0.1:6262', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result; print('chain', await rpc('eth_chainId'));
+const cp = process.getBuiltinModule('node:child_process');
+globalThis.ACC = (await page.locator('body').innerText()).match(/0x[0-9a-fA-F]{40}/)?.[0]; print(ACC, user);
+const run = (...a) => { try { return cp.execFileSync('node', ['tooling/scripts/local-test-chain.mjs', ...a], { encoding: 'utf8', timeout: 40000 }).slice(-900); } catch (e) { return String(e.stderr ?? e).slice(-500) + String(e.stdout ?? '').slice(-300); } };
+print(run('status').slice(0, 1200)); print(run('fund', user, 'usdc')); t = PHT; page = PH; await S(5000); print(await dlg(700));
