@@ -1,5 +1,9 @@
 const p = await open('phone'); p.page.setDefaultTimeout(5000);
-const txt = async () => (await p.page.locator('body').innerText());
-let d = await txt(); let i=d.indexOf('Stop 25% away'); print('BASE', d.slice(i, i+500).replace(/\n+/g,' · ')); await p.snap('follow-phone-base');
-await p.page.getByRole('button',{name:'Stop 25% away'}).first().click(); await p.page.waitForTimeout(30000);
-d = await txt(); i=d.indexOf('Stop 25% away'); print('STOP', d.slice(i, i+500).replace(/\n+/g,' · ')); print('pressed', await p.page.getByRole('button',{name:'Stop 25% away'}).first().getAttribute('aria-pressed'));
+let d = await p.page.locator('body').innerText();
+print(d.split('\n').filter(x=>/stop|Closed by/i.test(x)).slice(0,12));
+const k25 = p.page.locator('button',{hasText:'Stop 25% away'}).first();
+print(await k25.evaluate(e=>[...e.attributes].map(a=>a.name+'='+a.value)));
+await k25.scrollIntoViewIfNeeded(); await p.snap('follow-phone-stop25');
+const c = p.page.getByText('Closed by your stops').first(); if (await c.count()) { await c.scrollIntoViewIfNeeded(); await p.snap('follow-phone-closed'); print('closed', (await p.page.locator('body').innerText()).match(/Closed by your stops\s*\n?\s*\S+/)?.[0]); }
+await k25.click(); await p.page.waitForTimeout(8000);
+d = await p.page.locator('body').innerText(); const i=d.indexOf('Stop 25% away'); print('REMOVED', d.slice(i, i+250).replace(/\n+/g,' · '));
