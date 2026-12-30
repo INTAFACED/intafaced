@@ -1,5 +1,7 @@
-await t.go('/money');
-await page.waitForTimeout(3000);
-print((await page.locator('main').innerText().catch(()=>page.locator('body').innerText())).slice(0,2000));
-print(await page.getByRole('button').filter({visible:true}).allInnerTexts());
-await t.snap('money');
+await page.getByRole('button',{name:'Pay somebody'}).filter({visible:true}).first().click();
+await page.waitForTimeout(4000);
+const d = page.getByRole('dialog').last();
+print((await d.innerText().catch(()=>page.locator('body').innerText())).slice(0,2000));
+print(await page.getByRole('button').filter({visible:true}).allInnerTexts().then(a=>a.filter(Boolean).slice(0,60)));
+print(await page.getByRole('textbox').filter({visible:true}).evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder||e.labels?.[0]?.innerText)));
+await t.snap('pay-somebody');
