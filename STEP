@@ -1,2 +1,9 @@
-await page.getByRole('button', {name:/^Take back/}).first().click(); await t.draws(60); await kit.wait(20000); await t.draws(60);
-print(await tail(t,'',900)); const a = await page.locator('body').innerText(); print(a.split('All your money')[1]?.slice(0,200)); await t.snap('link-back');
+await page.getByRole('button', {name:'Back'}).first().click(); await t.draws(40);
+await mklink('4.56');
+await page.getByRole('button', {name:/^Review/}).first().click(); await t.draws(60); await kit.wait(5000);
+print(await tail(t,'',400));
+await hold(t); await kit.wait(15000); await t.draws(60);
+await page.evaluate(() => { window.__c = null; const w = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = async (s) => { window.__c = s; }; });
+await page.getByRole('button', {name:/^Copy the link/}).first().click(); await t.draws(30);
+globalThis.link = await page.evaluate(() => window.__c); print('copied', !!link, link ? new URL(link).pathname.replace(/[^/]+$/,'…') : '');
+print((await tail(t,'',400)).replace(/https?:\/\/\S+/g,'[link]'));
