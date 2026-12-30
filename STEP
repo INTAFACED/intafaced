@@ -1,6 +1,5 @@
 page.setDefaultTimeout(8000);
-await t.go('/money'); await t.draws(6);
-await page.getByRole('button',{name:'Buy',exact:true}).nth(1).click(); await t.draws(8);
+await page.getByRole('button',{name:/^SolanaSOL .* Buy$/}).click(); await t.draws(8);
 await t.snap('37-coin-phone');
-print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,30)).slice(0,30).join(' · '));
+print(page.url()); const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print((a.match(/.{0,100}(fee|Fee|0\.0\d+%).{0,80}/g)||[]).join(' ## ').slice(0,600)); print(a.slice(-600));
+print((await page.locator('input').evaluateAll(e=>e.map(i=>i.labels?.[0]?.innerText||i.getAttribute('aria-label')))).join(' · '));
