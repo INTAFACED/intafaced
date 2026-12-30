@@ -1,3 +1,6 @@
-await page.getByRole('textbox',{name:/You pay each time/}).fill('100'); await page.waitForTimeout(2500); await t.snap('reg-form');
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000); await t.snap('reg-review');
-const b=page.getByRole('button',{name:/^Hold/}); const bb=await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(20000); await t.snap('reg-done');
+const p=await home('phone'); const pg=p.page; await pg.waitForTimeout(1500);
+await pg.getByRole('button',{name:/^Ethereum \d/}).first().click().catch(async e=>{print(String(e).slice(0,100))}); await pg.waitForTimeout(3000);
+await pg.getByRole('button',{name:'Buy',exact:true}).last().click(); await pg.waitForTimeout(3000);
+await pg.getByText('From my wallet').first().click(); await pg.waitForTimeout(5000);
+await p.snap('ph-wallet');
+print((await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(-12), await pg.getByRole('textbox').count());
