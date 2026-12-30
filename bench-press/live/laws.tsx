@@ -2096,7 +2096,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Account details\b/, (d) => d['popup'] === 'account'],
   [/^Manage watchlists\b/, (d) => d['popup'] === 'lists'],
   [/^↑ ↓ Markets$/, (d) => d['popup'] === 'watch'],
-  [/^Find a market\b/, (d) => d['popup'] === 'search'],
+  [/^Find a market\b|^(1000[^ ]+ )?Change its price\b|\bChange its price$|^[A-Z]+-PERP$/, (d) => d['popup'] === 'search'],
   [/^Money and activity\b/, (d) => d['room'] === 'money'],
   [/^Account and security\b/, (d) => d['room'] === 'account'],
   // Where the coin has a future, the desk opens that one.
@@ -2244,14 +2244,20 @@ const pressable = seenAt(new Map<'', [number, Map<string, HTMLElement>]>(), (): 
   // Under an open window nobody can press.
   const where = modal() ?? box;
   for (const b of [...where.getElementsByTagName('button'), ...where.querySelectorAll<HTMLElement>('[role=button]:not(button)')]) {
-    if ((b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true' || isAway(b) || isDrawn(b)) continue;
+    if (isAway(b) || isDrawn(b)) continue;
     const words = `${b.className}|${b.textContent}|${b.getAttribute('aria-label') ?? ''}`,
-      n = met.get(words) ?? 0;
+      off = (b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true';
+    (off ? slept : awake).add(kindOfRow(words));
+    if (off) continue;
+    const n = met.get(words) ?? 0;
     met.set(words, n + 1);
     all.set(`${words}|${n}`, b);
   }
   return all;
 });
+/** What was ever seen waiting, and what was ever seen awake, on any screen in any state. */
+const slept = new Set<string>(),
+  awake = new Set<string>();
 const LIVE = 'button:not([disabled],[aria-disabled=true]),[role=button]';
 /** Kept but not shown, or under something that lies over it: nobody can press there. */
 const isAway = seenAt(
@@ -2338,6 +2344,20 @@ const AS: Record<string, string> = {
   'desk of a frozen account': 'desk',
   'mac markets side by side': 'mac markets',
 };
+/** Whether a button makes something more or less, by its own word. */
+const stepOf = (says: string): number =>
+  /^([+] )?(Raise|Higher|Increase|Bigger)\b|\b(more|bigger|higher|later)$/i.test(says)
+    ? 1
+    : /^([−-] )?(Lower|Decrease|Smaller)\b|\b(fewer|less|smaller|lower|earlier)$/i.test(says)
+      ? -1
+      : 0;
+/** The number that stands beside a button, in a field or in words. */
+const nearby = (b: Element): number | null => {
+  const at = b.parentElement!,
+    field = at.querySelector<HTMLInputElement>('input:not([type=checkbox]),select'),
+    n = Number((field ? field.value : (at.textContent ?? '')).replace(/[^\d.]/g, ''));
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
 async function pressAll(page: string | null, screen: string): Promise<string[]> {
   const mine = /\bline (l\d+)$/.exec(screen)?.[1];
@@ -2423,7 +2443,8 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       chosen = chosenOf(b),
       want = named(b, page);
     opened.length = calls.length = 0;
-    const stood = location.href;
+    const stood = location.href,
+      beside = stepOf(says) ? [nearby(b)].filter((x) => x !== null) : null;
     // A button that shows Enter is what Enter in its field does.
     let led = '';
     if (!entered && /^Review\b.*\bEnter$/.test(says)) {
@@ -2450,7 +2471,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     // What comes only through a press is held to the laws of a page as well.
     if (!opened.length && !calls.length) {
       const has = count();
-      if (has[0] > had[0]) wrong.push(...(await fields()));
+      if (has[0] > had[0]) wrong.push(...(await done()), ...(await fields()));
       if (has[1] > had[1]) wrong.push(...(await arrows()));
       if (has[2] > had[2]) wrong.push(...(await sets()));
       opened.length = calls.length = 0;
@@ -2468,6 +2489,14 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       opened.push({ at: new URLSearchParams(location.search).get('recorded') });
       history.replaceState(null, '', stood);
     }
+    // What makes it more doesn’t make it less.
+    const step = stepOf(says);
+    if (step && beside && b.isConnected) {
+      const now = nearby(b);
+      if (now !== null && now !== beside[0] && Math.sign(now - beside[0]!) !== step) wrong.push(`“${says}” makes ${beside[0]} into ${now}`);
+    }
+    // A finger that stays on Enter has pressed once.
+    if (/^Review\b.*\bEnter$/.test(says) && b.isConnected && (await key(b, 'Enter', { repeat: true }))) wrong.push(`a held Enter presses “${says}” again`);
     if (/^Cut\b/.test(says)) {
       const sizes = opened.length ? opened.map((d) => sizeOf((d as { draft: Draft }).draft)) : texts().map((f) => f.value);
       if (!sizes.some((n) => Number(n) > 0 && Number(n) < 13) && (sizes.length || here('button').some((x) => /^Cut\b/.test(wordsOf(x))))) wrong.push(`“${says}” makes it ${sizes.join(', ')}`);
@@ -2816,6 +2845,18 @@ async function points(): Promise<string[]> {
     }
   return out;
 }
+/** Where the keyboard’s own Enter says “done”, it is done: the field lets the letters go. */
+async function done(): Promise<string[]> {
+  const out: string[] = [];
+  for (const f of here('input[enterkeyhint=done]') as HTMLInputElement[]) {
+    if (!f.isConnected || f.form) continue;
+    act(() => f.focus());
+    met.ends++;
+    await key(f, 'Enter');
+    if (f.isConnected && document.activeElement === f) out.push(`Enter isn’t done with “${f.getAttribute('aria-label') ?? f.placeholder}”`);
+  }
+  return out;
+}
 /** From another moment one press leads back to now, wherever a screen offers it. */
 async function toNow(): Promise<string[]> {
   const line = [...timesOf.values()].at(-1)?.line;
@@ -2855,12 +2896,17 @@ async function keys(): Promise<string[]> {
   return out;
 }
 
-const typeIn = (field: HTMLInputElement, words: string): Promise<void> =>
-  act(async () => {
+/** The fields that stood as before after something was typed. */
+const deaf = new Set<string>();
+const typeIn = async (field: HTMLInputElement, words: string): Promise<void> => {
+  const was = field.value;
+  await act(async () => {
     field.focus();
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, words);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
+  if (was !== words && field.value === was && field.isConnected && !field.readOnly) deaf.add(field.getAttribute('aria-label') ?? field.placeholder);
+};
 
 /** Two words that undo each other: after one and the other everything stands as before. The first can be the end of the way, then the other one comes first. */
 const PAIRS: [RegExp, RegExp][] = [
@@ -2967,6 +3013,18 @@ async function arrows(): Promise<string[]> {
     await go('ArrowLeft');
     if (says() !== left) out.push(`arrow left on “${name}” doesn’t undo arrow right`);
     await go('ArrowRight');
+    // What says that Enter shows something shows it, and the space bar does the same.
+    if (/\bEnter\b/.test(name ?? '')) {
+      const saw: string[] = [];
+      for (const k of ['Enter', ' ']) {
+        const was = inSight();
+        await go(k);
+        if (inSight() === was) out.push(`“${k}” on “${name}” shows nothing`);
+        saw.push(inSight());
+        // Another day, so that the next one has something new to show.
+        for (const i of [1, 2, 3]) if (i) await go('ArrowLeft');
+      }
+    }
     if (!line || !/\btime\b/i.test(name ?? '')) continue;
     // The line through time by key, and by hand: what the finger chose stays when it lifts. A week has days to stand on.
     await act(async () => line.reach('week'));
@@ -3062,6 +3120,8 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 /** What may wait although everything is known: for something typed or chosen first, or at the end of a way. */
 const WAITS =
   /^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
+/** What never wakes up here, because the TEST account has nothing for it. */
+const NEVER = /^$/;
 /** How often each law had something to look at: one that never has holds nothing. */
 const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, now: 0, clears: 0, sets: 0, ends: 0, answers: 0, rows: 0, points: 0, lines: 0 };
 // Catches: a button that opens another coin, order, move, line or person than it names, keeps the one from before, stays dead after what it waited for came, or a second press, Enter, Escape or an arrow that does something else; the types are right either way, and the tests of one screen press only their own buttons.
@@ -3096,7 +3156,7 @@ it.each(SCREENS)(
     const holds = controls(),
       had = held.get(_name.split(' ')[0]!) ?? new Set();
     held.set(_name.split(' ')[0]!, new Set([...had, ...holds]));
-    const all = [clears, keys, ends, toNow, calendar, points];
+    const all = [clears, keys, ends, done, toNow, calendar, points];
     if (holds.some((x) => !had.has(x))) {
       all.push(folds, choices, again, fields, pairs, arrows, sets);
       // On a page that only shows, nothing had to be chosen, so what is chosen first can go again.
@@ -3410,6 +3470,18 @@ it('the desk: what the bar of the chart is told is what the chart becomes', asyn
   await press(button('Remove', await set()));
   if (box.querySelectorAll(`.legend ${own}`).length !== many - 1) wrong.push('“Remove” keeps it');
   expect(wrong).toEqual([]);
+});
+// Catches: an Enter that no longer opens the review although the ticket shows it on its button; whoever chose a side with a key stands in no field.
+it('the desk: Enter opens the ticket’s review, also where nobody stands in a field', async () => {
+  boxesFull = true;
+  await show(desktop(plugOf()));
+  const size = here('form.orderForm input[data-start]')[0] as HTMLInputElement;
+  await typeIn(size, '50');
+  await settle();
+  act(() => size.blur());
+  await key(document.body, 'Enter');
+  await settle();
+  expect(wordsOf(modal() ?? document.createElement('b'))).toMatch(/ETH/);
 });
 // Catches: arrows on the tabs of a box that lead the wrong way or nowhere, or that open a tab and leave the keyboard behind in the box they hid.
 it('the desk: the arrows go from tab to tab', async () => {
@@ -4173,6 +4245,12 @@ it('the same words lead to the same place, on whatever screen they stand', () =>
   }
   expect(wrong).toEqual([]);
   if (met.screens === SCREENS.length) expect(many).toBeGreaterThan(80);
+});
+// Catches: a button that waits for something and never wakes up in any state of any screen, and a field that takes no letter; each screen's own tests wake only the ones they are about.
+it('no button waits for ever, and every field takes what is typed', () => {
+  if (met.screens < SCREENS.length) return;
+  expect([...slept].filter((x) => !awake.has(x) && !NEVER.test(x)).sort()).toEqual([]);
+  expect([...deaf]).toEqual([]);
 });
 // Catches: a law that finds nothing to look at any more and so stays green for ever; no other check counts what a test touched.
 it('the laws met what they are about', () => {
