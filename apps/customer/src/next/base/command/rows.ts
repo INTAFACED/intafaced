@@ -568,7 +568,8 @@ export const wording = (s: Seen): Wording => ({
   isRow: (line, names) => typedRow(s, names, line) !== null,
 });
 export function askWord(s: Wording, word: string, line0: string): Ask {
-  const line = word ? line0 : reusable(s, line0);
+  const line = word ? line0 : reusable(s, line0),
+    editing = word ? s.mine.word(word) : undefined;
   return {
     title: 'A word of your own',
     note:
@@ -594,13 +595,32 @@ export function askWord(s: Wording, word: string, line0: string): Ask {
       const { line: shape, first } = blanksOf(l, isMarket);
       if (!l || (!/\{\w+\}/.test(shape) && !soundsLikeATrade(shape) && !s.isRow(l, names)))
         return { field: 'line', words: 'Write it as you would type it.' };
-      const was = s.mine.word(w),
-        next: Word = { word: w, line: shape, first: { ...(was && 'first' in was ? was.first : {}), ...first } };
+      if (word && (!editing || !('line' in editing) || s.mine.word(word) !== editing))
+        return { field: 'word', words: 'This word changed. Open it again to edit it.' };
+      const was = s.mine.word(w);
+      // Saving exactly the same line again is harmless. A new size can change only the examples, leaving the blanks identical.
+      if (was && was !== editing) {
+        if ('row' in was)
+          return { field: 'word', words: 'That word is taken. Choose another or use “Forget its short word” on the original row.' };
+        if (
+          word ||
+          was.line !== shape ||
+          Object.keys(was.first).length !== Object.keys(first).length ||
+          Object.entries(first).some(([key, value]) => was.first[key] !== value)
+        )
+          return {
+            field: 'word',
+            words: 'That word is taken. Choose another or search for “my words” and select “Change it…” in Actions.',
+          };
+      }
+      const next: Word = { word: w, line: shape, first: { ...(was && 'first' in was ? was.first : {}), ...first } };
       if (isPersonalWord(next)) return { field: 'line', words: 'Keys, recovery phrases and personal details can’t be saved.' };
       return {
         to: 'stay',
         said: `Saved. Type “${w}”${/\{market\}/.test(shape) ? `, or “${w} eth”` : ''}.`,
-        run: () => void s.mine.keep(next),
+        run: () => {
+          if (!was || was === editing) s.mine.keep(next);
+        },
       };
     },
   };
@@ -2021,7 +2041,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         {
           to: 'stay',
           run: () => void s.mine.drop(w.word),
-          undo: { words: `forgetting “${w.word}”`, do: { to: 'stay', run: () => void s.mine.keep(w) } },
+          undo: { words: `forgetting “${w.word}”`, still: () => !s.mine.word(w.word), do: { to: 'stay', run: () => void s.mine.keep(w) } },
         },
         { danger: true },
       );
