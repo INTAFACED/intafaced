@@ -23,6 +23,8 @@ const WORDS: Readonly<Record<string, string>> = {
   insufficient_balance: 'There isn’t enough in your wallet for this.',
   contract_wallet: 'This kind of wallet can’t sign orders here yet.',
   too_many_orders: 'Too many orders wait already. Stop one first.',
+  put_away: 'You put this away, so it isn’t taken any more. Order it anew if you still want it.',
+  order_is_there: 'It was placed already. It stands in your list: stop it there if you don’t want it any more.',
   not_our_order: 'This isn’t the order you reviewed. Nothing was ordered.',
   validity_refused: 'It took too long and its time is over. Nothing was ordered. Review it again.',
   not_approved: 'The permission hasn’t reached everybody yet. Try again in a moment.',

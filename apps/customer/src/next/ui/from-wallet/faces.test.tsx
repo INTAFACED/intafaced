@@ -419,6 +419,22 @@ test('what was stopped can’t be stopped again, also when its permission may st
   }
 });
 
+// Catches: “Ordered today” over “Nothing was ordered”, and no way to the permission right after the order that it was for was put away.
+test('one that isn’t finished was begun, and once it is put away the way to its permission stays', async () => {
+  for (const face of [<PhoneWalletOrder key="p" id="w" at={0} />, <GlassWalletOrder key="g" id="w" />]) {
+    const allows = () => [...box.querySelectorAll('button')].some((x) => /What (my|your) wallet allows/.test(x.textContent ?? ''));
+    await show(plugOf(wallet({ items: live([order({ id: 'w', state: 'half way', may: ['go on', 'drop'] })]) })), face);
+    expect(box.textContent).toContain('Begun');
+    expect(box.textContent).not.toContain('Ordered');
+    expect(allows()).toBe(true);
+    await show(plugOf(wallet({ items: live([]) })), face);
+    expect(box.textContent).toContain('This isn’t here any more.');
+    expect(allows()).toBe(true);
+    await show(plugOf(wallet({ items: live([order({ id: 'w' })]) })), face);
+    expect(box.textContent).toContain('Ordered');
+  }
+});
+
 // Catches: “Stopped” over an order that nobody stopped: it was turned down after it was signed, and somebody who has it could still trade it.
 test('one that was turned down says so, also while it could still trade', async () => {
   for (const face of [<PhoneWalletOrder key="p" id="w" at={0} />, <GlassWalletOrder key="g" id="w" />]) {
