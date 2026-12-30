@@ -1,4 +1,3 @@
-await page.getByRole('button',{name:'Stop it',exact:true}).click(); await page.waitForTimeout(5000);
-await t.snap('stop-review');
-const dump=async()=>{ const x=(await page.locator('[role=dialog]').last().innerText().catch(async()=>page.locator('body').innerText())); print(x.slice(-1100)); };
-await dump();
+await page.getByRole('button',{name:'Close',exact:true}).click().catch(()=>{}); await t.go('/'); await t.go('/money'); await page.waitForTimeout(8000);
+await t.snap('stopped-money'); const y=(await page.locator('body').innerText()); const j=y.indexOf("From your wallet\n\nOn our"); print(y.slice(j-300,j+900));
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.trim().replace(/\n/g,' ')).filter(s=>/stop|bring|home|back|wallet/i.test(s)).join(' | ')));
