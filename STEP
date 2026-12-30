@@ -1,39 +1,34 @@
+globalThis.bodies = {};
+page.on('response', async (r) => {
+  if (/\/api\/lab\/v1\/tests\/[^/]+$/.test(r.url())) globalThis.body = (await r.json().catch(() => null)) ?? globalThis.body;
+});
 await page.goto(kit.PUBLIC + '/lab');
 globalThis.f = page.locator('.lab-say textarea');
 await f.waitFor();
 await page.waitForTimeout(2000);
-await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
-const seen = new Set();
 for (const w of [
-  "Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%",
-  "Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 6%",
-  "Buy ETH when it falls 5% in a day, sell when it's up 4%, stop at 5%",
-  "Buy ETH when it falls 3% in a day, sell when it's up 5%, stop at 4%",
-  "Buy SOL when it falls 3% in a day, sell when it's up 6%, stop at 5%",
-  'Short ETH on the 4 hour chart when the 20 SMA crosses below the 50 SMA, take profit at 6%, stop at 3%',
+  "Buy SOL when it falls 2% in a day, sell when it's up 2%, stop at 2%",
+  "Buy ETH when it falls 2% in a day, sell when it's up 4%, stop at 4%",
 ]) {
   const n = page.getByRole('button', { name: 'New idea' });
   if (await n.count()) await n.click();
   await f.fill(w);
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
-  await page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 400000 });
+  const yes = page.getByRole('button', { name: /^(Yes, test this|Test these days without a final check)$/ });
+  await yes.last().click({ timeout: 60000 });
+  await page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 200000 });
   await page.waitForTimeout(900);
-  const b = page.locator('.lab-answer h2 b'),
-    tone = await b.getAttribute('class'),
-    color = await b.evaluate((e) => getComputedStyle(e).color),
-    h = await page.locator('.lab-answer h2').innerText(),
-    says = (await page.locator('.lab-answer').innerText()).replace(/\n+/g, ' | ');
-  print('[' + tone + ' ' + color + '] ' + says);
-  const kind = h.split(':')[0].slice(0, 14).replace(/\W+/g, '-').toLowerCase();
-  if (!seen.has(kind)) {
-    seen.add(kind);
-    await page.mouse.move(5, 5);
-    await t.snap('h-' + kind, { type: 'png' });
-    await page.getByRole('button', { name: 'Copy the answer' }).click();
-    await page.waitForTimeout(300);
-    print('COPIED ' + (await page.evaluate(() => navigator.clipboard.readText()).catch((e) => String(e))).replace(/\n/g, ' / '));
-  }
+  print('[' + (await page.locator('.lab-answer h2 b').getAttribute('class')) + '] ' + (await page.locator('.lab-answer').innerText()).replace(/\n+/g, ' | '));
 }
 for (const one of await page.locator('.lab-idea').all())
   print('LIST ' + (await one.innerText()).replace(/\n+/g, ' | ') + ' [' + ((await one.locator('.n b').count()) ? await one.locator('.n b').getAttribute('class') : '-') + ']');
+const p = await home('phone'),
+  pp = p.page;
+await pp.goto(kit.PUBLIC + '/lab');
+await pp.locator('.lab-say textarea').waitFor();
+await pp.waitForTimeout(2500);
+await p.snap('d-list', { type: 'png' });
+await pp.locator('.lab-idea').last().click();
+await pp.waitForTimeout(3000);
+print('PHONE ' + (await pp.locator('.lab-answer').innerText()).replace(/\n+/g, ' | '));
+await p.snap('d-few', { type: 'png' });
