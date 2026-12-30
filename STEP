@@ -1,9 +1,7 @@
 globalThis.PR = print; const { l, h } = W;
-// 2: the price goes too old while a stop stands
-const b = await W.rpc('eth_getBlockByNumber', ['latest', false]); await W.rpc('evm_setNextBlockTimestamp', [Number(BigInt(b.timestamp)) + 3 * 3600]); await W.rpc('evm_mine', []); await kit.wait(9000);
-print('phone place', await W.page(h, 'What it allows')); await h.snap('p-old-place');
-print('phone stop', await W.page(h, 'if it falls')); await h.snap('p-old-stop');
-print('mac place', await W.page(l, 'What it allows')); await l.snap('m-old-place');
-print('mac stop', await W.page(l, 'if it falls')); await l.snap('m-old-stop');
-await h.page.goto(kit.PUBLIC + '/'); await kit.wait(4000); print('home', (await kit.squash(h.page.locator('body'))).slice(0, 900)); await h.snap('p-old-home');
-print(JSON.stringify(W.view?.plans?.map((p) => [p.kind, p.state, p.note])));
+await kit.price('ETH', 3030); await kit.wait(14000);
+print('mac stop', await W.page(l, 'if it falls')); await l.snap('m-again-stop');
+print('mac place', (await W.page(l, 'What it allows')).slice(0, 500)); await l.snap('m-again-place');
+print('phone stop', await W.page(h, 'if it falls')); await h.snap('p-again-stop');
+print('phone place', (await W.page(h, 'What it allows')).slice(0, 500)); await h.snap('p-again-place');
+print(new Date().toISOString(), JSON.stringify(W.view?.plans?.map((p) => [p.kind, p.state, p.note])), JSON.stringify(await W.rpc('eth_getBlockByNumber', ['latest', false]).then((b) => new Date(Number(b.timestamp) * 1000).toISOString())), await h.page.evaluate(() => [Intl.DateTimeFormat().resolvedOptions().timeZone, new Date().toString()]));
