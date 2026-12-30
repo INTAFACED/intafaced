@@ -12,6 +12,7 @@ interface KeeperVm {
         address emitter;
     }
 
+    function randomUint(uint256 min, uint256 max) external returns (uint256);
     function addr(uint256 privateKey) external pure returns (address);
     function sign(uint256 privateKey, bytes32 digest) external pure returns (uint8 v, bytes32 r, bytes32 s);
     function deal(address who, uint256 amount) external;
@@ -42,12 +43,15 @@ abstract contract KeeperKit {
     uint256 internal constant DAY = 1 days;
     uint32 internal constant SILENCE = 180 days;
 
-    uint256[3] internal friendKey = [uint256(0xF1), 0xF2, 0xF3];
-    address internal owner = kvm.addr(0xA1);
-    address internal daily = kvm.addr(0xD1);
-    address internal heir = kvm.addr(0xE1);
-    address internal fresh = kvm.addr(0xA2);
-    address internal thief = kvm.addr(0xBAD);
+    // Made afresh on every run: no key stands in the source.
+    uint256[3] internal friendKey = [_key(), _key(), _key()];
+    uint256 internal ownerKey = _key();
+    uint256 internal thiefKey = _key();
+    address internal owner = kvm.addr(ownerKey);
+    address internal daily = kvm.addr(_key());
+    address internal heir = kvm.addr(_key());
+    address internal fresh = kvm.addr(_key());
+    address internal thief = kvm.addr(thiefKey);
     address internal shop = address(0x5409);
     address[] internal friends;
 
@@ -134,6 +138,10 @@ abstract contract KeeperKit {
 
     function _payLater(address to, uint256 amount) internal view returns (bytes memory) {
         return abi.encodeCall(AccountKeeper.paySlowly, (safe, address(usd), to, amount));
+    }
+
+    function _key() internal returns (uint256) {
+        return kvm.randomUint(1, type(uint128).max);
     }
 
     function _signed(uint256 key, bytes32 digest) internal pure returns (bytes memory) {

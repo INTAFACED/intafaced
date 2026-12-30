@@ -168,7 +168,7 @@ contract AccountKeeperTest is KeeperKit {
         bytes memory pay = abi.encodeCall(MockERC20.transfer, (thief, 1));
         bytes[5] memory words = [
             bytes(""),
-            _signed(0xA1, keccak256("anything")),
+            _signed(ownerKey, keccak256("anything")),
             abi.encodePacked(uint256(uint160(address(keeper))), uint256(0), uint8(1)),
             abi.encodePacked(uint256(uint160(address(keeper))), uint256(65), uint8(0), uint256(0)),
             abi.encodePacked(uint256(uint160(owner)), uint256(0), uint8(1))
@@ -355,7 +355,7 @@ contract AccountKeeperTest is KeeperKit {
         address[] memory two = new address[](2);
         bytes[] memory both = new bytes[](2);
         bool first = thief < friends[0];
-        (two[first ? 0 : 1], both[first ? 0 : 1]) = (thief, _signed(0xBAD, digest));
+        (two[first ? 0 : 1], both[first ? 0 : 1]) = (thief, _signed(thiefKey, digest));
         (two[first ? 1 : 0], both[first ? 1 : 0]) = (friends[0], _signed(friendKey[0], digest));
         _no(thief, abi.encodeCall(AccountKeeper.recover, (safe, thief, deadline, two, both)), NOT_ALLOWED);
     }
