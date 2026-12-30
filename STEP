@@ -1,4 +1,3 @@
-globalThis.pane = async () => (await say(420)).replace(/^.*Traded in 24h/, '');
-globalThis.done = async (n, re) => { const t0 = Date.now(); globalThis.was = ''; for (let i = 0; i < n; i++) { await S(900); const s = await pane(); if (s !== globalThis.was) print(Date.now() - t0, s.slice(0, 300)); globalThis.was = s; if (re.test(s)) break; } };
-await holdIt(); await done(20, /You got|Bought|Filled|Done/);
-print(count()); await t.snap('bought2');
+globalThis.form = async (side, way) => { await page.goto(kit.PUBLIC + '/trade', { waitUntil: 'domcontentloaded' }); await page.getByText('Ethereum', { exact: true }).first().click(tm); await b(side).click(tm); await S(900); await page.getByText('From my wallet', { exact: true }).last().click(tm); if (way) await b(way).click(tm); await S(800); };
+await form('Buy', 'Regularly'); await page.locator('input:visible').last().fill('50', tm); await S(1500); await b(/^Review/).click(tm); await S(3000); print((await say(900, 'Buy ETH for')).slice(0, 700)); await t.snap('week-review');
+await holdIt(); await done(22, /It is set|It waits|Next|first/); print(count()); await t.snap('week');
