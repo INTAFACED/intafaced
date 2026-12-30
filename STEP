@@ -1,1 +1,1 @@
-const G = globalThis.__proof; G.out = print; await G.does('ETH', 'buy', 3);
+const G = globalThis.__proof; G.out = print; await G.does('ETH', 'sell', 3);
