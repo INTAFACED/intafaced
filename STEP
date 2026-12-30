@@ -1,5 +1,6 @@
 const lp = await open('laptop'); const p = lp.page; p.setDefaultTimeout(6000);
-await lp.go('/'); await p.waitForTimeout(2000);
-await p.getByRole('button', { name: /Test an idea/ }).first().click(); await p.waitForTimeout(8000);
-const b = await p.locator('body').innerText(); print(b.slice(60,1400).replace(/\n+/g,' | ')); print(p.url().replace(/^https?:\/\/[^/]+/,''));
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' || ').slice(0,900));
+await p.getByRole('button', { name: /Follow the trend/ }).first().click(); await p.waitForTimeout(4000);
+const show = async () => { const b = await p.locator('body').innerText(); print(b.slice(60,900).replace(/\n+/g,' | ')); print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>x.trim()).join(' || ').slice(0,500)); };
+const yes = p.getByRole('button', { name: /Yes|Test it|That.s it/ }).first();
+if (await yes.count()) { await yes.click(); await p.waitForTimeout(12000); }
+await show();
