@@ -1,1 +1,1 @@
-print(secs(), (await txt(t.page, '.fo-looks')).replace(/0x\w+/g,'0x')); print(await t.snap('R-reading'));
+print(secs(), await txt(t.page, '.fo-looks'));
