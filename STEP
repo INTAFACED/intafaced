@@ -1,6 +1,8 @@
-await page.getByRole('textbox').first().fill('Buy BTC on the 1 minute chart when the price closes above the 3 SMA, sell when it closes below, stop at 2%');
-await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.waitForTimeout(5000);
-print((await page.locator('main').last().innerText().catch(()=>page.locator('body').innerText())).slice(0,2000));
-print((await page.getByRole('button').allInnerTexts()).filter(n=>n.trim()).slice(-25));
-await t.snap('lab-readback');
+await page.getByRole('button',{name:'A tenth'}).click();
+await page.waitForTimeout(500);
+await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.getByRole('button',{name:/Let it trade|Go on where/}).waitFor({timeout:90000}).catch(e=>print('no offer button'));
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,3000));
+print((await page.getByRole('button').allInnerTexts()).filter(n=>n.trim()).slice(-20));
+await t.snap('lab-result');
