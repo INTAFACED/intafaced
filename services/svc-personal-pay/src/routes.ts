@@ -5,7 +5,7 @@ import type { App } from './app.js';
 import { leave } from './leave.js';
 import * as links from './links.js';
 import * as payments from './payments.js';
-import { lookUp } from './people.js';
+import { lookUp, nobody, somebody } from './people.js';
 import { outcomeOf } from './outcomes.js';
 import * as repeats from './repeats.js';
 import { inTurn } from './turns.js';
@@ -33,6 +33,13 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
   const idOf = (params: Record<string, string>): string => params.id ?? '';
   const codeOf = (params: Record<string, string>): string => params.code ?? '';
 
+  /** What nobody can be called is asked of no one, and answers as a name that nobody has. */
+  const nameOf = (params: Record<string, string>): string => {
+    const typed = call.handleSchema.safeParse(params.handle);
+    if (!typed.success) throw nobody();
+    return typed.data;
+  };
+
   serve(call.OVERVIEW_READ, async ({ req }) => {
     const me = who(req.headers);
     return overviewOf(app, me.id, (await app.people.me(me)).wallet);
@@ -43,6 +50,11 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
     const me = who(req.headers);
     const typed = call.handleSchema.safeParse(params.handle);
     return (typed.success ? await lookUp(app, me, typed.data) : null)?.lookup ?? { found: false };
+  });
+
+  serve(call.PEOPLE_WALLET, async ({ req, params }): Promise<call.PeopleWallet> => {
+    const { row, changed } = await somebody(app, who(req.headers), nameOf(params));
+    return { handle: row.handle, address: row.wallet, changed };
   });
 
   serve(call.SENDS_CREATE, ({ req, input }) => payments.createSend(app, who(req.headers), input));

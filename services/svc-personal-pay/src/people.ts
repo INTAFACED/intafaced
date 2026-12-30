@@ -225,9 +225,10 @@ export async function askee(
   if (changed?.what === 'other_person' && !asked && changed.sawChange !== saw) throw nameChanged(changed, row.handle);
   return row;
 }
-async function somebody(app: App, who: Who, typed: string) {
+export const nobody = (): Refusal => new Refusal('personal_pay.nobody', 'Nobody here has this name.');
+export async function somebody(app: App, who: Who, typed: string) {
   const found = await lookUp(app, who, typed);
-  if (!found) throw new Refusal('personal_pay.nobody', 'Nobody here has this name.');
+  if (!found) throw nobody();
   const { row, lookup, asked } = found;
   if (lookup.person.me) throw new Refusal('personal_pay.yourself', 'This is you.');
   if (row.wallet === null)

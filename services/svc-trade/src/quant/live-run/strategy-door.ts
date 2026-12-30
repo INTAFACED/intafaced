@@ -453,9 +453,12 @@ export class StrategyDoor {
   private async view(signals: SignalRuns, r: LiveRunRecord, all: readonly LiveRunRecord[]): Promise<RunOut | null> {
     const [terms, limits] = [await signals.store.terms(r), await signals.store.limits(r, this.deps.now())];
     if (!terms || !limits) return null;
-    // Whatever stands on an account now belongs to the newest run on it. One that never began has nothing there, and hides nothing of another one.
+    // Whatever stands on an account now belongs to the newest run on it. One that never began can have got its money before it ended, so the newest of
+    // all tells what is there too, unless another one still runs there. It hides nothing of that other one.
+    const here = all.filter((one) => one.subAccount === r.subAccount && one.venueId === r.venueId);
     const mayHold = (one: LiveRunRecord) => one.startedAt !== null || (one.runId === r.runId && r.state === 'signing');
-    const isNewest = all.find((one) => one.subAccount === r.subAccount && one.venueId === r.venueId && mayHold(one))?.runId === r.runId;
+    const isUsed = here.some((one) => one.state === 'running' || one.state === 'unknown');
+    const isNewest = here.find(mayHold)?.runId === r.runId || (!isUsed && here[0]?.runId === r.runId);
     const state = r.state === 'signing' ? 'waiting' : r.state === 'running' || r.state === 'unknown' ? 'running' : 'over';
     const unread = (what: string) => (error: unknown) => {
       process.stderr.write(

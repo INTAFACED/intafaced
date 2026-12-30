@@ -19,6 +19,12 @@ const holdsOf = ({ worth, coins }: Run): string =>
     ...coins.slice(0, 2).map(({ coin, size }) => `${many(size)} ${coin}`),
     ...(coins.length > 2 ? [`${coins.length - 2} more coins`] : []),
   ].join(' + ');
+const ideasOf = ({ withIdeas }: Run): string =>
+  !withIdeas
+    ? ''
+    : withIdeas.worth === null
+      ? ', and some of it is with ideas that trade by themselves'
+      : `, ${gets(withIdeas.worth)} of it with ideas that trade by themselves`;
 /** In words, because a minus at the end of a line would leave a loss that reads as a gain. */
 const madeOf = (made: Dec): string =>
   sign(made) === 0 ? 'made nothing' : `${sign(made) < 0 ? 'lost' : 'made'} ${makes(made).replace(/^[^$]+/, '')}`;
@@ -68,7 +74,7 @@ function Runs({ runs, now }: { runs: NonNullable<Plug['runs']>; now: RunsNow }):
   return (
     <div className="y-form">
       <p className="y-lead">
-        You have <b>{holdsOf(now.now)}</b> here. It came from us, to trade with at real prices. It isn’t real money.
+        You have <b>{holdsOf(now.now)}</b> here{ideasOf(now.now)}. It came from us, to trade with at real prices. It isn’t real money.
       </p>
       {said ? (
         <p className={said.result === 'done' ? 'y-done' : 'y-wrong'} role={said.result === 'done' ? 'status' : 'alert'}>

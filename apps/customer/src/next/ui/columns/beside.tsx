@@ -1,8 +1,12 @@
-/** While a copied account stands, the total is that account's alone. This says that their own money is still there, how much, and where to find it. */
+/**
+ * What is theirs and not in the total. While a copied account stands, the total is that account's alone. And what somebody gave to an idea that trades
+ * by itself lies in an account of its own. This says how much that is, so that nobody looks for it.
+ */
 import type { JSX } from 'react';
-import { add, isZero } from '../../base/dec.ts';
+import { add, isZero, round } from '../../base/dec.ts';
+import { NOT_YET } from '../../base/known.ts';
 import { inCents } from '../../base/total.ts';
-import { usePart } from '../../base/use-live.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Plug } from '../../plug.ts';
 import { cash, usePlug } from './kit.tsx';
 import { known } from './trail.ts';
@@ -17,9 +21,21 @@ export function besideOf(all: readonly Holding[]): string | null {
     what = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]!;
   return `Your own ${what}${worth ? `, ${cash(worth)},` : ''} ${names.length > 1 ? 'aren’t' : 'isn’t'} counted here`;
 }
+/** Null: no idea of theirs has any money. */
+export function ideasOf(money: { readonly worth: Dec | null; readonly trades: boolean } | null): string | null {
+  if (!money) return null;
+  if (money.worth === null) return 'What your ideas trade with can’t be read right now, and isn’t counted here';
+  const worth = round(money.worth, 2, 'floor');
+  if (isZero(worth)) return null;
+  return money.trades
+    ? `Not counted here: ${cash(worth)} with ideas that trade by themselves`
+    : `Not counted here: ${cash(worth)} from ideas that are over. Bring it back in Test an idea`;
+}
 /** Not `seen`: what lay there at the last visit is no news, and this line can wait for the answer. */
 export function useBeside(plug: Plug): string | null {
-  return known(usePart(plug.holdings, (h) => besideOf(h)));
+  const copied = known(usePart(plug.holdings, (h) => besideOf(h))),
+    ideas = ideasOf(known(useLive(plug.alone?.money ?? NOT_YET)));
+  return copied && ideas ? `${copied}. ${ideas}` : (copied ?? ideas);
 }
 export function Beside({ press }: { press?: () => void }): JSX.Element | null {
   const words = useBeside(usePlug());

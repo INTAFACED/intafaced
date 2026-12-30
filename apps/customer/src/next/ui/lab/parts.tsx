@@ -274,7 +274,7 @@ function Ask({
 export const Lit = ({ of }: { of: string }): JSX.Element => (
   <>
     {minus(of)
-      .split(/(−?\$?\d[\d.,]*\d%?|−?\$?\d%?)/g)
+      .split(/([−+]?\$?\d[\d.,]*\d%?|[−+]?\$?\d%?)/g)
       .map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}
   </>
 );

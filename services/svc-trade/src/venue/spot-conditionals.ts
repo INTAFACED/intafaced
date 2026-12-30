@@ -392,10 +392,14 @@ const sameTerms = (row: SpotConditional, p: Parsed, symbol: string) =>
   row.entryTif === p.entryTif &&
   (row.expireAt?.getTime() ?? null) === (p.expireAt?.getTime() ?? null);
 
+/** The stop of a pair could not be sent. Its target may rest at the exchange all the same. */
+const mayLeaveTarget = ({ kind, status }: SpotConditional): boolean => status === 'failed' && (kind === 'oco' || kind === 'bracket');
+
 /** Whether anything of this row may still buy. Once the buy entry of a pair is filled, what is left of it only sells. */
 const mayBuy = (row: SpotConditional): boolean => {
   const { side, kind, status, exitQuantity, limitPrice } = row;
-  if (exitSideOf(row) === 'buy') return LIVE.includes(status) || (status === 'fired' && (limitPrice !== null || kind === 'oto'));
+  if (exitSideOf(row) === 'buy')
+    return LIVE.includes(status) || (status === 'fired' && (limitPrice !== null || kind === 'oto')) || mayLeaveTarget(row);
   return side === 'buy' && (status === 'entry' || (status === 'cancelling' && exitQuantity === null));
 };
 
@@ -809,28 +813,39 @@ export class VenueSpotConditionals implements AgentUse {
   /** What of theirs may still buy at a price it waits for. What sells, or only guards what was bought, is no part of it. */
   async buysWaiting(userId: string): Promise<readonly { readonly id: string; readonly isOnItsWay: boolean }[]> {
     const rows = (await this.deps.store.listForUser(userId)).filter(mayBuy);
-    const fired = rows.filter(({ status }) => status === 'fired');
+    const isOver = ({ status }: SpotConditional) => status === 'fired' || status === 'failed';
     const resting = new Set(
-      (await mapBounded(fired, SPOT_VIEW_CONCURRENCY, async (row) => ({ row, may: await this.firedStillRests(row) })))
+      (await mapBounded(rows.filter(isOver), SPOT_VIEW_CONCURRENCY, async (row) => ({ row, may: await this.stillRests(row) })))
         .filter(({ may }) => may)
         .map(({ row }) => row.id),
     );
     return rows
-      .filter(({ id, status }) => status !== 'fired' || resting.has(id))
+      .filter((row) => !isOver(row) || resting.has(row.id))
       .map(({ id, status, cancelReason }) => ({
         id,
         isOnItsWay: status === 'cancelling' || (status === 'placing' && cancelReason !== null),
       }));
   }
 
-  private async firedStillRests(row: SpotConditional): Promise<boolean> {
-    const sent = await this.orderOf(row, row.kind === 'oto' ? this.exitKey(row) : spotKeys.fire(row));
-    return sent?.state === 'accepted' && sent.order !== null && !VENUE_ORDER_FINAL[sent.order.status];
+  /** Whether the last order of a row that is over may still be at the exchange. One that nobody can say anything about may. */
+  private async stillRests(row: SpotConditional): Promise<boolean> {
+    const sent = await this.orderOf(row, row.kind === 'oto' || row.status === 'failed' ? this.exitKey(row) : spotKeys.fire(row));
+    if (!sent || sent.state === 'not_sent' || sent.state === 'refused') return false;
+    return sent.state === 'unknown' || sent.order === null || !VENUE_ORDER_FINAL[sent.order.status];
+  }
+
+  /** False: its target could not be taken down. Null: it has none at the exchange. */
+  private async cancelLeftTarget(row: SpotConditional): Promise<boolean | null> {
+    const target = mayLeaveTarget(row) ? await this.orderOf(row, this.exitKey(row)) : null;
+    if (target?.state !== 'accepted' || !target.order || VENUE_ORDER_FINAL[target.order.status]) return null;
+    return this.cancelOnVenue(row, this.exitKey(row));
   }
 
   async cancelBuy(userId: string, id: string): Promise<void> {
     const row = await this.deps.store.get(userId, id);
-    if (row && mayBuy(row)) await this.cancelRowsForStop([row], 'cancelled');
+    if (!row || !mayBuy(row)) return;
+    if (row.status === 'failed') await this.cancelLeftTarget(row);
+    else await this.cancelRowsForStop([row], 'cancelled');
   }
 
   async list(principal: Principal, owner: string): Promise<readonly SpotConditionalView[]> {
@@ -871,14 +886,7 @@ export class VenueSpotConditionals implements AgentUse {
       await this.cancelFiredOrder(row);
       return 'done';
     }
-    if (row.status === 'failed' && (row.kind === 'oco' || row.kind === 'bracket')) {
-      const tp = await this.orderOf(row, this.exitKey(row));
-      if (tp?.state === 'accepted' && tp.order && !VENUE_ORDER_FINAL[tp.order.status]) {
-        await this.cancelOnVenue(row, this.exitKey(row));
-        return 'done';
-      }
-    }
-    return 'final';
+    return (await this.cancelLeftTarget(row)) === null ? 'final' : 'done';
   }
 
   async modify(principal: Principal, id: string, req: { triggerPrice?: unknown; limitPrice?: unknown }): Promise<SpotConditionalView> {
