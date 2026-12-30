@@ -620,11 +620,12 @@ export class StrategyDoor {
     const [terms, limits] = [await signals.store.terms(r), await signals.store.limits(r, this.deps.now())];
     if (!terms || !limits) return null;
     // Whatever stands on an account now belongs to the newest run on it. One that never began can have got its money before it ended, so the newest of
-    // all tells what is there too, unless another one still runs there. It hides nothing of that other one.
+    // all tells what is there too, unless another one still runs there. It hides nothing of that other one, and what is open is only the other one's.
     const here = all.filter((one) => one.subAccount === r.subAccount && one.venueId === r.venueId);
     const mayHold = (one: LiveRunRecord) => one.startedAt !== null || (one.runId === r.runId && r.state === 'signing');
     const isUsed = here.some((one) => one.state === 'running' || one.state === 'unknown');
-    const isNewest = here.find(mayHold)?.runId === r.runId || (!isUsed && here[0]?.runId === r.runId);
+    const holder = here.find(mayHold);
+    const isNewest = holder?.runId === r.runId || (!isUsed && here[0]?.runId === r.runId);
     const state = r.state === 'signing' ? 'waiting' : r.state === 'running' || r.state === 'unknown' ? 'running' : 'over';
     const unread = (what: string) => (error: unknown) => {
       process.stderr.write(
@@ -637,7 +638,7 @@ export class StrategyDoor {
     const later = here.filter((one) => one.createdAt > r.createdAt);
     const [venue, open, figures, worth, madeInAll, asked, events, alertKeySince] = await Promise.all([
       this.deps.door.venue(),
-      isNewest ? signals.holds(r).catch(unread('holds')) : [],
+      isNewest && (!holder || holder.runId === r.runId) ? signals.holds(r).catch(unread('holds')) : [],
       isNewest ? signals.figures(r).catch(unread('figures')) : null,
       isNewest ? signals.worth(r).catch(unread('worth')) : null,
       signals.madeInAll(r, later).catch(unread('made_in_all')),

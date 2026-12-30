@@ -640,7 +640,8 @@ class Story {
     if (now + ms < midnight) return this.w.wait(ms);
     this.w.wait(midnight - now);
     this.madeBefore = new Map();
-    for (const one of [null, ...(await this.places())]) this.madeBefore.set(one ?? '', await this.made(one));
+    for (const one of [null, ...(await this.really(() => this.places()))])
+      this.madeBefore.set(one ?? '', await this.really(() => this.made(one)));
     const isLost = this.r.is(0.25);
     if (!isLost) this.midnights.set(midnight, a(String(this.mark)));
     this.say(`midnight${isLost ? ', and nobody has its price' : ''}`);
