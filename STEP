@@ -1,8 +1,9 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.waitForTimeout(1000);
-const w=page.context().pages().find(p=>p!==page); globalThis;
-print('windows', page.context().pages().length, (await page.locator('dialog[open]').allInnerTexts()).map(x=>x.slice(0,100)));
-const all=async()=>{const out={}; let i=0; for (const pg of page.context().pages()) out[pg===page?'main':'out'+(i++)]=await pg.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')+' @'+Math.round(f.getBoundingClientRect().width)+'x'+Math.round(f.getBoundingClientRect().height))); return JSON.stringify(out)};
-print(await all());
-await t.snap('flat');
-for (const pg of page.context().pages()) print((await pg.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>f.innerText.replace(/\n/g,' ').slice(0,200)))).join(' || '));
+const w=page.context().pages().find(p=>p!==page);
+const fill=async(pg,a,b)=>{const f=pg.locator('form.orderForm'); await f.locator('button',{hasText:/^limit$/}).click(); await pg.waitForTimeout(500); const i=f.locator('input:not([type=checkbox]):visible'); await i.nth(0).fill(a); await i.nth(1).fill(b);};
+await fill(page,'45000','200'); await fill(w,'46000','300');
+const all=async()=>{const out=[]; for (const pg of page.context().pages()) out.push(...await pg.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>(f.ownerDocument.querySelector('.deskWindow')?'OUT ':'MAIN ')+f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')))); return JSON.stringify(out)};
+print('drafted', await all());
+// layout change while one ticket is out
+await page.getByRole('button',{name:'Trading',exact:true}).first().click(); await page.waitForTimeout(2000);
+print('layout Trading', await all());
+await t.snap('layout-trading');
