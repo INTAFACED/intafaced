@@ -113,6 +113,8 @@ export const PLACE = {
   wallet: 'Dollars in your wallet',
   spending: 'Dollars to spend',
   protected: 'Protected money',
+  ideas: 'Your ideas',
+  orders: 'Dollars for orders from your wallet',
 } as const;
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
 /** The four things done most, the same on Home, in Money and under the line. */

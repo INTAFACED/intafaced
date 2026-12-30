@@ -2,6 +2,7 @@
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
  * money has one answer, worked out in one place from the services' own figures. What isn't answered says so and is never empty or zero.
  */
+import { PROTOCOL_PROTECTED_ACCOUNT_WHERE } from '@intafaced/contracts/protocol-protected-account-procedures';
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { pageSession } from '../../features/session/page-session';
@@ -54,7 +55,7 @@ import { lastWeeksOf } from './money/drawn';
 import { drawn, moneyWith } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
-import { createProtectedAccountApi, depositCoin } from '../../features/protocol/plain';
+import { depositCoin } from '../../features/protocol/plain';
 import { askWallet, depositRoute, intoSpending } from './money/reads';
 import { pastComes, standsAnew } from './money/settled';
 import * as called from './money/named';
@@ -79,6 +80,9 @@ import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
 import type { Token } from './protected/view';
+import { asksIdeas, countsIdeas } from './money/ideas';
+import { ideaReads } from './money/ideas-reads';
+import { asksOrdersWallet } from './money/orders-wallet';
 import { asksProtected } from './money/protected';
 import { watchPayLinks } from './pay/link';
 import { createRest } from './rest';
@@ -535,7 +539,7 @@ const PROTECTED_WHERE_MS = 300_000;
 const protectedHere = derive((get): Answer<boolean> => {
   const user = get(userId);
   if (user === null) return { value: false, at: 0 };
-  const load = (signal: AbortSignal) => createProtectedAccountApi(api.read()).where(signal);
+  const load = (signal: AbortSignal) => api.read().call(PROTOCOL_PROTECTED_ACCOUNT_WHERE, undefined, { signal });
   const now = told(get(read(`next-protected-where:${user}`, load, PROTECTED_WHERE_MS)), 'Your protected money can’t be read right now.');
   return map(now, ({ places }) => places.some((one) => one.state === 'ready'));
 });
@@ -547,6 +551,25 @@ asksProtected({
     return is.value ? then.answer(get(protectedMoney.accounts)) : { ...is, value: null };
   }),
   paying: derive((get) => waitsNow(get(protectedPaying))),
+});
+
+asksIdeas(ideaReads);
+
+const FUEL_MS = 15_000;
+asksOrdersWallet({
+  runs: derive((get) => map(then.answer(get(nextDoor)), (rooms) => rooms.some((one) => one.name === 'onchain'))),
+  now: derive((get) => then.answer(get(fromWallet.now))),
+  aside: derive((get) => then.answer(get(fromWallet.aside))),
+  fuel: perKey((of) => {
+    const [address = '', chainId = ''] = of.split(' ');
+    const load = async (): Promise<ApiResult<string>> => {
+      const wei = await nodeFor(address, Number(chainId))?.('eth_getBalance', [address, 'latest']).catch(() => null);
+      return typeof wei === 'string' && /^0x[0-9a-f]+$/i.test(wei)
+        ? { ok: true, data: str(BigInt(wei)) }
+        : { ok: false, reason: 'unreachable', message: 'The network didn’t answer.' };
+    };
+    return derive((get) => told(get(read(`next-orders-fuel:${of}`, load, FUEL_MS)), 'Your wallet for orders can’t be read right now.'));
+  }),
 });
 
 /** What our service watches for this person: price alerts, and orders that wait. Both are one list, read once. */
@@ -1066,30 +1089,32 @@ const plug: Plug = {
     later(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner))),
     owner,
   ),
-  alone: aloneLater(
-    later(async () => {
-      const { createAlone } = await import('./alone');
-      return createAlone({
-        api: () => api.read(),
-        userId,
-        address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
-        venue: () => {
-          const up = access.status();
-          if (!up || up.chainId === null) return null;
-          return { id: up.venue.id, chainId: up.chainId, fee: up.builder && { to: up.builder.address, mostBps: up.builder.feeBps } };
-        },
-        sign,
-        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
-        again: reloadVenueReads,
-        wallets: derive((get) => {
-          const rooms = get(nextDoor);
-          return rooms.is === 'known' ? rooms.value.some((one) => one.name === 'onchain') : null;
-        }),
-        walletActs: kept<boolean>('alone-wallet-acts', false),
-        asks: kept<readonly AloneAsk[]>('alone-asks', []),
-        endWallet: (elsewhere) => fromWallet.endAll(elsewhere),
-      });
-    }),
+  alone: countsIdeas(
+    aloneLater(
+      later(async () => {
+        const { createAlone } = await import('./alone');
+        return createAlone({
+          api: () => api.read(),
+          userId,
+          address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+          venue: () => {
+            const up = access.status();
+            if (!up || up.chainId === null) return null;
+            return { id: up.venue.id, chainId: up.chainId, fee: up.builder && { to: up.builder.address, mostBps: up.builder.feeBps } };
+          },
+          sign,
+          read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
+          again: reloadVenueReads,
+          wallets: derive((get) => {
+            const rooms = get(nextDoor);
+            return rooms.is === 'known' ? rooms.value.some((one) => one.name === 'onchain') : null;
+          }),
+          walletActs: kept<boolean>('alone-wallet-acts', false),
+          asks: kept<readonly AloneAsk[]>('alone-asks', []),
+          endWallet: (elsewhere) => fromWallet.endAll(elsewhere),
+        });
+      }),
+    ),
   ),
   lab: labLater(
     later(async () => {

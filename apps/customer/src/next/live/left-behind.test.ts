@@ -62,7 +62,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'live/lists-kept.ts': 'nobody’s',
   'live/markets/away.ts': 'seen',
   'live/markets/day.ts': 'seen',
-  'live/money/protected.ts': 'goes',
+  'live/money/place-memory.ts': 'goes',
   'live/money/reads.ts': 'stays: a time, for ten minutes, so that money in Spending isn’t taken for gone',
   'live/moves/sending/book.ts': 'stays with its wallet: what was sent and has no answer can’t be sent twice',
   'live/orders/pressed.ts': 'stays with its wallet: what was pressed and never left',
@@ -86,7 +86,7 @@ beforeEach(() => localStorage.clear());
 it('takes away everything of theirs that nobody named as staying', () => {
   const theirs = (who: string) => [
     ...GOES.map((name) => `intafaced.next.${who}.${name.replace('*', 'x')}`),
-    `if.next.protected-at.${who}`,
+    ...['protected-at', 'ideas-at', 'orders-at'].map((name) => `if.next.${name}.${who}`),
     `intafaced.next.${who}.something new`,
     `intafaced.next.${who}:0x12:exchange:own.last-risk`,
     `intafaced.next.${who}:0x12:test.exchange:own.usual-size`,

@@ -63,6 +63,8 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
       state,
       endReason: null,
       permission: 'active',
+      permissionUntil: null,
+      permissionNo: 0,
       restarts: 0,
       nextSeq: 1,
       strategyState: { ticks: 0 },

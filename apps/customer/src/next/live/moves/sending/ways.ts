@@ -53,6 +53,8 @@ export const PLACE: Readonly<Record<Where, string>> = {
   wallet: 'your wallet',
   spending: 'Spending',
   protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
 };
 
 /** What a way out costs: what comes off on its way, and what the exchange takes from the account beside it. Null: it doesn't say. */

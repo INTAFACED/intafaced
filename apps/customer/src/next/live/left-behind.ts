@@ -54,8 +54,8 @@ const NOBODYS: ReadonlySet<string> = new Set(['visitor', 'around', 'film', 'size
  * files are here) is nobody's either.
  */
 const KEY = /^intafaced\.next\.([^.:]+)(?::[^.]*)?\.(.+)$/;
-/** Written the other way round, before there was one way: where their protected money lies. */
-const OTHER = /^if\.next\.(protected-at)\.(.+)$/;
+/** Written the other way round, before there was one way: where their protected money lies, what their ideas trade in, and where their orders wait. */
+const OTHER = /^if\.next\.(protected-at|ideas-at|orders-at)\.(.+)$/;
 
 /** Takes away what everybody but `who` left. Null: nobody is signed in. */
 export function sweep(who: string | null): void {
