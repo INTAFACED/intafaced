@@ -82,6 +82,11 @@ const TEST_SAYS: Readonly<Record<Exclude<TestStands['is'], 'may_run'>, readonly 
     'that test left out a cost that every real trade pays, so its result says nothing about a run. Test it with real costs first. Nothing was started',
     409,
   ],
+  without_trades: [
+    'quant.test_without_trades',
+    'nothing was traded in that test, so it says nothing about a run. Nothing was started',
+    409,
+  ],
   unread: ['quant.test_unread', 'the lab did not answer, so that test can’t be looked at. Nothing was started. Try again in a moment', 503],
 };
 

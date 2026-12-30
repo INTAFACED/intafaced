@@ -153,7 +153,13 @@ describe('the door to strategies that trade by themselves', () => {
 
   /** A lab that answers for one test of one person, and what it was asked with. */
   const TEST_ID = 'test-1';
-  const DONE = { testId: TEST_ID, strategyId: 's-1', state: 'done', trust: { realCosts: true, says: 'more than this service knows' } };
+  const DONE = {
+    testId: TEST_ID,
+    strategyId: 's-1',
+    state: 'done',
+    trust: { realCosts: true, says: 'more than this service knows' },
+    money: { trades: 12 },
+  };
   const STRATEGY = { strategyId: 's-1', notNamed: [] as string[], strategy: { coin: 'BTC', interval: '1m', stopPercent: '1.0' } };
   const lab = async (answer: unknown, { status = 200, strategy = STRATEGY }: { status?: number; strategy?: object } = {}) => {
     const seen: (string | undefined)[] = [];
@@ -174,6 +180,8 @@ describe('the door to strategies that trade by themselves', () => {
     { is: 'without real costs', answer: { ...DONE, trust: { realCosts: false } }, code: 'CONFLICT' },
     { is: 'silent about its costs', answer: { ...DONE, trust: {} }, code: 'CONFLICT' },
     { is: 'without a verdict', answer: { ...DONE, trust: null }, code: 'CONFLICT' },
+    { is: 'without a single trade', answer: { ...DONE, money: { trades: 0 } }, code: 'CONFLICT' },
+    { is: 'without its money', answer: { ...DONE, money: null }, code: 'CONFLICT' },
     { is: 'still running', answer: { ...DONE, state: 'running' }, code: 'CONFLICT' },
     { is: 'another one', answer: { ...DONE, testId: 'test-2' }, code: 'SERVICE_UNAVAILABLE' },
     { is: 'not theirs', answer: { code: 'lab.not_found' }, status: 404, code: 'BAD_REQUEST' },

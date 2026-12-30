@@ -84,6 +84,7 @@ export type LiveRunCode =
   | 'quant.live_test_only'
   | 'quant.live_fund_refused'
   | 'quant.test_without_real_costs'
+  | 'quant.test_without_trades'
   | 'quant.test_not_named'
   | 'quant.test_differs'
   | 'quant.test_unfinished'
