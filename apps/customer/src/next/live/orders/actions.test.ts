@@ -352,7 +352,7 @@ describe('cancel all', () => {
     for (const symbol of [BTC, SOL]) x.place({ symbol, side: 'buy', amount: '1', price: '40' });
     x.faults.set(BTC, 'cancels');
     expect(words(await press(tab, { do: 'cancel', orders: 'all' }))).toBe(
-      "refused: BTC: The exchange didn't cancel that order, so it still rests: cancels are down. | done: Cancel your SOL order at 40.",
+      "refused: BTC: The exchange didn't cancel that order, so it still rests: cancels are down. | done: Your SOL order at 40 is cancelled.",
     );
     x.faults.clear();
     x.place({ symbol: BTC, side: 'buy', amount: '1', price: '30' });
@@ -382,6 +382,40 @@ describe('cancel all', () => {
       };
       expect(await running(tab.send(rev))).toMatchObject({ result: 'refused', words: expected });
     }
+  });
+
+  // Catches: "Cancel your ETH order at 1,400." on the receipt of a cancel that went through, beside another whose answer was lost (#20630).
+  it('says of each cancel that went through that it is cancelled, never the instruction', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.1', 'none', { kind: 'limit', price: '45000' }));
+    await press(tab, open(ETH, 'long', '1', 'none', { kind: 'limit', price: '1400' }));
+    x.faults.set(BTC, 'cut after');
+    const made = await reviewed(tab, { do: 'cancel', orders: 'all' });
+    expect(made.words).toBe('Cancel 2 orders in BTC and ETH.');
+    const lost = words(await running(tab.send(made)));
+    expect(lost).toContain('unanswered: BTC: ');
+    expect(lost).toContain('done: Your ETH order at 1,400 is cancelled.');
+    expect(x.resting()).toEqual([]);
+
+    // Each other shape of a cancel, beside one in another market: several orders, a stop that waited with its entry, a part that filled.
+    const told = async (...drafts: readonly Draft[]) => {
+      const y = exchange();
+      const its = y.tab();
+      for (const draft of drafts) await press(its, draft);
+      return { y, sends: async () => words(await press(its, { do: 'cancel', orders: 'all' })) };
+    };
+    const sol = open(SOL, 'long', '1', 'none', { kind: 'limit', price: '90' });
+    const eth = (price: string, stop = 'none') => open(ETH, 'long', '1', stop, { kind: 'limit', price });
+    expect(await (await told(sol, eth('1400'), eth('1300'))).sends()).toBe(
+      'done: Your SOL order at 90 is cancelled. | done: 2 ETH orders are cancelled.',
+    );
+    expect(await (await told(sol, eth('1400', '1200'))).sends()).toBe(
+      'done: Your SOL order at 90 is cancelled. | done: Your ETH order at 1,400 is cancelled. Its waiting auto-sell at 1,200 also ends.',
+    );
+    const part = await told(sol, eth('1400'));
+    part.y.fill(part.y.resting(ETH)[0]!.venueClientOrderId!, '0.4');
+    expect(await part.sends()).toBe('done: Your SOL order at 90 is cancelled. | done: The rest of your ETH order at 1,400 is cancelled.');
   });
 
   it('sends no more in one action than the exchange takes, and each of them once', async () => {
