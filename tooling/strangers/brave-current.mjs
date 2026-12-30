@@ -207,6 +207,39 @@ async function nativeShortcut(page) {
     await page.keyboard.press('Escape');
     await page.locator('dialog[open] .cmdPanel').waitFor({ state: 'hidden' });
   } else if (result.received || (!result.focused && attempt.status === 0)) failures.push('native shortcut did not open search');
+  return attempt.status === 0 && result.received && result.focused && result.search;
+}
+
+// Windows can deny foreground activation to subsequent processes. Keep one foreground window
+// for these OS shortcuts, then use independent browser profiles for each first trade as before.
+async function foregroundMatrix(page) {
+  await timing(page);
+  const cdp = await page.context().newCDPSession(page);
+  for (const [width, height, deviceScaleFactor] of screens) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor,
+      screenWidth: width,
+      screenHeight: height + 105,
+      mobile: false,
+    });
+    await load(page);
+    const dims = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
+    assert.deepEqual(dims, [width, height, deviceScaleFactor]);
+    const opened = await nativeShortcut(page);
+    if (!opened) failures.push('Windows did not verify Ctrl+K ' + width);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const scan = page.locator('#root .topbar button[aria-label=Scan]').first();
+    await scan.click({ timeout: 8000 });
+    await page.waitForFunction(() => document.querySelector('.topbar .active')?.ariaLabel === 'Scan', null, { timeout: 5000 });
+    const times = await page.evaluate(() => ({ clicked: window.scanClick?.at, active: Math.round(performance.now()) }));
+    report('signed in, direct reload to first Scan ms', width, JSON.stringify(times), 'native shortcut', opened);
+    assert.equal(await scan.getAttribute('aria-pressed'), 'true');
+    await page.locator('#root .topbar button[aria-label="Pro desk"]').first().click();
+    await page.waitForFunction(() => document.querySelector('.topbar .active')?.ariaLabel === 'Pro desk');
+    await chart(page);
+  }
 }
 async function checkKeys(page) {
   const at = Date.now();
@@ -405,6 +438,7 @@ async function run(test, dimensions) {
   const [width, height, deviceScaleFactor] = dimensions;
   report('start', test, ...dimensions);
   let context;
+  const issuesAtStart = failures.length;
   try {
     context = await launch({ width, height, deviceScaleFactor });
     context.setDefaultTimeout(20000);
@@ -458,12 +492,13 @@ async function run(test, dimensions) {
           await page.bringToFront();
           assert.ok(parseMoneyUnits((await ask('/balances')).find((b) => b.asset.startsWith('USDC')).free) > 0n);
           if (test === 'soak') await session(page, 120);
+          else if (test === 'native') await foregroundMatrix(page);
           else await firstTrade(page, ask, test === 'Home', test === 'held');
         },
         context,
       );
     }
-    report('passed', test, ...dimensions);
+    report(failures.length === issuesAtStart ? 'passed' : 'completed with failures', test, ...dimensions);
   } catch (e) {
     report('FAILED', test, ...dimensions, ...trace(e));
     failures.push(test + ' ' + width);
@@ -486,6 +521,7 @@ else if (process.argv[2] === 'keyboard') {
   for (const screen of screens) await run('held', screen);
 } else {
   await run('Home', screens[1]);
+  await run('native', screens[0]);
   for (const screen of screens) await run('navigation', screen);
   for (const screen of screens) await run('desk', screen);
 }
