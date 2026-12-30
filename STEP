@@ -1,2 +1,3 @@
-await page.getByRole('button',{name:'$100',exact:true}).first().click(); await page.waitForTimeout(1500); await t.snap('move100');
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).join(' | ').slice(-600));
+await page.getByRole('button',{name:/^Review/}).click(); await t.draws(30); await page.waitForTimeout(1500); await t.snap('review'); 
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).join(' | ').slice(-500));
+const b = page.getByRole('button',{name:/^(Send|Move|Confirm|Withdraw)/}).last(); print(await b.innerText()); await b.click(); await page.waitForTimeout(30000); await t.snap('moved'); print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900));
