@@ -1,7 +1,7 @@
-await page.getByRole('button',{name:/^Order from your own wallet/}).click().catch(e=>print(e.message.slice(0,200)));
-await kit.wait(6000);
+await page.getByRole('button',{name:'Buy',exact:true}).last().click({timeout:8000}).catch(e=>print(e.message.slice(0,200)));
+await kit.wait(3000);
 print(page.url());
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
-print(JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,900));
-print('boxes', JSON.stringify(await page.getByRole('textbox').evaluateAll(a=>a.map(x=>[x.getAttribute('aria-label')||x.labels?.[0]?.innerText, x.value]))));
-await t.snap('fw-ticket');
+print(JSON.stringify(await page.getByRole('radio').or(page.getByRole('tab')).allInnerTexts()).slice(0,300));
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200));
+print('wallet choice', await page.getByText('From my wallet').count());
+await t.snap('fw-buy');
