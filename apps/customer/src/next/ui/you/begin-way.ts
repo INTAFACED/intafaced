@@ -14,7 +14,7 @@ export function useBegin(): { readonly name: string; readonly more: string; read
   const { worth, coins } = now.now;
   return {
     name: `Get ${whole(now.least)} or more from us`,
-    more: 'to trade with. It isn’t real money',
+    more: 'It isn’t real money',
     first: worth !== null && cmp(worth, LEAST_ORDER) < 0 && coins.length === 0,
   };
 }

@@ -1805,6 +1805,10 @@
   & + & {
     margin-top: 6px;
   }
+  /* It comes before the address once there is nothing left to trade with. */
+  & + .m-in {
+    margin-top: 18px;
+  }
   & span {
     flex: 1;
     min-width: 0;

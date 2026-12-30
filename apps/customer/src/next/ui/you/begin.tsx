@@ -10,7 +10,7 @@ import { useWhy } from '../columns/state.tsx';
 import { Mark, Press } from './bits.tsx';
 import { Row } from './parts.tsx';
 
-const USUAL: readonly Dec[] = ['1000', '10000', '50000', '100000', '1000000'];
+const USUAL: readonly Dec[] = ['1000', '10000', '100000', '1000000'];
 
 /** What stands in an account: its dollars, and its coins by their amount, because they aren't in the dollars. */
 const holdsOf = ({ worth, coins }: Run): string =>

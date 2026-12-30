@@ -65,6 +65,7 @@ export function AddMoney(): JSX.Element {
             {w.takes ? <Fact name="Takes about">{w.takes} seconds</Fact> : null}
           </div>
         ))}
+        {begin?.first ? null : again}
         <Part name="You have it already" />
         <Row
           id="wallet"
@@ -73,7 +74,6 @@ export function AddMoney(): JSX.Element {
           name="From your wallet to trading"
           b={own?.most ? gets(own.most) : ''}
         />
-        {begin?.first ? null : again}
         {plug.mode === 'practice' && plug.money?.pretend ? (
           <Row id="play" press={() => void plug.money!.pretend!('deposit')} face={<Sign of="go" />} name="Let some dollars arrive" />
         ) : null}
