@@ -1,5 +1,10 @@
 t = await home('phone'); page = t.page;
-await t.go('/markets'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/BANANA/}).or(page.getByRole('link',{name:/BANANA/})).first().click(); await page.waitForTimeout(4000);
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:'Markets',exact:true}).or(page.getByRole('link',{name:'Markets',exact:true})).first().click(); await page.waitForTimeout(3000);
+print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1200));
+const row = page.locator('button:visible, a:visible').filter({hasText:'BANANA'});
+print('rows', await row.count(), await row.allInnerTexts().then(a=>a.slice(0,5)));
+for (const r of await row.all()) { if (await r.click({timeout:4000}).then(()=>true,()=>false)) break; }
+await page.waitForTimeout(4000);
 print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900));
 await t.snap('phone-banana');
