@@ -1,5 +1,6 @@
 const flat = async (l) => (await l.innerText({ timeout: 3000 }).catch(() => 'not there')).replace(/\s+/g, ' ');
 const p = await home('phone');
+await p.page.goto(new URL(page.url()).origin + '/lab'); await p.page.locator('.lab-idea').first().click({ timeout: 20000 });
 const done = (pg) => pg.locator('.lab-answer h2 b').waitFor({ timeout: 45000 });
 await done(p.page); print('PHONE ' + (await flat(p.page.locator('.lab-answer')))); await p.snap('phone-answer');
 for (const words of ["Buy ETH on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%", "Short ETH on the 1 hour chart when the 20 SMA crosses below the 50 SMA, take profit at 6%, stop at 3%"]) {
