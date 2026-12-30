@@ -1,10 +1,7 @@
-await fresh(); await page.getByRole('textbox', { name: /They get/ }).click(); await page.keyboard.type('2');
-await page.getByRole('button', { name: 'By link' }).click(); await t.draws(20);
-await page.getByRole('textbox', { name: 'For', exact: true }).fill('Snack'); await t.draws(20);
-await page.getByRole('textbox', { name: 'For', exact: true }).press('Enter'); await t.draws(60); await kit.wait(2500); await t.draws(20);
-await hold('Hold to make the link'); await kit.wait(15000); await t.draws(30);
-await page.evaluate(() => { navigator.clipboard.writeText = async (s) => { window.__copied = s; }; });
-await page.getByRole('button', { name: /Copy the link/ }).click(); await t.draws(20);
-globalThis.LINK2 = await page.evaluate(() => window.__copied); print('got link', !!LINK2);
-await page.getByRole('button', { name: 'Take back', exact: true }).click(); await t.draws(30); await kit.wait(2000); await t.draws(20);
-print('--- take back'); print(await side(page, 500)); print((await kit.pressable(page)).split('button "Save it as a file"')[1]);
+await B.go('/activity'); await B.draws(10);
+await B.page.goto(globalThis.LINK2); await kit.wait(5000); await B.draws(60); await kit.wait(3000); await B.draws(30);
+let txt = await B.page.locator('body').innerText(); let i = txt.search(/sends you|Money for you/); print('--- B opens taken-back link'); print(txt.slice(Math.max(0, i - 80), i + 300)); await B.snap('b-link2');
+await B.page.goto(globalThis.LINK); await kit.wait(5000); await B.draws(60); await kit.wait(3000); await B.draws(30);
+txt = await B.page.locator('body').innerText(); i = txt.search(/sends you|Money for you/); print('--- B opens collected link'); print(txt.slice(Math.max(0, i - 80), i + 300));
+await t.go('/activity'); await t.draws(10); await t.go('/money'); await t.draws(30); await kit.wait(3000); await t.draws(20);
+txt = await page.locator('body').innerText(); i = txt.indexOf('Between you and others'); print('--- A list'); print(txt.slice(i, i + 700)); await t.snap('a-list');
