@@ -1,12 +1,8 @@
-const type = async (line) => {
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
-  await page.keyboard.press('Control+K'); await page.waitForTimeout(200);
-  await page.keyboard.press('Control+A'); await page.keyboard.type(line); await page.waitForTimeout(350);
-  return page.evaluate(() => (document.activeElement?.value ?? '?') + ' :: ' + ([...document.querySelectorAll('[role=option]')].slice(0, 3).map((e) => e.textContent.slice(0, 80)).join(' || ') || 'none'));
+const run = async (line) => {
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
+  await page.waitForTimeout(150); await page.keyboard.press('Control+K'); await page.waitForTimeout(200);
+  await page.keyboard.press('Control+A'); await page.keyboard.type(line); await page.waitForTimeout(300); await page.keyboard.press('Enter');
 };
-for (const l of ['link 5m with depth', 'link scanner', 'btc 1m with order flow', 'link', 'long eth $100 stop 2%', 'btc link 5m with trade flow', 'depth', 'btc 1m without depth']) print(l + ' => ' + (await type(l)));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.long('BTC', 1000, { stop: 47000 }).then(() => print('trade ok'), (e) => print('trade failed ' + String(e).slice(0, 300)));
-await page.locator('[data-box]').first().isVisible().then((v) => v || page.getByRole('button', { name: 'Open the desk' }).click());
-await page.waitForSelector('[data-box]:visible', { timeout: 15000 });
-await type('btc 1m 15m 4h with scanner, depth and trade flow'); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('open-trade');
+await run('btc 1m 15m 4h with book'); await page.waitForTimeout(3500); await t.snap('book');
+await run('btc 1m 15m 4h with depth'); await page.waitForTimeout(3500); await t.snap('depth');
+print(await page.evaluate(() => JSON.stringify([...document.querySelectorAll('[data-box^=chart]')].map((e) => [e.dataset.box, e.innerText.replace(/\s+/g, ' ').slice(0, 160)]))));
