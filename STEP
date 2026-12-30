@@ -1,9 +1,8 @@
 const read = () => page.evaluate(()=>[...document.querySelectorAll('section.panel.ticket')].map(s=>({m:s.dataset.market, side:s.querySelector('.side [aria-pressed=true]')?.textContent, inputs:[...s.querySelectorAll('input')].filter(i=>i.type==='text'||i.inputMode).map(i=>i.value), kept:s.querySelector('.keptDraft')?.textContent??null})));
-const rv = page.getByRole('dialog',{name:/^Review/});
-if (!await rv.count()) { await page.locator('section.panel.ticket').nth(0).getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(1500); }
-await rv.getByRole('button',{name:/^Confirm/}).click(); await page.waitForTimeout(6000);
-print('after confirm', await read()); await t.snap('sent');
+await page.getByRole('button',{name:/^Done/}).click(); await page.waitForTimeout(1000);
 const wl = (c)=>page.getByRole('button',{name:new RegExp('^'+c+' [\\d,.]+ [+−]')}).first();
 await wl('ETH').click(); await page.waitForTimeout(1500); await wl('BTC').click(); await page.waitForTimeout(2500);
 print('after switch', await read()); await t.snap('sent-back');
 print((await page.getByRole('tablist').last().innerText()).replace(/\n/g,' '));
+print(await t.close('BTC')); await page.waitForTimeout(2000);
+print(await page.evaluate(()=>document.body.innerText.match(/Positions\s*\d+\s*Open orders\s*\d+/)?.[0]));
