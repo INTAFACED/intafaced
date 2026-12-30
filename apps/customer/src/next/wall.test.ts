@@ -196,6 +196,7 @@ const oldBehind = exactly((src, reads) => {
   const queue = start.map((file) => ({ file, way: name(file) }));
   for (let at = queue.shift(); at; at = queue.shift()) {
     const { found: loads, globs } = reads(at.file);
+    const dir = dirname(at.file);
     for (const { from, line } of globs) {
       // from the new front it may only reach the new front, which is walked whole; from any other file nothing is known
       const inside = from.startsWith('.') && at.file.startsWith(next) && join(dirname(at.file), from).startsWith(next);
@@ -207,7 +208,7 @@ const oldBehind = exactly((src, reads) => {
         if (OLD_PACKAGE.test(from) || from.startsWith('(')) found.push(way + from);
         continue;
       }
-      const { file } = targetOf(dirname(at.file), from);
+      const { file } = targetOf(dir, from);
       if (!file) {
         found.push(`${way}${from} (no such file)`);
         continue;
@@ -277,12 +278,13 @@ const layerInversions = exactly((src, reads) => {
     const fromLayer = layerOf(one);
     const forbidden = fromLayer ? LAYER_WALL[fromLayer] : undefined;
     if (!forbidden) continue;
+    const dir = dirname(file);
     for (const { from, line } of reads(file, true).found) {
       if (!from.startsWith('.')) continue;
-      const { path, file: there } = targetOf(dirname(file), from);
+      const { path, file: there } = targetOf(dir, from);
       const target = there ?? path;
       if (!target.startsWith(next)) continue;
-      const toLayer = layerOf(relative(next, target));
+      const toLayer = layerOf(within(next, target));
       if (toLayer && forbidden.has(toLayer)) found.push(`${one}:${line} (${fromLayer} -> ${toLayer}) -> ${from}`);
     }
   }
@@ -652,7 +654,8 @@ const RAW_ORDER_STATUSES = new Set(['open', 'partially_filled']);
 const ORDER_COMPARED = compared('status', 'open|partially_filled');
 /** No raw `.status === 'open'` / `'partially_filled'` comparisons in `next/`; must use `isVenueOrderWorking` / `isVenueOrderFinal`. */
 const rawVenueOrderStatus = wall(
-  (text) => ['partially_filled', '"open"', "'open'"].some((word) => text.includes(word)) && ORDER_COMPARED.test(text),
+  (text) =>
+    text.includes('status') && ['partially_filled', '"open"', "'open'"].some((word) => text.includes(word)) && ORDER_COMPARED.test(text),
   ({ rel, walk, lineAt }, found) => {
     walk((one) => {
       if (one.type !== 'BinaryExpression' || !['===', '!==', '==', '!='].includes(one.operator ?? '')) return;
