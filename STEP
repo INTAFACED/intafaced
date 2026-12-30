@@ -1,4 +1,4 @@
-globalThis.PR = print; const { l } = W; W.h = await home('phone'); const h = W.h; await kit.wait(2000); print(h.page.url(), 'in:', await W.pane(h)); await h.snap('phone-in-again');
-await W.page(l, 'What it allows'); await l.snap('mac-allows'); const pl = () => kit.squash(l.page.locator('.fw-place').last()); const press = async (n, name, secs) => { await l.page.getByRole('button', { name: n }).last().click(); let was = ''; for (let i = 0; i < secs; i += 2) { await kit.wait(2000); const s = await pl(); if (s !== was) print(name, i + 2, s); was = s; } };
-await press('Take away what nothing needs', 'spare', 16); await W.now('spare');
-await press('Take everything away', 'nothing', 16); await W.now('nothing'); await l.snap('mac-nothing-allowed');
+globalThis.PR = print; const { l, h } = W;
+print('stop page', await W.page(h, '1 ETH if it falls to $2,700')); await h.snap('phone-notallowed');
+await kit.price('ETH', 2650); await kit.wait(10000); await W.now('2650, nothing allowed'); print(await W.top(h)); await kit.price('ETH', 2790); await kit.wait(8000); await W.now('back');
+const a = h.page.getByRole('button', { name: 'Allow it again' }); print('allow again', await a.count()); if (await a.count()) { await a.last().tap(); await W.follow(h, 'phone-allowed-again', 30); await W.now('allowed again'); }
