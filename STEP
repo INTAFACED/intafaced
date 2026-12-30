@@ -1,10 +1,4 @@
-await page.setViewportSize({width:1440,height:900}); await page.waitForTimeout(2500);
-const tb = await page.locator('.box[data-box="chart1"] .tools').boundingBox(); await page.mouse.move(tb.x+200, tb.y+tb.height/2);
-await page.keyboard.press('Control+k'); await page.keyboard.type('sol'); await page.waitForTimeout(900);
-const d = page.locator('dialog[open]'); print({focus: await page.evaluate(()=>document.activeElement.value), card:(await d.locator('button.pricecard').innerText()).replace(/\s+/g,' ')});
-await t.snap('s-1440'); await page.keyboard.press('Escape'); await page.waitForTimeout(400); print({open: await d.count()});
-const ph = await home('phone');
-await ph.page.waitForTimeout(2000);
-await ph.page.getByRole('combobox').first().click(); await ph.page.keyboard.type('sol'); await ph.page.waitForTimeout(1500);
-print((await ph.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,350));
-await ph.snap('s-phone');
+t = await home('laptop'); page = t.page;
+await page.getByRole('button',{name:/Protect your money/}).first().click(); await page.waitForTimeout(4000);
+print(page.url()); print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
+await t.snap('p-offer');
