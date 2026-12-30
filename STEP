@@ -1,16 +1,12 @@
-const sent = []; const on = (r) => { if (r.method()==='POST') sent.push(new URL(r.url()).pathname); }; page.on('request', on);
-await page.setViewportSize({width:1366,height:768}); await page.waitForTimeout(2000);
+await page.setViewportSize({width:2200,height:1500}); await page.waitForTimeout(2000);
 const d = page.locator('dialog.window.ink');
 const out = [];
-for (const [q,shot] of [['long sol 50% no stop','say-nostop'],['long sol 25% stop 58 5x','say-small'],['long sol risk 1% of available',null],['long sol risk 1% of notional',null],['long sol risk 150% stop 58',null]]) {
+for (const [q,shot] of [['long sol risk 1% of available stop 58','say-avail'],['long sol risk 1% of notional stop 58',null],['long sol risk 1% of my free balance stop 58',null],['long sol risk 1% of margin stop 58',null],['long sol 1% of equity stop 58',null]]) {
   await page.keyboard.press('Control+k'); await d.waitFor({state:'visible'}); await page.waitForTimeout(400);
-  const i = d.locator('input').first(); await i.fill(q); await page.waitForTimeout(1500);
-  out.push(`>>> ${q}\n${(await d.innerText()).replace(/\n/g,' | ').slice(0,500)}`);
+  const i = d.locator('input').first(); await i.fill(q); await page.waitForTimeout(1800);
+  out.push(`>>> ${q}\n${(await d.innerText()).replace(/\n/g,' | ').slice(0,450)}`);
   if (shot) out.push(await t.snap(shot));
-
-  if (await d.isVisible()) { const x = d.locator('input').first(); if (await x.isVisible()) await x.fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+  await i.fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
   if (await d.isVisible()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
 }
-out.push('posts while asking: ' + JSON.stringify([...new Set(sent)]));
-page.off('request', on);
 print(out.join('\n'));
