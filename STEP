@@ -1,6 +1,13 @@
-t = await home();
-page = t.page;
+await page.keyboard.press('Enter');
+await page.waitForTimeout(9000);
+await t.snap('s2-first-enter-laptop');
+const body = await page.locator('body').innerText();
+print({ list: body.includes('What trades without you'), testIdea: body.includes('Test an idea'), url: page.url().replace(/\?.*/, '') });
+print(body.slice(0, 600));
+await t.go('/');
+await page.waitForTimeout(2000);
 await t.ask('stop everything');
-await page.waitForTimeout(6000);
-await t.snap('s1-first-ask');
-print((await page.locator('main').innerText()).slice(0, 700));
+await page.keyboard.press('Enter');
+await page.waitForTimeout(5000);
+await t.snap('s3-second-laptop');
+print({ second: (await page.locator('body').innerText()).includes('What trades without you') });
