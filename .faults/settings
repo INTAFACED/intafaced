@@ -1,0 +1,4 @@
+SEED=101
+PER=12
+CLEAN=1
+TESTS=src/next/laws-told.test.tsx
