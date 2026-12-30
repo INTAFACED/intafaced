@@ -38,6 +38,9 @@ g.w = async (label) => { const print=(...a)=>g.P(...a); for (const x of [t,g.ph]
   print('## '+L+' HOME '+g.cut(s,'Everything you have',null,90)); print('  DAY '+g.cut(s,'In the last 24 hours','What you own',420)); print('  OWN '+g.cut(s,'What you own','Markets in',700)); print('  DOORS '+g.cut(s,'More you can do',null,330)); await x.snap(label+'-home',{fullPage:true});
   for (const q of ['how much do i have',"what's open",'what can i lose today','am i safe']) { const r=await x.ask(q).catch(kit.why); print('  Q '+q+' -> '+g.oneLine(String(r),460)); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); }
   await x.go('/money'); await x.settle(); await kit.wait(2500); s=await g.see(p); print('  MONEY '+g.oneLine(g.sumsOf(s).slice(0,16).join(' ; '),900)); await x.snap(label+'-money',{fullPage:true});
-  s=await g.act(x); print('  ACT '+g.oneLine(s.slice(s.indexOf('Everything you have')),500)); }
+  s=await g.act(x); print('  ACT '+g.oneLine(s,700)); }
  await t.go('/trade/futures'); await kit.wait(3500); print('  DESK '+(await g.see(page)).split('\n').filter(x=>/account|Account|Equity|In trading|Dollars/.test(x)).concat(g.sumsOf(await g.see(page)).filter(x=>/account|total|Account|equity|trading|free/i.test(x))).join(' | ').slice(0,500)); await t.snap(label+'-desk'); };
-await g.w('w4-weekly');
+await g.protect(g.ph,[g.b.handle,g.c.handle,g.d.handle],print); await g.sendIn(g.ph,70,print);
+
+await g.w('w5-protected');
+for (const x of [t,g.ph]) { print('ACT '+x.size+' '+g.oneLine(await g.act(x),1500)); await x.snap('w5-activity',{fullPage:true}); }
