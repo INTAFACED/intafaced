@@ -1,12 +1,7 @@
 page.setDefaultTimeout(15000);
-await page.goto(new URL('/lab', page.url()).href);
-await page.waitForTimeout(5000);
-print(page.url()); print((await page.locator('main').innerText()).slice(0,1500));
-print(await page.locator('textarea, input, select').evaluateAll(es => es.map(e => `${e.tagName} ${e.getAttribute('aria-label')} ${e.getAttribute('placeholder')} ${e.value}`)));
-print(await page.locator('main button').allInnerTexts());
-await t.snap('lab-empty');
-await page.goto(new URL('/follow', page.url()).href);
-await page.waitForTimeout(5000);
-print(page.url()); print((await page.locator('main').innerText()).slice(0,1500));
-print(await page.locator('main input').evaluateAll(es => es.map(e => `${e.getAttribute('aria-label')} ${e.getAttribute('placeholder')}`)));
-await t.snap('follow-empty');
+const box = page.getByRole('textbox', { name: /Your idea/ });
+await box.fill('buy sui when it falls 5% in a day on the 4 hour chart, sell when it is up 3%, stop at 4%');
+await page.getByRole('button', { name: 'Read it back to me' }).click();
+await page.waitForTimeout(6000);
+print((await page.locator('main.lab').innerText()).slice(0,2000));
+await t.snap('lab-sui-readback');
