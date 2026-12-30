@@ -1,20 +1,5 @@
-await t.page.bringToFront().catch(()=>{});
-globalThis.right = async (re) => { for (const l of await page.getByRole('button',{name:re}).all()) { const b = await l.boundingBox(); if (b && b.x>1040) { await l.click(); return true; } } return false; };
-globalThis.hold = async () => { const h = page.getByRole('button',{name:/Hold to/}).last(); const box = await h.boundingBox({timeout:8000}); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up(); };
-globalThis.open_ = async () => {
-  await page.getByRole('button',{name:/^Back/}).first().click({timeout:3000}).catch(()=>{});
-  await t.go('/money'); await page.waitForTimeout(3000);
-  await page.getByRole('button',{name:'Pay somebody'}).first().click(); await page.waitForTimeout(3000);
-};
-await open_();
-await page.getByRole('textbox',{name:'To',exact:true}).fill('@'+n1);
-await page.getByRole('textbox',{name:/They get/}).fill('1.01');
-await page.waitForTimeout(3000);
-print(await right(new RegExp(n1)));
-await page.getByRole('button',{name:/^Review/}).click({timeout:8000}); await page.waitForTimeout(7000);
-await hold(); await page.waitForTimeout(18000);
-await t.snap('paid-first-name');
-print((await kit.squash(page.locator('body'))).match(/\$1\.01.{0,100}/)?.[0]);
-await rename(n2);
-await p_();
-async function p_(){ const b=globalThis.b,p=b.page; await p.getByRole('textbox',{name:'Others see'}).fill(n2); await p.waitForTimeout(2500); await p.getByRole('button',{name:'Take it'}).click(); await p.waitForTimeout(8000); await b.snap('renamed'); print('renamed shows', (await kit.squash(p.locator('body'))).includes(n2)); }
+const b=globalThis.b, p=b.page;
+await p.getByRole('button',{name:n1,exact:true}).click(); await p.waitForTimeout(5000);
+await b.snap('name-open');
+print(await p.getByRole('textbox').evaluateAll(x=>x.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder).join(' | ')));
+print(await p.getByRole('button').evaluateAll(x=>x.filter(e=>e.offsetParent && e.getBoundingClientRect().x>1000).map(e=>e.innerText.replace(/\s+/g,' ')).join(' | ')));
