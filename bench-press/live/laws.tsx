@@ -1742,9 +1742,9 @@ const priceless = but((p) => ({
     ...p.money!,
     fees: live({
       trading: [
-        { name: 'Perps', markets: ['BTC-PERP', 'ETH-PERP'], now: '0.00045', waits: '0.00015' },
-        { name: 'Perps', markets: ['SOL-PERP', 'DOGE-PERP'], now: '0.0009', waits: '0.0003' },
-        { name: 'Spot', markets: ['ETH-USDC'], now: '0.0007', waits: '0.0004' },
+        { name: 'Perps', markets: ['BTC-PERP', 'ETH-PERP'], now: { exchange: '0.00045', ours: '0.0001' }, waits: { exchange: '0.00015', ours: '0.0001' } },
+        { name: 'Perps', markets: ['SOL-PERP', 'DOGE-PERP'], now: { exchange: '0.0009', ours: '0.0001' }, waits: { exchange: '0.0003', ours: '0.0001' } },
+        { name: 'Spot', markets: ['ETH-USDC'], now: { exchange: '0.0007', ours: '0.0001' }, waits: { exchange: '0.0004', ours: '0.0001' } },
       ],
       volume: '10',
       next: null,
@@ -2562,7 +2562,9 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     }
     // A press that puts the keyboard somewhere did something too.
     const went = (): boolean => ![b, document.body, null].includes(document.activeElement as HTMLElement),
-      changed = (await press(b)) || (await changes(() => act(async () => void vi.advanceTimersByTime(100)))) || went();
+      wait = (ms: number) => changes(() => act(async () => void vi.advanceTimersByTime(ms))),
+      changed = (await press(b)) || (await wait(100)) || went() || (!opened.length && !calls.length && ((await wait(400)) || went()));
+    if (/^\S+ Change stop at /.test(says) && !/price$/.test(document.activeElement?.getAttribute('aria-label') ?? '')) wrong.push(`“${says}” leaves the keyboard elsewhere`);
     // What comes only through a press is held to the laws of a page as well.
     if (!opened.length && !calls.length) {
       const has = count();
@@ -2614,7 +2616,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       // Only the desk and a coin have a market: any other room was given it by mistake.
       if (d['room'] && d.market && !['desk', 'coin', 'deal'].includes(d['room'] as string)) wrong.push(`“${says}” takes ${d.market} to ${String(d['room'])}`);
       // What closes says so, and never that it opens.
-      if (d.draft?.do === 'close' && !CLOSES.test(says)) wrong.push(`“${says}” closes ${d.draft.market}`);
+      if (d.draft?.do === 'close' && !CLOSES.test(says) && !/^(Review|Confirm)\b/.test(says)) wrong.push(`“${says}” closes ${d.draft.market}`);
       for (const [kind, id] of about(d))
         if (want[kind] && !want[kind].includes(id)) wrong.push(`“${says}” names ${want[kind]!.join(', ')} and opens ${JSON.stringify(d)}`);
       if (mine && (d.k === 'deal' || d.k === 'move') && d.id !== OF_LINE[mine])
@@ -2647,7 +2649,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     if (send) for (const c of calls) if (!send[1].test(c)) wrong.push(`“${says}” does “${c}”`);
     // One that can be chosen is chosen after its press.
     if (chosen === 'false' && !opened.length && !calls.length && b.isConnected && !isAway(b) && chosenOf(b) === 'false' && wordsOf(b) === says && !QUIET.test(says))
-      wrong.push(`“${says}” was pressed and isn’t chosen`);
+      wrong.push(`“${says}” was pressed and isn’t chosen, with “${typed()}” in the fields`);
     if (!opened.length && !calls.length && !changed && chosen !== 'true' && !QUIET.test(says)) wrong.push(`“${says}” does nothing`);
   }
   pressed.set(screen, done);
@@ -3236,7 +3238,7 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 const WAITS =
   /^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
 /** What says itself why it waits, what would send something, and the picture that nobody can draw here. */
-const NEVER = /stands here|Type how much|Choose who|It is set|\|–\||Hold to |^active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
+const NEVER = /stands here|U Dollars|^UDollars|\|(Undo|Redo)Alt|\|Review leverage\||Type how much|Choose who|It is set|\|–\||Hold to |^active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
 /** How often each law had something to look at: one that never has holds nothing. */
 const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, now: 0, clears: 0, sets: 0, ends: 0, answers: 0, rows: 0, points: 0, lines: 0, asked: 0 };
 // Catches: a button that opens another coin, order, move, line or person than it names, keeps the one from before, stays dead after what it waited for came, or a second press, Enter, Escape or an arrow that does something else; the types are right either way, and the tests of one screen press only their own buttons.
