@@ -1,7 +1,12 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button',{name:'← Home'}).click().catch(()=>{}); await page.waitForTimeout(500);
-await page.getByRole('button',{name:/Test an idea/}).first().click(); await page.waitForTimeout(800);
-await page.getByRole('button',{name:/On DOGE/}).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(3000);
-await t.snap('start-form');
+const picks=()=>page.locator('.picks:visible').evaluateAll(a=>a.map(p=>[...p.querySelectorAll('button')].map(b=>b.innerText.replace(/\n/g,' ')+'['+Math.round(b.getBoundingClientRect().height)+(b.getAttribute('aria-pressed')==='true'?',on':'')+']').join(' · ')));
+const vals=()=>page.locator('input:visible').evaluateAll(a=>a.filter(i=>i.type!=='checkbox').map(i=>i.value));
+print('at first', await picks(), await vals());
+await page.locator('.picks:visible').first().getByRole('button',{name:/A tenth/}).click(); await page.waitForTimeout(600);
+print('after money', await picks(), await vals());
+await page.locator('.picks:visible').nth(1).locator('button').last().click(); await page.waitForTimeout(500);
+await page.locator('.picks:visible').nth(2).locator('button').nth(1).click(); await page.waitForTimeout(400);
+await page.locator('.picks:visible').nth(3).locator('button').nth(1).click(); await page.waitForTimeout(800);
+print('filled', await picks(), await vals());
+await t.snap('filled');
 const x=await page.locator('body').innerText(); print(x.slice(0,2600));
