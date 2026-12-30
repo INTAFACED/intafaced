@@ -1,4 +1,11 @@
 globalThis.P = print;
 const q = two.page;
-print('BTNS ' + JSON.stringify(await q.getByRole('button').allInnerTexts()).slice(0, 1200));
-print('DIALOG ' + flat(await q.locator('[role=dialog], dialog, [role=alert], [role=status]').allInnerTexts().then((a) => a.join(' || '))).slice(0, 800));
+await q.getByRole('button', { name: 'Open it', exact: true }).click();
+await q.waitForTimeout(8000);
+await two.snap('opened');
+print('OPENED ' + flat(await q.locator('body').innerText()).slice(60, 500));
+await q.goto(kit.PUBLIC + '/lab');
+await q.waitForTimeout(8000);
+await two.snap('lab');
+print('LAB ' + flat(await q.locator('body').innerText()).replace(/^.*Trading by itself/, 'Trading by itself').slice(0, 900));
+for (const s of await X('/sub-accounts', acc(two.who?.address ?? two.user ?? ''))) print('SUB ' + JSON.stringify(s));
