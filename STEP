@@ -1,9 +1,0 @@
-try{const f=t.f,wait=kit.wait,s=kit.squash,k=page.keyboard,btn=(name,within=page)=>within.getByRole('button',{name,exact:true}).filter({visible:true}).first();page.setDefaultTimeout(5500);
-const list=await t.trades('/money/activity',print)
-await list.getByRole('button').filter({hasText:'3,090.1'}).first().click()
-await btn('The whole trade',list).click()
-await wait(1600)
-print('whole',(await page.locator('dialog[open], [role=dialog]:visible,[class*=deal]:visible').evaluateAll(xs=>xs.map(x=>x.innerText.slice(0,480)).slice(0,2))))
-print('actions',await page.getByRole('button',{name:/play|replay|chart|desk|moment|back|step/i}).allInnerTexts(),await page.getByRole('slider').count())
-print('settled',await t.state(),t.saved===await t.fingerprint(),t.submits,kit.here.sha)
-}catch(e){print('step',e.message.split('\n')[0].slice(0,160))}
