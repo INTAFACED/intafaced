@@ -142,6 +142,9 @@ export class TraderCopy {
   ): Promise<readonly TraderStep[]> {
     const held = heldIn(open);
     const last = this.told.get(r.runId);
+    // Read together with it: a late answer can arrive while the rest is read, and then what was known before it isn't a silence. Neither is an answer that
+    // doesn't know all that is held: another process can have opened something since. The next look asks anew.
+    const askedMs = this.unseen.get(r.runId) ?? last?.asOfMs ?? this.deps.now().getTime();
     const says = last ? fitting(last, { followId: terms.followId, held }) : null;
     const changed = (says?.wants ?? []).filter((one) => one.size !== (held.get(one.symbol) ?? ZERO));
     const [answered, limits, markets, prices] = await Promise.all([
@@ -159,8 +162,7 @@ export class TraderCopy {
       nowMs: this.deps.now().getTime(),
       held,
       says,
-      // An answer that doesn't know all that is held is no silence: another process can have opened something since. The next look asks anew.
-      askedMs: this.unseen.get(r.runId) ?? last?.asOfMs ?? this.deps.now().getTime(),
+      askedMs,
       answered,
       markets: limits.markets.includes(EVERY_MARKET)
         ? markets.filter((one) => one.kind === 'perpetual').map((one) => one.symbol)
