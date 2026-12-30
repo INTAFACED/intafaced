@@ -82,6 +82,8 @@ function stand(
     one = box<ApiResult<Outcome> | null>(null),
     /** The link this page was opened with, as the service reads it. */
     came = box<LinkOpened | null>(null),
+    address = box<string | null>(ME),
+    linkReads: string[] = [],
     moved = vi.fn(),
     secrets = keptOf<Readonly<Record<string, `0x${string}`>>>({});
   const usual = ({ path, body }: Call): ApiResult<unknown> => {
@@ -116,11 +118,12 @@ function stand(
         },
       }),
     userId: user,
-    address: box<string | null>(ME),
+    address,
     sign,
     asksThem: () => false,
     read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) =>
-      (key.startsWith('next-people-pay-one:') ? reads?.(key, load, everyMs) : undefined) ??
+      (key.startsWith('next-people-pay-link:') && linkReads.push(key),
+      key.startsWith('next-people-pay-one:') ? reads?.(key, load, everyMs) : undefined) ??
       (derive((get) => {
         if (key.startsWith('next-people-pay-one:sam')) {
           const now = get(one);
@@ -137,7 +140,7 @@ function stand(
     runs,
     wait: async () => undefined,
   };
-  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one, came, moved };
+  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one, came, moved, address, linkReads };
 }
 const draftTo = { handle: 'nina', was: null, lastPaid: null };
 const draft = (more: Partial<Extract<PayDraft, { do: 'pay' }>> = {}): PayDraft => ({
@@ -1330,6 +1333,27 @@ describe('a link', () => {
         // It stands in no list of the service, and whoever pressed for it still reads what became of it.
         expect(known(s.pay.items.read())).toMatchObject([nobody]);
       }
+    } finally {
+      forgetLink();
+      stop();
+    }
+  });
+  // Catches: somebody new who signed up for a link and reads the sum without a button, and without a word about why.
+  it('says to somebody new that their wallet comes first, and can be collected once it is there', () => {
+    const stop = open('sam').stop,
+      claim = claimTypedData(at, `0x${'cd'.repeat(32)}`, ME),
+      s = stand();
+    try {
+      s.address.set(null);
+      s.came.set({ link: linkForMe, claim: null });
+      expect(known(s.pay.came.read())).toMatchObject({
+        words: 'Your wallet isn’t ready yet. Once it is, you can take it here.',
+        can: false,
+      });
+      s.address.set(ME);
+      s.came.set({ link: linkForMe, claim });
+      expect(known(s.pay.came.read())).toMatchObject({ words: null, can: true });
+      expect(s.linkReads).toEqual([`next-people-pay-link:sam ${linkForMe.code} no wallet`, `next-people-pay-link:sam ${linkForMe.code}`]);
     } finally {
       forgetLink();
       stop();
