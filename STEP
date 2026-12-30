@@ -1,6 +1,15 @@
-await page.getByRole('button',{name:/^Ask @.* for \$5/}).dblclick();
-await page.waitForTimeout(8000);
-await t.snap('a-splitsent');
-print((await kit.squash(page.locator('body'))).match(/Between you and others.{0,300}/)?.[0]);
-const b = globalThis.b; await b.go('/money'); await b.page.waitForTimeout(7000);
-print('B', (await kit.squash(b.page.locator('body'))).match(/Between you and others.{0,300}/)?.[0]);
+const b = globalThis.b, p = b.page;
+await p.bringToFront().catch(()=>{});
+for (const l of await p.getByRole('button',{name:/asks you/}).all()) { const bx = await l.boundingBox(); if (bx && bx.x>1040) { await l.click(); break; } }
+await p.waitForTimeout(5000);
+await p.getByRole('button',{name:/^Pay \$5/}).click();
+await p.waitForTimeout(6000);
+await b.snap('b-split-review');
+const h = p.getByRole('button',{name:/Hold to pay/});
+const box = await h.boundingBox({timeout:8000});
+await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up();
+await p.waitForTimeout(12000);
+await b.snap('b-split-paid');
+print((await kit.squash(p.locator('body'))).match(/.{0,40}Your wallet.{0,80}/)?.[0]);
+await t.page.bringToFront().catch(()=>{}); await page.waitForTimeout(8000);
+await t.snap('a-split-done');
