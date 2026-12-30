@@ -1,9 +1,6 @@
 const b = n => page.getByRole('button',{name:n}).filter({visible:true}).first();
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(4000);
-await page.getByRole('textbox').filter({visible:true}).last().fill('Buy BTC on the 1 hour chart when the close is above 100, sell when the close is below 100, stop at 50%');
-await b('Read it back to me').click(); await page.waitForTimeout(9000);
-if (await b('Test it anyway').count()) await b('Test it anyway').click();
-if (await b('Test these days without a final check').count()) await b('Test these days without a final check').click();
-await page.waitForTimeout(1500);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,500));
-print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)+(e.disabled?' (off)':'')).filter(Boolean).join(' | ')));
+await b('Yes, test this').click();
+await page.waitForFunction(()=>/Let it trade|nothing was traded|No trade|would have/.test(document.body.innerText),null,{timeout:25000}).catch(()=>{});
+await page.waitForTimeout(2000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,700));
+print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)+(e.disabled?' (off)':'')).filter(x=>/Let it|Test/.test(x)).join(' | ')));
