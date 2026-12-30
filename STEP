@@ -1,10 +1,6 @@
-const ph = await home('phone'); const p = ph.page;
-const state = await p.context().storageState();
-const br = p.context().browser();
-const ctx = await br.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,storageState:state,baseURL:'https://app.local-test.invalid',ignoreHTTPSErrors:true});
-const q = await ctx.newPage(); q.setDefaultTimeout(20000);
-const cdp = await ctx.newCDPSession(q); await cdp.send('WebAuthn.enable');
-const r = await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}).catch(e=>e.message.slice(0,200)); print(r);
-globalThis.q = q;
-await q.goto('https://app.local-test.invalid/home'); await q.waitForTimeout(8000);
-print((await q.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200));
+const q = globalThis.q;
+await q.getByRole('button',{name:/Protect your money/}).first().click(); await q.waitForTimeout(3000);
+await q.getByRole('button',{name:'Make my main key'}).click(); await q.waitForTimeout(12000);
+print((await q.locator('body').innerText()).replace(/\s+/g,' ').split('Protect your money').slice(-2).join(' || ').slice(-900));
+await q.screenshot({path:'/tmp/w207/gh/q-key.png'});
+print(await q.locator('button:visible').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ').trim()).filter(Boolean).slice(-14).join(' | ')));
