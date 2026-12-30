@@ -1,4 +1,4 @@
-await t.go('/money');
-await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('money');
+await t.ask('protect my money');
+await page.waitForTimeout(4000);
+print((await page.locator('body').innerText()).slice(0,2000));
+await t.snap('ask-protect');
