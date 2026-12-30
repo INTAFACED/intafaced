@@ -1,8 +1,9 @@
 globalThis.P = print;
-await page.getByRole('button', { name: /^Buy BTC on the 1 minute.*May trade/ }).first().click().catch(async () => page.getByText('May trade until').click());
-await page.getByRole('button', { name: 'Let it go on', exact: true }).waitFor();
-await see(t, 'near-end-run', 1500);
-await page.getByRole('button', { name: 'Let it go on', exact: true }).click();
-for (let i = 0; i < 6; i++) { await page.waitForTimeout(700); P(i + ' ' + flat(await page.locator('.lab-hero').first().innerText()).slice(0, 420)); }
-await see(t, 'goes-on', 1500);
+await ends(user, Date.now() - 6e4);
+await page.waitForTimeout(65000);
+await see(t, 'over', 1700);
+P(await kit.pressable(page));
+await page.getByRole('button', { name: 'Stop it and close', exact: true }).click();
+for (let i = 0; i < 10; i++) { await page.waitForTimeout(1000); P(i + ' ' + flat(await page.locator('.lab-hero').first().innerText()).slice(60, 700)); }
+await see(t, 'over-stopped', 1500);
 await runsOf(user);
