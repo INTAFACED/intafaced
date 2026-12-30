@@ -304,7 +304,7 @@ async function sized(page, width, height) {
 
 // ---------------------------------------------------------------- the steps a person takes
 const FIELD = 'dialog[open] .cmdPanel input[role=combobox]:focus';
-const ALERT = 'Tell me when \\w+ (?:falls|rises) to \\$?1,800';
+const ALERT = 'Tell me when .{1,24}? (?:falls|rises) to \\$?1,800';
 const coin = (text) => /when (\w+) /.exec(text ?? '')?.[1] ?? null;
 
 async function openDesk(page, arm, saved) {
@@ -390,9 +390,10 @@ const PICK = {
     await page.locator('[data-box=ticket1] [data-label="Size"] input').click();
   },
 };
-async function type(page, words, want, study) {
+async function type(page, words, want, study, mouse = false) {
   await page.evaluate(([w, r, s]) => (window.target.remember(), window.target.start(w, r, s)), [words, want, study ?? null]);
-  await page.keyboard.press('Control+k');
+  if (mouse) await page.locator('.topbar [data-goes=search]:visible').first().click();
+  else await page.keyboard.press('Control+k');
   await page.locator(FIELD).waitFor({ timeout: 8000 });
   await page.keyboard.type(words, { delay: 45 });
   await page.waitForFunction(() => window.target.answered(), null, { timeout: 6000 }).catch(() => {});
@@ -412,7 +413,7 @@ async function same(page, at, name) {
   const ok = Object.entries(DRAFT).every(([k, v]) => desk[k] === v) && !desk.dialog;
   check(at, 'BTC draft and both charts unchanged', ok, ok ? name : { after: name, ...desk });
 }
-async function alertTrial(page, at, { pick, box, words = 'alert 1800', expect, name, gate = true, native = false, shot }) {
+async function alertTrial(page, at, { pick, box, words = 'alert 1800', expect, name, gate = true, native = false, mouse = false, shot }) {
   if (pick && (await PICK[pick](page, box)) === false) return report('skipped', { ...at, name, why: 'no empty place in that head' });
   await wait(250);
   let sent = 0;
@@ -420,11 +421,16 @@ async function alertTrial(page, at, { pick, box, words = 'alert 1800', expect, n
     await page.evaluate(([w, r]) => (window.target.remember(), window.target.start(w, r, null)), [words, ALERT]);
     sent = await osKeys(page, words);
     if (sent === 0) await page.waitForFunction(() => window.target.answered(), null, { timeout: 6000 }).catch(() => {});
-  } else await type(page, words, ALERT);
+  } else await type(page, words, ALERT, null, mouse);
   // Quick look waits 120 ms. What stands there after that is what a person reads.
   await wait(650);
   const look = await page.evaluate(() => window.target.look());
-  if (shot) await page.screenshot({ path: path.join(shots, `${at.arm}-${at.size}-${shot}.png`), mask: [page.locator('.topbar')] });
+  if (shot)
+    await page.screenshot({
+      path: path.join(shots, `${at.arm}-${at.size}-${shot}.png`),
+      mask: [page.locator('.topbar')],
+      maskColor: '#222',
+    });
   const t = await page.evaluate(() => window.target.stop());
   const presses = await leave(page);
   const focus = await page.evaluate(() => window.target.focus());
@@ -433,7 +439,7 @@ async function alertTrial(page, at, { pick, box, words = 'alert 1800', expect, n
   check(at, 'keys arrived trusted', t.trusted === true, t.trusted);
   // A press on an empty place leaves the focus on the page, so there is nothing to give back.
   if (pick !== 'head') check(at, 'focus back where it was after Escape', focus.same && presses === 1, { ...focus, presses, from: name });
-  times.push({ ...at, kind: native ? 'windows keys' : 'alert', ...t, text: undefined });
+  times.push({ ...at, kind: native ? 'windows keys' : mouse ? 'mouse' : 'alert', ...t, text: undefined });
   await same(page, at, name);
 }
 async function studyTrial(page, at, { pick, box, title, expect, name, shot }) {
@@ -452,13 +458,56 @@ async function studyTrial(page, at, { pick, box, title, expect, name, shot }) {
   const on = await page.evaluate(() => window.target.studied('MACD'));
   const focus = await page.evaluate(() => window.target.focus());
   const t = await page.evaluate(() => window.target.stop());
-  if (shot) await page.screenshot({ path: path.join(shots, `${at.arm}-${at.size}-${shot}.png`), mask: [page.locator('.topbar')] });
+  if (shot)
+    await page.screenshot({
+      path: path.join(shots, `${at.arm}-${at.size}-${shot}.png`),
+      mask: [page.locator('.topbar')],
+      maskColor: '#222',
+    });
   const presses = await leave(page);
   check(at, name, offered && on.join(' ') === expect.join(' '), { offered: option, macdOn: on });
   if (offered)
     check(at, 'focus back where it was after a chart change', focus.same && !presses, { ...focus, stillOpen: presses, from: name });
   times.push({ ...at, kind: 'macd', ...t, text: undefined });
   await same(page, at, name);
+}
+
+// A list in its own window is still linked to the order. It has to ask before it takes the BTC order to another market.
+async function listInOwnWindow(page, at, shot) {
+  await page.locator('[data-menu="watchlist1"]:visible').first().click();
+  const opened = page.waitForEvent('popup', { timeout: 10000 });
+  await page
+    .locator('.deskPop:popover-open')
+    .getByRole('button', { name: /^Own window/ })
+    .click();
+  const list = await opened;
+  const eth = list.locator('.watchrow[data-goes="coin ETH-PERP"]').first();
+  const ask = list.locator('dialog[open]');
+  const market = () => page.evaluate(() => window.target.desk().ticket);
+  await eth.click({ timeout: 8000 });
+  const asked = await ask.waitFor({ timeout: 3000 }).then(
+    () => true,
+    () => false,
+  );
+  const first = await list.evaluate(() => document.activeElement?.innerText?.trim() ?? null);
+  if (shot) await list.screenshot({ path: path.join(shots, `${at.arm}-${at.size}-list-asks.png`) }).catch(() => {});
+  check(at, 'list in its own window: ETH pressed, it asks and the BTC order stays', asked && (await market()) === 'BTC-PERP', {
+    asked,
+    focusOn: first?.slice(0, 40),
+    ticket: await market(),
+  });
+  if (asked) {
+    check(at, 'its question starts on Keep BTC-PERP', !!first?.startsWith('Keep BTC-PERP'), first?.slice(0, 40));
+    await list.keyboard.press('Enter');
+    await ask.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+    await same(page, at, 'Keep BTC-PERP');
+    // Asked for, it still changes. A list that never moved the order would pass everything above.
+    await eth.click();
+    await ask.getByRole('button', { name: 'Change order to ETH-PERP', exact: true }).click();
+    await wait(600);
+    check(at, 'confirmed there, the order goes to ETH', (await market()) === 'ETH-PERP', await market());
+  }
+  await list.close();
 }
 
 // ---------------------------------------------------------------- one sitting: a fresh desk, then everything once
@@ -496,6 +545,13 @@ async function sitting(page, arm, size, block, saved) {
         });
     }
   }
+  await alertTrial(page, at, {
+    pick: 'keyboard',
+    box: 'chart2',
+    expect: 'ETH',
+    mouse: true,
+    name: 'ETH picked, Search pressed with the mouse: alert 1800 says ETH',
+  });
   // The other way round, or a build that always answers ETH would pass.
   await alertTrial(page, at, {
     pick: 'keyboard',
@@ -527,6 +583,7 @@ async function sitting(page, arm, size, block, saved) {
     expect: ['chart1'],
     name: 'BTC chart picked: Add MACD goes on BTC only',
   });
+  await listInOwnWindow(page, at, first);
 }
 
 // ---------------------------------------------------------------- run
@@ -581,7 +638,11 @@ try {
         await sitting(page, arm, width, i + 1, saved);
       } catch (e) {
         await page
-          .screenshot({ path: path.join(shots, `stopped-${arm}-${width}-${i + 1}.png`), mask: [page.locator('.topbar')] })
+          .screenshot({
+            path: path.join(shots, `stopped-${arm}-${width}-${i + 1}.png`),
+            mask: [page.locator('.topbar')],
+            maskColor: '#222',
+          })
           .catch(() => {});
         check({ arm, size: width, block: i + 1 }, 'the sitting reached its end', false, {
           error: String(e.message).split('\n')[0].slice(0, 200),
@@ -641,6 +702,7 @@ for (const [kind, of, label] of [
   ['alert', 'echoMs', 'first letter to visible typing'],
   ['alert', 'answerMs', 'first letter to the alert answer'],
   ['alert', 'answerAfterLastMs', 'last letter to the alert answer'],
+  ['windows keys', 'answerAfterLastMs', 'Windows keys: last letter to the alert answer'],
   ['macd', 'appliedMs', 'Enter to MACD on a chart'],
 ])
   for (const [size] of SIZES)
@@ -656,7 +718,8 @@ console.log(lines.join('\n'));
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
 for (const t of times) report('time', t);
 
-const WRONG = /says ETH|goes on ETH only/;
+// What the old build is known to do wrong. Anything else that fails there means the proof itself is off.
+const WRONG = /says ETH|goes on ETH only|^the MACD row says|^list in its own window/;
 const bad = (arm) => results.filter((r) => r.gate && !r.ok && (r.arm === arm || r.arm === 'all'));
 // The baseline has to get the target wrong, or this proof couldn't tell the builds apart.
 const reproduced = SIZES.map(([w]) => String(w)).every((s) =>
