@@ -1,15 +1,5 @@
-await page.unroute(u=>true);
-const found = () => page.locator('.found, .inkbody').filter({ visible: true }).last();
-const txt = async () => (await found().innerText().catch(e=>'(gone)')).replace(/\s+/g,' ').slice(0,500);
-try { print(await t.out(200)); } catch(e) { print('ERR '+e.message.slice(0,400)); }
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-for (const q of ['what can hurt me?','what is my leverage?','how much can i withdraw?']) {
-  await t.go('/home');
-  print('>> '+q); print('ON: '+await t.ask(q));
-  await page.context().setOffline(true); await page.waitForTimeout(12000);
-  print('OFF: '+await txt()); await t.snap('transfer-off-'+q.replace(/[^a-z0-9]+/gi,'-'));
-  await page.context().setOffline(false); await page.waitForTimeout(5000);
-  print('BACK: '+await txt());
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-}
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
+await t.go('/money'); await page.waitForTimeout(4000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500)); await t.snap('money-after-out');
+await t.go('/activity').catch(async()=>{ await page.getByRole('tab',{name:'Activity'}).click(); }); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+print('book: '+await t.book());
