@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse, parseSync } from 'vite';
+import { minify, minifySync, parseSync } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { HELD, isApple, keyboard } from './keys';
 
@@ -13,13 +13,19 @@ const APPLE = /[⌘⌥⇧⌃⌫⏎↵]|\bcmd\b|touch id|face id/i;
 /** An escape that can hide one of them from a look at the code as it stands: `'\u2318'`, `'c\md'`, `'\ncmd'`. */
 const HIDES = /\\(?:[ux \r\n]|[^bfnrtv0dsw\W]|[bfnrtv0][a-z])|[a-z ]\\[dsw]|\\[dsw][a-z ]/i;
 
+/**
+ * The code as the parser's own printer writes it, without its comments. It refuses what `parse` refuses, for a fifth of the time, because nobody
+ * writes out the syntax tree.
+ */
+const PRINT = { compress: false, mangle: false, codegen: { removeWhitespace: false } } as const;
+
 /** The words of a file that somebody can read: its strings and its text, never its comments. */
-function wordsOf(code: string, file: string, parsed?: ReturnType<typeof parseSync>): string[] {
+function wordsOf(code: string, file: string, printed?: ReturnType<typeof minifySync>): string[] {
   if (file.endsWith('.css')) return code.replace(/\/\*[\s\S]*?\*\//g, '').match(/content:[^;}]*/g) ?? [];
-  const result = parsed ?? parseSync(file, code);
-  if (result.errors.length > 0) throw new Error(`${file}: ${result.errors[0]!.message}`);
-  // Making and walking the tree is nearly all of the time, and most files have no such sign in them, not even in a comment.
-  if (!APPLE.test(code) && !HIDES.test(code)) return [];
+  const { code: text, errors } = printed ?? minifySync(file, code, PRINT);
+  if (errors.length > 0) throw new Error(`${file}: ${errors[0]!.message}`);
+  // Making and walking the tree is nearly all of the time, and most files have no such sign in them.
+  if (!APPLE.test(text) && !HIDES.test(text)) return [];
   const found: string[] = [];
   const visit = (node: unknown): void => {
     if (Array.isArray(node)) return node.forEach(visit);
@@ -29,11 +35,11 @@ function wordsOf(code: string, file: string, parsed?: ReturnType<typeof parseSyn
     if (type === 'TemplateElement') found.push((value as { cooked?: string }).cooked ?? '');
     Object.values(node).forEach(visit);
   };
-  visit(result.program);
+  visit(parseSync(file, code).program);
   return found;
 }
-const byHand = (code: string, file: string, parsed?: ReturnType<typeof parseSync>) =>
-  wordsOf(code, file, parsed).filter((words) => APPLE.test(words));
+const byHand = (code: string, file: string, printed?: ReturnType<typeof minifySync>) =>
+  wordsOf(code, file, printed).filter((words) => APPLE.test(words));
 
 describe('the keys as they are printed on this keyboard', () => {
   it('a Mac, an iPhone and an iPad read their own signs, every other machine reads words', () => {
@@ -78,10 +84,10 @@ describe('the keys as they are printed on this keyboard', () => {
     const read = await Promise.all(
       files.map(async (one) => {
         const code = readFileSync(join(NEXT, one), 'utf8');
-        return { one, code, parsed: one.endsWith('.css') ? undefined : await parse(one, code) };
+        return { one, code, printed: one.endsWith('.css') ? undefined : await minify(one, code, PRINT) };
       }),
     );
-    const found = read.flatMap(({ one, code, parsed }) => byHand(code, one, parsed).map((words) => `${one}: ${words.trim()}`));
+    const found = read.flatMap(({ one, code, printed }) => byHand(code, one, printed).map((words) => `${one}: ${words.trim()}`));
     expect(found).toEqual([]);
     // A planted one is caught, and a comment is not.
     expect(byHand('/* ⌘K */ const a = <kbd>⌥ Z</kbd>, b = `⌘ ${a}`, c = "Use Touch ID"; // ↵', 'a.tsx')).toHaveLength(3);

@@ -827,6 +827,65 @@ describe('an entry with its stop and target', () => {
     expect(await openOf(w, ann)).toHaveLength(0);
   });
 
+  // Catches: waiting for another price or a service pass between fills, or closing a previous position on a second crossing.
+  it('protects each fill in the same write and keeps the remaining entry after a crossing', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.02', price: '101000' }));
+    w.book('BTC', { bid: '99990', ask: '100000', size: '0.04' });
+    const sent = { ...together(order('buy', { amount: '0.1', price: '100000' })), protectEachFill: true as const };
+    const exits = async () => (await openOf(w, ann)).filter((o) => o.reduceOnly && !o.waitsForEntry).map((o) => f(o.remaining));
+    expect(
+      legs(await send(w, ann, sent))
+        .slice(1)
+        .map((l) => l.accepted && l.order && f(l.order.remaining)),
+    ).toEqual(['0.04', '0.04']);
+    expect(await exits()).toEqual(['0.04', '0.04']);
+    w.restart();
+    w.live('BTC', { bid: '99990', ask: '100010', mark: '99000' });
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.02');
+    expect(await exits()).toEqual([]);
+    w.trade('BTC', { px: '99990', sz: '0.01', takerSide: 'sell' });
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.02');
+    w.prices('BTC', '100000');
+    w.trade('BTC', { px: '99990', sz: '0.02', takerSide: 'sell' });
+    expect(await exits()).toEqual(['0.02', '0.02']);
+    w.trade('BTC', { px: '99990', sz: '0.03', takerSide: 'sell' });
+    expect(await exits()).toEqual(['0.05', '0.05']);
+    w.prices('BTC', '101500');
+    w.prices('BTC', '99000');
+    expect((await fillsOf(w, ann)).filter((o) => o.side === 'sell').map((o) => f(o.amount))).toEqual(['0.04', '0.01', '0.05']);
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.02');
+    expect(await openOf(w, ann)).toEqual([]);
+  });
+
+  // Catches: a partially executed stop absorbing fills that arrived after a rebound, or a manual close leaving its exits active.
+  it('keeps the amount already triggered separate from the next fill, even over a restart', async () => {
+    const w = btc();
+    const sent = { ...together(order('buy', { amount: '0.1', price: '99500' })), protectEachFill: true as const };
+    await send(w, ann, sent);
+    const part = (sz: string) => w.trade('BTC', { px: '99490', sz, takerSide: 'sell' });
+    const active = async () =>
+      (await openOf(w, ann)).filter((o) => o.trigger?.state === 'waiting' && !o.waitsForEntry).map((o) => f(o.remaining));
+    part('0.04');
+    w.book('BTC', { bid: '98990', ask: '100010', size: '0.01' });
+    w.prices('BTC', '99000');
+    expect(await active()).toEqual(['0.03']);
+    w.prices('BTC', '100000');
+    part('0.02');
+    expect(await active()).toEqual(['0.02', '0.05']);
+    w.restart();
+    w.live('BTC', { bid: '99990', ask: '100010' });
+    expect(await active()).toEqual(['0.02', '0.02']);
+    expect((await positionOf(w, ann))?.size).toBe(a('0.02'));
+    await send(w, ann, market('sell', { amount: '0.02', price: '99000', reduceOnly: true }));
+    expect(await active()).toEqual([]);
+    part('0.04');
+    expect(await active()).toEqual(['0.04', '0.04']);
+    w.prices('BTC', '99000');
+    expect(await openOf(w, ann)).toEqual([]);
+    expect(await positionOf(w, ann)).toBeNull();
+  });
+
   // Catches: a stop that works before its entry is whole, or stays behind when the rest of the entry is cancelled: Hyperliquid does neither.
   it('waits until the entry has filled whole, and leaves with an entry cancelled before that', async () => {
     const w = btc();

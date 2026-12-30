@@ -62,6 +62,7 @@ export function makeDrafts() {
     /** What stood there as an order left for that market. */
     away = new Map<MarketId, Map<Seat, KeptDraft>>(),
     tickets = new Map<MarketId, Map<Seat, number>>(),
+    hiddenTickets = new Map<MarketId, Map<Seat, number>>(),
     watchers = new Set<() => void>();
   const put = (market: MarketId, seat: Seat, draft: KeptDraft) => {
       const seats = all.get(market) ?? new Map<Seat, KeptDraft>();
@@ -106,15 +107,20 @@ export function makeDrafts() {
       away.delete(market);
       for (const [seat, draft] of was ?? []) if (!all.get(market)?.has(seat)) put(market, seat, draft);
     },
-    /** A ticket for this market can be seen on the desk. */
-    stands: (market: MarketId, seat: Seat) => {
-      const here = tickets.get(market) ?? new Map<Seat, number>();
-      tickets.set(market, here.set(seat, (here.get(seat) ?? 0) + 1));
+    /** The order book and its ticket can be tabs of the same panel. */
+    stands: (market: MarketId, seat: Seat, hidden = false) => {
+      const registry = hidden ? hiddenTickets : tickets;
+      const here = registry.get(market) ?? new Map<Seat, number>();
+      registry.set(market, here.set(seat, (here.get(seat) ?? 0) + 1));
       return () => {
         const left = (here.get(seat) ?? 1) - 1;
         if (left > 0) here.set(seat, left);
         else here.delete(seat);
       };
+    },
+    seats: (market: MarketId) => {
+      const visible = tickets.get(market);
+      return [...((visible?.size ? visible : hiddenTickets.get(market))?.keys() ?? [])];
     },
     has: (market: MarketId) => !!tickets.get(market)?.size,
     /** Another account, copy or practice run: nothing that was typed for the last one stays, also not in the ticket that stands. */

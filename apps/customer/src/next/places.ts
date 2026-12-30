@@ -97,6 +97,7 @@ const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) =>
   [/^\/(?:support|help|helplist|helpdetail)(?:\/|$)/, { room: 'account', part: 'support' }],
   [/^\/fees(?:\/|$)/, nowhere('fees')],
 ];
+const KEPT: ReadonlySet<string> = new Set(['protect', 'key lost', 'key taken', 'help friend']);
 /** What this address asks for. */
 export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'search'>): Visit {
   const path = pathname.replace(/(.)\/+$/, '$1');
@@ -125,7 +126,12 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   if (path === PATHS.money) return { room: 'money' };
   if (path === PARTS['money/move']) return { room: 'money', part: ASKED[new URLSearchParams(search).get('do') ?? ''] ?? 'move' };
   if (path === PATHS.activity) return { room: 'activity' };
-  if (path === PATHS.account) return { room: 'account' };
+  if (path === PATHS.account) {
+    // What a phone's camera or a friend opens: `ui/you/kept/ends.ts` makes these links, and that page reads the rest of them.
+    const params = new URLSearchParams(search),
+      what = params.get('kept');
+    return what && KEPT.has(what) ? { room: 'account', part: `kept:${what}:${params.get('of') ?? ''}` } : { room: 'account' };
+  }
   if (path === PATHS.replay) return { room: 'replay' };
   if (path === PATHS.lab) {
     const market = new URLSearchParams(search).get('symbol');

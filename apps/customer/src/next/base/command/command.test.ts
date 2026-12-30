@@ -684,6 +684,60 @@ it('reads decimal commas and US thousands the same way in pasted ideas and amoun
   ]);
 });
 
+// Catches: a new line or an edit taking another shortcut’s name. Both lines can be valid trades with the same blanks but different sides or sizes.
+it('keeps a saved trade and row alias until their own actions change them', () => {
+  const box = new Command({ ...plug }, { here: () => null, open: () => undefined });
+  const save = (word: string, line: string) => {
+    box.type('save a word of your own');
+    box.run(box.read().rows.find((r) => r.id === 'step:word'));
+    box.answer('word', word);
+    box.answer('line', line);
+    box.submit();
+  };
+  const first = 'long eth risk 100 stop 1%',
+    other = 'short eth risk 500 stop 5%';
+  box.open();
+  save('quick', first);
+  const original = { word: 'quick', ...blanksOf(first, (t) => t === 'eth') };
+  expect(box.mine.word('quick')).toEqual(original);
+  save(' Quick ', other);
+  expect(box.read().ask).toMatchObject({ wrong: { field: 'word' }, values: { line: other } });
+  expect(box.mine.word('quick')).toEqual(original);
+  box.answer('line', 'long eth risk 500 stop 1%');
+  box.submit();
+  expect(box.read().ask?.wrong?.field).toBe('word');
+  expect(box.mine.word('quick')).toEqual(original);
+  box.back();
+
+  const alias = { word: 'coinrow', row: 'market:ETH-PERP', title: 'ETH' };
+  box.mine.keep(alias);
+  box.type('my words');
+  box.run(
+    box.read().rows.find((r) => r.id === 'word:quick'),
+    'edit',
+  );
+  box.answer('word', alias.word);
+  box.answer('line', other);
+  box.submit();
+  expect(box.read().ask?.wrong?.field).toBe('word');
+  expect(box.mine.word(alias.word)).toEqual(alias);
+  box.answer('word', 'quick');
+  box.submit();
+  expect(box.mine.word('quick')).toEqual({ word: 'quick', ...blanksOf(other, (t) => t === 'eth') });
+  expect(box.read().step).toBe('list');
+
+  box.type('my words');
+  box.run(
+    box.read().rows.find((r) => r.id === 'word:quick'),
+    'drop',
+  );
+  expect(box.mine.word('quick')).toBeUndefined();
+  save('quick', first);
+  box.type('undo');
+  expect(box.read().rows.some((r) => r.id === 'step:undo')).toBe(false);
+  expect(box.mine.word('quick')).toEqual(original);
+});
+
 // Catches: a private key, 12-word recovery phrase or email persisted to localStorage through command last-action or shortcut storage;
 // `last` and `keep` accept plain strings, so types and the recent-search test miss both paths.
 it('keeps private keys, recovery phrases and emails out of last-action and shortcut storage', () => {

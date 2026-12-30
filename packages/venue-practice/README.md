@@ -82,7 +82,10 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
 - **No price, no fill.** When a market's live prices are away, only cancelling works there. A resting order that the price
   passed meanwhile is worked out from the real trades of that time, or stays open.
 - **The exchange's own rules** come from its public pages: tick and lot sizes, margin steps, liquidation, hourly funding, fee
-  tiers and what each market charges of them, reduce-only orders, and an entry that leaves together with its stop and target. Those two stand once the entry has
-  filled whole, and leave with it when it ends before that. Each rule says where it was read.
+  tiers and what each market charges of them, reduce-only orders, and an entry that leaves together with its stop and target. Each rule says where it was read.
+- **Practice can protect each fill itself.** For a group signed with `protectEachFill`, the stop and target stand for the open part
+  in the same write as the fill. Cancelling the unfilled remainder keeps both on what filled. A crossing closes only the part open
+  at that mark. Further fills get their own protection. Groups signed without this term still wait for the full entry while the
+  trading service covers the parts.
 - **Its signatures are its own.** They carry the name `INTAFACED Practice` and a test chain, so none of them means anything
   on the real exchange.

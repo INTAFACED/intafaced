@@ -20,14 +20,16 @@ export interface OpenPosition extends Exposure {
   readonly covered: boolean;
 }
 
-export interface AccountNow {
+export interface AccountStands {
   readonly equity: Amount;
-  /** What it made since the day began, with what is open at the price of now, its fees and its funding. */
-  readonly day: Amount;
   readonly open: readonly OpenPosition[];
   readonly orders: readonly UserVenueOrder[];
   /** When the oldest part of this was true. */
   readonly asOf: Date;
+}
+export interface AccountNow extends AccountStands {
+  /** What it made since the day began, with what is open at the price of now, its fees and its funding. */
+  readonly day: Amount;
 }
 
 export type FeeBps = (symbol: string) => Promise<Amount>;
@@ -64,24 +66,35 @@ export async function openPosition(position: UserVenuePosition, orders: readonly
   return { symbol: position.symbol, position, stops, covered: true, notional, lossAtStop: loss };
 }
 
+/** What stands on an account now: that is known also while its day can't be counted. */
+export async function accountStands(venue: UserVenue, account: UserVenueAccount, feeBps: FeeBps): Promise<AccountStands> {
+  if (!venue.accountSummary) throw new Unreadable(`${venue.venue.displayName} doesn't say what an account is worth`);
+  // Positions first: a stop that goes off in between is gone from both, and one that comes is seen with its position on the next look.
+  const held = await venue.positions(account);
+  const positions = held.value.filter((p) => compare(p.size, ZERO) > 0);
+  const [orders, summary] = await Promise.all([venue.openOrders(account), venue.accountSummary(account)]);
+  const open = await Promise.all(positions.map((position) => openPosition(position, orders.value, feeBps)));
+  return { equity: summary.value.equity, open, orders: orders.value, asOf: oldest([held, orders, summary]) };
+}
+
 /** One account, read whole or not at all. */
 export async function accountNow(
   venue: UserVenue,
   account: UserVenueAccount,
   { asset, now, days, feeBps }: { readonly asset: string; readonly now: Date; readonly days: DayCounter; readonly feeBps: FeeBps },
 ): Promise<AccountNow> {
-  if (!venue.accountSummary) throw new Unreadable(`${venue.venue.displayName} doesn't say what an account is worth`);
-  // Positions first: a stop that goes off in between is gone from both, and one that comes is seen with its position on the next look.
-  const held = await venue.positions(account);
-  const positions = held.value.filter((p) => compare(p.size, ZERO) > 0);
-  const [orders, summary, day] = await Promise.all([
-    venue.openOrders(account),
-    venue.accountSummary(account),
+  const [stands, day] = await Promise.all([
+    accountStands(venue, account, feeBps),
     days.count(venue, account, { asset, since: startOfUtcDay(now) }),
   ]);
-  const open = await Promise.all(positions.map((position) => openPosition(position, orders.value, feeBps)));
-  return { equity: summary.value.equity, day: day.result, open, orders: orders.value, asOf: oldest([held, orders, summary, day]) };
+  return withDay(stands, day);
 }
+
+export const withDay = (stands: AccountStands, day: { readonly result: Amount; readonly asOf: Date }): AccountNow => ({
+  ...stands,
+  day: day.result,
+  asOf: oldest([stands, day]),
+});
 
 const oldest = (parts: readonly { readonly asOf: Date }[]): Date => new Date(Math.min(...parts.map(({ asOf }) => asOf.getTime())));
 
@@ -108,7 +121,8 @@ export interface WholeDay {
 
 /**
  * Everything of one person at the exchange on one day: the account they trade by hand and every one beside it. One of them that can't be read
- * means that nobody knows the sum, and this throws. What they opened by hand counts at the price of now: a run has no word about its stop.
+ * means that nobody knows the sum, and this throws. What they opened by hand counts down to its stop too. Where it has none, it counts at the
+ * price of now: nobody can say how much of it is still to be lost.
  */
 export async function wholeDay(
   venue: UserVenue,
@@ -131,13 +145,12 @@ export async function wholeDay(
       return { subAccount, ...(await accountNow(venue, account, { ...read, feeBps: read.feeBps(account) })) };
     }),
   );
-  const atStops = (open: readonly Exposure[]): Amount => open.reduce((sum, one) => add(sum, one.lossAtStop), ZERO);
+  const isOfRun = (subAccount: string | null) => subAccount !== null && read.runs.has(subAccount);
+  const atStops = (open: readonly OpenPosition[], every: boolean): Amount =>
+    open.reduce((sum, one) => (every || one.covered ? add(sum, one.lossAtStop) : sum), ZERO);
   return {
     day: others.reduce((sum, one) => add(sum, one.day), own.day),
-    lossAtStops: others.reduce(
-      (sum, one) => (one.subAccount !== null && read.runs.has(one.subAccount) ? add(sum, atStops(one.open)) : sum),
-      atStops(own.open),
-    ),
+    lossAtStops: others.reduce((sum, one) => add(sum, atStops(one.open, isOfRun(one.subAccount))), atStops(own.open, true)),
     asOf: oldest([own, ...others]),
   };
 }

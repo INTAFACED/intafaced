@@ -1028,18 +1028,48 @@ export class PracticeEngine {
    * keeps its size first, then the newest. One with nothing left to close leaves.
    */
   private fitExits(tx: AccountChange, key: string): void {
+    const live = tx.state.orders.get(key);
+    const each = this.known(tx, key)?.protectEachFill;
+    // Let a part already executing finish at its own bound. Only later fills wait for a new crossing.
+    const priority = (o: PlacedOrder) => (each && o.closes && o.order.trigger?.state === 'triggered' ? 2 : Number(o.parent !== null));
     const standing = [...tx.state.orders.values()]
-      .filter((o) => entryOf(o) === key && o.parent?.live !== true)
-      .sort((x, y) => Number(y.parent !== null) - Number(x.parent !== null) || y.seq - x.seq);
+      .filter((o) => entryOf(o) === key && (each || !o.parent?.live))
+      .sort((x, y) => priority(y) - priority(x) || y.seq - x.seq);
     const room = new Map<string, Amount>();
     for (const o of standing) {
       const role = o.order.trigger?.role ?? 'close';
       const left = room.get(role) ?? this.leftToClose(tx, o);
       if (left === null) continue;
-      const keeps = min(o.order.remaining, left);
+      const attached = each && o.parent !== null && isWaiting(o);
+      if (attached && live && left === ZERO) {
+        // Nothing open for this leg. Leave it behind the unfilled amount for the next fill.
+        if (o.order.remaining !== live.order.remaining) this.cutTo(tx, o, live.order.remaining);
+        if (!o.order.waitsForEntry) tx.update(o, { waitsForEntry: true });
+        continue;
+      }
+      if (attached && o.order.waitsForEntry) tx.update(o, { waitsForEntry: false });
+      const keeps = attached ? left : min(o.order.remaining, left);
       room.set(role, sub(left, keeps));
       if (keeps === ZERO) this.cancel(tx, o, 'linked');
       else if (keeps !== o.order.remaining) this.cutTo(tx, o, keeps);
+    }
+  }
+
+  /** While an entry rests the same signed exits grow with it. A mark that crossed before this fill still counts. */
+  protected coverFill(tx: AccountChange, entry: PlacedOrder): void {
+    const key = orderKey(entry);
+    this.fitExits(tx, key);
+    const market = this.market(entry.order.symbol);
+    const mark = market.prices?.mark;
+    if (mark === undefined || market.away || !market.book) return;
+    for (const o of tx.state.orders.values()) {
+      if (
+        o.parent?.cloid === key &&
+        !o.order.waitsForEntry &&
+        o.order.trigger?.state === 'waiting' &&
+        crossesTrigger(o.order.side, o.order.trigger, mark)
+      )
+        this.fire(tx, market, o);
     }
   }
 
@@ -1086,18 +1116,35 @@ export class PracticeEngine {
     for (const old of [...s.volume.keys()].sort().slice(0, -VOLUME_DAYS)) s.volume.delete(old);
     this.creditBuilder(tx, o.builderFee, builderFee);
 
+    // An entry can first reduce the opposite position. Only the part that opened this side needs an exit.
+    if (o.protectEachFill && booked.before !== ZERO && booked.before > ZERO === (o.order.side === 'sell'))
+      o.closed = add(o.closed ?? ZERO, min(abs(booked.before), size));
     if (this.filledBy(tx, o, deal) === ZERO) {
       this.finish(tx, o);
-      if (o.parent) this.cancelExits(tx, (exit) => exit.parent?.cloid === o.parent?.cloid, 'linked');
+      if (o.parent && !this.known(tx, o.parent.cloid)?.protectEachFill)
+        this.cancelExits(tx, (exit) => exit.parent?.cloid === o.parent?.cloid, 'linked');
     }
     const entry = entryOf(o);
     if (entry !== null) this.countClosed(tx, entry, size);
     // External: what only closes leaves when the position it stood beside ends, also by turning round. One that was placed before there
     // was a position waits on beside a position of either side (Hyperliquid's test network, 25 Dec 2026).
     const now = s.positions.get(m.symbol)?.size ?? ZERO;
-    if (booked.before !== ZERO && (now === ZERO || now > ZERO !== booked.before > ZERO))
-      this.cancelExits(tx, (exit) => exit.order.symbol === m.symbol && !(exit.parent?.live === true), 'position_closed');
+    if (booked.before !== ZERO && (now === ZERO || now > ZERO !== booked.before > ZERO)) {
+      this.cancelExits(
+        tx,
+        (exit) => exit.order.symbol === m.symbol && !exit.parent?.live && !(o.protectEachFill && exit.parent?.cloid === orderKey(o)),
+        'position_closed',
+      );
+      // A manual close retires the old fills too. A later entry in this market must never inherit their protection.
+      for (const placed of s.orders.values()) {
+        if (!placed.protectEachFill || placed === o || placed.order.symbol !== m.symbol || placed.order.filled === ZERO) continue;
+        placed.closed = placed.order.filled;
+        tx.touched.add(orderKey(placed));
+        this.fitExits(tx, orderKey(placed));
+      }
+    }
     this.fitClosing(tx, m.symbol);
+    if (o.protectEachFill) this.coverFill(tx, o);
     return filledNow;
   }
 
@@ -1118,7 +1165,7 @@ export class PracticeEngine {
     }
   }
 
-  /** Makes an order smaller without a trade, as the exchange does. What it was sent for stays known beside what it stands at. */
+  /** Resizes an order without a trade. Keep the amount it was signed for as its executable amount changes. */
   private cutTo(tx: AccountChange, o: PlacedOrder, remaining: Amount): void {
     const amount = add(o.order.filled, remaining);
     const sentAmount = o.order.sentAmount ?? o.order.amount;
@@ -1248,7 +1295,8 @@ export class PracticeEngine {
 
   /**
    * An order leaves for good. External: Hyperliquid's "TP/SL associated with a parent order": the exits behind a resting entry stand
-   * from the moment it has filled whole, and leave with it when it ends before that.
+   * from the moment it has filled whole, and leave with it when it ends before that. A practice group signed for each fill
+   * keeps its exits on the amount already open when only the rest is cancelled.
    */
   private finish(tx: AccountChange, o: PlacedOrder): void {
     tx.end(o);
@@ -1257,10 +1305,10 @@ export class PracticeEngine {
       if (exit.parent?.cloid !== key) continue;
       exit.parent.live = false;
       tx.update(exit, { waitsForEntry: false });
-      if (o.order.remaining !== ZERO) this.cancel(tx, exit, 'entry_ended');
+      if (o.order.remaining !== ZERO && (!o.protectEachFill || o.order.filled === ZERO)) this.cancel(tx, exit, 'entry_ended');
     }
     // A part of it that was closed before it had filled whole is not closed again by the exits that stand from here on.
-    if (o.closed) this.fitExits(tx, key);
+    if (o.closed || o.protectEachFill) this.fitExits(tx, key);
   }
 
   protected cancel(tx: AccountChange, o: PlacedOrder, reason: NonNullable<UserVenueOrder['cancelReason']> | null): void {
@@ -1548,6 +1596,7 @@ export class PracticeEngine {
       parentClientOrderId: parent?.order.venueClientOrderId ?? null,
       ...(waits ? { waitsForEntry: true } : {}),
     });
+    if (parent?.protectEachFill) this.fitExits(tx, orderKey(parent));
     if (o.closes) this.fitExits(tx, o.closes);
     return o.order;
   }
@@ -1693,10 +1742,10 @@ export class PracticeEngine {
   private fireStops(m: Market, state: AccountState): void {
     const mark = m.prices?.mark;
     if (mark === undefined) return;
-    const due = ({ order, parent }: PlacedOrder): boolean =>
+    const due = ({ order }: PlacedOrder): boolean =>
       order.symbol === m.symbol &&
       order.trigger?.state === 'waiting' &&
-      parent?.live !== true &&
+      !order.waitsForEntry &&
       crossesTrigger(order.side, order.trigger, mark) &&
       // Nobody can say yet whether the account carries a new position: one of its markets has no price since the start.
       (order.reduceOnly || this.riskIn(state) !== null);
@@ -1705,34 +1754,62 @@ export class PracticeEngine {
       const turns = [...tx.state.orders.values()].filter(due).sort((a, b) => a.seq - b.seq);
       for (const key of turns.map(orderKey)) {
         const o = tx.state.orders.get(key);
-        const trigger = o?.order.trigger;
-        if (!o || !trigger) continue;
-        const size = this.fillable(tx, o);
-        if (size === ZERO && this.leftToClose(tx, o) === ZERO) {
-          this.cancel(tx, o, 'linked');
-          continue;
-        }
-        if (size === ZERO) {
-          this.failFired(tx, o, ['reduce_only', 'there was no position for it to close when its price was reached']);
-          continue;
-        }
-        // What is left of one that shrank because its entry was partly closed goes off at any size: nothing else stands for it.
-        const shrank = entryOf(o) !== null && compare(size, o.order.sentAmount ?? o.order.amount) < 0;
-        if (!shrank && this.tooSmall(tx.state, m, { ...o.order, amount: size })) {
-          this.failFired(tx, o, ['below_minimum', 'it was for less than the smallest order the exchange takes, so nothing was traded']);
-          continue;
-        }
-        const fired = { ...trigger, state: 'triggered', triggeredAt: tx.now } as const;
-        const goOff = (mine: PlacedOrder) => {
-          this.cutTo(tx, mine, size);
-          tx.update(mine, { trigger: fired });
-          this.meetNow(tx, m, mine);
-        };
-        if (o.order.reduceOnly) goOff(o);
-        else if (!this.ifCarried(tx, o, { size, deal: goOff, enough: (after) => after.free >= ZERO, checkHolds: true }))
-          this.failShort(tx, o);
+        if (o && due(o)) this.fire(tx, m, o);
       }
     });
+  }
+
+  private fire(tx: AccountChange, m: Market, o: PlacedOrder): void {
+    const trigger = o.order.trigger;
+    if (!trigger) return;
+    const size = this.fillable(tx, o);
+    if (size === ZERO && this.leftToClose(tx, o) === ZERO) {
+      this.cancel(tx, o, 'linked');
+      return;
+    }
+    if (size === ZERO) {
+      this.failFired(tx, o, ['reduce_only', 'there was no position for it to close when its price was reached']);
+      return;
+    }
+    // What is left of one that shrank because its entry was partly closed goes off at any size: nothing else stands for it.
+    const shrank = entryOf(o) !== null && compare(size, o.order.sentAmount ?? o.order.amount) < 0;
+    if (!shrank && this.tooSmall(tx.state, m, { ...o.order, amount: size })) {
+      this.failFired(tx, o, ['below_minimum', 'it was for less than the smallest order the exchange takes, so nothing was traded']);
+      return;
+    }
+    const fired = { ...trigger, state: 'triggered', triggeredAt: tx.now } as const;
+    const goOff = (mine: PlacedOrder) => {
+      this.cutTo(tx, mine, size);
+      tx.update(mine, { trigger: fired });
+      this.meetNow(tx, m, mine);
+    };
+    if (o.parent?.live && tx.state.orders.size >= MAX_OPEN_ORDERS) {
+      // At the order limit the exit takes precedence over leaving the unfilled entry on the book.
+      const entry = tx.state.orders.get(o.parent.cloid);
+      if (entry) this.cancel(tx, entry, 'linked');
+    }
+    if (o.parent?.live) {
+      // Keep the signed order for later fills. The part that crossed can span several books, even after a rebound.
+      const key = o.parent.cloid;
+      let seq: number;
+      let id: string;
+      do {
+        seq = tx.next();
+        id = venueClientOrderId(this.options.id, `part:${orderKey(o)}:${seq}`);
+      } while (this.known(tx, id));
+      const part: PlacedOrder = {
+        seq,
+        placedAt: tx.now,
+        builderFee: o.builderFee,
+        parent: null,
+        closes: key,
+        order: { ...o.order, venueClientOrderId: id, venueOrderId: `${this.store.epoch}-${tx.state.no}-${seq}`, parentClientOrderId: null },
+      };
+      tx.state.orders.set(id, part);
+      goOff(part);
+      this.fitExits(tx, key);
+    } else if (o.order.reduceOnly) goOff(o);
+    else if (!this.ifCarried(tx, o, { size, deal: goOff, enough: (after) => after.free >= ZERO, checkHolds: true })) this.failShort(tx, o);
   }
 
   private meetNow(tx: AccountChange, m: Market, o: PlacedOrder): void {

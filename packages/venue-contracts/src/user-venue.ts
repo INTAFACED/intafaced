@@ -299,6 +299,8 @@ export interface UpdateIsolatedMarginIntent {
 }
 
 export interface PlaceUserOrdersIntent {
+  /** Signed only where the venue itself sizes the attached exits at each fill, including a cancelled remainder. */
+  readonly protectEachFill?: true;
   readonly kind: 'place_orders';
   readonly orders: readonly PlaceUserOrderIntent[];
   readonly actionKey: string;
@@ -1648,6 +1650,8 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly exitsWithEntry?: boolean;
   /** Everything that closes one entry (`parentClientOrderKey`, `closesEntryKey`) closes together at most what that entry filled. */
   readonly countsExitsByEntry?: true;
+  /** Accepts a signed protectEachFill group. Older groups still wait for the entire entry. */
+  readonly protectsEachFill?: true;
   /**
    * External: The venue holds an order that opens or grows a perpetual position once its mark price reaches a trigger (Hyperliquid:
    * "Stop Market", "Stop Limit", "Take Market" and "Take Limit" orders, `t.trigger` with `r: false`). Read through `takesTriggerEntry`.

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse, parseSync } from 'vite';
+import { minify, minifySync, parseSync } from 'vite';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { readerIn } from '../../vite.config';
 
@@ -60,61 +60,45 @@ const isType = (one: Syntax) => one.importKind === 'type' || one.exportKind === 
 
 /** Everything a file loads when it runs, now or later: imports, re-exports, `import()` and globs. Pass `includeTypes` to include type-only edges. */
 function importsOf(file: string, includeTypes = false): Imports {
-  if (file.startsWith(join(SRC, 'next') + sep)) {
-    const saved = productionScan().imports.get(file);
-    if (saved) return includeTypes ? saved.all : saved.runtime;
-  }
-  // The import graph can reach files outside the production scan. Follow them too.
-  const code = readFileSync(file, 'utf8');
-  const result = parsed(file, code);
-  return (
-    listedImports(code, withoutComments(code, result), result, includeTypes) ??
-    readImports(code, (visit) => walkAst(result.program, visit), includeTypes)
-  );
+  const code = codeOf(file);
+  return readImports(code, (visit) => walkAst(parsed(file, code).program, visit), includeTypes);
 }
 
 type Parsed = ReturnType<typeof parseSync>;
-function parsed(file: string, code: string, result: Parsed = parseSync(file, code)): Parsed {
+function parsed(file: string, code: string): Parsed {
+  const result = parseSync(file, code);
   if (result.errors.length > 0) throw new Error(`${file}: ${result.errors[0]!.message}`);
   return result;
 }
 
 /**
- * The same answer as `readImports`, from the parser's own list, which costs no syntax tree.
- * Null where that list leaves something out: globs, empty braces, and an `import(` whose path isn't a plain string.
+ * The code as the parser's own printer writes it: the same program without its comments, and with every escape in a string or a name in plain
+ * letters. The parser refuses here what it refuses in `parse`, for a fifth of the time, because nobody writes out the syntax tree.
  */
-function listedImports(code: string, text: string, { module }: Parsed, includeTypes: boolean): Imports | null {
-  if (/\bimport\s*\.(?!\s*meta\b)|\bglob\b|\b(?:import|export)\s*(?:type\s*)?\{\s*\}/.test(text)) return null;
-  const all: { from: string; start: number }[] = [];
-  for (const { start, moduleRequest, entries } of module.staticImports)
-    if (includeTypes || entries.length === 0 || !entries.every((one) => one.isType)) all.push({ from: moduleRequest.value, start });
-  // An imported name that is exported again further down is listed at its import, which is in the list above.
-  const imported = new Set(module.staticImports.map((one) => one.start));
-  for (const { start, entries } of module.staticExports) {
-    if (imported.has(start)) continue;
-    const from = entries.find((one) => one.moduleRequest)?.moduleRequest?.value;
-    if (from !== undefined && (includeTypes || !entries.every((one) => one.isType))) all.push({ from, start });
-  }
-  // `import('x')` runs where the parser lists it, and names a type everywhere else.
-  const runs = new Set(module.dynamicImports.map((one) => one.start));
-  for (const { index: start, 2: from } of text.matchAll(/\bimport\s*\((?:\s*(['"])([^'"\\]*)\1\s*,?\s*\))?/g)) {
-    if (from === undefined) return null;
-    if (runs.delete(start) || includeTypes) all.push({ from, start });
-  }
-  if (runs.size > 0) return null;
-  all.sort((a, b) => a.start - b.start);
-  return { found: all.map(({ from, start }) => ({ from, line: code.slice(0, start).split('\n').length })), globs: [] };
+const PRINT = { compress: false, mangle: false, codegen: { removeWhitespace: false } } as const;
+function printed(file: string, { code, errors }: ReturnType<typeof minifySync>): string {
+  if (errors.length > 0) throw new Error(`${file}: ${errors[0]!.message}`);
+  return code;
 }
 
-/** The code with blanks for its comments, so that every place in it stays the same. */
-function withoutComments(code: string, { comments }: Parsed): string {
-  let text = '';
-  let at = 0;
-  for (const { start, end } of comments) {
-    text += code.slice(at, start) + ' '.repeat(end - start);
-    at = end;
+/** What a file loads, when it runs and with its types, without the lines. It may name too much, never too little: `importsOf` says exactly. */
+interface Links {
+  readonly runtime: readonly string[];
+  readonly all: readonly string[];
+}
+
+/** Read from the printed code, where each import stands on one line. Null where a path can't be read from it: globs, escapes, built paths. */
+function linksIn(text: string): Links | null {
+  if (/\bglob\b|\bimport\s*(?:\.(?!\s*meta\b)|\((?!\s*(['"])[^'"\\\n]*\1\s*[),]))/.test(text)) return null;
+  if (text.includes('\\') && /^\s*(?:import\b|export\b[^=\n]*\bfrom\b).*\\/m.test(text)) return null;
+  const runtime: string[] = [];
+  const all: string[] = [];
+  for (const { index, 1: word, 3: from } of text.matchAll(/\b(from|import)\s*\(?\s*(['"])((?:(?!\2).)*)\2/g)) {
+    all.push(from!);
+    const line = text.slice(text.lastIndexOf('\n', index) + 1, index);
+    if (word === 'import' || !/^(?:import|export) type (?!from\b)/.test(`${line}from`)) runtime.push(from!);
   }
-  return text + code.slice(at);
+  return { runtime, all };
 }
 
 interface Imports {
@@ -145,31 +129,74 @@ function readImports(code: string, walk: ParsedFile['walk'], includeTypes: boole
   return { found, globs };
 }
 
-/** The app's own files, listed once instead of asked for one by one. */
+/** The files of a folder and of those below it. The app's own are listed once, instead of asked for one by one. */
 let ownFiles: ReadonlySet<string> | undefined;
-const isFile = (path: string) => {
-  if (!path.startsWith(SRC)) return existsSync(path) && statSync(path).isFile();
-  ownFiles ??= new Set(
-    readdirSync(SRC, { recursive: true, withFileTypes: true })
-      .filter((one) => one.isFile())
-      .map((one) => join(one.parentPath, one.name)),
-  );
-  return ownFiles.has(path);
+const listed = (dir: string) =>
+  readdirSync(dir, { recursive: true, withFileTypes: true }).flatMap((one) => {
+    const file = join(one.parentPath, one.name);
+    if (one.isFile()) return file;
+    // A folder or a link by such a name would be passed over in silence.
+    if (/\.tsx?$/.test(one.name)) throw new Error('Expected a source file at ' + file);
+    return [];
+  });
+const own = () => (ownFiles ??= new Set(listed(SRC)));
+/** `file` as it is seen from `dir`, which it stands in. */
+const within = (dir: string, file: string) => file.slice(dir.endsWith(sep) ? dir.length : dir.length + 1);
+const filesIn = (dir: string) =>
+  (dir.startsWith(SRC) ? [...own()].filter((one) => one.startsWith(dir)) : listed(dir)).map((one) => within(dir, one));
+const isFile = (path: string) => (path.startsWith(SRC) ? own().has(path) : existsSync(path) && statSync(path).isFile());
+/** One of the app's own files, read once for all who ask. A planted one is read each time. */
+const texts = new Map<string, string>();
+function codeOf(file: string): string {
+  let code = texts.get(file);
+  if (code === undefined) {
+    code = readFileSync(file, 'utf8');
+    if (file.startsWith(SRC)) texts.set(file, code);
+  }
+  return code;
+}
+
+const ENDS = ['', '.ts', '.tsx', `${sep}index.ts`, `${sep}index.tsx`];
+const fileOf = (path: string) => {
+  const end = ENDS.find((one) => isFile(path + one));
+  return end === undefined ? undefined : path + end;
 };
-const fileOf = (path: string) => [path, `${path}.ts`, `${path}.tsx`, join(path, 'index.ts'), join(path, 'index.tsx')].find(isFile);
+/** Where `from` leads from a file in `dir`, and the file that stands there. Neighbours name the same ones, so each is worked out once. */
+const targets = new Map<string, { path: string; file: string | undefined }>();
+function targetOf(dir: string, from: string): { path: string; file: string | undefined } {
+  const key = `${dir}\n${from}`;
+  let target = targets.get(key);
+  if (!target) {
+    const path = join(dir, from.replace(/\?.*$/, ''));
+    targets.set(key, (target = { path, file: fileOf(path) }));
+  }
+  return target;
+}
+
+type Reads = (file: string, includeTypes?: boolean) => Imports;
+/** The links that were read with the production files. A file whose links can't be read that way is read exactly. */
+const linksOf: Reads = (file, includeTypes = false) => {
+  const links = productionScan().links.get(file);
+  if (!links) return importsOf(file, includeTypes);
+  return { found: links[includeTypes ? 'all' : 'runtime'].map((from) => ({ from, line: 0 })), globs: [] };
+};
+/** The quick reading names every fault there is. Only when it names one are the files read exactly, which also says on which line it stands. */
+const exactly = (find: (src: string, reads: Reads) => string[]) => (src: string) =>
+  find(src, linksOf).length === 0 ? [] : find(src, importsOf);
 
 /** Every way from `src/next/` to something old, as the chain of files that leads to it. */
-function oldBehind(src: string): string[] {
+const oldBehind = exactly((src, reads) => {
   const next = join(src, 'next') + sep;
-  const name = (file: string) => relative(src, file);
-  const all = (readdirSync(next, { recursive: true }) as string[]).map((one) => join(next, one));
+  const name = (file: string) => (file.startsWith(src) ? within(src, file) : relative(src, file));
+  const all = filesIn(next).map((one) => join(next, one));
   // the door runs in the same page, before the new front is fetched
-  const start = [...all, join(src, 'app/next-door.ts')].filter((one) => /\.tsx?$/.test(one) && !TEST.test(one) && existsSync(one));
-  const found = all.filter((one) => PLAY.test(name(one)) && isFile(one)).map((one) => `${name(one)} (play money)`);
+  const start = [...all, join(src, 'app/next-door.ts')].filter((one) => /\.tsx?$/.test(one) && !TEST.test(one) && isFile(one));
+  const found = all.filter((one) => PLAY.test(name(one))).map((one) => `${name(one)} (play money)`);
   const seen = new Set(start);
   const queue = start.map((file) => ({ file, way: name(file) }));
   for (let at = queue.shift(); at; at = queue.shift()) {
-    const { found: loads, globs } = importsOf(at.file);
+    const { found: loads, globs } = reads(at.file);
+    const dir = dirname(at.file);
     for (const { from, line } of globs) {
       // from the new front it may only reach the new front, which is walked whole; from any other file nothing is known
       const inside = from.startsWith('.') && at.file.startsWith(next) && join(dirname(at.file), from).startsWith(next);
@@ -181,7 +208,7 @@ function oldBehind(src: string): string[] {
         if (OLD_PACKAGE.test(from) || from.startsWith('(')) found.push(way + from);
         continue;
       }
-      const file = fileOf(join(dirname(at.file), from.replace(/\?.*$/, '')));
+      const { file } = targetOf(dir, from);
       if (!file) {
         found.push(`${way}${from} (no such file)`);
         continue;
@@ -194,7 +221,7 @@ function oldBehind(src: string): string[] {
     }
   }
   return found;
-}
+});
 
 /**
  * Every way from the rest of the app into `src/next/`: imports, re-exports, `import()`, globs and `@import` in a sheet.
@@ -203,10 +230,10 @@ function oldBehind(src: string): string[] {
 function newBehind(src: string): string[] {
   const next = join(src, 'next') + sep;
   const found: string[] = [];
-  for (const one of readdirSync(src, { recursive: true }) as string[]) {
+  for (const one of filesIn(src)) {
     const file = join(src, one);
     if (file.startsWith(next) || TEST.test(one) || !/\.([cm]?[jt]sx?|css)$/.test(one)) continue;
-    const code = readFileSync(file, 'utf8');
+    const code = codeOf(file);
     if (!/\/next\b|import\.meta\.glob/.test(code)) continue;
     const target = (from: string) => (from.startsWith('/src/') ? join(src, from.slice(5)) : join(dirname(file), from));
     const inNext = (from: string) => /^[./]/.test(from) && `${target(from)}${sep}`.startsWith(next);
@@ -242,27 +269,27 @@ const layerOf = (rel: string): string | null => {
   return parts.length > 1 ? (parts[0] ?? null) : null;
 };
 
-function layerInversions(src: string): string[] {
+const layerInversions = exactly((src, reads) => {
   const next = join(src, 'next') + sep;
   const found: string[] = [];
-  for (const one of readdirSync(next, { recursive: true }) as string[]) {
+  for (const one of filesIn(next)) {
     if (!/\.tsx?$/.test(one) || TEST.test(one)) continue;
     const file = join(next, one);
-    if (!statSync(file).isFile()) continue;
     const fromLayer = layerOf(one);
     const forbidden = fromLayer ? LAYER_WALL[fromLayer] : undefined;
     if (!forbidden) continue;
-    for (const { from, line } of importsOf(file, true).found) {
+    const dir = dirname(file);
+    for (const { from, line } of reads(file, true).found) {
       if (!from.startsWith('.')) continue;
-      const raw = join(dirname(file), from.replace(/\?.*$/, ''));
-      const target = fileOf(raw) ?? raw;
+      const { path, file: there } = targetOf(dir, from);
+      const target = there ?? path;
       if (!target.startsWith(next)) continue;
-      const toLayer = layerOf(relative(next, target));
+      const toLayer = layerOf(within(next, target));
       if (toLayer && forbidden.has(toLayer)) found.push(`${one}:${line} (${fromLayer} -> ${toLayer}) -> ${from}`);
     }
   }
   return found.sort();
-}
+});
 
 const ZOOM_LOCK = /maximum-scale\s*=\s*1(?:\.0+)?(?![.\d])/i;
 
@@ -270,11 +297,9 @@ const ZOOM_LOCK = /maximum-scale\s*=\s*1(?:\.0+)?(?![.\d])/i;
 function zoomLocks(src: string): string[] {
   const next = join(src, 'next') + sep;
   const found: string[] = [];
-  for (const one of readdirSync(next, { recursive: true }) as string[]) {
+  for (const one of filesIn(next)) {
     if (!/\.(tsx?|css|html)$/.test(one) || TEST.test(one)) continue;
-    const file = join(next, one);
-    if (!statSync(file).isFile()) continue;
-    const code = readFileSync(file, 'utf8');
+    const code = codeOf(join(next, one));
     if (!ZOOM_LOCK.test(code)) continue;
     const lines = code.split('\n');
     for (let i = 0; i < lines.length; i++) if (ZOOM_LOCK.test(lines[i] ?? '')) found.push(`${one}:${i + 1}`);
@@ -302,25 +327,38 @@ type Rule = (file: ParsedFile, found: string[]) => void;
 type May = (text: string, rel: string) => boolean;
 const rules = new Map<Rule, May>();
 let production: Scan | undefined;
-/** All production files, read once for every rule: the parser's own threads take them side by side, and each is judged as soon as it is back. */
+/**
+ * All production files, read once for every rule: the parser's own threads take them side by side, and each is judged as soon as it is back.
+ * What they load outside `next/` is read on the way, only for its links.
+ */
 beforeAll(async () => {
-  const scan = scanOf(SRC, rules);
-  await Promise.all(
-    sourcesOf(SRC).map(async (one) => {
-      const code = readFileSync(join(SRC, 'next', one), 'utf8');
-      scan.judge(one, code, await parse(join(SRC, 'next', one), code));
-    }),
-  );
-  production = scan;
+  const all = scanOf(rules);
+  const links = new Map<string, Links | null>();
+  const read = async (file: string, rel?: string): Promise<void> => {
+    if (links.has(file)) return;
+    links.set(file, null);
+    const code = codeOf(file);
+    const text = printed(file, await minify(file, code, PRINT));
+    const loads = linksIn(text);
+    links.set(file, loads);
+    if (rel !== undefined) all.judge(rel, code, text);
+    const behind = (loads?.runtime ?? []).filter((from) => from.startsWith('.')).map((from) => targetOf(dirname(file), from).file);
+    await Promise.all(behind.map((one) => (one && /\.[cm]?[jt]sx?$/.test(one) ? read(one) : undefined)));
+  };
+  const next = join(SRC, 'next') + sep;
+  // Every production file is taken here at once, so what is met on the way is another one.
+  await Promise.all(sourcesOf(SRC).map((one) => read(join(next, one), one)));
+  await read(join(SRC, 'app/next-door.ts'));
+  production = { findings: all.findings, links };
 });
 function productionScan(): Scan {
   if (!production) throw new Error('The production files were not read');
   return production;
 }
 
-/** The text a `May` reads: the code without its comments, and what an escape hides (`'\x50ractice'`) once more in plain letters below it. */
+/** The text a `May` reads: the printed code, and what an escape still hides in a template (`\x50ractice`) once more in plain letters below it. */
 function lookedAt(text: string): string {
-  if (!/\\(?:[ac-eg-mo-qsuw-z A-Z\r\n]|[bfnrtv0][a-z])/i.test(text)) return text;
+  if (!text.includes('\\') || !/\\(?:[ac-eg-mo-qsuw-z A-Z\r\n]|[bfnrtv0][a-z])/i.test(text)) return text;
   const plain = text.replace(/\\(?:u\{([\da-f]+)\}|u([\da-f]{4})|x([\da-f]{2})|\r?\n|([^]))/gi, (_, long, four, two, one) => {
     const hex = long ?? four ?? two;
     if (hex) return parseInt(hex, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(hex, 16)) : ' ';
@@ -336,84 +374,80 @@ const compared = (name: string, words: string) =>
       `(['"])(?:${words})\\2[\\s)]*(?:[=!]|as\\b|satisfies\\b)`,
   );
 
-/** Register at module load. Only completed findings and import lists survive the scan, never the production trees or planted roots. */
+/** Register at module load. Only completed findings and links survive the scan, never the production trees or planted roots. */
 function wall(may: May, rule: Rule) {
   rules.set(rule, may);
   return (src: string): string[] => {
-    const { findings } = src === SRC ? productionScan() : scan(src, new Map([[rule, may]]));
+    const findings = src === SRC ? productionScan().findings : scan(src, new Map([[rule, may]]));
     return findings.get(rule)!.sort();
   };
 }
 
 interface Scan {
   readonly findings: ReadonlyMap<Rule, string[]>;
-  readonly imports: ReadonlyMap<string, { runtime: Imports; all: Imports }>;
+  readonly links: ReadonlyMap<string, Links | null>;
 }
 
 function sourcesOf(src: string): string[] {
-  const next = join(src, 'next') + sep;
-  const files = (readdirSync(next, { recursive: true }) as string[]).filter((one) => /\.tsx?$/.test(one) && !TEST.test(one)).sort();
-  for (const one of files) if (!statSync(join(next, one)).isFile()) throw new Error('Expected a source file at ' + join(next, one));
-  return files;
+  return filesIn(join(src, 'next') + sep)
+    .filter((one) => /\.tsx?$/.test(one) && !TEST.test(one))
+    .sort();
 }
 
-function scan(src: string, checks: ReadonlyMap<Rule, May>): Scan {
-  const all = scanOf(src, checks);
+function scan(src: string, checks: ReadonlyMap<Rule, May>): Scan['findings'] {
+  const all = scanOf(checks);
   for (const one of sourcesOf(src)) {
     const file = join(src, 'next', one);
-    const code = readFileSync(file, 'utf8');
-    all.judge(one, code, parseSync(file, code));
+    const code = codeOf(file);
+    all.judge(one, code, printed(file, minifySync(file, code, PRINT)));
   }
-  return all;
+  return all.findings;
 }
 
-function scanOf(src: string, checks: ReadonlyMap<Rule, May>) {
-  const imports = new Map<string, { runtime: Imports; all: Imports }>();
+function scanOf(checks: ReadonlyMap<Rule, May>) {
   const findings = new Map<Rule, string[]>([...checks.keys()].map((check) => [check, []]));
-  const judge = (one: string, code: string, read: Parsed) => {
-    const file = join(src, 'next', one);
-    const result = parsed(file, code, read);
+  const judge = (one: string, code: string, text: string) => {
     const rel = one.replace(/\\/g, '/');
-    const bare = withoutComments(code, result);
-    const text = lookedAt(bare);
-    let walk: ParsedFile['walk'] | undefined;
-    const source: ParsedFile = {
-      fileName: one,
-      rel,
-      get program() {
-        return result.program;
-      },
-      lineAt: (at) => code.slice(0, at).split('\n').length,
-      walk: (visit) => (walk ??= fileWalk(result.program))(visit),
+    const may = (part: string, some: readonly Rule[]) => {
+      const looked = lookedAt(part);
+      return some.filter((check) => checks.get(check)!(looked, rel));
     };
-    if (src === SRC) {
-      // Old-package checks follow runtime edges. Layer checks also follow type-only imports.
-      const list = (types: boolean) => listedImports(code, bare, result, types) ?? readImports(code, source.walk, types);
-      imports.set(file, { runtime: list(false), all: list(true) });
+    const finds = (check: Rule, file: ParsedFile, into: string[] = []) => (check(file, into), into);
+    const due = may(text, [...checks.keys()]);
+    if (due.length === 0) return;
+    // Most of a file with a suspicious word is other statements. So each statement is judged alone first, and the whole file only where one
+    // of them breaks a rule. A rule about a file by its name is about the whole of it.
+    const broken = new Set(due.filter((check) => checks.get(check)!('', rel)));
+    const alone = due.filter((check) => !broken.has(check));
+    for (const part of alone.length > 0 ? statementsOf(one, text) : []) {
+      const some = may(part, alone);
+      if (some.length === 0) continue;
+      const file = fileOfTree(one, rel, part, parsed(one, part));
+      for (const check of some) if (finds(check, file).length > 0) broken.add(check);
     }
-    for (const [check, may] of checks) if (may(text, rel)) check(source, findings.get(check)!);
+    if (broken.size === 0) return;
+    const whole = fileOfTree(one, rel, code, parsed(one, code));
+    for (const check of broken) finds(check, whole, findings.get(check)!);
   };
-  return { findings, imports, judge };
+  return { findings, judge };
 }
 
-/** Record preorder once per file. Each synchronous visitor sees the same parent stack as walkAst. */
-function fileWalk(program: unknown) {
-  const nodes: Syntax[] = [];
-  const depths: number[] = [];
-  walkAst(program, (one, ancestors) => {
-    nodes.push(one);
-    depths.push(ancestors.length);
-  });
-  return (visit: Visitor) => {
-    const ancestors: Syntax[] = [];
-    for (let i = 0; i < nodes.length; i += 1) {
-      ancestors.length = depths[i]!;
-      const one = nodes[i]!;
-      visit(one, ancestors);
-      ancestors.push(one);
-    }
-  };
+/**
+ * The statements of a printed file, which each start at the edge of the page. So can a line of a long text: a cut there leaves a piece that
+ * doesn't end what it opened, the parser refuses it, and the file stays whole.
+ */
+function statementsOf(file: string, text: string): readonly string[] {
+  const parts = text.split(/\n(?=[A-Za-z_$])/);
+  return parts.every((part) => minifySync(file, part, PRINT).errors.length === 0) ? parts : [text];
 }
+
+const fileOfTree = (fileName: string, rel: string, code: string, { program }: Parsed): ParsedFile => ({
+  fileName,
+  rel,
+  program,
+  lineAt: (at) => code.slice(0, at).split('\n').length,
+  walk: (visit) => walkAst(program, visit),
+});
 
 function plant(files: Readonly<Record<string, string>>): string {
   const dir = mkdtempSync(join(tmpdir(), 'next-wall-'));
@@ -507,12 +541,10 @@ const TRIAL = /play money|\bin practice\b|\btestnet\b|\bpractice (account|build|
 const BADGE = /^\W*(Practice|TEST|Sandbox|Preview)\b(?! of)/;
 /** A badge has to start its text, so a quote, a tag (never the `>` of `=>`) or a value stands before it. */
 const BADGE_IN_CODE = /(?:['"`}]|(?<!=)>)\W*(?:Practice|TEST|Sandbox|Preview)\b(?! of)/;
-/** Each pattern needs one of its words, and looking for a plain word is many times quicker. */
-const mayBeTrial: May = (text) => {
-  const small = text.toLowerCase();
-  if (['play money', 'practice', 'testnet'].some((word) => small.includes(word)) && TRIAL.test(text)) return true;
-  return ['Practice', 'TEST', 'Sandbox', 'Preview'].some((word) => text.includes(word)) && BADGE_IN_CODE.test(text);
-};
+/** The bare words come first: looking for them is several times quicker. */
+const mayBeTrial: May = (text) =>
+  (/play money|practice|testnet/i.test(text) && TRIAL.test(text)) ||
+  (/Practice|TEST|Sandbox|Preview/.test(text) && BADGE_IN_CODE.test(text));
 /** Every text a file of the new front can show that has such a word in it. Comments and tests show nothing. */
 const trialWords = wall(mayBeTrial, ({ fileName, walk }, found) => {
   walk(({ type, value }) => {
@@ -524,7 +556,7 @@ const trialWords = wall(mayBeTrial, ({ fileName, walk }, found) => {
 
 /** Every `<dialog>` in production TSX must wire `onClose` so native Escape dismissal cannot leave React open state stuck. */
 const dialogsWithoutClose = wall(
-  (text) => /<\s*dialog\b/.test(text),
+  (text) => text.includes('dialog') && /<\s*dialog\b/.test(text),
   ({ fileName, walk, lineAt }, found) => {
     if (!fileName.endsWith('.tsx')) return;
     walk((el) => {
@@ -571,14 +603,15 @@ const UNMASKED_KNOWN = new Set(['known', 'unknown', 'old']);
 const READS_FRESH = new RegExp(
   /(?<!\.\s*)\bread\b['"]?\s*/.source +
     `(?:${[
-      /:(?!\s*(?!function\b|async\b|\w+\s*=>)[\w'"`![{])(?!\s*\([^()]*\)\s*=>[\s(]*(?:[\w'"`![]|\{\s*is:\s*'loading'\s*\}))/.source,
+      /:(?!\s*(?!function\b|async\b|\w+\s*=>)[\w'"`![{])(?!\s*\([^()]*\)\s*=>[\s(]*(?:[\w'"`![]|\{\s*is:\s*(?:'loading'|"loading")\s*\}))/
+        .source,
       /\((?:[^;]|;(?=[^{}]*\}))*?\)\s*(?:\{\s*return\b[\s(]*[{<]|:(?!\s*[\w.<>[\]| ]+;))/.source,
     ].join('|')})`,
 );
 const SAYS_KNOWN = /\bis\b['"]?\s*:[\s(]*(?:<|(['"])(?:known|unknown|old)\1)/;
 /** No inline fresh-object `Live<T>` stand-ins returning non-loading `Known<T>` literals anywhere in `next/`; must use `still(...)`. */
 const freshLiveStandIns = wall(
-  (text) => /\bwatch\b/.test(text) && SAYS_KNOWN.test(text) && READS_FRESH.test(text),
+  (text) => text.includes('watch') && SAYS_KNOWN.test(text) && READS_FRESH.test(text),
   ({ rel, walk, lineAt }, found) => {
     walk((one) => {
       if (one.type !== 'ObjectExpression') return;
@@ -605,7 +638,7 @@ const freshLiveStandIns = wall(
 
 /** No `JSON.stringify` in `Known` equality modules (`live/cell.ts`, `ui/desk/chart/stage.ts`); must use `sameKnown`. */
 const jsonStringifyInKnownEquality = wall(
-  (_, rel) => rel === 'live/cell.ts' || rel === 'ui/desk/chart/stage.ts',
+  (text, rel) => (rel === 'live/cell.ts' || rel === 'ui/desk/chart/stage.ts') && /\bstringify\b/.test(text),
   ({ rel, walk, lineAt }, found) => {
     if (rel !== 'live/cell.ts' && rel !== 'ui/desk/chart/stage.ts') return;
     walk((one) => {
@@ -621,7 +654,8 @@ const RAW_ORDER_STATUSES = new Set(['open', 'partially_filled']);
 const ORDER_COMPARED = compared('status', 'open|partially_filled');
 /** No raw `.status === 'open'` / `'partially_filled'` comparisons in `next/`; must use `isVenueOrderWorking` / `isVenueOrderFinal`. */
 const rawVenueOrderStatus = wall(
-  (text) => ORDER_COMPARED.test(text),
+  (text) =>
+    text.includes('status') && ['partially_filled', '"open"', "'open'"].some((word) => text.includes(word)) && ORDER_COMPARED.test(text),
   ({ rel, walk, lineAt }, found) => {
     walk((one) => {
       if (one.type !== 'BinaryExpression' || !['===', '!==', '==', '!='].includes(one.operator ?? '')) return;
@@ -663,7 +697,7 @@ const LIQUIDATION_ASKED =
   /\.\s*liquidation\b(?:(?:[^{};'"`?]|\?(?:\.(?!\d)|[?:])|'[^'\n]*'|"[^"\n]*")*(?:[{`]|\(\s*\/|\?(?!\.(?!\d)|[?:]))|[^]*?\}[\s)\]]*\)[^;{}]*\?(?!\.(?!\d)|[?:]))/;
 /** No unguarded `*.liquidation ? ... : ...none...` in `next/ui/` without checking `noLiquidation` or using `liquidationOf`. */
 const unguardedLiquidationNone = wall(
-  (text, rel) => rel.startsWith('ui/') && LIQUIDATION_ASKED.test(text) && NONE_TEXT.test(text),
+  (text, rel) => rel.startsWith('ui/') && text.includes('liquidation') && LIQUIDATION_ASKED.test(text) && NONE_TEXT.test(text),
   ({ rel, walk, lineAt }, found) => {
     if (!rel.startsWith('ui/')) return;
     walk((one) => {
@@ -696,9 +730,15 @@ const isGuardsReadCompare = (one: Syntax, target: string): boolean => {
 };
 
 const GUARDS_COMPARED = compared('guardsRead', 'unknown');
+/** `x.guardsRead === 'unknown' || x.guardsRead === 'old'`: both stand in the same `||` or `&&`, so this one is right. */
+const GUARDS_BOTH = /guardsRead [=!]== "unknown" (?:\|\||&&) (?:[\w$]+\??\.)*guardsRead [=!]== "old"/g;
+/** What stands before it is the start of an operand, so it isn't part of a longer sum. */
+const OPERAND = /(?:[({?:]|=>?|\|\||&&|\breturn)\s*(?:[\w$]+\??\.)*$/;
+const withoutBoth = (text: string) =>
+  text.replace(GUARDS_BOTH, (both, at: number) => (OPERAND.test(text.slice(Math.max(0, at - 80), at)) ? '' : both));
 /** No `guardsRead === 'unknown'` / `!== 'unknown'` omitting `'old'` anywhere in `next/`. */
 const guardsReadOmittingOld = wall(
-  (text) => /\bguardsRead\b/.test(text) && GUARDS_COMPARED.test(text),
+  (text) => text.includes('guardsRead') && GUARDS_COMPARED.test(text) && GUARDS_COMPARED.test(withoutBoth(text)),
   ({ rel, walk, lineAt }, found) => {
     walk((one, ancestors) => {
       if (!isGuardsReadCompare(one, 'unknown')) return;
@@ -730,7 +770,7 @@ const NEGATED_FIRST =
   /(?:\bString\s*(?:\?\.\s*)?\(|\$\{)[\s(]*[-<]|\bString\s*(?:[!<]|as\b|satisfies\b|\)[\s)]*(?:[(!<]|\?\.|as\b|satisfies\b))/;
 /** TRUTH WINS Family #4: no `String(-Number(...))` or `` `${-Number(...)}` `` float negation coerced to string anywhere in `next/`. */
 const floatCarryNegation = wall(
-  (text) => /\bNumber\b/.test(text) && NEGATED_FIRST.test(text),
+  (text) => text.includes('Number') && NEGATED_FIRST.test(text),
   ({ rel, walk, lineAt }, found) => {
     walk((one) => {
       if (one.type === 'CallExpression' && identName(one.callee) === 'String' && isNegatedNumber(one.arguments?.[0]))
@@ -745,7 +785,7 @@ const NO_FLOAT_MONEY_UI = new Set(['ui/glass/stage-told.ts', 'ui/columns/coin.ts
 
 /** TRUTH WINS Family #4: no `Number(...).toFixed(...)` on money in audited UI files, and no `Number`/`parseFloat`/`.toFixed` in exact-decimal modules. */
 const floatMoneyMath = wall(
-  (_, rel) => EXACT_DECIMAL_MODULES.has(rel) || NO_FLOAT_MONEY_UI.has(rel),
+  (text, rel) => (EXACT_DECIMAL_MODULES.has(rel) || NO_FLOAT_MONEY_UI.has(rel)) && /\b(?:Number|parseFloat|toFixed)\b/.test(text),
   ({ rel, walk, lineAt }, found) => {
     if (EXACT_DECIMAL_MODULES.has(rel)) {
       walk((one) => {
@@ -769,8 +809,12 @@ const floatMoneyMath = wall(
   },
 );
 
-/** `cash(` or `usd(` and then a `.fee` that ends an argument, in one statement. */
-const FEE_GIVEN = /\b(?:cash|usd)\b(?:[^;]|;(?=[^{}]*\}))*?\.\s*fee\s*(?:[,)!]|as\b|satisfies\b)/;
+/**
+ * `cash(` or `usd(` whose first argument ends in `.fee`. What has brackets, quotes or tags in that argument, or calls it in another way than by
+ * its plain name, counts with any `.fee` that ends an argument later in the statement.
+ */
+const FEE_GIVEN =
+  /(?<![^.]\.)\b(?:cash|usd)\b(?:\s*\([^,()[\]{}'"`<>/;]*\.\s*fee\b|(?:\s*\([^,()]*[([\]{}'"`<>/;]|\s*(?:\?\.|[!<)]|as\b|satisfies\b))(?:[^;]|;(?=[^{}]*\}))*?\.\s*fee\s*(?:[,)!]|as\b|satisfies\b))/;
 /** A fee can be less than a cent and can be in a coin. Use its asset or the explicit booked or estimated cost. */
 const feeAsCash = wall(
   (text, rel) => rel.startsWith('ui/') && FEE_GIVEN.test(text),
@@ -872,7 +916,9 @@ const binaryAlertStateCollapse = wall(
 
 /** No `dangerouslySetInnerHTML`, `eval()`, or `new Function()` anywhere in `next/`. */
 const unsafeDomExecution = wall(
-  (text) => /\b(?:dangerouslySetInnerHTML|eval|Function)\b/.test(text),
+  (text) =>
+    ['dangerouslySetInnerHTML', 'eval', 'Function'].some((word) => text.includes(word)) &&
+    /\b(?:dangerouslySetInnerHTML|eval|Function)\b/.test(text),
   ({ rel, walk, lineAt }, found) => {
     walk((one) => {
       if (
