@@ -1,22 +1,9 @@
 const main = async () => (await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ');
-const code = `const closes = [];
-function onBar(bar, { position }) {
-  const before = closes.slice(-24);
-  closes.push(bar.close);
-  if (before.length < 24) return;
-  if (position === 'flat' && bar.close > Math.max(...before)) return 'long';
-  const last = closes.slice(-12);
-  if (position === 'long' && bar.close < last.reduce((a, b) => a + b, 0) / last.length) return 'flat';
-}`;
-await page.route('**/api/lab/v1/drafts', r => r.fallback({ postData: JSON.stringify({from:'code', text:code, settings:{coin:'BTC', interval:'1h', size:{percentOfMoney:'40'}, stopPercent:'4'}}) }));
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(6000);
-await page.locator('textarea').fill('Buy BTC when it falls 5% in a day, stop at 4%');
-await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(8000);
-let m = await main(); print('READBACK: '+m.slice(m.indexOf('Test an idea'), m.indexOf('Test an idea')+700));
-await page.unroute('**/api/lab/v1/drafts');
-const yes = page.getByRole('button', { name: 'Yes, test this' }); if (!(await yes.count())) return;
-await yes.click(); for (let i=0;i<20;i++){ await page.waitForTimeout(6000); m=await main(); if(/What is left/.test(m)) break; }
-m = await main(); print('ANSWER: '+m.slice(m.indexOf('Copy the answer'), m.indexOf('Copy the answer')+1300));
-await t.snap('lab-js');
-await page.getByRole('button', { name: 'Delete this idea' }).click(); await page.waitForTimeout(1500); await page.getByRole('button', { name: 'Delete for good' }).click(); await page.waitForTimeout(4000);
-m = await main(); print('AFTER: '+m.slice(m.indexOf('Your ideas'), m.indexOf('Your ideas')+300));
+for (const name of ['Buy the dip','Follow the trend','Buy the breakout','Against the crowd','Bet on a fall']) {
+  await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(1500);
+  await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(5000);
+  const newer = page.getByRole('button', { name: 'New idea' }); if (await newer.count()) await newer.click();
+  await page.getByText(name, {exact:true}).click(); await page.waitForTimeout(1000);
+  if (!(await main()).includes('This is what will be tested')) { await page.getByRole('button', { name: 'Read it back to me' }).click().catch(()=>{}); await page.waitForTimeout(7000); }
+  const m = await main(); const ok = m.includes('This is what will be tested'); const i = m.indexOf(ok?'This is what will be tested':'Something is still'); print(name+': '+(ok?'read back — ':'NOT — ')+m.slice(i, i+(ok?380:500)));
+}
