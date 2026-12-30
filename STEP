@@ -1,8 +1,9 @@
 const w=page.context().pages().find(p=>p!==page);
-const read=async pg=>pg.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')));
-const choose=()=>page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert],.toast')].map(e=>e.innerText.trim()).filter(x=>/Choose/.test(x)));
-const state=async k=>{ await page.waitForTimeout(900); print(k, await read(page), await read(w), await choose(), (await page.locator('dialog[open]').allInnerTexts()).map(x=>x.slice(0,300))); };
-await page.locator('[data-box="book1"]').click({position:{x:60,y:170}}); await state('bookclick-out');
-await page.evaluate(()=>document.activeElement?.blur()); 
-for (const k of ['b','s','Shift+Q','Enter']) { await page.mouse.click(700,900-12).catch(()=>{}); await page.evaluate(()=>document.activeElement?.blur()); await page.keyboard.press(k); await state(k); }
-await t.snap('out-keys');
+await w.locator('form.orderForm button',{hasText:/^market$/}).click(); await w.waitForTimeout(800);
+print((await w.locator('form.orderForm').innerText()).replace(/\n/g,' ').slice(0,500));
+const inp=w.locator('form.orderForm input:not([type=checkbox]):visible').last();
+print('value', await inp.inputValue());
+await inp.press('Enter');
+await page.waitForTimeout(1500);
+print('main dialogs', (await page.locator('dialog[open]').allInnerTexts()).map(x=>x.slice(0,900)), 'popup dialogs', await w.locator('dialog[open]').count());
+await t.snap('review-from-out');
