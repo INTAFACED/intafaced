@@ -1,8 +1,4 @@
-await t.go('/money'); 
-print(await t.out(20).catch(e=>e.message));
-await page.waitForTimeout(20000);
-await globalThis.__payRoom(t,'Ask');
-await page.getByRole('button',{name:/former .*asks you/}).click(); await page.waitForTimeout(4000);
-await t.snap('former-asks-me');
-print('ITEM:', await globalThis.__body(t, 450));
+await page.getByRole('button',{name:/^Pay \$7/}).click(); await page.waitForTimeout(6000);
+await t.snap('former-review');
+print('REVIEW:', await globalThis.__body(t, 800));
 print((await kit.pressable(page)).slice(-300));
