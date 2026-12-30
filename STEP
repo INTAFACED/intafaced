@@ -1,2 +1,0 @@
-await kit.wait(5000);
-print(await page.evaluate(()=>window.__l));
