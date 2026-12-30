@@ -1,7 +1,7 @@
 t = await home('phone'); page = t.page;
-await t.go('/trade').catch(()=>{}); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Solana SOL/}).or(page.getByRole('link',{name:/^Solana SOL/})).first().click(); await page.waitForTimeout(3000);
-print(page.url().replace(/https:\/\/[^/]+/,''));
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-print(await page.locator('button:visible').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')||e.innerText.replace(/\s+/g,' ')).filter(Boolean).slice(0,40)));
-await t.snap('phone-sol');
+if (!/coin\/SOL/.test(page.url())) { await t.go('/trade').catch(()=>{}); await page.getByRole('button',{name:/^Solana SOL/}).or(page.getByRole('link',{name:/^Solana SOL/})).first().click(); await page.waitForTimeout(2000); }
+await page.getByText('Buy 1',{exact:true}).last().click(); await page.waitForTimeout(2500);
+await t.snap('phone-order');
+const dl = () => page.locator('[role=dialog]:visible').last().innerText().then(x=>x.replace(/\n+/g,' | ').slice(0,700)).catch(()=>'no dialog');
+print(await dl());
+print(await page.locator('[role=dialog]:visible button:visible').allInnerTexts());
