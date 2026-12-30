@@ -1,18 +1,7 @@
-t = await home('laptop'); page = t.page;
-const log=[]; let t0=0;
-const onReq = r => { const u=r.url(); if (/candle|klines|ohlc/i.test(u)) log.push(`${Date.now()-t0} HTTP ${u.replace(/^https?:\/\/[^/]+/,'').slice(0,140)}`); };
-const onWs = ws => ws.on('framesent', f => { const s=String(f.payload); if (/candle/i.test(s)) log.push(`${Date.now()-t0} WS-sent ${s.slice(0,160)}`); });
-page.on('request', onReq); page.on('websocket', onWs);
-for (const [w,h] of [[1920,953],[5120,1440]]) {
-  await page.setViewportSize({width:w,height:h});
-  for (const [name,url] of [['film-link','https://app.local-test.invalid/trade/futures?from=film&layout=pro&place=positions'],['reload',null],['reload-eth','https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'],['reload-unlisted','https://app.local-test.invalid/trade/futures?symbol=NOTREAL-PERP']]) {
-    log.length=0; t0=Date.now();
-    if (url) await page.goto(url, {waitUntil:'commit'}); else await page.reload({waitUntil:'commit'});
-    let chartAt=null; for (let i=0;i<100;i++){ const has = await page.evaluate(()=>/O\s[\d,.]+\s+H\s[\d,.]+/.test(document.body?.innerText||'')||/\bO [\d,.]+/.test(document.body?.innerText||'')).catch(()=>false); if (has){chartAt=Date.now()-t0;break;} await page.waitForTimeout(100); }
-    await page.waitForTimeout(3000);
-    const ohlc = ((await page.locator('body').innerText()).replace(/\n+/g,' ').match(/O [\d,.]+ H [\d,.]+ L [\d,.]+ C [\d,.]+/)||['none'])[0];
-    print(`== ${w} ${name}: chart ${chartAt}ms ${ohlc} | url=${page.url().split('.invalid')[1]}\n`+log.slice(0,8).join('\n')+`\n(total ${log.length})`);
-    if (name==='film-link') await t.snap('chart-'+w);
-  }
+const frames=[]; page.on('websocket', ws => ws.on('framesent', f => frames.push(String(f.payload))));
+await page.setViewportSize({width:1920,height:953});
+for (const url of ['https://app.local-test.invalid/trade/futures?from=film&layout=pro&place=positions',null,'https://app.local-test.invalid/trade/futures?symbol=ETH-PERP']) {
+  frames.length=0; if (url) await page.goto(url); else await page.reload(); await page.waitForTimeout(5000);
+  const subs={}; for (const f of frames) { try { const j=JSON.parse(f); for (const c of j.channels||[]) if (c.ch==='candles') { const k=j.op+' '+c.market+' '+c.interval; subs[k]=(subs[k]||0)+1; } } catch {} }
+  print((url||'reload')+' -> '+JSON.stringify(subs));
 }
-page.off('request', onReq);
