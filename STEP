@@ -1,9 +1,8 @@
-const ph = await home('phone'); const p = ph.page;
-await p.waitForTimeout(8000);
-await ph.snap('g-phone-home-idea');
-let b = await p.locator('body').innerText(); print('HOME', b.slice(0,200).replace(/\n+/g,' | '), '|| OWN', b.slice(b.indexOf('What you own'), b.indexOf('More you can do')).replace(/\n+/g,' | '));
-await ph.go('/money'); await p.waitForTimeout(3000);
-await ph.snap('g-phone-money-idea');
-b = await p.locator('body').innerText(); print('MONEY', b.replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').slice(0,900).replace(/\n+/g,' | '));
-await ph.go('/'); await p.waitForTimeout(1500);
-print('ASK', await ph.ask('how much money do I have'));
+await t.go('/'); await page.getByRole('button', { name: /^Test an idea/ }).first().click(); await page.waitForTimeout(4000);
+await t.snap('g-laptop-ideas-list');
+const stop = page.getByRole('button', { name: 'Stop it' }).first();
+if (!(await stop.isVisible().catch(()=>false))) { await page.getByRole('button', { name: /Buy BTC on the 1 hour|trades by itself|20 EMA/ }).last().click(); await page.waitForTimeout(3000); }
+await stop.click(); await page.waitForTimeout(8000);
+await t.snap('g-laptop-stopped');
+let b = await page.locator('body').innerText(); print(b.slice(60,800).replace(/\n+/g,' | '));
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/Stop|Bring|back|Start/.test(x)).join(' || ').replace(/\n/g,' '));
