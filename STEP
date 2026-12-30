@@ -1,8 +1,3 @@
-const row = await page.evaluate(() => window.__rows.find(r => r[0].endsWith('T19:33:00.000Z'))); print(row ?? 'row gone');
 const read = () => page.evaluate(() => (document.body.innerText.match(/O\s*\n?[\d,.]+\s*\n?H\s*\n?[\d,.]+\s*\n?L\s*\n?[\d,.]+\s*\n?C\s*\n?[\d,.]+/) || ['none'])[0].replace(/\n/g, ' '));
-for (let x = 2100; x < 2180; x += 3) { await page.mouse.move(x, 600); await new Promise(r => setTimeout(r, 80)); const h = await read(); if (h.startsWith(`O ${Number(row[1]).toLocaleString('en-US')} `)) { print('before', x, h); break; } }
-await page.evaluate((at) => { window.__bump = { at, high: '49500' }; }, row[0]);
-const h0 = await page.evaluate(() => window.__hits);
-await page.context().setOffline(true); await new Promise(r => setTimeout(r, 11000)); await page.context().setOffline(false);
-for (let i = 0; i < 25 && (await page.evaluate(() => window.__hits)) === h0; i++) await new Promise(r => setTimeout(r, 1000));
-print('hits', h0, await page.evaluate(() => window.__hits));
+for (let x = 2060; x < 2180; x += 3) { await page.mouse.move(x, 600); await new Promise(r => setTimeout(r, 80)); const h = await read(); if (h.startsWith('O 48,248 ')) { print('after', x, h); break; } }
+await t.snap('w2');
