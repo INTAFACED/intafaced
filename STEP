@@ -1,0 +1,31 @@
+globalThis.P = print;
+globalThis.flat = (s) => s.replace(/\n+/g, ' | ');
+globalThis.on = (page, snap, tapIt) => ({
+  page,
+  say: async (name, most = 1500, of = 'main.lab') => { await page.waitForTimeout(700); P(name + ' ' + flat(await page.locator(of).first().innerText()).slice(0, most)); await snap(name); },
+  hit: (name, n = 0) => { const b = page.getByRole('button', { name, exact: typeof name === 'string' }).nth(n); return tapIt ? b.tap() : b.click(); },
+  field: () => page.locator('.lab-say textarea'),
+  answer: () => page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 420000 }),
+});
+await kit.room('lab');
+globalThis.P = print;
+globalThis.L = on(page, (n) => t.snap(n), false);
+await page.goto(new URL('/lab', page.url()).href);
+await L.field().waitFor();
+await L.field().fill('buy BTC when it falls 5% in a day, sell when it is up 3%');
+await L.hit('Read it back to me');
+await page.locator('.lab-asks').waitFor({ timeout: 60000 });
+await L.say('l-only-stop', 1500);
+await L.hit('5%');
+await page.locator('.lab-back .lab-facts').waitFor({ timeout: 60000 });
+P('FIELD ' + await L.field().inputValue());
+await L.say('l-understood', 1200);
+await L.hit('Yes, test this');
+await L.answer();
+await L.say('l-answer', 900);
+await L.hit('New idea');
+await L.field().fill('Buy BTC on the 5 minute chart when the price is above 100, take profit at 0.5%, stop at 1%');
+await L.hit('Read it back to me');
+await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
+await page.locator('.lab-keeper').waitFor({ timeout: 120000 });
+await L.say('l-loses', 2200);
