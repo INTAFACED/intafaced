@@ -5,4 +5,4 @@ const venueId=(await (await fetch(kit.here.exchange+'/venue')).json()).venue.id,
 const rows=async()=>print((await page.locator('table:visible').allInnerTexts()).filter(x=>!x.includes('Try long')&&/Stop|Margin|Fee|Closed|Liquidat|Trigger|Realized|PnL|Entry/i.test(x)).map(x=>x.slice(0,1200)));
 
 const confirm=async(name)=>{const button=d.getByRole('button',{name:new RegExp('^'+name)});if(!await button.isVisible()||!await button.isEnabled()){print(await s(d));return false}await button.click();await wait(1450);print(await s(d));await state();await rows();return true};
-await wait(500);const mode=await s(b('Margin mode and leverage'));print(mode);if(mode.includes('Isolated')&&mode.includes('5×')&&(await s(d)).includes('no auto-sell')&&(await read('positions')).length===1){await confirm('Confirm buy ETH')}else{print(await s(d));await state()}
+await wait(400);const mode=await s(page.locator('.marginFace'));print(mode);if(mode.includes('Isolated')&&mode.includes('5×')&&(await s(d)).includes('no auto-sell')&&(await read('positions')).length===1){await confirm('Confirm buy ETH')}else{print(await s(d))}
