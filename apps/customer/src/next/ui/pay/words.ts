@@ -83,6 +83,11 @@ export function openSays(x: PayItem): string {
           ? `${what} may still go out${untilOf(x)}.`
           : `${what} didn’t get through. You can try that one again.`;
 }
+/** Under the review: what comes to them anyway. Nothing has to be agreed to. */
+export function runsSay(x: PayItem): string {
+  const next = x.each?.find((e) => e.state === 'planned');
+  return `You pay ${withOf(x)} ${sum(x.amount)} ${x.every ? EVERY[x.every] : 'again and again'} already${next ? `, next on ${fullDay(next.at)}` : ''}. This one goes on top of that.`;
+}
 /** Under the state on its own page: what it means for the person who reads it. */
 export function meansOf(x: PayItem): string | null {
   if (x.waits === 'money') return 'There isn’t enough in the wallet it comes from. It goes by itself once there is, or not at all.';
@@ -99,8 +104,8 @@ export function meansOf(x: PayItem): string | null {
       return x.may.includes('again')
         ? `The connection broke. ${x.ends ? `It may still go out${untilOf(x)}. ` : 'It never got through. '}If you try it again, it is the very same one, so it can never go twice.`
         : x.may.includes('finish')
-          ? `It was opened here before you signed out, or on another device. If you confirmed it, it may still go out${untilOf(x)}. Finish this one instead of a new one: it can never go twice.`
-          : `It was opened here before you signed out, or on another device. If you confirmed it, it may still go out${untilOf(x)}. After that nothing leaves for it.`;
+          ? `It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out${untilOf(x)}. Finish this one instead of a new one: it can never go twice.`
+          : `It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out${untilOf(x)}. After that nothing leaves for it.`;
     case 'stopping':
       return 'Until the network confirms the stop, it can still be paid.';
     case 'asked':
