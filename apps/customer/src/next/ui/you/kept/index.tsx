@@ -7,6 +7,7 @@ import { Mark } from '../bits.tsx';
 import { choiceOf, limitOf, linkOf } from './ends.ts';
 import { Ends } from './ends.tsx';
 import { Friend } from './friend.tsx';
+import { Helping } from './helping.tsx';
 import { alarmed, Kept, State } from './money.tsx';
 import { DAILY, first, MANY, NotCovered, OnPhone, Setting, Trying } from './protect.tsx';
 import { DAYS, Rescue, Road, type Old } from './rescue.tsx';
@@ -70,7 +71,13 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
             Your account
           </button>
           <h2>{old ? DAYS[old].head : has ? 'Protected money' : 'Your main key belongs on your phone'}</h2>
-          {old ? <Rescue old={old} go={go} /> : has ? <Kept phone={false} go={go} /> : <OnPhone link={linkOf('protect', choice)} />}
+          {old ? (
+            <Rescue old={old} of={act.id} go={go} />
+          ) : has ? (
+            <Kept phone={false} go={go} />
+          ) : (
+            <OnPhone link={linkOf('protect', choice)} />
+          )}
         </div>
       </Pane>
     </>
@@ -82,7 +89,8 @@ export function KeptSheet({ act, go }: { act: Act; go(act: Act): void }): JSX.El
     has = !!useKnown(part?.account),
     old = OLD[act.do];
   if (act.do === 'help friend') return <Friend id={act.id} phone />;
-  if (old) return <Rescue old={old} phone go={go} />;
+  if (act.do === 'helped') return <Helping id={act.id} phone go={go} />;
+  if (old) return <Rescue old={old} of={act.id} phone go={go} />;
   if (!offer) return <p className="y-say">The network can’t be read right now.</p>;
   if (has) return <Kept phone go={go} />;
   const { dollarsADay, friends } = choiceOf(act.id, first(), DAILY, MANY);
@@ -96,7 +104,7 @@ export function KeptSheet({ act, go }: { act: Act; go(act: Act): void }): JSX.El
     />
   );
 }
-export { Friend, State };
+export { Friend, Helping, State };
 /** The two ways out, in the list of what to do when something is wrong. Also on a new device, which can't know that there is an account. */
 export function KeptTrouble({ go }: { go(act: Act): void }): JSX.Element | null {
   if (useKnown(usePlug().protected?.here) !== true) return null;

@@ -41,6 +41,7 @@ export function protectedLater(part: Later<Protected>, may: Store<boolean>): Pro
     review: (order) => work((now) => now.review(order)),
     send: (reviewed, step) => outcome((now) => now.send(reviewed, step)),
     follow: (address) => work((now) => now.follow(address)),
+    help: (address, name) => work((now) => now.help(address, name)),
     ask: (old) => work((now) => now.ask(old)),
     vouch: (request) => outcome((now) => now.vouch(request)),
   };

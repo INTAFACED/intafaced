@@ -145,12 +145,14 @@ export function Setting({
   offer,
   start,
   as,
+  heirOf,
   phone,
   done,
 }: {
   offer: Offer;
   start: Begins;
   as: 'protect' | 'take';
+  /** The account they inherit. The wallet that is open here owns it from then on, so there is no main key to make and no everyday wallet yet. */ heirOf?: string;
   phone: boolean;
   /** It is there, or theirs again: now they see it. */ done(): void;
 }): JSX.Element {
@@ -164,10 +166,10 @@ export function Setting({
     /** The limit is said in dollars, so it stands on the coin that is one. Without one nothing is guessed. */
     dollar = offer.dollar;
   if (!part) return <p className="y-say">It isn’t offered here.</p>;
-  if (!key) return <KeyFirst />;
+  if (!key && !heirOf) return <KeyFirst />;
   const order: ProtectedOrder = {
-    do: as,
-    everyday: offer.everyday ?? '',
+    ...(heirOf ? { do: 'take' as const, account: heirOf } : { do: as }),
+    everyday: heirOf ? null : (offer.everyday ?? ''),
     limits: dollar ? [{ asset: dollar, aDay: dollarsADay, perPayee: dollarsADay }] : [],
     guardians: people,
     need: choice.need,
@@ -177,7 +179,13 @@ export function Setting({
   };
   return (
     <div className="k-set">
-      <KeyLine of={key} both={offer.everydayHere} />
+      {heirOf ? (
+        <p className="y-lead">
+          The wallet that is open here owns it from now on. Nothing from before counts any more, so say all of it again.
+        </p>
+      ) : key ? (
+        <KeyLine of={key} both={offer.everydayHere} />
+      ) : null}
       <div className="k-part">
         <h3>A day out of it</h3>
         <Chips<Dec>
@@ -208,14 +216,20 @@ export function Setting({
         ) : null}
       </div>
       {people.length >= 3 ? <Ends of={choice} waits={offer.waits} /> : null}
-      {offer.everyday ? null : <p className="y-say">Open the wallet you pay with first. It becomes the everyday one.</p>}
+      {heirOf ? (
+        offer.everydayHere ? null : (
+          <p className="y-say">Open the wallet they named you with first.</p>
+        )
+      ) : offer.everyday ? null : (
+        <p className="y-say">Open the wallet you pay with first. It becomes the everyday one.</p>
+      )}
       {dollar ? null : <p className="y-say">This network has no dollar coin we know, so no limit can be set in dollars.</p>}
       <Order
         order={order}
         hold={as === 'take' ? 'Hold to take it back' : 'Hold to protect'}
         phone={phone}
         done={done}
-        off={people.length < 3 || !offer.everyday || !dollar}
+        off={people.length < 3 || (heirOf ? !offer.everydayHere : !offer.everyday) || !dollar}
       />
       <NotCovered />
     </div>

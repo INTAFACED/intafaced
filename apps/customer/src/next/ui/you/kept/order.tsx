@@ -75,7 +75,9 @@ export function Order({
               ? 'It counts at once. '
               : order.do === 'bring back'
                 ? `Your new key can take the account after ${long(review.waits)}. `
-                : `It counts after ${long(review.waits)}. Until then you can stop it. `}
+                : order.do === 'inherit'
+                  ? `You can take it after ${long(review.waits)}. One press of theirs until then ends that. `
+                  : `It counts after ${long(review.waits)}. Until then you can stop it. `}
             {review.signs === 'main key' ? 'Your main key signs it. ' : 'Your everyday wallet signs it. '}
             The network takes at most {atMost(review.fee.amount)} {review.fee.asset}
             {review.gift

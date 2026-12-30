@@ -253,12 +253,12 @@ export function createProtected(deps: ProtectedDeps): Protected {
     if (wallets(get).some((x) => same(one.everyday, x))) return 2;
     return (valueOf(get(deps.theirs)) ?? []).some((x) => same(one.address, x)) ? 3 : null;
   };
-  const helps = (get: Get, one: Account): Helped['as'] | null => {
-    const all = wallets(get),
-      by = ownBy(get, one);
-    if (by !== null && by < 3) return null;
-    if (one.guardians.some((g) => all.some((x) => same(g.address, x)))) return 'guardian';
-    return all.some((x) => same(one.heir?.who.address ?? null, x)) ? 'heir' : null;
+  /** Null: it doesn't name them, or it is their own. */
+  const helps = (get: Get, one: Account): Pick<Helped, 'guardian' | 'heir'> | null => {
+    const theirs = (address: string | null): boolean => wallets(get).some((x) => same(address, x)),
+      by = ownBy(get, one),
+      as = { guardian: one.guardians.some((g) => theirs(g.address)), heir: theirs(one.heir?.who.address ?? null) };
+    return (by === null || by === 3) && (as.guardian || as.heir) ? as : null;
   };
   /** Theirs: the one that the most shows it of. */
   const mine = derive((get): Answer<{ account: Account; view: ProtectedAccountView } | null> =>
@@ -851,7 +851,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       map(get(every), (list) =>
         list.flatMap(({ account }): Helped[] => {
           const as = helps(get, account);
-          return as ? [{ as, account }] : [];
+          return as ? [{ ...as, who: { address: account.address, name: get(names).get(low(account.address)) ?? null }, account }] : [];
         }),
       ),
     ),
@@ -909,6 +909,30 @@ export function createProtected(deps: ProtectedDeps): Protected {
       if (!now.ok) return refusalOf(now);
       const said = valueOf(deps.theirs.read()) ?? [];
       deps.theirs.set([to.address, ...said.filter((one) => !same(one, to.address))].slice(0, 8));
+      refresh();
+      return true;
+    },
+    async help(address, name) {
+      const at = place.read(),
+        to = readAddress(address),
+        all = wallets((one) => one.read()).filter((one) => one !== null);
+      if ('refused' in to) return to;
+      if (!has(at) || !at.value) return UNREAD;
+      if (all.length === 0) return NO_WALLET;
+      const { chainId } = at.value,
+        now = await api().look({ chainId, account: to.address, tokens: [] });
+      if (!now.ok) return refusalOf(now);
+      const { state } = now.data;
+      if (!state) return no('protected.none', 'There is no protected account at this address. Ask your friend for the link again.');
+      if (![...state.guardians, state.heir].some((one) => all.some((x) => same(one, x))))
+        return no(
+          'protected.not_named',
+          `This account doesn’t name your wallet ${all[0]}. Tell your friend: on the bad day they would count on a wallet that isn’t yours.`,
+        );
+      const kept = await api().follow({ chainId, account: to.address });
+      if (!kept.ok) return refusalOf(kept);
+      // A name that is refused, because somebody else has it here, costs the name and never the account.
+      if (name.trim()) await deps.call(to.address, name.trim());
       refresh();
       return true;
     },
