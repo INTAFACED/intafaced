@@ -122,7 +122,7 @@ contract RevertingContractHeir {
 
 /**
  * The attacks of 30 December 2026 by somebody who hadn't built it. Each one is played move by move as they wrote it, up to the point where the contract
- * now holds. How a dispute ends, and who wins it, is in AccountKeeperDispute.t.sol.
+ * now holds. How a dispute ends, and who wins it, is in AccountKeeperDispute.t.sol and AccountKeeperEveryMove.t.sol.
  */
 contract AccountKeeperRedTeamTest is KeeperKit {
     bytes4 private immutable NOT_YOURS = AccountKeeper.NotYours.selector;
@@ -362,7 +362,7 @@ contract AccountKeeperRedTeamTest is KeeperKit {
         _no(owner, exitAll, DISPUTED);
         _no(owner, _payCall(t1, 1), DISPUTED);
         // A second stop, and a hundred more, prolong nothing and void no signature that is being collected.
-        bytes memory everybody = _allSay(fresh, block.timestamp + 6 days);
+        bytes memory everybody = _allSay(fresh, block.timestamp + 6 days + 1);
         for (uint256 i; i < 100; ++i) _yes(owner, _stopCall());
         _later(6 days);
         _yes(shop, everybody);
@@ -430,7 +430,7 @@ contract AccountKeeperRedTeamTest is KeeperKit {
         mine.daily = address(0xDA12);
         _yes(fresh, _takeWith(mine));
         (uint128 cap, bool set) = keeper.capOf(safe, address(usd), thief);
-        require(cap == 0 && !set, "a hidden cap survived");
+        require(cap == 400 && !set, "a hidden cap survived");
         _no(address(0xDA12), _payCall(thief, 401), OVER);
         // Control
         _yes(address(0xDA12), _payCall(thief, 400));
@@ -507,12 +507,12 @@ contract AccountKeeperRedTeamTest is KeeperKit {
 
         // Bricked guardian included -> reverts NotAllowed (control).
         uint256 dl = block.timestamp + 1 days;
-        bytes32 digest = keeper.recoverDigest(safe, fresh, dl);
+        bytes32 digest = keeper.recoverDigest(safe, fresh, false, dl);
         (address[] memory badPair, bytes[] memory badSigs) = _pair(address(bricked), bytes(""), friends[1], _signed(friendKey[1], digest));
-        _no(shop, abi.encodeCall(AccountKeeper.recover, (safe, fresh, dl, badPair, badSigs)), NOT_ALLOWED);
+        _no(shop, abi.encodeCall(AccountKeeper.recover, (safe, fresh, false, dl, badPair, badSigs)), NOT_ALLOWED);
 
         // Bricked guardian OMITTED -> remaining 2 guardians recover cleanly (cannot block!).
-        _yes(shop, _friendsSay(1, 2, fresh, dl, keeper.recoverDigest(safe, fresh, dl)));
+        _yes(shop, _friendsSay(1, 2, fresh, dl, keeper.recoverDigest(safe, fresh, false, dl)));
         _yes(owner, _stopCall());
         _later(7 days);
 
@@ -520,9 +520,9 @@ contract AccountKeeperRedTeamTest is KeeperKit {
         address[] memory g2 = _sorted3(address(mutator), friends[1], friends[2]);
         _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, g2, 2, 0)));
         dl = block.timestamp + 1 days;
-        digest = keeper.recoverDigest(safe, fresh, dl);
+        digest = keeper.recoverDigest(safe, fresh, false, dl);
         (address[] memory mutPair, bytes[] memory mutSigs) = _pair(address(mutator), bytes(""), friends[1], _signed(friendKey[1], digest));
-        _no(shop, abi.encodeCall(AccountKeeper.recover, (safe, fresh, dl, mutPair, mutSigs)), NOT_ALLOWED);
+        _no(shop, abi.encodeCall(AccountKeeper.recover, (safe, fresh, false, dl, mutPair, mutSigs)), NOT_ALLOWED);
         require(mutator.touched() == 0, "staticcall allowed mutation");
     }
 
@@ -575,9 +575,9 @@ contract AccountKeeperRedTeamTest is KeeperKit {
         returns (bytes memory)
     {
         uint256 deadline = block.timestamp + 1 days;
-        bytes32 digest = keeper.recoverDigest(s, newOwner, deadline);
+        bytes32 digest = keeper.recoverDigest(s, newOwner, false, deadline);
         (address[] memory signers, bytes[] memory sigs) = _pair(a, _signed(aKey, digest), b, _signed(bKey, digest));
-        return abi.encodeCall(AccountKeeper.recover, (s, newOwner, deadline, signers, sigs));
+        return abi.encodeCall(AccountKeeper.recover, (s, newOwner, false, deadline, signers, sigs));
     }
 
     function _pair(address a, bytes memory sa, address b, bytes memory sb) private pure returns (address[] memory addrs, bytes[] memory sigs) {

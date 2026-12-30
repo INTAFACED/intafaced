@@ -52,8 +52,7 @@ export function buildApp({ store, looks, unset, signedIn, perHour, logLevel, log
     const since = new Date(Date.now() - FRESH_MS);
     const same = again ? null : await store.same(me, { address, terms, since });
     if (same) return same;
-    if (again) await store.letGo(me, address);
-    const look = await store.add(me, { address, terms, perHour, freshSince: looks?.freshSince() ?? since });
+    const look = await store.add(me, { address, terms, perHour, again: again === true, freshSince: looks?.freshSince() ?? since });
     if (look === null)
       throw new Refusal('follow.too_many_requests', 'You asked for many of these in the last hour. Try again a little later.');
     looks?.wake();
@@ -63,7 +62,12 @@ export function buildApp({ store, looks, unset, signedIn, perHour, logLevel, log
     looks: (await store.list(who(req))).map(({ answer, ...look }) => ({
       ...look,
       says: answer?.says[0] ?? null,
-      short: answer && { verdict: answer.verdict, money: answer.money, between: answer.between },
+      short: answer && {
+        verdict: answer.verdict,
+        money: answer.money,
+        between: answer.between,
+        few: answer.unknown.some(({ what }) => what === 'few_trades'),
+      },
     })),
   }));
   serve(LOOK_READ, async ({ params, req }) => {
@@ -74,7 +78,9 @@ export function buildApp({ store, looks, unset, signedIn, perHour, logLevel, log
   serve(LOOK_FORGET, async ({ params, req }) => {
     const forgotten = await store.forget(who(req), idOf(params));
     if (forgotten === null) throw notFound();
-    return { forgotten };
+    // Whatever is being read for them just now stops in the middle.
+    looks?.drop(forgotten);
+    return { forgotten: forgotten.length };
   });
 
   app.get('/health', async () => ({ ok: true, service: 'svc-follow' }));

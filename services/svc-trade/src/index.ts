@@ -70,6 +70,8 @@ import { labTests } from './quant/live-run/lab-tests.js';
 import { labWants } from './quant/live-run/lab-wants.js';
 import { registerAlertDoor } from './quant/live-run/alerts.js';
 import { otherSenders } from './quant/live-run/other-senders.js';
+import { asksStill } from './quant/live-run/still-acts.js';
+import { busRunEnded, keepTelling, tellEnded } from './quant/live-run/run-ended-notice.js';
 import { StrategyDoor } from './quant/live-run/strategy-door.js';
 import { strategyOrderBound } from './quant/live-run/signal-start.js';
 import { SignalStore } from './quant/live-run/signal-store.js';
@@ -617,6 +619,7 @@ const liveRuns = userVenue
     })
   : null;
 liveRuns?.supervise();
+if (strategyRuns) keepTelling(() => tellEnded(sql, busRunEnded(bus), () => new Date()));
 await userVenueWiring.startAtBoot();
 const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });
 const { builderFees } = builderFeeWiring;
@@ -676,6 +679,7 @@ const strategyDoor =
             plans: ownAgentsDoor && { store: ownAgentPlanStore, door: ownAgentsDoor.plans },
             assistants: agentOrders,
           }),
+          still: asksStill({ wallets: env.TRADE_ONCHAIN_DESK_URL, payments: env.TRADE_PERSONAL_PAY_URL }),
         }),
         lab: labTests(env.TRADE_LAB_URL),
         builder: env.TRADE_USER_VENUE_BUILDER_ADDRESS.trim().toLowerCase() || null,

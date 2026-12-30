@@ -116,8 +116,9 @@ export interface RealCoins {
   readonly named: ReadonlyMap<string, number | null>;
 }
 
-/** `of`: whose account a trading key trades for. */
-export type RealRole = { readonly is: 'account' | 'never used' } | { readonly is: 'trading key'; readonly of: string };
+/** `of`: whose account a trading key trades for. A vault holds the money of many people, and a sub-account is one of several of the same person. */
+export type RealRole =
+  { readonly is: 'account' | 'sub-account' | 'vault' | 'never used' } | { readonly is: 'trading key'; readonly of: string };
 
 /** Another account of the same person, with money and trades of its own. */
 export interface RealSubAccount {
@@ -233,8 +234,13 @@ export interface ReadOptions {
 
 /** How this reader takes its part of what one internet address may ask. It is counted together with the prices everybody uses. */
 export interface Allowance {
-  /** Waits until this much more may be asked. `first`: every account needs it, so it is asked once for all of them and waits behind none. */
-  room(weight: number, turn: 'first' | 'person' | 'past' | 'replay' | 'follow', signal?: AbortSignal): Promise<void>;
+  /** Waits until this much more may be asked. `first`: every account needs it, so it is asked once for all of them and waits behind none.
+   * It may answer with a way to give back what wasn't needed. */
+  room(
+    weight: number,
+    turn: 'first' | 'person' | 'past' | 'replay' | 'follow',
+    signal?: AbortSignal,
+  ): Promise<((unused: number) => void) | undefined | void>;
   /** The exchange said that it was asked too often. */
   held(ms: number): void;
 }

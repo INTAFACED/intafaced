@@ -14,7 +14,7 @@ import { useHands } from './parts.ts';
 /** Which markets have a ticket of their own beside the one of the desk, and how often the desk was arranged anew. */
 const desk = vi.hoisted(() => {
   const watchers = new Set<() => void>();
-  let now = { beside: [] as string[], arranged: 0, hidden: false };
+  let now = { beside: [] as string[], twin: false, arranged: 0, hidden: false };
   return {
     read: () => now,
     watch: (f: () => void) => (watchers.add(f), () => void watchers.delete(f)),
@@ -46,6 +46,11 @@ vi.mock('./boxes/Boxes', async () => {
               <Ticket id="ticket" market={shell.market} {...box} />
             </Activity>
           </div>
+          {now.twin && (
+            <div data-twin>
+              <Ticket id="ticket2" market={shell.market} {...box} />
+            </div>
+          )}
           {now.beside.map((id) => (
             <div key={id} data-beside={id}>
               <Ticket id={'t' + id} market={id} {...box} />
@@ -176,7 +181,7 @@ const press = (what: string) => click(at(`[data-press="${what}"]`));
 const ask = () => at('dialog[aria-label^="Order is on"]');
 /** Long enough to have read the question. */
 const read = () => act(async () => void vi.advanceTimersByTime(450));
-const side = () => main().querySelector('.side [aria-pressed=true]')!.textContent;
+const side = (where: ParentNode = main()) => where.querySelector('.side [aria-pressed=true]')!.textContent;
 let plug: Plug;
 const render = (p: Plug) => act(async () => root.render(<Desktop plug={p} version={1} at={{ room: 'desk', market: 'BTC-PERP' }} />));
 /** Something went out in BTC, and its answer came. `orderId`: it was an order. */
@@ -205,7 +210,7 @@ function expectHalfWritten() {
 }
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  desk.set({ beside: [], hidden: false });
+  desk.set({ beside: [], twin: false, hidden: false });
   holds = cell<readonly Hold[]>(known([]));
   positions = cell<readonly Position[]>(known([]));
   runs = cell<RunsNow | null>(known(partial<RunsNow>({ now: partial<RunsNow['now']>({ id: 'run 1' }) })));
@@ -595,5 +600,106 @@ describe('one unsent order for each market', () => {
     await halfWritten();
     await list('ETH');
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toMatch(/61000|62500/);
+  });
+});
+
+describe('two tickets that go to another market together', () => {
+  const twin = () => at('[data-twin]')!;
+  /** Both can be seen: happy-dom lays nothing out, and the desk's keys count only what is on screen. */
+  const seen = () => vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue(partial<DOMRectList>({ length: 1 }));
+  beforeEach(async () => {
+    await act(async () => desk.set({ twin: true }));
+    await type('Size', '237');
+    await click(button('Sell / Short', twin()));
+    await type('Size', '321', twin());
+  });
+  afterEach(() => void vi.restoreAllMocks());
+  const expectOwn = () => {
+    expect([side(), field('Size')!.value]).toEqual(['Buy / Long', '237']);
+    expect([side(twin()), field('Size', twin())!.value]).toEqual(['Sell / Short', '321']);
+  };
+
+  // Catches: the side and the size of one ticket in the other after a look at another market (#20358).
+  it('each comes back with its own side and size', async () => {
+    await list('ETH');
+    expect(field('Size')!.value).not.toBe('237');
+    expect(field('Size', twin())!.value).not.toBe('321');
+    await type('Size', '55', twin());
+    await list('BTC');
+    expectOwn();
+    await list('ETH');
+    expect(field('Size')!.value).not.toBe('55');
+    expect(field('Size', twin())!.value).toBe('55');
+  });
+
+  // Catches: a ticket that nobody typed in taking over what stands in the other one, or its "Start again" emptying that one.
+  it('a ticket started again comes back empty, and the other keeps its order', async () => {
+    await list('ETH');
+    await list('BTC');
+    await click(button('Start again', main()));
+    await list('ETH');
+    await list('BTC');
+    expect(main().querySelector('.keptDraft')).toBeNull();
+    expect(field('Size')!.value).not.toBe('321');
+    expect([side(twin()), field('Size', twin())!.value]).toEqual(['Sell / Short', '321']);
+  });
+
+  it('a price of another market names both orders it leaves, and both are there again afterwards', async () => {
+    await press('ETH');
+    expect(ask()!.textContent).toContain('Buy / Long · $237.00');
+    expect(ask()!.textContent).toContain('Sell / Short · $321.00');
+    await read();
+    await click(button('Change order to ETH', ask()!));
+    await list('BTC');
+    expectOwn();
+  });
+
+  // Catches: an order that may be on its way offered again by the other ticket, or a refused one coming back in the wrong one.
+  it('neither offers an order while one waits, a refusal gives each its own back, and a yes clears both', async () => {
+    const answer = async (says: 'yes' | 'no') => {
+      await act(async () => main().querySelector('form')!.requestSubmit());
+      await act(async () => vi.waitFor(() => expect(at('[data-review]')).not.toBeNull()));
+      await waits('order 1');
+      await click(at(`[data-exchange="${says}"]`));
+      await list('ETH');
+      await list('BTC');
+    };
+    await answer('no');
+    expectOwn();
+    await answer('yes');
+    expect(document.querySelector('.keptDraft')).toBeNull();
+    expect(field('Size')!.value).not.toBe('237');
+    expect(field('Size', twin())!.value).not.toBe('321');
+    await type('Size', '237');
+    await type('Size', '321', twin());
+    await list('ETH');
+    await waits('order 2');
+    await list('BTC');
+    expect(document.querySelector('.keptDraft')).toBeNull();
+  });
+
+  it('another person finds nothing in either', async () => {
+    await act(async () => who.set(known(partial<Who>({ as: 'person', name: 'OTHER TEST', blocked: null }))));
+    await turn();
+    await list('ETH');
+    await list('BTC');
+    expect(document.querySelector('.keptDraft')).toBeNull();
+    expect(field('Size')!.value).not.toBe('237');
+    expect(field('Size', twin())!.value).not.toBe('321');
+  });
+
+  // Catches: "Buy at market" for ETH throwing both unsent ETH orders away, and then only asking which ticket is meant.
+  it('a key for a whole new order elsewhere asks which ticket, and takes nothing away', async () => {
+    await list('ETH');
+    await type('Size', '250');
+    await type('Size', '350', twin());
+    await list('BTC');
+    seen();
+    await click(at('[data-key="buy ETH"]'));
+    expect(main().dataset.main).toBe('ETH-PERP');
+    expect(at('.notice')?.textContent).toContain('Choose the ETH-PERP ticket');
+    expect([field('Size')!.value, field('Size', twin())!.value]).toEqual(['250', '350']);
+    await list('BTC');
+    expectOwn();
   });
 });

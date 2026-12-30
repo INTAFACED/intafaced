@@ -53,6 +53,8 @@ export interface SetUp {
   at: Partial<Record<Width, Desk>>;
   /** The desk from before the number of charts was changed, and how the boxes around the charts stood right after (`around`). */
   before?: Partial<Record<Width, Before>>;
+  /** The independent charts that stood here before the last scan. Never written out. */
+  research?: { from: string; width: Width; original: Boxes };
 }
 export interface Before {
   desk: Desk;
@@ -819,7 +821,8 @@ export function written(d: Desks): unknown {
     at: Object.fromEntries(Object.entries(s.at).map(([w, x]) => [w, plain(x)])),
     ...(s.before ? { before: Object.fromEntries(Object.entries(s.before).map(([w, x]) => [w, { ...x, desk: plain(x.desk) }])) } : {}),
   });
-  return { ...d, all: d.all.map(one), gone: d.gone.map(one) };
+  const on = desksOn(d).research?.from ?? d.on;
+  return { ...d, on, all: d.all.filter((s) => !s.research).map(one), gone: d.gone.filter((s) => !s.research).map(one) };
 }
 /** Reads whatever is there. `hurt` says in words what could not be read; then the approved desk stands there instead. */
 export function read(x: unknown, kinds: Kinds, older: { layouts?: unknown } = {}): { desks: Desks; hurt: string | null } {

@@ -50,7 +50,7 @@ import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { useWalletHas } from '../from-wallet/form.ts';
-import { onlyThere } from '../from-wallet/words.ts';
+import { walletSays } from '../from-wallet/words.ts';
 import { CoinWalletOrders } from '../from-wallet/glass.tsx';
 import { SOME, Why, notKnownOf, useCoinUnread, useOnce, useSellUnread } from '../columns/state.tsx';
 
@@ -69,7 +69,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
     unread = useCoinUnread(a?.symbol),
     // Then nothing of theirs is on its way: it waits for them, and the button that opens the wallet is behind these.
     shut = !!useStep('wallet');
-  const inOwn = useWalletHas(a?.symbol);
+  const own = useWalletHas(a?.symbol);
   const lies = usePart(plug.holdings, (all) =>
     a
       ? all
@@ -134,9 +134,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
             none={
               unread
                 ? notKnownOf(unread)
-                : inOwn
-                  ? onlyThere(inOwn, a.symbol)
-                  : `You have nothing of ${name} yet.${can ? ` Buy some to own it${both ? `, or ${both}` : ''}.` : both ? ` You can ${both}.` : ''}`
+                : (walletSays(own, a.symbol, can) ??
+                  `You have nothing of ${name} yet.${can ? ` Buy some to own it${both ? `, or ${both}` : ''}.` : both ? ` You can ${both}.` : ''}`)
             }
           />
         ) : null}

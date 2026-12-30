@@ -1,6 +1,6 @@
 /** What happened to a person's money, line by line, and the sums of exactly those lines: by day, by market, by year and on paper. */
 import { add, compare, dec, ratio, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
-import { coinFill, cut, dayResult, lastOf, madeBy, onlyFee, partOf } from '../../base/activity-amounts';
+import { byForce, coinFill, cut, dayResult, lastOf, madeBy, onlyFee, partOf } from '../../base/activity-amounts';
 import { rowsOf as gathered } from '../../base/happened';
 import { isDec } from '../../base/dec';
 import { plainly } from '../../base/command/numbers';
@@ -152,6 +152,7 @@ export function rowsOf(
     if (coin !== null && !stayed) row.coin = coin;
     if (one.arrives) row.arrives = { amount: str(one.arrives.amount), asset: one.arrives.asset };
     if (aside) row.aside = aside;
+    if (one.liquidation) row.liquidation = true;
     if (group === 'money' && one.kind !== 'swap' && one.kind !== 'apart' && one.kind !== 'gas') row.move = one.id;
     if (trade) row.trade = trade;
     if (one.proof) row.proof = one.proof;
@@ -416,7 +417,7 @@ function searchTextOf(one: Row): string {
   let says = searchTextByRow.get(one);
   if (says === undefined) {
     says =
-      `${one.words} ${one.more ?? ''} ${one.asset} ${one.amount ?? ''} ${one.market ?? ''} ${one.proof?.value ?? ''} ${one.other ?? ''} ${one.id}`.toLowerCase();
+      `${one.words}${byForce(one)} ${one.more ?? ''} ${one.asset} ${one.amount ?? ''} ${one.market ?? ''} ${one.proof?.value ?? ''} ${one.other ?? ''} ${one.id}`.toLowerCase();
     searchTextByRow.set(one, says);
   }
   return says;
@@ -802,7 +803,7 @@ export const activityFile = ({ lines, sums, gaps }: Activity): string =>
     ['Time (UTC)', 'What', 'Detail', 'Market', 'Asset', 'Amount', 'Fee, USD', 'Changed your total by, USD', 'State'],
     ...lines.map((one) => [
       iso(one.at),
-      one.words,
+      one.words + byForce(one),
       one.more,
       one.market,
       one.asset,
@@ -872,6 +873,7 @@ export const statementFile = (one: Statement): string =>
     ['Coins', one.coins],
     ['Funding', one.funding],
     ['Fees', one.fees],
+    ...(one.rounding === undefined ? [] : [['Rounding', one.rounding]]),
     ...(one.corrected === undefined ? [] : [['Correction of the time before', one.corrected]]),
     [one.running ? 'Now' : 'At the end', one.end],
     ...(one.note === undefined ? [] : [[one.note]]),

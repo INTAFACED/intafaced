@@ -10,8 +10,9 @@ import { soon } from '../columns/home.tsx';
 import { needs, type Page } from '../columns/trail.ts';
 import { Opens } from '../phone/opens.ts';
 import { useSureWallet } from './acts.ts';
-import { GlassFromWallet, GlassSwap, GlassWalletOrder, SureWallet } from './glass.tsx';
-import { CoinWalletLines, PhoneFromWallet, PhoneSureWallet, PhoneSwap, PhoneWalletOrder } from './phone.tsx';
+import { useCountedOn } from './form.ts';
+import { GlassFromWallet, GlassSwap, GlassWalletOrder, GlassWalletPlace, SureWallet } from './glass.tsx';
+import { CoinWalletLines, PhoneFromWallet, PhoneSureWallet, PhoneSwap, PhoneWalletOrder, PhoneWalletPlace } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -147,6 +148,37 @@ const hold = async (words: string): Promise<void> => {
   await act(async () => void on.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerId: 1 })));
 };
 
+// Catches: "Your wallet $0.00" beside "$10,000.00 in it": the same wallet on two networks, and nobody says so.
+test('each amount of the wallet says which network it was counted on, and that it isn’t in the total where it isn’t', async () => {
+  const Beside = (): JSX.Element => <p className="beside">{useCountedOn()}</p>,
+    plug = (on: readonly string[], network: string | null): Plug => ({
+      ...plugOf(wallet({ now: live({ ...now, network }), permits: live([{ asset: 'USDC', most: '50', needed: '50', for: 'orders' }]) })),
+      money: partial<NonNullable<Plug['money']>>({ places: live([{ where: 'wallet', on } as never]) }),
+    });
+  for (const face of [<GlassFromWallet key="mac" />, <PhoneFromWallet key="phone" />]) {
+    const both = (
+      <>
+        {face}
+        <Beside />
+      </>
+    );
+    await show(plug(['TEST One'], 'TEST Two'), both);
+    expect(box.textContent).toContain('On TEST Two: $100.00 and 1 ETH. It isn’t in the total of your money');
+    expect(box.querySelector('.beside')!.textContent).toBe('TEST One');
+    // The same network, or one that nobody can name: nothing is said of it.
+    await show(plug(['TEST One', 'TEST Two'], 'TEST Two'), both);
+    expect(box.textContent).toContain('On TEST Two: $100.00 and 1 ETH');
+    expect(box.textContent).not.toContain('isn’t in the total');
+    expect(box.querySelector('.beside')!.textContent).toBe('');
+    await show(plug(['TEST One'], null), both);
+    expect(box.textContent).toContain('$100.00 and 1 ETH in it');
+  }
+  await show(plug(['TEST One'], 'TEST Two'), <PhoneSwap id="ETH" way="buy" from="wallet" at={0} />);
+  expect(box.textContent).toContain('$100.00 in your wallet on TEST Two');
+  await show(plug(['TEST One'], 'TEST Two'), <GlassSwap id="ETH" way="buy" from="wallet" />);
+  expect(box.textContent).toContain('It trades onTEST Two');
+});
+
 // Catches: a choice that leads nowhere, for a coin the wallet can't trade or while its service is off, and an empty place in Money.
 test('the choice stands only where the wallet can trade that coin, and nothing of it stands anywhere without its service', async () => {
   const swap = (id: string) => <PhoneSwap id={id} way="buy" from="wallet" at={0} alone={<i>TEST the form of today</i>} />;
@@ -244,6 +276,84 @@ test('what can’t trade says so where it stands and on its page, and a missing 
     expect(box.textContent).toContain('Your wallet doesn’t allow its money to be taken any more, and it needs $50.');
     await press('Allow it again');
     expect(needed).toHaveBeenLastCalledWith('needed');
+  }
+});
+
+// Catches: "All of it" that leaves a billionth of a coin behind, and then a stop that "holds only 0.0000000023 ETH".
+test('all of a coin is all of it, to its last digit, and what is left over isn’t said as an amount', async () => {
+  const whole = '3.508516952338913708',
+    quote = vi.fn(async (_ask: WalletAsk) => ({ about: '7000', least: '6900' })),
+    gave = () => (quote.mock.lastCall?.[0] as { give: string } | undefined)?.give,
+    it = wallet({ now: live({ ...now, have: { USDC: '100.004153', ETH: whole } }), quote });
+  await show(plugOf(it), <GlassSwap id="ETH" way="sell" from="wallet" />);
+  await press('All of it');
+  await vi.waitFor(() => expect(gave()).toBe(whole), { timeout: 3000 });
+  await press('Half');
+  await vi.waitFor(() => expect(gave()).toBe('1.75425847'), { timeout: 3000 });
+  const left = (has: string) =>
+    plugOf(
+      wallet({
+        items: live([
+          order({ id: 'stop', do: 'stop', side: 'sell', gives: { asset: 'ETH', amount: '1' }, stuck: { is: 'money', has, needs: '1' } }),
+        ]),
+      }),
+    );
+  await show(left('0.000000002338913708'), <GlassWalletOrder id="stop" />);
+  expect(box.textContent).toContain('There is no ETH left in your wallet, so this stop sells nothing.');
+  await show(left('0.01'), <GlassWalletOrder id="stop" />);
+  expect(box.textContent).toContain('Your wallet holds only 0.01 ETH');
+});
+
+// Catches: "All of them together $100" on a weekly buy that was stopped after its first $25, and no hour for one that comes in ten minutes.
+test('a repeated buy says when its next one comes, and once it is over what it really took', async () => {
+  const weekly = (some: Partial<WalletOrder>) =>
+    plugOf(
+      wallet({
+        items: live([order({ id: 'w', do: 'repeat', price: null, least: null, gives: { asset: 'USDC', amount: '100' }, ...some })]),
+      }),
+    );
+  for (const face of [<PhoneWalletOrder key="p" id="w" at={0} />, <GlassWalletOrder key="g" id="w" />]) {
+    await show(weekly({ state: 'runs', times: { done: 1, all: 4, next: SOON, gives: '25' } }), face);
+    expect(box.textContent).toContain('All of them together$100');
+    expect(box.textContent).toMatch(/Next.{3,20}\d\d:\d\d/);
+    await show(weekly({ state: 'stopped', final: true, times: { done: 1, all: 4, next: null, gives: '25' } }), face);
+    expect(box.textContent).toContain('It took$25, 1 of 4 times');
+    expect(box.textContent).not.toContain('$100');
+  }
+});
+
+// Catches: a second fee for the same end, because nothing on the page changes between the press and the block that has it.
+test('what was ended says that it went out until the list has it, and can’t be pressed again', async () => {
+  for (const face of [<PhoneWalletOrder key="p" id="w" at={0} />, <GlassWalletOrder key="g" id="w" />]) {
+    const ends = vi.fn(async () => ({ ok: true }) as const),
+      on = order({ id: 'w', state: 'stopping', may: ['rule out'], stopping: 'transaction' }),
+      at = (x: WalletOrder) => plugOf(wallet({ items: live([x]), act: ends }));
+    await show(at(on), face);
+    await press('Make certain');
+    expect(button('Make certain')!.disabled).toBe(true);
+    expect(box.textContent).toContain('It went out.');
+    await press('Make certain');
+    expect(ends).toHaveBeenCalledTimes(1);
+    await show(at({ ...on, may: [] }), face);
+    expect(box.textContent).not.toContain('It went out.');
+  }
+});
+
+// Catches: "Permission for $500" before a $200 order without a word about the other $300, and a promise that a stop trades again once it is allowed.
+test('a permission says when it covers other orders too, and what taking everything away ends for good', async () => {
+  const ask: WalletAsk = { do: 'at price', side: 'buy', coin: 'ETH', give: '200', price: '2400', days: 30, opened: 1 };
+  for (const [most, others] of [
+    ['500', true],
+    ['200', false],
+  ] as const) {
+    const r = reviewed(ask, { gives: { asset: 'USDC', amount: '200' }, permits: [{ asset: 'USDC', most, needed: null, for: 'orders' }] });
+    await show(plugOf(wallet({ review: async () => r })), <PhoneSureWallet key={most} ask={ask} at={0} />);
+    await vi.waitFor(() => expect(box.textContent).toContain(`Permission for $${most}`));
+    expect(box.textContent!.includes('your others that still wait')).toBe(others);
+  }
+  for (const face of [<PhoneWalletPlace key="p" />, <GlassWalletPlace key="g" />]) {
+    await show(plugOf(wallet({ permits: live([{ asset: 'ETH', most: '1', needed: '1', for: 'plans' }]) })), face);
+    expect(box.textContent).toContain('every stop has to be set anew');
   }
 });
 

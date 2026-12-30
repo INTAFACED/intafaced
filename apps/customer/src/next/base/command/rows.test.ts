@@ -2558,7 +2558,13 @@ it('leaves a purchase that is asked for to its answer, and never makes an order 
       box.type(line);
       return box.read().rows.map((r) => r.id);
     };
-  for (const line of ['when did I buy ETH', 'at what price did I sell ethereum?', 'wann habe ich ETH gekauft'])
+  for (const line of [
+    'when did I buy ETH',
+    'at what price did I sell ethereum?',
+    'wann habe ich ETH gekauft',
+    'WHEN DID\tI buy ETH?',
+    'Zu welchem Preis hab’ ICH ETH verkauft?',
+  ])
     expect(ids(line), line).toEqual([]);
   expect(said.mock.calls.filter(([line]) => line)).toEqual([]);
   for (const line of ['when did I buy a house', 'when should I buy ETH', 'when did I buy ETH and sell it'])
@@ -2695,8 +2701,27 @@ it('requires a complete route and keeps a refused payment on that route', () => 
     note: expect.stringContaining('from trading'),
   });
   expect(preview).toHaveBeenLastCalledWith({ do: 'send', asset: 'USDC', amount: '100', from: 'trading', to: address });
-  preview.mockReturnValue({ ...preview(), problems: [{ weight: 'stops', field: 'amount', words: 'Not enough in this wallet' }] });
-  expect(choose(`withdraw 100 to ${address}`)).toMatchObject({ id: 'money', off: 'Not enough in this wallet', acts: [] });
+  preview.mockReturnValue({
+    ...preview(),
+    arrives: '99',
+    fee: '1',
+    takes: 10,
+    problems: [{ weight: 'stops', field: 'amount', words: 'Not enough in this wallet' }],
+  });
+  expect(choose('move 100 from wallet to trading')).toMatchObject({
+    id: 'money',
+    title: expect.stringContaining('from your wallet to trading'),
+    note: '',
+    off: 'Not enough in this wallet',
+    acts: [],
+  });
+  expect(choose(`withdraw 100 to ${address}`)).toMatchObject({
+    id: 'money',
+    title: expect.stringContaining('from your wallet to 0x1111…1111'),
+    note: '',
+    off: 'Not enough in this wallet',
+    acts: [],
+  });
   expect(preview).toHaveBeenLastCalledWith({ do: 'send', asset: 'USDC', amount: '100', from: 'wallet', to: address });
 });
 

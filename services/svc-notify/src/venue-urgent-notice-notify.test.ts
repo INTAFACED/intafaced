@@ -1,4 +1,4 @@
-import { MemoryEventBus, type PayloadOf, type Payload, payDepositCreditPosted } from '@intafaced/events';
+import { MemoryEventBus, type PayloadOf, type Payload, payDepositCreditPosted, strategyRunEnded } from '@intafaced/events';
 import { describe, expect, it, vi } from 'vitest';
 import { en } from '@intafaced/i18n';
 import { MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
@@ -759,6 +759,27 @@ it.each([
   });
   expect(en[body]).toContain('Nothing goes into your {coin} trade by itself any more.');
 });
+
+// Catches: a strategy that stopped in the night, and a person who only finds out by looking, is told twice, or reads a key instead of a sentence.
+it.each(strategyRunEnded.schema.shape.reason.options)(
+  'says once, also out of the app, that a strategy stopped by itself (%s)',
+  async (reason) => {
+    const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+    const create = vi.spyOn(notify, 'create');
+    const bus = new MemoryEventBus('svc-trade');
+    await subscribeNotificationEvents(bus, notify);
+    const runId = '0d8d6c1e-1111-4111-8111-111111111111';
+    const ended = { endKey: `strategy-run-ended:${runId}`, userId: PERSON, runId, name: 'TEST trend', symbol: 'BTC-PERP', reason };
+    await bus.publish('strategyRunEnded', { ...ended, endedAt: '2026-12-30T03:00:00.000Z' });
+    await bus.publish('strategyRunEnded', { ...ended, endedAt: '2026-12-30T03:00:01.000Z' });
+    expect(create.mock.calls.map(([input]) => input.outOfApp)).toEqual([true, true]);
+    const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ titleKey: 'notify.trade.strategy_run.ended.title', params: { name: 'TEST trend' } });
+    expect(Object.keys(en)).toContain(items[0]?.bodyKey);
+    expect(en['notify.trade.strategy_run.ended.title']).toContain('{name}');
+  },
+);
 
 describe('deposit credited notices (W-deposit-09, J-wallet-02 #7)', () => {
   const ALICE = '11111111-1111-4111-8111-111111111111';

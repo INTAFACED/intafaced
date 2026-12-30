@@ -62,7 +62,10 @@ export interface PayReviewed {
   readonly have: { before: Dec; after: Dec } | null;
   /** What has to be agreed to by name first, such as a payee who is called something else now. */
   readonly must: readonly { id: string; words: string }[];
-  /** Payments to the same person that may still go out. The screen shows them before anything is signed, and going on takes `'pay anyway'`. */
+  /**
+   * Payments to the same person that may still go out, and one of the same amount that has just reached them. The screen shows them before anything is
+   * signed, and going on takes `'pay anyway'`. `send` looks once more, and refuses with `next.one_is_open` when another one has come up since.
+   */
   readonly open: readonly PayItem[];
   /** For a repeated one: each time it goes, and what it comes to. */
   readonly times?: readonly Time[];
@@ -173,7 +176,10 @@ export interface Pay {
   find(handle: string): Promise<Payee | null | Refused>;
   /** All of it, the newest first. */
   items: Live<readonly PayItem[]>;
-  /** Made on another device and not signed as far as the service knows. In no list: only a payment to the same person leads there. */
+  /**
+   * Made on another device, or here before a sign-out, and not signed as far as the service knows. Not among `items`, because somebody may have only looked
+   * at it. A list shows it too: whoever confirmed it and got no answer would otherwise find nothing and pay again.
+   */
   elsewhere: Live<readonly PayItem[]>;
   /** What is wrong with it from what is known this moment. Cheap: ask on every key press. */
   look(draft: PayDraft): readonly PayProblem[];

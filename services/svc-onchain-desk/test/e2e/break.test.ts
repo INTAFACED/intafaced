@@ -46,8 +46,9 @@ const NO_APP_DATA = toHex(0n, { size: 32 });
 const poll = (schedule: Hex) => thief.send(COW.poller.address, fundingCall(schedule));
 const stopSteps = async (c: Customer, id: Hex) =>
   (await w.ok<{ steps: Step[] }>('POST', `/v1/plans/${id}/stop`, { wallet: c.address })).steps;
+/** As the page does it: while something is still being counted, it asks again. */
 const withdrawal = (c: Customer, input: { othersAreDone?: boolean } = {}) =>
-  w.call<{ steps: Step[] }>('POST', `/v1/wallets/${c.address}/withdrawal`, input);
+  w.counted<{ steps: Step[] }>('POST', `/v1/wallets/${c.address}/withdrawal`, input);
 const refused = (code: string, message = '') => ({
   status: 409,
   body: { error: { code: `onchain_desk.${code}`, message: expect.stringContaining(message) } },
@@ -138,15 +139,22 @@ describe('the order account that all orders share', () => {
     expect(await c.units(USDC)).toBe(usdc(800));
   });
 
-  it('gives nothing back while an order can still trade, with its money there or not, and everything afterwards', async () => {
+  it('gives back what no order needs while one still runs, never what it fetched, and everything afterwards', async () => {
     const c = await w.customer();
     const account = await c.orderAccount();
     await w.chain.give(account, USDC.address, usdc(5));
     const plan = await c.repeat({ parts: 1 });
     await w.settled();
-    expect(await withdrawal(c)).toMatchObject(refused('nothing_waiting', 'can still trade'));
+    expect((await c.view()).balances[0]).toMatchObject({ account: '5', home: 'free', free: '5' });
+    const early = await withdrawal(c);
     await w.chain.goTo(plan.firstAt);
     await fund(c, plan.planId);
+    // It was drafted before the order fetched its money, so it moves nothing now.
+    expect((await c.send(early.body.steps[0]!.to, early.body.steps[0]!.data)).status).toBe('reverted');
+    await w.settled();
+    expect((await c.view()).balances[0]).toMatchObject({ account: '105', home: 'free', free: '5' });
+    await c.do((await withdrawal(c)).body.steps);
+    expect([await c.units(USDC, account), await c.units(USDC)]).toEqual([usdc(100), usdc(905)]);
     await w.settled();
     expect(await withdrawal(c)).toMatchObject(refused('nothing_waiting', 'can still trade'));
 
@@ -257,8 +265,7 @@ describe('the order account that all orders share', () => {
     }
     const view = await c.view();
     expect(view.plans.find((p) => p.id === plan.planId)).toMatchObject({ state: 'active' });
-    expect(view.balances[0]).toMatchObject({ neededForPlans: '300' });
-    expect(await withdrawal(c)).toMatchObject(refused('nothing_waiting', 'can still trade'));
+    expect(view.balances[0]).toMatchObject({ neededForPlans: '300', account: '5', home: 'free', free: '5' });
   });
 });
 
@@ -441,7 +448,7 @@ describe('one order and the approval of another', () => {
     w.cow.solving = true;
     await w.chain.setPrice(1_890);
     await w.until('the new stop', async () => (await c.units(WETH)) === eth(2));
-    expect((await c.view()).balances[1]).toMatchObject({ allowedForPlans: '1', neededForPlans: '1', planApproval: 'right' });
+    expect((await c.judged()).balances[1]).toMatchObject({ allowedForPlans: '1', neededForPlans: '1', planApproval: 'right' });
     await w.chain.setPrice(1_790);
     await w.until('the earlier stop', async () => (await c.units(WETH)) === eth(1));
   });
@@ -452,9 +459,9 @@ describe('one order and the approval of another', () => {
     await c.untilPlan(plan.planId, 'the order', () => true);
     await w.chain.goTo(plan.firstAt + HOUR + 10);
     await c.untilPlan(plan.planId, 'its end', (p) => p.state === 'finished');
-    expect((await c.view()).balances[0]).toMatchObject({ allowedForPlans: '100', neededForPlans: '0', planApproval: 'high' });
+    expect((await c.judged()).balances[0]).toMatchObject({ allowedForPlans: '100', neededForPlans: '0', planApproval: 'high' });
     await c.do((await w.ok<{ steps: Step[] }>('POST', `/v1/wallets/${c.address}/approval`, { to: 'needed' })).steps);
-    expect((await c.view()).balances[0]).toMatchObject({ allowedForPlans: '0', planApproval: 'right' });
+    expect((await c.judged()).balances[0]).toMatchObject({ allowedForPlans: '0', planApproval: 'right' });
   });
 
   it('orders whose account lets CoW take nothing need nothing, and what waits there can come home', async () => {
@@ -473,7 +480,7 @@ describe('one order and the approval of another', () => {
       },
       { label: '', to: USDC.address, data: approve(USDC.address, COW.poller.address, 0n).callData, value: '0', onlyIf: null },
     ]);
-    const { balances, plans } = await c.view();
+    const { balances, plans } = await c.judged();
     expect(balances[0]).toMatchObject({ allowedForPlans: '0', neededForPlans: '0', planApproval: 'right', home: 'free' });
     expect(plans[0]!.note).toContain('cannot trade');
     expect((await w.ok('POST', `/v1/wallets/${c.address}/approval`, { to: 'needed' })).steps).toEqual([]);
@@ -779,7 +786,7 @@ describe('orders that this desk could not have made, and orders that were cancel
     await w.chain.setPrice(1_790);
     await w.rounds(10);
     await w.settled();
-    const { plans, balances } = await c.view();
+    const { plans, balances } = await c.judged();
     expect(plans[0]).toMatchObject({ id, state: 'stopped', partsFilled: 0, canStop: true, parts: [{ state: 'cancelled', fill: null }] });
     expect(balances[1]).toMatchObject({ wallet: '2', neededForPlans: '0', planApproval: 'high' });
     expect(w.cow.posts).not.toContain(uid);

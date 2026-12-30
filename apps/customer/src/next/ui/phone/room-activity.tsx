@@ -1,7 +1,7 @@
 /** Phone Activity room: daily PnL bars and chronological journal. */
 import { dateWords, numberWords } from '../columns/locale.ts';
 import { memo, startTransition, useEffect, useMemo, useState, type JSX } from 'react';
-import { dayResult } from '../../base/activity-amounts.ts';
+import { byForce, dayResult } from '../../base/activity-amounts.ts';
 import { isZero } from '../../base/dec.ts';
 import { closedParts, noneEnded, tradeHistory } from '../../base/ended.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -243,7 +243,7 @@ const OneLine = memo(function OneLine({
       className="told"
       to={{ k: 'line', id: l.id }}
       face={b ? <Face of={b} share={isShare(plug, l.market!)} /> : <Sign of={KIND[l.what] ?? 'line'} />}
-      name={x ?? plain(brief(l.words))}
+      name={x ?? plain(brief(l.words)) + byForce(l)}
       sub={sub}
       b={
         x ? (

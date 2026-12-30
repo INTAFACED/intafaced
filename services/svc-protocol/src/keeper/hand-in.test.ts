@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { handInLimit } from './hand-in.js';
-import { askOf, stillAsked, type KeeperEvent } from './look.js';
+import { askOf, standsNeeded, stillAsked, type KeeperEvent } from './look.js';
 
 describe('how much one person may hand in', () => {
   // Catches: one signed-in person using up the node that everybody's accounts are read from.
@@ -57,6 +57,12 @@ describe('what still waits', () => {
     expect(ids(limit('100', '55'))).toEqual(['0x02', '0x04']);
     expect(ids(limit('200', '50'))).toEqual(['0x02', '0x03', '0x04']);
     expect(ids(cap(a, '70'))).toEqual(['0x01', '0x03', '0x04']);
+    // Nobody waited for this cap, so it follows the limit down, and what was asked for on top of that is void when the limit rises again.
+    const low = (...then: KeeperEvent[]) =>
+      stillAsked([limit('100', '50'), cap(b, '40'), limit('100', '30'), raise('0x06', { cap: '900', to: b }), ...then]).length;
+    expect([low(), low(limit('200', '30')), low(limit('100', '35'))]).toEqual([1, 1, 0]);
+    // And once the limit is above it again, it is the cap that counts.
+    expect(low(limit('100', '45'), raise('0x07', { cap: '900', to: b }), limit('100', '60'))).toBe(1);
     // Whoever takes it over begins from nothing, so a small limit is a raise then.
     const anew = [limit('100'), say({ what: 'cleared' }), raise('0x05', { cap: '9', to: a }), limit('10', '0')];
     expect(stillAsked(anew)).toHaveLength(1);
@@ -65,4 +71,10 @@ describe('what still waits', () => {
   it('names a call it doesn’t know, and never calls it nothing', () => {
     expect(askOf('0xdeadbeef')).toEqual({ what: 'unknown' });
   });
+});
+
+// Catches: a person told that one friend is enough to stop the others when it takes two, or that some are enough where no claim can overrule them.
+it('says with how many guardians the main key stops the others', () => {
+  const stand = (all: number, overrule: number) => standsNeeded({ guardians: Array.from({ length: all }), overrule });
+  expect([stand(3, 3), stand(4, 3), stand(5, 4), stand(5, 3), stand(5, 0), stand(0, 0)]).toEqual([1, 2, 2, 3, 0, 0]);
 });

@@ -47,6 +47,34 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     expect(w.sent.length).toBe(before);
   });
 
+  // Catches: a day whose worst loss nobody has put a number on, or a strategy that goes on after the market jumped past its stop. A limit is no
+  // guarantee: a stop sells at the next price there is, and after a jump that one is far away. The limit then ends the run, and nothing opens.
+  it.each([
+    { jump: 'onto its stop, 1%', to: 59_400, atMost: '50', atLeast: '20', ends: null },
+    // $2,000 fell 5 percent, and both fees: $52.16 more than the $50 of the day.
+    { jump: 'far past its stop, 5%', to: 57_000, atMost: '102.50', atLeast: '100', ends: 'daily_loss' },
+  ])('loses no more than its order lost when the market jumps $jump', async ({ to, atMost, atLeast, ends }) => {
+    const w = world();
+    const run = await w.start({ signal: { orderValue: '2000' }, limits: { dailyLoss: '50', maxOrder: '2500', maxOpen: '2500' } });
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    w.price(to);
+    await w.first.runs.tick();
+    const end = await w.look(run.subAccount);
+    expect(end).toMatchObject({ positions: [], stops: [] });
+    const lost = sub(a('1000'), end.equity);
+    expect(compare(lost, a(atMost))).toBeLessThanOrEqual(0);
+    expect(compare(lost, a(atLeast))).toBeGreaterThan(0);
+    expect(formatAmount(end.equity)).toBe(formatAmount(await w.fromTheTrades(run.subAccount, a('1000'))));
+    expect(await w.state(run)).toMatchObject({ endReason: ends });
+    if (ends === null) return;
+    w.wait(60_000);
+    const before = w.sent.length;
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    expect(w.sent.length).toBe(before);
+  });
+
   // Catches: a loss of the desk and of one strategy that the next strategy doesn't know about.
   it.each([
     { stopPercent: '1.8', opens: false },

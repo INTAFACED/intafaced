@@ -55,6 +55,8 @@ export interface Moved {
   readonly funding: Scaled;
   /** A futures trade: how much was bought, below zero sold, and what that came to at its price. `before`: what was held until then, where the exchange says it. */
   readonly traded?: { readonly market: MarketId; readonly size: Scaled; readonly paid: Scaled; readonly before?: Scaled };
+  /** The exchange closed it by force, as it says of the order itself. */
+  readonly liquidation?: true;
   /** Where a move between their own places ends. */
   readonly to: Where | null;
   /** The other end when that is somebody else, or nobody knows who: their address. */
@@ -298,6 +300,7 @@ const tradeOf = perObject((one: VenueFill): Moved => {
       fee,
       closed: settled ?? ZERO,
       funding: ZERO,
+      ...(one.origin === 'liquidation' ? { liquidation: true as const } : {}),
       traded: before === null ? { market: one.symbol, size: got, paid } : { market: one.symbol, size: got, paid, before },
       other: null,
       to: null,

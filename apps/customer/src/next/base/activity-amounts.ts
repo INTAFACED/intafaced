@@ -21,6 +21,8 @@ export function lastOf(lines: readonly Line[], byId: ReadonlyMap<string, Trade>)
 export const partOf = (l: Line, trade: Trade | undefined, last: boolean): boolean =>
   !!trade && / (bought|sold|liquidated)$/.test(l.words) && !last;
 export const starts = (l: Line): boolean => / opened| increased/.test(l.words);
+/** Follows the words of a line that the exchange closed by force: "ETH sold" alone reads as an order of their own. */
+export const byForce = (l: Pick<Line, 'liquidation'> | null): string => (l?.liquidation ? ' · Liquidation' : '');
 const isPerp = (l: Line): boolean => l.what === 'trade' && /-PERP$/i.test(l.market ?? '');
 /** It closed the trade alone. Where others closed parts of it before, the whole result beside theirs would count those twice. */
 export const closesAll = (l: Line, trade: Trade): boolean => {

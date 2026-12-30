@@ -89,8 +89,9 @@ export const ENDED_BECAUSE: Record<LiveRunEndReason, string> = {
   liquidated: 'You closed it.',
   attempts_exhausted: 'It was restarted too often.',
   account_frozen: 'You froze your account.',
-  daily_loss: 'It reached the loss you allowed for one day.',
-  total_loss: 'It reached the loss you allowed in total.',
+  // Also said when one more trade would fit into the limit, but not into what is left of it.
+  daily_loss: 'What you let it lose in one day is used up, or its next trade could have lost more than is left of it.',
+  total_loss: 'What you let it lose in total is used up, or its next trade could have lost more than is left of it.',
   unprotected: 'Its position stood without a stop, so it was closed.',
   strategy_failed: 'The strategy stopped answering.',
   service_away: 'It could not be run for a day, or its account is gone.',

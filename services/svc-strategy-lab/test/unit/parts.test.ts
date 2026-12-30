@@ -145,6 +145,60 @@ describe('the verdict', () => {
     expect(says('double_costs')).toBe('If all of it cost twice as much, it would have lost $28.80. As it is, it lost $13.30.');
     expect(says('one_trade')).toBe('Without its best trade, which made $4, it would have lost $17.30.');
   });
+  it('a loss is never called luck: there is no gain that luck could have made', () => {
+    const said = (change: Partial<Facts>, name: string): string => {
+      const { checks } = judge({ ...FACTS, net: '-390.12', ...change }, { tries: 3, sharpes: [0.01], finals: 1 });
+      return checks.find((c) => c.name === name)?.says ?? '';
+    };
+    for (const kind of ['try', 'final'] as const)
+      expect(said({ kind }, 'tries')).toMatch(/ It lost \$390\.12, so there is no gain here that luck could have made\.$/);
+    expect(said({ luckIn100: 40 }, 'random_moments')).toMatch(
+      /40 of them did at least as well\. So its moments were no better than chance\.$/,
+    );
+    expect(said({ luckIn100: 2 }, 'random_moments')).toMatch(/better than chance, but not good enough to make money\.$/);
+    expect(said({ net: '390.12' }, 'tries')).toContain('worthless ideas');
+  });
+  it('is never surer than what is known of the cost of holding', () => {
+    const known = judge(FACTS, { tries: 1, sharpes: [], finals: 1 });
+    expect([known.verdict, known.says]).toEqual(['nothing_against_it', expect.stringMatching(/^It made \$200 after costs, /)]);
+    // Whatever else is said of it: the gain is one after the costs that are known, and what is missing is said.
+    for (const change of [
+      {},
+      { trades: 12 },
+      { luckIn100: 40 },
+      { netAtDoubleCosts: '-1' },
+      { net: '-1' },
+      { kind: 'final' },
+    ] as Partial<Facts>[])
+      for (const hoursWithoutFunding of [1, 3_000]) {
+        const t = judge({ ...FACTS, ...change, hoursWithoutFunding }, { tries: 1, sharpes: [], finals: 1 });
+        expect(t.verdict).not.toBe('nothing_against_it');
+        expect(t.says).toContain('after the costs we know');
+        expect(t.says).not.toContain('after costs');
+        expect(t.checks.find((c) => c.name === 'funding')?.state).toBe('not_known');
+      }
+  });
+  it('a gain from a few trades is praised nowhere', () => {
+    const lucky = { shape: { sharpe: 0.2, skew: 0, kurtosis: 3, count: 4_000 }, luckIn100: null, noLuck: 'trades' } as const;
+    const tries = (trades: number, net = '200') => {
+      const t = judge({ ...FACTS, ...lucky, trades, net }, { tries: 1, sharpes: [], finals: 1 });
+      return { says: t.says, check: t.checks.find((c) => c.name === 'tries') };
+    };
+    for (const trades of [1, 5, 29]) {
+      expect(tries(trades).says).toMatch(/^Too few trades to say anything\. /);
+      expect(tries(trades).check).toEqual({
+        name: 'tries',
+        state: 'not_known',
+        says: expect.stringMatching(/too few trades to compare with luck\.$/),
+      });
+    }
+    expect(tries(30).check).toMatchObject({ state: 'good', says: expect.stringContaining('Luck alone hardly does that.') });
+  });
+  it('money that ran out is said, and never comes with praise', () => {
+    const t = judge({ ...FACTS, ranOutAt: '2026-10-10T10:00:00.000Z' }, { tries: 1, sharpes: [], finals: 1 });
+    expect([t.verdict, t.checks.find((c) => c.name === 'money_ran_out')?.state]).toEqual(['fragile', 'bad']);
+    expect(judge(FACTS, { tries: 1, sharpes: [], finals: 1 }).checks.some((c) => c.name === 'money_ran_out')).toBe(false);
+  });
   it('doubles from costs that somebody really pays', () => {
     const none = { venueFeeBps: 0n, appFeeBps: 0n, spreadBps: 0n, slippageBps: 0n, delayMs: 0 };
     // The price runs with the root of the time: four times as long is twice as far.

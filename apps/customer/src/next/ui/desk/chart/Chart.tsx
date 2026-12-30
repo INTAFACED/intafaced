@@ -332,6 +332,9 @@ function View({
       asks.current = null;
     }
   }, [stage, events.asking, events.accepted]);
+  useLayoutEffect(() => {
+    stage?.showReady();
+  }, [stage, iv]);
   const set = (part: Partial<ChartChoice>) => choose({ ...chosen, ...part });
   const ma = chosen.studies.find((u) => u.key === 'ma20');
   // Said here and not asked of the page by `:has()`: a rule for "every child of what has tabs" is worked out anew for the whole desk at every price.

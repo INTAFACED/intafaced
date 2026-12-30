@@ -1,14 +1,12 @@
 import type { LinkedWallets, TypedData } from '@intafaced/onchain-desk-contract';
+import { PROOF_DOMAIN, PROOF_TYPES, proofToSign, PROVES } from '@intafaced/onchain-desk-contract/signed';
 import { getAddress, isAddress, recoverTypedDataAddress, size, type Address, type Hex } from 'viem';
 import type { App } from '../app.js';
 import { lower } from '../chain/chain.js';
-import { CHAIN } from '../chain/network.js';
 import { Refusal } from '../errors.js';
 
-/** A proof is worth so long. Our clock and the person's may differ by a minute. */
+/** A proof is worth so long. Its time is one that we gave, so none is ahead of our clock. */
 const PROOF_SECONDS = 600;
-const CLOCKS_DIFFER = 60;
-const PROVES = 'I use this wallet in my INTAFACED account. This moves no money and allows nothing.';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -17,21 +15,9 @@ export function walletIn(text: string): Address {
   return lower(text);
 }
 
-const TYPES = {
-  WalletProof: [
-    { name: 'statement', type: 'string' },
-    { name: 'wallet', type: 'address' },
-    { name: 'account', type: 'string' },
-    { name: 'at', type: 'uint256' },
-  ],
-} as const;
-const domain = { name: 'INTAFACED', version: '1', chainId: CHAIN.id } as const;
-
 export function startProof(person: string, text: string): { typedData: TypedData; at: number } {
   const at = nowSeconds();
-  const message = { statement: PROVES, wallet: getAddress(walletIn(text)), account: person, at: String(at) };
-  const types = { WalletProof: TYPES.WalletProof.map((field) => ({ ...field })) };
-  return { typedData: { domain, types, primaryType: 'WalletProof', message }, at };
+  return { typedData: proofToSign({ person, wallet: walletIn(text), at }), at };
 }
 
 /** Whoever holds the key owns the wallet, so the newest proof counts. An older one, kept by somebody, never takes the wallet back. */
@@ -41,14 +27,18 @@ export async function prove(
 ): Promise<LinkedWallets> {
   const wallet = walletIn(text);
   const age = nowSeconds() - input.at;
-  if (age > PROOF_SECONDS || age < -CLOCKS_DIFFER)
-    throw new Refusal('onchain_desk.proof_expired', 'This proof is too old. Ask for a new one and sign that.');
+  if (age > PROOF_SECONDS || age < 0)
+    throw new Refusal('onchain_desk.proof_expired', 'This proof is not from the last ten minutes. Ask for a new one and sign that.');
   const message = { statement: PROVES, wallet: getAddress(wallet), account: person, at: BigInt(input.at) };
   const signer =
     size(input.signature) === 65
-      ? await recoverTypedDataAddress({ domain, types: TYPES, primaryType: 'WalletProof', message, signature: input.signature }).catch(
-          () => null,
-        )
+      ? await recoverTypedDataAddress({
+          domain: PROOF_DOMAIN,
+          types: PROOF_TYPES,
+          primaryType: 'WalletProof',
+          message,
+          signature: input.signature,
+        }).catch(() => null)
       : null;
   if (signer === null || lower(signer) !== wallet)
     throw new Refusal('onchain_desk.signature_invalid', 'The signature is not from this wallet, or not for this account.');

@@ -12,7 +12,7 @@ import { Looks } from '../src/looks.js';
 import { Source } from '../src/source.js';
 import { openDatabase, Store, type Sql } from '../src/store.js';
 import { pretendExchange } from './pretend-exchange.js';
-import { holder, machine, NOW, scalper } from './traders.js';
+import { holder, machine, NOW, scalper, type Past } from './traders.js';
 
 const {
   holder: HOLDER,
@@ -21,6 +21,11 @@ const {
 } = Object.fromEntries(Object.entries(EXAMPLES).map(([name, { address }]) => [name, address])) as Record<keyof typeof EXAMPLES, string>;
 const NOBODY = `0x${'9'.repeat(40)}`;
 
+const accountOf = (n: number) => `0x${String(n).padStart(40, '0')}`;
+/** Many who trade the same, for somebody who asks about all of them. */
+const crowd = Array.from({ length: 24 }, (_, n) => [accountOf(n + 1), scalper()] as const);
+
+let pasts: Map<string, Past>;
 let postgres: LocalPostgres;
 let sql: Sql;
 let exchange: Awaited<ReturnType<typeof pretendExchange>>;
@@ -48,30 +53,45 @@ afterAll(async () => {
 const running: { stop(): Promise<void> }[] = [];
 let log = '';
 beforeEach(async () => {
-  exchange = await pretendExchange(
-    new Map([
-      [HOLDER, holder()],
-      [SCALPER, scalper()],
-      [MACHINE, machine()],
-    ]),
-  );
+  pasts = new Map([[HOLDER, holder()], [SCALPER, scalper()], [MACHINE, machine()], ...crowd]);
+  exchange = await pretendExchange(pasts);
   log = '';
 });
 afterEach(async () => {
   exchange.letGo();
   for (const one of running.splice(0)) await one.stop();
   await exchange.close();
-  await sql`TRUNCATE looks, readings, bars`;
+  await sql`TRUNCATE looks, first_readings, readings, bars`;
 });
 
-function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null } = {}) {
-  const store = new Store(sql);
+/** A busy database: whoever asks when somebody is tried again is answered only once that time has come. */
+class Busy extends Store {
+  override async nextTryMs(quick: boolean): Promise<number | null> {
+    if ((await sql`SELECT 1 FROM looks WHERE try_at IS NOT NULL AND quick = ${quick}`).length > 0)
+      await until('the time of the next try', async () => (await sql`SELECT 1 FROM looks WHERE try_at <= now()`).length, {
+        good: Boolean,
+        seconds: 20,
+        everyMs: 5,
+      });
+    return super.nextTryMs(quick);
+  }
+}
+/** The slow line is through before somebody has looked ahead, and finds nothing to do. */
+class Early extends Store {
+  override async next(quick: boolean) {
+    if (!quick && (await sql`SELECT 1 FROM looks WHERE try_at IS NOT NULL`).length === 0) return null;
+    return super.next(quick);
+  }
+}
+function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, againMs = 15_000, Kept = Store } = {}) {
+  const store = new Kept(sql);
   const looks = new Looks({
     store,
     source: new Source(exchange.url),
     appFeeBps: parseAmount('2.5'),
     warn: (what) => (log += `${what}\n`),
     clock: () => NOW,
+    againMs,
   });
   const app = buildApp({
     store,
@@ -205,7 +225,7 @@ it('tells what is certain of the trader as soon as their trades are read, and th
   const done = await ready('anna', id);
   expect(done.soFar).toBeNull();
   expect((await ask('anna', 'GET', '/v1/looks')).body).toMatchObject({
-    looks: [{ short: { verdict: 'more', money: '1000', between: EXAMPLES.holder.answer?.between } }],
+    looks: [{ short: { verdict: 'more', money: '1000', between: EXAMPLES.holder.answer?.between, few: false } }],
   });
 });
 
@@ -319,6 +339,159 @@ it('somebody with many looks holds up nobody with one', async () => {
   exchange.hold();
   for (const days of [90, 80, 70, 60]) await create('anna', HOLDER, { terms: { days } });
   expect((await create('boris', SCALPER)).progress?.before).toBeLessThanOrEqual(1);
+});
+
+// Catches: one person's twenty-five questions read twice, because what was read for the first ones was dropped before their turn came.
+it('reads each trader once, however many wait in the line', async () => {
+  const { ask, create, ready } = service();
+  exchange.hold('funding');
+  const first = await create('anna', HOLDER);
+  const others: Look[] = [];
+  for (const [address] of crowd) others.push(await create('anna', address));
+  await until('all of them to be told', async () => (await sql`SELECT 1 FROM looks WHERE state = 'reading' AND so_far IS NULL`).length, {
+    good: (left) => left === 0,
+    seconds: 40,
+    everyMs: 20,
+  });
+  expect((await ask('anna', 'GET', `/v1/looks/${first.id}`)).body).toMatchObject({ state: 'reading' });
+  exchange.letGo();
+  // Those that came first are the ones that were dropped.
+  for (const { id } of others.slice(0, 5)) await ready('anna', id);
+  const accounts = exchange.asked.filter((one) => one.startsWith('account'));
+  expect(new Set(accounts).size).toBe(25);
+  expect(accounts).toHaveLength(25);
+});
+
+// Catches: one trader who can't be read just now, and everybody behind them seeing nothing until they are.
+it('a look that breaks steps aside, and those behind it are read meanwhile', async () => {
+  const { ask, create, ready } = service({ againMs: 60_000 });
+  exchange.refuse(`account ${SCALPER}`);
+  const broken = await create('anna', SCALPER);
+  await until('the refusal', () => log.includes('HTTP 503'), { good: Boolean, seconds: 20, everyMs: 10 });
+  expect((await ready('boris', (await create('boris', HOLDER)).id)).answer).toEqual(EXAMPLES.holder.answer);
+  expect((await ready('anna', (await create('anna', HOLDER)).id)).answer).toEqual(EXAMPLES.holder.answer);
+  // Both lines came by it, and it was asked for no more than once in each.
+  expect(exchange.asked.filter((one) => one === `account ${SCALPER}`).length).toBeLessThanOrEqual(2);
+  expect((await ask('anna', 'GET', `/v1/looks/${broken.id}`)).body).toMatchObject({ state: 'reading', why: null });
+});
+
+it('one that broke is tried again by itself, and after some tries it says that it could not be read', async () => {
+  const { create, ready } = service({ againMs: 20 });
+  exchange.refuse(`account ${SCALPER}`);
+  const { id } = await create('anna', SCALPER);
+  await until('a second try', () => exchange.asked.filter((one) => one === `account ${SCALPER}`).length, {
+    good: (tries) => tries >= 2,
+    seconds: 20,
+    everyMs: 5,
+  });
+  exchange.refuse(null);
+  expect((await ready('anna', id)).answer).toEqual(EXAMPLES.scalper.answer);
+  exchange.refuse(`account ${NOBODY}`);
+  expect(await ready('anna', (await create('anna', NOBODY)).id)).toMatchObject({
+    state: 'failed',
+    why: expect.stringContaining('Try again'),
+  });
+});
+
+// Catches: a look that stands still for ever, because the time of its next try came while the line was being closed.
+it.each([Busy, Early])('one whose next try comes just when the line is found empty is tried all the same', async (Kept) => {
+  const { create, ready } = service({ againMs: 400, Kept });
+  exchange.refuse(`account ${NOBODY}`);
+  const { id } = await create('anna', NOBODY);
+  await until('it to step aside', async () => (await sql`SELECT 1 FROM looks WHERE try_at IS NOT NULL`).length, {
+    good: Boolean,
+    seconds: 20,
+    everyMs: 50,
+  });
+  exchange.refuse(null);
+  expect((await ready('anna', id)).answer).toMatchObject({ cannot: 'never_used' });
+});
+
+// Catches: a vault with the money of a thousand people told as one trader, and somebody with five accounts of whom one is looked at.
+it('refuses a vault in plain words, and says it when the same person has other accounts', async () => {
+  const [vault, sub, main] = [accountOf(901), accountOf(902), accountOf(903)];
+  const { reading, ...rest } = scalper();
+  const own = holder();
+  pasts.set(vault, { ...rest, reading: { ...reading, role: 'vault' } });
+  pasts.set(sub, { ...own, reading: { ...own.reading, role: 'sub-account' } });
+  pasts.set(main, { ...own, reading: { ...own.reading, others: 3 } });
+  const { create, ready } = service();
+  const refused = await ready('anna', (await create('anna', vault)).id);
+  expect(refused.answer).toMatchObject({ verdict: 'cannot', cannot: 'vault', left: null });
+  expect(refused.answer?.says.join(' ')).toContain('This is a vault');
+  expect(exchange.asked).toEqual([`account ${vault}`]);
+  for (const address of [sub, main]) {
+    const { answer } = await ready('anna', (await create('anna', address)).id);
+    expect(answer).toMatchObject({ verdict: 'unclear', unsure: ['sub_accounts'], left: EXAMPLES.holder.answer?.left });
+    expect(answer?.unknown.find(({ what }) => what === 'sub_accounts')?.words).toContain('other accounts');
+  }
+});
+
+// Catches: everybody behind a trader on a hundred markets waiting until all of those are read, half an hour or more.
+it('a trader on many markets is read in rounds, and those behind them go in between', async () => {
+  const many = accountOf(904);
+  const past = holder();
+  // They hold sixty more markets, so what holding cost comes in pieces of three days.
+  const open = Array.from({ length: 60 }, (_, n) => ({ coin: `xyz:C${n}`, size: '1' }));
+  pasts.set(many, { ...past, reading: { ...past.reading, open: [...past.reading.open, ...open] } });
+  const { create, ready } = service();
+  exchange.hold('funding');
+  const first = await create('anna', many);
+  await until('the first piece to be asked for', () => exchange.asked.includes('funding'), { good: Boolean, seconds: 20, everyMs: 5 });
+  const second = await create('boris', HOLDER);
+  exchange.letGo();
+  await ready('boris', second.id);
+  // The control: the first one isn't done, so without rounds the second one would still wait.
+  expect((await sql`SELECT state FROM looks WHERE id = ${first.id}`)[0]).toEqual({ state: 'reading' });
+  expect((await ready('anna', first.id)).answer?.left).toBe(EXAMPLES.holder.answer?.left);
+  // Every piece was asked for once.
+  expect(exchange.asked.filter((one) => one === 'funding')).toHaveLength(31 + 10);
+});
+
+// Catches: months of what holding cost read from the beginning again after every fault near their end.
+it('a fault in the middle leaves what was read, and only the rest is asked for again', async () => {
+  const { create, ready } = service({ againMs: 20 });
+  exchange.refuse('markets');
+  const { id } = await create('anna', HOLDER);
+  await until('the prices to be refused', () => exchange.asked.filter((one) => one === 'markets').length, {
+    good: (times) => times >= 2,
+    seconds: 20,
+    everyMs: 5,
+  });
+  const before = exchange.asked.filter((one) => one === 'funding').length;
+  exchange.refuse('funding');
+  const second = await create('boris', HOLDER);
+  exchange.refuse(null);
+  expect((await ready('anna', id)).answer).toEqual(EXAMPLES.holder.answer);
+  expect((await ready('boris', second.id)).answer).toEqual(EXAMPLES.holder.answer);
+  // Once for each of the two people, and the one refusal at most in between.
+  expect(exchange.asked.filter((one) => one === 'funding').length).toBeLessThanOrEqual(2 * before + 1);
+  expect(exchange.asked.filter((one) => one.startsWith('account'))).toHaveLength(2);
+});
+
+// Catches: pages that go on being asked for, one after the other, for somebody who has deleted the look.
+it('deleting a look ends the question that is out for it at once', async () => {
+  const { ask, create } = service();
+  exchange.hold('account');
+  const { id } = await create('anna', HOLDER);
+  await until('the trader to be asked for', () => exchange.asked.length, { good: Boolean, seconds: 20, everyMs: 5 });
+  expect(exchange.left()).toBe(0);
+  await ask('anna', 'POST', `/v1/looks/${id}/forget`);
+  await until('the question to end', () => exchange.left(), { good: (n) => n === 1, seconds: 5, everyMs: 5 });
+  expect(await sql`SELECT 1 FROM first_readings`).toHaveLength(0);
+});
+
+// Catches: somebody who asks once too often to read it anew, and loses what was read for them on top.
+it('asking to read it anew takes nothing away when it is refused', async () => {
+  const { ask, create, ready } = service({ perHour: 1 });
+  await ready('anna', (await create('anna', HOLDER)).id);
+  expect(await ask('anna', 'POST', '/v1/looks', { address: HOLDER, again: true })).toMatchObject({ status: 429 });
+  expect(await sql`SELECT 1 FROM readings`).toHaveLength(1);
+  // The control: one more is allowed, so it is read anew. Only one service works at a time, as it does where it runs.
+  await running.pop()?.stop();
+  const more = service({ perHour: 2 });
+  await more.ready('anna', (await more.create('anna', HOLDER, { again: true })).id);
+  expect(exchange.asked.filter((one) => one.startsWith('account'))).toHaveLength(2);
 });
 
 it('says no in words when it asks too much, and when our fee is not set', async () => {

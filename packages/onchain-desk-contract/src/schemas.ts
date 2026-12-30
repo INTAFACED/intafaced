@@ -209,6 +209,8 @@ export type PartView = z.infer<typeof partSchema>;
 export const planStateSchema = z.enum(['active', 'settling', 'stopped', 'finished']);
 export const planSchema = z.object({
   id: hashSchema,
+  /** Under this number CoW's contract fetches its money from the wallet. Null: it fetches nothing for it. */
+  schedule: hashSchema.nullable(),
   kind: planKindSchema,
   wallet: addressSchema,
   account: addressSchema,
@@ -249,7 +251,7 @@ export const elsewhereSchema = z.object({
 });
 export type ElsewhereView = z.infer<typeof elsewhereSchema>;
 
-const approvalSchema = z.enum(['right', 'low', 'high', 'shared', 'unknown']);
+const approvalSchema = z.enum(['right', 'short', 'low', 'high', 'shared', 'unknown']);
 
 export const walletSchema = z.object({
   wallet: addressSchema,
@@ -268,8 +270,10 @@ export const walletSchema = z.object({
       wallet: chainAmountSchema,
       /** Waiting in the order account. */
       account: chainAmountSchema,
-      /** Whether that can come home. `order`: an order there can still trade this token. `other_app`: one from elsewhere may. */
+      /** Whether that can come home. `order`: orders there can still trade all of it. `other_app`: one from elsewhere may. */
       home: z.enum(['nothing', 'free', 'order', 'other_app']),
+      /** So much of it no order made here needs. The rest was fetched for one that can still trade. */
+      free: chainAmountSchema,
       /** How much CoW may take for signed orders, and for repeated and stop orders. `needed` is what those that can still trade use. */
       allowedForOrders: chainAmountSchema,
       neededForOrders: chainAmountSchema,
@@ -279,7 +283,8 @@ export const walletSchema = z.object({
       allowedFromAccount: chainAmountSchema,
       neededFromAccount: chainAmountSchema,
       /**
-       * Each approval against what the running orders need. `high`: nothing uses the rest. `shared`: another app may need it. `unknown`:
+       * Each approval against what the running orders need. `short`: it is just that, but the wallet holds less than they need together, so not all of
+       * them can trade, and what comes in later is theirs. `high`: nothing uses the rest. `shared`: another app may need it. `unknown`:
        * there may be orders that we have not read yet, so nothing is advised.
        */
       orderApproval: approvalSchema,

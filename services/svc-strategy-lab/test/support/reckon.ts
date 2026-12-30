@@ -87,6 +87,7 @@ export interface MyRun {
   /** How often an entry was made smaller at its fill, and a sale's costs were more than its price. */
   readonly refitted: number;
   readonly cutSales: number;
+  readonly ranOut: number;
 }
 const HOUR = 3_600_000;
 
@@ -101,7 +102,7 @@ export function reckon(p: Plan): MyRun {
   let waiting = null as { close: string | null; open: { long: boolean; size: bigint } | null; decidedAt: number } | null;
   const trades: MyTrade[] = [];
   const equity: bigint[] = [];
-  let [skipped, unknownHours, refitted, cutSales] = [0, 0, 0, 0];
+  let [skipped, unknownHours, refitted, cutSales, ranOut] = [0, 0, 0, 0, 0];
 
   const fill = (at: number, buy: boolean, size: bigint, base: bigint, delay: bigint): MyFill => {
     // Against us: up for a buy, down for a sale, and a sale brings nothing at worst.
@@ -176,9 +177,18 @@ export function reckon(p: Plan): MyRun {
     }
 
     const h = held as Held | null;
-    const hit = h !== null && (h.long ? low <= h.stop : high >= h.stop);
+    // Five sixths of a long have to pay what is owed; a short has to be bought back with a sixth to spare.
+    const dry =
+      h === null || (h.long && cash >= 0n)
+        ? null
+        : h.long
+          ? per(-6n * cash, 5n * h.entry.size)
+          : per(6n * most(cash, 0n), 7n * h.entry.size);
+    const edge = h === null ? 0n : dry === null ? h.stop : h.long ? most(h.stop, dry) : least(h.stop, dry);
+    const hit = h !== null && (h.long ? low <= edge : high >= edge);
+    if (h !== null && hit && edge !== h.stop) ranOut += 1;
     for (let at = (Math.floor(bar.t / HOUR) + 1) * HOUR; at < bar.t + p.spanMs; at += HOUR) fund(at, hit);
-    if (h !== null && hit) leave(h, bar.t, h.long ? least(open, h.stop) : most(open, h.stop), 0n, 'stop');
+    if (h !== null && hit) leave(h, bar.t, h.long ? least(open, edge) : most(open, edge), 0n, 'stop');
 
     if (i < p.tradeFrom) continue;
     const now = held as Held | null;
@@ -237,7 +247,7 @@ export function reckon(p: Plan): MyRun {
       cash += worth;
     }
   }
-  return { trades, equity, end: cash, skipped, unknownHours, refitted, cutSales };
+  return { trades, equity, end: cash, skipped, unknownHours, refitted, cutSales, ranOut };
 }
 
 export function fallOf(start: bigint, equity: readonly bigint[]): { percent: bigint; usd: bigint } {
@@ -305,7 +315,16 @@ export function verdictOf(f: Facts, t: Tried): Verdict {
   if (sureOfIt(f, t) < 0.95 || (f.luckIn100 ?? 0) > 5) return 'maybe_luck';
   const loses = [doubled, ...(f.netOfNeighbours ?? []).map(Number), ...f.netOfNudged.map(Number), net - best].some((v) => v <= 0);
   const holding = held > 0 && net <= held;
-  if (loses || holding || tooCheap(f.costs) || 2 * f.crowdedEntries > f.trades || f.numbers > 40 || f.priceLevels > 5) return 'fragile';
+  if (
+    loses ||
+    holding ||
+    typeof f.ranOutAt === 'string' ||
+    tooCheap(f.costs) ||
+    2 * f.crowdedEntries > f.trades ||
+    f.numbers > 40 ||
+    f.priceLevels > 5
+  )
+    return 'fragile';
   return f.noLuck === 'alike' || f.noLuck === 'money' || f.cuts === 0 || f.hoursWithoutFunding > 0 || f.netOfNudged.length === 0
     ? 'not_known'
     : 'nothing_against_it';

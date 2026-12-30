@@ -30,7 +30,7 @@ const PIECE = 10_800n;
 const PIECES = 9;
 export const OPEN = 14 * 86_400;
 /** Where the contract keeps what was paid. Its code can't change, and `use.onchain.test.ts` holds this to what `leftToday` says. */
-const SPENT_SLOT = 4n;
+const SPENT_SLOT = 3n;
 
 /** The most blocks a public node gives the events of in one answer, and how many such answers one look takes. */
 const BLOCKS = 2_000n;
@@ -51,8 +51,6 @@ const accountSchema = z.object({
   guardians: z.array(address),
   threshold: z.number(),
   overrule: z.number(),
-  turned: z.number(),
-  behind: z.number(),
   frozenUntil: seconds,
   heir: maybe,
   silence: seconds,
@@ -61,6 +59,7 @@ const accountSchema = z.object({
   next: maybe,
   nextFrom: seconds,
   byGuardians: z.boolean(),
+  overrules: z.boolean(),
   claims: units,
 });
 const limitSchema = z.tuple([z.bigint(), z.bigint()]);
@@ -111,7 +110,6 @@ const EVENTS = {
   OwnerNamed: z
     .object({ newOwner: address, from: seconds, byGuardians: z.boolean(), overrules: z.boolean() })
     .transform(({ newOwner: owner, ...e }) => ({ what: 'named' as const, owner, ...e })),
-  Stood: z.object({ guardian: address }).transform((e) => ({ what: 'stood' as const, ...e })),
   Cleared: z.object({}).transform(() => ({ what: 'cleared' as const })),
   HeirWaits: z.object({ heir: address, from: seconds }).transform((e) => ({ what: 'heir waits' as const, ...e })),
   OwnerChanged: z
@@ -134,23 +132,31 @@ const askedSchema = z.object({ id: hex, call: hex });
 /** What limits and caps the events have set so far, to tell a raise from what lowers one. */
 function limitsSoFar() {
   const limits = new Map<Address, { perDay: bigint; perPayee: bigint }>();
-  const caps = new Map<string, bigint>();
+  /** `waited`: it was once more than the limit for every payee, and somebody waited for that. No other cap is ever above that limit. */
+  const caps = new Map<string, { perDay: bigint; waited: boolean }>();
   const of = (token: Address) => limits.get(token) ?? { perDay: 0n, perPayee: 0n };
+  const most = (token: Address, payee: string, { perPayee } = of(token)) => {
+    const cap = caps.get(`${token}${payee}`);
+    return cap && (cap.waited || cap.perDay < perPayee) ? cap.perDay : perPayee;
+  };
   return {
     clear: () => (limits.clear(), caps.clear()),
-    own: (token: string, payee: string) => caps.has(`${token}${payee}`),
-    /** Notes it, and says whether anything got less, and whether what every payee without a cap may get is another amount now. */
+    /** Notes it, and says whether anything got less, and for which payees the most a day is still the same. */
     note(told: Extract<Told, { what: 'limit' | 'cap' }>) {
       const was = of(told.token);
       const perDay = BigInt(told.perDay);
       if (told.what === 'cap') {
-        const before = caps.get(`${told.token}${told.payee}`) ?? was.perPayee;
-        caps.set(`${told.token}${told.payee}`, perDay);
-        return { lowers: perDay < before, payees: false };
+        const before = most(told.token, told.payee);
+        const waited = perDay > before || caps.get(`${told.token}${told.payee}`)?.waited === true;
+        caps.set(`${told.token}${told.payee}`, { perDay, waited });
+        return { lowers: perDay < before, same: (payee: string) => payee !== told.payee || perDay === before };
       }
       const perPayee = BigInt(told.perPayee);
       limits.set(told.token, { perDay, perPayee });
-      return { lowers: perDay < was.perDay || perPayee < was.perPayee, payees: perPayee !== was.perPayee };
+      return {
+        lowers: perDay < was.perDay || perPayee < was.perPayee,
+        same: (payee: string) => most(told.token, payee, was) === most(told.token, payee),
+      };
     },
   };
 }
@@ -168,14 +174,11 @@ export function stillAsked(events: readonly KeeperEvent[]): readonly KeeperEvent
     if (told.what === 'stopped' || told.what === 'taken' || told.what === 'leave' || (told.what === 'named' && told.byGuardians)) open = [];
     if (told.what === 'cleared') set.clear();
     if (told.what === 'limit' || told.what === 'cap') {
-      const { lowers, payees } = set.note(told);
+      const { lowers, same } = set.note(told);
       open = open.filter(({ told: { ...was } }) => {
         if (was.what !== 'asked' || (was.asked.what !== 'limit' && was.asked.what !== 'cap') || was.asked.token !== told.token) return true;
         if (lowers) return false;
-        // Whoever has no cap of their own has the limit for each payee.
-        if (was.asked.what === 'cap')
-          return told.what === 'cap' ? was.asked.payee !== told.payee : !payees || set.own(told.token, was.asked.payee);
-        return told.what === 'cap';
+        return was.asked.what === 'cap' ? same(was.asked.payee) : told.what === 'cap';
       });
     }
     if (told.what === 'asked') open.push(one);
@@ -209,6 +212,10 @@ const spentSlot = (safe: Address, token: Address, piece: bigint): Hex => {
   // Under the zero address the contract counts what went to everybody together.
   return under(word(piece), under(by(zeroAddress), under(by(token), under(by(safe), word(SPENT_SLOT)))));
 };
+
+/** So many guardians stop a claim to overrule the main key together with it: the rest are too few then. Zero: none can be made. */
+export const standsNeeded = ({ guardians, overrule }: { readonly guardians: readonly unknown[]; readonly overrule: number }): number =>
+  overrule === 0 ? 0 : guardians.length - overrule + 1;
 
 export interface LookDeps {
   readonly open: (chainId: number) => KeeperClient;
@@ -294,10 +301,8 @@ export function protectedAccountLook({ open, since }: LookDeps) {
     );
     if (raw.owner === zeroAddress) return { now, state: null, tokens: [], waiting: [], changes, whole };
 
-    const { heirFrom, next, nextFrom, byGuardians, turned, behind, frozenUntil, claims, ...state } = raw;
+    const { heirFrom, next, nextFrom, byGuardians, overrules, frozenUntil, claims, ...state } = raw;
     const until = nextFrom + OPEN;
-    const firm = state.guardians.filter((_, i) => (behind & ~turned & (1 << i)) !== 0).length;
-    const overrules = state.overrule > 0 && firm >= state.overrule;
     const waiting = (
       await Promise.all(
         stillAsked(all)
@@ -306,7 +311,7 @@ export function protectedAccountLook({ open, since }: LookDeps) {
             if (!asked) return [];
             const from = Number(await read('readyAt', [asked.id]));
             // Done already, it is zero there, and that is long over.
-            return now > from + OPEN ? [] : [{ id: asked.id, from, until: from + OPEN, call: asked.call, asked: askOf(asked.call) }];
+            return now >= from + OPEN ? [] : [{ id: asked.id, from, until: from + OPEN, call: asked.call, asked: askOf(asked.call) }];
           }),
       )
     ).flat();
@@ -357,8 +362,8 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       state: {
         ...state,
         heirFrom: heirFrom === 0 ? null : heirFrom,
-        next: next && now <= until ? { owner: next, from: nextFrom, until, byGuardians, overrules: byGuardians && overrules } : null,
-        standing: state.guardians.filter((_, i) => (turned & (1 << i)) !== 0),
+        next: next && now < until ? { owner: next, from: nextFrom, until, byGuardians, overrules } : null,
+        stand: standsNeeded(state),
         disputedUntil: now < frozenUntil ? frozenUntil : null,
         claim: claims,
       },

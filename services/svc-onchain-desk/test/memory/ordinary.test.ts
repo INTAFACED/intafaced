@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import type { Address, Hex } from 'viem';
-import { scheduleId, startCalls, type PlanParams } from '../../src/cow/plan.js';
+import { COW } from '../../src/chain/network.js';
+import { fundingCall, scheduleId, startCalls, type PlanParams } from '../../src/cow/plan.js';
 import { scanOnce } from '../../src/chain/scanner.js';
 import type { Sql } from '../../src/store/db.js';
 import { orderViews } from '../../src/store/views.js';
@@ -74,6 +75,17 @@ async function uidOf({ params }: Stop): Promise<Hex> {
 const blocks = (count: number): void => {
   for (let i = 0; i < count; i++) chain.goTo(chain.time + 12);
 };
+
+// Catches: a transaction that does nothing, for which the wallet still pays the network.
+it('asks for nothing when an order is ended already', async () => {
+  const { id } = await placed();
+  await desk.settle();
+  const { steps } = await desk.end(WALLET, id);
+  expect(steps.length).toBeGreaterThan(0);
+  for (const s of steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+  await desk.settle();
+  expect((await desk.end(WALLET, id)).steps).toEqual([]);
+});
 
 describe('4: a node that forgets what the contracts knew, as an ordinary one does after about 25 minutes', () => {
   it('leaves the page usable while we catch up: what we had read, up to when, and how to end everything without us', async () => {
@@ -179,6 +191,60 @@ describe('7: we are a little behind', () => {
 });
 
 describe('7: money that waits', () => {
+  // Catches: money that a stopped order left behind, kept back by another order of the same coin that needs none of it.
+  it('comes home while another order of that coin goes on, and what that one has fetched stays', async () => {
+    const stopped = await placed('1800');
+    await desk.settle();
+    const goesOn = await placed('1750');
+    await desk.settle();
+    const fetches = (order: Stop) => chain.send(ACCOUNT, COW.poller.address, fundingCall(order.schedule)).ok;
+    desk.setPrice(1_790);
+    chain.goTo(chain.time + 12);
+    expect(fetches(stopped)).toBe(true);
+    await desk.settle();
+    expect((await desk.view(WALLET)).balances[1]).toMatchObject({ account: '1', home: 'order', free: '0' });
+    for (const s of (await desk.end(WALLET, stopped.id)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    await desk.settle();
+    expect((await desk.view(WALLET)).balances[1]).toMatchObject({ account: '1', home: 'free', free: '1' });
+
+    // Now the other one fetches too. Just the first one's money comes, and that order can still trade.
+    desk.setPrice(1_740);
+    chain.goTo(chain.time + 12);
+    const early = (await desk.home(WALLET)).steps[0]!;
+    expect(fetches(goesOn)).toBe(true);
+    expect(chain.send(WALLET, early.to, early.data).ok, 'drafted before the other one fetched').toBe(false);
+    await desk.settle();
+    expect((await desk.view(WALLET)).balances[1]).toMatchObject({ account: '2', home: 'free', free: '1' });
+    for (const s of (await desk.home(WALLET)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    expect(await chain.balance(WETH.address, ACCOUNT)).toBe(eth(1));
+    await desk.settle();
+    expect(await desk.view(WALLET)).toMatchObject({ balances: [{}, { account: '1', home: 'order', free: '0' }] });
+    expect(await answer(desk.home(WALLET))).toBe('onchain_desk.nothing_waiting');
+    expect(chain.settle(await uidOf(goesOn), ACCOUNT, goesOn.params, goesOn.schedule)).toBe(true);
+  });
+
+  // Catches: a transaction drafted long ago that takes what an order has fetched since, because the amount happens to be the same again.
+  it('each draft counts once, also when the account holds just as much again', async () => {
+    const stopped = await placed('1800');
+    await desk.settle();
+    const goesOn = await placed('1750');
+    const fetches = (order: Stop) => chain.send(ACCOUNT, COW.poller.address, fundingCall(order.schedule)).ok;
+    desk.setPrice(1_790);
+    chain.goTo(chain.time + 12);
+    expect(fetches(stopped)).toBe(true);
+    await desk.settle();
+    for (const s of (await desk.end(WALLET, stopped.id)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    await desk.settle();
+    const [old, now] = [(await desk.home(WALLET)).steps[0]!, (await desk.home(WALLET)).steps[0]!];
+    expect(chain.send(WALLET, now.to, now.data).ok).toBe(true);
+    desk.setPrice(1_740);
+    chain.goTo(chain.time + 12);
+    expect(fetches(goesOn)).toBe(true);
+    expect(await chain.balance(WETH.address, ACCOUNT)).toBe(eth(1));
+    expect(chain.send(WALLET, old.to, old.data).ok).toBe(false);
+    expect(chain.settle(await uidOf(goesOn), ACCOUNT, goesOn.params, goesOn.schedule)).toBe(true);
+  });
+
   it('is free only once the sale is final', async () => {
     const stop = await placed();
     chain.give(WETH, ACCOUNT, eth(0.5));

@@ -513,3 +513,22 @@ test.each([1, 2])('the only row, made from %i funding payments, uses its day’s
     expect(box.querySelector('[data-line] .n')?.textContent).toBe('−$1.71');
   }
 });
+
+// Catches: the laptop naming a forced close only once its whole trade is read, and never one of a part of a trade (#20330).
+test('a close the exchange forced says so before its trade is read', async () => {
+  tall();
+  const sold = (id: string, more: Partial<Line> = {}): Line =>
+    partial<Line>({
+      id,
+      what: 'trade',
+      words: 'ETH-PERP sold',
+      market: 'ETH-PERP',
+      at: 9_000 * HOUR,
+      amount: '-1',
+      effect: '-1',
+      fee: '0',
+      ...more,
+    });
+  await choose('all', { all: reading([sold('own'), sold('forced', { liquidation: true })]) });
+  expect([...box.querySelectorAll('[data-line] .name')].map((name) => name.textContent)).toEqual(['ETH sold', 'ETH sold · Liquidation']);
+});

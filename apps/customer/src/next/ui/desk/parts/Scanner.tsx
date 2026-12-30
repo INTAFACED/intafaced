@@ -10,7 +10,6 @@ import {
   type ReactNode,
 } from 'react';
 import type { Market, MarketId, Position } from '../../../plug';
-import { cmp } from '../../../base/dec';
 import { base, Buffered, called, clock, compact, Icon, pct, price, State, time, tone, useFeed, usePlug, val, type Numeric } from '../core';
 import { Head, Tabs } from '../look';
 import { pressRow, walk } from '../look/walk';
@@ -19,13 +18,11 @@ import {
   BTC,
   coversOf,
   heldTo,
-  marked,
   middleOf,
   moveOf,
   OUT,
   rowsOf,
   sinceOf,
-  sorted,
   SPANS,
   stands,
   type Out,
@@ -41,6 +38,8 @@ import {
   FLOORS,
   GROUPS,
   matchOf,
+  matching,
+  scanPool,
   reasonsOf,
   reasonWords,
   settled,
@@ -356,18 +355,9 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
     if (!every) return undefined;
     const mine = which === 'list' ? new Set(list) : which === 'held' ? held : null;
     // Their own markets stand here however little they trade.
-    return marked(
-      mine
-        ? every.filter((row) => mine.has(row.id))
-        : every.filter(
-            (row) => (which === 'all' || row.m.group === which) && (!floor || (row.volume !== null && cmp(row.volume, String(floor)) >= 0)),
-          ),
-    );
+    return scanPool(every, { which, floor }, mine);
   }, [every, which, floor, list, held]);
-  const rows = useMemo(
-    () => pool && sorted(when.length ? pool.filter((row) => matchOf(row, when) === 'yes') : pool, sort, up),
-    [pool, when, sort, up],
-  );
+  const rows = useMemo(() => pool && matching(pool, set), [pool, set]);
   const tally = useMemo<Tally | null>(() => {
     if (!pool || !rows) return null;
     const each: Partial<Record<Metric, number | null>> = {};

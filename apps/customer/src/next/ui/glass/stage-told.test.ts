@@ -771,6 +771,23 @@ it('says whether the account can be left alone, and what needs the person', () =
   expect([waiting?.title, waiting?.lines.map((l) => l.words)]).toEqual([unsure, ['BTC: no answer yet']]);
 });
 
+// Catches: open trades shown as 0.0 times trading equity (#20346). The freshness checks above accept any multiple.
+it('shows small leverage without rounding an open trade to zero', () => {
+  const leverage = (value: string, equity = '100') => {
+    const position = partial<Position>({ market: 'BTC-PERP', side: 'long', leverage: '5', value });
+    return title({ ...plugWith('1', {}), positions: live([position]), account: live(partial<Account>({ equity })) }, 'what is my leverage');
+  };
+  expect(leverage('397', '9230')).toBe('Your trades are worth 0.04 times what lies in trading');
+  expect(leverage('0.49')).toBe('Your trades are worth less than 0.01 times what lies in trading');
+  expect(leverage('0.5')).toContain('worth 0.01 times');
+  expect(leverage('1')).toContain('worth 0.01 times');
+  expect(leverage('9.5')).toContain('worth 0.10 times');
+  expect(leverage('9.99')).toContain('worth 0.10 times');
+  expect(leverage('10')).toContain('worth 0.1 times');
+  expect(leverage('100')).toContain('worth 1.0 times');
+  expect(leverage('200')).toContain('worth 2.0 times');
+});
+
 // Catches: "if everything falls 10%" that says $0, or the coins alone, while the trading account is still being read (#17643, #17612).
 it('counts a move of everything only once the account, the trades and the coins are there', () => {
   const none = <T>(is: 'loading' | 'unknown'): Live<T> => ({

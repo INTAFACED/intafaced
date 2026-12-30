@@ -419,6 +419,19 @@ export class Stage implements Drawn {
   change(next: Setup): void {
     const was = this.setup;
     this.setup = next;
+    if (next.iv !== was.iv) {
+      // The next feed may stay empty. Even a full one can have the same time, close, volume and revision as the last.
+      if (this.shown.length) for (let i = 0; i < this.ink.length; i++) this.begin(i);
+      this.shown = [];
+      this.hover = null;
+      this.kept = null;
+      this.labels = [];
+      this.card.set(null);
+      this.lanes.set([]);
+      this.reading.set({ place: 0, candle: null, chosen: false });
+      this.lengthBefore = 0;
+      this.firstBefore = 0;
+    }
     this.seen = -1;
     this.worked.clear();
     if (!this.attached) {
@@ -428,8 +441,6 @@ export class Stage implements Drawn {
         this.bar = this.barTo = FIRST;
         this.anchor = null;
         this.follow = true;
-        this.lengthBefore = 0;
-        this.firstBefore = 0;
       }
       if (next.scale !== was.scale) {
         this.manual = null;
@@ -496,6 +507,10 @@ export class Stage implements Drawn {
     if (this.quote && !this.quote.last) this.remark();
     if (whole) this.redraw();
     else this.lay('live');
+  }
+  /** A chart whose feed already has bars can draw alongside its controls. An outstanding request still uses the normal frame loop. */
+  showReady(): void {
+    if (this.attached && !this.shown.length && this.feed.list.length && !this.ears.beside?.()) this.frame(this.win.performance.now());
   }
   private lengthBefore = 0;
   private firstBefore: Time = 0;

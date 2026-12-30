@@ -78,6 +78,7 @@ export function Door({
       <button
         type="button"
         className="door"
+        data-saying={on || undefined}
         aria-label="Open the desk"
         data-goes="desk"
         onPointerDown={press}

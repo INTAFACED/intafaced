@@ -10,7 +10,7 @@ const START = { daily: at(4), guardians: [], threshold: 0, overrule: 0, heir: nu
 describe('what the contract is asked', () => {
   // Catches: a call written here that the compiled contract doesn't have. The names are its own (`contracts/out/AccountKeeper.json`), and it never changes.
   it.each<[KeeperCall, string]>([
-    [{ do: 'make', start: START }, '0xe470cf3a'],
+    [{ do: 'make', start: START, number: 1n }, '0x6699d46c'],
     [{ do: 'pay', safe: SAFE, token: TOKEN, to: TO, amount: 1n }, '0x4a0ba49d'],
     [{ do: 'pay slowly', safe: SAFE, token: TOKEN, to: TO, amount: 1n }, '0x7732c1fb'],
     [{ do: 'limit', safe: SAFE, token: TOKEN, perDay: 2n, perPayee: 1n }, '0x2375a677'],
@@ -21,12 +21,14 @@ describe('what the contract is asked', () => {
     [{ do: 'owner', safe: SAFE, owner: TO }, '0x299a7bcc'],
     [{ do: 'leave', safe: SAFE, to: TO }, '0x8ec750bb'],
     [{ do: 'alive', safe: SAFE }, '0xeff08672'],
-    [{ do: 'stop', safe: SAFE }, '0x656cb0bc'],
+    [{ do: 'stop', safe: SAFE, deadline: 5, signatures: [{ signer: at(6), signature: '0x01' }] }, '0x9c93f914'],
     [{ do: 'take', safe: SAFE, start: START }, '0x823de05b'],
     [{ do: 'accept', safe: SAFE }, '0x9f005920'],
     [{ do: 'inherit', safe: SAFE }, '0x00cbe563'],
-    [{ do: 'recover', safe: SAFE, newOwner: TO, deadline: 5, signatures: [{ signer: at(6), signature: '0x01' }] }, '0x6ed786b6'],
-    [{ do: 'stand', safe: SAFE, signatures: [{ signer: at(6), signature: '0x01' }] }, '0x23b334ad'],
+    [
+      { do: 'recover', safe: SAFE, newOwner: TO, overrules: true, deadline: 5, signatures: [{ signer: at(6), signature: '0x01' }] },
+      '0xcf840264',
+    ],
   ])('fits it: $0.do', (call, name) => {
     expect(callData(call).slice(0, 10)).toBe(name);
   });
@@ -36,9 +38,9 @@ describe('what the contract is asked', () => {
     const named = words({ do: 'guardians', safe: SAFE, guardians: [at(7), at(5), at(6)], threshold: 2, overrule: 3 });
     expect(named.slice(5).map(Number)).toEqual([5, 6, 7]);
     const signed = (one: number) => ({ signer: at(one), signature: `0x0${one}` });
-    const recover = words({ do: 'recover', safe: SAFE, newOwner: TO, deadline: 5, signatures: [signed(9), signed(4)] });
-    expect(recover.slice(6, 8).map(Number)).toEqual([9, 4]);
-    expect(recover.join('').indexOf('09'.padEnd(64, '0'))).toBeLessThan(recover.join('').indexOf('04'.padEnd(64, '0')));
+    const recover = words({ do: 'recover', safe: SAFE, newOwner: TO, overrules: true, deadline: 5, signatures: [signed(9), signed(4)] });
+    expect(recover.slice(7, 9).map(Number)).toEqual([4, 9]);
+    expect(recover.join('').indexOf('04'.padEnd(64, '0'))).toBeLessThan(recover.join('').indexOf('09'.padEnd(64, '0')));
   });
 });
 
@@ -48,7 +50,7 @@ describe('what is signed', () => {
     const ready = {
       chainId: 84_532,
       keeper: SAFE,
-      data: callData({ do: 'stop', safe: SAFE }),
+      data: callData({ do: 'stop', safe: SAFE, deadline: 0, signatures: [] }),
       nonce: 3,
       gas: '90000',
       maxFeePerGas: '7',
@@ -61,7 +63,7 @@ describe('what is signed', () => {
     expect(await recoverTransactionAddress({ serializedTransaction: `0x02${signed.slice(4)}` })).toBe(privateKeyToAccount(secret).address);
   });
 
-  const ask = { chainId: 84_532, keeper: SAFE, account: TOKEN, newOwner: TO, claim: '3', deadline: 1_800_000_000 };
+  const ask = { chainId: 84_532, keeper: SAFE, account: TOKEN, newOwner: TO, overrules: false, claim: '3', deadline: 1_800_000_000 };
   it('is another thing for a guardian with every part of it', () => {
     const all = [
       ask,
@@ -69,6 +71,7 @@ describe('what is signed', () => {
       { ...ask, keeper: TO },
       { ...ask, account: TO },
       { ...ask, newOwner: at(9) },
+      { ...ask, overrules: true },
       { ...ask, claim: '4' },
       { ...ask, deadline: 1 },
     ];
@@ -76,7 +79,14 @@ describe('what is signed', () => {
       const { domain, message, types } = recoveryTyped(one);
       return hashTypedData({ domain, types: { Recover: types.Recover }, primaryType: 'Recover', message });
     });
-    const stands = [ask, { ...ask, chainId: 1 }, { ...ask, keeper: TO }, { ...ask, account: TO }, { ...ask, claim: '4' }].map((one) => {
+    const stands = [
+      ask,
+      { ...ask, chainId: 1 },
+      { ...ask, keeper: TO },
+      { ...ask, account: TO },
+      { ...ask, claim: '4' },
+      { ...ask, deadline: 1 },
+    ].map((one) => {
       const { domain, message, types } = standingTyped(one);
       return hashTypedData({ domain, types: { StandWithOwner: types.StandWithOwner }, primaryType: 'StandWithOwner', message });
     });
@@ -89,6 +99,7 @@ describe('what is signed', () => {
     expect(word).toMatch(/^[0-9A-HJKMNP-TV-Z]{3}(-[0-9A-HJKMNP-TV-Z]{3}){3}$/);
     expect(wordOf({ ...ask, newOwner: at(9) })).not.toBe(word);
     expect(wordOf({ ...ask, account: at(9) })).not.toBe(word);
+    expect(wordOf({ ...ask, overrules: true })).not.toBe(word);
     const mixed = '0xAbCdEfAbCdEfAbCdEfAbCdEfAbCdEfAbCdEfAbCd';
     expect(wordOf({ ...ask, newOwner: mixed })).toBe(wordOf({ ...ask, newOwner: mixed.toLowerCase() }));
   });

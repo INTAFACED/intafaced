@@ -36,9 +36,14 @@ export interface Kept extends Span {
   readonly readAt: Date;
   readonly reading: AccountReading;
 }
+type Funding = NonNullable<AccountReading['funding']>;
+/** The first part of what is read for a look, and as many pieces of what holding cost as are there. */
+export interface Begun extends Kept {
+  readonly funding: readonly Funding[];
+}
 
 /** What the first answers didn't say yet. They stay as they were given, and still open. */
-const LATER: Partial<FollowAnswer> = { inBitcoin: null };
+const LATER: Partial<FollowAnswer> = { inBitcoin: null, unsure: [], forcedAt: null };
 
 const plain = (value: unknown): postgres.JSONValue => JSON.parse(JSON.stringify(value));
 
@@ -57,13 +62,15 @@ export class Store {
   /** Null: they asked for as many as one person may in an hour. Two requests at once can't both be the last one. */
   async add(
     person: string,
-    { address, terms, perHour, freshSince }: { address: string; terms: Terms; perHour: number; freshSince: Date },
+    { address, terms, perHour, freshSince, again }: { address: string; terms: Terms; perHour: number; freshSince: Date; again: boolean },
   ): Promise<Look | null> {
     return this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`follow:${person}`}, 0))`;
       const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`
         SELECT count(*)::int AS n FROM looks WHERE person = ${person} AND asked_at > now() - interval '1 hour'`;
       if (n >= perHour) return null;
+      // Only now that it is read anew.
+      if (again) await tx`DELETE FROM readings WHERE person = ${person} AND address = ${address}`;
       const [row] = await tx<LookRow[]>`
         INSERT INTO looks (id, person, address, terms, state, quick)
         VALUES (${randomUUID()}, ${person}, ${address}, ${tx.json(plain(terms))}, 'reading', EXISTS (SELECT 1 FROM readings
@@ -82,19 +89,16 @@ export class Store {
     return Promise.all(rows.map((row) => this.shown(row)));
   }
 
-  /** Every look of this person at the trader of this one, and what was read for them. Null: there is no such look of theirs. */
-  async forget(person: string, id: string): Promise<number | null> {
+  /** Every look of this person at the trader of this one, and what was read for them: which ones went. Null: there is no such look of theirs. */
+  async forget(person: string, id: string): Promise<readonly string[] | null> {
     return this.sql.begin(async (tx) => {
       const [row] = await tx<{ address: string }[]>`SELECT address FROM looks WHERE person = ${person} AND id = ${id}`;
       if (!row) return null;
       await tx`DELETE FROM readings WHERE person = ${person} AND address = ${row.address}`;
-      return (await tx`DELETE FROM looks WHERE person = ${person} AND address = ${row.address}`).count;
+      return (await tx<{ id: string }[]>`DELETE FROM looks WHERE person = ${person} AND address = ${row.address} RETURNING id`).map(
+        (one) => one.id,
+      );
     });
-  }
-
-  /** The trader is read anew for this person the next time. */
-  async letGo(person: string, address: string): Promise<void> {
-    await this.sql`DELETE FROM readings WHERE person = ${person} AND address = ${address}`;
   }
 
   async forgetOld(days: number): Promise<void> {
@@ -104,11 +108,14 @@ export class Store {
     });
   }
 
-  /** Whoever has the fewest looks before their own goes first, so a person with ten of them holds up nobody with one. */
+  /**
+   * Whoever has the fewest looks before their own goes first, so a person with ten of them holds up nobody with one, and a trader on a hundred
+   * markets is read in rounds. One that could not be read just now steps aside until its next try.
+   */
   async next(quick: boolean): Promise<Waiting | null> {
     const [row] = await this.sql<(LookRow & { tries: number })[]>`
       SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn
-        FROM looks WHERE state = 'reading' AND quick = ${quick}) w ORDER BY turn, asked_at, id LIMIT 1`;
+        FROM looks WHERE state = 'reading' AND quick = ${quick}) w WHERE try_at IS NULL OR try_at <= now() ORDER BY rounds, turn, asked_at, id LIMIT 1`;
     return row ? { ...waitingOf(row), quick } : null;
   }
 
@@ -120,7 +127,7 @@ export class Store {
     const [row] = await this.sql<(LookRow & { tries: number })[]>`
       SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn
         FROM looks WHERE state = 'reading' AND NOT quick) w
-      WHERE so_far IS NULL
+      WHERE so_far IS NULL AND try_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM readings r WHERE r.person = w.person AND r.address = w.address AND r.read_at > ${freshSince})
         AND NOT EXISTS (SELECT 1 FROM looks o WHERE o.person = w.person AND o.address = w.address AND o.state = 'reading'
           AND (o.asked_at, o.id) < (w.asked_at, w.id))
@@ -134,22 +141,38 @@ export class Store {
   async soFar(id: string, known: SoFar): Promise<void> {
     await this.sql`UPDATE looks SET so_far = ${this.sql.json(plain(known))} WHERE id = ${id} AND state = 'reading'`;
   }
-  async tried(id: string): Promise<void> {
-    await this.sql`UPDATE looks SET tries = tries + 1 WHERE id = ${id}`;
+  /** It could not be read. Two lines that waited for the same answer are one try. Null: it was counted already, or nobody wants it any more. */
+  async tried(id: string, againMs: number): Promise<number | null> {
+    const [row] = await this.sql<{ tries: number }[]>`
+      UPDATE looks SET tries = tries + 1, try_at = now() + make_interval(secs => ${againMs / 1_000}::float8 * power(2, tries))
+      WHERE id = ${id} AND state = 'reading' AND (try_at IS NULL OR try_at <= now()) RETURNING tries`;
+    return row?.tries ?? null;
+  }
+  /** How long until one of this line that stepped aside is tried again. Below zero: its time came just now. Null: none of them waits. */
+  async nextTryMs(quick: boolean): Promise<number | null> {
+    const [row] = await this.sql<{ ms: number | null }[]>`
+      SELECT (extract(epoch FROM min(try_at) - now()) * 1000)::float8 AS ms FROM looks WHERE state = 'reading' AND quick = ${quick}`;
+    return row?.ms ?? null;
   }
   async finish(id: string, { answer, readAt }: { answer: FollowAnswer; readAt: Date }): Promise<void> {
     // Whoever asked another question about the same trader meanwhile needs no turn of their own any more.
     await this.sql`
-      WITH done AS (UPDATE looks SET state = 'ready', percent = 100, answer = ${this.sql.json(plain(answer))}, read_at = ${readAt}
+      WITH let_go AS (DELETE FROM first_readings WHERE look = ${id}), done AS (UPDATE looks SET state = 'ready', percent = 100, answer = ${this.sql.json(plain(answer))}, read_at = ${readAt}
         WHERE id = ${id} AND state = 'reading' RETURNING person, address)
       UPDATE looks l SET quick = true FROM done WHERE l.person = done.person AND l.address = done.address AND l.state = 'reading' AND l.id <> ${id}`;
+  }
+  /** It goes on after everybody who has had fewer rounds. */
+  async letOthersGo(id: string): Promise<void> {
+    await this.sql`UPDATE looks SET rounds = rounds + 1 WHERE id = ${id}`;
   }
   /** Something has to be read for it after all. */
   async needsReading(id: string): Promise<void> {
     await this.sql`UPDATE looks SET quick = false WHERE id = ${id}`;
   }
   async fail(id: string, why: string): Promise<void> {
-    await this.sql`UPDATE looks SET state = 'failed', why = ${why} WHERE id = ${id} AND state = 'reading'`;
+    await this.sql`
+      WITH let_go AS (DELETE FROM first_readings WHERE look = ${id})
+      UPDATE looks SET state = 'failed', why = ${why} WHERE id = ${id} AND state = 'reading'`;
   }
   async isWanted(id: string): Promise<boolean> {
     return (await this.sql`SELECT 1 FROM looks WHERE id = ${id} AND state = 'reading'`).length > 0;
@@ -163,6 +186,29 @@ export class Store {
     return reading.success
       ? { fromMs: Number(row.from_ms), untilMs: Number(row.until_ms), readAt: row.read_at, reading: reading.data }
       : null;
+  }
+  async begun(id: string): Promise<Begun | null> {
+    const [row] = await this.sql<{ from_ms: string; until_ms: string; read_at: Date; reading: string; funding: unknown }[]>`
+      SELECT * FROM first_readings WHERE look = ${id}`;
+    if (!row) return null;
+    const reading = readingSchema.safeParse(JSON.parse(row.reading));
+    const funding = readingSchema.shape.funding.unwrap().array().safeParse(row.funding);
+    return reading.success && funding.success
+      ? { fromMs: Number(row.from_ms), untilMs: Number(row.until_ms), readAt: row.read_at, reading: reading.data, funding: funding.data }
+      : null;
+  }
+  /** Only while somebody still wants it. */
+  async begin(id: string, { fromMs, untilMs, readAt, reading }: Kept): Promise<void> {
+    await this.sql.begin(async (tx) => {
+      if ((await tx`SELECT 1 FROM looks WHERE id = ${id} AND state = 'reading' FOR UPDATE`).length === 0) return;
+      await tx`
+        INSERT INTO first_readings (look, from_ms, until_ms, read_at, reading) VALUES (${id}, ${fromMs}, ${untilMs}, ${readAt}, ${JSON.stringify(reading)})
+        ON CONFLICT (look) DO UPDATE SET from_ms = excluded.from_ms, until_ms = excluded.until_ms, read_at = excluded.read_at,
+          reading = excluded.reading, funding = '[]'`;
+    });
+  }
+  async paidPiece(id: string, rows: Funding): Promise<void> {
+    await this.sql`UPDATE first_readings SET funding = funding || ${this.sql.json(plain([rows]))} WHERE look = ${id}`;
   }
   /** Only while somebody still wants it: a look that was deleted while it was read leaves nothing behind. */
   async keep(look: Pick<Waiting, 'id' | 'person' | 'address'>, { fromMs, untilMs, readAt, reading }: Kept): Promise<void> {
@@ -192,9 +238,9 @@ export class Store {
     if (row.state === 'reading') {
       // How many go first is told, and never whose they are.
       const [{ n } = { n: 0 }] = await sql<{ n: number }[]>`
-        SELECT count(*)::int AS n FROM (SELECT id, asked_at, row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn
+        SELECT count(*)::int AS n FROM (SELECT id, asked_at, rounds, row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn
           FROM looks WHERE state = 'reading' AND quick = ${row.quick}) w
-        WHERE (w.turn, w.asked_at, w.id) < (SELECT o.turn, o.asked_at, o.id FROM (SELECT id, asked_at,
+        WHERE (w.rounds, w.turn, w.asked_at, w.id) < (SELECT o.rounds, o.turn, o.asked_at, o.id FROM (SELECT id, asked_at, rounds,
           row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn FROM looks WHERE state = 'reading' AND quick = ${row.quick}) o WHERE o.id = ${row.id})`;
       before = n;
     }

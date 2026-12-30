@@ -10,7 +10,7 @@ import {
   type TestReply,
 } from '@intafaced/strategy-lab-contract';
 import { jointOf } from '../engine/joint.js';
-import { SURE, belowReal, dollars, judge, shown, type Facts } from '../engine/trust.js';
+import { SURE, belowReal, dollars, judge, noGain, shown, type Facts } from '../engine/trust.js';
 import { need } from '../fx.js';
 import { draftFrom } from '../intake/intake.js';
 import type { History } from '../market/history.js';
@@ -152,8 +152,15 @@ export async function together(sql: Sql, accountId: string, testId: string): Pro
   const inProfit = all.filter((t) => parseAmount(t.report.net) > 0n);
   const others = all.slice(1);
   const othersInProfit = inProfit.filter((t) => t !== made).length;
+  const unpaid = all.filter((t) => t.facts.hoursWithoutFunding > 0);
+  const paid = all.some((t) => belowReal(t.facts.costs).length > 0)
+    ? 'Without real costs'
+    : unpaid.length > 0
+      ? 'After the costs we know'
+      : 'After costs';
   const says = [
-    `${all.every((t) => belowReal(t.facts.costs).length === 0) ? 'After costs' : 'Without real costs'} it made money on ${inProfit.length} of ${all.length} market${all.length === 1 ? '' : 's'}.${all.length < 3 ? ' Fewer than 3 markets say little.' : ''}`,
+    // Before anything that sounds like praise.
+    `${luck === null && fall !== null ? 'Too few trades to say anything. ' : ''}${paid} it made money on ${inProfit.length} of ${all.length} market${all.length === 1 ? '' : 's'}.${all.length < 3 ? ' Fewer than 3 markets say little.' : ''}`,
     ...(others.length > 0 && inProfit.includes(made) && 2 * othersInProfit <= others.length
       ? [
           `It made money on ${made.coin}, where you tried it first, but only on ${othersInProfit} of the ${others.length} others. That is how a strategy looks that was fitted to one market.`,
@@ -162,6 +169,11 @@ export async function together(sql: Sql, accountId: string, testId: string): Pro
     ...(withoutResult.length === 0
       ? []
       : [`Not in this, because it has no result: ${withoutResult.join(', ')}. What it did there is not known.`]),
+    ...(unpaid.length === 0
+      ? []
+      : [
+          `What holding cost is not known for ${unpaid.map((t) => `${t.facts.hoursWithoutFunding} hours on ${t.coin}`).join(' and ')}, and is missing here.`,
+        ]),
     `With ${dollars(parseAmount(first.money))} on each, ${dollars(start)} would have ended at ${dollars(start + net)}. ${fall === null ? 'How deep it fell all together is not known: one of these tests was made before the lab kept the money at every candle' : `At candle closes the deepest fall of it all together was ${shown(fall)}%`}.`,
     ...(separate === null
       ? []
@@ -170,7 +182,9 @@ export async function together(sql: Sql, accountId: string, testId: string): Pro
       ? fall === null
         ? 'So it cannot be compared with luck either.'
         : 'There is too little here to compare with luck.'
-      : `${luck.alone ? 'Together it counts for no more than its best market alone' : 'Taken together'}: ${luck.tries === 1 ? `${worseIn100} of 100 worthless ideas would have looked worse` : `of 100 people who try ${luck.tries} worthless ideas each, ${worseIn100} would have a best one that looks worse`}. ${luck.sure >= SURE ? 'Luck alone hardly does that.' : `That could easily be luck; we ask for ${SURE * 100}.`}`,
+      : net <= 0n
+        ? `All together: ${noGain(net)}`
+        : `${luck.alone ? 'Together it counts for no more than its best market alone' : 'Taken together'}: ${luck.tries === 1 ? `${worseIn100} of 100 worthless ideas would have looked worse` : `of 100 people who try ${luck.tries} worthless ideas each, ${worseIn100} would have a best one that looks worse`}. ${luck.sure >= SURE ? 'Luck alone hardly does that.' : `That could easily be luck; we ask for ${SURE * 100}.`}`,
     'Which markets you chose counts too: coins that are popular today are mostly those that rose, and that makes buying look good.',
   ];
   return {

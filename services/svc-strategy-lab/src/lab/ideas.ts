@@ -14,9 +14,9 @@ import {
 import { INTERVAL_WORDS } from '../format/read-back.js';
 import { candleOf, iso, need } from '../fx.js';
 import type { Tried } from '../engine/trust.js';
-import { draftFrom, type Draft } from '../intake/intake.js';
+import { draftOrOffers, type Draft } from '../intake/intake.js';
 import type { Coins } from '../market/coins.js';
-import { AT_ONCE_MS, inWords, sourceById, storeCandleSet, within, type History, type Look, type Span } from '../market/history.js';
+import { AT_ONCE_MS, inWordsBefore, sourceById, storeCandleSet, within, type History, type Look, type Span } from '../market/history.js';
 import { Refusal } from '../refusal.js';
 import type { Stretch } from '../market/venue.js';
 import { CodeProcess, roomForCode } from '../signal/code.js';
@@ -57,7 +57,7 @@ export async function accountOf(sql: Sql, personId: string): Promise<string> {
 // ---- drafts and strategies ----
 
 /** A few made-up candles, so that code with a mistake in its first lines is refused before anybody confirms it. */
-async function tryCode(draft: ReturnType<typeof draftFrom>): Promise<void> {
+async function tryCode(draft: Draft): Promise<void> {
   if (draft.strategy.signal.kind !== 'code') return;
   const process = await CodeProcess.start();
   try {
@@ -78,7 +78,7 @@ export async function createDraft(
   request: DraftRequest,
 ): Promise<DraftReply> {
   await refuseTooMany(sql, 'drafts', asker);
-  const draft = draftFrom(request, request.from === 'words' ? await coins.listed() : []);
+  const draft = draftOrOffers(request, request.from === 'words' ? await coins.listed() : []);
   if (draft.strategy.signal.kind === 'code') await roomForCode(() => tryCode(draft));
   // Reading an idea back needs no prices. What is not known of the coin by now is learned beside it, and said after the yes.
   const past = (await within(AT_ONCE_MS, pastOf(history, draft.strategy))) ?? { notes: [], known: {} };
@@ -108,7 +108,9 @@ async function pastOf(
         ...(isYoung ? [`${coin} has been traded here since ${dayInWords(need(span.began))}. A test cannot begin before that.`] : []),
         ...(waitSeconds === 0
           ? []
-          : [`Not all past prices of ${coin} are here yet. The first test waits up to ${inWords(waitSeconds)} for them, and only once.`]),
+          : [
+              `Not all past prices of ${coin} are here yet. The first test usually waits ${inWordsBefore(waitSeconds)} for them, and only once.`,
+            ]),
       ],
       known: { earliest: dayOf(span.from), waitSeconds },
     };
@@ -161,7 +163,7 @@ const strategiesOf = (sql: Db, accountId: string) =>
 
 /**
  * The trader's yes to exactly the format they were shown. Confirming the same rules again gives the same strategy back, with the words they
- * said it in this time. Under the account's lock, so that a draft is not deleted halfway through.
+ * said it in this time. Rules that come as numbers, as when somebody changes one and changes it back, never take the place of words. Under the account's lock, so that a draft is not deleted halfway through.
  */
 export async function confirmDraft(
   sql: Db,
@@ -175,7 +177,8 @@ export async function confirmDraft(
   await sql`
     INSERT INTO strategies (id, account_id, hash, draft_id, way_in, strategy, read_back)
     SELECT ${randomUUID()}, account_id, hash, id, way_in, strategy, read_back FROM drafts WHERE id = ${draftId}
-    ON CONFLICT (account_id, hash) DO UPDATE SET draft_id = excluded.draft_id, way_in = excluded.way_in`;
+    ON CONFLICT (account_id, hash) DO UPDATE SET draft_id = excluded.draft_id, way_in = excluded.way_in
+     WHERE excluded.way_in <> 'format' OR strategies.way_in = 'format'`;
   const [row] = await sql<StrategyRow[]>`${strategiesOf(sql, accountId)} AND s.hash = ${hash}`;
   return strategyView(need(row));
 }
@@ -257,7 +260,9 @@ export async function readPeriod(
   await refuseTooMany(sql, 'ideas', asker);
   const look = await history.look(coin);
   const span = await history.span(look, interval);
-  const { to } = asked;
+  // Its last day was over only minutes ago, and its candles may still change. So the period ends a day earlier, and the answer says so.
+  const isTooFresh = asked.to - span.to === DAY && look.time >= asked.to && request.forMarkets !== true;
+  const to = isTooFresh ? span.to : asked.to;
   // Nobody could trade the coin before, so the period begins where it can. The answer says so.
   const from = span.began !== null && asked.from < span.began ? Math.max(asked.from, Math.ceil(span.began / DAY) * DAY) : asked.from;
   if (from !== asked.from && request.forMarkets === true)
@@ -265,7 +270,7 @@ export async function readPeriod(
       'lab.period_too_early',
       `${coin} has been traded here only since ${dayInWords(need(span.began))}, so its first whole day is ${dayOf(from)}. This test begins on ${request.from}, and results of other days cannot be compared with it`,
     );
-  if (from !== asked.from && !isEnough({ from, to }, interval, withoutHeldBack))
+  if ((from !== asked.from || to !== asked.to) && !isEnough({ from, to }, interval, withoutHeldBack))
     throw await tooYoung(history, look, { interval, span: { ...span, from, to } });
   const cut = cutOf({ from, to }, withoutHeldBack);
   await refuseSeen(sql, days, { from, cut, to });

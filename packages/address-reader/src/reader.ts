@@ -13,6 +13,7 @@ import {
   streamMessage,
   tradersOf,
   LINES_FOR_ONE,
+  linesWeight,
   LINES_MOST,
   type Since,
   weightOf,
@@ -239,20 +240,28 @@ export class AddressReader {
     const timeoutMs = opts?.timeoutMs ?? (turn === 'replay' || turn === 'follow' ? REPLAY_ANSWER_MS : undefined);
     const askOpts =
       signal || timeoutMs !== undefined ? { ...(signal ? { signal } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) } : undefined;
-    const takeRoom = async (weight: number) => {
+    const takeRoom = async (weight: number): Promise<(unused: number) => void> => {
+      let giveBack: ((unused: number) => void) | undefined | void;
       if (signal?.aborted) throw new AddressReaderError('aborted', `${question.of} was cancelled`);
       try {
-        await (signal ? allowance.room(weight, turn, signal) : allowance.room(weight, turn));
+        giveBack = await (signal ? allowance.room(weight, turn, signal) : allowance.room(weight, turn));
       } catch (error) {
         if (signal?.aborted || (error instanceof Error && Reflect.get(error, 'code') === 'aborted')) {
           throw new AddressReaderError('aborted', `${question.of} was cancelled`);
         }
         throw error;
       }
-      if (signal?.aborted) throw new AddressReaderError('aborted', `${question.of} was cancelled`);
+      if (signal?.aborted) {
+        giveBack?.(weight);
+        throw new AddressReaderError('aborted', `${question.of} was cancelled`);
+      }
+      return (unused) => giveBack?.(unused);
     };
+    // Nobody sits in front of a trader's months, and they are asked beside everybody who does: what the answer can cost at most is taken before it is
+    // asked, and what it didn't cost is given back. Counted afterwards, a few full answers at once went far over the share they have.
+    const most = turn === 'follow' ? linesWeight(question) : 0;
     for (let tries = 0; ; tries++) {
-      await takeRoom(weightOf(question));
+      const giveBack = await takeRoom(weightOf(question) + most);
       const { status, answer } = await ask(this.fetchImpl, question, askOpts).catch((error: unknown) => {
         if (error instanceof AddressReaderError) throw error;
         if (signal?.aborted) throw new AddressReaderError('aborted', `${question.of} was cancelled`);
@@ -260,10 +269,13 @@ export class AddressReader {
       });
       if (answer !== undefined) {
         const more = Array.isArray(answer) && Object.hasOwn(LINES_MOST, question.of) ? Math.ceil(answer.length / LINES_FOR_ONE) : 0;
-        if (more && opts?.alone) void allowance.room(more, turn).catch(() => undefined);
+        if (most > 0) giveBack(most - more);
+        else if (more && opts?.alone) void allowance.room(more, turn).catch(() => undefined);
         else if (more && !signal?.aborted) await takeRoom(more);
         return answer;
       }
+      // Nothing was told, so no line of it is paid for.
+      giveBack(most);
       if (status === 429) allowance.held(HELD_MS);
       if (status !== 429 || tries > 0) throw new AddressReaderError('down', `${question.of} answered HTTP ${status}`);
     }
@@ -332,8 +344,8 @@ export class AddressReader {
   }
 
   /** The other accounts of the same person. Their money is in none of this one's figures. */
-  others(address: string): Promise<readonly RealSubAccount[]> {
-    return this.parsed(this.ask({ of: 'others', address }), read.subAccountsOf);
+  others(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<readonly RealSubAccount[]> {
+    return this.parsed(this.ask({ of: 'others', address }, turn, opts), read.subAccountsOf);
   }
 
   /** What the account traded on each of the last days, for the fee it pays. */
@@ -383,9 +395,10 @@ export class AddressReader {
   async moves(
     address: string,
     sinceMs: number,
-    turn: Turn = 'past',
+    how: Turn | (ReadOptions & { readonly turn: Turn }) = 'past',
   ): Promise<RealLines<RealMove> & { readonly older?: readonly RealMove[] }> {
-    const rows = await this.since({ of: 'moves', address, sinceMs, turn }, (data) => read.movesOf(data, address), idOf);
+    const { turn, ...opts } = typeof how === 'string' ? { turn: how } : how;
+    const rows = await this.since({ of: 'moves', address, sinceMs, turn, opts }, (data) => read.movesOf(data, address), idOf);
     if (!rows) return { fromMs: this.clock(), lines: [] };
     const fromMs = rows.reduce((from, { atMs, move }) => (move === null ? Math.max(from, atMs + 1) : from), sinceMs);
     const known = rows.flatMap(({ move }) => (move === null || move === 'nothing' ? [] : [move])).sort((a, b) => a.atMs - b.atMs);
@@ -399,7 +412,7 @@ export class AddressReader {
   marginMoves(address: string, sinceMs: number, opts?: ReadOptions & { readonly turn?: Turn }): Promise<readonly RealMarginMove[] | null> {
     const turn = opts?.turn ?? 'past';
     return this.since(
-      { of: 'moves', address, sinceMs, turn, ...(opts ? { opts } : {}) },
+      { of: 'moves', address, sinceMs, turn, opts },
       (data) => read.marginMovesOf(data, address),
       (one) => one.id,
     );

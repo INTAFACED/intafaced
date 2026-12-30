@@ -24,11 +24,12 @@ import { madeInCents } from '../../base/total.ts';
 import type { Dec, Live, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Activity } from '../../plug/money.ts';
-import { inWallet, isUnread, payFrom, placesOf, sells as canSell, sendable, staysHome, unreadHere } from '../columns/can.ts';
+import { inWallet, isUnread, payFrom, placesOf, sells as canSell, sendable, staysHome, unreadHere, walletHas } from '../columns/can.ts';
 import { nameAt } from '../columns/called.tsx';
 import { cash, many, marketsBy, whole } from '../columns/kit.tsx';
 import { short } from '../columns/outcome.ts';
-import { SOME, leftOut } from '../columns/state.tsx';
+import { SOME, leftOut, notKnownOf } from '../columns/state.tsx';
+import { walletSays } from '../from-wallet/words.ts';
 import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
 
 export { asksMissed, asksNext };
@@ -341,6 +342,8 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   if (ACCOUNT.test(t)) return [];
   const hit = DEEDS.find(([, re]) => re.test(t));
   if (!hit) return [];
+  // A named source belongs to the command. Neither the address form nor its recipient picker can carry it.
+  if ((hit[0] === 'send' || hit[0] === 'withdraw' || hit[0] === 'add') && /\b(?:from|out of)\b/i.test(typed)) return [];
   // Never turn a withdrawal with a stray address into a transfer to the person's own wallet.
   if (
     hit[0] === 'withdraw' &&
@@ -847,7 +850,11 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         swap(
           x,
           'sell',
-          `${/^(everything|all)\b/.test(rest) && !a ? 'One coin at a time. ' : ''}${unreadHere(plug, x.symbol).length ? `${SOME}:` : 'You have'} ${many(has(x))} ${x.symbol}.`,
+          `${/^(everything|all)\b/.test(rest) && !a ? 'One coin at a time. ' : ''}${
+            Number(has(x))
+              ? `${unreadHere(plug, x.symbol).length ? `${SOME}:` : 'You have'} ${many(has(x))} ${x.symbol}.`
+              : (walletSays(walletHas(plug, x.symbol), x.symbol) ?? notKnownOf(leftOut(unreadHere(plug, x.symbol))))
+          }`,
         );
       if (!a) {
         const by = new Map<string, number>();
@@ -861,7 +868,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           });
       }
       const p = at(a),
-        out = canSell(plug, a, holdings) ? [sells(a)] : [];
+        out = canSell(plug, a, holdings) ? [sells(a)] : [],
+        inOwn = walletSays(walletHas(plug, a.symbol), a.symbol, !!a.own);
       // Selling makes a short bigger, and closing it buys: both are said, the one that sells first.
       if (p?.side === 'short') out.push(trade(a, 'short', `You sell more of it: your short gets bigger.`));
       if (p) {
@@ -889,8 +897,16 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
                 : of(
                     deed,
                     a,
-                    isOld(plug.holdings) ? `Checking how much ${a.name ?? a.symbol} you have` : `You have no ${a.name ?? a.symbol} to sell`,
-                    futureOf(plug, a) ? 'If you think it falls: a short earns when it does.' : 'It can only be bought here.',
+                    isOld(plug.holdings)
+                      ? `Checking how much ${a.name ?? a.symbol} you have`
+                      : inOwn
+                        ? `How much ${a.name ?? a.symbol} you have isn’t known now`
+                        : `You have no ${a.name ?? a.symbol} to sell`,
+                    inOwn
+                      ? inOwn
+                      : futureOf(plug, a)
+                        ? 'If you think it falls: a short earns when it does.'
+                        : 'It can only be bought here.',
                     { k: 'coin', id: a.id },
                     `Open ${nameOf(a)}`,
                   ),

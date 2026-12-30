@@ -46,7 +46,8 @@ import {
   when,
   whole,
 } from '../columns/kit.tsx';
-import { unreadHere } from '../columns/can.ts';
+import { unreadHere, walletHas } from '../columns/can.ts';
+import { walletSays } from '../from-wallet/words.ts';
 import { SOME, hadWords, leftOut, whyNow } from '../columns/state.tsx';
 import { broughtWords, guardsUnread, sharesOf, shareText, soon, waitingFor, type Soon } from '../columns/home.tsx';
 import { leavesOf } from '../columns/leaves.ts';
@@ -301,6 +302,7 @@ const mineOf = (plug: Plug, a: Asset) => {
     /** One coin can be traded in several markets at once. */ ps = (known(plug.positions.read()) ?? []).filter((x) =>
       a.markets.includes(x.market),
     );
+  const inOwn = walletHas(plug, a.symbol);
   return {
     all,
     own: all.length > 0,
@@ -312,8 +314,15 @@ const mineOf = (plug: Plug, a: Asset) => {
     ps,
     /** Where more of it could lie and nobody could look: with any of these, `all` is a part and an empty one says nothing. */ unread:
       unreadHere(plug, a.symbol),
+    /** What their own wallet says of it, where nothing is listed. With this nobody says "none" either. */ inOwn: all.length
+      ? null
+      : walletSays(inOwn, a.symbol, !!a.own),
+    /** Some of it lies there. */ lies: inOwn.is === 'has',
   };
 };
+/** What stands where nothing of it is listed. "None" only once every place was read. */
+const noneOf = (x: ReturnType<typeof mineOf>, a: Asset): string =>
+  x.unread.length || (x.inOwn && !x.lies) ? unsureOf(a) : x.lies ? `Your ${nameOf(a)} lies in your own wallet` : `You own no ${nameOf(a)}`;
 /** "Your 0.5 BTC", or that this is only what could be read of it. */
 const yours = (x: ReturnType<typeof mineOf>, a: Asset, amount: Dec = x.amount): string =>
   x.unread.length ? `${many(amount, 5)} ${a.symbol} that could be read` : `Your ${many(amount, 5)} ${a.symbol}`;
@@ -325,6 +334,14 @@ const noPast = (plug: Plug): Asked | null => notRead('past trades', pastOf(plug)
 const past = (plug: Plug, s: Span | null): Booked =>
   (known(pastOf(plug)?.read()) ?? []).filter((d) => !s || (d.at >= s.from && d.at < s.to));
 const tot = (all: readonly Dec[]): Dec => all.reduce<Dec>((n, v) => add(n, v), '0');
+const leverageTitle = (v: Dec, held: Dec): string => {
+  // Compare before dividing. For small trades only the final two-place display rounds up.
+  return `Your trades are worth ${
+    cmp(mul(v, '10', 'half-up'), held) < 0
+      ? grouped(div(v, held, 'floor')).replace(/^0\.00$/, 'less than 0.01')
+      : round(div(v, held, 'half-up'), 1, 'half-up').replace(/^(-?\d+)$/, '$1.0')
+  } times what lies in trading`;
+};
 const LISTED = 7 * DAY;
 /** Under every answer that adds up what was booked. */
 export const BOOKED = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.';
@@ -388,10 +405,10 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           notAll(x.unread),
         )
       : say(
-          x.unread.length ? unsureOf(a) : `You own no ${nameOf(a)}`,
+          noneOf(x, a),
           trade.length ? trade : [says('Price now', price(plug, a))],
           coin(a),
-          x.unread.length ? `${leftOut(x.unread)} Try again in a moment.` : undefined,
+          x.unread.length ? `${leftOut(x.unread)} Try again in a moment.` : (x.inOwn ?? undefined),
         );
   }
   const read = plug.money?.places?.read(),
@@ -582,10 +599,10 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ? `No ${a.symbol} trade of yours is booked. How much of it you own isn’t known now`
         : x.own
           ? `You own ${many(x.amount, 5)} ${a.symbol}, and no trade of it is booked`
-          : `No ${a.symbol} trade of yours is booked, and you own none`,
+          : `No ${a.symbol} trade of yours is booked${x.inOwn ? '' : ', and you own none'}`,
       bought.length ? bought : own,
       coin(a),
-      notAll(x.unread),
+      notAll(x.unread) ?? x.inOwn ?? undefined,
     );
   return say(
     `Your ${a.symbol} trades ${made(tot([booked, ...held.map(madeInCents)]))} in all`,
@@ -785,7 +802,7 @@ function lists(plug: Plug, t: string): Asked | null {
     return say(
       open.length
         ? held && isDec(held) && cmp(held, '0') > 0
-          ? `Your trades are worth ${round(div(v, held, 'half-up'), 1, 'half-up').replace(/^(-?\d+)$/, '$1.0')} times what lies in trading`
+          ? leverageTitle(v, held)
           : 'What lies in trading isn’t known now'
         : 'You have no open trade',
       upTo(
@@ -1388,7 +1405,7 @@ function bought(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const x = mineOf(plug, a),
     m = marketsBy(plug).get(a.main) ?? null,
     of = x.all.filter((h) => h.bought),
-    none = x.unread.length ? unsureOf(a) : `You own no ${nameOf(a)}`,
+    none = noneOf(x, a),
     lines = [
       ...of.flatMap((h) => [
         says(`${many(h.amount, 5)} ${a.symbol}, ${day(h.bought!.at)}`, `at ${priced(m, h.bought!.price)}`),
@@ -1416,7 +1433,7 @@ function bought(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         x.own ? `When your ${a.symbol} was bought isn’t known here` : none,
         [],
         coin(a),
-        notAll(x.unread) ?? 'It came from outside, so its price then isn’t known.',
+        notAll(x.unread) ?? x.inOwn ?? 'It came from outside, so its price then isn’t known.',
       );
 }
 /** Somebody he sent money to. */
@@ -1668,13 +1685,13 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     (x.own && x.value === null) ||
     w.trades === null ||
     x.unread.some((g) => g.id === 'trading' || g.id === 'gaps') ||
-    (x.unread.length && !x.own && !traded && !buys.length)
+    ((x.unread.length || x.inOwn) && !x.own && !traded && !buys.length)
   )
     return say(
       `What that does to your ${a!.symbol} can’t be counted right now`,
       [says('Its price would stand', p), ...past, ...(past.length ? [...darkStop, ...out('', w.unsure || traded)] : [])],
       coin(a!),
-      [x.unread.length ? leftOut(x.unread) : '', CANT].filter(Boolean).join(' '),
+      [x.unread.length ? leftOut(x.unread) : (x.inOwn ?? ''), CANT].filter(Boolean).join(' '),
     );
   if (!x.own && !traded && !buys.length)
     return say(

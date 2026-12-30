@@ -125,14 +125,39 @@ export const strategyRunsNowSchema = z.object({
   canStart: z.boolean(),
   /** The largest order that any strategy may send here. */
   largestOrder: amount.nullable(),
-  /** Nothing of theirs opens anything by itself, and every part of that was read. */
+  /** Nothing of theirs acts by itself, and every part of that was read. Only then may anybody say "everything is off". */
   isOff: z.boolean(),
+  /** Nothing of theirs trades by itself, and that was read too. With `isOff` false, what goes on is a payment, or payments could not be read. */
+  tradesNothing: z.boolean(),
   runs: z.array(z.object({ ...standing, isCertain: z.boolean() })),
   others: z.array(
     z.object({ kind: z.enum(['recurring_buy', 'order_in_parts', 'agent_plan', 'assistant']), id: z.string(), trades: z.boolean() }),
   ),
-  /** Could not be read. Something of these may still trade. */
+  /** Could not be read just now, so nobody knows whether something of these still acts. */
   unread: z.array(z.string()),
+  /** What goes on, because only the person can end it. */
+  stillActs: z.array(
+    z.discriminatedUnion('kind', [
+      /** Buys or sells from their own wallet. Their signature ends all of one wallet's at once: `onchain_desk.acting.end`. */
+      z.object({
+        kind: z.literal('wallet_orders'),
+        wallet: z.string(),
+        orders: z.array(z.string()),
+        /** Made with another app. Nobody here knows what they do, so ending these is asked for by name. */
+        ofOtherApps: z.array(z.string()),
+      }),
+      /** Not a trade, so a stop leaves it alone and names it. They end it with `personal_pay.repeat.stop`. */
+      z.object({
+        kind: z.literal('payment'),
+        id: z.string(),
+        to: z.string().nullable(),
+        amount,
+        every: z.string(),
+        /** They have stopped it already, and its last payment could still be taken. */
+        isStopping: z.boolean(),
+      }),
+    ]),
+  ),
 });
 
 /** One trade from its opening to its close, in the words the lab uses for the trades of a test, so that both stand side by side. */
@@ -177,6 +202,7 @@ const refusals: Refusals = Object.freeze({
   'quant.signal_account_in_use': 'CONFLICT',
   /** The lab gave a cost of this test as lower than anybody really pays, so it promises what no trade can keep. */
   'quant.test_without_real_costs': 'CONFLICT',
+  'quant.test_without_trades': 'CONFLICT',
   /** They never named the candle or the size, and the test filled it in. Ask them, and say in `named` that they chose. */
   'quant.test_not_named': 'CONFLICT',
   /** The run is on another market, candle or stop than the test it says it takes over. */

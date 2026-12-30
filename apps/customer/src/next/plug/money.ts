@@ -61,6 +61,8 @@ export interface Place {
   keptBy: string;
   /** The person's own address there, when there is one. */
   address: string | null;
+  /** Of a wallet: the networks whose coins are counted here, by name. What it holds on another one isn't in `value`. */
+  on?: readonly string[];
   /** The sum of the `holdings` that lie here and have arrived, as they are written (`Holding.cents`). */
   value: Dec;
   mayLeave: Dec;
@@ -379,6 +381,8 @@ export interface Line extends Event {
   where: Where | null;
   /** They did it beside a copied account (`Holding.aside`): it isn't in `effect`, which is "0", and so in no sum. `fee` is still what it cost. */
   aside?: true;
+  /** The exchange closed it by force. The same as `Fill.liquidation`: also of a part of a trade, and of one whose trade isn’t read. */
+  liquidation?: true;
   move?: string;
   trade?: string;
   /** An order that the exchange filled in parts is one line: their ids, the first of them its own. */
@@ -437,8 +441,8 @@ export interface Drawn {
   gaps: readonly string[];
 }
 /**
- * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `corrected` = `end`. It begins at
- * midnight UTC on the 1st and ends where the next one begins. Where nobody knows what was there then, `from` and `to` say which moment it is instead.
+ * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `rounding` + `corrected` = `end`.
+ * What came in, went out or was paid is always what it was: the cents that rounding leaves over are never put on it. It begins at midnight UTC on the 1st and ends where the next one begins. Where nobody knows what was there then, `from` and `to` say which moment it is instead.
  * One that is over never changes.
  */
 export interface Statement {
@@ -457,6 +461,8 @@ export interface Statement {
   coins: Dec;
   funding: Dec;
   fees: Dec;
+  /** What the rounding of the other lines leaves over, where no price has a part in it that could take it. Left out: nothing. */
+  rounding?: Dec;
   /** What a later count found of the time before `from`. Left out: nothing. */
   corrected?: Dec;
   end: Dec;

@@ -24,7 +24,6 @@ import {
   changedOf,
   dayOf,
   fullDay,
-  goesOn,
   hasPaid,
   keyOf,
   lastOf,
@@ -36,6 +35,7 @@ import {
   STATE,
   sum,
 } from './words.ts';
+import { useBetween } from './all-between.ts';
 import { BillBar, Face, PayLine } from './lines.tsx';
 import {
   agreesTo,
@@ -713,11 +713,11 @@ export function PhonePeople({ address }: { /** The way to an address outside, wh
     open = useOpens(),
     people = useKnown(pay.people) ?? [],
     known = pay.items.read(),
-    items = useKnown(pay.items) ?? [],
+    all = useBetween(pay),
     now = useKnown(pay.now),
-    mine = items.filter(needsMe),
-    on = items.filter((x) => goesOn(x) && !needsMe(x)),
-    done = items.filter((x) => !goesOn(x) && !needsMe(x)).slice(0, on.length > 3 ? 0 : 3 - on.length);
+    // What asks for an answer, what nobody can be sure of and what goes on stand there all. What is over fills up the rest.
+    stands = all ? [...all.needs, ...all.unsure, ...all.on] : [],
+    done = all ? all.done.slice(0, Math.max(0, 3 - all.unsure.length - all.on.length)) : [];
   return (
     <Pane className="people" label="People">
       <Title more={address}>People</Title>
@@ -741,7 +741,7 @@ export function PhonePeople({ address }: { /** The way to an address outside, wh
       <MyName className="words" go={(to) => open(to, -1)} />
       {now?.off ? <p className="words warn">{now.off}</p> : null}
       {known.is === 'unknown' ? <p className="words">Payments between people can’t be read right now. Everything else works.</p> : null}
-      {[...mine, ...on, ...done].map((x) => (
+      {[...stands, ...done].map((x) => (
         <PayLine key={x.id} x={x} />
       ))}
     </Pane>

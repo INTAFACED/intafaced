@@ -121,6 +121,13 @@ it('says whose account a trading key trades for, and which other accounts somebo
   exchange.answers['userRole'] = { role: 'missing' };
   exchange.answers['subAccounts'] = null;
   expect(await reader.role(ADDRESS)).toEqual({ is: 'never used' });
+  // Both have money and trades, and neither is simply somebody who trades.
+  exchange.answers['userRole'] = { role: 'vault' };
+  expect(await reader.role(ADDRESS)).toEqual({ is: 'vault' });
+  exchange.answers['userRole'] = { role: 'subAccount', data: { master: ADDRESS } };
+  expect(await reader.role(ADDRESS)).toEqual({ is: 'sub-account' });
+  exchange.answers['userRole'] = { role: 'user' };
+  expect(await reader.role(ADDRESS)).toEqual({ is: 'account' });
   expect(await reader.others(ADDRESS)).toEqual([]);
 });
 
@@ -159,6 +166,57 @@ it('tells every fill from the moment on at which both lists are whole, and count
     [100, 'past'],
     [1, 'past'],
   ]);
+});
+
+// Catches: a few full answers about a trader's months that go far over their share, because what they cost was counted only afterwards.
+it('sets aside the most a list can cost before it asks for the months of a trader, and gives back what it did not', async () => {
+  const { exchange, allowance, reader } = reading();
+  const gaveBack: number[] = [];
+  allowance.room.mockImplementation((async () => (unused: number) => void gaveBack.push(unused)) as never);
+  exchange.answers.userFills = [];
+  exchange.answers.userTwapSliceFills = [];
+  exchange.answers.userFunding = Array.from({ length: 30 }, (_, i) => ({
+    time: i,
+    delta: { coin: 'BTC', szi: '0.1', fundingRate: '0.0000125', usdc: '-0.12' },
+  }));
+  await reader.fills(ADDRESS, 'follow');
+  await reader.funding(ADDRESS, { fromMs: 0, untilMs: 9_000 }, 'follow');
+  expect(allowance.room.mock.calls).toEqual([
+    [120, 'follow'],
+    [120, 'follow'],
+    [45, 'follow'],
+  ]);
+  expect(gaveBack).toEqual([100, 100, 23]);
+  // The control: whoever sits in front of it still waits for the question alone.
+  allowance.room.mockClear();
+  await reader.funding(ADDRESS, { fromMs: 0, untilMs: 9_000 }, 'person');
+  expect(allowance.room.mock.calls).toEqual([
+    [20, 'person'],
+    [2, 'person'],
+  ]);
+});
+
+// Catches: every page of somebody's transfers still being asked for after the person who wanted them has gone.
+it('stops asking for transfers when nobody wants them any more', async () => {
+  const pages = async (leave: boolean): Promise<number> => {
+    const { exchange, allowance, reader } = reading();
+    const gone = new AbortController();
+    // Every page is full, so there is always a next one.
+    let from = 0;
+    allowance.room.mockImplementation(async () => {
+      exchange.answers.userNonFundingLedgerUpdates = Array.from({ length: 500 }, (_, i) => ({
+        time: (from += 1),
+        hash: `0x${from}`,
+        delta: { type: 'deposit', usdc: '1.0', at: i },
+      }));
+      if (leave && allowance.room.mock.calls.length === 3) gone.abort();
+      return undefined;
+    });
+    await reader.moves(ADDRESS, 0, { turn: 'follow', signal: gone.signal }).catch(() => undefined);
+    return exchange.asked.length;
+  };
+  expect(await pages(false)).toBeGreaterThan(5);
+  expect(await pages(true)).toBe(2);
 });
 
 // Catches: somebody waiting ten seconds and more for trades that are here, because the minute has no room for what they cost (measured, 27 Dec 2026).

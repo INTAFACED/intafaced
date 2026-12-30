@@ -8,14 +8,26 @@ import type { AccountReading } from './source.js';
 
 const terms = termsSchema.parse({});
 const sum = sumTerms(terms, { untilMs: 500 * 86_400_000, appFeeBps: $('2.5') });
-const market = { tape: {} as Tape, terms, sum, gapsUnknown: 0, bitcoin: [] };
+const nobody: AccountReading = {
+  knownFromMs: null,
+  role: 'account',
+  others: 0,
+  fills: [],
+  open: [],
+  openAtMs: 0,
+  funding: [],
+  worth: [],
+  moves: [],
+};
+const market = { tape: {} as Tape, reading: nobody, terms, sum, gapsUnknown: 0, bitcoin: [] };
 
 const gotWith = (theirTrades: string) =>
   Object.assign({} as Answer, {
     verdict: 'more',
+    unsure: [],
     fromMs: sum.fromMs,
     untilMs: sum.untilMs,
-    follower: { left: $('1300'), closed: 40, stoppedAtMs: null, worstFall: $('0.2'), worstFallInside: $('0.2') },
+    follower: { left: $('1300'), closed: 40, stoppedAtMs: null, forcedAtMs: null, worstFall: $('0.2'), worstFallInside: $('0.2') },
     between: { least: $('1290'), most: $('1310') },
     guessed: null,
     theyMade: $('1.2'),
@@ -70,6 +82,8 @@ it('settles only what the trades and the money alone decide', () => {
   const reading = (more: Partial<AccountReading>): AccountReading => ({
     knownFromMs: null,
     role: 'account',
+    others: 0,
+    openAtMs: untilMs,
     fills: [trade(untilMs - 80 * day), trade(untilMs - day)],
     open: [],
     funding: [],

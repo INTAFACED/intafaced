@@ -3,7 +3,7 @@ import type { DeskView, OrderView, PlanView, WalletView } from '@intafaced/oncha
 import { add, compare, dec, ratio, roundScaled, str, ZERO } from '../../../data/decimal';
 import type { Dec } from '../../plug';
 import type { Permit, Sum, WalletOrder, WalletState } from '../../plug/from-wallet';
-import { ofOrderNote, ofPlanNote } from './notes';
+import { COUNTING, ofOrderNote, ofPlanNote } from './notes';
 
 /** The app calls a coin by its own name: wrapped ETH is the ETH that a wallet can trade with. */
 export const coinOf = (symbol: string): string => (symbol === 'WETH' ? 'ETH' : symbol);
@@ -26,6 +26,10 @@ export function priceOf(dollars: Dec, coins: Dec): Dec | null {
 const EXPLORERS: Readonly<Record<number, string>> = { 11155111: 'https://sepolia.etherscan.io' };
 export const proofOf = (desk: DeskView, transaction: string | null | undefined): string | null =>
   transaction && desk.practice === null && EXPLORERS[desk.chainId] ? `${EXPLORERS[desk.chainId]}/tx/${transaction}` : null;
+
+/** Where the orders trade, as it stands in "on …". On a network of our own nobody finds anything by the public one's name. */
+const NAMES: Readonly<Record<number, string>> = { 11155111: 'Ethereum Sepolia' };
+export const networkOf = (desk: DeskView): string | null => (desk.practice ? 'our own network' : (NAMES[desk.chainId] ?? null));
 
 const ORDER: Record<OrderView['state'], WalletState> = {
   stored: 'waits',
@@ -129,7 +133,7 @@ export function ofPlan(desk: DeskView, p: PlanView, now: number, v: WalletView |
     ends,
     state,
     final: over && !unsure,
-    words: says.words ?? (state === 'stopping' ? TAKES_BACK : null),
+    words: says.words ?? (state === 'stopping' ? TAKES_BACK : state === 'traded' && !got ? COUNTING : null),
     ...((state === 'waits' || state === 'runs') && says.stuck ? { stuck: says.stuck } : {}),
     got,
     ...(p.kind === 'repeat'
@@ -143,13 +147,23 @@ export function ofPlan(desk: DeskView, p: PlanView, now: number, v: WalletView |
           },
         }
       : {}),
-    may: p.canStop && p.state !== 'stopped' && p.state !== 'finished' ? ['stop'] : [],
+    // A stop that sold has nothing left to end. Should the network take its sale back, it waits again, and can be stopped again.
+    may: p.canStop && p.state !== 'stopped' && p.state !== 'finished' && state !== 'traded' ? ['stop'] : [],
     stopping: 'transaction',
     proof: proofOf(desk, fills.at(-1)?.transaction ?? p.transaction),
   };
 }
-/** What can't trade stands first: somebody may count on it. */
-const RANK = (x: WalletOrder): number => (x.stuck ? 0 : x.final ? 2 : 1);
+/** What can't trade stands first: somebody may count on it. Then what they could still have to do something about, what waits, and what only has to settle. */
+const RANK = (x: WalletOrder): number =>
+  x.stuck
+    ? 0
+    : x.final
+      ? 4
+      : ['half way', 'not there', 'unsure'].includes(x.state) || x.may.includes('rule out')
+        ? 1
+        : ['traded', 'stopping'].includes(x.state)
+          ? 3
+          : 2;
 export const itemsOf = (desk: DeskView, w: WalletView, now: number): WalletOrder[] =>
   sorted([...w.orders.map((o) => ofOrder(desk, o, now, w)), ...w.plans.map((p) => ofPlan(desk, p, now, w))]);
 export const sorted = (all: readonly WalletOrder[]): WalletOrder[] =>
@@ -172,4 +186,4 @@ export function permitsOf(desk: DeskView, w: WalletView): Permit[] {
   });
 }
 export const asideOf = (desk: DeskView, w: WalletView): Sum[] =>
-  w.balances.flatMap((b) => (b.home === 'free' && compare(dec(b.account) ?? ZERO, ZERO) > 0 ? [named(desk, b.token, b.account)] : []));
+  w.balances.flatMap((b) => (b.home === 'free' && compare(dec(b.free) ?? ZERO, ZERO) > 0 ? [named(desk, b.token, b.free)] : []));

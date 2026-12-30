@@ -82,6 +82,7 @@ function shown(terms: ({ kind: 'repeat' } & RepeatTerms) | ({ kind: 'stop' } & S
     settling: false,
     settled: false,
     holds: true,
+    held: 0n,
     unsure: false,
     fetches: true,
     canSpend: true,

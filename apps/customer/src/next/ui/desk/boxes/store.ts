@@ -84,6 +84,8 @@ interface Step {
   at: number;
   /** It changed which markets the small charts show, so the way back brings those too. */
   charts?: ChartsWere;
+  /** Research is a look at a copy. Undo restores even the markets that had the same panel ids. */
+  research?: boolean;
 }
 interface ChartsWere {
   /** The desk as it was drawn. */
@@ -274,6 +276,9 @@ export class Store {
   }
   private set(x: Partial<Now>): void {
     const before = this.now;
+    // A scan result can't be revisited like a saved desk. Rerun it to get today's matches.
+    if (x.desks?.all.some((s) => s.research && s.id !== x.desks!.on))
+      x = { ...x, desks: { ...x.desks, all: x.desks.all.filter((s) => !s.research) } };
     this.now = this.see({ ...before, ...x });
     // The same desk is the same object, so that a box that didn't change isn't drawn again.
     if (JSON.stringify(before.desk) === JSON.stringify(this.now.desk)) this.now.desk = before.desk;
@@ -306,6 +311,31 @@ export class Store {
       old = desks.all.filter((s) => s.id !== 'said');
     this.commit({ ...desks, on: 'said', all: [...old, { id: 'said', name, made: null, at: { [width]: desk } }] }, name, { say: true });
   }
+  /** One temporary copy, with the same ticket, tabs and groups. Only a deliberate Save as keeps it. */
+  research(name: string, targets: readonly { panel: Id; id: MarketId; chart: object }[]): void {
+    const { desks, desk, setUp, width } = this.now,
+      boxes = { ...desk.boxes },
+      from = setUp.research?.from ?? setUp.id,
+      original: Record<Id, Box> = {};
+    if (setUp.research?.width === width) {
+      for (const [panel, previous] of Object.entries(setUp.research.original)) {
+        if (boxes[panel]?.kind === 'chart' && boxes[panel].link === 0) boxes[panel] = previous;
+      }
+    }
+    for (const { panel, id, chart } of targets) {
+      const box = boxes[panel]!;
+      original[panel] = box;
+      boxes[panel] = { kind: 'chart', link: 0, market: id, hand: true, chosen: { ...(box.chosen as object), ...chart } };
+    }
+    const copy: SetUp = {
+      id: 'scan-view',
+      name,
+      made: null,
+      at: { [width]: { tree: desk.tree, boxes } },
+      research: { from, width, original },
+    };
+    this.commit({ ...desks, on: copy.id, all: [...desks.all.filter((s) => !s.research), copy] }, name, { say: true, research: true });
+  }
   measure(w: number, h: number): void {
     if (w > 0 && h > 0 && (w !== this.now.area.w || h !== this.now.area.h)) this.set({ area: { w, h } });
   }
@@ -317,15 +347,21 @@ export class Store {
   }
 
   /** Everything a hand changes goes through here, and comes back with undo. Changes with one `key` in a row are one step. */
-  commit(desks: Desks, why: string, more: { key?: string; say?: boolean } = {}): void {
+  commit(desks: Desks, why: string, more: { key?: string; say?: boolean; research?: boolean } = {}): void {
     const last = this.past.at(-1),
       at = Date.now();
-    if (!(more.key && last?.key === more.key && at - last.at < 1500)) this.past.push({ desks: this.now.desks, why, key: more.key, at });
+    if (!(more.key && last?.key === more.key && at - last.at < 1500))
+      this.past.push({ desks: this.now.desks, why, key: more.key, at, ...(more.research ? { research: true } : {}) });
     if (this.past.length > 120) this.past.shift();
     this.later = [];
     this.gotUp();
-    this.keep(desks);
-    this.set({ desks, turned: null, said: more.say ? { words: why, n: ++this.n, back: true } : null });
+    if (!more.research) this.keep(desks);
+    this.set({
+      desks,
+      ...(more.research ? { full: null } : {}),
+      turned: null,
+      said: more.say ? { words: why, n: ++this.n, back: true } : null,
+    });
   }
   edit(why: string, change: (d: Desk, r: Rect) => Desk | null, more: { key?: string; say?: boolean } = {}): boolean {
     const d = change(this.now.desk, this.rect);
@@ -341,6 +377,10 @@ export class Store {
       back: Step = { ...step, desks: this.now.desks };
     if (were) back.charts = this.charted();
     to.push(back);
+    if (step.research) {
+      this.set({ desks: { ...step.desks, links: this.now.desks.links }, full: null, said: null, turned: null });
+      return;
+    }
     // Undo is about where things stand. The market somebody looks at now stays.
     const live = asKept(this.now.desk).boxes;
     let desks: Desks = {

@@ -1,4 +1,4 @@
-import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, loadEnv } from '@intafaced/config';
+import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, isProductionPosture, loadEnv } from '@intafaced/config';
 import { lowerHex } from '@intafaced/feature-kit';
 import { isAddress } from 'viem';
 import { z } from 'zod';
@@ -58,12 +58,12 @@ const schema = baseEnvSchema
 
 const LOCAL = ['127.0.0.1', 'localhost'];
 
-/** Only CoW's order books for the test network, or one on this machine. */
+/** Only CoW's order books for the test network, or one on this machine while we build and practise. */
 export function orderBookUrl(text: string): string {
   const url = text.replace(/\/+$/, '');
-  if (url === 'https://api.cow.fi/sepolia' || url === 'https://barn.api.cow.fi/sepolia' || LOCAL.includes(new URL(url).hostname))
-    return url;
-  throw new Error("onchain_desk.order_book_refused: only CoW's Sepolia order book or one on this machine is allowed");
+  if (url === 'https://api.cow.fi/sepolia' || url === 'https://barn.api.cow.fi/sepolia') return url;
+  if (LOCAL.includes(new URL(url).hostname) && !isProductionPosture()) return url;
+  throw new Error("onchain_desk.order_book_refused: only CoW's Sepolia order book is allowed, or in development one on this machine");
 }
 
 export function readSettings() {
@@ -73,6 +73,7 @@ export function readSettings() {
   const paid = bps === 0 || recipient === undefined ? null : lowerHex(recipient);
   if (bps > 0 && paid === null) throw new Error('onchain_desk.fee_unset: a fee needs ONCHAIN_DESK_FEE_RECIPIENT');
   const practice = env.ONCHAIN_DESK_PRACTICE === 'on';
+  if (practice && isProductionPosture()) throw new Error('onchain_desk.practice_refused: practice is for development alone');
   if (practice && ![env.ONCHAIN_DESK_RPC_URL, env.ONCHAIN_DESK_ORDER_BOOK_URL].every((url) => LOCAL.includes(new URL(url).hostname)))
     throw new Error('onchain_desk.practice_refused: practice needs a node and an order book on this machine');
   if (maxOffMarketBps === undefined) throw new Error('onchain_desk.price_limit_unset: set ONCHAIN_DESK_MAX_OFF_MARKET_BPS');

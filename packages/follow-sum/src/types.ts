@@ -52,6 +52,16 @@ export interface Bars {
   readonly rows: readonly Bar[];
 }
 
+/** From a position of this worth on, the exchange asks for more money behind it. */
+export interface MarginStep {
+  readonly from: Amount;
+  /** The most times their money somebody may hold here. */
+  readonly mostLeverage: Amount;
+  /** What has to be left behind a position: this part of its worth, less `less`. Below it the exchange closes it by force. */
+  readonly keep: Amount;
+  readonly less: Amount;
+}
+
 /** A market somebody can follow in. */
 export interface Market {
   readonly coin: string;
@@ -61,6 +71,8 @@ export interface Market {
   readonly exchangeFeeBps: Amount;
   /** How much worse than the price in the middle a small market order is filled, in basis points: half the gap between buyers and sellers. */
   readonly gapBps: Amount;
+  /** The smallest first, and at least one. */
+  readonly steps: readonly MarginStep[];
 }
 
 /** Everything the sum rests on. Whoever makes it says what is missing; the sum itself never guesses. */
@@ -69,8 +81,10 @@ export interface Tape {
   readonly fills: readonly Fill[];
   /** From here on no trade is missing. Null: there never were older ones. */
   readonly knownFromMs: number | null;
-  /** What they hold now: it tells of a position in which nothing was traded all the time. */
+  /** What they hold now: it tells of a position in which nothing was traded all the time, and whether the last trade is there. */
   readonly open: readonly { readonly coin: string; readonly size: Amount }[];
+  /** When `open` was read. `fills` reach up to it. */
+  readonly openAtMs: number;
   /** Null: it could not be read whole. */
   readonly funding: readonly Funding[] | null;
   readonly worth: readonly Worth[];
@@ -78,6 +92,8 @@ export interface Tape {
   readonly moves: readonly Move[];
   /** By coin. What isn't in here can't be followed, and is named. */
   readonly markets: ReadonlyMap<string, Market>;
+  /** Markets the exchange has closed since. Whoever followed then would have traded there, and nobody knows any more how that ended. */
+  readonly gone: ReadonlySet<string>;
   /** By coin, any lengths. The longest has to reach over the whole time. */
   readonly bars: ReadonlyMap<string, readonly Bars[]>;
 }
@@ -105,8 +121,11 @@ export interface Terms {
   readonly appFeeBps: Amount;
 }
 
-/** `theirs`: the trader's own price. `likely`: the price after the delay. `bad`: every single one moved against the follower as far as that market usually moves in that time. */
-export type PriceAs = 'theirs' | 'likely' | 'bad';
+/**
+ * `theirs`: the trader's own price. `likely`: the price after the delay. `bad` and `good`: the worst and the best price of the shortest bar that is
+ * known of that moment. The price they really got lies between the two, and in which place nobody knows any more.
+ */
+export type PriceAs = 'theirs' | 'likely' | 'bad' | 'good';
 
 /** Which of the costs count. The sum is worked out with one more of them each time, and that is how it knows what each of them took. */
 export interface Counts {
@@ -132,8 +151,8 @@ export interface Run {
     readonly exchangeFees: Amount;
     readonly appFees: Amount;
     readonly funding: Amount;
-    /** What they would have owed: the exchange closes a position before that, and nobody owes it anything. */
-    readonly notOwed: Amount;
+    /** What the exchange kept when it closed everything by force, below zero. Above zero: what they would have owed, and nobody owes it anything. */
+    readonly byForce: Amount;
   };
   readonly orders: number;
   /** Dollars traded in all. */
@@ -147,9 +166,13 @@ export interface Run {
   readonly limited: number;
   /** When the loss limit ended it. */
   readonly stoppedAtMs: number | null;
+  /** When the exchange closed everything by force, because too little money was left behind it. By every order in which the prices can have come. */
+  readonly forcedAtMs: number | null;
+  /** When that can have happened first: it depends on the order in which the prices came inside a bar, and nobody knows it. */
+  readonly forcedPerhapsAtMs: number | null;
   /** The deepest fall from the highest point before it, as a part of that point: at each full hour, after each order and after each payment. */
   readonly worstFall: Amount;
-  /** By the known prices it can't have been deeper than this between two of those looks: from the best price of every bar down to the worst one, all at once. */
+  /** By the known prices it can't have been deeper than this between two of those looks: from the best price of every bar down to the worst one, all at once. Never more than all of it. */
   readonly worstFallInside: Amount;
   /** Positions whose size rests on a guess, because nobody knows how much money the trader had just then. */
   readonly guessed: number;
@@ -157,8 +180,14 @@ export interface Run {
   readonly grew: { readonly theirs: number; readonly copied: number };
   /** Orders whose price came out of bars of this length, by milliseconds. Zero: no bar was there, so the trader's own price stands. */
   readonly pricedBy: ReadonlyMap<number, number>;
-  /** Hours of holding whose cost nobody could work out. */
+  /** Hours of holding, one for each position. */
+  readonly hoursHeld: number;
+  /** Those of them whose cost nobody could work out. */
   readonly fundingUnknown: number;
+  /** Those of them for which no price is left. */
+  readonly hoursUnpriced: number;
+  /** Positions that were closed at a price from hours before, because no later one is left. */
+  readonly closedUnpriced: number;
   /** Worth at the end of each day, and at the very end. */
   readonly days: readonly { readonly atMs: number; readonly worth: Amount }[];
 }

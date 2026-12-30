@@ -196,8 +196,10 @@ export const linkSchema = z.object({
   amount: sumSchema,
   note: z.string(),
   from: personSchema,
-  /** For the sender and the collector alone. */
+  /** For the sender and the collector alone. Null again once it goes back: then it is the sender's as if nobody had opened it. */
   collectedBy: personSchema.nullable(),
+  /** For its sender: the address of its key. Its number follows from it, so the app can hold what takes it back against this very link. */
+  claimKey: addressSchema.nullable(),
   waitsFor: waitsForSchema.nullable(),
   /** From then on nobody can collect it, and it goes back by itself. */
   openUntil: instantSchema,

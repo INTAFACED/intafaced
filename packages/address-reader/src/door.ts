@@ -132,6 +132,8 @@ export const LINES_MOST = {
 } as const;
 /** External: such an answer costs one more for every twenty lines, which is known only once it is there. */
 export const LINES_FOR_ONE = 20;
+/** The most the lines of an answer can cost on top of the question. */
+export const linesWeight = ({ of }: Question): number => (new Map<string, number>(Object.entries(LINES_MOST)).get(of) ?? 0) / LINES_FOR_ONE;
 
 export function streamMessage(method: 'subscribe' | 'unsubscribe', stream: Stream): string {
   if (method !== 'subscribe' && method !== 'unsubscribe') throw refused('the reader does not send this');

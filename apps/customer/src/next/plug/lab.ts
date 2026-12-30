@@ -25,6 +25,14 @@ export interface LabNo {
   readonly door?: true;
   readonly seen?: true;
   readonly asks?: readonly LabRemark[];
+  readonly offers?: readonly LabOffer[];
+}
+/** A whole idea near theirs that can be tested. It is never exactly what they said, so `changed` always stands beside it. */
+export interface LabOffer {
+  readonly words: string;
+  readonly changed: readonly string[];
+  /** Nothing in their words was a rule, so this one has nothing of theirs. */
+  readonly common: boolean;
 }
 export type LabAnswer<T> = { readonly ok: true; readonly value: T } | LabNo;
 

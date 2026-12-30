@@ -197,7 +197,7 @@ function SetUps({ close }: { close: () => void }) {
   const { store } = useBench(),
     now = useDesk(),
     [text, type] = useState(''),
-    own = now.desks.all.filter((s) => !s.made);
+    own = now.desks.all.filter((s) => !s.made && !s.research);
   return (
     <>
       <small className="popName">Ready made</small>

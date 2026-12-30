@@ -10,7 +10,7 @@ import { walletOf, type Who } from './people.js';
 import { signedBy } from './network.js';
 import { seenNow, withMoney } from './purse.js';
 import { linksWhere, linkTermsOf, type LinkRow, type LinkView } from './rows.js';
-import { linkOf } from './views.js';
+import { goesBack, linkOf } from './views.js';
 
 const PUT_IN_SECONDS = 3_600n;
 const notOpen = (why: string) => new Refusal('personal_pay.link_not_open', why);
@@ -108,7 +108,7 @@ export async function collect(app: App, who: Who, { code, signature }: { code: s
   const row = await byCode(app, code);
   const me = await walletOf(app, who);
   if (row.owner === who.id) throw notOpen('This is your own link. You can take the money back.');
-  const again = row.collect_to === me.wallet || row.seen_to === me.wallet;
+  const again = (row.collect_to === me.wallet || row.seen_to === me.wallet) && !goesBack(row, app.head?.time ?? 0n);
   if (!again) {
     if (row.outcome !== null || row.seen !== 'open' || row.expires <= seenNow(app).time)
       throw notOpen('This link can’t be collected any more.');
