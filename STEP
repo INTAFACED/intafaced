@@ -1,5 +1,5 @@
 const d = page.locator('[role=dialog]:visible').last();
-const part = async () => { if(!(await page.locator('[role=dialog]:visible').count())) return 'sheet closed'; const s=(await d.innerText()).replace(/\n+/g,' | '); const i=s.indexOf('3 months | – |'); return s.slice(i>=0?i+14:0).slice(0,1500); };
-const t0=Date.now();
-await d.getByRole('button',{name:'Stop it'}).click(); await page.waitForTimeout(1500);
-print('1.5s', await part()); print(await d.getByRole('button').allInnerTexts()); await t.snap('29-stop');
+const part = async () => { if(!(await page.locator('[role=dialog]:visible').count())) return 'sheet closed'; const s=(await d.innerText()).replace(/\n+/g,' | '); const i=s.indexOf('3 months | – |'); return s.slice(i>=0?i+14:0).split(' | It may take')[0].slice(0,600); };
+const t0=Date.now(); let last='';
+await d.getByRole('button',{name:/Make certain/}).click();
+for (let i=0;i<20;i++){ await page.waitForTimeout(1000); const n=await part(); if(n!==last){ print(Math.round((Date.now()-t0)/1000)+'s', n); last=n; await t.snap('30-certain-'+i);} const more=(await d.getByRole('button').allInnerTexts()).filter(x=>/hold|sign|confirm|send|make certain/i.test(x)); if(i%5===0) print('buttons',more); }
