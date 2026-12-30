@@ -84,6 +84,7 @@ export const STRATEGY_RUN_ENDS = [
   'person_daily_loss',
   'unprotected',
   'strategy_failed',
+  'day_unread',
   'service_away',
 ] as const;
 
@@ -110,6 +111,8 @@ export const strategyRunSchema = z.object({
   limitsWaiting: z.object({ limits: strategyRunLimitsSchema, from: time }).nullable(),
   /** What it made, in dollars, with what is open at the price of now, its fees and its funding. Null: could not be read just now. */
   made: z.object({ today: amount, total: amount, worth: amount, asOf: time }).nullable(),
+  /** What its account is worth. Known also while what it made today can't be counted (`made` null). Null: could not be read, or a later run has it. */
+  worth: amount.nullable().optional(),
   startedAt: time.nullable(),
   stoppedAt: time.nullable(),
   /** The newest signals first, each with what became of it. */
