@@ -1,6 +1,9 @@
 t = await home('phone'); page = t.page;
+let got = null; page.on('response', async r=>{ if (/protectedAccount\.followed/.test(r.url())) { try { got = await r.json(); } catch {} } });
+await page.reload(); await page.waitForTimeout(3000);
 await page.getByRole('button',{name:'Your account'}).first().click({timeout:12000});
-const door = page.getByRole('button',{name:/People you help/}); await door.waitFor({timeout:20000}); await t.snap('friendA-account');
-print('door:', (await door.innerText()).replace(/\s+/g,' ').replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
-await door.click(); await page.waitForTimeout(5000); await t.snap('friendA-helped');
-const c=await page.locator('body').innerText(); print(c.slice(c.lastIndexOf('People you help')).slice(0,1200).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
+await page.waitForTimeout(8000);
+const short = a => String(a).slice(0,6)+'…'+String(a).slice(-4);
+print('C account', C.madeWallet() ? 'wallet known' : '', 'A follows:', JSON.stringify(got, (k,v)=> typeof v==='string' && /^0x[0-9a-fA-F]{40}/.test(v) ? short(v) : v).slice(0,700));
+await page.getByRole('button',{name:/People you help/}).click({timeout:12000}); await page.waitForTimeout(3000);
+const c=await page.locator('body').innerText(); print(c.slice(c.lastIndexOf('People you help')).slice(0,700).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
