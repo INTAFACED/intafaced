@@ -1,11 +1,7 @@
 const B = globalThis.B;
-print(Object.keys(B).join(' '));
-await t.out(500).then(x=>print('A', x)).catch(e=>print('A out', kit.why(e)));
-await B.out(500).then(x=>print('B', x)).catch(e=>print('B out', kit.why(e)));
-await B.go('/money'); await B.settle();
 const txt = async (p) => (await p.locator('main').first().innerText()).replace(/\n+/g,' | ');
-globalThis.bh = (await txt(B.page)).match(/You are (@\w+)/)?.[1];
+await B.go('/money'); await B.settle();
+print('B', (await txt(B.page)).match(/You are (@\w+)[^|]*/)?.[0] ?? 'no name');
 await t.go('/money'); await t.settle();
-globalThis.ah = (await txt(page)).match(/You are (@\w+)/)?.[1];
-print(globalThis.ah, globalThis.bh);
-const i = (await txt(page)).indexOf('Your wallet'); print((await txt(page)).slice(i, i+160));
+const a = await txt(page);
+print('A', a.match(/You are (@\w+)[^|]*/)?.[0], (a.match(/Your wallet.{0,120}/)||[])[0]);
