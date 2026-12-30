@@ -1,7 +1,7 @@
 const pop = page.locator('[role=dialog]:visible, .pop:visible');
-if (!await pop.count()) { await page.getByRole('button',{name:'Scans and conditions'}).click(); await page.waitForTimeout(1200); }
-await page.getByPlaceholder('Name this scan').fill('Morning Breakouts'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-// move the charts away from what was saved
-const set = async (x,y,label) => { await page.mouse.move(x-30,y+120); await page.waitForTimeout(500); await page.mouse.click(x,y); await page.waitForTimeout(1200); await pop.getByText(label,{exact:true}).first().click(); await page.waitForTimeout(1200); };
-await set(854,87,'5m'); await set(854,373,'15m');
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.mouse.move(830,200); await page.waitForTimeout(600); await page.mouse.click(836,87); await page.waitForTimeout(1500);
+await pop.getByText('5m',{exact:true}).first().click(); await page.waitForTimeout(1500);
+await page.mouse.move(830,500); await page.waitForTimeout(600); await page.mouse.click(829,373); await page.waitForTimeout(1500);
+await pop.getByText('15m',{exact:true}).first().click(); await page.waitForTimeout(2000);
 await t.snap('after-save');
