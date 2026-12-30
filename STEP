@@ -1,15 +1,12 @@
-const act=()=>page.evaluate(()=>{const a=document.activeElement; return a.tagName+' '+(a.getAttribute('aria-label')||'').slice(0,40)});
+const act=()=>page.evaluate(()=>{const a=document.activeElement; return a.tagName+' '+(a.getAttribute('aria-label')||a.textContent||'').slice(0,30)});
 const n=()=>page.evaluate(()=>{const v=localStorage.getItem(Object.keys(localStorage).find(k=>k.endsWith('drawings:BTC-PERP'))||''); return v?JSON.parse(v).length:0});
 const w=()=>page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/ box$/.test(b.getAttribute('aria-label')||'')).slice(3,5).map(b=>Math.round(b.getBoundingClientRect().x)).join(','));
 const say=async(s)=>{await page.waitForTimeout(1200); print(s,'| drawings',await n(),'| boxes',await w(),'| focus',await act())};
-await page.locator('input:visible').nth(1).evaluate(e=>e.blur());
-await page.getByText('Market',{exact:true}).first().click(); await page.waitForTimeout(500);
-await page.locator('input:visible').first().evaluate(e=>e.blur()).catch(()=>{});
-await page.mouse.click(600,600); await say('clicked chart (market ticket)');
-await page.keyboard.press('Alt+BracketRight'); await say('Alt ]');
-await page.keyboard.press('Alt+z'); await say('Alt Z');
-await page.keyboard.press('Alt+BracketRight'); await say('Alt ]');
-await page.keyboard.press('Control+z'); await say('Ctrl Z');
-await page.keyboard.press('Control+z'); await say('Ctrl Z');
-await page.keyboard.press('Control+z'); await say('Ctrl Z'); 
-await page.keyboard.press('Control+z'); await say('Ctrl Z'); await t.snap('w4');
+const draw=async(x,y)=>{await page.getByRole('button',{name:'Draw',exact:true}).first().click(); await page.getByRole('menuitem',{name:'Level'}).or(page.getByRole('button',{name:'Level',exact:true})).first().click(); await page.waitForTimeout(500); await page.mouse.click(x,y);};
+await page.locator('input:visible').first().click(); await say('typing place (ticket field)');
+await draw(520,520); await say('drew a level');
+await page.keyboard.press('Control+z'); await say('Ctrl Z right away');
+await page.keyboard.press('Control+Shift+Z'); await say('redo');
+await page.getByRole('button',{name:'1h',exact:true}).first().click(); await say('chart header focused');
+await page.keyboard.press('Alt+BracketLeft'); await say('Alt [ (layout)');
+for(let i=0;i<5;i++){await page.keyboard.press('Control+z'); await say('Ctrl Z '+(i+1));}
