@@ -1,3 +1,5 @@
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(7000);
-print((await page.getByRole('main').last().innerText()).replace(/\n+/g,' | ').slice(0,3000));
-await t.snap('lab');
+const main = () => page.getByRole('main').last();
+await page.getByRole('textbox').last().fill('buy when everyone on the internet is scared, stop at 4%');
+await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(8000);
+print((await main().innerText()).replace(/\n+/g,' | ').slice(0,2500));
+await t.snap('lab-offer');
