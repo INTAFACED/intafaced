@@ -1,0 +1,229 @@
+/** What the service read from the chain, as the account's page says it: coins by name, amounts as people write them, and what a thief could take. */
+import type {
+  ProtectedAccountAsk,
+  ProtectedAccountChange,
+  ProtectedAccountToken,
+  ProtectedAccountView,
+} from '@intafaced/contracts/protocol-protected-account-use-procedures';
+import { roundScaled, str, ZERO, dec } from '../../../data/decimal';
+import type { Dec } from '../../plug';
+import type { Account, Coin, Deed, Happened, Someone } from '../../plug/protected';
+import { isDollar } from '../money/past';
+
+export const NATIVE = '0x0000000000000000000000000000000000000000';
+export interface Token {
+  readonly chainId: number;
+  readonly coin: string;
+  /** Null: the network's own coin. */
+  readonly token: string | null;
+  readonly decimals: number;
+  /** Our service's setting counts it as one dollar. */
+  readonly dollar?: true;
+}
+export const low = (address: string): string => address.toLowerCase();
+export const same = (a: string | null, b: string | null): boolean => a !== null && b !== null && low(a) === low(b);
+
+/** Exact both ways. Null: it has more digits than the coin does, or it isn't an amount above nothing. */
+export function unitsOf(amount: Dec, decimals: number): bigint | null {
+  const [, whole, rest = ''] = /^(\d{1,60})(?:\.(\d+))?$/.exec(amount.trim()) ?? [];
+  const bare = rest.replace(/0+$/, '');
+  if (whole === undefined || bare.length > decimals) return null;
+  return BigInt(whole + bare.padEnd(decimals, '0'));
+}
+export function ofUnits(units: bigint, decimals: number): Dec {
+  const text = units.toString().padStart(decimals + 1, '0'),
+    rest = text.slice(text.length - decimals).replace(/0+$/, '');
+  return `${text.slice(0, text.length - decimals)}${decimals > 0 && rest ? `.${rest}` : ''}`;
+}
+
+export interface Reads {
+  readonly tokens: readonly Token[];
+  readonly names: ReadonlyMap<string, string>;
+  /** Dollars for one. Null: nobody knows. */
+  readonly price: (coin: string) => Dec | null;
+}
+/** Each token of the account by one name that no other one has. Only what the app knows by its contract may be called a dollar. */
+export function coinsBy(view: ProtectedAccountView, { tokens }: Reads): ReadonlyMap<string, { asset: string; decimals: number | null }> {
+  const by = new Map<string, { asset: string; decimals: number | null }>();
+  for (const one of tokens) by.set(low(one.token ?? NATIVE), { asset: one.coin, decimals: one.decimals });
+  for (const one of view.tokens) {
+    const at = low(one.token);
+    if (by.has(at)) continue;
+    const said = one.symbol?.trim();
+    by.set(at, { asset: `${said ? `${said} ` : ''}${at.slice(0, 6)}…${at.slice(-4)}`, decimals: one.decimals });
+  }
+  return by;
+}
+
+/** In dollars. `up`: what somebody could take is never said smaller than it is. */
+function worthOf(asset: string, amount: Dec, { price, tokens }: Reads, up = false): Dec | null {
+  const much = dec(amount);
+  if (much === null) return null;
+  if (much === ZERO) return '0';
+  const each = isDollar(asset) || tokens.some((one) => one.dollar && one.coin === asset) ? '1' : price(asset);
+  const one = dec(each);
+  if (one === null) return null;
+  // both have 18 digits behind the point
+  const product = much * one,
+    scale = 10n ** 18n,
+    whole = product / scale + (up && product % scale > 0n ? 1n : 0n);
+  const cents = roundScaled(whole, 2, 'down');
+  return str(up && cents !== whole ? cents + 10n ** 16n : whole);
+}
+const sum = (all: readonly (Dec | null)[]): Dec | null =>
+  all.reduce<Dec | null>((total, one) => (total === null || one === null ? null : str((dec(total) ?? ZERO) + (dec(one) ?? ZERO))), '0');
+
+export interface Mine {
+  /** The main key on this device. */
+  readonly key: string | null;
+  /** The wallet that is open here. */
+  readonly wallet: string | null;
+}
+export function accountOf(
+  { chainId, account, network }: { chainId: number; account: string; network: string },
+  view: ProtectedAccountView,
+  reads: Reads,
+  mine: Mine,
+): Account | null {
+  const { state } = view;
+  if (!state) return null;
+  const coins = coinsBy(view, reads),
+    ms = (seconds: number): number => seconds * 1000,
+    who = (address: string): Someone => ({ address, name: reads.names.get(low(address)) ?? null }),
+    deed = (of: ProtectedAccountAsk | ProtectedAccountChange): Deed => deedOf(of, coins, who),
+    rests = state.disputedUntil !== null;
+  const listed = view.tokens.map((one) => coinOf(one, coins, reads, who));
+  const canTake =
+    state.daily === null || rests
+      ? '0'
+      : sum(
+          view.tokens.map((one, i) => {
+            const left = BigInt(one.left);
+            if (left === 0n || one.holds === '0') return '0';
+            const at = coins.get(low(one.token)),
+              coin = listed[i];
+            if (one.holds === null || !at || at.decimals === null || !coin) return null;
+            const most = BigInt(one.holds) < left ? BigInt(one.holds) : left;
+            return worthOf(coin.asset, ofUnits(most, at.decimals), reads, true);
+          }),
+        );
+  return {
+    address: account,
+    network,
+    chainId,
+    now: ms(view.now),
+    key: same(state.owner, mine.wallet)
+      ? 'wallet'
+      : mine.key === null
+        ? null
+        : same(state.owner, mine.key)
+          ? 'main'
+          : state.next && same(state.next.owner, mine.key)
+            ? 'next'
+            : 'other',
+    everydayHere: same(state.daily, mine.wallet),
+    everyday: state.daily,
+    restsUntil: state.disputedUntil === null ? null : ms(state.disputedUntil),
+    // The app asks for a few coins by itself. Those that aren't there and have no limit say nothing.
+    coins: listed.filter((one, i) => view.tokens[i]?.holds !== '0' || one.caps.length > 0 || one.aDay !== '0'),
+    inside: sum(listed.map((one) => one.worth)),
+    canTake,
+    guardians: state.guardians.map(who),
+    need: state.threshold,
+    overrule: state.overrule,
+    stand: state.stand,
+    heir: state.heir
+      ? {
+          who: who(state.heir),
+          from: ms(state.lastSeen + state.silence),
+          silence: state.silence,
+          opens: state.heirFrom === null ? null : ms(state.heirFrom),
+        }
+      : null,
+    next: state.next
+      ? {
+          key: state.next.owner,
+          by: state.next.byGuardians ? 'guardians' : 'main key',
+          from: ms(state.next.from),
+          until: ms(state.next.until),
+          overrules: state.next.overrules,
+        }
+      : null,
+    waiting: view.waiting.map((one) => ({ id: one.id, deed: deed(one.asked), from: ms(one.from), until: ms(one.until) })),
+    happened: view.changes.map((one) => happenedOf(one, deed)),
+    whole: view.whole,
+  };
+}
+
+type Coins = ReturnType<typeof coinsBy>;
+type Who = (address: string) => Someone;
+/** An amount whose digits nobody knows isn't guessed at: it is written in its smallest units, and says so. */
+const amountIn = (coins: Coins, token: string, units: string): { asset: string; amount: Dec } => {
+  const at = coins.get(low(token)),
+    name = at?.asset ?? `${low(token).slice(0, 6)}…${low(token).slice(-4)}`;
+  return at && at.decimals !== null
+    ? { asset: name, amount: ofUnits(BigInt(units), at.decimals) }
+    : { asset: `smallest units of ${name}`, amount: units };
+};
+function coinOf(one: ProtectedAccountToken, coins: Coins, reads: Reads, who: Who): Coin {
+  const of = (units: string) => amountIn(coins, one.token, units),
+    { asset } = of('0'),
+    holds = one.holds === null ? null : of(one.holds).amount;
+  return {
+    asset,
+    holds,
+    worth: holds === null ? null : worthOf(asset, holds, reads),
+    aDay: of(one.perDay).amount,
+    perPayee: of(one.perPayee).amount,
+    left: of(one.left).amount,
+    caps: one.caps.map((cap) => ({ payee: who(cap.payee), aDay: of(cap.perDay).amount })),
+  };
+}
+function deedOf(one: ProtectedAccountAsk | ProtectedAccountChange, coins: Coins, who: Who): Deed {
+  switch (one.what) {
+    case 'pay':
+    case 'paid':
+      return { what: 'pay', ...amountIn(coins, one.token, one.amount), to: who(one.to) };
+    case 'limit': {
+      const { asset, amount: aDay } = amountIn(coins, one.token, one.perDay);
+      return { what: 'limit', asset, aDay, perPayee: amountIn(coins, one.token, one.perPayee).amount };
+    }
+    case 'cap': {
+      const { asset, amount: aDay } = amountIn(coins, one.token, one.perDay);
+      return { what: 'cap', asset, payee: who(one.payee), aDay };
+    }
+    case 'guardians':
+      return { what: 'guardians', guardians: one.guardians.map(who), need: one.threshold, overrule: one.overrule };
+    case 'heir':
+      return { what: 'heir', heir: one.heir === null ? null : who(one.heir), silence: one.silence };
+    case 'owner':
+      return { what: 'main key', to: one.owner };
+    case 'leave':
+      return { what: 'leave', to: one.to };
+    default:
+      return { what: 'unknown' };
+  }
+}
+function happenedOf(one: ProtectedAccountChange, deed: (of: ProtectedAccountAsk | ProtectedAccountChange) => Deed): Happened {
+  const when = { at: one.at * 1000, tx: one.tx };
+  switch (one.what) {
+    case 'made':
+      return { what: 'made', who: one.owner, ...when };
+    case 'daily':
+      return { what: 'everyday', who: one.daily, ...when };
+    case 'asked':
+      return { what: 'asked', asked: deed(one.asked), ...when };
+    case 'stopped':
+      return { what: 'stopped', until: one.until === null ? null : one.until * 1000, ...when };
+    case 'cleared':
+      return { what: 'begun anew', ...when };
+    case 'named':
+      return { what: 'new key named', who: one.owner, by: one.byGuardians ? 'guardians' : 'main key', overrules: one.overrules, ...when };
+    case 'heir waits':
+      return { what: 'heir waits', who: one.heir, ...when };
+    case 'taken':
+      return { what: 'taken', who: one.owner, ...when };
+    default:
+      return { ...deed(one), ...when };
+  }
+}
