@@ -1,8 +1,4 @@
-await page.waitForTimeout(60000);
-await t.go('/activity'); await page.waitForTimeout(4000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
-await t.snap('activity-after');
-await t.go('/');
-await page.waitForTimeout(3000);
-print('HOME', (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-await t.snap('home-after');
+await t.go('/lab'); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+const mine = page.getByRole('button', { name: /above 1000/ }).first();
+if (await mine.count()) { await mine.click(); await page.waitForTimeout(4000); print('RUN', (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900)); await t.snap('run-stopped'); }
