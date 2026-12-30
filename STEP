@@ -1,3 +1,4 @@
+const w = await open('phone'); await w.page.waitForTimeout(6*60_000);
 for (const size of ['phone','laptop']) {
 const p = await home(size); const pg = p.page;
 await pg.goto(new URL('/money',pg.url()).href); await pg.waitForTimeout(10000);
