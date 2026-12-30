@@ -1,7 +1,1 @@
-const frames=[]; page.on('websocket', ws => ws.on('framesent', f => frames.push(String(f.payload))));
-await page.setViewportSize({width:1920,height:953});
-for (const url of ['https://app.local-test.invalid/trade/futures?from=film&layout=pro&place=positions',null,'https://app.local-test.invalid/trade/futures?symbol=ETH-PERP']) {
-  frames.length=0; if (url) await page.goto(url); else await page.reload(); await page.waitForTimeout(5000);
-  const subs={}; for (const f of frames) { try { const j=JSON.parse(f); for (const c of j.channels||[]) if (c.ch==='candles') { const k=j.op+' '+c.market+' '+c.interval; subs[k]=(subs[k]||0)+1; } } catch {} }
-  print((url||'reload')+' -> '+JSON.stringify(subs));
-}
+t = await home('laptop'); page=t.page; print('end: '+await kit.venueBook(user).then(x=>kit.bookLine(x)));
