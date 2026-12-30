@@ -1,2 +1,2 @@
-for (let i = 0; i < 3; i++) { print(Math.round((Date.now() - t0) / 1000), await t.page.evaluate(() => [...document.querySelectorAll('.fo-looks .item > .n')].map((e) => e.textContent).join(' | '))); await kit.wait(12000); }
+for (let i = 0; i < 1; i++) { print(Math.round((Date.now() - t0) / 1000), await t.page.evaluate(() => [...document.querySelectorAll('.fo-looks .item > .n')].map((e) => e.textContent).join(' | '))); await kit.wait(12000); }
 await t.snap('poll'); print(await t.page.evaluate(() => document.querySelector('.fo-hero').innerText.slice(0, 900).replace(/0x\S+/g, '0x')));
