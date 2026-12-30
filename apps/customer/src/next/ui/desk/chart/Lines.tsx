@@ -1,40 +1,9 @@
 // The small lines of watchlist and account, and what measures a box.
 import { useId, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
 import type { Candle, Live, MarketId, Point, Step } from '../../../plug';
-import { flushSync } from 'react-dom';
 import { opensAhead } from '../../../../data/page-away';
 import { nextFrame } from '../../../base/windows';
 import { useFeed, usePlug, val } from '../core';
-
-// The browser gives every new box its first size together, before painting.
-// Publish the sizes needed in that picture in one commit per window.
-const sizes = new WeakMap<Element, { first: boolean; put(w: number, h: number): void }>();
-const eyes = new WeakMap<Window, ResizeObserver>();
-function measureBox(el: Element, first: boolean, put: (w: number, h: number) => void) {
-  const win = el.ownerDocument.defaultView ?? window;
-  let eye = eyes.get(win);
-  if (!eye) {
-    eye = new win.ResizeObserver((entries) => {
-      const publish = () => {
-        for (const { target, contentRect } of entries) {
-          const one = sizes.get(target);
-          if (!one) continue;
-          one.first = false;
-          one.put(Math.round(contentRect.width), Math.round(contentRect.height));
-        }
-      };
-      if (entries.some(({ target }) => sizes.get(target)?.first)) flushSync(publish);
-      else publish();
-    });
-    eyes.set(win, eye);
-  }
-  sizes.set(el, { first, put });
-  eye.observe(el);
-  return () => {
-    sizes.delete(el);
-    eye.unobserve(el);
-  };
-}
 
 export function useBox<T extends Element>(
   ref: RefObject<T | null>,
@@ -46,12 +15,18 @@ export function useBox<T extends Element>(
     const el = ref.current;
     if (!el) return;
     const put = (w: number, h: number) => set((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
-    const stop = measureBox(el, first === 'immediate', put);
+    // A child can mount before its enclosing boxes have their final size.
+    if (first === 'immediate') put(el.clientWidth, el.clientHeight);
+    const observer = new ResizeObserver((entries) => {
+      const r = entries[0]!.contentRect;
+      put(Math.round(r.width), Math.round(r.height));
+    });
+    observer.observe(el);
     // Before somebody sees the page no observer reports.
     const ahead = opensAhead() ? nextFrame(() => put(el.clientWidth, el.clientHeight)) : undefined;
     return () => {
       ahead?.();
-      stop();
+      observer.disconnect();
     };
   }, [ref, first]);
   return box;
