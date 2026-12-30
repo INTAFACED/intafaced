@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage } from 'node:http';
+import { HOUR_MS } from '@intafaced/follow-sum';
 import { BAR_MS, type BarName } from '../src/tape.js';
-import { UNTIL, type Past } from './traders.js';
+import { RATE, UNTIL, type Past } from './traders.js';
 
 const read = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
   let text = '';
@@ -25,6 +26,7 @@ export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
   const asked: string[] = [];
   let held: string | null = null;
   let shut: string | null = null;
+  let wrong: string | null = null;
   /** Whoever asked for a page and went before it came. */
   let left = 0;
   let gate: Promise<void> = Promise.resolve();
@@ -39,10 +41,13 @@ export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
           ? `account ${String(body.address)}`
           : name === 'bars'
             ? `bars ${String(body.coin)} ${String(body.interval)}`
-            : name,
+            : name === 'rates'
+              ? `rates ${String(body.coin)}`
+              : name,
       );
       res.once('close', () => (left += res.writableFinished ? 0 : 1));
       if (shut !== null && (name === shut || shut === `${name} ${String(body.address)}`)) return void res.writeHead(503).end('{}');
+      if (wrong !== null && name === wrong) return void res.writeHead(400).end('{}');
       if (name === 'bars' || name === held) await gate;
       const answer =
         name === 'account'
@@ -54,13 +59,19 @@ export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
             ? (pasts
                 .get(String(body.address))
                 ?.reading.funding?.filter(({ atMs }) => atMs >= Number(body.startMs) && atMs <= Number(body.endMs)) ?? null)
-            : name === 'markets'
-              ? (Array.isArray(body.coins) ? body.coins : []).flatMap((coin) => coins.get(String(coin))?.one ?? [])
-              : (coins.get(String(body.coin))?.past.bars(String(body.coin), {
-                  barMs: BAR_MS[String(body.interval) as BarName],
-                  startMs: Number(body.startMs),
-                  endMs: Number(body.endMs),
-                }) ?? []);
+            : name === 'rates'
+              ? Array.from({ length: Math.floor((Number(body.endMs) - Number(body.startMs)) / HOUR_MS) + 1 }, (_, n) => ({
+                  coin: String(body.coin),
+                  atMs: Number(body.startMs) + n * HOUR_MS + 40,
+                  rate: RATE,
+                }))
+              : name === 'markets'
+                ? (Array.isArray(body.coins) ? body.coins : []).flatMap((coin) => coins.get(String(coin))?.one ?? [])
+                : (coins.get(String(body.coin))?.past.bars(String(body.coin), {
+                    barMs: BAR_MS[String(body.interval) as BarName],
+                    startMs: Number(body.startMs),
+                    endMs: Number(body.endMs),
+                  }) ?? []);
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
     })();
   });
@@ -80,6 +91,10 @@ export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
     /** One kind of question, or `account 0x…` of one trader only. */
     refuse: (name: string | null) => {
       shut = name;
+    },
+    /** The exchange has no such thing. */
+    tellsNo: (name: string) => {
+      wrong = name;
     },
     close: () =>
       new Promise<void>((done) => {

@@ -878,6 +878,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     let asked = node;
     for (let n = 0; n < 3; n += 1) {
       if (n > 0) await wait(LOOK_MS);
+      if (changed(r)) return OTHER;
       // The one for the wallet we made may answer for this network only once the wallet has gone there.
       if (n === 1) asked = (await deps.reach(r.wallet, r.desk.chainId).catch(() => null)) ?? asked;
       // The block is asked for last: whatever was through before that is in it, or in one before it.
@@ -1024,7 +1025,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       // The permission is in a block, and the service reads that a moment later. It took nothing, so the same order may go again.
       for (let n = 0; n < COUNTS && !answer.ok && answer.code === 'onchain_desk.not_approved' && !gone(); n += 1) {
         await wait(COUNTS_MS);
-        answer = await go();
+        if (!gone()) answer = await go();
       }
       if (answer.ok) {
         if (!gone()) keep({ ...g, heard: true });

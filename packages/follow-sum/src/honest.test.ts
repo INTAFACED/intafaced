@@ -44,6 +44,7 @@ const tape = ({
   worth,
   moves,
   markets: new Map([['AAA', { coin: 'AAA', lotDecimals, exchangeFeeBps: $('4.5'), gapBps: 0n, steps: STEPS_20 }]]),
+  rates: new Map(),
   gone: new Set(),
   bars: new Map([
     [
