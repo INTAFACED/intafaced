@@ -1,6 +1,7 @@
 const A = await open('laptop'); const pg = A.page;
-const btn = pg.getByRole('button', { name: /Hold to pay/ });
-const b = await btn.boundingBox(); await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up();
-await pg.waitForTimeout(8000); await A.snap('paid');
-print(await pg.evaluate(() => (document.querySelector('[role=dialog]') || document.body).innerText.replace(/\s+/g, ' ').slice(0, 600)));
-print(heard);
+for (let i = 0; i < 20; i++) { const t = await pg.evaluate(() => (document.querySelector('[role=dialog]') || document.body).innerText.replace(/\s+/g, ' ')); if (!/On its way/.test(t)) break; await pg.waitForTimeout(4000); }
+print('A: ' + await pg.evaluate(() => (document.querySelector('[role=dialog]') || document.body).innerText.replace(/\s+/g, ' ').slice(0, 300))); await A.snap('arrived');
+await kit.home(B, whoB); const bp = B.page; await bp.waitForTimeout(3000);
+await bp.getByRole('button', { name: /^Money/ }).or(bp.getByRole('tab', { name: 'Money' })).first().click(); await bp.waitForTimeout(3000);
+const t = (await bp.locator('body').innerText()).replace(/\s+/g, ' '); print('B wallet: ' + t.match(/Your wallet Only you[^$]*\$[\d,.]+ ?(Dollars \$[\d,.]+)?/)?.[0]); print('B between: ' + t.match(/Between you and others.{0,200}/)?.[0]); print('B moved: ' + t.match(/What moved lately.{0,200}/)?.[0]);
+await B.snap('b-got');
