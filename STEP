@@ -1,6 +1,13 @@
-await page.evaluate(() => { const w = navigator.clipboard; w.writeText = async (x) => { window.__copied = x; }; });
+await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); await kit.wait(2000);
+await page.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.__copied = x; }; });
+await page.getByRole('button', { name: /^People/ }).filter({ visible: true }).first().click(); await kit.wait(2000);
+const mine = page.getByRole('button', { name: /link/i }).filter({ visible: true });
+print('rows', JSON.stringify(await mine.allInnerTexts()));
+await mine.first().click(); await kit.wait(2000);
 await page.getByRole('button', { name: /Copy the link/ }).filter({ visible: true }).first().click(); await kit.wait(500);
 const link = new URL(await page.evaluate(() => window.__copied));
+const b = kit.freshTester();
+{ const a = await kit.openTester({ size: 'laptop' }); await kit.signUp(a, b); }
 const walk = async (o, name, who) => {
   const p = o.page;
   const kept = () => p.evaluate(() => { const x = sessionStorage.getItem('if.pay.link'); return !x ? 'link gone' : x.includes(' ') ? 'link kept, theirs' : 'link kept, nobody’s yet'; });
@@ -22,13 +29,12 @@ const walk = async (o, name, who) => {
   await p.reload(); await kit.settlePage(p); await kit.wait(3000);
   print(name, 'reloaded:'); await says();
 };
-const b = kit.freshTester();
-{ const a = await kit.openTester({ size: 'laptop' }); await kit.signUp(a, b); }
-await walk(await kit.openTester({ size: 'laptop' }), 'laptop', b);
-await walk(await kit.openTester({ size: 'phone' }), 'phone', b);
-// The same browser: whoever made the link signs out, and somebody else signs in.
-await page.evaluate(() => Object.keys(localStorage).length);
+
 await page.goto(kit.PUBLIC + '/uc/account'); await kit.settlePage(page); await kit.wait(1500);
-const out = page.getByRole('button', { name: /^Sign out/ }).filter({ visible: true });
-print('sign out buttons', JSON.stringify(await out.allInnerTexts()));
-if (await out.count()) { await out.first().click(); await kit.wait(4000); print('after', new URL(page.url()).pathname); await walk(t, 'same browser', b); }
+const out = page.getByRole('button', { name: 'Sign out', exact: true }).filter({ visible: true });
+await out.last().click(); await kit.wait(1500);
+const sure = page.getByRole('button', { name: /^(Sign out|Yes)/ }).filter({ visible: true });
+await kit.wait(3000);
+print('after', new URL(page.url()).pathname, JSON.stringify(await sure.allInnerTexts()));
+await t.snap('signed-out');
+await walk(t, 'same browser', b);
