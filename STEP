@@ -1,8 +1,9 @@
-await page.getByRole('dialog').last().getByRole('button',{name:'Go back'}).click();
-await page.keyboard.press('Escape');
-await page.getByRole('button',{name:'Cancel SOL limit'}).click();
-await page.waitForTimeout(2000);
-print((await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,600));
+await page.getByRole('dialog').last().getByRole('button',{name:'Confirm cancel order'}).click();
+await page.waitForTimeout(3000);
 const sum = async(tag)=>{const b = await kit.venueBook(user); print(tag, JSON.stringify({p:b.positions.map(p=>p.size), o:b.orders.map(o=>[o.type,o.remaining,o.trigger?.price??o.price,o.waitsForEntry?'WAITS':'active'])}));};
-await sum('after cancel click');
-print(await t.snap('after-cancel'));
+await sum('cancelled');
+await page.keyboard.press('Escape');
+print(await t.snap('cancelled'));
+await page.reload(); await page.waitForTimeout(5000); await sum('reload');
+await kit.price('SOL',146); await page.waitForTimeout(3000); await sum('stop crossed');
+print(await t.snap('stopped'));
