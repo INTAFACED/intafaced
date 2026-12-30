@@ -1,5 +1,4 @@
-const p = await home('phone'), pg = p.page; await pg.waitForTimeout(3000);
-const box = pg.getByRole('combobox',{name:'Search or say what to do'});
-for (const s of ['what can I lose today','what do I have open','am I safe']) { await box.click({timeout:5000}); await box.fill(s); await pg.waitForTimeout(s==='am I safe'?7000:2500); await p.snap('a-'+s.replace(/\W+/g,'-')); await box.fill(''); await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); }
-const x=(await pg.locator('body').innerText()).replace(/\n+/g,' / '); for (const w of ['Before you leave','Nothing needs','Comes next','BTC isn']) { const i=x.indexOf(w); if(i>=0) print('## '+x.slice(i,i+250)); }
-await p.snap('home');
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(3500);
+for (const s of ['am I safe']) { await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.keyboard.type(s); await page.waitForTimeout(7000); await t.snap('a-'+s.replace(/\W+/g,'-')+'-3'); const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print('##',s,'=>',x.split(/ \/ Live \/| \/ Checking your account| \/ Your account \/| \/ Prices /)[0].slice(0,700)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
+await t.snap('home'+'-3');
+const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); for (const w of ['Before you leave','What comes next','Comes next','go on by','goes on by']) { const i=x.indexOf(w); if(i>=0) print('## '+w+': '+x.slice(i,i+400)); }
