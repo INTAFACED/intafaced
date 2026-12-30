@@ -1,9 +1,6 @@
 const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1]; np.setDefaultTimeout(3000);
 const d = np.getByRole('dialog', { name: 'Protected money' });
-print(await d.locator('input:visible').evaluateAll(a => a.map(i => i.type + '|' + i.value + '|' + (i.getAttribute('aria-label') || ''))));
-await d.locator('input:visible:not([type=checkbox])').last().fill('2000'); await np.waitForTimeout(500);
-await d.getByRole('button', { name: 'Look at it once more' }).last().click(); await np.waitForTimeout(2000);
-const h = d.getByRole('button', { name: /^Hold/ }).last(); await h.scrollIntoViewIfNeeded(); const r = await h.boundingBox();
-print('hold', (await h.innerText()).replace(/\n/g,' '));
-await np.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await np.mouse.down(); await np.waitForTimeout(2500); await np.mouse.up(); await np.waitForTimeout(10000);
-print((await d.innerText()).slice(0, 1000).replace(/0x[0-9a-fA-F]{20,}/g,'0x…'));
+await d.getByRole('button', { name: 'Send in', exact: true }).click(); await np.waitForTimeout(4000);
+print((await d.innerText()).slice(0, 1100).replace(/0x[0-9a-fA-F]{20,}/g,'0x…'));
+print('fields', await d.locator('input:visible').count(), 'address shown', /0x[0-9a-fA-F]{40}/.test(await d.innerText()), 'copy', await d.getByRole('button', { name: 'Copy the address' }).count());
+await np.screenshot({ path: '/tmp/claude-walk-5838/g/protected-waiting.png' });
