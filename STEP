@@ -19,13 +19,12 @@ const chart=c=>page.locator('.box[data-box]').filter({has:page.locator('[aria-la
 const pick=async(c,y=.64,button='left')=>{const plot=chart(c);const box=await plot.boundingBox();await plot.click({button,position:{x:Math.round(box.width*.55),y:Math.round(box.height*y)}});await W(800);print('pick',c,await dial.isVisible()?await txt(dial):'no question')};
 const quote=async()=>{await one.getByRole('combobox',{name:'Size in'}).click();await one.locator('[data-unit="quote"]').click();await W(350)};
 const expectMarket=async c=>check((await draft()).market==='Order for '+c+'-PERP','ticket on '+c);
-await expectMarket('BTC');await btn('Sell / Short').click();await btn(/^limit$/i).click();await quote();print('limits',await draft());
-await field('Size').fill('500');await field('Limit price').fill('51234');
-await W(500);await snapshot('02-btc');const btc=await draft();
-await pick('ETH');await snapshot('03-question');check(equal(await draft(),btc),'BTC unchanged at question');
-await K('Escape');check(!await dial.isVisible()&&equal(await draft(),btc),'Escape keeps BTC');await pick('ETH',.48);
-await dial.getByRole('button',{name:/Keep BTC/}).click();await W(450);check(!await dial.isVisible()&&equal(await draft(),btc),'Keep BTC leaves draft intact');
-await pick('ETH');const price=(await txt(dial)).match(/You pressed ETH at ([\d,.]+)\. /)[1].replaceAll(',','');
-await dial.getByRole('button',{name:'Change order to ETH'}).click();await W(950);await snapshot('04-eth');await expectMarket('ETH');
-check(Number(await field('Limit price').inputValue())===Number(price),'limit matches ETH price in question');
+const compare=async()=>{await K('Control+k');await page.keyboard.type('compare btc eth',{delay:25});await page.locator('.inkBoth button').first().waitFor();await W(800);print('compare',await txt(page.locator('.inkAnswer')))};
+const back=page.locator('[data-goes=comparison]');
+const repeat=async()=>{await page.locator('.inkBoth button').first().waitFor();await W(600);check(await dial.getByRole('combobox').inputValue()==='compare btc eth'&&await dial.getByRole('combobox').evaluate(e=>document.activeElement===e),'same comparison and keyboard focus restored')};
+const values=async(c,size,price,stop)=>{await expectMarket(c);const v=Object.fromEntries((await draft()).fields);check(v.Size===size&&v['Limit price']===price&&v[c==='ETH'?'Auto-sell price':'Auto-close price']===stop,c+' size, limit, and stop restored')};
+await expectMarket('ETH');await field('Size').fill('237');await field('Limit price').fill('2901');await field('Auto-sell price').fill('2803');await W(650);await snapshot('05-eth-written');await compare();await snapshot('06-compare-eth');
+await page.locator('.inkBoth button').filter({hasText:/Open BTC/}).click();await W(1200);await snapshot('07-choose-btc');await values('BTC','500','51234','52259');
+await field('Size').fill('731');await field('Auto-close price').fill('53789');await one.getByLabel('Post only').check();await W(600);await snapshot('08-btc-written');await back.click();await repeat();await snapshot('09-return-eth');await values('ETH','237','2901','2803');
+await K('Control+Enter',1200);await snapshot('10-reopen-btc');await values('BTC','731','51234','53789');check(await one.getByLabel('Post only').isChecked(),'post only retained');
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
