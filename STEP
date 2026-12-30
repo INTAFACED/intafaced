@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:/Put \$10,000/}).click(); await page.waitForTimeout(12000);
-const d=page.locator('[role=dialog]').filter({hasText:'From my wallet'});
-await d.getByRole('textbox').first().fill('100'); await page.waitForTimeout(5000);
-await t.snap('typed');
-print((await d.first().innerText()).split('From my wallet')[1]);
+const d=page.locator('[role=dialog]').filter({hasText:'From my wallet'}).first();
+await d.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(6000);
+await t.snap('review-now');
+const all=page.locator('[role=dialog]');
+for(let i=0;i<await all.count();i++){const s=await all.nth(i).innerText(); if(/network takes/i.test(s)) print(s);}
