@@ -1,14 +1,9 @@
-const dlg = page.getByRole('dialog').last();
-print((await dlg.innerText()).replace(/\s+/g,' ').slice(500,900));
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-print(await kit.venueBook(user).then(b=>kit.bookLine(b)));
-// held Enter from the search line into the review must not send
-await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
-await page.keyboard.type('long eth $300 stop 1400'); await page.waitForTimeout(600);
-await page.keyboard.down('Enter'); for (let i=0;i<20;i++){ await page.waitForTimeout(150); await page.keyboard.down('Enter'); } await page.keyboard.up('Enter');
 await page.waitForTimeout(3000);
-print('held into review: '+await kit.venueBook(user).then(b=>kit.bookLine(b)));
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=LIT-PERP'); await page.waitForTimeout(5000);
-await t.snap('lit');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3500));
+const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+const i = txt.indexOf('Order book'); const sec = txt.slice(i, i+900); print(sec);
+const ask = Number(sec.split('Total | ')[1].split(' | ')[0]);
+print('best ask', ask);
+const r = await t.long('LIT', 12000, { limit: ask, stop: 2.05, leverage: 3 }).catch(e=>'ERR '+e.message);
+print(r);
+print(await kit.venueBook(user));
+await t.snap('lit-placed');
