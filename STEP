@@ -1,7 +1,4 @@
-const seen=new Set(); const on=r=>{ if(r.request().method()!=='GET') seen.add(r.request().method()+' '+r.url().replace(/0x[0-9a-fA-F]+/g,'0x').replace(/\?.*/,'')+' '+r.status()); };
-page.on('response', on);
-print(await t.long('BTC', 100, { limit: 40000, stop: false }));
-await page.waitForTimeout(2000);
-page.off('response', on);
-print([...seen].join('\n'));
-await t.snap('placed');
+print(await t.long('BTC', 100, { limit: 40500, stop: false, send: false }));
+await t.snap('review');
+print(await page.getByRole('dialog').allInnerTexts().then(a=>a.join(' | ').replace(/\s+/g,' ').slice(0,800)));
+print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' / ').slice(-500)));
