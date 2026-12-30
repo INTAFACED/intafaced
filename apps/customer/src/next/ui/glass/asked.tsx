@@ -13,7 +13,7 @@ import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
 import { asksLeverage, asksNoPast, asksPastWithdrawal, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
-import { useAge } from '../../base/prices.ts';
+import { ageNow, useAge } from '../../base/prices.ts';
 import { useAll, useLive, usePart } from '../../base/use-live.ts';
 import type { Account, Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
@@ -342,6 +342,8 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     list = (none ? pool : right).slice(0, 6),
     first = list[0];
   if (!first) return null;
+  /** These moves are of the same prices, so they are as old as those. */
+  const old = ageNow(plug.quotes);
   const name = (a: { name: string | null; symbol: string }): string => a.name ?? a.symbol,
     // Shares count from New York's close and all else 24 hours, so a list with both says neither above them.
     when = span !== 'day' ? `in a ${span}` : list.every((x) => x.closed === first.closed) ? spanWords(first.closed) : 'today';
@@ -353,6 +355,7 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     go: null,
     page: [`Open ${name(first.a)}`, { k: 'coin', id: first.a.id }],
     common: !mine,
+    ...(old === null ? {} : { foot: old }),
     lines: list.map((x) => ({
       words: name(x.a),
       text: `${pct(String(x.v), 2)}${x.closed === null || when !== 'today' ? '' : ` ${NY_CLOSE}`}`,

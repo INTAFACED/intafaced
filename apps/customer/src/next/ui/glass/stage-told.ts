@@ -2088,12 +2088,13 @@ function market(plug: Plug, t: string): Asked | null {
             : 'crypto',
     g = all.find((x) => x.group === only);
   if (!g) return null;
+  const old = ageNow(plug.quotes);
   return {
     ...say(
       `${g.rose} of ${g.rose + g.fell} ${GROUPS[only]!.toLowerCase()} rose in 24 hours`,
       all.map((x) => share(`${GROUPS[x.group]}, the middle one`, x.middle)),
       ['Open Markets', { k: 'markets' }],
-      `${t.startsWith('why') ? 'We read prices, not news, so the reason isn’t known here. ' : ''}Half did better than the middle one, half worse.`,
+      `${t.startsWith('why') ? 'We read prices, not news, so the reason isn’t known here. ' : ''}Half did better than the middle one, half worse.${old === null ? '' : ` ${old}.`}`,
     ),
     common: true,
   };

@@ -7,7 +7,7 @@ import { still } from '../../base/known.ts';
 import { clockTime } from '../../base/shared.ts';
 import { cell } from '../../live/cell.ts';
 import type { Account, Draft, Known, Market, Plug, Preview, Quote, Said, Who } from '../../plug.ts';
-import type { Asset, Found, MarketsPart } from '../../plug/markets.ts';
+import type { Asset, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Times } from '../columns/times.tsx';
 import { DraftSum } from '../glass/sums.tsx';
@@ -111,7 +111,12 @@ function draw(
             alerts: { ...waits, ways: waits } as never,
             lists: waits as never,
             inbox: waits as never,
-            board: still(known({ rows: {}, groups: [] })),
+            board: still(
+              known({
+                rows: { BTC: partial<Figures>({ day: '0.0169', counts: true }) },
+                groups: [{ group: 'crypto', count: 3, rose: 2, fell: 1, middle: '0.0169', volume: '1' }],
+              }),
+            ),
             find: (words) => (/btc|bitcoin/i.test(words) ? [partial<Found>({ asset: btc, why: null })] : []),
           }),
         }),
@@ -216,7 +221,7 @@ async function types(words: string) {
     field.dispatchEvent(new Event('input', { bubbles: true }));
     await vi.dynamicImportSettled();
   });
-  await vi.waitFor(() => act(async () => expect(found()).toMatch(/48,816|Bitcoin/)));
+  await vi.waitFor(() => act(async () => expect(found()).toMatch(/48,816|Bitcoin|coins rose/)));
 }
 const found = () => box.querySelector('.found')?.textContent ?? '';
 const SEARCH = (plug: Plug) => (
@@ -237,6 +242,8 @@ it.each([
   ['BTC price', 'Bitcoin is at 48,816, up 1.69% in 24 hours', 'Bitcoin was at 48,816, up 1.69% in 24 hours'],
   ['is btc up', 'Bitcoin is up 1.69% in 24 hours', 'Bitcoin was up 1.69% in 24 hours'],
   ['why is btc up', 'Bitcoin is up 1.69% in 24 hours. The', 'Bitcoin was up 1.69% in 24 hours. The'],
+  ['which coin rose most', 'Bitcoin rose most in 24 hours', 'Bitcoin rose most in 24 hours'],
+  ['how is the market today', '2 of 3 coins rose in 24 hours', '2 of 3 coins rose in 24 hours'],
   ['will btc go up', 'Nobody knows what Bitcoin will do', 'Nobody knows what Bitcoin will do'],
 ])('the phone’s Search answers "%s" with the time of its price once that is old', async (words, fresh, old) => {
   const page = draw(SEARCH);
