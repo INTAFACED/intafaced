@@ -309,16 +309,17 @@ export class Candles {
     const wholeToMs = job === null ? endMs : (chart.rows.at(-1)?.openMs ?? 0) >= openMs ? chart.wholeToMs : openMs;
     const goodEnough = endMs - wholeToMs <= goodForMs;
     if (job !== null && patienceMs > 0 && !goodEnough) {
-      // Ask at the caller's priority before checking the queue. When even sending the request takes longer than the
-      // person will wait, show the saved rows now and leave the same repair in line for the next refresh.
-      job.want(ask.turn);
-      if ((!isList && ask.turn !== 'person') || !(await this.isTooLate(job, patienceMs))) return this.afterJob(ask, job, patienceMs);
-    } else job?.want(goodEnough ? 'later' : ask.turn);
+      const later = this.afterJob(ask, job, patienceMs);
+      if (!isList || !(await this.isTooLate(job, patienceMs))) return later;
+      later.catch(() => {});
+    }
     if (ask.turn !== 'later' && ask.turn !== 'replay') chart.usedMs = chart.lookedMs = this.clock();
+    job?.want(goodEnough ? 'later' : ask.turn);
     return { rows: between(chart.rows, ask.startMs, endMs), wholeToMs };
   }
 
   private async afterJob(ask: CandleAsk, job: Job, patienceMs: number): Promise<CandlesSoFar> {
+    job.want(ask.turn);
     const detach = job.attach(ask.turn, ask.signal);
     try {
       await this.within(job.done, patienceMs, ask.signal).catch((err: unknown) => {

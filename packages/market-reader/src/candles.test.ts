@@ -106,8 +106,11 @@ it('says after a restart at once what it knew, until when, and asks for the rest
   expect(known.rows).toHaveLength(11);
   expect(known.rows.at(-1)).toMatchObject({ openMs: TODAY + 10 * HALF, close: '3', high: '3', low: '1' });
   expect(known.wholeToMs).toBe(stopped - 30_000);
-  // The exchange cannot even start within the chart's 700 ms. No clock advance and no second repair.
-  await expect(candles.soFar({ ...ask(), turn: 'person' }, 700)).resolves.toEqual(known);
+  await candles.soFar(ask());
+  // A chart opened during this repair waits briefly, then gets the same saved bars without a second read.
+  const open = candles.soFar({ ...ask(), turn: 'person' }, 700);
+  await vi.advanceTimersByTimeAsync(700);
+  await expect(open).resolves.toEqual(known);
   expect(asked()).toBe(1);
   // whoever needs all of it still waits
   const whole = expect(candles.rows(ask())).rejects.toMatchObject({ code: 'busy' });
