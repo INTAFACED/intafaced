@@ -1,6 +1,4 @@
-const p = (await home('phone')).page;
+const t2 = await open('phone'); const p = t2.page;
+await p.getByRole('dialog').getByText('Ethereum', { exact: true }).first().click({ timeout: 6000 }).catch(()=>p.getByText('Ethereum', { exact: true }).last().click({ timeout: 6000 }));
 await p.waitForTimeout(3000);
-await p.getByRole('button', { name: /^Buy$/ }).first().click({ timeout: 6000 }).catch(e=>print(String(e).slice(0,300)));
-await p.waitForTimeout(3000);
-await (await open('phone')).snap('phone-buy2');
-print(await (await open('phone')).snap('phone-buy3'));
+print(await t2.snap('phone-eth-ticket'));
