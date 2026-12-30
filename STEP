@@ -1,6 +1,5 @@
 t = await home('phone'); page = t.page;
-const d = page.getByRole('dialog',{name:'Buy 0.00238 BTC'});
-if (!await d.isVisible().catch(()=>false)) await page.getByText('42,000').first().tap();
-await d.getByRole('textbox',{name:/^At/}).fill('41000');
-await page.waitForTimeout(800);
-print((await d.ariaSnapshot()).slice(-500));
+await page.getByRole('button',{name:'Review the new price'}).tap();
+await page.waitForTimeout(1500);
+print((await page.locator('body').ariaSnapshot()).match(/- dialog[\s\S]{0,900}/)?.[0]?.slice(-900));
+print(await t.snap('phone-review'));
