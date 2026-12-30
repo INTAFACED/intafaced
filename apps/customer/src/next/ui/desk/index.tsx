@@ -750,19 +750,30 @@ function WorkspaceApp({
   );
   const recompare = useCallback(() => {
     if (!compared) return;
+    setChosen(null);
     go('desk', compared.before);
     popup('search', compared.words);
   }, [go, popup, compared]);
+  const stood = useRef<HTMLElement | null>(null);
   const review = useCallback(
     (draft: Draft, hold?: RowHold) => {
       if (p.mode === 'watching') {
         tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
         return;
       }
+      // The desk sleeps under the review and forgets where somebody stood. As in the search, only where the keyboard stood is returned to.
+      const on = document.activeElement;
+      if (on instanceof HTMLElement && on.closest('.workArea')) stood.current = on.matches(':focus-visible') ? on : null;
       show((current) => (current && typeof current === 'object' && 'draft' in current ? current : { draft, hold }));
     },
     [p, tell],
   );
+  useEffect(() => {
+    if (modal) return;
+    const to = stood.current;
+    stood.current = null;
+    if (to?.isConnected && (!document.activeElement || document.activeElement === document.body)) to.focus({ preventScroll: true });
+  }, [modal]);
   const signedIn = val(useFeed(p.who))?.as === 'person';
   // Whose desk this is no longer counts from the press on: nothing of it stays open meanwhile.
   const signOut = useMemo(
@@ -1022,6 +1033,7 @@ function WorkspaceApp({
                   accepted={(draft) => {
                     setAccepted(draft);
                     setChosen(null);
+                    stood.current = null;
                     limitTo(null);
                     instruct(null);
                   }}

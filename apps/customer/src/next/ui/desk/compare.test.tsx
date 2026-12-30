@@ -23,6 +23,7 @@ vi.mock('./boxes/Boxes', () => ({
       <>
         <output>{market}</output>
         <button type="button" data-review onClick={() => review({ ...buy, market })} />
+        <input aria-label="Amount" />
         <button type="button" data-sol onClick={() => go('desk', 'SOL-PERP')} />
       </>
     );
@@ -220,7 +221,11 @@ test('Enter opens the first, Escape leads out of the review and then back to the
   await press('Enter');
   expect(market()).toBe('ETH-PERP');
   expect(field()).toBeNull();
-  await act(async () => document.querySelector<HTMLButtonElement>('[data-review]')!.click());
+  const amount = document.querySelector<HTMLInputElement>('[aria-label=Amount]')!;
+  await act(async () => {
+    amount.focus();
+    document.querySelector<HTMLButtonElement>('[data-review]')!.click();
+  });
   await stands(() => expect(document.querySelector('dialog[open]')?.textContent).toContain('Review · Buy ETH futures'));
   // while the review is open Escape is its own
   await act(async () =>
@@ -228,6 +233,7 @@ test('Enter opens the first, Escape leads out of the review and then back to the
   );
   await stands(() => expect(document.querySelector('dialog[open]')).toBeNull());
   expect(market()).toBe('ETH-PERP');
+  expect(document.activeElement).toBe(amount);
   await press('Escape');
   await stands(() => expect(title()).toBe(BETTER));
   expect(field()!.value).toBe('compare btc eth');
@@ -243,6 +249,8 @@ test('a press opens either of the two, and one press in the foot leads back', as
   expect(back()!.textContent).toBe('Back to BTC and ETH Esc');
   await act(async () => back()!.click());
   await stands(() => expect(title()).toBe(BETTER));
+  // back where they began, so nothing leads there any more
+  expect(back()).toBeNull();
   await press('Enter', { ctrlKey: true });
   expect(market()).toBe('BTC-PERP');
   await act(async () => back()!.click());
