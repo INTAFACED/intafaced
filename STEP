@@ -1,8 +1,2 @@
-const pop=page.locator(':popover-open,[role=dialog]:visible').first();
-await pop.getByText('Isolated',{exact:true}).click({timeout:5000}); await t.draws(8);
-await pop.getByText('40×',{exact:true}).first().click({timeout:5000}); await t.draws(8);
-await page.keyboard.press('Escape');
-for (const w of [1024,1140]) { await page.setViewportSize({width:w,height:800}); await page.waitForTimeout(900); await t.draws(20);
- await t.snap('iso40-'+w);
- print(w, await page.evaluate(()=>{const h=document.querySelector('.panel.ticket > .head'),x=h.querySelector('.boxTabs'),m=x.querySelector('button[data-rest]'),r=m.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);const hr=h.getBoundingClientRect();return {text:h.innerText.replace(/\n/g,' '),head:Math.round(hr.width),tabs:`${x.clientWidth}/${x.scrollWidth}`,plusWhole:r.right<=x.getBoundingClientRect().right+0.5,hit:m.contains(hit),cut:[...h.querySelectorAll('*')].filter(e=>e.offsetWidth&&!e.closest('[popover]')&&(e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflow!=='visible'||e.getBoundingClientRect().right>hr.right+0.5)).map(e=>e.tagName+':'+e.innerText.slice(0,20))}}));
-}
+const ph=await home('phone'); await ph.page.waitForTimeout(800); await ph.go('/trade').catch(e=>print('go: '+e.message.slice(0,80))); await ph.draws(20); await ph.snap('trade');
+print(await ph.page.evaluate(()=>({desk:document.querySelectorAll('.boxTabs').length,w:innerWidth,buttons:[...document.querySelectorAll('button')].filter(b=>b.offsetWidth).map(b=>b.innerText.trim().replace(/\n/g,' ')).filter(Boolean).slice(0,30).join(' | ')})));
