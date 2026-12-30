@@ -1,11 +1,9 @@
-globalThis.PR = print; const { l, h } = W;
-await W.rpc('eth_sendRawTransaction', [W.raw]); W.raw = null; await kit.wait(1500);
-await W.tap(h, 'Look at it again'); let was = ''; for (let i = 0; i < 12; i++) { await kit.wait(1000); const s = (await W.said(h)).slice(0, 300); if (s !== was) print('phone', i + 1, s); was = s; if (/second one/.test(s)) break; } await h.snap('p-second');
-await W.tap(l, 'Look at it again'); await kit.wait(5000); print('mac', (await W.said(l)).slice(0, 300)); await l.snap('m-second');
-await W.tap(l, 'Order it again anyway'); await kit.wait(1500); print('mac anyway', (await W.said(l)).slice(0, 200)); await W.tap(h, 'Check it'); await kit.wait(1500); print('phone check', (await W.said(h)).slice(0, 200));
+globalThis.PR = print; const { l, h } = W; await W.pend(l);
+print('phone now', (await W.said(h)).slice(0, 120)); await W.tap(h, 'Check it'); await kit.wait(1500); print('phone check', (await W.said(h)).slice(0, 200));
+await W.start(l, 'Buy'); await W.tap(l, 'Regularly'); await W.fill(l, /You pay/, '40'); await kit.wait(1200); await W.tap(l, /^12 times/).catch(() => {}); await W.tap(l, /^Review/); await kit.wait(5000); print('mac', (await W.said(l)).slice(0, 300)); await l.snap('m-second');
+await W.tap(l, 'Order it again anyway'); await kit.wait(1500); print('mac anyway', (await W.said(l)).slice(0, 200));
 await W.start(h, 'Buy'); await W.tap(h, 'Regularly'); await W.fill(h, 'You pay', '41'); await kit.wait(800); await W.tap(h, /^Review/); await kit.wait(5000); print('phone other', (await W.said(h)).slice(0, 200));
-// a stop on its way, the same on both sizes
-let n = 0; await l.page.route(/wallet-provider\/client\/sendtx/, async (r) => { n++; if (n === 2) void W.grab(); return r.continue(); });
+let n = 0; W.held = []; await l.page.route(/wallet-provider\/client\/sendtx/, async (r) => { n++; if (n === 2) void W.grab(); return r.continue(); });
 await W.start(l, 'Sell'); await W.tap(l, 'If it falls'); await W.fill(l, /You sell/, '1'); await W.fill(l, /falls to/, '2650'); await kit.wait(1000); await W.go(l, 'm-stopHeld', /^Hold to sell/, 6); print(n, W.held);
 await W.start(h, 'Sell'); await W.tap(h, 'If it falls'); await W.fill(h, 'You sell', '1'); await W.fill(h, /falls to/, '2650'); await kit.wait(800); await W.tap(h, /^Review/); await kit.wait(5000); print('phone stop', await W.said(h));
-await W.rpc('eth_sendRawTransaction', [W.raw]); W.raw = null; await kit.wait(1500); await W.tap(h, 'Look at it again'); await kit.wait(6000); print('phone stop, through', (await W.said(h)).slice(0, 300)); await W.now('end');
+await W.out(l); globalThis.L2 = await home('laptop').catch((e) => String(e).slice(0, 200)); print('laptop again', typeof L2 === 'string' ? L2 : L2.page.url());
