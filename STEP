@@ -51,11 +51,10 @@ const selectedETH=async()=>{await one.and(page.getByRole('form',{name:'Order for
 const reviewETH=async name=>{await page.locator('dialog[open] .confirmFoot button:enabled').waitFor({timeout:4000});await W(85);const words=await txt(dial);print(name,words,await inspected());check(/Buy ETH futures/.test(words)&&/0.0816 ETH at 2,901/.test(words)&&/2,803/.test(words)&&!/BTC/.test(words),'correct ETH review with retained stop');await t.snap(name)};
 const leave=async name=>{await K('Escape',360);print('first Escape',await inspected());await selectedETH();await K('Escape',350);await repeat();await values('BTC','731','51234','53789');check(await one.getByLabel('Post only').isChecked(),'BTC post only retained');print('second Escape',await inspected());await snapshot(name)};
 try{
-await repeat();await values('BTC','731','51234','53789');print('entry',await inspected());await trace('baseline');
-await holdEnter();const selectEvents=await trace('holding selection, ms');print('after selection hold',await inspected());await selectedETH();
-check(selectEvents.filter(([,v])=>v.includes('repeat ')).length===14&&!selectEvents.some(([,v])=>v.startsWith('form submit')),'14 real repeats while selecting, no form submission');
-await snapshot('05-selected');await trace('before opening review');
-await holdEnter();const events=await trace('holding direct review Enter, ms');await reviewETH('06-direct-review');
-check(events.filter(([,v])=>v.includes('repeat ')).length===14&&events.filter(([,v])=>v.startsWith('form submit')).length===1,'14 real repeats, exactly one form submitted to review');await leave('07-direct-return');
+await repeat();print('start',await inspected());await trace('baseline');await K('Enter',150);await selectedETH();print('chosen',await inspected());await trace('selection');
+await K('Shift+q',220);print('size',await inspected());await trace('Focus size time');
+check(await field('Size').evaluate(e=>e===document.activeElement),'focus on ETH Size');await snapshot('08-size');
+await holdEnter();const events=await trace('holding Enter in Size, ms');await reviewETH('09-focus-review');
+check(events.filter(([,v])=>v.includes('repeat ')).length===14&&events.filter(([,v])=>v.startsWith('form submit')).length===1,'14 real repeats, one review request');await leave('10-focus-return');
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
