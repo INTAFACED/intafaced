@@ -48,9 +48,32 @@ export const heldBack = ({ market, since }: Held): Refusal => ({
 /** Said of the order that was asked for when something before it stopped: true while that is on its way, after a reload and for good. */
 export const UNSENT = 'Your order has not been sent.';
 export const before = (went: readonly string[]): string[] => (went.length > 0 ? ['This did go through before it:', ...went] : []);
+/** A refusal says "that order", so it is kept apart from the one that has no answer. */
+export const notBefore = (failed: readonly string[]): string[] =>
+  failed.length > 0 ? ["This didn't go through before it:", ...failed] : [];
 
-/** One step by a name of its own. */
-export function nameOf(step: Step, market: string): string {
+/** Some of the orders that one press cancels, where the exchange takes only so many at once. */
+const cancelOf = (many: number, market: string, other = ''): string =>
+  `The cancel of ${many} ${other}${coinOf(market)} order${many === 1 ? '' : 's'}`;
+const asksCancel = (step: Step): number => (step.do === 'act' && step.asked ? step.gone.length : 0);
+/** Said of the cancels that were still to come: each is a signature of its own, and none of them goes out by itself. */
+export function uncancelled(later: readonly Step[], market: string): string[] {
+  const many = later.reduce((sum, step) => sum + asksCancel(step), 0);
+  return many > 0 ? [`${cancelOf(many, market, 'other ')} wasn't sent.`] : [];
+}
+/** Said after the name of a cancel of several orders. */
+const SOME_GONE = 'did reach the exchange, but not every order was gone when we looked. Check your open orders.';
+/** What was cancelled may have filled a moment before. `name`: how that step was called while it had no answer. */
+function goneWords(name: string, market: string): string {
+  const what = /^The cancel of (.+)$/s.exec(name)?.[1]?.replace(/^y/, 'Y');
+  return what && /^\d+ .+ orders$/.test(what)
+    ? `${what} no longer wait at the exchange. Each of them was cancelled, or it filled first.`
+    : `${what ?? `What was to be cancelled in ${coinOf(market)}`} no longer waits at the exchange. It was cancelled, or it filled first.`;
+}
+
+/** One step by a name of its own. `steps`: all of its press. */
+export function nameOf(step: Step, market: string, steps: readonly Step[] = []): string {
+  if (asksCancel(step) > 0 && steps.filter((one) => asksCancel(one) > 0).length > 1) return cancelOf(asksCancel(step), market);
   const coin = coinOf(market);
   if (step.rung) return rungName(step.rung);
   if (step.moves && step.do !== 'keep')
@@ -200,6 +223,9 @@ function endOf(
     // One of a ladder that arrived may be over already. What is there is never said to wait, and nothing is said to be bought.
     if (found.is === 'reached' && !name.startsWith('The') && didNothing(found.order))
       return `${name} did reach the exchange and is over since: nothing of it was bought or sold.${rest}`;
+    // A cancel that never arrived looks just like this once its order has filled. Whoever believes it was cancelled places another one, and holds both.
+    if (found.is === 'reached' && found.gone && name.startsWith('The cancel')) return `${goneWords(name, market)}${rest}`;
+    if (found.is === 'reached' && found.some) return `${name} ${SOME_GONE}${rest}`;
     // An order that is there without its stop is never told as one that simply arrived.
     if (found.is === 'reached') return `${[`${name} did reach the exchange.`, ...lacks].join(' ')}${rest}`;
     if (found.is === 'elsewhere') return `${name} ${FORMER_EXCHANGE}${rest}`;
@@ -221,6 +247,7 @@ function endOf(
   // A cancel that never arrived looks just like this once its order has filled, so it is told by what is known: that nothing waits any more.
   if (!order && found.gone)
     return `What you cancelled in ${coin} no longer waits at the exchange. It was cancelled, or it filled first.${unsent}`;
+  if (!order && found.some) return `What you cancelled in ${coin} ${SOME_GONE}${unsent}`;
   if (!order) return `What was sent in ${coin} did reach the exchange.${unsent}`;
   // One that may wait doesn't end because the price moved: it was cancelled, such as by the press itself when the exchange turned its stop down.
   if (didNothing(order) && !(order.status === 'canceled' && order.timeInForce !== 'IOC'))

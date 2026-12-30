@@ -41,7 +41,7 @@ import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, type Facts, type Frees } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
-import { carriedBy, evenAt, leaves, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
+import { carriedBy, evenAt, leaves, ourWayOut, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
 
 /** A problem with the stable code it is reported under. */
@@ -976,7 +976,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   const bps = wayOutBps(f);
   const book = best && { bestBid: best.bid, bestAsk: best.ask };
   /** What this order itself pays: less when it waits in the book. */
-  const own = rests ? dec(openingFeeBps(market, 'limit', side, price, book, status.builder?.feeBps ?? null)) : bps;
+  const own = rests ? dec(openingFeeBps(market, 'limit', side, price, book, ourWayOut(f))) : bps;
   const sum = stillOf(f.soFar, position);
   const brings = own === null ? null : leaves(position, size, at, own);
   const earns = brings === null ? null : { amount: str(whole && sum ? add(dec(sum.net)!, brings) : brings), whole: whole && sum !== null };
@@ -1309,7 +1309,8 @@ export function onceAdded(
   const { parts, bare } = metFirst({ side: held.side, size: str(of) }, exits, role === 'stop_loss' ? 'stop' : 'target', end);
   const closes = sub(of, bare);
   const first = parts[0]?.at ?? null;
-  const [sum, bps, inBps] = [stillOf(f.soFar, held), wayOutBps(f), dec(added.inBps)];
+  // Whoever adds to a trade has agreed to our fee of now by then, so all of it leaves at that.
+  const [sum, bps, inBps] = [stillOf(f.soFar, held), wayOutBps({ market: f.market, status: f.status }), dec(added.inBps)];
   if (!sum || bps === null || inBps === null || closes <= ZERO) return { closes, of, first, whole: null, rest: null, part: null };
   const long = held.side === 'long';
   const worth = had * from + sumOf(more.map((one) => one.size * one.price));

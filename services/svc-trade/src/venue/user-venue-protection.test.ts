@@ -95,6 +95,7 @@ function stubVenue(best: { bid: Amount | null; ask: Amount | null }, mark: Amoun
       asked.previews += 1;
       return { venueId, value: { role: 'taker' }, asOf: at() };
     },
+    builderFeeApproval: async () => ({ venueId, value: a('1'), asOf: at() }),
     prepare: async (account: unknown, s: unknown, intent: VenueIntent): Promise<PreparedVenueAction> => {
       asked.prepares += 1;
       return {

@@ -15,7 +15,7 @@ import { Made, swapped } from '../columns/home.tsx';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { Rest, sinceWhen } from '../columns/rest.tsx';
 import { Did, Why, summed, useGap } from '../columns/state.tsx';
-import { lastOf, madeBy, onlyFee, partOf } from '../columns/trade-line.ts';
+import { WHOLE_TRADE, lastOf, madeBy, onlyFee, partOf, tellsWhole } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
 import { saidOf } from './add.tsx';
@@ -85,6 +85,10 @@ export function ActivityRoom(): JSX.Element {
     if (by.at(-1)?.name !== n) by.push({ name: n, rows: [] });
     by.at(-1)!.rows.push(r);
   }
+  const fromBefore = (l: Told, at: number): boolean => {
+    const t = l.trade ? byId.get(l.trade) : undefined;
+    return !!t && t.openedAt < new Date(at).setHours(0, 0, 0, 0) && tellsWhole(l, t, partOf(l, t, last.has(l.id)));
+  };
   const own = what === 'all' || what === 'trades',
     /** What each day came to, as the engine says it: its lines leave out what a transfer cost, and those of trades the funding too. */
     made = useMemo(() => new Map((kept?.days ?? []).map((d) => [new Date(d.at).toDateString(), d])), [kept]);
@@ -170,6 +174,8 @@ export function ActivityRoom(): JSX.Element {
           // Until the day's own figure is read, no other one stands in its place. Only funding is the sum of its lines, once all of them are here.
           booked = own ? made.get(new Date(d.rows[0]!.at).toDateString()) : undefined,
           alone = whole && d.rows.length === 1 ? booked : undefined,
+          // The day above says what it brought itself, and a trade from before it says all of what it made.
+          before = own && d.rows.some(({ of }) => fromBefore(of[0]!, d.rows[0]!.at)),
           sum = own ? booked?.cents : what === 'funding' && whole ? summed(d.rows.flatMap((r) => r.of)) : null;
         return (
           <Pane key={d.name} className="dayof" label={d.name}>
@@ -195,6 +201,7 @@ export function ActivityRoom(): JSX.Element {
                 />
               ),
             )}
+            {before ? <p className="words">{WHOLE_TRADE}</p> : null}
           </Pane>
         );
       })}
