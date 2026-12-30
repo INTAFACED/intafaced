@@ -3,10 +3,19 @@ await page.unroute('**/api/v1/venue/submit');
 await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(2500);
 const need = page.locator('button.need');
 const list = async () => (await need.allInnerTexts()).map((x) => x.replace(/\n+/g, ' '));
-await page.route('**/api/v1/venue/submit', (r) => { let k=''; try { k = String(JSON.parse(r.request().postData()).actionKey).split(':')[0]; } catch {} print('held back submit of kind', k); return r.abort(); });
-const res = await t.long('BTC', 200, { stop: false }).then((x) => 'done: ' + x, (e) => 'err: ' + e.message);
-print(String(res).slice(0, 500));
-await t.snap('p-sheet-after');
-for (let i = 0; i < 4; i++) { const x = page.getByRole('button', { name: 'Close this page' }); if (!(await x.count())) break; await x.last().click().catch(() => {}); await page.waitForTimeout(500); }
-await t.go('/'); await page.waitForTimeout(1500);
-print('home', await list());
+const shut = async () => { for (let i = 0; i < 4; i++) { const x = page.getByRole('button', { name: 'Close this page' }); if (!(await x.count())) break; await x.last().click().catch(() => {}); await page.waitForTimeout(400); } };
+let drop; const held = [];
+await page.route('**/api/v1/venue/submit', (r) => { print('submit kept waiting'); held.push(r); });
+const seen = page.waitForRequest('**/api/v1/venue/submit', { timeout: 60000 }).catch(() => null);
+const run = t.long('BTC', 200, { stop: false }).then((x) => 'done: ' + x, (e) => 'err: ' + e.message.slice(0, 80));
+await seen; await page.waitForTimeout(800);
+await t.snap('p-a-sending');
+await shut();
+await t.snap('p-b-after-close');
+await t.go('/').catch((e) => print('go', e.message.slice(0, 80)));
+await page.waitForTimeout(1000);
+print('home while unanswered', await list(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,60}(needs you|need you|no answer|sending).{0,80}/i)?.[0]);
+await t.snap('p-c-home-pending');
+for (const r of held.splice(0)) await r.abort();
+for (let i = 0; i < 12; i++) { await page.waitForTimeout(4000); const l = await list(); print((i+1)*4 + 's', l); if (l.some((x) => /through/.test(x))) break; }
+await t.snap('p-d-home-answered');
