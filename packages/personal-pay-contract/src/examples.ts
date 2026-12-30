@@ -6,6 +6,8 @@ import type { Bill, Link, Lookup, Outcome, Overview, Payment, PaymentState, Pers
 
 const T0 = '2026-12-30T04:00:00.000Z';
 const day = (n: number) => new Date(Date.parse(T0) + n * 86_400_000).toISOString();
+/** A payment that is made now can be taken for this long. */
+const HOUR = new Date(Date.parse(T0) + 3_600_000).toISOString();
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const TOKEN = '0x0000000000000000000000000000000000005dc0';
 const ME = '0x1111111111111111111111111111111111111111';
@@ -34,7 +36,7 @@ export const payment = (n: number, state: PaymentState, more: Partial<Payment> =
   reminders: null,
   bill: null,
   repeatId: null,
-  payBefore: day(1),
+  payBefore: HOUR,
   transaction: state === 'arrived' || state === 'paid' ? transaction(n) : null,
   can: state === 'to_sign' ? ['sign'] : state === 'sending' || state === 'planned' ? ['stop'] : [],
   createdAt: T0,
@@ -84,7 +86,7 @@ export const toSign = (n: number): ToSign => ({
       to: NINA,
       value: '20000000',
       validAfter: '0',
-      validBefore: String(Date.parse(day(1)) / 1000),
+      validBefore: String(Date.parse(HOUR) / 1000),
       nonce: `0x${'ab'.repeat(32)}`,
     },
   },
@@ -154,7 +156,7 @@ const repeatOf = (n: number, state: Repeat['state'], states: readonly PaymentSta
       repeatId: id(n),
       amount: '10',
       note: 'Piano lessons',
-      payBefore: day(7 * (i + 1)),
+      payBefore: day(7 * i + 3),
       can: [],
     }),
   })),
@@ -181,6 +183,7 @@ const linkOf = (n: number, state: Link['state'], more: Partial<Link> = {}): Link
   note: 'For you',
   from: me,
   collectedBy: null,
+  claimKey: '0x3333333333333333333333333333333333333333',
   waitsFor: null,
   openUntil: day(7),
   transaction: ['open', 'leaving', 'collected', 'returned'].includes(state) ? transaction(n) : null,
@@ -200,7 +203,7 @@ export const links: readonly Link[] = [
   linkOf(96, 'returned'),
 ];
 /** As somebody else sees it who opened it. */
-export const linkForMe: Link = linkOf(97, 'open', { from: nina, can: ['collect'] });
+export const linkForMe: Link = linkOf(97, 'open', { from: nina, claimKey: null, can: ['collect'] });
 
 /** Every answer to "what happened with this id?". */
 export const outcomes: Record<'never_came' | 'unsigned' | 'on_its_way' | 'arrived' | 'paid' | 'stopped' | 'link_open', Outcome> = {
