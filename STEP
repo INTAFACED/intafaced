@@ -1,6 +1,6 @@
-await page.getByText('Buy ETH for $100 at $1,500').filter({visible:true}).first().click(); await page.waitForTimeout(3000);
-const d=page.getByRole('dialog').last();
-const stop = (await d.count()? d : page).getByRole('button',{name:/^Stop it|^Hold to stop/}).filter({visible:true}).first();
-print('stop', await stop.count()); await stop.click(); await page.waitForTimeout(2000);
-print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30).replace(/\n/g,' ')).filter(x=>/Stop|Hold|Sign/i.test(x)).join(' | ')));
-await page.waitForTimeout(8000); print((await (await d.count()? d : page.locator('body')).innerText()).replace(/\s+/g,' ').slice(-300));
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000);
+const box = page.getByRole('combobox',{name:'Search or say what to do'}).filter({visible:true}).first();
+await box.fill('stop everything'); await page.waitForTimeout(1200);
+await page.getByRole('option',{name:/Stop what trades by itself/}).click(); await page.waitForTimeout(12000);
+const y=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(y.slice(y.indexOf('What trades without you'), y.indexOf('What trades without you')+300));
+await t.snap('stop-after-ended');
