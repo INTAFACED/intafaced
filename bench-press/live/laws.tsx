@@ -4984,6 +4984,34 @@ it('the desk: what stands beside a row under a resting hand goes with Escape', a
   await settle();
   expect([seen > before, n() < seen]).toEqual([true, true]);
 });
+// Catches: the search's second key and the button that keeps “what if” doing nothing or what Enter does; both stand beside the first answer, which every other law takes.
+it('Mac: Enter with Ctrl takes the other answer, and “Keep it so” does what Enter does', async () => {
+  const way = wayBack(),
+    url = (): string => way.steps[way.at]!.url;
+  await show(PRODUCTS[0]![1](plugOf()));
+  const after = async (words: string, more: KeyboardEventInit | null): Promise<string> => {
+    const field = await ask('Mac', words);
+    if (more) await key(field, 'Enter', more);
+    else await press(here('.price-keep')[0]!);
+    await settle();
+    const out = `${url()} ${inSight()}`;
+    await leaveSearch('Mac');
+    return out;
+  };
+  for (const [words, first, other] of [
+    ['btc or eth?', '/coin/BTC', '/coin/ETH'],
+    ['eth', '/coin/ETH', '/home'],
+  ] as const)
+    expect([words, (await after(words, {})).split(' ')[0], (await after(words, { ctrlKey: true })).split(' ')[0]]).toEqual([
+      words,
+      first,
+      other,
+    ]);
+  const falls = 'what if everything falls 10%',
+    was = `${url()} ${inSight()}`,
+    kept = await after(falls, {});
+  expect([kept !== was, await after(falls, null)]).toEqual([true, kept]);
+});
 // Catches: a distance under the stop or the target that writes nothing, the same as its neighbour or into the other field; they stand there only while the field has the keyboard.
 it('the desk: each distance under a field writes its own price there', async () => {
   await show(desk(<>{parts.filter((x) => x.kind === 'ticket').map(boxed)}</>, plugOf()));
@@ -6086,25 +6114,4 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(3);
-});
-
-it('dbg', async () => {
-  const out: string[] = [];
-  const way = wayBack();
-  await show(PRODUCTS[0]![1](plugOf()));
-  const url = (): string => way.steps[way.at]!.url;
-  for (const w of ['btc or eth?', 'eth', 'btc', 'sol']) for (const more of [{}, { ctrlKey: true }]) {
-    const f = await ask('Mac', w); opened.length = 0;
-    const had = url();
-    await key(f, 'Enter', more); await settle();
-    out.push(`${w}: ${had} ${url()} ${JSON.stringify(opened)} ${inSight().length} ${wordsOf(lies() ?? document.createElement('b')).slice(0, 80)}`);
-    await leaveSearch('Mac');
-  }
-  const f = await ask('Mac', 'what if everything falls 10%');
-  const st = () => `${here('.price-keep').length} ${here('.found').length} ${url()} ${wordsOf(box).length} ${wordsOf(box).slice(0, 120)}`;
-  out.push(st());
-  await key(f, 'Enter'); await settle(); out.push(st());
-  await leaveSearch('Mac'); await ask('Mac', 'what if everything falls 10%'); 
-  await press(here('.price-keep')[0]!); await settle(); out.push(st());
-  expect(out).toEqual([]);
 });
