@@ -1,5 +1,11 @@
-await page.setViewportSize({width:1680,height:1024})
-await t.go('/trade/futures')
-print(await page.evaluate(()=>[document.documentElement.dataset.try??'normal',location.pathname,document.querySelector('form[aria-label^=Order]')?.getAttribute('aria-label'),document.body.innerText.includes('TEST')]))
-print((await page.locator('body').innerText()).split('\n').filter(s=>/play|open orders|no orders|no open|positions|practice|allow trading|10,000/i.test(s)).slice(0,18))
-print(await t.long('ETH',300,{stop:2930,send:false}))
+print(kit.bookLine(await kit.venueBook(user)))
+await page.keyboard.press('Escape')
+await kit.allowTrading(t)
+print(await t.long('ETH',300,{stop:2930,leverage:5,send:false}))
+print((await page.getByRole('dialog').last().innerText({timeout:1200}).catch(()=>'' )).slice(0,530))
+await page.keyboard.press('Escape')
+for(const phrase of ['long ETH $300 stop 2930','long ETH, $300, stop 2,930','long ETH 10% 5x no stop','long ETH risk $50 stop 2930']){
+ print([phrase,(await t.ask(phrase)).slice(0,330)])
+ await page.keyboard.press('Shift+Escape')
+}
+print(kit.bookLine(await kit.venueBook(user)))
