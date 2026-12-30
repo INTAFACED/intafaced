@@ -1,0 +1,4 @@
+await t.settle?.();
+print(await page.locator('nav').first().innerText().catch(e=>e.message));
+print((await page.locator('body').innerText()).slice(0,1500));
+print(Object.keys(kit).join(' '));
