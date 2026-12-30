@@ -1,8 +1,0 @@
-await page.getByRole('textbox',{name:'Sell if it falls to $'}).fill('50000'); await kit.wait(800);
-await page.getByRole('button',{name:'Review Enter'}).click(); await kit.wait(2000);
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-3));
-const h=page.getByRole('button',{name:/^Hold/}); await h.hover(); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(6000);
-await t.snap('auto-sell-set');
-await page.goto('https://app.local-test.invalid/uc/account'); await kit.wait(5000); await page.getByText('The money here').first().click(); await kit.wait(2000);
-print((await page.locator('.y-form').first().innerText()).replace(/\s+/g,' '));
-print('begin off:', await page.getByRole('button',{name:'Begin again with $10,000'}).isDisabled(), 'back off:', await page.getByRole('button',{name:/^Bring back/}).first().isDisabled());
