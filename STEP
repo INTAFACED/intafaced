@@ -1,13 +1,6 @@
 const { h, b, c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
-print('h:', (await kit.squash(h.page.locator('body'))).match(/Money you moved.*/)?.[0].slice(0,300));
-await h.page.reload(); await kit.settlePage(h.page); await kit.wait(2000); print('h after reload:', (await kit.squash(h.page.locator('body'))).match(/Money you moved.*/)?.[0].slice(0,300));
-await h.page.getByRole('button', { name: 'Pay', exact: true }).tap(); await kit.wait(1000);
-const d = h.page.getByRole('dialog').last();
-await d.getByRole('button', { name: 'By link' }).tap(); await d.getByRole('textbox').first().fill('15'); await kit.wait(1200);
-await d.locator('.f-go .go').tap(); await kit.wait(3000);
-await h.page.getByRole('button', { name: /^Hold to make/ }).last().click({ delay: 1300 }); await kit.wait(14000); await h.snap('linkmade'); print('link', await top(h));
-await h.page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
-await h.page.getByRole('button', { name: 'Copy', exact: true }).tap(); await kit.wait(500);
-P.link = await h.page.evaluate(() => navigator.clipboard.readText()); print('copied', P.link.length);
-await c.page.context().clearCookies(); await c.page.goto(P.link); await kit.settlePage(c.page); await kit.wait(1500); print('signed out at', c.page.url().replace(/#.*/, '#…')); await c.snap('outlink'); print(await kit.pressable(c.page));
-await kit.signIn(c, P.whoc); await kit.settlePage(c.page); await kit.wait(3000); await c.snap('in'); print('signed in', c.page.url().replace(/#.*/, '#…'), await top(c));
+await c.page.getByRole('button', { name: 'Take $15' }).last().click(); await kit.wait(1500); print('take', await top(c)); await kit.wait(14000); await c.snap('took'); print('later', await top(c));
+print('link gone', await c.page.evaluate(() => sessionStorage.getItem('if.pay.link') === null));
+const o = await h.page.evaluate(async () => { const r = await fetch('/api/people-pay/v1/overview', { headers: { authorization: 'x' } }); return [r.status, (await r.text()).slice(0, 200)]; }); print(o);
+P.resp = []; h.page.on('response', async (r) => { if (/people-pay/.test(r.url())) P.resp.push([r.url().replace(/.*people-pay/, ''), r.status(), (await r.text().catch(() => '')).slice(0, 6000)]); });
+await h.page.reload(); await kit.settlePage(h.page); await kit.wait(3000); for (const r of P.resp) if (/overview/.test(r[0])) print(r);
