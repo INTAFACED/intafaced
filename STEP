@@ -1,3 +1,5 @@
 const p = await home('phone'); const P = p.page;
-await P.getByText('Who may act for you').first().click(); await P.waitForTimeout(5000);
-print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1200)); print((await P.getByRole('button').allInnerTexts()).filter(x=>/freeze|got in/i.test(x)));
+const box = P.getByRole('combobox',{name:'Search or say what to do'});
+await box.click(); await box.fill('freeze everything'); await P.waitForTimeout(4000);
+await p.snap('freeze-ask');
+print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,500)); print((await P.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,8));
