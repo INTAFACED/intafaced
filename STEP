@@ -1,4 +1,24 @@
 t = await home('phone'); page = t.page;
-await t.go('/money').catch(e=>print(e.message.slice(0,200)));
-await page.waitForTimeout(3000);
-print((await page.locator('button:visible').evaluateAll(a=>a.map(x=>x.innerText.replace(/\n/g,' ').slice(0,40)).filter(Boolean).join(' / '))).slice(0,900));
+const h = 'trader_055ea19db4fe';
+const btn = () => page.locator('button:visible').filter({ hasText: /^(Ask @|Ask \d|Say how much)/ }).last();
+const run = async (label) => {
+  for (const v of ['12.345', '12.3456', '12.34', '0', '']) {
+    await page.locator('input[inputmode="decimal"]:visible').first().fill(v);
+    await page.waitForTimeout(700);
+    const b = btn(); const n = await b.count();
+    const note = (await page.locator('body').innerText()).match(/[^\n]*(part of a cent|This can be)[^\n]*/)?.[0] ?? '';
+    print(label, JSON.stringify(v), '->', n ? (await b.innerText()).replace(/\n/g,' ') : '(no button)', n ? ((await b.isDisabled()) ? '(off)' : '(on)') : '', note);
+    if (v === '12.345' || v === '12.34') await t.snap(`${label}-${v.replace('.','')}`);
+  }
+};
+for (const tab of ['Ask', 'Split']) {
+  await t.go('/money'); await page.waitForTimeout(1500);
+  await page.locator('button:visible').filter({ hasText: new RegExp(`^${tab}$`) }).first().click();
+  await page.waitForTimeout(1500);
+  await page.getByPlaceholder(/@handle/).first().fill(h);
+  await page.waitForTimeout(3500);
+  await page.getByText('@' + h).first().click();
+  await page.waitForTimeout(1500);
+  await run(`phone-${tab}`);
+  await page.keyboard.press('Escape');
+}
