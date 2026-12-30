@@ -1,2 +1,7 @@
-print('B?', typeof globalThis.B, globalThis.BW?.handle ? 'has' : 'no');
-if (globalThis.B) { await B.draws(5); print((await B.page.locator('body').innerText()).slice(0, 900)); }
+await t.go('/money'); await t.draws(10);
+let x = await page.locator('body').innerText();
+print(x.slice(x.indexOf('From outside'), x.indexOf('What moved')));
+await t.snap('money-a');
+await page.getByRole('button', { name: /Pay somebody/ }).first().click(); await t.draws(20);
+print((await page.locator('body').innerText()).slice(-700));
+await t.snap('pay-form');
