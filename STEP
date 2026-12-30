@@ -1,8 +1,16 @@
+t = await home('phone');
 const p = t.page, nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const text = async (l) => (await l.innerText()).replace(/\s+/g, ' ');
 globalThis.dropped = 0;
+await p.unroute('**/venue/submit').catch(() => {});
 await p.route('**/venue/submit', (r) => (globalThis.dropped++, r.abort('connectionfailed')));
-await p.getByRole('button', { name: /^Cancel it/ }).last().tap();
+const cancel = p.getByRole('button', { name: /^Cancel it/ }).last();
+if (!(await cancel.isVisible().catch(() => false))) {
+  await t.go('/home');
+  await p.locator('[aria-label="Comes next"]').first().getByRole('button').filter({ hasText: 'BTC' }).first().tap();
+  await nap(1500);
+}
+await cancel.tap();
 await nap(2500);
 print('REVIEW', await text(p.getByRole('dialog').last()));
 const hold = p.getByRole('button', { name: /^(Hold to|Cancel the order)/ }).last();
