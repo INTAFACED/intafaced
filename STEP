@@ -1,10 +1,4 @@
 page.setDefaultTimeout(6000);
-const d = () => page.getByRole('dialog').last();
-const txt = async (n=700) => (await d().innerText()).replace(/\n+/g,' | ').slice(-n);
-const hold = async (name) => { const b = d().getByRole('button', { name }).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
-await hold(/Hold to sell/); await page.waitForTimeout(18000);
-print(await txt()); await t.snap('stop-done');
-await page.keyboard.press('Escape'); await t.go('/money'); await page.waitForTimeout(4000);
-const s = await page.locator('body').innerText(); const k0 = s.indexOf('From your wallet'); print(s.slice(k0, k0+700));
-await t.snap('money-three');
-print((await page.getByRole('button').filter({visible:true, hasText: /allows|12 times|falls|at \$/}).allInnerTexts()).join(' || '));
+await page.getByRole('button', { name: /What it allows/ }).filter({visible:true}).first().click(); await page.waitForTimeout(4000);
+const s = await page.locator('body').innerText(); const dl = page.getByRole('dialog'); print(((await dl.count()) ? await dl.last().innerText() : s.slice(-2500)).replace(/\n+/g,' | ').slice(0,2200));
+await t.snap('allows');
