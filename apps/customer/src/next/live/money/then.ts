@@ -13,6 +13,7 @@ import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type 
 import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
+import { countsAs, unexplained } from './coins';
 import { copyReadAt } from './copied';
 import type { Have } from './have';
 import { coinsBehind, have, holdings as own } from './index';
@@ -338,14 +339,8 @@ const spent = (get: Get, holdings: readonly Holding[]): boolean =>
   holdings.some((one) => one.where === 'spending' && !one.onItsWay && positive(dec(one.value) ?? ZERO) > dec('1')!);
 
 /** The moves don't come to what lies there: somebody else sent something, it was there before it was theirs, or a list is behind. */
-function isUnlisted(place: 'protected' | 'ideas', holdings: readonly Holding[], moved: readonly Moved[]): boolean {
-  const left = new Map<string, Scaled>();
-  const put = (asset: string, amount: Scaled) => void left.set(asset, add(left.get(asset) ?? ZERO, amount));
-  for (const one of holdings) if (one.where === place && !one.onItsWay && one.value !== null) put(one.asset, dec(one.amount) ?? ZERO);
-  if (left.size === 0) return false;
-  for (const { legs } of moved) for (const leg of legs) if (leg.where === place) put(leg.asset, -leg.amount);
-  return [...left.values()].some((one) => one !== ZERO);
-}
+const isUnlisted = (place: 'protected' | 'ideas', holdings: readonly Holding[], moved: readonly Moved[]): boolean =>
+  [...unexplained(place, holdings, moved).values()].some((one) => one !== ZERO);
 
 const usesSpending = perObject((moved: readonly Moved[]) => moved.some((one) => one.legs.some((leg) => leg.where === 'spending')));
 
@@ -534,7 +529,7 @@ function groundNow(key: string, firstOnly: boolean) {
         ? [{ where: 'trading', asset: now.value.asset, amount: equity }]
         : lying.flatMap((one) => {
             const value = dec(one.value);
-            return value === null ? [] : [{ where: one.where, asset: one.asset, amount: dec(one.amount) ?? ZERO, value }];
+            return value === null ? [] : countsAs(one, value, () => unexplained(one.where, holdings, moved));
           });
     // a coin that is only known by its name never has a price, and no move of it counts
     const unpriced = seen.value.gaps.flatMap(({ id, where, asset }) =>

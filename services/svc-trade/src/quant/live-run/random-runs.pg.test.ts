@@ -623,6 +623,17 @@ class Story {
       );
   }
 
+  /** At the exchange itself, or with another app of theirs. */
+  private async takesPermissionAway() {
+    const subAccount = this.r.one(await this.places());
+    const [agent] = subAccount ? (await this.really(() => this.w.venue.agents({ ...this.w.main, subAccount }))).value : [];
+    if (!subAccount || !agent) return;
+    this.count('taken away');
+    await this.asks(`by hand: the permission on ${subAccount.slice(0, 6)} is taken away`, () =>
+      this.w.press({ kind: 'revoke_agent', agentAddress: agent.address }, subAccount, this.on),
+    );
+  }
+
   private async limits(run: MyRun) {
     const { asked } = run;
     const limits = { ...asked.limits, dailyLoss: this.r.one(['5', '50', '150'])!, totalLoss: this.r.one(['20', '300', '300'])! };
@@ -705,7 +716,7 @@ class Story {
     }
     if (roll <= 66) return this.alert(r.one(this.runs.filter((one) => one.key !== null && one.over === null)) ?? run);
     if (roll <= 72) return this.trades();
-    if (roll <= 74) return this.movesByHand();
+    if (roll <= 74) return r.is(0.25) ? this.takesPermissionAway() : this.movesByHand();
     if (roll <= 78) return this.price();
     if (roll <= 84) return this.pass(r.one([SECOND, 5 * SECOND, 25 * SECOND, 70 * SECOND, 6 * MINUTE, 6 * MINUTE, 3 * 60 * MINUTE])!);
     if (roll <= 87) return this.arrive();
@@ -855,6 +866,10 @@ class Story {
 
   /** What still trades goes on with a permission that the exchange knows, after one signature at most. */
   private async goesOn() {
+    for (let look = 0; look < 3; look += 1) {
+      await this.pass(3 * MINUTE);
+      await this.tick();
+    }
     for (const run of this.runs) {
       const said = await this.caller.get({ runId: run.asked.runId }).catch(() => null);
       if (said?.state !== 'running') continue;

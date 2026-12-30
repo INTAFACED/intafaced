@@ -15,7 +15,7 @@ import { WarmUsual } from '../../base/use-smaller-next.ts';
 import type { Draft, Exit, Live, Owned, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark, Span } from '../columns/chart.tsx';
-import { inWallet } from '../columns/can.ts';
+import { staysInWallet } from '../columns/can.ts';
 import { walletSells } from '../columns/can.ts';
 import { useTradesFromWallet } from '../from-wallet/form.ts';
 import { CoinWalletLines } from '../from-wallet/phone.tsx';
@@ -105,6 +105,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   );
   const walletTrades = !!useTradesFromWallet(a?.symbol) && walletSells(plug, a?.symbol ?? ''),
     sells = Boolean((here && a?.own) || (wallet && plug.money?.sale) || walletTrades),
+    stays = a ? staysInWallet(plug, a, known(plug.holdings.read()) ?? []) : null,
     sellable = Boolean(a?.own || plug.money?.sale),
     unlooked = useSellUnread(a?.symbol),
     // "Long" and "Short" stood in the bar while what they own couldn't be read. "Sell" then comes behind the dots, so that it takes no place of theirs.
@@ -259,7 +260,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ) : blind && !visitor ? (
           <p className="words">Your trades can’t be read right now. One may be open here.</p>
         ) : null}
-        {wallet && !here && !sells ? <p className="words">{inWallet(a.symbol)}</p> : null}
+        {stays ? <p className="words">{stays}</p> : null}
         <Yours a={a} rows={40} />
         <CoinWalletLines coin={a.symbol} />
         <Moves a={a} said />
