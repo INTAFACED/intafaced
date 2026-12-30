@@ -98,6 +98,8 @@ export const strategyRunSchema = z.object({
   source: z.enum(['strategy', 'alert']),
   /** The test in the lab that it came from. */
   testId: z.string().nullable(),
+  /** Since when a key lets alerts in. Null: no alert reaches this run. The key itself is never told again. */
+  alertKeySince: time.nullable(),
   /** The account beside their own on which it trades. */
   account: z.string(),
   limits: strategyRunLimitsSchema,
@@ -330,6 +332,47 @@ export const STRATEGY_RUNS_LIMITS = defineProcedure({
   samples: [
     { verdict: 'accept', input: { runId: RUN, limits: LIMITS } },
     { verdict: 'refuse', input: { runId: RUN, limits: { ...LIMITS, markets: [] } } },
+  ],
+});
+
+/**
+ * A key for the alerts of one run, shown this once. The one before it ends with it, so whoever lost the answer simply asks again. Whoever has the
+ * key can say long, short or flat to this run and nothing else: size, stop and limits are the run's own.
+ */
+export const STRATEGY_RUNS_NEW_ALERT_KEY = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.newAlertKey',
+  kind: 'mutation',
+  path: 'strategyRuns.newAlertKey',
+  access: WRITE,
+  refusals,
+  input: z.object({ runId }),
+  output: z.object({
+    key: z.string(),
+    /** Where alerts go, behind the address of the app. */
+    path: z.string(),
+    /** The message for an alert of a TradingView strategy, ready to paste. A plain alert says long, short or flat in `want` itself. */
+    message: z.string(),
+  }),
+  samples: [
+    { verdict: 'accept', input: { runId: RUN } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+
+/** No alert reaches the run any more. It goes on and keeps what it holds, with its stop. Pressed again it changes nothing. */
+export const STRATEGY_RUNS_END_ALERT_KEY = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.endAlertKey',
+  kind: 'mutation',
+  path: 'strategyRuns.endAlertKey',
+  access: STOP,
+  refusals,
+  input: z.object({ runId }),
+  output: strategyRunSchema,
+  samples: [
+    { verdict: 'accept', input: { runId: RUN } },
+    { verdict: 'refuse', input: { runId: 'mine' } },
   ],
 });
 
