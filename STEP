@@ -1,12 +1,4 @@
-// The same person from two tabs. The first one's answer is slow.
-const before = await P.bal(), at = new URL(t.page.url()).origin, p2 = await t.page.context().newPage(), two = { page: p2, go: (x) => p2.goto(at + x) };
-await P.form(t, { amount: '4.20' }); print('tab 1 reads:', await P.till(t, /Hold to pay/));
-await P.form(two, { amount: '4.20' }); print('tab 2 reads:', await P.till(two, /Hold to pay/));
-let letGo; const gate = new Promise((r) => (letGo = r));
-await t.page.route('**/v1/payments/*/sign', async (r) => { await gate; await r.continue(); });
-await P.hold(t); await kit.wait(700); print('tab 1 while it waits:', await P.says(t));
-await P.hold(two); print('tab 2 pressed:', await P.till(two, /Nothing was sent/)); await two.page.screenshot({ path: 'two.png' }).catch(() => {});
-await p2.getByRole('button', { name: /Look at it again/ }).click(); print('tab 2 looks again:', await P.till(two, /Pay again anyway/));
-letGo(); print('tab 1 then:', await P.till(t, /Arrived|It is there/)); await t.snap('tab1');
-await kit.wait(4000); const end = await P.bal(); print(P.show(end), 'went once:', before.ana - end.ana === 4_200_000n && end.bee - before.bee === 4_200_000n);
-await t.page.unroute('**/v1/payments/*/sign'); await p2.close();
+// A repeat of the same amount is named. While its first time has just gone, it is asked about.
+await P.form(t, { amount: '3', every: 'Every week' }).catch(async (e) => { print('form', String(e).slice(0, 200), await P.says(t)); throw e; }); print('repeat reads:', await P.till(t, /Hold to pay/)); await P.hold(t); print('repeat:', await P.till(t, /Next|Runs|every week/i));
+await kit.wait(5000);
+await P.form(t, { amount: '3', note: 'extra' }); print('right after it:', await P.till(t, /Pay again anyway|Hold to pay/)); await t.snap('repeat-now');
