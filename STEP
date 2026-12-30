@@ -1,6 +1,37 @@
 t = await open('laptop'); page = t.page;
-const seen = [];
-page.on('websocket', ws => ws.on('framereceived', f => { const s = String(f.payload); if (seen.filter(x=>x[0]==='ws').length<4 && /mark/i.test(s)) seen.push(['ws', ws.url().replace(/\?.*/,''), s.slice(0,300)]); }));
-page.on('response', r => { const u=r.url(); if (/venue|ticker|market/i.test(u)) seen.push(['http', u.replace(/^https?:\/\/[^/]+/,'').slice(0,120)]); });
-await page.reload(); await page.waitForTimeout(45000);
-print(seen.slice(0,40));
+let lies = 0;
+await page.route(/\/api\/v1\/(together\?|venue\/markets|venue\/tickers)/, async (route) => {
+  const res = await route.fetch(); let body = await res.text();
+  if (/venue\/(markets|tickers)/.test(decodeURIComponent(route.request().url())) && body.includes('BTC')) {
+    // the listing now says an impossible BTC price and arrives late, after newer prices from the stream
+    const changed = body.replace(/("symbol":"BTC-PERP"[^{}]*?"mark(?:Price|Px)?":")[\d.]+/g, '$111111').replace(/("BTC-PERP":\{[^{}]*?"mark(?:Price|Px)?":")[\d.]+/g, '$111111');
+    if (changed !== body && globalThis.lie) { lies++; body = changed; await new Promise(r=>setTimeout(r, 4000)); }
+  }
+  await route.fulfill({ response: res, body }).catch(()=>{});
+});
+await page.addInitScript(() => {
+  window.__rec = [];
+  const W = window.WebSocket;
+  window.WebSocket = class extends W { constructor(...a){ super(...a); this.addEventListener('message', e => { try { const m = JSON.parse(e.data); if (m.ch==='marks') { const v=(m.data.marks||{})['BTC-PERP']; if (v) window.__rec.push([Date.now(),'ws',Number(v)]); } } catch {} }); } };
+  const last = new WeakMap();
+  new MutationObserver(() => {
+    for (const el of document.querySelectorAll('button, li, tr, [class*=row]')) {
+      const s = el.innerText || ''; if (!/^(Bitcoin|B\nBitcoin|BTC)/.test(s) || s.length > 90) continue;
+      const m = s.match(/(?:^|\n|\t)(\d\d,\d{3}(?:\.\d)?)(?:\n|\t|$)/); if (!m) continue;
+      const v = Number(m[1].replace(/,/g,'')); if (last.get(el) !== v) { last.set(el, v); window.__rec.push([Date.now(),'screen',v]); }
+    }
+  }).observe(document, { subtree:true, childList:true, characterData:true });
+});
+globalThis.lie = false;
+await page.goto(new URL('/markets', page.url()).href); await page.waitForTimeout(8000);
+print('rows', await page.evaluate(()=>window.__rec.filter(x=>x[1]==='screen').length), 'ws', await page.evaluate(()=>window.__rec.filter(x=>x[1]==='ws').length));
+await t.snap('l-markets');
+globalThis.lie = true;
+await page.waitForTimeout(150000);
+const r = await page.evaluate(()=>window.__rec);
+globalThis.lie = false;
+const t0 = r[0][0];
+let ws = null, bad = [], sc = 0, wsn = 0;
+for (const [at,k,v] of r) { if (k==='ws') { ws=v; wsn++; } else { sc++; if (ws!==null && Math.abs(v-ws)>1.0) bad.push([((at-t0)/1000).toFixed(1), v, 'stream said', ws]); } }
+print('doctored listings', lies, 'stream messages', wsn, 'screen changes', sc, 'mismatches', bad.length, bad.slice(0,8), 'any 11111 on screen', r.some(x=>x[1]==='screen'&&x[2]===11111));
+print(r.filter(x=>x[1]==='screen').slice(-6).map(x=>x[2]));
