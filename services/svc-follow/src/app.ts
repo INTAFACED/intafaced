@@ -10,7 +10,7 @@ import {
   termsSchema,
   wantsAskedSchema,
 } from '@intafaced/follow-contract';
-import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts';
+import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts/edge';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { Follows, isFew, NoSuchFollow, Unread } from './follows.js';
