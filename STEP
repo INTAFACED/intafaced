@@ -1,8 +1,4 @@
-const sent=[]; const on = r => { if (r.method()!=='GET' && !/test-wallet|rpc/.test(r.url())) sent.push(r.method()+' '+new URL(r.url()).pathname.replace(/[A-Za-z0-9_-]{16,}/g,'<id>')); }; page.on('request', on);
-await page.getByRole('button',{name:'Take back'}).click(); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).replace(/\n/g,' | ').match(/Back \|.{0,500}/)?.[0]);
-const h = page.getByRole('button',{name:/Hold to take|Take (it )?back/}).last(); print(await h.innerText()); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(90000);
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(10000);
-const s = (await page.locator('body').innerText()).replace(/\n/g,' | ');
-print(s.match(/All your money.{0,200}/)?.[0]); print(s.match(/Dollars \| \$[\d.,]+ \| [^|]*\|?[^|]*Ethereum[^|]*/)?.[0]); print(s.match(/What moved lately.{0,300}/)?.[0]); print(s.match(/(Between you and others|Back \|).{0,400}/)?.[0]); print(await t.snap('took-back'));
-page.off('request', on); print(JSON.stringify(sent));
+const p = await home('phone'); const pg = p.page;
+await pg.goto('https://app.local-test.invalid/money'); await pg.waitForTimeout(9000);
+print(await p.snap('money'));
+print((await pg.getByRole('button').allInnerTexts()).filter(Boolean).map(x=>x.replace(/\n/g,' ').slice(0,30)).join(' ; ').slice(0,900));
