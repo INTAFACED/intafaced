@@ -29,6 +29,8 @@ export interface Live {
   readonly prices: ReadonlyMap<string, Amount>;
   /** The trades of the last while, which the next answer tells again. */
   readonly known: ReadonlyMap<string, number>;
+  /** Markets that were given up lately, and when. A trade from before that which the exchange tells later is in what they held then. */
+  readonly gaveUp: ReadonlyMap<string, number>;
 }
 export interface Heard {
   readonly n: number;
@@ -65,6 +67,7 @@ export const firstOf = (now: StandingReading): Live => ({
   coins: new Map([...openOf(now)].map(([coin, { size, price }]) => [coin, begins(size, now.atMs, price)])),
   prices: pricesOf(now),
   known: new Map(),
+  gaveUp: new Map(),
 });
 
 /** Whether their trades since then have to be read, and from when on. Null: nothing changed. */
@@ -115,13 +118,17 @@ export function next(
   const coins = new Map(live.coins);
   const told: Heard[] = [];
   const known = new Map([...live.known].filter(([, atMs]) => atMs >= now.atMs - 2 * OVERLAP_MS));
+  const gaveUp = new Map([...live.gaveUp].filter(([, atMs]) => atMs >= now.atMs - 2 * OVERLAP_MS));
   let { n } = live;
   const isGivenUp = now.atMs - live.readMs > UNEXPLAINED_MS;
-  const fresh = (trades.fills ?? []).filter(({ id, coin, atMs }) => isFuture(coin) && !live.known.has(id) && atMs > live.sinceMs);
+  const fresh = (trades.fills ?? []).filter(
+    ({ id, coin, atMs }) => isFuture(coin) && !live.known.has(id) && atMs > (live.gaveUp.get(coin) ?? live.sinceMs),
+  );
   for (const coin of new Set([...live.coins.keys(), ...open.keys(), ...fresh.map((fill) => fill.coin)])) {
     let one: Copied = coins.get(coin) ?? begins(ZERO, live.readMs, ZERO);
     const is = open.get(coin)?.size ?? ZERO;
-    const past = [one.theirs];
+    /** What they hold now has to be in here: what they held before, unless they have traded since, and what each trade left them with. */
+    const past = [{ theirs: one.theirs, untilMs: Number.POSITIVE_INFINITY }];
     // More than one answer tells: then nobody has seen what they did in this market either.
     let isBroken = trades.fills === null;
     const mine: Heard[] = [];
@@ -142,14 +149,18 @@ export function next(
         came: came ?? before ?? ZERO,
       };
       one = heard(one, trade, n + mine.length + 1);
-      past.push(one.theirs);
+      // Only a trade after `now` leaves room for what they held before it.
+      const last = past.at(-1);
+      if (last) last.untilMs = atMs;
+      past.push({ theirs: one.theirs, untilMs: Number.POSITIVE_INFINITY });
       mine.push({ n: one.n, fill: id, coin, side, price: trade.price, size: trade.size, atMs, want: one.want, why: one.why });
       known.set(id, atMs);
     }
-    if (isBroken || !past.includes(is)) {
+    if (isBroken || !past.some(({ theirs, untilMs }) => theirs === is && untilMs >= now.atMs)) {
       if (!isGivenUp) return null;
       n += 1;
       coins.set(coin, missed(coins.get(coin) ?? begins(ZERO, live.readMs, ZERO), is, { atMs: now.atMs, n }));
+      gaveUp.set(coin, now.atMs);
       for (const fill of fresh.filter((fill) => fill.coin === coin)) known.set(fill.id, fill.atMs);
       continue;
     }
@@ -157,7 +168,7 @@ export function next(
     told.push(...mine);
     coins.set(coin, one);
   }
-  return { live: { ...live, ...same, n, coins, known }, heard: told };
+  return { live: { ...live, ...same, n, coins, known, gaveUp }, heard: told };
 }
 
 export const isEmptied = ({ emptySinceMs, readMs }: Live): boolean => emptySinceMs !== null && readMs - emptySinceMs >= EMPTY_MS;
@@ -193,12 +204,17 @@ const liveSchema = z.object({
   coins: z.array(z.tuple([z.string(), copiedSchema])).transform((rows) => new Map(rows)),
   prices: z.array(z.tuple([z.string(), Money])).transform((rows) => new Map(rows)),
   known: z.array(z.tuple([z.string(), z.number()])).transform((rows) => new Map(rows)),
+  // What an earlier version wrote down doesn't have it.
+  gaveUp: z
+    .array(z.tuple([z.string(), z.number()]))
+    .default([])
+    .transform((rows) => new Map(rows)),
 });
 export const readLive = (kept: unknown): Live => liveSchema.parse(kept);
 
 const cut = ({ money, worth }: { readonly money: bigint; readonly worth: bigint }) => ({ money: String(money), worth: String(worth) });
 const maybe = (amount: Amount | null): string | null => (amount === null ? null : formatAmount(amount));
-export const keptLive = ({ coins, prices, known, theirMoney, ...live }: Live) => ({
+export const keptLive = ({ coins, prices, known, gaveUp, theirMoney, ...live }: Live) => ({
   ...live,
   theirMoney: maybe(theirMoney),
   coins: [...coins].map(([coin, one]) => [
@@ -220,4 +236,5 @@ export const keptLive = ({ coins, prices, known, theirMoney, ...live }: Live) =>
   ]),
   prices: [...prices].map(([coin, price]) => [coin, formatAmount(price)]),
   known: [...known],
+  gaveUp: [...gaveUp],
 });
