@@ -1,0 +1,15 @@
+const hold=async(re)=>{const h=page.getByRole('button',{name:re}).last(); await h.waitFor({timeout:20000}); const b=await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await page.mouse.up(); await new Promise(r=>setTimeout(r,6000));};
+await t.go('/money'); await t.draws(10);
+await page.getByRole('combobox').fill('buy $30 of ETH',{timeout:4000});
+await new Promise(r=>setTimeout(r,2000));
+await page.keyboard.press('Enter');
+await new Promise(r=>setTimeout(r,4000));
+let b=(await page.getByRole('button').allInnerTexts()).filter(x=>/^(Allow|Agree|Hold|Review)/i.test(x)); print('buying asks:', b);
+if(b.some(x=>/^Allow/.test(x))){ await page.getByRole('button',{name:/^Allow/}).click({timeout:4000}); await new Promise(r=>setTimeout(r,6000)); }
+await hold(/^Hold to buy/);
+await page.getByRole('combobox').fill('sell all ETH',{timeout:4000});
+await new Promise(r=>setTimeout(r,2000));
+await page.keyboard.press('Enter');
+await new Promise(r=>setTimeout(r,4000));
+print('selling asks:', (await page.getByRole('button').allInnerTexts()).filter(x=>/^(Allow|Agree|Hold|Review)/i.test(x)));
+await t.snap('never-agreed-sell');
