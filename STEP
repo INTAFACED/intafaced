@@ -1,6 +1,12 @@
-const b = await kit.openTester({ size: 'laptop' });
-const who = kit.freshTester();
-await kit.signUp(b, who);
-globalThis.other = who;
-print('second made-up person is in', who.handle);
-await b.page.waitForTimeout(1000);
+await t.go('/money');
+const h = 'walkmyaegxycf1fc';
+await page.getByRole('button', { name: /Pay somebody/ }).first().click();
+await page.waitForTimeout(1500);
+const panel = page.locator('form').filter({ has: page.getByPlaceholder('Their @handle') }).first();
+print('forms', await panel.count());
+await page.getByRole('button', { name: /^Ask$/ }).or(page.getByRole('tab', { name: /^Ask$/ })).first().click();
+await page.getByPlaceholder('Their @handle').fill(h);
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Add money')[1]?.slice(0,900));
+print((await page.locator('button:visible').evaluateAll(a=>a.map(x=>x.innerText.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / '))).slice(-600));
+await t.snap('pay-who');
