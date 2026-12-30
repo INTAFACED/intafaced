@@ -1,3 +1,7 @@
-const two = await kit.openTester({size:'phone'}); globalThis.two = two; const who = kit.freshTester(); await kit.signUp(two, who); await two.page.waitForTimeout(2000);
-const nav = two.page.getByRole('button',{name:'Money',exact:true}).or(two.page.getByRole('tab',{name:'Money',exact:true})).last(); await nav.click({timeout:8000}); await two.page.waitForTimeout(3000);
-print((await two.page.locator('body').innerText()).match(/@[a-z]+_[a-z0-9]+/g));
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(2500);
+await page.getByRole('button',{name:'Pay',exact:true}).first().click({timeout:5000}); await page.waitForTimeout(2000);
+await page.getByRole('textbox',{name:'To'}).last().fill('@trader_027f5d9911a6',{timeout:5000});
+await page.getByRole('textbox',{name:/They get/}).last().fill('5',{timeout:5000});
+await page.getByRole('button',{name:'Every week'}).or(page.getByRole('tab',{name:'Every week'})).or(page.getByRole('radio',{name:'Every week'})).last().click({timeout:5000}); await page.waitForTimeout(2500);
+await t.snap('repeat-1');
+const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); const i=x.lastIndexOf('Every month'); print(x.slice(i-200,i+600));
