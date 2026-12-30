@@ -1035,7 +1035,7 @@ export class Command {
       return false;
     }
     if (mod && !alt && !shift && char === '.') return once(() => this.repeat());
-    if (mod && !alt && !shift && char === 'z' && !this.s.text) return once(() => this.takeBack());
+    if (mod && !alt && !shift && char === 'z' && !menu && !this.s.text) return once(() => this.takeBack());
     // An action's own key works in the list and in the open list of actions.
     const own = `${mod ? 'mod+' : ''}${alt ? 'alt+' : ''}${shift ? 'shift+' : ''}${enter ? 'enter' : char}`;
     const target = menu ? menu.row : this.s.rows[this.s.at],

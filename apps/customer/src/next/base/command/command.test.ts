@@ -215,6 +215,24 @@ it('lists each market once before a letter is typed', () => {
   expect(listed).toEqual(['market:BTC-PERP', 'market:SOL-PERP', 'market:XRP-PERP']);
 });
 
+// Catches: undoing a watchlist change while editing the actions filter over an empty Search.
+it('leaves Undo to the action filter and keeps the last action for the empty search field', () => {
+  const mine = { ...plug };
+  const run = vi.fn();
+  const box = new Command(mine, { here: () => 'ETH-PERP', open: () => undefined });
+  did(mine, { words: 'watching ETH', undo: { words: 'watching ETH', do: { to: 'stay', run } } });
+  box.open();
+  box.menu();
+  box.menuType('price');
+  expect(box.read().menu?.text).toBe('price');
+  expect(box.key({ key: 'z', ctrlKey: true })).toBe(false);
+  expect(run).not.toHaveBeenCalled();
+  box.toggle();
+  expect(box.key({ key: 'z', metaKey: true })).toBe(true);
+  expect(run).toHaveBeenCalledTimes(1);
+  box.close();
+});
+
 // Catches: "undo" telling somebody that an order was cancelled when they only looked at the review and closed it, so that they place it a second time;
 // the box remembers what it could take back before the review is sent, and types can't tell the two apart.
 it('says after a review that was never sent that there is nothing to undo', () => {
