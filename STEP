@@ -1,7 +1,5 @@
 const ph = await open('phone'); const p = ph.page;
-await p.getByRole('button',{name:'Withdraw',exact:true}).click(); await p.waitForTimeout(2500);
-await p.getByRole('textbox',{name:'Amount'}).fill('3001'); await p.waitForTimeout(1000);
-print((await p.locator('body').innerText()).replace(/\s+/g,' ').split('Withdraw to your wallet').pop().slice(0,300));
-await p.getByRole('button',{name:'Review'}).last().click(); await p.waitForTimeout(3500);
+const b = p.getByRole('button',{name:/Hold to withdraw/});
+const r = await b.boundingBox(); await p.mouse.move(r.x+r.width/2, r.y+r.height/2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up();
+await p.waitForTimeout(20000);
 print((await p.locator('body').innerText()).replace(/\s+/g,' ').split('US Oil').pop().slice(-500));
-print(await p.locator('button:visible').evaluateAll(a=>a.map(b=>(b.innerText||b.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim()).filter(Boolean).slice(-5)));
