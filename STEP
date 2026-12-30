@@ -1,0 +1,34 @@
+globalThis.P = print;
+globalThis.flat = (s) => s.replace(/\n+/g, ' | ');
+globalThis.on = (page, snap, tapIt) => ({
+  page,
+  say: async (name, most = 1500, of = 'main.lab') => { await page.waitForTimeout(700); P(name + ' ' + flat(await page.locator(of).first().innerText()).slice(0, most)); await snap(name); },
+  hit: (name, n = 0) => { const b = page.getByRole('button', { name, exact: typeof name === 'string' }).nth(n); return tapIt ? b.tap() : b.click(); },
+  field: () => page.locator('.lab-say textarea'),
+  answer: () => page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 420000 }),
+});
+await kit.room('lab');
+globalThis.ph = await home('phone');
+globalThis.pp = ph.page;
+globalThis.F = on(pp, (n) => ph.snap(n), true);
+await pp.goto(new URL('/lab', pp.url()).href);
+await F.field().waitFor();
+await F.field().fill('short ETH on the 4 hour chart when the 14 RSI is above 70, cover when it is below 50');
+await F.hit('Read it back to me');
+await pp.locator('.lab-asks').waitFor({ timeout: 60000 });
+await F.say('p-only-stop', 1200);
+await pp.getByLabel('Another', { exact: true }).fill('150');
+P('150: ' + await pp.getByRole('button', { name: 'Take this' }).isDisabled());
+await pp.getByLabel('Another', { exact: true }).fill('4,5');
+await F.hit('Take this');
+await pp.locator('.lab-back .lab-facts').waitFor({ timeout: 60000 });
+P('FIELD ' + await F.field().inputValue());
+await F.hit('Yes, test this');
+await F.answer();
+await F.say('p-answer', 500);
+await F.hit('← New idea');
+await F.field().fill('Buy ETH on the 1 hour chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%');
+await F.hit('Read it back to me');
+await pp.getByRole('button', { name: 'Yes, test this' }).tap({ timeout: 60000 });
+await pp.locator('.lab-keeper').waitFor({ timeout: 120000 });
+await F.say('p-loses', 1300);
