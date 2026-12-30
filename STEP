@@ -10,5 +10,5 @@ const look = async (tag) => { p = await home('laptop'); pg = p.page; await pg.wa
   print(tag, 'TICKET: hold button', await hold.count(), 'enabled', (await hold.count()) ? await hold.isEnabled() : '-', '|', (await body()).match(/(You lost|Day limit|Daily limit|New trades).{0,120}/)?.[0]);
   await p.snap(tag+'-ticket'); };
 await pg.keyboard.press('Escape'); await pg.waitForTimeout(800);
-await bring(/^Bring back the account with/);
-await look('g-A-back');
+await bring(/^Bring back the account with \$9,9[0-7]\d\./);
+await look('g-B-back');
