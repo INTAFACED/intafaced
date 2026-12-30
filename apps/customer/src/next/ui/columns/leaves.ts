@@ -25,12 +25,13 @@ export function leavesOf(
 /**
  * The free part of a place beside its other parts, so that together they come to the sum above. What may leave is rounded down, because nobody is promised a
  * cent that isn't there, and what a place is worth to the nearest one: where nothing is held back that cent lay in no part. Only for looking at, and what may leave
- * is said beside it: a form takes `mayLeave`.
+ * is said beside it: a form takes `mayLeave`. It is mostly one cent and never more than three (`Place`): any more is no rounding.
  */
 export function freePart(p: Pick<Place, 'value' | 'mayLeave' | 'stuck' | 'read'>): Dec {
   if (p.read === 'unknown' || cmp(p.mayLeave, '0') <= 0) return p.mayLeave;
-  const rest = sub(p.value, add('0', ...p.stuck.map((s) => s.amount)));
-  return cmp(sub(rest, p.mayLeave), '0.01') === 0 ? rest : p.mayLeave;
+  const rest = sub(p.value, add('0', ...p.stuck.map((s) => s.amount))),
+    over = sub(rest, p.mayLeave);
+  return cmp(over, '0') > 0 && cmp(over, '0.03') <= 0 ? rest : p.mayLeave;
 }
 /** What holds a part of a place back, by the name it has on every screen. */
 const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = {
