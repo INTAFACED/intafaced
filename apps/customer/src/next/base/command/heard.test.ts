@@ -273,3 +273,13 @@ it('adds nothing to an order that our own reader read alone', () => {
   // An order that still lacks something keeps what it can go on with.
   expect(of('Where is the stop?')).toBeNull();
 });
+
+// Catches: "sol 5x isolated" given to a reader that has no word for it, though our own holds all of it.
+it('keeps a line with “isolated” that our own reader takes', () => {
+  const of = (off: string | null) => [{ title: 'Trade', rows: [{ id: 'line', thing: { is: 'line' }, off }] }] as never as readonly Group[],
+    said = 'set solana to five times isolated please';
+  expect(isClear(of(null), said)).toBe(true);
+  expect(isClear(of('Isolated or cross is set on its own: “sol isolated”.'), `long 600 and ${said}`)).toBe(true);
+  expect(isClear(of('I don’t know “lovely”.'), `${said} lovely`)).toBe(false);
+  expect(isClear(of(null), said.replace('isolated', ''))).toBe(false);
+});

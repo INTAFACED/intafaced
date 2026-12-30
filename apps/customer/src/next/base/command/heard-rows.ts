@@ -5,6 +5,7 @@
 import type { Said } from '../../plug.ts';
 import { answered, NO_STOP, type HeardOrder, type HeardSentence } from '../../plug/heard.ts';
 import { GO_ON, isSpokenChoice, type Group, type Row } from './rows.ts';
+import { termsOf } from './terms.ts';
 import { asksMissed, asksNext } from './question-words.ts';
 
 /** "3.600": thirty-six hundred to one half of the world, three and a bit to the other. */
@@ -30,6 +31,8 @@ const SHORT = 5;
 const IN_SHORT = new RegExp(
   `^(?:long|short|buy|sell|close|if)(?: (?:long|short|buy|sell|close|falls|rises|to|at|no|stop|target|risk|exactly|[A-Za-z0-9:]+-[A-Z]+|\\$?\\d[\\d.,]*(?:%|x|r)?))+$`,
 );
+/** Our own reader says itself what is wrong with "isolated" and "in four orders". */
+const TELLS = /^(?:An order goes in at once|Isolated or cross)/;
 /** Whether the list says all there is to say about these words, so that nobody has to read them again. */
 export function isClear(groups: readonly Group[], text: string): boolean {
   const said = text.trim(),
@@ -43,6 +46,8 @@ export function isClear(groups: readonly Group[], text: string): boolean {
   )
     return true;
   if (IN_SHORT.test(said) && / \S+-[A-Z]+(?: |$)/.test(said)) return rows.some((r) => r.thing.is === 'line' || !!r.typed);
+  // "SOL 5x isolated" has a place in a line of ours, and none in what a model answers.
+  if (first?.thing.is === 'line' && (!first.off || TELLS.test(first.off)) && termsOf(said).length) return true;
   if (words > SHORT || TWO_WAYS.test(said)) return false;
   return !!first?.picture || (!!first?.typed && !first.off) || rows.some((r) => r.id === 'said' || r.thing.is === 'look');
 }

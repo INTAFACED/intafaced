@@ -11,7 +11,8 @@ import { saidOf } from '../../base/command/markets';
 import { plain } from '../../base/command/match';
 import { NAMES, NAMED } from '../markets/words';
 import { abs, div, levelFor, mul, num, ONE, parse, text, toStep, ZERO, type Amount, type Look, type Mine, type Pos } from './seen';
-import { doubtOf, LIKE, SAME } from './doubt';
+import { doubtOf, LIKE, SAME, type Doubt } from './doubt';
+import { termsOf } from '../../base/command/terms';
 import { asWritten, FRACTIONS, sumOf, wordsOf, type Words } from './words-of';
 
 /** The rest of what is known of the account, which a typed line never needed. */
@@ -1554,6 +1555,33 @@ const questionOf = (r: Reading, say: string): string | null =>
     .join(' ') ||
   null;
 
+/** "Post only", "isolated", "trailing": no order made of a sentence can hold them, so they are asked about, and never just left out. */
+function termLeft({ s, all }: Reading, orders: readonly HeardOrder[], sentence: string): Doubt | null {
+  const does = (...what: readonly SayOrder['do'][]): boolean => all.some((o) => what.includes(o.do)),
+    modes = orders.map(({ line }) => {
+      const id = /^(?:long|short) (?:exactly \S+ )?(\S+) /.exec(line)?.[1],
+        has = s.mine.pos.find((p) => p.market === id);
+      return has ? (has.iso === null ? 'cross' : 'isolated') : id && s.mine.setting(id)?.mode;
+    }),
+    term = termsOf(sentence).find(({ is, said }) =>
+      // What closes a trade never makes one.
+      is === 'reduce'
+        ? does('open', 'flip', 'change')
+        : // "My isolated short" only says which one, and a market that is set to it needs no word.
+          is !== 'mode' || does('leverage') || (does('open') && modes.some((m) => m !== (said.includes('cross') ? 'cross' : 'isolated'))),
+    );
+  return (
+    (term && {
+      say:
+        term.is === 'mode'
+          ? `“${term.said}” is set on its own, in a short line like “btc isolated”. Go on without it?`
+          : `“${term.said}” can’t go into an order here. Go on without it?`,
+      replies: [`without ${term.said}`],
+    }) ??
+    null
+  );
+}
+
 export function heardOf(
   s: Seen,
   facts: SayFacts,
@@ -1634,27 +1662,29 @@ export function heardOf(
       aside = wordsOf(given.aside.join(' ; ')),
       left = ` ${aside.said} ${[...words.said.matchAll(LEFT)].map(([, after]) => after).join(' ')} `,
       taken = new Set(namesOf(s.all).flatMap((n) => (about.has(n.name) ? callsOf((n.perp ?? n.coin)!).map(plain) : []))),
-      doubt = doubtOf({
-        words,
-        orders: all,
-        aside,
-        used: r.used,
-        named: [...new Set(mine.map(by))].filter((n) =>
-          callsOf(s.look.market(mine.find((id) => by(id) === n)!)!).some(
-            // "The oil short" is one of two kinds of oil: the word is taken by the one an order is about.
-            // "Sorry, I meant meta, not microsoft": that one is taken back under any of its names.
-            (c) =>
-              c.length > 2 &&
-              !WORDS.has(plain(c)) &&
-              line.includes(` ${plain(c)} `) &&
-              !taken.has(plain(c)) &&
-              !left.includes(` ${plain(c)} `),
+      doubt =
+        termLeft(r, orders, sentence) ??
+        doubtOf({
+          words,
+          orders: all,
+          aside,
+          used: r.used,
+          named: [...new Set(mine.map(by))].filter((n) =>
+            callsOf(s.look.market(mine.find((id) => by(id) === n)!)!).some(
+              // "The oil short" is one of two kinds of oil: the word is taken by the one an order is about.
+              // "Sorry, I meant meta, not microsoft": that one is taken back under any of its names.
+              (c) =>
+                c.length > 2 &&
+                !WORDS.has(plain(c)) &&
+                line.includes(` ${plain(c)} `) &&
+                !taken.has(plain(c)) &&
+                !left.includes(` ${plain(c)} `),
+            ),
           ),
-        ),
-        markets: about,
-        held: new Set([...s.mine.coins, ...s.mine.pos.filter((p) => p.dir === 1)].map((x) => by(x.market))),
-        open: s.mine.pos.map((p) => ({ name: by(p.market), dir: p.dir })),
-      });
+          markets: about,
+          held: new Set([...s.mine.coins, ...s.mine.pos.filter((p) => p.dir === 1)].map((x) => by(x.market))),
+          open: s.mine.pos.map((p) => ({ name: by(p.market), dir: p.dir })),
+        });
     return doubt ? { is: 'ask', ...doubt } : { is: 'orders', orders };
   } catch (e) {
     if (!(e instanceof Ask)) throw e;

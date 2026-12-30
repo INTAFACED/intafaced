@@ -3,18 +3,10 @@ import type { TestDatabase } from '@intafaced/db';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 import { sqlSayUses } from './reader.js';
 
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The test of the daily limit does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
-
 describe('sqlSayUses on Postgres (trade.say_uses)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTradeDatabase(adminUrl());
+    db = await createTradeDatabase();
   }, 120_000);
   afterAll(async () => {
     await db?.drop();

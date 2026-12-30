@@ -298,17 +298,19 @@ it('steps aside where nobody reads', async () => {
 it('waits for an answer as long as our server does, and no longer than a little more', async () => {
   vi.useFakeTimers();
   const text = 'put 20 dollars in ether',
-    after = (ms: number) => () =>
-      new Promise((is) => setTimeout(() => is({ ok: true, data: twice(buy({ what: 'coin', size: '20', size_is: 'position' })) }), ms));
+    data = twice(buy({ what: 'coin', size: '20', size_is: 'position' }));
   for (const [ms, is] of [
     [13_000, 'orders'],
     [15_000, 'off'],
   ] as const) {
-    const heard = heardBy({ id: 'one' }, after(ms));
+    let answers: (is: unknown) => void = () => undefined;
+    const heard = heardBy({ id: 'one' }, () => new Promise((is) => (answers = is)));
     heard.on();
     await vi.advanceTimersByTimeAsync(1);
     heard.ask(text, null);
-    await vi.advanceTimersByTimeAsync(16_000);
+    await vi.advanceTimersByTimeAsync(ms);
+    answers({ ok: true, data });
+    await vi.advanceTimersByTimeAsync(1);
     expect(heard.of(text, null)?.is).toBe(is);
   }
   vi.useRealTimers();
@@ -1100,4 +1102,21 @@ it('takes half a piece, a price before a comma and a third in decimals for what 
       );
   expect(short('open an ether short, exactly as big as what we own')).toMatchObject({ orders: [{ line: 'short exactly 0.4 ETH-PERP' }] });
   expect(short('open an ether short').is).toBe('ask');
+});
+
+// Catches: "buy it at 1500, post only" as an order without it, which then may pay the higher fee they wanted to avoid.
+it('asks about “post only” and whatever else no order here can hold', () => {
+  const now = buy({ size: '600', size_is: 'position', stop: 'none' });
+  for (const [text, word] of [
+    ['long ether for 600 dollars post only without a stop', 'post only'],
+    ['long ether with 600 dollars and a trailing stop would be nice', 'trailing'],
+    ['long ether with 600 dollars in four orders without a stop', 'in four orders'],
+    ['long ether with 600 dollars isolated, no stop', 'isolated'],
+  ] as const) {
+    expect(hear(text, now)).toMatchObject({ is: 'ask', replies: [`without ${word}`] });
+    // Their answer goes behind the sentence, and is an answer.
+    expect(hear(answered(text, `without ${word}`), now)).toMatchObject({ is: 'orders', orders: [{ line: 'long ETH-PERP $600 no stop' }] });
+  }
+  // It says which one, and closing makes nothing new.
+  expect(hear('close my isolated ether trade please', { do: 'close', markets: ['ETH'], what: 'trade' })).toMatchObject({ is: 'orders' });
 });

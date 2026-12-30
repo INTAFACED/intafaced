@@ -2602,8 +2602,8 @@ Brought, all costs inside → +$83.94 | −$66.22
 Buy # @ glass coin → 0.83 | 2,911.6 | 6.9%
 Buy # @ glass home → 0.83 | 2,911.6 | 6.9%
 Buy # @ phone coin → 0.83 | 2,911.6 | 6.9%
-Buy # BTC at market, at no more than #. It brings no auto-sell of its  → 0.0297 50,502 0.17 0.1997 $326.23 5×
-Buy # BTC at market, at no more than #. The added # BTC gets your auto → 0.0297 50,502 0.0297 47,100 $102.64 $95.18 50,251 46,629, $116.62 0.1997 5×
+Buy # BTC at market, at no more than #. It brings no auto-sell of its  → 0.02971 50,488 0.17 0.19971 $325.89 5×
+Buy # BTC at market, at no more than #. The added # BTC gets your auto → 0.02971 50,488 0.02971 47,100 $102.26 $95.21 50,251 46,629, $116.24 0.19971 5×
 Buy # ETH @ asked open → 0.83
 Buy # ETH @ column wide → 0.83 | 2,911.6 | 6.9%
 Buy # ETH @ glass home → 0.83 | 2,911.6 | 6.9%
@@ -6325,7 +6325,7 @@ SOL · Change → −3.07%
 SOL · Interval → 1
 SOL · Rate → −0.0021%
 Send USDC on Base Sepolia to → 1717 | 17
-Size @ glass if → 0.2227 | 0.4 | 0.0297 | 1.974 | 0.3026
+Size @ glass if → 0.2228 | 0.4 | 0.02971 | 1.975 | 0.3026
 Size step @ desk whole → $11.56
 Solana @ glass activity → 151.20 | −2.95%
 Solana @ glass home → −3.07% | 1.1× | 151.20 | −2.95%
@@ -6382,9 +6382,9 @@ You have # SOL free to sell. → 0
 You have # in dollars → $0.00
 You have now → $0.00
 You made # since ~ → $0.00
-You need # more in your trading account for this size. @ desk sure → $175.38 | $160.32 | $300.81 | $225.19
+You need # more in your trading account for this size. @ desk sure → $175.39 | $160.32 | $300.83 | $225.19
 You need # more in your trading account for this size. @ desk whole → $11.63
-You need # more in your trading account for this size. @ glass if → $175.38 | $160.32 | $300.81 | $225.19
+You need # more in your trading account for this size. @ glass if → $175.39 | $160.32 | $300.83 | $225.19
 You need # more in your trading account for this size. @ phone trade → $51.20
 You paid in ~ → $0.00
 You sell: # → 1.2
