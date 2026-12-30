@@ -297,6 +297,13 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   // A ladder that can't be placed at these prices keeps its lines, so that a hand can pull them back.
   const { stopTo: moveStop, enableTarget, targetTo, kindTo, limitTo, fromTo, toTo } = t,
     wrong = t.ladder && t.turnedDown ? null : t.issue;
+  // An incomplete amount or a pending permission hides the chart proposal, not the side button.
+  // Hidden Activity tabs unregister until they are shown again.
+  const studyLeverage = t.p.fits && opens && v && !wrong ? (opens.leverage ?? '1') : '1';
+  useLayoutEffect(
+    () => (selected ? undefined : link.showTicket({ market: m.id, side, leverage: studyLeverage })),
+    [link, m.id, selected, side, studyLeverage],
+  );
   const linkKey =
     opens && v && !wrong
       ? JSON.stringify([
@@ -504,6 +511,14 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     if (!instruction || instruction.market !== m.id || instruction === carried.current || t.p.mode === 'watching') return;
     carried.current = instruction;
     const { action, example } = instruction;
+    if (instruction.ticket && instruction.ticket !== form.current?.closest<HTMLElement>('[data-box]')?.dataset.box) return;
+    // A market change can bring a second ticket into view between the key and this layout effect.
+    const { matching } = visibleTickets(m.id);
+    if (matching.length > 1) {
+      if (matching[0] === form.current) tell(`Choose the ${called(m.id)} ticket you want to edit.`, false, 'ticket');
+      return;
+    }
+    if (matching.length && matching[0] !== form.current) return;
     if (example) {
       t.reduceTo(false);
       t.sideChange(example.side);
@@ -518,14 +533,6 @@ function OrderTicket({ m, orderLine }: TicketProps) {
       t.targetTo(null);
       return;
     }
-    if (instruction.ticket && instruction.ticket !== form.current?.closest<HTMLElement>('[data-box]')?.dataset.box) return;
-    // A market change can bring a second ticket into view between the key and this layout effect.
-    const { matching } = visibleTickets(m.id);
-    if (matching.length > 1) {
-      if (matching[0] === form.current) tell(`Choose the ${called(m.id)} ticket you want to edit.`, false, 'ticket');
-      return;
-    }
-    if (matching.length && matching[0] !== form.current) return;
     if (action.startsWith('Size ')) {
       if (byRisk) tell('Choose a risk percentage under Size.', false, 'ticket');
       else t.setPct(div(action.slice(5, -1), '100', 'half-up'));
