@@ -4,7 +4,7 @@
  */
 import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
-import { add, apportion, toPixel } from '../../base/dec.ts';
+import { add, apportion, cmp, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
 import { useLive } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
@@ -293,7 +293,7 @@ function useSlices(): readonly Slice[] {
     if (byName && p.where === 'wallet')
       all.push({
         id: 'wallet-by-name',
-        name: Number(p.mayLeave) ? 'Paid by name' : FREE.wallet,
+        name: cmp(p.mayLeave, '0') > 0 ? 'Paid by name' : FREE.wallet,
         amount: byName.part,
         ...(byName.part === byName.amount ? {} : { leaves: byName.amount }),
         is: 'free',
@@ -387,7 +387,7 @@ function Total(): JSX.Element {
               : may
                 ? may.now
                   ? byName
-                    ? Number(may.amount)
+                    ? cmp(may.amount, '0') > 0
                       ? `${cash(may.amount)} of it can leave now, and ${cash(byName.amount)} more can be paid by name`
                       : `${cash(byName.amount)} of it can be paid by name now`
                     : `${cash(may.amount)} of it can leave now`

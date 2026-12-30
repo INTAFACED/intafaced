@@ -473,7 +473,7 @@ export function MoneyRoom(): JSX.Element {
   const left = useAllLeaves(),
     byName = useByName(places.find((p) => p.where === 'wallet' && !p.aside)),
     /** Nothing can go anywhere, and there is money to pay somebody with: then that is what the figure says. */ onlyByName =
-      byName && left?.now && !Number(left.amount) ? byName.amount : null,
+      byName && left?.now && cmp(left.amount, '0') <= 0 ? byName.amount : null,
     /** Beside a borrowed account their own wallet is in no sum. */ says = places
       .filter((p) => !p.aside)
       .map((p) => ({ where: p.where, amount: leavesOf(p, gaps).amount })),
