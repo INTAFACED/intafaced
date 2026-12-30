@@ -27,7 +27,7 @@ interface Word {
 
 /** Said by people, meaning nothing at the start of a sentence or between an action and its "when". Never skipped right after a condition. */
 const EMPTY = new Set(
-  'a an the i want to would like please my me it is that this trade trades trading position positions order orders with using use on at in of for from by and then when whenever if chart charts candle candles bar bars timeframe perp perps market per each every just strategy idea new go goes be there will some but id ill lets we wanna gonna going can could you should ok okay so well scalp swing basically simply actually thanks'.split(
+  'a an the i want bot test backtest try optional to would like please my me it is that this trade trades trading position positions order orders with using use on at in of for from by and then when whenever if chart charts candle candles bar bars timeframe perp perps market per each every just strategy idea new go goes be there will some but id ill lets we wanna gonna going can could you should ok okay so well scalp swing basically simply actually thanks'.split(
     ' ',
   ),
 );
@@ -47,6 +47,7 @@ const UNIT_MS: Record<string, number> = {
   hourly: 3_600_000,
   weekly: 604_800_000,
 };
+const DAY_MS = 86_400_000;
 const one = (word: string): string => word.replace(/^(minute|min|hour|day|week|month|candle|bar|period|dollar|percent)s$/, '$1');
 /** Spoken numbers, only before something that is counted: "two" in "the two averages" stays a word nobody knows. */
 const SPOKEN = 'two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen'.split(' ');
@@ -82,10 +83,65 @@ class NeedsDays extends NotUnderstood {
   override readonly needsDays = true;
 }
 
+/** A question about the past is the same idea: "what if I bought ...", "how much would I have made buying ...". */
+const ASKED =
+  /(^|[.?!] )(?:so )?(?:what if|what would (?:happen|have happened) if|how (?:much|well) would (?:i|we|it) (?:have )?(?:made|make|earned|earn|done|do)(?: if| by| with)?|imagine|suppose|lets say) /g;
+/** "Fast EMA (9)" names a line, and "the fast EMA" after it means that one. */
+function named(line: string, lines: Map<string, string>): string {
+  const keep = (name = '', kind = '', n = ''): string => {
+    lines.set(`${name} ${kind}`, n);
+    return `${n} ${kind === 'average' ? 'moving average' : kind}`;
+  };
+  return line
+    .replace(
+      /\b(fast|slow|short|long)(?:er)?(?:[- ]term)? (ema|sma|ma|(?:moving )?average) ?\((\d+)\)/g,
+      (...[, name, kind, n]: string[]) => keep(name, kind, n),
+    )
+    .replace(/\b(\d+)[- ](ema|sma|ma) ?\((fast|slow)\)/g, (...[, n, kind, name]: string[]) => keep(name, kind, n))
+    .replace(/\b(fast|slow|short|long)(?:er)?(?:[- ]term)? (ema|sma|ma|(?:moving )?average)\b/g, (all, name: string, kind: string) => {
+      const n = lines.get(`${name} ${kind}`);
+      return n === undefined ? all : `${n} ${kind === 'average' ? 'moving average' : kind}`;
+    });
+}
+
 function split(text: string): Word[] {
   const words: Word[] = [];
+  const lines = new Map<string, string>();
   text.split('\n').forEach((raw, i) => {
-    const line = spokenNumbers(raw.replace(/[“”"'’`]/g, '').toLowerCase())
+    const line = spokenNumbers(named(raw.replace(/[“”"'’`]/g, '').toLowerCase(), lines).replace(ASKED, '$1'))
+      .replace(/&/g, ' and ')
+      .replace(/\bentry \((?:long|buy)(?: only)?\)/g, 'buy')
+      .replace(/\bentry \(short(?: only)?\)/g, 'short')
+      .replace(/\bsell (\S+) short\b/g, 'sell short $1')
+      .replace(/\bbuy (?:it|them) back\b/g, 'buy back')
+      .replace(/\bthe (?:moment|minute|instant|first time)(?: that)? (?=[a-z])/g, 'when ')
+      .replace(/\b(?:i )?(?:never|dont want to|do not want to) lose more than(?= \d)/g, 'stop loss')
+      // "wait for ETH to dip 6%, then buy"
+      .replace(/\bwait (?:until|till|for when)\b/g, 'when')
+      .replace(
+        /\bwait for ((?:[a-z0-9]+ ){1,5})to (?=(?:cross|dip|drop|fall|rise|climb|jump|go|come|close|touch|hit|reach|break|be)\b)/g,
+        'when $1',
+      )
+      .replace(/(\d)-(?=(?:ema|sma|ma|rsi)\b)/g, '$1 ')
+      .replace(
+        new RegExp(`\\b(${SPOKEN.join('|')})-(?=(?:minute|min|hour|day|week|month|bar|candle|period)\\b)`, 'g'),
+        (_, n: string) => `${spoken(n)} `,
+      )
+      .replace(
+        /\bcross(?:es)? (up|down) (?=(?:the |its )?(?:ema|sma|ma|\d))/g,
+        (_, way: string) => `crosses ${way === 'up' ? 'above' : 'below'} `,
+      )
+      .replace(/\b(?:bought|buying)\b/g, 'buy')
+      .replace(/\b(?:sold|selling)\b/g, 'sell')
+      .replace(/\bshorting\b/g, 'short')
+      .replace(/\bwas\b/g, 'is')
+      .replace(/\bsells? off\b/g, 'falls')
+      .replace(/\b(double|triple)s (?:compared (?:to|with)|versus|vs|against)\b/g, (_, by: string) =>
+        by === 'double' ? 'is twice' : 'is 3 times',
+      )
+      .replace(/\breclaims\b/g, 'crosses above')
+      .replace(/\bloses (?=(?:the|it|its)\b)/g, 'crosses below ')
+      .replace(/\b(\d+)\.0+(?![\d.])/g, '$1')
       .replace(/\s*(?:->|=>|→)\s*/g, ' then ')
       .replace(/\b(?:like|about|around|roughly) (?=\d)/g, '')
       .replace(/(?<=\d),(?=\d{3}(?!\d))/g, '')
@@ -191,11 +247,11 @@ interface Compared {
 const GOES_ON = '. , ; and or but ) then with using use on put place set i'.split(' ');
 /** Begins something new, also when somebody writes without commas: "when RSI is below 30 sell when RSI is above 70 stop 3%". */
 const NEW_PART = 'stop take target profit max maximum sell buy cover exit short'.split(' ');
-const STARTS = 'when whenever if once as after'.split(' ');
+const STARTS = 'when whenever if once as after while'.split(' ');
 const UP =
-  'up|rise|rose|climb|jump|pump|surge|rally|gains|gained|rises|risen|climbs|climbed|jumps|jumped|pumps|pumped|surges|surged|rallies|rallied';
+  'up|rise|rose|climb|jump|pump|surge|rally|gains|gained|rises|risen|climbs|climbed|jumps|jumped|pumps|pumped|surges|surged|rallies|rallied|increase|increases|increased';
 const DOWN =
-  'down|fall|fell|drop|dip|dump|crash|sink|slide|falls|fallen|drops|dropped|dips|dipped|loses|lost|dumps|dumped|crashes|crashed|sinks|slides';
+  'down|fall|fell|drop|dip|dump|crash|sink|slide|falls|fallen|drops|dropped|dips|dipped|loses|lost|dumps|dumped|crashes|crashed|sinks|slides|decrease|decreases|decreased';
 /** The same moves as a thing: "a 5% drop in a day". */
 const A_RISE = 'rise|rises|jump|jumps|pump|pumps|rally|rallies|increase|surge|spike|gain|gains|climbs';
 const A_FALL = 'drop|drops|dip|dips|fall|falls|crash|crashes|dump|dumps|decline|pullback|correction|loss|loses';
@@ -326,6 +382,7 @@ class Parser {
     const word = (n: number): string => this.r.words[i + n]?.text ?? '';
     if (!/^(h|m|d|min|hour|minute|day)$/.test(word(1)) || !/^([.,:;]|when|whenever|if|once|and|buy|sell|short|long|go)?$/.test(word(2)))
       return false;
+    if (/^[.,;]?$/.test(word(-1)) && /^[.,;]?$/.test(word(2))) return true;
     if (word(-1) === 'the') return word(-2) === 'on';
     if (word(-1) === 'on') return true;
     const found = this.names.find(word(-1));
@@ -338,7 +395,7 @@ class Parser {
     const words = r.words.slice(0, Math.max(0, end)).map((w) => w.text);
     const isRule = (word: string): boolean =>
       STARTS.includes(word) ||
-      /^(buy|sell|long|short|close|exit|cover|stop|target|profit|percent|usd|not|only|no|never|without|dont|above|below|[<>]=?|\.)$/.test(
+      /^(buy|sell|long|short|close|exit|entry|enter|open|cover|stop|target|profit|percent|usd|not|only|no|never|without|dont|above|below|[<>]=?|\.)$/.test(
         word,
       );
     if (words.length === 0 || words.length > 10 || words.some(isRule)) return;
@@ -391,6 +448,7 @@ class Parser {
       this.hasMore = false;
       return;
     }
+    if (/^(buy|sell|short|long|go)$/.test(r.peek(1))) r.take('only');
     const action = this.putIn() ?? (this.setting() ? null : this.action());
     if (action !== null) this.rule(action);
     if (r.at > from) {
@@ -513,7 +571,7 @@ class Parser {
       return n !== null && r.take('percent') ? n : null;
     };
     const STOPS = ['stop loss|it?', 'max|maximum loss'];
-    const TARGET = ['take my|the? profit|profits', 'book profit|profits', 'profit target', 'target profit?', 'profit'];
+    const TARGET = ['take my|the? profit|profits', 'exit target', 'book profit|profits', 'profit target', 'target profit?', 'profit'];
     const stop = (): boolean => STOPS.some((t) => r.take(t));
     const target = (): boolean => TARGET.some((t) => r.take(t));
     // "Take profit when the RSI is above 70", "stop when it closes below the 50 EMA": ways out, read as such.
@@ -525,6 +583,7 @@ class Parser {
         if (!r.take('cut my|the|your? loss|losses|it') && !r.take('stop me out') && !stop()) return null;
         if (isWayOut()) return null;
         r.take('is|at|of|=|:');
+        r.take('at');
         r.take('a');
         const sign = r.take('down') ? 'below' : r.take('up') ? 'above' : undefined;
         const n = percent();
@@ -547,15 +606,17 @@ class Parser {
         r.take('a|the|my');
         if (!target() || isWayOut()) return null;
         r.take('is|at|of|=|:');
+        r.take('at');
         r.take('a|up');
         const n = percent();
         if (n === null) return this.fail('say the target in percent, as "take profit at 6%"');
-        r.take('profit|gain');
+        if (!r.take('profit|gain')) r.take('from|above|below the|my? entry price?');
         return this.once('target', n);
       }) ??
       this.trying(() => {
         const n = r.take('take|book a?') ? percent() : null;
-        return n !== null && r.take('profit|profits|gain') ? this.once('target', n) : null;
+        // "short it, take 5%, stop 7%"
+        return n !== null && (r.take('profit|profits|gain') || /^[.,;]?$/.test(r.peek())) ? this.once('target', n) : null;
       })
     );
   }
@@ -573,7 +634,7 @@ class Parser {
         r.take('of|is|:');
         const n = r.number();
         if (n === null || !(r.take('usd|dollars|dollar|usdc') || r.take('us dollars'))) return null;
-        this.trying(() => (r.take('worth? of|in') ? this.market() : null));
+        this.trying(() => (r.take('worth? of|in|into') ? this.market() : null));
         return set({ usd: n });
       }) ??
       this.trying(() => {
@@ -619,6 +680,8 @@ class Parser {
         const isOut = words('take my|the? profit|profits', 'book profit|profits', 'stop me? out?') && STARTS.includes(r.peek());
         return isOut ? (this.lastEntry === 'enterShort' ? 'exitShort' : 'exitLong') : null;
       }
+      const opened = this.unsided();
+      if (opened !== null) return opened;
       const from = r.at;
       const sells = words('sell it|them|everything? all?');
       if (
@@ -631,8 +694,9 @@ class Parser {
           'get rid of it',
           'cash|bail out',
           'dump|unload it|everything',
-          'im out',
-          'be out',
+          'go? flat',
+          'want|be|im|are|am out',
+          'let it go',
         )
       )
         return null;
@@ -649,15 +713,36 @@ class Parser {
     });
   }
 
+  /** "Entry: when ...", "open it when ...": the side is that of the exit already named, or else it buys, which a note says. */
+  private unsided(): Action | null {
+    const { r } = this;
+    return this.trying(() => {
+      if (!r.take('entry|enter signal|rule|condition?') && !r.take('enter|open it|them') && !r.take('enter|open a|the? position|trade'))
+        return null;
+      if (r.peek() !== ':' && !STARTS.includes(r.peek())) return null;
+      const [long, short] = [this.rules.has('exitLong'), this.rules.has('exitShort')];
+      if (long && short) return null;
+      if (!long && !short) this.filledIn('You did not say whether it buys or sells short, so it buys.');
+      return short ? 'enterShort' : 'enterLong';
+    });
+  }
+
   private rule(action: Action): void {
     const { r } = this;
     const isEntry = action === 'enterLong' || action === 'enterShort';
     const failOpen = (): never => this.fail(`it does not say when to ${isEntry ? 'open' : 'close'} the position`);
     this.acting = action;
+    let isListed = false;
     // What stands between the action and its condition: "buy BTC on the 1 hour chart when ...".
     while (!r.done && !STARTS.includes(r.peek())) {
       if (r.peek() === '.') failOpen();
       if (this.atLevel(action)) return this.ends();
+      // "Entry: 9 EMA crosses above 21 EMA."
+      if (r.take(':')) {
+        isListed = !STARTS.includes(r.peek()) && this.startsCondition([]);
+        if (isListed) break;
+        continue;
+      }
       if (this.setting(true) || r.take('the? dip|dips') || r.take(',')) continue;
       if (/^(hold|hodl|keep)$/.test(r.peek()))
         this.fail(
@@ -668,7 +753,7 @@ class Parser {
     }
     if (r.done) failOpen();
     // "after 3 days" is read by the condition itself.
-    if (!r.take('as soon as') && r.peek() !== 'after') r.at += 1;
+    if (!isListed && !r.take('as soon as') && r.peek() !== 'after') r.at += 1;
     if (isEntry) this.keepWhen(action);
     else this.leaveWhen(action);
     this.ends();
@@ -742,10 +827,9 @@ class Parser {
     const isEntry = action === 'enterLong' || action === 'enterShort';
     if (this.rules.has(action)) this.fail(`it says twice when to ${isEntry ? 'open' : 'close'} the same position. Join them with "or"`, '');
     this.rules.set(action, condition);
-    if (isEntry) {
-      this.lastEntry = action;
-      this.last = found;
-    }
+    if (isEntry) this.lastEntry = action;
+    // "Sell when the RSI is above 70 and buy when it is below 30": what was spoken of first can also be an exit.
+    if (isEntry || this.last.length === 0) this.last = found;
   }
 
   /** "When BTC falls 5% in a day, buy with $200": the condition stands before what is done. */
@@ -756,9 +840,27 @@ class Parser {
     this.whenThen();
     return true;
   }
+  /** What a condition that stands first is for: "when it is back at the average, sell". Only looks. */
+  private actionAhead(): Action | undefined {
+    const { r } = this;
+    const [from, noted] = [r.at, this.notes.length];
+    try {
+      for (; !r.done && !/^[.;]$/.test(r.peek()); r.at += 1) {
+        const action = this.action();
+        if (action !== null) return action;
+      }
+      return undefined;
+    } catch (error) {
+      if (!(error instanceof NotUnderstood)) throw error;
+      return undefined;
+    } finally {
+      r.at = from;
+      this.notes.length = noted;
+    }
+  }
   private whenThen(): void {
     const { r } = this;
-    this.acting = undefined;
+    this.acting = this.actionAhead();
     const own = this.fromEntry();
     const found: Compared[] = [];
     const condition = own === null ? this.either(found) : null;
@@ -782,10 +884,19 @@ class Parser {
   private fromEntry(): { readonly up: boolean; readonly n: string } | null {
     const { r } = this;
     return this.trying(() => {
+      const ahead = this.trying(() => {
+        if (!r.take('i|we|im|it|its')) return null;
+        r.take('am|are|is|have');
+        const n = r.number();
+        if (n === null || !r.take('percent')) return null;
+        const up = r.take('in? profit') || r.take('up|ahead') ? true : r.take('in? loss') || r.take('down|behind') ? false : null;
+        return up === null || /^(in|within|over|during|from|above|below|under|off|since)$/.test(r.peek()) ? null : { up, n };
+      });
+      if (ahead !== null) return ahead;
       const isPrice =
         r.take('the? trade|position') || r.take('the? price') || r.take('it|its|im|ive|i|youre|you|weve|we') || this.market() !== null;
       r.take('is|am|are|goes|go|gets|get|moves|move|has|have');
-      r.take('back');
+      r.take('gone|moved|back');
       const up = r.take(UP) || (isPrice && r.take(WON)) ? true : r.take(DOWN) || r.take('lose') ? false : null;
       r.take('by');
       r.take('at least');
@@ -794,7 +905,7 @@ class Parser {
       r.take('or more');
       if (!r.take('in profit')) r.take('profit');
       r.take('from|since|on the|my? entry|trade');
-      r.take('from|since|on where|when|what|the? price? i|we bought|entered|paid|got in? at?');
+      r.take('from|since|on where|when|what|the? price? i|we bought|buy|entered|paid|got in? at?');
       return /^(in|within|over|during|from|above|below|under|off|since)$/.test(r.peek()) ? null : { up, n };
     });
   }
@@ -956,7 +1067,7 @@ class Parser {
   /** "hold for 3 days", "hold it for a week, then sell". */
   private held(): boolean {
     const { r } = this;
-    const n = this.trying(() => (r.take('hold|keep it? for') ? this.duration() : null));
+    const n = this.trying(() => (r.take('hold|keep it? for?') ? this.duration() : null));
     if (n === null) return false;
     const action = this.lastEntry === null ? undefined : this.lastEntry === 'enterLong' ? 'exitLong' : 'exitShort';
     this.keep(action ?? 'exitLong', this.heldFor(n, action), []);
@@ -977,13 +1088,31 @@ class Parser {
     return got;
   }
 
+  /** One condition, and what may hang on it: "EMA 9 > EMA 21 > EMA 50", "on a closed candle", which every rule here waits for. */
+  private chained(found: Compared[]): Expr {
+    const { r } = this;
+    let is = this.condition(found);
+    for (
+      let last = found.at(-1);
+      last !== undefined && !last.crosses && !last.orEqual && !('num' in last.right) && /^[<>]$/.test(r.peek());
+      last = found.at(-1)
+    ) {
+      if (last.up !== (r.peek() === '>')) this.fail('a chain has to go one way, as "EMA 9 > EMA 21 > EMA 50"');
+      r.at += 1;
+      const right = this.value();
+      if (right === null) return this.fail('the lab expected a value to compare with');
+      is = { op: 'and', a: is, b: this.compared({ ...last, left: last.right, right }, found) };
+    }
+    if (!r.take('on|at a|the? closed candle|bar')) r.take('on|at the? candle|bar? close');
+    return is;
+  }
   /** One level of `or` and `and`, up to the end of the condition or of its brackets. */
   private either(found: Compared[]): Expr {
     const joined = new Set<string>();
     const both = (): Expr => {
-      let left = this.condition(found);
+      let left = this.chained(found);
       for (;;) {
-        if (this.joins('and', joined, found)) left = { op: 'and', a: left, b: this.condition(found) };
+        if (this.joins('and', joined, found)) left = { op: 'and', a: left, b: this.chained(found) };
         else if (this.unless(joined, found)) left = { op: 'and', a: left, b: { not: this.condition([...found]) } };
         else return left;
       }
@@ -1078,8 +1207,13 @@ class Parser {
       if (!r.take(')')) this.fail('the lab expected the closing bracket here');
       return inside;
     }
-    if (found.length === 0 && r.take('the? opposite|reverse happens|occurs?')) {
-      const [last, more] = this.last;
+    const crossBack =
+      found.length === 0 && !/^(above|below|over|under|up|down|to)$/.test(r.peek(3)) && r.take('it|they cross|crosses back');
+    if (crossBack || (found.length === 0 && r.take('the? opposite|reverse'))) {
+      // "On the opposite cross" speaks of what crossed, whatever else had to be so.
+      const isCross = crossBack || r.take('cross|crossing|crossover');
+      if (!isCross) r.take('happens|occurs|signal');
+      const [last, more] = isCross ? this.last.filter((c) => c.crosses) : this.last;
       if (last === undefined) return this.fail('there is nothing before this that it could be the opposite of');
       if (more !== undefined)
         this.fail('the entry has several conditions, so its opposite could mean different things. Write the exit out');
@@ -1109,7 +1243,7 @@ class Parser {
       if (r.peek() === 'funding') this.fail('the lab goes by prices and volume. It counts funding as a cost, but no rule can look at it');
       this.fail('the lab expected a price, an average, the RSI, a high or a low, or a number');
     }
-    r.take('is|are|closes|close|trades');
+    if (r.take('is|are|closes|close|closed|trades|traded|sits|stays')) r.take('trading|sitting');
     const back = r.take('back');
     const crosses =
       r.take('crosses|cross|crossed|crossing') ||
@@ -1174,11 +1308,16 @@ class Parser {
     }
     if (rises && !up) this.fail('it cannot rise below something');
     if (falls && up) this.fail('it cannot fall above something');
-    const right = this.trying(() => this.value());
+    // "when a candle closes below it": the line that was spoken of.
+    const isThat = spoken.length > 0 && isOne('right') && r.take('it|them');
+    const right = isThat ? this.meantLine(spoken[0]?.right) : this.trying(() => this.shifted());
     if (right === null && it === undefined) return this.fail('the lab expected a value to compare with');
     // "crosses above 9 or below" leaves out what is compared and with what: nobody can know what was meant.
     if (right === null && !isNamed && isIt && found.length > 0) return this.fail('the lab expected a value to compare with');
     const second = right ?? it?.right;
+    // After "5% below its average", "above" can mean the average or that line 5% below it.
+    if (right === null && second !== undefined && 'op' in second && second.op === '*')
+      return this.fail('say above or below what, as "above the 50 day average"');
     if (second === undefined || (right === null && !isOne('right')))
       return this.fail('the lab does not know the value it is compared with');
     // To be back above something it has to have been below it.
@@ -1190,10 +1329,18 @@ class Parser {
     return this.compared({ left: only.left, right: second, up, crosses: comesBack, orEqual }, found);
   }
 
+  /** What "it" is when something is compared with it: after "5% below its average", the average. */
+  private meantLine(line: Expr | undefined): Expr {
+    if (line !== undefined && !('op' in line && line.op === '*')) return line;
+    const [average] = line === undefined ? [] : averagesIn(line);
+    return average ?? this.fail('it is not clear what "it" is. Name the line or the price');
+  }
   private goingUp(): boolean | null {
     const { r } = this;
-    if (r.take('from below|under|underneath') || r.take('upwards|upward') || r.take('to the upside')) return true;
-    if (r.take('from above|over') || r.take('downwards|downward') || r.take('to the downside')) return false;
+    const from = r.take('from below|under|underneath') ? true : r.take('from above|over') ? false : null;
+    const to =
+      r.take('upwards|upward') || r.take('to the upside') ? true : r.take('downwards|downward') || r.take('to the downside') ? false : null;
+    if (from !== null || to !== null) return from !== null && to !== null && from !== to ? null : (from ?? to);
     r.take('while');
     if (!r.take('on the way')) r.take('going|moving|heading');
     return r.take('up') ? true : r.take('down') ? false : null;
@@ -1244,10 +1391,11 @@ class Parser {
     return (
       this.aMove(found) ??
       this.streak() ??
+      this.yesterdays() ??
       this.coloured() ??
       this.goldenCross(found) ??
       this.trying(() => {
-        if (r.take('there')) r.take('is');
+        this.thereIs();
         r.take('a|the|its|every|each');
         return r.take('new') ? this.newLevel(found) : null;
       })
@@ -1263,7 +1411,7 @@ class Parser {
       const isIt = !this.price();
       if (isIt && !r.take('it|its') && !(r.take('is') || /^(up|down)$/.test(r.peek()))) return null;
       const is = r.take('is|has');
-      const goes = !is && r.take('goes|go|moves|move|gets|get|comes|come');
+      const goes = is ? r.take('gone|moved|come') : r.take('goes|go|moves|move|gets|get|comes|come');
       const crosses = goes || !/^(up|down)$/.test(r.peek());
       const up = r.take(goes ? 'up' : UP) ? true : r.take(goes ? 'down' : DOWN) ? false : null;
       if (up === null) return null;
@@ -1280,6 +1428,11 @@ class Parser {
     const { r } = this;
     r.take('or more');
     const over = r.peek() === 'over';
+    if (r.take('today')) {
+      this.filledIn('"Today" was read as the last 24 hours.');
+      const interval = this.interval ?? this.given.interval ?? '1h';
+      return this.movedBy({ n, up, crosses }, DAY_MS / INTERVAL_MS[interval], found);
+    }
     if (!r.take('in|within|over|during')) return /^(from|above|below|under|off|higher|lower)$/.test(r.peek()) ? null : this.failTime(n);
     r.take('less than');
     r.take('the? last|past?');
@@ -1298,7 +1451,7 @@ class Parser {
   private aMove(found: Compared[]): Expr | null {
     const { r } = this;
     return this.trying(() => {
-      if (r.take('there')) r.take('is');
+      this.thereIs();
       r.take('a|an|any|the|every|each');
       const first = r.number();
       if (first !== null && !r.take('percent')) return null;
@@ -1333,7 +1486,7 @@ class Parser {
   /** "the price", "the price of BTC", "BTC". */
   private price(): boolean {
     const { r } = this;
-    if (r.take('the? price|close')) {
+    if (r.take('the? close of the? price') || r.take('the? price|close')) {
       this.trying(() => (r.take('of') ? this.market() : null));
       return true;
     }
@@ -1352,7 +1505,8 @@ class Parser {
       const isIts = r.peek() === 'its' && /^(up|down|\d+(\.\d+)?)$/.test(r.peek(1)) && r.take('its');
       const left = isIts || r.take('it') ? spoken : this.price() ? UNNAMED : this.value();
       if (left === null) return null;
-      const is = isIts || r.take('is|are|has|trades|stands|closes');
+      const is = isIts || r.take('is|are|has|trades|stands|closes|sits|stays');
+      if (is) r.take('trading|sitting');
       const goes = !is && r.take('goes|go|moves|move|gets|get|comes|come');
       const crosses = goes || !/^(up|down|\d.*|at|by|more|over)$/.test(r.peek());
       const said = r.take(goes ? 'up' : `${UP}|recovers|rebounds|bounces`) ? true : r.take(goes ? 'down' : DOWN) ? false : null;
@@ -1401,15 +1555,40 @@ class Parser {
       );
     });
   }
+  /** "yesterday was a red day". */
+  private yesterdays(): Expr | null {
+    const { r } = this;
+    return this.trying(() => {
+      if (!r.take('yesterday is|closed') && !r.take('the? day before is|closed')) return null;
+      r.take('a|an');
+      const isGreen = r.take('green|up|bullish') ? true : r.take('red|down|bearish') ? false : null;
+      if (isGreen === null) return null;
+      r.take('day|candle');
+      return { of: this.inARow({ op: isGreen ? '>' : '<', a: UNNAMED, b: { price: 'open' } }, '1', 'day'), ago: 1 };
+    });
+  }
+  /** "there is", "we have", in front of a thing that happens. */
+  private thereIs(): void {
+    const { r } = this;
+    if (r.take('there')) r.take('is|are|has|have');
+    else r.take('i|we|you have|get|see');
+  }
   /** "three green candles in a row". */
   private coloured(): Expr | null {
     const { r } = this;
     return this.trying(() => {
-      if (r.take('there')) r.take('is|are');
+      this.thereIs();
+      if (r.take('it|candle is|closes green|red')) {
+        const isUp = r.words[r.at - 1]?.text === 'green';
+        return GOES_ON.includes(r.peek()) ? { op: isUp ? '>' : '<', a: UNNAMED, b: { price: 'open' } } : null;
+      }
       const many = r.take('a|an|one|the') ? '1' : (r.number() ?? '1');
+      if (many === '1') r.take('first|next');
       r.take('straight|consecutive');
       const isGreen = r.take('green|bullish|up') ? true : r.take('red|bearish|down') ? false : null;
-      const unit = r.peek() === 'ones' ? 'candle' : one(r.peek());
+      const every =
+        isGreen !== null && /^(candle|bar)s?$/.test(r.peek(1)) ? (r.take('hourly') ? 'hour' : r.take('daily') ? 'day' : null) : null;
+      const unit = every ?? (r.peek() === 'ones' ? 'candle' : one(r.peek()));
       if (isGreen === null || !isSpan(unit)) return null;
       r.at += 1;
       r.take('in a row');
@@ -1450,7 +1629,7 @@ class Parser {
   private goldenCross(found: Compared[]): Expr | null {
     const { r } = this;
     return this.trying(() => {
-      if (r.take('there')) r.take('is');
+      this.thereIs();
       r.take('a|the');
       const up = r.take('golden cross') ? true : r.take('death cross') ? false : null;
       if (up === null) return null;
@@ -1502,7 +1681,7 @@ class Parser {
     const known = this.knownLine() ?? this.closes();
     if (known !== null) return known;
     const plain = this.trying((): Expr | null => {
-      if (r.take('closing price|close?') || r.take('price') || r.take('close')) {
+      if (r.take('close of the? price') || r.take('closing price|close?') || r.take('price') || r.take('close')) {
         this.trying(() => (r.take('of') ? this.market() : null));
         return { price: 'close' };
       }
@@ -1560,8 +1739,23 @@ class Parser {
     });
     if (measured !== null) return measured;
     if (isSpan(r.peek()) && r.peek() !== 'm') return this.fail('the lab expected an average, the RSI, a high or a low after the length');
-    r.take('usd|dollars|dollar');
+    if (!r.take('usd|dollars|dollar')) r.take('level|mark');
     return { num: n };
+  }
+
+  /** "the 20 bar average minus 5%". */
+  private shifted(): Expr | null {
+    const { r } = this;
+    const from = this.value();
+    if (from === null || 'num' in from) return from;
+    const by = this.trying(() => {
+      const up = r.take('plus') ? true : r.take('minus') ? false : null;
+      const n = up === null ? null : r.number();
+      return up === null || n === null || !r.take('percent') ? null : { up, share: div(parseAmount(n), HUNDRED) };
+    });
+    if (by === null) return from;
+    if (by.share === 0n || (!by.up && by.share >= SCALE)) return this.fail('the price cannot move like that');
+    return { op: '*', a: from, b: { num: formatAmount(by.up ? SCALE + by.share : SCALE - by.share) } };
   }
 
   /** After "the last": "20 bars", "7 days", "week". */
@@ -1598,6 +1792,21 @@ class Parser {
       this.filledIn('The Bollinger bands are the usual ones: the average of 20 candles, and 2 standard deviations around it.');
       return band === 'middle' ? BAND_MIDDLE : bandOf(/^(upper|top)$/.test(band));
     }
+    if (r.take('todays|daily close|closing')) {
+      r.take('price');
+      if ((this.interval ?? this.given.interval) !== '1d') return this.failShort('"today\'s close" needs candles of one day');
+      return UNNAMED;
+    }
+    // "yesterday's five day low" is the low of the five days up to yesterday, as every low here.
+    if (/^yesterdays \d+ day/.test(r.rest(3))) {
+      if ((this.interval ?? this.given.interval) !== '1d') return this.failShort('"yesterday" needs candles of one day');
+      r.at += 1;
+      return this.value();
+    }
+    // "returns to the average": the one that was spoken of.
+    const averages = this.last.flatMap((c) => averagesIn(c.right));
+    const [average] = averages;
+    if (average !== undefined && !this.besideVolume && averages.every((a) => same(a, average)) && r.take('average|mean')) return average;
     return this.trying(() => {
       const isDay = r.take('yesterdays|yesterday') || r.take('previous|prior|last day|days');
       if (!isDay && !r.take('previous|prior|last candle|candles|bar|bars')) return null;
@@ -1655,6 +1864,9 @@ function sideOf(e: Expr): boolean | null {
   return text === JSON.stringify(bandOf(true)) ? true : text === JSON.stringify(bandOf(false)) ? false : null;
 }
 const same = (a: Expr, b: Expr): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** The averages of prices that something was compared with. */
+const averagesIn = (e: Expr): Expr[] =>
+  'op' in e && e.op === '*' ? averagesIn(e.a) : 'fn' in e && (e.fn === 'sma' || e.fn === 'ema') && measureOf(e) === 'a price' ? [e] : [];
 const isRsi = (e: Expr): boolean => 'fn' in e && e.fn === 'rsi';
 /** What a value measures, so that a price is never compared with an RSI. A plain number goes with everything. */
 function measureOf(e: Expr): string | null {
