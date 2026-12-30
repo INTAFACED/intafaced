@@ -1,5 +1,5 @@
-await page.getByText('It trades by itself since',{exact:false}).first().click(); await page.waitForTimeout(3000);
-let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Back')).replace(/\n+/g,' | ').slice(0,300)); print('permission words:', x.match(/[^\n]*(no longer knows|one signature|let it go on|permission)[^\n]*/gi));
-await page.getByRole('button',{name:'Stop it'}).first().click(); await page.waitForTimeout(3000);
-x = await page.locator('body').innerText(); print('AFTER STOP PRESS:', x.slice(x.indexOf('Back')).replace(/\n+/g,' | ').slice(0,500));
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(s=>/stop|back|keep|yes|home|bring/i.test(s)).slice(0,8));
+t = await home(); page = t.page; await page.waitForTimeout(1500);
+await page.getByText('1 idea is running.').first().click(); await page.waitForTimeout(3000);
+let x = await page.locator('body').innerText(); print(x.replace(/\n+/g,' | ').slice(0,400));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(s=>/stop|itself|look|BTC|idea|open/i.test(s)).slice(0,10));
+await t.snap('running-again');
