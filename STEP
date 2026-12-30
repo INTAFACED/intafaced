@@ -1,7 +1,4 @@
 page.setDefaultTimeout(3500);
-let n = 0; await page.route('**/v1/payments/*/sign', r => { if (n++) return r.continue().catch(()=>{}); });
-await hold(); await page.waitForTimeout(3000); print('sign requests held: ' + n);
-await page.reload(); await page.waitForTimeout(6000);
-let y = await page.locator('main, body').first().innerText(); print('says nothing was sent: ' + /Nothing was sent|wasn’t sent/.test(y));
-for (const m of y.matchAll(/[^\n]*(may|still|\$1\.00|go out|On its way|Arrived)[^\n]*(\n[^\n]*){0,1}/gi)) print('> '+m[0].replace(/\n/g,' | '));
-await t.snap('18-signed-then-reload');
+await page.getByRole('tab',{name:'People'}).first().click(); await page.waitForTimeout(1500);
+let y = await page.locator('main, body').first().innerText(); const i=y.search(/Between you and others/); print(y.slice(i, i+400));
+print((await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/pay-(made|wait)/.test(k)).map(([k,v])=>[k.split('.').pop(), v.replace(/0x[0-9a-f]{20,}/g,'0x…').slice(0,700)]))).map(x=>x.join(': ')).join('\n'));
