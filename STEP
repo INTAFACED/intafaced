@@ -1,3 +1,5 @@
-await page.keyboard.press('Escape');
-await page.getByRole('tab',{name:/^History/}).or(page.getByRole('button',{name:/^History/})).first().click().catch(e=>print(e.message.slice(0,150)));
-await page.waitForTimeout(2000); print(await t.snap('history'));
+await page.getByRole('tab',{name:/^Open orders/}).or(page.getByRole('button',{name:/^Open orders/})).first().click();
+await page.waitForTimeout(1000);
+await page.getByRole('button',{name:/^Cancel/}).first().click(); await page.waitForTimeout(2500);
+if (await page.getByRole('button',{name:/^(Cancel order|Confirm|Yes)/}).count()) { await page.getByRole('button',{name:/^(Cancel order|Confirm|Yes)/}).first().click(); await page.waitForTimeout(2500); }
+print(kit.bookLine(await kit.venueBook(user)));
