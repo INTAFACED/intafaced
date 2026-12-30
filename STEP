@@ -1,1 +1,7 @@
-await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.keyboard.type('am I safe'); await page.waitForTimeout(30000); await t.snap('a-safe-30'); print((await page.locator('body').innerText()).replace(/\n+/g,' / ').split(/ \/ Live \/| \/ Checking your account| \/ Your account \/| \/ Prices /)[0].slice(0,700));
+const p = await home('phone'), pg = p.page; if (globalThis.two) await globalThis.two.browser?.close().catch(()=>{});
+await pg.getByRole('button',{name:/Test an idea/}).first().click({timeout:5000}); await pg.waitForTimeout(2000);
+await pg.getByRole('textbox',{name:/Your idea/}).fill('yo i wanna buy sol whenever it dumps 5% in a day and sell once im up 6%, stop 3%',{timeout:5000}); await pg.getByRole('button',{name:'Read it back to me'}).click({timeout:5000}); await pg.waitForTimeout(3000); await p.snap('lab-read');
+const h = await p.holdBack('runs', { fail: 503 });
+await pg.reload(); await pg.waitForTimeout(6000);
+const box = pg.getByRole('combobox',{name:'Search or say what to do'}); await box.click({timeout:5000}); await box.fill('what do I have open'); await pg.waitForTimeout(5000); await p.snap('unread-idea-open'); await box.fill(''); await box.fill('am I safe'); await pg.waitForTimeout(7000); await p.snap('unread-idea-safe');
+print(await h.letGo().catch(e=>e.message));
