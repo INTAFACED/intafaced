@@ -1,5 +1,10 @@
-const ph = await home('phone'), p = ph.page;
-await p.waitForTimeout(12000);
-await ph.snap('g-p-line-week');
-await p.getByRole('tab', { name: 'Day' }).or(p.getByRole('button', { name: 'Day', exact: true })).first().tap(); await p.waitForTimeout(3000);
-await ph.snap('g-p-line-day');
+const L = await home('laptop'), p = L.page; await L.go('/activity'); await p.waitForTimeout(6000);
+await L.snap('g-l-activity');
+const btn = p.getByRole('button', { name: /Save (this list )?as a file|Save this list/ }).first();
+print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/Save|file|All|Trades|Money/i.test(x)).join(' || ').replace(/\n/g,' '));
+const read = async () => { const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 10000 }), btn.click()]); const s = await dl.createReadStream(); let t=''; for await (const c of s) t+=c; return t; };
+const csv = await read();
+const rows = csv.replace(/^\uFEFF/,'').trim().split(/\r?\n/).map(l=>[...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(,|$)/g)].map(m=>m[1].replace(/^"|"$/g,'')));
+const head = rows[0]; print('head', head.join('|'));
+const f = head.findIndex(h=>/fee/i.test(h)), e = head.findIndex((h,i)=>i>f && h);
+for (const r of rows.slice(1)) print('row', r[1]?.replace(/0x\w+(…\w+)?/g,'0x…').replace(/@\w+/g,'@…'), '| fee', r[f] || '-', '| effect', r[e] || '-');
