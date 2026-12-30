@@ -4193,12 +4193,10 @@ it('what a mouse chooses as it goes down, the keyboard chooses too', async () =>
     wayBack();
     await show(<b />);
     await show(PRODUCTS[0]![1](frozen(plugOf())));
-    const b = box.querySelector<HTMLElement>('.me [data-goes=account]')!,
-      was = location.href;
+    const b = box.querySelector<HTMLElement>('.me [data-goes=account]')!;
     opened.length = 0;
-    await act(async () => void b.dispatchEvent(new MouseEvent(how, { bubbles: true, cancelable: true })));
-    await settle();
-    if (!lies() && !opened.length && location.href === was) wrong.push(`${how} on “${wordsOf(b)}” does nothing`);
+    const did = await changes(() => act(async () => void b.dispatchEvent(new MouseEvent(how, { bubbles: true, cancelable: true }))));
+    if (!did && !opened.length) wrong.push(`${how} on “${wordsOf(b)}” does nothing`);
   }
   expect([wrong, same > 1]).toEqual([[], true]);
 });
