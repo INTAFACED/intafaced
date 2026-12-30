@@ -1,6 +1,4 @@
 const p=t.page;
-await p.getByRole('tab',{name:'If it falls'}).click({timeout:8000});
-await p.getByRole('textbox',{name:/You sell/}).fill('1',{timeout:8000}); await p.waitForTimeout(1000);
-const boxes=await p.locator('input:visible').evaluateAll(is=>is.map(i=>i.closest('label')?.innerText||i.getAttribute('aria-label'))); print(boxes);
-await p.locator('input:visible').last().fill('100',{timeout:8000}); await p.waitForTimeout(2500);
-let x=await p.locator('body').innerText(); print(x.slice(x.lastIndexOf('From my wallet')).slice(0,900));
+await p.getByRole('button',{name:/^Review/}).click({timeout:8000}); await p.waitForTimeout(6000); await t.draws(30);
+let x=await p.locator('body').innerText(); print(x.slice(x.lastIndexOf('From its top')).slice(0,700));
+await t.snap('stop-refused-low');
