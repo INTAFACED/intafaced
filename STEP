@@ -1,4 +1,6 @@
-await page.keyboard.press('Control+k'); await page.waitForTimeout(900); await page.keyboard.type('link panels',{delay:40}); await page.waitForTimeout(1500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(600); await t.snap('s-told');
-print('told:', (await page.evaluate(()=>document.body.textContent)).match(/Open the .{0,4}menu.{0,140}/)?.[0]);
-print(await page.evaluate(()=>[...document.querySelectorAll('button[aria-label],[data-add]')].map(b=>b.getAttribute('aria-label')||'ADD').filter(x=>/more|option|menu|group|ADD|link/i.test(x)).slice(0,30).join(' | ')));
+await page.locator('[role=status] button, button[aria-label=Close], button[aria-label=Dismiss]').first().click().catch(()=>{});
+await page.mouse.move(1350,89); await page.waitForTimeout(800); await t.snap('h-bookhover');
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&(()=>{const r=b.getBoundingClientRect(); return r.y<110&&r.y>75})()).map(b=>(b.getAttribute('aria-label')||b.innerText||b.title).replace(/\n/g,' ')+'@'+Math.round(b.getBoundingClientRect().x)).join(' | ')));
+await page.getByRole('button',{name:/ZEC, change market or group/}).first().click(); await page.waitForTimeout(800); await t.snap('h-chip');
+print((await page.locator('[role=dialog]:visible,[role=menu]:visible').allInnerTexts()).join(' // ').replace(/\n+/g,' | ').slice(0,500));
+await page.keyboard.press('Escape');
