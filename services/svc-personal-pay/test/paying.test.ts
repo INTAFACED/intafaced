@@ -263,6 +263,9 @@ it('a link that nobody collected goes back when the sender wants it, and by itse
   });
   expect(await w.no(stranger, call.LINK_COLLECT, late)).toBe('409 personal_pay.link_not_open');
   await until('the money to be back', () => w.balance(mia), { good: (x) => x === usd(50) });
+  // It says that it is there before nothing can undo it any more, and says both.
+  await until('the link to say so', () => w.link(mia, link.code), { good: (l) => l.arrived });
+  expect(await w.link(mia, link.code)).toMatchObject({ state: 'leaving', goes: 'back', arrived: true, final: false });
 
   const other = await newLink(mia, { amount: '7.77', openForDays: 1 });
   await w.wait(86_401n);

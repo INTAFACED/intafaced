@@ -166,6 +166,7 @@ const linkOf = (n: number, state: Link['state'], more: Partial<Link> = {}): Link
   state,
   final: state === 'collected' || state === 'returned' || state === 'missed',
   goes: null,
+  arrived: state === 'collected' || state === 'returned',
   amount: '20',
   note: 'For you',
   from: me,
@@ -183,6 +184,8 @@ export const links: readonly Link[] = [
   linkOf(92, 'open'),
   linkOf(93, 'leaving', { goes: 'to_collector', collectedBy: kim }),
   linkOf(94, 'leaving', { goes: 'back' }),
+  // Back in the wallet, while the network could still undo it.
+  linkOf(98, 'leaving', { goes: 'back', arrived: true }),
   linkOf(95, 'collected', { collectedBy: kim }),
   linkOf(96, 'returned'),
 ];
