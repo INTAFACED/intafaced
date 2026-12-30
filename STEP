@@ -1,15 +1,21 @@
 t = await home('phone'); page = t.page;
 await page.route('**/api/rooms', r => r.fulfill({ status: 503, body: '{}' }));
-await page.reload(); await page.waitForTimeout(8000);
-for (const q of ['payouts', 'track record', 'partner']) {
-  const a = await t.ask(q).catch(e => e.message); print(q + ' => ' + String(a).slice(0, 200));
-  await t.snap('down-search-' + q.replace(' ', '-'));
-  const n = page.context().pages().length, url = page.url();
-  await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
-  await page.getByRole('option').first().click({ force: true, timeout: 3000 }).catch(e => print(e.message.split('\n')[0]));
-  await page.waitForTimeout(2000);
-  print('  pages ' + n + '->' + page.context().pages().length + ' same url ' + (page.url() === url) + ' disabled Open: ' + await page.getByRole('button', { name: 'Open', exact: true }).isDisabled({ timeout: 1000 }).catch(() => 'no button'));
-  await page.reload(); await page.waitForTimeout(7000);
+await page.reload(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(8000);
+const hits = page.getByText('We can’t check right now whether this is open. We keep trying.');
+print('phone account rows with sentence: ' + await hits.count());
+for (let i = 0; i < await hits.count(); i++) {
+  const h = hits.nth(i); await h.scrollIntoViewIfNeeded();
+  const info = await h.evaluate(e => (e.closest('.y-row') || e.parentElement).textContent + ' | pressable:' + !!e.closest('button,a'));
+  const n = page.context().pages().length; await h.click({ force: true }); await page.waitForTimeout(1200);
+  print(info + ' | pages ' + n + '->' + page.context().pages().length);
 }
-await t.ask(''); await page.waitForTimeout(1500); await t.snap('down-search-empty');
-print('empty: ' + (await page.locator('[role=listbox]').first().innerText().catch(() => 'no list')).replace(/\s+/g, ' ').slice(0, 300));
+await t.snap('down-account-rows');
+await page.unroute('**/api/rooms'); await page.waitForTimeout(36000);
+for (const name of ['A trader’s record', 'Payout desk', 'Partner desk']) {
+  const el = page.getByRole('button', { name: new RegExp('^' + name) }).first();
+  await el.scrollIntoViewIfNeeded({ timeout: 8000 }).catch(e => print(e.message.split('\n')[0]));
+  const popup = page.context().waitForEvent('page', { timeout: 10000 }).catch(() => null);
+  await el.click({ timeout: 8000 }).catch(e => print(e.message.split('\n')[0])); const p = await popup;
+  print(name + ' opened ' + (p ? p.url() : 'nothing')); if (p) await p.close();
+}
