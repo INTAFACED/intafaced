@@ -317,7 +317,7 @@ describe('the door to strategies that trade by themselves', () => {
     expect(await w.first.store.strategy({ userId: w.userId, runId: run.runId })).toEqual(STRATEGY.strategy);
     expect(new Set(seen)).toEqual(new Set(['/v1/strategies', `/v1/tests/${TEST_ID}`, FORWARDED.raw, FORWARDED.signature]));
     expect(seen).not.toContain(undefined);
-    await expect(callerOf(w).start(asked(w, { testId: TEST_ID, source: 'strategy', another: true }))).rejects.toMatchObject({
+    await expect(callerOf(w).start(asked(w, { testId: TEST_ID, source: 'strategy', beside: [run.runId] }))).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
     });
     await expect(callerOf(w).start(asked(w, { source: 'strategy' }))).rejects.toMatchObject({ code: 'BAD_REQUEST' });
@@ -349,8 +349,19 @@ describe('the door to strategies that trade by themselves', () => {
       expect(await other!.caller.start(start)).toMatchObject({ run: { runId: its, state: 'running' }, sign: null });
     expect((await other!.caller.list({})).runs).toHaveLength(1);
 
-    const more = asked(w, { testId: TEST_ID, source: 'strategy', another: true });
-    expect((await begin(w, other!.caller, more)).run).toMatchObject({ runId: more.runId, state: 'running' });
+    // Two of them press for one more beside the one that both see: that is one more, not two.
+    const both = devices.map(({ caller }) => ({
+      caller,
+      start: asked(w, { testId: TEST_ID, source: 'strategy', beside: [its!.toUpperCase()] }),
+    }));
+    const second = await Promise.all(both.map(async ({ caller, start }) => (await begin(w, caller, start)).run));
+    const more = second[0]!.runId;
+    expect(both.map(({ start }) => start.runId)).toContain(more);
+    expect(second).toMatchObject([{ runId: more }, { runId: more }, { runId: more }]);
+    expect((await other!.caller.list({})).runs).toHaveLength(2);
+    // Whoever saw both of them gets a third.
+    const third = asked(w, { testId: TEST_ID, source: 'strategy', beside: [its!, more] });
+    expect((await begin(w, other!.caller, third)).run).toMatchObject({ runId: third.runId, state: 'running' });
     await other!.caller.stopEverything({ positions: 'close' });
     const later = asked(w, { testId: TEST_ID, source: 'strategy' });
     expect((await begin(w, other!.caller, later)).run).toMatchObject({ runId: later.runId, state: 'running' });
@@ -592,6 +603,58 @@ describe('the door to strategies that trade by themselves', () => {
       expect(formatAmount((await w.look(null)).equity)).toBe('9000');
     },
   );
+
+  // Catches: a strategy that gets more than its person said, or money that goes to an account it doesn't trade on. A start died after its move was made
+  // ready and before it stood, and meanwhile another one had that account.
+  it.each([
+    { other: 'left its money there', money: '1000', total: '1000' },
+    { other: 'left a part of it there', money: '400', total: '1000' },
+    { other: 'still trades there, and another account is free', money: '1000', total: '1000' },
+  ])('moves no money that was worked out before another strategy came: that one $other', async ({ other, money, total }) => {
+    const w = world();
+    const caller = callerOf(w);
+    const isThere = other.startsWith('still');
+    const free = isThere ? (await begin(w, caller, asked(w, { money: '100', orderValue: '100' }))).run : null;
+    if (free) w.wait(1000);
+    const first = asked(w, { money: total });
+    const died = vi.spyOn(w.first.live, 'insertOnce').mockRejectedValueOnce(new Error('TEST: it died'));
+    const opening = await caller.start(first);
+    await expect(caller.start({ ...first, signed: await signed(w, opening.sign!) })).rejects.toThrow();
+    died.mockRestore();
+    w.wait(61_000);
+    const { run } = await begin(w, caller, asked(w, { money, orderValue: money }));
+    expect(run.account).not.toBe(free?.account);
+    const over = isThere ? free! : run;
+    await caller.stop({ runId: over.runId, positions: 'close' });
+    await w.first.runs.tick();
+    // Empty, it lacks just what the move from before would bring to the other account.
+    const home = isThere ? await caller.bringBack({ runId: over.runId }) : null;
+    if (home?.sign) await caller.bringBack({ runId: over.runId, signed: await signed(w, home.sign) });
+    w.wait(1000);
+    const [before, main] = [moves(w), (await w.look(null)).equity];
+    expect(await refusedWith(caller.start(first))).toBe(OVER);
+    expect(moves(w)).toBe(before);
+    expect((await w.look(null)).equity).toBe(main);
+    const next = await begin(w, caller, asked(w, { money: total }));
+    expect(next.run.account).toBe(over.account);
+    expect(formatAmount((await w.look(next.run.account)).equity)).toBe(total);
+  });
+
+  // Catches: the same where the money came after the start stood, and before its person signed for the rest.
+  it('moves nothing once what lies there and what is moved are more than they said', async () => {
+    const w = world();
+    const start = asked(w);
+    const last = await upTo(w, start, 'move_money');
+    const summary = w.venue.accountSummary!.bind(w.venue);
+    const more = vi.spyOn(w.venue, 'accountSummary').mockImplementation(async (account) => {
+      const read = await summary(account);
+      return account.subAccount === null ? read : { ...read, value: { ...read.value, equity: a('0.01') } };
+    });
+    expect(await refusedWith(callerOf(w).start(last))).toBe(OVER);
+    more.mockRestore();
+    expect(moves(w)).toBe(0);
+    expect(await callerOf(w).get({ runId: start.runId })).toMatchObject({ state: 'over', trades: false });
+  });
 
   // Catches: "over" said of a start whose account went to another one, only with the press after.
   it('says that a start is over when another strategy got its account first', async () => {
@@ -983,6 +1046,100 @@ describe('the door to strategies that trade by themselves', () => {
     await w.first.runs.tick();
     expect(await caller.result({ runId: run.runId })).toMatchObject({ money: before.money, net: '0' });
     expect((await caller.get({ runId: run.runId })).made).toMatchObject({ total: '0', worth: before.money });
+  });
+
+  // Catches: a result told of a start that was stopped in its last moment and never traded.
+  it('tells nothing that a start made which was stopped right before it began', async () => {
+    const w = world();
+    const start = asked(w);
+    const { signals } = w.first;
+    const notes = signals.beginsWith.bind(signals);
+    vi.spyOn(signals, 'beginsWith').mockImplementation(async (r) => {
+      await notes(r);
+      await callerOf(w, { on: w.process() }).stopEverything({ positions: 'close' });
+    });
+    await begin(w, callerOf(w), start).catch(() => null);
+    expect((await w.first.store.terms({ userId: w.userId, runId: start.runId }))?.baseline).not.toBeNull();
+    expect(await callerOf(w).get({ runId: start.runId })).toMatchObject({ state: 'over', trades: false, madeInAll: null });
+  });
+
+  // Catches: a result that takes the loss of the next run for what this one began with, and a gain that nobody made, kept for good.
+  it.each([{ looks: 0 }, { looks: 1 }])(
+    'keeps what a run began with, also when the next one traded there before anybody asked ($looks looks)',
+    async ({ looks }) => {
+      const w = world();
+      const caller = callerOf(w);
+      const { run: first } = await begin(w, caller, asked(w));
+      for (let look = 0; look < looks; look += 1) await w.first.runs.tick();
+      await caller.stop({ runId: first.runId, positions: 'keep' });
+      w.wait(1_000);
+      w.price(60_000);
+      const { run: second } = await begin(w, caller, asked(w));
+      expect(second.account).toBe(first.account);
+      await trades(w, second.runId, 'long', 58_000);
+      await caller.stop({ runId: second.runId, positions: 'close' });
+      await w.first.runs.tick();
+      for (let ask = 0; ask < 2; ask += 1) {
+        expect(await caller.result({ runId: first.runId })).toMatchObject({ money: '1000', net: '0', trades: [] });
+        expect((await caller.get({ runId: first.runId })).madeInAll).toBe('0');
+      }
+      const its = await caller.result({ runId: second.runId });
+      expect(its.money).toBe('1000');
+      expect((await caller.get({ runId: second.runId })).madeInAll).toBe(its.net);
+    },
+  );
+
+  // Catches: the same for a run from before that figure was noted at the start: a guess from later is told, and never kept.
+  it('notes no figure of a run that is over', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { run } = await begin(w, caller, asked(w));
+    await caller.stop({ runId: run.runId, positions: 'keep' });
+    const key = { userId: w.userId, runId: run.runId };
+    await db.sql`UPDATE trade.quant_signal_runs SET baseline = NULL WHERE run_id = ${run.runId}`;
+    await caller.result({ runId: run.runId });
+    expect((await w.first.store.terms(key))?.baseline).toBeNull();
+    w.wait(1_000);
+    w.price(60_000);
+    const { run: next } = await begin(w, caller, asked(w));
+    await trades(w, next.runId, 'long', 58_000);
+    expect(await caller.result({ runId: run.runId })).toMatchObject({ money: '1000' });
+    expect((await w.first.store.terms(key))?.baseline).toBeNull();
+  });
+
+  // Catches: money that can't come home for two days, because a move that was made ready before the last one is offered again and again and refused.
+  it('offers no move home that was made ready before something else went out from there', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { run: first } = await begin(w, caller, asked(w));
+    await caller.stop({ runId: first.runId, positions: 'keep' });
+    const left = (await caller.bringBack({ runId: first.runId })).sign!;
+    expect((await caller.bringBack({ runId: first.runId })).sign?.actionKey).toBe(left.actionKey);
+    w.wait(60_000);
+    w.price(60_000);
+    await w.press(
+      {
+        kind: 'sub_account_transfer',
+        subAccount: first.account,
+        direction: 'out_of_sub_account',
+        asset: subAccountTransferAssetOf({}, 'USDC'),
+        amount: a('100'),
+        moveKey: 'own:move:TEST:1',
+      },
+      null,
+    );
+    const less = (await caller.bringBack({ runId: first.runId })).sign!;
+    await caller.bringBack({ runId: first.runId, signed: await signed(w, less) });
+    expect((await w.look(first.account)).equity).toBe(0n);
+    w.wait(60_000);
+    w.price(60_000);
+    const { run: second } = await begin(w, caller, asked(w));
+    expect(second.account).toBe(first.account);
+    await caller.stop({ runId: second.runId, positions: 'keep' });
+    const home = (await caller.bringBack({ runId: second.runId })).sign!;
+    expect(home.actionKey).not.toBe(left.actionKey);
+    await caller.bringBack({ runId: second.runId, signed: await signed(w, home) });
+    expect((await w.look(second.account)).equity).toBe(0n);
   });
 
   // Catches: an order for a position that is gone, because its stop was faster than the signature.
@@ -1510,6 +1667,28 @@ describe('the door to strategies that trade by themselves', () => {
       expect(formatAmount((await w.look(account)).equity)).toBe('1000');
     },
   );
+
+  // Catches: money that never comes home, because each press asks for all of it while a part is still owed and the exchange lets less leave.
+  it('brings home what may leave, and leaves behind what is still owed', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const { run } = await begin(w, caller, start);
+    const { runId } = start;
+    await caller.stop({ runId, positions: 'close' });
+    await w.first.runs.tick();
+    const summary = w.venue.accountSummary!.bind(w.venue);
+    vi.spyOn(w.venue, 'accountSummary').mockImplementation(async (account) => {
+      const read = await summary(account);
+      const { equity } = read.value;
+      return { ...read, value: { ...read.value, withdrawable: equity > a('0.002043') ? sub(equity, a('0.002043')) : 0n } };
+    });
+    const { amount, sign } = await caller.bringBack({ runId });
+    expect(amount).toBe('999.997957');
+    await caller.bringBack({ runId, signed: await signed(w, sign!) });
+    expect(formatAmount((await w.look(run.account)).equity)).toBe('0.002043');
+    expect(await caller.bringBack({ runId })).toEqual({ amount: null, sign: null });
+  });
 
   // Catches: an account that nobody gets any more, and money that stays there, because a press or a start died in the middle.
   it('lets go what a start left behind, and only after a minute', async () => {

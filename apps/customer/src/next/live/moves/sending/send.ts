@@ -1549,7 +1549,13 @@ export function createSending(deps: SendingDeps) {
     else if (state === 'refused') end(kept, one.id, `${sentence(detail ?? '')} Nothing left.`, {}, 'asking');
     else if (state === 'never_sent') end(kept, one.id, 'It never left. The money is in trading.', {}, 'asking');
     else if (state === 'elsewhere')
-      end(kept, one.id, 'It was asked of an exchange we no longer trade on, so we can’t find out what became of it.', {}, 'asking');
+      end(
+        kept,
+        one.id,
+        'It was asked of an exchange we no longer trade on, so we can’t find out what became of it.',
+        { doubt: true },
+        'asking',
+      );
     // `lapsed` is worked out from orders and says nothing about money: the list above tells when a withdrawal can't arrive any more
     else return;
     moved();

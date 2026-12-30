@@ -12,6 +12,7 @@ export interface Choice {
   readonly need: number;
   /** So many do it against whoever holds the key. Zero: nobody can. */
   readonly overrule: number;
+  /** Whether a wallet pays every day. Absent: one will. */ readonly everyday?: boolean;
 }
 export interface End {
   readonly id: 'everyday' | 'lost' | 'taken' | 'fooled';
@@ -47,19 +48,23 @@ export const proposed = (friends: number): Pick<Choice, 'need' | 'overrule'> => 
   overrule: friends < 4 ? friends : friends - 1,
 });
 
-export function endsOf({ friends, need, overrule }: Choice, waits: Offer['waits']): readonly End[] {
+export function endsOf({ friends, need, overrule, everyday = true }: Choice, waits: Offer['waits']): readonly End[] {
   const stand = friends - overrule + 1;
   return [
-    {
-      id: 'everyday',
-      mark: 'wallet',
-      name: 'Your everyday wallet is stolen',
-      who: 'You switch it off with your main key',
-      leaks: true,
-      all: null,
-      rests: 0,
-      end: 'at once',
-    },
+    ...(everyday
+      ? [
+          {
+            id: 'everyday' as const,
+            mark: 'wallet' as const,
+            name: 'Your everyday wallet is stolen',
+            who: 'You switch it off with your main key',
+            leaks: true,
+            all: null,
+            rests: 0,
+            end: 'at once',
+          },
+        ]
+      : []),
     {
       id: 'lost',
       mark: 'key',

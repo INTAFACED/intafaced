@@ -6,6 +6,7 @@ import type { Candle, Known, Live, Market, Plug, Quote } from '../../../plug.ts'
 import { Engine, Shell } from '../core.tsx';
 import { HandsContext, type Hands } from '../parts.ts';
 import { Chart } from './Chart.tsx';
+import { Feed } from './feed.ts';
 import { Stage, type Ears, type Setup } from './stage.ts';
 
 const partial = <T>(fields: Partial<T>): T => fields as T;
@@ -314,6 +315,32 @@ describe('Stage pause/resume lifecycle', () => {
     expect([btc.listeners(), eth.listeners()]).toEqual([0, 0]);
   });
 
+  // Catches: an older correction was lost when the penultimate bar still had the same identity.
+  it.each(['1m', '3m'])('redraws corrected history and keeps ordinary %s ticks incremental', (iv) => {
+    const at = Date.UTC(2026, 11, 20);
+    const rows = Array.from({ length: 6 }, (_, i) => ({ t: at + i * 60_000, o: 10, h: 11, l: 9, c: 10, v: 1 }));
+    const said = (value: Candle[]): Known<readonly Candle[]> => ({ is: 'known', value, at });
+    const live = makeLive(said(rows));
+    const plug = partial<Plug>({ candles: () => Object.assign(live, { older: async () => false }) });
+    const changed = vi.fn();
+    const feed = new Feed(plug, 'BTC-PERP', iv, changed);
+    try {
+      const original = feed.whole;
+      const fixed = rows.map((bar, i) => (i === 1 ? { ...bar, h: 16 } : bar));
+      live.set(said(fixed));
+      expect(feed.list[iv === '1m' ? 1 : 0]?.h).toBe(16);
+      expect(feed.whole).toBeGreaterThan(original);
+      expect(changed).toHaveBeenLastCalledWith(true);
+      const after = feed.whole;
+      live.set(said(fixed.map((bar, i) => (i === 5 ? { ...bar, c: 11 } : bar))));
+      expect(feed.list.at(-1)?.c).toBe(11);
+      expect(feed.whole).toBe(after);
+      expect(changed).toHaveBeenLastCalledWith(false);
+    } finally {
+      feed.end();
+    }
+  });
+
   // Catches: an empty 15m chart still quotes the hour, including its moving average after a late answer (#20183).
   it('only reads the chosen interval while loading, reversing, and recovering from an empty answer', () => {
     const at = Date.UTC(2026, 11, 20);
@@ -501,6 +528,28 @@ describe('Stage pause/resume lifecycle', () => {
       stage.frame((now += 16));
       expect(vi.mocked(live.fillText).mock.calls.map(([words]) => words)).toContain('104.50');
       expect(untilRest()).toBeLessThan(400);
+
+      // While typing, every chart still shows the trade, without drawing intermediate prices behind Search.
+      const search = document.createElement('dialog');
+      search.className = 'window ink';
+      const input = document.createElement('input');
+      search.append(input);
+      document.body.append(search);
+      try {
+        search.showModal();
+        input.focus();
+        for (const last of ['105.25', '102.75']) {
+          vi.mocked(live.fillText).mockClear();
+          quote.set(quoted(last));
+          expect(stage.frame((now += 16))).toBe(false);
+          expect(vi.mocked(live.fillText).mock.calls.map(([words]) => words)).toContain(last);
+        }
+      } finally {
+        search.close();
+        search.remove();
+      }
+      quote.set(quoted('104'));
+      expect(stage.frame((now += 16))).toBe(true);
     } finally {
       stage.end();
     }

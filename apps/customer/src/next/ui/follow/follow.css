@@ -446,6 +446,22 @@
   & .fo-list.fo-list > div {
     padding: 0;
   }
+  & :is(p, dl) + h3 {
+    margin-top: 16px;
+  }
+  & .fo-did {
+    margin: 0;
+    & > div + div {
+      margin-top: 8px;
+    }
+    & dt {
+      color: var(--w2);
+    }
+    & dd {
+      margin: 0;
+      color: var(--w1);
+    }
+  }
   & footer {
     display: flex;
     flex-wrap: wrap;

@@ -51,10 +51,10 @@ const share = (a: Dec): string => percent(a, { places: 2 });
 const at = (m: Market, p: Dec): string => price(p, m.priceStep(p));
 const ratio = (to: Dec, from: Dec): Dec => (isZero(from) ? '0' : div(sub(to, from), from, 'half-up'));
 
-/** The one market these words name. Several with the same name: what is in front, then the future, then what trades most; the row says which. */
-export function marketBy(s: Seen, names: Shelf, words: string): Market | null {
+/** Several with the same name: what is in front, then the future, then what trades most. */
+export function marketsBy(s: Seen, names: Shelf, words: string): Market[] {
   const k = plain(words).replaceAll(' ', '');
-  if (!k) return null;
+  if (!k) return [];
   let ms: readonly Market[] = names.calls.get(k) ?? [];
   if (!ms.length) ms = names.said.get(k) ?? [];
   if (!ms.length && k.length >= 3) {
@@ -62,7 +62,10 @@ export function marketBy(s: Seen, names: Shelf, words: string): Market | null {
     ms = names.list.filter((x) => (fits(q, x.names) ?? 9) <= BEGUN).map((x) => x.market);
   }
   const rank = (m: Market): number => (m.id === s.here ? 1e18 : 0) + (m.kind === 'perp' ? 1e16 : 0) + (s.volume.get(m.id) ?? 0);
-  return [...ms].sort((a, b) => rank(b) - rank(a))[0] ?? null;
+  return [...ms].sort((a, b) => rank(b) - rank(a));
+}
+export function marketBy(s: Seen, names: Shelf, words: string): Market | null {
+  return marketsBy(s, names, words)[0] ?? null;
 }
 /**
  * "pen": PENGU or PENDLE. "anth": two things with one ticker, at different prices. Outside the desk a sentence that acts asks which one and never takes

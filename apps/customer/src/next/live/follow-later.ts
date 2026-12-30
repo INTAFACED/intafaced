@@ -1,17 +1,12 @@
 /** Follow a trader, whose file comes with the first thing somebody reads or presses there. */
 import type { FollowExample, FollowPart } from '../plug/follow';
 import type { FollowCopies } from '../plug/follow-copy';
-import type { Later } from './later';
+import { asks, type Later } from './later';
 import { perKey } from './store';
-
-const LOST = { ok: false, words: 'A part of the app didn’t load. Reload the page and try again.' } as const;
 
 /** `copies`: whoever trades here can carry one out. */
 export function followLater(follow: Later<FollowPart & { readonly copies: FollowCopies }>): FollowPart & { readonly copies: FollowCopies } {
-  const ask = async <T>(work: (now: FollowPart & { readonly copies: FollowCopies }) => Promise<T>): Promise<T | typeof LOST> => {
-    const now = follow.here() ?? (await follow.get().catch(() => null));
-    return now ? work(now) : LOST;
-  };
+  const ask = asks(follow);
   return {
     whose: follow.live((now) => now.whose),
     looks: follow.live((now) => now.looks),
@@ -25,8 +20,8 @@ export function followLater(follow: Later<FollowPart & { readonly copies: Follow
       beside: perKey((id) => follow.live((now) => now.copies.beside(id))),
       begun: (look) => follow.here()?.copies.begun(look) ?? null,
       async start(one, step) {
-        const now = follow.here() ?? (await follow.get().catch(() => null));
-        return now ? now.copies.start(one, step) : { is: 'no', words: LOST.words, begun: false };
+        const did = await ask((now) => now.copies.start(one, step));
+        return 'ok' in did ? { is: 'no', words: did.words, begun: false } : did;
       },
       stop: (id) => ask((now) => now.copies.stop(id)),
       renew: (id) => ask((now) => now.copies.renew(id)),

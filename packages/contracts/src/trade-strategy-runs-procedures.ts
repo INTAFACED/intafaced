@@ -391,10 +391,11 @@ const ideaStart = z.object({
     .default(null),
   limits: strategyRunLimitsSchema,
   /**
-   * They pressed for one more of the same test, beside the one that trades or waits for a signature. Without it a second start of a test, from another
-   * window or another device, begins nothing: the answer is the run that is there, under its own `runId`, with nothing to sign. A follow has one run.
+   * The runs of the same test that they saw trade, or wait for a signature, when they pressed for one more beside them. Any other one that stands is
+   * the answer, under its own `runId` and with nothing to sign, and nothing begins: it was started from another window or another device just before.
+   * A follow has one run.
    */
-  another: z.boolean().default(false),
+  beside: z.array(runId).max(100).default([]),
   signed: strategyRunSignedSchema.nullable().default(null),
 });
 /**

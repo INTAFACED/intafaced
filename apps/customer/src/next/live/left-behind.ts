@@ -4,11 +4,13 @@
  * adds one to say which it is. When they come back, the service says what became of whatever left.
  */
 
+import type { Kept, Word } from '../base/command/mine';
+import type { Entry } from './moves/sending/book';
+
 /** A `*` at the end stands for anything after it. */
 export const STAYS: readonly string[] = [
   // How they set up their screens. Nobody else keeps it, and no balance or amount of money is in it.
   'watchlist',
-  'command',
   'desk:desk',
   'desk:boxes',
   'desk:my-layouts',
@@ -44,6 +46,8 @@ export const STAYS: readonly string[] = [
   'made-wallet',
   // Yes or no: something in their own wallet acts by itself. Without it "Everything is off" would stand there while nobody can ask that wallet.
   'alone-wallet-acts',
+  // How often they open what, and their own short words. Every line they typed goes out of it, see `ownWords`.
+  'command',
 ];
 const stays = (name: string): boolean => STAYS.some((one) => (one.endsWith('*') ? name.startsWith(one.slice(0, -1)) : name === one));
 
@@ -57,15 +61,103 @@ const KEY = /^intafaced\.next\.([^.:]+)(?::[^.]*)?\.(.+)$/;
 /** Written the other way round, before there was one way: where their protected money lies, what their ideas trade in, and where their orders wait. */
 const OTHER = /^if\.next\.(protected-at|ideas-at|orders-at)\.(.+)$/;
 
+/** What the box finds by itself: a market, a room, something to do. Never a typed line, an address or somebody's name behind an @. */
+const isPlainId = (id: string): boolean => !/^more:|0x[0-9a-f]{4}|[@$]|\s\S*\d|\d{6}/i.test(id);
+/** A line of their own that says how they trade, "long {market} risk {amount} stop 1%". One that still holds an amount, or says whom they pay, goes. */
+const isPlainLine = (line: string): boolean =>
+  !/0x[0-9a-f]{4}|@|\b(?:pay|send|give|ask|request|charge|withdraw)\b|\b(?:split|share)\b.*\b(?:with|between|among)\b/i.test(line) &&
+  line
+    .replace(/\{\w+\}/g, '')
+    .split(/\s+/)
+    .every((word) => !/\d/.test(word) || /^\d+(?:\.\d+)?[%xrhdw]$/i.test(word));
+/** Of what the box remembers (`base/command/mine.ts`) only this outlives a sign-out. Null: nothing of it can be read, so all of it goes. */
+function ownWords(text: string): string | null {
+  try {
+    const { uses, words } = JSON.parse(text) as Partial<Kept>,
+      kept: Kept = {
+        uses: Object.fromEntries(
+          Object.entries(uses ?? {}).flatMap(([id, { points, at }]) => (isPlainId(id) ? [[id, { points, at, texts: [] }]] : [])),
+        ),
+        words: (words ?? []).flatMap((one): Word[] => {
+          if ('row' in one) return isPlainId(one.row) ? [{ word: one.word, row: one.row, title: '' }] : [];
+          return isPlainLine(one.line) ? [{ word: one.word, line: one.line, first: {} }] : [];
+        }),
+        recent: [],
+      };
+    return JSON.stringify(kept);
+  } catch {
+    return null;
+  }
+}
+function trim(key: string): void {
+  const text = localStorage.getItem(key),
+    left = text === null ? null : ownWords(text);
+  if (left === null) localStorage.removeItem(key);
+  else if (left !== text) localStorage.setItem(key, left);
+}
+
+/** A move that this browser wrote down (`moves/sending/book.ts`): its wallet, and then its id. */
+const MOVE = /^if\.next\.money\.([^.]+)\../;
+/**
+ * So long a finished move is still needed: the same amount sent once more is asked about first (`AGAIN_MS` in `moves/sending/send.ts`), and the lists
+ * of the exchange and of Spending may not have it yet.
+ */
+export const NEEDED_MS = 15 * 60_000;
+/** From when nobody needs it any more. Null: it isn't finished, nobody knows what became of it, or it can't be read. Then it stays. */
+function overSince(one: Partial<Entry> | null): number | null {
+  if (!one || !((one.is === 'over' && one.doubt === false) || (one.is === 'left' && typeof one.endedAt === 'number'))) return null;
+  if (one.is === 'over' && one.sentAt === null) return 0;
+  return Math.max(one.sentAt ?? one.at ?? Infinity, one.endedAt ?? 0) + NEEDED_MS;
+}
+let later: ReturnType<typeof setTimeout> | undefined;
+/** Takes away the moves that are over. What may still be out, waits for them or has no answer stays, so that nothing can be sent a second time. */
+function sweepMoves(): void {
+  const wallets = new Map<string, { key: string; one: Partial<Entry> | null; since: number | null }[]>();
+  for (const key of Object.keys(localStorage)) {
+    const wallet = MOVE.exec(key)?.[1];
+    if (wallet === undefined) continue;
+    let one: Partial<Entry> | null = null;
+    try {
+      one = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<Entry> | null;
+    } catch {
+      // Nobody knows what it was, and until somebody does nothing may leave this wallet.
+    }
+    wallets.set(wallet, [...(wallets.get(wallet) ?? []), { key, one, since: overSince(one) }]);
+  }
+  const now = Date.now();
+  let next = Infinity;
+  for (const moves of wallets.values()) {
+    // While one has no answer, or can't be read, the others say which payments of this wallet are not that one.
+    const isOpen = moves.some(({ one }) => !one?.is || !['confirm', 'sign', 'left', 'over'].includes(one.is));
+    for (const { key, one, since } of moves) {
+      if (since === null || (isOpen && (one?.tx !== null || one.count !== null))) continue;
+      if (since <= now) localStorage.removeItem(key);
+      else next = Math.min(next, since);
+    }
+  }
+  // Signed out, this page may lie open for as long as it wants.
+  if (next < Infinity) later = setTimeout(() => sweep(null), Math.min(next - now, NEEDED_MS));
+}
+
+let was: string | null = null;
 /** Takes away what everybody but `who` left. Null: nobody is signed in. */
 export function sweep(who: string | null): void {
+  clearTimeout(later);
+  const left = who === null && was !== null;
+  was = who;
   try {
     for (const key of Object.keys(localStorage)) {
       const [, first, second] = KEY.exec(key) ?? [],
         [, other, person] = OTHER.exec(key) ?? [],
         [whose, name] = [first ?? person, second ?? other];
-      if (whose && name && whose !== who && !NOBODYS.has(whose) && !stays(name)) localStorage.removeItem(key);
+      if (!whose || !name || whose === who || NOBODYS.has(whose)) continue;
+      if (name === 'command') trim(key);
+      else if (!stays(name)) localStorage.removeItem(key);
     }
+    // A box that lay open wrote its line down as a visitor's when its person signed out.
+    if (left) trim('intafaced.next.visitor.command');
+    // The moves stand under a wallet, and while somebody is signed in it can be theirs.
+    if (who === null) sweepMoves();
   } catch {
     // Nothing is kept here at all.
   }

@@ -6,6 +6,7 @@ export {
   answer,
   countedFrom,
   madeOf,
+  restsOnAGuess,
   settledBy,
   untoldDays,
   STEPS,

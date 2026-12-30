@@ -184,43 +184,81 @@ export function draftOrOffers(request: DraftRequest, listed: readonly string[]):
     return draftFrom(request, listed);
   } catch (error) {
     if (request.from === 'words' && error instanceof Refusal && /^lab\.(not_understood|incomplete|format_invalid)$/.test(error.code))
-      throw new Refusal(error.code, error.detail, { ...error.more, offers: withStop(request, listed) ?? offersNear(request, listed) });
+      throw new Refusal(error.code, error.detail, {
+        ...error.more,
+        offers: withCoin(request, listed, error) ?? withStop(request, listed) ?? offersNear(request, listed),
+      });
     throw error;
   }
 }
 
-/** Where only the stop is missing, their own words with one, read again as they stand there. */
-function withStop(request: DraftRequest, listed: readonly string[]): Offer[] | null {
-  const form = request.settings ?? {};
-  const got = heard(request.text, form, listed);
-  if (got === null || !('said' in got) || form.stopPercent !== undefined || got.said.settings.stopPercent !== undefined) return null;
-  if (got.said.settings.coin === undefined && form.coin === undefined) return null;
-  const { lacksFurthest } = got.said;
-  const wantsNone = /\b(?:no|without(?: an?| any)?) stop\b/i.test(request.text);
-  const theirs = request.text
-    .replace(/[,;(]?\s*\b(?:and |but |with )?(?:no|without(?: an?| any)?) stop(?:[- ]?loss)?\b\)?/gi, '')
-    .trim()
-    .replace(/[\s,;:]+$/, '');
-  const text = `${theirs}${/[.!?]$/.test(theirs) ? '' : '.'} ${lacksFurthest ? `At most ${FAR}% away.` : `Stop at ${STOP}%.`}`;
+const near = (text: string, ...changed: string[]): Offer => ({ kind: 'almost', text, changed });
+/** "Stop 10" beside a price is a price or a share of it: their own words, with the percent they may have left out. */
+const BARE_STOP =
+  /\b((?:stop(?:[- ]?loss)?|sl)(?: (?:at|is|of))*) (\d{1,2}(?:\.\d+)?)(?=\s*(?:[.,;!)](?!\d)|$|\band\b|\btp\b|\btake\b|\btarget\b))/i;
+/** "Risk 2%" with nothing behind it is the stop, or what a trade may cost of the money. */
+const BARE_RISK = /\brisk(?:ing)?(?: (?:is|of|only|max|just))* (\d+(?:\.\d+)?) ?%(?!\s*(?:of\b|per\b|each\b|every\b|a\b|on\b))/i;
+
+/** "Buy near when ..." can be the coin: their own words with it marked as one, where the lab reads the rest. */
+function withCoin(request: DraftRequest, listed: readonly string[], refused: Refusal): Offer[] | null {
+  const [, coin = ''] = /If you mean the coin, write \$(\w+)/.exec(`${refused.message} ${refused.detail ?? ''}`) ?? [];
+  if (coin === '') return null;
+  const text = request.text.replace(new RegExp(`(?<![\\w$])${coin}\\b`, 'i'), () => `$${coin}`);
+  if (text === request.text) return null;
   try {
     draftFrom({ ...request, text }, listed);
+    return [near(text, `“${coin.toLowerCase()}” is taken as the coin ${coin}.`)];
   } catch (error) {
     if (error instanceof Refusal) return null;
     throw error;
   }
-  return [
-    {
-      kind: 'almost',
-      text,
-      changed: [
-        lacksFurthest
-          ? FAR_ADDED
-          : wantsNone
-            ? `You want no stop, but the lab tests nothing without one. Here it is ${STOP}%.`
-            : `The lab tests nothing without a stop. Here it is ${STOP}%.`,
-      ],
-    },
-  ];
+}
+/** Where only the stop is missing or not clear, their own words with one, read again as they stand there. */
+function withStop(request: DraftRequest, listed: readonly string[]): Offer[] | null {
+  const form = request.settings ?? {};
+  if (form.stopPercent !== undefined) return null;
+  const isReadable = ({ text }: Offer): boolean => {
+    try {
+      draftFrom({ ...request, text }, listed);
+      return true;
+    } catch (error) {
+      if (error instanceof Refusal) return false;
+      throw error;
+    }
+  };
+  const orNull = (offers: readonly Offer[]): Offer[] | null => {
+    const read = offers.filter(isReadable);
+    return read.length === 0 ? null : read;
+  };
+  const got = heard(request.text, form, listed);
+  if (got === null || !('said' in got)) {
+    const [, , n = ''] = BARE_STOP.exec(request.text) ?? [];
+    if (n === '') return null;
+    return orNull([near(request.text.replace(BARE_STOP, '$1 $2%'), `You did not say what the ${n} at your stop is. Here it is ${n}%.`)]);
+  }
+  if (got.said.settings.stopPercent !== undefined || (got.said.settings.coin === undefined && form.coin === undefined)) return null;
+  const { lacksFurthest } = got.said;
+  const wantsNone = /\b(?:no|without(?: an?| any)?) stop\b/i.test(request.text);
+  const theirs = request.text
+    .replace(
+      /[,;(]?\s*\b(?:and |but |with )?(?:no|without(?: an?| any)?) stop(?:[- ]?loss)?(?:,? (?:or|and|no) (?:no )?(?:take[- ]?profit|target|tp))?\b\)?/gi,
+      '',
+    )
+    .trim()
+    .replace(/[\s,;:]+$/, '')
+    .replace(/\s*\.(?:\s*\.)+$/, '.');
+  const text = `${theirs}${/[.!?]$/.test(theirs) ? '' : '.'} ${lacksFurthest ? `At most ${FAR}% away.` : `Stop at ${STOP}%.`}`;
+  const added = lacksFurthest
+    ? FAR_ADDED
+    : wantsNone
+      ? `You want no stop, but the lab tests nothing without one. Here it is ${STOP}%.`
+      : `The lab tests nothing without a stop. Here it is ${STOP}%.`;
+  const [, risked = ''] = lacksFurthest || wantsNone ? [] : (BARE_RISK.exec(request.text) ?? []);
+  if (risked === '') return orNull([near(text, added)]);
+  return orNull([
+    near(request.text.replace(BARE_RISK, 'stop $1%'), `“Risk ${risked}%” is taken as your stop: it gets out at ${risked}% against you.`),
+    near(text, `“Risk ${risked}%” is taken as the share of all your money that one trade may lose.`, added),
+  ]);
 }
 const FAR = '10';
 const FAR_ADDED = `Your stop is looked at each time a candle closes. Between two closes the lab needs one in percent as well. Here it is ${FAR}%.`;
@@ -314,7 +352,14 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
     const talk = heard(request.text, form, listed);
     const isRead = got.problems.length === 0 && got.rules !== null && isSound(request.text, got, new CoinNames(listed));
     // The second one hears more of what people say, and refuses more of what is not clear. Where it reads something else, it counts.
-    if (talk !== null && 'said' in talk && (!isRead || !isSame(talk.said, got, form))) return fromTalk(talk.said, form, name);
+    // So do its candles where nobody named any: a 200 day average is one of days, wherever in the sentence it stands.
+    const isOnOther =
+      talk !== null &&
+      'said' in talk &&
+      form.interval === undefined &&
+      got.settings.interval === undefined &&
+      (talk.said.assumed ?? '1h') !== '1h';
+    if (talk !== null && 'said' in talk && (!isRead || isOnOther || !isSame(talk.said, got, form))) return fromTalk(talk.said, form, name);
     const isBlank = got.problems.length > 0 && got.problems.every((p) => p.why.includes(UNKNOWN));
     if (
       talk !== null &&

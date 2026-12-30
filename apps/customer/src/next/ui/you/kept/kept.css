@@ -1002,6 +1002,7 @@
     color: var(--w3);
   }
   & dd {
+    padding-inline-start: 16px;
     text-align: end;
     color: var(--w1);
     font-variant-numeric: tabular-nums;

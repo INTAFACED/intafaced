@@ -247,7 +247,7 @@ export const FIXES: readonly Fix[] = [
     to: ([, stop]) => [[stop ?? 'stop', 'The trailing stop could not be read, so this one stays where it is, measured from the entry.']],
   },
   {
-    is: /(?:\b(?:with|use|using|at|on) )?(?:\d+(?:\.\d+)? times )?(?:leveraged?|lever|margin)\b/,
+    is: /(?:\b(?:with|use|using|at|on) )?(?:\d+(?:\.\d+)? times )?(?:leveraged?|lever|margin)\b|\b(?:with|use|using|at|on) \d+(?:\.\d+)? times(?= (?:when|if|once|whenever|stop|[.,])|[.,]|$)/,
     to: () => [[',', 'Left out the leverage: the lab tests without it.']],
   },
   {
@@ -323,8 +323,12 @@ export const FIXES: readonly Fix[] = [
     },
   },
   {
-    is: /\b(?:volume (?:doubles|spikes?|surges?|explodes|is (?:high|strong|big|huge))|(?:it )?(?:doubles|high|strong|big|huge|heavy|rising) volume)\b/,
+    is: /\b(?:volume (?:doubles|spikes?|surges?|explodes|is (?:high|strong|big|huge))|(?:it )?(?:doubles(?: its| the)?|high|strong|big|huge|heavy|rising) volume)\b/,
     to: () => [['the volume is above 2 times the average volume', 'A high volume is taken as twice the average one.']],
+  },
+  {
+    is: /\b(?:(?:it|rsi) )?(?:is|gets|goes|comes|returns)?(?: back)? ?(?:to |at )?neutral\b/,
+    to: () => [['the 14 rsi is above 50', 'Neutral is taken as an RSI of 50.']],
   },
   {
     is: /\b(?:the |its |a )?(?:new )?(?:all time high|ath|record high)\b/,

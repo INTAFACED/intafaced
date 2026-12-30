@@ -34,6 +34,11 @@ function sizeWords(s: Size, m: Market | undefined): string {
   }
 }
 
+export function moveTitle(d: Extract<Draft, { do: 'move orders' }>, name: string): string {
+  const which = d.side === 'buy' ? 'bids' : d.side === 'sell' ? 'asks' : 'orders';
+  return `Move the ${name} ${which} ${sign(d.by.amount) > 0 ? 'up' : 'down'}`;
+}
+
 export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m: Market) => string): { title: string; note: string } {
   const m = 'market' in d && d.market ? by.get(d.market) : undefined,
     name = m ? label(m) : 'market' in d ? (d.market ?? '') : '';
@@ -132,8 +137,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
       };
     case 'move orders': {
       const by = d.by.in === 'share' ? percent(abs(d.by.amount), { plus: false, places: 2 }) : at(abs(d.by.amount));
-      const which = d.side === 'buy' ? 'bids' : d.side === 'sell' ? 'asks' : 'orders';
-      return { title: `Move the ${name} ${which} ${sign(d.by.amount) > 0 ? 'up' : 'down'}`, note: `by ${by}` };
+      return { title: moveTitle(d, name), note: `by ${by}` };
     }
     case 'cancel':
       return { title: name ? `Cancel the ${name} orders` : d.orders === 'all' ? 'Cancel all orders' : 'Cancel the order', note: '' };
