@@ -1,3 +1,2 @@
-await t.go('/home'); await t.draws(30); await t.go('/money'); await t.draws(30);
-await page.getByRole('tab', {name:'People'}).click(); await t.draws(40); await kit.wait(4000); await t.draws(30);
-const a = await page.locator('body').innerText(); print(a.slice(a.indexOf('Withdraw\nPeople'), a.indexOf('What trading costs'))); await t.snap('ask-got');
+await page.getByRole('button', {name:/asks you/}).first().click(); await t.draws(60); await kit.wait(3000);
+print(await tail(t,'',700)); await t.snap('answer');
