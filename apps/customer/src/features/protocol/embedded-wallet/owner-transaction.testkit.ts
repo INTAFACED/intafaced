@@ -128,6 +128,15 @@ export function network(id: number = CHAIN) {
 }
 export type Network = ReturnType<typeof network>;
 
+/** What was said not to have been sent is closed first: what was pressed before that and arrives later is turned away. */
+export interface Closes extends Omit<WalletDoor, 'handIn' | 'close'> {
+  /** `call`: null closes every payment of that number. What is on the list already isn't closed. */
+  close(chainId: number, which: { nonce: number; call: string | null }): Promise<Tells | null>;
+  /** `closed`: how far the closing had got when this press heard what is out. `came`: whether this try brought it there, answered or not. */
+  handIn(chainId: number, signed: string, closed?: number, came?: (isTaken: boolean) => void): ReturnType<WalletDoor['handIn']>;
+}
+type Tells = NonNullable<Awaited<ReturnType<WalletDoor['handedIn']>>> & { readonly closed: number };
+
 /**
  * Our service as `svc-protocol` does it: it notes before the network gets anything, takes the note back only for what surely never went, and answers with
  * a reason only then.
@@ -144,13 +153,23 @@ export function ourService(chain: Network, wallet: string, now: () => number, id
   let notes: Handed[] = [];
   const counted: Parameters<WalletDoor['maySign']>[0][] = [];
   const handed: string[] = [];
-  const late: string[] = [];
-  const give = (signed: string): Awaited<ReturnType<WalletDoor['handIn']>> => {
+  const late: (() => void)[] = [];
+  const closings: { readonly nonce: number; readonly call: string | null }[] = [];
+  // It tells the last twenty.
+  const tells = (): Tells => ({ wallet, handed: notes.slice(0, 20), closed: closings.length });
+  const closes = (which: { nonce: number; call: string | null }): void => {
+    const isOut = notes.some((one) => one.nonce === which.nonce && (which.call === null || one.call === which.call));
+    if (!isOut) closings.push(which);
+  };
+  /** `closed`: how many were closed when whoever gives it was told what is out. */
+  const give = (signed: string, closed: number): Awaited<ReturnType<WalletDoor['handIn']>> => {
     const tx = viem.parseTransaction(signed as Raw);
     const hash = viem.keccak256(signed as Raw);
     const first = !notes.some((one) => one.hash === hash);
     const { to, value = 0n, data = '0x', nonce = 0, maxFeePerGas = 0n, maxPriorityFeePerGas = 0n } = tx;
     const call = viem.keccak256(viem.stringToHex(callWords({ chainId: id, to: to!, value, data })));
+    if (first && closings.slice(closed).some((one) => one.nonce === nonce && (one.call === null || one.call === call)))
+      return { is: 'no', failure: 'chain' };
     if (first) notes = [{ hash, nonce, call, to: to!, maxFeePerGas, maxPriorityFeePerGas, at: now() }, ...notes];
     if (chain.at.dead) return { is: 'unknown' };
     const said = chain.take(signed);
@@ -160,25 +179,38 @@ export function ourService(chain: Network, wallet: string, now: () => number, id
     if (first) notes = notes.filter((one) => one.hash !== hash);
     return { is: 'no', failure: little ? 'fee_rose' : 'chain' };
   };
-  const door: WalletDoor = {
+  const door: Closes = {
     async maySign(what) {
       counted.push(what);
       if (service.slow) await service.slow;
       return service.away ? 'down' : service.may;
     },
     async handedIn() {
-      // It tells the last twenty.
-      return service.away ? null : { wallet, handed: notes.slice(0, 20) };
+      return service.away ? null : tells();
     },
-    async handIn(_chain, signed) {
-      handed.push(signed);
-      if (service.does === 'refuses') return { is: 'no', failure: 'chain' };
-      if (service.away || service.does === 'dies before') return { is: 'unknown' };
+    async close(_chain, which) {
+      if (service.away || service.does === 'dies before') return null;
       if (service.does === 'is late') {
-        late.push(signed);
-        return { is: 'unknown' };
+        late.push(() => closes(which));
+        return null;
       }
-      const answer = give(signed);
+      closes(which);
+      return service.does === 'dies after' ? null : tells();
+    },
+    async handIn(_chain, signed, closed = 0, came = () => {}) {
+      handed.push(signed);
+      const gives = () => {
+        const hash = viem.keccak256(signed as Raw);
+        // Somebody else may have brought the very same one there before.
+        const isNew = !notes.some((one) => one.hash === hash) || !chain.ever.has(hash);
+        const answer = give(signed, closed);
+        came(isNew && answer.is !== 'no');
+        return answer;
+      };
+      if (service.does === 'is late' && !service.away) return (late.push(gives), { is: 'unknown' });
+      if (service.does === 'refuses') return (came(false), { is: 'no', failure: 'chain' });
+      if (service.away || service.does === 'dies before') return (came(false), { is: 'unknown' });
+      const answer = gives();
       return service.does === 'takes' ? answer : { is: 'unknown' };
     },
   };
@@ -190,7 +222,7 @@ export function ourService(chain: Network, wallet: string, now: () => number, id
     notes: () => notes,
     /** What was on its way to it all the time gets there now. */
     arrives() {
-      for (const signed of late.splice(0)) give(signed);
+      for (const one of late.splice(0)) one();
     },
   };
 }

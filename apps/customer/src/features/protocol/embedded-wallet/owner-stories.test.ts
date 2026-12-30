@@ -3,16 +3,18 @@
  * something else, tabs, another device, a page that is loaded anew, somebody else who signs in, fees that rise, replaced blocks, all at once, in any order and
  * during every wait. Whatever happens: one press is never two transactions, what goes out is what was confirmed, nothing is done under somebody else's
  * sign-in, what the person hears is true, and nobody is locked out for good. The same press comes again from any tab and device, a tab can be late to notice
- * who is signed in, and one story in five is played by the wallet of the testers. `owner-stories.testkit.ts` judges that from the outside.
+ * who is signed in, and one story in four is played by the wallet of the testers. `owner-stories.testkit.ts` judges that from the outside.
  *   SEED=7 STORIES=5000 vitest run owner-stories
  *   WALLET=testers (or real) tells them all with that wallet.
  * A story that fails is told again with everything left out that it doesn't need.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as viem from 'viem';
+import type { Sent } from './owner-stories.testkit';
 import { callOf, judge, number, PEOPLE, PRACTICE, REAL_MONEY, since, STRANGER, testersProvider, world } from './owner-stories.testkit';
 import type { Device, Fault, Kind, Name, Page, Press, Run } from './owner-stories.testkit';
 import { CHAIN, hex } from './owner-transaction.testkit';
+import type { Closes } from './owner-transaction.testkit';
 import type { WalletDoor } from './owner-transaction';
 import type { ClientFailure, NodeRead } from './provider-client';
 
@@ -187,15 +189,21 @@ interface Told {
   readonly rolled: readonly number[];
 }
 
+/** One that is always told: how it begins, and with whose wallet. Little else happens in it. */
+interface Always {
+  readonly opening: string;
+  readonly wallet: 'real' | 'testers';
+}
 /** `until`: it is over as soon as that went wrong, and without its `end` when that isn't about how it ends. */
-async function story(d: Dice, modules: Module[], until?: Kind, end = true): Promise<Told> {
+async function story(d: Dice, modules: Module[], until?: Kind, end = true, always?: Always): Promise<Told> {
   const log: string[] = [];
   madeNow = new Set();
   let clock = Date.UTC(2026, 11, 31);
   const now = () => clock;
   const net = world(now);
   /** The wallets of the testers have a provider of their own, which signs and sends. Half of them ask for no passkey. */
-  const isTest = d.chance(0.2) ? wallets !== 'real' : wallets === 'testers';
+  const wallet = always?.wallet ?? wallets;
+  const isTest = d.chance(0.25) ? wallet !== 'real' : wallet === 'testers';
   const asksPasskey = isTest && d.chance(0.5);
   const testers = testersProvider(net, now);
   const rules = judge(net, now, log, isTest);
@@ -210,6 +218,13 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
   const pause = (page: Tab, at: Wait, lands?: () => unknown) =>
     new Promise<void>((go) => void waiting.push({ page, at, go, ...(lands ? { lands } : {}) }));
   let calm = false;
+  /** The next passkey says no. */
+  let isAgainst = false;
+  const saysNo = (): boolean => {
+    const is = isAgainst || (!calm && d.chance(0.06));
+    isAgainst = false;
+    return is;
+  };
   /** A part of the app that a page loads late doesn't come. */
   let isMissing = false;
   /** What the testers' provider gets when nobody waits any more. */
@@ -233,7 +248,10 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
     services().forEach((ours) => ours.arrives());
     for (const one of late.splice(0)) one();
   };
-  /** Whoever goes to another device, or signs in again, takes longer for it than a request that has left. */
+  /** Whoever goes elsewhere or signs in again mostly takes longer for it than a request that has left. Mostly, and not always. */
+  const mayLand = (of?: (page: Tab) => boolean) => {
+    if (d.chance(0.5)) lands(of);
+  };
   const lands = (of: (page: Tab) => boolean = () => true) => {
     for (const one of waiting) if (of(one.page)) one.lands?.();
     arrives();
@@ -350,7 +368,21 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
     /** Whoever is signed in when a request leaves is who our service answers. */
     const session = (chainId: number) => (page.device.who ? net.at(page.device.who, chainId) : undefined);
     const hears = <T extends ClientFailure>(failure: T): T => (run?.heard.add(failure), failure);
-    const door: WalletDoor = {
+    /** What our service says is out. What somebody else handed in says nothing about this wallet. */
+    const outOf = <T extends Awaited<ReturnType<WalletDoor['handedIn']>>>(chainId: number, told: T): T => {
+      if (!run) return told;
+      if (told?.wallet?.toLowerCase() === PEOPLE[who].account.address.toLowerCase()) {
+        run.told.push(told.handed);
+        run.since.noted.set(chainId, told.handed);
+      } else run.silence = true;
+      return told;
+    };
+    const asksOut = async <T>(answer: Promise<T> | undefined): Promise<T | null> => {
+      const told = (await answer) ?? null;
+      if (told && run) run.askedAt = rules.step();
+      return told;
+    };
+    const door: Closes = {
       async maySign(what) {
         const chainId = what.what === 'transaction' ? what.chainId : CHAIN;
         if (run) rules.counts(run, chainId);
@@ -364,17 +396,17 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
       async handedIn(chainId) {
         const ours = session(chainId)?.ours;
         await pause(page, 'what is out');
-        const told = (await ours?.door.handedIn(chainId)) ?? null;
-        if (!run) return told;
-        if (told?.wallet?.toLowerCase() === PEOPLE[who].account.address.toLowerCase()) {
-          run.told.push(told.handed);
-          run.since.noted.set(chainId, told.handed);
-        }
-        // What somebody else handed in says nothing about this wallet.
-        else run.silence = true;
-        return told;
+        return outOf(chainId, await asksOut(ours?.door.handedIn(chainId)));
       },
-      async handIn(chainId, signed) {
+      async close(chainId, which) {
+        if (run) rules.asks(run, 'a payment was closed');
+        const ours = session(chainId)?.ours;
+        await pause(page, 'what is out');
+        const told = await asksOut(ours?.door.close(chainId, which));
+        if (told) await pause(page, 'what is out');
+        return outOf(chainId, told);
+      },
+      async handIn(chainId, signed, closed) {
         if (!run) throw new Error('nothing is handed in outside a press');
         const ours = session(chainId)?.ours;
         const isTheirs = page.device.who === who;
@@ -383,8 +415,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
           if (!ours) return { is: 'no', failure: 'refused' };
           if (!isTheirs) return { is: 'no', failure: 'chain' };
           if (turnsAway) return { is: 'no', failure: turnsAway };
-          if (one) rules.gets(run, one.hash, !ours.service.away && ours.service.does !== 'dies before');
-          return ours.door.handIn(chainId, signed);
+          return ours.door.handIn(chainId, signed, closed, (isTaken) => one && rules.gets(run, one.hash, isTaken));
         });
         await pause(page, 'on its way in', gets);
         if (one) one.maybe = true;
@@ -475,10 +506,17 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
         const result = service.away ? undefined : await around(page, null, who).read(method, params, chainId);
         return result === undefined ? null : { status: 200, body: { result } };
       }
-      if (path === 'handedin') {
+      if (path === 'handedin' || path === 'close') {
         rules.door(run, 'what is out was asked', asked.chainId);
         await pause(page, 'what is out');
-        const said = service.away || turnsAway ? undefined : testers.handedIn(body as object, who);
+        const does = path === 'close' ? service.does : 'takes';
+        const closes = () => testers.close(body as object, who);
+        if (does === 'is late') late.push(closes);
+        const isGone = service.away || turnsAway !== null || does === 'is late' || does === 'dies before';
+        const answer = isGone ? undefined : path === 'close' ? closes() : testers.handedIn(body as object, who);
+        const said = does === 'dies after' ? undefined : answer;
+        if (said) run.askedAt = rules.step();
+        if (path === 'close') await pause(page, 'what is out');
         const { handed = [] } = (said?.status === 200 ? said.body : {}) as { handed?: Press['asked'][] };
         if (!said) run.silence = true;
         else run.told.push(handed.map((one) => ({ ...one, call: callOf({ ...one, chainId: asked.chainId }) }) as never));
@@ -489,7 +527,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
       else rules.door(run, `“${path}” was asked`, asked.chainId);
       run.yes ??= rules.step();
       const left = rules.step();
-      const sends = () => testers.acts(who, path, payload, asked, (hash) => rules.leaves(run, hash, left));
+      const sends = () => testers.acts(who, path, body as Sent, asked, (hash) => rules.leaves(run, hash, left));
       const gets = once(async (): Promise<{ status: number; body: unknown } | null> => {
         if (service.away || service.does === 'dies before') return null;
         if (turnsAway) return answers(429);
@@ -511,7 +549,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
     const assert: Asks['deps']['assert'] = async () => {
       rules.door(run, 'the passkey was asked for', asked.chainId);
       await pause(page, 'the passkey');
-      if (!calm && d.chance(0.06)) return (fails('passkey'), { ok: false, failure: 'passkey' });
+      if (saysNo()) return (fails('passkey'), { ok: false, failure: 'passkey' });
       run.yes = rules.step();
       return { ok: true, data: { credentialId: '', clientDataJSON: '', authenticatorData: '', signature: '' } };
     };
@@ -567,7 +605,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
         page.device.prompts.push(prompt);
         await pause(page, 'the passkey');
         page.device.prompts = page.device.prompts.filter((one) => one !== prompt);
-        if (!calm && d.chance(0.06)) return (fails('passkey'), { ok: false, failure: 'passkey' });
+        if (saysNo()) return (fails('passkey'), { ok: false, failure: 'passkey' });
         if (run.prompt) run.prompt.isGiven = true;
         run.yes = rules.step();
         return { ok: true, data: { credentialId: '', clientDataJSON: '', authenticatorData: '', signature: '' } };
@@ -607,6 +645,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
     visit: page.visit,
     began: rules.step(),
     yes: null,
+    askedAt: null,
     beside,
     quoted: new Map(),
     told: [],
@@ -628,8 +667,8 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
     if (!who) return;
     if (before) {
       const { last } = before;
-      if (last && (isTest ? last !== page : last.device !== page.device)) lands((one) => one !== page);
-      else if (last !== page) arrives();
+      if (last && (isTest ? last !== page : last.device !== page.device)) mayLand((one) => one !== page);
+      else if (last !== page && d.chance(0.5)) arrives();
       before.on = before.last = page;
     }
     const holder: { readonly page: Tab; press: Press | null } = { page, press: before ?? null };
@@ -742,12 +781,14 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
         waiting.push({ page, at: 'who is signed in', go });
       }
     }
-    lands();
+    mayLand();
   };
   /** The page is loaded anew: whatever it was at is broken off, and it remembers nothing. */
   const loads = async (page: Tab): Promise<void> => {
     log.push(`${page.name} is loaded anew`);
-    lands();
+    mayLand();
+    // What had left gets there all the same.
+    for (const one of waiting) if (one.page === page && one.lands) late.push(one.lands);
     waiting = waiting.filter((one) => one.page !== page);
     for (const run of runs) {
       if (run.page !== page) continue;
@@ -809,11 +850,14 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
   signsIn(tabs[2]!, 'alice', false);
   signsIn(tabs[0]!, 'alice');
   if (isTest) log.push(`  the wallets of testers, ${asksPasskey ? 'with a passkey' : 'without a passkey'}`);
-  /** So many steps of what is under way, one after the other. */
+  /** So many steps of what is under way, one after the other. No tab notices in the meantime who is signed in. */
   const goes = async (steps: number): Promise<void> => {
     for (let n = 0; n < steps; n += 1) {
       await quiet();
-      waiting.shift()?.go();
+      const next = waiting.find((one) => one.at !== 'who is signed in');
+      if (!next) break;
+      waiting = waiting.filter((one) => one !== next);
+      next.go();
     }
     await quiet();
   };
@@ -876,23 +920,59 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
       signsIn(second!, 'bob', true);
       const mine = presses.filter((one) => one.who === 'alice');
       void pays(first!, mine.length > 0 && d.chance(0.5) ? mine.at(-1) : undefined);
-      // The notice waits first in the row, and here it comes last.
-      waiting.push(...waiting.splice(0, 1));
       calm = true;
-      await goes(d.of([14, 10, 6, 3]));
+      await goes(d.of([20, 14, 9, 6, 3]));
       await goesOn(0);
     },
     'so many went out since that our service doesn’t tell of it': async () => {
       const [mobile, , first] = tabs;
-      for (let n = 0; n < 21; n += 1) {
+      void pays(first!);
+      await goesOn(0);
+      const it = presses[0];
+      const ours = it && net.at(it.who, it.asked.chainId)?.ours;
+      for (let n = 0; n < 40 && ours && ours.notes().length < 22 && !isTest; n += 1) {
+        chains().forEach((chain) => chain.mine());
         void pays(first!);
         await goesOn(0);
-        chains().forEach((chain) => chain.mine());
       }
-      const it = presses[0];
       if (d.chance(0.5)) happens('the node says nothing');
       if (it) void pays(d.of([mobile!, first!]), it);
       await goesOn(0);
+    },
+    'one is late, and pressed again somewhere else with a passkey that says no': async () => {
+      const [mobile, second, first] = tabs;
+      breaks['the service gets it late']!();
+      void pays(first!);
+      await goesOn(0);
+      const it = presses.at(-1);
+      breaks['the service takes']!();
+      if (!it) return;
+      isAgainst = true;
+      const other = d.of([second!, mobile!]);
+      // As if it had been pressed there last, so nobody waits until the first one is there.
+      it.last = other;
+      void pays(other, it);
+      await goesOn(0);
+      isAgainst = false;
+      if (d.chance(0.5)) breaks['what was late arrives']!();
+    },
+    'one is still on its way and is pressed again': async () => {
+      const page = tabs[2]!;
+      breaks['the service gets it late']!();
+      void pays(page);
+      await goesOn(0);
+      const it = presses.at(-1);
+      breaks['the service takes']!();
+      if (d.chance(0.3)) happens(d.of(['the service turns it away', 'the service loses requests', 'no signature is left']));
+      isAgainst = d.chance(0.5);
+      if (!it) return;
+      void pays(page, it);
+      if (d.chance(0.5)) {
+        await goes(d.of([9, 7, 5, 4, 3, 2, 1]));
+        signsIn(page, d.of(['bob', null]));
+      }
+      await goesOn(0);
+      isAgainst = false;
     },
     'one waits behind another one': async () => {
       for (let n = 0; n < 2; n += 1) {
@@ -908,7 +988,8 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
       if (d.chance(0.3)) happens('the provider is away');
       if (d.chance(0.3)) happens('the service loses requests');
       void (isMessage ? writes(page) : pays(page));
-      const at = d.of(isMessage ? MOMENTS.slice(3, 6) : MOMENTS);
+      const own = isTest ? (['the passkey', 'the provider', 'on its way in'] as const) : MOMENTS;
+      const at = d.of(isMessage ? own.filter((one) => /passkey|count|provider/.test(one)) : own);
       let later = d.of([0, 0, 1, 2, 5]);
       for (let n = 0; n < 60; n += 1) {
         await quiet();
@@ -922,12 +1003,13 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
     },
     nothing: async () => {},
   };
-  const opening = d.of([...Object.keys(openings), 'one went out from somewhere else', 'nothing', 'nothing', 'nothing']);
+  const chosen = d.of([...Object.keys(openings), 'one went out from somewhere else', 'nothing', 'nothing', 'nothing']);
+  const opening = always?.opening ?? chosen;
   if (opening !== 'nothing') log.push(`  to begin with: ${opening}`);
   calm = true;
   await openings[opening]!();
   calm = false;
-  await goesOn(ACTS);
+  await goesOn(always ? 2 : ACTS);
   const told = async (): Promise<Told> => {
     // What is still under way there never ends, so nobody else gets that page.
     for (const { page } of runs) modules[tabs.indexOf(page)] = await freshPage();
@@ -982,7 +1064,14 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true): Prom
       clock += WAITS;
       happens('three blocks');
     }
-    if (press.said === 'lost') rules.wrong('never settled', `nobody ever says what became of press ${press.id}`);
+    // Our service tells of the last twenty. What became of an older one nobody can find out any more.
+    const { ours } = net.at(press.who, press.asked.chainId) ?? {};
+    const isOld =
+      !ours
+        ?.notes()
+        .slice(0, 20)
+        .some((one) => one.nonce <= press.asked.nonce) && (ours?.notes().length ?? 0) > 20;
+    if (press.said === 'lost' && !isOld) rules.wrong('never settled', `nobody ever says what became of press ${press.id}`);
   }
   lands();
   await quiet();
@@ -1035,6 +1124,18 @@ describe('whatever happens around a press', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
+
+  it.each(['real', 'testers'] as const)(
+    'one that is late can’t arrive after somebody was told elsewhere that nothing was sent (%s)',
+    { timeout: 60_000 },
+    async (wallet) => {
+      const opening = 'one is late, and pressed again somewhere else with a passkey that says no';
+      for (let seed = 1; seed <= 12; seed += 1) {
+        const { log, faults } = await story(seeded(seed), modules, undefined, true, { opening, wallet });
+        expect(faults, log.join('\n')).toEqual([]);
+      }
+    },
+  );
 
   const [from, all, shrink] = [
     Number(process.env['SEED'] ?? 1),

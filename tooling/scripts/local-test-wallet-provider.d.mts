@@ -21,5 +21,6 @@ export function createTestWalletProvider(deps: {
   ticketFor(asked: { walletId: string; ownerRef: string }): Answer;
   challenge(asked: { walletId: string; action: string; payload?: unknown }): Answer;
   handedIn?(asked: object): Answer;
-  act(action: string, body: { walletId: string; payload: unknown; ticket: string }): Promise<Answer>;
+  close?(asked: object): Answer;
+  act(action: string, body: { walletId: string; payload: unknown; ticket: string; closed?: unknown }): Promise<Answer>;
 };

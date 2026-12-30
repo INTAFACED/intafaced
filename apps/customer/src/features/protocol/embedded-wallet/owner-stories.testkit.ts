@@ -4,9 +4,10 @@
  *
  * The one rule: "nothing was sent" is only ever said when nothing of that press ever arrives, however the story goes on. It doesn't matter which tab or
  * device sent it, or whether the one that says so could have known: then it has to say that it doesn't know. Whoever hears "nothing was sent" pays again.
- * Two things don't count against it, because nothing that is said can take them into account: what the person confirms after they heard it, and what
- * another device began to hand in after this press had begun here, when our service answered and didn't have it yet.
+ * Two things don't count against it, because nothing that is said can take them into account: what is pressed after the person heard it, and what is
+ * pressed on another device after whoever hands in was asked for the last time and before this one is told.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import * as viem from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import * as testers from '../../../../../../tooling/scripts/local-test-wallet-provider.mjs';
@@ -100,6 +101,8 @@ export interface Run {
   /** When it began, and when the person said yes to it for good, in the order of the story. */
   readonly began: number;
   yes: number | null;
+  /** When whoever hands in said last what is out. Null: it never answered this press. */
+  askedAt: number | null;
   /** Something else of this wallet was under way there when it began. */
   readonly beside: boolean;
   readonly quoted: Map<string, unknown>;
@@ -186,7 +189,7 @@ interface Hand {
   isOpen: boolean;
   /** It was turned away at once, so it never got anywhere. The very same one can still go in when somebody presses again. */
   isBack: boolean;
-  /** It got lost on its way, which nobody can know. What arrives later is from another try. */
+  /** It got lost on its way or was turned away in the end, which nobody can know. What arrives later is from another try. */
   isLost: boolean;
   isThere: boolean;
 }
@@ -201,12 +204,9 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
   const denials: { readonly run: Run; readonly at: number; readonly words: string }[] = [];
   /** The tabs of one device can know of each other. Those of the testers' wallet have nothing for it. */
   const isNear = (a: Page, b: Page): boolean => a === b || (!isTest && a.device === b.device);
-  /** Another device handed it in after `run` had begun, and our service, asked in between, didn't have it. */
+  /** It was pressed on another device after `run` had heard for the last time what is out. */
   const isCrossed = (run: Run, hand: Hand): boolean =>
-    !isNear(run.page, hand.run.page) &&
-    hand.at > run.began &&
-    (isTest || run.told.length > 0) &&
-    !run.told.some((told) => told.some((one) => one.nonce === hand.press.asked.nonce && one.call === callOf(hand.press.asked)));
+    !isNear(run.page, hand.run.page) && run.askedAt !== null && hand.run.began > run.askedAt;
   const wrong = (kind: Kind, words: string): void => {
     faults.push({ kind, words });
     log.push(`  !! ${kind}: ${words}`);
@@ -304,6 +304,10 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
     },
     door(run: Run, what: string, chainId: number): void {
       touches(run, chainId, what);
+      this.asks(run, what);
+    },
+    /** Our service is asked, and nothing comes of it: that may be about any network, and only under the sign-in of whoever pressed. */
+    asks(run: Run, what: string): void {
       if (gone(run)) wrong('under somebody else', `${name(run)}: ${what} under a later sign-in, of ${run.page.who ?? 'nobody'}`);
     },
     /** A place in the month's count is asked for. */
@@ -458,7 +462,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       if (!hands.some((one) => one.hash === hash && one.run === run))
         hands.push({ press: run.press, run, hash, at: when, isOpen: false, isBack: false, isLost: false, isThere: false });
     },
-    /** Each try of the same one can still get there, until all of them are lost. */
+    /** What became of one try, which nobody may ever hear. Each one can still get there, until all of them were lost or turned away. */
     gets(run: Run, hash: string, isThere: boolean): void {
       const hand = hands.find((one) => one.hash === hash && one.run === run);
       if (hand) [hand.isLost, hand.isThere] = [!isThere && !hand.isThere, isThere || hand.isThere];
@@ -486,13 +490,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         const { press, page } = run;
         const isIn = ({ hash }: Hand) => at(press.who, press.asked.chainId)?.chain.mined.has(hash);
         const late = hands.find(
-          (hand) =>
-            hand.press === press &&
-            !hand.isBack &&
-            !hand.isLost &&
-            (isNear(page, hand.run.page) ? (hand.run.yes ?? hand.at) < when : hand.at < when) &&
-            !isCrossed(run, hand) &&
-            isIn(hand),
+          (hand) => hand.press === press && !hand.isBack && !hand.isLost && hand.run.began < when && !isCrossed(run, hand) && isIn(hand),
         );
         if (!late || said.has(press)) continue;
         said.add(press);
@@ -601,12 +599,19 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
 }
 export type Judge = ReturnType<typeof judge>;
 
+/** What a page sends beside its passkey or ticket. `closed`: how far the closing had got when it was told what is out. */
+export interface Sent {
+  readonly payload?: unknown;
+  readonly closed?: unknown;
+}
 /**
  * The testers' provider itself, with these people's wallets and the networks of the story. It signs and sends by itself. Whether somebody's passkey said yes
  * is asked before it gets here, so here it takes a ticket for everybody.
  */
 export function testersProvider({ at }: World, now: () => number) {
-  const running = new Map<string, (hash: string) => void>();
+  /** The request in which something happens, however many are under way beside it. */
+  const running = new AsyncLocalStorage<{ readonly name: string; readonly left: (hash: string) => void }>();
+  const owners = new Map<string, { readonly left: (hash: string) => void; readonly isRefused: boolean }>();
   const node = {
     /** It takes what it gets, and its answer is lost. */
     isMute: false,
@@ -626,11 +631,21 @@ export function testersProvider({ at }: World, now: () => number) {
       const { to, value = 0n, data = '0x', nonce = 0 } = viem.parseTransaction(raw);
       const signer = await signerOf(raw);
       const { chain } = at(signer === PEOPLE.bob.account.address ? 'bob' : 'alice', chainId)!;
+      const hash = viem.keccak256(raw);
+      // It can go in again with a later request. It still belongs to the one that it was signed for, until the network turns it down.
+      const mine = owners.get(hash);
+      // What was turned down goes in again for whoever asks for it then. When something else is asked for, it is still the one it was.
+      const by = running.getStore();
+      const isFor = by?.name === nameOf(signer, nonce, callOf({ chainId, to: to ?? '', value: viem.toHex(value), data }));
+      const left = (mine?.isRefused === false ? mine.left : undefined) ?? (isFor ? by.left : mine?.left);
+      if (left) owners.set(hash, { left, isRefused: false });
       if (chain.at.dead) throw new Error('no answer');
       const refused = chain.take(raw);
-      if (refused !== null) throw new (testers.NodeSaidNo ?? Error)(refused);
-      const hash = viem.keccak256(raw);
-      running.get(nameOf(signer, nonce, callOf({ chainId, to: to ?? '', value: viem.toHex(value), data })))?.(hash);
+      if (refused !== null) {
+        if (left) owners.set(hash, { left, isRefused: true });
+        throw new (testers.NodeSaidNo ?? Error)(refused);
+      }
+      left?.(hash);
       if (node.isMute) throw new Error('no answer');
       return hash;
     };
@@ -648,21 +663,19 @@ export function testersProvider({ at }: World, now: () => number) {
       wallets: (['alice', 'bob'] as const).map((who) => ({ walletId: PEOPLE[who].walletId, ownerRef: who, privateKey: keyOf(who) })),
     },
   });
+  const ticketOf = (who: Name) => provider.ticketFor({ walletId: PEOPLE[who].walletId, ownerRef: who }).body as { ticket: string };
   return {
     node,
     /** What it handed in for a wallet. An older one can't be asked. */
-    handedIn: (body: object, who: Name) => {
-      const { walletId } = PEOPLE[who];
-      return provider.handedIn?.({ ...body, ticket: (provider.ticketFor({ walletId, ownerRef: who }).body as { ticket: string }).ticket });
-    },
+    handedIn: (body: object, who: Name) => provider.handedIn?.({ ...body, ...ticketOf(who) }),
+    /** It closes a payment that was said not to have been sent. An older one can't. */
+    close: (body: object, who: Name) => provider.close?.({ ...body, ...ticketOf(who) }),
     challenge: (body: { walletId: string; action: string; payload?: unknown }) => provider.challenge(body),
     /** `left`: called with it once the network has it. */
-    async acts(who: Name, action: string, payload: unknown, asked: WalletTransaction, left: (hash: string) => void) {
+    async acts(who: Name, action: string, { payload, closed }: Sent, asked: WalletTransaction, left: (hash: string) => void) {
       const name = nameOf(PEOPLE[who].account.address, asked.nonce, asked.to === '' ? '' : callOf(asked));
-      if (!running.has(name)) running.set(name, left);
       const { walletId } = PEOPLE[who];
-      const { ticket } = provider.ticketFor({ walletId, ownerRef: who }).body as { ticket: string };
-      return provider.act(action, { walletId, payload, ticket });
+      return running.run({ name, left }, () => provider.act(action, { walletId, payload, ...ticketOf(who), closed }));
     },
   };
 }
