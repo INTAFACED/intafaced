@@ -57,38 +57,24 @@ const setDraft=async(n,c)=>{const f=form(n),short=c==='BTC',b=name=>f.getByRole(
 await b(short?'Sell / Short':'Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('combobox',{name:'Size in'});if(!/USDC/.test(await txt(u))){await u.click();await page.locator('[data-unit="quote"]:visible').click()}await W(350);
 await fill('Size',short?'731':'237');await fill('Limit price',short?'51234':'2901');await fill(short?'Auto-close price':'Auto-sell price',short?'53789':'2803');await W(450)};
 try{
-await kit.price('SOL',150);
-await page.setViewportSize({width:2200,height:1500});
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP');
-await attach();
-await one.waitFor({timeout:13000});await W(2000);
-print('first',await txt(one));
-await expectMarket('SOL');
-await quote();print("quote", (await txt(one)).slice(0,460));
-await page.locator('.marginFace:visible').first().click();
-await page.locator('.marginChoices').getByRole('button',{name:'Isolated',exact:true}).click();
-await page.locator('.marginChoices').getByRole('button',{name:'5×',exact:true}).click();
-await K('Escape');await W(220);
-await btn(/^market$/i).click();
-const protect=one.locator('.toggles input[type=checkbox]').first();
-if(await protect.isChecked())await protect.uncheck();
-print('margin & controls',await txt(one));
+await one.waitFor({timeout:13000});await attach();await expectMarket('SOL');await btn(/^market$/i).click();await W(600);
 const selectUnit=async u=>{await one.getByRole('combobox',{name:'Size in'}).click();await page.locator('[data-unit="'+u+'"]:visible').click();await W(250)};
-for(const [label,qty] of [['Market','33.16'],['Limit','33.55']]){
- if(label==='Limit'){await btn(/^limit$/i).click();await field('Limit price').fill('149');await W(450)}
- for (const u of ['quote','base','percent']){
-  if(u!=='quote')await selectUnit(u);
-  await btn('50%').click();await W(650);
-  const f=await txt(one),d=await draft();
-  print(label,u,d,f);
-  check((await field('Size').inputValue()).replaceAll(',','')==='5000'&&d.pressed.includes('USDC'),'order value is 5000 USDC');
-  print('quantity shown',qty,f.includes(qty));
- }
+const line=async name=>print(name,await draft(),(await txt(one)).slice(0,480));
+await selectUnit('quote');await field('Size').fill('50%');await W(500);await line('typed USDC');
+check((await field('Size').inputValue()).replaceAll(',','')==='5000'&&(await txt(one)).includes('33.16 SOL'),'typed 50% as value');
+await selectUnit('percent');await field('Size').fill('50');await W(480);await line('typed percent');
+check((await txt(one)).includes('162.15 SOL'),'manual half maximum by lots');
+await btn('50%').click();await W(450);await line('button after manual');
+check((await txt(one)).includes('33.16 SOL'),'back to same order value');
+let max;
+for(const u of ['quote','base','percent']){
+ await selectUnit(u);await btn('Max').click();await W(420);await line('Max after '+u);
+ const size=await field('Size').inputValue();
+ if(max==null)max=size;
+ check(size===max&&size!=='','fixed Max after '+u);
 }
-for(const line of ['long sol 50% 5x no stop','long sol 50% margin 5x no stop','long sol risk 1% 5x stop 2%']){
- await K('Control+k');await page.keyboard.type(line,{delay:20});await W(1100);
- print(line,(await txt(dial)).slice(0,600));
- await K('Escape');
+for(const [s,q] of [['50% 5x no stop','33.16 SOL'],['50% 5x at 149 no stop','33.55 SOL'],['50% notional 5x no stop','33.16 SOL'],['risk 1% 5x stop 2%','risk $100'],['50% of free margin 5x no stop',null]]){
+ await K('Control+k');await page.keyboard.type('long sol '+s,{delay:15});await W(1000);const t=await txt(dial);print(s,t.slice(0,320));check(q?t.includes(q):!t.includes('Long SOL,'),'Search '+s);await K('Escape')
 }
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
