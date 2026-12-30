@@ -1,5 +1,7 @@
 const B = globalThis.B;
-await kit.wait(8000);
-await t.snap('a-money2');
-const f = await B.snap('money2'); print(f);
-print(page.url(), B.page.url());
+globalThis.tab = async (p) => { await p.getByText('People', {exact:true}).first().click(); await kit.wait(1500); };
+globalThis.panel = async (p) => (await p.locator('body').innerText()).replace(/\n+/g,' | ').split('Month by month')[1]?.slice(0,900);
+await tab(B.page); await tab(page);
+const name = async (p) => (await p.locator('body').innerText()).match(/You are\s+(@\w+)/)?.[1];
+globalThis.ah = await name(page); globalThis.bh = await name(B.page);
+print('A', ah, 'B', bh);
