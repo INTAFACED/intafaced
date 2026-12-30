@@ -1,9 +1,6 @@
-const names = () => page.evaluate(() => [...document.querySelectorAll('.watch > .tile')].map((e) => [e.querySelector('.t-top b')?.innerText.split('\n')[0], e.getClientRects().length > 0]).filter((x) => x[1]).map((x) => x[0]));
-const follow = async (label) => { await t.go('/home'); await page.getByRole('tab', { name: 'Markets' }).click(); await page.waitForTimeout(2000); await page.getByRole('button', { name: label, exact: true }).click(); await page.waitForTimeout(1500); };
-const homeTab = async () => { await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(4000); };
-print((await t.long('ETH', 100, { stop: false })).slice(0, 200));
-await t.go('/home'); await page.waitForTimeout(5000);
-print('holding + order + alert', await names());
-await page.goto(page.url()); await page.waitForTimeout(8000);
-print('after reload', await names(), await t.snap('tiles-holding'));
-print((await t.close('ETH')).slice(0, 250));
+await t.go('/home');
+print((await t.ask('cancel all orders')).slice(0, 200)); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+const d = page.locator('[role="dialog"]').filter({ visible: true });
+print((await d.allInnerTexts()).join(' ').replace(/\s+/g,' ').slice(0,300));
+await page.keyboard.press('Control+Enter'); await page.waitForTimeout(5000);
+print((await d.allInnerTexts()).join(' ').replace(/\s+/g,' ').slice(0,200)); print(await t.book());
