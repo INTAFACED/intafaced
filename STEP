@@ -1,0 +1,3 @@
+t = await home('phone'); page = t.page;
+await t.snap('p-home');
+print(await page.getByRole('button').allInnerTexts());
