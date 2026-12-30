@@ -1,8 +1,6 @@
-const b = n => page.getByRole('button',{name:n,exact:true}).filter({visible:true}).first();
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/^Buy BTC on the 1 hour chart/}).filter({visible:true}).last().click(); await page.waitForTimeout(3000);
-await b('Let it trade anyway').click(); await page.waitForTimeout(2000);
-for (const [n,v] of [['It gets','200'],['One trade is worth','50'],['Stop after losing in a day','50'],['Stop after losing in all','80']]) await page.getByRole('textbox',{name:new RegExp(n)}).fill(v);
-await b('I know it lost money').click().catch(()=>{}); await page.waitForTimeout(1000);
-await b('Let it trade').click(); await page.waitForTimeout(12000);
-const y=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(y.slice(150,400));
+await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(5000);
+let x=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(x.slice(x.indexOf('Trading by itself'), x.indexOf('Trading by itself')+520));
+await t.snap('list-after-reuse');
+await page.getByRole('button',{name:/^Buy BTC on the 1 minute chart/}).filter({visible:true}).first().click(); await page.waitForTimeout(5000);
+let y=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(y.slice(150,520));
+await t.snap('run1-reused');
