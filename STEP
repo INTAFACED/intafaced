@@ -1,6 +1,4 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(20000);
-const b=(await page.locator('body').innerText()).replace(/\s+/g,' ');
-print(b.slice(0,900));
-print(await page.getByRole('button').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\s+/g,' ').trim()).filter(x=>x&&!/^(Home|Markets|Money|Activity|Desk)$/.test(x)).join(' | ').slice(0,700)));
-await t.snap('22-running');
+const seen={}; const on=r=>{const m=/trpc\/([^?]+)/.exec(r.url()); if(m&&/strateg|alone|run|result|signal/i.test(m[1])) for(const p of m[1].split(',')) (seen[p]??=[]).push(Math.round(Date.now()/1000)%1000)};
+page.on('request',on); await page.waitForTimeout(22000); page.off('request',on);
+print('reads on the run page over 22s: '+JSON.stringify(seen));
