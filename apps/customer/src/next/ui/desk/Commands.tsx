@@ -728,25 +728,7 @@ export function Commands({
       });
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
-  }, [
-    shell,
-    popup,
-    go,
-    out,
-    p.person,
-    p.replay,
-    p.borrowed,
-    store,
-    hand,
-    now.desks.all,
-    now.desk,
-    now.undo,
-    now.redo,
-    countCharts,
-    chart,
-    market,
-    now.setUp,
-  ]);
+  }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now, countCharts, chart, market]);
   const box = useCommand(reader, {
     here: () => chart?.market ?? market,
     open: (id) => go('desk', id),
