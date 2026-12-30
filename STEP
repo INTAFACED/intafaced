@@ -1,1 +1,74 @@
-const r = await call('GET', '/v1/looks'); print(r.status, r.ms, JSON.stringify(r.body).slice(0,300));
+// From a sentence to a finished test on real prices, as the signed-in test person, through the app's own front door.
+print('room on port', await kit.room('lab'));
+let header = null;
+page.on('request', (r) => { const h = r.headers().authorization; if (h) header = h; });
+await page.reload();
+for (let i = 0; i < 60 && !header; i += 1) await kit.wait(500);
+if (!header) throw new Error('the page never asked anything as the signed-in person');
+const ask = (method, path, body, auth = header) => page.evaluate(async ({ method, path, body, auth }) => {
+  const began = performance.now();
+  const r = await fetch('/api/lab' + path, { method, headers: { ...(auth ? { authorization: auth } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  return { status: r.status, body: await r.json().catch(() => null), ms: Math.round(performance.now() - began) };
+}, { method, path, body, auth });
+const must = async (...a) => { const r = await ask(...a); if (r.status !== 200) throw new Error(`${a[0]} ${a[1]}: ${r.status} ${JSON.stringify(r.body).slice(0, 500)}`); return r.body; };
+const out = await ask('GET', '/v1/ideas', undefined, null);
+print('without a sign-in:', out.status, out.body?.code);
+const market = await must('GET', '/v1/markets/BTC');
+print('market', JSON.stringify(market));
+const WORDS = 'Buy BTC on the 1 hour chart when the 8 EMA crosses above the 21 EMA. Sell when it crosses below. Use a 3% stop and $400 per trade.';
+const PINE = `//@version=5
+strategy("RSI turn", overlay=false)
+length = input.int(7, "Length")
+strength = ta.rsi(close, length)
+calm = ta.atr(14) < close * 0.05
+plot(strength)
+if ta.crossover(strength, 35) and calm
+    strategy.entry("Long", strategy.long)
+if ta.crossunder(strength, 65) and calm
+    strategy.entry("Short", strategy.short)
+strategy.exit("Out L", "Long", limit=strategy.position_avg_price * 1.02)
+strategy.exit("Out S", "Short", limit=strategy.position_avg_price * 0.98)
+`;
+const CODE = `const closes = [];
+function onBar(bar, { position }) {
+  const before = closes.slice(-24);
+  closes.push(bar.close);
+  if (before.length < 24) return;
+  if (position === 'flat' && bar.close > Math.max(...before)) return 'long';
+  const last = closes.slice(-12);
+  if (position === 'long' && bar.close < last.reduce((a, b) => a + b, 0) / last.length) return 'flat';
+}
+`;
+// What the second program (test/by-hand/by_hand.py) made of the same three on the same days.
+const ways = [
+  ['words', { from: 'words', text: WORDS }, 20, '-13.304670987731669793'],
+  ['pine', { from: 'pine', text: PINE, settings: { coin: 'BTC', interval: '1h', size: { usd: '400' }, stopPercent: '2' } }, 76, '-83.745288608502485395'],
+  ['code', { from: 'code', text: CODE, settings: { coin: 'BTC', interval: '1h', size: { percentOfMoney: '40' }, stopPercent: '4' } }, 20, '1.950577395645478574'],
+];
+const costs = { venueFeeBps: '4.5', spreadBps: '0.5', slippageBps: '1', delayMs: 2000 };
+const began = Date.now();
+let idea = null;
+let asked = 0;
+for (;;) {
+  asked += 1;
+  const r = await ask('POST', '/v1/ideas', { name: 'walk', coin: 'BTC', interval: '1h', from: '2026-11-19', to: '2026-12-30', withoutHeldBack: true });
+  if (r.status === 200) { idea = r.body; break; }
+  if (r.body?.code !== 'lab.collecting') throw new Error(`idea: ${r.status} ${JSON.stringify(r.body)}`);
+  if (Date.now() - began > 400_000) throw new Error('the history did not come within 400 seconds');
+  await kit.wait(3000);
+}
+print(`history here after ${Math.round((Date.now() - began) / 1000)} s and ${asked} questions:`, JSON.stringify(idea.test));
+for (const [name, body, trades, net] of ways) {
+  const draft = await must('POST', '/v1/drafts', body);
+  const { strategyId } = await must('POST', `/v1/drafts/${draft.draftId}/confirm`, { hash: draft.hash });
+  const from = Date.now();
+  let t = await must('POST', `/v1/ideas/${idea.ideaId}/tests`, { strategyId, money: '1000', costs });
+  while (t.state === 'running') { await kit.wait(1000); t = await must('GET', `/v1/tests/${t.testId}`); }
+  if (t.state !== 'done') throw new Error(JSON.stringify(t).slice(0, 600));
+  const digits = (x) => { const [, m, w, p = ''] = /^(-?)(\d+)\.?(\d*)$/.exec(x); return BigInt(m + w + p.padEnd(18, '0').slice(0, 18)); };
+  const apart = digits(t.money.net) - digits(net);
+  const same = t.money.trades === trades && apart < 10000n && apart > -10000n;
+  print(`${name}: ${same ? 'THE SAME as by hand' : 'DIFFERENT from by hand'}, ${t.money.trades} trades, net ${t.money.net} (by hand ${trades}, ${net}); ${Date.now() - from} ms; costs ${JSON.stringify(t.costs)}; verdict ${t.trust.verdict}, luck ${t.trust.luckIn100}`);
+  if (name === 'words') print('read back:', JSON.stringify(draft.readBack), 'says:', t.trust.says, JSON.stringify(t.money));
+  if (!same) throw new Error('the sums do not match');
+}
