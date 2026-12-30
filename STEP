@@ -1,5 +1,5 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'Go on',exact:true}).click(); await page.waitForTimeout(8000);
-let a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(a.slice(60,900));
-if (await page.getByRole('button',{name:'Go on',exact:true}).count() && !/went to another strategy/.test(a)) { await page.getByRole('button',{name:'Go on',exact:true}).click(); await page.waitForTimeout(15000); a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(a.slice(60,900)); }
 await t.snap('32-resumed');
+await page.getByRole('tab',{name:'Money',exact:true}).click(); await t.draws(10);
+await t.snap('33-money-three');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,500));
