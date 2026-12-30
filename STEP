@@ -1,9 +1,18 @@
+// signs in as the app does: takes the header of the app's own next question, on this machine only
+const auth = async () => {
+  const [r] = await Promise.all([
+    page.waitForRequest((q) => q.url().includes('/api/') && q.headers().authorization, { timeout: 60000 }),
+    page.reload(),
+  ]);
+  return r.headers().authorization;
+};
+const A = await auth();
+const api = (method, path, body, extra) => page.evaluate(async ([m, p, b, a, x]) => {
+  const r = await fetch('/api' + p, { method: m, headers: { authorization: a, ...(b === undefined ? {} : { 'content-type': 'application/json' }), ...(x ?? {}) }, ...(b === undefined ? {} : { body: JSON.stringify(b) }) });
+  const t = await r.text(); let j; try { j = JSON.parse(t) } catch { j = t.slice(0, 400) }
+  return { s: r.status, b: j };
+}, [method, path, body, A, extra]);
 await kit.room('onchain')
-const out = await page.evaluate(async () => {
-  const r = {}
-  for (const p of ['/api/onchain/v1/desk', '/api/onchain/ready', '/api/onchain/v1/practice/money']) {
-    const a = await fetch(p, { credentials: 'include' }); r[p] = [a.status, (await a.text()).slice(0, 1800)]
-  }
-  return r
-})
-print(out)
+const d = await api('GET', '/onchain/v1/desk')
+print(d)
+print(await api('GET', '/onchain/v1/wallets'))
