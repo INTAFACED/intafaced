@@ -1,5 +1,21 @@
-await page.locator('textarea:visible').first().fill('Buy BTC on the 1 hour chart when RSI crosses above 50. Hold it as long as RSI stays over 45');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(5000);
-await t.snap('lab-read1');
-const b=(await page.locator('main, body').first().innerText()).replace(/\n+/g,' | '); print(b.slice(0,2000));
-print((await page.getByRole('button').locator('visible=true').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean));
+const SENTENCES = ["Buy BTC Monday 00:00 to Wednesday 00:00, stop at 5%",
+"Buy BTC on the 4 hour chart when MACD is positive, sell when MACD is negative, stop at 5%",
+"Buy BTC on the 4 hour chart when MACD is green, take profit at 8%, stop at 5%",
+"Buy BTC on the daily chart when it opens above yesterday's high, take profit at 5%, stop at 3%",
+"Buy BTC on the 4 hour chart when the low is below the 50 SMA and it closes above it, take profit at 5%, stop at 3%",
+"Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA, trail by 2% once it is up 5%, stop at 4%",
+"Buy BTC on the 1 hour chart when it is down on the day, sell when it's up 3%, stop at 4%",
+"Buy BTC after three green days, take profit at 5%, stop at 3%",
+"Buy BTC on the 1 hour chart when volume is above 1.5 times the 50 candle average, take profit at 5%, stop at 3%"];
+const read = async (s) => {
+  const box = page.locator('textarea:visible').first();
+  await box.fill('x'); await box.fill(s);
+  const btn = page.getByRole('button',{name:'Read it back to me'});
+  const resp = page.waitForResponse(r => r.request().method()==='POST' && /intake|read|lab|strategy/i.test(r.url()), { timeout: 12000 }).catch(()=>null);
+  if (await btn.isVisible().catch(()=>false)) await btn.click(); else await box.press('Enter');
+  await resp; await page.waitForTimeout(900);
+  const b = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+  let i = b.indexOf('Test an idea |'); let j = b.indexOf('day by day'); 
+  print('>> ' + s + '\n   ' + b.slice(i+14, j).replace('Your idea, in your own words or as Pine code | ','').replace(/ \| (3%|5%|10%|Another|%|Take this)(?= \|)/g,'').slice(0,700));
+};
+for (const s of SENTENCES) await read(s);
