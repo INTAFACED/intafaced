@@ -537,6 +537,7 @@ export const venueFillSchema = z.object({
   builderFee: decimalSchema,
   feeAsset: z.string(),
   realisedPnl: signedDecimalSchema.nullable(),
+  settlementAdjustment: signedDecimalSchema.optional(),
   filledAt: isoTime,
   positionBefore: signedDecimalSchema.optional(),
   /**

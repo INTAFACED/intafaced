@@ -190,6 +190,36 @@ interface WrittenChange {
 const NO_BODIES: readonly string[] = [];
 /** A committed fill is a snapshot. The next list can carry the same row, including its wire representation. */
 const fillFromDisk = (body: string): UserVenueFill => Object.freeze(thaw<UserVenueFill>(body));
+/**
+ * Join the committed entries of one account, both on a warm append and on reopening older files. A fill can have its own
+ * cover. A takeover also settles the remainder once, on the last part of that liquidation. Funding has its own keys.
+ * The stored fill and replay's exact price result stay untouched.
+ */
+function settledFills(
+  fills: readonly UserVenueFill[],
+  liquidations: readonly UserVenueLiquidation[],
+  entries: readonly Pick<Entry, 'ref' | 'amount'>[],
+): readonly UserVenueFill[] {
+  if (liquidations.length === 0 && !entries.some((e) => e.ref.startsWith('covered:'))) return fills;
+  const booked = new Map(entries.map(({ ref, amount }) => [ref, amount]));
+  const forced = new Map<string, Amount>();
+  for (const { liquidationId, parts } of liquidations) {
+    for (const part of parts) forced.set(part.partId, ZERO);
+    const last = parts.at(-1);
+    if (last) forced.set(last.partId, booked.get(`forfeit:${liquidationId}`) ?? booked.get(`covered:${liquidationId}`) ?? ZERO);
+  }
+  return fills.map((fill) => {
+    const remainder = forced.get(fill.fillId);
+    const adjustment = add(booked.get(`covered:${fill.fillId}`) ?? ZERO, remainder ?? ZERO);
+    if (remainder === undefined && adjustment === ZERO) return fill;
+    return Object.freeze({
+      ...fill,
+      ...(remainder !== undefined ? { origin: 'liquidation' as const } : {}),
+      ...(adjustment !== ZERO ? { settlementAdjustment: adjustment } : {}),
+    });
+  });
+}
+
 const fillInOrder = (prev: UserVenueFill, next: UserVenueFill): boolean => prev.filledAt.getTime() <= next.filledAt.getTime();
 const fundingInOrder = (prev: UserVenueFundingPayment, next: UserVenueFundingPayment): boolean => {
   const prevAt = prev.periodAt.getTime();
@@ -714,7 +744,7 @@ export class PracticeStore {
     this.snapshots.set(no, committed.snapshot);
     this.seqs.set(no, committed.seqs);
     if (committed.fills.length > 0 && this.fillLists.has(no)) {
-      this.fillLists.append(no, committed.fills.map(fillFromDisk), fillInOrder);
+      this.fillLists.append(no, settledFills(committed.fills.map(fillFromDisk), change.liquidations, change.entries), fillInOrder);
     }
     if (committed.fundings.length > 0 && this.fundingLists.has(no)) {
       this.fundingLists.append(
@@ -906,7 +936,16 @@ export class PracticeStore {
   }
 
   fills(no: number, since: number): readonly UserVenueFill[] {
-    const all = () => this.rows('SELECT body FROM fills WHERE account = ? ORDER BY seq', no).map((r) => fillFromDisk(text(r, 'body')));
+    const all = () => {
+      const fills = this.rows('SELECT body FROM fills WHERE account = ? ORDER BY seq', no).map((r) => fillFromDisk(text(r, 'body')));
+      if (fills.length === 0) return fills;
+      const entries = this.rows("SELECT ref, amount FROM entries WHERE account = ? AND kind IN ('covered', 'forfeit')", no);
+      return settledFills(
+        fills,
+        this.liquidations(no, 0),
+        entries.map((r) => ({ ref: text(r, 'ref'), amount: BigInt(text(r, 'amount')) })),
+      );
+    };
     return this.fillLists.since(no, since, { at: (f) => f.filledAt, all });
   }
 
@@ -993,6 +1032,17 @@ export class PracticeStore {
       this.run('INSERT INTO payments (k, body) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET body = excluded.body', key, freeze(payment));
     },
     values: <T>(): T[] => this.rows('SELECT body FROM payments').map((r) => thaw<T>(text(r, 'body'))),
+  };
+
+  /** The TEST wallet’s outgoing transaction count before covering a receipt, or done once reconciled. */
+  readonly feeCoins = {
+    get: (ref: string): number | 'done' | undefined => {
+      const row = this.row('SELECT v FROM venue WHERE k = ?', `gas:${ref}`);
+      return row ? thaw(text(row, 'v')) : undefined;
+    },
+    set: (ref: string, state: number | 'done'): void => {
+      this.run('INSERT INTO venue (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', `gas:${ref}`, freeze(state));
+    },
   };
 
   chainDeposit(ref: string): UserVenueDeposit | null {

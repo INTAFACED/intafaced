@@ -28,7 +28,11 @@ export interface PracticeServerOptions {
   readonly betaPosture?: string | null;
   readonly chainId: number;
   /** The TEST chain dollars come in from and go out to, and its node on this machine. Null: play money stays in the account. */
-  readonly chain?: { readonly route: UserVenueDepositRoute; readonly rpcUrl: string } | null;
+  readonly chain?: {
+    readonly route: UserVenueDepositRoute;
+    readonly rpcUrl: string;
+    readonly isTestWallet: (address: string) => Promise<boolean>;
+  } | null;
   /** The one file that holds every practice account. */
   readonly file: string;
   /** Where a whole copy of that file is kept, at most an hour old, for a backup to take. */
@@ -142,8 +146,18 @@ export async function startPracticeServer(
     ]);
     clearTimeout(late);
   };
-  const stopChain = options.chain
-    ? await startChainDeposits({ sim: venue, ...options.chain, paid: store.payments, makesDollars: true, log })
+  const chain = options.chain;
+  const excluded = new Set(options.noStart?.map((a) => a.toLowerCase()));
+  const stopChain = chain
+    ? await startChainDeposits({
+        sim: venue,
+        route: chain.route,
+        rpcUrl: chain.rpcUrl,
+        paid: store.payments,
+        makesDollars: true,
+        log,
+        feeCoins: { ...store.feeCoins, eligible: async (address) => !excluded.has(address.toLowerCase()) && chain.isTestWallet(address) },
+      })
     : null;
   const ticker = setInterval(() => venue.tick(), TICK_MS);
   const reporter = setInterval(

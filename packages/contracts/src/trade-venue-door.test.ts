@@ -2,10 +2,35 @@ import { describe, expect, it } from 'vitest';
 import {
   venueAccountSummarySchema,
   venueBalanceSchema,
+  venueFillSchema,
   venueIsolatedMarginSchema,
   venueLeverageChangeSchema,
   venuePositionSchema,
 } from './trade-venue-door.js';
+
+it('preserves the signed settlement of a forced exit as a decimal string', () => {
+  const fill = {
+    fillId: 'part',
+    venueClientOrderId: null,
+    symbol: 'BTC-PERP',
+    side: 'sell',
+    price: '94000',
+    amount: '0.1',
+    role: 'taker',
+    venueFee: '0',
+    builderFee: '0',
+    feeAsset: 'USDC',
+    realisedPnl: '-600',
+    filledAt: '2026-12-24T00:00:00.000Z',
+    origin: 'liquidation',
+  };
+  expect(venueFillSchema.parse(fill)).toEqual(fill);
+  for (const settlementAdjustment of ['104.5', '-71.4']) {
+    const row = { ...fill, settlementAdjustment };
+    expect(venueFillSchema.parse(row)).toEqual(row);
+  }
+  expect(venueFillSchema.safeParse({ ...fill, settlementAdjustment: 1 }).success).toBe(false);
+});
 
 // Catches: unsigned wire schemas rejecting negative isolated posted margin while keeping removable/used/marginFor unsigned.
 describe('trade-venue-door negative isolated posted margin schemas', () => {

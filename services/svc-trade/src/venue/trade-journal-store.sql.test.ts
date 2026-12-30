@@ -80,6 +80,19 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     await db?.drop();
   }, 30_000);
 
+  it('adds a newly reported settlement to the same complete trade once', async () => {
+    const store = new SqlTradeJournalStore(db!.sql);
+    const book = { ...BOOK, subAccount: 'settled' };
+    const at = new Date('2026-11-28T12:10:00Z');
+    const later = new Date('2026-11-28T12:11:00Z');
+    const saved = trade('adjusted', at.toISOString(), true);
+    const adjusted = { ...saved, settlementAdjustment: '-3', netPnl: '14.789875' };
+    await store.keep(book, { trades: [saved], at });
+    await store.keep(book, { trades: [adjusted], at: later });
+    await store.keep(book, { trades: [saved], at: new Date('2026-11-28T12:12:00Z') });
+    expect(await store.list(book, at, 10)).toEqual([{ trade: adjusted, storedAt: later }]);
+  });
+
   // Catches: replacing history deletes the original and replay before a failed save. A successful update never exercises rollback.
   it('keeps the saved trade and replay if a replacement batch is rejected', async () => {
     const store = new SqlTradeJournalStore(db!.sql);

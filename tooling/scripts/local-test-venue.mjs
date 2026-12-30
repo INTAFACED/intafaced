@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { TEST_CHAIN_ID } from './local-test-chain.mjs';
-import { STACK_PORTS, localStackState } from './local-test-facts.mjs';
+import { STACK_PORTS, localStackState, stackUrl } from './local-test-facts.mjs';
 import { testRealMarket } from './local-test-real-market.mjs';
 import { oneFileOf } from './one-file.mjs';
 import { loadProfile } from './owner-settings.mjs';
@@ -335,6 +335,20 @@ export const practiceAccountsFile = (state) => path.join(state, 'practice-accoun
 /** Written whole every hour by the venue itself; the beta's backup takes this one, never the file in use. */
 export const PRACTICE_ACCOUNTS_COPY = 'practice-accounts.copy.sqlite';
 
+async function isTestWallet(address) {
+  const reply = await fetch(`${stackUrl('test-wallet-provider')}/server/test-wallet`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ address }),
+    redirect: 'error',
+    signal: AbortSignal.timeout(2000),
+  });
+  if (!reply.ok) throw new Error('TEST wallet provider unavailable');
+  const answer = await reply.json();
+  if (answer?.label !== 'TEST' || typeof answer.known !== 'boolean') throw new Error('unknown TEST wallet provider reply');
+  return answer.known;
+}
+
 async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route, rpcUrl, market }) {
   if (!file) throw new Error('practice trading needs the file that holds its accounts');
   if (!fs.existsSync(VENUE_PRACTICE_DIST)) {
@@ -350,7 +364,7 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
     betaPosture,
     chainId: TEST_APP_CHAIN_ID,
     // Its terms stand beside the app's own name for the network, so nothing more is said about it.
-    chain: route && { route: { ...route, warning: null }, rpcUrl },
+    chain: route && { route: { ...route, warning: null }, rpcUrl, isTestWallet },
     file,
     copy: path.join(path.dirname(file), PRACTICE_ACCOUNTS_COPY),
     candles: path.join(path.dirname(file), 'real-candles.sqlite'),
