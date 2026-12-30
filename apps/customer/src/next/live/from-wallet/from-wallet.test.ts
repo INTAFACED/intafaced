@@ -1364,7 +1364,17 @@ const browser = ({
     locks = locksOf(),
     came: { plans: WalletView['plans']; orders: OrderView[] } = { plans: [], orders: [] },
     /** The numbers under which transactions went out, over all tabs. */
-    numbers: number[] = [];
+    numbers: number[] = [],
+    /** What waits for a yes in the wallet. */
+    prompts: (() => void)[] = [];
+  /** So much time goes by, and somebody says yes to what the wallet asks each half second. For tests with a clock of their own. */
+  const passes = async (ms: number): Promise<void> => {
+    for (let at = 0; at < ms; at += 500) {
+      await vi.advanceTimersByTimeAsync(Math.min(500, ms - at));
+      for (const go of prompts.splice(0)) go();
+    }
+    await vi.advanceTimersByTimeAsync(0);
+  };
   const SPENDERS = [vaultRelayer, poller] as const;
   const allowed = (token: string, spender: string): bigint => {
     const start = `${token} ${approveCall(token as Address, spender as Address, 0n).callData.slice(0, 74)}`.toLowerCase();
@@ -1433,7 +1443,9 @@ const browser = ({
       await each();
       numbers.push(number);
       // A person looks at it first.
-      if (permits) await new Promise((go) => setTimeout(go, 500));
+      if (permits) await new Promise<void>((go) => prompts.push(go));
+      // The network takes one transaction of each number.
+      if (number < chain.nonce) return { is: 'no', refused: 'next.wallet_failed', words: 'TEST this number is used up' };
       if (luck() < 0.1) return { is: 'lost' };
       chain.nonce += 1;
       chain.block += 1;
@@ -1454,6 +1466,7 @@ const browser = ({
     theirs,
     tab,
     numbers,
+    passes,
     now,
     listed: (is: boolean) => void (lists = is),
     all: () => came.plans.length + came.orders.length,
@@ -1643,7 +1656,7 @@ describe('a tab that sleeps in the middle of an order', () => {
         return paid;
       });
       const ends = one.it.allow('nothing');
-      await vi.advanceTimersByTimeAsync(2_000);
+      await b.passes(2_000);
       expect(await ends).toMatchObject(leaves ? { refused: 'next.other_account' } : { ok: true });
       expect(b.numbers).toEqual(leaves ? [5] : [5, 6]);
     }
@@ -1663,7 +1676,7 @@ describe('a tab that sleeps in the middle of an order', () => {
     enters(b.chain.there, approve(WETH, vaultRelayer, 10n ** 18n));
     for (const s of [two, three]) s.mine.set(b.now());
     const both = Promise.all([two.it.allow('nothing'), three.it.allow('nothing')]);
-    await vi.advanceTimersByTimeAsync(9_000);
+    await b.passes(9_000);
     expect(await both).toContainEqual({ ok: true });
     expect(b.numbers).toEqual([5, 6]);
     // One that sleeps while it ends something keeps nobody from ending the rest either.
@@ -1672,9 +1685,9 @@ describe('a tab that sleeps in the middle of an order', () => {
     for (const s of [two, three]) s.mine.set(b.now());
     two.pay.mockImplementationOnce(() => new Promise(() => undefined));
     void two.it.allow('nothing');
-    await vi.advanceTimersByTimeAsync(6_100);
+    await b.passes(6_100);
     const past = three.it.allow('nothing');
-    await vi.advanceTimersByTimeAsync(14_000);
+    await b.passes(14_000);
     expect(await past).toEqual({ ok: true });
     wakes?.();
     expect(await goes).toMatchObject({ result: 'refused' });
@@ -2310,8 +2323,7 @@ describe(`${ROUNDS} random rounds from seed ${SEED}`, () => {
         [ready, moment] = [true, 0];
         let over = false;
         const goes = one.it.send(first, []).finally(() => (over = true));
-        const passes = async (ms: number): Promise<void> => void (await vi.advanceTimersByTimeAsync(ms));
-        for (let n = 0; n < 60 && !over && wakes === null; n += 1) await passes(100);
+        for (let n = 0; n < 60 && !over && wakes === null; n += 1) await b.passes(500);
         if (wakes === null) return expect(over, 'it neither sleeps nor ends').toBe(true);
         slept += 1;
         const sent = (): number[] => [one.pay.mock.calls.length, one.sign.mock.calls.length, orders(one).length];
@@ -2330,7 +2342,7 @@ describe(`${ROUNDS} random rounds from seed ${SEED}`, () => {
           ] as const);
           if (what === 'ends' || what === 'both end') {
             const said = Promise.all((what === 'ends' ? [r.one([two, three])] : others).map((s) => s.it.allow('nothing')));
-            await passes(20_000);
+            await b.passes(20_000);
             if ((await said).some((x) => 'ok' in x)) ended = true;
           }
           if (what === 'signs out' || what === 'signs out and in' || what === 'everybody signs out and in') {
@@ -2344,21 +2356,23 @@ describe(`${ROUNDS} random rounds from seed ${SEED}`, () => {
             const s = r.one([two, three]);
             const page = await s.it.review(anyAsk(r));
             const said = 'refused' in page ? null : s.it.send(page, []);
-            await passes(20_000);
+            await b.passes(20_000);
             if (said) expect((await said).result, 'another tab orders while this one is in the middle of it').toBe('refused');
           }
-          if (what === 'a pause') await passes(1_200_000);
+          if (what === 'a pause') await vi.advanceTimersByTimeAsync(1_200_000);
         }
         const wake = wakes as (() => void) | null;
         wake?.();
-        await passes(20_000);
+        await b.passes(20_000);
         const said = await goes;
         if (ended) {
           stopped += 1;
           expect(sent(), `what went out after it woke up: ${said.result}`).toEqual(before);
         } else if (said.result === 'accepted') went += 1;
         expect(b.all()).toBeLessThan(2);
-        expect(new Set(b.numbers).size, `a number for each transaction: ${b.numbers.join(' ')}`).toBe(b.numbers.length);
+        // What lay with the sleeping tab's wallet already had its number.
+        const numbers = others.flatMap((x) => x.pay.mock.calls.map(([, , number]) => number));
+        expect(new Set(numbers).size, `a number for each transaction: ${numbers.join(' ')}`).toBe(numbers.length);
       });
     } finally {
       vi.useRealTimers();
