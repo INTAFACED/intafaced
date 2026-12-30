@@ -386,16 +386,18 @@ const stepWords = (ms: number): string => {
 export function Against({
   result,
   test,
+  isOver,
   phone = false,
 }: {
   result: AloneResult | null;
   test: LabResult | null;
+  isOver: boolean;
   phone?: boolean;
 }): JSX.Element {
   if (!result || !test)
     return <p className="words">{!result ? 'What it did can’t be read right now.' : 'Its test can’t be read right now.'}</p>;
   const [run, its] = [closedOf(result), testedOf(test)],
-    says = besideWords(run, its);
+    says = besideWords(run, its, isOver);
   return (
     <div className="alone-against">
       <p role="status">
@@ -801,7 +803,9 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
         </h2>
         <p>
           {now.off
-            ? 'Nothing of yours trades or pays by itself.'
+            ? now.stays.length
+              ? 'What stays trades by itself once its price comes. You end it in Money, under “From your wallet”.'
+              : 'Nothing of yours trades or pays by itself.'
             : now.tradesNothing
               ? now.pays.length
                 ? `${now.pays.length === 1 ? 'A payment that repeats goes' : 'Payments that repeat go'} on.`

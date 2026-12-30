@@ -172,6 +172,68 @@ describe('alerts from outside', () => {
     expect((await w.first.store.latestSignal(run))?.outcome).toBe('not opened: a way out came in after it');
   });
 
+  // Catches: an entry that opens although a way out came in while it was being worked out, and costs its fees twice.
+  it.each([
+    { when: 'while its figures are read', step: 'admitOpening' as const },
+    { when: 'just before it is sent', step: 'mayLeave' as const },
+  ])('opens nothing once a way out came in $when', async ({ step }) => {
+    const w = world();
+    const { run, key } = await listening(w);
+    const { send } = doorOf(w);
+    const { store, runs } = w.first;
+    const say = (want: string, ago: number) => send(JSON.stringify({ key, want, at: fired(w, ago) }));
+    const worth = (await w.look(run.subAccount)).equity;
+    await say('long', -5_000);
+    const wayOut = async () => {
+      delete (store as Partial<typeof store>)[step];
+      expect(await say('flat', -4_000)).toMatchObject({ took: 'new' });
+    };
+    const [admits, leaves] = [store.admitOpening.bind(store), store.mayLeave.bind(store)];
+    if (step === 'admitOpening') store.admitOpening = async (...args) => wayOut().then(() => admits(...args));
+    else store.mayLeave = async (...args) => wayOut().then(() => leaves(...args));
+    for (let look = 0; look < 4; look += 1) await runs.tick();
+    expect(await w.look(run.subAccount)).toMatchObject({ positions: [], fills: [], equity: worth });
+    expect((await store.signals(run, 10)).map(({ outcome }) => outcome)).toEqual([expect.stringMatching(/^not opened: /), 'flat']);
+    // The next one opens as ever.
+    w.wait(10_000);
+    await say('long', 0);
+    await runs.tick();
+    expect((await w.look(run.subAccount)).positions).toHaveLength(1);
+  });
+
+  // Catches: an alert that says "no answer yet" for ever, because a newer one took its place or the run was over before it.
+  it.each([
+    { how: 'a newer way out came while its order had no answer', next: 'flat', trades: true, says: ['opened', 'closed'] },
+    {
+      how: 'a newer entry came before it was looked at',
+      next: 'short',
+      trades: false,
+      says: ['not opened: something newer came in after it', 'opened'],
+    },
+    { how: 'the run was stopped before it was looked at', next: null, trades: false, says: ['not opened: the run was over'] },
+    { how: 'the run was stopped while its order had no answer', next: null, trades: true, says: ['opened'] },
+  ])('says what became of every alert: $how', async ({ next, trades, says }) => {
+    const w = world();
+    const { run, key } = await listening(w);
+    const { send } = doorOf(w);
+    const say = (want: string) => send(JSON.stringify({ key, want, at: fired(w) }));
+    await say('long');
+    if (trades) {
+      w.wire.submit = async (_prepared, forward) => {
+        await forward();
+        return LOST;
+      };
+      await w.first.runs.tick();
+      expect((await w.first.store.latestSignal(run))?.outcome).toBeNull();
+      w.wire.submit = null;
+    }
+    w.wait(5_000);
+    if (next) await say(next);
+    else await w.first.runs.all(w.person, { closes: true }, run.runId);
+    for (let look = 0; look < 4; look += 1) await w.first.runs.tick();
+    expect((await w.first.store.signals(run, 10)).map(({ outcome }) => outcome).toReversed()).toEqual(says);
+  });
+
   // Catches: an old entry that is answered with "taken", though a newer way out was stored while it was being looked at.
   it('takes no entry in while something newer is just coming in', async () => {
     const w = world();

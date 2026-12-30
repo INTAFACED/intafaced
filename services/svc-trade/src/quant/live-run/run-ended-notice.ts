@@ -11,6 +11,7 @@ const BY_ITSELF = [
   'person_daily_loss',
   'unprotected',
   'strategy_failed',
+  'day_unread',
   'service_away',
 ] as const;
 const EVERY_MS = 10_000;

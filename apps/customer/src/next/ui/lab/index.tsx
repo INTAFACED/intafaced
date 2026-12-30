@@ -160,7 +160,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           <>
             <RunHead run={run} result={result} />
             <RunSaid alone={alone} run={run} />
-            <Against result={result} test={r} />
+            <Against result={result} test={r} isOver={run.state === 'over'} />
           </>
         ) : (
           <p className="words">{whyOf(alone.runs, 'Reading what it does.') ?? 'It isn’t there any more.'}</p>

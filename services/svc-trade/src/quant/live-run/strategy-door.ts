@@ -591,10 +591,11 @@ export class StrategyDoor {
       return null;
     };
     const isOnItsWay = state === 'over' && (await this.deps.live.isOnItsWay(r));
-    const [venue, open, figures, asked, events, alertKeySince] = await Promise.all([
+    const [venue, open, figures, worth, asked, events, alertKeySince] = await Promise.all([
       this.deps.door.venue(),
       isNewest ? signals.holds(r).catch(unread('holds')) : [],
       isNewest ? signals.figures(r).catch(unread('figures')) : null,
+      isNewest ? signals.worth(r).catch(unread('worth')) : null,
       signals.store.signals(r, LAST_SIGNALS),
       this.deps.runs.events(r.userId, r.runId),
       signals.store.alertKeySince(r),
@@ -624,6 +625,7 @@ export class StrategyDoor {
         worth: formatAmount(figures.worth),
         asOf: figures.asOf.toISOString(),
       },
+      worth: worth === null ? null : formatAmount(worth),
       startedAt: r.startedAt?.toISOString() ?? null,
       stoppedAt: r.stoppedAt?.toISOString() ?? null,
       signals: asked.map(({ candle, target, outcome }) => ({ candle: candle.toISOString(), target, outcome })),

@@ -58,7 +58,8 @@ export async function takeAlert(
   if (!run) return no(401, 'key_unknown', 'no run listens to this key. It may have been ended, or a newer one took its place');
   const state = (await runs.find(run.userId, run.runId))?.state;
   if (state === 'signing') return no(409, 'not_started', 'the run waits for its person to sign, so it does not trade yet');
-  if (state !== 'running' && state !== 'unknown') return no(410, 'run_over', 'the run is over and takes no more alerts');
+  const isOver = no(410, 'run_over', 'the run is over and takes no more alerts');
+  if (state !== 'running' && state !== 'unknown') return isOver;
   const fired = Math.floor(Date.parse(at) / 1000) * 1000;
   const age = now().getTime() - fired;
   if (age < -AHEAD_MS) return no(400, 'ahead', 'at lies in the future');
@@ -67,6 +68,7 @@ export async function takeAlert(
   let is = await put(fired);
   // Two alerts of one second that disagree: the way out is never lost, and nothing else takes the place of the first.
   if (is === 'different' && want === 'flat') is = await put(fired + 1);
+  if (is === 'over') return isOver;
   if (is === 'overtaken') return no(409, 'overtaken', 'something newer came in before this alert, so nothing was done');
   if (is === 'different') return no(409, 'disagrees', 'another alert of the same second wanted something else, and the first one counts');
   return { status: 200, took: is === 'new' ? 'new' : 'again', want };

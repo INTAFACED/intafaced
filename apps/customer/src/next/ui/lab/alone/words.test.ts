@@ -251,4 +251,8 @@ it('says off only when nothing acts and everything was read', () => {
   expect(keptOf([{ ...kept, closing: true }])).toEqual([]);
   expect(headOf({ ...now, unread: [], tradesNothing: true })).toBe('Nothing trades for you any more.');
   expect(headOf({ ...now, off: true, tradesNothing: true, unread: [] })).toBe('Everything is off.');
+  // Catches: "Everything is off" over an order at a price that waits in the wallet and trades with nobody there.
+  const stays = ['Orders you signed for one price in your wallet'];
+  expect(headOf({ ...now, off: true, tradesNothing: true, unread: [], stays })).toBe('Everything is off, except what stays below.');
+  expect(headOf({ ...now, unread: [], tradesNothing: true, stays })).toBe('Nothing trades for you any more, except what stays below.');
 });

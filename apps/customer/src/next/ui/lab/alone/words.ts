@@ -338,20 +338,27 @@ export function laneOf(test: readonly Dec[], most: number): readonly Lane[] {
 export const ENOUGH = 5;
 /** So few in a row can be bad in any test. From here on, a run under the lane is said to be worse than its test. */
 const SOON = 3;
-/** How it stands beside its test, in one sentence. Behind is said as plainly as ahead. */
-export function besideWords(run: readonly Dec[], test: readonly Dec[]): { readonly tone: '' | 'up' | 'down'; readonly words: string } {
+/** How it stands beside its test, in one sentence. Behind is said as plainly as ahead. `isOver`: no trade of it comes any more. */
+export function besideWords(
+  run: readonly Dec[],
+  test: readonly Dec[],
+  isOver = false,
+): { readonly tone: '' | 'up' | 'down'; readonly words: string } {
   const n = run.length,
     [mine, its] = [meanOf(run), meanOf(test)];
   if (its === null) return { tone: '', words: 'Its test never closed a trade by its rule, so there is nothing to compare it with.' };
   if (n === 0 || mine === null)
-    return { tone: '', words: `No trade is closed yet. In its test a trade came to ${pct(its, 2)} on average.` };
+    return {
+      tone: '',
+      words: `${isOver ? 'It closed no trade.' : 'No trade is closed yet.'} In its test a trade came to ${pct(its, 2)} on average.`,
+    };
   const lane = laneOf(test, n).at(-1)!,
     all = sum(run),
     pace = `${pct(mine, 2)} a trade, and its test ${pct(its, 2)}`,
     diff = cmp(round(mine, 2, 'half-up'), round(its, 2, 'half-up'));
   if (n >= SOON && cmp(all, lane.low) < 0)
     return { tone: 'down', words: `Much worse than its test: ${pace}. Its test would have a stretch that bad once in 20 times at most.` };
-  if (n < ENOUGH) return { tone: '', words: `Too early to say after ${countOf(n, 'trade')}: ${pace}.` };
+  if (n < ENOUGH) return { tone: '', words: `${isOver ? 'Too few to tell' : 'Too early to say'} after ${countOf(n, 'trade')}: ${pace}.` };
   if (diff === 0) return { tone: '', words: `As good as its test: ${pct(mine, 2)} a trade.` };
   return diff > 0 ? { tone: 'up', words: `Ahead of its test: ${pace}.` } : { tone: 'down', words: `Behind its test: ${pace}.` };
 }
@@ -525,8 +532,10 @@ export const namedOf = (now: AloneNow, runs: readonly AloneRun[]): readonly { id
   });
 /** The first line of the page. "Off" stands here only when everybody who knows a part of it said so, and nothing is still on its way out. */
 export function headOf(now: AloneNow, runs: readonly AloneRun[] = []): string {
-  if (now.off) return 'Everything is off.';
-  if (now.tradesNothing) return 'Nothing trades for you any more.';
+  // An order at a price, or a stop in their own wallet, was signed and stays. It trades with nobody there, so the line says so.
+  const but = now.stays.length ? ', except what stays below' : '';
+  if (now.off) return `Everything is off${but}.`;
+  if (now.tradesNothing) return `Nothing trades for you any more${but}.`;
   const left = now.acts.filter((one) => one.state !== 'closing' && one.state !== 'leaving'),
     on = left.filter((one) => !waits(runs, one)).length;
   if (on) return on === 1 ? 'One thing still trades by itself.' : `${on} things still trade by themselves.`;
