@@ -1,9 +1,9 @@
-const p = B.page;
-await p.evaluate(()=>{ const real = window.fetch; window.__bent = 0; window.__real = real; window.fetch = async (...a) => { const r = await real(...a); const u = String(a[0]?.url ?? a[0]); if (!/protectedAccount\.vouched/.test(u)) return r; let s = await r.text(); s = s.replace(/("claim\\?":\\?")(\d+)/g,(m,x,n)=>{ window.__bent++; return x+(BigInt(n)+1n); }); return new Response(s,{status:r.status,headers:r.headers}); }; });
-const what = p.getByRole('button',{name:'Hold to give your word'});
-if (!(await what.isVisible())) await p.getByRole('button',{name:'I heard them read the same letters'}).click({timeout:10000});
-await holdIt(p,'Hold to give your word');
-await p.getByText(/has changed since|You signed/).first().waitFor({timeout:30000}).catch(e=>print(kit.why(e)));
-await B.snap('friendB-changed2');
-const b=await p.locator('body').innerText(); print('changed', await p.evaluate(()=>window.__bent), b.slice(b.lastIndexOf('Signed so far')).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
-await p.evaluate(()=>{ window.fetch = window.__real; });
+const p = C.page;
+await p.reload(); await p.waitForTimeout(4000);
+const look = p.getByRole('button',{name:'Hand it in',exact:true});
+if (!(await look.isVisible())) { const lost = p.getByRole('button',{name:'I lost my main key'}).first(); if (!(await p.getByRole('button',{name:'Close this page'}).isVisible())) await p.getByRole('button',{name:/Protected money/}).first().click({timeout:8000}); await lost.click({timeout:8000}); }
+await look.click({timeout:20000});
+await holdIt(p,'Hold to hand it in');
+await p.getByText(/nothing leaves|You have nothing to do|new key is named/i).first().waitFor({timeout:30000}).catch(e=>print(kit.why(e)));
+await p.waitForTimeout(4000); await C.snap('handed');
+const b=await p.locator('body').innerText(); print(b.slice(b.lastIndexOf('I lost my main key')).slice(0,900).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
