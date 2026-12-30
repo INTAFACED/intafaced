@@ -1,6 +1,5 @@
 t = await open('laptop'); page = t.page;
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/Test an idea/}).first().click(); await page.waitForTimeout(4000);
-await t.snap('l-lab');
+await page.getByRole('button',{name:/^Against the crowd/}).click(); await page.waitForTimeout(12000);
+await t.snap('l-lab2');
 print((await page.locator('body').innerText()).slice(0,900));
 print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,25));
