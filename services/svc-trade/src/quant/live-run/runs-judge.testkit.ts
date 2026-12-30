@@ -483,11 +483,6 @@ export class RunsJudge {
     const now = this.now;
     const lostToday = this.knowsDay ? lossOf(await this.todayOfAll()) : ZERO;
     const all = await this.stored();
-    // It was looked at while something of theirs traded, so it is known from now on, also when a price comes back.
-    const traded = all.some(
-      (one) => one.started_at !== null && one.started_at.getTime() <= since && (one.stopped_at?.getTime() ?? now) >= since,
-    );
-    if (this.limit !== null && traded && compare(lostToday, add(this.limit, CENT)) >= 0) await this.reached(now);
     for (const one of all) {
       const say = (holds: boolean, what: string) => this.must(holds, `${short(one.run_id)} ${what}`);
       const agents = (await this.of.exchange.agents(this.at(one.place))).value;
@@ -524,6 +519,12 @@ export class RunsJudge {
           `goes on after they lost ${formatAmount(lostToday)} of ${formatAmount(this.limit)} today`,
         );
     }
+    // It was looked at while something of theirs traded, so it is known from now on, also when a price comes back.
+    const traded = all.some(
+      (one) => one.started_at !== null && one.started_at.getTime() <= since && (one.stopped_at?.getTime() ?? now) >= since,
+    );
+    const isCounted = this.night?.at !== dayOf(now) || this.night.isPriceKnown || this.night.held?.size === 0;
+    if (this.limit !== null && traded && isCounted && compare(lostToday, add(this.limit, CENT)) >= 0) await this.reached(now);
   }
 
   /** They were told that everything is off. `unread`: the answer says of some that nobody could look at what they hold. */
