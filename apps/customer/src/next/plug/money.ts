@@ -345,8 +345,11 @@ export interface Day {
   soFar: Dec;
   won: number;
   lost: number;
-  /** Which market it came from: the part of `booked` that has one. `sold`: coins themselves were sold there that day. */
-  markets?: readonly { market: MarketId; booked: Dec; sold?: true }[];
+  /**
+   * Which market it came from: the part of `booked` that has one. `sold`: coins themselves were sold there that day. `bought`: when coins were last
+   * bought there that day for a fee. That fee is in `booked`, and in what a coin still held has gained as well.
+   */
+  markets?: readonly { market: MarketId; booked: Dec; sold?: true; bought?: Time }[];
 }
 
 // ---------------------------------------------------------------- what happened

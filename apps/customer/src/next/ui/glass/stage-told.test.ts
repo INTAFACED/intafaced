@@ -353,6 +353,63 @@ it('keeps what a closed part and a sold coin brought apart from the count of tra
   expect(title(blind, 'how much did i lose on btc today')).toBe('What you made on the BTC you sold isn’t known');
 });
 
+// Catches: "Your AVAX trades lost $0.03 today" over "Your 6.61 AVAX, in 24 hours −$0.05" with nothing said, where the three cents of buying it are in both.
+it('says that the fee of buying a coin still held is in both figures, and only where it is', () => {
+  const midnight = new Date().setHours(0, 0, 0, 0),
+    DAY = 86_400_000,
+    avax = partial<Asset>({
+      ...asset,
+      id: 'AVAX',
+      symbol: 'AVAX',
+      name: 'Avalanche',
+      main: 'AVAX-PERP',
+      markets: ['AVAX-PERP', 'AVAX-USDC'],
+    }),
+    dayAt = (at: number, bought?: number): Day =>
+      partial<Day>({ at, booked: '-0.03', markets: [{ market: 'AVAX-USDC', booked: '-0.03', ...(bought ? { bought } : {}) }] }),
+    foot = (text: string, days: readonly Day[], held: Partial<Holding> | null): string | undefined =>
+      asked(
+        {
+          ...plugWith('5000', {}),
+          markets: live([{ ...BTC, id: 'AVAX-PERP', base: 'AVAX', name: 'Avalanche' }]),
+          holdings: live(held ? [partial<Holding>({ asset: 'AVAX', where: 'trading', amount: '6.61', value: '37.11', ...held })] : []),
+          daily: partial<MarketsPart>({
+            find: (w: string) => (/^avax$/i.test(w) ? [partial<Found>({ asset: avax })] : []),
+            asset: () => live(avax),
+            assets: live([avax]),
+          }),
+          money: partial<Money>({ people: live([]), places: live([]), days: () => live(days) }),
+        },
+        text,
+        false,
+      )?.foot,
+    lot = (at: number) => ({ at, price: '5.61', cost: '37.16', gain: '-0.05' }),
+    now = Date.now(),
+    today = 'what did I make on AVAX today',
+    ever = 'how much did i make on avax',
+    plain = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.',
+    apart = 'Fees and funding inside. Coins you own are counted by themselves.';
+  const held = { day: '-0.05', bought: lot(now) };
+  expect(foot(today, [dayAt(midnight, now)], held)).toBe(
+    'What you closed and sold, with funding and fees. The fee of buying your AVAX is in both figures.',
+  );
+  expect(foot(ever, [dayAt(midnight, now)], held)).toBe(
+    'Fees and funding inside. Coins you own stand apart, but the fee of buying them is in both.',
+  );
+  // no figure of the coin stands beside a longer time
+  expect(foot('what did i make on avax this month', [dayAt(midnight, now)], held)).toBe(
+    'What you closed and sold, with funding and fees, also the fee of buying the AVAX you still hold.',
+  );
+  // what was booked is of a trade, of a coin that is gone, or of a purchase before the one that is held
+  expect(foot(today, [dayAt(midnight)], held)).toBe(plain);
+  expect(foot(today, [dayAt(midnight, now)], null)).toBe(plain);
+  const before = midnight - 5 * DAY;
+  expect(foot(ever, [dayAt(before, before)], held)).toBe(apart);
+  // since when it is held isn't known, so its day stands there, which counts nothing that was paid earlier
+  expect(foot(ever, [dayAt(before, before)], { day: '-0.05' })).toBe(apart);
+  expect(foot(ever, [dayAt(midnight, now)], { day: '-0.05' })).toMatch(/in both\.$/);
+});
+
 // Catches: "move everything to wallet" and "sell my best coin" answered with the coin that moved most, first in the list and on Enter, so that the transfer or
 // the form that was asked for never opens.
 it('never answers something to do with a figure', () => {
