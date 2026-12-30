@@ -29,6 +29,7 @@ export const payment = (n: number, state: PaymentState, more: Partial<Payment> =
   note: 'Pizza',
   from: me,
   to: nina,
+  changed: null,
   waitsFor: null,
   reminders: null,
   bill: null,
