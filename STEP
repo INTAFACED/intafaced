@@ -1,7 +1,8 @@
-await page.getByRole('button', { name: '0.01 ETH in your wallet' }).click();
-await t.draws(40);
-await t.snap('g-eth-sell');
-const txt = await page.locator('body').innerText();
-const i = txt.indexOf('From your wallet');
-print(txt.slice(Math.max(0,i-600), i+900));
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.slice(-30)));
+await t.go('/');
+await t.draws(30);
+await page.keyboard.press('Control+k');
+await t.draws(20);
+await page.keyboard.type('sell ethereum');
+await t.draws(30);
+await t.snap('g-k');
+print((await page.locator('[role=dialog], [role=listbox]').first().innerText().catch(()=> 'no dialog')).slice(0,900));
