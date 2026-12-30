@@ -5,7 +5,7 @@ for (let round=0; round<5; round++) {
   const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
   const sec = txt.slice(txt.indexOf('Order book')); const ask = Number(sec.split('Total | ')[1].split(' | ')[0]);
   const bid = Number(sec.split('Spread ')[1].split(' | ')[2]);
-  const limit = +(round<2 ? (ask+bid)/2 : bid).toFixed(4); const stop = +(ask*0.9).toFixed(3);
+  const limit = +(round<2 ? (ask+bid)/2 : bid).toFixed(3); const stop = +(ask*0.9).toFixed(3);
   await t.long('BANANA', 24000, { limit, stop, leverage: 3, send: false }).catch(e=>print('ERR '+e.message.slice(0,200)));
   await openTab();
   await page.getByRole('button',{name:/^Confirm/}).last().click();
