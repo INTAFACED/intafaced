@@ -1,11 +1,25 @@
-const p = await open('phone');
-await p.go('/');
-for (const w of ['BTC price', 'which coin rose most', 'how is the market today', 'what is btc']) {
-  print('ONLINE', w, '=>', await p.ask(w));
-}
-await p.page.context().setOffline(true);
-await p.page.waitForTimeout(15000);
-for (const w of ['BTC price', 'which coin rose most', 'how is the market today', 'what is btc', 'bi']) {
-  print('OFFLINE', w, '=>', await p.ask(w));
-  await p.snap(w.replace(/\W+/g, '-'));
-}
+const [SIZE, COIN, NAME] = ['phone', 'LINK', 'main-phone'];
+const me = SIZE === 'laptop' ? t : await open('phone');
+const p = me.page;
+await me.go('/lab');
+let n = 0;
+const said = [];
+await p.route('**/api/**', async (route) => {
+  if (route.request().method() !== 'POST' || !new URL(route.request().url()).pathname.endsWith('/lab/v1/ideas')) return route.fallback();
+  n++;
+  // The third question for the idea meets a sign-in that just ran out, as the front door says it.
+  if (n === 3) { said.push('401'); return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'auth.unauthenticated', message: 'sign in first' }) }); }
+  const r = await route.fetch(); said.push(String(r.status())); return route.fulfill({ response: r });
+});
+await p.locator('.lab-say textarea').fill(`buy ${COIN} when it falls 5% in a day, sell when it is up 3%, stop at 4%`);
+await p.getByRole('button', { name: 'Read it back to me', exact: true }).click();
+const yes = p.getByRole('button', { name: 'Yes, test this', exact: true });
+await yes.waitFor({ timeout: 90_000 });
+await yes.click();
+const kept = () => Object.keys(localStorage).some((k) => k.endsWith('.lab-going') && localStorage.getItem(k) !== '[]');
+await p.waitForFunction(kept, null, { timeout: 20_000 });
+await p.reload();
+for (let i = 0; i < 40 && n < 5; i++) await kit.wait(1000);
+await kit.wait(1000);
+print(`${NAME}: answers to the question for the idea: ${said.join(' ')}; still kept: ${await p.evaluate(kept)}; the list: ${(await p.locator('body').innerText()).match(/Not tested yet|(?:Your test|One more) is on its way/)?.[0]}`);
+await me.snap(`${NAME}-expired`);
