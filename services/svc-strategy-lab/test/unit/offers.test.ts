@@ -217,6 +217,20 @@ describe('every offer can be tapped', () => {
   });
 });
 
+describe('an offer never calls something theirs that it is not', () => {
+  it.each([
+    ['ETH 4h: buy when close is above the 20 bar high, risk 1% of equity per trade, take half off at 2R, stop 5%', 'risk'],
+    ['Buy DOGE when it is up 5% in an hour and the moon is full, then trail a stop 3% behind it', 'follows the price'],
+    ['Short ADA on 4h when it rallies while whales are selling, stop 2% above the 200 EMA, take profit 8%', 'measured from a line'],
+    ['Buy $200 of ETH every time it drops 4% in 24 hours, sell when it is up 10% from my average price, stop 5%', 'nothing is added'],
+  ])('%s', (text, about) => {
+    const offers = offersFor(text);
+    expect(offers.length).toBeGreaterThan(0);
+    for (const offer of offers) expect(offer.changed.join(' '), offer.text).toContain(about);
+    for (const offer of offers) expect(offer.text).not.toMatch(/1% of my money/);
+  });
+});
+
 describe('found on the way', () => {
   it('a price with a decimal point is no length', () => {
     expect(meant('buy XRP when the price is above 1.5 and below 2.5, stop 5%').signal).toMatchObject({

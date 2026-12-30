@@ -61,6 +61,25 @@ describe('ideas as people say them', () => {
 });
 
 describe('a sentence read wrongly is worse than one not read', () => {
+  // Each of these was read wrongly once, by a reading somebody else held against what was meant.
+  it.each([
+    ['Buy ETH when it drops through the 50 EMA, 5% stop', 'Buy ETH when price crosses below the 50 EMA, 5% stop'],
+    ['Short ETH when it breaks through the 50 EMA, 5% stop', 'Short ETH when price crosses below the 50 EMA, 5% stop'],
+    [
+      'Buy XRP on the 4h when rsi goes under 25, sell when it hits 65, stop 7%',
+      'Buy XRP on the 4h when rsi goes under 25, sell when rsi is at 65, stop 7%',
+    ],
+    [
+      'Buy BTC when it goes up 2 days in a row, sell when it goes down 1 day, stop 5%',
+      'Buy BTC when it goes up 2 days in a row, sell when it goes down 1 day in a row, stop 5%',
+    ],
+    ['Buy BTC above the ichimoku cloud, sell below, stop 5%', 'Buy BTC above the ichimoku cloud, sell below the cloud, stop 5%'],
+    [
+      'SOL 5m, long when it dumps 2% in one candle, out at +0.4 or -0.3',
+      'SOL 5m, long when it dumps 2% in one candle, take profit 0.4%, stop 0.3%',
+    ],
+  ])('%s', (say, plainly) => expect(meaning(say)).toBe(meaning(plainly)));
+
   it.each([
     // Two things that cannot be so together, or an end that is there from the beginning.
     ['Buy BTC when RSI is below 30 and RSI is above 40, stop 5%', 'never be so'],
@@ -72,6 +91,11 @@ describe('a sentence read wrongly is worse than one not read', () => {
     ['Buy BTC when price is above the 4 hour EMA, stop 5%', 'names the candles'],
     ['Buy BTC when price is above 3 for 5 candles, stop 5%', 'hold it that long'],
     ['Buy BTC at RSI 70, stop 5%', 'which side'],
+    ['Buy BTC when RSI < 30 < 50, stop 3%', 'what is compared'],
+    ['Buy BTC when RSI is below 30, take 5% of my money, stop 3%', 'does not know'],
+    ['Buy ETH below 3000 and again below 2800, stop 10%', 'another way in'],
+    ['Buy BTC when price is above the 50 SMA and the 200 SMA, sell when it falls below the average, stop 3%', 'more than one average'],
+    ['Buy PEPE below 0.00001, sell at 0.00002, stop 5%', 'a thousand coins'],
     ['Buy BTC when price crosses above the 50 SMA, sell when it touches the 20 SMA, stop 5%', 'which side'],
     ['Buy BTC when RSI is below 30 and price is above 3. Sell when it is above 70. stop 5%', 'price or the line'],
     ['Buy BTC when price is above 3. Short when price is below 2. Sell when price is above 9. stop 5%', 'which one this ends'],
