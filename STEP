@@ -1,8 +1,5 @@
-await page.getByRole('button',{name:/falls 5% in a day/}).first().click(); await page.waitForTimeout(8000);
-const eth=page.getByRole('button',{name:'ETH',exact:true}).first();
-await eth.scrollIntoViewIfNeeded(); await eth.click();
-await page.waitForTimeout(30000);
-print(pnet.slice(-3).join('\n'));
+print(net.slice(-4).join('\n'));
 print(await page.evaluate(()=>document.querySelector('.lab-no')?.innerText||'no .lab-no'));
-print((await page.evaluate(()=>document.body.innerText)).slice(0,500));
-await t.snap('after-the-hour');
+print(await page.evaluate(()=>new Date().toISOString()));
+const txt=await page.evaluate(()=>document.body.innerText); const i=txt.indexOf('same idea'); print(txt.slice(i-100,i+400));
+await t.snap('after-the-hour-laptop');
