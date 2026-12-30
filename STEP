@@ -1,3 +1,3 @@
 const p = await home('phone'); const P = p.page;
-await P.getByRole('button',{name:'Your account'}).click(); await P.waitForTimeout(5000);
-print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900)); print((await P.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,30));
+await P.getByText('Who may act for you').first().click(); await P.waitForTimeout(5000);
+print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1200)); print((await P.getByRole('button').allInnerTexts()).filter(x=>/freeze|got in/i.test(x)));
