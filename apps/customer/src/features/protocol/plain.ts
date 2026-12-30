@@ -35,7 +35,12 @@ export { networkLabel } from './blockers';
 export { createEmbeddedWalletApi } from './embedded-wallet/embedded-wallet-api';
 export { walletMaker, type WalletMade } from './embedded-wallet/make-wallet';
 export { embeddedWalletClient, type ClientFailure, type NodeRead } from './embedded-wallet/provider-client';
-export { createProtectedAccountApi, type ProtectedAccountApi, type RecoveryAsk } from './protected-account/protected-account-api';
+export {
+  createProtectedAccountApi,
+  type KeyShown,
+  type ProtectedAccountApi,
+  type RecoveryAsk,
+} from './protected-account/protected-account-api';
 export {
   canHoldMainKey,
   findMainKey,

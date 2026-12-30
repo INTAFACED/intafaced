@@ -61,6 +61,8 @@ export const PROTOCOL_PROTECTED_ACCOUNT_WHERE = defineProcedure({
 export const PROTECTED_ACCOUNTS_FOLLOWED = 20;
 const account = z.object({ chainId: z.number().int().positive(), account: address });
 const ACCOUNT = { chainId: 84_532, account: '0x00000000000000000000000000000000000a11ce' };
+/** A key somebody shows by what it signed for them: `Warn`, with their own id in it (`keeper/warnings.ts`). */
+export const protectedAccountKeyShownSchema = z.object({ key: address, signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/) });
 const followed = z.object({
   /** `keys`: those this person showed they hold. One of them owns the account, or did: that tells their other devices that it is theirs. None from a
    * service that doesn't say it yet. */
@@ -95,7 +97,7 @@ export const PROTOCOL_PROTECTED_ACCOUNT_FOLLOW = defineProcedure({
     'protocol.protected_account_not_in_it': 'FORBIDDEN',
     'protocol.protected_accounts_full': 'PRECONDITION_FAILED',
   },
-  input: account.extend({ shown: z.object({ key: address, signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/) }).optional() }),
+  input: account.extend({ shown: protectedAccountKeyShownSchema.optional() }),
   output: followed,
   samples: [
     { verdict: 'accept', input: ACCOUNT },

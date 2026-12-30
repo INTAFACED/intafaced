@@ -6,6 +6,7 @@ import {
   type ProtectedAccountPlace,
 } from '@intafaced/contracts/protocol-protected-account-procedures';
 import {
+  PROTOCOL_PROTECTED_ACCOUNT_ASKING,
   PROTOCOL_PROTECTED_ACCOUNT_CHECK,
   PROTOCOL_PROTECTED_ACCOUNT_HELD,
   PROTOCOL_PROTECTED_ACCOUNT_LANDED,
@@ -50,6 +51,7 @@ export function createProtectedAccountRouter({ places, warnings, use, opened }: 
     send: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_SEND, ({ ctx, input }) => use.send(ctx.principal.userId, input)),
     landed: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_LANDED, ({ input }) => use.landed(input)),
     vouched: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_VOUCHED, ({ input }) => use.vouched(input)),
+    asking: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_ASKING, ({ ctx, input }) => use.asking(ctx.principal.userId, input)),
     vouch: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_VOUCH, ({ input }) => use.vouch(input)),
   });
 }
@@ -80,6 +82,6 @@ export const NO_PROTECTED_ACCOUNTS: ProtectedAccounts = {
       throw new Error('protected accounts are switched off');
     },
     since: async () => null,
-    vouches: { add: async () => false, of: async () => [] },
+    vouches: { add: async () => false, of: async () => [], asking: async () => [] },
   }),
 };

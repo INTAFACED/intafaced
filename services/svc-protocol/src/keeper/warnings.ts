@@ -336,7 +336,8 @@ export class ProtectedAccountWarnings {
   }
 }
 
-async function keyOf({ key, signature }: KeyShown, of: Parameters<typeof keyIsTyped>[0]): Promise<Address | null> {
+/** The key that signed this for that person. Null: it is another one, or signed something else. */
+export async function keyOf({ key, signature }: KeyShown, of: Parameters<typeof keyIsTyped>[0]): Promise<Address | null> {
   if (!isHexText(signature)) return null;
   const by = await recoverTypedDataAddress({ ...keyIsTyped(of), signature }).catch(() => null);
   return by !== null && by.toLowerCase() === key.toLowerCase() ? by : null;

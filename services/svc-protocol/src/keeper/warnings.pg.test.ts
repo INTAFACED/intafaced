@@ -52,6 +52,13 @@ describe('who follows which protected account (Postgres)', () => {
     expect(await add(soon, '0xee')).toBe(true);
     expect(await vouches.of(asked(soon))).toEqual([{ signer: at(6), signature: '0xee' }]);
     expect(await vouches.of(asked(soon, at(8)))).toEqual([]);
+    // Whoever holds that key finds what they asked again, once for however many signed, and only while it counts.
+    await vouches.add(asked(soon), { signer: at(66), signature: '0x01' }, 2);
+    const again = { account: at(77), overrules: false };
+    expect(await vouches.asking(CHAIN, at(5), soon - 1)).toEqual([soon + 1, soon].map((deadline) => ({ ...again, deadline })));
+    expect(await vouches.asking(CHAIN, at(5), soon)).toEqual([{ ...again, deadline: soon + 1 }]);
+    expect(await vouches.asking(CHAIN, at(8), 0)).toEqual([]);
+    expect(await vouches.asking(1, at(5), 0)).toEqual([]);
     expect(await vouches.of({ ...asked(soon), claim: '1' })).toEqual([]);
     // Whether the main key can stop it is part of what was signed: neither kind is shown as the other, and each has a row of its own.
     expect(await vouches.of(asked(soon, at(5), true))).toEqual([]);

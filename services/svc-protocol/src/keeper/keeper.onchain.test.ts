@@ -69,6 +69,7 @@ function memoryVouches() {
   return {
     add: async (recovery: Recovery, vouch: Vouch) => (kept.push({ for: name(recovery), vouch }), true),
     of: async (recovery: Recovery) => kept.filter((one) => one.for === name(recovery)).map((one) => one.vouch),
+    asking: async () => [],
   };
 }
 

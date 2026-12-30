@@ -198,6 +198,19 @@ export const standingTyped = ({ account, claim, deadline, ...at }: Omit<Recovery
   message: { account: getAddress(account), claim, deadline: String(deadline) },
 });
 
+/** What the main key signs so that our service warns this person about its accounts. It can do nothing else, and for nobody else. */
+export const warnTyped = ({ person, ...at }: { chainId: number; keeper: string; person: string }) =>
+  ({
+    domain: domainOf(at),
+    types: { Warn: [{ name: 'person', type: 'string' }] },
+    primaryType: 'Warn',
+    message: { person },
+  }) as const;
+export async function showKey(key: Uint8Array, of: Parameters<typeof warnTyped>[0]) {
+  const main = privateKeyToAccount(bytesToHex(key));
+  return { key: main.address, signature: await main.signTypedData(warnTyped(of)) };
+}
+
 /** No I, L, O and U: they are read as something else. */
 const LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 /**

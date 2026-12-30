@@ -1,7 +1,7 @@
-import { hashTypedData, hexToBytes, parseTransaction, recoverTransactionAddress } from 'viem';
+import { hashTypedData, hexToBytes, parseTransaction, recoverTransactionAddress, recoverTypedDataAddress } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { describe, expect, it } from 'vitest';
-import { callData, recoveryTyped, signCall, standingTyped, wordOf, type KeeperCall } from './keeper-viem';
+import { callData, recoveryTyped, showKey, signCall, standingTyped, warnTyped, wordOf, type KeeperCall } from './keeper-viem';
 
 const at = (n: number) => `0x${String(n).padStart(40, '0')}`;
 const [SAFE, TOKEN, TO] = [at(1), at(2), at(3)];
@@ -91,6 +91,16 @@ describe('what is signed', () => {
       return hashTypedData({ domain, types: { StandWithOwner: types.StandWithOwner }, primaryType: 'StandWithOwner', message });
     });
     expect(new Set([...hashes, ...stands]).size).toBe(all.length + stands.length);
+  });
+
+  // Catches: a key that our service never recognises. It works out the same (`svc-protocol`, `keeper/warnings.test.ts`).
+  it('shows a key to our service for one person', async () => {
+    const of = { chainId: 84_532, keeper: SAFE, person: 'person-1' };
+    expect(hashTypedData(warnTyped(of))).toBe('0x4ff3b54b1eec5e9b49ceb041405780c11cb2cccdf1641edd7e9fba49fc1f4164');
+    const secret = generatePrivateKey();
+    const { key, signature } = await showKey(hexToBytes(secret), of);
+    expect(key).toBe(privateKeyToAccount(secret).address);
+    expect(await recoverTypedDataAddress({ ...warnTyped(of), signature })).toBe(key);
   });
 
   // Catches: two people hearing the same letters while one of them has another key before them.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { encodeFunctionData, zeroAddress, type Address } from 'viem';
+import { encodeFunctionData, hashTypedData, zeroAddress, type Address } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact } from '../chain/artifacts.js';
 import {
@@ -259,6 +259,10 @@ describe('who may hear of an account', () => {
       key: main.address,
       signature: await main.signTypedData(keyIsTyped(of)),
     });
+    // The app works out the same (`features/protocol/protected-account/keeper-viem.test.ts`), or nobody's key would ever be known here.
+    expect(hashTypedData(keyIsTyped({ chainId: 84_532, keeper: at(1), person: 'person-1' }))).toBe(
+      '0x4ff3b54b1eec5e9b49ceb041405780c11cb2cccdf1641edd7e9fba49fc1f4164',
+    );
     const w = warnings();
     for (const wrong of [
       await shown({ chainId: CHAIN, keeper: KEEPER, person: ALICE }),
