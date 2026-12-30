@@ -1,9 +1,13 @@
-const box=page.locator('textarea').first();
-await box.fill('//@version=5\nstrategy("BTC cross", overlay=true)\nfast = ta.ema(close, 9)\nslow = ta.ema(close, 21)\nif ta.crossover(fast, slow)\n    strategy.entry("L", strategy.long)\nif ta.crossunder(fast, slow)\n    strategy.close("L")\nstrategy.exit("S", "L", stop=strategy.position_avg_price * 0.97)');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(3000);
-await t.snap('pine-missing');
-await page.locator('.lab-hero').getByRole('button',{name:'1 hour'}).click(); 
-await page.locator('.lab-hero').getByRole('textbox',{name:/Per trade/}).first().fill('100').catch(e=>print('pt',e.message.slice(0,100)));
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(3500);
-print((await page.locator('.lab-hero').innerText()).split('With what')[0]);
-if(await page.getByRole('button',{name:'Yes, test this'}).count()){ await page.getByRole('button',{name:'Yes, test this'}).click(); await page.getByText('What is left').waitFor({timeout:120000}); print((await page.locator('.lab-hero').innerText()).slice(0,500)); print((await page.locator('.lab-side').innerText()).split('Was it')[0]); await t.snap('pine-answer'); }
+const box=page.locator('textarea').first(), go=page.getByRole('button',{name:'Read it back to me'});
+const mk=(title,a,b)=>`//@version=5\nstrategy("${title}", overlay=true)\nfast = ta.ema(close, 9)\nslow = ta.ema(close, 21)\nif ta.crossover(fast, slow)\n    strategy.entry("${a}", strategy.long)\nif ta.crossunder(fast, slow)\n    strategy.close("${a}")\nstrategy.exit("${b}", "${a}", stop=strategy.position_avg_price * 0.97)`;
+for (const [title,a,b] of [['My cross','Long','Exit'],['BTC cross','Long','Exit'],['My cross','L','S'],['My cross','Long','Exit']]){
+  await page.getByRole('button',{name:'New idea'}).click().catch(()=>{});
+  await page.locator('a,button',{hasText:'Home'}).first().click().catch(()=>{}); await t.go('/lab').catch(()=>{}); await page.waitForTimeout(1500);
+  await box.fill(''); await box.fill(mk(title,a,b)); await go.click(); await page.waitForTimeout(3000);
+  print('==',title,a,b,'::',(await page.locator('.lab-hero').innerText()).split('Take profit\n%')[1]?.replace(/\n+/g,' | ').slice(0,300));
+  if(await page.locator('.lab-hero').getByRole('button',{name:'1 hour',exact:true}).count()){
+    await page.locator('.lab-hero').getByRole('button',{name:'1 hour',exact:true}).click();
+    await page.getByRole('textbox',{name:/Per trade/}).first().fill('100'); await go.click(); await page.waitForTimeout(3500);
+    print('   after filling ::',(await page.locator('.lab-hero').innerText()).replace(/\n+/g,' | ').split('Take profit | % | ')[1]?.slice(0,200) ?? (await page.locator('.lab-hero').innerText()).replace(/\n+/g,' | ').slice(0,400));
+  }
+}
