@@ -1,4 +1,6 @@
 t = await open('phone'); page = t.page;
 const list=async()=>print(await page.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>(e.innerText||e.placeholder||e.value||'').replace(/\n/g,' ').slice(0,30)).join(' | ')));
-await page.getByRole('button',{name:/^Ethereum ETH/}).last().click(); await page.waitForTimeout(4000);
-await list(); await t.snap('ph-coin');
+await page.getByRole('button',{name:'Close',exact:true}).last().click(); await page.waitForTimeout(2000);
+await page.getByRole('tab',{name:'Markets'}).last().click().catch(async()=>page.getByRole('button',{name:'Markets'}).last().click()); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/Ethereum|^ETH /}).first().click(); await page.waitForTimeout(4000);
+await list(); await t.snap('ph-coinpage');
