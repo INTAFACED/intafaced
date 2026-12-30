@@ -1,12 +1,2 @@
-await page.setViewportSize({width:1440,height:900});
-const hand = page.getByRole('region',{name:'Move, send, add'});
-for (const n of ['5','6','7']) {
-  await page.goto(`${kit.PUBLIC}/money`); await kit.settlePage(page);
-  await page.getByRole('tab',{name:'People',exact:true}).click({timeout:8000});
-  await page.getByRole('button',{name:'By link',exact:true}).click({timeout:5000});
-  await page.getByRole('textbox',{name:/In the link/}).fill(n);
-  await hand.getByRole('button',{name:/^Review/}).click({timeout:8000});
-  await page.getByRole('button',{name:/^Hold to make/}).click({delay:1300,timeout:12000});
-  await hand.getByText('Your link',{exact:true}).waitFor({timeout:15000});
-}
-print(await kit.squash(hand));
+print(await page.getByRole('tab').allInnerTexts());
+print(await kit.squash(page.locator('.money .hand')));
