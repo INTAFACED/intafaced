@@ -6,6 +6,7 @@ import type {
   Dec,
   Draft,
   Exit,
+  Holding,
   Known,
   Live,
   Market,
@@ -923,7 +924,8 @@ it('answers for the account on screen while somebody only looks at it, says whos
     stop: null,
     ...more,
   });
-  const looked = (all: readonly Position[]) => partial<Plug>({ mode: 'watching', positions: live(all) });
+  const looked = (all: readonly Position[]) =>
+    partial<Plug>({ mode: 'watching', positions: live(all), holdings: live([]), orders: live([]), quotes: live({}) });
   const found = partial<Found>({ address: null, at: 0, here: '1', dollars: '1', trades: [] });
   const says = (question: string, all: readonly Position[], who: 'visitor' | 'person' = 'visitor') => {
     // On Home the page's own data stands beside it: a visitor has none, and a person's own trade must not answer for this account.
@@ -969,6 +971,103 @@ it('answers for the account on screen while somebody only looks at it, says whos
   );
   expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its auto-sells couldn’t be read.'));
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
+});
+
+// Catches: the worst day of a short taken off the account without what the same rise makes for the coin that is owned beside it (#20096, seen on the beta).
+describe('"Am I safe?" for somebody who owns the coin that they trade', () => {
+  const btc = (side: Position['side'], more: Partial<Position> = {}): Position => ({
+    ...ethPos,
+    market: 'BTC-PERP',
+    side,
+    size: '0.08',
+    mark: '50000',
+    value: '4000',
+    profit: '0',
+    marginMode: 'cross',
+    stop: null,
+    target: null,
+    ...more,
+  });
+  const own = (where: Holding['where'], value: Dec | null = '4000'): Holding =>
+    partial<Holding>({ asset: 'BTC', amount: '0.08', price: value && '50000', value, where });
+  const asks = (question: string, trade: Position, holdings: Plug['holdings'], more: Partial<Plug> = {}) => {
+    const box = new Command(
+      basePlug({
+        lines: partial<NonNullable<Plug['lines']>>({
+          on: true,
+          now: live(null),
+          worstDay: live({ 'BTC-PERP': { down: '0.2', up: '0.1' } }),
+        }),
+        positions: live([trade]),
+        account: live(partial<Account>({ equity: '6000', inTrading: '10000' })),
+        dangers: live([partial<Danger>({ kind: 'no stop', market: 'BTC-PERP', cost: null, words: 'BTC has no stop.', fix: null })]),
+        holdings,
+        ...more,
+      }),
+      { here: () => ETH.id, open: () => undefined },
+    );
+    box.open(question);
+    const row = box.read().rows[0]!;
+    box.close();
+    return row;
+  };
+  const stopped = (trigger: string) => ({ stop: partial<Exit>({ orderId: 's', trigger, result: null, open: null }) });
+  const safe = (cost: string): Partial<Plug> => ({
+    dangers: live([partial<Danger>({ kind: 'stop', market: 'BTC-PERP', cost })]),
+    walkAway: live(partial<Leaving>({ walk: partial<Walk>({ is: 'go', covered: true, line: 'TEST' }) })),
+  });
+  it('takes the coin along on the worst day, both ways', () => {
+    const [short, long] = (['short', 'long'] as const).map((side) => asks('Am I safe?', btc(side), live([own('trading')])).picture);
+    expect(short).toMatchObject({ now: '10000', change: '0', after: '10000', says: 'After BTC’s worst day' });
+    expect(short!.parts.map((p) => [p.name, p.makes])).toEqual([
+      ['BTC', '-400'],
+      ['Your BTC', '400'],
+    ]);
+    expect(long).toMatchObject({ now: '10000', change: '-1600', after: '8400' });
+  });
+  it('takes it along to the stop, and the sentence is then about the trade alone', () => {
+    const row = asks('Am I safe?', btc('long', stopped('45000')), live([own('trading')]), safe('401.5'));
+    expect(row.title).toBe(
+      'If your auto-sell is hit, your trade loses about $402 from here, not counting the BTC you own. A sudden jump can cost more.',
+    );
+    expect(row.picture).toMatchObject({ change: '-801.5', after: '9198.5', says: 'If your auto-sell is hit' });
+    expect(asks('Bin ich sicher?', btc('short', stopped('55000')), live([own('trading')]), safe('401.5')).title).toMatch(
+      /^Wenn dein Auto-Ausstieg greift, verliert dein Trade von jetzt an etwa 402 USD, deine eigenen BTC nicht mitgezählt\./,
+    );
+  });
+  it('says what of it isn’t in the figure, and has no figure while nobody knows', () => {
+    const wallet = asks('Am I safe?', btc('short'), live([own('wallet')])).picture;
+    expect(wallet).toMatchObject({ after: '9600', left: ['BTC outside your trading account isn’t in this.'] });
+    const read = (is: Known<readonly Holding[]>) => asks('Am I safe?', btc('short'), { ...live([]), read: () => is }).picture;
+    expect(read({ is: 'loading' })).toMatchObject({ change: null, after: null, unsaid: 'Reading…' });
+    expect(read({ is: 'unknown', why: 'offline' })).toMatchObject({ change: null, after: null, unsaid: 'Not known' });
+    // Nothing of that coin: as it was.
+    expect(asks('Am I safe?', btc('short'), live([])).picture).toMatchObject({ change: '-400', after: '9600' });
+  });
+  it('does the same for an account that somebody only looks at', () => {
+    const looked = partial<Plug>({
+      mode: 'watching',
+      positions: live([btc('short', stopped('55000'))].map((p) => ({ ...p, stop: { ...p.stop!, open: '-400' } }))),
+      orders: live([]),
+      holdings: live([own('trading')]),
+      account: live(partial<Account>({ equity: '6000', inTrading: '10000' })),
+    });
+    const { picture } = asks('Am I safe?', btc('long'), live([]), {
+      copy: partial<NonNullable<Plug['copy']>>({
+        now: live<CopyNow>({
+          at: 'read',
+          found: partial<Found>({ address: null, at: 0, here: '1', dollars: '1', trades: [] }),
+          asks: null,
+          refused: null,
+          made: null,
+          visiting: true,
+        }),
+        desk: (plug: Plug) => ({ ...plug, ...looked }),
+      }),
+    });
+    expect(picture).toMatchObject({ change: '0', after: '10000', beforeFees: true });
+    expect(picture!.parts.map((p) => p.name)).toEqual(['BTC', 'Its BTC']);
+  });
 });
 
 // Catches: "I don’t understand that question" for "How much did I earn today?", while "How much did I make today?" is answered (#19948).

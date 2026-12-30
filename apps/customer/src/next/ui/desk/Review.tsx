@@ -11,7 +11,16 @@ import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
 import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { NOT_YET } from '../../base/known';
 import type { Dec, Draft, Live, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused, Side } from '../../plug';
 import {
@@ -821,7 +830,7 @@ const UNREAD = /^(Unknown|Check|Unconfirmed|Waiting)/;
 /** So long an answer may be there before the account was read again. Whoever is still waiting then is told to look. */
 const READ_AGAIN_MS = 5000;
 function Receipt({
-  out,
+  out: answer,
   sealed,
   close,
   since,
@@ -861,6 +870,43 @@ function Receipt({
       ? pos.side
       : draftExitSide(d, beforeSide ?? (fresh ? undefined : staleSide), false);
   const status = pos ? coverage(pos) : null;
+  // A resting limit can fill after the acknowledgement. Only its own execution record can advance the receipt.
+  // A position alone might be from another order, and an attached exit has its own fills.
+  const records = useFeed(p.records ?? NORECORDS);
+  const made = madeBy(val(records) ?? null, answer);
+  const record = made.record;
+  const later =
+    answer.result === 'accepted' &&
+    d.do === 'open' &&
+    d.kind === 'limit' &&
+    records.is === 'known' &&
+    records.at >= since &&
+    record &&
+    record.market === d.market &&
+    record.side === (d.side === 'long' ? 'buy' : 'sell') &&
+    !record.asked?.closesOnly &&
+    record.did &&
+    cmp(record.size, answer.filled) > 0 &&
+    sealed.preview.size &&
+    cmp(record.size, sealed.preview.size) <= 0
+      ? record
+      : null;
+  const out =
+    later && answer.result === 'accepted' && d.do === 'open'
+      ? {
+          ...answer,
+          filled: later.size,
+          price: later.price,
+          protected:
+            !!pos &&
+            pos.side === d.side &&
+            positions.is === 'known' &&
+            positions.at >= later.at &&
+            pos.openedAt !== null &&
+            pos.openedAt <= later.at &&
+            !!(status?.full || status?.all),
+        }
+      : answer;
   const watch = out.result === 'accepted' && out.protected && (status?.full || status?.all) ? market : null;
   const quote = useFeed(useMemo<Live<Quote>>(() => (watch ? p.quote(watch) : NOT_YET), [p, watch]));
   // The answer is there before the account was read again. For a moment that is no alarm: nothing is said about the stop until it was read.
@@ -870,7 +916,6 @@ function Receipt({
     return () => clearTimeout(t);
   }, []);
   const reads = early && (!status || UNREAD.test(status.status));
-  const made = madeBy(val(useFeed(p.records ?? NORECORDS)) ?? null, out);
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
     [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
@@ -1428,7 +1473,25 @@ function Looks({ draft }: { draft: Draft }) {
 /** No review yet. What the person can allow right here is the button, and then the same order is reviewed again: nothing is typed twice. */
 function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; close: () => void; again: () => void }) {
   const [asking, ask] = useState(false),
-    { next } = why;
+    { next } = why,
+    { ref, ...permit } = useMeant(
+      next?.words ?? '',
+      asking,
+      () => {
+        if (!next) return;
+        ask(true);
+        void next.start().finally(again);
+      },
+      true,
+    );
+  // The checking message held focus until it disappeared. Leave Dismiss alone if the person tabbed there.
+  const permission = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (button && document.activeElement === document.body) button.focus({ preventScroll: true });
+      return ref(button);
+    },
+    [ref],
+  );
   return (
     <>
       <p className="statement" role="alert">
@@ -1439,14 +1502,7 @@ function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; clos
           Try again now
         </button>
       ) : next ? (
-        <button
-          className="primary"
-          disabled={asking}
-          onClick={() => {
-            ask(true);
-            void next.start().finally(again);
-          }}
-        >
+        <button key={next.words} type="button" className="primary" disabled={asking} ref={permission} {...permit}>
           {asking ? (next.waits ?? 'Waiting for your wallet') : next.words}
         </button>
       ) : (

@@ -539,10 +539,10 @@ const everywhere = derive((get): Standing | null => {
 /** What is open and what rests in every market, for a press that is about all of them. */
 export const whole = (): Standing | null => everywhere.read();
 /** What leaving a position at the market costs, in hundredths of a percent. Null: not known. */
-export const leaveBps = (get: Get, market: string): Scaled | null => {
+export const leaveBps = (get: Get, market: string, resting = false): Scaled | null => {
   const rules = orNull(get(ownListing))?.find((one) => one.symbol === market);
   const { up } = get(venueStatus);
-  return rules && up ? wayOutBps({ market: rules, status: up }) : null;
+  return rules && up ? wayOutBps({ market: resting ? { takerFeeBps: rules.makerFeeBps } : rules, status: up }) : null;
 };
 
 export function orderOf(one: VenueOrder, at: number): Order {

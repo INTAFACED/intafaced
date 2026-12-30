@@ -1,14 +1,16 @@
 /**
- * What stands behind an answer about the whole account, as figures a screen draws: the account now, the account then, and each trade's part in between.
+ * What stands behind an answer about the whole account, as figures a screen draws: the account now, the account then, and in between each trade's part and
+ * that of the coins owned beside it.
  * Nothing is worked out here. What a stop costs is the danger's own figure, what a trade without one costs is the sentence's (`unprotected`), and what a
  * move does is `whatIf`'s. Only the cents are shared out, so that the lines come to the sentence as they are written.
  */
 import type { Dec, MarketId, Position, WhatIf } from '../../plug.ts';
 import { coverOf, type Cover } from '../cover.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sign, sub } from '../dec.ts';
-import { noLess } from '../dollars.ts';
+import { noBetter, noLess } from '../dollars.ts';
 import { stopNoun } from '../stop-words.ts';
 import { centsTo } from '../total.ts';
+import type { BesideNow } from './beside.ts';
 import { unprotected, type QuestionFacts } from './questions.ts';
 
 /** What one asks after "Am I safe?": the button, and the line it puts in the search. */
@@ -52,9 +54,18 @@ export interface AccountPicture {
   /** What `after` is, in the words of the sentence, and what stands there while it has no figure. */
   readonly says: string;
   readonly unsaid: string;
-  /** From `now` to `after`, in cents. It is the sentence's amount, and the parts come to it. */
+  /** From `now` to `after`, in cents. The parts come to it: those of the trades are the sentence's amount, and what the coins make stands beside them. */
   readonly change: Dec | null;
-  readonly parts: readonly { readonly key: string; readonly name: string; readonly makes: Dec; readonly at: PictureCase }[];
+  readonly parts: readonly {
+    readonly key: string;
+    readonly name: string;
+    readonly makes: Dec;
+    readonly at: PictureCase;
+    /** Coins they own, and no trade: no row says what these make. */
+    readonly own?: true;
+  }[];
+  /** What of theirs moves with it and is in no figure here, a sentence each. */
+  readonly left?: readonly string[];
   readonly rows: readonly PictureRow[];
   /** Some of it is on its way. What isn't here yet is said to be, and has no figure. */
   readonly reading: boolean;
@@ -101,12 +112,14 @@ const rowOf = (p: Position): Omit<PictureRow, 'makes' | 'at' | 'move' | 'there' 
  * Where every trade has a stop the account ends at all of them. Else it ends where the sentence does: after what the named trade can cost.
  * `told`: a sentence that is still being read, or can't tell, has no amount, and then neither has the picture. What one trade's own stop costs stays.
  * `theirs`: an account that somebody only looks at.
+ * `beside`: the coins of the traded markets that are owned too. They move with the trade, against it or for it, so the account then has them in.
  */
 export function stopsPicture(
   f: QuestionFacts,
   led: { readonly market: MarketId | null; readonly stake: Dec | null; readonly leads: boolean },
   told: 'said' | 'reading' | 'unknown',
   theirs = false,
+  beside: BesideNow = [],
 ): AccountPicture | null {
   const open = f.positions,
     said = told === 'said',
@@ -160,7 +173,10 @@ export function stopsPicture(
     first = bare.find((r) => r.market === led.market) ?? bare[0];
   rows = [...(first ? [first] : []), ...bare.filter((r) => r !== first), ...rows.filter((r) => r.cover === 'whole').sort(costly)];
   const shown = counted ? rows : first && first.makes !== null ? [first] : [],
-    change = shown.length ? add('0', ...shown.map((r) => r.makes!)) : null,
+    unread = typeof beside === 'string' && shown.length > 0 ? beside : null,
+    owned = typeof beside === 'string' || !shown.length ? null : ownParts(beside, shown, theirs),
+    // Without what the coins make there is no figure for the account: the trades alone would be a guess at it.
+    change = shown.length && !unread ? add('0', ...shown.map((r) => r.makes!), ...(owned?.parts ?? []).map((p) => p.makes)) : null,
     left = now !== null && change !== null ? add(now, change) : null;
   const allShort = rows.length > 0 && rows.every((r) => r.side === 'short'),
     hasShort = rows.some((r) => r.side === 'short'),
@@ -170,11 +186,12 @@ export function stopsPicture(
     of: 'stops',
     now,
     after: left !== null && sign(left) >= 0 ? left : null,
-    unsaid: reading
-      ? 'Reading…'
-      : said && bare.some((r) => r.cover === 'none' || r.cover === 'late' || r.cover === 'part')
-        ? 'No limit'
-        : 'Not known',
+    unsaid:
+      reading || unread === 'reading'
+        ? 'Reading…'
+        : unread === null && said && bare.some((r) => r.cover === 'none' || r.cover === 'late' || r.cover === 'part')
+          ? 'No limit'
+          : 'Not known',
     says: reading
       ? `If ${theirs ? 'the' : 'your'} ${pl} are hit`
       : covered
@@ -185,11 +202,49 @@ export function stopsPicture(
             ? `If ${first.name} ${first.side === 'long' ? 'falls' : 'rises'} 10%`
             : `With no ${first ? stopNoun(first.side) : sg}`,
     change,
-    parts: shown.map((r) => ({ key: r.market, name: r.name, makes: r.makes!, at: r.at })),
+    parts:
+      change === null ? [] : [...shown.map((r) => ({ key: r.market, name: r.name, makes: r.makes!, at: r.at })), ...(owned?.parts ?? [])],
     rows,
     reading,
+    ...(unread === 'unknown'
+      ? { left: [`What ${theirs ? 'this account owns' : 'you own'} can’t be read right now.`] }
+      : owned?.left.length
+        ? { left: owned.left }
+        : {}),
     ...(theirs && { beforeFees: true as const }),
   };
+}
+
+/** What the coins make where the trades that are `shown` end, in cents and never better than it is, and the words for what of them can't be in it. */
+function ownParts(
+  beside: Exclude<BesideNow, string>,
+  shown: readonly PictureRow[],
+  theirs: boolean,
+): { readonly parts: AccountPicture['parts']; readonly left: readonly string[] } {
+  const parts: AccountPicture['parts'][number][] = [],
+    left: string[] = [];
+  for (const { coin, markets, makes, elsewhere } of beside) {
+    const own = theirs ? `The ${coin} it owns` : `The ${coin} you own`,
+      /** How far its price goes for each of its trades, with the sign of the way: "-0.1" is 10% down. */
+      moves = shown
+        .filter((r) => markets.includes(r.market))
+        .flatMap((r) => {
+          if (r.at === 'stop') return r.stop === null || sign(r.now) <= 0 ? [] : [div(sub(r.stop, r.now), r.now, 'half-up')];
+          return r.move === null ? [] : [r.side === 'long' ? neg(r.move) : r.move];
+        });
+    if (!moves.length) continue;
+    if (moves.some((m) => sign(m) > 0) && moves.some((m) => sign(m) < 0)) {
+      left.push(`${own} isn’t in this: its trades end on both sides of the price.`);
+      continue;
+    }
+    // Of several stops on one side the price reaches the furthest last.
+    const made = makes(moves.reduce((most, m) => (cmp(abs(m), abs(most)) > 0 ? m : most)));
+    if (made === null) left.push(`${own} has no price now, so it isn’t in this.`);
+    else if (sign(noBetter(made)) !== 0)
+      parts.push({ key: `own:${coin}`, name: `${theirs ? 'Its' : 'Your'} ${coin}`, makes: noBetter(made), at: 'open', own: true });
+    if (elsewhere) left.push(`${coin} outside your trading account isn’t in this.`);
+  }
+  return { parts, left };
 }
 
 /** "What if everything falls 10%". `coins`: what is owned and moves along, where the answer counts it. `to`: the prices that were asked about. */

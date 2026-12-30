@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { percent } from '../../base/format';
 import { buysWith } from '../../base/free-in';
-import { dayGainOf, gainOf } from '../../base/made';
+import { boughtGain, dayGainOf, gainOf, madeBy } from '../../base/made';
 import { dec } from '../../../data/decimal';
 import { sidesOf } from '../moves/coin-figures';
 
@@ -1007,6 +1007,34 @@ describe('whose money it is', () => {
       ['USDC', '0', undefined],
       ['BTC', '5.96', undefined],
     ]);
+  });
+  // Catches: a coin's own page a cent beside its line at Home. Of 0.4 cents that futures made, the coin's line takes the cent that the sum of the day needs.
+  it.each([
+    ['144', '-49.98', '-49.986344'],
+    ['150', '-0.94', '-0.9407'],
+    ['156.4', '51.38', '51.3746536'],
+  ])('gives a coin bought today one gain in every room, at a price of %s', async (mark, cents, gain) => {
+    const dollars = '8772.9222';
+    account('0xann', 'ann', dollars);
+    history('0xann');
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const pnl = [5.1, 1.01, 0.5, 0].map((days) => ({ at: at(days), value: days === 0 ? '0.004' : '0' }));
+    const record = ok({ pnl: { known: true, value: pnl }, accountValue: { known: false } });
+    for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+    w.answers.set('next-arrivals:0xann', ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '10000', arrivedAt: at(5) }]));
+    const rest = { venueClientOrderId: null, symbol: 'SOL-USDC', role: 'taker', builderFee: '0', feeAsset: 'SOL', realisedPnl: null };
+    const bought = { ...rest, fillId: 'a', side: 'buy', price: '150.01', amount: '8.18', venueFee: '0.005726', filledAt: at(0.01) };
+    w.answers.set('next-fills-all:0xann', ok([bought]));
+    const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
+    w.answers.set('b:0xann', ok([lies('USDC', dollars), lies('SOL', '8.174274')]));
+    w.tickers = { 'SOL-USDC': { mark, last: mark, changePct: '0.01' } };
+    const then = await import('./then');
+    const [day, own] = [then.change('1D', 'everything').read(), then.holdings.read()];
+    const sol = ('value' in own && own.value.find((one) => one.asset === 'SOL')) || expect.fail('no SOL');
+    expect(sol).toMatchObject({ day: cents, dayExact: gain, bought: { cost: '1227.0818', gain } });
+    expect(boughtGain(sol)).toBe(cents);
+    // the coin is the only line that isn't $0.00, so it is the sum
+    expect(Number('value' in day && madeBy(day.value))).toBe(Number(cents));
   });
   // Catches: "−2.04% in 24h" beside 48 cents of a coin that fell 1.21%: a cent that was rounded, divided by those few cents (#19893).
   it.each([

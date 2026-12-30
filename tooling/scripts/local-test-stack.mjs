@@ -277,10 +277,13 @@ const portTaken = (port, what, seen) =>
   );
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const readText = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : null);
+/** Written beside the last one and then put in its place: a server that reads it meanwhile gets one of the two whole, and never an empty file. */
 function writePrivate(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(file, text, { mode: 0o600 });
-  fs.chmodSync(file, 0o600);
+  const next = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(next, text, { mode: 0o600 });
+  fs.chmodSync(next, 0o600);
+  fs.renameSync(next, file);
 }
 const sha256File = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 /** The same, on a thread of its own: a start does other things meanwhile. */

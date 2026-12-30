@@ -7,6 +7,8 @@ import { coverOf } from '../cover.ts';
 import { cmp } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
+import { besideOf } from './beside.ts';
+import type { Shelf } from './markets.ts';
 import { answerQuestion, sentence, type Question } from './questions.ts';
 import type { Row } from './rows.ts';
 
@@ -51,7 +53,7 @@ function missing(open: readonly Position[]): string | null {
 export const besideTheirs = (p: Plug): boolean => p.mode !== 'watching' && current(p.who)?.as === 'person' && borrowedNow(p) !== null;
 
 /** Null: nobody looks at another account, or the question isn't about what stands open there. */
-export function lookedAtAnswer(p: Plug, q: Question, now: number): Row | null {
+export function lookedAtAnswer(p: Plug, names: Shelf, q: Question, now: number): Row | null {
   const desk = borrowedNow(p);
   if (!desk || !['safety', 'sleep', 'trouble', 'stops', 'liquidation'].includes(q.intent)) return null;
   const { de } = q;
@@ -80,6 +82,7 @@ export function lookedAtAnswer(p: Plug, q: Question, now: number): Row | null {
       { market: null, stake: null, leads: false },
       'said',
       true,
+      besideOf(desk, names, open),
     ),
     // No stop can be set there, so what follows every answer is the next thing one asks, with the same picture.
     drawn = (title: string): Row => ({
