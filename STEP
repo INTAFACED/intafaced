@@ -1,6 +1,6 @@
 globalThis.P = print;
-Q.kept = (x) => x.page.evaluate(() => { const k = sessionStorage.getItem('if.pay.link'); return k === null ? 'nothing kept' : 'kept' + (k.split(' ')[1] !== '-' ? ', theirs' : ', nobody’s'); });
-// the phone looks around first
-const c = await Q.one('phone', 'c'); Q.c = c; Q.whoc = kit.freshTester(); await Q.at(c, Q.urls[2]); const X = c.page.getByRole('button', { name: 'Look around without signing in' });
-P('door', new URL(c.page.url()).pathname + new URL(c.page.url()).search); await X.tap(); await kit.wait(2000); P('after one tap', new URL(c.page.url()).pathname, await Q.kept(c), (await Q.top(c)).slice(0, 160)); await c.snap('around1');
-if (await X.count()) { await X.tap(); await kit.wait(2000); P('after two', new URL(c.page.url()).pathname, (await Q.top(c)).slice(0, 160)); await c.snap('around2'); } P(await kit.pressable(c.page));
+const c = await Q.one('phone', 'd'); Q.c = c; Q.whoc = kit.freshTester(); await kit.signUp(c, Q.whoc); await kit.wait(2000);
+// a second tab with a link lies open, untouched, while the first person comes and goes in another one, and somebody else comes
+const { b } = Q; await Q.quit(b); const p2 = await b.ctx.newPage(), b2 = { ...b, page: p2, snap: async () => {} }; await Q.at(b2, Q.urls[3]); await b.page.bringToFront(); await b.page.goto(kit.PUBLIC + '/login?redirect=/money'); await kit.settlePage(b.page); await kit.wait(800); await Q.pass(b, Q.whob); await kit.wait(3000); P('first person in; the other tab', await Q.kept(b2)); await Q.quit(b); P('first person out; the other tab', await Q.kept(b2)); await b.page.goto(kit.PUBLIC + '/login?redirect=/money'); await kit.settlePage(b.page); await kit.wait(800); await Q.pass(b, Q.whoc); await kit.wait(3000); await p2.bringToFront(); await kit.wait(1500); P('next person in; the other tab looked at', await Q.kept(b2), await p2.getByRole('button', { name: /^Take \$1/ }).count()); await p2.reload(); await kit.settlePage(p2); await Q.sees(b2, 'other-tab');
+// and the usual way still holds
+await Q.quit(b); await Q.at(b, Q.urls[3]); await Q.pass(b, Q.whoc); await Q.sees(b, 'usual');
