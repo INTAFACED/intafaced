@@ -1,4 +1,11 @@
-await page.waitForTimeout(30000);
-await t.snap('result');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-20));
+await t.go('/'); await page.getByRole('button',{name:/Test an idea/}).first().click({timeout:8000}); await page.waitForTimeout(3000);
+const box = page.getByRole('textbox').filter({hasNotText:'x'});
+await page.getByText('Buy the dip').first().click({timeout:8000}).catch(e=>print(e.message.split('\n')[0]));
+await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/Read it back/}).first().click({timeout:5000}).catch(()=>{});
+await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Yes, test this'}).click({timeout:8000}).catch(e=>print(e.message.split('\n')[0]));
+await page.waitForTimeout(40000);
+await t.snap('dip');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-14));
 print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500));
