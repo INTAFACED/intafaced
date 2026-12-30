@@ -1,15 +1,7 @@
 const p = await open('phone'); const pg = p.page;
-if (!pg.url().endsWith('/coin/ETH')) { await pg.goto(new URL('/coin/ETH',pg.url()).href); await pg.waitForTimeout(6000); }
-await pg.getByRole('button',{name:'Buy',exact:true}).last().click(); await pg.waitForTimeout(2500);
 const d = pg.locator('[role=dialog]:visible').last();
-const sheet = async () => (await d.innerText()).replace(/\n+/g,' | ').slice(-800);
-await d.getByText('From my wallet',{exact:true}).click(); await pg.waitForTimeout(3000);
-if (await d.getByRole('button',{name:/Show that it.s your wallet/}).count()) { await d.getByRole('button',{name:/Show that it.s your wallet/}).click(); await pg.waitForTimeout(8000); }
-await d.getByText('Regularly',{exact:true}).click(); await pg.waitForTimeout(1000);
-await d.locator('input:visible').first().fill('100'); await pg.waitForTimeout(3000);
-print('typed', await sheet()); await p.snap('32-phone-weekly');
-await d.getByRole('button',{name:/^Review/}).click(); await pg.waitForTimeout(8000);
-print('review', await sheet()); await p.snap('33-phone-review');
-const h = d.getByRole('button',{name:/Hold to buy/}); await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox();
-await pg.mouse.move(b.x+b.width/2,b.y+b.height/2); await pg.mouse.down(); await pg.waitForTimeout(3500); await pg.mouse.up(); await pg.waitForTimeout(20000);
-print('placed', (await d.innerText()).replace(/\n+/g,' | ').slice(-1100)); print((await d.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>x.trim())); await p.snap('34-phone-placed');
+const part = async () => (await d.innerText()).replace(/\n+/g,' | ').split(' | It takes the money')[0].split(' | Wed 30 Dec')[0].slice(0,700);
+print('before', await part());
+const t0=Date.now(); let last='';
+await d.getByRole('button',{name:'Stop it'}).click();
+for (let i=0;i<30;i++){ await pg.waitForTimeout(1000); const n=await part(); if(n!==last){ print(Math.round((Date.now()-t0)/1000)+'s', n, '|| buttons', (await d.getByRole('button').allInnerTexts()).filter(x=>x.trim())); last=n; await p.snap('35-phone-stop-'+i);} }
