@@ -27,11 +27,6 @@ describe('a sentence that is not understood gets ideas near it', () => {
   // As somebody wrote it, the nearest idea in plain words, and what has to be named beside it.
   it.each([
     [
-      'BTC 4h, 10/30 ema cross, stop 3%',
-      'on the 4 hour chart buy BTC when the 10 EMA crosses above the 30 EMA, stop 3%',
-      '10 EMA crossing above the 30 EMA',
-    ],
-    [
       'Buy BTC when it falls 5% in a day, but not on weekends. Sell when it is up 3%. Stop 4%',
       'buy BTC when it falls 5% in a day, take profit at 3%, stop 4%',
       '“not on weekends”',
@@ -57,11 +52,6 @@ describe('a sentence that is not understood gets ideas near it', () => {
       'Sell everything when BTC falls below its 200 day average, buy back when it is above',
       'on the 1 day chart buy BTC when the price is above the 200 SMA, sell when the price crosses below the 200 SMA, stop 5%',
       'begins with nothing bought',
-    ],
-    [
-      'Buy ETH 1h when MACD histogram turns positive, stop 1.5%, tp 3%',
-      'on the 1 hour chart buy ETH when the MACD crosses above the signal line, stop 1.5%, take profit at 3%',
-      'histogram',
     ],
     ['buy pepe if it doubles volume, 10% stop', 'buy $kPEPE when the volume is above 2 times the average volume, stop 10%', 'as kPEPE'],
     [
@@ -233,8 +223,11 @@ describe('found on the way', () => {
       enterLong: { op: 'and', a: { b: { num: '1.5' } }, b: { b: { num: '2.5' } } },
     });
   });
-  it('the RSI of a chart is asked about and never one over so many candles', () => {
+  it('the RSI of a chart is that of its candles and never one over so many hours', () => {
     for (const text of ['buy BTC when RSI 4h is below 30, stop 5%', 'buy BTC when the 4 hour RSI is below 30, stop 5%'])
-      expect(() => read(text)).toThrow(/on the 4 hour chart/);
+      expect(read(text).strategy).toMatchObject({
+        interval: '4h',
+        signal: { enterLong: { op: '<', a: { fn: 'rsi', args: [{ price: 'close' }, { num: '14' }] } } },
+      });
   });
 });

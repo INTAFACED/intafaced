@@ -1,11 +1,23 @@
-import { FORMAT, type DraftRequest, type NotNamed, type Problem, type Settings, type Strategy } from '@intafaced/strategy-lab-contract';
+import {
+  FORMAT,
+  type DraftRequest,
+  type NotNamed,
+  type Offer,
+  type Problem,
+  type Settings,
+  type Strategy,
+} from '@intafaced/strategy-lab-contract';
 import { canonical, checkedStrategy, strategyHash } from '../format/check.js';
 import { readBack } from '../format/read-back.js';
 import { need } from '../fx.js';
 import { Refusal } from '../refusal.js';
 import { readPine } from './pine.js';
 import { CoinNames } from './coins.js';
+import { STOP } from './fixes.js';
 import { offersFor, type Lacks, type Tried } from './offers.js';
+import { Doubt, Unclear } from './talk/phrases.js';
+import { NO_ENTRY, readTalk } from './talk/talk.js';
+import type { Said } from './talk/said.js';
 import { readOnce, readWords, type FromWords, type Word } from './words.js';
 
 export interface Draft {
@@ -87,16 +99,86 @@ export function draftFrom(request: DraftRequest, listed: readonly string[] = [])
   }
 }
 
+/** Longer than anybody says an idea. The reader of everyday talk is not tried on more. */
+const MOST_TALK = 1_200;
+/** What a second reader makes of the same words, one that knows how people talk. Null: it cannot read them either, or `why` it does not. */
+function heard(
+  text: string,
+  form: Settings,
+  listed: readonly string[],
+): { readonly said: Said } | { readonly why: string; readonly words: string; readonly doubts: boolean } | null {
+  if (text.length > MOST_TALK) return null;
+  try {
+    return { said: readTalk(text, form, new CoinNames(listed)) };
+  } catch (error) {
+    if (error instanceof Unclear) return { why: error.message, words: error.words, doubts: error instanceof Doubt };
+    throw error;
+  }
+}
+const UNKNOWN = 'does not know these words';
+const FINER = 'You named no length of candle, so it looks at the price as often as the times in your words need.';
+const FURTHEST = `your stop is a line on the chart, and the lab looks at it each time a candle closes. Say also how far away it may be at most, as "at most 10% away": that stop is always there`;
+/** The second reader's understanding as a draft, or what is still missing in it. */
+function fromTalk(said: Said, form: Settings, name: string | undefined): Draft {
+  if (said.lacksFurthest && form.stopPercent === undefined)
+    throw new Refusal('lab.incomplete', FURTHEST, { problems: [{ line: null, text: '', why: FURTHEST }] });
+  const usual = missingFrom(said.settings, form).map((u) => {
+    if (u.key !== DAYS.key || said.assumed === '1h' || said.assumed === undefined) return u;
+    return said.assumed === '1d' ? DAYS : { ...u, is: { interval: said.assumed }, why: FINER };
+  });
+  const settings = settled(said.settings, Object.assign({}, form, ...usual.map((u) => u.is)));
+  return finish(strategyOf({ name: name ?? `${settings.coin} ${settings.interval} from words`, signal: said.rules, settings }), {
+    notes: [...said.notes, ...usual.map(({ why }) => why)].map((why) => ({ line: null, text: '', why })),
+    notNamed: usual.map((u) => u.key),
+  });
+}
+
 /** The same for a person who waits for an answer: words the lab cannot read are no dead end, and beside the "no" stands what it can read near them. */
 export function draftOrOffers(request: DraftRequest, listed: readonly string[]): Draft {
   try {
     return draftFrom(request, listed);
   } catch (error) {
     if (request.from === 'words' && error instanceof Refusal && /^lab\.(not_understood|incomplete|format_invalid)$/.test(error.code))
-      throw new Refusal(error.code, error.detail, { ...error.more, offers: offersNear(request, listed) });
+      throw new Refusal(error.code, error.detail, { ...error.more, offers: withStop(request, listed) ?? offersNear(request, listed) });
     throw error;
   }
 }
+
+/** Where only the stop is missing, their own words with one, read again as they stand there. */
+function withStop(request: DraftRequest, listed: readonly string[]): Offer[] | null {
+  const form = request.settings ?? {};
+  const got = heard(request.text, form, listed);
+  if (got === null || !('said' in got) || form.stopPercent !== undefined || got.said.settings.stopPercent !== undefined) return null;
+  if (got.said.settings.coin === undefined && form.coin === undefined) return null;
+  const { lacksFurthest } = got.said;
+  const wantsNone = /\b(?:no|without(?: an?| any)?) stop\b/i.test(request.text);
+  const theirs = request.text
+    .replace(/[,;(]?\s*\b(?:and |but |with )?(?:no|without(?: an?| any)?) stop(?:[- ]?loss)?\b\)?/gi, '')
+    .trim()
+    .replace(/[\s,;:]+$/, '');
+  const text = `${theirs}${/[.!?]$/.test(theirs) ? '' : '.'} ${lacksFurthest ? `At most ${FAR}% away.` : `Stop at ${STOP}%.`}`;
+  try {
+    draftFrom({ ...request, text }, listed);
+  } catch (error) {
+    if (error instanceof Refusal) return null;
+    throw error;
+  }
+  return [
+    {
+      kind: 'almost',
+      text,
+      changed: [
+        lacksFurthest
+          ? FAR_ADDED
+          : wantsNone
+            ? `You want no stop, but the lab tests nothing without one. Here it is ${STOP}%.`
+            : `The lab tests nothing without a stop. Here it is ${STOP}%.`,
+      ],
+    },
+  ];
+}
+const FAR = '10';
+const FAR_ADDED = `Your stop is looked at each time a candle closes. Between two closes the lab needs one in percent as well. Here it is ${FAR}%.`;
 
 function offersNear(request: DraftRequest, listed: readonly string[]): ReturnType<typeof offersFor> {
   const form = request.settings ?? {};
@@ -132,8 +214,7 @@ function fromRead(
   read: FromWords,
   { form, isByDay, name }: { readonly form: Settings; readonly isByDay: boolean; readonly name?: string },
 ): Draft {
-  if (read.rules === null)
-    throw new Refusal('lab.incomplete', 'it does not say when to buy or to sell short, as "buy when the 20 EMA crosses above the 50 EMA"');
+  if (read.rules === null) throw new Refusal('lab.incomplete', NO_ENTRY);
   const usual = missingFrom(read.settings, form).map((u) => (isByDay && u.key === DAYS.key ? DAYS : u));
   const settings = settled(read.settings, Object.assign({}, form, ...usual.map((u) => u.is)));
   return finish(strategyOf({ name: name ?? `${settings.coin} ${settings.interval} from words`, signal: read.rules, settings }), {
@@ -185,6 +266,23 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
     const isByDay = byDay !== null && byDay.problems.length === 0;
     // Where days did not help, what stopped it then is what is really in the way.
     const got = byDay ?? first;
+    const talk = heard(request.text, form, listed);
+    const isRead = got.problems.length === 0 && got.rules !== null;
+    // Both read it, and not on the same candles: the second one hears "ADA 1d RSI" as candles of a day.
+    const isElse =
+      isRead &&
+      talk !== null &&
+      'said' in talk &&
+      talk.said.settings.interval !== undefined &&
+      talk.said.settings.interval !== got.settings.interval;
+    if (talk !== null && 'said' in talk && (!isRead || isElse)) return fromTalk(talk.said, form, name);
+    const isBlank = got.problems.length > 0 && got.problems.every((p) => p.why.includes(UNKNOWN));
+    if (
+      talk !== null &&
+      'why' in talk &&
+      ((talk.doubts && got.problems.length === 0) || (isBlank && !talk.why.includes(UNKNOWN) && !talk.why.startsWith(NO_ENTRY)))
+    )
+      refuseFirst([{ line: null, text: talk.words, why: talk.why }]);
     refuseFirst(got.problems);
     return fromRead(got, { form, isByDay, name });
   }
@@ -194,11 +292,7 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
   } else {
     const read = readPine(request.text);
     refuseFirst(read.problems);
-    if (read.rules === null)
-      throw new Refusal(
-        'lab.incomplete',
-        'it does not say when to buy or to sell short, as "buy when the 20 EMA crosses above the 50 EMA"',
-      );
+    if (read.rules === null) throw new Refusal('lab.incomplete', NO_ENTRY);
     signal = read.rules;
     settings = settled(read.settings, form);
     notes = [...read.notes];
