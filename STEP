@@ -1,4 +1,6 @@
-await page.keyboard.press('Escape');
-await t.ask('cancel all orders'); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
-print((await page.locator('body').innerText()).slice(0,400));
-await t.snap('cancel');
+await page.getByRole('button',{name:/Confirm cancel all orders/}).click().catch(async e=>{ print('expired, again'); await t.ask('cancel all orders'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.getByRole('button',{name:/Confirm cancel all orders/}).click(); });
+await page.waitForTimeout(3000);
+const b = await kit.venueBook(user); print('pos', b.positions.length, 'orders', b.orders.length, 'free', Number(await kit.venueMoney(user))/1e18);
+await t.ask('buy $20 of BTC every day'); await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+await t.snap('recurring');
+print((await page.locator('body').innerText()).slice(0,200));
