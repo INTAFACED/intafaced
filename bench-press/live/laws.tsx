@@ -2111,6 +2111,11 @@ const generous = but((p) => ({
     ] as never),
   },
 }));
+/** Whose every order brings another trade near its end. */
+const pricey = but((p) => {
+  const { impact } = harmful(p).preview({ ...TAKEN, size: { in: 'quote', amount: '1000' } } as Draft);
+  return { preview: (d: Draft) => ({ ...p.preview(d), impact }) as never };
+});
 /** Whose trade in BTC costs a lot to hold, which is only advice. */
 const advised = but(() => ({
   positions: live([position('BTC', 'long')]),
@@ -2596,17 +2601,35 @@ const SCREENS: Screen[] = [
     null,
     (p) => mac(<Stage trail={[x]} {...way0} />, generous(p)),
   ]),
-  ['mac people by name', null, (p) => mac(<Stage trail={[{ k: 'people' }]} {...way0} />, named_(p))],
   [
     'mac money whose ways are elsewhere',
     null,
-    (p) => (
-      <HouseIs.Provider
-        value={{ open: (_l: string, _a: number, _i: string, page: Page) => void opened.push(page), elsewhere: () => 'x' } as never}
-      >
-        {mac(<MoneyRoom trail={[]} {...way0} />, p)}
-      </HouseIs.Provider>
-    ),
+    (p) =>
+      mac(
+        <HouseIs.Consumer>
+          {(house) => (
+            <HouseIs.Provider value={{ ...house, elsewhere: () => 'x' } as never}>
+              <MoneyRoom trail={[]} {...way0} />
+            </HouseIs.Provider>
+          )}
+        </HouseIs.Consumer>,
+        p,
+      ),
+  ],
+  ['mac swap that hurts another trade', 'SOL', (p) => mac(<Stage trail={[{ k: 'swap', id: 'SOL', way: 'buy' }]} {...way0} />, pricey(p))],
+  ['phone buy that hurts another trade', 'SOL', (p) => mac(sheet({ k: 'buy', id: 'SOL' } as never), pricey(p))],
+  ['mac activity after a trade that lost', null, (p) => mac(<ActivityRoom trail={[]} {...way0} />, LOST(p))],
+  [
+    'desk what a won trade says',
+    null,
+    (p) =>
+      desk(
+        <LastTrade
+          open={(kind) => void opened.push({ open: kind })}
+          win={told({ do: 'open money' } as never, 'You won.', 'Move it', 'win')}
+        />,
+        closed(p),
+      ),
   ],
   ['phone sale out of either place', 'DOGE', (p) => mac(sheet({ k: 'sell', id: 'DOGE' } as never), twice(p))],
   ['phone coin BTC with advice', 'BTC', (p) => mac(sheet({ k: 'coin', id: 'BTC' }), advised(p))],
@@ -2633,7 +2656,7 @@ const SCREENS: Screen[] = [
                 },
               } as never
             }
-            close={() => void opened.push('shut')}
+            close={() => undefined}
           />
         </Whose>,
         naked(p),
@@ -2955,6 +2978,8 @@ const show = async (el: JSX.Element): Promise<void> => {
 /** What a mouse chose as it went down, one of each kind, and the screen it stood on. */
 const EARLY = new Map<string, [string, string]>();
 let onto = '';
+/** What opened somewhere else than at its button. */
+const LOOSE = new Set<string>();
 async function press(b: HTMLElement): Promise<boolean> {
   look();
   moved = false;
@@ -2975,7 +3000,10 @@ async function press(b: HTMLElement): Promise<boolean> {
       act(async () => {
         b.click();
         const id = b.getAttribute('popovertarget');
-        if (id) (document.getElementById(id) as HTMLElement & { togglePopover(): void }).togglePopover();
+        if (!id) return;
+        const small = document.getElementById(id) as HTMLElement & { togglePopover(): void };
+        small.togglePopover();
+        if (small.hasAttribute('data-open-popover') && !small.style.top) LOOSE.add(says);
       }),
     )) || down
   );
@@ -3135,10 +3163,12 @@ const AS: Record<string, string> = {
   'desk of a frozen account': 'desk',
   'mac money of one who can pay out of two places': 'mac money',
   'mac money whose ways are elsewhere': 'mac money',
+  'mac swap that hurts another trade': 'mac swap SOL buy',
+  'phone buy that hurts another trade': 'phone buy SOL',
+  'mac activity after a trade that lost': 'mac activity',
   'mac add out of two places': 'mac add',
   'mac send out of two places': 'mac people',
   'mac people out of two places': 'mac people',
-  'mac people by name': 'mac people',
   'phone sale out of either place': 'phone sell DOGE',
   'phone coin BTC with advice': 'phone coin BTC',
   'mac coin BTC with advice': 'mac coin BTC',
@@ -4146,7 +4176,7 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 // ---- the laws
 /** What may wait although everything is known: for something typed or chosen first, or at the end of a way. */
 const WAITS =
-  /^View positions$|^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
+  /^View positions$|^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Review · (long|short) \w+ Enter$|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
 /** What says itself why it waits, what would send something, and the picture that nobody can draw here. */
 const NEVER =
   /stands here|\|Saved\||U Dollars|\|UDollars|\|(Undo|Redo)Alt|\|Review leverage\||Type how much|Choose who|It is set|\|–\||Hold to |active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
@@ -4577,6 +4607,7 @@ it('the desk: what the chart offers at a price happens at that price, and its li
   ] as const) {
     await press(box.querySelector<HTMLElement>('.chart.panel button[aria-label="Draw"]')!);
     await press(button(says, document.querySelector('[data-open-popover]')!));
+    if (document.querySelector('[data-open-popover]')) await escape(document.querySelector('[data-open-popover]')!);
     if ((await draws()) !== n) wrong.push(`${says} leaves ${await draws()}`);
   }
   await ask(260);
@@ -5176,7 +5207,18 @@ it('the desk: what the search writes on a button is the key that does the same',
       `${field.isConnected ? field.value : 'gone'}|${wordsOf(modal() ?? document.createElement('b'))}|${modal()?.querySelector('[role=option][aria-selected=true]')?.id}`,
     wrong: string[] = [];
   let met2 = 0;
-  for (const words of ['b', 'clo', 'day', 'what if btc', 'what if everything falls 10%', 'swap', 'eth', 'btc or'])
+  for (const words of [
+    '',
+    'bt',
+    'close',
+    'buy',
+    'buy btc',
+    'sell eth',
+    'stop',
+    'what if everything falls 10%',
+    'swap 100 usdc',
+    'leverage',
+  ])
     for (const [face, k] of [
       ['Tab', 'Tab'],
       ['↓', 'ArrowDown'],
@@ -5198,8 +5240,7 @@ it('the desk: what the search writes on a button is the key that does the same',
       }
       if (!ends.length) continue;
       met2++;
-      if (ends[0] !== ends[1] || / does nothing$/.test(ends[0]!))
-        wrong.push(`“${words}” and ${face}: ${ends.map((x) => x.slice(0, 200)).join(' / ')}`);
+      if (ends[0] !== ends[1] || / does nothing$/.test(ends[0]!)) wrong.push(`“${words}” and ${face}: ${ends.join(' / ')}`);
     }
   expect([wrong, met2 > 2]).toEqual([[], true]);
 });
@@ -5229,15 +5270,8 @@ it('the desk: “Start again” empties an order that was left, and a press on a
 });
 // Catches: a stop of the table beside the ticket that isn’t the one the ticket takes; the table stands there only once the ticket has a stop.
 it('the desk: a stop that is taken from the table is the stop of the ticket', async () => {
-  await show(
-    desk(
-      <>
-        {parts.filter((x) => x.kind === 'ticket').map(boxed)}
-        <FirstSteps orders={false} />
-      </>,
-      newcomer(studied(plugOf())),
-    ),
-  );
+  boxesFull = true;
+  await show(desktop(newcomer(studied(plugOf()))));
   const field = (): HTMLInputElement => box.querySelector<HTMLInputElement>('.exitFields input:not([type=checkbox])')!,
     uses = (): HTMLElement[] => here('button[aria-label^="Use stop "]');
   if (!uses().length) await typeIn(field(), '2900');
@@ -5268,7 +5302,8 @@ it('the desk: a list that is read from a file has the markets of that file', asy
 });
 // Catches: a link that isn’t copied where the phone can share it, too; that button stands only there.
 it('the phone: a trade can be copied as a link where it can be shared', async () => {
-  vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as Navigator, { share: async () => undefined }));
+  Object.defineProperty(navigator, 'share', { configurable: true, value: async () => undefined });
+  const copied = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(async (x) => void calls.push(`copy ${x}`));
   await show(mac(sheet({ k: 'share', market: 'ETH-PERP' }), plugOf()));
   calls.length = 0;
   await press(button('Copy the link'));
@@ -5277,6 +5312,49 @@ it('the phone: a trade can be copied as a link where it can be shared', async ()
     expect.stringContaining('https://trade.example/ETH-PERP'),
     expect.stringContaining('Copied'),
   ]);
+  copied.mockRestore();
+  delete (navigator as { share?: unknown }).share;
+});
+// Catches: a button of Money that only stands there on a wide screen, for the wrong year or none; every other screen here is a narrow one.
+it('the Mac: on a wide screen each year gives its own file', async () => {
+  const happy = (window as unknown as { happyDOM: { setViewport(of: { width: number; height: number }): void } }).happyDOM;
+  happy.setViewport({ width: 5120, height: 1440 });
+  try {
+    await show(mac(<MoneyRoom trail={[]} {...way0} />, plugOf()));
+    const files = (): HTMLElement[] => here('button').filter((b) => /^Every trade as a file$/.test(wordsOf(b)));
+    opened.length = 0;
+    for (const n of files().keys()) await press(files()[n]!);
+    await settle();
+    expect((opened as Dest[]).map((d) => d['id'])).toEqual(['2026', '2025']);
+  } finally {
+    happy.setViewport({ width: 1024, height: 768 });
+  }
+});
+// Catches: a payment by name that can’t go back to it after “To an address”; only who has a name here meets both.
+it('the Mac: from a payment to an address “Pay by name” leads back', async () => {
+  await show(mac(<MoneyRoom trail={[{ k: 'people' }]} {...way0} />, named_(plugOf())));
+  const has = (): boolean => here('button').some((b) => /^Pay by name$/.test(wordsOf(b)));
+  if (!has()) await press(button(/To an address/));
+  const there = has();
+  await press(button('Pay by name'));
+  await settle();
+  expect([there, has()]).toEqual([true, false]);
+});
+// Catches: “Set it again” on a receipt whose trade has nothing under it that asks for another price or market, or “Keep open” that asks anyway; it stands on no other receipt.
+it('the desk: a trade that was left without its stop gets the one it asked for', async () => {
+  const draw = SCREENS.find(([x]) => x === 'desk receipt of a trade with nothing under it')![2];
+  for (const says of [/ again\b/, /^Keep open/]) {
+    await show(<b />);
+    await show(draw(plugOf()));
+    opened.length = 0;
+    await press(button(says));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 5))));
+    const got = (opened as Dest[]).map((d) => (d['draft'] ?? d) as { do?: string; market?: string; stop?: string });
+    expect([String(says), got.map((d) => [d.do, d.market, Number(d.stop)])]).toEqual([
+      String(says),
+      says.test('Keep open') ? [] : [['protect', 'SOL-PERP', 140]],
+    ]);
+  }
 });
 // Catches: an amount kept apart that stays after it was given up, and a key of the desk that no longer brings the last words back; neither has a button that shows it everywhere.
 it('what is kept apart can be given up, and the desk’s key brings the search back', async () => {
@@ -6383,6 +6461,7 @@ it('no button waits for ever, and every field takes what is typed', () => {
 });
 // Catches: a law that finds nothing to look at any more and so stays green for ever; no other check counts what a test touched.
 it('the laws met what they are about', () => {
+  expect([...LOOSE]).toEqual([]);
   if (met.screens < SCREENS.length) return;
   expect(met.keys).toBeGreaterThan(0);
   expect(met.fields).toBeGreaterThan(5);
