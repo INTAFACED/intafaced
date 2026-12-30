@@ -732,7 +732,7 @@ const GUARDS_BOTH =
   /(?<=(?:[({?:]|=>?|\|\||&&|\breturn)\s*)(?:[\w$]+\??\.)*guardsRead [=!]== "unknown" (?:\|\||&&) (?:[\w$]+\??\.)*guardsRead [=!]== "old"/g;
 /** No `guardsRead === 'unknown'` / `!== 'unknown'` omitting `'old'` anywhere in `next/`. */
 const guardsReadOmittingOld = wall(
-  (text) => text.includes('guardsRead') && GUARDS_COMPARED.test(text.replace(GUARDS_BOTH, '')),
+  (text) => text.includes('guardsRead') && GUARDS_COMPARED.test(text) && GUARDS_COMPARED.test(text.replace(GUARDS_BOTH, '')),
   ({ rel, walk, lineAt }, found) => {
     walk((one, ancestors) => {
       if (!isGuardsReadCompare(one, 'unknown')) return;
