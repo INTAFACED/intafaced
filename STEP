@@ -1,7 +1,9 @@
-await page.getByPlaceholder('How much can you lose?').or(page.getByLabel('How much can you lose?')).first().fill('20');
-await page.keyboard.press('Escape');
-await page.evaluate(()=>document.activeElement?.blur());
-await page.keyboard.press('Control+k');
-await page.keyboard.type('compare btc eth', {delay: 30});
+const st = () => page.evaluate(() => ({forms:[...document.querySelectorAll('.workArea form.orderForm')].map(f=>({m:f.closest('.ticket')?.dataset.market, vis:!!f.getClientRects().length, v:[...f.querySelectorAll('input')].map(i=>i.value)})), dialogs:[...document.querySelectorAll('[role=dialog],dialog[open]')].filter(d=>d.getClientRects().length).map(d=>d.innerText.replace(/\s+/g,' ').slice(0,300)), active:document.activeElement?.tagName+' '+(document.activeElement?.getAttribute('aria-label')||''), body:(document.body.innerText.match(/(Choose|Open) the [^\n]*ticket[^\n]*/g)||[])}));
+await page.keyboard.press('Enter');
+await kit.wait(2000);
+print('afterOpen', await st());
+await t.snap('after-open');
+await page.keyboard.press('Enter');
 await kit.wait(2500);
-await t.snap('compare');
+print('enter-empty', await st());
+await t.snap('enter-empty');
