@@ -1,4 +1,3 @@
-await two.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(3500);
-const row=two.getByRole('button',{name:/Buy ETH for \$50, 12 times/}).filter({visible:true}).last(); await row.click(tm); await S(1500); print((await two.locator('body').innerText()).replace(/\s+/g,' ').slice(-700));
-await two.getByText('What your wallet allows',{exact:true}).filter({visible:true}).last().click(tm); await S(2500); print('---',(await two.locator('body').innerText()).replace(/\s+/g,' ').slice(-600)); print((await btns(two)).slice(-6));
-print('one still asleep', sleepers.length, log.join(' | '));
+globalThis.log2=[]; two.on('request', r=>{ const b=r.postData()||''; if(/eth_sendRawTransaction/.test(b)) log2.push('two SENDS a transaction') });
+const at=Date.now(); await two.getByRole('button',{name:'Take everything away',exact:true}).last().click(tm); for(let i=0;i<5;i++){ await S(3000); print(Date.now()-at,(await two.locator('body').innerText()).replace(/\s+/g,' ').slice(-260)) } print(log2.join('\n'),'| one:',log.join(' | '));
+print('words', await two.evaluate(()=>Object.keys(localStorage).filter(k=>/halts/.test(k)).length));
