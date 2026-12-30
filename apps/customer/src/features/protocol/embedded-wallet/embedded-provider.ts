@@ -26,6 +26,7 @@ const LIMIT_EXCEEDED = -32005;
 export interface Failed {
   readonly failure: ClientFailure;
   readonly nothingSent?: boolean;
+  readonly neverComes?: boolean;
   readonly waits?: WaitsFor;
 }
 /** What the ones that asked read before the words. Any other is `INTERNAL`. */
@@ -39,13 +40,18 @@ const CODES: Partial<Record<ClientFailure, number>> = {
   share_used: LIMIT_EXCEEDED,
   busy: LIMIT_EXCEEDED,
 };
-/** `sends`: only then can anything have left, and without a proof that nothing did it stays open. The words are loaded when something failed. */
+/** `sends`: only then can anything have left, and as long as that isn't settled it stays open. The words are loaded when something failed. */
 async function failureError(failed: Failed, sends = false): Promise<ProviderRpcError> {
-  const { failure, nothingSent = false } = failed;
-  const isOpen = sends && !nothingSent;
+  const { failure, nothingSent = false, neverComes = false } = failed;
+  const isOpen = sends && !nothingSent && !neverComes;
   const words = await import('./owner-words').then(
     ({ providerWords }) => providerWords(failed),
-    () => (isOpen ? 'Whether it was sent is not known.' : 'Nothing was signed or sent.'),
+    () =>
+      isOpen
+        ? 'Whether it was sent is not known.'
+        : neverComes
+          ? 'Another transaction went in instead of it.'
+          : 'Nothing was signed or sent.',
   );
   return tellsItself(new ProviderRpcError(CODES[failure] ?? INTERNAL, words), isOpen ? 'not known' : 'nothing sent');
 }

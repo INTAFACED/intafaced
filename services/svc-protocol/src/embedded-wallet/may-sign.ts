@@ -2,13 +2,14 @@ import { WALLET_NODE_NO_WALLET } from '@intafaced/contracts/protocol-embedded-wa
 import { WALLET_SEND_REFUSED, type ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import { randomUUID } from 'node:crypto';
 import { hashTypedData, isHex, keccak256, type Address, type Hex, type TypedDataDefinition } from 'viem';
-import { EmbeddedWalletRefusedError, type EmbeddedWalletRow } from './embedded.js';
+import { EmbeddedWalletRefusedError, type EmbeddedWalletRow, type EmbeddedWalletStore } from './embedded.js';
 import { bornOut, exitOf, isExitTyped, unsignedCall, type ChainAsk } from './exits.js';
 import { askNode, nodePost } from './node-read.js';
-import { walletThatSends, type WalletNodeSendDeps } from './node-send.js';
+import { nodeThatSends, type WalletNodeSendDeps } from './node-send.js';
 import { maySpend, spendPaidSignature, wasCounted, type PaidSignatureDeps, type PaidSignatureSpent } from './paid-signatures.js';
 
-export interface SignatureCounterDeps extends Pick<WalletNodeSendDeps, 'store' | 'nodes' | 'post'> {
+export interface SignatureCounterDeps extends Pick<WalletNodeSendDeps, 'nodes' | 'post'> {
+  readonly store: Pick<EmbeddedWalletStore, 'find'>;
   readonly paid: PaidSignatureDeps;
   readonly keeperOn?: ((chainId: number) => Address | null) | undefined;
   readonly isOwnKey?: ((userId: string, chainId: number, key: Address) => Promise<boolean>) | undefined;
@@ -44,8 +45,8 @@ export function signatureCounter({ store, nodes, post = nodePost, paid, keeperOn
     { chainId, unsigned: raw }: { chainId: number; unsigned: string },
     { now, onlyOnce }: { now: Date; onlyOnce: boolean },
   ): Promise<PaidSignatureSpent> => {
-    const { wallet, url } = await walletThatSends({ store, nodes }, userId, chainId);
-    const { address } = wallet;
+    const url = nodeThatSends(nodes, chainId);
+    const { address } = await paidWallet(userId);
     const unsigned = raw.toLowerCase();
     const call = unsignedCall(unsigned, chainId);
     if (!call || !isHex(unsigned)) throw unread();

@@ -1,274 +1,209 @@
-import { describe, expect, it } from 'vitest';
-import { walletOf } from './leaving';
-import { LOST } from './nothing-sent';
-import type { WalletTransaction } from './provider-client';
-import { SENDS_IN_DOUBT, testProviderClient } from './test-provider-client';
-import { readNonce, type ChainRead } from './venue-deposit';
+import { describe, expect, it, vi } from 'vitest';
+import * as viem from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { CHAIN, network, ourService, type Raw } from './owner-transaction.testkit';
+import { readNonce } from './venue-deposit';
 import { transferCalldata } from '../wallet/transfer';
-import type { VenueDepositRoute } from '../venue-wallet/venue-account-api';
 
-const route: VenueDepositRoute = {
-  chainId: 84532,
-  token: '0x000000000000000000000000000000000000d011',
-  tokenDecimals: 6,
-  address: '0x00000000000000000000000000000000de905170',
-  asset: 'USDC',
-  minimum: '5',
-  confirmations: 3,
-  network: 'TEST chain',
-  warning: null,
-};
-const owner = '0x1111111111111111111111111111111111111111';
+const TOKEN = '0x000000000000000000000000000000000000d011';
+const VENUE = '0x00000000000000000000000000000000de905170';
+const LOST = { ok: false, failure: 'down' };
+const MINUTE = 60_000;
 
-/** Both answer with what went out. */
-const isList = (path: string): boolean => path === 'handedin' || path === 'close';
+/** A tester's wallet: what stands for its provider signs, after its passkey, and our service hands in. */
+function tester() {
+  const account = privateKeyToAccount(generatePrivateKey());
+  const chain = network();
+  const clock = { now: Date.UTC(2026, 11, 31, 6, 5) };
+  const now = () => clock.now;
+  const { service, door, handed, notes, rows, arrives } = ourService(chain, account.address, now);
+  const state = {
+    signsDown: false,
+    passkeyFails: false,
+    refuses: 0 as 0 | 403 | 429,
+    at: undefined as ((step: string) => void) | undefined,
+  };
+  /** What was asked of the one that signs, and the passkey, in this order. */
+  const steps: string[] = [];
+  const step = (is: string) => {
+    steps.push(is);
+    state.at?.(is);
+  };
+  const post = async (path: string, body: unknown) => {
+    const answer = async () => {
+      if (state.signsDown) return { status: 502, body: {} };
+      if (path === 'challenge') return { status: 200, body: { challenge: 'c', allowCredentials: ['k'] } };
+      if (path === 'sign') return { status: 200, body: { signature: '0x1', address: account.address } };
+      if (path !== 'signtx') return null;
+      if (state.refuses) return { status: state.refuses, body: { error: 'x' } };
+      const { unsigned } = (body as { payload: { unsigned: Raw } }).payload;
+      return { status: 200, body: { signed: await account.signTransaction(viem.parseTransaction(unsigned)) } };
+    };
+    const said = await answer();
+    step(path);
+    return said;
+  };
+  /** A new one has nothing of what the last one had in memory. */
+  const page = async () => {
+    vi.resetModules();
+    const [{ testProviderClient }, { walletOf }] = await Promise.all([import('./test-provider-client'), import('./leaving')]);
+    const client = testProviderClient({
+      wallet: { address: account.address, providerWalletId: 'w1' },
+      read: chain.read,
+      door,
+      post,
+      now,
+      wait: async () => {},
+      assert: async () => {
+        step('passkey');
+        return state.passkeyFails ? { ok: false, failure: 'passkey', nothingSent: true } : { ok: true, data: {} as never };
+      },
+    });
+    const press = async (nonce?: number, value = '0x0') =>
+      client.sendTransaction('w1', {
+        chainId: CHAIN,
+        to: TOKEN,
+        data: transferCalldata(VENUE, 25_000_000n),
+        value,
+        nonce: nonce ?? (await readNonce((method, params) => client.read(method, params, CHAIN), account.address))!,
+      });
+    return { ...client, walletOf, press };
+  };
+  /** Our service hands it in, and neither it nor the network says so. */
+  const loses = async (press: () => Promise<unknown>) => {
+    chain.at.lies = 'nothing that anybody can read';
+    service.does = 'takes';
+    const { handIn } = door;
+    door.handIn = async (...one) => (await handIn(...one), { is: 'unknown' });
+    expect(await press()).toEqual(LOST);
+    door.handIn = handIn;
+    chain.at.lies = undefined;
+  };
+  const numbers = () => [...chain.ever].map((hash) => notes().find((one) => one.hash === hash)?.nonce);
+  return { chain, clock, service, door, handed, notes, rows, arrives, state, steps, page, loses, numbers };
+}
 
 describe('#13163 a send whose answer was lost', () => {
-  function stack(opts: { pendingNonce: number }) {
-    const broadcast: WalletTransaction[] = [];
-    const state = { pendingNonce: opts.pendingNonce, lose: 0, challengeDown: false, passkeyFails: false, refuse: 0 as 0 | 422 | 429 };
-    const byNonce = new Map<number, string>();
-    const post = async (path: string, body: unknown) => {
-      if (path === 'challenge')
-        return state.challengeDown ? { status: 502, body: {} } : { status: 200, body: { challenge: 'c', allowCredentials: ['k'] } };
-      if (path === 'sendtx') {
-        const tx = (body as { payload: { transaction: WalletTransaction } }).payload.transaction;
-        if (state.refuse) return { status: state.refuse, body: { error: 'x' } };
-        if (!byNonce.has(tx.nonce)) {
-          broadcast.push(tx);
-          byNonce.set(tx.nonce, `0x${'ab'.repeat(31)}${tx.nonce.toString(16).padStart(2, '0')}`);
-          state.pendingNonce = Math.max(state.pendingNonce, tx.nonce + 1);
-        }
-        if (state.lose > 0) {
-          state.lose -= 1;
-          return null;
-        }
-        return { status: 200, body: { hash: byNonce.get(tx.nonce) } };
-      }
-      if (path === 'handedin' || path === 'close')
-        return state.challengeDown
-          ? { status: 502, body: {} }
-          : { status: 200, body: { walletId: 'w1', closed: 0, handed: broadcast.map((tx) => ({ ...tx, hash: byNonce.get(tx.nonce) })) } };
-      if (path === 'rpc') return { status: 200, body: { result: `0x${state.pendingNonce.toString(16)}` } };
-      return null;
-    };
-    const client = testProviderClient({
-      post,
-      assert: async () =>
-        state.passkeyFails ? { ok: false as const, failure: 'passkey' as const } : { ok: true as const, data: {} as never },
-    });
-    const read: ChainRead = (method, params) => client.read(method, params, route.chainId);
-    const press = async (nonce?: number) =>
-      client.sendTransaction('w1', {
-        chainId: route.chainId,
-        to: route.token,
-        data: transferCalldata(route.address, 25_000_000n),
-        value: '0x0',
-        nonce: nonce ?? (await readNonce(read, owner))!,
-      });
-    return { client, broadcast, state, press, post };
-  }
-
-  it('the next press is refused in doubt, sending nothing, and the press after that is the person’s to make', async () => {
-    const s = stack({ pendingNonce: 7 });
-    s.state.lose = 1;
-    expect(await s.press()).toEqual({ ok: false, failure: 'down' });
-    expect(await s.press()).toEqual({ ok: false, failure: 'in_doubt', nothingSent: true });
-    expect(s.broadcast.map((t) => t.nonce)).toEqual([7]);
-    expect((await s.press()).ok).toBe(true);
-    expect(s.broadcast.map((t) => t.nonce)).toEqual([7, 8]);
+  it('the next press is refused in doubt, sending nothing, and goes once the first one is in a block', async () => {
+    const t = tester();
+    const { press } = await t.page();
+    await t.loses(press);
+    expect(await press()).toMatchObject({ ok: false, failure: 'in_doubt', nothingSent: true });
+    expect(t.numbers()).toEqual([0]);
+    t.chain.mine();
+    expect(await press()).toMatchObject({ ok: true });
+    expect(t.numbers()).toEqual([0, 1]);
   });
 
-  it('a press again at the same nonce (the chain had not seen it) can only ever be the one transfer', async () => {
-    const s = stack({ pendingNonce: 7 });
-    s.state.lose = 1;
-    expect(await s.press()).toEqual({ ok: false, failure: 'down' });
-    const again = await s.press(7);
-    expect(again.ok && again.data.hash.endsWith('07')).toBe(true);
-    expect(s.broadcast.map((t) => t.nonce)).toEqual([7]);
-    expect((await s.press()).ok).toBe(true);
-    expect(s.broadcast.map((t) => t.nonce)).toEqual([7, 8]);
+  it('a press again at the same nonce can only ever be the one transfer', async () => {
+    const t = tester();
+    const { press } = await t.page();
+    await t.loses(press);
+    const hash = t.notes()[0]!.hash;
+    // This page and one that remembers nothing.
+    for (const again of [press, (await t.page()).press]) expect(await again(0)).toEqual({ ok: true, data: { hash } });
+    expect([t.numbers(), t.steps.filter((is) => is === 'passkey').length]).toEqual([[0], 1]);
   });
 
-  it('a retry that does not reach the provider keeps the earlier send in doubt', async () => {
-    const s = stack({ pendingNonce: 7 });
-    s.state.lose = 1;
-    await s.press();
-    s.state.challengeDown = true;
-    expect(await s.press(7)).toEqual(LOST);
-    s.state.challengeDown = false;
-    s.state.passkeyFails = true;
-    expect(await s.press(7)).toEqual(LOST);
-    s.state.passkeyFails = false;
-    s.state.refuse = 429;
-    expect(await s.press(7)).toEqual(LOST);
-    s.state.refuse = 0;
-    expect(await s.press()).toEqual({ ok: false, failure: 'in_doubt', nothingSent: true });
-    expect(s.broadcast).toHaveLength(1);
-  });
-
-  it('a chain refusal of the retry at the held nonce is not said to mean nothing went out', async () => {
-    const s = stack({ pendingNonce: 7 });
-    s.state.lose = 1;
-    await s.press();
-    s.state.refuse = 422;
-    expect(await s.press(7)).toEqual(LOST);
-    expect(await s.press()).toEqual({ ok: false, failure: 'in_doubt', nothingSent: true });
-    expect(await s.press()).toEqual({ ok: false, failure: 'chain', nothingSent: true });
+  it('a retry that doesn’t reach the one that signs, or that it turns away, is not said to mean nothing went out', async () => {
+    const t = tester();
+    await t.loses((await t.page()).press);
+    // The network has lost it, and may find it again.
+    t.chain.forget();
+    const { press } = await t.page();
+    for (const fault of [{ signsDown: true }, { passkeyFails: true }, { refuses: 429 }, { refuses: 403 }] as const) {
+      Object.assign(t.state, fault);
+      expect(await press(0), JSON.stringify(fault)).toEqual(LOST);
+      Object.assign(t.state, { signsDown: false, passkeyFails: false, refuses: 0 });
+    }
+    expect(await press(0, '0x1'), 'and another one waits for it').toMatchObject({ failure: 'in_doubt', nothingSent: true });
+    expect(t.chain.ever.size).toBe(1);
   });
 
   // Catches: "nothing was sent" about what the phone sent, which is then paid a second time.
-  it('what another tab or the phone sent is not called unsent here, and without the list of what went out nothing is', async () => {
-    const s = stack({ pendingNonce: 7 });
-    const here = testProviderClient({ post: s.post, assert: async () => ({ ok: false, failure: 'passkey' }) });
-    expect(await s.press(7)).toMatchObject({ ok: true });
-    const [tx] = s.broadcast;
-    expect(await here.sendTransaction('w1', tx!)).toEqual(LOST);
-    expect(await here.sendTransaction('w1', { ...tx!, value: '0x1' }), 'another one of that number').toEqual({
-      ok: false,
-      failure: 'passkey',
-      nothingSent: true,
-    });
-    s.state.challengeDown = true;
-    expect(await here.sendTransaction('w1', { ...tx!, nonce: 8 })).toEqual(LOST);
+  it('what another tab or the phone sent is not called unsent here, and without our service nothing is', async () => {
+    const t = tester();
+    const phone = await t.page();
+    expect(await phone.press()).toMatchObject({ ok: true });
+    t.chain.forget();
+    const here = await t.page();
+    t.state.passkeyFails = true;
+    expect(await here.press(0)).toEqual(LOST);
+    t.service.away = true;
+    expect(await here.press(1)).toEqual(LOST);
   });
 
-  // Catches: "nothing was sent" about one whose request is still travelling, because another one was pressed in between.
-  it('one without an answer is remembered until its own answer comes, whatever is pressed in between', async () => {
-    const tx = { chainId: route.chainId, to: route.token, data: '0x', value: '0x0', nonce: 7 };
-    let answer: { status: number; body: unknown } | null = null;
-    const client = testProviderClient({
-      post: async (path) => (isList(path) ? { status: 200, body: { walletId: 'w1', closed: 0, handed: [] } } : answer),
-      ticket: 'ticket',
-    });
-    expect(await client.sendTransaction('w1', tx)).toEqual(LOST);
-    expect(await client.sendTransaction('w1', { ...tx, nonce: 6 })).toMatchObject({ failure: 'in_doubt' });
-    answer = { status: 422, body: { error: 'chain_refused' } };
-    expect(await client.sendTransaction('w1', tx)).toEqual(LOST);
-    expect(await client.sendTransaction('w1', { ...tx, value: '0x1' })).toEqual({ ok: false, failure: 'chain', nothingSent: true });
-    expect(await client.sendTransaction('w1', tx)).toEqual(LOST);
-    answer = { status: 200, body: { hash: `0x${'ab'.repeat(32)}` } };
-    expect(await client.sendTransaction('w1', tx)).toMatchObject({ ok: true });
+  // Catches: "nothing was sent" about one that is still travelling to our service, and a wallet that has to wait for one that never got there.
+  it('one that is still on its way is closed by the next press, and doesn’t go in when it gets there', async () => {
+    const t = tester();
+    const { handIn } = t.door;
+    let arrives: () => ReturnType<typeof handIn> = () => Promise.reject(new Error('nothing was given'));
+    t.door.handIn = async (...one) => ((arrives = () => handIn(...one)), { is: 'unknown' });
+    expect(await (await t.page()).press()).toEqual(LOST);
+    t.door.handIn = handIn;
+    t.state.passkeyFails = true;
+    expect(await (await t.page()).press(0)).toEqual({ ok: false, failure: 'passkey', nothingSent: true });
+    expect(await arrives()).toEqual({ is: 'no', failure: 'in_doubt' });
+    expect([t.chain.ever.size, t.notes(), t.rows()]).toEqual([0, [], []]);
   });
 
-  // Catches: a wallet that never answers again, about one that went out or about the one after it.
-  it('what its provider has says which one the page was unsure of, and the first one still gets its answer', async () => {
-    const tx = { chainId: route.chainId, to: route.token, data: '0x', value: '0x0', nonce: 7 };
-    const [hash, other] = [`0x${'ab'.repeat(32)}`, { ...tx, value: '0x1' }];
-    let answer: { status: number; body: unknown } | null = null;
-    let list: { status: number; body: unknown } | null = { status: 200, body: { walletId: 'w1', closed: 0, handed: [{ ...tx, hash }] } };
-    const client = testProviderClient({ post: async (path) => (isList(path) ? list : answer), ticket: 'ticket' });
-    const inDoubt = { ok: false, failure: 'in_doubt', nothingSent: true };
-    expect(await client.sendTransaction('w1', tx)).toEqual(LOST);
-    answer = { status: 423, body: { error: 'number_used' } };
-    expect(await client.sendTransaction('w1', other), 'the first one has that number').toEqual(inDoubt);
-
-    answer = null;
-    expect(await client.sendTransaction('w1', { ...tx, nonce: 8 })).toEqual(LOST);
-    answer = { status: 200, body: { hash, again: true } };
-    const heard = list;
-    list = null;
-    expect(await client.sendTransaction('w1', tx)).toEqual(LOST);
-    list = {
-      status: 200,
-      body: {
-        walletId: 'w1',
-        closed: 0,
-        handed: [
-          { ...tx, nonce: 8, value: '0x2', hash },
-          { ...tx, hash },
-        ],
-      },
-    };
-    answer = { status: 423, body: { error: 'number_used' } };
-    expect(await client.sendTransaction('w1', { ...tx, nonce: 8 }), 'another one has its number, so it can’t come').toEqual(inDoubt);
-    answer = null;
-    list = heard;
-    expect(await client.sendTransaction('w1', { ...tx, nonce: 8 })).toEqual(LOST);
-    answer = { status: 200, body: { hash, again: true } };
-    list = null;
-    expect(await client.sendTransaction('w1', tx), 'nobody says anything about the later one yet').toEqual(LOST);
-    list = heard;
-    expect(await client.sendTransaction('w1', tx), 'the later one is said once').toEqual(LOST);
-    expect(await client.sendTransaction('w1', tx)).toEqual({ ok: true, data: { hash, again: true } });
+  // Catches: a wallet that can't send any more, because a node turned down what it had under that number.
+  it('what a node turned down holds up nothing', async () => {
+    const t = tester();
+    const { press } = await t.page();
+    t.chain.at.has = 10n ** 14n;
+    const { read } = t.chain;
+    t.chain.read = async (method, ...more) => (method === 'eth_getBalance' ? '0xde0b6b3a7640000' : read(method, ...more));
+    expect(await (await t.page()).press(0, '0x5af3107a4000')).toMatchObject({ ok: false, failure: 'chain', nothingSent: true });
+    expect(await press(0)).toMatchObject({ ok: true });
   });
 
-  // Catches: a wallet that says "we don't know yet" for good about one that can't come any more.
-  it('one whose number went to another for good is known not to have gone, and one that is still in its list isn’t', async () => {
-    const tx = { chainId: route.chainId, to: route.token, data: '0x', value: '0x0', nonce: 7 };
-    for (const [handed, said] of [
-      [[], { ok: false, failure: 'replaced', nothingSent: true }],
-      [[{ ...tx, hash: `0x${'ab'.repeat(32)}` }], LOST],
-    ] as const) {
-      let isLost = true;
-      const client = testProviderClient({
-        post: async (path) => {
-          if (isList(path)) return { status: 200, body: { walletId: 'w1', closed: 0, handed } };
-          return isLost ? null : { status: 409, body: { error: 'replaced' } };
-        },
-        ticket: 'ticket',
-      });
-      expect(await client.sendTransaction('w1', tx)).toEqual(LOST);
-      isLost = false;
-      expect(await client.sendTransaction('w1', tx)).toEqual(said);
-    }
-  });
-
-  // Catches: "nothing was sent" about one that is still on its way to the provider, so that its list hasn't got it yet.
-  it('one that this page gave away is not called unsent before the provider has it', async () => {
-    const s = stack({ pendingNonce: 7 });
-    let isLate = true;
-    const post: typeof s.post = async (path, body) => (path === 'sendtx' && isLate ? null : s.post(path, body));
-    let isTurnedAway = false;
-    const client = testProviderClient({
-      post,
-      assert: async () => (isTurnedAway ? { ok: false, failure: 'passkey' } : { ok: true, data: {} as never }),
-    });
-    const tx = { chainId: route.chainId, to: route.token, data: '0x', value: '0x0', nonce: 7 };
-    expect(await client.sendTransaction('w1', tx)).toEqual(LOST);
-    isLate = false;
-    isTurnedAway = true;
-    expect(await client.sendTransaction('w1', tx)).toEqual(LOST);
-    expect(s.broadcast).toEqual([]);
+  // Catches: a wallet that says "we don't know yet" for good about one that can't come any more, or that says it was never sent.
+  it('one whose number went to another for good is over, and nobody says that nothing was sent', async () => {
+    const t = tester();
+    await t.loses((await t.page()).press);
+    t.chain.forget();
+    t.clock.now += 6 * MINUTE;
+    const { press } = await t.page();
+    expect(await press(0, '0x1')).toMatchObject({ failure: 'in_doubt', waits: { instead: true } });
+    expect(await press(0, '0x1')).toMatchObject({ ok: true });
+    t.chain.mine();
+    expect(await press(0), 'its block may still be replaced').toEqual(LOST);
+    for (let n = 0; n < 4; n += 1) t.chain.mine();
+    expect(await press(0)).toEqual({ ok: false, failure: 'replaced', neverComes: true });
   });
 
   // Catches: a payment of somebody who left that goes out while the next person is signed in, and their doubts kept for that one.
-  it('a sign-out ends what is under way before its next step, and takes the doubts with it', async () => {
+  it('a sign-out ends what is under way before its next step', async () => {
     for (const isBack of [false, true]) {
-      const s = stack({ pendingNonce: 7 });
-      const leave = () => (walletOf(null), walletOf(isBack ? 'alice' : 'bob'));
-      walletOf('alice');
-      const paths: string[] = [];
-      const clientThat = (leavesAt: string) =>
-        testProviderClient({
-          inDoubt: SENDS_IN_DOUBT,
-          post: async (path, body) => {
-            paths.push(path);
-            const said = await s.post(path, body);
-            if (path === leavesAt) leave();
-            return said;
-          },
-          assert: async () => {
-            paths.push('passkey');
-            if (leavesAt === 'passkey') leave();
-            return { ok: true, data: {} as never };
-          },
-        });
-      const tx = { chainId: route.chainId, to: route.token, data: '0x', value: '0x0', nonce: 7 };
-      for (const at of ['challenge', 'passkey']) {
-        paths.length = 0;
-        expect(await clientThat(at).sendTransaction('w1', tx), at).toEqual(LOST);
-        expect(paths.at(-1), 'no step comes after it').toBe(at);
-        expect(s.broadcast).toEqual([]);
+      for (const at of ['challenge', 'passkey', 'signtx']) {
+        const t = tester();
+        const { press, walletOf } = await t.page();
+        walletOf('alice');
+        t.state.at = (step) => {
+          if (step === at) void (walletOf(null), walletOf(isBack ? 'alice' : 'bob'));
+        };
+        expect(await press(), at).toEqual(LOST);
+        expect(t.steps.at(-1), 'no step comes after it').toBe(at);
+        expect(t.handed).toEqual([]);
       }
-      expect(await clientThat('challenge').signMessage('w1', 'x')).toEqual({ ok: false, failure: 'refused', nothingSent: true });
-      expect(await clientThat('sign').signMessage('w1', 'x'), 'signed, and given to nobody').toMatchObject({ failure: 'refused' });
-      SENDS_IN_DOUBT.set('w1:84532', 6);
-      expect(await clientThat('handedin').sendTransaction('w1', tx), 'an answer for somebody else').toEqual(LOST);
-      expect(SENDS_IN_DOUBT.size).toBe(0);
-      expect(await clientThat('sendtx').sendTransaction('w1', tx), 'it went out, and nobody is told').toEqual(LOST);
-      expect([s.broadcast.length, SENDS_IN_DOUBT.size]).toEqual([1, 0]);
+      const t = tester();
+      const { signMessage, press, walletOf } = await t.page();
+      const leaves = () => void (walletOf(null), walletOf(isBack ? 'alice' : 'bob'));
+      walletOf('alice');
+      t.state.at = leaves;
+      expect(await signMessage('w1', 'x')).toEqual({ ok: false, failure: 'refused', nothingSent: true });
+      t.state.at = (step) => step === 'sign' && leaves();
+      expect(await signMessage('w1', 'x'), 'signed, and given to nobody').toMatchObject({ failure: 'refused' });
+      t.state.at = undefined;
+      const { handIn } = t.door;
+      t.door.handIn = async (...one) => {
+        const said = await handIn(...one);
+        leaves();
+        return said;
+      };
+      expect(await press(), 'it went in, and nobody is told').toEqual(LOST);
+      expect(t.chain.ever.size).toBe(1);
     }
-    walletOf(null);
   });
 });

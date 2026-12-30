@@ -8,11 +8,11 @@ import {
   type ProtocolEmbeddedWalletRefusal,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import {
+  WALLET_SEND_CLOSED,
   WALLET_SEND_FEE,
   WALLET_SEND_REAL_NETWORK,
   WALLET_SEND_REFUSED,
   WALLET_SEND_TOO_MANY,
-  madeWalletSendsOn,
 } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import { gasSponsorFromSetting, type GasSponsorSetting } from './gas-sponsor.js';
 import {
@@ -27,6 +27,7 @@ import {
   PROTOCOL_EMBEDDED_WALLET_CLOSE,
   PROTOCOL_EMBEDDED_WALLET_HANDED_IN,
   PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
+  PROTOCOL_EMBEDDED_WALLET_OPEN,
   PROTOCOL_EMBEDDED_WALLET_SEND,
 } from '@intafaced/contracts/protocol-wallet-send-procedures';
 import { mountProtocolRecord } from '../record-mount.js';
@@ -45,10 +46,9 @@ import {
   type EmbeddedWalletRow,
   type EmbeddedWalletStore,
 } from './embedded.js';
-import { MemoryHandedInStore, type HandedInStore } from './handed-in.js';
 import { signatureCounter } from './may-sign.js';
 import { walletNodeReader, type NodePost, type WalletNodes } from './node-read.js';
-import { walletNodeSender } from './node-send.js';
+import { nodeThatSends, theirs, walletNodeSender, walletsOf } from './node-send.js';
 import {
   MemoryPaidSignatureStore,
   PAID_SIGNATURE_CEILING_UNSET,
@@ -59,6 +59,7 @@ import {
   type PaidSignaturesLine,
   type PaidSignatureStore,
 } from './paid-signatures.js';
+import { MemorySendStore, type SendStore } from './sends.js';
 
 export interface EmbeddedWalletRouterDeps extends EmbeddedWalletDeps {
   now?: () => Date;
@@ -69,8 +70,8 @@ export interface EmbeddedWalletRouterDeps extends EmbeddedWalletDeps {
   paidLog?: (line: PaidSignaturesLine) => void;
   nodes?: () => WalletNodes;
   nodePost?: NodePost;
-  /** What was handed to a node for a made wallet, so that one without an answer is found again. */
-  handedIn?: HandedInStore;
+  /** Every press that sends from a made wallet, and what became of it. */
+  sends?: SendStore;
   /** Where protected accounts are kept on a network, and whether a key is one this person showed us as theirs. */
   keeperOn?: (chainId: number) => Address | null;
   isOwnKey?: (userId: string, chainId: number, key: Address) => Promise<boolean>;
@@ -100,6 +101,7 @@ const HTTP_CODE: Record<ProtocolEmbeddedWalletRefusal, TRPCError['code']> = {
   [WALLET_SEND_REFUSED]: 'BAD_REQUEST',
   [WALLET_SEND_TOO_MANY]: 'TOO_MANY_REQUESTS',
   [WALLET_SEND_FEE]: 'BAD_REQUEST',
+  [WALLET_SEND_CLOSED]: 'CONFLICT',
 };
 
 export function embeddedWalletTrpcError(err: unknown): TRPCError {
@@ -130,26 +132,17 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
   };
   const readNode = walletNodeReader(node);
   const counter = signatureCounter({ ...node, paid, keeperOn: deps.keeperOn, isOwnKey: deps.isOwnKey });
-  const handedIn = deps.handedIn ?? new MemoryHandedInStore();
-  const send = walletNodeSender({ ...node, handedIn, counted: counter.sent, now });
-  const whatWasHandedIn = async (userId: string, chainId: number) => {
-    // Read before the list: a press that hears both has heard of nothing that was closed after.
-    const closed = await handedIn.closed(userId);
-    const [wallet, last] = await Promise.all([deps.store.find(userId), handedIn.last(userId, chainId)]);
-    return {
-      wallet: wallet && !wallet.test ? wallet.address : null,
-      closed,
-      handedIn: last.map((one) => ({
-        hash: one.hash,
-        nonce: one.nonce,
-        call: one.call,
-        to: one.to,
-        maxFeePerGas: one.maxFeePerGas.toString(),
-        maxPriorityFeePerGas: one.maxPriorityFeePerGas.toString(),
-        agoMs: Math.max(0, now().getTime() - one.at.getTime()),
-      })),
-    };
-  };
+  const sends = deps.sends ?? new MemorySendStore();
+  const walletOf = walletsOf(deps.store, deps.seconds);
+  const send = walletNodeSender({ ...node, walletOf, sends, counted: counter.sent, now });
+  const whatWentIn = async (of: { wallet: Address; chainId: number }, from: number) => ({
+    handedIn: (await sends.handedIn(of, from)).map(({ at, maxFeePerGas, maxPriorityFeePerGas, ...one }) => ({
+      ...one,
+      maxFeePerGas: maxFeePerGas.toString(),
+      maxPriorityFeePerGas: maxPriorityFeePerGas.toString(),
+      agoMs: Math.max(0, now().getTime() - at.getTime()),
+    })),
+  });
   const guarded = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
       return await work();
@@ -183,16 +176,20 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
     maySign: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_MAY_SIGN, ({ ctx, input }) =>
       guarded(() => counter.maySign(ctx.principal.userId, input, now())),
     ),
-    handedIn: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_HANDED_IN, ({ ctx, input }) =>
-      guarded(() => whatWasHandedIn(ctx.principal.userId, input.chainId)),
+    handedIn: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_HANDED_IN, ({ ctx, input: { from, chainId, wallet } }) =>
+      guarded(async () => whatWentIn({ chainId, wallet: (await theirs(walletOf, ctx.principal.userId, wallet)).address }, from)),
+    ),
+    open: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_OPEN, ({ ctx, input: { from, ...press } }) =>
+      guarded(async () => {
+        nodeThatSends(node.nodes, press.chainId);
+        const { address } = await theirs(walletOf, ctx.principal.userId, press.wallet);
+        await sends.open({ ...press, wallet: address }, now());
+        // After it is open: whatever goes in from now on, for this number, is of this press.
+        return whatWentIn({ chainId: press.chainId, wallet: address }, from);
+      }),
     ),
     close: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_CLOSE, ({ ctx, input }) =>
-      guarded(async () => {
-        const { userId } = ctx.principal;
-        // Nothing is ever handed in on another network, so there is nothing to close.
-        if (madeWalletSendsOn(input.chainId)) await handedIn.close(userId, input, now());
-        return whatWasHandedIn(userId, input.chainId);
-      }),
+      guarded(async () => sends.close({ ...input, wallet: (await theirs(walletOf, ctx.principal.userId, input.wallet)).address })),
     ),
     send: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_SEND, ({ ctx, input }) => guarded(() => send(ctx.principal.userId, input))),
     create: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_CREATE, ({ ctx, input }) =>

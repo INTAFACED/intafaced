@@ -967,6 +967,7 @@ const part_protocol_wallet_send_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
   m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_CLOSE,
   m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_HANDED_IN,
+  m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_OPEN,
   m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_SEND,
 ];
 

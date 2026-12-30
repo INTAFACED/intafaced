@@ -1,14 +1,21 @@
 /** What our service does for a wallet that signs: it counts, says what it handed in, and hands in. */
 import { PROTOCOL_EMBEDDED_WALLET_REFUSALS, WALLET_NODE_DOWN } from '@intafaced/contracts/protocol-embedded-wallet';
-import { WALLET_SEND_FEE, WALLET_SEND_REAL_NETWORK, WALLET_SEND_TOO_MANY } from '@intafaced/contracts/protocol-embedded-wallet-send';
+import {
+  WALLET_SEND_CLOSED,
+  WALLET_SEND_FEE,
+  WALLET_SEND_REAL_NETWORK,
+  WALLET_SEND_TOO_MANY,
+  type ProtocolEmbeddedWalletHandedIn,
+} from '@intafaced/contracts/protocol-embedded-wallet-send';
 import {
   PROTOCOL_EMBEDDED_WALLET_CLOSE,
   PROTOCOL_EMBEDDED_WALLET_HANDED_IN,
   PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
+  PROTOCOL_EMBEDDED_WALLET_OPEN,
   PROTOCOL_EMBEDDED_WALLET_SEND,
 } from '@intafaced/contracts/protocol-wallet-send-procedures';
-import type { ProtocolEmbeddedWalletHandedInOutput } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import type { Handed } from './last-sent';
 import type { WalletDoor } from './owner-transaction';
 import type { ClientFailure } from './provider-client';
 
@@ -18,6 +25,7 @@ const FAILS: Readonly<Record<string, ClientFailure>> = {
   [WALLET_SEND_REAL_NETWORK]: 'real_network',
   [WALLET_SEND_TOO_MANY]: 'busy',
   [WALLET_SEND_FEE]: 'fee_rose',
+  [WALLET_SEND_CLOSED]: 'in_doubt',
   [WALLET_NODE_DOWN]: 'down',
   'wallet.paid_signatures_spent': 'share_used',
   'wallet.paid_signatures_gone': 'spent',
@@ -28,20 +36,15 @@ const turnedAway = (result: Extract<ApiResult<unknown>, { ok: false }>): boolean
   PROTOCOL_EMBEDDED_WALLET_REFUSALS.some((code) => code === result.code) ||
   (result.reason !== 'uncertain' && (result.sent === false || result.reason === 'unauthorized' || result.reason === 'forbidden'));
 
-function toldOf(said: ApiResult<ProtocolEmbeddedWalletHandedInOutput>): Awaited<ReturnType<WalletDoor['handedIn']>> {
+function handedOf(said: ApiResult<{ handedIn: ProtocolEmbeddedWalletHandedIn[] }>): readonly Handed[] | null {
   if (!said.ok) return null;
   const now = Date.now();
-  const { wallet, closed, handedIn } = said.data;
-  return {
-    wallet,
-    closed,
-    handed: handedIn.map(({ agoMs, maxFeePerGas, maxPriorityFeePerGas, ...one }) => ({
-      ...one,
-      maxFeePerGas: BigInt(maxFeePerGas),
-      maxPriorityFeePerGas: BigInt(maxPriorityFeePerGas),
-      at: now - agoMs,
-    })),
-  };
+  return said.data.handedIn.map(({ agoMs, maxFeePerGas, maxPriorityFeePerGas, ...one }) => ({
+    ...one,
+    maxFeePerGas: BigInt(maxFeePerGas),
+    maxPriorityFeePerGas: BigInt(maxPriorityFeePerGas),
+    at: now - agoMs,
+  }));
 }
 
 /** `forget`: what the page knows of how many are left isn't right any more. */
@@ -53,10 +56,16 @@ export function walletDoor(api: Pick<ApiClient, 'call'>, forget: () => void): Wa
       if (said.ok) forget();
       return said.ok ? null : (FAILS[said.code ?? ''] ?? (turnedAway(said) ? 'refused' : 'down'));
     },
-    handedIn: async (chainId) => toldOf(await api.call(PROTOCOL_EMBEDDED_WALLET_HANDED_IN, { chainId }, { keepSessionFor })),
-    close: async (chainId, one) => toldOf(await api.call(PROTOCOL_EMBEDDED_WALLET_CLOSE, { chainId, ...one }, { keepSessionFor })),
-    async handIn(chainId, signed, closed) {
-      const said = await api.call(PROTOCOL_EMBEDDED_WALLET_SEND, { chainId, signed, closed }, { keepSessionFor });
+    handedIn: async (chainId, wallet, from) =>
+      handedOf(await api.call(PROTOCOL_EMBEDDED_WALLET_HANDED_IN, { chainId, wallet, from }, { keepSessionFor })),
+    open: async (chainId, press, from) =>
+      handedOf(await api.call(PROTOCOL_EMBEDDED_WALLET_OPEN, { chainId, ...press, from }, { keepSessionFor })),
+    async close(chainId, press) {
+      const said = await api.call(PROTOCOL_EMBEDDED_WALLET_CLOSE, { chainId, ...press }, { keepSessionFor });
+      return said.ok ? said.data : null;
+    },
+    async handIn(chainId, id, signed) {
+      const said = await api.call(PROTOCOL_EMBEDDED_WALLET_SEND, { id, chainId, signed }, { keepSessionFor });
       if (said.ok) {
         forget();
         return { is: 'sent' };
