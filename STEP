@@ -1,2 +1,2 @@
-await page.getByRole('combobox',{name:'Search or say what to do'}).press('Enter'); await page.waitForTimeout(3000);
-let d = page.getByRole('dialog').last(); print((await d.innerText()).replace(/\n+/g,' | ').slice(0,900)); print(await d.getByRole('button').allInnerTexts());
+await page.getByRole('button',{name:/^Set it/}).click(); await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600));
