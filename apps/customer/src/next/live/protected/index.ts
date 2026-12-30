@@ -861,6 +861,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     take: 'The account is yours, and only what you just set counts.',
     inherit: 'You asked for it. If the owner stays silent, you can take it after the notice.',
   };
+  const UNWARNED = 'Our warnings about it aren’t on yet. They come on with the next thing your main key signs here, so do one soon.';
   const ASKED = 'Asked for. It counts after the wait, once you confirm it again.';
   async function deliver(reviewed: ProtectedReviewed, s: Sealed, step: (words: string) => void): Promise<ProtectedOutcome> {
     const { order } = reviewed,
@@ -885,7 +886,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       out = turn.done;
     }
     if (out && out.result !== 'done') return out;
-    await after(order, s);
+    const warned = await after(order, s);
     refresh();
     // Whoever has just got the account must not read for a moment longer that somebody else is taking it.
     if (order.do === 'take' || order.do === 'accept')
@@ -903,11 +904,12 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         words: 'Your new key is named. Nothing leaves the account any more, and after the wait the key can take it.',
       };
     if (order.do === 'inherit') return { result: 'done', words: DONE.inherit };
-    return { result: 'done', words: waits ? ASKED : DONE[order.do] };
+    return { result: 'done', words: waits ? ASKED : warned ? DONE[order.do] : `${DONE[order.do]} ${UNWARNED}` };
   }
-  /** What stays with the person, and that they are warned from the first minute. */
-  async function after(order: ProtectedOrder, s: Sealed): Promise<void> {
-    if (userId.read() !== s.user) return;
+  /** What stays with the person, and that they are warned from the first minute. False: our service doesn't watch their new account yet. */
+  async function after(order: ProtectedOrder, s: Sealed): Promise<boolean> {
+    const gone = () => userId.read() !== s.user;
+    if (gone()) return true;
     const people =
       order.do === 'protect' || order.do === 'take'
         ? [...order.guardians, order.heir]
@@ -919,18 +921,24 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
               ? [order.payee]
               : [];
     // One that is refused, such as a name they gave somebody else, costs the name and never the order.
-    for (const one of people) if (one?.name && one.name !== names.read().get(low(one.address))) await deps.call(one.address, one.name);
+    for (const one of people)
+      if (one?.name && !gone() && one.name !== names.read().get(low(one.address))) await deps.call(one.address, one.name);
+    if (gone()) return true;
     if (order.do === 'take') keepRequest(order.account, null);
     else if (order.do === 'protect') deps.draft.set(null);
     const { chainId } = s.at,
       shown = shownHere((one) => one.read()) ?? undefined;
-    if (order.do !== 'protect') return same(shown?.key ?? null, s.from) && order.do !== 'leave' ? warnMe(order.account) : undefined;
-    for (let n = 0; n < 5; n += 1) {
+    if (order.do !== 'protect') {
+      if (same(shown?.key ?? null, s.from) && order.do !== 'leave') await warnMe(order.account);
+      return true;
+    }
+    for (let n = 0; n < 5 && !gone(); n += 1) {
       const now = await api().held(chainId, s.from),
         account = now.ok ? now.data.accounts[0] : undefined;
-      if (account && (await api().follow({ chainId, account, shown })).ok) return;
+      if (account && (await api().follow({ chainId, account, shown })).ok) return true;
       await wait(STEP_MS);
     }
+    return gone();
   }
 
   /** The key signs at once what shows it to our service, so nobody is asked for their face a second time for that. */

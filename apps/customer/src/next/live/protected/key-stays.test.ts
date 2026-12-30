@@ -82,6 +82,7 @@ let follows: Record<string, unknown>[];
 /** What the friend's wallet was given to sign, and what happens just before it answers. */
 let signs: { primaryType: string; message: Record<string, unknown> }[];
 let whileSigning: () => void;
+let watches: boolean;
 
 const good: ProtectedAccountCheck = {
   is: 'good',
@@ -108,7 +109,10 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
       };
     case 'protectedAccount.followed':
     case 'protectedAccount.follow':
-      if (path.endsWith('follow')) follows.push({ ...input, by: user });
+      if (path.endsWith('follow')) {
+        if (!watches) throw new Error('our service is away');
+        follows.push({ ...input, by: user });
+      }
       return {
         accounts: [...(state ? [SAFE] : []), ...Object.keys(more)].map((account) => ({
           chainId: CHAIN,
@@ -218,7 +222,7 @@ beforeEach(() => {
   device.use();
   wallets = { open: WALLET, known: WALLET };
   [more, changes] = [{}, []];
-  [user, keys, asking, claim, follows, signs, whileSigning] = ['somebody', {}, [], '1', [], [], () => undefined];
+  [user, keys, asking, claim, follows, signs, whileSigning, watches] = ['somebody', {}, [], '1', [], [], () => undefined, true];
   [left, sent, state, nextCheck, landed, gas] = [[], [], null, null, 'done', 10n ** 18n];
   const storage = {
     getItem: () => null,
@@ -257,7 +261,8 @@ beforeEach(() => {
     wallet: { read: () => wallets.open, watch: () => () => undefined },
     sign: async (request) => {
       if (request.kind !== 'typedData') throw new Error('only a friend signs here');
-      signs.push(request.typedData as unknown as (typeof signs)[number]);
+      const { primaryType, message } = request.typedData;
+      signs.push({ primaryType, message: { ...message } });
       return { status: 'signed', signature: `0x${'1'.repeat(130)}` };
     },
     pay: async (request, from, nonce) => {
@@ -640,6 +645,23 @@ describe('whose key and whose claim it is', () => {
     expect(await known(plug.looked)).toMatchObject([{ address: SAFE }]);
     expect(await known(plug.mine)).toEqual([{ chainId: CHAIN, account: SAFE, newKey: key, overrules: true, until: NOW + 500 }]);
     expect(await known(plug.accounts)).toEqual([]);
+  });
+  // Catches: somebody who believes that we watch their new account while our service never took it.
+  it('says so when nobody watches a new account yet', async () => {
+    await known(plug.offer);
+    const key = await plug.makeKey();
+    if ('refused' in key) throw new Error(key.words);
+    const reviewed = await plug.review({ do: 'protect', ...settings });
+    if ('refused' in reviewed) throw new Error(reviewed.words);
+    state = stateOf(key.address, WALLET, []);
+    watches = false;
+    expect(await plug.send(reviewed)).toMatchObject({
+      result: 'done',
+      words: expect.stringContaining('warnings about it aren’t on yet') as string,
+    });
+    watches = true;
+    expect(await press({ do: 'alive', account: SAFE })).toMatchObject({ result: 'done' });
+    expect(follows.at(-1)).toMatchObject({ account: SAFE, shown: { key: key.address } });
   });
   // Catches: an owner who hears nothing any more, because the account names no wallet of theirs and nobody told our service about their key.
   it('is shown to our service by whoever has the key, for the one who is signed in', async () => {
