@@ -1,9 +1,3 @@
-await page.goto('https://app.local-test.invalid/money/activity'); await kit.wait(6000);
-await page.getByText('ETH sold · Liquidation').first().click(); await kit.wait(2000);
-await t.snap('liq-line');
-const w=page.getByText('The whole trade').first(); if(await w.count()){ await w.click(); await kit.wait(2500); }
-await t.snap('liq-whole');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').split('Everything that happened')[1]?.slice(0,900));
-const p=await home('phone'); await p.page.goto('https://app.local-test.invalid/money/activity'); await kit.wait(6000); await p.snap('activity');
-await p.page.getByText('ETH sold · Liquidation').first().click().catch(()=>{}); await kit.wait(2000); await p.snap('liq-line');
-print((await p.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
+const p=await home('phone'); await p.page.goto('https://app.local-test.invalid/money/activity'); await kit.wait(6000);
+await p.page.getByText('0.0994 ETH at 2,430').first().click(); await kit.wait(2500); await p.snap('liq-detail');
+print((await p.page.locator('[role=dialog]').allInnerTexts()).join(' ').replace(/\s+/g,' ').slice(0,600));
