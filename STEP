@@ -1,1 +1,20 @@
-print(await page.evaluate(() => ({ open: [...document.querySelectorAll('dialog[open], :popover-open')].map((d) => [d.className, d.innerText.slice(0, 200)]), at: [document.activeElement.outerHTML.slice(0, 200)] , under: (() => { const r = document.querySelector('[data-box=chart2]').getBoundingClientRect(); return [r.x, r.y, r.width, r.height, document.elementFromPoint(r.x + r.width / 3, r.y + r.height / 2).outerHTML.slice(0, 160)]; })() })));
+const state = () => page.evaluate(() => ({
+  tickets: [...document.querySelectorAll('.ticket')].map((x) => [x.dataset.market, ...[...x.querySelectorAll('input:not([type=checkbox])')].map((i) => i.value)]),
+  charts: [...document.querySelectorAll('[data-box] .chart')].map((c) => [c.closest('[data-box]').dataset.box, c.dataset.market, /MACD/.test(c.closest('[data-box]').textContent)]),
+  focus: document.activeElement.closest('[data-box]')?.dataset.box ?? document.activeElement.tagName }));
+const search = async (words) => { await page.keyboard.press('Control+k'); await page.locator('dialog[open] input').first().waitFor({ timeout: 8000 }); await page.waitForTimeout(500); await page.keyboard.press('Control+a'); await page.keyboard.type(words); await page.waitForTimeout(900); return page.evaluate(() => [...document.querySelectorAll('dialog[open] [role=option]')].slice(0, 4).map((x) => x.innerText.replace(/\s+/g, ' '))); };
+const shut = async () => { for (let i = 0; i < 4 && (await page.locator('dialog[open]').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); } };
+await shut();
+const eth = page.locator('[data-box=chart2] canvas[tabindex]');
+await page.locator('form.orderForm').first().getByRole('textbox').first().fill('777');
+await eth.focus();
+print('before', JSON.stringify(await state()));
+print('macd rows', await search('macd'));
+await page.keyboard.press('Enter'); await page.waitForTimeout(900);
+print('after macd', JSON.stringify(await state()));
+await shut(); await eth.focus();
+print('alert rows', await search('alert 1800'));
+await shut(); await eth.focus();
+print('alert eth-perp rows', await search('alert eth-perp 1800'));
+await shut();
+print('end', JSON.stringify(await state()));
