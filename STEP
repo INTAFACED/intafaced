@@ -1,5 +1,4 @@
 page.setDefaultTimeout(5000);
-await page.getByText('If it falls',{exact:true}).first().click(); await page.waitForTimeout(1000);
-await page.getByText('A quarter',{exact:true}).first().click(); await page.waitForTimeout(3000);
-const d = await page.locator('body').innerText(); const i=d.indexOf('From my wallet'); print(d.slice(i, i+900));
-print((await page.locator('input:visible').evaluateAll(es=>es.map(e=>[e.getAttribute('aria-label'),e.value]))));
+await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(4000);
+let d = await page.locator('body').innerText(); let i=d.indexOf('From my wallet'); print(d.slice(-1400));
+await t.snap('review');
