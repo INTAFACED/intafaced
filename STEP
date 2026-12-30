@@ -1,10 +1,3 @@
-let last = '';
-for (let i = 0; i < 270 && !(await page.locator('main.lab.answered .lab-answer:not(.waits)').count()) && !(await page.locator('.lab-asks').count()); i++) {
-  const says = (await page.locator('.lab-longer').innerText({ timeout: 300 }).catch(() => '')).replace(/\s+/g, ' ').replace(/\d+:\d\d/, '');
-  if (says !== last) print(((Date.now() - pressed) / 1000).toFixed(0) + 's: ' + says.slice(0, 120));
-  last = says;
-  await page.waitForTimeout(1000);
-}
-await page.waitForTimeout(800);
-print('answer ' + ((Date.now() - pressed) / 1000).toFixed(1) + 's after the yes\n' + (await page.locator('.lab-answer, .lab-asks').first().innerText().catch(() => 'none')).slice(0, 300));
-await t.snap('answer', { type: 'png' });
+await page.locator('main.lab.answered .lab-costs').scrollIntoViewIfNeeded();
+print((await page.locator('.lab-costs').innerText()).replace(/\n+/g, ' | '));
+print(await page.locator('main.lab').innerText().then((x) => x.match(/Where the money went[\s\S]{0,60}/)?.[0]));
