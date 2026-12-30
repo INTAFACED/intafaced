@@ -1,7 +1,5 @@
 const pg=globalThis.pp;
 const s=()=>pg.getByRole('dialog').last();
-const box=s().getByRole('textbox');
-const said=[];
-for(const n of globalThis.names){ await box.first().fill('@'+n); await s().getByRole('button',{name:'Add'}).first().tap(); await pg.waitForTimeout(4500); const t=await s().innerText(); said.push((t.match(/(Nobody here[^\n]*|[^\n]*so far)/g)||[]).join(' / ').replace(/trader_\w+/g,'friend')); }
-print(said.join('\n'));
-print(await s().getByRole('button',{name:'Look at it once more'}).isEnabled());
+await s().getByRole('button',{name:'Look at it once more'}).tap(); await pg.waitForTimeout(9000);
+const t=await s().innerText(); print(t.replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').replace(/trader_\w+/g,'friend').slice(0,1500));
+print(JSON.stringify((await s().getByRole('button').allInnerTexts()).map(x=>x.replace(/trader_\w+/g,'friend').slice(0,40))));
