@@ -1,0 +1,4 @@
+globalThis.log = [];
+page.context().on('request', (r) => { if (r.method() !== 'GET') log.push({ at: new Date().toISOString().slice(11,19), m: r.method(), u: r.url().replace(/^https?:\/\/[^/]+/, (h) => h.includes('app.') ? '' : h), b: (r.postData() || '').slice(0, 160).replace(/0x[0-9a-fA-F]{20,}/g, '0x…') }); });
+print(await t.long('BTC', 42, { limit: 42000, stop: false }));
+for (const l of log) if (!/push|rum|telemetry/.test(l.u)) print(l.at, l.m, l.u, l.b.slice(0, 140));
