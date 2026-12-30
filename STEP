@@ -1,10 +1,8 @@
 await t.go('/trade');
-await page.goto('https://app.local-test.invalid/trade/ETH').catch(e=>print(e.message.slice(0,200)));
+await page.getByText('Ethereum', { exact: true }).first().click();
 await page.waitForTimeout(8000);
 print(page.url());
-print((await page.locator('body').innerText()).slice(0, 1200));
-const b = await page.getByRole('button', { name: /^Buy/ }).all();
-print('buy buttons', b.length);
-if (b.length) { await b[0].click(); await page.waitForTimeout(6000); }
-print((await page.locator('body').innerText()).slice(0, 2500));
-await t.snap('eth-buy-laptop');
+let s = await page.locator('body').innerText();
+print(s.slice(s.indexOf('PURRDAT')+30));
+const btns = await page.getByRole('button').allInnerTexts(); print(btns.filter(x=>x && x.length<60).join(' | '));
+await t.snap('eth-laptop');
