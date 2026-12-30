@@ -50,8 +50,9 @@ function wasKept(): Held | null {
  * What this part of the app keeps for whoever pays: the keys of their links, which can collect that money, and what they confirmed and nobody has
  * answered yet, with its signatures and its note. It is there for a reload, and it goes with a sign-out. When they come back the service says what became
  * of it. What it hasn't got is shown as made elsewhere, so nothing is paid a second time without being asked about; `pay-made` has to go as well for that.
+ * The same holds for what was ordered from their own wallet: the service has the order or nobody does, and only their signature made it one.
  */
-const PRIVATE = /^intafaced\.next\.(.+)\.pay-(?:links|waits|made)$/;
+const PRIVATE = /^intafaced\.next\.(.+)\.(?:pay-(?:links|waits|made)|from-wallet-goings)$/;
 /** Everybody's but that of `who`. */
 function sweep(who: string | null): void {
   try {
