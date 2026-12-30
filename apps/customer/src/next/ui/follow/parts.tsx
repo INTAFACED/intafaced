@@ -425,7 +425,7 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
       </ol>
       {s.soFar ? (
         <p className="fo-certain">
-          <b>Certain already:</b> {certainWords(s.soFar, now)} All of that is theirs. How much would have been yours comes next.
+          <b>Certain already:</b> {certainWords(s.soFar, now)} How much would have been yours comes next.
         </p>
       ) : null}
     </div>

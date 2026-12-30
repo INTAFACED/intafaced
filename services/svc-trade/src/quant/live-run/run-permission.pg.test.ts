@@ -279,6 +279,27 @@ describe('the permission under which a strategy trades', () => {
     expect(await get()).toMatchObject({ permission: { isOver: false } });
   });
 
+  // Catches: a strategy that tries to close for ever with a permission that is gone, and tells nobody, because that one would soon have ended anyway.
+  it.each([{ days: 1 }, { days: 80 }])(
+    'says that its person has to close when the permission is gone, $days days after it began',
+    async ({ days }) => {
+      const { w, caller, run, account, get } = await running(days);
+      const { runId } = run;
+      const [agent] = (await w.venue.agents({ venueId: 'practice', owner: w.owner, subAccount: account })).value;
+      await w.press({ kind: 'revoke_agent', agentAddress: agent!.address }, account);
+      expect(await caller.stop({ runId, positions: 'close' })).toMatchObject({ isClosing: true });
+      for (let look = 0; look < 6; look += 1) {
+        w.wait(MINUTE);
+        w.price(60_000);
+        await w.first.runs.tick();
+      }
+      expect(await get()).toMatchObject({ state: 'over', isClosing: false, needsThem: true, open: [{ stop: {} }] });
+      const { sign } = await caller.bringBack({ runId, closes: true });
+      await caller.bringBack({ runId, closes: true, signed: await signed(w, sign!) });
+      expect(await get()).toMatchObject({ open: [], needsThem: false });
+    },
+  );
+
   // Catches: "it is being closed" from a strategy that can't, and a renewal for one that is over.
   it('says that its person has to close what it holds when it is stopped after it ended', async () => {
     const { w, caller, run, pass, get } = await running(80);

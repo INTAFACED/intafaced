@@ -510,8 +510,15 @@ export const lastWords = (at: number, now: number): string => {
 };
 export function certainWords(s: FollowSoFar, now: number): string {
   if (s.trades === 0) return 'No trade of theirs is known in this time.';
-  const last = s.lastTradeAt === null ? '' : `, the last one ${lastWords(s.lastTradeAt, now)}`;
-  return `${theirsWords(s.trader)} That took ${many(s.trades, 'trade')} on ${many(s.markets, 'market')} since ${day(s.from)}${last}.`;
+  const last = s.lastTradeAt === null ? '' : `, the last one ${lastWords(s.lastTradeAt, now)}`,
+    trades = `${many(s.trades, 'trade')} on ${many(s.markets, 'market')} since ${day(s.from)}${last}.`,
+    { made, onYourMoney } = s.trader;
+  // Without a result there is nothing those trades "took", so they stand first and on their own.
+  if (made === null || onYourMoney === null) return `They made ${trades} ${theirsWords(s.trader)}`;
+  // Their result can go back further than the trades that are still told of, and then those trades didn't make it alone.
+  if (s.madeSince < s.from)
+    return `${theirsWords(s.trader)} That counts since ${day(s.madeSince)}. Of their trades only the newest are still told of: ${trades} All of that is theirs.`;
+  return `${theirsWords(s.trader)} That took ${trades} All of that is theirs.`;
 }
 /** What is known of a trader about whom nobody can say more. */
 export function knownOf(s: FollowSoFar, why: FollowCannot | null, now: number): readonly Fact[] {
