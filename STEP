@@ -1,6 +1,4 @@
-page = (await home('phone')).page;
-await page.getByRole('button',{name:'Activity',exact:true}).click(); await page.waitForTimeout(1500);
-const s = page.getByRole('button',{name:/Save this list as a file/}); print('save buttons', await s.count(), new URL(page.url()).pathname);
-if (await s.count()) { await s.first().scrollIntoViewIfNeeded(); await page.waitForTimeout(500); await (await home('phone')).snap('activity-end');
-const [d] = await Promise.all([page.waitForEvent('download',{timeout:30000}), s.first().click()]); const st = await d.createReadStream(); let o=''; for await (const c of st) o+=c; print(d.suggestedFilename()+'\n'+o.slice(0,900)); }
-else print((await page.locator('body').innerText()).slice(0,900));
+const p = await home('phone'), pg = p.page;
+await pg.getByRole('button',{name:'Activity',exact:true}).click(); await pg.waitForTimeout(1500);
+const s = pg.getByRole('button',{name:/Save this list as a file/}); await s.first().scrollIntoViewIfNeeded(); await pg.waitForTimeout(500); await p.snap('activity-end');
+const [d] = await Promise.all([pg.waitForEvent('download',{timeout:20000}), s.first().click()]); const st = await d.createReadStream(); let o=''; for await (const c of st) o+=c; print(d.suggestedFilename()+'\n'+o.slice(0,900));
