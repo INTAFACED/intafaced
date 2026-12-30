@@ -315,6 +315,48 @@ it('answers nothing while a trade is missing, and then lets go of that market an
   expect(copy.says?.wants.find(({ market }) => market === 'BTC')?.why).toBe('missed');
 });
 
+// Catches: a way out in one market held up because a trade in another one, given up long ago, is told late and taken for a new one.
+it('goes on in the other markets when a missing trade is told after all', async () => {
+  const copy = new Copy(await begun(), follows());
+  await copy.step();
+  later(5);
+  world.trade('SOL', '20');
+  later(5);
+  await copy.step();
+  world.trade('BTC', '20');
+  world.hides = 1;
+  later(25);
+  await copy.step();
+  expect(copy.has('SOL')).toBe('2');
+  world.hides = 0;
+  world.trade('SOL', '-20');
+  later(8);
+  await copy.step();
+  expect(copy.has('SOL')).toBe('0');
+});
+
+// Catches: a copy on the wrong side, because what they held before they turned twice looks the same as what they hold now.
+it('waits when they turned twice and only the first turn is told', async () => {
+  const copy = new Copy(await begun(), follows());
+  await copy.step();
+  later(5);
+  world.trade('BTC', '20');
+  later(5);
+  await copy.step();
+  later(1);
+  world.trade('BTC', '-40');
+  world.trade('SOL', '10');
+  later(2);
+  world.trade('BTC', '40');
+  world.hides = 1;
+  later(8);
+  await expect(copy.look()).rejects.toThrow(Unread);
+  world.hides = 0;
+  later(5);
+  await copy.step();
+  expect([copy.has('BTC'), copy.has('SOL')]).toEqual(['2', '1']);
+});
+
 // Catches: an old reading given out as the present one, and a trader who can't be read taken for one who holds nothing.
 it('says that it does not know when the exchange is silent', async () => {
   const copy = new Copy(await begun(), follows());
@@ -490,3 +532,97 @@ it('says when it can’t compare yet, and reads once an hour', async () => {
   expect(await besides.of(fresh, { money: '1000', orders: [], funding: [], unsent: [] })).toMatchObject({ state: 'cannot', page: null });
   await besides.stop();
 });
+
+/** A number from 0 to 1, the same ones for the same seed. */
+const dice = (seed: number) => (): number => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+};
+const SMALLEST = $('0.1');
+const size = (amount: Amount): Amount => (amount < ZERO ? -amount : amount);
+
+// Catches: a copy that keeps or opens what the trader isn't in, on the wrong side, larger than its part or twice for one trade, in whatever order the
+// exchange goes silent, a trade is missing, the service starts anew, an order fills by half and the copy's own stop closes something.
+it('never means more than their part of what they hold, in forty made-up stories full of trouble', async () => {
+  let [opened, silent, letGo] = [0, 0, 0];
+  for (let seed = 1; seed <= 40; seed += 1) {
+    world = new World();
+    const next = dice(seed);
+    const pick = <T>(of: readonly T[]): T => of[Math.floor(next() * of.length)]!;
+    const some = (): Amount => BigInt(1 + Math.floor(next() * 30)) * $('1');
+    if (next() < 0.5) world.trade('ETH', '12');
+    const id = await begun({ stop: '0.1' });
+    let service = follows();
+    const held = new Map<string, Amount>();
+    const done = new Set<string>();
+    /** What they held at a moment, and after each trade since then: their trades are read after what they hold, so they may tell of more. */
+    const theirs = (coin: string, atMs: number): readonly Amount[] => {
+      const mine = world.fills.filter((one) => one.coin === coin);
+      const last = mine.findLastIndex((one) => one.atMs <= atMs);
+      const after = mine.map((one) => $(one.before) + (one.side === 'buy' ? $(one.size) : -$(one.size)));
+      return [...(last < 0 ? [ZERO] : []), ...after.slice(Math.max(0, last))];
+    };
+    const step = async (): Promise<boolean> => {
+      const asked = [...held].map(([market, one]) => ({ market, size: formatAmount(one) }));
+      const said = await service.wants({ followId: id, worth: '1000', left: '500', held: asked }).catch((error: unknown) => {
+        if (error instanceof Unread) return null;
+        throw error;
+      });
+      if (!said) return false;
+      const { wants, asOf, over } = wantsSchema.parse(said);
+      const where = `seed ${seed}, second ${(world.nowMs - START) / 1_000}`;
+      expect(over, where).toBeNull();
+      for (const market of held.keys()) expect(wants.map((one) => one.market)).toContain(market);
+      for (const one of wants) {
+        const [want, has, real] = [$(one.size), held.get(one.market) ?? ZERO, theirs(one.market, Date.parse(asOf))];
+        // On their side, and a tenth of it, because they have ten times as much money. The exchange takes no order below $10 that leaves something.
+        const isTheirs = real.some((all) => want === ZERO || (want > ZERO === all > ZERO && (size(want) - SMALLEST) * 10n <= size(all)));
+        expect(isTheirs, `${where}, ${one.market}: ${one.size} of ${real.map(formatAmount).join(' or ')}`).toBe(true);
+        if (one.why === 'missed') letGo += 1;
+        const turns = has !== ZERO && want !== ZERO && has > ZERO !== want > ZERO;
+        const kept = want === ZERO || turns ? ZERO : size(want) < size(has) ? want : has;
+        const isOpening = size(want) > size(kept) && !done.has(one.id) && world.nowMs < Date.parse(one.opensUntil);
+        if (isOpening) {
+          done.add(one.id);
+          opened += 1;
+        }
+        const now = isOpening ? (next() < 0.2 ? kept + (want - kept) / 2n : want) : kept;
+        if (now === ZERO) held.delete(one.market);
+        else held.set(one.market, now);
+      }
+      return true;
+    };
+    for (let turn = 0; turn < 40; turn += 1) {
+      later(1 + Math.floor(next() * next() * 90));
+      const [coin, event] = [pick(['BTC', 'ETH', 'SOL']), next()];
+      const has = world.held.get(coin) ?? ZERO;
+      if (event < 0.45) {
+        const change = has === ZERO ? pick([some(), -some()]) : pick([-has, -has / 2n, has / 2n, -2n * has, has > ZERO ? some() : -some()]);
+        world.trade(coin, formatAmount(change));
+      } else if (event < 0.5) world.down.add(pick(['standing', 'trades']));
+      else if (event < 0.55 && world.fills.length > 0) world.hides = 1;
+      else if (event < 0.62) service = follows();
+      else if (event < 0.68) held.delete(coin);
+      else if (event < 0.8) {
+        world.down.clear();
+        world.hides = 0;
+      }
+      if (!(await step())) silent += 1;
+    }
+    // In the end they are out of everything and can be read: then so is the copy.
+    world.down.clear();
+    world.hides = 0;
+    later(1);
+    for (const [coin, has] of world.held) if (has !== ZERO) world.trade(coin, formatAmount(-has));
+    for (let turn = 0; turn < 3; turn += 1) {
+      later(6);
+      await step();
+    }
+    expect([...held], `seed ${seed}`).toEqual([]);
+    for (const one of running.splice(0)) await one.stop();
+  }
+  // A story in which nothing happens proves nothing.
+  expect(Math.min(opened / 40, silent / 40, letGo)).toBeGreaterThan(1);
+}, 60_000);

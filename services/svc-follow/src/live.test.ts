@@ -18,6 +18,7 @@ const live: Live = {
   coins: new Map([['ETH', { ...opened, want: $('0.5'), meant: $('0.7') }]]),
   prices: new Map([['ETH', $('100')]]),
   known: new Map([['a', 2]]),
+  gaveUp: new Map([['BTC', 2]]),
 };
 
 it('reads back all it wrote down', () => {
