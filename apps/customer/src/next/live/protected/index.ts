@@ -29,6 +29,7 @@ import type { Dec, Known, Refused } from '../../plug';
 import type {
   Account,
   Asked,
+  Draft,
   Helped,
   MainKey,
   Offer,
@@ -127,6 +128,7 @@ export interface ProtectedDeps {
   readonly call: (address: string, name: string) => Promise<unknown>;
   /** Accounts they said are theirs, on a device that has neither a key of it nor its everyday wallet. */
   readonly theirs: Keeps<readonly string[]>;
+  readonly draft: Keeps<Draft | null>;
   readonly request: Keeps<Request | null>;
   readonly flights: Keeps<readonly Flight[]>;
   readonly chain?: () => Promise<Chain>;
@@ -253,12 +255,12 @@ export function createProtected(deps: ProtectedDeps): Protected {
     if (wallets(get).some((x) => same(one.everyday, x))) return 2;
     return (valueOf(get(deps.theirs)) ?? []).some((x) => same(one.address, x)) ? 3 : null;
   };
-  const helps = (get: Get, one: Account): Helped['as'] | null => {
-    const all = wallets(get),
-      by = ownBy(get, one);
-    if (by !== null && by < 3) return null;
-    if (one.guardians.some((g) => all.some((x) => same(g.address, x)))) return 'guardian';
-    return all.some((x) => same(one.heir?.who.address ?? null, x)) ? 'heir' : null;
+  /** Null: it doesn't name them, or it is their own. */
+  const helps = (get: Get, one: Account): Pick<Helped, 'guardian' | 'heir'> | null => {
+    const theirs = (address: string | null): boolean => wallets(get).some((x) => same(address, x)),
+      by = ownBy(get, one),
+      as = { guardian: one.guardians.some((g) => theirs(g.address)), heir: theirs(one.heir?.who.address ?? null) };
+    return (by === null || by === 3) && (as.guardian || as.heir) ? as : null;
   };
   /** Theirs: the one that the most shows it of. */
   const mine = derive((get): Answer<{ account: Account; view: ProtectedAccountView } | null> =>
@@ -386,8 +388,12 @@ export function createProtected(deps: ProtectedDeps): Protected {
     );
   };
   type Good = Extract<ProtectedAccountCheck, { is: 'good' }>;
-  const short = ({ has: now, costs }: Good): bigint => (BigInt(now) >= BigInt(costs) ? 0n : BigInt(costs) * SPARE - BigInt(now));
-
+  /** What the main key gets for the fee. With too little it needs that first. With enough for this one it is filled up after it, and never waited for. */
+  const giftOf = ({ has: now, costs }: Good): { readonly much: bigint; readonly first: boolean } => {
+    const [got, one] = [BigInt(now), BigInt(costs)],
+      first = got < one;
+    return { much: first || (got < one * SPARE && wallet.read() !== null) ? one * SPARE - got : 0n, first };
+  };
   /** With the main key: it signs first, and only then does anything leave the wallet that pays its fee. */
   async function byKey(
     key: MainKeyHere,
@@ -404,12 +410,13 @@ export function createProtected(deps: ProtectedDeps): Protected {
     const out = await withMainKey(key, addressOfKey, (main) => signCall(main, { chainId, keeper, data: s.data, ...good }));
     if (!out.ok) return refuse(KEY_WORDS[out.failure]);
     if (gone()) return refuse(OTHER);
-    const gift = short(good);
-    if (gift > 0n) {
+    const { much, first } = giftOf(good),
+      give = (from: string) => deps.alone(from, () => byWallet({ chainId, from, to: s.from, data: '0x', value: much }, gone));
+    if (first) {
       const from = wallet.read();
       if (from === null) return refuse(NO_WALLET);
       step('Your everyday wallet gives the main key the network’s fee.');
-      const gave = await deps.alone(from, () => byWallet({ chainId, from, to: s.from, data: '0x', value: gift }, gone));
+      const gave = await give(from);
       if (!gave) return refuse(BUSY);
       if (gave.done && gave.done.result !== 'done') return gave.done;
     }
@@ -422,7 +429,14 @@ export function createProtected(deps: ProtectedDeps): Protected {
       land(s.from);
       return refuse(refusalOf(sent));
     }
-    return settled(s.from, await landing(chainId, hash, handIn, gone));
+    const became = settled(s.from, await landing(chainId, hash, handIn, gone)),
+      from = wallet.read();
+    // What was asked for is done. A wallet that is empty or says no changes nothing about it.
+    if (became === null && much > 0n && !first && from !== null && !gone()) {
+      step('It went through. Your everyday wallet fills up the main key for the next time.');
+      await give(from).catch(() => null);
+    }
+    return became;
   }
 
   // ---- what an order is, as a call to the contract
@@ -647,12 +661,12 @@ export function createProtected(deps: ProtectedDeps): Protected {
     if (!now.ok) return refusalOf(now);
     if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units));
     const gas = nativeCurrency(ready.chainId)?.symbol ?? 'coin',
-      gift = told.by === 'main key' ? short(now.data) : 0n,
+      { much: gift, first } = told.by === 'main key' ? giftOf(now.data) : { much: 0n, first: false },
       reviewed = Object.assign({} as ProtectedReviewed, {
         order,
         signs: told.by,
         fee: { asset: gas, amount: ofUnits(BigInt(now.data.costs), 18) },
-        gift: gift > 0n ? { asset: gas, amount: ofUnits(gift, 18) } : null,
+        gift: gift > 0n ? { asset: gas, amount: ofUnits(gift, 18), first } : null,
         means: order.do === 'protect' || order.do === 'take' || order.do === 'guardians' ? meaning(order, ready.waits.slow) : null,
         waits: told.waits,
         until: Date.now() + REVIEW_MS,
@@ -756,6 +770,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
     // One that is refused, such as a name they gave somebody else, costs the name and never the order.
     for (const one of people) if (one?.name && one.name !== names.read().get(low(one.address))) await deps.call(one.address, one.name);
     if (order.do === 'take') deps.request.set(null);
+    else if (order.do === 'protect') deps.draft.set(null);
     if (order.do !== 'protect') return;
     const { chainId } = s.at;
     for (let n = 0; n < 5; n += 1) {
@@ -851,7 +866,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       map(get(every), (list) =>
         list.flatMap(({ account }): Helped[] => {
           const as = helps(get, account);
-          return as ? [{ as, account }] : [];
+          return as ? [{ ...as, who: { address: account.address, name: get(names).get(low(account.address)) ?? null }, account }] : [];
         }),
       ),
     ),
@@ -912,6 +927,30 @@ export function createProtected(deps: ProtectedDeps): Protected {
       refresh();
       return true;
     },
+    async help(address, name) {
+      const at = place.read(),
+        to = readAddress(address),
+        all = wallets((one) => one.read()).filter((one) => one !== null);
+      if ('refused' in to) return to;
+      if (!has(at) || !at.value) return UNREAD;
+      if (all.length === 0) return NO_WALLET;
+      const { chainId } = at.value,
+        now = await api().look({ chainId, account: to.address, tokens: [] });
+      if (!now.ok) return refusalOf(now);
+      const { state } = now.data;
+      if (!state) return no('protected.none', 'There is no protected account at this address. Ask your friend for the link again.');
+      if (![...state.guardians, state.heir].some((one) => all.some((x) => same(one, x))))
+        return no(
+          'protected.not_named',
+          `This account doesn’t name your wallet ${all[0]}. Tell your friend: on the bad day they would count on a wallet that isn’t yours.`,
+        );
+      const kept = await api().follow({ chainId, account: to.address });
+      if (!kept.ok) return refusalOf(kept);
+      // A name that is refused, because somebody else has it here, costs the name and never the account.
+      if (name.trim()) await deps.call(to.address, name.trim());
+      refresh();
+      return true;
+    },
     async ask(old) {
       const now = await fresh();
       if ('refused' in now) return now;
@@ -944,6 +983,8 @@ export function createProtected(deps: ProtectedDeps): Protected {
       return request;
     },
     mine: deps.request,
+    draft: deps.draft,
+    keep: (draft) => deps.draft.set(draft),
     asked: (request) => asked(textOf(request)),
     async vouch(request) {
       const user = userId.read(),

@@ -223,14 +223,7 @@ export interface ReplayRunResult {
 }
 
 export type ReplayAddressFailure =
-  | 'not_an_address'
-  | 'nothing_there'
-  | 'no_window'
-  | 'too_old'
-  | 'no_answer'
-  | 'unreadable'
-  | 'too_many_waiting'
-  | 'too_often';
+  'not_an_address' | 'nothing_there' | 'no_window' | 'too_old' | 'no_answer' | 'unreadable' | 'too_many_waiting' | 'too_often';
 
 export type ReplayAddressResult =
   | { readonly ok: true; readonly scenario: ReplayScenarioPublic }
