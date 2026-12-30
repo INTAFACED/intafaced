@@ -1,15 +1,62 @@
-const names = {pro:'Linked charts, market breadth',execution:'Three timeframes, order flow',scan:'Compare markets and pick',portfolio:'Exposure, positions, orders and',trading:'Everything for one market',open:'Your positions as live charts',focus:'One large chart, the order',scalp:'Fast candles beside',frames:'One market from the day',majors:'Yours first, then',manage:'Positions and orders first',flow:'Book, tape and order between'};
-const q = () => page.evaluate(() => [...document.querySelectorAll('.boxTabs')].filter(x => x.clientWidth).map(row => { const m = row.querySelector('[data-rest]'); if (m.hidden) return row.scrollWidth > row.clientWidth + 1 ? { box: row.closest('[data-box]').dataset.box, over: row.scrollWidth - row.clientWidth } : null; const b = m.getBoundingClientRect(); return { box: row.closest('[data-box]').dataset.box, head: row.parentElement.offsetWidth, row: row.clientWidth, need: row.scrollWidth, on: row.querySelector('.active').innerText.replace(/\n/g,' '), n: m.innerText, cut: +(Math.max(0, b.right - row.getBoundingClientRect().right, row.getBoundingClientRect().left - b.left)).toFixed(1), named: (() => { const s = row.querySelector('.active > span'); return s.scrollWidth <= s.clientWidth; })(), hit: m.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)) }; }).filter(Boolean));
-await t.go('/trade/futures'); await page.waitForTimeout(800);
-const pick = async (name) => { await page.locator('[data-desks]').click(); await page.waitForTimeout(150); await page.getByText(names[name]).first().click({ timeout: 4000 }); await page.waitForTimeout(400); };
+await t.out(500);
+await page.waitForTimeout(1000);
+await page.goto(`${kit.PUBLIC}/coin/ETH`); await kit.settlePage(page);
+await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().click({timeout:6000});
+await page.getByText('From my wallet',{exact:true}).first().click({timeout:6000});
+await page.getByRole('button',{name:/^Show that it/}).click({timeout:8000});
+await page.getByRole('button',{name:/^Put .* in it$/}).click({timeout:12000});
+await page.waitForTimeout(5000);
+await page.getByRole('tab',{name:'At a price',exact:true}).click({timeout:5000});
+await page.getByRole('textbox',{name:/^You pay/}).fill('50');
+await page.getByRole('button',{name:'−10%',exact:true}).click({timeout:5000});
+await page.getByRole('button',{name:/^Review/}).click({timeout:8000});
+await page.getByRole('button',{name:/^Hold to buy/}).click({delay:1300,timeout:12000});
+await page.waitForTimeout(6000);
+print(await kit.squash(page.locator('.form').filter({visible:true}).last()));
+await page.goto(`${kit.PUBLIC}/money`); await kit.settlePage(page);
+const hand1 = page.getByRole('region',{name:'Move, send, add'});
+await page.getByRole('tab',{name:'People',exact:true}).click({timeout:8000});
+await page.getByRole('button',{name:'By link',exact:true}).click({timeout:5000});
+await page.getByRole('textbox',{name:/In the link/}).fill('5');
+await hand1.getByRole('button',{name:/^Review/}).click({timeout:8000});
+await page.getByRole('button',{name:/^Hold to make/}).click({delay:1300,timeout:12000});
+await hand1.getByText('Not collected yet').first().waitFor({timeout:30000});
+await page.goto(`${kit.PUBLIC}/money`); await kit.settlePage(page);
+const back=page.locator('.money .m-back'); if (await kit.vis(back)) await back.click();
 
-await page.setViewportSize({ width: 1140, height: 900 }); await pick('scan'); await page.waitForTimeout(700); const mine = async () => (await q()).find((r) => r.box === 'ticket1');
-// squeeze the box a few pixels at a time, with the longest words the head can hold
-for (const [words, state] of [['Cross · 1×', ''], ['Isolated · 40×', ''], ['Isolated · 40×', 'Unknown']]) {
-  await page.evaluate(([words, state]) => { const h = document.querySelector('[data-box=ticket1] .ticket > .head'); h.querySelector('.marginFace span').textContent = words; h.querySelector('.probe')?.remove(); if (state) { const s = document.createElement('span'); s.className = 'muted probe'; s.textContent = state; h.querySelector('.grow').after(s); } }, [words, state]);
-  const out = [];
-  for (let w = 300; w >= 190; w -= 5) { await page.evaluate((w) => { let s = document.getElementById('sq') ?? document.head.appendChild(Object.assign(document.createElement('style'), { id: 'sq' })); s.textContent = `[data-box=ticket1]{width:${w}px!important}`; }, w); await page.waitForTimeout(90);
-    const r = await mine(); const over = await page.evaluate(() => { const h = document.querySelector('[data-box=ticket1] .ticket > .head'); return h.scrollWidth - h.clientWidth; });
-    out.push(`${w}:${r ? r.n + (r.cut > 0.5 ? ' CUT' + r.cut : '') + (r.hit ? '' : ' MISS') + (r.named ? '' : ' name…') : 'none'}${over > 0 ? ' HEAD+' + over : ''}`); }
-  print(words, state, out.join(' | ')); }
-await t.snap('squeezed');
+await page.getByRole('tab',{name:'People',exact:true}).click({timeout:6000});
+const look = async (name, sizes, prep) => { for (const [width,height] of sizes) {
+  await page.setViewportSize({width,height}); await page.waitForTimeout(250);
+  print(name, `${width}x${height}`, await page.evaluate((prep) => {
+    const hand=document.querySelector('.money .hand');
+    const more=(q,n)=>{const l=hand.querySelector(q); while(l.children.length<n) {const c=l.firstElementChild.cloneNode(true); c.dataset.copy=1; l.prepend(c);} };
+    if (prep==='many') { more('.pay-list',8); more('.fw-list',6); }
+    if (prep==='mine' && !hand.querySelector('.pay-between')) hand.querySelector('.m-hand').after(window.kept.cloneNode(true));
+    if (prep==='many' ) window.kept ??= (()=>{const c=hand.querySelector('.pay-between').cloneNode(true); c.querySelectorAll('[data-copy]').forEach(x=>x.remove()); return c;})();
+    hand.scrollTop=0;
+    const boxes=[...hand.children].map(x=>{const b=x.getBoundingClientRect(); return `${(x.ariaLabel||x.className).slice(0,16)} ${[b.x,b.y,b.width,b.height].map(Math.round)}`});
+    const bad=[], rows=[...hand.querySelectorAll('.pay-list button, .fw-list button, .m-hand button, .m-hand input, .m-rest button')];
+    for (const r of rows) { r.scrollIntoView({block:'nearest'}); const b=r.getBoundingClientRect();
+      const e=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
+      if (!r.contains(e) && !r.closest('label')?.contains(e)) bad.push((r.innerText||r.ariaLabel||'field').replace(/\s+/g,' ').slice(0,24)); }
+    const end=hand.scrollTop; hand.scrollTop=0;
+    return JSON.stringify({column:[hand.clientHeight,hand.scrollHeight],boxes,tried:rows.length,covered:bad});
+  }, prep));
+  if (globalThis.SNAP!==false) await t.snap(`${name}-${width}x${height}`);
+} };
+await look('many',[[1366,768],[1440,900],[1280,720],[1920,1080],[1100,900],[1000,800]],'many');
+await page.evaluate(()=>document.querySelectorAll('[data-copy]').forEach(x=>x.remove()));
+await page.getByRole('tab',{name:'Withdraw',exact:true}).or(page.getByRole('tab',{name:'Move',exact:true})).first().click({timeout:6000});
+await page.waitForTimeout(400);
+await look('mine',[[1366,768],[1440,900],[1100,900]],'mine');
+await page.evaluate(()=>document.querySelectorAll('.money .hand > .pay-between').forEach(x=>x.remove()));
+await page.reload(); await kit.settlePage(page);
+const back2=page.locator('.money .m-back'); if (await kit.vis(back2)) await back2.click();
+await page.setViewportSize({width:1366,height:768});
+await page.getByRole('tab',{name:'People',exact:true}).click({timeout:8000});
+await page.waitForTimeout(500);
+await t.snap('real-1366x768');
+await page.getByRole('region',{name:'Between you and others'}).getByRole('button',{name:/Your link/}).click({timeout:8000});
+await hand1.getByRole('button',{name:'Take back',exact:true}).waitFor({timeout:10000});
+print('A real press on "Your link" at 1366x768 opens it:', await kit.squash(hand1));
+await t.snap('opened-1366x768');
