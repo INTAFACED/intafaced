@@ -1,4 +1,5 @@
-const x = page.getByRole('dialog').last(), b = x.getByRole('button',{name:'Hold to buy'});
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(1800); await page.mouse.up(); await page.waitForTimeout(15000);
-print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(-450));
-await t.snap('order-sent');
+await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'Stop everything',exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(6000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,900));
+print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | ')));
+await t.snap('stop-before');
