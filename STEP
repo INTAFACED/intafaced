@@ -1,19 +1,10 @@
+await kit.clock('2027-01-13T00:30:00Z');
 const p = B.page;
-await p.getByRole('button',{name:'Ask my friends'}).click({timeout:12000});
-const send = p.getByRole('button',{name:/Send my link|Copy my link/}); await send.waitFor({timeout:30000});
-await p.evaluate(()=>{ navigator.share=(o)=>{window.__shared=o.url;return Promise.resolve();}; navigator.clipboard.writeText=(s)=>{window.__shared=s;return Promise.resolve();}; });
-await send.click(); await p.waitForTimeout(800);
-globalThis.LINK4 = await p.evaluate(()=>window.__shared); print('link', !!LINK4);
-print((await p.locator('body').innerText()).split('\n').filter(l=>/Good until|ran out/.test(l)).join(' / '));
-t = await home('phone'); page = t.page;
-let body = null; const on = async r => { if (/protectedAccount\.vouched/.test(r.url())) body = { text: await r.text().catch(()=>null), type: r.headers()['content-type'] }; };
-page.on('response', on);
-await page.goto(LINK4); await page.getByRole('button',{name:'I heard them read the same letters'}).click({timeout:25000});
-page.off('response', on);
-let bent = 0;
-await page.route(/protectedAccount\.vouched/, route => route.fulfill({ status:200, contentType: body.type, body: body.text.replace(/("claim\\?":\\?")(\d+)/g,(m,x,n)=>{ bent++; return x+(BigInt(n)+1n); }) }));
-await holdIt(page,'Hold to give your word');
-await page.getByText(/has changed since|You signed/).first().waitFor({timeout:30000}).catch(e=>print(kit.why(e)));
-await t.snap('friendA-changed3');
-const b=await page.locator('body').innerText(); print('changed', bent, b.slice(b.lastIndexOf('Signed so far')).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
-await page.unroute(/protectedAccount\.vouched/);
+await p.reload(); await p.waitForTimeout(8000);
+if (!(await p.getByText(/ran out/).first().isVisible().catch(()=>false))) { if (!(await p.getByRole('button',{name:'I lost my main key'}).first().isVisible())) await p.getByRole('button',{name:/Protected money|Something waits/}).first().click({timeout:12000}).catch(e=>print(kit.why(e))); await p.getByRole('button',{name:'I lost my main key'}).first().click({timeout:12000}).catch(e=>print(kit.why(e))); }
+await p.waitForTimeout(5000); await B.snap('ranout2');
+const tail = async () => { const b=await p.locator('body').innerText(); return b.slice(b.lastIndexOf('I lost my main key')).slice(0,800).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'); };
+print(await tail());
+const again = p.getByRole('button',{name:/Ask them again|Ask my friends again|Ask again/});
+print('ask-again buttons', await again.count());
+if (await again.count()) { await again.first().click(); await p.getByRole('button',{name:/Send my link|Copy my link/}).waitFor({timeout:30000}); await p.waitForTimeout(2000); await B.snap('asked-again'); print('AFTER:', await tail()); }
