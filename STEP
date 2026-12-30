@@ -1,3 +1,1 @@
-const tk = page.locator('.boxHost').filter({has: page.getByRole('button',{name:'Buy / Long'})}).first();
-await tk.getByRole('button',{name:'Limit',exact:true}).click(); await page.waitForTimeout(800);
-print((await tk.innerText()).replace(/\n+/g,' ~ ').slice(0,700));
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(Limit|Market)$/.test(b.innerText.trim())).map(b=>b.outerHTML.slice(0,200)+' in '+b.closest('[class]').parentElement.className+' vis='+b.getClientRects().length)));
