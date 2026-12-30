@@ -319,7 +319,7 @@ export function Loses({ lab, no }: { lab: Lab; no: LabNo }): JSX.Element | null 
           </button>
         ) : null}
       </p>
-      {costsNothing ? <p className="dim">On the fewer days nobody loses anything, but the answer has less to go by.</p> : null}
+      {costsNothing ? <p className="dim">On fewer days no idea loses its final check, but the answer has less to go by.</p> : null}
     </div>
   );
 }
