@@ -1780,6 +1780,15 @@ const priceless = but((p) => ({
 /** Whose money in trading is all free, or is not there at all. */
 const free = (value: string) =>
   but((p) => ({ money: { ...p.money!, places: live([{ ...place('trading', 'Trading', value), read: 'known', mayLeave: value, stuck: [] }, place('wallet', 'Your wallet', '60020')] as never) } }));
+/** Whose danger on a coin has a repair of its own, which isn't the half that can be closed there anyway. */
+const repaired = but((p) => ({
+  ...switched(worried(p)),
+  dangers: live([
+    { kind: 'crash', market: 'SOL-PERP', words: 'SOL falls far in a crash', cost: null, title: 'SOL falls far', fix: { do: 'protect', market: 'SOL-PERP', stop: '140', target: 'keep' } },
+    { kind: 'near liquidation', market: 'ETH-PERP', words: 'ETH is 1% from its end', cost: null, title: 'ETH is near its end', fix: { do: 'close', market: 'ETH-PERP', share: '0.25', kind: 'market' } },
+    { kind: 'funding', market: 'BTC-PERP', words: 'BTC costs a lot to hold', cost: null, title: 'BTC costs a lot', fix: null },
+  ] as never),
+}));
 /** Whose move would leave less than their bills outside trading. */
 const dipping = but((p) => ({
   safeMoney: {
@@ -2048,8 +2057,8 @@ const SCREENS: Screen[] = [
     (p) => mac(where === 'mac' ? <Stage trail={[{ k: 'deal', market: 'BTC-PERP', id: 'c2' }]} {...way0} /> : sheet({ k: 'deal', market: 'BTC-PERP', id: 'c2' }), replayed(p)),
   ]),
   ...(['ETH', 'BTC', 'SOL'] as const).flatMap((id): Screen[] => [
-    [`mac coin ${id} in danger`, id, (p) => mac(<Stage trail={[{ k: 'coin', id }]} {...way0} />, switched(worried(p)))],
-    [`phone coin ${id} in danger`, id, (p) => mac(sheet({ k: 'coin', id }), switched(worried(p)))],
+    [`mac coin ${id} in danger`, id, (p) => mac(<Stage trail={[{ k: 'coin', id }]} {...way0} />, repaired(p))],
+    [`phone coin ${id} in danger`, id, (p) => mac(sheet({ k: 'coin', id }), repaired(p))],
   ]),
   ['mac trade that is open', 'BTC', (p) => mac(<Stage trail={[{ k: 'deal', market: 'BTC-PERP', id: null } as never]} {...way0} />, p)],
   ['phone trade that is open', 'BTC', (p) => mac(sheet({ k: 'deal', market: 'BTC-PERP', id: null } as never), p)],
@@ -2167,6 +2176,8 @@ const any =
 const edited = (d: Dest): unknown => d['edit'] ?? (d['popup'] as { edit?: unknown } | null | undefined)?.edit;
 /** Words that mean one thing everywhere. Only a press that opens something is held against them. */
 const MEANS: [RegExp, (d: Dest) => boolean][] = [
+  [/\bcancel it\b/i, any((d) => d.draft?.do === 'cancel')],
+  [/\bclose it\b/i, any((d) => d.draft?.do === 'close')],
   [/\b(Add|Add money.*|Bringing money in.*)$/, is('add')],
   [/\bSending to somebody\b|^(Send|Send to somebody.*|New|Somebody new.*)$/, any(is('people'), is('send'), (d) => d['part'] === 'send')],
   [/^(\? )?Desk keys$/, any((d) => d['popup'] === 'keyGuide')],
@@ -2324,7 +2335,10 @@ async function press(b: HTMLElement): Promise<boolean> {
   act(() => void (takes = b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))));
   look();
   const down = moved;
+  const says = wordsOf(b);
   if (takes) act(() => b.focus());
+  // One that is drawn anew when the keyboard comes is pressed where it stands now.
+  if (!b.isConnected) b = here('button').find((x) => wordsOf(x) === says) ?? b;
   if (!b.isConnected) return true;
   return (
     (await changes(() =>
@@ -2609,9 +2623,11 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       }
     }
     // A press that puts the keyboard somewhere did something too.
-    const went = (): boolean => ![b, document.body, null].includes(document.activeElement as HTMLElement),
+    const went = (): boolean => ![b, document.body, null].includes(document.activeElement as HTMLElement) && wordsOf(document.activeElement!) !== says,
       wait = (ms: number) => changes(() => act(async () => void vi.advanceTimersByTime(ms))),
-      changed = (await press(b)) || (await wait(100)) || went() || (!opened.length && !calls.length && ((await wait(400)) || went()));
+      // What changes by itself as time goes says nothing about the press.
+      later = async (ms: number) => (await wait(ms)) && !(await wait(ms)),
+      changed = (await press(b)) || (await later(100)) || went() || (!opened.length && !calls.length && ((await later(400)) || went()));
     if (/^\S+ Change stop at /.test(says) && !/price\b/i.test(document.activeElement?.closest('[data-label]')?.getAttribute('data-label') ?? document.activeElement?.getAttribute('aria-label') ?? '')) wrong.push(`“${says}” leaves the keyboard elsewhere`);
     // What comes only through a press is held to the laws of a page as well.
     if (!opened.length && !calls.length) {
@@ -2702,7 +2718,6 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     // One that can be chosen is chosen after its press. The phone's picks for a margin aren't yet: #20302.
     if (chosen === 'false' && !opened.length && !calls.length && b.isConnected && !isAway(b) && chosenOf(b) === 'false' && wordsOf(b) === says && !QUIET.test(says) && !/^Most Most, take out/.test(says))
       wrong.push(`“${says}” was pressed and isn’t chosen, with “${typed()}” in the fields`);
-    if (/Trade with it|Sort by traded|^Set auto-close$|Add money$/.test(says)) wrong.push(`DBG ${says} ${changed} ${went()} ${opened.length} ${calls.length} ${moved}`);
     // A plus never says that it takes away, nor a minus that it adds.
     const sign = b.textContent;
     if ((sign === '+' && /\b(Lower|Less|Fewer|Smaller|Down)\b/i.test(says)) || (/^[−–-]$/.test(sign) && /\b(Raise|More|Higher|Bigger|Up)\b/i.test(says))) wrong.push(`“${says}” stands on “${sign}”`);
