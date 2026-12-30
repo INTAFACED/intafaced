@@ -1,8 +1,4 @@
-await t.go('/money'); await page.waitForTimeout(1500);
-await t.go('/follow'); await page.waitForTimeout(4000);
-const main = async () => page.locator('main.fo').innerText();
-print('NOW:', (await main()).split('As large as theirs')[1].slice(0,400));
-print('LIST:', (await main()).split('Whom you looked at')[1]?.slice(0,300));
-await page.goto(new URL('/desk', page.url()).href); await page.waitForTimeout(5000);
-await t.snap('pro');
-print((await page.locator('body').innerText()).match(/(Positions|Orders|History)[\s\S]{0,600}/)?.[0]);
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(1500);
+await page.goto('https://desks.local-test.invalid'); await page.waitForTimeout(6000);
+await t.snap('desks');
+print((await page.locator('body').innerText()).slice(0,1500));
