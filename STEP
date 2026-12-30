@@ -1,5 +1,2 @@
-await page.getByRole('button', {name:'Back'}).first().click(); await t.draws(40);
-await page.getByText('They get').first().click(); await page.keyboard.type('2.50');
-await page.getByPlaceholder('Their @handle').fill(h2).catch(()=>{}); await t.draws(30); await page.getByPlaceholder('Their @handle').press('Enter').catch(()=>{}); await t.draws(30);
-await page.getByRole('button', {name:'Every week'}).click(); await t.draws(30);
-print(await panel()); await t.snap('rep-typed');
+await page.getByRole('button', {name:/^Review/}).first().click(); await t.draws(60); await kit.wait(4000);
+print(await tail(t,'',900)); await t.snap('rep-review');
