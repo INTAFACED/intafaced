@@ -1,5 +1,4 @@
-await page.locator('textarea').fill('Buy BTC on the 1 minute chart when the 14 RSI is above 1, take profit at 3%, stop at 4%');
-await page.getByRole('button', { name: 'Read it back to me' }).click();
-await page.waitForTimeout(8000);
-const txt = async () => (await page.locator('main, body').first().innerText()).replace(/\n+/g, ' / ').slice(0, 1800);
+await page.getByRole('button', { name: 'Yes, test this' }).click();
+await page.waitForTimeout(25000);
+const txt = async () => (await page.locator('main, body').first().innerText()).replace(/\n+/g, ' / ').slice(0, 2500);
 print(await txt());
