@@ -1,6 +1,5 @@
-await global.two.close();
 const log = []; const t0 = Date.now();
-const on = r => { const u = new URL(r.url()); if (/strateg|runs|quant|acting/i.test(u.pathname)) log.push([((Date.now()-t0)/1000).toFixed(1), u.pathname.slice(-50)]); };
-page.on('request', on); await page.waitForTimeout(20000); page.off('request', on);
-const by = {}; for (const [at,p] of log) (by[p] ??= []).push(at); print(JSON.stringify(by));
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').split('Stop it')[1]?.slice(0,400));
+const on = r => { const u = new URL(r.url()); if (/strategyRuns/i.test(u.pathname+u.search)) log.push([((Date.now()-t0)/1000).toFixed(1), u.pathname.split('.').pop()]); };
+page.on('request', on); page.context().on('request', on);
+await page.waitForTimeout(24000); page.off('request', on); page.context().off('request', on);
+print(JSON.stringify(log)); print(await page.evaluate(()=>[document.visibilityState, document.hasFocus()].join()));
