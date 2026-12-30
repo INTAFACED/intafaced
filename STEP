@@ -1,5 +1,8 @@
-seen.length = 0;
-await page.getByRole('button', {name:/No answer yet.*remind laptop|remind laptop/}).first().click(); await kit.wait(4000);
-await t.snap('a-remind-open'); print((await panel(page)) ?? '');
-await page.getByRole('button', {name:'Remind', exact:true}).click(); await kit.wait(6000);
-await t.snap('a-reminded'); print(await panel(page)); print(seen.filter(s=>/remind/.test(s)).join(' ; '));
+globalThis.PA = await home('phone'); await PA.go('/home'); await PA.go('/money'); await PA.settle(); await kit.wait(3000);
+pseen.length = 0;
+await PA.page.getByRole('button', {name:/remind phone/}).first().click(); await kit.wait(4000);
+await PA.snap('remind-open');
+await PA.page.getByRole('dialog').last().getByRole('button', {name:'Remind', exact:true}).click(); await kit.wait(6000);
+await PA.snap('reminded');
+print(await PA.page.getByRole('dialog').last().innerText().then(s=>s.replace(/\n+/g,' | ')));
+print(pseen.join(' ; '));
