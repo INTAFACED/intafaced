@@ -1,10 +1,7 @@
-page.setDefaultTimeout(8000);
-await page.bringToFront();
-await globalThis.cdp3.send('Fetch.continueRequest', { requestId: globalThis.st.held }).catch(e=>print('release: '+e.message));
-await page.waitForTimeout(15000);
-await t.snap('49-woke');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print((a.match(/.{0,300}(went no further|nothing was|Nothing was|meanwhile).{0,200}/i)||[a.slice(-700)])[0]);
-print(globalThis.st.sent);
-await globalThis.cdp3.send('Fetch.disable').catch(()=>{});
-const two=globalThis.two; await two.reload(); await two.waitForTimeout(6000);
-print((await two.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,100}(open order|Wallet orders|Comes next).{0,150}/g));
+await globalThis.two.close().catch(()=>{});
+t = await home('phone'); page = t.page; page.setDefaultTimeout(8000);
+await t.go('/home'); await t.draws(5);
+await page.getByRole('button',{name:/^Wallet orders/}).first().click(); await t.draws(10);
+await t.snap('50-orders-phone');
+print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,40)).filter(x=>/ETH|away|Stop|order|Take|Allow/i.test(x)).slice(0,12));
