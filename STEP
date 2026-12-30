@@ -1,0 +1,8 @@
+try { print('room', String(await kit.room('people-pay')).slice(0,1500)); } catch (e) { print('ROOM', String(e.message).slice(0,2500)); }
+print('ready', await fetch('http://127.0.0.1:4038/ready').then(async (r) => r.status + ' ' + (await r.text()).slice(0,400), (e) => e.message));
+await kit.wait(3000);
+print(await page.evaluate(async () => { const x = await fetch('/api/rooms'); return x.status + ' ' + (await x.text()).slice(0,400); }));
+await t.go('/money');
+print(await t.out(500));
+await t.snap('money');
+print(await kit.pressable(page));
