@@ -1,11 +1,9 @@
 const { h, b, c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
 const moved = async (x) => (await kit.squash(x.page.locator('body'))).match(/Money you moved.*/)?.[0].slice(0,400);
-// the answer to the press is lost, though it went through
-let lost = 0, posts = [];
-await b.page.route(/people-pay\/v1\/.*\/sign$/, async (r) => { posts.push(r.request().url().replace(/.*people-pay/, '')); if (lost++) return r.continue(); await r.fetch(); await r.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ code: 'edge.unanswered', message: 'It may have gone through.', error: 'x' }) }); });
-await b.page.route(/people-pay\/v1\/outcomes/, (r) => globalThis.HOLD ? r.abort() : r.continue()); globalThis.HOLD = true;
-await b.page.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(2500); await b.snap('sure'); print('sure', await top(b));
-await b.page.getByRole('button', { name: /^Hold to pay/ }).last().click({ delay: 1300 }); await kit.wait(4000); await b.snap('lost'); print('lost', await top(b), await kit.pressable(b.page));
-await b.page.reload(); await kit.settlePage(b.page); await kit.wait(2500); await b.snap('lost-reload'); print('after reload', (await kit.squash(b.page.locator('body'))).slice(0, 700));
-globalThis.HOLD = false; await kit.wait(8000); await b.snap('found'); print('found', (await kit.squash(b.page.locator('body'))).slice(0, 700)); print('signs sent', posts);
-await kit.wait(6000); print('b', await moved(b)); await h.page.reload(); await kit.settlePage(h.page); await kit.wait(2500); print('h', await moved(h)); await h.snap('names');
+await b.page.unroute(/people-pay\/v1\/.*\/sign$/);
+P.net = []; b.page.on('response', async (r) => { if (/people-pay\/v1\/(outcomes|.*sign)/.test(r.url())) P.net.push([r.url().replace(/.*people-pay/, ''), r.status(), (await r.text().catch(() => '')).slice(0, 200)]); });
+await b.page.getByRole('button', { name: /Not certain yet/ }).first().tap(); await kit.wait(2000); await b.snap('unsure'); print('page', await top(b), await kit.pressable(b.page));
+const again = b.page.getByRole('button', { name: /again/i }).last();
+if (await again.count()) { await again.tap(); await kit.wait(5000); await b.snap('again'); print('again', await top(b)); await kit.wait(12000); print('later', await top(b)); }
+print(P.net);
+await b.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(b.page); await kit.wait(2000); print('b', await moved(b)); await h.page.reload(); await kit.settlePage(h.page); await kit.wait(2500); print('h', await moved(h)); await h.snap('names');
