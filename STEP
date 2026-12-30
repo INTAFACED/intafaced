@@ -4,7 +4,7 @@ const { STACK_PORTS } = await import(process.cwd() + '/tooling/scripts/local-tes
 globalThis.program = async (k, path, body, method = 'POST') => {
   const text = body === undefined ? '' : JSON.stringify(body), at = String(Math.floor(Date.now() / 1000)), nonce = randomUUID();
   const seal = createHmac('sha256', k.secret ?? '').update(['INTAFACED-REQ-V1', method, path, at, nonce, createHash('sha256').update(text).digest('hex')].join('\n')).digest('hex');
-  const r = await fetch(`http://127.0.0.1:${STACK_PORTS.edge}` + path, { method, headers: { authorization: 'Bearer ' + k.key, 'content-type': 'application/json', 'x-intafaced-request-timestamp': at, 'x-intafaced-request-nonce': nonce, 'x-intafaced-request-signature': seal }, ...(text ? { body: text } : {}) });
+  const r = await fetch(`http://127.0.0.1:${STACK_PORTS.edge}` + path, { method, headers: { authorization: 'Bearer ' + k.key, 'content-type': 'application/json', 'intafaced-version': '2026-11-20', 'x-intafaced-request-timestamp': at, 'x-intafaced-request-nonce': nonce, 'x-intafaced-request-signature': seal }, ...(text ? { body: text } : {}) });
   return { status: r.status, body: await r.json().catch(() => null) };
 };
 await byKey(old, 'buy', false);
