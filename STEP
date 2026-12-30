@@ -1,2 +1,10 @@
-const tx = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
-print((await tx()).match(/Your ideas.{0,300}/)?.[0]);
+await page.getByRole('button', { name: /^Buy BTC on the 1 hour/ }).or(page.getByRole('link', { name: /^Buy BTC on the 1 hour/ })).first().click({ timeout: 5000 });
+await new Promise(r => setTimeout(r, 2500));
+await page.getByRole('button', { name: 'See how it does' }).first().click({ timeout: 5000 });
+await new Promise(r => setTimeout(r, 2500));
+const see = async () => ({ head: await page.locator('.lab-answer h2').first().innerText(), btn: (await page.locator('.lab-answer, main').first().getByRole('button').allInnerTexts()).filter(Boolean).join(' / ') });
+print('real', await see());
+await page.evaluate(() => sessionStorage.setItem('__mode', 'leaving'));
+await new Promise(r => setTimeout(r, 12000));
+print('leaving', await see());
+await t.snap('s-leaving');
