@@ -1,14 +1,17 @@
-const { execSync } = await import('node:child_process');
-await page.getByRole('button', { name: 'No, change the words' }).click().catch(() => undefined);
-await page.waitForTimeout(500);
-try { execSync("pkill -9 -f 'svc-strategy-la[b]/dist/index.js'"); } catch {}
-globalThis.t0 = Date.now();
-let last = '';
-for (let i = 0; i < 120; i++) {
-  const says = (await page.locator('.lab-go').innerText({ timeout: 300 }).catch(() => 'no line')).replace(/\s+/g, ' ');
-  if (says !== last) print(at() + ' ' + says);
-  last = says;
-  await page.waitForTimeout(500);
+let reqs = 0;
+const count = (r) => { if (r.method() === 'POST' && /\/v1\/drafts$/.test(new URL(r.url()).pathname)) reqs++; };
+page.on('request', count);
+for (let i = 0; i < 12; i++) {
+  await page.locator('.lab-ideas .lab-idea').first().click();
+  await page.getByRole('button', { name: 'New idea' }).waitFor();
+  await page.waitForTimeout(i % 3 ? 300 : 2500);
+  reqs = 0;
+  await page.getByRole('button', { name: 'New idea' }).click();
+  await page.locator('.lab-say textarea').fill('Buy BTC when it falls ' + (2 + i) + "% in a day, sell when it's up 2%, stop at 5%");
+  const focus = await page.evaluate(() => document.activeElement?.tagName);
+  await page.keyboard.press('Enter');
+  const ok = await page.getByRole('button', { name: 'Yes, test this' }).waitFor({ timeout: 6000 }).then(() => true, () => false);
+  print(i + ': ' + (ok ? 'read' : 'LOST') + ', asked ' + reqs + ', focus ' + focus + (ok ? '' : ' | ' + (await page.locator('.lab-ask-body').innerText()).slice(-200)));
+  await page.getByRole('button', { name: 'No, change the words' }).click().catch(() => undefined);
 }
-const up = await page.evaluate(async () => (await fetch('/api/lab/health').catch(() => null))?.status);
-print('end ' + at() + ' ' + up);
+page.off('request', count);
