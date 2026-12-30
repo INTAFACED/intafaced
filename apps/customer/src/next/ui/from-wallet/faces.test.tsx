@@ -496,6 +496,31 @@ test('bringing money back names every order that ends with it, and no other', as
   }
 });
 
+// Catches: a button that says "Saved" and saved nothing.
+test('the way home is saved as a file, and when it can’t be made it says why', async () => {
+  const saved: { name: string; text: string }[] = [],
+    made: Blob[] = [];
+  URL.createObjectURL = (it) => `blob:${made.push(it as Blob)}`;
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    saved.push({ name: this.download, text: this.href });
+  });
+  const waits = { items: live([order({})]) },
+    file = { name: 'way-home.txt', type: 'text/plain', text: 'TEST 1. End every order' };
+  for (const face of [<PhoneWalletPlace key="p" />, <GlassWalletPlace key="g" />]) {
+    await show(plugOf(wallet({ ...waits, wayHome: async () => file })), face);
+    expect(box.textContent).toContain('without us');
+    await press('Save the way home');
+    expect(button('Saved')).toBeDefined();
+    expect([saved.at(-1)?.name, await made.at(-1)?.text()]).toEqual([file.name, file.text]);
+    await show(plugOf(wallet({})), <p />);
+    await show(plugOf(wallet({ ...waits, wayHome: async () => ({ refused: 'next.no_wallet', words: 'Open your wallet first.' }) })), face);
+    await press('Save the way home');
+    expect(button('Open your wallet first.')).toBeDefined();
+  }
+  expect(saved).toHaveLength(2);
+  vi.restoreAllMocks();
+});
+
 // Catches: “it allows nothing” where nobody could read what it allows.
 test('a wallet that can’t be read is never said to allow nothing', async () => {
   for (const face of [<PhoneWalletPlace key="p" />, <GlassWalletPlace key="g" />]) {

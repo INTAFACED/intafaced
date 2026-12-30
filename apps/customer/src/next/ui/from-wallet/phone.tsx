@@ -17,7 +17,7 @@ import { Pane } from '../phone/pool.tsx';
 import { useFuelPrice, useNothingThere, useSureWallet, useWalletAct, useWalletOrder, useWalletPlace } from './acts.ts';
 import { haveWords, useTradesFromWallet, useWalletForm, useWalletOrders } from './form.ts';
 import { COSTS, EACH, LASTS, WHY } from './ways.ts';
-import { Asks, Before } from './parts.tsx';
+import { Asks, Before, SaveWayHome } from './parts.tsx';
 import {
   about,
   agreesTo,
@@ -33,6 +33,7 @@ import {
   endsHow,
   endsToo,
   factsOf,
+  GONE,
   fullDay,
   isOver,
   liesApart,
@@ -579,6 +580,11 @@ export function PhoneWalletPlace(): JSX.Element {
           </div>
         </>
       ) : null}
+      <h3>If we’re ever gone</h3>
+      <p className="note">{GONE}</p>
+      <div className="fw-acts nodrag">
+        <SaveWayHome className="press" />
+      </div>
     </div>
   );
 }

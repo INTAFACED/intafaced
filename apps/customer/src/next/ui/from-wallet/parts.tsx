@@ -1,6 +1,8 @@
 /** What the phone and the Mac both show in a review: what the wallet is about to ask, and what is still open from before. */
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
+import { usePlug } from '../columns/kit.tsx';
+import { keep } from '../columns/paper.tsx';
 import { openSays } from './words.ts';
 
 export const Asks = ({ of, times }: { of: readonly (readonly [string, string])[]; times: number }): JSX.Element => (
@@ -23,3 +25,13 @@ export const Before = ({ of }: { of: readonly WalletOrder[] }): JSX.Element => (
     ))}
   </div>
 );
+/** Saves every step home as a file. The same on both faces. */
+export function SaveWayHome({ className }: { className?: string }): JSX.Element {
+  const it = usePlug().fromWallet,
+    [said, tell] = useState('');
+  return (
+    <button type="button" className={className} onClick={() => it && void keep(it.wayHome(), tell)}>
+      {said || 'Save the way home'}
+    </button>
+  );
+}

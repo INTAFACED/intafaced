@@ -223,6 +223,8 @@ export interface FromWallet {
   cut(permit: Pick<Permit, 'asset' | 'for'>, to: Dec): Promise<{ ok: true } | Refused>;
   /** `ends`: every order that they read ends for good with it. Where another one would, nothing goes out. */
   bringBack(ends: readonly string[]): Promise<{ ok: true } | Refused>;
+  /** Every step that ends all of it and brings the money home without us, as a file to keep. */
+  wayHome(): Promise<{ name: string; type: string; text: string } | Refused>;
   /** Ends whatever still buys by itself from the open wallet, in one transaction. `elsewhere`: also what other apps ordered there. Stops of ours stay. */
   endAll(elsewhere: boolean): Promise<{ ok: true } | Refused>;
 }
