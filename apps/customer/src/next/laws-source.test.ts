@@ -1376,6 +1376,7 @@ live/money/activity.ts
   Sent → out
   Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
   To (UTC) → to
+  Rounding → rounding
   To and from sub-accounts, vaults, staking and loans, not cou → apart
   Together → booked
   Total → fees
@@ -1570,16 +1571,18 @@ live/money/months.ts
   .fees → fees
   .funding → funding
   .out → out
+  .coins → add#0:coins | add#1:rounding
   .trading → trading
   .until → sub#0:end | sub#1:was
   .value → worth
-  = → sub#0:end | sub#1:corrected
+  = → add#1:over
   =at → to
   =corrected → sub#0:worth | sub#1:start
   =end → worth
   =pinsOf → made
   =price → asset | t
   =start → value
+  =over → sub#0:end | sub#1:corrected
   What happened since # can’t be told right now. → to
 live/money/moved.ts
   # at → amount
@@ -8118,6 +8121,7 @@ ui/glass/money-lately.tsx
   Went out → out
   What moved lately → many·5 | size | plain#0:more
   You have now It ended with → to | end
+  Rounding → rounding
   Your trades → trading
   move .id → move
   not known network’s free → takes

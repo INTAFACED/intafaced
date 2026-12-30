@@ -147,7 +147,7 @@ function keeping(kept: KeptMonths, next: ReturnType<typeof monthsOf>['next']): K
   for (const one of next.months) if (one.id > (months.at(-1)?.id ?? '')) months.push(one);
   return { opening: kept.opening ?? next.opening, months };
 }
-const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees', 'corrected'] as const;
+const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees', 'rounding', 'corrected'] as const;
 const IN_CENTS = /^-?\d+(\.\d{1,2})?$/;
 /** Every line of every statement is looked at. `expect` is only asked for one that doesn't hold, because asking takes longer than the sum itself. */
 function addUp(all: readonly Statement[]) {
@@ -277,5 +277,80 @@ describe('the months on paper', () => {
     expect(statements[0]!.note).toBe(`What happened since 1 Dec, 00:00 UTC can’t be told right now. ${why}`);
     expect([next, corrected]).toEqual([null, '0']);
     expect(one.read(COARSER, kept, wallet).statements[0]).toMatchObject({ id: '2026-12', running: true, start: kept.months[1]!.end });
+  });
+
+  /** One month from its first moment until now, with exactly this in it. */
+  const oneMonth = (
+    did: Partial<Record<'deposits' | 'withdrawals' | 'apart' | 'trading' | 'funding' | 'fees', string>>,
+    { start, prices, coins = ['ETH'] }: { start: string; prices: string; coins?: readonly string[] },
+  ) => {
+    const [t, now] = [Date.UTC(2026, 11, 3), Date.UTC(2026, 11, 30)];
+    const none = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
+    const parts = { ...none, ...Object.fromEntries(Object.entries(did).map(([line, amount]) => [line, d(amount)])) };
+    const worth = sumOf([d(start), ...Object.values(parts), d(prices)]);
+    const past = {
+      moments: [
+        { t, worth: d(start), ...parts },
+        { t: now, worth, ...none },
+      ],
+      stopped: null,
+      note: null,
+      costs: { coins, price: () => d('1576') },
+    };
+    const read = (at: number, kept = NOTHING_KEPT) =>
+      monthsOf(
+        {
+          ...past,
+          moments: [
+            past.moments[0]!,
+            ...[Math.min(at, NEW_YEAR), at].filter((t, i, all) => t !== all[i - 1]).map((t) => ({ ...past.moments[1]!, t })),
+          ],
+        },
+        kept,
+      );
+    return { read, now };
+  };
+
+  // Catches: $0.99 in fees where exactly $1.00 was paid, because the coins cost a part of a cent more by now (seen on a test machine, 30 Dec 2026).
+  it('never bends what was paid or what came in: a change of price has a line of its own', () => {
+    const did = { deposits: '1.572', withdrawals: '-21.7', fees: '-1' };
+    const { read, now } = oneMonth(did, { start: '10000', prices: '0.0046' });
+    const [december] = read(now).statements;
+    expect(december).toMatchObject({ in: '1.57', out: '-21.7', fees: '-1', funding: '0', trading: '0', coins: '0.01', end: '9978.88' });
+    expect(december!.rounding).toBeUndefined();
+    addUp(read(now).statements);
+
+    const roll = dice(5);
+    for (let k = 0; k < 400; k++) {
+      const any = (size: number) => ((roll() - 0.5) * size).toFixed(6);
+      const paid = { deposits: any(9).replace('-', ''), withdrawals: any(9), apart: any(3), funding: any(2), fees: any(1) };
+      const more = k % 2 ? { trading: any(20) } : {};
+      const [one] = oneMonth({ ...paid, ...more }, { start: '500', prices: k % 3 ? any(4) : '0', coins: k % 3 ? ['ETH'] : [] }).read(
+        now,
+      ).statements;
+      addUp([one!]);
+      const { in: came, out, apart = '0', funding, fees } = one!;
+      expect({ came, out, apart, funding, fees }).toEqual({
+        came: cents(d(paid.deposits)),
+        out: cents(d(paid.withdrawals)),
+        apart: cents(d(paid.apart)),
+        funding: cents(d(paid.funding)),
+        fees: cents(d(paid.fees)),
+      });
+    }
+  });
+
+  // Catches: a cent that nobody can explain, or "Your coins" for somebody who never had one.
+  it('calls the cent that rounding leaves over by its name where no price has a part in it, also in a month that is kept', () => {
+    const { read, now } = oneMonth({ deposits: '10.004', fees: '-0.004', funding: '0.004' }, { start: '100.004', prices: '0', coins: [] });
+    const [december] = read(now).statements;
+    expect(december).toMatchObject({ in: '10', fees: '0', funding: '0', coins: '0', rounding: '0.01', end: '110.01' });
+    addUp([december!]);
+    const { statements, next } = read(Date.UTC(2027, 0, 1, 3));
+    const over = statements.find((one) => one.id === '2026-12')!;
+    expect(over).toMatchObject({ running: false, coins: '0', rounding: '0.01' });
+    const kept = keeping(NOTHING_KEPT, next);
+    expect(sumOf([kept.months[0]!.start, kept.months[0]!.in, kept.months[0]!.coins].map(d))).toBe(d(kept.months[0]!.end));
+    expect(read(Date.UTC(2027, 0, 2), kept).statements.at(-1)).toEqual(over);
   });
 });
