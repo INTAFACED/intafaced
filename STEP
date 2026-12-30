@@ -1,0 +1,105 @@
+// A strategy that trades by itself on TEST money: the calls, and a finished test in the lab.
+const { createRequire } = process.getBuiltinModule('node:module');
+const fs = process.getBuiltinModule('node:fs');
+const crypto = process.getBuiltinModule('node:crypto');
+const G = (globalThis.__proof = {});
+G.page = page;
+G.fs = fs;
+G.wait = (ms) => new Promise((r) => setTimeout(r, ms));
+G.accounts = createRequire(process.cwd() + '/services/svc-protocol/package.json')('viem/accounts');
+page.on('request', (r) => {
+  const bearer = r.headers().authorization;
+  if (bearer?.startsWith('Bearer ')) G.bearer = bearer;
+});
+await page.reload();
+await G.wait(6000);
+G.ask = async (path, body) =>
+  page.evaluate(
+    async ([path, body, bearer]) => {
+      const r = await fetch(path, {
+        method: body ? 'POST' : 'GET',
+        headers: { authorization: bearer, ...(body ? { 'content-type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const text = await r.text();
+      try {
+        return { status: r.status, said: JSON.parse(text) };
+      } catch {
+        return { status: r.status, said: text.slice(0, 500) };
+      }
+    },
+    [path, body ?? null, G.bearer],
+  );
+G.lab = async (path, body) => {
+  const { status, said } = await G.ask(`/api/lab/v1${path}`, body);
+  if (status >= 300) throw new Error(`lab ${path}: ${status} ${JSON.stringify(said).slice(0, 600)}`);
+  return said;
+};
+G.trade = async (what, input, isRead = false) => {
+  const at = `/api/trade/trpc/strategyRuns.${what}`;
+  const { status, said } = isRead ? await G.ask(`${at}?input=${encodeURIComponent(JSON.stringify(input))}`) : await G.ask(at, input);
+  if (status >= 300) throw new Error(`${what}: ${status} ${JSON.stringify(said).slice(0, 600)}`);
+  return said.result.data;
+};
+G.exchange = async (route, body) => {
+  const r = await fetch(kit.here.exchange + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`exchange ${route}: ${r.status} ${(await r.text()).slice(0, 300)}`);
+  return (await r.json()).value;
+};
+print('signed in', Boolean(G.bearer), 'as', user);
+print('can start', await G.trade('now', {}, true).catch((e) => e.message));
+
+
+const saved = JSON.parse(fs.readFileSync(`${kit.here.state}/test-wallet-provider.json`, 'utf8'));
+const find = (one) => {
+  if (one && typeof one === 'object') {
+    if (typeof one.privateKey === 'string' && G.accounts.privateKeyToAccount(one.privateKey).address.toLowerCase() === user) return one.privateKey;
+    for (const part of Object.values(one)) { const got = find(part); if (got) return got; }
+  }
+  return null;
+};
+G.wallet = G.accounts.privateKeyToAccount(find(saved));
+G.sign = ({ EIP712Domain: _, ...types }, typedData) => G.wallet.signTypedData({ ...typedData, types });
+G.room = async (path, body) => {
+  const { status, said } = await G.ask(path, body);
+  if (status >= 300) throw new Error(`${path}: ${status} ${JSON.stringify(said).slice(0, 500)}`);
+  return said;
+};
+const start = {
+  runId: crypto.randomUUID(), owner: user, name: 'TEST TradingView', symbol: 'BTC-PERP', intervalMs: 60_000, money: '3000', orderValue: '4500',
+  stopPercent: '0.3', source: 'alert', testId: null, named: ['interval', 'size'],
+  limits: { maxOrder: '5000', maxOpen: '5000', maxLeverage: '3', dailyLoss: '32', totalLoss: '200', ordersPerMinute: 10, markets: ['BTC-PERP'] },
+};
+let answer = await G.trade('start', start);
+while (answer.sign) {
+  const { actionKey, digest, typedData } = answer.sign;
+  answer = await G.trade('start', { ...start, signed: { actionKey, signature: { digest, signature: await G.sign(typedData.types, typedData), signedBy: user } } });
+}
+print('run', answer.run.state);
+const { key, path, message } = await G.trade('newAlertKey', { runId: start.runId });
+print('address', path, 'the key stands in the message', message.includes(key));
+// As TradingView sends it: from outside, without anybody signed in, and here five times each.
+const origin = new URL(page.url()).origin;
+const fire = async (want) => {
+  const at = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+  const body = message.replace('{{strategy.market_position}}', want).replace('{{timenow}}', at);
+  const all = await Promise.all(Array.from({ length: 5 }, async () => {
+    const r = await fetch(origin + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+    const said = await r.json().catch(() => ({}));
+    return `${r.status} ${said.took ?? said.code}`;
+  }));
+  print(at, want, all.sort());
+};
+const see = async () => { const r = await G.trade('get', { runId: start.runId }, true); print(r.state, r.ended, r.made, r.open, r.signals.map((x) => `${x.target}: ${x.outcome}`)); return r; };
+for (const want of ['long', 'short', 'long', 'short', 'long']) {
+  await fire(want);
+  await G.wait(12_000);
+  if ((await see()).state === 'over') break;
+}
+await fire('long');
+await G.wait(15_000);
+const box = await G.ask(`/api/notify/trpc/notify.list?input=${encodeURIComponent(JSON.stringify({ limit: 20 }))}`);
+print('inbox', JSON.stringify(box.said).slice(0, 1800));
+await page.reload();
+await G.wait(6000);
+await t.snap('after').catch(() => null);
