@@ -1,7 +1,7 @@
-name: Windows Brave Home Search response
+name: Windows Brave Home Search renderer profile
 on:
   push:
-    branches: ['test/windows-brave-home-search']
+    branches: ['test/windows-brave-home-profile']
 permissions:
   contents: read
 

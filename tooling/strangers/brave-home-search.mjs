@@ -1,4 +1,5 @@
 // Separate from the recorded walks. Each test uses a fresh local Windows profile with Brave's own browser defaults.
+import { instrument } from './home-timing.mjs';
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -262,6 +263,32 @@ if (registration?.wallet)
     // Measure event creation, handling and the first frame showing an answer separately.
     await page.addInitScript((selector) => {
       const now = () => Math.round(performance.now());
+      performance.mark('home-clock');
+      window.framesHome = [];
+      if (PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')) {
+        new PerformanceObserver((list) => {
+          for (const f of list.getEntries())
+            window.framesHome.push([
+              Math.round(f.startTime),
+              Math.round(f.duration),
+              Math.round(f.blockingDuration),
+              Math.round(f.renderStart),
+              Math.round(f.styleAndLayoutStart),
+              f.scripts
+                .filter((s) => s.duration > 5)
+                .sort((a, b) => b.duration - a.duration)
+                .slice(0, 6)
+                .map((s) => [
+                  Math.round(s.executionStart),
+                  Math.round(s.duration),
+                  Math.round(s.forcedStyleAndLayoutDuration),
+                  s.invokerType,
+                  s.sourceURL.match(/\/assets\/([\w.-]+\.js)/)?.[1] ?? '',
+                  /^[\w$ .-]{1,70}$/.test(s.sourceFunctionName) ? s.sourceFunctionName : '',
+                ]),
+            ]);
+        }).observe({ type: 'long-animation-frame', buffered: true });
+      }
       const slow = [];
       new PerformanceObserver((list) => {
         for (const e of list.getEntries()) slow.push([Math.round(e.startTime), Math.round(e.duration)]);
@@ -287,6 +314,8 @@ if (registration?.wallet)
       const answers = () => {
         if (!m || m.after || !m.key || now() - m.key > 20000) return;
         const input = document.querySelector(selector);
+        if (document.querySelector('.palette .found[aria-busy=true]')) m.placeholder ??= now();
+        if (document.querySelector('.palette .found:not([aria-busy])')) m.panel ??= now();
         const fields = rows();
         const current = fields.slice(0, 3).map(words).join('|');
         if (current && current !== old && fields.slice(0, 3).some(visible)) m.changed ??= now();
@@ -306,7 +335,7 @@ if (registration?.wallet)
       window.arm = (q) => {
         query = q;
         old = '';
-        m = { start: now(), focus: null, downs: 0, clicks: 0, keys: 0, inputs: 0, trusted: true, missed: 0 };
+        m = { digits: [], start: now(), focus: null, downs: 0, clicks: 0, keys: 0, inputs: 0, trusted: true, missed: 0 };
       };
       window.read = () => {
         const el = document.querySelector(selector);
@@ -382,6 +411,7 @@ if (registration?.wallet)
             m.heard = now();
             requestAnimationFrame(answers);
           }
+          m.digits.push([Math.round(e.timeStamp), now()]);
           m.keys++;
           m.lastKey = Math.round(e.timeStamp);
           m.trusted &&= e.isTrusted;
@@ -389,9 +419,17 @@ if (registration?.wallet)
         true,
       );
       addEventListener(
+        'keyup',
+        (e) => {
+          if (m?.digits.length && e.key.length === 1) m.digits.at(-1)[2] = now();
+        },
+        true,
+      );
+      addEventListener(
         'input',
         (e) => {
           if (m && e.target.matches(selector)) {
+            if (m.digits.length) m.digits.at(-1)[3] = now();
             m.inputs++;
             m.input ??= now();
             m.lastInput = now();
@@ -402,17 +440,15 @@ if (registration?.wallet)
       );
     }, selector);
     // Each pair starts on a new Home document. The second search uses the already loaded results panel.
-    const cases = [
-      ['early', 'withdraw 5'],
-      ['locator', 'withdraw 5'],
-      ['early', 'move 5'],
-      ['early', 'sol'],
-    ];
-    for (const [mode, query] of cases) {
+    for (const trial of [0, 1, 2, 3]) {
+      const mode = 'early',
+        query = 'withdraw 5';
+      const measurements = [];
+      const finish = trial === 0 ? null : await instrument(page, trial);
       await page.goto(customerUrl + '/home', { waitUntil: 'domcontentloaded' });
       const field = page.locator(selector);
       for (const phase of ['cold', 'warm']) {
-        const label = [mode, query, phase].join(' ');
+        const label = [trial, mode, query, phase].join(' ');
         try {
           await page.evaluate((q) => window.arm(q), query);
           const start = Date.now();
@@ -440,6 +476,7 @@ if (registration?.wallet)
           await page.waitForFunction(() => window.done(), null, { timeout: 16000 });
           const m = await page.evaluate(() => window.read());
           report(label, 'clickWall', delivered, JSON.stringify(m));
+          measurements.push(m);
           assert.ok(
             m.hit &&
               m.home &&
@@ -475,6 +512,7 @@ if (registration?.wallet)
           break;
         }
       }
+      if (finish) await finish(measurements);
       assert.deepEqual(await state(), before);
     }
     report('unchanged balances, no orders, positions or fills');
