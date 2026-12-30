@@ -5,7 +5,7 @@ print(await page.evaluate(async (authorization) => {
     return [a.status, await a.json()];
   };
   const out = [];
-  const idea = (i) => ({ name: `idea ${i}`, coin: 'BTC', interval: '4h', from: '2026-10-20', to: '2026-12-28', withoutHeldBack: true });
+  const idea = (i) => ({ name: `idea ${i}`, coin: 'BTC', interval: '4h', from: '2026-10-20', to: '2026-12-19', withoutHeldBack: true });
   let first = await call('/ideas', idea(0));
   for (let n = 0; first[0] === 503 && n < 15; n++) { await new Promise((ok) => setTimeout(ok, 2000)); first = await call('/ideas', idea(0)); }
   out.push(['first', first[0], first[1].error?.message]);
