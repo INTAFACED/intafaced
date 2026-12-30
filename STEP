@@ -34,8 +34,7 @@ const view=st=>[st.positions.map(p=>[p.size,p.markPrice]),st.orders.map(o=>[o.si
 const receipt=async()=> (await d.count()?await kit.squash(d):'').slice(0,480);
 const ledger=async()=>{const st=await state();let q=0n,g=0n,fees=0n;for(const f of st.fills){const a=u(f.amount)*(f.side==='buy'?1n:-1n);q+=a;g-=a*u(f.price);fees+=u(f.venueFee)+u(f.builderFee)}
 print('totals',st.fills.length,s(q),s(g/D),s(fees),s(u('10000')+g/D-fees),st.free,st.summary.equity,st.funding.length,view(st),sent())};
-const before=await state();
-await F.windowsAway(page);const prior=sent();await search('sol orders down 1');print('choices',(await options()).slice(0,3));
-if(!/move/i.test((await options())[0]||''))throw Error('unexpected selection');
-await page.keyboard.press('Enter');await kit.wait(1800);print('review',await receipt());print('other',(await options()).slice(0,2));
-const a=await state();print('order preserved',same(view(before),view(a)),before.fills.length===a.fills.length,prior===sent());await F.windowsAway(page);
+const before=await state();print('before',view(before),await receipt());
+if(!before.orders.some(o=>o.side==='buy'&&o.price==='150.01'))return;
+await F.windowsAway(page);const act=F.cancel(page,'150.01');const r=await F.review(act);print('review',r);if(!r.sends||!/cancel/i.test(r.words))return;
+await yes.click();await kit.wait(1800);print('after',await receipt());await ledger();
