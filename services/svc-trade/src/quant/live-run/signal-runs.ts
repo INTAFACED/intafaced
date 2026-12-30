@@ -55,7 +55,7 @@ const UNSENT_MS = 20_000;
 const AWAY_MS = 24 * 60 * 60 * 1000;
 /** A strategy that says nothing for three candles, and for this long at least, no longer watches its position. */
 const [SILENT_CANDLES, SILENT_MS] = [3, 15 * 60_000];
-/** No process has looked at a run for so long: then nobody has asked its strategy either. */
+/** Its strategy could not be asked for so long: that is no silence of its own. A single look that fails is too short to count. */
 const UNSEEN_MS = 60_000;
 /** A price older than this decides nothing: the exchange stopped telling it. */
 const PRICE_LASTS_MS = 15_000;
@@ -161,9 +161,11 @@ export class SignalRuns {
   /** When each run asked last, and whether its answer is still on its way. */
   private readonly asked = new Map<string, { readonly at: number; isOpen: boolean }>();
   private readonly unanswered = new Set<string>();
+  /** The last look at each run in which its strategy could be asked. */
+  private readonly couldAsk = new Map<string, number>();
   /**
-   * When a look at a run last ended before its strategy could be asked. The first look here counts as one: how long nobody had asked before that, only
-   * whoever looked then knew.
+   * Until when nobody had asked a run's strategy for longer than a moment. The first look here counts as one: how long nobody had asked before that,
+   * only whoever looked then knew.
    */
   private readonly notAsked = new Map<string, number>();
 
@@ -192,8 +194,7 @@ export class SignalRuns {
     if (now.getTime() - (r.heartbeatAt ?? r.startedAt ?? r.createdAt).getTime() > AWAY_MS)
       return void (await this.stop(r, 'service_away', true));
     let mayAsk = false;
-    if (!this.notAsked.has(r.runId) || now.getTime() - (r.heartbeatAt ?? now).getTime() > UNSEEN_MS)
-      this.notAsked.set(r.runId, now.getTime());
+    if (now.getTime() - (this.couldAsk.get(r.runId) ?? 0) > UNSEEN_MS) this.notAsked.set(r.runId, now.getTime());
     try {
       const venue = await this.deps.door.venue();
       const settled = await this.settledEarlier(r, hands);
@@ -218,7 +219,7 @@ export class SignalRuns {
       if (isGone(error)) return this.accountIsGone(r);
       await this.told(r, error);
     } finally {
-      if (!mayAsk) this.notAsked.set(r.runId, now.getTime());
+      if (mayAsk) this.couldAsk.set(r.runId, now.getTime());
     }
   }
 
