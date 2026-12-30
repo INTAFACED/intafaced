@@ -1,4 +1,3 @@
-t = PHT; page = PH; const cp = process.getBuiltinModule('node:child_process');
-print(cp.execSync('find / -name "phone-*.webp" -mmin -40 -not -path "/proc/*" 2>/dev/null | head -5').toString());
+t = PHT; page = PH; 
 globalThis.D = () => page.locator('dialog, [role=dialog]').filter({ visible: true }).last();
-await D().getByRole('button', { name: 'Add', exact: true }).first().click(tm); await S(1500); print(await dlg(700));
+print(await dlg(900)); await D().getByRole('button', { name: 'Add', exact: true }).first().click({ timeout: 4000 }); await S(1500); print(await dlg(900));
