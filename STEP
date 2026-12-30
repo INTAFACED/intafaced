@@ -1,9 +1,6 @@
-for (const m of ['HYPE','NEAR']) await page.getByRole('button',{name:'Follow '+m, exact:true}).filter({visible:true}).first().click();
-await t.settle(); await t.snap('08-followed');
-await page.getByRole('tab',{name:'Home'}).click(); await t.settle();
-await t.snap('09-home-welcome');
-await page.getByRole('button',{name:'Skip',exact:true}).first().click(); await t.settle();
-await t.snap('10-home-skipped');
-await page.reload(); await t.settle(); await t.draws?.(5);
-await t.snap('11-home-reload');
-return await kit.squash(page.locator('body'));
+await page.getByRole('tab',{name:'Markets'}).click(); await t.settle();
+await t.snap('12-markets-after');
+const stars = await page.locator('[aria-label^="Stop following"]').evaluateAll(es=>es.filter(e=>e.checkVisibility()).map(e=>e.getAttribute('aria-label')));
+await page.getByRole('tab',{name:'Home'}).click(); await t.settle(); await kit.wait(8000);
+await t.snap('13-home-later');
+return { stars, tiles: await page.locator('.watch').allInnerTexts(), ls: await page.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>/watch|list/i.test(k)))) };
