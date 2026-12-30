@@ -1,20 +1,12 @@
-await page.addInitScript(() => {
-  const inner = window.fetch; window.__lost2 = []; window.__submits = [];
-  window.fetch = async (...a) => {
-    const u = String(a[0]?.url ?? a[0]); const res = await inner(...a);
-    if (!/\/venue\/submit/.test(u)) return res;
-    const body = String(a[1]?.body ?? '') || (a[0] instanceof Request ? await a[0].clone().text().catch(() => '') : '');
-    const key = /"actionKey":"([^"]*)"/.exec(body)?.[1] ?? '?'; window.__submits.push(key.replace(/0x[0-9a-f]+:/, ''));
-    if (window.__drop2 && !window.__lost2.length && /^close:.*btc-perp/.test(key)) { window.__lost2.push(res.status); throw new TypeError('Failed to fetch'); }
-    return res;
-  };
-});
-await page.evaluate(() => { window.__drop = false; });
-await page.goto(new URL('/home', page.url()).href); await new Promise(r => setTimeout(r, 5000));
-await t.long('BTC', 100, { limit: 40000, stop: false }).catch(e => print('rest', String(e).slice(0, 100)));
-await page.keyboard.press('Enter'); await new Promise(r => setTimeout(r, 1000));
-await t.long('BTC', 100, { stop: false }).catch(e => print('btc', String(e).slice(0, 150)));
-await page.keyboard.press('Enter'); await new Promise(r => setTimeout(r, 1000));
-await t.long('ETH', 100, { stop: false }).catch(e => print('eth', String(e).slice(0, 150)));
-await page.keyboard.press('Enter');
-print('done');
+await new Promise(r => setTimeout(r, 1500));
+await page.getByRole('button', { name: 'Open the desk' }).first().click({ timeout: 6000 }).catch(async () => { await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); });
+await new Promise(r => setTimeout(r, 7000));
+print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/Positions \|[^P]{0,60}/)?.[0]);
+await page.getByRole('button', { name: 'Close all' }).first().click({ timeout: 6000 }); await new Promise(r => setTimeout(r, 2500));
+await page.evaluate(() => { window.__drop2 = true; });
+await page.getByRole('button', { name: /^Confirm close all positions/ }).first().click({ timeout: 5000 });
+await new Promise(r => setTimeout(r, 1200)); await t.snap('ca4-early');
+await new Promise(r => setTimeout(r, 16000));
+print('lost', await page.evaluate(() => JSON.stringify([window.__lost2, window.__submits])));
+await t.snap('ca5');
+print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/Receipt \|.{0,400}/)?.[0]);
