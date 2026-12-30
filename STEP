@@ -1,9 +1,7 @@
-let txt = async (p=page) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
-let btns = async (p=page) => (await p.locator('button:visible').evaluateAll(a=>a.map(b=>(b.innerText||b.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim()+(b.disabled?' (off)':'')).filter(Boolean))).slice(-6);
-const ph = await home('phone'); const p = ph.page;
-await p.getByRole('button',{name:/Test an idea/}).first().click(); await p.waitForTimeout(6000);
-print((await txt(p)).match(/(trades by itself|Your ideas|Buy BTC when).{0,200}/i)?.[0]);
-await p.getByText(/Buy BTC when it falls/).first().click(); await p.waitForTimeout(6000);
-print((await txt(p)).match(/It has made.{0,300}/)?.[0]); print(await btns(p));
-const s = p.getByRole('button',{name:'Stop it'});
-if (await s.count()) { await s.first().click(); await p.waitForTimeout(6000); print((await txt(p)).slice(-900)); print(await btns(p)); await ph.snap('p-stopped'); }
+let txt = async (p) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
+const ph = await open('phone'); const p = ph.page;
+await p.getByRole('button',{name:/Bring its \$1,000.00 back/}).click(); await p.waitForTimeout(9000);
+print((await txt(p)).slice(-700));
+print(await p.locator('button:visible').evaluateAll(a=>a.map(b=>(b.innerText||'').trim()).filter(Boolean).slice(-4)));
+await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(8000);
+print((await txt(p)).match(/(Everything you have.{0,60}|Dollars in trading.{0,30})/g));
