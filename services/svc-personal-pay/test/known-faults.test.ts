@@ -314,8 +314,9 @@ it('what was asked for stays with the person, and nobody else gets a new one bef
   await w.ok(ada, call.ASKS_CREATE, { body: mine });
   await w.ok(ada, call.BILLS_CREATE, { body: ours });
   const share = (await w.ok(ada, call.BILL_READ, { at: { id: ours.id } })).shares[0]?.id ?? '';
-  // Ben has only paid Cem so far. Cem never paid or asked him.
-  await w.send(ben, { to: 'cem', amount: '1' });
+  // Ben has only paid Cem so far, and Cem has it. Cem never paid or asked him.
+  const paid = await w.send(ben, { to: 'cem', amount: '1' });
+  await w.until('Cem to have it', () => w.payment(ben, paid), 'paid');
 
   w.rename(ben, 'ben_two');
   const mallory = await w.person('ben', { dollars: 50 });
