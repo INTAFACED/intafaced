@@ -1,6 +1,12 @@
-let lost = 0;
-await page.route(u=>u.pathname==='/api/v1/venue/submit', async (route)=>{ lost++; try { await route.fetch(); } catch(e) {} return route.abort('connectionreset'); });
-try { print(await t.long('ETH', 100, { stop: 2860 })); } catch(e) { print('ERR '+e.message.slice(0,700)); }
-print('lost: '+lost);
+const found = () => page.locator('.found, .inkbody').filter({ visible: true }).last();
+const txt = async () => (await found().innerText().catch(e=>'(gone)')).replace(/\s+/g,' ').slice(0,500);
+await page.keyboard.press('Escape');
+await t.go('/home'); await page.waitForTimeout(1500);
+for (const q of ['what can hurt me?','am i safe?','will i get liquidated?','what is my leverage?','how much can i withdraw?']) {
+  print('>> '+q); print('ON: '+await t.ask(q));
+  await page.context().setOffline(true); await page.waitForTimeout(15000);
+  print('OFF: '+await txt()); await t.snap('waits-off-'+q.replace(/[^a-z0-9]+/gi,'-'));
+  await page.context().setOffline(false); await page.waitForTimeout(6000);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+}
 print('book: '+await t.book());
-await t.snap('unanswered-order2');
