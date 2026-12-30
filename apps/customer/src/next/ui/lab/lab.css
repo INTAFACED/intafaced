@@ -15,6 +15,23 @@
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas: 'hero ideas' 'past ideas';
 }
+/* Without an answer there is nothing to put beside it: no empty boxes with the names of what is missing. */
+@media (min-width: 1201px) {
+  .glass main.lab.answered.failed {
+    grid-template-columns: minmax(0, 1fr) 384px;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'hero ideas' 'again ideas';
+    & :is(.lab-side, .lab-every, .lab-other, .lab-chart) {
+      display: none;
+    }
+    & .lab-ideas {
+      display: flex;
+    }
+    & .lab-hero > .lab-answer {
+      padding-bottom: 18px;
+    }
+  }
+}
 .glass .lab {
   & .lab-hero {
     grid-area: hero;
@@ -177,7 +194,7 @@
 }
 
 /* ---- what the desktop and the phone share */
-:is(.glass, .ph) :is(.lab-go, .lab-back, .lab-asks, .lab-numbers, .lab-top, .lab-seal, .title) .press {
+:is(.glass, .ph) :is(.lab-go, .lab-back, .lab-asks, .lab-numbers, .lab-top, .lab-seal, .lab-answer, .title) .press {
   width: auto;
   flex: none;
   height: 28px;
@@ -1116,6 +1133,11 @@
     & .press:first-child {
       flex: 1;
     }
+  }
+  & :is(.lab-answer, .lab-asks) .picks .press {
+    height: 44px;
+    flex: 1;
+    justify-content: center;
   }
   & .lab-back .lab-longer {
     order: -2;

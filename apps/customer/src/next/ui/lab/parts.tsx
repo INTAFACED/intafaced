@@ -35,6 +35,7 @@ import {
   pct,
   rateRows,
   minus,
+  offerIn,
   shortDay,
   STEP,
   toldWords,
@@ -194,7 +195,8 @@ function Ask({
 }): JSX.Element {
   const [words, set] = useState(''),
     id = useId(),
-    field = useRef<HTMLInputElement>(null);
+    field = useRef<HTMLInputElement>(null),
+    offer = lab.pine ? null : offerIn(why);
   // Whoever types answers with the same hands. Under a thumb it would only bring the keyboard over the question.
   useEffect(() => {
     if (first && !matchMedia('(pointer: coarse)').matches) field.current?.focus({ preventScroll: true });
@@ -208,7 +210,7 @@ function Ask({
       }}
     >
       <label htmlFor={id}>
-        {about ? (
+        {about && !why.startsWith(`"${about}"`) ? (
           <>
             {line ? `Line ${line}: ` : null}
             <q>{about}</q>{' '}
@@ -216,7 +218,14 @@ function Ask({
         ) : null}
         {why}
       </label>
-      {lab.pine ? null : (
+      {offer ? (
+        <span className="picks">
+          <button type="button" className="press quiet" disabled={lab.busy !== null} onClick={() => lab.answer(about, why, offer)}>
+            {offer.startsWith('$') ? `I mean the coin ${offer.slice(1)}` : `Test it ${offer}`}
+          </button>
+        </span>
+      ) : null}
+      {lab.pine || (offer && !about) ? null : (
         <span className="small-field">
           <input
             ref={field}
@@ -524,10 +533,11 @@ export const Failed = ({ words, ours, lab }: { words: string; ours: boolean; lab
         >
           {lab.busy ? 'Starting the test' : 'Test it again'}
         </button>
-      ) : null}
-      <button type="button" className="press quiet" onClick={() => lab.fresh(lab.now?.words ?? lab.text, lab.now?.idea ?? null)}>
-        Change the words
-      </button>
+      ) : (
+        <button type="button" className="press quiet" onClick={() => lab.fresh(lab.now?.words ?? lab.text, lab.now?.idea ?? null)}>
+          Change the words
+        </button>
+      )}
     </p>
   </div>
 );
@@ -578,20 +588,20 @@ export function Costs({ result: r, test }: { result: LabResult; test: LabTest })
       const [p, q] = [toPixel(a), toPixel(b)].sort((x, y) => x - y) as [number, number];
       return { left: `${((p - lo) / span) * 100}%`, width: `max(1.5px, ${((q - p) / span) * 100}%)` };
     },
-    line = (key: string, name: string, of: Dec, from: Dec, to: Dec, className = ''): JSX.Element => (
+    line = (key: string, name: string, of: Dec, from: Dec, to: Dec, className = '', says = of): JSX.Element => (
       <li key={key} className={className}>
         <span className="name">{name}</span>
         <i aria-hidden>
           <u style={{ left: `${(-lo / span) * 100}%` }} />
           <s className={toneOf(of)} style={bar(from, to)} />
         </i>
-        <span className={`n ${className ? toneOf(of) : ''}`}>{exact(of)}</span>
+        <span className={`n ${className ? toneOf(of) : ''}`}>{exact(says)}</span>
       </li>
     );
   return (
     <ul className="lab-costs">
       {line('gross', 'Before any cost', r.gross, '0', r.gross, 'sum')}
-      {rows.map((one, i) => line(one.key, one.name, one.adds, runs[i]!.from, runs[i]!.to))}
+      {rows.map((one, i) => line(one.key, one.name, one.adds, runs[i]!.from, runs[i]!.to, '', one.says))}
       {line('net', 'What is left', r.net, '0', r.net, 'sum')}
     </ul>
   );

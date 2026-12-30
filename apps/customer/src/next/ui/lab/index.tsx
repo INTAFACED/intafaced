@@ -57,7 +57,7 @@ function Room({ plug, part, door }: { plug: Plug; part: LabPart; door: () => voi
   const lab = useLab(plug, part, door);
   // The room is drawn over the same places in every state, so nothing jumps when the answer comes.
   return (
-    <main className={`lab ${lab.at ? 'answered' : 'asking'}`} data-open data-rolls>
+    <main className={`lab ${lab.at ? 'answered' : 'asking'}${lab.now?.state.is === 'failed' ? ' failed' : ''}`} data-open data-rolls>
       {lab.at ? <Answered lab={lab} /> : <Asking lab={lab} />}
     </main>
   );

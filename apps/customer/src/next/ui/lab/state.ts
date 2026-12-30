@@ -8,7 +8,7 @@ import type { Dec, Known, Live, Plug } from '../../plug.ts';
 import type { LabAnswer, LabDraft, LabIdea, LabNo, LabPart, LabPoint, LabRow, LabSettings, LabStarted, LabTest } from '../../plug/lab.ts';
 import { known } from '../columns/trail.ts';
 import { useKept } from '../columns/kept.ts';
-import { coinIn, isPine } from './words.ts';
+import { chartIn, coinIn, isPine } from './words.ts';
 
 /** What a visitor typed before they went to sign in. It comes back into the field, once, and nothing begins by it. */
 let carried = '';
@@ -208,14 +208,20 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     answer(about: string | null, why: string, words: string): void {
       const w = words.trim();
       if (!w) return;
-      const next = about && text.includes(about) ? text.replace(about, w) : `${text.trim().replace(/[,.;]$/, '')}, ${w}`;
+      const newChart = chartIn(w),
+        old = about ?? (newChart && chartIn(text)),
+        // Said now, so what was chosen beside the sentence before doesn't speak against it.
+        { step, ...others } = settings,
+        chosen = newChart ? others : settings,
+        next = old && text.includes(old) ? text.replace(old, () => w) : `${text.trim().replace(/[,.;]$/, '')}, ${w}`;
+      if (newChart && step) setSettings(others);
       setText(next);
       setDraft(null);
       const open = no?.asks?.filter((one) => !(one.about === about && one.why === why)) ?? [];
       // The last answer closes the round. Reading it again tests nothing.
       if (open.length && no) return setNo({ ...no, asks: open });
       setNo(null);
-      read(next);
+      read(next, chosen);
     },
     yes: (nothingKept?: true): void => {
       if (!draft || busy) return;

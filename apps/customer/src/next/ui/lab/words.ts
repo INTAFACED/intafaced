@@ -2,6 +2,7 @@
 import { abs, add, cmp, isZero, neg, round, sign, sub } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';
+import { centsTo } from '../../base/total.ts';
 import type { Dec, Time } from '../../plug.ts';
 import type { LabCheck, LabKept, LabNumber, LabRates, LabResult, LabRow, LabStep, LabTest, LabTrade, LabVerdict } from '../../plug/lab.ts';
 
@@ -51,7 +52,8 @@ export function missedWords({ skipped, trades, list }: Pick<LabResult, 'skipped'
       : `The money isn’t enough for the size you gave each trade, so ${more}.`;
   return why ? `${more}: ${why}.` : `${more}.`;
 }
-export const costsOf = (r: Pick<LabResult, 'net' | 'gross'>): Dec => sub(r.gross, r.net);
+/** All costs together, in the cents between "Before any cost" and "What is left" as those two are written. */
+export const costsOf = (r: Pick<LabResult, 'net' | 'gross'>): Dec => sub(round(r.gross, 2, 'half-up'), round(r.net, 2, 'half-up'));
 /** What doing nothing would have done: every answer is measured against it. */
 export function heldWords(held: Dec, name: string): string {
   const s = sign(round(held, 2, 'half-up'));
@@ -97,12 +99,14 @@ export const triesWords = (n: number): string =>
 export interface Cost {
   readonly key: string;
   readonly name: string;
-  /** What it adds to the result: "-73.20". */
+  /** What it adds to the result, exactly: "-73.2041". */
   readonly adds: Dec;
+  /** The same in the cents it is written with. */
+  readonly says: Dec;
 }
 export function costRows(r: LabResult, rates: LabRates): readonly Cost[] {
   const c = r.costs;
-  const rows: Cost[] = [
+  const all: Omit<Cost, 'says'>[] = [
     { key: 'fee', name: 'Exchange fees', adds: neg(c.fee) },
     { key: 'app', name: 'INTAFACED’s fee', adds: neg(c.app) },
     { key: 'spread', name: 'Between buyer and seller', adds: neg(c.spread) },
@@ -110,7 +114,13 @@ export function costRows(r: LabResult, rates: LabRates): readonly Cost[] {
     { key: 'late', name: `Arriving ${lateWords(rates.lateMs)} late`, adds: neg(c.late) },
     { key: 'funding', name: sign(c.funding) < 0 ? 'Funding it was paid' : 'Funding it paid', adds: neg(c.funding) },
   ];
-  return rows.filter((one) => !isZero(one.adds) || one.key !== 'app');
+  const rows = all.filter((one) => !isZero(one.adds) || one.key !== 'app'),
+    // Rounded one by one, six costs can come to a cent more than what lies between the first line and the last.
+    cents = centsTo(
+      rows.map((one) => one.adds),
+      neg(costsOf(r)),
+    );
+  return rows.map((one, i) => ({ ...one, says: cents[i]! }));
 }
 /** Where a running sum stands after each cost, for the picture. */
 export function falls(gross: Dec, rows: readonly Cost[]): readonly { readonly from: Dec; readonly to: Dec }[] {
@@ -266,6 +276,15 @@ const CALLED: Readonly<Record<string, string>> = {
   dogecoin: 'DOGE',
   ripple: 'XRP',
 };
+/** What the lab itself proposes in its question, so that it can be pressed instead of typed. */
+export const offerIn = (why: string): string | null => {
+  const [, said, coin] = /Say "([^"]+)" instead|write (\$\w+)/.exec(why) ?? [];
+  return said ?? coin ?? null;
+};
+/** The words that say how long a candle is. Another length takes their place: two of them in one sentence would be a new question. */
+export const chartIn = (text: string): string | null =>
+  /\bon (?:the |a )?(?:\d+[ -]?)?(?:m|min|minutes?|h|hours?|hourly|d|days?|daily)[ -](?:charts?|candles?|timeframe)\b/i.exec(text)?.[0] ??
+  null;
 export function coinIn(text: string, coins: readonly string[]): string | null {
   for (const word of text.match(/[A-Za-z0-9]+/g) ?? []) {
     const named = CALLED[word.toLowerCase()];
