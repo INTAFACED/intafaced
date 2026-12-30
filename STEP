@@ -1,5 +1,21 @@
-await t.long('BTC', 1000);
-print(page.url());
-await t.go('/home'); await t.snap('home');
-print((await page.locator('.glass').first().innerText()).slice(0,1500));
-print(await page.evaluate(() => ({door: !!document.querySelector('.door[data-saying]'), say: document.querySelector('.door-say')?.textContent, who: document.querySelector('.glass > .bar .who')?.textContent})));
+const state = () => page.evaluate(() => {
+  const shown = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display !== 'none' : null; };
+  const d = document.querySelector('.stage.dock'); const cs = d && getComputedStyle(d);
+  const btns = d ? [...d.querySelectorAll('button,a')].filter((b) => b.getBoundingClientRect().width > 0) : [];
+  const hit = btns.filter((b) => { const r = b.getBoundingClientRect(); const x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return x && b.contains(x); }).length;
+  return { projecting: !!document.querySelector('.home[data-projecting]'), live: shown('.glass > .bar .who > span:first-child'), say: shown('.door-say'), doorJoined: getComputedStyle(document.querySelector('.glass .door') ?? document.body).borderTopRightRadius, dock: cs && `${cs.opacity} ${cs.filter} ${cs.pointerEvents}`, dockControls: btns.length, dockHittable: hit };
+});
+const door = page.getByRole('button', { name: 'Open the desk' });
+await t.go('/home');
+await page.mouse.move(700, 450);
+await door.hover(); await page.waitForTimeout(800);
+print('hover desk', await state()); await t.snap('hover-desk');
+await page.mouse.move(700, 450);
+await t.ask('what if bitcoin falls 5%'); await page.waitForTimeout(800);
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+print('projected', await state()); await t.snap('projected');
+await door.hover().catch((e) => print('hover: ' + e.message.split('\n')[0])); await page.waitForTimeout(800);
+print('projected + hover desk', await state()); await t.snap('projected-hover');
+await page.mouse.move(700, 450);
+print((await page.locator('.home').first().innerText()).slice(0, 500));
+print(await page.getByRole('button').evaluateAll((a) => a.map((b) => b.getAttribute('aria-label') || b.textContent).filter((x) => /now|back|close/i.test(x || ''))));
