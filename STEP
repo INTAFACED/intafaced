@@ -1,34 +1,9 @@
-const front = await import(process.cwd()+'/apps/customer/tests/real-app/next-front.mjs');
-const market = 'ETH-PERP';
-const button = (name)=>page.getByRole('button',{name,exact:true});
-async function confirm(act, needs) {
- const check = await front.review(act);
- print(check.words);
- if (!check.sends || !needs.test(check.words)) throw Error('Wrong review');
- await front.send(act);
- const receipt = await front.answer(act);
- print(receipt.words);
- if (receipt.result !== 'accepted') throw Error(receipt.result);
-}
-await page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP');
-await front.fillTicket(page,{market,side:'long',size:'0.1',price:'2950',stop:'2800'});
-const form=page.getByRole('form',{name:'Order for ETH-PERP'});
-await form.getByRole('checkbox',{name:'Post only'}).check();
-await confirm(front.theTrade(page),/post only/i);
-const receipt=page.locator('dialog.review');
-await receipt.getByText('Awaiting fill',{exact:true}).waitFor({timeout:20000});
-print(await receipt.innerText());
-await front.windowsAway(page);
-print(await t.short('BTC',300,{limit:61000,stop:62000}));
-await confirm({page,list:'Open orders',button:button('Cancel all')},/waiting/i);
-await front.windowsAway(page);
-print(await t.long('ETH',600,{stop:2800}));
-print(await t.close('ETH',{half:true}));
-await form.getByRole('button',{name:'limit',exact:true}).click();
-await form.getByRole('checkbox',{name:'Reduce only'}).check();
-await form.getByRole('textbox',{name:'Limit price'}).fill('3200');
-await confirm(front.theTrade(page),/3,200/);
-await front.windowsAway(page);
-print(await t.short('BTC',300,{limit:61000,stop:62000}));
-await confirm({page,list:'Positions',button:button('Close all')},/waiting close/i);
-print(await receipt.innerText());
+// The hour of the first funding rate of every listed coin, which is when trading there began.
+const ask = async (body) => { for (let i = 0; i < 12; i += 1) { try { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }); if (r.ok) return await r.json(); } catch {} await kit.wait(7000); } throw new Error('no answer'); };
+const meta = await ask({ type: 'meta' });
+const names = meta.universe.filter((u) => !u.isDelisted).map((u) => u.name);
+const mine = names.filter((_, i) => i % 3 === 1);
+print('listed', names.length, 'mine', mine.length);
+const out = [];
+for (const coin of mine) { const f = await ask({ type: 'fundingHistory', coin, startTime: 0 }); out.push(`${coin}:${f[0] ? Math.round(f[0].time / 3600000) : 'none'}:${f.length}`); await kit.wait(2400); }
+for (let i = 0; i < out.length; i += 20) print('BEGAN', out.slice(i, i + 20).join(' '));
