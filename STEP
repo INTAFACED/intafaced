@@ -1,14 +1,9 @@
-const ph = await open('phone'); const p = ph.page;
-const read = async()=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
-const seen=[]; p.on('response', async r=>{ if(!/onchain/i.test(r.url())) return; const j=await r.json().catch(()=>null); const walk=(o)=>{ if(Array.isArray(o)) o.forEach(walk); else if(o&&typeof o==='object'){ if(typeof o.state==='string'&&'fill' in o) seen.push(`${o.state}/fill=${o.fill===null?null:'yes'}`); Object.values(o).forEach(walk);} }; walk(j); });
-const d = ()=>p.getByRole('dialog').last();
-await d().getByRole('textbox').first().fill('30'); await p.waitForTimeout(4000);
-await d().getByRole('button',{name:'Review'}).tap(); await p.waitForTimeout(3000);
-const hold = p.getByRole('button',{name:/Hold to/}).filter({visible:true}).last();
-const b = await hold.boundingBox(); const c = await p.context().newCDPSession(p);
-await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2}]}); await p.waitForTimeout(2300); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-let states=[], last='', t0=Date.now(), looked=false;
-while(Date.now()-t0<60000){ await p.waitForTimeout(150); const s=(await d().innerText().catch(()=>'')).replace(/\n+/g,' | '); if(/looking up the amounts/i.test(s)) looked=true; const k=s.match(/(Traded|Looks|Getting|Filled|Bought)[\s\S]{0,200}/)?.[0]||''; if(k&&k!==last){states.push(k); last=k;} if(/You got/.test(s)) break; }
-print(states.join('  >>  '));
-print('looked up:', looked, 'api', JSON.stringify([...new Set(seen)]), seen.length);
-await ph.snap('ph-filled');
+const names = {pro:'Linked charts, market breadth',execution:'Three timeframes, order flow',scan:'Compare markets and pick',portfolio:'Exposure, positions, orders and',trading:'Everything for one market',open:'Your positions as live charts',focus:'One large chart, the order',scalp:'Fast candles beside',frames:'One market from the day',majors:'Yours first, then',manage:'Positions and orders first',flow:'Book, tape and order between'};
+const q = () => page.evaluate(() => [...document.querySelectorAll('.boxTabs')].filter(x => x.clientWidth).map(row => { const m = row.querySelector('[data-rest]'); if (m.hidden) return row.scrollWidth > row.clientWidth + 1 ? { box: row.closest('[data-box]').dataset.box, over: row.scrollWidth - row.clientWidth } : null; const b = m.getBoundingClientRect(); return { box: row.closest('[data-box]').dataset.box, head: row.parentElement.offsetWidth, row: row.clientWidth, need: row.scrollWidth, on: row.querySelector('.active').innerText.replace(/\n/g,' '), n: m.innerText, cut: +(Math.max(0, b.right - row.getBoundingClientRect().right, row.getBoundingClientRect().left - b.left)).toFixed(1), named: (() => { const s = row.querySelector('.active > span'); return s.scrollWidth <= s.clientWidth; })(), hit: m.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)) }; }).filter(Boolean));
+await t.go('/trade/futures'); await page.waitForTimeout(800);
+const pick = async (name) => { await page.locator('[data-desks]').click(); await page.waitForTimeout(150); await page.getByText(names[name]).first().click({ timeout: 4000 }); await page.waitForTimeout(400); };
+let rows = 0, bad = 0;
+for (const name of ["pro", "scan", "trading", "focus", "frames", "manage"]) { await page.setViewportSize({ width: 1140, height: 980 }); await pick(name);
+  for (const w of [1024, 1080, 1140, 1200, 1280, 1366, 1440, 1710]) { await page.setViewportSize({ width: w, height: 980 }); await page.waitForTimeout(550);
+    for (const r of await q()) { rows++; if (r.over || !r.hit || r.cut > 0.5 || !r.named) { bad++; print('BAD', name, w, JSON.stringify(r)); } } } }
+print('rows with a number', rows, 'bad', bad);
