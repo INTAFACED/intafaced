@@ -1,23 +1,17 @@
-globalThis.P = print;
-globalThis.fee = async (sub = null) => JSON.stringify(await X('/builder-fee-approval', { ...acc(user, sub), builder: '0x116d8f7751e72306d499dd61ae826e46a726c632' }));
-globalThis.fills = async (sub = null) => {
-  const all = await X('/fills', { ...acc(user, sub), since: new Date(Date.now() - 72e5).toISOString() });
-  return (Array.isArray(all) ? all : [all]).slice(-8).map((f) => `${f.filledAt?.slice(11, 19)} ${f.symbol} ${f.side} ${f.amount} at ${f.price}: ours ${f.builderFee} = ${((f.builderFee / (f.amount * f.price)) * 1e4).toFixed(3)} bps`).join('\n      ');
-};
+const { execFileSync } = process.getBuiltinModule('node:child_process');
+const fs = process.getBuiltinModule('node:fs');
+const file = 'tooling/profiles/test-owner-values/trade.json';
+const all = JSON.parse(fs.readFileSync(file, 'utf8'));
+P('was ' + all.values.TRADE_USER_VENUE_BUILDER_FEE_BPS.value);
+all.values.TRADE_USER_VENUE_BUILDER_FEE_BPS.value = '2.5';
+fs.writeFileSync(file, JSON.stringify(all, null, 2));
 P('AGREED ' + (await fee()));
-await page.setViewportSize({ width: 1710, height: 980 });
-P('LONG ' + (await t.long('BTC', 2000, { stop: false }).catch((e) => 'x ' + e.message)));
-P('ETH ' + (await t.long('ETH', 1000, { stop: false }).catch((e) => 'x ' + e.message)));
-P('FILLS ' + (await fills()));
-P('BOOK ' + JSON.stringify(await book(user)).slice(0, 900));
-globalThis.startOne = async (pg, words) => {
-  await idea(pg, words);
-  await fill(pg);
-  await pg.waitForTimeout(800);
-  P('ASKS ' + flat(await pg.locator('.alone-start').first().innerText()).slice(0, 900));
-  await pg.locator('.alone-start button[type=submit]').click();
-  await pg.locator('main.lab.trading').waitFor({ timeout: 90000 }).catch(() => undefined);
-  P('RUN ' + flat(await pg.locator('.lab-answer, .alone-start footer').first().innerText()).slice(0, 700));
-};
-await startOne(page, 'Buy BTC on the 1 minute chart when the price is above 100, take profit at 0.05%, stop at 1%');
-P('SUBS ' + JSON.stringify(await X('/sub-accounts', acc(user))).slice(0, 900));
+P('BEFORE ' + (await fills()));
+try {
+  P(String(execFileSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'restart', 'trade'], { encoding: 'utf8', timeout: 240000 })).slice(-900));
+} catch (e) { P('x ' + String(e.stdout).slice(-900) + String(e.stderr).slice(-900)); }
+await page.reload();
+await page.waitForTimeout(6000);
+const seen = page.waitForResponse((r) => r.url().includes('/venue/status'), { timeout: 30000 }).then((r) => r.json()).catch((e) => String(e));
+await page.reload();
+P('ASKED NOW ' + JSON.stringify((await seen)?.builder ?? (await seen)).slice(0, 300));
