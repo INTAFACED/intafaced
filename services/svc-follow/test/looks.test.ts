@@ -12,7 +12,7 @@ import { Looks } from '../src/looks.js';
 import { Source } from '../src/source.js';
 import { openDatabase, Store, type Sql } from '../src/store.js';
 import { pretendExchange } from './pretend-exchange.js';
-import { holder, machine, NOW, scalper, type Past } from './traders.js';
+import { holder, machine, NOW, scalper, seldom, type Past } from './traders.js';
 
 const {
   holder: HOLDER,
@@ -22,8 +22,8 @@ const {
 const NOBODY = `0x${'9'.repeat(40)}`;
 
 const accountOf = (n: number) => `0x${String(n).padStart(40, '0')}`;
-/** Many who trade the same, for somebody who asks about all of them. */
-const crowd = Array.from({ length: 24 }, (_, n) => [accountOf(n + 1), scalper()] as const);
+/** Many who trade the same few times, for somebody who asks about all of them. */
+const crowd = new Map(Array.from({ length: 25 }, (_, n) => [accountOf(n + 1), seldom()] as const));
 
 let pasts: Map<string, Past>;
 let postgres: LocalPostgres;
@@ -61,7 +61,7 @@ afterEach(async () => {
   exchange.letGo();
   for (const one of running.splice(0)) await one.stop();
   await exchange.close();
-  await sql`TRUNCATE looks, first_readings, readings, bars`;
+  await sql`TRUNCATE looks, first_readings, readings, bars, took`;
 });
 
 /** A busy database: whoever asks when somebody is tried again is answered only once that time has come. */
@@ -251,6 +251,34 @@ it('whoever waits in line sees what is certain, and a wrong address its answer, 
   expect(exchange.asked.filter((one) => one.startsWith('account'))).toHaveLength(3);
 });
 
+// Catches: "it usually takes 3 to 10 minutes", whatever the last ones took, and a moment's answer counted as if it had been read.
+it('whoever waits is told how long the last ones took to be read, and nothing where nobody knows', async () => {
+  const { ask, create, ready } = service();
+  const scalpers = await create('anna', SCALPER);
+  expect(scalpers.progress?.lately).toBeNull();
+  await ready('anna', scalpers.id);
+  // Neither a trader whom nobody can say anything about nor another question about one who is read tells how long a reading takes.
+  await ready('anna', (await create('anna', NOBODY)).id);
+  const again = await create('anna', SCALPER, { terms: { money: '5000' } });
+  expect(again.progress).toMatchObject({ lately: null });
+  await ready('anna', again.id);
+  expect(await sql`SELECT * FROM took`).toHaveLength(1);
+  // What went before it, a day ago and longer ago than the newest five.
+  await sql`UPDATE took SET ms = 61_000`;
+  await sql`INSERT INTO took (at, ms) SELECT now() - make_interval(hours => h), ms FROM (VALUES (1, 245_100), (2, 90_000), (3, 90_000), (4, 200_000), (5, 900_000), (25, 5)) t (h, ms)`;
+  exchange.hold('funding');
+  const waits = await create('boris', HOLDER);
+  expect(waits.progress).toMatchObject({ before: 0, lately: { looks: 5, least: 61, most: 246 } });
+  await sql`DELETE FROM took WHERE at > now() - interval '1 day'`;
+  expect(lookSchema.parse((await ask('boris', 'GET', `/v1/looks/${waits.id}`)).body).progress?.lately).toBeNull();
+  // Whose it was stands nowhere.
+  expect(
+    (await sql`SELECT column_name FROM information_schema.columns WHERE table_schema = 'follow' AND table_name = 'took'`)
+      .map((one) => one.column_name)
+      .sort(),
+  ).toEqual(['at', 'ms']);
+});
+
 // Catches: ten minutes of prices read for a machine about which nothing can be said anyway, with everybody else waiting behind it.
 it('what the trades alone settle is answered at once, before anything slow is read', async () => {
   const { create, ready } = service();
@@ -343,23 +371,22 @@ it('somebody with many looks holds up nobody with one', async () => {
 
 // Catches: one person's twenty-five questions read twice, because what was read for the first ones was dropped before their turn came.
 it('reads each trader once, however many wait in the line', async () => {
-  const { ask, create, ready } = service();
+  const { create, ready } = service();
   exchange.hold('funding');
-  const first = await create('anna', HOLDER);
-  const others: Look[] = [];
-  for (const [address] of crowd) others.push(await create('anna', address));
+  const all: Look[] = [];
+  for (const address of crowd.keys()) all.push(await create('anna', address, { terms: { days: 14 } }));
   await until('all of them to be told', async () => (await sql`SELECT 1 FROM looks WHERE state = 'reading' AND so_far IS NULL`).length, {
     good: (left) => left === 0,
     seconds: 40,
     everyMs: 20,
   });
-  expect((await ask('anna', 'GET', `/v1/looks/${first.id}`)).body).toMatchObject({ state: 'reading' });
+  // Nobody has had their turn: the first of them is still being read.
+  expect((await sql`SELECT 1 FROM looks WHERE state = 'reading'`).length).toBe(crowd.size);
   exchange.letGo();
-  // Those that came first are the ones that were dropped.
-  for (const { id } of others.slice(0, 5)) await ready('anna', id);
+  for (const { id } of all) await ready('anna', id);
   const accounts = exchange.asked.filter((one) => one.startsWith('account'));
-  expect(new Set(accounts).size).toBe(25);
-  expect(accounts).toHaveLength(25);
+  expect(new Set(accounts).size).toBe(crowd.size);
+  expect(accounts).toHaveLength(crowd.size);
 });
 
 // Catches: one trader who can't be read just now, and everybody behind them seeing nothing until they are.
@@ -470,6 +497,12 @@ it('a trader on many markets is read in rounds, and those behind them go in betw
   // The control: the first one isn't done, so without rounds the second one would still wait.
   expect((await sql`SELECT state FROM looks WHERE id = ${first.id}`)[0]).toEqual({ state: 'reading' });
   expect((await ready('anna', first.id)).answer?.left).toBe(EXAMPLES.holder.answer?.left);
+  // All its rounds count, and not only the last one.
+  const [spent] = await sql<
+    { ms: number; longest: number }[]
+  >`SELECT spent_ms AS ms, (SELECT max(ms) FROM took) AS longest FROM looks WHERE id = ${first.id}`;
+  expect(spent?.ms).toBeGreaterThan(0);
+  expect(spent?.longest).toBeGreaterThan(spent?.ms ?? 0);
   // Every piece was asked for once.
   expect(exchange.asked.filter((one) => one === 'funding')).toHaveLength(31 + 10);
 });
