@@ -1,5 +1,7 @@
-globalThis.S=(ms)=>new Promise(k=>setTimeout(k,ms)); globalThis.tm={timeout:9000};
-globalThis.say=async(p=page)=>{const s=(await p.locator('body').innerText()).replace(/\s+/g,' '); const i=s.lastIndexOf('Traded in 24h'); return s.slice(i<0?-1100:i,(i<0?s.length:i+1100))};
-globalThis.toWallet=async(p)=>{ await p.goto(kit.PUBLIC+'/trade',{waitUntil:'domcontentloaded'}); await p.getByText('Ethereum',{exact:true}).first().click(tm); await p.getByRole('button',{name:'Buy',exact:true}).last().click(tm); await p.getByText('From my wallet',{exact:true}).last().click(tm); };
-await toWallet(page); await page.getByRole('button',{name:/Show that it’s your wallet/}).last().click(tm); await S(6000);
-await page.getByRole('button',{name:/Put \$10,000/}).last().click(tm); await S(9000); print(await say()); await t.snap('m1');
+print('in', page.url());
+globalThis.log=[]; globalThis.rpc=[];
+globalThis.holdIt = async (p) => { const b=p.getByRole('button',{name:/^Hold to/}).last(); await b.scrollIntoViewIfNeeded(); const x=await b.boundingBox(); await p.mouse.move(x.x+x.width/2,x.y+x.height/2); await p.mouse.down(); await S(2200); await p.mouse.up() };
+globalThis.review=async(p,amount)=>{ await toWallet(p); await p.getByText('Regularly',{exact:true}).last().click(tm); await p.locator('input[aria-label="0"]:visible, input[placeholder="0"]:visible').last().fill(amount,tm); await p.getByRole('button',{name:/^Review/}).last().click(tm); await p.getByRole('button',{name:/^Hold to/}).last().waitFor({timeout:12000}); await S(1800); };
+globalThis.held=[]; globalThis.hold=false;
+await page.route('**/*', async r=>{ const b=r.request().postData()||''; if(hold && /eth_getTransactionReceipt/.test(b)){ held.push(r); return } if(/eth_send|begun|plans\/repeat/.test(b+r.request().url())) rpc.push((b.match(/eth_send\w+/)||[r.request().url().split('/v1/')[1]])[0]); await r.continue().catch(()=>{}) });
+await review(page,'50'); print((await say()).slice(15,200)); hold=true; await holdIt(page); await S(3500); print('held receipts', held.length, 'calls', rpc.join(' | ')); print((await say()).slice(15,300));
