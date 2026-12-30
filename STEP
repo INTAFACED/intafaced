@@ -1,0 +1,320 @@
+// Synthetic isolated TEST proof for linked cancel review (both directions), Search order-reference lookup,
+// accurate in-flight fill-vs-cancel refusal ("That order already filled."), and History Orders cancel reasons.
+const path = await import('node:path');
+const front = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-front.mjs'));
+
+const venueId = (await (await fetch(`${kit.here.exchange}/venue`)).json()).venue.id;
+const acct = { venueId, owner: String(user).toLowerCase(), subAccount: null };
+
+async function vPost(route, extra = {}) {
+  const r = await fetch(`${kit.here.exchange}${route}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ account: acct, ...extra }),
+  });
+  return (await r.json().catch(() => null))?.value ?? null;
+}
+
+async function setMarkRaw(symbol, price) {
+  const r = await fetch(`${kit.here.exchange}/test/set-mark`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ symbol, price: String(price) }),
+  });
+  return { ok: r.ok, status: r.status };
+}
+
+async function closeOverlays() {
+  const closeBtn = page.getByRole('button', { name: 'Close search' }).first();
+  if (await kit.vis(closeBtn)) {
+    await closeBtn.click();
+    await kit.wait(200);
+  }
+  for (let i = 0; i < 4; i++) {
+    const dlgs = page.locator('[role=dialog], dialog[open]').filter({ visible: true });
+    if (!(await dlgs.count())) break;
+    await page.keyboard.press('Escape');
+    await kit.wait(220);
+  }
+}
+
+async function openOrdersTab() {
+  await closeOverlays();
+  const tab = page.locator('[role="tab"]:visible').filter({ hasText: /^Open orders/ }).first();
+  if (await kit.vis(tab) && (await tab.getAttribute('aria-selected')) !== 'true') {
+    await tab.click();
+    await kit.wait(300);
+  }
+}
+
+async function placeProtectedLimit({ market, side = 'long', size, price, stop }) {
+  await closeOverlays();
+  if (!page.url().includes(`symbol=${market}`)) {
+    await page.goto(`${kit.PUBLIC}/trade/futures?symbol=${market}`);
+    await kit.settlePage(page);
+    await kit.wait(1200);
+  }
+  await front.fillTicket(page, { market, side, size: String(size), price: String(price), stop: String(stop) });
+  await kit.wait(350);
+
+  const permsGranted = [];
+  const form = page.getByRole('form', { name: `Order for ${market}`, exact: true });
+  for (let i = 0; i < 4; i++) {
+    const permBtn = form
+      .locator('.orderAction button.cta[type="button"]')
+      .filter({ hasText: /^(Allow trading|Agree to the fee|Allow stops)/ })
+      .first();
+    if (!(await kit.vis(permBtn))) break;
+    const label = (await permBtn.innerText()).replace(/\s+/g, ' ').trim();
+    await permBtn.click();
+    await kit.wait(1200);
+    for (let w = 0; w < 20; w++) {
+      const busy = await form.locator('.orderAction button').filter({ hasText: /^(Allowing|Agreeing|Waiting)/ }).count();
+      if (!busy && !(await kit.vis(form.locator('.orderAction button.cta[type="button"]').filter({ hasText: label })))) break;
+      await kit.wait(500);
+    }
+    const postPermBook = await kit.venueBook(user);
+    permsGranted.push({ label, ordersAfterPerm: postPermBook.orders.length, positionsAfterPerm: postPermBook.positions.length });
+  }
+
+  const rev = await front.review(front.theTrade(page));
+  if (!rev.sends) throw new Error(`Review refused for ${market} @ ${price}: ${rev.words}`);
+  await page.locator('dialog.review .confirmFoot button').filter({ hasText: /^Confirm/ }).first().click();
+  const ans = await front.answer(front.theTrade(page));
+  await front.windowsAway(page);
+  await kit.wait(800);
+  return { permsGranted, answer: ans };
+}
+
+// 1. Baseline & build check
+await kit.price('SOL', 150);
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=SOL-PERP`);
+await kit.settlePage(page);
+await kit.wait(1500);
+
+print('FIX_BASELINE', JSON.stringify({
+  sha: kit.here.sha,
+  tryAttr: await page.evaluate(() => document.documentElement.dataset.try ?? null),
+  viewport: await page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight })),
+  balances: await vPost('/balances'),
+}));
+
+// 2. Place two protected entries on SOL-PERP (E1 @ 140 stop 135; E2 @ 130 stop 122)
+const e1Place = await placeProtectedLimit({ market: 'SOL-PERP', size: '2', price: '140', stop: '135' });
+const e2Place = await placeProtectedLimit({ market: 'SOL-PERP', size: '3', price: '130', stop: '122' });
+const openBoth = await vPost('/open-orders');
+const e1 = openBoth.find((o) => !o.reduceOnly && Number(o.price) === 140);
+const s1 = openBoth.find((o) => o.reduceOnly && Number(o.trigger?.price) === 135);
+const e2 = openBoth.find((o) => !o.reduceOnly && Number(o.price) === 130);
+const s2 = openBoth.find((o) => o.reduceOnly && Number(o.trigger?.price) === 122);
+if (!e1 || !s1 || !e2 || !s2) throw new Error(`Expected 4 open orders, got: ${JSON.stringify(openBoth)}`);
+
+await openOrdersTab();
+const openOrderRefs = await page.evaluate(() =>
+  [...document.querySelectorAll('table.openOrders tbody tr')].map((tr) => ({
+    ref: tr.dataset.orderRef ?? null,
+    cells: [...tr.cells].map((td) => td.innerText.replace(/\s+/g, ' ').trim()),
+  })),
+);
+print('FIX_TWO_ENTRIES', JSON.stringify({
+  permsGranted: e1Place.permsGranted,
+  e1: { venueOrderId: e1.venueOrderId, venueClientOrderId: e1.venueClientOrderId },
+  s1: { venueOrderId: s1.venueOrderId, venueClientOrderId: s1.venueClientOrderId },
+  e2: { venueOrderId: e2.venueOrderId, venueClientOrderId: e2.venueClientOrderId },
+  s2: { venueOrderId: s2.venueOrderId, venueClientOrderId: s2.venueClientOrderId },
+  openOrderRefs,
+}));
+
+// 3. PROOF #1: Search retrieval by exact venueOrderId, venueClientOrderId, and "cancel <venueOrderId>"
+async function searchOptions(query) {
+  await closeOverlays();
+  await page.keyboard.press('Control+k');
+  const box = page.getByRole('combobox').filter({ visible: true }).last();
+  await box.waitFor({ timeout: 8000 });
+  await box.fill('');
+  await box.pressSequentially(query, { delay: 15 });
+  await kit.wait(600);
+  return page.evaluate(() => {
+    const dlg = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter((e) => e.checkVisibility()).at(-1);
+    return dlg ? [...dlg.querySelectorAll('[role=option]')].filter((e) => e.checkVisibility()).map((e) => e.innerText.replace(/\s+/g, ' ').trim()) : [];
+  });
+}
+
+const byVenueId = await searchOptions(e1.venueOrderId);
+await t.snap('fix-01-search-by-venue-ref');
+const byClientId = await searchOptions(e1.venueClientOrderId);
+const byCancelWaitingRef = await searchOptions(`cancel ${s1.venueOrderId}`);
+await t.snap('fix-02-search-cancel-waiting-ref');
+await closeOverlays();
+
+print('FIX_SEARCH_REFS', JSON.stringify({ byVenueId, byClientId, byCancelWaitingRef }));
+
+// 4. PROOF #2: Direction B — Cancelling waiting stop S1 alone warns parent entry E1 has no auto-sell + shows Order ref & Attached to
+await openOrdersTab();
+await page.locator('table.openOrders tbody tr').filter({ hasText: '135' }).first().getByRole('button', { name: /^Cancel / }).click();
+const dlgStop = page.locator('dialog.review').last();
+await dlgStop.waitFor({ timeout: 10_000 });
+await dlgStop.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first().waitFor({ timeout: 10_000 });
+const stopDetailsToggle = dlgStop.locator('summary').filter({ hasText: /Order details/i }).first();
+if (await kit.vis(stopDetailsToggle)) {
+  await stopDetailsToggle.click();
+  await kit.wait(250);
+}
+const cancelWaitingStopDialog = (await dlgStop.innerText()).replace(/\s+/g, ' ').trim();
+await t.snap('fix-03-cancel-waiting-stop-warning');
+await closeOverlays(); // dismiss without sending
+
+print('FIX_DIR_B_WAITING_STOP_REVIEW', JSON.stringify({ cancelWaitingStopDialog }));
+
+// 5. PROOF #3: Direction A — Select E1 BY ITS ORDER REFERENCE in Search and cancel ONLY E1!
+await searchOptions(e1.venueOrderId);
+// Highlight E1 option (should be top/exact match!) and open Actions -> Cancel it
+const actMenuBtn = page.getByRole('button', { name: /^Actions/i }).first();
+await actMenuBtn.click();
+await kit.wait(300);
+await page.getByRole('option', { name: /Cancel it/i }).or(page.getByRole('button', { name: /Cancel it/i })).first().click();
+
+const dlgE1 = page.locator('dialog.review').last();
+await dlgE1.waitFor({ timeout: 10_000 });
+await dlgE1.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first().waitFor({ timeout: 10_000 });
+const e1DetailsToggle = dlgE1.locator('summary').filter({ hasText: /Order details/i }).first();
+if (await kit.vis(e1DetailsToggle)) {
+  await e1DetailsToggle.click();
+  await kit.wait(250);
+}
+const cancelE1ReviewExpanded = (await dlgE1.innerText()).replace(/\s+/g, ' ').trim();
+await t.snap('fix-04-cancel-entry-linked-review');
+
+await dlgE1.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first().click();
+const cancelE1Ans = await front.answer({ page });
+await t.snap('fix-05-cancel-entry-receipt');
+await front.windowsAway(page);
+await kit.wait(1000);
+
+// Reload & verify persistence
+await page.reload();
+await kit.settlePage(page);
+await kit.wait(1200);
+const postCancelOpen = await vPost('/open-orders');
+const postCancelBal = await vPost('/balances');
+const postCancelHist = await vPost('/order-history', { opts: { fresh: true } });
+
+print('FIX_DIR_A_ENTRY_CANCEL', JSON.stringify({
+  cancelE1ReviewExpanded,
+  cancelE1Ans,
+  remainingOpenOrders: postCancelOpen.map((o) => ({
+    venueOrderId: o.venueOrderId,
+    price: o.trigger?.price ?? o.price,
+    reduceOnly: o.reduceOnly,
+    waitsForEntry: o.waitsForEntry ?? false,
+    locked: o.locked,
+  })),
+  balances: postCancelBal,
+  s1InHistory: postCancelHist.find((h) => h.order.venueOrderId === s1.venueOrderId)?.order ?? null,
+}));
+
+// 6. PROOF #4: Clean true in-flight cancel-vs-fill race -> exact "That order already filled."
+await placeProtectedLimit({ market: 'SOL-PERP', size: '2', price: '146', stop: '138' });
+await openOrdersTab();
+await page.locator('table.openOrders tbody tr').filter({ hasText: '146' }).first().getByRole('button', { name: /^Cancel / }).click();
+const dlgRace = page.locator('dialog.review').last();
+await dlgRace.waitFor({ timeout: 10_000 });
+const raceConfirm = dlgRace.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first();
+await raceConfirm.waitFor({ timeout: 10_000 });
+
+let raced = false;
+const raceHandler = async (route) => {
+  if (!raced && route.request().method() === 'POST') {
+    raced = true;
+    await setMarkRaw('SOL-PERP', '145');
+    await kit.wait(400);
+  }
+  await route.continue();
+};
+await page.route('**/api/v1/venue/submit', raceHandler);
+await raceConfirm.click();
+const raceAnswer = await front.answer({ page });
+await page.unroute('**/api/v1/venue/submit', raceHandler);
+await t.snap('fix-06-inflight-already-filled');
+await front.windowsAway(page);
+await kit.wait(1000);
+
+const postRacePos = await vPost('/positions');
+const postRaceOpen = await vPost('/open-orders');
+print('FIX_INFLIGHT_RACE', JSON.stringify({
+  raceAnswer,
+  positions: postRacePos.map((p) => ({ symbol: p.symbol, side: p.side, size: p.size, entryPrice: p.entryPrice })),
+  openOrders: postRaceOpen.map((o) => ({
+    venueOrderId: o.venueOrderId,
+    price: o.trigger?.price ?? o.price,
+    reduceOnly: o.reduceOnly,
+    waitsForEntry: o.waitsForEntry ?? false,
+  })),
+}));
+
+// 7. Clean up open position & remaining E2, then PROOF #5: History -> Orders plain-English cancel reasons + refs!
+await kit.price('SOL', 150);
+await closeOverlays();
+const posTab = page.locator('[role="tab"]:visible').filter({ hasText: /^Positions/ }).first();
+if (await kit.vis(posTab)) await posTab.click();
+await kit.wait(400);
+const closeAllBtn = page.locator('section.ledger:visible').getByRole('button', { name: 'Close all', exact: true }).first();
+if (await kit.vis(closeAllBtn)) {
+  await closeAllBtn.click();
+  const dlg = page.locator('dialog.review').last();
+  await dlg.waitFor({ timeout: 10_000 });
+  await dlg.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first().click();
+  await front.answer({ page }).catch(() => {});
+  await front.windowsAway(page);
+  await kit.wait(1000);
+}
+
+await openOrdersTab();
+const cancelAllBtn = page.locator('section.ledger:visible').getByRole('button', { name: 'Cancel all', exact: true }).first();
+if (await kit.vis(cancelAllBtn)) {
+  await cancelAllBtn.click();
+  const dlg = page.locator('dialog.review').last();
+  await dlg.waitFor({ timeout: 10_000 });
+  const cancelAllWords = (await dlg.innerText()).replace(/\s+/g, ' ').trim();
+  print('FIX_CANCEL_ALL_SINGLE_REMAINING_REVIEW', JSON.stringify({ cancelAllWords }));
+  await dlg.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first().click();
+  await front.answer({ page }).catch(() => {});
+  await front.windowsAway(page);
+  await kit.wait(1000);
+}
+
+// Inspect History -> Orders tab!
+await closeOverlays();
+const histTab = page.locator('[role="tab"]:visible').filter({ hasText: /^History/ }).first();
+await histTab.click();
+await kit.wait(600);
+const histPanel = page.locator('section.panel:visible').filter({ hasText: /Fills|Orders|Closed trades/ }).last();
+const ordersSubBtn = histPanel.locator('button, [role=tab]').filter({ hasText: /^Orders$/i }).first();
+if (await kit.vis(ordersSubBtn)) {
+  await ordersSubBtn.click();
+  await kit.wait(600);
+}
+const historyOrders = await histPanel.evaluate((el) => {
+  const tbl = el.querySelector('table');
+  if (!tbl) return null;
+  return {
+    headers: [...tbl.querySelectorAll('thead th')].map((th) => th.innerText.trim()),
+    rows: [...tbl.querySelectorAll('tbody tr')].map((tr) => ({
+      ref: tr.dataset.orderRef ?? null,
+      cells: [...tr.cells].map((td) => td.innerText.replace(/\s+/g, ' ').trim()),
+    })),
+  };
+});
+await t.snap('fix-07-history-orders-reasons');
+
+const finalPos = await vPost('/positions');
+const finalOpen = await vPost('/open-orders');
+const finalBal = await vPost('/balances');
+const finalFills = await vPost('/fills', { since: new Date(0).toISOString() });
+print('FIX_HISTORY_AND_FINAL', JSON.stringify({
+  historyOrders,
+  finalPositionsCount: finalPos.length,
+  finalOpenOrdersCount: finalOpen.length,
+  finalBalances: finalBal,
+  finalFills,
+}));
