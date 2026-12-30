@@ -1,10 +1,6 @@
-const p = await open('phone');
-const url = p.page.url(); print(url.replace(/[?].*/, ''));
-const p2 = await p.ctx.newPage(); p.page.close().catch(()=>{});
-const cdp = await p.ctx.newCDPSession(p2);
-await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } });
-p.page = p2;
-await p2.goto(url); await p2.waitForTimeout(8000);
-await p.snap('phone-new-page');
-print((await p2.locator('body').innerText()).slice(-700));
+const p = await open('phone'); page = p.page; page.setDefaultTimeout(8000);
+await page.getByRole('button', { name: /Protect your money/ }).first().click();
+await page.waitForTimeout(4000);
+await page.getByRole('button', { name: 'Make my main key' }).click();
+await page.waitForTimeout(10000);
+print((await page.locator('body').innerText()).slice(-1500));
