@@ -47,6 +47,11 @@ const WORDS: readonly (readonly [string, string])[] = [
   // Bands of another line are never those of Bollinger.
   ['(?:the )?(?:upper|lower|middle|top|bottom|mid) (?:keltner|donchian)(?: (?:channel|band|line))?', '@other-band'],
   ['(?:keltner|donchian)(?: (?:channels?|bands?))?(?: \\([^)]*\\))?', '@other-band'],
+  // "At the end of the week" is a day, and not a week later. Which one, nobody said.
+  [
+    '(?:(?:at|by|on|until|before|near) )?(?:the )?(?:end|close|start|beginning|middle|rest) of (?:(?:the|a|each|every|this|that) )?(?:week|month|day|year|session)',
+    '@some-day',
+  ],
   // The length of the candles.
   ['daily(?= close)', '@frame:1:day'],
   ['(\\d+) (minute|hour)(?= close)', '@frame:$1:$2'],

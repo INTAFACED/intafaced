@@ -198,6 +198,7 @@ const TOOK_BACK = '(?:[ ,.]*(?:no wait|no|wait|actually|sorry|or rather|i mean|s
 
 /** The words as the reader of talk sees them. "|" is the end of a line. */
 export function plainText(text: string, names: CoinNames): string {
+  const isShort = /\bshort/i.test(text) && !/\b(?:buy|long)\b/i.test(text);
   let s = names
     .mark(text.replaceAll('\r', ''))
     .replace(/\b1M\b/g, '1 month')
@@ -299,7 +300,11 @@ export function plainText(text: string, names: CoinNames): string {
     )
     .replace(
       new RegExp(`\\b(a |the |any |every )?(?:dip|drop|fall|pullback|pull back|retrace)s?(?: (?:back|down))* to (?=${LINE})`, 'g'),
-      (_, before: string | undefined) => (before === undefined ? 'touches ' : `${before}touch of `),
+      // Whoever only goes short waits for a rise to it, so there a fall to it stays what it is.
+      (all: string, before?: string) => {
+        const isFall = !/pull/.test(all) && isShort;
+        return isFall ? all : before === undefined ? 'touches ' : `${before}touch of `;
+      },
     )
     .replace(/\bb2b\b/g, 'back to back')
     .replace(/(?<=\d)pct\b/g, '%')
@@ -420,6 +425,20 @@ export function plainText(text: string, names: CoinNames): string {
   s = s.replace(
     /\b(?:hold|holding|own|owning|be long|long|keep)((?: (?!from)[^ .,;|]+){0,3}) from ((?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?: \w+)?) (?:through|thru|to|until|into) ((?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?: (?:open|close|morning|night|evening|noon))?)/g,
     'buy$1 on $2 , sell on $3',
+  );
+  // "Long Monday 00:00 to Wednesday 00:00" too, where at least one of the two names its hour. "Buy Monday to Friday" can be any of those days.
+  const DAY = '(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)';
+  const TIME = '(?: (?:at )?(?:\\d\\d?:\\d\\d(?: utc)?|\\d\\d?(?: ?[ap]m)?(?: utc)|\\d\\d? ?[ap]m|open|close|midnight|noon)(?: utc)?)';
+  s = s.replace(
+    new RegExp(
+      `\\b(buy|long|hold|holding)((?: (?!from)[^ .,;|]+){0,3})(?: from| on| every| each)*? (${DAY}${TIME}) (?:through|thru|to|until|till|-) (${DAY}${TIME})(?= [.,;|]| (?:with|stop|use|for|at|and)|$)`,
+      'g',
+    ),
+    'buy$2 on $3 , sell on $4',
+  );
+  s = s.replace(
+    /\b(buy|long|hold|holding)((?: (?:coin_\w+|it|every day|daily|each day|\uE000\w*))*)(?: from| at)*? (\d\d?:\d\d(?: utc)?) (?:through|thru|to|until|till|-) (\d\d?:\d\d(?: utc)?)(?= [.,;|]| (?:with|stop|use|for|every day|daily)|$)/g,
+    'buy$2 at $3 , sell at $4',
   );
   // "Down five in a day, take 3%": beside other percentages a move is one too.
   if (/%/.test(s))

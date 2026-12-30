@@ -241,6 +241,87 @@ describe('a sentence read wrongly is worse than one not read', () => {
   it('and "with $500" beside a "start" is a size', () =>
     expect(words('start with BTC, buy when RSI is below 30, with $500, stop 3%').strategy.size).toEqual({ usd: '500' }));
 
+  // Found by going through one kind of clause after the other. Each of these was read as something else before.
+  it.each([
+    // What has to stay so while it is held ends it, and is nothing the entry needs.
+    [
+      'Buy SOL when RSI goes above 60, hold it as long as RSI stays over 45, stop 5%',
+      'Buy SOL when RSI goes above 60. Sell when RSI is at or below 45, stop 5%',
+    ],
+    [
+      'Buy SOL when RSI goes above 60, stay long while price is above the 20 EMA, stop 5%',
+      'Buy SOL when RSI goes above 60. Sell when price is at or below the 20 EMA, stop 5%',
+    ],
+    [
+      'Short SOL when RSI goes below 40, hold it as long as RSI stays under 55, stop 5%',
+      'Short SOL when RSI goes below 40. Cover when RSI is at or above 55, stop 5%',
+    ],
+    [
+      'BTC long Monday 00:00 UTC to Wednesday 00:00 UTC, stop 5%',
+      'Buy BTC on Monday at 00:00 UTC, sell on Wednesday at 00:00 UTC, stop 5%',
+    ],
+    ['Buy BTC 08:00 UTC to 20:00 UTC, stop 5%', 'Buy BTC at 08:00 UTC, sell at 20:00 UTC, stop 5%'],
+    // A state is no crossing.
+    ['Buy SOL 1d when RSI is below 30 and MACD is positive, stop 5%', 'Buy SOL 1d when RSI is below 30 and MACD is above zero, stop 5%'],
+    [
+      'Buy SOL 1d when RSI is below 30 and MACD is green, stop 5%',
+      'Buy SOL 1d when RSI is below 30 and MACD is above its signal line, stop 5%',
+    ],
+    // What opens is the open, and what closes is the close, whatever was spoken of before.
+    [
+      'Buy BTC when the low is below the 20 EMA and it closes above it, stop 5%',
+      'Buy BTC when the low is below the 20 EMA and the close is above the 20 EMA, stop 5%',
+    ],
+    [
+      'Buy BTC when price is above both the 9 EMA and the 21 EMA, stop 5%',
+      'Buy BTC when price is above the 9 EMA and price is above the 21 EMA, stop 5%',
+    ],
+    [
+      'Buy BTC when volume is 1.5 times the 50 candle average, stop 5%',
+      'Buy BTC when volume is at least 1.5 times its 50 candle average, stop 5%',
+    ],
+    [
+      'Buy BTC on the first red day after three green days, stop 5%',
+      'BTC daily. Buy on the first red candle after three green candles, stop 5%',
+    ],
+    [
+      'Buy ETH when RSI is below 30, trail by 2% after 5% profit, stop 5%',
+      'Buy ETH when RSI is below 30, once it is up 5% trail by 2%, stop 5%',
+    ],
+  ])('one clause: %s', (say, plainly) => expect(meaning(say)).toBe(meaning(plainly)));
+  it('what opens, comes up to a line, is down on the day or trails later is read as that', () => {
+    expect(meaning("Buy BTC when it opens above yesterday's high, stop 5%")).toContain(
+      'the opening price is above the high of the candle before',
+    );
+    expect(meaning('Buy BTC when the close is the highest in 20 days, stop 5%')).toContain(
+      'the highest closing price of the 20 candles before',
+    );
+    expect(meaning('Buy ETH when price comes up to the 50 EMA, stop 5%')).toContain('the high is at or above');
+    expect(meaning('Buy ETH at 9am UTC, stop 5%')).toContain('it is 09:00 UTC');
+    expect(why('Buy ETH every day except Monday, stop 5%')).not.toContain('it was read as');
+    expect(meaning("Buy ETH at 14:00 UTC if it's down on the day, stop 5%")).toContain('below the open of the day so far (UTC)');
+    expect(meaning('Buy ETH when RSI is below 30, once it is up 5% trail by 2%, stop 5%')).toContain(
+      '(the highest price since the entry is at or above 5% above the price at the entry) and (the closing price is more than 2% below the highest price since the entry)',
+    );
+  });
+  it.each([
+    'Buy BTC when RSI is below 30 and sell after RSI has been above 70 for 3 candles, stop 5%',
+    'Buy BTC when RSI is below 30 and sell 3 candles after RSI goes above 70, stop 5%',
+    'Buy BTC when RSI is below 30, sell at the end of the week, stop 5%',
+    'Buy BTC when price drops less than 5% in a day, stop 5%',
+    'Buy BTC when price is less than 2% above the 50 EMA, stop 5%',
+    'Buy BTC when stochastic crosses up below 20, stop 5%',
+    'Buy BTC when the 9 EMA crosses above the 21 EMA, sell when it is below the 50, stop 5%',
+    'Buy BTC 3% below the 20 EMA and sell 3% above it, stop 5%',
+    'Buy ETH when it is up 5% three days in a row, stop 5%',
+    'Buy ETH when it gains 5% after losing 5%, stop 5%',
+    'Buy ETH when RSI is below 30, hold 3 days then sell if RSI is above 50, stop 5%',
+    'Buy ETH when RSI is below 30, sell if RSI is above 50 after 3 days, stop 5%',
+    'Buy ETH when RSI is below 30, stop 5%, target 10% then trail 3%',
+    'Buy ETH when price fails at the 50 EMA, stop 5%',
+    'Short ETH when price drops to the 50 EMA, stop 5%',
+  ])('asked about, and not guessed: %s', (say) => expect(why(say)).not.toContain('it was read as'));
+
   it('the price at the open, the highest low and a closing high are not the usual ones', () => {
     expect(meaning('Buy BTC when the open is above the 6 EMA, stop 5%')).toContain('the opening price is above');
     expect(meaning('Buy BTC when price crosses above the highest low of the last 5 candles, stop 5%')).toContain('the highest low of');
