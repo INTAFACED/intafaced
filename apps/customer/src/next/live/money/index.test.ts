@@ -203,16 +203,25 @@ describe('whose money it is', () => {
   // Catches: a fee nobody could read, or one that somebody else paid, told as a cost of theirs, and one rounded on its way here.
   it('takes over what a transaction cost to the last digit, and only where the list says it', async () => {
     const { costOf } = await load('./lists');
-    const of = (fee: string | undefined, status = 'success') =>
-      costOf({ hash: '0xAB', timestamp: 2, status, transfers: [], native: [], ...(fee ? { fee } : {}) } as never, 'Test', {
-        symbol: 'ETH',
-        decimals: 18,
-      });
+    const of = (fee: string | undefined, status = 'success', from?: string) =>
+      costOf(
+        { from, hash: '0xAB', timestamp: 2, status, transfers: [], native: [], ...(fee ? { fee } : {}) } as never,
+        'Test',
+        {
+          symbol: 'ETH',
+          decimals: 18,
+        },
+        '0xann',
+      );
     expect(of('51830000000123')).toEqual([
       { hash: '0xab', at: 2000, network: 'Test', asset: 'ETH', amount: '0.000051830000000123', failed: false },
     ]);
     expect(of('1', 'failed')).toMatchObject([{ amount: '0.000000000000000001', failed: true }]);
     expect([of('0'), of(undefined)]).toEqual([[], []]);
+    expect(of(undefined, 'success', '0xANN')).toMatchObject([{ amount: null }]);
+    expect(of(undefined, 'success', '0xbob')).toEqual([]);
+    expect(of('1', 'success', '0xbob')).toEqual([]);
+    expect(of('0', 'success', '0xann')).toEqual([]);
   });
 
   // Catches: "$0.00" beside a purchase that cost two cents: its fee of 0.00028 SOL read as dollars (seen on the beta, 25 Dec 2026).

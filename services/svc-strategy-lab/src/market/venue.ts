@@ -18,7 +18,9 @@ const LOOK_MS = 8_000;
 const price = z.string().regex(/^\d+(\.\d+)?$/);
 const signed = z.string().regex(/^-?\d+(\.\d+)?$/);
 const ms = z.number().int();
-const coinsSchema = z.object({ coins: z.array(z.string()) });
+/** `widestStops`: an exchange from before it knew them leaves them out. */
+const coinsSchema = z.object({ coins: z.array(z.string()), widestStops: z.record(z.string(), price).default({}) });
+export type Listed = z.infer<typeof coinsSchema>;
 const marketSchema = z.object({
   coin: z.string(),
   network: z.enum(['mainnet', 'pretend']),
@@ -82,8 +84,8 @@ export class Venue {
   }
 
   /** Every market that is listed now, by the exchange's own names. */
-  async coins(): Promise<readonly string[]> {
-    return (await this.ask('coins', {}, { schema: coinsSchema, within: LOOK_MS })).coins;
+  async coins(): Promise<Listed> {
+    return this.ask('coins', {}, { schema: coinsSchema, within: LOOK_MS });
   }
 
   async market(coin: string, { now }: Urgent = {}): Promise<MarketNow> {
