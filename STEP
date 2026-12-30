@@ -1,8 +1,6 @@
-const t2 = await open('phone'); const p = t2.page;
-await p.getByRole('button', { name: 'Look at it again' }).click({ timeout: 6000 });
-await p.waitForTimeout(5000);
-const again = p.getByRole('button', { name: 'Order it again anyway' });
-if (await again.count()) { await again.click(); await p.waitForTimeout(4000); }
-let x = await p.locator('body').innerText();
-if (!/Permission for/.test(x)) { const r = p.getByRole('button', { name: /^Review/ }); if (await r.count()) { await r.last().click(); await p.waitForTimeout(4000); const a = p.getByRole('button', { name: 'Order it again anyway' }); if (await a.count()) { await a.click(); await p.waitForTimeout(3000);} x = await p.locator('body').innerText(); } }
-print('allowed', await allowed(), x.match(/[^\n]*(allows|Permission for|another app)[^\n]*/g), (await p.getByRole('button').allInnerTexts()).slice(-3));
+const t2 = await open('phone'); await t2.page.getByRole('button', { name: /Close/ }).first().click({ timeout: 4000 }).catch(()=>{});
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /Buy ETH for \$100 at \$1,200/ }).first().evaluate(b=>b.click()).catch(async()=>page.getByText('Buy ETH for $100 at $1,200').first().evaluate(b=>b.click()));
+await page.waitForTimeout(2500);
+print((await page.getByRole('button').allInnerTexts()).filter(s=>/stop|put|take|allow|certain/i.test(s)));
+await t.snap('order-open');
