@@ -2423,7 +2423,7 @@
   .money .vessel.wallet {
     min-height: 122px;
   }
-  .money .spending .v-head {
+  .money :is(.spending, .protected) .v-head {
     height: 46px;
   }
   .money .people .title {
@@ -2442,6 +2442,12 @@
 /* Two lines of people, and the way to all of them. */
 @media (max-height: 940px) {
   .money .p-one:nth-child(n + 4):not(:last-child) {
+    display: none;
+  }
+}
+/* No room for a card of its own: it stands in the bar above, which opens it as well. */
+@media (max-height: 860px) {
+  .money .vessel.protected {
     display: none;
   }
 }
