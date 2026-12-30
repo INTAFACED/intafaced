@@ -1,4 +1,6 @@
 const p = await open('phone'); const page2=p.page;
-print(await page2.getByRole('button').evaluateAll(els=>els.filter(e=>e.offsetParent!==null || e.getClientRects().length).map(e=>e.getAttribute('aria-label')||e.innerText.replace(/\n/g,' ').slice(0,40)).slice(0,60)));
-await page2.goto(new URL('/trade', page2.url()).href); await page2.waitForTimeout(5000);
-print((await page2.locator('body').innerText()).slice(0,300)); print(await p.snap('phone-trade'));
+await page2.getByText('Ethereum',{exact:false}).first().click(); await page2.waitForTimeout(3000);
+await page2.getByRole('button',{name:/^Buy/}).last().click(); await page2.waitForTimeout(3000);
+await page2.getByText('From my wallet',{exact:true}).click(); await page2.waitForTimeout(5000);
+const show=page2.getByRole('button',{name:/Show that it’s your wallet/}); if(await show.count()){await show.click(); await page2.waitForTimeout(5000);}
+print(await p.snap('phone-wallet'));
