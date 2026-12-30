@@ -241,7 +241,7 @@ export class SignalStore {
               SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL)`;
         const others = await tx`
           SELECT run_id FROM trade.quant_signal_runs WHERE holds_account = ${holds} AND NOT (user_id = ${userId} AND run_id = ${runId})`;
-        const byOthers = await tx`SELECT held_by FROM trade.quant_account_holds WHERE account = ${holds} AND held_by <> ${startOf(runId)}
+        const byOthers = await tx`SELECT taken_by FROM trade.quant_account_holds WHERE account = ${holds} AND taken_by <> ${startOf(runId)}
             AND (moves_money OR since >= ${leftBehind(terms.createdAt)})`;
         if (others.length > 0 || byOthers.length > 0) return false;
         // From here on the run itself keeps it.
@@ -301,10 +301,10 @@ export class SignalStore {
       await this.alone(tx, name);
       if (await this.usesIt(tx, account)) return 'used';
       const held = await tx`
-        INSERT INTO trade.quant_account_holds AS h (account, user_id, held_by, moves_money, since)
+        INSERT INTO trade.quant_account_holds AS h (account, user_id, taken_by, moves_money, since)
         VALUES (${name}, ${userId}, ${by}, ${movesMoney}, ${at})
-        ON CONFLICT (account) DO UPDATE SET user_id = EXCLUDED.user_id, held_by = EXCLUDED.held_by, moves_money = EXCLUDED.moves_money, since = EXCLUDED.since
-        WHERE h.held_by = EXCLUDED.held_by OR (h.since < ${leftBehind(at)} AND NOT h.moves_money) OR (${movesMoney} AND (h.held_by = ${WAITING} OR h.since < ${leftBehind(at)}))
+        ON CONFLICT (account) DO UPDATE SET user_id = EXCLUDED.user_id, taken_by = EXCLUDED.taken_by, moves_money = EXCLUDED.moves_money, since = EXCLUDED.since
+        WHERE h.taken_by = EXCLUDED.taken_by OR (h.since < ${leftBehind(at)} AND NOT h.moves_money) OR (${movesMoney} AND (h.taken_by = ${WAITING} OR h.since < ${leftBehind(at)}))
         RETURNING account`;
       return held.length > 0 ? 'held' : 'taken';
     });
@@ -313,19 +313,19 @@ export class SignalStore {
   /** Nothing that was signed for this account may still go through, and the start that was being given it is over. What was left behind goes as well. */
   async letGo(account: RunAccount, { by, at }: { readonly by: string; readonly at: Date }): Promise<void> {
     await this.sql`
-      DELETE FROM trade.quant_account_holds WHERE account = ${nameOf(account)} AND (held_by IN (${by}, ${WAITING}) OR since < ${leftBehind(at)})`;
+      DELETE FROM trade.quant_account_holds WHERE account = ${nameOf(account)} AND (taken_by IN (${by}, ${WAITING}) OR since < ${leftBehind(at)})`;
   }
 
   /** A move that was signed has no answer yet. The account stays taken, and the next press goes on with it. */
   async leaveWaiting(account: RunAccount, by: string): Promise<void> {
-    await this.sql`UPDATE trade.quant_account_holds SET held_by = ${WAITING} WHERE account = ${nameOf(account)} AND held_by = ${by}`;
+    await this.sql`UPDATE trade.quant_account_holds SET taken_by = ${WAITING} WHERE account = ${nameOf(account)} AND taken_by = ${by}`;
   }
 
   /** Whether somebody is at this account right now. A hold that was left behind, or that waits for an answer, is nobody's. */
   async isBeingUsed(account: RunAccount, at: Date): Promise<boolean> {
     const held = await this.sql`
       SELECT account FROM trade.quant_account_holds
-      WHERE account = ${nameOf(account)} AND held_by <> ${WAITING} AND since >= ${leftBehind(at)}`;
+      WHERE account = ${nameOf(account)} AND taken_by <> ${WAITING} AND since >= ${leftBehind(at)}`;
     return held.length > 0;
   }
 
