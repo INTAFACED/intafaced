@@ -1,2 +1,0 @@
-const fs = process.getBuiltinModule('node:fs'); let s = ''; const t = Date.now(); while (Date.now() - t < 480000) { s = fs.readFileSync('/tmp/out.log', 'utf8'); if (/^END/m.test(s)) break; await new Promise((r) => setTimeout(r, 3000)); }
-print(s.replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => !/^\+ (unset|for|env|grep)/.test(l)).slice(-70).join('\n'));
