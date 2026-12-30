@@ -1,2 +1,0 @@
-const tok = ['eyJ' + 'madeUp0123', 'eyJ' + 'madeUp4567', 'madeUp89'].join('.'); const ask = () => page.request.post('https://nobody.local-test.invalid/x', { headers: { authorization: 'Bearer ' + tok } });
-await ask().catch((e) => print(JSON.stringify([String(e).slice(0, 330)]))); await ask();
