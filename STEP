@@ -1,17 +1,1 @@
-let tp = await home('phone'); const p = tp.page;
-await p.addInitScript(() => {
-  window.__ws = []; window.__down = false; const W = window.WebSocket;
-  window.WebSocket = class extends W { constructor(url, pr) { super(window.__down ? 'ws://127.0.0.1:1/' : url, pr); const r = { ws: this, ok: 0, no: 0, data: 0, active: new Set() }; window.__ws.push(r);
-    this.addEventListener('message', (e) => { try { const b = JSON.parse(e.data); if (b.data) r.data++; if (b.op === 'ack') for (const x of b.results || []) x.ok ? r.ok++ : r.no++; } catch {} });
-    const send = this.send.bind(this); this.send = (d) => { try { const f = JSON.parse(d); for (const c of f.channels || []) { const k = [c.ch, c.market, c.interval].join(':'); if (f.op === 'subscribe') r.active.add(k); else if (f.op === 'unsubscribe') r.active.delete(k); } } catch {} return send(d); }; } };
-});
-await p.goto(new URL('/trade/futures', p.url()).href); await p.waitForTimeout(10000);
-const stat = () => p.evaluate(() => { const live = window.__ws.at(-1); const x = document.body.innerText; return { st: live.ws.readyState, on: live.active.size, ok: live.ok, no: live.no, data: live.data, price: x.match(/\$?\b4\d,\d{3}(?:\.\d+)?/)?.[0], old: (x.match(/\d+ (s|min) old/g) || []).length, foot: [...new Set(x.match(/Live prices|Offline[^\n]*|Prices of[^\n]*/g) || [])].slice(0, 2).join(' | ') }; });
-print('before', await stat()); await tp.snap('phone-before');
-await p.evaluate(() => window.__ws.at(-1).ws.close()); await p.waitForTimeout(12000); print('dropped+12', await stat());
-const cut = (r) => r.abort('internetdisconnected');
-await p.route('**/*', cut); await p.context().setOffline(true); await p.evaluate(() => { window.__down = true; window.__ws.at(-1).ws.close(); });
-await p.waitForTimeout(10000); print('offline+10', await stat()); await tp.snap('phone-offline10');
-await p.waitForTimeout(35000); print('offline+45', await stat()); await tp.snap('phone-offline45');
-await p.unroute('**/*', cut); await p.context().setOffline(false); await p.evaluate(() => { window.__down = false; });
-await p.waitForTimeout(15000); print('back+15', await stat()); await p.waitForTimeout(12000); print('back+27', await stat()); await tp.snap('phone-back');
+return await page.evaluate(() => ({ total: window.__ws.reduce((a, r) => ({ ok: a.ok + r.ok, no: a.no + r.no }), { ok: 0, no: 0 }), refused: window.__ws.map((r, i) => r.no ? { i, no: r.no, codes: r.codes, sub: r.sub, unsub: r.unsub } : null).filter(Boolean) }));
