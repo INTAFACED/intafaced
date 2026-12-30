@@ -1,5 +1,5 @@
-const L = await home('laptop'); const p = L.page;
-await p.getByRole('button', { name: /^Follow the trend/ }).click(); await p.waitForTimeout(6000);
-await L.snap('g-laptop-idea2');
-const c = await p.locator('main, body').first().innerText(); print(c.slice(-1200).replace(/\n+/g,' | '));
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).filter(Boolean).slice(-14).join(' || ').replace(/\n/g,' '));
+await page.getByRole('button', { name: /^Test an idea/ }).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /Follow the trend/ }).click(); await page.waitForTimeout(8000);
+await t.snap('g-laptop-idea2');
+print((await page.locator('body').innerText()).slice(-1200).replace(/\n+/g,' | '));
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(Boolean).slice(-10).join(' || ').replace(/\n/g,' '));
