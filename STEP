@@ -1,15 +1,1 @@
-const p = t.page;
-globalThis.auth = {};
-p.on('request', async (r) => { if (!r.url().includes('/api/')) return; const h = await r.allHeaders().catch(() => ({})); if (h.authorization) auth.h = h.authorization; });
-await t.go('/money').catch(() => {}); await kit.wait(3000); await t.go('/home').catch(() => {}); await kit.wait(2000);
-globalThis.call = (method, path, body) => p.evaluate(async ([method, path, body, h]) => {
-  const t0 = performance.now();
-  const r = await fetch('/api/follow' + path, { method, headers: { authorization: h, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  return { status: r.status, ms: Math.round(performance.now() - t0), body: await r.json().catch(() => null) };
-}, [method, path, body, auth.h]);
-const rows = (await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json()).leaderboardRows;
-const all = rows.map((r) => ({ a: r.ethAddress, v: +r.accountValue, ...Object.fromEntries(r.windowPerformances) })).filter((r) => r.v > 20000 && r.v < 2e7 && +r.month.vlm > r.v && +r.month.vlm < 60 * r.v).sort((x, y) => +y.month.roi - +x.month.roi);
-globalThis.people = [0.05, 0.3, 0.15, 0.6, 0.02].map((q) => all[Math.floor(q * all.length)].a);
-globalThis.ids = []; globalThis.asked = Date.now();
-for (const address of people) { const r = await call('POST', '/v1/looks', { address }); ids.push(r.body?.id); print(r.status, r.ms, JSON.stringify(r.body).replace(/0x[0-9a-f]{40}/g, '0x…').slice(0, 300)); }
-print('signed out', await p.evaluate(async () => (await fetch('/api/follow/v1/looks')).status));
+const r = await call('GET', '/v1/looks'); print(new Date().toISOString(), Date.now() - asked, r.ms, JSON.stringify(r.body.looks?.map((l) => [l.state, l.progress?.percent, l.progress?.before, l.says, l.why])));
