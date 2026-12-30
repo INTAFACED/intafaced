@@ -133,8 +133,8 @@ export function ActivityRoom(): JSX.Element {
           one
             ? dayName(one.at)
             : days?.length
-              ? `Made by your trades since ${dateWords(days[0]!.at, { day: 'numeric', month: 'long' })}${until ? `, until ${until}` : ''}`
-              : 'Made by your trades'
+              ? `Your trades and fees since ${dateWords(days[0]!.at, { day: 'numeric', month: 'long' })}${until ? `, until ${until}` : ''}`
+              : 'Your trades and fees'
         }
         figure={figure === null ? gap : <span className={tone(figure)}>{cash(figure, true)}</span>}
       >

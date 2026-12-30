@@ -84,7 +84,7 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
     await expectFront(money, 'next');
     await expect(headline.locator('..').locator('strong')).toHaveText(total, wait);
     await money.getByRole('tab', { name: 'Money', exact: true }).click();
-    const all = money.getByRole('region', { name: 'All your money', exact: true });
+    const all = money.getByRole('region', { name: 'Everything you have', exact: true });
     await expect(all.locator('strong')).toHaveText(total, wait);
     await expect(all.getByRole('button', { name: /^Free in trading/ })).toHaveCount(1, wait);
     expect(toUnits(pool.locked)).toBe(kept);

@@ -266,6 +266,7 @@ interface Slice {
   /** It can be paid to somebody by name, and nowhere else before the network's own coin is there. */ byName?: true;
   /** What may leave of it, where that is a cent less than it is worth: it is said, and nobody is promised that cent. */ leaves?: Dec;
   /** What could leave when its place was last read: nobody promises it now. */ was?: true;
+  /** Nobody holds it: it lies in their own wallet, and no way out of there begins here. */ stays?: true;
   /** The whole sentence, where the name is shorter. */ words?: string;
   /** Beside a copied account: it stands in the list, and has no share of the total. */ aside?: true;
   to: Page;
@@ -330,6 +331,7 @@ function useSlices(): readonly Slice[] {
         name: heldName(byName && p.where === 'wallet' ? { mayLeave: byName.amount } : p, x.why) ?? ALL[p.where],
         amount: x.amount,
         is: 'held',
+        ...(p.where === 'orders' ? { stays: true as const } : {}),
         ...(p.aside ? { aside: p.aside } : {}),
         words: x.words,
         to: placePage(p.where),
@@ -350,10 +352,10 @@ function useSlices(): readonly Slice[] {
     });
   return all.filter((x) => toPixel(x.amount) >= CENT);
 }
-const SAYS = { held: 'held', way: 'coming' } as const,
-  says = ({ is, was, leaves, byName }: Slice, brief: boolean): string =>
+const SAYS = { held: 'held', way: 'coming', stays: 'stays there' } as const,
+  says = ({ is, was, leaves, byName, stays }: Slice, brief: boolean): string =>
     is !== 'free'
-      ? SAYS[is]
+      ? SAYS[stays ? 'stays' : is]
       : byName
         ? `${leaves ? `${cash(leaves)} ` : ''}${brief ? 'by name' : 'can be paid by name'}`
         : `${leaves ? `${cash(leaves)} ` : ''}${was ? 'could' : 'can'} ${brief ? 'go' : 'leave'}`;
@@ -393,9 +395,9 @@ function Total(): JSX.Element {
     },
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
   return (
-    <Pane className="m-total" edge={20} label="All your money">
+    <Pane className="m-total" edge={20} label="Everything you have">
       <div className="m-all">
-        <h2>{had ?? (unread.length ? SOME : 'All your money')}</h2>
+        <h2>{had ?? (unread.length ? SOME : 'Everything you have')}</h2>
         <strong>
           {whole}
           {cents ? <i>{`.${cents}`}</i> : null}
