@@ -1,23 +1,51 @@
+// The finished test, and the run that takes it over: four signatures of the TEST wallet.
 const G = globalThis.__proof;
-const source = 'function onBar(bar, { position }) {\n  return position === "long" ? "short" : "long";\n}\n';
-G.settings = { coin: 'BTC', interval: '1m', size: { usd: '4500' }, stopPercent: '0.3' };
-let draft;
-for (let go = 0; !draft; go += 1) {
-  draft = await G.lab('/drafts', { from: 'code', name: 'TEST turns every minute', text: source, settings: G.settings }).catch((e) => {
-    if (go > 20) throw e;
-    print(e.message.slice(0, 200));
-    return G.wait(8000);
-  });
+let test;
+for (let look = 0; look < 60; look += 1) {
+  test = await G.lab(`/tests/${G.test.testId}`);
+  if (test.state !== 'running') break;
+  await G.wait(5000);
 }
-print('draft', draft.readBack, 'notNamed', draft.notNamed, 'waits', draft.waitSeconds);
-const strategy = await G.lab(`/drafts/${draft.draftId}/confirm`, { hash: draft.hash });
-const day = (ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
-const end = Date.now() + 8 * 60_000;
-let idea;
-while (!idea) idea = await G.lab('/ideas', { name: 'TEST turns every minute', coin: 'BTC', interval: '1m', from: day(2), to: day(1), withoutHeldBack: true }).catch((e) => (/: 503 /.test(e.message) && Date.now() < end ? G.wait(10000) : Promise.reject(e)));
-G.test = await G.lab(`/ideas/${idea.ideaId}/tests`, {
-  strategyId: strategy.strategyId,
-  money: '10000',
-  costs: { venueFeeBps: '4.5', spreadBps: '0.5', slippageBps: '1', delayMs: 2000 },
-});
-print('test', JSON.stringify(G.test).slice(0, 500));
+print('test', test.state, 'real costs', test.trust?.realCosts, 'verdict', test.trust?.verdict, 'net', test.money?.net, 'trades', test.money?.trades);
+const crypto = process.getBuiltinModule('node:crypto');
+const saved = JSON.parse(G.fs.readFileSync(`${kit.here.state}/test-wallet-provider.json`, 'utf8'));
+const find = (one) => {
+  if (one && typeof one === 'object') {
+    if (typeof one.privateKey === 'string' && G.accounts.privateKeyToAccount(one.privateKey).address.toLowerCase() === user) return one.privateKey;
+    for (const part of Object.values(one)) {
+      const got = find(part);
+      if (got) return got;
+    }
+  }
+  return null;
+};
+const key = find(saved);
+if (!key) throw new Error('the TEST wallet of this person is not here');
+const wallet = G.accounts.privateKeyToAccount(key);
+G.start = {
+  runId: crypto.randomUUID(),
+  owner: user,
+  name: 'TEST turns every minute',
+  symbol: 'BTC-PERP',
+  intervalMs: 60_000,
+  money: '3000',
+  orderValue: '4500',
+  stopPercent: '0.3',
+  source: 'strategy',
+  testId: G.test.testId,
+  named: ['interval', 'size'],
+  limits: { maxOrder: '5000', maxOpen: '5000', maxLeverage: '3', dailyLoss: '50', totalLoss: '200', ordersPerMinute: 10, markets: ['BTC-PERP'] },
+};
+let answer = await G.trade('start', G.start);
+const steps = [];
+while (answer.sign) {
+  const { step, actionKey, digest, typedData } = answer.sign;
+  steps.push(step);
+  if (steps.length > 6) throw new Error(`it asks for ever: ${steps}`);
+  const { EIP712Domain: _, ...types } = typedData.types;
+  const signature = await wallet.signTypedData({ ...typedData, types });
+  answer = await G.trade('start', { ...G.start, signed: { actionKey, signature: { digest, signature, signedBy: user } } });
+}
+print('signed', steps.join(', '), '->', answer.run.state, answer.run.made);
+G.account = answer.run.account;
+print(new Date().toISOString());
