@@ -1,2 +1,4 @@
-const p = globalThis.__p, q = globalThis.__q; await kit.wait(20000);
-for (const [n, pg] of [['A', p], ['B', q]]) { const i = await pg.locator('body').innerText(); print(n + ' wallet lines: ' + (i.match(/\$[\d,.]+ (in your wallet|in wallet)/g)||[]).join(' ; ')); const m = i.indexOf('Money you moved'); print(n + ' moved: ' + i.slice(m, m+420).replace(/\n+/g,' / ')); const w = i.indexOf('Where it lies'); print(n+' lies: '+i.slice(w, w+130).replace(/\n+/g,' / ')); }
+const q = globalThis.__q; await q.bringToFront(); await kit.wait(8000);
+const i = await q.locator('body').innerText(); print((i.match(/\$[\d,.]+ (in your wallet|in wallet)/g)||[]).join(' ; ')); print(String(i.includes('couldn’t be read')));
+await q.getByRole('button',{name:/^Look at it again/}).click(); await kit.wait(5000);
+const j = await q.locator('body').innerText(); const k = j.lastIndexOf('\nActivity'); print(j.slice(k+9).replace(/\n+/g,' / ').slice(0,800)); await globalThis.__tp.snap('b-again');
