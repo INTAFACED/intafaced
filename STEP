@@ -1,6 +1,5 @@
-const b = globalThis.__b; print('have b', !!b);
-await b.go('/home'); await b.go('/money'); await b.page.waitForTimeout(3000);
-await b.page.getByText(/^You are @/).first().click().catch(e=>print('x',e.message));
-await b.page.waitForTimeout(3000); await b.snap('name-b');
-print((await b.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500), b.page.url());
+const b = globalThis.__b;
+await b.page.goto('https://app.local-test.invalid/you'); await b.page.waitForTimeout(8000);
+await b.snap('you-b');
+print((await b.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
 print(await kit.pressable(b.page));
