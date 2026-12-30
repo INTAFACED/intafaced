@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Back',exact:true}).first().click().catch(()=>{}); await kit.wait(800); await globalThis.__form(); await page.getByRole('tab',{name:'Split'}).click(); await kit.wait(2000);
+await page.getByRole('textbox',{name:/bill/i}).fill('12'); await kit.wait(500);
+const pick = page.getByRole('button',{name:/^T? ?@?trader_2d5afdc6ae4f$/}); if (await pick.count()) await pick.last().click(); await kit.wait(800);
+await page.getByRole('textbox',{name:'For',exact:true}).fill('Dinner'); await kit.wait(500);
 const i = await page.locator('body').innerText(); print(i.slice(i.indexOf('\nPay\nAsk'), i.indexOf('Between you and others')).replace(/\n+/g,' / '));
-print(await page.locator('input:visible').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder)));
+print((await page.locator('button:visible').allInnerTexts()).filter(x=>/ask|split|say|review/i.test(x)).join(' | ').replace(/\s+/g,' '));
