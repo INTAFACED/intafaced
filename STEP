@@ -1,5 +1,5 @@
-t = await home('phone'); page = t.page;
-await t.snap('phone-home');
-await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(5000);
-await t.snap('phone-follow');
-print((await page.locator('body').innerText()).slice(0,1800));
+t = await home('laptop'); page = t.page;
+await t.go('/money'); await page.waitForTimeout(3000);
+await t.snap('after-exit');
+const s = await page.locator('body').innerText();
+print(s.slice(0,2000));
