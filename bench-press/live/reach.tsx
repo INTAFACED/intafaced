@@ -5423,9 +5423,9 @@ it.each(SEARCHES)('%s: what the search asks first goes back with Escape and on w
   wayBack();
   const person = partial({
     can: () => true,
-    standing: live({ is: 'open' } as never),
+    standing: live({ is: 'open', limits: [] } as never),
     devices: live({ list: [] } as never),
-    security: live({ lock: { on: false }, ways: [], recovery: [], numbers: [] } as never),
+    security: live({ lock: { on: false }, idle: { seconds: 0 }, autoLock: { seconds: 0 }, ways: [], recovery: [], numbers: [] } as never),
     me: live({ name: 'Ada' } as never),
     do: async (x: { do: string }) => (calls.push(x.do), { result: 'done' }) as never,
   }) as never;
