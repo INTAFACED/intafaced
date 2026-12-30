@@ -1,9 +1,11 @@
-const st = () => page.evaluate(() => ({ boxes: [...document.querySelectorAll('[data-box]')].map(b => b.dataset.box).join(','), active: (document.activeElement?.tagName) + ' ' + (document.activeElement?.getAttribute('aria-label') || document.activeElement?.id || document.activeElement?.getAttribute('aria-roledescription') || ''), box: document.activeElement?.closest('[data-box]')?.dataset.box ?? null, value: document.activeElement?.value ?? null, url: location.pathname + location.search, zoom: document.documentElement.style.zoom || getComputedStyle(document.documentElement).zoom, style: document.documentElement.getAttribute('style'), bodyStyle: document.body.getAttribute('style'), open: [...document.querySelectorAll('dialog[open], :popover-open')].length }));
-const input = page.locator('[data-box] input').filter({ visible: true }).first();
-await input.click(); await page.keyboard.type('123');
-print('start', await st());
-for (const k of ['Alt+w','Alt+d','Alt+ArrowLeft','Alt+ArrowRight','Alt+ArrowUp','Alt+ArrowDown','Alt+t','Alt+Enter','Alt+2','Alt+Shift+ArrowLeft','Alt+n','Alt+m','Alt+s','Alt+o','=','-','+','0','Control+z']) {
-  await page.keyboard.press(k); await page.waitForTimeout(250);
-  const s = await st(); print(k, JSON.stringify([s.boxes, s.active, s.box, s.value, s.url, s.style, s.open]));
-}
-await t.snap('field-after-keys');
+const input = page.locator('[data-box="ticket1"] input').filter({ visible: true }).first();
+print(await page.locator('[data-box="ticket1"] input').evaluateAll(a => a.map(i => ({ type: i.type, label: i.getAttribute('aria-label') || i.labels?.[0]?.innerText, ph: i.placeholder, v: i.value, mode: i.inputMode, w: i.offsetWidth }))));
+print((await page.locator('[data-box="ticket1"]').innerText()));
+await t.snap('ticket-garbage');
+await input.fill(''); await page.waitForTimeout(500);
+await input.click(); await page.keyboard.type('250'); await page.waitForTimeout(500);
+print('typed', await input.inputValue());
+await page.keyboard.press('Control+z'); await page.waitForTimeout(500);
+print('after ctrl z', await input.inputValue(), await page.locator('[data-box]').count());
+await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await page.keyboard.type('1'); print('native caret', await input.inputValue());
+await page.keyboard.press('Control+a'); await page.keyboard.type('400'); print('select all', await input.inputValue());
