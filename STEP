@@ -1,0 +1,12 @@
+const g = globalThis;
+g.see = async (p, sel='body') => (await p.locator(sel).first().innerText().catch(e=>'?? '+e.message)).replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n');
+g.oneLine = (s, n=1500) => s.replace(/\n/g,' | ').slice(0,n);
+const facts = await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs');
+g.ports = facts.slotPorts(facts.localStackSlot());
+print(g.ports);
+for (const r of ['/home','/money','/uc/account','/lab','/trade/futures']) {
+  await t.go(r); await t.settle();
+  print('== ' + r + '\n' + g.oneLine(await g.see(page), 2600));
+  await t.snap('L00' + r.replace(/\W/g,'-'));
+}
+print(kit.bookLine(await kit.venueBook(user)), String(await kit.venueMoney(user)));
