@@ -1,8 +1,12 @@
+await page.addInitScript(() => { const f = window.fetch.bind(window); window.__cut=[]; const keys=new Set(); window.fetch = async (...a) => { const url=String(a[0]?.url ?? a[0]); const mine=/venue\/(submit|prepare)/.test(url); let body=''; if(mine) body = typeof a[1]?.body==='string' ? a[1].body : a[0]?.clone ? await a[0].clone().text() : ''; const r=await f(...a); if(!mine) return r; if(/prepare/.test(url)){ const t=await r.clone().text(); const k=/"actionKey":"([^"]+)"/.exec(t)?.[1] ?? /"actionKey":"([^"]+)"/.exec(body)?.[1]; if(k && /BTC/.test(body)) keys.add(k); return r; } const btc=[...keys].some((k)=>body.includes(k)); if(btc && window.__arm){ window.__arm=false; window.__cut.push('BTC reply dropped, it was '+r.status); throw new TypeError('Failed to fetch'); } window.__cut.push('kept '+r.status); return r; }; });
+await page.reload(); await page.waitForTimeout(7000);
 const dlg = async () => (await page.getByRole('dialog').allInnerTexts()).join(' || ').replace(/\n+/g,' | ').slice(0,700);
-await page.unrouteAll({behavior:'ignoreErrors'});
-await page.getByRole('button',{name:/^Done/}).first().click({timeout:3000}).catch(()=>{});
-await page.evaluate(() => { const f = window.fetch.bind(window); window.__cut = []; window.fetch = async (...a) => { const url = String(a[0]?.url ?? a[0]); let body=''; if (/venue\/submit/.test(url)) body = typeof a[1]?.body === 'string' ? a[1].body : a[0]?.clone ? await a[0].clone().text() : ''; const r = await f(...a); if (/venue\/submit/.test(url)) { const btc = body.includes('0.00404'); window.__cut.push((btc && !window.__one ? 'dropped ' : 'kept ') + r.status); if (btc && !window.__one) { window.__one = true; throw new TypeError('Failed to fetch'); } } return r; }; });
+globalThis.dlg=dlg;
+for (const line of ['buy $200 btc no stop','buy $200 ETH-PERP no stop','buy $100 btc at 40000 no stop']) {
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.press('Control+a'); await page.keyboard.type(line,{delay:8}); await page.waitForTimeout(1300); await page.keyboard.press('Enter');
+  const c=page.getByRole('button',{name:/^Confirm/}).first(); await c.waitFor({timeout:8000}); await page.waitForTimeout(700); await c.click(); const d=page.getByRole('button',{name:/^Done/}).first(); await d.waitFor({timeout:9000}); print(line, (await dlg()).slice(0,90)); await d.click().catch(()=>{}); }
+await page.evaluate(()=>{window.__cut=[]; window.__arm=true;});
 await page.getByRole('button',{name:/^Close all/}).first().click();
 const c=page.getByRole('dialog').getByRole('button',{name:/^Confirm/}).first(); await c.waitFor({timeout:12000}); await page.waitForTimeout(900); await c.click();
-let last='', shot=false; for(let i=0;i<95;i++){ const d=await dlg(); const k=d.replace(/\d+s\b/g,''); if(k!==last && !/^Review/.test(d)){ print((i*0.4).toFixed(1)+'s', d); if(/Whole trade|closed/.test(d)&&/2 positions closed/.test(d)&&!shot){shot=true; await t.snap('5-receipt');} } last=k; if(shot && i>60) break; await page.waitForTimeout(400); }
-print('replies', await page.evaluate(()=>window.__cut)); await t.snap('6-end');
+let last='',n=0; for(let i=0;i<90;i++){ const d=await dlg(); if(d!==last && !/^Review/.test(d)){ print((i*0.4).toFixed(1)+'s', d); if(/closed/.test(d)) await t.snap('r'+(++n)); } last=d; if(n && i>45) break; await page.waitForTimeout(400); }
+print('replies', await page.evaluate(()=>window.__cut)); await t.snap('r-end');
