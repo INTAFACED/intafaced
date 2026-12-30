@@ -1,0 +1,6 @@
+print(await page.evaluate(async () => (await fetch('/api/rooms')).text()));
+for (const [w, name] of [['track record','record'],['payouts','payouts'],['partner','desks'],['pay','pay'],['desk','desk'],['link','link']]) {
+  const a = await t.ask(w); print(w, '=>', String(a).slice(0, 260));
+  if (['record','desks'].includes(name)) await t.snap('search-' + name);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
