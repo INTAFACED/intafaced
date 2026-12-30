@@ -13,6 +13,7 @@ import {
   fundingCall,
   invalidateCall,
   planId,
+  homeCall,
   removeCall,
   revokeCall,
   scheduleId,
@@ -310,8 +311,10 @@ function ofAllow(steps: readonly Step[], { to }: Extract<Act, { does: 'allow' }>
 function ofHome(steps: readonly Step[], { wallet, view }: Asked): Wrong | null {
   const account = view.account;
   const [step] = steps.length === 1 ? steps : [];
-  const calls = step?.onlyIf === null ? callsIn(step) : null;
-  if (calls === null) return 'other';
+  const [once, ...calls] = (step?.onlyIf === null ? callsIn(step) : null) ?? [];
+  if (once === undefined || !same(once.target, poller)) return 'other';
+  const { functionName: counts, args: counted } = decodeFunctionData({ abi: POLLER_ABI, data: once.callData });
+  if (counts !== 'revokeFromShed' || !exact(once, homeCall({ epoch: counted[4], wallet, account }))) return 'other';
   // It ended, or the account lets CoW take less than one part of it, so it can't trade and the page says so.
   const over = (token: string) => {
     const [is, coin] = [figuresOf(view, token), tokenAt(token)];

@@ -21,6 +21,8 @@ import {
   STOP_ORDER,
   worthAt,
   fundingCall,
+  homeCall,
+  homeId,
   MOST_PARTS,
   planId,
   removeCall,
@@ -574,7 +576,8 @@ async function notForGood(
 
 /**
  * Brings home what waits in the order account and no order needs. The contract checks in the same transaction that the account still holds just as
- * much as when this was drafted: if an order has fetched its money in the meantime, or traded, nothing moves.
+ * much as when this was drafted: if an order has fetched its money in the meantime, or traded, nothing moves. And each draft counts once
+ * (`homeCall`): after another one brought money home, the same amount can be the money of an order.
  */
 export async function withdraw(
   app: App,
@@ -605,13 +608,14 @@ export async function withdraw(
   }
   const check = app.settings.repeat?.address;
   const again = await Promise.all(coming.map(({ token }) => notForGood(app, { account, plans: orders.plans, token })));
-  const calls = coming.flatMap(({ token, units, free }, i) => [
+  const { epoch } = await app.chain.schedule(homeId(wallet, account), head.hash);
+  const moves = coming.flatMap(({ token, units, free }, i) => [
     ...(check ? [balanceCheck(check, { token: token.address, account, units })] : []),
     ...must(again[i], 'the orders that end with it').map((plan) => removeCall(plan.id)),
     transferCall(token.address, { to: wallet, units: free }),
   ]);
   const list = coming.map(({ token, free }) => `${wire(token, free)} ${token.symbol}`).join(' and ');
-  return { steps: [accountStep(`Bring ${list} back to your wallet`, calls)] };
+  return { steps: [accountStep(`Bring ${list} back to your wallet`, [homeCall({ epoch, wallet, account }), ...moves])] };
 }
 
 /** An amount that no real one can be, so that its place in the data can be found. */
