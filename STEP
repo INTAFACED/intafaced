@@ -1,3 +1,5 @@
-print(await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/lab/i.test(k)).map(([k,v])=>k.replace(/[0-9a-f-]{36}/,'…')+' '+v.slice(0,300))));
-print((await page.locator('body').innerText()).split('\n').filter(l=>/None yet|on its way|goes on|AVAX|Not tested|waiting|past prices/.test(l)));
-await t.snap('first-reload2');
+await page.context().unroute(/\/api\/lab\/v1\/ideas$/);
+page.on('response', async r=>{ if(/\/api\/lab\/v1\/ideas$/.test(r.url()) && r.request().method()==='POST') print('ideas POST', r.status(), (await r.text().catch(()=>'')).slice(0,200)); });
+await page.reload();
+const t0=Date.now(), seen=[];
+while(Date.now()-t0<20000){ const s=(await page.locator('body').innerText().catch(()=>'')).split('\n').filter(l=>/None yet|on its way|On AVAX|Not tested/.test(l)).join(' | '); if(seen.at(-1)!==s){seen.push(s); print(((Date.now()-t0)/1000).toFixed(1),s); if(/on its way/.test(s)) await t.snap('on-its-way'); } await page.waitForTimeout(250); }
