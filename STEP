@@ -1,10 +1,8 @@
 t = await open('phone'); page = t.page;
-await t.go('/'); await page.waitForTimeout(1000);
-await page.getByText('Long', {exact:false}).filter({hasText:/^Long/}).first().click(); await page.waitForTimeout(2000);
-await t.snap('p-coin2');
 let own = page.getByRole('button',{name:/^Its own margin/});
-if (!(await own.count())) { print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-20)); return; }
-await own.click(); await page.waitForTimeout(2000);
-await t.snap('p-sheet');
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(20%|30%|50%|Most)/.test(b.textContent)).map(b=>({t:b.textContent, a:b.getAttribute('aria-label'), p:b.getAttribute('aria-pressed')}))));
-print(await page.getByRole('textbox').last().ariaSnapshot());
+if (!(await own.count())) {
+  const more = (await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-8); print('before', more);
+  await page.getByRole('button',{name:/^In your wallet/}).click(); await page.waitForTimeout(2000);
+}
+print('own', await own.count(), (await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-10));
+await t.snap('p-coin3');
