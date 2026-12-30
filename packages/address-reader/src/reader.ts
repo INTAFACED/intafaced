@@ -236,7 +236,12 @@ export class AddressReader {
   }
 
   /** `alone`: no question of the same chain follows, so what its answer cost holds up only the questions of others, never the answer itself. */
-  private async ask(question: Question, turn: Turn = 'person', opts?: ReadOptions & { readonly alone?: true }): Promise<Json> {
+  private ask(question: Question, turn: Turn = 'person', opts?: ReadOptions & { readonly alone?: true }): Promise<Json> {
+    const asks = () => this.askNow(question, turn, opts);
+    return opts?.once ? opts.once(JSON.stringify(question), asks) : asks();
+  }
+
+  private async askNow(question: Question, turn: Turn, opts?: ReadOptions & { readonly alone?: true }): Promise<Json> {
     const { allowance } = this.options;
     const signal = opts?.signal;
     const timeoutMs = opts?.timeoutMs ?? (isPatient(turn) ? REPLAY_ANSWER_MS : undefined);

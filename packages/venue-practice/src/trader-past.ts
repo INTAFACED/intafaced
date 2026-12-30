@@ -15,6 +15,7 @@ import { ASSET } from './engine.js';
 import { tierAt } from './fees.js';
 import { BPS_PER_X, practiceMarket, type ListedCoin } from './market.js';
 import { isFromHere } from './past-door.js';
+import type { KeptReading, ReadingFile } from './reading-file.js';
 
 /**
  * What svc-follow needs of a trader's past: their public trades, what holding cost them, what they were worth, and past prices. It stands here
@@ -22,7 +23,7 @@ import { isFromHere } from './past-door.js';
  * (`follow` in packages/market-reader/src/info.ts).
  *
  * It reads, and answers on this machine only. Whose past somebody wants to see is their private matter: no error and no log line here holds an
- * address, and nothing of an answer that arrived is kept.
+ * address, and nothing of a reading that arrived is kept.
  */
 export interface TraderPastOptions {
   readonly addresses: Pick<
@@ -45,6 +46,8 @@ export interface TraderPastOptions {
   readonly listed: () => readonly ListedCoin[];
   readonly book: (coin: string) => Promise<AsOf<VenueBook>>;
   readonly dexs: readonly string[];
+  /** Where the answers of a reading that isn't over stay, so that a new version of this program goes on with it. */
+  readonly kept?: Pick<ReadingFile, 'begin'> | null;
   /** Tests wait shorter. */
   readonly staysMs?: number;
 }
@@ -64,6 +67,7 @@ const BEFORE_MS = 21 * DAY_MS;
 const LEAST_KNOWN_MS = 14 * DAY_MS;
 
 type Body = Readonly<Record<string, unknown>>;
+type Opts = { readonly signal: AbortSignal } & Partial<Pick<KeptReading, 'once'>>;
 class Asked extends Error {}
 
 const text = (body: Body, name: string): string => {
@@ -89,9 +93,9 @@ const span = (body: Body): { startMs: number; endMs: number } => {
 async function tradesOf(
   reads: NonNullable<TraderPastOptions['addresses']>,
   address: string,
-  { startMs, endMs, signal }: { readonly startMs: number; readonly endMs: number; readonly signal: AbortSignal },
+  { startMs, endMs, opts }: { readonly startMs: number; readonly endMs: number; readonly opts: Opts },
 ): Promise<{ readonly knownFromMs: number | null; readonly fills: readonly RealFill[] }> {
-  const newest = await reads.fills(address, 'follow', { signal });
+  const newest = await reads.fills(address, 'follow', opts);
   const known = newest.fromMs;
   if (known === null || known <= startMs) return { knownFromMs: known, fills: newest.lines };
   const reach = Math.max(startMs, known - Math.floor(((endMs - known) * (PAGES - 1) * 3) / 4));
@@ -101,7 +105,7 @@ async function tradesOf(
   let from = reach;
   let isWhole = false;
   for (let page = 0; page < PAGES && !isWhole; page += 1) {
-    const got = await reads.fillsByTime(address, { fromMs: from, untilMs: known - 1 }, { turn: 'follow', signal });
+    const got = await reads.fillsByTime(address, { fromMs: from, untilMs: known - 1 }, { turn: 'follow', ...opts });
     const until = got.truncated ? (got.wholeBeforeMs ?? from) : null;
     older.push(...(until === null ? got.lines : got.lines.filter(({ atMs }) => atMs < until)));
     isWhole = until === null;
@@ -114,7 +118,7 @@ async function tradesOf(
   const before = await reads.fillsByTime(
     address,
     { fromMs: Math.max(0, reach - 30 * DAY_MS), untilMs: reach - 1 },
-    { turn: 'follow', signal },
+    { turn: 'follow', ...opts },
   );
   return {
     knownFromMs: before.lines.length > 0 ? reach : (older[0]?.atMs ?? known),
@@ -180,7 +184,7 @@ function partMoves(moves: readonly RealMarginMove[], fills: readonly RealFill[],
     .map(({ atMs, futures, dollars }) => ({ atMs, futures: told(futures), dollars: told(dollars) }));
 }
 
-async function account({ addresses, dexs }: TraderPastOptions, body: Body, signal: AbortSignal): Promise<unknown> {
+async function account({ addresses, dexs }: TraderPastOptions, body: Body, opts: Opts): Promise<unknown> {
   if (addresses === null) throw new AddressReaderError('closed', 'no public account is read here');
   const address = AddressReader.address(text(body, 'address'));
   if (address === null) throw new Asked('that is no address');
@@ -188,26 +192,26 @@ async function account({ addresses, dexs }: TraderPastOptions, body: Body, signa
   // Hourly payments of months take minutes. Whoever wants the trades first asks for those by themselves, in `funding`.
   const isLater = body.funding === 'later';
   // What they hold is read before their trades, so whoever compares the two misses none that was made in between.
-  const lists = await addresses.states(address, ['', ...dexs], { turn: 'follow', signal });
+  const lists = await addresses.states(address, ['', ...dexs], { turn: 'follow', ...opts });
   const openAtMs = Math.min(...lists.map(({ atMs }) => atMs ?? Number.NaN));
   if (!Number.isFinite(openAtMs)) throw new AddressReaderError('unreadable', 'nothing says when that was');
   const movesFromMs = Math.max(0, startMs - BEFORE_MS);
   const [{ knownFromMs, fills }, record, moves, role, others, partly, money, coins] = await Promise.all([
-    tradesOf(addresses, address, { startMs, endMs, signal }),
-    addresses.record(address, 'follow', { signal }),
-    addresses.moves(address, movesFromMs, { turn: 'follow', signal }),
-    addresses.role(address, 'follow', { signal }),
-    addresses.others(address, 'follow', { signal }),
-    addresses.marginMoves(address, movesFromMs, { turn: 'follow', signal }),
-    addresses.money(address, 'follow', { signal }),
-    addresses.spot(address, 'follow', { signal }),
+    tradesOf(addresses, address, { startMs, endMs, opts }),
+    addresses.record(address, 'follow', opts),
+    addresses.moves(address, movesFromMs, { turn: 'follow', ...opts }),
+    addresses.role(address, 'follow', opts),
+    addresses.others(address, 'follow', opts),
+    addresses.marginMoves(address, movesFromMs, { turn: 'follow', ...opts }),
+    addresses.money(address, 'follow', opts),
+    addresses.spot(address, 'follow', opts),
   ]);
   const pairs = fills.every(({ coin }) => isFuture(coin)) ? null : (await addresses.coins()).pairs;
   const open = lists.flatMap(({ positions }) => positions.map(({ coin, size }) => ({ coin, size: formatAmount(size) })));
   const funding =
     isLater || (fills.length === 0 && open.length === 0)
       ? []
-      : await addresses.funding(address, { fromMs: Math.floor(startMs / DAY_MS) * DAY_MS, untilMs: endMs, signal }, 'follow');
+      : await addresses.funding(address, { fromMs: Math.floor(startMs / DAY_MS) * DAY_MS, untilMs: endMs, ...opts }, 'follow');
   return {
     knownFromMs,
     // Whose key it is stays here, and so do the addresses of the other accounts: only that it is one, and how many there are, is told.
@@ -348,11 +352,17 @@ async function rates({ prices }: TraderPastOptions, body: Body, signal: AbortSig
  * reading goes on for a while, and the same question finds it. Begun anew each time, it never ended on a day with a new version every few minutes.
  */
 class Readings {
-  private readonly all = new Map<string, { readonly answer: Promise<unknown>; readonly stop: AbortController; asking: number }>();
+  private readonly all = new Map<
+    string,
+    { readonly answer: Promise<unknown>; readonly stop: AbortController; readonly kept: KeptReading | undefined; asking: number }
+  >();
 
-  constructor(private readonly staysMs: number) {}
+  constructor(
+    private readonly staysMs: number,
+    private readonly kept: TraderPastOptions['kept'],
+  ) {}
 
-  async ask(question: string, signal: AbortSignal, read: (signal: AbortSignal) => Promise<unknown>): Promise<unknown> {
+  async ask(question: string, signal: AbortSignal, read: (opts: Opts) => Promise<unknown>): Promise<unknown> {
     const one = this.all.get(question) ?? this.begin(question, read);
     one.asking += 1;
     const left = () => {
@@ -366,15 +376,23 @@ class Readings {
     else signal.addEventListener('abort', left, { once: true });
     const answer = await one.answer;
     // It arrives, so nobody needs it any more.
-    if (!signal.aborted) this.end(question, one);
+    if (!signal.aborted) {
+      this.end(question, one);
+      one.kept?.over();
+    }
     return answer;
   }
 
-  private begin(question: string, read: (signal: AbortSignal) => Promise<unknown>) {
+  private begin(question: string, read: (opts: Opts) => Promise<unknown>) {
     const stop = new AbortController();
-    const one = { answer: read(stop.signal), stop, asking: 0 };
+    const kept = this.kept?.begin(question);
+    const one = { answer: read({ signal: stop.signal, ...(kept ? { once: kept.once } : {}) }), stop, kept, asking: 0 };
     this.all.set(question, one);
-    one.answer.catch(() => this.end(question, one));
+    one.answer.catch((error: unknown) => {
+      this.end(question, one);
+      // An answer nobody can read would be told again each time.
+      if (error instanceof AddressReaderError && error.code === 'unreadable') kept?.over();
+    });
     return one;
   }
 
@@ -386,12 +404,10 @@ class Readings {
 
 /** Answers what begins with `TRADER_PAST`. False: it is somebody else's. */
 export function traderPast(options: TraderPastOptions): (req: http.IncomingMessage, res: http.ServerResponse) => boolean {
-  const readings = new Readings(options.staysMs ?? STAYS_MS);
+  const readings = new Readings(options.staysMs ?? STAYS_MS, options.kept);
   const does: Readonly<Record<string, (body: Body, signal: AbortSignal) => Promise<unknown>>> = {
     account: (body, signal) =>
-      readings.ask(JSON.stringify([body.address, body.startMs, body.endMs, body.funding]), signal, (stays) =>
-        account(options, body, stays),
-      ),
+      readings.ask(JSON.stringify([body.address, body.startMs, body.endMs, body.funding]), signal, (opts) => account(options, body, opts)),
     standing: (body, signal) => standing(options, body, signal),
     trades: (body, signal) => trades(options, body, signal),
     funding: (body, signal) => funding(options, body, signal),
