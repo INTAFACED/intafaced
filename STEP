@@ -1,9 +1,10 @@
-const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(3000);
-await p.page.setViewportSize({width:320,height:700}); await p.page.waitForTimeout(3000);
-const s = (await p.page.locator('body').innerText()).replace(/\n+/g,' | ');
-print(s.slice(0,200), 'overflow', await p.page.evaluate(()=>document.documentElement.scrollWidth));
-await p.snap('phone-320');
-await p.page.getByText('Where it lies').first().click(); await p.page.waitForTimeout(3000);
+const rpc = async (port, method, params) => (await (await fetch(`http://127.0.0.1:${port}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json());
+print(await rpc(14531, 'eth_getBalance', [user, 'latest']));
+print(await rpc(14531, 'anvil_setBalance', [user, '0x0']));
+print(await rpc(14531, 'eth_getBalance', [user, 'latest']));
+t = await home(); page = t.page; await t.go('/money'); await page.waitForTimeout(20000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1700));
+await t.snap('laptop-no-eth');
+const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(8000);
 print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-await p.page.setViewportSize({width:390,height:844});
-t = await home(); print(await t.close('BTC'));
+await p.snap('phone-no-eth');
