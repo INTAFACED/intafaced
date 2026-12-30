@@ -69,7 +69,7 @@ export class TraderCopy {
     },
   ) {}
 
-  /** Nobody asks about the trader now, because the run may do nothing. That is no silence of theirs: once it may again, the five minutes begin then. */
+  /** Nobody asks about the trader now. That is no silence of theirs: once somebody does again, the five minutes begin then. */
   rests({ runId }: Pick<LiveRunRecord, 'runId'>): void {
     this.told.delete(runId);
     this.since.delete(runId);

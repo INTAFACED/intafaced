@@ -220,8 +220,7 @@ export class SignalRuns {
     if (now.getTime() - (r.heartbeatAt ?? r.startedAt ?? r.createdAt).getTime() > AWAY_MS)
       return void (await this.stop(r, 'service_away', true));
     let mayAsk = false;
-    if (!this.notAsked.has(r.runId) || now.getTime() - (r.heartbeatAt ?? now).getTime() > UNSEEN_MS)
-      this.notAsked.set(r.runId, now.getTime());
+    if (!this.notAsked.has(r.runId) || now.getTime() - (r.heartbeatAt ?? now).getTime() > UNSEEN_MS) this.noteNotAsked(r, now);
     try {
       const venue = await this.deps.door.venue();
       const settled = await this.settledEarlier(r, hands);
@@ -247,8 +246,14 @@ export class SignalRuns {
       if (isGone(error)) return this.accountIsGone(r);
       await this.told(r, error);
     } finally {
-      if (!mayAsk) this.notAsked.set(r.runId, now.getTime());
+      if (!mayAsk) this.noteNotAsked(r, now);
     }
+  }
+
+  /** Nobody asks its strategy or about its trader now, so that is no silence of theirs. It counts anew from the next question. */
+  private noteNotAsked(r: LiveRunRecord, now: Date): void {
+    this.notAsked.set(r.runId, now.getTime());
+    this.copies.rests(r);
   }
 
   /** An opening is answered. A way out isn't lost: it is done with the next permission, or by the stop at the exchange before that. */
@@ -257,7 +262,6 @@ export class SignalRuns {
     terms: SignalTerms,
     at: { venue: UserVenue; open: readonly UserVenuePosition[]; hands: RunHands },
   ): Promise<void> {
-    if (terms.source === 'trader') this.copies.rests(r);
     // Of a trader nothing is asked meanwhile. What they opened is too old once it goes on, and what they closed is closed then.
     if (terms.source !== 'trader') {
       await this.store.turnAway(r, { at: this.deps.now(), outcome: 'not opened: its permission to trade has run out' });
