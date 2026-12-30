@@ -1,6 +1,4 @@
-const L = await home('laptop'); const pg = L.page;
-await pg.getByRole('button', { name: /^Order from your own wallet/ }).first().click(); await pg.waitForTimeout(5000);
-const stop = pg.getByRole('button', { name: 'Stop it', exact: true }).first();
-await stop.click(); await pg.waitForTimeout(3000);
-print((await pg.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/Stop|Hold|Sign|Yes/i.test(x)).join(' || ').replace(/\n/g,' '));
-await L.snap('g-laptop-stoporder');
+await page.getByRole('button', { name: /^Buy ETH for \$500/ }).click(); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: 'Stop it', exact: true }).first().click(); await page.waitForTimeout(3000);
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/Stop|Hold|Sign|Yes|Keep/i.test(x)).join(' || ').replace(/\n/g,' '));
+await t.snap('g-laptop-stoporder');
