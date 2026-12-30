@@ -1,11 +1,11 @@
-const m=await home('phone'); const q=m.page; const seen=[];
-q.on('request',r=>{ if(/strategyRuns\.(stop|bring|start)/i.test(r.url())&&r.method()!=='GET') seen.push(r.url().split('/').pop().slice(0,40)); });
-await m.go('/lab').catch(e=>print(e.message.slice(0,80))); await q.waitForTimeout(4000);
-if(await q.getByRole('button',{name:'Back',exact:true}).count()) print('already in run');
-print((await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900));
-const row=q.getByText(/Buy ETH on the 1 minute/).first(); if(await row.isVisible().catch(()=>false)) await row.click(); await q.waitForTimeout(3000);
-print((await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,700)); await m.snap('kept');
-const c=q.getByRole('button',{name:'Close its trade'}); if(await c.count()){ await c.tap(); await c.tap({timeout:1500}).catch(()=>print('second tap not possible')); }
-await q.waitForTimeout(10000);
+const m=await browser('phone'); const q=m.page; const seen=[];
+await q.waitForTimeout(30000);
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print('after 30s', s.match(/It lost.{0,200}/)?.[0]); print(s.match(/Every trade.{0,120}/)?.[0]); print(s.match(/(No trade is closed yet|trade is closed).{0,60}/)?.[0]); print(s.match(/Made money.{0,40}/)?.[0]);
+q.on('request',r=>{ if(/strategyRuns\.(bring)/i.test(r.url())) seen.push(r.url().split('/').pop().slice(0,40)); });
+const b=q.getByRole('button',{name:/^Bring its/}); print(await b.innerText());
+await b.tap(); await b.tap({timeout:1500}).catch(()=>print('second tap not possible'));
+await q.waitForTimeout(12000);
 print(seen.join());
-print((await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,2200)); await m.snap('closed');
+s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(0,500)); print(s.match(/Every trade.{0,120}/)?.[0]); print(s.match(/What it did \/ \d\d:.{0,300}/)?.[0]); await m.snap('brought-back');
+await m.go('/money'); await q.waitForTimeout(6000);
+print('MONEY',(await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,700)); await m.snap('money-back');
