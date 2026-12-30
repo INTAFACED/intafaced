@@ -1,1 +1,1 @@
-globalThis.ph = await home('phone'); await ph.page.goto(new URL('/follow', ph.page.url()).href); await kit.wait(5000); print(secs(), await txt(ph.page,'.fo-looks')); await ph.snap('p1');
+const p=t.page; print(secs(), await txt(p,'.fo-looks')); await t.go('/money'); await kit.wait(1500); await t.go('/follow'); await kit.wait(2500); print('back', await txt(p,'.fo-looks'))
