@@ -28,7 +28,7 @@ import { refusedWords } from '../../venue/door-refusal.js';
 import type { UserVenueDoor } from '../../venue/user-venue-door.js';
 import { AccountFreezeUnavailable, StrategySourceUnavailable, type AccountFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView, StrategyHaltRead } from './halts.js';
-import type { RunHands, SignalRuns } from './signal-runs.js';
+import type { Held, RunHands, SignalRuns } from './signal-runs.js';
 import { signalStartOf, type SignalStart } from './signal-start.js';
 import {
   liveApproveKey,
@@ -163,6 +163,20 @@ export interface LiveRunView {
   readonly funding?: LiveRunFunding | null;
   readonly test: boolean;
   readonly halt?: { readonly reason: string; readonly scope: 'one' | 'all'; readonly haltedAt: string } | null;
+}
+
+export interface RunNow {
+  readonly runId: string;
+  readonly name: string;
+  readonly state: LiveRunState;
+  /** It may still open something. */
+  readonly trades: boolean;
+  /** False: what was asked for could not be written down for it. Asked again, it is tried again. */
+  readonly isCertain: boolean;
+  /** What it holds is being closed, and that goes on until nothing is left. */
+  readonly isClosing: boolean;
+  /** Null: could not be read, which doesn't mean that nothing is open. */
+  readonly open: readonly Held[] | null;
 }
 
 export interface LiveRunFunding {
@@ -1092,6 +1106,66 @@ export class LiveRuns {
         throw error;
       }
     });
+  }
+
+  /** Every run of this person as it stands. `closes`: stop them all first, and close what they hold. Null: change nothing. */
+  async all(principal: Principal, stops: { readonly closes: boolean } | null): Promise<readonly RunNow[]> {
+    const runs = await this.deps.store.listForUser(principal.userId);
+    // One that is over is looked at for what may still stand on its account, and there the newest speaks for all before it.
+    const seen = new Set<string>();
+    const matters = runs.filter((r) => {
+      if (r.state === 'flat' || r.state === 'abandoned' || r.state === 'ended') return false;
+      const isFirst = !seen.has(r.subAccount);
+      seen.add(r.subAccount);
+      return r.state !== 'stopped' || isFirst;
+    });
+    return Promise.all(matters.map((r) => this.oneOfAll(principal, r, stops)));
+  }
+
+  private async oneOfAll(principal: Principal, r: LiveRunRecord, stops: { readonly closes: boolean } | null): Promise<RunNow> {
+    const { signals, store } = this.deps;
+    const { userId, runId } = r;
+    let isCertain = true;
+    let now = r;
+    const isSignals = signals !== null && signals !== undefined && (await signals.store.terms(r)) !== null;
+    try {
+      if (stops && r.state === 'signing')
+        await store.move(userId, runId, ['signing'], {
+          state: 'ended',
+          endReason: 'user_stop',
+          permission: 'revoked',
+          stoppedAt: this.deps.now(),
+        });
+      now = await this.run(userId, runId);
+      if (stops && STOPPABLE.includes(now.state)) {
+        // This writes one line and waits for nobody. A run that is sending right now looks at that line before anything leaves.
+        if (isSignals) await signals.stop(now, 'user_stop', stops.closes);
+        else await this.stop(principal, runId, { seq: 1 });
+        now = await this.run(userId, runId);
+      }
+    } catch (error) {
+      isCertain = false;
+      this.unsaid(runId, error);
+    }
+    let open: RunNow['open'] = null;
+    let isClosing = false;
+    try {
+      open = signals ? await signals.holds(now) : null;
+      if (isSignals && now.state === 'stopped') {
+        if (stops?.closes && open && open.length > 0) await signals.store.wantFlat(now, true);
+        isClosing = (await signals.store.terms(now))?.wantsFlat === true;
+      }
+    } catch (error) {
+      open = null;
+      this.unsaid(runId, error);
+    }
+    const isOver = !STOPPABLE.includes(now.state) && now.state !== 'signing';
+    return { runId, name: r.strategyName, state: now.state, trades: !isOver, isCertain, isClosing, open };
+  }
+
+  private unsaid(runId: string, error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.stop_all', runId, message })}\n`);
   }
 
   async liquidate(
