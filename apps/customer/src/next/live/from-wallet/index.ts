@@ -142,9 +142,10 @@ const NOT_THERE = no(
   'next.desk_differs',
   'This app doesn’t know the contracts that it was told to use here. Nothing was sent. Reload the page, and if it stays like this, don’t order from your wallet.',
 );
+const BEHIND = 'Our service was away for a while and is reading what happened since. Until then nothing new can be ordered.';
 const STAYS = {
   ok: true,
-  words: 'It is stopped. A permission for it may still be there. Look at your permissions and set them right.',
+  words: 'It is stopped. Its permission may still be there. Open what your wallet allows, right here, and take away what nothing needs.',
 } as const;
 const DIFFERS = no('next.order_differs', 'What came back isn’t the order you typed. Nothing was signed.');
 const NO_NETWORK = no('next.no_network', 'Your wallet can’t reach the network this trades on. Nothing was sent.');
@@ -332,7 +333,11 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       const [d, m] = [desk(get), mine(get)];
       if (!has(d)) return d;
       if (!has(m)) return m;
-      return m.value.is === 'ready' ? map(m.value.view, (v) => of(d.value, v)) : { value: [], at: m.at };
+      if (m.value.is !== 'ready') return { value: [], at: m.at };
+      const v = m.value.view;
+      // Until it has caught up it tells no permission and no amount. What wasn't told is not none.
+      if (has(v) && v.value.late && !v.value.balances.length) return { missing: 'unread', why: BEHIND };
+      return map(v, (is) => of(d.value, is));
     });
   const permits = fromView<Permit>(permitsOf),
     aside = fromView<Sum>(asideOf);
@@ -342,7 +347,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (!has(m)) return m;
     const v = m.value.is === 'ready' && has(m.value.view) ? m.value.view.value : null,
       unread = m.value.is === 'ready' && !has(m.value.view) && m.value.view.missing === 'unread',
-      late = v?.late ? 'It was away for a while and is reading what happened since. Until then nothing new can be ordered.' : null,
+      late = v?.late ? BEHIND : null,
       have: Record<string, Dec> = {},
       needed: Record<string, Dec> = {};
     for (const t of d.value.tokens) {
@@ -360,7 +365,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         have,
         calls: Object.fromEntries(d.value.tokens.flatMap((t) => (coinOf(t.symbol) === t.symbol ? [] : [[coinOf(t.symbol), t.symbol]]))),
         needed,
-        notes: v ? notesOf(d.value, v) : [],
+        notes: [...(late ? [late] : []), ...(v ? notesOf(d.value, v) : [])],
         off: !get(deps.runs) ? AWAY : late ? late : unread ? AWAY : null,
         late,
         repeats: d.value.contracts.repeatOrder !== null,
@@ -406,7 +411,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (give !== null && free !== null && dec(is!.needed![from]!) && compare(give, dec(have!) ?? ZERO) <= 0 && compare(give, free) > 0)
       all.push({
         field: 'amount',
-        words: `What already waits in this wallet needs ${from === DOLLARS ? 'these dollars' : `this ${ask.coin}`} too. Whichever trades first takes ${from === DOLLARS ? 'them' : 'it'}, and the other one can’t trade any more.`,
+        words: `What already waits in this wallet needs ${from === DOLLARS ? 'these dollars' : `this ${ask.coin}`} too. Whichever trades first takes ${from === DOLLARS ? 'them' : 'it'}, and the other one can’t trade until there is enough again.`,
         weight: 'warns',
       });
     if (ask.do === 'at price' || ask.do === 'stop') {
@@ -510,7 +515,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if ((ask.do === 'repeat' || ask.do === 'stop') && (await onItsWay(r)))
       return no(
         'next.on_its_way',
-        'Your wallet still has a transaction on its way to the network. It may be the same order. Look here again once it is through.',
+        'Nothing was ordered just now. Something from your wallet is still on its way to the network, and it may be this very order. Once it is there, you find it in Money, under “From your wallet”. Look again in a minute.',
       );
     if (changed(r)) return OTHER;
     const base = { wallet: r.wallet, sellToken: pair.sell.address, buyToken: pair.buy.address, ...after(r.wallet) },
@@ -1029,19 +1034,24 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         () => changed(r),
       );
       // The order itself is over by now. What is left is its permission.
-      if (sent.is !== 'done' && i > 0 && act.does === 'end' && !changed(r))
+      if (sent.is !== 'done' && i > 0 && act.does === 'end' && !changed(r)) {
+        countedSoon(r);
         return sent.is === 'no' && sent.why.refused === 'next.order_old' ? lowers(r, act.plans) : STAYS;
+      }
       if (sent.is === 'no') return sent.why;
       if (sent.is === 'lost') return no('next.no_answer', 'Nobody can say yet whether that went through. Look here again in a moment.');
     }
-    // It stands in a block now, and the service counts that a moment later. So the page doesn't wait for its next turn to say it.
+    countedSoon(r);
+    return { ok: true };
+  }
+  /** It stands in a block now, and the service counts that a moment later. So the page doesn't wait for its next turn to say it. */
+  function countedSoon(r: Ready): void {
     void (async () => {
       for (let n = 0; n < COUNTED_SOON && !changed(r); n += 1) {
         again();
         await wait(COUNTS_MS);
       }
     })();
-    return { ok: true };
   }
   /**
    * The permission isn't what it was when the end of an order was drafted, because a part was fetched meanwhile. So it is drafted anew, for the coin

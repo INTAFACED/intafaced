@@ -14,7 +14,7 @@ import { Amount, Chips, End, Fact, GoBar, SwapForm, Top } from '../phone/forms.t
 import { Line, Title } from '../phone/home.tsx';
 import { afterLift, useOpens } from '../phone/opens.ts';
 import { Pane } from '../phone/pool.tsx';
-import { useFuelPrice, useSureWallet, useWalletAct, useWalletOrder, useWalletPlace } from './acts.ts';
+import { useFuelPrice, useNothingThere, useSureWallet, useWalletAct, useWalletOrder, useWalletPlace } from './acts.ts';
 import { haveWords, useTradesFromWallet, useWalletForm, useWalletOrders } from './form.ts';
 import { COSTS, EACH, LASTS, WHY } from './ways.ts';
 import { Asks, Before } from './parts.tsx';
@@ -464,8 +464,9 @@ export function PhoneFromWallet(): JSX.Element | null {
 /** Everything of it on one page: the orders, the permissions and how they end, and money that was put aside. */
 export function PhoneWalletPlace(): JSX.Element {
   const p = useWalletPlace(),
-    a = useWalletAct();
-  if (!p) return <p className="words">Nothing is ordered from your wallet, and it allows nothing.</p>;
+    a = useWalletAct(),
+    none = useNothingThere();
+  if (!p) return <p className="words">{none}</p>;
   const spare = p.permits?.some((x) => x.needed !== null && cmp(x.needed, x.most) < 0);
   return (
     <div className="sure fw-place">

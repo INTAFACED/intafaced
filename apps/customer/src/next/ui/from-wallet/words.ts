@@ -100,7 +100,7 @@ export function agreesTo(r: WalletReviewed): string {
 /** What nobody promises. It stands right under what they agree to. */
 export function warns(r: WalletReviewed): string | null {
   if (r.ask.do === 'stop')
-    return `Our service has to be running at that moment. It sells everything or nothing, and it is no guarantee: if the price falls so fast that nobody pays ${about(r.least)} any more, nothing is sold.`;
+    return `Our service has to be running at that moment. It sells everything or nothing, and it is no guarantee: nothing is sold if the price falls so fast that nobody pays ${about(r.least)} any more, or while the network has no fresh price.`;
   if (r.ask.do === 'repeat' && r.each)
     return 'A time is left out when nobody trades that close to the market price, when there is too little in your wallet, or when our service isn’t running then.';
   return null;
@@ -246,7 +246,7 @@ export function meansOf(x: WalletOrder): string | null {
       return 'It stopped before the end. Nothing has traded, and your money is still in your wallet. Go on where it stopped, or put it away.';
     case 'waits':
       return x.do === 'stop'
-        ? `Once one ${x.coin} costs ${x.price ? priceWords(x.price) : 'that much'} or less, all of it is sold or nothing is. Until then it stays in your wallet. Our service has to be running at that moment.`
+        ? `Once one ${x.coin} costs ${x.price ? priceWords(x.price) : 'that much'} or less, all of it is sold or nothing is. Until then it stays in your wallet. Our service has to be running at that moment, and the network needs a fresh price.`
         : `${gives} stays in your wallet until it trades. Keep it there, or it can’t trade.${x.do === 'at price' ? ' It waits even while we are away.' : ''}`;
     case 'runs':
       return 'It takes the money from your wallet each time, so keep enough there. A time with too little is left out.';
@@ -286,7 +286,7 @@ export const costsOf = (x: WalletOrder): string | null =>
   x.may.includes('stop')
     ? x.stopping === 'signature'
       ? 'Stopping it is one signature, and free.'
-      : 'Stopping it takes one transaction, for a network fee.'
+      : 'Stopping it takes one or two transactions: the second takes its permission away. Each costs a network fee.'
     : x.may.includes('rule out')
       ? 'Making certain takes one transaction, for a network fee.'
       : null;

@@ -219,6 +219,7 @@ test('before a stop is signed it says what leaves, what comes back at least, wha
     'Sell 1 ETH if it falls to $1,800',
     'You allow one sale: 1 ETH may leave your wallet once the price has fallen to $1,800.',
     'Our service has to be running at that moment. It sells everything or nothing, and it is no guarantee',
+    'or while the network has no fresh price',
     'You get at least$1,746.00',
     'The network takesabout 0.0004 ETH',
     'It ends by itself',
@@ -336,6 +337,32 @@ test('what was ended says that it went out until the list has it, and can’t be
     expect(ends).toHaveBeenCalledTimes(1);
     await show(at({ ...on, may: [] }), face);
     expect(box.textContent).not.toContain('It went out.');
+  }
+});
+
+// Catches: “waits”, and a second press for a second fee, right after it was said that it is stopped.
+test('what was stopped can’t be stopped again, also when its permission may still be there', async () => {
+  for (const face of [<PhoneWalletOrder key="p" id="w" at={0} />, <GlassWalletOrder key="g" id="w" />]) {
+    const ends = vi.fn(async () => ({ ok: true, words: 'It is stopped. TEST permission' }) as const),
+      x = order({ id: 'w', do: 'stop', side: 'sell', stopping: 'transaction' });
+    await show(plugOf(wallet({ items: live([x]), act: ends })), face);
+    expect(box.textContent).toContain('the second takes its permission away');
+    await press('Stop it');
+    expect(box.textContent).toContain('TEST permission');
+    expect(button('Stop it')!.disabled).toBe(true);
+    await press('Stop it');
+    expect(ends).toHaveBeenCalledTimes(1);
+  }
+});
+
+// Catches: “it allows nothing” where nobody could read what it allows.
+test('a wallet that can’t be read is never said to allow nothing', async () => {
+  for (const face of [<PhoneWalletPlace key="p" />, <GlassWalletPlace key="g" />]) {
+    await show(plugOf(wallet({ permits: nothing })), face);
+    expect(box.textContent).toContain('Not read right now');
+    expect(box.textContent).not.toContain('allows nothing');
+    await show(plugOf(wallet({})), face);
+    expect(box.textContent).toContain('it allows nothing');
   }
 });
 

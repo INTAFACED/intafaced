@@ -194,6 +194,7 @@ function stand(
     quiet = false,
     user = box<string | null>('sam'),
     read: real,
+    again = () => undefined,
   }: {
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
     goings?: ReturnType<typeof keptOf<readonly Going[]>>;
@@ -206,6 +207,7 @@ function stand(
     user?: ReturnType<typeof box<string | null>>;
     /** The app's own way to read, for what is asked about one order. */
     read?: FromWalletDeps['read'];
+    again?: FromWalletDeps['again'];
   } = {},
   /** `waiting`: transactions that are in no block yet. */
   chain: { nonce: number; there: Set<string>; gas: bigint | null; waiting?: number } = { nonce: 5, there: new Set(), gas: 10n ** 18n },
@@ -285,7 +287,7 @@ function stand(
         return { data, failure: null, at: 1 };
       }) as Store<Reading<T>>;
     },
-    again: () => undefined,
+    again,
     goings,
     runs,
     price: () => '2000',
@@ -722,9 +724,31 @@ describe('sending', () => {
     // It never becomes right: nobody hears that all is done, and nothing else is signed.
     for (const fresh of [lower(1_000_000_000n), approve(USDC, THEIRS, 0n)])
       expect(await pressed(fresh)).toMatchObject({
-        said: { ok: true, words: expect.stringContaining('permission') },
+        said: { ok: true, words: expect.stringContaining('take away what nothing needs') },
         sent: [[ends.to, ends.data]],
       });
+  });
+  // Catches: “waits” and a button to stop it for ten more seconds after it was stopped, because only the end of its permission went wrong.
+  it('asks for the list at once when an order was ended and its permission wasn’t', async () => {
+    const view = EXAMPLES.wallet.running,
+      plan = view.plans.find((p) => p.kind === 'repeat')!,
+      again = vi.fn(),
+      ends: Step = {
+        label: 'TEST end it',
+        to: desk.contracts.accounts,
+        data: throughAccount([removeCall(plan.id as Address)]),
+        value: '0',
+        onlyIf: null,
+      },
+      lower: Step = {
+        ...approve(USDC, poller, 0n),
+        onlyIf: { to: USDC, data: allowance(USDC, poller), result: `0x${hex(1_000_000_000n)}` },
+      },
+      s = stand({ view, again, answer: (c) => (c.path.endsWith('/stop') ? { ok: true, data: { steps: [ends, lower] } } : null) });
+    s.chain.there.add(`${USDC} ${approveCall(USDC as Address, poller as Address, 1_000_000_000n).callData}`);
+    s.pay.mockImplementation(async (call) => (call.to === USDC ? { is: 'lost' } : { is: 'sent', hash: '0xend' }));
+    expect(await s.it.act(plan.id, 'stop')).toMatchObject({ ok: true, words: expect.stringContaining('stopped') });
+    expect(again).toHaveBeenCalled();
   });
   // Catches: one person’s order or wallet shown to, or signed by, the next one on this device.
   it('stops where another person or wallet takes over, and shows them nothing', async () => {
@@ -796,7 +820,11 @@ describe('signing out', () => {
   it('orders nothing by transaction while another one of that wallet is still on its way', async () => {
     const s = stand();
     s.chain.waiting = 1;
-    expect(await s.it.review(weekly)).toHaveProperty('refused', 'next.on_its_way');
+    const no = await s.it.review(weekly);
+    expect(no).toHaveProperty('refused', 'next.on_its_way');
+    // Whoever signed in again finds it in no list. So it says that nothing was ordered now, what may be there, where that will stand, and when.
+    for (const words of ['Nothing was ordered just now', 'this very order', 'in Money', 'in a minute'])
+      expect(no).toHaveProperty('words', expect.stringContaining(words));
     // Not so an order that is only signed: the service has that one or nobody does.
     expect(await s.it.review(swap())).not.toHaveProperty('refused');
     s.chain.waiting = 0;
@@ -943,7 +971,7 @@ describe('what is said of it', () => {
       },
       short = { wallet: '50', neededForOrders: '900', neededForPlans: '1000', planApproval: 'short', orderApproval: 'short' } as const;
     expect(of({}).notes).toEqual([]);
-    expect(of(short).notes).toEqual([expect.stringContaining('needs $1900 together, and your wallet holds $50')]);
+    expect(of(short).notes).toEqual([expect.stringContaining('needs $1,900 together, and your wallet holds $50')]);
     const partly = of({ home: 'free', account: '150', free: '50' });
     expect(partly.aside).toEqual([{ asset: 'USDC', amount: '50' }]);
     expect(partly.notes).toEqual([expect.stringContaining('$100 is put aside for an order that still runs')]);
@@ -962,6 +990,14 @@ describe('what is said of it', () => {
     const s = stand({ view: EXAMPLES.wallet.late });
     expect(known(s.it.now.read()).off).toContain('away');
     expect(s.it.look(swap())).toMatchObject([{ weight: 'stops' }]);
+  });
+  // Catches: “nobody may take anything out of it” over permissions for thousands, while the service still reads and told none of them.
+  it('never takes permissions that weren’t read for none', () => {
+    const s = stand({ view: EXAMPLES.wallet.late });
+    expect(s.it.permits.read()).toMatchObject({ is: 'unknown' });
+    expect(s.it.aside.read()).toMatchObject({ is: 'unknown' });
+    expect(known(s.it.now.read()).notes).toContainEqual(expect.stringContaining('Our service was away'));
+    expect(known(stand({ view: EXAMPLES.wallet.empty }).it.permits.read())).toEqual([]);
   });
   // Catches: an amount that passes through a floating-point number, or is silently cut.
   it('counts in whole units and refuses what a coin can’t say', () => {

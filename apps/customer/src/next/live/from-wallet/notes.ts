@@ -16,6 +16,11 @@ const less = (a: string, b: string): boolean => compare(dec(a) ?? ZERO, dec(b) ?
 /** The app's own name for a coin, wherever the service's sentence names it. */
 const tidy = (note: string): string => note.replace(/\bWETH\b/g, 'ETH');
 
+const grouped = (amount: string): string => {
+  const [whole = '', part] = amount.split('.');
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (part ? `.${part}` : '');
+};
+
 /** By how each begins. `null`: a state, a figure or another line of the page says it already. */
 const PLAN: readonly (readonly [RegExp, Said | null])[] = [
   [/^It traded, but not in a final block/, null],
@@ -107,7 +112,7 @@ export function notesOf(desk: DeskView, v: WalletView): string[] {
       v.plans.filter((p) => same(p.sellToken, token) && p.state === 'active').length,
     named = (token: string, amount: string): string => {
       const symbol = desk.tokens.find((t) => same(t.address, token))?.symbol ?? '?';
-      return symbol === 'USDC' ? `$${amount}` : `${amount} ${tidy(symbol)}`;
+      return symbol === 'USDC' ? `$${grouped(amount)}` : `${grouped(amount)} ${tidy(symbol)}`;
     },
     // One alone says itself what it lacks.
     shared = v.balances.filter((b) => (b.orderApproval === 'short' || b.planApproval === 'short') && sellers(b.token) > 1);
