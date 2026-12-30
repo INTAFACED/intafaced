@@ -1,7 +1,2 @@
-await fresh().catch(()=>{}); await t.go('/money'); await t.draws(30); await kit.wait(2000); await t.draws(20);
-const x = await page.locator('body').innerText();
-print(x.slice(x.indexOf('Somebody asks you'), x.indexOf('Somebody asks you') + 300));
-await t.snap('a-asked');
-const ans = page.getByText('Answer', { exact: true }).first();
-if (await ans.count()) await ans.click(); else await page.getByRole('button', { name: /asks you/ }).first().click();
-await t.draws(30); print(await side()); print((await kit.pressable(page)).slice(-250)); await t.snap('a-ask-page');
+await page.getByRole('button', { name: /@trader_87b54b097ba9 asks you/ }).first().click(); await t.draws(30);
+print((await page.locator('body').innerText()).split(/\nSave it as a file\n/).slice(-1)[0].slice(0, 900)); print((await kit.pressable(page)).slice(-250)); await t.snap('a-ask-page');
