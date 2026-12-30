@@ -1,7 +1,7 @@
-const d = page.getByRole('dialog').last();
-print(await d.count(), await d.getByRole('button').allInnerTexts().catch(e=>String(e)));
-const c = d.getByRole('button',{name:/^(Confirm|Hold|Buy)/}).last();
-print(await c.innerText());
-await c.click();
-for (const ms of [500,1500,3000,6000]) { await page.waitForTimeout(ms); print(ms, (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ')); }
-await t.snap('06-receipt');
+const read=async(l)=>print(l, (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
+await page.context().setOffline(true);
+for (const ms of [2000,6000,12000,15000]) { await page.waitForTimeout(ms); await read('offline+'+ms); }
+await t.snap('07-offline');
+await page.context().setOffline(false);
+for (const ms of [2000,5000,8000]) { await page.waitForTimeout(ms); await read('online+'+ms); }
+await t.snap('08-online');
