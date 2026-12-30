@@ -1,7 +1,7 @@
-const seen=[]; page.on('request', r=>{ if(r.method()==='POST') seen.push(r.url().replace(/0x[0-9a-fA-F]+/g,'0x')); });
-await t.go('/trade').catch(e=>print(String(e).slice(0,200)));
-await page.waitForTimeout(4000);
-await t.snap('desk');
-print(page.url());
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1800));
-print([...new Set(seen)].join('\n'));
+const seen=new Set(); const on=r=>{ if(r.request().method()!=='GET') seen.add(r.request().method()+' '+r.url().replace(/0x[0-9a-fA-F]+/g,'0x').replace(/\?.*/,'')+' '+r.status()); };
+page.on('response', on);
+print(await t.long('BTC', 100, { limit: 40000, stop: false }));
+await page.waitForTimeout(2000);
+page.off('response', on);
+print([...seen].join('\n'));
+await t.snap('placed');
