@@ -18,8 +18,12 @@ import {
   rangeWords,
   reasonsOf,
   rowWords,
+  slowerWords,
+  startRests,
+  startsWords,
   toldWords,
   toneIn,
+  tookWords,
   usedUp,
   verdictWords,
   wayOf,
@@ -206,7 +210,33 @@ describe('a result nobody can be sure of', () => {
       // Above at the worst price too, and something it rests on isn't known.
       { from: 3, left: '1100', least: '1050', gain: false },
     ];
-    expect(factsOf({ ...strange, starts })[1]).toMatchObject({ value: '1 of 3' });
+    expect(factsOf({ ...strange, starts })[1]).toMatchObject({
+      value: '2 of 3',
+      more: 'days ended above $1,000 by what is known, only 1 surely',
+      heed: true,
+    });
+    expect(startsWords({ ...strange, starts })).toEqual(['2 of 3', 'days ended above $1,000 by what is known, only 1 of them surely.']);
+  });
+  // Catches: "0 of 12 days surely ended above $1,000" and just below it "at worst $1,444.16", a real trader on 30 December.
+  it('no worst end above the money stands beside "not surely" without a word why', () => {
+    const sure = { from: 1, left: '1100', least: '1050', gain: true },
+      open = { ...sure, from: 2, gain: false },
+      lost = { ...open, from: 3, least: '990' },
+      unsure = { ...strange, verdict: 'unclear' as const, unsure: ['their_money'] as const, starts: [open, open, lost] };
+    expect(factsOf(unsure)[1]).toMatchObject({ value: '2 of 3', more: 'days ended above $1,000 by what is known, none surely' });
+    expect(startsWords(unsure)).toEqual(['2 of 3', 'days ended above $1,000 by what is known, none of them surely.']);
+    expect(startRests(unsure, open)).toBe(' by what is known');
+    expect(startRests(unsure, lost)).toBe(' by what is known');
+    expect(slowerWords(unsure)).toBe('If you were slower, at worst by what is known');
+    // Also where the answer is sure and only this one day isn't.
+    expect(startRests(strange, open)).toBe(' by what is known');
+    // The control: where all of it is known, the worst is the worst. Few trades make no price less known.
+    for (const known of [strange, { ...strange, few: true, unsure: ['few_trades'] as const }]) {
+      expect([startRests(known, sure), startRests(known, lost)]).toEqual(['', '']);
+      expect(slowerWords(known)).toBe('If you were slower, at worst');
+      expect(startsWords({ ...known, starts: [sure, lost] })).toEqual(['1 of 2', 'days surely ended above $1,000.']);
+    }
+    expect(startsWords({ ...strange, starts: [lost] })).toEqual(['None of 1', 'days surely ended above $1,000.']);
   });
 });
 
@@ -320,10 +350,29 @@ it('the fee that was paid and what it changed have two names', () => {
 it('while it is read it says what is read, and what is certain already', () => {
   const { answer: _, ...look } = EXAMPLES.holder,
     reading = (percent: number, before = 0) =>
-      lookOf({ ...look, answer: null, state: 'reading', readAt: null, progress: { percent, before, words: '' } }).state;
+      lookOf({ ...look, answer: null, state: 'reading', readAt: null, progress: { percent, before, words: '', lately: null } }).state;
   expect(reading(0, 3)).toMatchObject({ at: 'waits', before: 3 });
   expect(reading(5)).toMatchObject({ at: 'trades', soFar: null });
   expect(reading(62)).toMatchObject({ at: 'prices', percent: 62 });
+});
+
+// Catches: "it usually takes 3 to 10 minutes" in an hour in which the last ones took twenty, or when nobody knows.
+it('says how long the last ones took, and no time where nobody knows it', () => {
+  const words = (ms: number, before: number, lately: [looks: number, least: number, most: number] | null) =>
+    tookWords(ms, { before, lately: lately && { looks: lately[0], least: lately[1], most: lately[2] } }).trim();
+  expect(words(0, 0, null)).toBe('');
+  expect(words(0, 3, null)).toBe('They are read one after the other.');
+  expect(words(60_000, 0, [5, 130, 1_190])).toBe('The last 5 took 2 to 20 minutes each, once it was their turn.');
+  expect(words(1_191_000, 0, [5, 130, 1_190])).toBe(
+    'The last 5 took 2 to 20 minutes each, once it was their turn. This one is taking longer.',
+  );
+  // Whoever stands behind others waits for them as well, so nobody says that theirs takes longer.
+  expect(words(1_191_000, 2, [2, 20, 200])).toBe(
+    'They are read one after the other. The last 2 took up to 4 minutes each, once it was their turn.',
+  );
+  expect(words(0, 0, [1, 250, 251])).toBe('The last one took about 4 minutes, once it was its turn.');
+  expect(words(0, 0, [2, 120, 120])).toBe('The last 2 took 2 minutes each, once it was their turn.');
+  expect(words(0, 0, [3, 4, 50])).toBe('The last 3 took less than a minute each, once it was their turn.');
 });
 
 // Catches: a mistyped address that is sent off, or a refusal that doesn't say what is wrong with it.

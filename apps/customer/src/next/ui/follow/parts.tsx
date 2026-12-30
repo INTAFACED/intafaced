@@ -38,7 +38,8 @@ import {
   usedUp,
   isGreen,
   isLuck,
-  wonOf,
+  startRests,
+  startsWords,
   verdictWords,
   waitsWords,
   wayOf,
@@ -379,7 +380,7 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
               : 'Reading the prices of that time'}
       </h2>
       <p className="fo-lead" role="status">
-        {tookWords(went, s.before)} You can leave: it goes on without you, and the answer waits here.
+        {tookWords(went, s)}You can leave: it goes on without you, and the answer waits here.
       </p>
       <i
         className="fo-bar"
@@ -455,7 +456,7 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
     up = Math.max(0, ...drawn),
     span = up - Math.min(0, ...drawn) || 1,
     /** Where nothing gained and nothing lost lies, from the top. */ zero = (up / span) * 100,
-    won = wonOf(a),
+    [lit, rest] = startsWords(a),
     /** A colour only where it is sure. */ tones = a.starts.map((one, i) => toneIn(a, made[i]!, one.gain)),
     p = on === null ? null : a.starts[on];
   if (!a.starts.length) return <p className="words">Too few days for another beginning.</p>;
@@ -466,13 +467,11 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
           <>
             Begun on <b>{shortDay(p.from)}</b>: likely <b className={`n ${tones[on!]}`}>{dollars(p.left)}</b>, at worst{' '}
             <b className="n">{dollars(p.least)}</b>
+            {startRests(a, p)}
           </>
         ) : (
           <>
-            <b>
-              {won === 0 ? 'None' : won} of {a.starts.length}
-            </b>{' '}
-            days surely ended above {dollars(a.money)}.
+            <b>{lit}</b> {rest}
           </>
         )}
       </p>
@@ -482,7 +481,7 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
             key={one.from}
             type="button"
             className={`${drawn[i]! > 0 ? 'rise' : ''} ${tones[i]}`}
-            aria-label={`Begun on ${shortDay(one.from)}: likely ${dollars(one.left)}, at worst ${dollars(one.least)}`}
+            aria-label={`Begun on ${shortDay(one.from)}: likely ${dollars(one.left)}, at worst ${dollars(one.least)}${startRests(a, one)}`}
             onPointerEnter={() => set(i)}
             onFocus={() => set(i)}
             onClick={() => set(i)}

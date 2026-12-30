@@ -122,6 +122,8 @@ export type FollowState =
       readonly percent: number;
       /** How many go first. */
       readonly before: number;
+      /** Of the newest few that had to be read: how many, and the seconds the quickest and the longest took once it was their turn. Null: nobody knows. */
+      readonly lately: { readonly looks: number; readonly least: number; readonly most: number } | null;
       readonly soFar: FollowSoFar | null;
     }
   /** `anyway`: what is known of a trader about whom nobody can say more. */

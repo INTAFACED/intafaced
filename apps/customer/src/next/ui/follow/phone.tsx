@@ -26,7 +26,7 @@ import {
   Whose,
 } from './parts.tsx';
 import { useFollow } from './state.ts';
-import { AHEAD, factsOf } from './words.ts';
+import { AHEAD, factsOf, slowerWords } from './words.ts';
 import './follow.css';
 
 export interface FollowPhoneProps {
@@ -115,7 +115,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
           <Part name="Begun on another day">
             <Starts key={now.id} answer={whole} />
           </Part>
-          <Part name="If you were slower, at worst">
+          <Part name={slowerWords(whole)}>
             <Costs look={now} answer={whole} />
           </Part>
           <Part name="What you would have paid">

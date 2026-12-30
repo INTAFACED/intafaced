@@ -28,7 +28,7 @@ import {
   Whose,
 } from './parts.tsx';
 import { useFollow, type Follow } from './state.ts';
-import { AHEAD, factsOf } from './words.ts';
+import { AHEAD, factsOf, slowerWords } from './words.ts';
 import './follow.css';
 
 export interface FollowProps {
@@ -128,7 +128,7 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
             <Starts key={now.id} answer={whole} />
           </Pane>
           <Pane className="fo-cost">
-            <Title>If you were slower, at worst</Title>
+            <Title>{slowerWords(whole)}</Title>
             <div className="list">
               <Costs look={now} answer={whole} />
               <h3>What you would have paid</h3>

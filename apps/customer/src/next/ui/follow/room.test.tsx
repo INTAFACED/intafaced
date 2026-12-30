@@ -291,6 +291,38 @@ describe.each([
     expect([...at.querySelectorAll('.fo-starts button')].map((one) => [...one.classList])).toEqual([['rise'], ['down']]);
   });
 
+  // Catches: "0 of 12 days surely ended above" and just below it "at worst $1,444.16", seen on the page of a real trader.
+  it('says beside every worst end that it is only the worst that is known', () => {
+    const look = lookOf(EXAMPLES.holder);
+    if (look.state.is !== 'ready') throw new Error('no answer');
+    const { answer } = look.state,
+      worst = (is: typeof answer): readonly string[] => {
+        const { at } = open(phone, {
+            looks: [own('a', { ...look, state: { is: 'ready', answer: is, anyway: null } })],
+            rows: [listed(EXAMPLES.holder, 'a')],
+          }),
+          day = at.querySelector<HTMLButtonElement>('.fo-starts button')!;
+        act(() => day.click());
+        const said = [
+          at.querySelector('.fo-starts p')!.textContent!,
+          day.getAttribute('aria-label')!,
+          [...at.querySelectorAll('h2, h3, summary, button')].map((one) => one.textContent!).find((one) => one.includes('slower'))!,
+        ];
+        act(() => root?.unmount());
+        document.body.replaceChildren();
+        return said;
+      };
+    const unsure = {
+      ...answer,
+      verdict: 'unclear' as const,
+      unsure: ['their_money'] as const,
+      starts: answer.starts.map((one) => ({ ...one, gain: false })),
+    };
+    for (const one of worst(unsure)) expect(one).toMatch(/at worst.* by what is known$/);
+    // The control: everything is known.
+    for (const one of worst(answer)) expect(one).toMatch(/at worst(?!.*known)/);
+  });
+
   // Catches: a chart that glows green, or a green bar, under an answer that nobody can be sure of.
   it('neither the chart nor a bar is green unless the gain is sure', () => {
     const look = lookOf(EXAMPLES.holder);
@@ -335,7 +367,7 @@ describe.each([
       answer: null,
       state: 'reading' as const,
       readAt: null,
-      progress: { percent: 62, before: 0, words: '' },
+      progress: { percent: 62, before: 0, words: '', lately: { looks: 3, least: 130, most: 500 } },
       soFar: {
         from: '2026-10-01T00:00:00.000Z',
         trades: 1204,
@@ -346,7 +378,7 @@ describe.each([
       },
     };
     const { at, says } = open(phone, { looks: [lookOf(reading)], rows: [listed(reading, 'r')] });
-    expect(says()).toMatch(/minutes/);
+    expect(says()).toContain('The last 3 took 2 to 9 minutes each');
     expect(says()).toMatch(/leave/i);
     expect(says()).toContain('1,204');
     expect(says()).toContain('$550.09');

@@ -9,6 +9,7 @@ import type {
   FollowRange,
   FollowRow,
   FollowSoFar,
+  FollowState,
   FollowStep,
   FollowTerms,
   FollowTrader,
@@ -295,11 +296,33 @@ export interface Fact {
   /** It speaks against believing the answer. */
   readonly heed?: boolean;
 }
-/** On how many of the days somebody would surely have ended above what they began with. */
-export const wonOf = ({ starts }: Pick<FollowAnswer, 'starts'>): number => starts.filter((one) => one.gain).length;
+/** On how many of the days somebody would surely have ended above what they began with, and on how many by all that is known. */
+export const wonOf = ({ starts, money }: Pick<FollowAnswer, 'starts' | 'money'>): { readonly sure: number; readonly known: number } => ({
+  sure: starts.filter((one) => one.gain).length,
+  known: starts.filter((one) => one.gain || cmp(one.least, money) > 0).length,
+});
+/**
+ * What stands behind "at worst" where that isn't the worst: something is unknown that no price tells. Without it, a worst end above the money and
+ * "not surely" would stand side by side and contradict each other.
+ */
+export const BY_KNOWN = 'by what is known';
+/** That there are few trades makes a gain luck, and its worst price no better known. */
+const isWorst = ({ unsure }: Pick<FollowAnswer, 'unsure'>): boolean => unsure.every((one) => one === 'few_trades');
+export const slowerWords = (a: Pick<FollowAnswer, 'unsure'>): string => `If you were slower, at worst${isWorst(a) ? '' : ` ${BY_KNOWN}`}`;
+/** What the worst end of one other beginning rests on, where it isn’t sure. */
+export const startRests = (a: Pick<FollowAnswer, 'unsure' | 'money'>, one: FollowAnswer['starts'][number]): string =>
+  isWorst(a) && (one.gain || cmp(one.least, a.money) <= 0) ? '' : ` ${BY_KNOWN}`;
+/** How many of the other beginnings ended above, in two pieces: the number, and what it counts. */
+export function startsWords(a: Pick<FollowAnswer, 'starts' | 'money'>): readonly [lit: string, rest: string] {
+  const { sure, known } = wonOf(a),
+    of = `of ${a.starts.length}`;
+  return known > sure
+    ? [`${known} ${of}`, `days ended above ${dollars(a.money)} ${BY_KNOWN}, ${sure ? `only ${sure}` : 'none'} of them surely.`]
+    : [`${sure || 'None'} ${of}`, `days surely ended above ${dollars(a.money)}.`];
+}
 export function factsOf(a: FollowAnswer): readonly Fact[] {
   if (!a.between) return [];
-  const won = wonOf(a);
+  const { sure, known } = wonOf(a);
   return [
     a.inBitcoin === null
       ? { name: 'In Bitcoin instead', value: 'Unknown', more: 'its price of then is gone' }
@@ -312,9 +335,9 @@ export function factsOf(a: FollowAnswer): readonly Fact[] {
     a.starts.length
       ? {
           name: 'Begun on another day',
-          value: `${won} of ${a.starts.length}`,
-          more: `days surely ended above ${dollars(a.money)}${a.few && won > 0 ? ', by the same few trades' : ''}`,
-          heed: a.few || won * 2 < a.starts.length,
+          value: `${known} of ${a.starts.length}`,
+          more: `days ${known > sure ? '' : 'surely '}ended above ${dollars(a.money)}${known > sure ? ` ${BY_KNOWN}, ${sure ? `only ${sure}` : 'none'} surely` : ''}${a.few && known === sure && sure > 0 ? ', by the same few trades' : ''}`,
+          heed: a.few || sure * 2 < a.starts.length,
         }
       : { name: 'Begun on another day', value: 'Unknown', more: 'too few days to compare' },
     ...(a.fall
@@ -449,14 +472,28 @@ export function reach(rows: readonly WayRow[]): FollowRange {
 
 // ---------------------------------------------------------------- while it is read
 
-/** Minutes that real traders took: few for one on a few markets, many for one on many. */
-const USUAL = { least: 3, most: 10 };
-export const tookWords = (ms: number, before: number): string =>
-  before > 0
-    ? `They are read one after the other, so this one takes up to ${count((before + 1) * USUAL.most)} minutes.`
-    : ms > USUAL.most * 60_000
-      ? 'It is taking longer than most.'
-      : `It usually takes ${USUAL.least} to ${USUAL.most} minutes.`;
+/**
+ * How long it takes: only what the last ones really took, and nothing where nobody knows. How fast the exchange answers, and how many markets a
+ * trader has, changes from hour to hour, so no fixed time would stay true.
+ */
+export function tookWords(ms: number, { before, lately }: Pick<Extract<FollowState, { is: 'reading' }>, 'before' | 'lately'>): string {
+  const line = before > 0 ? 'They are read one after the other. ' : '';
+  if (!lately) return line;
+  const [least, most] = [Math.floor(lately.least / 60), Math.ceil(lately.most / 60)],
+    took =
+      most <= 1
+        ? 'less than a minute'
+        : least === 0
+          ? `up to ${many(most, 'minute')}`
+          : least === most
+            ? many(most, 'minute')
+            : `${count(least)} to ${many(most, 'minute')}`,
+    last =
+      lately.looks === 1
+        ? `The last one took ${most <= 1 ? took : `about ${many(Math.max(1, Math.round(lately.most / 60)), 'minute')}`}, once it was its turn.`
+        : `The last ${lately.looks} took ${took} each, once it was their turn.`;
+  return `${line}${last} ${before === 0 && ms > lately.most * 1000 ? 'This one is taking longer. ' : ''}`;
+}
 export const clockOf = (ms: number): string => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;

@@ -83,6 +83,7 @@ export function lookOf(l: Look): FollowLook {
               at: atOf(l.progress?.percent ?? 0),
               percent: l.progress?.percent ?? 0,
               before: l.progress?.before ?? 0,
+              lately: l.progress?.lately ?? null,
               soFar: l.soFar && soFarOf(l.soFar),
             },
   };
