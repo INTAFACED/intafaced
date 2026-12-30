@@ -110,8 +110,6 @@ const TURNED_DOWN: Readonly<Record<string, string>> = {
   InsufficientValidTo: 'its time was nearly over',
   UnsupportedToken: 'they don’t trade this coin',
 };
-/** The contract forgets a trade when its order is ruled out after it. Nobody reads "stopped" while that isn't looked up yet. */
-const UNREAD = /^It is over: you cancelled it on the chain\. Whether it traded/;
 export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
   switch (o.state) {
     case 'stored':
@@ -144,10 +142,6 @@ export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
     }
     case 'cancelling':
       return { words: o.note?.startsWith('It may be trading') ? 'It may be trading at this moment. Only the network can tell.' : null };
-    case 'cancelled':
-      return o.note !== null && UNREAD.test(o.note)
-        ? { words: 'It can’t trade any more. Whether it traded before you stopped it is still being looked up.' }
-        : NOTHING;
     default:
       return NOTHING;
   }

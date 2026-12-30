@@ -136,7 +136,7 @@ describe('one that traded, and was ruled out right after that', () => {
       state: 'cancelled',
       settled: false,
       mayStillTrade: false,
-      note: expect.stringContaining('Whether it traded before that is still being read'),
+      note: expect.stringContaining('Whether it traded before you stopped it is still being looked up'),
     });
     chain.leftOut.delete(block);
     await desk.settle();

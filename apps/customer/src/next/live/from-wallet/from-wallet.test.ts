@@ -2389,11 +2389,11 @@ describe('what is said of it', () => {
     expect(ahead({})).toMatchObject({ state: 'stopping', final: false, may: ['rule out'] });
     expect(ahead({ mayStillTrade: false })).toMatchObject({ state: 'stopping', final: false, may: [] });
     // Ruled out, and nobody has looked up yet whether it traded before that.
-    const unread = 'It is over: you cancelled it on the chain. Whether it traded before that is still being read.';
+    const unread = 'It can’t trade any more. Whether it traded before you stopped it is still being looked up.';
     expect(ahead({ mayStillTrade: false, note: unread })).toMatchObject({
       state: 'stopping',
       final: false,
-      words: 'It can’t trade any more. Whether it traded before you stopped it is still being looked up.',
+      words: unread,
     });
     // Nobody can say about this one, and that is what it says.
     expect(ahead({ state: 'cancelling', note: 'It may be trading at this moment. Only the chain can tell.' })).toMatchObject({

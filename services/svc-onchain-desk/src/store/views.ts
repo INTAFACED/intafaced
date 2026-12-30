@@ -84,7 +84,7 @@ async function copyAsked(app: App, cursor: Cursor | null): Promise<Hex | null> {
   return newest && newest.time - cursor.time <= BigInt(OLDEST_COPY) ? cursor.hash : null;
 }
 
-const UNREAD = 'It is over: you cancelled it on the chain. Whether it traded before that is still being read.';
+const UNREAD = 'It can’t trade any more. Whether it traded before you stopped it is still being looked up.';
 const NOT_FINAL = 'If the network takes that back, the order can trade again.';
 /** What to say of an order that is over as far as we see, while the network can still take that back. */
 const endsSoon = (state: OrderState): string | null =>

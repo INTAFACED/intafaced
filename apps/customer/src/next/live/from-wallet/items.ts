@@ -81,7 +81,10 @@ export function ofOrder(desk: DeskView, o: OrderView, now: number, v: WalletView
     words: may
       ? (says.words ?? CALLED_BACK)
       : is === 'stopped' && !final
-        ? (says.words ?? TAKES_BACK)
+        ? // Where nobody has looked up yet whether it traded before, the note says so.
+          o.note?.startsWith('It can’t')
+          ? o.note
+          : TAKES_BACK
         : is === 'ended' && !final
           ? 'Its time is over. In a few minutes it is certain that it didn’t trade.'
           : says.words,
