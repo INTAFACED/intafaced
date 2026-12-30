@@ -1,2 +1,5 @@
-const x = await open('laptop'); const pg = x.page;
-let s=(await pg.locator('body').innerText()).replace(/\n+/g,' / '); const i=s.search(/Break.?even|Positions/i); print(s.slice(i-100, i+900));
+const x = await open('laptop'); const pg = x.page; await x.go('/home'); await x.draws(40);
+await pg.getByRole('button',{name:/^(Bitcoin|BTC).*(Long|×|long)/}).first().click({timeout:6000}).catch(async e=>{ const b=await pg.getByRole('button').allInnerTexts(); print(b.map(s=>s.replace(/\s+/g,' ')).filter(s=>/bitcoin|btc|long/i.test(s)).join(' | ')); });
+await x.draws(40);
+const s=(await pg.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\n+/g,' / '); const i=s.search(/break.?even|stop/i); print(s.slice(Math.max(0,i-500), i+700));
+await x.snap('position');
