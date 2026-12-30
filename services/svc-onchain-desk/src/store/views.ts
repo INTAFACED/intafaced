@@ -9,6 +9,7 @@ import { digestInUid, onTheWire, orderUid, uidOf } from '../cow/order.js';
 import { orderOfStop, readTerms, type PlanParams, type Terms } from '../cow/plan.js';
 import { wire } from '../money.js';
 import { must } from '../must.js';
+import { atOneMoment } from './db.js';
 import { together } from './together.js';
 
 const token = (address: string): Token => {
@@ -71,32 +72,35 @@ const endsSoon = (state: OrderState): string | null =>
  * when the two disagree: the chain can take blocks back, and then an order that had run out is open again.
  */
 export async function orderViews(app: App, by: { uid: string } | { wallet: Address }): Promise<OrderView[]> {
-  const rows = await app.sql<
-    (Partial<FillRow> & {
-      uid: Hex;
-      wallet: Address;
-      kind: 'swap' | 'limit';
-      sell_token: Address;
-      buy_token: Address;
-      sell_units: string;
-      buy_units: string;
-      valid_to: bigint;
-      state: OrderState;
-      note: string | null;
-      created_at: Date;
-      gone_block: bigint | null;
-      over: boolean;
-    })[]
-  >`
+  // From one moment: were a trade written down between the two, the contract would be asked at its block about a row that doesn't have it yet.
+  const { rows, cursor } = await atOneMoment(app.sql, async (tx) => ({
+    rows: await tx<
+      (Partial<FillRow> & {
+        uid: Hex;
+        wallet: Address;
+        kind: 'swap' | 'limit';
+        sell_token: Address;
+        buy_token: Address;
+        sell_units: string;
+        buy_units: string;
+        valid_to: bigint;
+        state: OrderState;
+        note: string | null;
+        created_at: Date;
+        gone_block: bigint | null;
+        over: boolean;
+      })[]
+    >`
     SELECT o.uid, o.wallet, o.kind, o.sell_token, o.buy_token, o.sell_units::text AS sell_units, o.buy_units::text AS buy_units, o.valid_to,
            o.state, o.note, o.created_at, f.sold::text AS sold, f.bought::text AS bought, f.block_number AS fill_block, f.tx_hash AS fill_tx,
            i.block_number AS gone_block, o.valid_to < COALESCE((SELECT max(block_time) FROM scan_cursor), 0) AS over
     FROM signed_orders o LEFT JOIN fills f ON f.uid = o.uid LEFT JOIN invalidated i ON i.uid = o.uid
-    WHERE ${'uid' in by ? app.sql`o.uid = ${by.uid}` : app.sql`o.wallet = ${by.wallet}`}
+    WHERE ${'uid' in by ? tx`o.uid = ${by.uid}` : tx`o.wallet = ${by.wallet}`}
     -- What can still trade comes first: it must never be hidden by a hundred newer ones.
     ORDER BY f.uid IS NULL AND i.uid IS NULL AND o.valid_to >= COALESCE((SELECT max(block_time) FROM scan_cursor), 0) DESC, o.created_at DESC
-    LIMIT 100`;
-  const cursor = await readCursor(app.sql);
+    LIMIT 100`,
+    cursor: await readCursor(tx),
+  }));
   const final = cursor?.final ?? 0n;
   const says = await askedAgain(
     app,
