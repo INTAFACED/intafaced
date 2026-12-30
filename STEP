@@ -1,4 +1,8 @@
-await page.getByRole('button', { name: 'Sell', exact: true }).first().click(); await page.waitForTimeout(2000);
-if (await page.getByText('From my wallet').count()) await page.getByText('From my wallet').first().click(); await page.waitForTimeout(3000);
+await page.getByText('If it falls', { exact: true }).click(); await page.waitForTimeout(2000);
+const inputs = await page.locator('input:visible').evaluateAll(a=>a.map((i,n)=>`${n}:${i.placeholder}|${i.value}`)); print(inputs);
+await page.locator('input:visible').nth(1).fill('1');
+await page.getByRole('button', { name: '−5%' }).click().catch(e=>print('no -5')); await page.waitForTimeout(3000);
 print(await globalThis.right());
-await t.snap('sell-form');
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(5000);
+print(await globalThis.right());
+await t.snap('stop-review');
