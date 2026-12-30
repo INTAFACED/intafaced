@@ -1,13 +1,9 @@
-const p=ap.page;
-await page.bringToFront(); await page.getByRole('button',{name:/Trades by itself since/}).first().click(); await kit.wait(4000);
-await page.getByRole('button',{name:'Stop it'}).click(); await kit.wait(8000);
-await p.bringToFront(); await p.reload(); await kit.wait(5000);
-const re=/^Bring its \$150/;
-const a = page.getByRole('button',{name:re}), b2 = p.getByRole('button',{name:re});
-print('laptop has button '+await a.count()+', phone '+await b2.count());
-await Promise.all([a.click().catch(e=>print('laptop press failed')), b2.tap().catch(e=>print('phone press failed'))]);
-await kit.wait(25000);
-const tail = async x=>(await x.locator('body').innerText()).slice(0,300);
-print(await tail(page)); print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
-await t.snap('run2-brought-laptop'); await ap.snap('run2-brought-phone');
+await page.bringToFront(); await page.goto('https://app.local-test.invalid/money'); await kit.wait(5000);
+print((await page.locator('body').innerText()).match(/Free in trading[\s\S]{0,70}/)?.[0]);
+await b.page.bringToFront(); await b.go('/money'); await kit.wait(2000);
+await b.page.getByRole('button',{name:/every week/}).first().click(); await kit.wait(2000);
+await b.page.getByRole('button',{name:/^Stop/}).last().click(); await kit.wait(2000);
+const s = b.page.getByRole('button',{name:/^(Hold to stop|Yes, stop|Stop the rest)/}); if (await s.count()) { await hold(b.page,/^(Hold to stop|Yes, stop|Stop the rest)/); }
+await kit.wait(15000);
+print((await b.page.locator('body').innerText()).split('For your taxes')[1]?.slice(0,300));
+await b.snap('weekly-stopped');
