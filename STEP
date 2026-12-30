@@ -1,13 +1,7 @@
-const A='0x1111111111111111111111111111111111111111';
-const tell = async (label) => print(label+': '+await page.evaluate(()=>{const o=[...document.querySelectorAll('.palette.open, [role=dialog]')].find(x=>x.offsetParent!==null||x.getClientRects().length); if(!o) return 'nothing'; const cut=[...o.querySelectorAll('*')].filter(e=>e.children.length===0 && e.scrollWidth>e.clientWidth+1 && e.clientWidth>0 && /from|may leave|arrives/.test(e.textContent)).map(e=>e.textContent.slice(0,60)); return JSON.stringify({text:o.innerText.replace(/\n+/g,' | ').slice(0,220), cut})}));
-for (const [path, label, sizes] of [['/home','Search or say what to do',[1280,1920]],['/trade/futures','Search, trade or do anything',[1366,1920]]]) {
-  await page.goto(new URL(path, page.url()).href); await page.waitForTimeout(6000);
-  for (const w of sizes) {
-    await page.setViewportSize({width:w,height:900}); await page.waitForTimeout(500);
-    const box = page.getByRole('combobox', { name: label }).first();
-    if (!(await box.count()) || path==='/home') { await page.keyboard.press('Control+k'); await page.waitForTimeout(800); }
-    for (const line of ['send 5 from trading to '+A, 'send 50000 from trading to '+A]) { await page.getByRole('combobox', { name: label }).first().fill(line); await page.waitForTimeout(3500); await tell(path+' '+w+' '+line.slice(0,10)); await t.snap('size-'+w+'-'+(line.includes('50000')?'refused':'ready')); }
-    await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-  }
-}
-await page.setViewportSize({width:1440,height:900});
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
+await page.getByRole('combobox', { name: 'Search or say what to do' }).first().fill('test an idea'); await page.waitForTimeout(2000);
+print((await page.locator('.palette.open').first().innerText()).replace(/\n+/g,' | ').slice(0,300));
+await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
+print(await page.evaluate(()=>[location.pathname, document.querySelector('main')?.innerText.replace(/\n+/g,' | ').slice(0,900) ?? document.body.innerText.replace(/\n+/g,' | ').slice(0,900), [...document.querySelectorAll('input,textarea')].map(i=>i.tagName+':'+i.getAttribute('aria-label')+'|'+i.placeholder)]));
+await t.snap('lab-start');
