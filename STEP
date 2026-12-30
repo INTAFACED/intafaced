@@ -1,9 +1,4 @@
-const seen=[];
-const on = async r => { if (!/onchain\//.test(r.url())) return; try { const j=await r.json(); const s=JSON.stringify(j); const m=[...s.matchAll(/"state":"(\w+)"[^{}]*?(?:\{[^{}]*\})?[^{}]*?"mayStillTrade":(true|false)/g)].map(x=>x[1]+'/'+x[2]); if(m.length) seen.push({t:Date.now()%100000, path:new URL(r.url()).pathname.replace(/0x[0-9a-fA-F]+/g,'W').replace(/[0-9a-f-]{20,}/g,'U'), m}); } catch {} };
-page.on('response', on);
-const t0=Date.now();
-await page.getByRole('button',{name:'Stop it'}).click();
-const shots=[];
-for (let i=0;i<30;i++){ const txt=await page.locator('body').innerText(); const k=txt.indexOf('Buy ETH for $100 at', txt.indexOf('Ethereum\n')); const d=txt.slice(txt.lastIndexOf('Buy ETH for $100 at'), txt.lastIndexOf('Buy ETH for $100 at')+420).replace(/\n+/g,' | '); if(!shots.length||shots.at(-1).d!==d) shots.push({ms:Date.now()-t0,d}); if(shots.length===2) await t.snap('after-stop'); await page.waitForTimeout(500); }
-print(shots); print(seen.slice(0,20)); print(await t.snap('after-stop-settled'));
-page.off('response', on);
+await page.getByRole('button',{name:/Make certain that it can.t trade/}).click();
+await page.waitForTimeout(15000);
+const txt=await page.locator('body').innerText(); print(txt.slice(txt.lastIndexOf('Buy ETH for $100 at'), txt.lastIndexOf('Buy ETH for $100 at')+600).replace(/\n+/g,' | '));
+print(await t.snap('certain'));
