@@ -1,15 +1,7 @@
 globalThis.P = print;
-await page.waitForFunction(() => /still open/.test(document.querySelector('main.lab')?.innerText ?? ''), null, { timeout: 200000, polling: 1000 }).catch(() => P('not open yet'));
-globalThis.SUB = (await X('/sub-accounts', acc(user))).at(-1).subAccount;
-await ends(user, Date.now() - 6e4);
-await pp.goto(kit.PUBLIC + '/lab');
-await pp.locator('.lab-idea', { hasText: /permission|Trades by itself/ }).first().tap({ timeout: 60000 });
-const lists = [];
-pp.on('response', async (r) => { if (/strategyRuns\.(list|stop|bringBack)/.test(r.url())) { const s = await r.text().catch(() => ''); lists.push(/strategyRuns\.(\w+)/.exec(r.url())[1] + ' ' + r.status() + ' ' + (/"needsThem":\w+/.exec(s)?.[0] ?? '') + ' ' + (/"open":(null|\[\]|\[.{12})/.exec(s)?.[0] ?? '') + (/"state":"\w+"/.exec(s)?.[0] ?? '') + (/"closing"/.test(s) ? ' closing' : '')); } });
-await pp.getByRole('button', { name: 'Stop it and close with your wallet', exact: true }).tap({ timeout: 90000 });
-let last = '';
-for (let i = 0; i < 100; i++) { const now = (await txt(pp, 'main.lab', 260)).slice(100) + ' // ' + (await txt(pp, '.alone-foot', 160).catch(() => '')); if (now !== last) P(i + ' ' + now); last = now; if (/is back with/.test(now)) break; await pp.waitForTimeout(300); }
-P(lists.join('\n'));
-await ph.snap('one-press-closed');
-P('ITS ' + JSON.stringify(await book(user, SUB)).slice(0, 140) + ' OWN ' + JSON.stringify((await book(user)).balances).slice(0, 60));
-P('FILLS ' + (await X('/fills', { ...acc(user, SUB), since: new Date(Date.now() - 72e5).toISOString() })).map((f) => f.side + ' ' + f.amount).join(', '));
+P('USES ' + JSON.stringify(await (await dbOf())`SELECT business_key, last_outcome, (signature IS NOT NULL) AS signed, now() - created_at AS age FROM trade.user_venue_actions WHERE user_id IN (SELECT user_id FROM trade.quant_live_runs WHERE lower(owner) = ${user}) ORDER BY created_at DESC LIMIT 8`.catch((e) => String(e.message))));
+const at = Date.now();
+await pp.getByRole('button', { name: 'Close its trade and bring its money back', exact: true }).tap();
+await pp.getByText(/is back with/).waitFor({ timeout: 60000 }).catch(() => undefined);
+P((Date.now() - at) + ' ms: ' + (await txt(pp, 'main.lab', 420)) + ' // ' + (await txt(pp, '.alone-foot', 200)));
+P('ITS ' + JSON.stringify(await book(user, SUB)).slice(0, 90) + ' OWN ' + JSON.stringify((await book(user)).balances).slice(0, 60));
