@@ -2,15 +2,19 @@ const p=await open('phone'); const pg=p.page;
 const got=[];
 const on=async r=>{try{const b=await r.text(); if(b.includes('"balances"')&&b.includes('"account"')){got.push(JSON.parse(b));}}catch{}};
 pg.on('response',on);
-await pg.goto(new URL('/money', pg.url()).href); await pg.waitForTimeout(8000);
-pg.off('response',on);
+await pg.reload(); await pg.waitForTimeout(7000);
 const find=(o)=>{ if(!o||typeof o!=='object') return null; if(o.account && o.balances) return o; for(const v of Object.values(o)){const f=find(v); if(f) return f;} return null; };
 const v=got.map(find).filter(Boolean).pop();
-if(!v){print('no view', got.length);} else {
-print('account keys', JSON.stringify(typeof v.account==='object'?Object.keys(v.account):typeof v.account));
-print('plans', JSON.stringify(v.plans.map(x=>[x.kind||x.do,x.state,x.settled,x.canStop])));
-print('balances', JSON.stringify(v.balances.map(b=>({...b}))).replace(/0x[0-9a-fA-F]{40}/g,'0x…'));
-}
-await pg.getByText('From your wallet',{exact:false}).first().scrollIntoViewIfNeeded().catch(e=>print('no section'));
-await p.snap('p-money');
+const usdc=v.balances[0].token, acct=v.account;
+const rpc=async(method,params)=>(await (await fetch('http://127.0.0.1:6262',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json());
+const admin=(await rpc('eth_accounts',[])).result[9];
+const data='0x40c10f19'+acct.slice(2).toLowerCase().padStart(64,'0')+(25000000).toString(16).padStart(64,'0');
+const sent=await rpc('eth_sendTransaction',[{from:admin,to:usdc,data}]);
+print('mint', sent.error?sent.error.message:'ok');
+await pg.waitForTimeout(12000);
+got.length=0; await pg.reload(); await pg.waitForTimeout(8000); pg.off('response',on);
+const w=got.map(find).filter(Boolean).pop();
+print(JSON.stringify([w.balances[0].account,w.balances[0].home,w.balances[0].free,w.balances[0].allowedFromAccount, w.plans.map(x=>[x.state,x.settled,x.canStop])]));
+await pg.getByText('Can come back to your wallet').scrollIntoViewIfNeeded().catch(e=>print('no come-back section'));
+await p.snap('p-comeback');
 const t2=await pg.locator('body').innerText(); const i=t2.indexOf('From your wallet'); print(t2.slice(i, i+900));
