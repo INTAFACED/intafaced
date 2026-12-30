@@ -1,9 +1,5 @@
-print((await page.locator('.lab-hero').innerText()).slice(0, 500));
-print(globalThis.posts.slice(-12).join('\n'));
-const seen = [];
-const h = async (r) => { if (/\/lab\/v1\//.test(r.url())) seen.push(r.request().method() + ' ' + r.status() + ' ' + new URL(r.url()).pathname.replace(/[0-9a-f-]{30,}/g, 'id').replace('/api/lab/v1', '') + ' ' + (r.ok() ? '' : (await r.text().catch(() => '')).slice(0, 200))); };
-page.on('response', h);
-await page.waitForTimeout(9000);
-page.off('response', h);
-print(seen.join('\n'));
-await t.snap('again', { type: 'png' });
+const { execSync } = await import('node:child_process');
+const run = (c) => { try { return execSync(c, { maxBuffer: 1e8 }).toString().trim(); } catch (e) { return 'code ' + e.status + ' ' + (e.stdout ?? ''); } };
+const pid = run("pgrep -f 'svc-strategy-la[b]/dist/index.js' | head -1");
+print(run('readlink /proc/' + pid + '/fd/1 /proc/' + pid + '/fd/2'));
+print(run("grep -rlE 'request failed' ~/.intafaced /tmp $HOME/*.log --include=*.log 2>/dev/null | head"));
