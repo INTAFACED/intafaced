@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(2000);
-let i = (await page.locator('body').innerText()); print(i.slice(i.indexOf('Add money'), i.indexOf('What trading costs')));
+await t.snap('review-move'); print(await page.locator('button:visible').allInnerTexts().then(a=>a.join(' | ').replace(/\s+/g,' ').slice(0,900)));
+let i = (await page.locator('body').innerText()); print(i.slice(0,200)); print(i.slice(i.indexOf('Month by month'), i.indexOf('Month by month')+900));
