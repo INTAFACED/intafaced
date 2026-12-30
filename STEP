@@ -1,6 +1,0 @@
-t = await home('phone');
-const p2 = t.page;
-const a = await t.ask('payroll'); print(a.slice(0,200)); await t.snap('search-payroll');
-const popup = p2.context().waitForEvent('page', { timeout: 15000 });
-await p2.getByText('Payout desk').first().tap();
-const q = await popup; await q.waitForLoadState('load').catch(()=>{}); print(q.url()); await q.close();
