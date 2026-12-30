@@ -1,9 +1,10 @@
 t = await home('phone'); page = t.page; await page.waitForTimeout(1500);
-const dl = () => page.locator('[role=dialog]:visible').last().innerText().then(x=>x.replace(/\n+/g,' | ').slice(0,500)).catch(()=>'no dialog');
-const box = page.getByRole('combobox',{name:'Search or say what to do'});
-await box.click(); await page.waitForTimeout(500);
-const lb = () => page.locator('body').innerText().then(x=>x.replace(/\n+/g,' | ').slice(0,500));
-for (const w of ['34932a3e-1-','cancel sol order','long sol $100 no stop','long sol $100 5x no stop']) {
-  await page.locator('input:visible,textarea:visible').last().fill(w); await page.waitForTimeout(2000);
-  print('\nTYPED', w, '=>', await dl()); await t.snap('phone-search-'+w.replace(/\W+/g,'-'));
-}
+await page.getByRole('button',{name:/^Buy 1 SOL 100/}).click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Cancel it'}).click(); await page.waitForTimeout(2000);
+const b = page.getByRole('button',{name:/^Hold to cancel/}); const r = await b.boundingBox();
+await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(5000);
+print((await page.locator('[role=dialog]:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').slice(0,300)));
+await t.snap('phone-cancelled');
+await t.go('/activity').catch(e=>print(e.message.slice(0,100))); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,800));
+await t.snap('phone-activity');
