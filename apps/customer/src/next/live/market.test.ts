@@ -7,12 +7,13 @@ import { CANDLES_LATE, candles } from './market';
 const reply = (status: number, body: object) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const HOUR = 3_600_000;
-const drawn = (now: number) =>
+const drawn = (now: number, catchingUp = false) =>
   reply(200, {
     venueId: 'TEST',
     asOf: new Date(now).toISOString(),
     test: true,
     depth: 2,
+    ...(catchingUp ? { catchingUp: true } : {}),
     value: [2, 1].map((ago) => ({
       openAt: new Date((Math.floor(now / HOUR) - ago) * HOUR).toISOString(),
       openPrice: '100',
@@ -48,6 +49,23 @@ describe('a chart whose candles did not come', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(feed.state).toBe('known');
     expect(feed.list.length).toBeGreaterThanOrEqual(2);
+    feed.end();
+  });
+
+  // Catches: a successful reply with saved bars looking live after a restart, even when this browser has never seen the market.
+  it('draws a saved window at its old time until the complete page arrives', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    const saved = Date.now() - 2 * HOUR;
+    let held = true;
+    vi.stubGlobal('fetch', () => Promise.resolve(held ? drawn(saved, true) : drawn(Date.now())));
+    const feed = new Feed({ candles } as never, 'HELD-PERP', '1h', () => undefined);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect([feed.state, feed.at]).toEqual(['old', saved]);
+    expect(feed.list.length).toBeGreaterThanOrEqual(2);
+    held = false;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(feed.state).toBe('known');
+    expect(feed.at).toBeGreaterThan(saved);
     feed.end();
   });
 
