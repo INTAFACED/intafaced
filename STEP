@@ -1,9 +1,1 @@
-const who = kit.freshTester();
-const b = await kit.openTester({ out: '/tmp/look-b', hidden: [who.password, who.email, who.token], size: 'laptop' }).catch(e => print('open', e.message));
-await kit.invite(b); await kit.signUp(b, who);
-let w; await kit.getFunded(b, { onWallet: (x) => { w = x; } }).catch(e => print('fund', e.message.slice(0,300)));
-await b.go('/money'); await b.page.getByRole('button',{name:/Pay somebody/}).first().click(); await b.page.waitForTimeout(5000);
-const txt = await b.page.locator('body').innerText();
-globalThis.B = { b, handle: txt.match(/You are (@\S+)/)?.[1] };
-print('B handle', globalThis.B.handle, 'wallet', !!w);
-print(txt.slice(-700));
+print(String(kit.freshTester), String(kit.openTester).slice(0,1200), String(kit.signUp).slice(0,900), String(kit.getFunded).slice(0,500), String(kit.comeIn).slice(0,800), String(kit.another).slice(0,900))
