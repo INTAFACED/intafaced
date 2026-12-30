@@ -1,5 +1,13 @@
 await page.keyboard.press('Escape');
 await t.go('/home').catch(()=>{});
+print(await t.ask('what if BTC rises 20%'));
+await t.snap('whatif20');
+await page.keyboard.press('Escape');
+print(await t.ask('Bin ich sicher?'));
+await page.waitForTimeout(1200);
+await t.snap('safe-de');
+await page.keyboard.press('Escape');
+t = await home('phone'); page = t.page;
 print(await t.ask('Am I safe?'));
 await page.waitForTimeout(1500);
-print(await t.snap('safe-short-open'));
+await t.snap('safe-short-open');
