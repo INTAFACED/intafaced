@@ -1,2 +1,5 @@
-await t.snap('a-after-asks');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Month by month')[1]?.slice(0,1500));
+await PA.go('/home'); await PA.go('/money'); await PA.settle(); await kit.wait(2000);
+await PA.page.getByRole('button', {name:'Pay', exact:true}).first().click(); await kit.wait(2000);
+await PA.snap('pay-form');
+const d = PA.page.getByRole('dialog').last();
+print(await d.ariaSnapshot().catch(async()=> (await PA.page.locator('main').ariaSnapshot()).slice(0,2000)));
