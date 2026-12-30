@@ -30,13 +30,13 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-g.ph ??= await home('phone'); await kit.wait(1500);
-g.cut=(s,a,b,n=600)=>{const i=s.indexOf(a); if(i<0) return '('+a+': not there)'; const j=b?s.indexOf(b,i+a.length):-1; return g.oneLine(s.slice(i,j<0?undefined:j),n);};
-g.w = async (label) => { for (const x of [t,g.ph]) { const p=x.page, L=label+' '+x.size;
-  await x.go('/home'); await x.settle(); await kit.wait(2500); let s=await g.see(p);
-  print('## '+L+' HOME '+g.cut(s,'Everything you have',null,90)); print('  DAY '+g.cut(s,'In the last 24 hours','What you own',420)); print('  OWN '+g.cut(s,'What you own','Markets in',700)); print('  DOORS '+g.cut(s,'More you can do',null,330)); await x.snap(label+'-home',{fullPage:true});
-  for (const q of ['how much do i have',"what's open",'what can i lose today','am i safe']) { const r=await x.ask(q).catch(kit.why); print('  Q '+q+' -> '+g.oneLine(String(r),460)); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); }
-  await x.go('/money'); await x.settle(); await kit.wait(2500); s=await g.see(p); print('  MONEY '+g.oneLine(g.sumsOf(s).slice(0,16).join(' ; '),900)); await x.snap(label+'-money',{fullPage:true});
-  await x.go('/activity'); await kit.wait(2500); s=await g.see(p); print('  ACT '+p.url().slice(-20)+' '+g.oneLine(g.sumsOf(s).slice(0,8).join(' ; '),500)); }
- await t.go('/trade/futures'); await kit.wait(3500); print('  DESK '+(await g.see(page)).split('\n').filter(x=>/account|Account|Equity|In trading|Dollars/.test(x)).concat(g.sumsOf(await g.see(page)).filter(x=>/account|total|Account|equity|trading|free/i.test(x))).join(' | ').slice(0,500)); await t.snap(label+'-desk'); };
-await g.w('w0');
+g.act = async (x)=>{ await x.go('/home'); await kit.wait(1200); await x.page.getByRole('button',{name:'Activity',exact:true}).or(x.page.getByRole('tab',{name:'Activity',exact:true})).or(x.page.getByRole('link',{name:'Activity',exact:true})).filter({visible:true}).last().click().catch(e=>print(kit.why(e))); await kit.wait(3000); return g.see(x.page); };
+// setup: the idea trades with $500, a trade by hand, an order from the own wallet
+await page.goto('https://app.local-test.invalid/lab'); await t.settle(); await kit.wait(1000);
+await page.getByRole('textbox').filter({visible:true}).first().fill("Buy ETH on the 1 minute chart when the 2 SMA crosses above the 3 SMA, sell when it crosses back below, stop at 1%");
+await page.getByRole('button',{name:'Read it back to me'}).click(); await page.getByRole('button',{name:'Yes, test this'}).waitFor(); if(await kit.vis(page.getByRole('button',{name:'A tenth',exact:true}))) { await page.getByRole('button',{name:'A tenth',exact:true}).click(); await kit.wait(2000);} await page.getByRole('button',{name:'Yes, test this'}).click();
+print('test done', await g.until(async()=>await kit.vis(page.getByRole('button',{name:/^Let it trade/}).first()),500));
+await page.getByRole('button',{name:/^Let it trade/}).first().click(); await kit.wait(1500); await page.getByRole('button',{name:/^I know/}).click();
+for (const [n,v] of [['It gets','500'],['One trade is worth','50'],['Stop after losing in a day','10'],['Stop after losing in all','20']]) await page.getByRole('textbox',{name:n,exact:true}).fill(v);
+await kit.wait(800); await page.getByRole('button',{name:'Let it trade',exact:true}).last().click(); await kit.wait(6000); print('LAB', g.oneLine(await g.see(page,'main.lab'),300));
+await g.w('w1-idea');
