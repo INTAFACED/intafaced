@@ -146,6 +146,23 @@ function stopOf(
   return { id: `ask:${market}:stop`, moment: 'leave', words, button, press: fix, stake: danger?.cost ?? '0', until: null, market };
 }
 
+/**
+ * What a finding stands on was read before, and not now. Home's line and its amounts go on as they were through that and look like new, so for a question
+ * about what can still hurt this counts more than any finding: a loss of then is no answer, and neither is "no". `safe`: it is about the safe money alone,
+ * and that is known without the trades.
+ */
+function before(p: Plug, { intent }: Question, safe: boolean): boolean {
+  if (!PICTURED.has(intent)) return false;
+  const from: readonly (Live<unknown> | undefined)[] = safe
+    ? [p.safeMoney?.status]
+    : intent === 'liquidation'
+      ? [p.positions]
+      : intent === 'stops'
+        ? [p.positions, p.orders]
+        : [p.positions, p.orders, p.dangers];
+  return from.some((one) => one?.read().is === 'old');
+}
+
 /** What the answer is made from, beside its own feed. */
 function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | undefined)[] {
   switch (intent) {
@@ -289,18 +306,24 @@ function read(s: Seen, names: Shelf, q: Question): Row {
   const found = answerQuestion(q, facts),
     // The check of the whole account names the same trade as the warnings do, so a finding doesn't wait for it. An all-clear waits for everything.
     finding = found.is === 'no' || (q.intent === 'trouble' && found.market !== null),
-    waits = finding ? never : reads,
+    past = before(p, q, finding && (found.safe === true || (found.market === null && line?.moment === 'start'))),
+    waits = finding ? never || past : reads,
     answer = q.intent !== 'unknown' && (waits || (unsure && found.is === 'yes')) ? answerQuestion(q, { now }) : found;
   const title =
     who?.as === 'visitor' && q.intent !== 'unknown'
       ? q.de
         ? 'Melde dich an, um dein Konto zu prüfen.'
         : 'Sign in to check your account.'
-      : waits && q.intent !== 'unknown'
-        ? q.de
-          ? 'Dein Konto wird gerade gelesen …'
-          : 'Reading your account…'
-        : sentence(answer);
+      : waits && past
+        ? // It may stay like this for as long as they are offline, and "reading" would promise an answer.
+          q.de
+          ? 'Dein aktuelles Risiko lässt sich nicht bestätigen.'
+          : 'Your current risk can’t be confirmed.'
+        : waits && q.intent !== 'unknown'
+          ? q.de
+            ? 'Dein Konto wird gerade gelesen …'
+            : 'Reading your account…'
+          : sentence(answer);
   // Only an explicit press may open the exact protection Home offered. Never turn an answer into an order.
   // Home and the desk stay quiet about a trade its worst day wouldn't close. Whoever asks still gets the stop with the answer.
   const own =

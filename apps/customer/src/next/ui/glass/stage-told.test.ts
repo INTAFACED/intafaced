@@ -258,6 +258,37 @@ it('tells the same figures when they are known', () => {
   const lit = plugWith('5000', { change24h: '0.0123' });
   expect(title(lit, 'how much btc do i have')).toBe('You own 0.00000012 BTC, worth $5,000.00');
   expect(title(lit, 'what if btc drops 20%')).toBe('If Bitcoin falls 20%, you lose $1,000.00');
+  // Catches: "you lose $11,000.00", or that its stop still ends it, counted from trades and orders of before, while both may have changed since. A coin
+  // that is read and has no trade keeps its answer.
+  const trade = partial<Position>({
+      market: 'BTC-PERP',
+      side: 'long',
+      size: '1',
+      mark: '50000',
+      value: '50000',
+      profit: '0',
+      leverage: '5',
+    }),
+    held = partial<Plug>({
+      ...lit,
+      positions: live([trade]),
+      whatIf: () => ({
+        equity: null,
+        openProfit: '0',
+        free: null,
+        change: '-10000',
+        positions: [{ market: 'BTC-PERP', profit: '-10000', ends: 'stop' }],
+      }),
+    }),
+    falls = 'what if btc drops 20%';
+  expect(title(held, falls)).toBe('If Bitcoin falls 20%, you lose $11,000.00');
+  for (const part of [{ positions: staleRows([trade]) }, { orders: staleRows<never[]>([]) }]) {
+    const said = asked({ ...held, ...part }, falls, false);
+    expect(said?.title).toBe('What that does to your BTC can’t be counted right now');
+    expect(JSON.stringify(said)).not.toMatch(/\$|ends at its stop/);
+    expect(said?.lines.at(-1)).toMatchObject({ words: 'Closed by force', text: 'can’t be ruled out' });
+  }
+  expect(title({ ...lit, orders: staleRows([]) }, falls)).toBe('If Bitcoin falls 20%, you lose $1,000.00');
   expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% in 24 hours');
 });
 
@@ -694,6 +725,50 @@ it('says whether the account can be left alone, and what needs the person', () =
   ]);
   expect(said(stop)).toEqual(['Only what your auto-sells would cost', [expect.stringContaining('if it fills at the stop.')]]);
   expect(said()).toEqual(['Nothing of yours needs you now', undefined]);
+
+  // Catches: "$2,090.92 if it falls 50%", "You can go" and "its price has to fall 12%" told as of now while nothing could be read any more, and with that
+  // the order without an answer left out, so that somebody sends it again.
+  const near = partial<Position>({
+      market: 'BTC-PERP',
+      side: 'long',
+      leverage: '5',
+      size: '1',
+      mark: '50000',
+      value: '50000',
+      room: '0.12',
+      liquidation: '44000',
+    }),
+    go = { is: 'go', words: 'You can go', line: 'Every stop holds.', fix: null } as const,
+    fresh = { dangers: live([bare]), positions: live([near]), orders: live([]), walkAway: live({ ...leaving, walk: go }) },
+    aged = { dangers: staleRows([bare]), positions: staleRows([near]), orders: staleRows([]) },
+    unsure = 'Your current risk can’t be confirmed';
+  const each = ['what can hurt me', 'am i in danger', 'can i walk away'];
+  for (const part of ['dangers', 'positions', 'orders'] as const)
+    for (const text of each) {
+      if (part === 'dangers' && text === each[2]) continue;
+      const x = asked(plug({ ...fresh, [part]: aged[part] }), text, false);
+      expect([x?.title, x?.lines, x?.topic], `${text}, ${part}`).toEqual([unsure, [], null]);
+      expect(x?.foot).toContain('last read');
+    }
+  expect(title(plug({ ...fresh, walkAway: staleRows({ ...leaving, walk: go }) }), each[2]!)).toBe(unsure);
+  expect(title(plug(fresh), each[2]!)).toBe('You can go');
+  const liquidated = 'how far am i from liquidation';
+  expect(title(plug(fresh), liquidated)).toContain('12');
+  expect(title(plug({ ...fresh, positions: staleRows([near]) }), liquidated)).toBe(unsure);
+  const lever = 'what is my leverage';
+  expect(title(plug(fresh), lever)).toContain('times what lies in trading');
+  for (const part of [{ positions: aged.positions }, { account: staleRows(partial<Account>({ equity: '100' })) }])
+    expect(asked(plug({ ...fresh, ...part }), lever, false)).toMatchObject({ title: unsure, lines: [] });
+  const waiting = asked(
+    plug({
+      ...fresh,
+      dangers: staleRows([bare]),
+      holds: live([{ market: 'BTC-PERP', since: 1, words: 'No answer yet.' }] as never),
+    }),
+    each[0]!,
+    false,
+  );
+  expect([waiting?.title, waiting?.lines.map((l) => l.words)]).toEqual([unsure, ['BTC: no answer yet']]);
 });
 
 // Catches: "if everything falls 10%" that says $0, or the coins alone, while the trading account is still being read (#17643, #17612).
