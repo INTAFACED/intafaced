@@ -1,5 +1,10 @@
-const b = globalThis.B;
-await t.go('/money'); await b.go('/money');
-await page.getByRole('heading',{name:/Pay somebody/}).first().click(); await kit.wait(2500); await t.snap('a-payform');
-await b.page.getByRole('heading',{name:/Pay somebody/}).first().click(); await kit.wait(2500); await b.snap('b-payform');
-for (const [n,x] of [['A',t],['B',b]]) { const s = await kit.squash(x.page.locator('body')); print(n, (s.match(/You are @\w+/)||['no handle'])[0], '|', (s.match(/in your wallet.{0,80}|.{60}in your wallet/)||[''])[0]); }
+const b = globalThis.B; const bn='trader_ebeda0044485';
+const form = page.locator('.pay-mac');
+await form.locator('input[data-main]').fill('20.50');
+await form.getByPlaceholder('Their @handle').fill(bn); await kit.wait(2500);
+await form.getByPlaceholder('Their @handle').press('Enter');
+await form.getByPlaceholder('Say what it is for').fill('lunch test'); await kit.wait(1000);
+print('FORM', await kit.squash(form));
+await form.locator('button.m-go').click(); await kit.wait(3500); await t.snap('a-review');
+print('REVIEW', (await kit.squash(page.locator('main'))).slice(-1500));
+print(await kit.within(5000, kit.pressable(page), 'x'));
