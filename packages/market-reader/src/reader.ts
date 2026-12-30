@@ -27,7 +27,7 @@ import {
   type Subscription,
 } from './door.js';
 import { Candles, type CandleAsk, type CandlesSoFar, type CandleWindow } from './candles.js';
-import { FUNDINGS_PER_READ, InfoLine, type LineReport } from './info.js';
+import { CANDLES_PER_READ, FUNDINGS_PER_READ, InfoLine, type LineReport } from './info.js';
 import { listOf, pricesOf, type MarketList } from './listing.js';
 import { MinuteBudget } from './pace.js';
 import { SeriesCache } from './series.js';
@@ -458,6 +458,37 @@ export class MarketReader {
         return rows;
       },
     });
+  }
+
+  /**
+   * One stretch of the past, for a reader of ours that keeps it on its own disk. It goes out behind everything somebody looks at, and none of
+   * it stays in memory here: 5,000 bars are more than a whole market holds.
+   */
+  async pastCandles(q: CandleWindow & { readonly signal?: AbortSignal }): Promise<readonly RealCandle[]> {
+    this.mustBeOpen();
+    const { interval, startMs, endMs, signal } = q;
+    const coin = coinOf(q.coin);
+    checkWindow(startMs, endMs);
+    if (endMs - startMs >= CANDLES_PER_READ * intervalMsOf(interval))
+      throw new MarketReaderError('refused', `one read brings at most ${CANDLES_PER_READ} candles`);
+    const { answer } = this.info.ask({ type: 'candleSnapshot', coin, interval, startMs, endMs }, 'later', signal);
+    return this.rowsOf('candles', await answer, candleOf);
+  }
+
+  /** The same for hourly funding rates: one page. A full one may have more behind it. */
+  async pastFunding(q: {
+    readonly coin: string;
+    readonly startMs: number;
+    readonly endMs: number;
+    readonly signal?: AbortSignal;
+  }): Promise<{ readonly rows: readonly RealFunding[]; readonly isFull: boolean }> {
+    this.mustBeOpen();
+    const { startMs, endMs, signal } = q;
+    const coin = coinOf(q.coin);
+    checkWindow(startMs, endMs);
+    const { answer } = this.info.ask({ type: 'fundingHistory', coin, startMs, endMs }, 'later', signal);
+    const rows = this.rowsOf('funding rates', await answer, fundingOf);
+    return { rows, isFull: rows.length >= FUNDINGS_PER_READ };
   }
 
   status(): MarketReaderStatus {
