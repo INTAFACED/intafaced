@@ -1,8 +1,0 @@
-const S=(ms)=>new Promise(k=>setTimeout(k,ms)); const tm={timeout:8000}; await page.unrouteAll({behavior:'ignoreErrors'}); globalThis.t1=Date.now();
-let n=0; const at=[]; await page.route(re9, async r=>{ const m=++n; at.push('ask '+m+' '+(Date.now()-t1)); if(m===1) await S(5000); await r.continue().catch(()=>{}); at.push('go '+m+' '+(Date.now()-t1)) });
-const log=[]; for (const [k,p] of [['one',page],['two',two]]) p.on('response', r=>{ if(r.url().includes('/api/onchain')&&r.request().method()==='POST') log.push(k+' '+(Date.now()-t1)+' '+r.status()+' '+r.url().split('/api/onchain')[1].slice(0,50)) });
-globalThis.stopReview=async(p)=>{ await toStop(p); await p.getByText('If it falls',{exact:true}).last().click(tm); await p.locator('input[placeholder="0"]:visible').last().fill('1',tm); await p.getByRole('button',{name:/^Review/}).last().click(tm); };
-await stopReview(page); print('pressed', Date.now()-t1, at.join('|'), (await txt(page)).slice(15,120)); await page.getByRole('button',{name:/^Hold to/}).last().waitFor({timeout:12000}); await S(3000); print('review', Date.now()-t1, at.join('|'), (await txt(page)).slice(15,900)); await t.snap('w6-stop-review');
-await stopReview(two); await S(1500);
-await two.bringToFront(); const h2=(async()=>{ await S(700); await holdIt(two) })(); await holdIt(page); await h2; 
-for(const w of [500,3000,5000]){ await S(w); print(Date.now()-t1, '\nONE', (await txt(page)).slice(15,330), '\nTWO', (await txt(two)).slice(15,330)) } print(log.join('\n'));
