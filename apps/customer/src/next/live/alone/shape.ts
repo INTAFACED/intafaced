@@ -15,19 +15,27 @@ const at = (iso: string): number => Date.parse(iso);
 const atOf = (iso: string | null): number | null => (iso === null ? null : at(iso));
 export const coinOf = (symbol: string): string => symbol.replace(/-PERP$/, '');
 
-export const runOf = (r: RunView): AloneRun => ({
+/** An account goes to the next run once it is empty. So one of them speaks for what lies there: the newest that ever began, or else the newest. */
+const isUnread = (r: RunView, all: readonly RunView[]): boolean => {
+  const here = all.filter((one) => one.account === r.account);
+  return here.every((one) => one.made === null) && (here.find((one) => one.startedAt !== null) ?? here[0]) === r;
+};
+/** `all`: every run of theirs, the newest first. */
+export const runOf = (r: RunView, all: readonly RunView[]): AloneRun => ({
   id: r.runId,
   name: r.name,
   coin: coinOf(r.symbol),
   candleMs: r.intervalMs,
   state: r.state,
   closing: r.isClosing,
+  leaving: r.state === 'over' && r.isOnItsWay,
   holds: r.open && r.open.map((one) => ({ side: one.side, size: one.size, coin: coinOf(one.symbol), stop: one.stop })),
   each: r.orderValue,
   stop: r.stopPercent,
   test: r.testId,
   limits: { open: r.limits.maxOpen, times: r.limits.maxLeverage, day: r.limits.dailyLoss, total: r.limits.totalLoss },
   made: r.made && { today: r.made.today, total: r.made.total, worth: r.made.worth, at: at(r.made.asOf) },
+  unread: isUnread(r, all),
   began: atOf(r.startedAt),
   ended: atOf(r.stoppedAt),
   why: r.ended?.words ?? null,
@@ -77,7 +85,8 @@ const CALLED: Readonly<Record<string, string>> = { ...UNREAD, wallet_orders: UNR
 export function moneyOf(runs: readonly RunView[]): { readonly worth: Dec | null; readonly trades: boolean } | null {
   const newest = new Map<string, RunView>();
   for (const one of runs) if (!newest.get(one.account)?.made && (one.made || !newest.has(one.account))) newest.set(one.account, one);
-  const all = [...newest.values()].filter((one) => one.state !== 'waiting' || (one.made !== null && sign(one.made.worth) !== 0));
+  // One that waits for its last signature can have its money already, so what can't be read of it isn't nothing either.
+  const all = [...newest.values()].filter((one) => one.state !== 'waiting' || one.made === null || sign(one.made.worth) !== 0);
   if (all.every((one) => one.made !== null && sign(one.made.worth) === 0)) return null;
   return {
     worth: all.every((one) => one.made !== null) ? add('0', ...all.map((one) => one.made!.worth)) : null,

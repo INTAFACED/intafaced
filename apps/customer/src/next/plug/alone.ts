@@ -70,6 +70,8 @@ export interface AloneRun {
   readonly state: 'waiting' | 'running' | 'over';
   /** It is over and what it held is still being closed. */
   readonly closing: boolean;
+  /** It is over, and an order that had left before that has no answer yet. So it may still open something. */
+  readonly leaving: boolean;
   /** Null: it can't be read right now, which doesn't mean that nothing is open. */
   readonly holds: readonly AloneHeld[] | null;
   readonly each: Dec;
@@ -78,6 +80,8 @@ export interface AloneRun {
   readonly limits: AloneLimits;
   /** What it made, with what is open at the price of now, its fees and its funding. Null: not known right now. */
   readonly made: { readonly today: Dec; readonly total: Dec; readonly worth: Dec; readonly at: Time } | null;
+  /** Money can lie in its account, and nobody can say how much right now. False for one whose account went to a newer one. */
+  readonly unread: boolean;
   readonly began: Time | null;
   readonly ended: Time | null;
   /** Why it is over, in a sentence. */
