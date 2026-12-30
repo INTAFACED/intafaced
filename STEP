@@ -1,3 +1,9 @@
-const p=t.page; await p.unroute('**/*strategyRuns.start*');
+const p=t.page; await t.go('/lab'); await p.waitForTimeout(3000);
+await p.getByText(/Trades by itself since/).first().click(); 
+let s; for(let i=0;i<80;i++){await p.waitForTimeout(5000); s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); if(/It holds [\d.]+ SOL/.test(s)) break;}
+print(s.match(/It (has|lost|made).{0,250}/)?.[0]);
+const b=p.getByRole('button',{name:'Stop it and close'}); if(await b.count()){ await b.dblclick(); await p.waitForTimeout(15000); }
+s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(s.match(/See its test.{0,500}/)?.[0]); print(s.match(/Every trade.{0,200}/)?.[0]); print(s.match(/Bring its.{0,20}/)?.[0]); await t.snap('stop-close');
+const bb=p.getByRole('button',{name:/^Bring its/}); if(await bb.count()){ await bb.click(); await p.waitForTimeout(10000); }
 await t.go('/money'); await p.waitForTimeout(8000);
-let s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(s.match(/All your money.{0,200}/)?.[0]); print(s.match(/What moved lately.{0,250}/)?.[0]);
+s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(s.match(/All your money.{0,200}/)?.[0]); print(s.match(/What moved lately.{0,200}/)?.[0]);
