@@ -1,8 +1,6 @@
-const G = globalThis; G.side=async(pg)=>pg.evaluate(()=>{const s=document.body.innerText; return s.slice(s.lastIndexOf('Protected money')).split('Friends\n')[0]});
-G.over = async (pg) => { for (let i=0;i<45;i++){ await kit.wait(2000); const s=await pg.evaluate(()=>document.body.innerText); if(!/On its way|Confirm it|gives the main key|wallet signs it/.test(s)) return; } print('still going'); };
-for (const n of ['400','200']) {
-  await page.getByRole('textbox',{name:'How much'}).fill(n); await kit.wait(500);
-  await page.getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(4000); print('REVIEW '+await G.side(page)); await G.shot(page,'10-laptop-pay-'+n);
-  const b=page.getByRole('button',{name:/^Hold to send/}); if(await b.count()&&await b.isEnabled()) { await G.hold(page,/^Hold to send/); await kit.wait(1000); await G.over(page); await kit.wait(3000);} print('AFTER '+await G.side(page)); await G.shot(page,'11-laptop-paid-'+n);
-  print(String(await G.balance(G.me)), String(await G.balance(G.safe)));
-}
+const G = globalThis; let p = G.phone.p;
+const had = await p.evaluate(()=>Object.keys(localStorage).filter(k=>/main-key|protected/.test(k)));
+print('remembered', had.join(' '));
+await G.phone.cdp.send('WebAuthn.clearCredentials',{authenticatorId:G.phone.id}); await p.evaluate(()=>{for(const k of Object.keys(localStorage)) if(/main-key|protected/.test(k)) localStorage.removeItem(k)}); await p.close();
+const k = await G.keyed(G.phone.t.ctx); G.phone = { t: G.phone.t, ...k }; p = k.p;
+await G.at(p,'?kept=key%20lost'); print(p.url()); await G.shot(p,'20-newphone-lost'); print(await G.sheet(p)); print(await kit.pressable(p));
