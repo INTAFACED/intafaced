@@ -1,0 +1,4 @@
+print(await t.out(500));
+await t.go('/money');
+await t.snap('money-first');
+print((await page.locator('main, #root').first().innerText()).slice(0, 2500));
