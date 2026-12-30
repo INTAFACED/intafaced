@@ -1,3 +1,4 @@
+t = await open("phone"); page = t.page;
 const A='0x1111111111111111111111111111111111111111', A2='0x1111111111111111111199111111111111111111';
 const box = () => page.getByRole('combobox', { name: 'Search or say what to do' }).first();
 await box().click(); await page.waitForTimeout(800);
