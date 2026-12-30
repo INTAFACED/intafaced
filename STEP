@@ -1,6 +1,5 @@
-await page.getByRole('textbox', { name: /You pay/ }).first().fill('100').catch(()=>page.locator('input[placeholder="0"]').first().fill('100'));
-await page.locator('input').last().fill('1200');
-await page.waitForTimeout(4000);
+await page.getByRole('button', { name: /^Review/ }).first().evaluate(b=>b.click());
+await page.waitForTimeout(5000);
 const x = await page.locator('body').innerText();
-print(x.slice(x.indexOf('It lands in your own wallet'), x.indexOf('It lands in your own wallet')+1200));
-print((await page.getByRole('button').allInnerTexts()).filter(s=>/review|allow|buy|order|sign|check|wait/i.test(s)));
+print(x.slice(x.indexOf('From my wallet'), x.indexOf('From my wallet')+1500));
+await t.snap('review-shared');
