@@ -1,11 +1,14 @@
-t = await home(); page = t.page; await t.go('/money');
-print(await t.out(500));
-await page.waitForTimeout(8000);
-print(await t.long('BTC', 1000));
-await page.waitForTimeout(3000);
-await t.go('/money'); await page.waitForTimeout(8000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1400));
-await t.snap('laptop-money-after-out');
-const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(8000);
-print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200));
-await p.snap('phone-money-after-out');
+const p = await home('phone'); await p.go('/money');
+const lap = await home(); await lap.go('/money');
+const head = async (pg) => (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
+let got = false, seen = [];
+for (let i=0;i<14;i++){
+  await p.page.waitForTimeout(6000);
+  const a = await head(p.page);
+  const ph = a.slice(0, a.indexOf('Add |'));
+  const where = a.match(/Your wallet \| Only you \| (\$[\d,.]+)/)?.[1];
+  const b = await head(lap.page);
+  seen.push(`${ph}where-wallet ${where} || laptop: ${b.match(/\$[\d,.]+ of it can leave now/)?.[0]} / ${b.match(/\| Your wallet \| \$[\d,.]+ \| [^|]+/)?.[0]}`);
+  if (a.includes('rounding') && !got) { got = true; await p.snap('phone-rounding'); await lap.snap('laptop-rounding'); }
+}
+print(seen.join('\n'));
