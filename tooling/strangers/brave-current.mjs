@@ -610,7 +610,9 @@ async function measureSearch(page, turn, native, label) {
     const sample = await page.evaluate((input) => {
       window.stopTrial();
       const value = document.querySelector(input)?.value;
-      return { ...window.searchTrial, length: value?.length ?? 0, match: value === window.searchTrial.query };
+      const focusedInk = !!document.activeElement?.closest('dialog.ink[open]');
+      const closes = window.readCloses?.();
+      return { focusedInk, closes, ...window.searchTrial, length: value?.length ?? 0, match: value === window.searchTrial.query };
     }, input);
     report('key-result', JSON.stringify({ ...label, turn, native, ...sample }));
     if (observeCard) {
@@ -1019,6 +1021,15 @@ async function isolateSearch(page, feed, attempt) {
     let turn = 0,
       tick = 0;
     const price = () => (++tick % 2 ? '60300' : '59900');
+    await page.evaluate(() => {
+      window.readCloses = () =>
+        [1, 2, 3].map((id) => {
+          const field = [...document.querySelectorAll('[data-box=chart' + id + '] .chart[data-market="BTC-PERP"] .ohlc i')].find(
+            (el) => el.textContent.trim() === 'C',
+          );
+          return Number(field?.nextElementSibling?.textContent.replace(/[^0-9.]/g, '')) || null;
+        });
+    });
     const retained = () =>
       page.evaluate(() => {
         const counts = (selector) =>
@@ -1027,6 +1038,7 @@ async function isolateSearch(page, feed, attempt) {
             return count ? [Number(count[1])] : [];
           });
         return {
+          beforePrice: window.readCloses(),
           volume: counts('.byPrice small[title]'),
           largest: counts('.largeTrades small[title]'),
           flow: counts('.pulseBox small[title^="Only trades this box"]'),
@@ -1114,16 +1126,51 @@ async function isolateSearch(page, feed, attempt) {
     for (const moving of [false, true, true, false]) await attempt('fresh', () => run('fresh', false, 350, moving));
     const begin = Date.now();
     report('retention start', JSON.stringify({ arm, block, ...(await retained()) }));
-    await wait(215000);
+    await wait(35000);
     report('retention end', JSON.stringify({ arm, block, elapsed: Date.now() - begin, ...(await retained()) }));
     turn = 7 + start;
     for (const row of rows.slice(start / 8, start / 8 + 2)) {
-      for (const mask of row) await attempt(arm + ' matrix ' + mask, () => run('matrix', false, mask & 2 ? 5000 : 350, !!(mask & 1)));
+      for (const mask of row)
+        await attempt(arm + ' matrix ' + mask, () => run('matrix', false, mask & 2 ? 5000 : 350, mask !== 0 && mask !== 6));
     }
+    // Keep these extra observations after the timed trials to avoid changing the key-to-price measurements.
+    await attempt('chart response ' + block, async () => {
+      await page.keyboard.press('Control+k');
+      await page.locator('dialog.ink[open] .cmdPanel input[role=combobox]:focus').waitFor({ timeout: 4000 });
+      await wait(350);
+      for (const target of ['60100', '60200']) {
+        const inSearch = target === '60100';
+        if (!inSearch) {
+          await page.keyboard.press('Escape');
+          await page.locator('dialog.ink[open]').waitFor({ state: 'hidden', timeout: 4000 });
+          await wait(350);
+        }
+        await page.evaluate(() => {
+          const begin = performance.now();
+          window.probeCloses = [];
+          const inspect = () => {
+            const ms = performance.now() - begin;
+            const prices = window.readCloses();
+            if (!window.probeCloses.length || prices.some((x, i) => x !== window.probeCloses.at(-1).prices[i])) {
+              window.probeCloses.push({ ms, prices, ink: !!document.activeElement?.closest('dialog.ink[open]') });
+            }
+            if (ms < 1000) requestAnimationFrame(inspect);
+          };
+          inspect();
+        });
+        await mark(target);
+        await wait(1200);
+        const result = await page.evaluate(() => ({ changes: window.probeCloses, latest: window.readCloses() }));
+        const matched = result.latest.every((x) => x && Math.abs(x - Number(target)) <= 1);
+        report('chart sample', JSON.stringify({ block, arm, inSearch, target, matched, ...result }));
+        if (!matched || feed.lastBTC !== target || result.changes.some((x) => x.ink !== inSearch))
+          failures.push('chart response ' + block + ' ' + target);
+      }
+    });
     starts[arm] += 16;
     const account = await page.locator('.topbar [data-goes=account]').count();
     report('block-end', JSON.stringify({ block, arm, account, turn, tick, ...feed }));
-    if (!account || tick !== 10 || feed.errors) failures.push(arm + ' desk ' + block);
+    if (!account || tick !== 14 || feed.errors) failures.push(arm + ' desk ' + block);
   }
   report('feed final', JSON.stringify(feed));
 }
