@@ -2018,7 +2018,7 @@ function readOnce(
   if (s === null) throw new Unclear('', 'the lab does not know these words here');
   // "Buy people when ...": a coin that is also an ordinary word, and nothing else that could be the coin.
   if (given.coin === undefined && !s.includes('coin_'))
-    for (const [, word = ''] of `${heard}${text.toLowerCase()}`.matchAll(/(?<=^| )(?:buy|buying|long|short|shorting|sell|trade) (\S+)/g)) {
+    for (const [, word = ''] of heard.matchAll(/(?<=^| )(?:buy|buying|long|short|shorting|sell|trade) (\S+)/g)) {
       const found = names.find(word);
       if (found !== null && 'ask' in found) throw new Unclear(word, found.ask);
     }

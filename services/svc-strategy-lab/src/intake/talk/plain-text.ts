@@ -176,7 +176,7 @@ const SAME: readonly (readonly [string, string])[] = [
   ['fridays?|fri', 'friday'],
   ['saturdays?|sat(?! in)', 'saturday'],
   ['sundays?|sun', 'sunday'],
-  ['gmt|utc time|utc 0', 'utc'],
+  ['(?<!(?:buy|buying|long|short|sell|trade) )gmt|utc time|utc 0', 'utc'],
   ['downwards?|to the downside', 'down'],
 ];
 const SAME_WORDS = SAME.map(([from, to]) => [new RegExp(`(?<![\\w$\\uE000/.-])(?:${from})(?![\\w/]|-(?=\\w))`, 'g'), to] as const);
