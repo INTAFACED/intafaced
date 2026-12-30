@@ -2054,6 +2054,57 @@ it('prefills min(0.5 × worst day, 0.85 × room) on "Am I safe?" for long and sh
   boxShort.close();
 });
 
+// Catches: offering a pause after a one-shot alert has already rung.
+it.each(['watching', 'blind', 'paused', 'stopped', 'rang', 'ended', 'saving', 'leaving', 'unsure'] as const)(
+  'offers pause or resume only when applicable (%s)',
+  (state) => {
+    const plug = basePlug({
+      daily: partial<NonNullable<Plug['daily']>>({
+        alerts: partial<NonNullable<Plug['daily']>['alerts']>({
+          ...live({
+            list: [
+              {
+                id: 'one',
+                market: ETH.id,
+                price: '1700',
+                way: 'up' as const,
+                note: null,
+                again: false,
+                until: null,
+                state,
+                why: null,
+                rang: null,
+              },
+            ],
+            watched: 'always' as const,
+            room: null,
+          }),
+          ways: live([
+            { id: 'here', state: 'on', words: 'In the app, on every page.' },
+            { id: 'email', state: 'off', words: 'Not by mail.' },
+            { id: 'push', state: 'on', words: 'On your devices.' },
+          ]),
+          turn: vi.fn(async () => ({ done: true as const })),
+        }),
+        assets: live([]),
+        lists: partial<NonNullable<Plug['daily']>['lists']>(live([])),
+        inbox: partial<NonNullable<Plug['daily']>['inbox']>(live({ list: [], unread: 0 })),
+        asset: () => ({ read: () => ({ is: 'loading' }), watch: () => () => undefined }),
+        find: () => [],
+      }),
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
+    box.open('ETH alert');
+    const row = box.read().rows.find((r) => r.id === 'alert:one');
+    expect(row).toBeDefined();
+    const pause = row?.acts?.find((a) => a.id === 'pause');
+    if (state === 'watching' || state === 'blind') expect(pause?.title).toBe('Pause it');
+    else if (state === 'paused' || state === 'stopped') expect(pause?.title).toBe('Go on ringing');
+    else expect(pause).toBeUndefined();
+    box.close();
+  },
+);
+
 it('never offers price alerts on this device in the command list', () => {
   const plug = basePlug({
     daily: partial<NonNullable<Plug['daily']>>({
