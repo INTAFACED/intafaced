@@ -125,8 +125,11 @@ const IN_USE_NOW = [
 
 const NOT_SAID: Readonly<Record<NotNamed, string>> = { interval: 'how long a candle is', size: 'what one trade is worth' };
 
+/** The one answer that says a start is over for good. */
+const IS_OVER = 'quant.run_not_signing';
+const GOES_ON: ReadonlySet<LiveRunRecord['state']> = new Set(['signing', 'running', 'unknown']);
 const NOT_TAKEN = [
-  'quant.run_not_signing',
+  IS_OVER,
   'the exchange did not take what you signed for this start, so nothing of it trades. Start it again as a new one',
   409,
 ] as const;
@@ -196,6 +199,17 @@ const toSign = (step: ToSign['step'], actionKey: string, { digest, typedData }: 
   typedData: JSON.parse(JSON.stringify(typedData, (_name, value: unknown) => (typeof value === 'bigint' ? value.toString() : value))),
 });
 
+/** Null: nobody refused anything, something broke. */
+const refusedBecause = (error: unknown): string | null => {
+  if (error instanceof VenueRefusalError) return error.refusal.detail;
+  return error instanceof LiveRunError || error instanceof UserVenueDoorError ? error.message : null;
+};
+
+interface AskedAs {
+  readonly region: string;
+  readonly forwarded: Readonly<Record<string, string>>;
+}
+
 /** The start that an account is being given to. */
 interface HeldFor {
   readonly store: SignalStore;
@@ -212,11 +226,21 @@ export class StrategyDoor {
    * One step nearer to a run that trades, and the next thing to sign. The run is named by the one who asks, so the same call again finds what the
    * first one did: the account it opened, the money it moved, the run it started.
    */
-  async start(
-    principal: Principal,
-    { signed, ...input }: StartInput,
-    { region, forwarded }: { readonly region: string; readonly forwarded: Readonly<Record<string, string>> },
-  ): Promise<Started> {
+  async start(principal: Principal, input: StartInput, as: AskedAs): Promise<Started> {
+    try {
+      return await this.oneStep(principal, input, as);
+    } catch (error) {
+      const why = refusedBecause(error);
+      const run = why === null ? null : await this.deps.runs.find(principal.userId, input.runId.toLowerCase()).catch(() => null);
+      if (why === null || !run) throw error;
+      // Its number is given up only for a start that is over. Whatever can lift keeps it, or the next number would move the money once more.
+      if (!GOES_ON.has(run.state)) return refuse(IS_OVER, why, 409);
+      if (error instanceof LiveRunError && error.code === IS_OVER) return refuse(...NOT_ANSWERED);
+      throw error;
+    }
+  }
+
+  private async oneStep(principal: Principal, { signed, ...input }: StartInput, { region, forwarded }: AskedAs): Promise<Started> {
     const { signals } = this.deps;
     if (!signals?.isOn || !this.deps.asset)
       return refuse('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
@@ -343,7 +367,7 @@ export class StrategyDoor {
     const sent: VenueSignature = { ...signature, signedBy: signature.signedBy.toLowerCase() };
     if (actionKey === `${OPEN_ACCOUNT}${runId}` || actionKey === `${AGREE_FEE}${runId}`) {
       const { outcome } = await this.deps.door.submit(principal, actionKey, sent);
-      if (outcome.definite && !outcome.accepted) throw new VenueRefusalError(outcome.refusal);
+      if (outcome.definite && !outcome.accepted) await this.notTaken(principal, runId, outcome.refusal.detail);
       return;
     }
     // Sent again after the run began, or after it ended: that signature did its work, or has none left to do.
@@ -355,6 +379,14 @@ export class StrategyDoor {
         'the exchange did not take that signature, so this run is over and sent nothing. Start it again',
         409,
       );
+  }
+
+  /** What was refused can't be signed for again under this number. The start ends with it, and the next one finds its account and its money. */
+  private async notTaken(principal: Principal, runId: string, why?: string): Promise<never> {
+    if (await this.deps.runs.find(principal.userId, runId))
+      await this.deps.runs.move(principal.userId, runId, ['signing'], { state: 'abandoned' });
+    const [code, message, status] = NOT_TAKEN;
+    return refuse(code, why === undefined ? message : `${message}. It said: ${why}`, status);
   }
 
   private async again(principal: Principal, actionKey: string): Promise<void> {
@@ -503,7 +535,7 @@ export class StrategyDoor {
     if (asked?.signature) {
       const { is } = await this.answerTo(principal, asked);
       if (await isAgreed()) return null;
-      return is === 'refused' ? refuse(...NOT_TAKEN) : refuse(...NOT_ANSWERED);
+      return is === 'refused' ? this.notTaken(principal, runId) : refuse(...NOT_ANSWERED);
     }
     const { actionKey, prepared } = await door.prepare(principal, {
       owner: account.owner,
