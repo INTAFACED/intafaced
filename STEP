@@ -1,12 +1,10 @@
+await page.goto(new URL('/trade/futures', page.url()).href); await page.waitForTimeout(5000);
+print(await t.close('SOL', {}));
+await page.goto(new URL('/trade/futures', page.url()).href); await page.waitForTimeout(5000);
+print(await t.long('SOL', 60000, { limit: 150.01, stop: 146.5, leverage: 10 }));
+await kit.price('SOL', 151);
+await page.waitForTimeout(3000);
 await page.goto(new URL('/trade/futures', page.url()).href); await page.waitForTimeout(6000);
-const dlg = () => page.evaluate(() => [...document.querySelectorAll('[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,400)));
-for (const q of ['sol orders down 1','move all sol buy orders down 1','sol buy orders down 1']) {
-  await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(700); await page.keyboard.press('Control+a'); await page.keyboard.type(q); await page.waitForTimeout(1500);
-  print(q + ' => ' + (await dlg()).join(' || ').slice(0,200));
-  await page.keyboard.press('Enter'); await page.waitForTimeout(2000); await t.snap('partial-group-' + q.replace(/\W+/g,'-'));
-  print('after Enter: ' + (await dlg()).join(' || '));
-}
-await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.keyboard.press('Escape');
 await page.getByText(/^Open orders/).first().click(); await page.waitForTimeout(800);
-await t.snap('partial-orders');
+await t.snap('partial2-orders');
+print(await page.evaluate(() => { const i = document.body.innerText.indexOf('Open orders'); return document.body.innerText.slice(i, i+300).replace(/\s+/g,' '); }));
