@@ -215,6 +215,8 @@ interface PlanRow {
   readonly block_number: bigint;
   /** Its schedule was ended, as far as we have read. */
   readonly revoked: boolean | null;
+  /** A final block has proven that it is over for good, and it was not made again since. */
+  readonly ended: boolean;
 }
 
 /** The block at which the chain is asked. `stored`: it is not asked at all, and only what we had read counts. */
@@ -249,6 +251,7 @@ export async function ordersOf(
   const now = block.time;
   const select = (over: boolean, limit: number) => app.sql<PlanRow[]>`
     SELECT p.plan, p.handler, p.salt, p.static_input, p.tx_hash, p.block_number,
+           COALESCE(p.over_at >= GREATEST(p.block_number, p.made_again), false) AS ended,
            (SELECT s.schedule FROM schedules s WHERE s.account = p.account AND s.plan = p.plan AND s.wallet = ${wallet} ORDER BY s.epoch DESC LIMIT 1) AS schedule,
            (SELECT s.revoked_block IS NOT NULL FROM schedules s WHERE s.account = p.account AND s.plan = p.plan AND s.wallet = ${wallet} ORDER BY s.epoch DESC LIMIT 1) AS revoked
     FROM plans p WHERE p.account = ${account} AND p.block_number <= ${block.number} AND ${over ? app.sql`p.ends_at < ${now}` : app.sql`p.ends_at >= ${now}`}
@@ -265,7 +268,7 @@ export async function ordersOf(
   const final = cursor && (await hashesOf(app.sql, [cursor.final])).get(cursor.final);
   const reads = planReads(app.sql, account);
   const rows = [...running, ...over];
-  const read: { plan?: Plan; other?: Other }[] = [];
+  const read: { plan?: Plan; other?: Other; proven?: Hex }[] = [];
   // A few at a time and in their order: each of them asks the node as well.
   for (let i = 0; i < rows.length; i += PLANS_AT_ONCE)
     read.push(
@@ -273,12 +276,17 @@ export async function ordersOf(
         rows.slice(i, i + PLANS_AT_ONCE).map(async (row) => {
           const plan = await readPlan(app, { reads, wallet, account, row, now, cursor, final: final ?? null, spendable, at });
           // Nothing is left out in silence: what cannot be read or written down is shown as an order from elsewhere.
-          if (plan !== null && planSchema.safeParse(planView(plan, null)).success) return { plan };
+          if (plan !== null && planSchema.safeParse(planView(plan, null)).success)
+            return plan.settled && !row.ended ? { plan, proven: row.plan } : { plan };
           const agreed = at === 'stored' || (await app.chain.planAgreed(account, row.plan, at));
           return agreed ? { other: { id: row.plan, params: row, tx: row.tx_hash } } : {};
         }),
       )),
     );
+  // Written down, so that whoever was told so isn't told otherwise when no node can be asked.
+  const proven = read.flatMap((r) => r.proven ?? []);
+  if (proven.length > 0 && cursor !== null)
+    await app.sql`UPDATE plans SET over_at = GREATEST(over_at, ${cursor.final}) WHERE account = ${account} AND plan = ANY(${proven})`;
   const plans = read.flatMap((r) => r.plan ?? []);
   const others = read.flatMap((r) => r.other ?? []);
   const elsewhere = await madeElsewhere(app, account, at);
@@ -426,7 +434,7 @@ async function readPlan(
   const settling = over && parts.some((p) => p.state === 'filled' && p.fill?.settled !== true);
   const agreed =
     (!over || settling || parts.some((p) => p.state === 'cancelled')) &&
-    (at === 'stored' ? row.revoked !== true : await app.chain.planAgreed(account, row.plan, at));
+    (at === 'stored' ? row.revoked !== true && !row.ended : await app.chain.planAgreed(account, row.plan, at));
   const canTrade = !over && agreed;
   const fetches = canTrade && row.schedule !== null && (at === 'stored' || (await app.chain.schedule(row.schedule, at)).wallet === wallet);
   const canSpend = (spendable.get(sell.address) ?? 0n) >= perPart;

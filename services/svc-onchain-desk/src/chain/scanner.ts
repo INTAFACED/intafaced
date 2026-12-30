@@ -110,7 +110,8 @@ async function apply(app: App, tx: Db, e: ChainEvent): Promise<void> {
       await tx`
         INSERT INTO plans (account, plan, handler, salt, static_input, ends_at, block_number, tx_hash)
         VALUES (${e.account}, ${planId(e.params)}, ${e.params.handler}, ${e.params.salt}, ${e.params.staticInput}, ${endOf(terms)}, ${e.block}, ${e.tx})
-        ON CONFLICT DO NOTHING`;
+        ON CONFLICT (account, plan) DO UPDATE SET made_again = excluded.block_number
+        WHERE excluded.block_number > GREATEST(plans.block_number, plans.made_again)`;
       return;
     }
     case 'registered':
