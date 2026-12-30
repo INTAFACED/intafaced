@@ -1,1 +1,1 @@
-{"runs":[{"name":"w","laws":"laws.tsx","args":["--pool=forks","--execArgv=--cpu-prof","--execArgv=--cpu-prof-dir=$OUT/whole"]}]}
+{"runs":[{"name":"all","laws":"laws.tsx","args":[]}]}

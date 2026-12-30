@@ -140,6 +140,8 @@ function act(does: () => unknown): unknown {
     return is;
   });
 }
+const T0 = performance.now.bind(performance), SPENT = new Map<string, [number, number]>();
+const spend = async <T,>(k: string, f: () => Promise<T>): Promise<T> => { const t = T0(); const r = await f(); const x = SPENT.get(k) ?? [0, 0]; SPENT.set(k, [x[0] + T0() - t, x[1] + 1]); return r; };
 const NOW = Date.UTC(2026, 11, 24, 12),
   HOUR = 3_600_000;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -2450,7 +2452,8 @@ async function changes(act: () => Promise<unknown>): Promise<boolean> {
   look();
   return moved;
 }
-const settle = async (): Promise<void> => {
+const settle = (): Promise<void> => spend('settle', settle0);
+const settle0 = async (): Promise<void> => {
   await act(async () => void vi.advanceTimersByTime(400));
   // What the app fetches takes its turn, though it is here already.
   for (let i = 0; i < 5000 && /Opening…/.test(box.textContent!); i++) await act(() => new Promise((then) => setImmediate(then)));
@@ -3565,17 +3568,17 @@ it.each(SCREENS)(
     boxesFull = _name === 'desk' || AS[_name] === 'desk';
     if (AS[_name]) {
       // Only what is new in this state is left to press.
-      await show(draw(plugOf()));
-      expect(await pressAll(page, _name, anew)).toEqual([]);
+      await spend('as show ' + product, () => show(draw(plugOf())));
+      expect(await spend('pressAll as ' + product, () => pressAll(page, _name, anew))).toEqual([]);
       met.screens++;
       return;
     }
     // What was asked for came late, and everything on the screen came alive with it…
     first = 'loading';
-    await show(draw(plugOf()));
+    await spend('main show ' + product, () => show(draw(plugOf())));
     await act(async () => answer());
     await settle();
-    const late = shown();
+    const late = await spend('shown', async () => shown());
     const asleep = [...box.querySelectorAll('button:disabled,button[aria-disabled=true]')].filter((b) => !isAway(b)).map(wordsOf);
     // With everything known a button waits only for a hand.
     expect(asleep.filter((w) => !WAITS.test(w))).toEqual([]);
@@ -3592,17 +3595,17 @@ it.each(SCREENS)(
       // On a page that only shows, nothing had to be chosen, so what is chosen first can go again.
       if (/activity|markets$/.test(_name)) all.unshift(again);
     }
-    for (const law of all) wrong.push(...(await law()));
+    for (const law of all) wrong.push(...(await spend('law ' + law.name + ' ' + product, law)));
     await act(async () => root.render(null));
     forget();
     // …and with another account's lists and another coin before it, nothing of those stays.
     first = 'another';
     const plug = plugOf();
-    await show((before ?? draw)(plug));
+    await spend('main show ' + product, () => show((before ?? draw)(plug)));
     await act(async () => answer());
-    await show(draw(plug));
+    await spend('main show ' + product, () => show(draw(plug)));
     expect(shown()).toEqual(late);
-    expect([...wrong, ...(await pressAll(page, _name, anew))]).toEqual([]);
+    expect([...wrong, ...(await spend('pressAll full ' + product, () => pressAll(page, _name, anew)))]).toEqual([]);
     met.screens++;
   },
 );
@@ -5099,4 +5102,8 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
+});
+
+it('DBG', () => {
+  expect([...SPENT].sort((a, b) => b[1][0] - a[1][0]).slice(0, 70).map(([k, [t, n]]) => `${k} ${n}x ${Math.round(t)}`)).toEqual(['none']);
 });
