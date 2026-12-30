@@ -1,3 +1,9 @@
-const m = await home('phone'); globalThis.m = m; const p = m.page; p.setDefaultTimeout(6000); await p.waitForTimeout(4000);
-await m.snap('12-phone-home-first');
-let y = await p.locator('main, body').first().innerText(); const j=y.search(/wasn’t sent|Nothing was sent|may still|Somebody asks/); print('URL '+p.url().replace(/^https?:\/\/[^/]+/,'')); print(j<0?'(no cut payment on phone Home) '+y.slice(0,200):y.slice(Math.max(0,j-100), j+200));
+const p = m.page; p.setDefaultTimeout(6000);
+globalThis.ids = await p.evaluate(()=>Object.entries(localStorage).filter(([k,v])=>/pressed/.test(v)).map(([k,v])=>[k.replace(/[0-9a-f-]{36}/g,'<u>'), v.slice(0,300)]));
+print('kept: ' + JSON.stringify(ids));
+await p.getByRole('button',{name:/Nothing was sent/}).first().click(); await p.waitForTimeout(2000);
+await m.snap('13-phone-item');
+let y = await p.locator('main, body').first().innerText(); const k=y.search(/page closed/); print(y.slice(Math.max(0,k-150), k+200));
+await p.getByRole('button',{name:/^Pay \$5/}).first().click(); await p.waitForTimeout(3000);
+await m.snap('14-phone-finish-review');
+y = await p.locator('main, body').first().innerText(); const i=y.search(/Hold to/); print(y.slice(Math.max(0,i-400), i+60));
