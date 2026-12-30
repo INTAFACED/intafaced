@@ -1,9 +1,15 @@
 var G = globalThis.__proof; G.out = print; G.press ??= (p, name) => p.locator('main.fo').getByRole('button', { name, exact: true }).filter({ visible: true }).first().click(); G.box ??= (p) => G.say(p, '.fo-copy');
 var part = async (n, w) => w(); var { parseAmount: a, formatAmount: f, add, sub, mul, ZERO } = G.money;
-await G.press(page, 'Stop following'); await G.wait(700); await t.snap('r2-asks'); const at = Date.now(); await G.press(page, 'Yes, stop it'); let run, off = null;
-for (let n = 0; n < 60; n += 1) { await G.wait(400); run = await G.trade('get', { runId: G.runId }, true); if (!off && run.state === 'over') off = Date.now() - at; if (run.state === 'over' && !Object.keys(await G.held()).length) break; }
-print('STOPPED', off, 'ms, nothing held after', Date.now() - at, JSON.stringify(run.ended), JSON.stringify(await G.held())); await G.wait(3000); await G.sum();
-var last = page.getByRole('button', { name: 'Your last copy' }).filter({ visible: true }); if (!(await page.locator('.fo-copy').count()) && await last.count()) await last.first().click(); await G.wait(3000); print(await G.box(page)); await t.snap('r3-stopped');
+G.sum = async () => {
+  const [result, summary, fills, run] = await Promise.all([G.trade('result', { runId: G.runId }, true), G.exchange('/account-summary', { account: G.of }), G.fills(), G.trade('get', { runId: G.runId }, true)]);
+  const { copied } = result; const flow = (o) => { const x = mul(a(o.price), a(o.size ?? o.amount)); return o.side === 'buy' ? sub(ZERO, x) : x; };
+  const cash = copied.orders.reduce((s, o) => sub(add(s, flow(o)), a(o.fee)), copied.funding.reduce((s, x) => add(s, a(x.amount)), a(copied.money)));
+  const beside = await G.follow(`/follows/${G.followId}/beside`, { money: copied.money, orders: copied.orders, funding: copied.funding, unsent: copied.unsent.map((u) => u.id) });
+  const why = beside.reasons.reduce((s, r) => add(s, a(r.amount)), ZERO);
+  print(JSON.stringify({ state: run.state, orders: copied.orders.length, exchangeFills: fills.length, byItsOrders: f(cash), worth: run.worth, exchange: summary.equity, page: beside.page, copy: beside.copy, apart: beside.copy && f(sub(a(beside.copy), a(beside.page))), reasons: f(why), each: beside.reasons.map((r) => r.amount), words: beside.words, until: beside.until }));
+};
+await G.sum();
+if (!(await page.locator('.fo-copy').count())) await page.getByRole('button', { name: 'Your last copy' }).filter({ visible: true }).first().click(); await G.wait(4000); print(await G.box(page)); await t.snap('r3-stopped');
 await part('back', async () => {
   const mine = async () => (await G.exchange('/account-summary', { account: { ...G.of, subAccount: null } }).catch(async () => (await G.exchange('/account-summary', { account: { venueId: G.of.venueId, owner: user } })))).equity;
   const [before, lies] = [await mine(), (await G.exchange('/account-summary', { account: G.of })).equity];
@@ -12,3 +18,5 @@ await part('back', async () => {
   const [after, left] = [await mine(), (await G.exchange('/account-summary', { account: G.of })).equity];
   print('BACK', JSON.stringify({ before, lies, after, came: f(sub(a(after), a(before))), left })); print(await G.box(page)); await t.snap('9-back');
 });
+
+globalThis.ph ??= await home('phone'); await ph.page.goto(new URL('/follow', page.url()).href); await ph.page.waitForSelector('main.fo'); await G.wait(4000); await ph.snap('r4-phone');
