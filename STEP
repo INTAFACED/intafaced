@@ -1,4 +1,4 @@
-t = await home('phone'); page = t.page;
-await page.getByRole('button',{name:/Bitcoin/}).first().click(); await page.waitForTimeout(7000);
-await t.snap('coin');
-print((await page.locator('body').innerText()).slice(0,900));
+t = await home(); page = t.page;
+await page.getByRole('button',{name:/Test an idea/}).first().click(); await page.waitForTimeout(6000);
+print(page.url()); await t.snap('lab');
+print((await page.locator('body').innerText()).slice(0,1500));
