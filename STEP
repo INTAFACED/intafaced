@@ -1,12 +1,9 @@
-await page.goto(new URL('/money', page.url()).href);
-await page.getByRole('button', { name: 'For your taxes', exact: true }).waitFor();
-await t.snap('no-month');
-await t.long('BTC', 1000); await t.close('BTC'); await t.long('ETH', 700); await t.close('ETH');
-await page.goto(new URL('/money', page.url()).href);
-await page.getByRole('button', { name: 'Save it as a file', exact: true }).waitFor();
-for (const [w, h] of [[1710, 980], [1300, 700], [1024, 768], [1280, 620], [2560, 1200]]) {
-  await page.setViewportSize({ width: w, height: h }); await new Promise((r) => setTimeout(r, 1200));
-  const b = page.getByRole('button', { name: 'For your taxes', exact: true });
-  print(w, h, 'door', await b.count(), JSON.stringify(await b.first().boundingBox().catch(() => null)), 'card', await page.getByRole('button', { name: 'Every trade as a file' }).count());
-  await t.snap(`money-${w}x${h}`);
-}
+const names = {pro:'Linked charts, market breadth',execution:'Three timeframes, order flow',scan:'Compare markets and pick',portfolio:'Exposure, positions, orders and',trading:'Everything for one market',open:'Your positions as live charts',focus:'One large chart, the order',scalp:'Fast candles beside',frames:'One market from the day',majors:'Yours first, then',manage:'Positions and orders first',flow:'Book, tape and order between'};
+const q = () => page.evaluate(() => [...document.querySelectorAll('.boxTabs')].filter(x => x.clientWidth).map(row => { const m = row.querySelector('[data-rest]'); if (m.hidden) return row.scrollWidth > row.clientWidth + 1 ? { box: row.closest('[data-box]').dataset.box, over: row.scrollWidth - row.clientWidth } : null; const b = m.getBoundingClientRect(); return { box: row.closest('[data-box]').dataset.box, head: row.parentElement.offsetWidth, row: row.clientWidth, need: row.scrollWidth, on: row.querySelector('.active').innerText.replace(/\n/g,' '), n: m.innerText, cut: +(Math.max(0, b.right - row.getBoundingClientRect().right, row.getBoundingClientRect().left - b.left)).toFixed(1), named: (() => { const s = row.querySelector('.active > span'); return s.scrollWidth <= s.clientWidth; })(), hit: m.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)) }; }).filter(Boolean));
+await t.go('/trade/futures'); await page.waitForTimeout(800);
+const pick = async (name) => { await page.locator('[data-desks]').click(); await page.waitForTimeout(150); await page.getByText(names[name]).first().click({ timeout: 4000 }); await page.waitForTimeout(400); };
+let rows = 0, bad = 0;
+for (const name of ["execution", "portfolio", "open", "scalp", "majors", "flow"]) { await page.setViewportSize({ width: 1140, height: 980 }); await pick(name);
+  for (const w of [1024, 1080, 1140, 1200, 1280, 1366, 1440, 1710]) { await page.setViewportSize({ width: w, height: 980 }); await page.waitForTimeout(550);
+    for (const r of await q()) { rows++; if (r.over || !r.hit || r.cut > 0.5 || !r.named) { bad++; print('BAD', name, w, JSON.stringify(r)); } } } }
+print('rows with a number', rows, 'bad', bad);
