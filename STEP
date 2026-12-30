@@ -1,6 +1,4 @@
-const urls = []; const h = r => urls.push(r.url().replace(/^https:\/\/[^/]+/,'').slice(0,200)); page.on('request', h);
-await page.waitForTimeout(8000);
-await page.getByRole('button', { name: '1m', exact: true }).first().click(); await page.waitForTimeout(5000);
-page.off('request', h);
-print([...new Set(urls.map(u=>u.split('?')[0]))]);
-print(urls.filter(u=>/andle|bars|ohlc/i.test(decodeURIComponent(u))).slice(0,4));
+globalThis.cs = [];
+page.on('response', async r => { const u = new URL(r.url()); if (u.pathname.endsWith('/venue/candles')) { try { globalThis.cs.push({ at: Date.now(), k: u.searchParams.get('symbol')+' '+u.searchParams.get('interval')+' '+u.searchParams.get('limit'), s: r.status(), j: await r.json() }); } catch (e) { globalThis.cs.push({ k: u.search, s: r.status(), err: true }); } } });
+await page.reload(); await page.waitForTimeout(8000);
+print(cs.length, JSON.stringify(cs[0]?.j).slice(0,600));
