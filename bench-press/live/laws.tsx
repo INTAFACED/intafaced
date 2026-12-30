@@ -3755,6 +3755,149 @@ it('the desk: the list of units is walked with the arrows, and Enter takes the o
     expect([all(), wordsOf(it()).startsWith(words[k === 'Home' ? 0 : words.length - 1]!)]).toEqual([[], true]);
   }
 });
+// Catches: a line of the chart’s own menu that buys where it says sell, at another price than the one that was pointed at, or not at all, a drawing’s bar that does something else, and a line that an arrow moves the other way; the chart’s tests ask its sums and never open its menu.
+it('the desk: what the chart offers at a price happens at that price, and its lines go where the arrows say', async () => {
+  const wrong: string[] = [];
+  await show(desk(<>{parts.filter((x) => x.kind === 'chart').map(boxed)}</>, priced(replayed(but((p) => ({ waits: partial({ ...p.waits }) }))(plugOf())))));
+  await settle();
+  const sheet = box.querySelector<HTMLElement>('canvas[role=application]')!,
+    menu = (): HTMLElement | null => box.querySelector<HTMLElement>('[role=menu].here'),
+    items = (): HTMLElement[] => [...menu()!.querySelectorAll<HTMLElement>('[role=menuitem]')],
+    ask = async (y: number): Promise<string> => {
+      if (menu()) await escape(menu()!);
+      await act(async () => void sheet.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 600, clientY: y })));
+      return menu()!.getAttribute('aria-label')!.replace(/^At |,/g, '');
+    },
+    take = async (says: string): Promise<void> => {
+      opened.length = calls.length = 0;
+      await press(items().find((x) => wordsOf(x).startsWith(says))!);
+      await settle();
+      if (menu()) wrong.push(`the menu stays over “${says}”`);
+    };
+  for (const y of [260, 640]) {
+    const at = Number(await ask(y));
+    // The arrows walk its lines, from the first as well as from the last.
+    await key(menu()!, 'ArrowDown');
+    const top = document.activeElement;
+    await key(top!, 'ArrowUp');
+    const end = document.activeElement;
+    if (top !== items()[0] || end !== items().at(-1)) wrong.push(`the arrows lead to “${wordsOf(top!)}” and “${wordsOf(end!)}”`);
+    for (const [says, side] of [
+      ['Buy', 'long'],
+      ['Sell', 'short'],
+    ] as const) {
+      await ask(y);
+      await take(says);
+      const got = opened[0] as { side?: string; price?: string } | undefined;
+      if (got?.side !== side || Number(got.price) !== at) wrong.push(`“${says} limit here” at ${at} is ${JSON.stringify(opened)}`);
+    }
+    await ask(y);
+    await take('Alert me here');
+    if (!calls.join().includes(String(at))) wrong.push(`an alert at ${at} is ${calls.join()}`);
+    await ask(y);
+    await take('Copy price');
+    if (!calls.join().replace(/,/g, '').includes(String(at))) wrong.push(`the price ${at} is copied as ${calls.join()}`);
+  }
+  for (const says of ['4h', '1W']) {
+    await ask(260);
+    await press(button(says, menu()!));
+    const on = [...menu()!.querySelectorAll('[aria-pressed=true]')].map(wordsOf).join();
+    if (on !== says) wrong.push(`“${says}” was pressed and “${on}” is chosen`);
+  }
+  // A drawing, and the small bar that belongs to it.
+  const bar = (): HTMLElement | null => box.querySelector<HTMLElement>('.picked'),
+    note = (): HTMLInputElement | null => box.querySelector<HTMLInputElement>('input.note'),
+    draws = async (): Promise<number> => {
+      const b = box.querySelector<HTMLElement>('.chart.panel button[aria-label="Draw"]')!;
+      await press(b);
+      const n = /Remove all (\d+)/.exec(document.querySelector('[data-open-popover]')!.textContent!)?.[1];
+      await escape(document.querySelector('[data-open-popover]')!);
+      return Number(n ?? 0);
+    };
+  await ask(260);
+  await take('Draw a level');
+  if ((await draws()) !== 1) wrong.push('no level was drawn');
+  for (const ink of ['sky', 'rose']) {
+    await press(button(ink, bar()!));
+    if (wordsOf(bar()!.querySelector('.swatches .on')!) !== ink) wrong.push(`the drawing isn’t ${ink}`);
+  }
+  await press(button('Lock', bar()!));
+  await press(button('Unlock', bar()!));
+  for (const [typed, end, stays] of [
+    ['mine', 'Enter', 'mine'],
+    ['other', 'Escape', 'mine'],
+  ] as const) {
+    await press(button('Words Words', bar()!));
+    await typeIn(note()!, typed);
+    await key(note()!, end);
+    if (note()) wrong.push(`${end} leaves the note open`);
+    await press(button('Words Words', bar()!));
+    if (note()!.value !== stays) wrong.push(`“${typed}” and ${end} leave “${note()!.value}”`);
+    await key(note()!, 'Escape');
+  }
+  await press(button('Copy Copy', bar()!));
+  if ((await draws()) !== 2) wrong.push('“Copy” makes no second one');
+  await press(button('Remove Remove', bar()!));
+  if ((await draws()) !== 1) wrong.push('“Remove” leaves it');
+  for (const [says, n] of [
+    ['Copy the drawing', 2],
+    ['Remove the drawing', 1],
+  ] as const) {
+    await ask(260);
+    await take(says);
+    if ((await draws()) !== n) wrong.push(`“${says}” leaves ${await draws()}`);
+  }
+  // Every line that stands on the chart goes up with arrow up and down with arrow down, and Escape puts it back before anything is asked.
+  let moved = 0;
+  for (const says of [...box.querySelectorAll('.markKeys button')].map(wordsOf).filter((x) => /Arrows move it/.test(x))) {
+    const was = Number(/[\d,.]*\d/.exec(says)![0].replace(/,/g, ''));
+    for (const [keys, way] of [
+      [['ArrowUp', 'Escape', 'ArrowDown'], -1],
+      [['ArrowDown', 'Escape', 'ArrowUp'], 1],
+    ] as const) {
+      const b = [...box.querySelectorAll<HTMLElement>('.markKeys button')].find((x) => wordsOf(x) === says);
+      if (!b) continue;
+      await act(async () => b.focus());
+      opened.length = calls.length = 0;
+      for (const k of keys) await key(b, k);
+      await key(b, 'Enter');
+      await settle();
+      const prices = (JSON.stringify([opened, calls]).match(/\d+(\.\d+)?/g) ?? []).map(Number).filter((n) => n !== was && Math.abs(n / was - 1) < 0.01);
+      if (!prices.length || prices.some((n) => Math.sign(n - was) !== way)) wrong.push(`“${says}” with ${keys.join(', ')} asks ${JSON.stringify([opened, calls])}`);
+      else moved++;
+      await act(async () => b.blur());
+    }
+  }
+  // The chart itself: Enter takes the price that the arrows chose.
+  const taken: number[] = [];
+  for (const keys of [['ArrowLeft'], ['ArrowLeft', 'ArrowUp'], ['ArrowLeft', 'ArrowDown']]) {
+    opened.length = 0;
+    for (const k of [...keys, 'Enter']) await key(sheet, k);
+    taken.push(Number((opened[0] as { price?: string } | undefined)?.price));
+    await key(sheet, 'Escape');
+  }
+  if (!(taken[1]! > taken[0]! && taken[2]! < taken[0]!)) wrong.push(`the arrows of the chart take ${taken.join(', ')}`);
+  // A closed trade that is played again stops where one goes, and Escape ends it.
+  const again = (): HTMLElement | null => box.querySelector<HTMLElement>('.replay');
+  await press(box.querySelector<HTMLElement>('.chart.panel button[aria-label="Play back a trade"]')!);
+  await press(document.querySelector<HTMLElement>('[data-open-popover] button')!);
+  await settle();
+  const moment = again()!.querySelector<HTMLInputElement>('input[type=range]')!;
+  for (const [k, at] of [
+    ['End', '1000'],
+    ['Home', '0'],
+  ] as const) {
+    await key(moment, k);
+    if (moment.value !== at) wrong.push(`${k} goes to ${moment.value}`);
+  }
+  await press(button('Play', again()!));
+  if (!wordsOf(again()!).includes('Pause')) wrong.push('“Play” doesn’t play');
+  await typeIn(moment, '500');
+  if (moment.value !== '500' || wordsOf(again()!).includes('Pause')) wrong.push(`the moment 500 is ${moment.value}`);
+  await key(document.body, 'Escape');
+  if (again()) wrong.push('Escape leaves the trade that is played again');
+  expect([wrong, moved > 2]).toEqual([[], true]);
+});
 // Catches: a choice in the chart’s own menus that becomes another one, stays when it is taken back, or a study, a comparison or a length of candles that isn’t the one that was pressed or typed; the chart’s tests ask its sums and not its bar.
 it('the desk: what the bar of the chart is told is what the chart becomes', async () => {
   boxesFull = true;
@@ -4867,38 +5010,4 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
-});
-
-it('DBG', async () => {
-  const out: unknown[] = [];
-  await show(desk(<>{parts.filter((x) => x.kind === 'chart').map(boxed)}</>, priced(plugOf())));
-  await settle();
-  const sheet = (): HTMLElement => box.querySelector<HTMLElement>('canvas[role=application]')!;
-  const ask = async (y = 300): Promise<HTMLElement | null> => {
-    await act(async () => void sheet().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 600, clientY: y })));
-    return box.querySelector<HTMLElement>('[role=menu].here');
-  };
-  const names = (m: Element | null) => m && `${m.getAttribute('aria-label')}: ${[...m.querySelectorAll('button')].map(wordsOf).join(' / ')}`;
-  out.push(names(await ask()));
-  for (const says of ['Buy limit here', 'Sell limit here', 'Alert me here', 'When the hour closes', 'Copy price', 'Draw a level']) {
-    opened.length = calls.length = 0;
-    const m = await ask();
-    const b = [...(m?.querySelectorAll<HTMLElement>('button') ?? [])].find((x) => wordsOf(x).startsWith(says));
-    if (b) await press(b);
-    await settle();
-    out.push(`${says} ${!!b}: ${JSON.stringify(opened)} ${JSON.stringify(calls)} menu ${!!box.querySelector('[role=menu].here')}`);
-  }
-  const bar = () => box.querySelector('.picked');
-  out.push('bar ' + [...(bar()?.querySelectorAll('button') ?? [])].map(wordsOf).join(' / '), 'note ' + !!box.querySelector('input.note'), names(await ask()));
-  out.push([...box.querySelectorAll('.markKeys button')].map(wordsOf).join(' / '));
-  for (const b of [...box.querySelectorAll<HTMLElement>('.markKeys button')].slice(0, 3)) {
-    b.focus();
-    for (const k of ['ArrowUp', 'ArrowDown', 'ArrowDown', 'Escape', 'ArrowUp', 'Enter']) {
-      opened.length = 0;
-      await key(b, k);
-      await settle();
-      out.push(`${wordsOf(b)} ${k}: ${JSON.stringify(opened)} ${[...box.querySelectorAll('.markCard,.card,[class*=card]')].map(wordsOf).join('|').slice(0, 200)}`);
-    }
-  }
-  expect(out).toEqual(['none']);
 });
