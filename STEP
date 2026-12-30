@@ -1,3 +1,2 @@
-await hold(t); await kit.wait(20000); await t.draws(60);
-let a = await page.locator('body').innerText(); print(a.slice(a.indexOf('Between you'), a.indexOf('What trading costs')).slice(0,500)); print((await tail(t,'',400))); await t.snap('answer-done');
-await p2.draws(60); print('ASKER', (await tail(p2,'',400))); const b = await p2.page.locator('body').innerText(); print((b.match(/Your wallet\nOnly you have the key\n\$[\d,.]+\nDollars\n\$[\d,.]+/)||[''])[0]); await p2.snap('ask-paid');
+globalThis.ph = await home('phone'); await ph.go('/money'); await ph.draws(40); await kit.wait(2000);
+print((await ph.page.locator('body').innerText()).slice(0,1500)); await ph.snap('money');
