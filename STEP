@@ -1,4 +1,13 @@
-await t.go('/lab').catch(e=>print(e.message.slice(0,200)));
-await t.draws(30).catch(()=>{});
-await t.snap('lab');
-print((await page.locator('main').first().innerText().catch(async()=>await page.locator('body').innerText())).slice(0,3000));
+const box = () => page.getByRole('textbox', { name: /Your idea/ }).first();
+const read = () => page.getByRole('button', { name: /Read it back/ }).first();
+const txt = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+for (const [i, words] of ['Get into SUI at 3.20 and out at 3.80, stop at 3', 'purple monkey dishwasher vibes', "don't buy BTC above 70000, stop 5%"].entries()) {
+  await t.go('/money'); await t.go('/lab');
+  if (await box().count() === 0) { print('no box', (await txt()).slice(0, 600)); }
+  await box().fill(words);
+  await read().click();
+  await page.waitForTimeout(6000);
+  print(`--- ${words}`);
+  print((await txt()).slice(0, 2200));
+  await t.snap(`lab-offers-${i}`);
+}
