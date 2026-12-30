@@ -23,7 +23,22 @@ import {
   type ReactNode,
 } from 'react';
 import { NOT_YET } from '../../base/known';
-import type { Dec, Draft, Live, Market, Order, OrderRecord, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused, Side } from '../../plug';
+import type {
+  Dec,
+  Draft,
+  Live,
+  Market,
+  Order,
+  OrderRecord,
+  Outcome,
+  Plug,
+  Position,
+  Preview,
+  Quote,
+  Reviewed,
+  Refused,
+  Side,
+} from '../../plug';
 import {
   base,
   called,
@@ -905,19 +920,12 @@ type Part = NonNullable<Extract<Outcome, { result: 'accepted' }>['parts']>[numbe
 /** What an order did that leaves a position on its own side. */
 const ENTERS: ReadonlySet<OrderRecord['did']> = new Set(['opened', 'added', 'turned']);
 /** This position is the one the order filled into. One from before everything that was read has no beginning, and an order that added to it proves it. */
-const startedBy = (pos: Position, fill: OrderRecord): boolean =>
-  pos.openedAt === null ? fill.did === 'added' : pos.openedAt <= fill.at;
-/** A changed stop is there once the account lists that very order over the whole position. The old one says nothing about the new one. */
-function exitStands(d: Draft, orders: readonly string[], pos: Position, status: Cover, before: Side | undefined): boolean {
+const startedBy = (pos: Position, fill: OrderRecord): boolean => (pos.openedAt === null ? fill.did === 'added' : pos.openedAt <= fill.at);
+/** A changed stop is there once it is read at the price that was asked for, over the whole position. One at another price says nothing about it. */
+function exitStands(d: Draft, asked: Dec | null | undefined, pos: Position, status: Cover, before: Side | undefined): boolean {
   if (d.do === 'protect' && d.stop === 'keep') return status.full || !!status.all;
   if (d.do !== 'protect' && (d.do !== 'flip' || !before || pos.side === before)) return false;
-  const { full, trigger } = status;
-  const mine = new Set(orders.map((id) => id.toLowerCase()));
-  return (
-    full &&
-    !!trigger &&
-    !!pos.guards?.some((g) => g.kind === 'stop' && g.state === 'armed' && mine.has(g.orderId.toLowerCase()) && cmp(g.trigger, trigger) === 0)
-  );
+  return status.full && !!status.trigger && !!asked && cmp(status.trigger, asked) === 0;
 }
 function Receipt({
   out: answer,
@@ -1013,6 +1021,16 @@ function Receipt({
       ? pos.side
       : draftExitSide(d, beforeSide ?? (fresh ? undefined : staleSide), false);
   const status = pos && (!later || (d.do === 'open' && pos.side === d.side)) ? coverage(pos) : null;
+  const asked =
+    d.do === 'open' || d.do === 'ladder' || d.do === 'protect'
+      ? valid(d.stop)
+        ? d.stop
+        : sealed.preview.cover?.taken
+          ? sealed.preview.cover.stop
+          : sealed.preview.exits?.stop
+      : d.do === 'flip'
+        ? sealed.preview.exits?.stop
+        : null;
   const out =
     later && answer.result === 'accepted' && d.do === 'open'
       ? {
@@ -1021,7 +1039,7 @@ function Receipt({
           price: later.price,
           protected: !!pos && pos.side === d.side && startedBy(pos, later) && !!(status?.full || status?.all),
         }
-      : answer.result === 'accepted' && !answer.protected && pos && status && exitStands(d, answer.orders, pos, status, beforeSide)
+      : answer.result === 'accepted' && !answer.protected && pos && status && exitStands(d, asked, pos, status, beforeSide)
         ? { ...answer, protected: true }
         : answer;
   const watch = out.result === 'accepted' && out.protected && (status?.full || status?.all) ? market : null;
@@ -1152,16 +1170,6 @@ function Receipt({
     : status?.all && pos?.guards?.some((g) => g.kind === 'stop' && g.state === 'armed' && reached(g.trigger));
   const checked = out.protected && status?.full,
     parted = out.protected && status?.all;
-  const asked =
-    d.do === 'open' || d.do === 'ladder' || d.do === 'protect'
-      ? valid(d.stop)
-        ? d.stop
-        : sealed.preview.cover?.taken
-          ? sealed.preview.cover.stop
-          : sealed.preview.exits?.stop
-      : d.do === 'flip'
-        ? sealed.preview.exits?.stop
-        : null;
   const missing =
     ((opening(d) && filled) || (d.do === 'protect' && !coinStop) || d.do === 'flip') &&
     !checked &&

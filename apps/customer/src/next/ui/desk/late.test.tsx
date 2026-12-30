@@ -1142,13 +1142,13 @@ describe('a receipt whose first look for the stop failed', () => {
     await fills(Date.now() + 1);
     expect(said()).not.toMatch(/Active|Set auto-sell/);
   });
-  test('a changed stop is active once the account lists that very order, and not by the old one', async () => {
+  test('a changed stop is active once it is read at its new price, also under the name of the old one, and not before', async () => {
     await added(stop);
     await pass(6000);
     await act(async () => read('known', { guards: [{ ...armed, trigger: '48000' }], guardsRead: 'known' }));
     expect(said()).toContain('Auto-sellUnconfirmed');
     expect(said()).not.toMatch(/Active|Set auto-sell/);
-    await act(async () => read('known', { guards: [more], guardsRead: 'known' }));
+    await act(async () => read('known', { guards: [armed], guardsRead: 'known' }));
     expect(said()).toContain('49,000 · Active');
     expect(said()).not.toMatch(/Set auto-sell|Unconfirmed/);
   });
