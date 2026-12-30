@@ -1,3 +1,6 @@
-await page.getByRole('button',{name:'Watchlist box'}).click(); await kit.wait(1500);
-await t.snap('19-watch-menu');
-return (await page.locator('[role=menu], [role=dialog], .pop, [popover]').filter({visible:true}).allInnerTexts()).join(' / ');
+const pop = () => page.locator('[role=menu], [role=dialog], .pop, [popover]').filter({visible:true});
+await pop().getByRole('group',{name:'Sends a market to'}).getByRole('button').nth(1).click(); await kit.wait(1000);
+await page.keyboard.press('Escape'); await kit.wait(800);
+await t.snap('20-watch-group2');
+const heads = await page.locator('.boxMark').filter({visible:true}).evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||'')+' ['+e.innerText+']'));
+return heads;
