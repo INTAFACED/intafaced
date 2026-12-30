@@ -1,5 +1,9 @@
-print(await t.out(500)); await t.draws(30);
-print((await page.locator('body').innerText()).split('All your money')[1]?.slice(0,700));
-print(Object.keys(t).join(' '));
-print(Object.keys(kit).join(' '));
-await t.snap('after-out');
+const who = kit.freshTester(); const hidden=[who.email, who.token, who.password];
+const p = await kit.openTester({ out: '/tmp', hidden, size: 'laptop', shotName: (x) => `second-${x}` });
+await kit.invite(p); await kit.signUp(p, who);
+globalThis.p2 = p; globalThis.who2 = who;
+await p.go('/money').catch(async()=>{}); await p.draws(30);
+const body = await p.page.locator('body').innerText();
+print('second handle', body.match(/You are @\S+/)?.[0] ?? body.slice(0,900));
+await t.go('/money'); await t.draws(30);
+print((await page.locator('body').innerText()).split('All your money')[1]?.slice(0,200));
