@@ -22,6 +22,7 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
+import { createRuns } from './copy/runs';
 import { later } from './later';
 import { replayLater } from './replay-later';
 import { copyHistory } from './copy/line';
@@ -534,19 +535,30 @@ const around = later(() =>
 );
 const saying = reader.say(typed);
 
+/** Another account stands behind this person's address now, so all that was read before is read again. */
+function accountIsAnother(): void {
+  const { address } = owner.read();
+  standsAnew();
+  if (address) reloadAccountReads(address);
+  orders.lookAgain();
+  void around.get().then(
+    (one) => one.anew(),
+    () => undefined,
+  );
+}
+const runs = createRuns({
+  api: () => api.read(),
+  owner,
+  changed: accountIsAnother,
+  came() {
+    const { address } = owner.read();
+    if (address) reloadAccountReads(address);
+  },
+});
 const { which, ...ownCopy } = createCopy({
   api: () => api.read(),
   owner,
-  changed() {
-    const { address } = owner.read();
-    standsAnew();
-    if (address) reloadAccountReads(address);
-    orders.lookAgain();
-    void around.get().then(
-      (one) => one.anew(),
-      () => undefined,
-    );
-  },
+  changed: accountIsAnother,
   coming: pastComes,
   grew() {
     const { address } = owner.read();
@@ -836,6 +848,10 @@ const plug: Plug = {
   get copy() {
     const last = access.status() ? null : copied.seen.read();
     return practice() || (last && 'value' in last && last.value.at === 'copied') ? copied : undefined;
+  },
+  /** Only where the money isn't real does anybody get more of it, or begin again. */
+  get runs() {
+    return practice() ? runs : undefined;
   },
   positions: openTrades,
   orders: account.orders,

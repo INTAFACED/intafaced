@@ -325,5 +325,6 @@ export function titleOfAct(act: Act | undefined, security: Security | null): str
   if (act.do === 'telling') return 'What we tell you';
   if (act.do === 'letters') return 'Write to us';
   if (act.do === 'letter') return 'Your letter';
+  if (act.do === 'dollars') return 'The money here';
   return deedOf(act, security, null, null)?.title ?? 'Your account';
 }

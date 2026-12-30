@@ -4,6 +4,7 @@ import { chosenName } from '../../base/named.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import type { Act } from '../columns/trail.ts';
 import { useOpens } from '../phone/opens.ts';
+import { Begin } from './begin.tsx';
 import { Press } from './bits.tsx';
 import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
@@ -43,6 +44,8 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
           <Letters phone go={go} />
         ) : act.do === 'letter' ? (
           <Letter phone id={act.id ?? ''} go={on} />
+        ) : act.do === 'dollars' ? (
+          <Begin />
         ) : act.do === 'close account' ? (
           <Closing phone back={back} go={on} />
         ) : (
