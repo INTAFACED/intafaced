@@ -1,1 +1,15 @@
-const G = globalThis.__proof; print(Object.keys(G??{}).join(), JSON.stringify(G?.start?.yes ?? null), G?.start?.testId)
+const G = globalThis.__proof;
+const crypto = process.getBuiltinModule('node:crypto');
+await G.fresh();
+const { testId } = G.start;
+const test = await G.lab(`/tests/${testId}`);
+print(test.trust.says, 'trades', test.money.trades, 'net', test.money.net);
+const showed = async (over, yes) => { const { run, sign, test } = await G.trade('start', { ...G.start, ...over, runId: crypto.randomUUID(), yes }); return { run, step: sign?.step ?? null, needsYes: test.needsYes, isSizeFar: test.isSizeFar, verdict: test.verdict, orderValue: test.orderValue }; };
+const { verdict } = test.trust;
+const lone = { testId, verdict, size: null };
+print('no yes', await showed({}, null));
+print('a yes to another test', await showed({}, { ...lone, testId: 'another' }));
+print('three times as large, yes to the verdict only', await showed({ money: '6000', orderValue: '6000' }, lone));
+print('three times as large, yes to a smaller size', await showed({ money: '6000', orderValue: '6000' }, { ...lone, size: { money: '6000', orderValue: '5000' } }));
+print('three times as large, yes to just that', await showed({ money: '6000', orderValue: '6000' }, { ...lone, size: { money: '6000', orderValue: '6000' } }));
+print('stored', (await G.trade('list', {}, true)).runs.length);
