@@ -1,8 +1,5 @@
-for (const name of ['Moving average','Relative strength']) {
-  if (!await page.getByText(name,{exact:true}).isVisible()) await page.getByRole('button',{name:'Indicators and comparisons'}).first().click();
-  await page.getByText(name,{exact:true}).click();
-  await page.waitForTimeout(800);
-}
-await page.keyboard.press('Escape');
-await page.waitForTimeout(1500);
-await t.snap('1h-studies');
+const b = page.getByRole('button',{name:'Indicators and comparisons'}).first();
+print(await b.getAttribute('aria-expanded'));
+await b.click(); await page.waitForTimeout(1500);
+print(await b.getAttribute('aria-expanded'), await page.getByText('Moving average',{exact:false}).count(), await page.getByText('Relative strength').count());
+print(await page.evaluate(()=>[...document.querySelectorAll('[role=option],[role=menuitem],[role=menuitemcheckbox],li button, [role=listbox] *')].slice(0,6).map(e=>e.tagName+' '+e.getAttribute('role')+' '+e.textContent)));
