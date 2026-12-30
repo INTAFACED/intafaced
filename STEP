@@ -1,2 +1,4 @@
-const p=globalThis.pp; const seen=[]; const h=async(r)=>{ if(/deposit|route|into|bridge|spending/i.test(r.url())) seen.push(r.status()+' '+decodeURIComponent(r.url()).slice(20,220)+' '+(await r.text().catch(()=>'')).slice(0,500)); }; p.on('response',h);
-await p.reload(); await kit.wait(6000); p.off('response',h); print(seen.join('\n')||'none');
+const p=globalThis.pp; await p.goto(kit.PUBLIC+'/uc/account?kept=protect'); await kit.wait(2500);
+print(await p.evaluate(async()=>{ const out=[]; for (const u of ['/api/v1/venue/deposit-route','/api/v1/venue/fund-chains']) out.push(u); return out.join(); }));
+const r=[]; page.on('response',(x)=>r.push(x.status()+' '+decodeURIComponent(x.url()).slice(20,200))); await t.go('/money'); await kit.wait(4000); print(r.filter(x=>!/assets|\.js|\.css|candles|quotes/.test(x)).join('\n').slice(0,5000));
+await t.snap('money');
