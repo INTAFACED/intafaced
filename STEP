@@ -1,4 +1,4 @@
 const p=await home('phone'); const pg=p.page;
-await pg.getByRole('button',{name:'Close'}).last().click().catch(()=>{}); await pg.waitForTimeout(2000);
-print(pg.url(), (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(Boolean).slice(-12));
+await pg.getByRole('button',{name:/^Ethereum \d/}).first().click(); await pg.waitForTimeout(4000);
+print((await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(Boolean).slice(-10));
 await p.snap('ph-coin');
