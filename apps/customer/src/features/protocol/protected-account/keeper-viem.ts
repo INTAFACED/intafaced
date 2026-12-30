@@ -5,21 +5,23 @@ import { privateKeyToAccount } from 'viem/accounts';
 /** The same as `AccountKeeper.sol`. `keeper-viem.test.ts` holds every call to the bytes that the compiled contract takes. */
 const abi = parseAbi([
   'struct Limit { uint128 perDay; uint128 perPayee; }',
-  'struct Start { address daily; address heir; uint32 silence; address[] guardians; uint8 threshold; address[] tokens; Limit[] limits; }',
+  'struct Start { address daily; address heir; uint32 silence; address[] guardians; uint8 threshold; uint8 overrule; address[] tokens; Limit[] limits; }',
   'function make(Start s) returns (address safe)',
   'function pay(address safe, address token, address to, uint256 amount)',
   'function paySlowly(address safe, address token, address to, uint256 amount)',
   'function setLimit(address safe, address token, Limit wanted)',
   'function setCap(address safe, address token, address payee, uint128 perDay)',
   'function setDaily(address safe, address daily)',
-  'function setGuardians(address safe, address[] guardians, uint8 threshold)',
+  'function setGuardians(address safe, address[] guardians, uint8 threshold, uint8 overrule)',
   'function setHeir(address safe, address heir, uint32 silence)',
   'function setOwner(address safe, address newOwner)',
   'function leave(address safe, address to)',
   'function alive(address safe)',
   'function stop(address safe)',
   'function recover(address safe, address newOwner, uint256 deadline, address[] signers, bytes[] signatures)',
-  'function take(address safe)',
+  'function stand(address safe, address[] signers, bytes[] signatures)',
+  'function take(address safe, Start s)',
+  'function accept(address safe)',
   'function inherit(address safe)',
 ]);
 
@@ -27,12 +29,18 @@ const NOBODY = '0x0000000000000000000000000000000000000000';
 /** The zero address stands for the network's own coin, and for nobody. */
 export { NOBODY };
 export interface Start {
-  readonly daily: string;
+  readonly daily: string | null;
   readonly guardians: readonly string[];
   readonly threshold: number;
+  /** So many of them overrule the main key. Zero: it always has the last word. */
+  readonly overrule: number;
   readonly heir: string | null;
   readonly silence: number;
   readonly limits: readonly { readonly token: string; readonly perDay: bigint; readonly perPayee: bigint }[];
+}
+interface Signed {
+  readonly signer: string;
+  readonly signature: string;
 }
 /** Ascending, as the contract takes them, so that nobody is named twice. */
 const ascending = (all: readonly string[]) =>
@@ -40,21 +48,30 @@ const ascending = (all: readonly string[]) =>
 
 export type KeeperCall =
   | { readonly do: 'make'; readonly start: Start }
+  /** By the key that guardians named, or the heir's: what it says here is all that is set afterwards. */
+  | { readonly do: 'take'; readonly safe: string; readonly start: Start }
   | { readonly do: 'pay' | 'pay slowly'; readonly safe: string; readonly token: string; readonly to: string; readonly amount: bigint }
   | { readonly do: 'limit'; readonly safe: string; readonly token: string; readonly perDay: bigint; readonly perPayee: bigint }
   | { readonly do: 'cap'; readonly safe: string; readonly token: string; readonly payee: string; readonly perDay: bigint }
   | { readonly do: 'daily'; readonly safe: string; readonly daily: string | null }
-  | { readonly do: 'guardians'; readonly safe: string; readonly guardians: readonly string[]; readonly threshold: number }
+  | {
+      readonly do: 'guardians';
+      readonly safe: string;
+      readonly guardians: readonly string[];
+      readonly threshold: number;
+      readonly overrule: number;
+    }
   | { readonly do: 'heir'; readonly safe: string; readonly heir: string | null; readonly silence: number }
   | { readonly do: 'owner'; readonly safe: string; readonly owner: string }
   | { readonly do: 'leave'; readonly safe: string; readonly to: string }
-  | { readonly do: 'alive' | 'stop' | 'take' | 'inherit'; readonly safe: string }
+  | { readonly do: 'alive' | 'stop' | 'accept' | 'inherit'; readonly safe: string }
+  | { readonly do: 'stand'; readonly safe: string; readonly signatures: readonly Signed[] }
   | {
       readonly do: 'recover';
       readonly safe: string;
       readonly newOwner: string;
       readonly deadline: number;
-      readonly signatures: readonly { readonly signer: string; readonly signature: string }[];
+      readonly signatures: readonly Signed[];
     };
 
 const isHex = (value: string): value is `0x${string}` => /^0x[0-9a-fA-F]*$/.test(value);
@@ -63,23 +80,28 @@ const hexOf = (value: string): `0x${string}` => {
   return value;
 };
 
+const startOf = ({ daily, heir, silence, guardians, threshold, overrule, limits }: Start) => ({
+  daily: getAddress(daily ?? NOBODY),
+  heir: getAddress(heir ?? NOBODY),
+  silence,
+  guardians: ascending(guardians),
+  threshold,
+  overrule,
+  tokens: limits.map((one) => getAddress(one.token)),
+  limits: limits.map(({ perDay, perPayee }) => ({ perDay, perPayee })),
+});
+const signedBy = (all: readonly Signed[]) => ({
+  signers: all.map((one) => getAddress(one.signer)),
+  signatures: all.map((one) => hexOf(one.signature)),
+});
+
 export function callData(call: KeeperCall): `0x${string}` {
   const at = getAddress;
   switch (call.do) {
-    case 'make': {
-      const { daily, heir, silence, guardians, threshold, limits } = call.start;
-      const tokens = limits.map((one) => at(one.token));
-      const start = {
-        daily: at(daily),
-        heir: at(heir ?? NOBODY),
-        silence,
-        guardians: ascending(guardians),
-        threshold,
-        tokens,
-        limits: limits.map(({ perDay, perPayee }) => ({ perDay, perPayee })),
-      };
-      return encodeFunctionData({ abi, functionName: 'make', args: [start] });
-    }
+    case 'make':
+      return encodeFunctionData({ abi, functionName: 'make', args: [startOf(call.start)] });
+    case 'take':
+      return encodeFunctionData({ abi, functionName: 'take', args: [at(call.safe), startOf(call.start)] });
     case 'pay':
     case 'pay slowly': {
       const functionName = call.do === 'pay' ? 'pay' : 'paySlowly';
@@ -94,7 +116,11 @@ export function callData(call: KeeperCall): `0x${string}` {
     case 'daily':
       return encodeFunctionData({ abi, functionName: 'setDaily', args: [at(call.safe), at(call.daily ?? NOBODY)] });
     case 'guardians':
-      return encodeFunctionData({ abi, functionName: 'setGuardians', args: [at(call.safe), ascending(call.guardians), call.threshold] });
+      return encodeFunctionData({
+        abi,
+        functionName: 'setGuardians',
+        args: [at(call.safe), ascending(call.guardians), call.threshold, call.overrule],
+      });
     case 'heir':
       return encodeFunctionData({ abi, functionName: 'setHeir', args: [at(call.safe), at(call.heir ?? NOBODY), call.silence] });
     case 'owner':
@@ -103,18 +129,17 @@ export function callData(call: KeeperCall): `0x${string}` {
       return encodeFunctionData({ abi, functionName: 'leave', args: [at(call.safe), at(call.to)] });
     case 'alive':
     case 'stop':
-    case 'take':
+    case 'accept':
     case 'inherit':
       return encodeFunctionData({ abi, functionName: call.do, args: [at(call.safe)] });
     case 'recover': {
-      const signed = [...call.signatures].sort((a, b) => (a.signer.toLowerCase() < b.signer.toLowerCase() ? -1 : 1));
-      const signers = signed.map((one) => at(one.signer));
-      const signatures = signed.map((one) => hexOf(one.signature));
-      return encodeFunctionData({
-        abi,
-        functionName: 'recover',
-        args: [at(call.safe), at(call.newOwner), BigInt(call.deadline), signers, signatures],
-      });
+      const { signers, signatures } = signedBy(call.signatures);
+      const args = [at(call.safe), at(call.newOwner), BigInt(call.deadline), signers, signatures] as const;
+      return encodeFunctionData({ abi, functionName: 'recover', args });
+    }
+    case 'stand': {
+      const { signers, signatures } = signedBy(call.signatures);
+      return encodeFunctionData({ abi, functionName: 'stand', args: [at(call.safe), signers, signatures] });
     }
   }
 }
@@ -124,28 +149,48 @@ export interface Recovery {
   readonly keeper: string;
   readonly account: string;
   readonly newOwner: string;
-  readonly round: string;
+  readonly claim: string;
   readonly deadline: number;
 }
-/** What a guardian signs, as their wallet shows it. */
-export const recoveryTyped = ({ chainId, keeper, account, newOwner, round, deadline }: Recovery) => ({
-  domain: { name: 'INTAFACED protected account', version: '1', chainId, verifyingContract: getAddress(keeper) },
+const DOMAIN = [
+  { name: 'name', type: 'string' },
+  { name: 'version', type: 'string' },
+  { name: 'chainId', type: 'uint256' },
+  { name: 'verifyingContract', type: 'address' },
+];
+const domainOf = ({ chainId, keeper }: Pick<Recovery, 'chainId' | 'keeper'>) => ({
+  name: 'INTAFACED protected account',
+  version: '1',
+  chainId,
+  verifyingContract: getAddress(keeper),
+});
+/** What a guardian signs to bring somebody back, as their wallet shows it. */
+export const recoveryTyped = ({ account, newOwner, claim, deadline, ...at }: Recovery) => ({
+  domain: domainOf(at),
   types: {
-    EIP712Domain: [
-      { name: 'name', type: 'string' },
-      { name: 'version', type: 'string' },
-      { name: 'chainId', type: 'uint256' },
-      { name: 'verifyingContract', type: 'address' },
-    ],
+    EIP712Domain: DOMAIN,
     Recover: [
       { name: 'account', type: 'address' },
       { name: 'newOwner', type: 'address' },
-      { name: 'round', type: 'uint256' },
+      { name: 'claim', type: 'uint256' },
       { name: 'deadline', type: 'uint256' },
     ],
   },
   primaryType: 'Recover',
-  message: { account: getAddress(account), newOwner: getAddress(newOwner), round, deadline: String(deadline) },
+  message: { account: getAddress(account), newOwner: getAddress(newOwner), claim, deadline: String(deadline) },
+});
+/** What a guardian signs to say that the account is in the right hands. */
+export const standingTyped = ({ account, claim, ...at }: Omit<Recovery, 'newOwner' | 'deadline'>) => ({
+  domain: domainOf(at),
+  types: {
+    EIP712Domain: DOMAIN,
+    StandWithOwner: [
+      { name: 'account', type: 'address' },
+      { name: 'claim', type: 'uint256' },
+    ],
+  },
+  primaryType: 'StandWithOwner',
+  message: { account: getAddress(account), claim },
 });
 
 /** No I, L, O and U: they are read as something else. */
@@ -154,7 +199,7 @@ const LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
  * Twelve letters that two people read to each other, to hear that both have the same request before them. Sixty bits: somebody who wants a key of
  * their own with the same twelve has to try for longer than such a request is good.
  */
-export function wordOf({ chainId, account, newOwner, deadline }: Omit<Recovery, 'round' | 'keeper'>): string {
+export function wordOf({ chainId, account, newOwner, deadline }: Omit<Recovery, 'claim' | 'keeper'>): string {
   const hash = BigInt(keccak256(toHex(`${chainId}:${account}:${newOwner}:${deadline}`.toLowerCase())));
   const letters = Array.from({ length: 12 }, (_, i) => LETTERS[Number((hash >> BigInt(i * 5)) & 31n)]);
   return [0, 3, 6, 9].map((from) => letters.slice(from, from + 3).join('')).join('-');

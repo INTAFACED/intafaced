@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createTestClient,
   createWalletClient,
@@ -42,15 +42,21 @@ const parts = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1
   { address: Address; code: Hex }
 >;
 
-/** Short waits: the other tests share this chain and its clock. The rules between them are the contract's own. */
-const WAITS = { slow: 60n, recovery: 90n, silence: 120n, notice: 100n };
+/** Short waits. The rules between them are the contract's own. */
+const WAITS = { slow: 60n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
 /** What a guardian's wallet shows and signs. */
 const RECOVER = {
   Recover: [
     { name: 'account', type: 'address' },
     { name: 'newOwner', type: 'address' },
-    { name: 'round', type: 'uint256' },
+    { name: 'claim', type: 'uint256' },
     { name: 'deadline', type: 'uint256' },
+  ],
+} as const;
+const STAND = {
+  StandWithOwner: [
+    { name: 'account', type: 'address' },
+    { name: 'claim', type: 'uint256' },
   ],
 } as const;
 
@@ -73,6 +79,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
   let owner: PrivateKeyAccount;
   let daily: PrivateKeyAccount;
   let fresh: PrivateKeyAccount;
+  let start: Record<string, unknown>;
   const shop = privateKeyToAccount(generatePrivateKey()).address;
   const thief = privateKeyToAccount(generatePrivateKey()).address;
 
@@ -125,7 +132,13 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     await tester().mine({ blocks: 1 });
   };
 
+  // The other tests share this chain, and their signatures run out by its clock: it goes back to where it was.
+  let before: Hex;
+  afterAll(async () => {
+    await tester().revert({ id: before });
+  });
   beforeAll(async () => {
+    before = await tester().snapshot();
     clients = await devSuiteClients(import.meta.url, rpcUrl);
     for (const part of Object.keys(SAFE_CODE_HASHES) as Part[]) {
       expect(keccak256(parts[part].code), part).toBe(SAFE_CODE_HASHES[part]);
@@ -135,26 +148,19 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       const hash = await clients.walletClient.deployContract({ ...artifact, args, account: clients.walletClient.account!, chain });
       return getAddress((await clients.publicClient.waitForTransactionReceipt({ hash })).contractAddress!);
     };
-    keeper = await deploy({ abi, bytecode }, [
-      parts.factory.address,
-      parts.singleton.address,
-      parts.fallbackHandler.address,
-      WAITS.slow,
-      WAITS.recovery,
-      WAITS.silence,
-      WAITS.notice,
-    ]);
+    keeper = await deploy({ abi, bytecode }, [parts.factory.address, parts.singleton.address, parts.fallbackHandler.address, WAITS]);
     coin = await deploy(token, ['Test dollars', 'USDT', 6]);
     const person = () => privateKeyToAccount(generatePrivateKey());
     [owner, daily, fresh] = [person(), person(), person()];
     friends = [person(), person(), person()].sort((a, b) => (a.address.toLowerCase() < b.address.toLowerCase() ? -1 : 1));
     for (const one of [owner, daily, fresh, ...friends]) await tester().setBalance({ address: one.address, value: parseEther('1') });
-    const start = {
+    start = {
       daily: daily.address,
       heir: zeroAddress,
       silence: 0,
       guardians: friends.map((one) => one.address),
       threshold: 2,
+      overrule: 3,
       tokens: [coin],
       limits: [{ perDay: 100n, perPayee: 60n }],
     };
@@ -177,7 +183,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
 
   // Catches: the contract, the keys a wallet really has and the text a guardian signs not fitting together on a chain, which the Foundry tests can't see.
   it('is found at its address, with the waits it was given', async () => {
-    const waits = { slow: 60, recovery: 90, silence: 120, notice: 100 };
+    const waits = { slow: 60, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 };
     const look = (at: Address) => keeperPlaces({ keepers: new Map([[chain.id, at]]), nodeOf: () => rpcUrl })();
     expect(await look(keeper)).toEqual([{ state: 'ready', chainId: chain.id, keeper, waits }]);
     expect(await look(coin)).toEqual([{ state: 'other_code', chainId: chain.id }]);
@@ -212,13 +218,13 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await send(owner, theft)).toBe(true);
 
     // Two friends sign what their wallets show them. The new key hands it in and pays for it.
-    const { round } = await read<{ round: bigint }>('accountOf', [safe]);
+    const { claims: claim } = await read<{ claims: bigint }>('accountOf', [safe]);
     const deadline = (await clients.publicClient.getBlock()).timestamp + 3_600n;
     const typed = {
       domain: { name: 'INTAFACED protected account', version: '1', chainId: chain.id, verifyingContract: keeper },
       types: RECOVER,
       primaryType: 'Recover',
-      message: { account: safe, newOwner: fresh.address, round, deadline },
+      message: { account: safe, newOwner: fresh.address, claim, deadline },
     } as const;
     expect(hashTypedData(typed)).toBe(await read('recoverDigest', [safe, fresh.address, deadline]));
     const [a, b] = [friends[0]!, friends[1]!];
@@ -228,15 +234,22 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await send(fresh, alone)).toBe(false);
     expect(await send(fresh, recover)).toBe(true);
     expect(await send(fresh, recover)).toBe(false);
-    expect(await send(fresh, call('take', [safe]))).toBe(false);
-    await later(WAITS.recovery);
-    expect(await send(fresh, call('take', [safe]))).toBe(true);
+    // From here on it is open whose it is, and nothing leaves.
+    expect((await look()).state).toMatchObject({ next: { owner: fresh.address, byGuardians: true, overrules: false }, standing: [] });
+    expect((await look()).state?.disputedUntil).toBeGreaterThan(0);
+    await later(26n * 3_600n);
+    expect(await handedIn(daily, pay(shop, 1n))).toBe('disputed');
+    // The new key says what counts from now on, and the friends stay the ones they were.
+    const mine = call('take', [safe, { ...start, daily: zeroAddress, tokens: [], limits: [] }]);
+    expect(await send(fresh, call('accept', [safe]))).toBe(false);
+    expect(await send(owner, mine)).toBe(false);
+    expect(await send(fresh, mine)).toBe(true);
 
     // Whoever follows the account was told of each step, and not of an ordinary payment.
     await warnings.tick();
-    expect(said.map((one) => one.warning)).toEqual(['payment_asked', 'owner_named', 'owner_changed']);
+    expect(said.map((one) => one.warning)).toEqual(['payment_asked', 'owner_named', 'owner_changed', 'daily_changed']);
 
-    // Every old right is dead, and the new key works.
+    // Every old limit is gone, and every old right is dead, and the new key works.
     for (const old of [theft, pay(thief, 1n), call('alive', [safe])]) expect(await send(owner, old)).toBe(false);
     expect(await send(daily, pay(thief, 1n))).toBe(false);
     expect((await read<{ owner: Address }>('accountOf', [safe])).owner).toBe(fresh.address);
@@ -252,19 +265,25 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     const use = using();
     const story = await look();
     expect(story.whole).toBe(true);
-    expect(story.state).toMatchObject({ owner: fresh.address, daily: null, threshold: 2, heir: null, next: null });
+    expect(story.state).toMatchObject({ owner: fresh.address, daily: null, threshold: 2, overrule: 3, heir: null, next: null });
+    expect(story.state).toMatchObject({ disputedUntil: null, standing: [], claim: '1' });
+    expect(story.tokens.find((one) => one.token === coin)).toMatchObject({ perDay: '0', perPayee: '0', left: '0' });
     expect(story.waiting).toEqual([]);
     expect(story.changes.map((one) => one.what)).toEqual([
       'paid',
       'asked',
-      'taken',
+      'daily',
       'heir',
+      'guardians',
+      'taken',
+      'cleared',
       'named',
       'asked',
       'paid',
       'paid',
       'limit',
       'daily',
+      'heir',
       'guardians',
       'made',
     ]);
@@ -272,13 +291,17 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await use.held({ chainId: chain.id, owner: owner.address })).toEqual({ accounts: [] });
 
     await give(safe, 1_000n);
+    const limit = call('setLimit', [safe, coin, { perDay: 100n, perPayee: 60n }]);
+    expect(await handedIn(fresh, limit)).toBe('done');
+    await later(WAITS.slow);
+    expect(await handedIn(fresh, limit)).toBe('done');
     const key = privateKeyToAccount(generatePrivateKey());
     await tester().setBalance({ address: key.address, value: parseEther('1') });
     expect(await handedIn(owner, call('setDaily', [safe, key.address]))).toBe('not yours');
     expect(await handedIn(fresh, call('setDaily', [safe, key.address]))).toBe('done');
     // What the everyday key has left is counted out of the contract's own memory, and what it tells one address is never more.
     const held0 = (await look()).tokens.find((one) => one.token === coin);
-    expect(held0).toMatchObject({ symbol: 'USDT', decimals: 6, holds: '1000', perDay: '100', perPayee: '60', left: '0', caps: [] });
+    expect(held0).toMatchObject({ symbol: 'USDT', decimals: 6, holds: '1000', perDay: '100', perPayee: '60', caps: [] });
     await later(27n * 3_600n);
     expect(await handedIn(key, call('pay', [safe, coin, shop, 61n]))).toBe('over limit 60');
     expect(await handedIn(key, call('pay', [safe, coin, shop, 25n]))).toBe('done');
@@ -291,7 +314,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect((await look()).tokens.find((one) => one.token === coin)?.left).toBe('15');
     expect(await read('leftToday', [safe, coin, privateKeyToAccount(generatePrivateKey()).address])).toBe(15n);
 
-    // A raise and a cap wait, and lowering one voids what was asked on top of it.
+    // A raise and a cap wait, and lowering the limit voids both.
     const raise = call('setLimit', [safe, coin, { perDay: 500n, perPayee: 60n }]);
     const cap = call('setCap', [safe, coin, shop, 90n]);
     expect([await handedIn(fresh, raise), await handedIn(fresh, cap), await handedIn(fresh, raise)]).toEqual(['done', 'done', 'too soon']);
@@ -301,6 +324,8 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       [cap, { what: 'cap', token: coin, payee: shop, perDay: '90' }],
     ]);
     expect(await handedIn(fresh, call('setLimit', [safe, coin, { perDay: 80n, perPayee: 60n }]))).toBe('done');
+    expect((await look()).waiting).toEqual([]);
+    expect(await handedIn(fresh, cap)).toBe('done');
     expect((await look()).waiting.map((one) => one.asked.what)).toEqual(['cap']);
     await later(WAITS.slow);
     expect(await handedIn(fresh, cap)).toBe('done');
@@ -313,17 +338,17 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect((await look()).waiting).toEqual([]);
 
     // Only what a guardian signs for exactly this is kept.
-    const { round } = await read<{ round: bigint }>('accountOf', [safe]);
+    const { claims } = await read<{ claims: bigint }>('accountOf', [safe]);
     const deadline = Number((await clients.publicClient.getBlock()).timestamp) + 3_600;
     const asked = { chainId: chain.id, account: safe, newOwner: key.address, deadline };
     const newOwner = privateKeyToAccount(generatePrivateKey());
     const recovery = { ...asked, newOwner: newOwner.address };
-    const sign = (by: PrivateKeyAccount, more: { round?: bigint; deadline?: number } = {}) =>
+    const sign = (by: PrivateKeyAccount, more: { claim?: bigint; deadline?: number } = {}) =>
       by.signTypedData({
         domain: { name: 'INTAFACED protected account', version: '1', chainId: chain.id, verifyingContract: keeper },
         types: RECOVER,
         primaryType: 'Recover',
-        message: { account: safe, newOwner: newOwner.address, round: more.round ?? round, deadline: BigInt(more.deadline ?? deadline) },
+        message: { account: safe, newOwner: newOwner.address, claim: more.claim ?? claims, deadline: BigInt(more.deadline ?? deadline) },
       });
     const [a, b] = [friends[2]!, friends[0]!];
     const vouch = async (signer: Address, signature: Hex, into = recovery) =>
@@ -334,7 +359,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     const NO = 'protocol.protected_account_not_a_guardian';
     expect(await vouch(key.address, await sign(key))).toBe(NO);
     expect(await vouch(a.address, await sign(b))).toBe(NO);
-    expect(await vouch(a.address, await sign(a, { round: round + 1n }))).toBe(NO);
+    expect(await vouch(a.address, await sign(a, { claim: claims + 1n }))).toBe(NO);
     expect(await vouch(a.address, await sign(a), { ...recovery, deadline: deadline + 1 })).toBe(NO);
     const far = deadline + 8 * 86_400;
     expect(await vouch(a.address, await sign(a, { deadline: far }), { ...recovery, deadline: far })).toBe(NO);
@@ -352,9 +377,62 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     ]);
     expect(await handedIn(newOwner, recover)).toBe('done');
     expect((await look()).state?.next).toMatchObject({ owner: newOwner.address, byGuardians: true });
-    expect(await handedIn(key, call('pay', [safe, coin, shop, 1n]))).toBe('not yours');
-    // Used up: this round is over, and nobody hands them in a second time.
+    expect(await handedIn(key, call('pay', [safe, coin, shop, 1n]))).toBe('disputed');
+    // Used up: this claim is made, and nobody hands them in a second time.
     expect((await use.vouched(recovery)).signatures).toEqual([]);
+  }, 90_000);
+
+  // Catches: an owner whose key alone can't stop all guardians and who isn't told so, and a guardian who can't take their word back from the app.
+  it('says when the main key alone can stop no more, and brings a guardian back to the owner’s side', async () => {
+    const use = using();
+    expect(await handedIn(fresh, call('stop', [safe]))).toBe('done');
+    const stopped = await look();
+    expect(stopped.state).toMatchObject({ next: null });
+    expect(stopped.changes[0]).toMatchObject({ what: 'stopped', until: stopped.state?.disputedUntil });
+    expect(await handedIn(fresh, call('setDaily', [safe, zeroAddress]))).toBe('disputed');
+
+    const newOwner = privateKeyToAccount(generatePrivateKey());
+    await tester().setBalance({ address: newOwner.address, value: parseEther('1') });
+    const domain = { name: 'INTAFACED protected account', version: '1', chainId: chain.id, verifyingContract: keeper };
+    const deadline = Number((await clients.publicClient.getBlock()).timestamp) + 3_600;
+    const claim = async () => BigInt((await look()).state?.claim ?? -1);
+    const message = { account: safe, newOwner: newOwner.address, claim: await claim(), deadline: BigInt(deadline) };
+    const asked = { chainId: chain.id, account: safe, newOwner: newOwner.address, deadline };
+    for (const by of friends)
+      await use.vouch({
+        ...asked,
+        signer: by.address,
+        signature: await by.signTypedData({ domain, types: RECOVER, primaryType: 'Recover', message }),
+      });
+    const handOver = async (name: string, on: typeof asked) => {
+      const { signatures } = await use.vouched(on);
+      const both = [signatures.map((one) => one.signer), signatures.map((one) => one.signature)];
+      return call(name, name === 'stand' ? [safe, ...both] : [safe, on.newOwner, BigInt(on.deadline), ...both]);
+    };
+    expect(await handedIn(newOwner, await handOver('recover', asked))).toBe('done');
+    expect((await look()).state?.next).toMatchObject({ owner: newOwner.address, overrules: true });
+    expect(await handedIn(fresh, call('stop', [safe]))).toBe('disputed');
+
+    // One of them sees the mistake. It is kept under the owner of now, and what they sign for it is nothing else.
+    const one = friends[1]!;
+    const standing = { ...asked, newOwner: fresh.address };
+    const words = { domain, types: STAND, primaryType: 'StandWithOwner', message: { account: safe, claim: await claim() } } as const;
+    const wrong = await one.signTypedData({
+      domain,
+      types: RECOVER,
+      primaryType: 'Recover',
+      message: { ...message, newOwner: fresh.address, claim: await claim() },
+    });
+    await expect(use.vouch({ ...standing, signer: one.address, signature: wrong })).rejects.toThrow('not_a_guardian');
+    expect(await use.vouch({ ...standing, signer: one.address, signature: await one.signTypedData(words) })).toMatchObject({
+      threshold: 1,
+    });
+    expect(await handedIn(fresh, await handOver('stand', standing))).toBe('done');
+    expect((await look()).state).toMatchObject({ standing: [one.address], next: { overrules: false } });
+    expect(await handedIn(fresh, call('stop', [safe]))).toBe('done');
+    // Nobody can overrule the owner any more, so it is over at once.
+    expect((await look()).state).toMatchObject({ next: null, disputedUntil: null, owner: fresh.address });
+    expect((await look()).changes.slice(0, 3).map((change) => change.what)).toEqual(['stopped', 'stood', 'named']);
   }, 90_000);
 
   it('hands on nothing but a signed call to our contract', async () => {

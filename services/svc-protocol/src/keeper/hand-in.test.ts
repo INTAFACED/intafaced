@@ -21,15 +21,45 @@ describe('what still waits', () => {
     told: { what: 'asked', from: 5, asked: { what: 'leave', to: token } },
     asked: { id, call: '0x' },
   });
+  const raise = (id: `0x${string}`, more: { limit: string } | { cap: string; to: string }): KeeperEvent => ({
+    ...asked(id),
+    told: {
+      what: 'asked',
+      from: 5,
+      asked:
+        'limit' in more
+          ? { what: 'limit', token, perDay: more.limit, perPayee: more.limit }
+          : { what: 'cap', token, payee: more.to, perDay: more.cap },
+    },
+  });
   const say = (told: KeeperEvent['told']): KeeperEvent => ({ block: 2n, tx: '0x01', told, asked: null });
 
   // Catches: a payment that somebody stopped still standing there as if it were coming, or one that is coming not being shown.
   it('is void after a stop, a recovery and a new owner, and stays after another key is named by the owner', () => {
-    const named = (byGuardians: boolean) => say({ what: 'named', owner: token, from: 1, byGuardians });
+    const named = (byGuardians: boolean) => say({ what: 'named', owner: token, from: 1, byGuardians, overrules: false });
     const ids = (events: KeeperEvent[]) => stillAsked(events).map((one) => one.asked?.id);
     expect(ids([asked('0x01'), named(false), asked('0x02'), asked('0x01')])).toEqual(['0x01', '0x02']);
-    for (const end of [say({ what: 'stopped' }), named(true), say({ what: 'taken', before: token, owner: token })])
+    for (const end of [say({ what: 'stopped', until: null }), named(true), say({ what: 'taken', before: token, owner: token })])
       expect(ids([asked('0x01'), end, asked('0x02')])).toEqual(['0x02']);
+  });
+
+  // Catches: a raise shown as one that still waits although a lower limit voided it, and one that waits not being shown.
+  it('is void when a limit or a cap of the same token was lowered, and stays after a raise it was not built on', () => {
+    const [a, b] = ['0x00000000000000000000000000000000000000A1', '0x00000000000000000000000000000000000000b2'] as const;
+    const limit = (perDay: string, perPayee = perDay) => say({ what: 'limit', token, perDay, perPayee });
+    const cap = (payee: typeof a | typeof b, perDay: string) => say({ what: 'cap', token, payee, perDay });
+    const waits = [raise('0x01', { limit: '900' }), raise('0x02', { cap: '900', to: a }), raise('0x03', { cap: '900', to: b })];
+    const ids = (...after: KeeperEvent[]) =>
+      stillAsked([limit('100', '50'), cap(a, '60'), ...waits, asked('0x04'), ...after]).map((one) => one.asked?.id);
+    expect(ids()).toEqual(['0x01', '0x02', '0x03', '0x04']);
+    for (const less of [limit('99', '50'), limit('100', '49'), cap(a, '59'), cap(b, '49')]) expect(ids(less)).toEqual(['0x04']);
+    // Friend b has no cap, so what was asked for b was asked on top of the limit.
+    expect(ids(limit('100', '55'))).toEqual(['0x02', '0x04']);
+    expect(ids(limit('200', '50'))).toEqual(['0x02', '0x03', '0x04']);
+    expect(ids(cap(a, '70'))).toEqual(['0x01', '0x03', '0x04']);
+    // Whoever takes it over begins from nothing, so a small limit is a raise then.
+    const anew = [limit('100'), say({ what: 'cleared' }), raise('0x05', { cap: '9', to: a }), limit('10', '0')];
+    expect(stillAsked(anew)).toHaveLength(1);
   });
 
   it('names a call it doesn’t know, and never calls it nothing', () => {

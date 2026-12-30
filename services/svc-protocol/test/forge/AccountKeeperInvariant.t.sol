@@ -35,6 +35,13 @@ contract KeeperCrowd is KeeperKit {
     uint256 private _noticeAt;
     uint256 private _namedAt;
     bool private _byFriends;
+    /// Three days for two friends, fourteen for all three.
+    uint256 private _wait;
+    /// Since when it has been disputed without a break. Zero: it isn't.
+    uint256 private _disputedSince;
+    uint256 public disputes;
+    /// The longest that a dispute can last if nobody ever takes the account: two friends, a stop, and three times all of them with a stop.
+    uint256 private constant LONGEST = 17 days + 7 days + 3 * (28 days + 7 days);
 
     function theSafe() external view returns (address) {
         return safe;
@@ -48,14 +55,30 @@ contract KeeperCrowd is KeeperKit {
         return usd.balanceOf(shop) + usd.balanceOf(thief) + usd.balanceOf(fresh) + usd.balanceOf(safe);
     }
 
+    /// Whatever the act is: while it is disputed nothing leaves and nothing is set, and the dispute ends in a known time.
+    modifier watched() {
+        bool before = keeper.disputed(safe);
+        bytes32 was = _state();
+        if (!before) _disputedSince = 0;
+        _;
+        bool now_ = keeper.disputed(safe);
+        // Naming a new owner, taking it and stopping are what a dispute is made of. Everything else has to wait.
+        if (before && now_ && _state() != was) _wrong("something was set or paid in a dispute");
+        if (!now_) _disputedSince = 0;
+        else if (_disputedSince == 0) (_disputedSince, disputes) = (block.timestamp, disputes + 1);
+        else if (block.timestamp - _disputedSince > LONGEST) _wrong("a dispute without an end");
+    }
+
     // ── Acts ────────────────────────────────────────────────────────────────
 
-    function pay(uint8 who, uint8 to, uint256 amount) external {
+    function pay(uint8 who, uint8 to, uint256 amount) external watched {
         address by = who % 2 == 0 ? _ownerNow() : keeper.accountOf(safe).daily;
         address payee = _payee(to);
         amount = amount % 1_200;
+        bool frozen = keeper.disputed(safe);
         if (!_as(by, _payCall(payee, amount))) return;
         ++fast;
+        if (frozen) _wrong("paid in a dispute");
         if (who % 2 == 0) _ownerWasHere();
         _paid.push(Payment(block.timestamp, payee, amount));
         (uint128 perDay, uint128 perPayee) = keeper.limitOf(safe, address(usd));
@@ -69,24 +92,25 @@ contract KeeperCrowd is KeeperKit {
         if (one > (own ? cap : perPayee)) _wrong("24 hours hold more than the payee's limit");
     }
 
-    function lower(uint128 perDay, uint128 perPayee) external {
+    function lower(uint128 perDay, uint128 perPayee) external watched {
         (uint128 day, uint128 payee) = keeper.limitOf(safe, address(usd));
         (perDay, perPayee) = (perDay % (day + 1), perPayee % (payee + 1));
         if (!_as(_ownerNow(), abi.encodeCall(AccountKeeper.setLimit, (safe, address(usd), AccountKeeper.Limit(perDay, perPayee))))) {
-            return _wrong("lowering was refused");
+            if (!keeper.disputed(safe)) _wrong("lowering was refused");
+            return;
         }
         _ownerWasHere();
         (day, payee) = keeper.limitOf(safe, address(usd));
         if (day != perDay || payee != perPayee) _wrong("lowering waited");
     }
 
-    function askSlowly(uint8 which) external {
+    function askSlowly(uint8 which) external watched {
         uint256 i = which % 6;
-        bytes32 before = _state();
+        bytes32 before = keccak256(abi.encode(_state(), keeper.accountOf(safe).next, keeper.accountOf(safe).nextFrom));
         address by = _ownerNow();
         if (!_as(by, _slowCall(i))) return;
         _ownerWasHere();
-        if (_state() == before) {
+        if (keccak256(abi.encode(_state(), keeper.accountOf(safe).next, keeper.accountOf(safe).nextFrom)) == before) {
             _asked[i] = block.timestamp;
             return;
         }
@@ -97,59 +121,81 @@ contract KeeperCrowd is KeeperKit {
         if (i == 5) (_namedAt, _byFriends) = (block.timestamp, false);
     }
 
-    function stop() external {
-        if (!_as(_ownerNow(), abi.encodeCall(AccountKeeper.stop, (safe)))) return _wrong("the owner could not stop it");
+    function stop() external watched {
+        AccountKeeper.Account memory a = keeper.accountOf(safe);
+        bool strong = _byFriends && keeper.disputed(safe) && a.next != address(0) && _wait == 14 days && a.turned == 0;
+        if (_as(_ownerNow(), _stopCall()) == strong) return _wrong(strong ? "one key stopped all friends" : "the owner could not stop it");
+        if (strong) return;
         _ownerWasHere();
         _nothingWaits();
         _namedAt = 0;
     }
 
-    function setDaily(bool on) external {
+    function setDaily(bool on) external watched {
         if (_as(_ownerNow(), abi.encodeCall(AccountKeeper.setDaily, (safe, on ? daily : address(0))))) _ownerWasHere();
     }
 
-    function friends2(uint8 leftOut, uint8 to) external {
+    function friends2(uint8 leftOut, uint8 to) external watched {
         address newOwner = to % 2 == 0 ? fresh : thief;
         uint256 deadline = block.timestamp + 1 days;
         (uint256 a, uint256 b) = leftOut % 3 == 0 ? (1, 2) : leftOut % 3 == 1 ? (0, 2) : (0, 1);
-        if (!_as(shop, _friendsSay(a, b, newOwner, deadline, keeper.recoverDigest(safe, newOwner, deadline)))) return;
-        _nothingWaits();
-        (_namedAt, _byFriends) = (block.timestamp, true);
+        if (_as(shop, _friendsSay(a, b, newOwner, deadline, keeper.recoverDigest(safe, newOwner, deadline)))) _claimedFor(3 days);
     }
 
-    function friendAlone(uint8 which, uint256 deadline) external {
+    function friends3(uint8 to) external watched {
+        if (_as(shop, _recoverAll(to % 2 == 0 ? fresh : thief))) _claimedFor(14 days);
+    }
+
+    function stand(uint8 which) external watched {
+        _as(shop, _stand(which % 3));
+    }
+
+    function friendAlone(uint8 which, uint256 deadline) external watched {
         uint256 i = which % 3;
         deadline = block.timestamp + (deadline % 7 days);
         if (_as(friends[i], _friendsSay(i, i, thief, deadline, keeper.recoverDigest(safe, thief, deadline)))) _wrong("one friend was enough");
     }
 
-    function take(uint8 who) external {
+    /// Whoever takes it after the friends or the heir begins with the settings of the beginning, and nothing else.
+    function take(uint8 who, bool own) external watched {
         address by = who % 3 == 0 ? fresh : who % 3 == 1 ? thief : keeper.accountOf(safe).next;
-        address heirBefore = keeper.accountOf(safe).heir;
-        if (!_as(by, abi.encodeCall(AccountKeeper.take, (safe)))) return;
-        ++recovered;
-        if (_namedAt == 0) _wrong("a new owner nobody named");
-        else if (_byFriends && block.timestamp - _namedAt < 3 days) _wrong("the friends were faster than the wait");
-        if (keeper.accountOf(safe).heir != (_byFriends ? address(0) : heirBefore)) _wrong("the wrong heir after a new owner");
+        AccountKeeper.Account memory was = keeper.accountOf(safe);
+        bool byHeir = who % 4 == 3;
+        if (byHeir) by = was.heir;
+        AccountKeeper.Start memory s = _start();
+        s.heir = by == heir ? thief : heir;
+        if (!_as(by, own ? _acceptCall() : _takeWith(s))) return;
+        if (own) {
+            if (_namedAt == 0 || _byFriends) _wrong("a new owner nobody named");
+            if (keeper.accountOf(safe).heir != was.heir || keeper.accountOf(safe).threshold != was.threshold) _wrong("own settings got lost");
+        } else {
+            bool friendsNamed = _namedAt != 0 && _byFriends && by == was.next && was.byGuardians;
+            if (friendsNamed) {
+                if (block.timestamp - _namedAt < _wait) _wrong("the friends were faster than the wait");
+                ++recovered;
+            } else {
+                if (_noticeAt == 0 || block.timestamp - _noticeAt < 30 days) _wrong("the heir gave no notice");
+                ++inherited;
+            }
+            (uint128 perDay, uint128 perPayee) = keeper.limitOf(safe, address(usd));
+            (, bool cap) = keeper.capOf(safe, address(usd), thief);
+            if (perDay != 1_000 || perPayee != 400 || cap || keeper.accountOf(safe).era != was.era + 1) _wrong("something old still counts");
+        }
         _namedAt = 0;
-        _changed(by);
+        ++moved;
+        if (_ownerNow() != by || keeper.accountOf(safe).daily != (own ? address(0) : daily)) _wrong("an old key is still in");
+        _ownerWasHere();
+        _nothingWaits();
     }
 
-    function inherit() external {
+    function notice() external watched {
         address by = keeper.accountOf(safe).heir;
-        bool notice = keeper.accountOf(safe).heirFrom == 0;
         if (!_as(by, abi.encodeCall(AccountKeeper.inherit, (safe)))) return;
         if (block.timestamp - _ownerSeen < SILENCE) _wrong("the heir came while the owner was there");
-        if (notice) {
-            _noticeAt = block.timestamp;
-            return;
-        }
-        ++inherited;
-        if (_noticeAt == 0 || block.timestamp - _noticeAt < 30 days) _wrong("the heir gave no notice");
-        _changed(by);
+        _noticeAt = block.timestamp;
     }
 
-    function wait_(uint256 time, uint8 kind) external {
+    function wait_(uint256 time, uint8 kind) external watched {
         _later(kind % 4 == 0 ? time % 100 days : kind % 4 == 1 ? time % 4 days : time % 9 hours);
     }
 
@@ -163,7 +209,7 @@ contract KeeperCrowd is KeeperKit {
         if (i == 0) return _payLater(thief, 5_000);
         if (i == 1) return abi.encodeCall(AccountKeeper.setLimit, (safe, address(usd), AccountKeeper.Limit(3_000, 2_000)));
         if (i == 2) return abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), thief, 2_500));
-        if (i == 3) return abi.encodeCall(AccountKeeper.setGuardians, (safe, friends, 2));
+        if (i == 3) return abi.encodeCall(AccountKeeper.setGuardians, (safe, friends, 2, 3));
         if (i == 4) return abi.encodeCall(AccountKeeper.setHeir, (safe, heir, SILENCE));
         return abi.encodeCall(AccountKeeper.setOwner, (safe, thief));
     }
@@ -173,14 +219,12 @@ contract KeeperCrowd is KeeperKit {
         AccountKeeper.Account memory a = keeper.accountOf(safe);
         (uint128 perDay, uint128 perPayee) = keeper.limitOf(safe, address(usd));
         (uint128 cap, bool own) = keeper.capOf(safe, address(usd), thief);
-        return keccak256(abi.encode(a.owner, a.daily, a.guardians, a.heir, a.next, a.nextFrom, perDay, perPayee, cap, own, usd.balanceOf(safe)));
+        return keccak256(abi.encode(a.owner, a.daily, a.guardians, a.heir, perDay, perPayee, cap, own, usd.balanceOf(safe)));
     }
 
-    function _changed(address to) private {
-        ++moved;
-        if (_ownerNow() != to || keeper.accountOf(safe).daily != address(0)) _wrong("an old key is still in");
-        _ownerWasHere();
+    function _claimedFor(uint256 time) private {
         _nothingWaits();
+        (_namedAt, _byFriends, _wait) = (block.timestamp, true, time);
     }
 
     function _ownerWasHere() private {
@@ -211,12 +255,12 @@ contract AccountKeeperInvariantTest {
     }
 
     function targetSelectors() public view returns (KeeperFuzzSelector[] memory all) {
-        bytes4[] memory s = new bytes4[](13);
+        bytes4[] memory s = new bytes4[](15);
         (s[0], s[1], s[2]) = (KeeperCrowd.pay.selector, KeeperCrowd.pay.selector, KeeperCrowd.lower.selector);
         (s[3], s[4], s[5]) = (KeeperCrowd.askSlowly.selector, KeeperCrowd.askSlowly.selector, KeeperCrowd.stop.selector);
         (s[6], s[7], s[8]) = (KeeperCrowd.setDaily.selector, KeeperCrowd.friends2.selector, KeeperCrowd.friendAlone.selector);
-        (s[9], s[10], s[11]) = (KeeperCrowd.take.selector, KeeperCrowd.inherit.selector, KeeperCrowd.wait_.selector);
-        s[12] = KeeperCrowd.wait_.selector;
+        (s[9], s[10], s[11]) = (KeeperCrowd.take.selector, KeeperCrowd.notice.selector, KeeperCrowd.wait_.selector);
+        (s[12], s[13], s[14]) = (KeeperCrowd.wait_.selector, KeeperCrowd.friends3.selector, KeeperCrowd.stand.selector);
         all = new KeeperFuzzSelector[](1);
         all[0] = KeeperFuzzSelector(address(_crowd), s);
     }
@@ -247,15 +291,17 @@ contract AccountKeeperInvariantTest {
         _crowd.askSlowly(0);
         _crowd.friends2(0, 0);
         _crowd.wait_(3 days, 1);
-        _crowd.take(0);
-        _crowd.askSlowly(4);
-        _crowd.wait_(1 days, 1);
-        _crowd.askSlowly(4);
+        _crowd.take(0, false);
         for (uint256 i; i < 2; ++i) _crowd.wait_(95 days, 0);
-        _crowd.inherit();
+        _crowd.notice();
         _crowd.wait_(31 days, 0);
-        _crowd.inherit();
-        require(_crowd.fast() == 2 && _crowd.slow() == 2 && _crowd.recovered() == 1 && _crowd.inherited() == 1, "it didn't");
+        _crowd.take(3, false);
+        _crowd.friends3(0);
+        _crowd.stop();
+        _crowd.stand(1);
+        _crowd.stop();
+        require(_crowd.fast() == 2 && _crowd.slow() == 1 && _crowd.recovered() == 1 && _crowd.inherited() == 1, "it didn't");
+        require(_crowd.disputes() == 2 && _crowd.moved() == 2, "no disputes");
         require(bytes(_crowd.broken()).length == 0, _crowd.broken());
     }
 }
