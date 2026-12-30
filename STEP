@@ -1,3 +1,0 @@
-page = PH; print(LOG); print('signed', P.signatures());
-const r = await SQL`SELECT provider, test, provider_wallet_id IS NOT NULL AS has, status FROM protocol.embedded_wallets WHERE lower(address) = ${user}`.catch((e) => String(e)); print(r);
-print(await say(300, 'Your wallet signs'));
