@@ -1,9 +1,4 @@
 page.setDefaultTimeout(5000);
-await page.getByRole('tab',{name:'If it falls'}).click();
-await page.getByRole('textbox').filter({visible:true}).first().fill('1'); 
-await page.getByText('−10%',{exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Review/}).filter({visible:true}).first().click(); await page.waitForTimeout(1500);
-let s=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print('REVIEW', s.slice(s.lastIndexOf('From its top')).slice(0,800));
-await __hold(); await page.waitForTimeout(12000);
-s=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print('AFTER', s.slice(s.lastIndexOf('From its top')).slice(0,700));
-await t.snap('stop-order');
+await t.go('/money'); await page.waitForTimeout(15000);
+let s=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.indexOf('From your wallet'), s.indexOf('From your wallet')+700));
+await t.snap('money-orders');
