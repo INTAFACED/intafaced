@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Margin mode and leverage',exact:true}).click();
 const d = page.getByRole('dialog',{name:'Margin mode and leverage',exact:true});
-print(await d.innerText());
-print((await d.getByRole('button').allInnerTexts()).join(' | '));
+print('count', await d.count());
+if (await d.count()) print(await d.innerHTML().then(h=>h.replace(/<svg.*?<\/svg>/g,'').slice(0,2500)));
+return 'ok';
