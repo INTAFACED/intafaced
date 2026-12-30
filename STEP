@@ -1,11 +1,5 @@
-await page.bringToFront();
-await page.evaluate(() => sessionStorage.setItem('__failFrom', '2'));
-const f = page.locator('form.alone-start');
-await f.getByRole('button', { name: 'I know this may be luck' }).click({ timeout: 4000 }).catch(() => {});
-for (const [label, v] of [['It gets','600'], ['One trade is worth','300'], ['Stop after losing in a day','60'], ['Stop after losing in all','120']]) { await f.getByRole('textbox', { name: label }).or(f.getByLabel(label)).first().fill(v); await new Promise(r => setTimeout(r, 250)); }
-await f.locator('button[type=submit]').click({ timeout: 4000 });
-await new Promise(r => setTimeout(r, 15000));
-print('A', await page.evaluate(() => window.__starts), (await page.locator('form.alone-start footer').innerText().catch(() => 'no form')).replace(/\n+/g, ' | ').slice(0, 250));
-const B = globalThis.__b; await B.bringToFront(); await new Promise(r => setTimeout(r, 4000));
-print('B', (await B.locator('form.alone-start').innerText().catch(async () => await B.locator('main').first().innerText())).replace(/\n+/g, ' | ').match(/.{0,10}(You began this|already).{0,200}|What you signed.{0,100}|Take it back.{0,60}|Go on.{0,100}/g));
-await B.screenshot({ path: '/tmp/chk-20742/g2/b-begun.png' });
+const B = globalThis.__b; await B.bringToFront();
+await B.goto(new URL('/lab', page.url()).href); await new Promise(r => setTimeout(r, 4000));
+const click = async (name, ms) => { await B.getByRole('button', { name }).first().click({ timeout: 8000 }); await new Promise(r => setTimeout(r, ms)); };
+await click(/^Against the crowd/, 1200); await click('Read it back to me', 4000); await click(/^(Yes|Test it|Yes, test it)/, 20000);
+print((await B.locator('body').innerText()).replace(/\n+/g, ' | ').match(/.{0,60}Let it trade (by itself|anyway).{0,60}|.{0,80}never traded.{0,40}|What its test.{0,60}/g));
