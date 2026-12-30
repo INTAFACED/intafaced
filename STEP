@@ -1,6 +1,12 @@
-await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(1500);
-const s0=await page.locator('body').innerText(); print(s0.slice(s0.indexOf('Add money'), s0.indexOf('What trading costs')));
-await b.page.bringToFront(); await kit.go(b.page,'/home'); await kit.go(b.page,'/money'); await kit.wait(6000);
-let s=await b.page.locator('body').innerText(); print('B:', s.slice(s.indexOf('All your money'), s.indexOf('Coins you'))); const j=s.indexOf('Your wallet\nOnly'); const j2=s.indexOf('Your wallet\n'); print(s.slice(s.indexOf('From outside'), s.indexOf('Month by month')));
-await b.snap('money-received');
-print(await b.page.getByRole('button').evaluateAll(x=>x.map(y=>y.getAttribute('aria-label')||y.innerText.trim().replace(/\n/g,' ')).filter(y=>/name|somebody|Paying/i.test(y)).join(' | ')));
+await page.bringToFront(); await t.go('/home'); await t.go('/money'); await kit.wait(2000);
+await page.getByRole('button',{name:/^Pay somebody/}).first().click(); await kit.wait(1500);
+await page.getByRole('button',{name:'By link',exact:true}).first().click(); await kit.wait(800);
+await page.getByRole('textbox',{name:/They get/}).fill('4.20');
+await page.getByRole('textbox',{name:'For',exact:true}).fill('link test'); await kit.wait(800);
+await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(2500);
+let s=await page.locator('body').innerText(); print(s.slice(s.lastIndexOf('Back\n'), s.lastIndexOf('Back\n')+500));
+await t.snap('link-review');
+await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(4000);
+await t.go('/home'); await t.go('/money'); await kit.wait(3000);
+s=await page.locator('body').innerText(); print('after leaving:', s.slice(s.indexOf('Between you and others'), s.indexOf('What trading costs')||undefined).slice(0,600));
+const ph=await home('phone'); await ph.go('/money'); await kit.wait(5000); const p=await ph.page.locator('body').innerText(); print('phone mentions link:', /4\.20|link test|Your link/.test(p)); print(p.slice(p.indexOf('Can leave now'), p.indexOf('Where it lies')));
