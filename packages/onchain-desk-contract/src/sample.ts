@@ -15,7 +15,7 @@ const tokenOf = (address: string) => {
 const units = (amount: string | null, token: string): bigint => parseUnits(amount ?? '0', tokenOf(token).decimals);
 
 /** This repeated order or stop with the numbers that belong to its own terms. `salt` makes it another one than its like. */
-export function madePlan(plan: PlanView, salt: Hex = lowerHex(hexOf(plan.params.salt))): PlanView {
+export function madePlan(plan: PlanView, salt: Hex = lowerHex(hexOf(plan.params?.salt ?? plan.id))): PlanView {
   const [wallet, account] = [lowerHex(hexOf(plan.wallet)), lowerHex(hexOf(plan.account))];
   const sides = { sellToken: tokenOf(plan.sellToken).address, buyToken: tokenOf(plan.buyToken).address, receiver: wallet };
   const { hash: appData } = orderAppData({ bps: 0, recipient: null });

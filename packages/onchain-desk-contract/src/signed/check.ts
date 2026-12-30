@@ -203,47 +203,37 @@ function figuresOf(view: WalletView, token: string) {
  * same, or somebody ends a stop that they took for something else. Null: it doesn't.
  */
 export function provenPlan(p: PlanView, { wallet, account }: { wallet: string; account: string }): RepeatTerms | StopTerms | null {
+  if (p.params === undefined) return null;
   const params = { handler: lowerHex(hexOf(p.params.handler)), salt: hexOf(p.params.salt), staticInput: hexOf(p.params.staticInput) };
-  const [sell, buy] = [tokenAt(p.sellToken), tokenAt(p.buyToken)];
-  const funder = lowerHex(hexOf(wallet));
-  const fits =
+  const { handler, salt } = params;
+  const by = { funder: lowerHex(hexOf(wallet)), handler, account: lowerHex(hexOf(account)), salt };
+  const known =
     same(planId(params), p.id) &&
     same(p.wallet, wallet) &&
     same(p.account, account) &&
-    (p.schedule === null ||
-      same(p.schedule, scheduleId({ funder, handler: params.handler, account: lowerHex(hexOf(account)), salt: params.salt })));
-  if (!fits || sell === undefined || buy === undefined) return null;
-  const one = parseUnits(p.sellPerPart, sell.decimals);
-  const least = p.atLeast === null ? null : parseUnits(p.atLeast, buy.decimals);
+    same(handler, p.kind === 'stop' ? NETWORK.ours.stopOrder : NETWORK.ours.repeatOrder) &&
+    (p.schedule === null || same(p.schedule, scheduleId(by)));
+  const [sell, buy] = [tokenAt(p.sellToken), tokenAt(p.buyToken)];
+  if (!known || sell === undefined || buy === undefined) return null;
+  const said = {
+    one: parseUnits(p.sellPerPart, sell.decimals),
+    least: p.atLeast === null ? null : parseUnits(p.atLeast, buy.decimals),
+    takes: parseUnits(p.stillTakes, sell.decimals),
+    uses: parseUnits(p.stillUses, sell.decimals),
+  };
   // What it can still take is no more than all of it, and one that is over or fetches nothing takes nothing.
-  const [takes, uses] = [parseUnits(p.stillTakes, sell.decimals), parseUnits(p.stillUses, sell.decimals)];
-  if (takes > uses || uses > one * BigInt(p.partsInAll) || (p.state !== 'active' && uses > 0n) || (p.schedule === null && takes > 0n))
-    return null;
-  const right = (t: RepeatTerms | StopTerms): boolean =>
+  const most = p.state === 'active' ? said.one * BigInt(p.partsInAll) : 0n;
+  if (said.takes > said.uses || said.uses > most || (p.schedule === null && said.takes > 0n)) return null;
+  const goes = (t: RepeatTerms | StopTerms): boolean =>
     same(t.sellToken, sell.address) && same(t.buyToken, buy.address) && same(t.receiver, wallet);
   if (p.kind === 'stop') {
     const t = decodeStop(params.staticInput);
-    return same(params.handler, NETWORK.ours.stopOrder) &&
-      right(t) &&
-      t.sellAmount === one &&
-      t.leastAmount === least &&
-      p.trigger !== null &&
-      t.trigger === parseUnits(p.trigger, 18) &&
-      t.validTo === p.endsAt &&
-      p.partsInAll === 1
-      ? t
-      : null;
+    const right = t.sellAmount === said.one && t.leastAmount === said.least && t.validTo === p.endsAt && p.partsInAll === 1;
+    return goes(t) && right && p.trigger !== null && t.trigger === parseUnits(p.trigger, 18) ? t : null;
   }
   const t = decodeRepeat(params.staticInput);
-  return same(params.handler, NETWORK.ours.repeatOrder) &&
-    right(t) &&
-    t.sellPerPart === one &&
-    t.leastPerPart === least &&
-    t.toleranceBps === p.toleranceBps &&
-    t.parts === p.partsInAll &&
-    t.firstAt + (t.parts - 1) * t.every + t.openFor - 1 === p.endsAt
-    ? t
-    : null;
+  const price = t.sellPerPart === said.one && t.leastPerPart === said.least && t.toleranceBps === p.toleranceBps;
+  return goes(t) && price && t.parts === p.partsInAll && t.firstAt + (t.parts - 1) * t.every + t.openFor - 1 === p.endsAt ? t : null;
 }
 /**
  * Whether what the service says all of them need, of one coin, is what the orders on the page need when they are added up here, each of them being what its

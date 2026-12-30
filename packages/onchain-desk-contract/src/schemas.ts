@@ -214,8 +214,11 @@ export const planSchema = z.object({
   id: hashSchema,
   /** Under this number CoW's contract fetches its money from the wallet. Null: it fetches nothing for it. */
   schedule: hashSchema.nullable(),
-  /** All that the order account agreed to. The number is the hash of it, so whoever reads the order can prove every term of it without us. */
-  params: z.object({ handler: addressSchema, salt: hashSchema, staticInput: hexSchema }),
+  /**
+   * All that the order account agreed to. The number is the hash of it, so whoever reads the order can prove every term of it without us. While an earlier
+   * version of the service answers it is missing, and then nothing is signed that goes by this order.
+   */
+  params: z.object({ handler: addressSchema, salt: hashSchema, staticInput: hexSchema }).optional(),
   kind: planKindSchema,
   wallet: addressSchema,
   account: addressSchema,
