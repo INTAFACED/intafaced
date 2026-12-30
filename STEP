@@ -1,17 +1,7 @@
-await page.getByRole('button',{name:/more checks passed/}).click();
-await page.waitForTimeout(600);
-print(await page.locator('.lab-luck').innerText());
-await page.getByRole('button',{name:'Change the words'}).click();
-await page.waitForTimeout(1500);
-print('FIELD:', await page.locator('textarea').first().inputValue());
-const box=page.locator('textarea').first();
-await box.fill("Buy ETH when it falls 2% in a day, sell when it's up 1%, stop at 3%");
-await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.getByRole('button',{name:'No, change the words'}).waitFor({timeout:60000});
+const g=page.getByRole('group',{name:'Try it on another coin'});
+print(await g.innerText());
+await g.getByRole('button',{name:'SOL'}).click();
+for(let i=0;i<60;i++){ await page.waitForTimeout(5000); const x=await page.locator('.lab-other').innerText(); if(!/Testing|Waiting/.test(x) && /SOL[\s\S]*[%$]/.test(x)) break; }
+print(await page.locator('.lab-other').innerText());
 print((await page.locator('.lab-hero').innerText()).slice(0,900));
-await page.getByRole('button',{name:'Yes, test this'}).click();
-for(let i=0;i<50;i++){ await page.waitForTimeout(5000); if(await page.getByText('Exchange fees').count() && (await page.locator('.lab-hero').innerText()).includes('2%')) break; }
-await page.getByRole('button',{name:/more checks passed/}).click().catch(()=>{});
-await page.waitForTimeout(600);
-print(await page.locator('main.lab').innerText().then(x=>x.split('Every trade')[0]));
-await t.snap('eth-answer');
+await t.snap('sol');
