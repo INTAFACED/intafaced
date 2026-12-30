@@ -1,1 +1,3 @@
-const G=globalThis; for(const f of G.friends){const pg=f.t.page; print(await pg.evaluate(()=>[...document.querySelectorAll('button,[role=switch]')].filter(b=>/find me/.test(b.innerText)).map(b=>b.outerHTML.slice(0,900)).join('\n'))); }
+const G=globalThis; const pg=G.friends[0].t.page; const on=async(r)=>{if(/discover|find|identity|trpc|procedure/i.test(r.url())&&r.request().method()!=='GET')print(r.status()+' '+r.url().slice(-80)+' '+(await r.text().catch(()=>'')).slice(0,300))}; pg.on('response',on);
+await pg.getByRole('button',{name:/Others can find me by it/}).click(); for(const w of [300,1500,4000]){await kit.wait(w); print(await pg.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/find me/.test(b.innerText)).map(b=>b.innerText+' '+b.querySelector('.y-switch')?.getAttribute('aria-label')).join()));}
+pg.off('response',on);
