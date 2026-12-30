@@ -92,7 +92,7 @@ describe('a report that never reached us', () => {
     await unseen(() => c.do([onChain]));
     if (seconds < DAY) await w.chain.goTo(order.validTo + 20);
     const cancelled = await c.untilOrder(order.uid, 'cancelled');
-    expect(cancelled).toMatchObject({ mayStillTrade: false, note: null });
+    expect(cancelled).toMatchObject({ mayStillTrade: false, settled: false, note: expect.stringContaining('not in a final block yet') });
     expect(await needed(c)).toBe('0');
   });
 

@@ -164,6 +164,11 @@ export const orderSchema = z.object({
   fill: fillSchema.nullable(),
   /** CoW was told to drop it, but a trader who has it already could still fill it. Only a transaction rules that out. */
   mayStillTrade: z.boolean(),
+  /**
+   * Its state is there for good: a trade, a cancelling on the chain or the end of its time stands in a final block. False while it can still trade,
+   * and for some minutes after that: until then the network can take it back, and the order is open again. Only with this is an order over.
+   */
+  settled: z.boolean(),
   createdAt: z.string(),
 });
 export type OrderView = z.infer<typeof orderSchema>;
@@ -220,6 +225,8 @@ export const planSchema = z.object({
   /** The fee this order carries. It cannot be changed afterwards. Null if the order was made without us. */
   feeBps: bpsSchema.nullable(),
   state: planStateSchema,
+  /** As with a signed order: it is over or stopped for good, and nothing the network does wakes it. Only with this is it over. */
+  settled: z.boolean(),
   /** The order account still agrees to it, so it can be ended for good. */
   canStop: z.boolean(),
   partsInAll: z.number().int(),

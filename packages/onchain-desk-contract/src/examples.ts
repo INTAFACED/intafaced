@@ -93,6 +93,7 @@ const limit: OrderView = {
   note: null,
   fill: null,
   mayStillTrade: false,
+  settled: false,
   createdAt: at(-HOUR),
 };
 const over = (two: string, changed: Partial<OrderView>): OrderView => ({
@@ -102,6 +103,7 @@ const over = (two: string, changed: Partial<OrderView>): OrderView => ({
   sellAmount: '500',
   atLeast: '0.248625625',
   validTo: NOW - 60,
+  settled: true,
   createdAt: at(-660),
   ...changed,
 });
@@ -113,11 +115,20 @@ const filled = over('b2', {
 const filledNow = over('c2', {
   validTo: NOW + 540,
   state: 'filled',
+  settled: false,
+  note: 'It traded, but not in a final block yet. If the network takes that back, the order can trade again.',
   fill: { sold: '500', bought: '0.249803', transaction: hash('c3'), block: '410', settled: false },
 });
-const cancelling = over('d2', { validTo: NOW + 540, state: 'cancelling' });
+const cancelling = over('d2', { validTo: NOW + 540, state: 'cancelling', settled: false });
 /** CoW was told to drop it. Until its last second somebody who has it already could still fill it, unless it is ruled out on the chain. */
-const cancelled = over('e2', { validTo: NOW + 540, state: 'cancelled', mayStillTrade: true });
+const cancelled = over('e2', { validTo: NOW + 540, state: 'cancelled', mayStillTrade: true, settled: false });
+/** Ruled out on the chain, and the network could still take that back for some minutes. */
+const cancelledNow = over('e3', {
+  validTo: NOW + 540,
+  state: 'cancelled',
+  settled: false,
+  note: 'You cancelled it on the chain, but not in a final block yet. If the network takes that back, the order can trade again.',
+});
 const expired = over('f2', { state: 'expired' });
 const refused = over('a2', { state: 'refused', note: 'CoW refused it: InsufficientValidTo' });
 
@@ -137,6 +148,7 @@ const weekly: PlanView = {
   endsAt: FIRST + 11 * WEEK + HOUR - 1,
   feeBps: 2,
   state: 'active',
+  settled: false,
   canStop: true,
   partsInAll: 12,
   partsFilled: 1,
@@ -158,7 +170,20 @@ const weeklyMissed: PlanView = {
   parts: weekly.parts.map((part, i) => (i === 0 ? { ...part, state: 'missed', funded: false, fill: null } : part)),
   partsFilled: 0,
 };
-const weeklyEnded: PlanView = { ...weekly, id: hash('15'), state: 'stopped', canStop: false, parts: weekly.parts.slice(0, 1) };
+const weeklyEnded: PlanView = {
+  ...weekly,
+  id: hash('15'),
+  state: 'stopped',
+  settled: true,
+  canStop: false,
+  parts: weekly.parts.slice(0, 1),
+};
+const weeklyEndedNow: PlanView = {
+  ...weeklyEnded,
+  id: hash('16'),
+  settled: false,
+  note: 'You stopped it, but not in a final block yet. If the network takes that back, the order goes on.',
+};
 
 const waiting: PlanView['parts'][number] = { number: 1, from: 0, to: NOW + 4 * WEEK, state: 'open', funded: false, fill: null };
 const stop: PlanView = {
@@ -175,6 +200,7 @@ const stop: PlanView = {
   endsAt: NOW + 4 * WEEK,
   feeBps: 2,
   state: 'active',
+  settled: false,
   canStop: true,
   partsInAll: 1,
   partsFilled: 0,
@@ -267,8 +293,8 @@ const ended: WalletView = {
     }),
     ether({ wallet: '4.049524', account: '0.5', home: 'free' }),
   ],
-  orders: [filledNow, cancelling, cancelled, expired, refused, filled],
-  plans: [stopSold, weeklyMissed, weeklyEnded],
+  orders: [filledNow, cancelling, cancelled, cancelledNow, expired, refused, filled],
+  plans: [stopSold, weeklyMissed, weeklyEnded, weeklyEndedNow],
 };
 /** The service was away. It shows what it had read and until when, no balance is guessed, and no order can be made before it has caught up. */
 const late: WalletView = {
@@ -299,7 +325,7 @@ export const EXAMPLES = {
   quote,
   before,
   wallet: { empty, running, ended, late },
-  orders: { limit, filled, filledNow, cancelling, cancelled, expired, refused },
-  plans: { weekly, weeklyMissed, weeklyEnded, stop, stopSold },
+  orders: { limit, filled, filledNow, cancelling, cancelled, cancelledNow, expired, refused },
+  plans: { weekly, weeklyMissed, weeklyEnded, weeklyEndedNow, stop, stopSold },
   outcomes,
 } as const;

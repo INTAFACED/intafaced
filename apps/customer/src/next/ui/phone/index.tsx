@@ -34,6 +34,7 @@ import { useStageKeys } from '../glass/stage-keys.ts';
 import { useTuner } from '../glass/tuner-state.ts';
 import { dealOfPage, pressedIn } from '../columns/landed.ts';
 import { Would, WouldIs } from '../glass/would.ts';
+import { useCompared } from './compared.ts';
 import { Dock } from './dock.tsx';
 import type { Room } from './dock-rooms.ts';
 import { PhoneHome } from './home.tsx';
@@ -298,6 +299,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
 
   const now = useRef(room);
   now.current = room;
+  const { again, leaves, asksIn } = useCompared(live, `${scope}:${room}`, under);
   const visit = useCallback(
     (r: PhoneRoom): void => {
       if (r !== 'ten' && leave && elsewhere?.({ room: r })) {
@@ -305,6 +307,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         return;
       }
       tellOpen();
+      leaves();
       shut(0);
       turn('');
       if (now.current === r) toTop();
@@ -313,7 +316,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         walk(r);
       }
     },
-    [shut, elsewhere, leave],
+    [shut, leaves, elsewhere, leave],
   );
   const near = useCallback(
     (r: PhoneRoom): void => {
@@ -325,7 +328,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   const home = useCallback(() => visit('home'), [visit]);
   /** Opens a page from the sheet at `at` (−1 is the room), identified by stable `fromId` when opened from a sheet. */
   const open = useCallback<Open>(
-    (page, at = -1, fromId) => {
+    (page, at = -1, fromId, asked) => {
       // The page they pressed for is on its way, and once it stands nothing under it can be pressed.
       if (due.current && byFinger()) return;
       const place = page && houseRoom(page);
@@ -349,9 +352,12 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       // A coin rises out of the line that was pressed.
       const line = page.k === 'coin' ? pressed() : null,
         // Read here: once the page under it rests, nothing on it has the focus any more.
-        back = document.activeElement as HTMLElement | null;
+        back = document.activeElement as HTMLElement | null,
+        from = asked === undefined ? undefined : { words: asked, place: asksIn.current };
       const come = (): void =>
-        setStack((s): readonly Sheet[] => applyOpen(s, page, at, fromId, (p) => ({ id: ids++, page: p, out: false, line, back }) as Sheet));
+        setStack((s): readonly Sheet[] =>
+          applyOpen(s, page, at, fromId, (p) => ({ id: ids++, page: p, out: false, line, back, asked: from }) as Sheet),
+        );
       settle();
       if (!byFinger()) return come();
       const dark = staysLit(),
@@ -372,7 +378,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         wait = afterPicture(next.come);
       due.current = next;
     },
-    [plug, visit, shut, shutAbove, settle, elsewhere, leave],
+    [plug, asksIn, visit, shut, shutAbove, settle, elsewhere, leave],
   );
   useArrives(
     plug,
@@ -538,6 +544,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                     covered={covered || asks}
                     here={hereOf(live.at(-1)?.page, plug)}
                     room={room}
+                    again={again}
                     visit={visit}
                     near={near}
                     box={box}
