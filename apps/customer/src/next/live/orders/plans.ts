@@ -272,6 +272,7 @@ export function together(
       // Clear single-market fields inherited from `first.preview` so one leg's exits never stand for all of them.
       restIfStop: undefined,
       restIfTarget: undefined,
+      carriedByRest: undefined,
       aheadIfStop: atStops,
       aheadIfTarget: undefined,
       stopReach: undefined,

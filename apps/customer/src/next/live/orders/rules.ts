@@ -800,7 +800,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     ...(held || rests ? { ownAt: { stop: exitAt('stop_loss'), target: exitAt('take_profit') } } : {}),
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
-    ...(targets?.rest ? { restIfTarget: str(targets.rest) } : {}),
+    ...(targets?.rest != null ? { restIfTarget: str(targets.rest), carriedByRest: targets.carriedByRest } : {}),
     after: afterOpen(set, {
       side,
       size,
@@ -840,7 +840,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
           ? { stop: stops?.first ?? null, target: targets?.first ?? null }
           : { stop: exitAt('stop_loss'), target: exitAt('take_profit') },
       ifStop: held ? decOrNull(makes) : own(atStop),
-      ...(stops?.rest ? { restIfStop: str(stops.rest) } : {}),
+      ...(stops?.rest != null ? { restIfStop: str(stops.rest), carriedByRest: stops.carriedByRest } : {}),
       ...(stops ? { stops: { covers: str(stops.closes), of: str(stops.of) } } : {}),
     };
   };
@@ -1056,7 +1056,9 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
       ifTarget: wholeTrade(atTarget),
       ...(earns ? { earns } : {}),
       ...(rest && sum && brings !== null ? { fromEntry: str(sub(brings, carriedBy(sum, size))) } : {}),
-      ...(rest && !rests ? { restIfStop: decOrNull(atStop), restIfTarget: decOrNull(atTarget) } : {}),
+      ...(rest && !rests
+        ? { restIfStop: decOrNull(atStop), restIfTarget: decOrNull(atTarget), carriedByRest: sum ? str(carriedBy(sum, rest.size)) : null }
+        : {}),
       ...(stays ? { aheadIfStop: ahead(atStop), aheadIfTarget: ahead(atTarget) } : {}),
     },
   };
@@ -1288,6 +1290,7 @@ interface Grown {
   readonly whole: Scaled | null;
   /** What is open then by itself, once a part was closed before. */
   readonly rest: Scaled | null;
+  readonly carriedByRest?: string;
   /** Only what they close, with its share of what the trade paid. */
   readonly part: Scaled | null;
 }
@@ -1316,7 +1319,15 @@ export function onceAdded(
   const alone = long ? sub(got, paid) : add(got, paid);
   const fee = sumOf(more.map((one) => up(up(one.size * one.price, SCALE) * inBps, dec('10000')!)));
   if (bare > ZERO) return { closes, of, first, whole: null, rest: null, part: sub(alone, up(add(dec(sum.carried)!, fee) * closes, of)) };
-  return { closes, of, first, whole: sub(add(alone, dec(sum.net)!), fee), rest: sum.parted ? alone : null, part: null };
+  return {
+    closes,
+    of,
+    first,
+    whole: sub(add(alone, dec(sum.net)!), fee),
+    rest: sum.parted ? alone : null,
+    ...(sum.parted ? { carriedByRest: str(add(dec(sum.carried)!, fee)) } : {}),
+    part: null,
+  };
 }
 
 /** What the stops of a position cover once this order is in. */
@@ -1512,7 +1523,7 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       aheadIfTarget: ahead(target.makes),
       ...reaches(position.side === 'long' ? 'buy' : 'sell', reach, makesThere, endOf(position)),
       ...(asked !== null && sum ? { fromEntry: str(sub(asked, dec(sum.carried)!)) } : {}),
-      ...(sum?.parted ? { restIfStop: decOrNull(stop.makes), restIfTarget: decOrNull(target.makes) } : {}),
+      ...(sum?.parted ? { restIfStop: decOrNull(stop.makes), restIfTarget: decOrNull(target.makes), carriedByRest: sum.carried } : {}),
     },
   };
 }
