@@ -88,9 +88,9 @@ export function agreesTo(r: WalletReviewed): string {
 /** What nobody promises. It stands right under what they agree to. */
 export function warns(r: WalletReviewed): string | null {
   if (r.ask.do === 'stop')
-    return `It sells everything or nothing, and it is no guarantee: if the price falls so fast that nobody pays ${about(r.least)} any more, nothing is sold.`;
+    return `Our service has to be running at that moment. It sells everything or nothing, and it is no guarantee: if the price falls so fast that nobody pays ${about(r.least)} any more, nothing is sold.`;
   if (r.ask.do === 'repeat' && r.each)
-    return `A time is left out when nobody trades within ${share(r.each.within)} of the market price, or when there is too little in your wallet.`;
+    return 'A time is left out when nobody trades that close to the market price, when there is too little in your wallet, or when our service isn’t running then.';
   return null;
 }
 /** The rows of a review: the same on the phone and on the Mac. */
@@ -101,10 +101,12 @@ export function factsOf(r: WalletReviewed, fuelPrice: Dec | null): readonly (rea
     ...(r.about ? ([['You get about', about(r.about)]] as const) : []),
     ...(each
       ? ([
-          ['Each time at least', about({ ...r.least, amount: each.least })],
+          ['Each time', `At the market price then, at most ${share(each.within)} worse`],
           ['First', each.times[0]! <= Date.now() + 60_000 ? 'Now' : moment(each.times[0]!)],
           ...(last ? ([['Last', fullDay(last)]] as const) : []),
           ['All of them together', short(r.gives)],
+          // What they sign has a floor too. It stands last and says what it is for: on an ordinary day a time brings far more.
+          ['If that price itself were wrong, never less than', `${about({ ...r.least, amount: each.least })} each`],
         ] as const)
       : ([['You get at least', about(r.least)]] as const)),
     ...(r.price && r.ask.do !== 'stop' && !each ? ([[`At worst, for one ${r.ask.coin}`, priceWords(r.price)]] as const) : []),
@@ -142,7 +144,7 @@ export function asksOf(r: WalletReviewed): readonly (readonly [string, string])[
       ? ([
           [
             plan ? 'Start the order' : 'One more step',
-            `${others === 1 ? 'It is' : `${others} times. They are`} written into the network, so it goes on without us. Takes a network fee.`,
+            `${others === 1 ? 'It is' : `${others} times. They are`} written into the network, where only you can end it. Takes a network fee.`,
           ],
         ] as const)
       : []),
@@ -173,16 +175,47 @@ const STATE: Record<WalletState, readonly [string, Tone]> = {
   'not there': ['Nothing arrived so far', 'doubt'],
 };
 export const stateOf = (x: WalletOrder): readonly [string, Tone] =>
-  x.state === 'traded' && !x.final
-    ? ['Traded, not final yet', 'wait']
-    : x.state === 'runs' && x.times
-      ? [`${x.times.done} of ${x.times.all} done`, 'wait']
-      : x.state === 'waits' && x.do === 'now'
-        ? ['Looks for the best price', 'wait']
-        : x.state === 'ended' && x.times
-          ? [`${x.times.done} of ${x.times.all} traded`, x.times.done ? 'good' : 'over']
-          : STATE[x.state];
+  x.stuck
+    ? [
+        x.stuck.is === 'money'
+          ? `Not enough ${coins(x)} for it`
+          : x.stuck.is === 'permission'
+            ? 'Its permission is missing'
+            : 'Can’t trade now',
+        'doubt',
+      ]
+    : x.state === 'stopping' && !x.may.includes('rule out')
+      ? ['Stopped, not final yet', 'wait']
+      : x.state === 'traded' && !x.final
+        ? ['Traded, not final yet', 'wait']
+        : x.state === 'runs' && x.times
+          ? [`${x.times.done} of ${x.times.all} done`, 'wait']
+          : x.state === 'waits' && x.do === 'now'
+            ? ['Looks for the best price', 'wait']
+            : x.state === 'ended' && x.times
+              ? [`${x.times.done} of ${x.times.all} traded`, x.times.done ? 'good' : 'over']
+              : STATE[x.state];
+const coins = (x: WalletOrder): string => (x.gives.asset === 'USDC' ? 'dollars' : x.gives.asset);
+/** What keeps one that waits from trading, and what helps. Nobody may count on it without having read this. */
+function stuckSays(x: WalletOrder): string | null {
+  if (!x.stuck || x.stuck.is === 'other') return null;
+  const [has, needs] = [x.stuck.has, x.stuck.needs].map((amount) => short({ ...x.gives, amount })),
+    none = cmp(x.stuck.has, '0') === 0;
+  if (x.stuck.is === 'permission')
+    return `${none ? 'Your wallet doesn’t allow its money to be taken any more' : `Your wallet allows only ${has} to be taken`}, and it needs ${needs}. Until you allow it again it can’t trade.`;
+  const left = none
+    ? `There ${coins(x) === 'dollars' ? 'are no dollars' : `is no ${coins(x)}`} left in your wallet`
+    : `Your wallet holds only ${has}`;
+  if (x.do === 'stop')
+    return none
+      ? `${left}, so this stop sells nothing. Put ${needs} back, or stop it.`
+      : `${left}, and this stop sells ${needs} or nothing. So now it sells nothing. Put the rest back, or stop it and set one for what is there.`;
+  if (x.times) return `${left}, and each time takes ${needs}. The next one is left out unless enough is there by then.`;
+  return `${left}, and this needs ${needs}. It can trade again as soon as that is there.`;
+}
 export function meansOf(x: WalletOrder): string | null {
+  const stuck = stuckSays(x);
+  if (stuck) return stuck;
   if (x.words) return x.words;
   const gives = short(x.gives);
   switch (x.state) {
@@ -192,8 +225,8 @@ export function meansOf(x: WalletOrder): string | null {
       return 'It stopped before the end. Nothing has traded, and your money is still in your wallet. Go on where it stopped, or put it away.';
     case 'waits':
       return x.do === 'stop'
-        ? `Once one ${x.coin} costs ${x.price ? priceWords(x.price) : 'that much'} or less, all of it is sold or nothing is. Until then it stays in your wallet.`
-        : `${gives} stays in your wallet until it trades. Keep it there, or it can’t trade.`;
+        ? `Once one ${x.coin} costs ${x.price ? priceWords(x.price) : 'that much'} or less, all of it is sold or nothing is. Until then it stays in your wallet. Our service has to be running at that moment.`
+        : `${gives} stays in your wallet until it trades. Keep it there, or it can’t trade.${x.do === 'at price' ? ' It waits even while we are away.' : ''}`;
     case 'runs':
       return 'It takes the money from your wallet each time, so keep enough there. A time with too little is left out.';
     case 'traded':
@@ -215,13 +248,14 @@ export function meansOf(x: WalletOrder): string | null {
 /** What still comes, for a line in a list. */
 export function underOf(x: WalletOrder): string {
   const [state] = stateOf(x);
+  if (x.stuck) return state;
   if (x.state === 'runs' && x.times) return x.times.next ? `${state}, next ${moment(x.times.next)}` : state;
   if (x.state === 'waits') return x.do === 'now' ? state : `Waits until ${fullDay(x.ends)}`;
   return state;
 }
 export const isOver = (x: WalletOrder): boolean => x.final || ['stopped', 'ended', 'refused'].includes(x.state);
 /** It stands for them as it should, and nothing has to be looked at. */
-export const waitsWell = (x: WalletOrder): boolean => ['waits', 'runs', 'getting ready'].includes(x.state);
+export const waitsWell = (x: WalletOrder): boolean => !x.stuck && ['waits', 'runs', 'getting ready'].includes(x.state);
 export const DOES: Record<Exclude<WalletAct, 'go on'>, string> = {
   stop: 'Stop it',
   drop: 'Put it away',
@@ -253,7 +287,7 @@ export function orderFacts(x: WalletOrder): readonly (readonly [string, string])
   return [
     ...(x.got ? ([['You got', sum(x.got)]] as const) : []),
     [x.times ? 'All of them together' : nothing ? 'It was for' : traded ? 'It took' : 'It may take', short(x.gives)],
-    ...(x.least && !over && !x.got ? ([[x.times ? 'All of them bring at least' : 'You get at least', about(x.least)]] as const) : []),
+    ...(x.least && !over && !x.got ? ([['You get at least', about(x.least)]] as const) : []),
     ...(x.at ? ([['Ordered', moment(x.at)]] as const) : []),
     ...(over ? [] : ([['It ends by itself', moment(x.ends)]] as const)),
   ];

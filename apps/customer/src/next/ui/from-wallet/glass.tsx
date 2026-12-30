@@ -390,6 +390,13 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
         </Group>
       ) : null}
       {a.bad ? <Say warn>{a.bad}</Say> : null}
+      {x.stuck?.is === 'permission' ? (
+        <div className="fw-acts">
+          <button type="button" disabled={!!a.busy} onClick={() => a.allow('needed')}>
+            {a.busy === 'needed' ? 'Look at your wallet' : 'Allow it again'}
+          </button>
+        </div>
+      ) : null}
       {x.may.includes('go on') ? (
         <Hold off={!!a.busy} go={() => a.act(x.id, 'go on')}>
           {a.busy ? 'Look at your wallet' : x.state === 'half way' ? 'Hold to go on' : 'Hold to try it again'}
@@ -484,6 +491,11 @@ export function GlassWalletPlace(): JSX.Element {
           <b>From your wallet</b>
         </p>
         <Say>{holds(p.now) ?? WHY}</Say>
+        {p.now?.notes?.map((words) => (
+          <Say key={words} warn>
+            {words}
+          </Say>
+        ))}
       </header>
       {p.items.length ? (
         <Group name="Orders">

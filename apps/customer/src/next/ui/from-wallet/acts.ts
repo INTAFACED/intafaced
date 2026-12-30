@@ -102,6 +102,6 @@ export function useWalletPlace() {
     items = useKnown(it?.items) ?? [],
     permits = useKnown(it?.permits),
     aside = useKnown(it?.aside) ?? [];
-  if (!it || !here || (!items.length && !permits?.length && !aside.length)) return null;
+  if (!it || !here || (!items.length && !permits?.length && !aside.length && !now?.notes?.length)) return null;
   return { now: now ?? null, items, /** Undefined: they weren't read. */ permits, aside };
 }

@@ -29,7 +29,8 @@ export const WHY = 'The money stays in your own wallet until it trades.';
 /** Why somebody would pick it, and what they pay for that, before they type anything. */
 export const COSTS: Record<WalletWay, string> = {
   now: `${WHY} Allowing it takes a small network fee.`,
-  'at price': `${WHY} Allowing it takes a small network fee.`,
-  repeat: 'It goes on even without us, and the money stays in your own wallet until each one trades. Setting it up takes a network fee.',
-  stop: 'It goes on even without us, and it sells everything or nothing. Setting it up takes a network fee.',
+  'at price': `${WHY} It waits even while we are away. Allowing it takes a small network fee.`,
+  repeat:
+    'The money stays in your own wallet until each one trades. Our service has to be running then. Setting it up takes a network fee.',
+  stop: 'It sells everything or nothing, and our service has to be running at that moment. Setting it up takes a network fee.',
 };

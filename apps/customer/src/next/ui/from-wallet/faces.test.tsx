@@ -170,7 +170,7 @@ test('before a stop is signed it says what leaves, what comes back at least, wha
   for (const words of [
     'Sell 1 ETH if it falls to $1,800',
     'You allow one sale: 1 ETH may leave your wallet once the price has fallen to $1,800.',
-    'It sells everything or nothing, and it is no guarantee',
+    'Our service has to be running at that moment. It sells everything or nothing, and it is no guarantee',
     'You get at least$1,746.00',
     'The network takesabout 0.0004 ETH',
     'It ends by itself',
@@ -181,6 +181,48 @@ test('before a stop is signed it says what leaves, what comes back at least, wha
   ])
     expect(says).toContain(words);
   expect(says).not.toMatch(/solver|slippage|approv|allowance/i);
+});
+
+// Catches: "at least 0.0083 ETH" for a weekly $100 that brings four times that, and a price nobody pays (the floor only guards against a broken price).
+test('a weekly buy says what protects each time, and never its emergency floor as its price', async () => {
+  const ask: WalletAsk = { do: 'repeat', side: 'buy', coin: 'ETH', give: '100', every: 'week', times: 2, opened: 1 },
+    r = reviewed(ask, {
+      gives: { asset: 'USDC', amount: '200' },
+      least: { asset: 'ETH', amount: '0.016666' },
+      price: null,
+      permits: [],
+      each: { gives: '100', within: '0.02', least: '0.008333', times: [Date.now(), SOON] },
+    });
+  await show(plugOf(wallet({ review: async () => r })), <PhoneSureWallet ask={ask} at={0} />);
+  await vi.waitFor(() => expect(box.textContent).toContain('Each timeAt the market price then, at most 2 % worse'));
+  expect(box.textContent).toContain('If that price itself were wrong, never less than0.008333 ETH each');
+  expect(box.textContent).not.toMatch(/You get at least|At worst|\$12,000/);
+});
+
+// Catches: a stop that sells nothing, because the coin has left the wallet, shown as if it simply waited.
+test('what can’t trade says so where it stands and on its page, and a missing permission can be given again', async () => {
+  const needed = vi.fn(async () => ({ ok: true }) as const),
+    stop = order({
+      id: 'stop',
+      do: 'stop',
+      side: 'sell',
+      gives: { asset: 'ETH', amount: '1' },
+      price: '1800',
+      stuck: { is: 'money', has: '0', needs: '1' },
+    }),
+    bare = order({ id: 'bare', stuck: { is: 'permission', has: '0', needs: '50' } }),
+    plug = plugOf(wallet({ items: live([stop, bare]), allow: needed }));
+  await show(plug, <PhoneFromWallet />);
+  expect(box.textContent).toContain('Not enough ETH for it');
+  expect(box.textContent).not.toContain('Waits until');
+  for (const page of [(id: string) => <PhoneWalletOrder id={id} at={0} />, (id: string) => <GlassWalletOrder id={id} />]) {
+    await show(plug, page('stop'));
+    expect(box.textContent).toContain('There is no ETH left in your wallet, so this stop sells nothing.');
+    await show(plug, page('bare'));
+    expect(box.textContent).toContain('Your wallet doesn’t allow its money to be taken any more, and it needs $50.');
+    await press('Allow it again');
+    expect(needed).toHaveBeenLastCalledWith('needed');
+  }
 });
 
 // Catches: two orders out of one press, and a second press while nobody knows what became of the first.

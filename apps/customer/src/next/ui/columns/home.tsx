@@ -1,6 +1,6 @@
 /** Shared helpers for what comes next, what everything is made of, and what happened. */
 import type { WalletOrder } from '../../plug/from-wallet.ts';
-import { nameOf as walletName, waitsWell } from '../from-wallet/words.ts';
+import { nameOf as walletName, stateOf as walletState, waitsWell } from '../from-wallet/words.ts';
 import { coinAtStops } from '../../base/if-moved.ts';
 import { stopRisk } from '../../base/held.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
@@ -97,7 +97,7 @@ function useOtherLines(plug: Plug): void {
   );
   usePart(plug.money?.gaps ?? (NONE as never), (all: readonly Gap[]) => all.some((g) => g.id === 'trading' && !g.aside));
   usePart(plug.fromWallet?.items ?? (NONE as never), (all: readonly WalletOrder[]) =>
-    JSON.stringify(all.filter(waitsWell).map((x) => [x.id, x.state, x.price, x.times?.next])),
+    JSON.stringify(all.filter((x) => x.stuck || waitsWell(x)).map((x) => [x.id, x.state, x.stuck?.is, x.price, x.times?.next])),
   );
   usePart(plug.owned ?? (NONE as never), (coins: readonly Owned[]) =>
     JSON.stringify(coins.map((x) => [x.market, x.asset, x.stopsRead, x.stop?.trigger, x.stop?.covers, x.failed?.stop])),
@@ -274,17 +274,18 @@ export function soon(plug: Plug): Soon[] {
   // What the person's own wallet waits with stands among the others: by its price, or by the time of its next one.
   const assets = known(plug.daily?.assets.read());
   for (const x of known(plug.fromWallet?.items.read()) ?? []) {
-    if (!waitsWell(x)) continue;
+    if (!x.stuck && !waitsWell(x)) continue;
     const next = x.times?.next ?? null,
       market = assets?.find((a) => a.symbol === x.coin)?.main ?? null,
       waits = x.price && market;
     out.push({
       id: `wallet:${x.id}`,
-      near: waits ? far(market, x.price!) : -1e12 + (next ?? x.ends) / 1e3,
+      // One that can't trade comes first: somebody may count on it.
+      near: x.stuck ? -1e13 : waits ? far(market, x.price!) : -1e12 + (next ?? x.ends) / 1e3,
       market: waits ? market : null,
       face: <Face of={x.coin} />,
       name: walletName(x, !!waits),
-      more: 'From your wallet',
+      more: x.stuck ? walletState(x)[0] : 'From your wallet',
       page: { k: 'fromwallet', id: x.id },
       ...(waits ? { at: x.price! } : next ? { until: next } : {}),
       brings: null,

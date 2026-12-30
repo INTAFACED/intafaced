@@ -350,6 +350,13 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
           {a.bad}
         </p>
       ) : null}
+      {x.stuck?.is === 'permission' ? (
+        <div className="fw-acts nodrag">
+          <button type="button" className="press" disabled={!!a.busy} onClick={() => a.allow('needed')}>
+            {a.busy === 'needed' ? 'Look at your wallet' : 'Allow it again'}
+          </button>
+        </div>
+      ) : null}
       {x.may.includes('go on') ? (
         <div className="hold-box nodrag">
           <Hold thumb off={!!a.busy} go={() => a.act(x.id, 'go on')}>
@@ -460,6 +467,11 @@ export function PhoneWalletPlace(): JSX.Element {
           <small>{holds(p.now) ?? WHY}</small>
         </span>
       </div>
+      {p.now?.notes?.map((words) => (
+        <p key={words} className="note warn">
+          {words}
+        </p>
+      ))}
       {p.items.map((x) => (
         <WalletLine key={x.id} x={x} />
       ))}
