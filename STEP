@@ -1,13 +1,15 @@
 const s=page.locator('section.scanner').first();
-const rows=async()=>(await s.locator('tbody tr').evaluateAll(a=>a.map(r=>r.dataset.market))).join(',');
-await s.locator('.scanFace').click(); await page.waitForTimeout(900);
-const pop=page.locator('.scanPop'); await pop.getByRole('button',{name:'Breakdowns',exact:true}).click(); await page.waitForTimeout(1500);
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await s.locator('tbody tr').first().hover(); await page.waitForTimeout(800);
-print('why:', (await s.locator('.whyLine').innerText()).replace(/\n/g,' '));
-await page.mouse.move(10,600);
-await page.context().setOffline(true); await page.waitForTimeout(75000);
-print('offline 75s:', (await rows()).split(',').length, '|', (await s.innerText()).replace(/\n/g,' ').slice(0,220));
-await t.snap('scan-offline');
-await page.context().setOffline(false); await page.waitForTimeout(8000);
-print('online:', (await s.innerText()).replace(/\n/g,' ').slice(0,160));
+const head=async()=>(await s.innerText()).replace(/\n/g,' ').split('Market')[0];
+const fail503=async (route)=>{ if(route.request().method()==='GET') return route.fulfill({status:503,json:{code:'unavailable',message:'TEST: the walk lets this fail'}}); return route.fallback(); };
+await page.route('**/api/**', fail503);
+await page.waitForTimeout(70000);
+print('reads failing 70s:', await head(), '|', (await s.locator('.whyLine small').innerText()), '| rows', await s.locator('tbody tr').count());
+await t.snap('scan-reads-fail');
+await page.unroute('**/api/**', fail503); await page.waitForTimeout(6000);
+// hourly history missing
+let asked=[]; const noHistory=async(route)=>{ const u=new URL(route.request().url()); const all=u.pathname+u.search; if(/pastPrices|candles|lines|hour/i.test(decodeURIComponent(all))){ asked.push(u.pathname); return route.fulfill({status:503,json:{code:'unavailable',message:'TEST'}}); } return route.fallback(); };
+await page.route('**/api/**', noHistory);
+await page.reload(); await page.waitForTimeout(7000);
+print('no history:', await head(), '|', (await s.innerText()).replace(/\n/g,' ').slice(-260), '| rows', await s.locator('tbody tr').count(), '| asked', [...new Set(asked)].join(','));
+await t.snap('scan-no-history');
+await page.unroute('**/api/**', noHistory);
