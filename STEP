@@ -1,7 +1,2 @@
-const b = globalThis.__b; await b.page.getByRole('tab',{name:'Money',exact:true}).click(); await kit.wait(4000);
-let i = (await b.page.locator('body').innerText()); const k = i.indexOf('Between you and others'); print(i.slice(k, k+200));
-globalThis.__bh = /You are @(\S+)/.exec(i)?.[1];
-await page.getByLabel('Their @handle').or(page.getByPlaceholder('Their @handle')).first().fill(globalThis.__bh);
-await page.getByLabel('They get').or(page.locator('input[aria-label="0"], input[placeholder="0"]')).first().fill('20'); await kit.wait(2500);
-i = (await page.locator('body').innerText()); const s = i.indexOf('\nPay\nAsk'); print(i.slice(s, s+700));
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.join(' | ').replace(/\s+/g,' ').slice(400,1100))); await t.snap('pay-filled');
+const b = globalThis.__b; await b.page.getByRole('tab',{name:'People'}).click(); await kit.wait(4000);
+let i = (await b.page.locator('body').innerText()); const k = i.indexOf('\nPeople\nAdd money'); print(i.slice(k, k+600));
