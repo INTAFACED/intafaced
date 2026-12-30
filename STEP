@@ -1,5 +1,5 @@
-await t.go('/'); await t.long('ETH', 500, { leverage: 5 });
+t = await home('phone'); page = t.page;
 await t.go('/money'); await page.waitForTimeout(1500);
 await page.getByText('ETH long').first().click(); await page.waitForTimeout(1500);
-await t.snap('p-pos-iso');
+await t.snap('p-coin');
 print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-25));
