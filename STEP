@@ -1,6 +1,7 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button',{name:/buy bitcoin when it drops 5%/}).first().click();
+await page.getByRole('button',{name:'← What you wrote'}).click();
 await page.waitForTimeout(2500);
-await t.snap('keeper-open');
-const x=await page.locator('body').innerText(); print(x.slice(0,2600));
-print(await page.locator('button:visible').allInnerTexts());
+await t.snap('back-to-words');
+const x=await page.locator('body').innerText(); print(x.slice(0,500));
+print('textarea', await page.locator('textarea:visible').first().inputValue().catch(()=> 'none'));
+print('yes', await page.getByRole('button',{name:'Yes, test this'}).count());
