@@ -1,5 +1,12 @@
 t = await open('laptop'); page = t.page;
-await page.getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(6000);
-await t.snap('l-lab5');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,30));
-print((await page.locator('main').last().innerText()).slice(0,1200));
+await page.getByRole('button',{name:'I know that is too little to go by'}).click(); await page.waitForTimeout(500);
+const boxes = page.locator('main').last().getByRole('textbox');
+print('boxes', await boxes.count());
+const vals = ['200','50','20','50']; const n = await boxes.count();
+for (let i=0;i<4;i++) await boxes.nth(n-4+i).fill(vals[i]);
+await page.waitForTimeout(3000);
+await t.snap('l-lab6');
+await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(20000);
+await t.snap('l-lab7');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,20));
+print((await page.locator('main').last().innerText()).slice(0,900));
