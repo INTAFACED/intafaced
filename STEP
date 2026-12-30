@@ -1,0 +1,52 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.addInitScript(() => {
+  const real = window.fetch;
+  window.starts = [];
+  window.cut = 0;
+  const alter = (x) => {
+    if (!x || typeof x !== 'object') return;
+    if ('active' in x && 'today' in x && window.over) {
+      x.active = { ...(x.active ?? {}), limit: '50', mode: 'advisory', ...(x.active ? {} : { since: new Date().toISOString() }) };
+      x.today = { ...(x.today ?? {}), loss: '61.20', reached: true, resetsAt: new Date(Math.ceil(Date.now() / 864e5) * 864e5).toISOString() };
+    }
+    Object.values(x).forEach(alter);
+  };
+  window.fetch = async function (u, o) {
+    const url = String(u?.url ?? u), sent = String(o?.body ?? (u instanceof Request ? await u.clone().text() : ''));
+    if (/strategyRuns\.start/.test(url)) {
+      const key = /"actionKey":"([a-z:_-]+)/.exec(sent)?.[1] ?? 'none', sig = /"signature":"(0x\w{12})/.exec(sent)?.[1] ?? '-';
+      const isCut = window.cut > 0 && /fund/.test(key);
+      if (isCut) window.cut--;
+      window.starts.push(key + ' ' + sig + (isCut ? ' CUT' : ''));
+      if (isCut) throw new TypeError('Failed to fetch');
+    }
+    const a = await real.call(window, u, o);
+    if (!/dailyLoss/i.test(url) || !window.over) return a;
+    const text = await a.text();
+    try { const b = JSON.parse(text); alter(b); window.sawLoss = JSON.stringify(b).slice(0, 400); return new Response(JSON.stringify(b), { status: a.status, headers: a.headers }); } catch { return new Response(text, { status: a.status, headers: a.headers }); }
+  };
+});
+await page.goto(kit.PUBLIC + '/lab');
+globalThis.f = page.locator('.lab-say textarea');
+await f.waitFor();
+await page.waitForTimeout(2000);
+await f.fill("Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%");
+await page.keyboard.press('Enter');
+await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
+await page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 400000 });
+await page.locator('.alone-offer button').first().click();
+globalThis.say = (n, v, pg = page) => pg.getByLabel(n, { exact: true }).fill(v);
+await say('It gets', '500'); await say('One trade is worth', '200'); await say('Stop after losing in a day', '20'); await say('Stop after losing in all', '100');
+await page.waitForTimeout(800);
+print((await page.locator('.alone-start').innerText()).replace(/\n+/g, ' | '));
+await t.snap('st', { type: 'png' });
+for (const b of await page.locator('.alone-asks .picks button:first-child').all()) await b.click();
+await page.evaluate(() => { window.cut = 4; });
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
+await page.waitForTimeout(25000);
+print('AFTER CUT ' + (await page.locator('.alone-start footer').innerText()).replace(/\n+/g, ' | '));
+await page.locator('.alone-start button[type=submit]').click();
+await page.locator('main.lab.trading').waitFor({ timeout: 60000 }).catch(() => undefined);
+await page.waitForTimeout(1500);
+print('THEN ' + (await page.locator('.lab-answer').first().innerText().catch(() => 'none')).replace(/\n+/g, ' | '));
+print((await page.evaluate(() => window.starts)).join('\n'));
