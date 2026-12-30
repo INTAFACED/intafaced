@@ -1,0 +1,3 @@
+await t.go('/home');
+print(await t.snap('home'));
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
