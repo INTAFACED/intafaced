@@ -1,6 +1,8 @@
-const ph=await home('phone'), p=ph.page;
-await p.getByRole('combobox').filter({visible:true}).last().tap(); await p.waitForTimeout(600);
-await p.keyboard.type('ETH alert',{delay:30}); await p.waitForTimeout(3000);
-await ph.snap('ph-eth-alert');
+const ph=await open('phone'), p=ph.page;
+const box=p.getByRole('combobox').filter({visible:true}).last();
+await box.fill(''); await p.keyboard.type('ETH alert at',{delay:50}); await p.waitForTimeout(5000);
 print((await p.getByRole('option').allInnerTexts()).join(' || ').replace(/\n/g,' ').slice(0,700));
-print((await p.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.innerText))).join(' | ').slice(-800));
+await ph.snap('ph-eth-alert2');
+await box.fill('my alerts'); await p.waitForTimeout(3500);
+print((await p.locator('.found, .inkbody').filter({visible:true}).last().innerText()).replace(/\n/g,' ').slice(0,500));
+await ph.snap('ph-my-alerts');
