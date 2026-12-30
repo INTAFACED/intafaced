@@ -329,8 +329,8 @@ it('where the loss limit ends it, both ends count what one more hour can have do
       ),
     );
   // At 49 the limit of a half is reached. Somebody who held a hair less would still have been in it at the next look.
-  expect(await by('49')).toMatchObject({ verdict: 'less', between: { least: $('490') }, follower: { left: $('490') } });
-  expect(await by('45')).toMatchObject({ verdict: 'less', between: { least: $('450'), most: $('490') }, follower: { left: $('490') } });
+  expect(await by('49')).toMatchObject({ verdict: 'less', between: { least: $('490'), most: $('500') }, follower: { left: $('490') } });
+  expect(await by('45')).toMatchObject({ verdict: 'less', between: { least: $('450'), most: $('500') }, follower: { left: $('490') } });
   expect(await by('45', '51')).toMatchObject({
     verdict: 'less',
     between: { least: $('450'), most: $('510') },

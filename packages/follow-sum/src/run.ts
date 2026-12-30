@@ -772,6 +772,8 @@ export function run(
         payDays(Number.POSITIVE_INFINITY);
         if (hourMs < untilMs) hourAfterStop = withinHour(hourMs);
         closeAll(hourMs);
+        // Whoever stayed can have stayed for longer than that hour. When the limit ends it then, up to the limit itself is left.
+        hourAfterStop = { ...hourAfterStop, brought: max(hourAfterStop.brought, floor - cash()) };
         stoppedAtMs = hourMs;
       }
       if (hourMs === untilMs && !isOver()) {
