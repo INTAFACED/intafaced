@@ -17,6 +17,7 @@ import {
 } from '@intafaced/feature-test-kit';
 import * as call from '@intafaced/personal-pay-contract';
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
+import postgres from 'postgres';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { z } from 'zod';
 import { readSettings } from '../../src/env.js';
@@ -44,6 +45,15 @@ interface Card {
   hasWallet: boolean;
 }
 
+/** As the beta gives a room its database (`roleSql` in tooling/beta/beta-rooms.mjs): one schema, few connections, and no right to anything else. */
+async function itsOwn(url: string): Promise<string> {
+  const sql = postgres(url, { max: 1, onnotice: () => undefined });
+  await sql`CREATE ROLE svc_personal_pay LOGIN PASSWORD 'test' CONNECTION LIMIT 5`;
+  await sql`CREATE SCHEMA personal_pay AUTHORIZATION svc_personal_pay`;
+  await sql.end();
+  return Object.assign(new URL(url), { username: 'svc_personal_pay', password: 'test' }).href;
+}
+
 /** A real Postgres, a real chain, the real service, and stand-ins for who people are, which believe the front door and nobody else. */
 export class World {
   readonly door = pretendFrontDoor();
@@ -68,8 +78,8 @@ export class World {
   }
 
   static async create(): Promise<World> {
-    const [chain, postgres, port, peoplePort] = await Promise.all([startChain(), startPostgres('personal-pay'), freePort(), freePort()]);
-    const database = await postgres.database('personal_pay_test');
+    const [chain, server, port, peoplePort] = await Promise.all([startChain(), startPostgres('personal-pay'), freePort(), freePort()]);
+    const database = await itsOwn(await server.database('personal_pay_test'));
     const done = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
       cwd: HERE,
       encoding: 'utf8',
@@ -82,7 +92,7 @@ export class World {
     chmodSync(keyFile, 0o600);
     const people = createServer();
     const at = `http://127.0.0.1:${peoplePort}`;
-    const world = new World(chain, postgres, database, people, dir, {
+    const world = new World(chain, server, database, people, dir, {
       APP_ENV: 'test',
       NODE_ENV: 'test',
       LOG_LEVEL: 'fatal',
