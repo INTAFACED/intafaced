@@ -1,6 +1,16 @@
 t = await home('phone'); page = t.page;
-await t.go('/').catch((e)=>print(e.message.slice(0,100)));
-await page.waitForTimeout(1000);
-await t.snap('p-now');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,500));
-print(await page.evaluate(() => [...document.querySelectorAll('button, a')].filter((b) => /answer|through|Look at it/i.test(b.textContent)).map((b) => b.tagName + '.' + b.className + ': ' + b.textContent)));
+await t.go('/'); await page.waitForTimeout(800);
+const need = page.locator('button.need');
+const list = async () => (await need.allInnerTexts()).map((x) => x.replace(/\n+/g, ' '));
+await page.route('**/api/v1/venue/submit', (r) => { print('held back one submit'); return r.abort(); });
+for (const usd of [200, 300]) {
+  const seen = page.waitForRequest('**/api/v1/venue/submit', { timeout: 60000 }).catch(() => null);
+  const run = t.long('BTC', usd, { stop: false }).then((x) => 'done: ' + x, (e) => 'err: ' + e.message.slice(0, 80));
+  await seen; await page.waitForTimeout(500);
+  await t.snap('p-sheet-' + usd);
+  print('closers', await page.evaluate(() => [...document.querySelectorAll('button')].filter((b)=>/close|×/i.test((b.getAttribute('aria-label')??'') + b.textContent)).map((b)=>(b.getAttribute('aria-label')??'') + '|' + b.textContent)));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(700);
+  await t.snap('p-closed-' + usd);
+  print('home right after', usd, await list());
+}
+await t.snap('p-home-pending');
