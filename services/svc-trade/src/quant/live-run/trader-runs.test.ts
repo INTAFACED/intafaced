@@ -238,8 +238,8 @@ function story(seed: number) {
 }
 
 // Catches: whatever nobody thought of. The made-up exchange is the judge after every reading.
-it('ends each of two thousand made-up stories holding what the trader means, or less', () => {
-  const all = Array.from({ length: 2_000 }, (_, seed) => story(seed + 1));
-  expect(all.reduce((sum, { opened }) => sum + opened, 0)).toBeGreaterThan(10_000);
+it.each([0, 500, 1_000, 1_500])('ends each of 500 made-up stories after %i holding what the trader means, or less', (after) => {
+  const all = Array.from({ length: 500 }, (_, seed) => story(after + seed + 1));
+  expect(all.reduce((sum, { opened }) => sum + opened, 0)).toBeGreaterThan(2_500);
   for (const why of ['trader_over', 'trader_unread']) expect(all.some(({ ended }) => ended === why)).toBe(true);
 });

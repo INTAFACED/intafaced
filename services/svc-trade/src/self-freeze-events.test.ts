@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import {
+  caughtUp,
   subscribeSelfFreeze,
   subscribeStaffAccountFreeze,
   subscribeSupportAccountFreeze,
@@ -45,6 +46,46 @@ const ALL_NAMES = [
   'venueSpotConditionals',
   'venueAlgo',
 ] as const;
+
+describe('freezes that came while the service was away', () => {
+  afterEach(() => void vi.useRealTimers());
+  const words = (...left: (number | Error)[]) => ({
+    behind: async () => {
+      const next = left.length > 1 ? left.shift() : left[0];
+      if (next instanceof Error) throw next;
+      return next ?? 0;
+    },
+  });
+
+  // Catches: a strategy that is let on before the freeze of its person is read, when that one was lifted again by then.
+  it('is caught up once every one of them is read, also when the bus did not answer in between', async () => {
+    vi.useFakeTimers();
+    let isDone: boolean | null = null;
+    const waits = caughtUp([words(2, new Error('TEST: away'), 1, 0), words(0)], { withinMs: 1_000 }).then((is) => (isDone = is));
+    await vi.advanceTimersByTimeAsync(250);
+    expect(isDone).toBeNull();
+    await vi.advanceTimersByTimeAsync(100);
+    await waits;
+    expect(isDone).toBe(true);
+  });
+
+  // Catches: one freeze that can't be finished, and nobody's open position is watched any more.
+  it('goes on after a while when one is never finished', async () => {
+    vi.useFakeTimers();
+    const waits = caughtUp([words(1)], { withinMs: 1_000 });
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(await waits).toBe(false);
+  });
+
+  it('tells the strategies from when on the account was frozen', async () => {
+    const bus = new MemoryEventBus('svc-identity');
+    const asked: (Date | null | undefined)[] = [];
+    const liveRuns = { applySelfFreeze: async (_userId: string, since?: Date | null) => (asked.push(since), { runs: 0 }) };
+    await subscribeSelfFreeze(bus, { liveRuns, agentOrders: null, ownAgentTrading: null });
+    await bus.publish('selfFreezeApplied', { userId: USER, freezeId: FREEZE, since: '2026-11-18T06:00:00.000Z' });
+    expect(asked).toEqual([new Date('2026-11-18T06:00:00.000Z')]);
+  });
+});
 
 describe("the owner's own freeze event in svc-trade (J-wallet-13 #1)", () => {
   it('revokes in every part for the frozen person, and a second delivery of the same freeze is one revoke', async () => {

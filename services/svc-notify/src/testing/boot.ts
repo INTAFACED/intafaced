@@ -93,7 +93,7 @@ export async function bootNotify(
       }
       async subscribe(event: { subject?: string } | string) {
         subscribed.push(typeof event === 'string' ? event : String(event.subject ?? ''));
-        return { unsubscribe: async () => undefined };
+        return { unsubscribe: async () => undefined, behind: async () => 0 };
       }
       async publish() {
         return undefined;

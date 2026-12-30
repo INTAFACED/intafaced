@@ -350,7 +350,7 @@ export class LiveRuns {
     return r;
   }
 
-  private async assertNotFrozen(r: Pick<LiveRunRecord, 'userId'>, action: string): Promise<void> {
+  async assertNotFrozen(r: Pick<LiveRunRecord, 'userId'>, action: string): Promise<void> {
     const freeze = this.deps.freeze;
     if (!freeze) fail('quant.freeze_unavailable', `the account freeze can't be read on this deployment, so ${action} is refused`, 503);
     let frozen: boolean;
@@ -1620,8 +1620,11 @@ export class LiveRuns {
    * Every run of this person ends, whatever else fails and whoever holds a lock: the look that holds it can be about to send. A run of saved orders
    * has orders at the exchange that are taken back first, so it waits for its turn, and what it was about to send is turned away until then.
    */
-  async applySelfFreeze(userId: string): Promise<{ readonly runs: number }> {
-    const runs = await this.deps.store.listForUser(userId);
+  async applySelfFreeze(userId: string, since: Date | null = null): Promise<{ readonly runs: number }> {
+    const all = await this.deps.store.listForUser(userId);
+    // The word can come late. What its person started after they lifted it is none of its business. While it isn't lifted, or nobody can say, all of them are.
+    const isOver = since !== null && all.some((r) => r.createdAt > since) && (await this.isLifted(userId));
+    const runs = isOver ? all.filter((r) => r.createdAt <= since) : all;
     const each = await Promise.allSettled(runs.map((r) => this.freezeRun(r)));
     const [failed] = each.filter((one) => one.status === 'rejected');
     if (failed) throw failed.reason;
@@ -1629,6 +1632,10 @@ export class LiveRuns {
     const waiting = runs.filter((_r, at) => each[at]?.status === 'fulfilled' && each[at].value === 'waits').map(({ runId }) => runId);
     if (waiting.length > 0) throw new Error(`the freeze waits for the venue to cancel the orders of ${waiting.join(', ')}`);
     return { runs: runs.length };
+  }
+
+  private async isLifted(userId: string): Promise<boolean> {
+    return this.deps.freeze ? !(await this.deps.freeze.frozen(userId).catch(() => true)) : false;
   }
 
   private async freezeRun({ userId, runId }: LiveRunRecord): Promise<'done' | 'waits'> {
