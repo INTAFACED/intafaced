@@ -700,30 +700,29 @@ live/fill-result.ts
 live/from-wallet/index.ts
   .all → ask
   .amount → amount | sells | atLeast
+  .appData → desk.fee
   .ask → ask
-  .buy → buy
-  .buyToken → buy
+  .buyToken → buy ×2
   .calls → value
   .coin → ask
   .coins → value
   .desk → value
   .do → ask
-  .fee → fee.bps | value.fee | value
+  .fee → fee.bps | value.fee | value | desk.fee ×2
   .gift → practice.gives | value ×2
   .gives → gives ×2 | ask.give | ask | give
   .least → least ×2 | data.atLeast
+  .leastAmount → atLeast | buy.decimals | buy
   .notes → value
   .price → ask.price | ask | amount ×4
   .repeats → value
-  .sell → sell
   .sellAmount → give ×3
   .sellPerPart → give
-  .sellToken → sell
+  .sellToken → sell ×2
   .side → ask
   .takes → takes
   .times → min#0:MOST_TIMES | min#1:limits.maxParts | min#1:value
   .to → to ×3
-  .token → sell
   .trigger → price
   .view → view.value | value
   .wallet → value
@@ -745,7 +744,7 @@ live/from-wallet/index.ts
   =out → done
   =own → value
   =q → sell ×2 | buy ×2
-  =signature → order.typed | desk.chainId ×2 | typedData ×2 | domain.chainId
+  =signature → order.typed | desk.chainId ×2 | typedData ×2 | value.chainId | value
   =units → give | sell.decimals | sell
   =unread → value ×3
   =v → value ×2 | view.value
@@ -772,8 +771,7 @@ live/from-wallet/notes.ts
   # orders → elsewhere
 live/from-wallet/steps.ts
   .most → decimals
-  =held → decimals
-  =token → to
+  =agrees → plain#0:asked | plain#0:ours
 live/index.ts
   .became → data.value
   .best → best
@@ -10878,10 +10876,11 @@ live/door/from-mail.ts → 1 | 0
 live/door/index.ts → 3 | 5
 live/door/mail-links.ts → 4 | 1
 live/door/words.ts → 0 | 16
-live/from-wallet/index.ts → 40 | 14
+live/from-wallet/index.ts → 43 | 12
 live/from-wallet/items.ts → 5 | 1
 live/from-wallet/later.ts → 0 | 2
 live/from-wallet/notes.ts → 0 | 2
+live/from-wallet/steps.ts → 0 | 1
 live/from-wallet/words.ts → 0 | 12
 live/index.ts → 18 | 19
 live/lab-later.ts → 0 | 1
