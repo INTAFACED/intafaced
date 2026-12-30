@@ -1,13 +1,3 @@
-const P = ph.page;
-await P.getByRole('button', {name:'Take back'}).last().click(); await ph.draws(60); await kit.wait(20000); await ph.draws(60);
-print('BACK', await end(ph,200)); await ph.snap('link-back'); await shut();
-print((await P.locator('body').innerText()).match(/Your wallet\nOnly you\n\$[\d,.]+/)?.[0]);
-// a second link, to be collected on a phone
-await P.getByRole('button', {name:'Pay', exact:true}).first().click(); await ph.draws(60); await kit.wait(1500);
-await P.getByText('By link', {exact:true}).last().click(); await ph.draws(30);
-await P.getByText(/In the link|They get/).last().click(); await P.keyboard.type('7.08'); await ph.draws(30);
-await P.getByRole('button', {name:/^Review/}).last().click(); await ph.draws(60); await kit.wait(5000);
-print(await end(ph,200)); await hh(); await kit.wait(12000); await ph.draws(60);
-await P.evaluate(() => { window.__c = null; navigator.clipboard.writeText = async (s) => { window.__c = s; }; });
-await P.getByRole('button', {name:/^Copy/}).last().click(); await ph.draws(30);
-globalThis.link2 = await P.evaluate(() => window.__c); print('copied', !!link2);
+globalThis.q = await kit.sameAt('phone', p2, who2, { shotName: (x) => `second-phone-${x}.webp` });
+await q.page.goto('about:blank'); await q.page.goto(link2); await q.draws(90); await kit.wait(10000); await q.draws(60);
+let a = await q.page.locator('body').innerText(); print(a.slice(-400)); await q.snap('link-open');
