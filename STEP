@@ -30,5 +30,9 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-const p=g.ph.page; for(let i=0;i<30;i++){ const s=await g.dlg(p,900); if(/\b4 (times|weeks)/.test(s)||/4 ×|4 buys/.test(s)) break; const m=p.getByRole('button',{name:'Once less',exact:true}); if(!await m.isEnabled()) break; await m.tap(); await kit.wait(120);} print('REG', await g.dlg(p,900)); await g.ph.snap('A18-reg');
-await p.getByRole('button',{name:/^Review/}).filter({visible:true}).last().tap(); await kit.wait(3500); print('REVIEW', await g.dlg(p,900));
+const p=g.ph.page; const e0=(await g.wal()).eth; const n0=(await g.rpc(6262,'eth_getTransactionCount',[user,'latest'])).result;
+await g.hold(p,/^Hold to/); let hit=await (async()=>{ for(let i=0;i<150;i++){ if((await g.wal()).eth!==e0) return i; await kit.wait(100);} return -1; })();
+print('first transaction seen after', hit, 'n', n0, (await g.rpc(6262,'eth_getTransactionCount',[user,'latest'])).result);
+await p.goto('https://app.local-test.invalid/uc/account',{waitUntil:'commit'}); await kit.wait(1500);
+const so=p.getByRole('button',{name:/^Sign out/}).filter({visible:true}).last(); await so.waitFor({timeout:15000}); await so.scrollIntoViewIfNeeded(); await so.tap(); await kit.wait(900); print('CONFIRM', await g.dlg(p,500)); await g.ph.snap('A19-confirm');
+print(await kit.pressable(p).then(x=>x.slice(-500)));
