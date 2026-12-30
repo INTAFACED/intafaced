@@ -7,7 +7,11 @@ const brief = b=>({balances:b.balances.map(x=>[x.asset,x.free,x.locked]),positio
 const sheet = async ()=>{const d=page.getByRole('dialog').filter({visible:true});return (await d.count())?(await d.last().innerText()).replace(/\n+/g,' | '):null};
 const sha = async()=>kit.readStatus().sha;
 const body = async(n=2000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
-const press=async(rx)=>{const x=page.getByRole('button',{name:rx,disabled:false}).last();await x.waitFor({timeout:6000});await x.click();await page.waitForTimeout(1800);};
-print('start', (await sheet())?.slice(0,200)); await press(/^Allow trading/); print('AFTER ALLOW', await sheet(), brief(await books())); await t.snap('word-review-3300');
-await kit.price('ETH', 3000); await page.waitForTimeout(1000); print('REVIEW after ETH 3300 to 3000', await sheet()); await t.snap('word-review-moved');
-print('unsent', brief(await books()));
+// Review the word at 3300, let the market fall to 3000, then press Confirm on the old terms.
+const open=async()=>{for(let i=0;i<3&&await page.getByRole('dialog').filter({visible:true}).count();i++){await page.keyboard.press('Escape');await page.waitForTimeout(250);} await page.keyboard.press('Control+k');await page.waitForTimeout(350);};
+await kit.price('ETH',3300); await open(); const l=page.getByRole('combobox').filter({visible:true}).last(); await l.fill('ethdip eth 300'); await page.waitForTimeout(800); await page.keyboard.press('Enter');
+const c=page.getByRole('dialog').getByRole('button',{name:/^Confirm/}).last(); await c.waitFor({timeout:6000}); await page.waitForTimeout(400); const said=await sheet(); print('REVIEW', said.slice(0,130), said.match(/Valid for \d+s/)?.[0]);
+const sends=[]; page.on('response',async r=>{if(/venue\/(submit|prepare|order)/.test(r.url()))sends.push([new URL(r.url()).pathname,r.status(),(await r.text().catch(()=>'')).slice(0,260)])});
+await kit.price('ETH',3000); const now=await sheet(); print('BEFORE CONFIRM same terms', now.slice(0,100)===said.slice(0,100), now.match(/Valid for \d+s/)?.[0], 'button on', await c.isEnabled().catch(()=>null));
+await c.click(); for (const ms of [600,1500,3000]) { await page.waitForTimeout(ms); print('+'+ms, (await sheet())?.slice(0,700)); } await t.snap('stale-confirm');
+print('sends', sends); const b=await books(); print('BOOK', brief(b), 'orders', b.hist.map(o=>[o.order.side,o.order.type,o.order.price,o.order.trigger??null,o.order.filled,o.order.status,o.order.cancelReason]), 'fills', b.fills.map(f=>[f.side,f.price,f.amount]), 'pos', b.positions.map(p=>[p.side,p.size,p.entryPrice]), 'open', b.open.map(o=>[o.side,o.type,o.trigger,o.reduceOnly]));
