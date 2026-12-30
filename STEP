@@ -1,6 +1,5 @@
-await page.getByRole('textbox').first().fill('20');
-await t.draws(30);
-await t.snap('g-wallet-filled');
+await page.getByRole('button', { name: /^Review/ }).last().click();
+await page.waitForTimeout(8000);
+await t.snap('g-wallet-review');
 print(await page.locator('button:visible').allInnerTexts().then(a=>a.slice(-4)));
-const go = page.getByRole('button', { name: /^(Review|Order|Allow|Hold|Set|Place)/ }).last();
-if (await go.count()) print('go: ' + (await go.innerText()));
+const txt = await page.locator('body').innerText(); const i = txt.search(/At or below|You pay at most|Your order/); print(txt.slice(i, i+900));
