@@ -1,3 +1,5 @@
 page.setDefaultTimeout(4000);
-await page.waitForTimeout(1000); await t.snap('search-stuck');
-print(await page.evaluate(()=>{const o=document.querySelector('[role=option]'); let e=o, out=[]; while(e&&out.length<8){const s=getComputedStyle(e); out.push(e.tagName+'.'+String(e.className).slice(0,40)+' op='+s.opacity+' vis='+s.visibility+' pe='+s.pointerEvents); e=e.parentElement;} return out.join('\n')}));
+const n = () => page.getByRole('option').filter({visible:true}).count();
+await page.mouse.click(1420,890); await page.waitForTimeout(800); print('after outside click', await n());
+await t.go('/home'); await page.waitForTimeout(1000); print('after go home', await n());
+await t.go('/money'); await page.waitForTimeout(1000); print('after go money', await n());
