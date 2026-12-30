@@ -6,6 +6,8 @@ import type { Line, StopSoldNow, WorstDayMove } from '../../plug/lines.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Walk } from '../../plug/waits.ts';
 import type { Question } from './question-words.ts';
+import type { Also } from '../../plug/also.ts';
+import { bareIdea, ideasMost } from '../also.ts';
 import { atStake } from '../at-stake.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
@@ -64,6 +66,8 @@ export interface QuestionFacts {
   safe?: Pick<SafeMoneyStatus, 'shortfall' | 'inTransitToSafe' | 'moveOffer'> | null;
   /** What can still leave for safe money although a forced close comes nearer. Worked out only when the answer is about that. */
   spare?: () => SafeMoneyStatus['moveOffer'];
+  /** What trades or pays beside the account. Not there: this reader knows the account alone. */
+  also?: Also | null;
   /** Optional coin worst-day history for standalone unprotected-trade answers (same helper as Home, desk, and Raycast). */
   worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
   /** What the money is worth that a cross trade in each market shares (`behindEach` in `../aside.ts`). Null, or not there: not known, and no loss is said. */
@@ -284,7 +288,36 @@ function namingAll(r: Reply, f: QuestionFacts, de: boolean): Reply {
   return { ...r, why: all, todo: r.todo === askNoStopButton(about.side, false) ? `${r.todo} for ${name}` : r.todo };
 }
 
-const safety = (q: Question, f: QuestionFacts, unknown: Reply): Reply => namingAll(safetyOf(q, f, unknown), f, q.de);
+/** An all-clear about the trades of the account, with what an idea beside them can still lose. One that is bare or unread takes it back. */
+function besideThem(r: Reply, f: QuestionFacts, q: Question, unknown: Reply): Reply {
+  if (r.is !== 'yes' || !f.also) return r;
+  const say = (en: string, german: string) => (q.de ? german : en);
+  const bare = bareIdea(f.also);
+  if (bare)
+    return reply(
+      q.direct ? say('No', 'Nein') : say('Needs attention', 'Handlungsbedarf'),
+      'no',
+      say(`your idea holds ${bare.coin}, and nothing protects it`, `deine Idee hält ${bare.coin}, und nichts schützt das`),
+    );
+  const most = ideasMost(f.also);
+  if (f.also.unread.length || most === null)
+    return reply(
+      unknown.words,
+      'cant tell',
+      q.de
+        ? 'was ohne dich weiterläuft, lässt sich gerade nicht lesen'
+        : `${f.also.unread[0] ?? 'What your idea can lose'} can’t be read right now`,
+    );
+  if (!sign(most)) return r;
+  const n = f.also.ideas.length;
+  const own = say(
+    `your ${n === 1 ? 'idea' : `${n} ideas`} can lose about ${cost(most, false)} more today`,
+    `${n === 1 ? 'deine Idee kann' : `deine ${n} Ideen können`} heute noch etwa ${cost(most, true)} verlieren`,
+  );
+  return { ...r, why: r.why ? `${own}. ${r.why[0]!.toUpperCase()}${r.why.slice(1)}` : own };
+}
+const safety = (q: Question, f: QuestionFacts, unknown: Reply): Reply =>
+  besideThem(namingAll(safetyOf(q, f, unknown), f, q.de), f, q, unknown);
 function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Reply {
   const no = direct ? (de ? 'Nein' : 'No') : de ? 'Handlungsbedarf' : 'Needs attention';
   const { line, walk, night } = f;

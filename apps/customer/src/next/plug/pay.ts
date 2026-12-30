@@ -115,8 +115,8 @@ export type PayState =
   | 'back'
   | 'runs'
   | 'ended';
-/** `yes`: opens the review of paying it. `again`: `Pay.again`. `finish`: opens the review of the same payment, that was made on another device. `no for good`: they can't ask this person again. */
-export type PayAct = 'yes' | 'no' | 'no for good' | 'remind' | 'take back' | 'stop' | 'again' | 'finish';
+/** `drop`: puts one away that was never signed (`cut`). `yes`: opens the review of paying it. `again`: `Pay.again`. `finish`: opens the review of the same payment, that was made on another device. `no for good`: they can't ask this person again. */
+export type PayAct = 'yes' | 'no' | 'no for good' | 'remind' | 'take back' | 'stop' | 'again' | 'finish' | 'drop';
 /** One thing between people, from the first second to the last. */
 export interface PayItem {
   id: string;
@@ -136,6 +136,8 @@ export interface PayItem {
   state: PayState;
   /** Nothing can change it any more. */
   final: boolean;
+  /** Pressed in this browser, and the page went before it was signed. So nothing of it was sent, and nothing can come of it. */
+  cut?: true;
   /** Why it isn't on its way although it is signed. */
   waits: 'money' | 'service' | null;
   /** While it stops: how many minutes that usually takes on this network, from the network itself. Not known: it isn't there. */

@@ -149,6 +149,22 @@ describe('a permission that another app was given', () => {
     expect(await dollars()).toMatchObject({ orderApproval: 'shared' });
   });
 
+  // Catches: what our own orders left called another app's for a moment: one was ruled out, another ran out after it, and the first wasn't counted yet.
+  it('also while the block in which one was ruled out isn’t counted yet', async () => {
+    const [ruled, runs] = [await buys(DAY, '100'), await buys(600, '50')];
+    await desk.settle();
+    for (const s of (await desk.ruledOut(ruled.uid as Hex)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    // The next one sets it to what is needed, and the one that was ruled out left nothing.
+    await buys(DAY, '70');
+    expect(await allowed()).toBe(usdc(120));
+    chain.goTo(runs.validTo + 5);
+    expect(await dollars()).toMatchObject({ allowedForOrders: '120', neededForOrders: '70', orderApproval: 'high' });
+    // The next order goes by the same, and so does whoever takes away what nothing needs.
+    expect((await needed()).map((s) => s.label)).toEqual([expect.stringContaining('to 70 USDC')]);
+    await buys(DAY, '30');
+    expect(await allowed()).toBe(usdc(100));
+  });
+
   // Catches: a permission that is called another app's because we turned the order down for which it was given, and that grows with every new try.
   it('nor is what stays of an order that we turned down', async () => {
     const send = chain.send;
@@ -211,6 +227,27 @@ describe('an order that trades after it was called back or turned down', () => {
     chain.goTo(chain.time + 700);
     for (let i = 0; i < 6; i += 1) await final();
     expect(await read(uid)).toMatchObject({ state: 'filled', settled: true, fill: { sold: '100' } });
+  });
+  // Catches: "it ran out" about an order that traded, because its time was held against the newest block and its trade looked for in the last one of our copy.
+  it.each(['behind', 'replaced'] as const)('also when our copy and the newest block don’t belong together: %s', async (how) => {
+    const { uid, validTo } = await buys(600);
+    await desk.settle();
+    chain.mine(8);
+    await desk.scan();
+    if (how === 'replaced') chain.rewind(chain.newest - 6n);
+    const { order, owner } = desk.signed.get(uid as Hex)!;
+    expect(chain.settleSigned(order, owner)).toBe(true);
+    chain.goTo(validTo + 5);
+    const { headers, block_ } = chain;
+    // The node says which block is the newest, and nothing about the ones before it.
+    if (how === 'behind') Object.assign(chain, { headers: async (all: readonly bigint[]) => all.map(() => null), block_: () => null });
+    const [is] = (await desk.view(WALLET)).orders;
+    expect(is).toMatchObject({ state: 'open', settled: false });
+    expect(await dollars()).toMatchObject({ neededForOrders: '100' });
+    Object.assign(chain, { headers, block_ });
+    chain.mine(8);
+    await desk.settle();
+    expect(await read(uid)).toMatchObject({ state: 'filled', fill: { sold: '100' } });
   });
   // The other way round: one that didn't trade is over for good once a final block says so, and nobody is asked about it any more.
   it('and one that didn’t is over, and isn’t asked about for ever', async () => {

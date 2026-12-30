@@ -13,4 +13,5 @@ Somebody pastes a trader's public address. The answer says what following them w
 | `FOLLOW_SOURCE_URL`  | The practice exchange on this machine. Blank: every question gets `follow.source_unset`        |
 | `FOLLOW_APP_FEE_BPS` | What the app takes of a trade, the owner's to set. Blank: `follow.app_fee_unset`, never a zero |
 
-A followed trade can become one signal for a run with limits in svc-trade: `signalSchema` in the contract. Nothing sends it yet.
+`/v1/follows` writes down whom somebody follows from now on, by the answer they said yes to. This service sends no order: a run with limits in svc-trade
+asks `/internal/wants` what to hold of each market (`wantsSchema` in the contract says the rules), and alone decides what it sends. Nothing asks yet.

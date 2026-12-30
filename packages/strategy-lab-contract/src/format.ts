@@ -40,6 +40,7 @@ const FUNCTION_NAMES = [
   'lowest',
   'change',
   'atr',
+  'supertrend',
   'max',
   'min',
   'abs',
@@ -60,6 +61,8 @@ export const FUNCTIONS = {
   lowest: ['series', 'length'],
   change: ['series', 'length'],
   atr: ['length'],
+  /** Over how many candles the average range is, and how many times it. Below the price while the trend is up, and above it otherwise. */
+  supertrend: ['length', 'series'],
   max: ['series', 'series'],
   min: ['series', 'series'],
   abs: ['series'],
@@ -72,6 +75,12 @@ export const OPERATORS = ['+', '-', '*', '/', '>', '>=', '<', '<=', '==', '!=', 
 export type Operator = (typeof OPERATORS)[number];
 
 export const POSITIONS = ['long', 'short', 'flat'] as const;
+/** The market's price at the entry, and the highest and lowest price since then. */
+export const HELD = ['entry', 'highest', 'lowest'] as const;
+/** The moment a candle closes, in UTC: the minute of the day from 0, the weekday from Monday as 1, the day of the month, and the month. */
+export const CLOCKS = ['minute', 'weekday', 'date', 'month'] as const;
+/** `vwap`: the average price of the day so far, weighed by volume. */
+export const DAY_PRICES = ['open', 'high', 'low', 'close', 'vwap'] as const;
 
 export type Expr =
   | { readonly num: string }
@@ -87,7 +96,14 @@ export type Expr =
   /** The value `ago` closed candles earlier. There is no way to write a later one. */
   | { readonly of: Expr; readonly ago: number }
   /** True when this is what is held at the candle's close. */
-  | { readonly position: (typeof POSITIONS)[number] };
+  | { readonly position: (typeof POSITIONS)[number] }
+  /** Known only while something is held. Nothing is above or below it otherwise. */
+  | { readonly held: (typeof HELD)[number] }
+  /** The value at the close that decided the entry, for as long as the position is held. */
+  | { readonly atEntry: Expr }
+  | { readonly clock: (typeof CLOCKS)[number] }
+  /** A price of a whole UTC day: today's so far, or that of a day before. */
+  | { readonly day: (typeof DAY_PRICES)[number]; readonly ago: number };
 
 export const MAX_LENGTH = 500;
 /** Nodes in all expressions of one strategy together. */
@@ -109,6 +125,10 @@ export const exprSchema: z.ZodType<Expr> = z.lazy(() =>
     z.strictObject({ when: exprSchema, so: exprSchema, else: exprSchema }),
     z.strictObject({ of: exprSchema, ago: z.number().int().min(0).max(MAX_LENGTH) }),
     z.strictObject({ position: z.enum(POSITIONS) }),
+    z.strictObject({ held: z.enum(HELD) }),
+    z.strictObject({ atEntry: exprSchema }),
+    z.strictObject({ clock: z.enum(CLOCKS) }),
+    z.strictObject({ day: z.enum(DAY_PRICES), ago: z.number().int().min(0).max(1) }),
   ]),
 );
 

@@ -1,0 +1,435 @@
+import { SCALE, formatAmount, parseAmount } from '@intafaced/money-math';
+import { unmarked, type CoinNames } from '../coins.js';
+
+/**
+ * A person's text in the few forms the reader of everyday talk knows: small letters, one space between words, "4 hour" for "4h", "H4" and
+ * "4-hour", "stop loss" for "SL". Nothing is left out here: what has no other form stays as it was written.
+ */
+
+const ONES =
+  'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+const numberOf = (word: string): number => {
+  const one = ONES.indexOf(word);
+  return one >= 0 ? one + 1 : (TENS.indexOf(word) + 2) * 10;
+};
+const TEN = TENS.join('|');
+
+/** "two hundred and fifty" is 250. "One" stays a word unless something is counted: "the red one" is no number. */
+function withNumbers(text: string): string {
+  return text
+    .replace(/\bfourty\b/g, 'forty')
+    .replace(new RegExp(`\\b(${TEN})[ -](${ONES.slice(0, 9).join('|')})\\b`, 'g'), (_, a: string, b: string) =>
+      String(numberOf(a) + numberOf(b)),
+    )
+    .replace(new RegExp(`\\b(${ONES.slice(1).join('|')}|${TEN})\\b`, 'g'), (word) => String(numberOf(word)))
+    .replace(
+      /\b(?:a|one|(\d{1,2})) (hundred|thousand|grand|k)\b(?: and (?=\d))?(?: ?(\d{1,2})\b(?! ?(?:%|percent)))?/g,
+      (all, ...[n, size, rest]: [string | undefined, string, string | undefined, ...unknown[]]) =>
+        size === 'k' && n === undefined ? all : String(Number(n ?? 1) * (size === 'hundred' ? 100 : 1000) + Number(rest ?? 0)),
+    )
+    .replace(/\b(\d+) hundred\b/g, (_, n: string) => String(Number(n) * 100))
+    .replace(/\b(\d+(?:\.\d+)?) (?:thousand|grand)\b/g, (_, n: string) => formatAmount(parseAmount(n) * 1_000n))
+    .replace(/\b(\d+) and a half\b/g, '$1.5')
+    .replace(/\b(?:half a|half) (?=percent|%)/g, '0.5 ')
+    .replace(/\bone (?=percent|%|(?:minute|hour|day|week|month|bar|candle)\b|\d)/g, '1 ')
+    .replace(/\b(\d+) point (\d+)\b/g, '$1.$2');
+}
+
+const UNITS: readonly (readonly [string, string])[] = [
+  ['m|min|mins|mn|minute|minutes|minuten?', 'minute'],
+  ['h|hr|hrs|hour|hours|huors?|hourly', 'hour'],
+  ['d|day|days|dy|dys|session|sessions', 'day'],
+  ['w|wk|wks|week|weeks|wkly|weekly', 'week'],
+  ['mo|mos|mth|month|months', 'month'],
+  ['bar|bars|candle|candles|candel|candels|candlestick|candlesticks|period|periods', 'candle'],
+];
+
+/** One word or a few that stand for others, however they are used. */
+const SAME: readonly (readonly [string, string])[] = [
+  // Shorthand of people who trade.
+  ['lng|lngs|longs', 'long'],
+  ['shrt|shrot|shorrt|shorts', 'short'],
+  ['sl|s/l|stoploss|stop-loss|stoplos|stop loss order|protective stop|stop out|stop-out|hard sl', 'stop loss'],
+  ['tp|t/p|takeprofit|take-profit|tekprofit|tek profit|take profits|takeprofits', 'take profit'],
+  ['w/o', 'without'],
+  ['w/', 'with'],
+  ['b/e|breakeven|break-even', 'break even'],
+  ['xover|xovr|x-over|crossover|cross-over|crossing over|xo', 'crossover'],
+  ['xunder|crossunder|cross-under', 'crossunder'],
+  ['bb|bbs|bbands|bband|boll|bolls|bolli|bollingers', 'bollinger'],
+  ['vol|volum|voluem|volumes', 'volume'],
+  ['avg|avrg|avrage|averge|avergae|averages|mean', 'average'],
+  ['hi|highs', 'high'],
+  ['lo|lows', 'low'],
+  ['maximum|max(?= of)|top(?= of the last)', 'high'],
+  ['minimum|min(?= of)', 'low'],
+  ['brk|brks|brkout|break-out|breakouts|break out', 'breakout'],
+  ['pdh', 'previous day high'],
+  ['pdl', 'previous day low'],
+  ['yesterdays|(?:the )?day before yesterdays', 'previous day'],
+  ['(high|low|open|close) (?:of|from) (?:(?:the )?(?:yesterday|day before|previous day|prior day|last day|prev day))', 'previous day $1'],
+  ['(high|low) of (?:the )?(?:last|previous|prior|prev) (candle|week|month)', 'previous $2 $1'],
+  ['(?:yesterday|previous days|prior days|last days|prior day|prev day)(?= (?:high|low|open|close|range))', 'previous day'],
+  ['more high(?= (?:than|i|,))', 'higher'],
+  ['more low(?= (?:than|i|,))', 'lower'],
+  ['long / short|short / long|short and long', 'long and short'],
+  ['(?:that|the|this) same (?:one|line|average|ma|ema|sma)(?= [.,;|])', 'it'],
+  ['prev|prior', 'previous'],
+  ['ret|rets', 'return'],
+  ['(?:daily|every day|each day)(?: at)?(?= \\d{1,2}(?::\\d\\d)? ?(?:utc|am|pm))', 'at'],
+  ['closes? the day(?= (?:higher|lower|up|down|above|below|green|red))', 'closes'],
+  ['(im|i am) done (once|when)', 'sell when'],
+  ['chandelier (?:stop|exit)(?= (?:of|at) \\d)', 'trailing stop'],
+  ['trail (?:with )?an? trailing stop', 'trailing stop'],
+  ['it is been', 'it has been'],
+  ['third(?= (?:\\w+ )?(?:close|candle|day) in a row)', '3'],
+  ['fourth(?= (?:\\w+ )?(?:close|candle|day) in a row)', '4'],
+  ['second(?= (?:\\w+ )?(?:close|candle|day) in a row)', '2'],
+  ['no short|no shorts|no shorting', 'long only'],
+  ['(up|down)(?: and)? not (?:up|down)', '$1'],
+  ['tradingview', ''],
+  ['we(?= (?:closes?|get|break|lose|drop|fall|dip|trade|go|reclaim|cross|hit|touch|bounce|stay) )', 'it'],
+  ['(?:the )?first close(?= back)', 'when it closes'],
+  ['half back|back half', 'recovers half'],
+  ['atr %', 'atr in % of price'],
+  ['px', 'price'],
+  ['acct|accnt|port|portfolio|equity|capital|bankroll|balance|wallet|deposit|stack|funds', 'account'],
+  ['stochastics?|stochs?', 'stochastic'],
+  ['stoch-rsi|stochrsi|stoch rsi|stochastic rsi', 'stochrsi'],
+  ['hist|histo|histogramme?|histgram', 'histogram'],
+  ['ema line|emas', 'ema'],
+  ['smas|sma line', 'sma'],
+  ['ma line|mas|dma|m\\.a\\.|media movil', 'ma'],
+  ['hull ma|hull moving average|hull', 'hma'],
+  ['abv|abve|abvoe|abov', 'above'],
+  ['blw|belw|belwo|bellow', 'below'],
+  ['clodu|cluod', 'cloud'],
+  ['biu|buyy|bui', 'buy'],
+  ['huors?|horus|huor', 'hour'],
+  ['dorps?|drpos|dropps', 'drops'],
+  ['dya|dyas|dys', 'day'],
+  ['twice(?= (?:the|its|as|a|normal|average|usual))', '2 times'],
+  ['trading days?|sessions?', 'day'],
+  ['capital', 'account'],
+  ['ovr', 'over'],
+  ['undr', 'under'],
+  ['pls|plz', 'please'],
+  ['wanna|wnat to|want to|want', 'want'],
+  ['gonna', 'going to'],
+  ['teh|hte|th', 'the'],
+  ['adn|nd', 'and'],
+  ['wen|whn|whne|wehn|whem', 'when'],
+  ['frm|form', 'from'],
+  ['evry|evrey|eveyr', 'every'],
+  ['any ?time|each time|every ?time|everytime|evrytime', 'whenever'],
+  ['sel|selll|sele', 'sell'],
+  ['bying', 'buying'],
+  ['gose|goess|goes', 'goes'],
+  [
+    '(?:its|it is|it s)(?= (?:back|at|up|down|above|below|over|under|plus|minus|in|been|not|still|already|more|less|higher|lower|cheaper|around|near|now|trading|going|red|green|oversold|overbought|gone|dropped|dropping|falling|rising|really|like|just|far|way|about|deeply|super|very|closed|closing|touching|on|out|off|within|between|outside|inside|\\d+(?:\\.\\d+)? %))',
+    'it is',
+  ],
+  ['its|it s', 'its'],
+  ['bak', 'back'],
+  ['til|till', 'until'],
+  ['aftr', 'after'],
+  ['thats|that is', 'that is'],
+  ['cls|cl', 'close'],
+  ['rr|r:r|r/r|risk:reward|risk/reward|risk reward ratio|risk to reward|risk-reward|risk-to-reward', 'risk reward'],
+  ['reward:risk|reward/risk|reward-to-risk|reward to risk', 'reward risk'],
+  ['nxt', 'next'],
+  ['any close that is', 'when the close is'],
+  ['bars held|bars_held|candles held|candle held', 'held for'],
+  ['donchianhigh', 'donchian high'],
+  ['donchianlow', 'donchian low'],
+  ['taking profits?', 'take profit'],
+  ['rate of change', 'roc'],
+  ['yesterday was', 'previous day was'],
+  ['ichi', 'ichimoku'],
+  ['kumo cloud|kumo', 'cloud'],
+  ['bnc|bnce', 'bounce'],
+  ['mid ?line|mid ?band', 'middle band'],
+  ['3 white soldiers', '3 green candle in a row'],
+  ['3 black crows', '3 red candle in a row'],
+  ['nr7', 'nr 7'],
+  ['nav', 'account'],
+  ['re ?sell', 'sell'],
+  ['byu|buuy', 'buy'],
+  ['stp', 'stop'],
+  ['lon', 'long'],
+  ['dayli|daliy|dialy|dayly', 'daily'],
+  ['cros|crosss|corss', 'cross'],
+  ['reds', 'red'],
+  ['greens', 'green'],
+  ['alot', 'a lot'],
+  ['whats', 'what is'],
+  ['conversion line|tenkan sen', 'tenkan'],
+  ['base line|baseline|kijun sen', 'kijun'],
+  ['xup|x up', 'crosses up'],
+  ['xdown|xdn|x down', 'crosses down'],
+  ['st(?= \\(? ?\\d)|super trend', 'supertrend'],
+  ['mondays?|(?<=(?:on|every|each|until|till|next|by|from|to|through|this) )mon', 'monday'],
+  ['tuesdays?|tues?', 'tuesday'],
+  ['wednesdays?|weds?', 'wednesday'],
+  ['thursdays?|thurs?', 'thursday'],
+  ['fridays?|fri', 'friday'],
+  ['saturdays?|sat(?! in)', 'saturday'],
+  ['sundays?|sun', 'sunday'],
+  ['gmt|utc time|utc 0', 'utc'],
+  ['downwards?|to the downside', 'down'],
+];
+const SAME_WORDS = SAME.map(([from, to]) => [new RegExp(`(?<![\\w$\\uE000/.-])(?:${from})(?![\\w/]|-(?=\\w))`, 'g'), to] as const);
+
+/** "Sell at five percent, no wait, four percent": the last word counts. */
+const TOOK_BACK = '(?:[ ,.]*(?:no wait|no|wait|actually|sorry|or rather|i mean|scratch that|make (?:it|that)|lets say|uh|um|yeah))+[ ,]+';
+
+/** The words as the reader of talk sees them. "|" is the end of a line. */
+export function plainText(text: string, names: CoinNames): string {
+  let s = names
+    .mark(text.replaceAll('\r', ''))
+    .replace(/\b1M\b/g, '1 month')
+    .toLowerCase()
+    // "Entry: ... / Exit: ... / Stop: ...": a slash before a name ends a line.
+    .replace(
+      /\s*\/(?=(?:(?:long|short)[ _])?(?:entry|exit|stop|stop.?loss|sl|tp|target|take.profit|filter|trigger|size|position.size|sizing|fees?|side|tf|timeframe|candles?|bar size|max hold|risk|cooldown|initial capital|capital|coin|short|long|strategy|session)[a-z_ ]{0,12}:)/g,
+      ' | ',
+    )
+    .replace(
+      /\b(max|min) ?\( ?(high|low|close)s? ?\[ ?1 ?(?:\.\.|:|-) ?(\d+) ?\] ?\)/g,
+      (_, ...[most, of, n]: string[]) => `the ${most === 'max' ? 'highest' : 'lowest'} ${of} of the previous ${n} candles`,
+    )
+    .replace(
+      /\b(max|min) ?\( ?(high|low|close)s? ?\[ ?t ?- ?(\d+) ?: ?t ?\] ?\)/g,
+      (_, ...[most, of, n]: string[]) => `the ${most === 'max' ? 'highest' : 'lowest'} ${of} of the previous ${n} candles`,
+    )
+    // "L BTC 15m", "S AVAX 1h": the side of a trade in one letter.
+    .replace(/^\s*(l|s) (?=[\uE000a-z]+ (?:\d|m\d|h\d|d\b))/, (_, side: string) => (side === 'l' ? 'long ' : 'short '))
+    .replace(/\bbar ?:/g, 'timeframe:')
+    .replace(/(?<!\bpin )(?<!\bpin-)\bbar\b(?! ?(?:size|:))/g, 'candle')
+    .replace(/(?<=\bmacd\b.*) \(?12[ ,/]{1,3}26[ ,/]{1,3}9\)?(?![\d%])/gs, ' ')
+    .replace(/[’'`´]/g, '')
+    // "L: ...", "S when ...", "-> L", "close L".
+    .replace(
+      /(^|\n|-> ?|=> ?|\b(?:then|take|go|open|enter) )(l|s)(?= ?(?::|$|\n|\.)| (?:on|if|when|whenever|after|at|once)\b)/g,
+      (_, before: string, side: string) => `${before}${side === 'l' ? 'long' : 'short'}`,
+    )
+    .replace(/\b(exit|close|sell|flatten|cover|out of) (?:l|s)\b(?! ?(?:&|\/))/g, '$1')
+    .replace(/((?:exit|close|sell|flatten) ?:? ?.*)\bl exit\b/g, '$1')
+    // "$80k+" and "3%+".
+    .replace(/((?:\$ ?)?\d[\d.,]*\d?(?: ?k)?)\+(?=\s|$)/g, '$1 or above')
+    .replace(/(%|\bpct|\bpercent)\+(?=\s|$)/g, '$1 or more')
+    .replace(/\bentry(?: price)? ?- ?(?=\d[\d.]* ?\*? ?(?:x ?)?(?:ta\.)?atr)/g, 'entry minus ')
+    .replace(/(?<=\d) ?\* ?(?=[a-z(])/g, ' times ')
+    .replace(/(?<=[a-z]) ?\* ?(?=\d)/g, ' times ')
+    .replace(/\+ ?di\b|\bdi ?\+(?!\d)/g, 'plusdi')
+    .replace(/(?<![\w])- ?di\b|\bdi ?-(?![\d\w])/g, 'minusdi')
+    .replace(/\bl\/s\b/g, 'long and short')
+    .replace(/\bgc\/dc\b/g, 'golden cross')
+    .replace(/\b60 (?:seconds|secs)\b/g, '1 minute')
+    .replace(/\) ?\* ?(?=\d)/g, ') times ')
+    .replace(/["“”*•_]/g, ' ')
+    .replace(/(?<![a-z])(?:u+h+|u+m+|uhm|er+m?|hm+|you know|kinda|sort of)(?![a-z])[ ,]*/g, '')
+    .replace(/&gt;/g, '>')
+    .replace(/&lt;/g, '<')
+    .replace(/\s*\n\s*/g, ' | ')
+    .replace(/\s*(?:-+>|=+>|→|⇒)\s*/g, ' then ')
+    .replace(/[—–]| -{1,2} /g, ' ; ')
+    .replace(/≥/g, '>=')
+    .replace(/≤/g, '<=')
+    .replace(/&/g, ' and ')
+    .replace(/(?<=[a-z]) ?\+ ?(?=[a-z])/g, ' and ')
+    .replace(/\be\.g\./g, 'eg')
+    .replace(/(?<=\d),(?=\d{3}(?!\d))/g, '')
+    .replace(/(?<=\d),(?=\d{1,2} ?(?:%|percent))/g, '.')
+    .replace(/(?<![\d.])\.(?=\d)/g, '0.')
+    .replace(/\b(?:per ?cents?|pct|precents?|percents?|percnet|procents?|perc)\b/g, ' % ')
+    .replace(/%/g, ' % ');
+  s = withNumbers(s)
+    .replace(/(?<=% {1,3})eq\b/g, 'account')
+    .replace(/(\d(?:\.\d+)?)k\b/g, (_, n: string) => `${n}k`)
+    .replace(/\b(\d+(?:\.\d{1,6})?)k\b/g, (_, n: string) => formatAmount(parseAmount(n) * 1_000n))
+    // "$500", "500$", "500 bucks".
+    .replace(/\$ ?(\d+(?:\.\d+)?)/g, ' $1 usd ')
+    .replace(/(\d)\s?(?:\$|dollars?\b|dolars?\b|bucks?\b|usd[ct]?\b|quid\b)(?: usd)?/g, '$1 usd ')
+    // Signs: "+3%" and "-2%". Beside words "+" is "and".
+    .replace(/(^|[^\d\w.%)]|[^\d.%)] ) ?- ?(?=\d+(?:\.\d+)? ?(?:%|usd))/g, '$1 minus ')
+    .replace(/((?:below|above|under|over|than|at|to|hits|reaches|[<>=]) ?)-(?=\d)/g, '$1 minus ')
+    .replace(/\+ ?(?=\d+(?:\.\d+)? ?(?:%|usd))/g, ' plus ')
+    .replace(/(?<=\b(?:out|exit|sell|close|cover|sold|or) (?:at )?)\+ ?(?=\d)/g, ' plus ')
+    .replace(/((?:above|over|at|to|than|below|under|reaches|hits|[<>=]) ?)\+ ?(?=\d)/g, '$1 ')
+    .replace(/\+/g, ' and ')
+    // Every length of time in one form.
+    .replace(/\b([hmdw])(1|2|3|4|5|6|8|12|15|30)\b/g, '$2$1');
+  for (const [from, to] of UNITS) s = s.replace(new RegExp(`(?<![\\w.])(\\d+(?:\\.\\d+)?)[ -]?(?:${from})(?![\\w/])`, 'g'), `$1 ${to}`);
+  s = s
+    .replace(/(?<![\w$])(?:bars|candles|candlesticks?|candels?|periods)(?!\w)/g, 'candle')
+    .replace(/(?<![\w$])(day|week|month|hour|minute)s\b/g, '$1')
+    .replace(/(\d)(?:x|×)(?=\d)/g, '$1 x ')
+    .replace(/\b(\d+(?:\.\d+)?) ?(?:x|×|times)(?!\w)/g, '$1 times')
+    .replace(/(?<![\w])x ?(\d+(?:\.\d+)?)\b/g, '$1 times')
+    .replace(/\b(\d+(?:\.\d+)?) ?r\b/g, '$1 r')
+    .replace(/\b(\d+) ?: ?(\d+(?:\.\d+)?)(?![\d:])/g, '$1:$2')
+    .replace(/\b(ema|sma|wma|hma|ma|rsi|atr|adx|bb|cci|mfi|st)-?(\d+)\b/g, '$1 $2')
+    .replace(/\b(\d+)-?(ema|sma|wma|hma|ma|dma|rsi|atr|adx)s?\b/g, '$1 $2')
+    .replace(/\b(sl|tp)(\d)/g, '$1 $2')
+    .replace(/([<>]=?|==|[()[\]{},;:!?=|])/g, ' $1 ')
+    .replace(/(\d) : (\d)/g, '$1:$2')
+    .replace(/\.(?=\s|$)|\.\.+/g, ' . ')
+    .replace(/[…]/g, ' ')
+    .replace(/(?<=\d)\/(?=\d)/g, ' / ')
+    .replace(/(?<=[a-z]{3})\/(?=[a-z])/g, ' / ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  for (const [from, to] of SAME_WORDS) s = s.replace(from, to);
+  s = s
+    // "4% in 4 hours, wait make it 6% in 4 hours", and "when it is flat; actually no, let's do when it breaks ...".
+    .replace(
+      /\d+(?:\.\d+)? % (?:in|for|over|on) (?:the |a )?(?:\d+ )?[a-z]+ [;,] (?:(?:no|wait|actually|sorry|yeah)(?: ,)? )+(?:(?:lets say|make it|lets do|lets make it|say) )?(?=\d+(?:\.\d+)? % (?:in|for|over|on) )/g,
+      '',
+    )
+    .replace(
+      /(?<=^|[ ])(?:(and|or|but) )?(?:skip |unless |only )?(?:if |when |whenever )?[^.|;,]{3,60} ; (?:actually no|no actually|actually|wait no|no wait|wait)(?: ,)?(?: (?:lets do|make it|just|just do|do|just test|lets))*(?= (?:when|whenever|if|rsi|\d|from|between|the|after|price|it|obv|adx|macd|buy)\b)/g,
+      (_, joins: string | undefined) => (joins === undefined ? '' : joins),
+    )
+    .replace(/\bcandle (\d+ (?:minute|hour|day))(?= (?:close|closes|is|goes))/g, '$1 candle')
+    .replace(
+      /\b(gives back|give back|loses|lost|falls|drops|dropped|i am up|im up|its up|it is up|is up) (?:a |one )?(quarter|half)\b(?! (?:a|an|of (?:my|the)) )/g,
+      (_, verb: string, part: string) => `${verb} ${part === 'half' ? '50' : '25'} %`,
+    );
+  // "Out at +0.4 or -0.3": beside other percentages a signed number is one too.
+  s = s.replace(
+    /(?<=\b(?:cover|cut|out|sell|exit|stopped|stop|sl|target|tp|profit|loss) (?:it )?(?:at )?)(plus|minus|[+-]) ?(\d+(?:\.\d+)?)(?= (?:[.,;|)]|or|and|then|sl|tp|stop|take|cut|cover)(?: |$)|$)/g,
+    (_, sign: string, n: string) => `${/[+p]/.test(sign) ? 'plus' : 'minus'} ${n} %`,
+  );
+  // "Three days red, buy on day 4": that is the close of the third.
+  s = s.replace(
+    /\b(\d) (day|candle)\b([^.|;]{0,40}?) (?:in|on|at) (?:the )?(?:(?:day|candle) (\d)|(\d)(?:th|st|nd|rd) (?:day|candle))(?: (?:morning|open))?(?= )/g,
+    (all: string, ...[n, unit, between, a, b]: (string | undefined)[]) =>
+      Number(a ?? b) === Number(n) + 1 ? `${n} ${unit}${between}` : all,
+  );
+  // "Hold it from Friday close through Sunday night" is bought on the one and sold on the other.
+  s = s.replace(
+    /\b(?:hold|holding|own|owning|be long|long|keep)((?: (?!from)[^ .,;|]+){0,3}) from ((?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?: \w+)?) (?:through|thru|to|until|into) ((?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?: (?:open|close|morning|night|evening|noon))?)/g,
+    'buy$1 on $2 , sell on $3',
+  );
+  // "Down five in a day, take 3%": beside other percentages a move is one too.
+  if (/%/.test(s))
+    s = s.replace(
+      /\b(down|up|drops|falls|dips|rises|jumps) (\d{1,2}(?:\.\d+)?)(?= (?:in|within|over) (?:a|an|the|one|\d+) ?(?:minute|hour|day|week))/g,
+      '$1 $2 %',
+    );
+  if (/%/.test(s) && !/z score|zscore|\bz\b|williams|cci|macd [<>]/.test(s))
+    s = s.replace(
+      /(?<=^| )([+-]|(?:plus|minus) )(\d+(?:\.\d+)?)(?= (?:[.,;|)]|or|and|then|sl|tp|stop|take|buy|sell)(?: |$)|$)/g,
+      (_, sign: string, n: string) => `${/[+p]/.test(sign) ? 'plus' : 'minus'} ${n} %`,
+    );
+  s = s.replace(/\b(?:gives?|gave) back(?= \d+(?:\.\d+)? % (?:from|off) (?:the|its) (?:peak|top|high))/g, 'drops');
+  // "Filter: A | Trigger: B" are one rule in two lines.
+  s = s.replace(/\| filter : ([^|]+?) \| (?:trigger|entry|signal|long|long entry) : ([^|]+?)(?= \|)/g, (all, only: string, rule: string) =>
+    / or /.test(`${only} ${rule}`) ? all : `| entry : ${rule} and ${only}`,
+  );
+  s = s
+    // "Below 35, wait make it 30": the last word counts.
+    .replace(
+      /(?<= )\d+(?:\.\d+)?(?: usd)?(?: ,)? (?:(?:no|wait|actually|sorry)(?: ,)? )+(?:(?:lets make it|make it|make that|lets say|i mean|say) )?(?=\d+(?:\.\d+)?(?: usd)?(?: |$)(?!%))/g,
+      '',
+    )
+    .replace(
+      /(?<= )(\d+) ?([<>]) ?(\d+) ?\2 ?(\d+) (ema|sma|ma)(?= )/g,
+      (_, ...[a, sign, b, c, kind]: string[]) => `${kind} ${a} ${sign} ${kind} ${b} ${sign} ${kind} ${c}`,
+    )
+    .replace(/\brsi (\d+) in(?: ,)?(?: and)?(?: rsi)? (\d+) out(?= |$)/g, 'buy at rsi $1 , sell at rsi $2')
+    .replace(/(?<=[a-z)] )\[ t \] ?/g, '')
+    .replace(/(?<=[a-z)] )\[ (?:t ?- ?)?(\d+) \]/g, 'of $1 candle ago');
+  // "Once I make $100 profit on a $1000 trade" is 10%.
+  s = s.replace(
+    /\b(?:(?:i|we) (?:make|earn|win|am up|gain)|im up|up) (\d+(?:\.\d+)?) usd (?:of |in )?(?:profit )?(?:on|with|per) (?:a|my|the|each) (\d+(?:\.\d+)?) usd (?:trade|position|buy)\b/g,
+    (all, won: string, size: string) => {
+      const [a, b] = [parseAmount(won) * 100n, parseAmount(size)];
+      const share = b === 0n ? 1n : (a * SCALE) / b;
+      return b === 0n || share % 10n ** 14n !== 0n ? all : `i make ${formatAmount(share)} % , ${size} usd per trade`;
+    },
+  );
+  // "Two deviations under the 50 day is where I start buying TON": the rule stands before the order.
+  s = s.replace(
+    /(?<=^|[.;|] )([^.;|,]{8,90}) is where i (?:(?:start|begin|like to|usually) )*(buy|buying|short|shorting|sell|selling|get in|go long|go short)(?= )/g,
+    (_, rule: string, order: string) => `when ${rule} , ${order.replace(/ing$/, '')}`,
+  );
+  // "Any coin, let's say Solana, has ..." is about Solana.
+  s = s.replace(
+    /\b(?:any|a|some|whatever|which|what) (?:big |random |alt |meme )?(?:coin|altcoin|alt|token)s?(?: [a-z]+){0,4} [;,] (?:lets (?:say|use|take|do)|say|maybe|try|like|for example|eg|yeah)(?: lets (?:do|say|use))? ([\uE000a-z0-9]+)(?: [;,])?(?= )/g,
+    '$1',
+  );
+  // "Close < entry * 0.97" is a stop of 3%, and "entry * 1.09" a target of 9%.
+  s = s.replace(
+    /(?:(?:the )?(?:close|price) )?(?:< |> |at |= |: )*entry(?: price)? times (0|1)\.(\d{1,4})(?!\d)/g,
+    (_, whole: string, part: string) => {
+      const size = parseAmount(`0.${part}`);
+      const off = whole === '1' ? size : parseAmount('1') - size;
+      return `${whole === '1' ? 'profit' : 'loss'} ${formatAmount(off * 100n)} %`;
+    },
+  );
+  s = s
+    // Whoever sells everything has it, and buying back is how the next trade begins.
+    .replace(/(?<=\bsell (?:everything|it all|all of it|my (?:position|coins|bag|\uE000\w+))\b.*)\bbuy (?:it )?back(?: in)?\b/gs, 'buy')
+    // "As long as" is no "long", "holds below 30" holds no position, and "out of oversold" leaves no trade.
+    .replace(/(?<!\btwice |\btimes |\d )\b(?:as|so) long as\b/g, 'while')
+    .replace(
+      /\b(?:holds?|holding)(?= (?:above|below|under|over(?= (?:the )?(?:\d|vwap))|beneath|underneath|higher than|lower than) )/g,
+      'is',
+    )
+    .replace(
+      /(?<=(?:above|below|over|under) \d+) (?:(?:coming |up )?(?:out of|from)) (?:the )?(?:oversold|overbought)(?: (?:territory|zone|area|levels?|conditions?))?/g,
+      '',
+    )
+    .replace(/\b(?:as )?(?:my |an? |the )?(?:entry|trigger|signal|cue|reason)? ?to the (short|long) side\b/g, 'to go $1')
+    .replace(
+      /\b(volume) (?:spikes|surges|jumps|shoots up|explodes|rises|swells|goes)(?: up)?(?: to)? (?=(?:more than|over|above|at least|greater than|double|twice|\d+(?:\.\d+)? times) )/g,
+      '$1 is ',
+    )
+    .replace(/\b(\d+) (?:(?:consecutive|straight|successive|back to back) )+(higher|lower) (?:candle )?closes?\b/g, '$1 $2 closes in a row')
+    .replace(/\bcrosses to (?=[<>]|above |over |below |under )/g, 'crosses ')
+    .replace(/\baverage true ranges?\b/g, 'atr')
+    .replace(/(?<![\d.:])(\d+)\.0+(?= )/g, '$1')
+    .replace(/\ba price of (\d+(?:\.\d+)?)(?! ?(?:usd|%))/g, '$1 usd')
+    // "At 90% of the high" is 10% below it.
+    .replace(
+      /\b(?:is |at |at most |below |under |or less )*([5-9]\d(?:\.\d+)?) % of (?=(?:the |its |my )*(?:\d+ candle |last |recent )*(?:highest|high|peak|top|average|ema|sma|\d+ (?:ema|sma)))/g,
+      (_, part: string) => `is ${formatAmount(parseAmount('100') - parseAmount(part))} % below `,
+    )
+    // "Friday at 20:00", in whatever order.
+    .replace(
+      /(?:\b(?:at|on) )?(\d\d:\d\d)(?: (?:utc|gmt))?(?: (?:on|every|each|if its|if it is|,))+ (?:a )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b/g,
+      'every $2 at $1 utc',
+    )
+    .replace(/\b(?:only )?(?:on |from )?(?:monday|mon) (?:to|through|thru|till|until|;) (?:friday|fri)(?: only)?\b/g, 'only on weekdays')
+    .replace(/\bonly only on weekdays\b/g, 'only on weekdays')
+    // "At 80,000 or above" says from which side.
+    .replace(
+      /\b(?:(?:when |once |if )?(?:the )?(price) )?(?:(?:is|hits|reaches|gets to|touches|goes to|trades at|at) )+(\d+(?:\.\d+)? usd) (?:or|and) (?:(above|over|higher|more|better|beyond|up)|(?:below|under|lower|less|cheaper|down))\b/g,
+      (_, ...[, level, up]: (string | undefined)[]) => `when price is at or ${up === undefined ? 'below' : 'above'} ${level ?? ''}`,
+    );
+  // "By BTC when ..."
+  s = s.replace(/(^|[.,;|:] )by (?=\uE000|bitcoin|solana|ether|the (?:dip|breakout)|xrp|doge|btc|eth|sol)/g, '$1buy ');
+  return s
+    .replace(/(\d+(?:\.\d+)? %)(?:[ ,]+(?:yeah|yes|so|right))+[ ,]+\1/g, '$1')
+    .replace(new RegExp(`\\b(\\d+(?:\\.\\d+)?) (%|candle|minute|hour|day|week)${TOOK_BACK}(\\d+(?:\\.\\d+)?) \\2`, 'g'), '$3 $2')
+    .replace(
+      new RegExp(`\\b(\\d+) (candle|day|hour|week)((?: [a-z]+){1,2})${TOOK_BACK}(?:the )?(\\d+) \\2(?: (?:ema|sma|ma|average))?`, 'g'),
+      '$4 $2$3',
+    )
+    .replace(/(?<= )(\d+(?:\.\d+)?)-(?=[a-z])/g, '$1 ')
+    .replace(/(?<=[a-z])-(?=[a-z\d])/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** How a person would write words of the reader. */
+export const asWritten = (words: string): string =>
+  unmarked(words)
+    .replace(/ %/g, '%')
+    .replace(/ ([.,;:!?)])/g, '$1')
+    .replace(/\( /g, '(')
+    .replace(/\b(\d+(?:\.\d+)?) usd\b/g, '$$$1')
+    .trim();

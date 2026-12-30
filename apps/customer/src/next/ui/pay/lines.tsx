@@ -6,7 +6,7 @@ import { Sign } from '../columns/kit.tsx';
 import { Line, Title } from '../phone/home.tsx';
 import { Pane } from '../phone/pool.tsx';
 import { useAsksMe, usePay } from './here.ts';
-import { hasPaid, letterOf, moneyOf, needsMe, saysOf, STATE } from './words.ts';
+import { hasPaid, letterOf, moneyOf, needsMe, needsWords, saysOf, STATE } from './words.ts';
 import './pay.css';
 
 export const Face = ({ of, state }: { of: Pick<Payee, 'handle'> | null; state?: 'good' | undefined }): JSX.Element => (
@@ -21,14 +21,14 @@ export const BillBar = ({ x }: { x: PayItem }): JSX.Element => (
     ))}
   </div>
 );
-/** On Home only what waits for an answer. Nothing waits: nothing stands there. */
+/** On Home only what waits for an answer, and what was never sent although they pressed. Neither: nothing stands there. */
 export function PhoneAsks(): JSX.Element | null {
   const all = useAsksMe(),
     pay = usePay();
   if (!pay || !all.length) return null;
   return (
-    <Pane className="people" needs label="Somebody asks you">
-      <Title {...(all.length > 3 ? { to: { k: 'money' } as const } : {})}>Somebody asks you</Title>
+    <Pane className="people" needs label={needsWords(all)}>
+      <Title {...(all.length > 3 ? { to: { k: 'money' } as const } : {})}>{needsWords(all)}</Title>
       {all.slice(0, 3).map((x) => (
         <PayLine key={x.id} x={x} />
       ))}

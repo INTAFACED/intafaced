@@ -67,7 +67,10 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
     <>
       <div className="spread inkline">
         Price <State of={s} />
-        <Tabs items={['1D', '1W', '1M', '1Y']} value={range} onChange={set} kind="under" />
+        {/* Only these four fixed periods are public. Otherwise the veil reads 1W as one unit of W. */}
+        <span data-open>
+          <Tabs items={['1D', '1W', '1M', '1Y']} value={range} onChange={set} kind="under" />
+        </span>
       </div>
       <button className="pricecard" onClick={open}>
         <div>
@@ -368,7 +371,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
       </div>
       <div className="scroll inkbody" {...box.list}>
         {waits && <WaitCard look={waits} />}
-        {!preview && match?.is === 'market' && (
+        {match?.is === 'market' && (!preview || preview.id === match.market.id) && (
           <PriceCard
             key={match.market.id}
             m={match.market}
@@ -528,7 +531,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
 const ROOMS = [
   ['home', 'Home', ['portfolio', 'start', 'overview', 'dashboard'], 'everything total worth'],
   ['markets', 'Markets', ['prices'], 'coins shares'],
-  ['money', 'Money', ['wallet', 'deposit'], 'withdraw send tax statement bills rent safe savings set aside'],
+  ['money', 'Money', ['wallet', 'deposit'], 'withdraw send taxes statement bills rent safe savings set aside'],
   ['activity', 'Activity', ['profit'], 'history trades orders results journal pnl loss what happened'],
   ['account', 'Account', ['profile'], 'security devices password notices notifications settings'],
 ] as const;

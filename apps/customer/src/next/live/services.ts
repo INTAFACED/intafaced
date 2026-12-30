@@ -460,7 +460,7 @@ export const passkeyHere = {
     const now = keptPasskey.read();
     return 'value' in now && now.value === address.toLowerCase();
   },
-  set: (address: string): void => keptPasskey.set(address.toLowerCase()),
+  set: (address: string): void => void keptPasskey.set(address.toLowerCase()),
 };
 
 const keptAddress = keeper(userId, { visitor: false })<string | null>('made-wallet', null);

@@ -33,6 +33,7 @@ const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 const DAY = 24 * 60 * MINUTE;
 const LOST = { definite: false, reason: 'timeout' } as const;
+const NOT_YET = 'the exchange has not said yet';
 const DUST = a('0.000001');
 
 function numbers(seed: number) {
@@ -114,6 +115,7 @@ class Story {
   /** Several things happen at the same moment, so an answer can be older than what stands now. */
   private isBusy = false;
   private hasDied = false;
+  private death: Death | null = null;
   private isFrozen = false;
   private froze = false;
   private limitNow: Amount | null = null;
@@ -389,8 +391,13 @@ class Story {
     what: string,
     does: () => Promise<T>,
   ): Promise<{ readonly is: T } | { readonly no: string; readonly code: string }> {
+    // Time never stands still between two presses.
+    await this.pass(1);
+    const { death } = this;
     try {
       const answer = await does();
+      // A process that ended in the middle of it answers nobody.
+      if (death?.isDead) throw new Error('TEST: the process ended before it answered');
       this.say(`${what}: ok`);
       return { is: answer };
     } catch (error) {
@@ -498,6 +505,9 @@ class Story {
     if ('no' in answer) return;
     const stored = new Set(answer.is.runs.map((one) => one.runId));
     this.seenAll(answer.is, before);
+    // Whatever could not be read at that moment, an answer means that each of them is stopped.
+    for (const one of this.isBusy ? [] : answer.is.runs)
+      this.must(!one.trades || one.isOnItsWay, `everything was stopped, and ${short(one.runId)} still trades`);
     if (positions === 'close') for (const one of before) if (stored.has(one.asked.runId)) one.closes = true;
   }
 
@@ -640,7 +650,8 @@ class Story {
     if (now + ms < midnight) return this.w.wait(ms);
     this.w.wait(midnight - now);
     this.madeBefore = new Map();
-    for (const one of [null, ...(await this.places())]) this.madeBefore.set(one ?? '', await this.made(one));
+    for (const one of [null, ...(await this.really(() => this.places()))])
+      this.madeBefore.set(one ?? '', await this.really(() => this.made(one)));
     const isLost = this.r.is(0.25);
     if (!isLost) this.midnights.set(midnight, a(String(this.mark)));
     this.say(`midnight${isLost ? ', and nobody has its price' : ''}`);
@@ -720,7 +731,8 @@ class Story {
     if (dies) {
       this.hasDied = true;
       this.say('   (the process dies somewhere in this)');
-      this.on = this.w.process({ death: new Death(r.whole(1, 12), r.one(['before', 'after'] as const)!) });
+      this.death = new Death(r.whole(1, 12), r.one(['before', 'after'] as const)!);
+      this.on = this.w.process({ death: this.death });
     }
     const together = this.isBusy ? r.whole(2, 3) : 1;
     if (this.isBusy) this.say('   (at the same moment)');
@@ -730,6 +742,7 @@ class Story {
     if (dies || r.is(0.05)) {
       this.say('a new process');
       this.on = this.w.process();
+      this.death = null;
       this.hasDied = false;
     }
     this.isUp = true;
@@ -870,6 +883,7 @@ class Story {
     this.say('from here on everything answers');
     if (this.isFrozen) await this.freezes();
     this.on = this.w.process();
+    this.death = null;
     while (this.late.length > 0) {
       if (r.is(0.5)) await this.arrive();
       else this.say(`never arrives: ${keyOf(this.late.pop()!.prepared)}`);
@@ -900,7 +914,11 @@ class Story {
         if ('no' in answer) {
           await this.pass(tries === 0 ? 2 * MINUTE : DAY);
           await this.tick(2);
-        } else await this.sendsHome({ runId: run.asked.runId, sign: answer.is.sign! });
+        } else {
+          await this.sendsHome({ runId: run.asked.runId, sign: answer.is.sign! });
+          // A process that ended while it sent this keeps its place for a minute.
+          if (this.log.at(-1)?.includes(NOT_YET)) await this.pass(2 * MINUTE);
+        }
       }
     }
     await this.pass(2 * MINUTE);

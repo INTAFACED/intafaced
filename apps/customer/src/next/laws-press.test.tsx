@@ -1104,6 +1104,7 @@ const way0 = { back: (n: number) => void opened.push({ back: n }), shut: () => v
 const G = '0x' + '1'.repeat(40);
 const LISTS: Page[] = [
   { k: 'worth' },
+  { k: 'taxes' },
   { k: 'trades' },
   { k: 'place', where: 'trading' },
   { k: 'place', where: 'wallet' },
@@ -2796,6 +2797,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^(AD )?Home\b/, (d) => d['room'] === 'home'],
   [/^Markets$/, any(is('markets'), (d) => d['room'] === 'markets')],
   [/^Trade with it$|^Buy a coin to own$/, is('markets', { buy: true })],
+  [/^For your taxes/, is('taxes')],
   [/^(What you own|Where it lies|What it is made of|Everything you have|Dollars \$|\d+ more\b)/, is('worth')],
   [/^(In the last 24 hours|What moved lately|Your trades and other fees|\d+ earlier|See it under Activity)\b/, is('activity')],
   [/^(What )?[Cc]omes next\b/, any(is('next'), (d) => d['part'] === 'next')],
