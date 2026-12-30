@@ -26,7 +26,11 @@ export const stateOfReview = (page) =>
     };
     const shown = [...document.querySelectorAll('button')].filter((b) => b.checkVisibility() && !b.closest('[inert]'));
     return {
-      desk: !!document.querySelector('.topbar'),
+      deskReview: !!document.querySelector('dialog.review[open]'),
+      homeReview: !!document.querySelector('.form.review')?.checkVisibility(),
+      permissionIn: shown
+        .filter((b) => what(b) === 'Allow trading')
+        .map((b) => (b.closest('dialog.review') ? 'desk' : b.closest('.form.review') ? 'home' : 'other')),
       focus: what(document.activeElement),
       visible: document.visibilityState,
       actions: shown

@@ -53,6 +53,24 @@ async function timing(page) {
   await page.addInitScript(() => {
     const events = [];
     window.deskTrace = events;
+    let appeared;
+    const first = new MutationObserver(() => {
+      if (!document.querySelector('#root .topbar button[aria-label=Scan]')) return;
+      appeared = performance.now();
+      first.disconnect();
+    });
+    first.observe(document, { subtree: true, childList: true });
+    window.addEventListener(
+      'click',
+      (e) => {
+        if (e.target.closest?.('.topbar button')?.ariaLabel !== 'Scan') return;
+        const delay = Math.round(e.timeStamp - appeared);
+        setTimeout(() => {
+          window.scanClick = { delay, prevented: e.defaultPrevented, trusted: e.isTrusted, at: Math.round(e.timeStamp) };
+        }, 0);
+      },
+      true,
+    );
     for (const event of ['pointerdown', 'pointerup', 'click'])
       document.addEventListener(
         event,
@@ -134,12 +152,12 @@ async function cycle(page) {
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
       assert.equal(await button.getAttribute('aria-pressed'), 'true');
     } catch (e) {
-      report('switch failed', label, JSON.stringify(await page.evaluate(() => window.deskTrace)));
+      report('switch failed', label, JSON.stringify(await page.evaluate(() => [window.scanClick, window.deskTrace])));
       throw e;
     }
     ms.push(Date.now() - start);
   }
-  report('Scan Portfolio Execution Pro ms', ms.join(' '));
+  report('Scan Portfolio Execution Pro ms', ms.join(' '), JSON.stringify(await page.evaluate(() => window.scanClick)));
 }
 async function nativeShortcut(page) {
   await page.bringToFront();
@@ -148,7 +166,7 @@ async function nativeShortcut(page) {
     document.addEventListener(
       'keydown',
       (e) => {
-        if (e.isTrusted && e.ctrlKey && e.code === 'KeyK') window.ctrlSeen = true;
+        if (e.isTrusted && e.ctrlKey && e.key.toLowerCase() === 'k') window.ctrlSeen = true;
       },
       true,
     );
@@ -165,29 +183,45 @@ async function nativeShortcut(page) {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -Name Foreground -Namespace Test -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();'
     $active=[Test.Foreground]::GetForegroundWindow()
+    $browser = Get-Process brave | Where-Object {$_.MainWindowHandle -ne [IntPtr]::Zero} | Select-Object -First 1
+    if ($browser) {
+      $app=New-Object -ComObject WScript.Shell
+      [void]$app.AppActivate($browser.Id)
+      Start-Sleep -Milliseconds 350
+      $active=[Test.Foreground]::GetForegroundWindow()
+    }
     if ($active -eq [IntPtr]::Zero -or !(Get-Process brave | Where-Object {$_.MainWindowHandle -eq $active})) {exit 3}
     [System.Windows.Forms.SendKeys]::SendWait('^k')
   `,
     ],
-    { timeout: 12000, windowsHide: true, stdio: 'ignore' },
+    { timeout: 20000, windowsHide: true, stdio: 'ignore' },
   );
   await wait(1000);
   const result = await page.evaluate(() => ({
     received: window.ctrlSeen,
     focused: document.hasFocus(),
-    search: !!document.activeElement?.placeholder?.includes('Search'),
+    search: !!document.querySelector('dialog[open] .cmdPanel input[role=combobox]:focus'),
   }));
   report('Windows Ctrl+K', attempt.status, JSON.stringify(result));
-  if (result.search) await page.keyboard.press('Escape');
-  else if (result.received || (!result.focused && attempt.status === 0)) failures.push('native shortcut did not open search');
+  if (result.search) {
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open] .cmdPanel').waitFor({ state: 'hidden' });
+  } else if (result.received || (!result.focused && attempt.status === 0)) failures.push('native shortcut did not open search');
 }
 async function checkKeys(page) {
   const at = Date.now();
   await page.keyboard.press('Control+k');
-  await page.waitForFunction(() => document.activeElement?.placeholder?.includes('Search'));
-  report('Ctrl+K ms', Date.now() - at);
+  // A signed-in person's empty search shows a question. The words are different for a visitor.
+  const input = page.locator('dialog[open] .cmdPanel input[role=combobox]:focus');
+  await input.waitFor({ timeout: 6000 });
+  report('Ctrl+K ms', Date.now() - at, 'search hint', await input.evaluate((el) => el.placeholder.includes('Search')));
+  await page.keyboard.type('ETH');
+  await page.waitForFunction(() => document.querySelector('dialog[open] .cmdPanel input[role=combobox]:focus')?.value === 'ETH', null, {
+    timeout: 5000,
+  });
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.activeElement?.placeholder?.includes('Search'));
+  if (await page.locator('dialog[open] .cmdPanel').isVisible()) await page.keyboard.press('Escape');
+  await page.locator('dialog[open] .cmdPanel').waitFor({ state: 'hidden', timeout: 5000 });
 }
 
 async function session(page, minutes) {
@@ -202,9 +236,15 @@ async function session(page, minutes) {
   let turns = 0,
     priorFrames = 0;
   for (;;) {
-    await cycle(page);
-    await checkKeys(page);
-    await chart(page);
+    try {
+      await cycle(page);
+      await checkKeys(page);
+      await chart(page);
+    } catch (e) {
+      report('session failure', turns + 1, ...trace(e), JSON.stringify(await stateOfReview(page)));
+      failures.push('session controls ' + (turns + 1));
+      await page.keyboard.press('Escape');
+    }
     const sample = await page.evaluate(() => ({
       doc: document.visibilityState,
       heapMiB: Math.round(performance.memory.usedJSHeapSize / 1048576),
@@ -253,7 +293,7 @@ async function firstTrade(page, ask, home) {
     await page.keyboard.press('Enter');
     const scope = page.locator(home ? '.form.review:visible' : 'dialog.review[open]');
     const allow = scope.getByRole('button', { name: /^(Allow trading|Allow stops|Agree to the fee)/, disabled: false });
-    const confirm = scope.getByRole('button', { name: home ? /^Hold to long BTC/i : /^Confirm long/i, disabled: false });
+    const confirm = scope.getByRole('button', { name: home ? /^Hold to long BTC/i : /^Confirm buy BTC/i, disabled: false });
     const actions = new Set();
     for (;;) {
       stage = 'permission or confirmation';
@@ -265,6 +305,13 @@ async function firstTrade(page, ask, home) {
       assert.ok(label && !actions.has(label));
       actions.add(label);
       report('before', label, 'submits', submits, JSON.stringify(await stateOfReview(page)));
+      if (label === 'Allow trading' && (await page.evaluate(() => document.activeElement === document.body))) {
+        await page.keyboard.press('Enter');
+        await wait(1800);
+        report('plain Enter before Tab', submits, JSON.stringify(await stateOfReview(page)));
+        await flat();
+        if (submits > 0) continue;
+      }
       stage = 'tab to ' + label;
       let tabs = 0;
       while (!(await target.evaluate((b) => b === document.activeElement)) && tabs < 16) {
@@ -330,12 +377,32 @@ async function run(test, dimensions) {
       await page.bringToFront();
       await timing(page);
       await load(page);
-      await cycle(page);
-      await checkKeys(page);
-      await nativeShortcut(page);
-      for (let i = 0; i < 3; i++) {
-        await page.goto(pro, { waitUntil: 'domcontentloaded' });
+      try {
         await cycle(page);
+      } catch (e) {
+        report('cold switch error', ...trace(e));
+        failures.push('cold switch ' + width);
+      }
+      await nativeShortcut(page);
+      try {
+        await checkKeys(page);
+      } catch (e) {
+        report('Ctrl+K error', ...trace(e));
+        failures.push('Ctrl+K ' + width);
+      }
+      // A real reload has no film parameters. Compare the same first press on both paths.
+      for (const entry of ['reload', 'film', 'reload', 'film', 'reload', 'film', 'film+500ms']) {
+        report('entry', entry);
+        if (entry === 'reload') await page.reload({ waitUntil: 'domcontentloaded' });
+        else await page.goto(pro, { waitUntil: 'domcontentloaded' });
+        await page.locator('#root .topbar button[aria-label=Scan]').first().waitFor();
+        if (entry === 'film+500ms') await wait(500);
+        try {
+          await cycle(page);
+        } catch (e) {
+          failures.push('first switch ' + width + ' ' + entry);
+          report('first switch error', entry, ...trace(e));
+        }
       }
     } else {
       const person = {
