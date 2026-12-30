@@ -1,5 +1,5 @@
 t = await home('laptop'); page = t.page;
-await page.getByRole('button',{name:'Your account'}).first().click({timeout:10000}).catch(async e=>{print(e.message.slice(0,200)); await page.getByText('Your account',{exact:true}).first().click();});
-await new Promise(r=>setTimeout(r,2500));
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(Boolean).join(' | ').slice(0,1500));
-await t.snap('account');
+await page.getByRole('button',{name:'Your account'}).first().click(); await new Promise(r=>setTimeout(r,2000));
+await page.getByRole('button',{name:/The money here/}).click(); await new Promise(r=>setTimeout(r,2500));
+print((await page.locator('body').innerText()).replace(/\n+/g,' / ').match(/You have .{0,700}/)?.[0]);
+await t.snap('begin');
