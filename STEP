@@ -1,7 +1,7 @@
-await globalThis.two.close().catch(()=>{});
 t = await home('phone'); page = t.page; page.setDefaultTimeout(8000);
-await t.go('/home'); await t.draws(5);
-await page.getByRole('button',{name:/^Wallet orders/}).first().click(); await t.draws(10);
-await t.snap('50-orders-phone');
-print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500));
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,40)).filter(x=>/ETH|away|Stop|order|Take|Allow/i.test(x)).slice(0,12));
+await t.snap('51-orders-phone');
+if (!(await page.getByRole('button',{name:/Buy ETH for \$100 at \$1,200 Its permission/}).count())) { await page.getByRole('button',{name:/^Wallet orders/}).first().click(); await t.draws(8); }
+await page.getByRole('button',{name:/Buy ETH for \$100 at \$1,200 Its permission/}).first().click(); await t.draws(8);
+await t.snap('52-order-phone');
+const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(a.slice(-700));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,30)).filter(x=>/Stop|Take|Cancel|back|Hold|Call/i.test(x)).slice(0,10));
