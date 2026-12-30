@@ -13,6 +13,7 @@ import { must } from '../must.js';
 import { stopPoint } from '../stop-point.js';
 import { transact, type Db } from '../store/db.js';
 import { orderViews } from '../store/views.js';
+import { isAway, oneAtATime, putAway } from './begun.js';
 import { marketValue, pairOf, refuseOffMarket, type Pair } from './market.js';
 
 /** CoW's own limits: https://github.com/cowprotocol/services, `order_validation.rs`. */
@@ -49,16 +50,22 @@ export const needs = (orders: readonly { sell_token: Address; sell_units: string
 
 /**
  * The signed orders of a wallet that are over without a trade, as far as we have read, and those that we turned down: their permission was given before we
- * said no. `over`: when. `ruled_out`: the block in which its owner ended it on the chain.
+ * said no. The same goes for those that were begun and never came. `over`: when. `ruled_out`: the block in which its owner ended it on the chain. `never`: it was
+ * never placed.
  */
-type Over = { uid: Hex; sell_token: Address; sell_units: string; over: bigint; ruled_out: bigint | null };
+type Over = { uid: Hex; sell_token: Address; sell_units: string; over: bigint; ruled_out: bigint | null; never: boolean };
 const MOST_OVER = 60;
+const MOST_NEVER = 30;
 const overWithoutTrade = async (db: Db, wallet: Address): Promise<Over[]> => db`
-  (SELECT o.uid, o.sell_token, o.sell_units::text AS sell_units, o.valid_to AS over, (SELECT max(i.block_number) FROM invalidated i WHERE i.uid = o.uid) AS ruled_out
+  (SELECT o.uid, o.sell_token, o.sell_units::text AS sell_units, o.valid_to AS over, (SELECT max(i.block_number) FROM invalidated i WHERE i.uid = o.uid) AS ruled_out, false AS never
    FROM signed_orders o WHERE o.wallet = ${wallet} AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.uid = o.uid) ORDER BY o.created_at DESC LIMIT 500)
   UNION ALL
-  SELECT t.uid, t.sell_token, t.sell_units::text, t.at_time - 1, NULL FROM turned_down t
-  WHERE t.wallet = ${wallet} AND NOT EXISTS (SELECT 1 FROM signed_orders o WHERE o.uid = t.uid)`;
+  SELECT t.uid, t.sell_token, t.sell_units::text, t.at_time - 1, NULL, true FROM turned_down t
+  WHERE t.wallet = ${wallet} AND NOT EXISTS (SELECT 1 FROM signed_orders o WHERE o.uid = t.uid)
+  UNION ALL
+  SELECT b.id, b.sell_token, b.sell_units::text, b.began_at - 1, NULL, true FROM begun b
+  WHERE b.wallet = ${wallet} AND b.kind IN ('swap', 'limit') AND NOT EXISTS (SELECT 1 FROM signed_orders o WHERE o.uid = b.id)
+    AND NOT EXISTS (SELECT 1 FROM turned_down t WHERE t.uid = b.id)`;
 /** All that the newest of these leave, one after the other. */
 const sums = (of: readonly Over[]): bigint[] => {
   const all = [0n];
@@ -79,7 +86,10 @@ export async function mayBeOthers(
   const block = (o: Over): bigint => o.ruled_out ?? 1n << 62n;
   const ruledOut = all.filter((o) => o.ruled_out !== null || cancelled.has(o.uid)).sort((a, b) => Number(block(b) - block(a)));
   const ranOut = all.filter((o) => !ruledOut.includes(o) && o.over < now).sort((a, b) => Number(b.over - a.over));
-  const [one, other] = [sums(ruledOut), new Set(sums(ranOut))];
+  const [one, over] = [sums(ruledOut), sums(ranOut.filter((o) => !o.never))],
+    // Nothing counts one that was never placed as needed, so the next permission no longer holds its part. That leaves one of them at the most, if any.
+    never = [0n, ...ranOut.filter((o) => o.never).map((o) => BigInt(o.sell_units))].slice(0, MOST_NEVER),
+    other = new Set(over.flatMap((left) => never.map((units) => left + units)));
   return !one.some((left) => other.has(spare - left));
 }
 
@@ -145,15 +155,19 @@ export async function draftOrder(
   const { open: before, cancelled } = await mayTradeAt(app, wallet, head);
   if (before.filter((o) => o.open).length >= MOST_OPEN) throw tooMany();
 
-  const order = orderOf({
-    sellToken: sell.address,
-    buyToken: buy.address,
-    wallet,
-    sellUnits,
-    buyUnits,
-    validTo: Number(time) + input.validForSeconds,
-    appData: orderAppData(app.settings.fee).hash,
-  });
+  const endsAt = (validTo: number): CowOrderWire =>
+    orderOf({
+      sellToken: sell.address,
+      buyToken: buy.address,
+      wallet,
+      sellUnits,
+      buyUnits,
+      validTo,
+      appData: orderAppData(app.settings.fee).hash,
+    });
+  let order = endsAt(Number(time) + input.validForSeconds);
+  // The same order in the same block has the same number, and one that was put away is never taken. So this one lasts a second longer.
+  for (let n = 1; n <= MOST_OPEN && (await isAway(app.sql, wallet, orderUid(order, wallet))); n += 1) order = endsAt(order.validTo + 1);
   const steps: Step[] = [];
   const allowed = await app.chain.allowance(sell.address, { owner: wallet, spender: COW.vaultRelayer.address }, head.hash);
   const [open, spare] = [needs(before, sell), allowed - needs(before, sell)];
@@ -271,7 +285,8 @@ async function takeOrder(
 
   await transact(app.sql, async (tx) => {
     // One wallet at a time, or two orders sent at once could both be the tenth.
-    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`onchain_desk:${wallet}`}, 0))`;
+    await oneAtATime(tx, wallet);
+    if (await isAway(tx, wallet, uid)) throw putAway();
     // The same order may have come a moment ago, and then it is one of those that count.
     const [here] = await tx`SELECT 1 FROM signed_orders WHERE uid = ${uid}`;
     if (here) return;

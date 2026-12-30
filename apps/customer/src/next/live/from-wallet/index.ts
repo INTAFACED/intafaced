@@ -6,6 +6,7 @@
  */
 import type { CowOrderWire } from '@intafaced/onchain-desk-contract';
 import {
+  begun as begunSchemas,
   desk as deskSchemas,
   type DeskView,
   type QuoteView,
@@ -61,8 +62,11 @@ import {
   coinsOf,
   DOLLARS,
   FINAL_MS,
+  askOf,
+  halfWay,
   itemsOf,
   networkOf,
+  ofBegun,
   ofOrder,
   ofPlan,
   permitsOf,
@@ -94,6 +98,8 @@ const READS = 50;
 const COUNTED_SOON = 4;
 const LOOK_MS = 1_500;
 const LOOKS = 120;
+/** So often it is looked up whether a transaction can still arrive: after half a minute, and then again. */
+const ARRIVES_EVERY = 20;
 /** For so long nothing is offered after a lost answer. That it can't trade twice rests on the order's number and never on this. */
 const SETTLES_MS = 20_000;
 const LATE_MS = 10 * 60_000;
@@ -141,6 +147,10 @@ export interface Going {
   readonly refused?: string;
   /** When the network wrote down that this one can never trade. */
   readonly ruledOut?: number;
+  /** The one that it goes on with, from before a sign-out or from another device. That one is put away before anything of this one goes out. */
+  readonly instead?: string;
+  /** It went on with one, so a no in the wallet doesn't put it away: a permission may be there already. */
+  readonly resumed?: true;
 }
 export interface FromWalletDeps {
   readonly api: () => ApiClient;
@@ -215,6 +225,14 @@ const OTHER_TAB = no(
 const HALTED = no(
   'next.halted',
   'You stopped something or took a permission away in another tab meanwhile, so this went no further. Look at your orders first. Then order it if you still want it.',
+);
+const NEVER_CAME = no(
+  'next.never_arrived',
+  'The network doesn’t have this transaction any more, so it never took effect and cost nothing. Do it again if you still want it. It can go in only once.',
+);
+const REPLACED = no(
+  'next.replaced',
+  'Another transaction of your wallet went in instead of this one, so this one never took effect. Do it again if you still want it.',
 );
 const PUT_AWAY = no('next.put_away', 'You put this away in another tab meanwhile, so nothing was ordered.');
 const JUST_CAME = no(
@@ -409,10 +427,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     // The transaction that makes it went out, so it can be there already. The list says it once the service has counted that far.
     if (!g.order && last && (last.done || last.hash !== null || last.nonce !== null))
       return last.done && Date.now() < g.at + LATE_MS ? item('getting ready', null) : item('unsure', null, ['go on']);
-    return item(over ? 'ended' : 'half way', null, over ? ['drop'] : ['go on', 'drop']);
+    return over ? item('ended', null, ['drop']) : item('half way', halfWay(g.steps.some((x) => x.done)), ['go on', 'drop']);
   };
   const items = live(whose, (get): Answer<readonly WalletOrder[]> => {
-    const [d, m, open] = [desk(get), mine(get), goings(get)];
+    const [d, m, open] = [desk(get), mine(get), goings(get), get(busyNow)];
     const own = open.map((g) => itemOfGoing(get, g, has(d) ? d.value : null));
     const alone = (late: boolean): Answer<readonly WalletOrder[]> => ({
       value: sorted(own),
@@ -424,9 +442,15 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const v = m.value.view;
     if (!has(v)) return own.length ? alone(true) : v;
     const listed = itemsOf(d.value, v.value, Date.now()),
-      there = new Set(listed.map((x) => x.id.toLowerCase()));
+      there = new Set(listed.map((x) => x.id.toLowerCase())),
+      mine_ = own.filter((x) => !there.has(x.id.toLowerCase())),
+      // What this browser knows of it is more than what the service was told.
+      known = new Set([...mine_, ...listed].map((x) => x.id.toLowerCase())),
+      left = v.value.begun.flatMap((b) =>
+        known.has(b.id.toLowerCase()) || awayHere.has(b.id.toLowerCase()) ? [] : ofBegun(d.value, v.value, b),
+      );
     return {
-      value: sorted([...own.filter((x) => !there.has(x.id.toLowerCase())), ...listed]),
+      value: sorted([...mine_, ...left, ...listed]),
       at: v.at,
       ...(v.late || v.value.late ? { late: true } : {}),
     };
@@ -861,7 +885,14 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   }
   const idsOf = (v: WalletView): string[] => [...v.orders.map((o) => o.uid), ...v.plans.map((p) => p.id)].map((id) => id.toLowerCase());
   /** What this page shows, what is only on its way included. */
-  const listed = (): string[] => [...(valueOf(items.read()) ?? []), ...kept()].map((x) => x.id.toLowerCase());
+  const listed = (): string[] =>
+    [...(valueOf(items.read()) ?? []).filter((x) => !leftBehind(x.id)), ...kept()].map((x) => x.id.toLowerCase());
+  /** It is listed because it was begun, and not because it is there. Should it arrive now, that is news. */
+  const leftBehind = (id: string): boolean => {
+    const [user, at] = [userId.read(), address.read()],
+      v = user !== null && at !== null ? viewOf(user, at).read().data : null;
+    return !goingOf(id) && (v?.begun.some((b) => same(b.id, id)) ?? false);
+  };
   /** An order that nobody has seen here yet. The page reads its list again then, and shows it. */
   const cameIn = (v: WalletView, seen: ReadonlySet<string>): boolean => {
     const is = idsOf(v).some((id) => !seen.has(id));
@@ -1029,6 +1060,28 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     }
     return CANT_TELL;
   }
+  /** `gone`: the network has it no more. `replaced`: another transaction of this wallet went in with its number. Whatever isn't certain still waits. */
+  async function fateOf(
+    node: Node,
+    wallet: string,
+    { hash, nonce }: { hash: string; nonce: number | null },
+  ): Promise<'waits' | 'gone' | 'replaced'> {
+    const used = await count(node, wallet, 'latest');
+    if (used === null || nonce === null) return 'waits';
+    // Asked after the count: one that went in before that has its receipt by now.
+    const [known, receipt] = await Promise.all([
+      node('eth_getTransactionByHash', [hash]).catch(() => undefined),
+      node('eth_getTransactionReceipt', [hash]).catch(() => undefined),
+    ]);
+    if (known !== null || receipt !== null) return 'waits';
+    return used > nonce ? 'replaced' : 'gone';
+  }
+  /** Whether what this one does is done already. Not known is no. */
+  async function isThere(node: Node, { step, placed }: GoingStep): Promise<boolean> {
+    if (!placed) return (await stillRight(node, step)) === false;
+    const says = await node('eth_call', [placed, 'latest']).catch(() => null);
+    return typeof says === 'string' && /^0x0{63}1$/.test(says);
+  }
   /** Sends one transaction and waits until it is in a block. `was`: what is known of it from before; `tell`: keeps what is learned, before it goes on. */
   async function sendStep(
     desk: DeskView,
@@ -1100,6 +1153,18 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         tell({ ...one, nonce: null, hash: null });
         return { is: 'no', why: no('next.reverted', 'The network turned it down. Its fee was paid, and nothing was ordered.') };
       }
+      // Not every transaction arrives. Whether this one still can is asked now and then, so nobody waits for one that never comes.
+      const fate = n % ARRIVES_EVERY === ARRIVES_EVERY - 1 ? await fateOf(node, wallet, { hash, nonce }) : 'waits';
+      // A wallet can send the same one once more with a higher fee. Then what it does is there, under another hash.
+      if (fate === 'replaced' && (await isThere(node, one))) {
+        tell({ ...one, nonce, hash, done: true });
+        return { is: 'done', block: null };
+      }
+      if (fate !== 'waits') {
+        // Under the same number it can go in only once, so the same one may go out again. Where another one has that number it needs a new one.
+        tell({ ...one, nonce: fate === 'replaced' ? null : nonce, hash: null });
+        return { is: 'no', why: fate === 'replaced' ? REPLACED : NEVER_CAME };
+      }
       await wait(LOOK_MS);
       const over = gone();
       if (over === OTHER) return { is: 'lost' };
@@ -1147,6 +1212,38 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
 
   const asIs = (why: Refused): Refused => why;
 
+  // ---- told to the service before the first transaction: whoever signs out in the middle finds it again, here or on another device
+  async function begins(g: Going, d: DeskView): Promise<Refused | null> {
+    const pair = pairOf(d, g.ask);
+    if (!pair) return no('next.not_traded', 'This coin can’t be traded from your wallet.');
+    const { ask } = g,
+      said = await sure(() =>
+        post(begunSchemas.begin, `/v1/wallets/${g.wallet}/begun`, {
+          id: g.id,
+          kind: ask.do === 'now' ? 'swap' : ask.do === 'at price' ? 'limit' : ask.do,
+          sellToken: pair.sell.address,
+          buyToken: pair.buy.address,
+          sellAmount: ask.give,
+          parts: ask.do === 'repeat' ? ask.times : 1,
+          everySeconds: ask.do === 'repeat' ? EVERY[ask.every] : null,
+          price: 'price' in ask ? ask.price : null,
+          validForSeconds:
+            ask.do === 'now' ? NOW_FOR : ask.do === 'repeat' ? Math.max(1, Math.round((g.ends - g.at) / 1000)) : ask.days * DAY,
+          endsAt: Math.floor(g.ends / 1000),
+        }),
+      );
+    return said.ok ? null : said.code === 'onchain_desk.put_away' ? PUT_AWAY : refusalOf(said);
+  }
+  /** Put away in this page. What was read of the service a moment ago still names it. */
+  const awayHere = new Set<string>();
+  const putsAway = async (wallet: string, id: string): Promise<Refused | null> => {
+    awayHere.add(id.toLowerCase());
+    const said = await sure(() => post(begunSchemas.away, `/v1/wallets/${wallet}/begun/${id}/away`));
+    if (said.ok) return null;
+    awayHere.delete(id.toLowerCase());
+    return said.code === 'onchain_desk.order_is_there' ? JUST_CAME : refusalOf(said);
+  };
+
   /** Carries a confirmed order on from wherever it stands, and never makes another one. */
   async function carry(user: string, first: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
     let g = keep(first);
@@ -1162,9 +1259,33 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         item: g.id,
         words: 'No answer yet. It may be there already, so don’t order it a second time.',
       };
+      const { instead } = g;
+      if (instead !== undefined) {
+        // First the new one is kept, and then the old one is put away: whatever breaks in between, one of the two is found again.
+        const stays = (await begins(g, d)) ?? (left() ? OTHER : await putsAway(wallet, instead));
+        if (stays) {
+          if (left()) return refuse(OTHER);
+          drop(g.id);
+          void putsAway(wallet, g.id);
+          if (stays === JUST_CAME) again();
+          return refuse(stays);
+        }
+        if (left()) return refuse(OTHER);
+        const { instead: _, ...clean } = g;
+        g = keep(clean);
+      }
       for (const [i, one] of g.steps.entries()) {
         if (one.done) continue;
         const last = !g.order && i === g.steps.length - 1;
+        // Asked again before the one that places it: it may have been put away on another device.
+        if (one.nonce === null && !gone()) {
+          const why = await begins(g, d);
+          const goesOn = why === null || (i > 0 && why !== PUT_AWAY);
+          if (!goesOn) {
+            if (why === PUT_AWAY || i === 0) drop(g.id);
+            return refuse(why);
+          }
+        }
         say?.(
           last
             ? 'Your wallet asks to place it. That costs a network fee.'
@@ -1184,7 +1305,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         if (sent.is === 'lost') return nobodyKnows;
         if (sent.is === 'no') {
           const out = sent.why !== PUT_AWAY && g.steps.some((x) => x.done || x.nonce !== null);
-          if (!out && !left()) drop(g.id);
+          if (!out && !left() && !g.resumed) {
+            drop(g.id);
+            void putsAway(wallet, g.id);
+          }
           return refuse(sent.why, out ? g.id : undefined);
         }
       }
@@ -1237,6 +1361,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       const why = refusalOf(answer);
       // Something that passes: the order stays here with its signature. A no for good ends it: it goes to nobody a second time.
       keep((answer.status ?? 0) >= 500 || answer.status === 429 ? { ...g, never: true } : { ...g, order: null, refused: why.words });
+      if (g.steps.length && !((answer.status ?? 0) >= 500 || answer.status === 429)) void putsAway(wallet, g.id);
       again();
       return refuse(why, g.id);
     } finally {
@@ -1246,17 +1371,23 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   async function send(r: WalletReviewed, agreed: readonly string[], say?: (words: string) => void): Promise<WalletOutcome> {
     const s = sealed.get(r);
     if (!s) return refuse(no('next.review_unknown', 'Review it again. Nothing was sent.'));
-    s.going ??= alone<WalletOutcome>(() => go(r, s, agreed, say), refuse).finally(() => (s.going = null));
+    s.going ??= alone<WalletOutcome>(() => go(r, s, { agreed, say }), refuse).finally(() => (s.going = null));
     return s.going;
   }
-  async function go(r: WalletReviewed, s: Sealed, agreed: readonly string[], say?: (words: string) => void): Promise<WalletOutcome> {
+  interface Pressed {
+    readonly agreed: readonly string[];
+    readonly say?: ((words: string) => void) | undefined;
+    /** The one from before that this goes on with. */
+    readonly instead?: string;
+  }
+  async function go(r: WalletReviewed, s: Sealed, { agreed, say, instead }: Pressed): Promise<WalletOutcome> {
     if (changed(s)) return refuse(OTHER);
     const was = goingOf(s.id);
     if (was) return onward(s.user, was, s.desk, say);
     if (done.has(s.id)) return { result: 'accepted', item: s.id };
     if (Date.now() >= r.until) return refuse(no('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
     if (r.stop) return refuse(no('next.no_fuel', r.stop));
-    if (r.open.length && !agreed.includes(ORDER_ANYWAY))
+    if (r.open.some((x) => x.id !== instead) && !agreed.includes(ORDER_ANYWAY))
       return refuse(no('next.one_is_open', 'The same order from before has no answer yet. Look at that one first. Nothing was sent.'));
     const came = await sinceReview(s, r.ask.do === 'repeat' || r.ask.do === 'stop');
     if (came) return refuse(came);
@@ -1291,6 +1422,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         })),
         order,
         sentAt: null,
+        ...(instead === undefined ? {} : { instead, resumed: true as const }),
       },
       s.desk,
       say,
@@ -1438,13 +1570,20 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       x = (valueOf(items.read()) ?? []).find((one) => one.id === id);
     if (user === null || !x || !x.may.includes(what)) return GONE;
     if (what === 'drop') {
+      const wallet = g?.wallet ?? address.read(),
+        said = wallet === null ? null : putsAway(wallet, id);
       drop(id);
-      return { ok: true };
+      works(id, true);
+      const no = await said;
+      works(id, false);
+      again();
+      // Here it is gone either way. One that only the service knows of is still there when that didn't hear it.
+      return no && (!g || no === JUST_CAME) ? no : { ok: true };
     }
     const r = await ready();
     if ('refused' in r) return r;
     if (what === 'go on') {
-      if (!g) return GONE;
+      if (!g) return goesOnWith(r, id);
       if (g.wallet !== r.wallet) return no('next.other_wallet', 'This was ordered with another wallet. Open that one first.');
       const o = await onward(user, g, r.desk);
       return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
@@ -1478,6 +1617,21 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     again();
     if (!back.ok) return lost(back) ? no('next.no_answer', 'No answer yet. Look here again in a moment.') : refusalOf(back);
     return { ok: true };
+  }
+  /**
+   * Nothing of it is in this browser any more: they signed out in the middle, or it was another device. It is worked out and checked anew from what they
+   * asked for, by the very way a new one goes, and the old one is put away before anything goes out. So there is never more than one of the two.
+   */
+  async function goesOnWith(r: Ready, id: string): Promise<{ ok: true; words?: string } | Refused> {
+    const b = r.view.begun.find((one) => same(one.id, id)),
+      ask = b && askOf(r.desk, b);
+    if (!b || !ask) return GONE;
+    const x = await review(ask);
+    if ('refused' in x) return x;
+    const s = sealed.get(x);
+    if (!s || changed(r)) return OTHER;
+    const o = await go(x, s, { agreed: [], instead: b.id });
+    return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
   }
   const allow = (to: 'needed' | 'nothing') =>
     alone<{ ok: true } | Refused>(

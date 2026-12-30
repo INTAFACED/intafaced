@@ -22,7 +22,7 @@ interface Exported {
 
 // Catches: an amount as a number, or an unlimited approval, that one side of a call takes and the other refuses; the types don't see samples.
 it("every record's samples get the same verdict from its zod schema and from its JSON export", () => {
-  expect(ONCHAIN_DESK_PROCEDURES).toHaveLength(20);
+  expect(ONCHAIN_DESK_PROCEDURES).toHaveLength(22);
   const exported = Object.assign(
     {},
     ...Object.values(procedureSchemaFiles(ONCHAIN_DESK_PROCEDURES)).map((text) => JSON.parse(text).procedures),

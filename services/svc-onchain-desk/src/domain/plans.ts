@@ -59,6 +59,7 @@ import {
   type Other,
   type Plan,
 } from '../store/views.js';
+import { begunOf } from './begun.js';
 import { marketValue, pairOf } from './market.js';
 import { mayBeOthers, mayTradeAt, needs, NO_LIMIT, termsOf } from './orders.js';
 
@@ -923,6 +924,10 @@ async function viewAt(
     }),
     orders,
     plans: plans.map((plan) => planView(plan, note(plan))),
+    begun: await begunOf(app, wallet, {
+      now: time,
+      agreed: async (id) => (at === 'stored' ? null : app.chain.planAgreed(account, id, at).catch(() => null)),
+    }),
     elsewhere: shown.map((o) => ({ id: o.id, handler: o.params && getAddress(o.params.handler), transaction: o.tx })),
     notes,
     withoutUs: withoutUs(wallet, accountOrders, at),
