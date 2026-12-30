@@ -1,7 +1,7 @@
-const t0=Date.now();
-await page.getByRole('button',{name:'Yes, test this'}).click();
-let last='';
-for (let i=0;i<100;i++){ await page.waitForTimeout(4000); const s=(await page.locator('main').innerText().catch(()=>page.locator('body').innerText())).replace(/\n/g,' | '); const m=s.match(/[^|]*(Reading|reading|Collecting|collect|later|did not answer|didn.t answer|left|seconds|minute|would have|would be|final check)[^|]*/g); const cur=(m||[]).slice(0,4).join(' // '); if(cur!==last){print(Math.round((Date.now()-t0)/1000)+'s', cur.slice(0,300)); last=cur;} if(/would have|did not answer|try (it )?again later|Tried|Trades \|/i.test(s) && !/Yes, test this/.test(s) && !/Reading|Collecting/.test(s)) break; if(Date.now()-t0>440000) break; }
+const t0=Date.now(); let last='';
+for (let i=0;i<120;i++){ const s=(await page.locator('body').innerText()).replace(/\n/g,' | ');
+  const m=s.match(/(Not all past prices[^|]*|Collecting[^|]*|Reading past[^|]*|[^|]*did not answer[^|]*|[^|]*later[^|]*|What it would have made[^|]*|[^|]*after every cost[^|]*)/g); const cur=(m||[]).slice(0,4).join(' // '); if(cur!==last){print(Math.round((Date.now()-t0)/1000)+'s', cur.slice(0,300)); last=cur;}
+  if(!/Not all past prices|Yes, test this|Collecting/.test(s)) break; if(Date.now()-t0>420000) break; await page.waitForTimeout(4000); }
 print('done', Math.round((Date.now()-t0)/1000)+'s');
 await t.snap('result');
-print((await page.locator('body').innerText()).replace(/\n/g,' | ').slice(0,900));
+print((await page.locator('body').innerText()).replace(/\n/g,' | ').slice(0,1200));
