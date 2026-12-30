@@ -1,7 +1,6 @@
-// Looked at and gone back; the same person on the phone finds nothing of it. The picture says what a way costs.
-await P.form(t, { amount: '5.37', note: 'Lunch' }); await P.till(t, /gets/); await t.snap('review');
-print('picture:', await t.page.locator('button.r-figs').allTextContents());
-await t.page.getByRole('button', { name: /^Back/ }).first().click(); await kit.wait(2500);
-const f = await home('phone'); await f.go('/money'); await kit.wait(3000);
-const people = await kit.squash(f.page.locator('.pane', { hasText: 'People' }).first()); print('phone:', people.slice(0, 260)); print('nothing of it on the phone:', !/5\.37/.test(people)); await f.snap('phone-nothing');
-t = await home('laptop'); P.all.ana = t;
+// How long the wallet beside it is behind "Arrived".
+const card = async () => (await kit.squash(t.page.locator('.wallet').first())).match(/Dollars \$([\d.,]+)/)?.[1];
+await P.form(t, { amount: '5.37', note: 'Lunch' }); print('review:', (await P.till(t, /gets/)).match(/In your wallet[^A-Z]*/)?.[0], 'card', await card()); await P.hold(t);
+const began = Date.now(); let came = null, right = null, was = '';
+for (const end = began + 45000; Date.now() < end && !(came && right); await kit.wait(100)) { const [y, c] = [await P.says(t).catch(() => ''), await card()], s = (Date.now() - began) / 1000; if (!came && /Arrived/.test(y)) { came = s; await t.snap('arrived'); } if (c !== was) print(s, 's card', c); if (!right && was && c !== was) right = s; was = c; }
+print('arrived after', came, 's; wallet right after', right, 's;', P.show(await P.bal())); await t.snap('arrived-later');
