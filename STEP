@@ -1,13 +1,6 @@
 const dlg=async()=> (await page.locator('dialog[open]').allInnerTexts()).join('\n').slice(0,900);
-await page.getByRole('button',{name:'Go back'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Cancel SOL stop'}).click(); await page.waitForTimeout(2500);
-print('=== new review\n'+await dlg()); await t.snap('cancel-new'); await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Cancel all'}).click(); await page.waitForTimeout(2500);
-print('=== cancel all\n'+await dlg()); await t.snap('cancelall-review');
-let sent=[]; page.on('request',r=>{ if(r.method()==='POST' && /order|exchange|submit|cancel/i.test(r.url())) sent.push(r.url().replace(/https?:\/\/[^/]+/,'')); });
-await kit.price('ETH',2795);
-await page.waitForTimeout(4000); print('after ETH fill\n'+await dlg()); await t.snap('cancelall-retired'); print(await page.locator('dialog[open] button').allInnerTexts(), 'posts', sent);
-await page.getByRole('button',{name:'Go back'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Cancel all'}).click(); await page.waitForTimeout(2500);
-print('=== cancel all again\n'+await dlg()); await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-print(await page.getByRole('tab',{name:/^(Open orders|Positions)/}).or(page.getByRole('button',{name:/^(Open orders|Positions)/})).allInnerTexts());
+print(await t.long('BTC',300,{limit:58000,stop:56000}));
+print(await t.long('XRP',300,{limit:2.0,stop:1.9}));
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(()=>{}); await page.waitForTimeout(6000);
+await page.getByRole('tab',{name:/^Open orders/}).or(page.getByRole('button',{name:/^Open orders/})).first().click().catch(()=>{}); await page.waitForTimeout(1500);
+for (const q of ['cancel all stops','cancel stops']) { await page.mouse.click(400,893); await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.press('Control+a'); await page.keyboard.type(q,{delay:15}); await page.waitForTimeout(2000); print('== '+q+'\n'+await dlg()); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(600); }
