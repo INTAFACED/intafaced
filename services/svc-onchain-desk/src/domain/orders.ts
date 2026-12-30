@@ -9,7 +9,6 @@ import { cancellationDigest, cancellationToSign, orderAppData, orderDigest, orde
 import { invalidateCall } from '../cow/plan.js';
 import { Refusal, stillCounting, Unsure } from '../errors.js';
 import { toUnits, wire } from '../money.js';
-import { must } from '../must.js';
 import { stopPoint } from '../stop-point.js';
 import { transact, type Db } from '../store/db.js';
 import { orderViews } from '../store/views.js';
@@ -48,23 +47,18 @@ export const needs = (orders: readonly { sell_token: Address; sell_units: string
   orders.filter((o) => o.sell_token === lower(token.address)).reduce((sum, o) => sum + BigInt(o.sell_units), 0n);
 
 /**
- * The signed orders of a wallet that are over without a trade, as far as we have read, and those that we turned down: their permission was given before we
- * said no. `over`: when. `ruled_out`: the block in which its owner ended it on the chain.
+ * The signed orders of a wallet that ended without a trade, as far as we have read, and those that we turned down: their permission was given before we said
+ * no. `ends`: the first second in which it can't trade any more, because its time is over or its owner ruled it out on the chain, whichever came first.
  */
-type Over = { uid: Hex; sell_token: Address; sell_units: string; over: bigint; ruled_out: bigint | null };
-const MOST_OVER = 60;
-const overWithoutTrade = async (db: Db, wallet: Address): Promise<Over[]> => db`
-  (SELECT o.uid, o.sell_token, o.sell_units::text AS sell_units, o.valid_to AS over, (SELECT max(i.block_number) FROM invalidated i WHERE i.uid = o.uid) AS ruled_out
-   FROM signed_orders o WHERE o.wallet = ${wallet} AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.uid = o.uid) ORDER BY o.created_at DESC LIMIT 500)
+type Ended = { uid: Hex; sell_token: Address; sell_units: string; ends: bigint };
+const MOST_ENDED = 60;
+const endedWithoutTrade = async (db: Db, wallet: Address): Promise<Ended[]> => db`
+  (SELECT o.uid, o.sell_token, o.sell_units::text AS sell_units, LEAST(o.valid_to + 1, i.block_time) AS ends
+   FROM signed_orders o LEFT JOIN invalidated i ON i.uid = o.uid
+   WHERE o.wallet = ${wallet} AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.uid = o.uid) ORDER BY o.created_at DESC LIMIT 500)
   UNION ALL
-  SELECT t.uid, t.sell_token, t.sell_units::text, t.at_time - 1, NULL FROM turned_down t
+  SELECT t.uid, t.sell_token, t.sell_units::text, t.at_time FROM turned_down t
   WHERE t.wallet = ${wallet} AND NOT EXISTS (SELECT 1 FROM signed_orders o WHERE o.uid = t.uid)`;
-/** All that the newest of these leave, one after the other. */
-const sums = (of: readonly Over[]): bigint[] => {
-  const all = [0n];
-  for (const o of of.slice(0, MOST_OVER)) all.push(must(all.at(-1), 'a sum') + BigInt(o.sell_units));
-  return all;
-};
 /**
  * Whether what CoW may take beyond our own orders can be for another app. Each order of ours has its permission set to just what all of them need. So what
  * they leave is what the last of them that ended without a trade would have sold. Any other figure was set by somebody else, and isn't ours to lower.
@@ -74,13 +68,17 @@ export async function mayBeOthers(
   { wallet, token, now, cancelled, spare }: { wallet: Address; token: Token; now: bigint; cancelled: ReadonlySet<string>; spare: bigint },
 ): Promise<boolean> {
   if (spare <= 0n) return false;
-  const all = (await overWithoutTrade(db, wallet)).filter((o) => o.sell_token === lower(token.address));
-  // One that the contract calls ended, and that we have not read yet, is the newest.
-  const block = (o: Over): bigint => o.ruled_out ?? 1n << 62n;
-  const ruledOut = all.filter((o) => o.ruled_out !== null || cancelled.has(o.uid)).sort((a, b) => Number(block(b) - block(a)));
-  const ranOut = all.filter((o) => !ruledOut.includes(o) && o.over < now).sort((a, b) => Number(b.over - a.over));
-  const [one, other] = [sums(ruledOut), new Set(sums(ranOut))];
-  return !one.some((left) => other.has(spare - left));
+  const ended = (await endedWithoutTrade(db, wallet))
+    // One that the contract calls ended, and that we have not read yet, is the newest.
+    .map((o) => (o.ends > now && cancelled.has(o.uid) ? { ...o, ends: now } : o))
+    .filter((o) => o.sell_token === lower(token.address) && o.ends <= now)
+    .sort((a, b) => Number(b.ends - a.ends));
+  let left = spare;
+  for (const o of ended.slice(0, MOST_ENDED)) {
+    left -= BigInt(o.sell_units);
+    if (left <= 0n) return left < 0n;
+  }
+  return true;
 }
 
 /** What the person reads before they sign, and what the order then holds: both are made from the same numbers. */

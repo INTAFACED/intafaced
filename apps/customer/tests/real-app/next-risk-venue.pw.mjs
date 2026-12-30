@@ -42,7 +42,9 @@ function affordable(m, builderBps) {
   const budget = toUnits(risk) * divisor;
   const lots = budget / perLot;
   expect(lots * perLot <= budget && (lots + 1n) * perLot > budget).toBe(true);
-  return { size: fromUnits(lots * lot), loss: round(lots * perLot, cent * divisor) / divisor };
+  // The review rounds a loss up to the cent: it is never shown smaller than it is.
+  const step = cent * divisor;
+  return { size: fromUnits(lots * lot), loss: (((lots * perLot + step - 1n) / step) * step) / divisor };
 }
 
 // Catches sizing from the displayed mark instead of the signed limit, or forgetting either fee when rounding to the next lot.

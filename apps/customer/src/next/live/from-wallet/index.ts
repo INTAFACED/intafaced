@@ -165,8 +165,11 @@ export interface FromWalletDeps {
   readonly again: (...keys: string[]) => void;
   /** `look`: takes what the browser has by now. Another tab of theirs may have written it. */
   readonly goings: Keeps<readonly Going[]> & { look(): void };
-  /** For each wallet, how often something was ended or taken away without waiting for another tab. Whatever order that tab was at goes no further. */
-  readonly halts: Keeps<Readonly<Record<string, number>>> & { look(): void };
+  /**
+   * For each wallet, a word that changes when something was ended or taken away without waiting for another tab. Whatever order that tab was at goes no
+   * further, and neither does it when a sign-out took the word away: no word ever comes a second time.
+   */
+  readonly halts: Keeps<Readonly<Record<string, string>>> & { look(): void };
   /** Does this alone for that wallet, over all tabs of the browser. Null: another one is still at it. */
   readonly alone: <T>(wallet: string, work: () => Promise<T>) => Promise<{ readonly done: T } | null>;
   /** The front door says that its service runs. */
@@ -214,7 +217,7 @@ const OTHER_TAB = no(
 );
 const HALTED = no(
   'next.halted',
-  'You stopped something or took a permission away in another tab meanwhile, so this went no further. Look at your orders first. Then order it if you still want it.',
+  'You stopped something, took a permission away or signed out in another tab meanwhile, so this went no further. Look at your orders first. Then order it if you still want it.',
 );
 const PUT_AWAY = no('next.put_away', 'You put this away in another tab meanwhile, so nothing was ordered.');
 const JUST_CAME = no(
@@ -259,13 +262,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
    * or opened another wallet, nothing is asked again.
    */
   const sure = async <T>(ask: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> => {
-    const [user, wallet] = [userId.read(), address.read()];
+    const who = whoIs();
     let last = await ask();
     for (let n = 0; n < COUNTS && !last.ok; n += 1) {
       const counts = last.code === 'onchain_desk.still_counting';
       if (!counts && (!lost(last) || n >= WAITS_MS.length)) return last;
       await wait(counts ? COUNTS_MS : WAITS_MS[n]!);
-      if (changed({ user, wallet })) return last;
+      if (changed(who)) return last;
       last = await ask();
     }
     return last;
@@ -538,7 +541,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   }
 
   // ---- the review
-  interface Sealed {
+  /** Who began something. `turn`: how often the person had changed by then. */
+  interface Who {
+    readonly user: string | null;
+    readonly wallet: string | null;
+    readonly turn: number;
+  }
+  interface Sealed extends Who {
     readonly user: string;
     readonly wallet: string;
     readonly id: string;
@@ -558,12 +567,19 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const block = lastBlock.get(wallet);
     return block === undefined ? {} : { after: block };
   };
-  interface Ready {
+  interface Ready extends Who {
     readonly user: string;
     readonly wallet: string;
     readonly desk: DeskView;
     readonly view: WalletView;
   }
+  let [turn, person] = [0, userId.read()];
+  userId.watch(() => {
+    if (userId.read() !== person) [turn, person] = [turn + 1, userId.read()];
+  });
+  const whoIs = (): Who => ({ user: userId.read(), wallet: address.read(), turn });
+  /** Whether somebody else is here by now. Whoever signed out and in again meanwhile begins anew as well: what this browser kept for them is gone. */
+  const changed = (who: Who): boolean => userId.read() !== who.user || address.read() !== who.wallet || turn !== who.turn;
   /** Everything an order stands on, or why there can be none. */
   function readyNow(): Ready | Refused {
     const [user, wallet] = [userId.read(), address.read()];
@@ -578,18 +594,18 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (!knownDesk(d.value)) return NOT_THERE;
     if (m.value.is !== 'ready')
       return no('next.wallet_unproven', 'Say first that this wallet is yours. That is one signature, it is free and moves nothing.');
-    return has(m.value.view) ? { user, wallet, desk: d.value, view: m.value.view.value } : away(m.value.view);
+    return has(m.value.view) ? { user, wallet, turn, desk: d.value, view: m.value.view.value } : away(m.value.view);
   }
   /** On a page that has just been opened all of it is still being read. The press waits for that and then goes on, for the same person and wallet. */
   async function ready(): Promise<Ready | Refused> {
-    const [user, wallet] = [userId.read(), address.read()];
+    const who = whoIs();
     let is = readyNow();
     if (is !== READING) return is;
     const off = now.watch(() => undefined);
     try {
       for (let n = 0; n < READS && is === READING; n += 1) {
         await wait(READ_MS);
-        if (changed({ user, wallet })) return OTHER;
+        if (changed(who)) return OTHER;
         is = readyNow();
       }
       return is;
@@ -603,8 +619,6 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (wrong) again();
     return wrong;
   };
-  const changed = ({ user, wallet }: { readonly user: string | null; readonly wallet: string | null }): boolean =>
-    userId.read() !== user || address.read() !== wallet;
 
   async function quoteOf(r: Ready, ask: WalletAsk, sell: string, buy: string) {
     return sure(() =>
@@ -856,7 +870,18 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       until: Date.now() + REVIEW_MS,
     } satisfies Omit<WalletReviewed, symbol>);
     const seen = new Set([...idsOf(r.view), ...listed()]);
-    sealed.set(result, { user: r.user, wallet: r.wallet, id, desk: r.desk, steps, order, account: r.view.account, seen, going: null });
+    sealed.set(result, {
+      user: r.user,
+      wallet: r.wallet,
+      turn: r.turn,
+      id,
+      desk: r.desk,
+      steps,
+      order,
+      account: r.view.account,
+      seen,
+      going: null,
+    });
     return result;
   }
   const idsOf = (v: WalletView): string[] => [...v.orders.map((o) => o.uid), ...v.plans.map((p) => p.id)].map((id) => id.toLowerCase());
@@ -1007,7 +1032,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
    * what this browser knew of it goes with a sign-out. So whatever can't be asked is a no: the wallet is even asked to go to that network, which it has
    * to for this order anyway. Not so without `asks`.
    */
-  async function through(r: Pick<Ready, 'user' | 'wallet' | 'desk'>, asks = true): Promise<Newest | Refused> {
+  async function through(r: Who & Pick<Ready, 'wallet' | 'desk'>, asks = true): Promise<Newest | Refused> {
     let node = deps.node(r.wallet, r.desk.chainId);
     if (!node) {
       // On a page that has just been opened the wallet itself is still being read.
@@ -1112,13 +1137,21 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
    * asleep in the middle of an order, and then it goes out all the same. What that tab was at goes no further once it wakes: it sends nothing more by itself.
    */
   let hands: Promise<unknown> | null = null;
-  const halts = (): Readonly<Record<string, number>> => {
+  const halts = (): Readonly<Record<string, string>> => {
     deps.halts.look();
     return valueOf(deps.halts.read()) ?? {};
   };
-  /** What was counted when this tab got its turn. Null: what this tab is at doesn't stop for another one. */
-  let since: { readonly wallet: string; readonly count: number } | null = null;
-  const halted = (): Refused | null => (since !== null && (halts()[since.wallet] ?? 0) !== since.count ? HALTED : null);
+  /** Another word than any before it, and gives it back. */
+  const halt = (wallet: string): string => {
+    const word = `${Date.now()}-${crypto.randomUUID()}`;
+    deps.halts.set({ ...halts(), [wallet]: word });
+    return word;
+  };
+  /** The word that stood there when this tab got its turn. Null: what this tab is at doesn't stop for another one. */
+  let since: { readonly wallet: string; readonly word: string } | null = null;
+  const halted = (): Refused | null => (since !== null && halts()[since.wallet] !== since.word ? HALTED : null);
+  /** What ends something also waits for its turn behind the others that do, and for them alone: two of them would take the same number for their transactions. */
+  const ending = <T>(wallet: string, work: () => Promise<T>) => deps.alone(`${wallet}.end`, work);
   async function alone<T>(work: () => Promise<T>, said: (why: Refused) => T, ends = false): Promise<T> {
     if (hands) return said(BUSY);
     const it = (async (): Promise<T> => {
@@ -1126,15 +1159,19 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (wallet === null) return work();
       const mine = () => {
         deps.goings.look();
-        since = ends ? null : { wallet, count: halts()[wallet] ?? 0 };
+        since = ends ? null : { wallet, word: halts()[wallet] ?? halt(wallet) };
         return work();
       };
-      const turn = await deps.alone(wallet, mine);
-      if (turn) return turn.done;
+      const turned = await deps.alone(wallet, async () => {
+        // Something may still be ending here that didn't wait for the tab before this one.
+        if (!ends) return (await ending(wallet, async () => undefined)) ? { is: await mine() } : null;
+        return { is: await ((await ending(wallet, mine)) ?? { done: await mine() }).done };
+      });
+      if (turned?.done) return turned.done.is;
       if (!ends) return said(OTHER_TAB);
-      const all = halts();
-      deps.halts.set({ ...all, [wallet]: (all[wallet] ?? 0) + 1 });
-      return mine();
+      const past = () => (halt(wallet), mine());
+      halt(wallet);
+      return ((await ending(wallet, past)) ?? { done: await past() }).done;
     })();
     hands = it.catch(() => null);
     try {
@@ -1148,10 +1185,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   const asIs = (why: Refused): Refused => why;
 
   /** Carries a confirmed order on from wherever it stands, and never makes another one. */
-  async function carry(user: string, first: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
+  async function carry(by: Who, first: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
     let g = keep(first);
     const { wallet } = g,
-      left = () => userId.read() !== user || address.read() !== wallet,
+      left = () => changed({ ...by, wallet }),
       // Put away in another tab: its card is gone from where all tabs keep them. That can't be done any more once what makes the order has gone out.
       putAway = () => !kept().some((x) => x.id === g.id),
       gone = () => (left() ? OTHER : putAway() ? PUT_AWAY : halted());
@@ -1177,7 +1214,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           (next) => {
             const now = { ...g, steps: g.steps.map((x, n) => (n === i ? next : x)) };
             // Once somebody else is signed in, what is kept is theirs. This one was kept before it went out. A permission doesn't bring back what was put away.
-            if (userId.read() === user) g = !last && putAway() ? now : keep(now);
+            if (userId.read() === by.user) g = !last && putAway() ? now : keep(now);
           },
           gone,
         );
@@ -1252,7 +1289,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   async function go(r: WalletReviewed, s: Sealed, agreed: readonly string[], say?: (words: string) => void): Promise<WalletOutcome> {
     if (changed(s)) return refuse(OTHER);
     const was = goingOf(s.id);
-    if (was) return onward(s.user, was, s.desk, say);
+    if (was) return onward(s, was, s.desk, say);
     if (done.has(s.id)) return { result: 'accepted', item: s.id };
     if (Date.now() >= r.until) return refuse(no('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
     if (r.stop) return refuse(no('next.no_fuel', r.stop));
@@ -1273,7 +1310,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       order = { body: s.order.body, signature };
     }
     const o = await carry(
-      s.user,
+      s,
       {
         id: s.id,
         wallet: s.wallet,
@@ -1305,11 +1342,11 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   /** What went out from this page. A second press on the same review is the same order. */
   const done = new Set<string>();
   /** The same order again: first it is asked for by its number, and only what isn't there goes out, with the signature it has. */
-  async function onward(user: string, g: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
+  async function onward(by: Who, g: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
     if (g.refused !== undefined) return refuse(no('next.refused', g.refused), g.id);
     if (g.order && g.sentAt !== null) {
       const its = await orderAt(g.id);
-      if (userId.read() !== user) return refuse(OTHER);
+      if (changed({ ...by, wallet: g.wallet })) return refuse(OTHER);
       if (g.heard || (its.ok && its.data.order)) {
         keep({ ...g, heard: true });
         again();
@@ -1320,7 +1357,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     }
     if (Date.now() >= g.ends)
       return refuse(no('next.over', 'Its time is over, so it can’t trade any more. Order it anew if you still want it.'), g.id);
-    return carry(user, g, d, say);
+    return carry(by, g, d, say);
   }
 
   // ---- what can be done about it later
@@ -1446,7 +1483,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (what === 'go on') {
       if (!g) return GONE;
       if (g.wallet !== r.wallet) return no('next.other_wallet', 'This was ordered with another wallet. Open that one first.');
-      const o = await onward(user, g, r.desk);
+      const o = await onward(r, g, r.desk);
       return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
     }
     if (x.do === 'repeat' || x.do === 'stop') {
@@ -1563,14 +1600,15 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     );
 
   async function prove(): Promise<{ ok: true } | Refused> {
-    const [user, wallet] = [userId.read(), address.read()],
+    const who = whoIs(),
+      { user, wallet } = who,
       d = desk((one) => one.read());
     if (user === null) return no('next.signed_out', 'Sign in first.');
     if (wallet === null) return no('next.no_wallet', 'Open your wallet first.');
     if (!has(d)) return no('next.from_wallet_away', AWAY);
     if (!knownDesk(d.value)) return NOT_THERE;
     const p = await sure(() => post(deskSchemas.proof, `/v1/wallets/${wallet}/proof`));
-    if (changed({ user, wallet })) return OTHER;
+    if (changed(who)) return OTHER;
     if (!p.ok) return refusalOf(p);
     const { at } = p.data;
     const typedData = proofToSign({ person: user.toLowerCase(), wallet: wallet as Hex, at });
@@ -1578,7 +1616,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       return no('next.order_differs', 'What has to be signed does more than say whose wallet this is. Nothing was signed.');
     const signature = await signed(typedData, d.value.chainId);
     if (typeof signature !== 'string') return no(signature.refused, signature.words.replace('Nothing was ordered.', 'Nothing changed.'));
-    if (changed({ user, wallet })) return OTHER;
+    if (changed(who)) return OTHER;
     const done = await sure(() => post(deskSchemas.linked, `/v1/wallets/${wallet}/prove`, { at, signature }));
     deps.again(linkedKey(user));
     return done.ok ? { ok: true } : refusalOf(done);
