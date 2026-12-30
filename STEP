@@ -1,5 +1,7 @@
-await page.getByRole('button', { name: 'See how it does' }).click(); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: 'Stop it', exact: true }).click(); await page.waitForTimeout(6000);
-await t.snap('g-laptop-stopped');
-let b = await page.locator('body').innerText(); print(b.slice(60,600).replace(/\n+/g,' | '));
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/Stop|Bring|back|Start|Yes/i.test(x)).join(' || ').replace(/\n/g,' '));
+await page.getByRole('button', { name: /^Bring its .* back/ }).click(); await page.waitForTimeout(500);
+await t.go('/'); const seen=[];
+for (let i=0;i<14;i++){ const b = await page.locator('body').innerText(); const m=b.match(/Everything you have\s+(\$[\d,.]+)/); const o=b.match(/Your ideas\s+(\$[\d,.]+)/); const d=b.match(/Dollars in trading\s+(\$[\d,.]+)/); seen.push(`${m?.[1]} d=${d?.[1]} i=${o?.[1]??'-'}`); await page.waitForTimeout(2500); }
+print([...new Set(seen)].join(' ; '));
+await t.go('/money'); await page.waitForTimeout(2000); const b = await page.locator('body').innerText();
+print(b.slice(b.indexOf('Everything you have'), b.indexOf('Trading\nKept')).replace(/\n+/g,' | '), '|| LATELY', b.slice(b.indexOf('What moved lately'), b.indexOf('For your taxes')).replace(/\n+/g,' | '));
+await t.snap('g-laptop-money-back');
