@@ -1,5 +1,6 @@
-await t.go('/money'); await page.waitForTimeout(5000);
+await page.evaluate(() => 0);
+await page.getByRole('button', { name: 'Stop everything' }).click();
+await page.waitForTimeout(3000);
+const b = page.getByRole('button', { name: /Stop|Yes|close/i });
 print((await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(0, 900));
-await t.snap('money');
-await t.go('/lab'); await page.waitForTimeout(4000);
-print((await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(0, 1400));
+print(await b.allInnerTexts());
