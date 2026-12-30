@@ -23,7 +23,7 @@ import { edgeTrust } from '../scripts/edge-public-key.mjs';
 import { slotPorts } from '../scripts/local-test-facts.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { ANVIL_IMAGE, betaUserVenue, outsideAddresses } from './beta-host.mjs';
-import { ROOMS, roomsIn } from './beta-rooms-list.mjs';
+import { ROOMS, onBeta, roomsIn } from './beta-rooms-list.mjs';
 import { partsOf, roomsOnly } from './beta-rooms-parts.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -519,6 +519,9 @@ export function keep(
   };
 }
 
+/** What the beta runs. One that waits (`waitsOnBeta`) is never begun: no build, no role, no tables, no process. */
+export const keepOnBeta = (options, rooms = ROOMS) => onBeta(rooms).map((room) => keep(room, options));
+
 const LOOK_EVERY_MS = 5_000;
 
 function serve() {
@@ -530,7 +533,7 @@ function serve() {
       ...roomsIn().map((room) => room.name),
     ].join('\0');
   const began = mine();
-  const kept = ROOMS.map((room) => keep(room, { paths }));
+  const kept = keepOnBeta({ paths });
   let stopping = null;
   const stop = () => (stopping ??= Promise.all(kept.map((one) => one.stop())).then(() => process.exit(0)));
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, stop);
@@ -544,6 +547,10 @@ function serve() {
 
 async function status() {
   for (const room of ROOMS) {
+    if (room.waitsOnBeta) {
+      console.log(`${room.is}: not on the beta yet: ${room.waitsOnBeta}`);
+      continue;
+    }
     const said = await fetch(`http://${LOOPBACK}:${room.port}/ready`, { signal: AbortSignal.timeout(5_000) }).then(
       async (res) => `${res.status} ${(await res.text()).slice(0, 600)}`,
       (err) => `no answer (${err.cause?.code ?? err.message})`,
