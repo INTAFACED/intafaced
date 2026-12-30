@@ -30,7 +30,7 @@ export function Way({ rows, label, waits = false }: { rows: readonly WayRow[]; l
                 <s style={ends('0', nearest(r.range.least, r.range.most))} />
                 <u style={ends(r.range.least, r.range.most)} />
               </>
-            ) : r.says || !waits ? (
+            ) : r.from !== r.to ? (
               <s style={ends(r.from, r.to)} />
             ) : null}
           </i>

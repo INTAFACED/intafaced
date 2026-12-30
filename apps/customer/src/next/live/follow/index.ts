@@ -12,7 +12,7 @@ import type { FollowExample, FollowLook, FollowNo, FollowPart } from '../../plug
 import type { Reading } from '../services';
 import { live, map, perKey, type Answer, type Get, type Store } from '../store';
 import { DOOR, noOf, OTHER, readable } from './said';
-import { lookOf, rowOf } from './shape';
+import { askedOf, lookOf, rowOf } from './shape';
 
 export interface FollowDeps {
   readonly api: () => Pick<ApiClient, 'scopedRest'>;
@@ -106,7 +106,7 @@ export function createFollow({ api, userId, read, answered, again }: FollowDeps)
     async ask(address, terms, anew) {
       const user = userId.read();
       if (user === null) return NOT_SIGNED_IN;
-      const made = await once(LOOK_CREATE, { body: { address, terms, ...(anew ? { again: true } : {}) } });
+      const made = await once(LOOK_CREATE, { body: { address, terms: askedOf(terms), ...(anew ? { again: true } : {}) } });
       if (userId.read() !== user) return OTHER;
       if (!made.ok) return noOf(made);
       came(user, made.data);

@@ -22,6 +22,7 @@ export const dollars = (of: Dec, plus = false): string => {
 };
 /** What a thing took or spared, without a sign. */
 const size = (of: Dec): string => dollars(abs(of));
+const signed = (of: Dec): string => (sign(round(abs(of), 2, 'floor')) === 0 ? '$0' : `${sign(of) < 0 ? '−' : '+'}${size(of)}`);
 /** A part as percent with one decimal, cut toward zero: "0.3142" is "31.4%". `up`: a loss, never shown smaller than it was. */
 export const percent = (of: Dec, how: { plus?: boolean; up?: boolean } = {}): string => {
   const cut = round(mul(abs(of), '100', how.up ? 'ceil' : 'floor'), 1, how.up ? 'ceil' : 'floor'),
@@ -111,6 +112,7 @@ export const theirsWords = ({ made, onYourMoney }: FollowTrader): string =>
       ? `They themselves lost ${percent(abs(made))}, which is ${size(onYourMoney)} on your money.`
       : `They themselves made ${percent(made)}, which is ${dollars(onYourMoney)} on your money.`;
 
+const LIMITS = (money: Dec): string => `your own limits (at most ${dollars(money)} in each market)`;
 const TOOK: Readonly<Record<FollowStep, string>> = {
   not_followed: 'what they made with money and markets you can’t follow',
   start: 'trades they were in before you came',
@@ -135,6 +137,7 @@ export const usedUp = (a: FollowAnswer): boolean => {
   return a.began !== null && sign(add(a.began, first?.amount ?? '0')) <= 0;
 };
 export interface Reason {
+  readonly step: FollowStep;
   readonly words: string;
   readonly amount: string;
 }
@@ -152,7 +155,11 @@ export function reasonsOf(a: FollowAnswer): { readonly begins: string; readonly 
       )
       .sort((x, y) => cmp(abs(y.amount), abs(x.amount)))
       .slice(0, 2)
-      .map(({ step, amount }) => ({ words: down ? TOOK[step] : SPARED[step]!, amount: size(amount) }));
+      .map(({ step, amount }) => ({
+        step,
+        words: step === 'limits' ? LIMITS(a.money) : down ? TOOK[step] : SPARED[step]!,
+        amount: size(amount),
+      }));
   if (!pulls.length) return null;
   return { begins: down ? 'What you would have missed or paid' : 'What you would have been spared', all: pulls };
 }
@@ -258,12 +265,12 @@ export interface WayRow {
   readonly tone: '' | 'up' | 'down';
 }
 const STEP = (terms: Pick<FollowTerms, 'delaySeconds'>): Readonly<Record<FollowStep, string>> => ({
-  not_followed: 'Money and markets you can’t follow',
-  start: 'Trades from before you came',
-  small: 'Trades too small to copy',
+  not_followed: 'What you can’t follow',
+  start: 'Held before you came',
+  small: 'Too small to copy',
   limits: 'Your own limits',
   later: terms.delaySeconds === 0 ? 'The price of the same moment' : `Being ${late(terms.delaySeconds)} later`,
-  gap: 'Gap between buyers and sellers',
+  gap: 'Gap between buy and sell',
   exchange_fee: 'The exchange’s fee',
   app_fee: 'INTAFACED’s fee',
 });
@@ -276,10 +283,10 @@ export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds'>)
     rows: WayRow[] = [
       {
         key: 'theirs',
-        name: a.trader.made === null ? 'Their trades, one to one' : 'They made',
+        name: a.trader.made === null ? 'Their trades, one to one' : 'Their result',
         from: '0',
         to: begins,
-        says: dollars(begins, true),
+        says: signed(begins),
         tone: toneOf(begins),
       },
     ];
@@ -294,14 +301,14 @@ export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds'>)
         name: names[step],
         from,
         to: at,
-        says: `${sign(amount) < 0 ? '−' : '+'}${size(amount)}`,
+        says: signed(amount),
         tone: toneOf(amount),
       });
     }
   const mine = gainOf(a.between, a.money);
   rows.push({
     key: 'yours',
-    name: 'You would have made',
+    name: 'Your result',
     from: '0',
     to: sub(a.left, a.money),
     range: mine,
@@ -314,21 +321,21 @@ export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds'>)
   }
   return rows;
 }
-/** While it is read: what they made if that is known, and the names of all that will come off it. */
-export function wayAhead(soFar: FollowSoFar | null, terms: Pick<FollowTerms, 'delaySeconds'>): readonly WayRow[] {
+/** Without a result: what they made if that is known, and the names of all that comes off it. `yours`: what stands in place of the result. */
+export function wayAhead(soFar: FollowSoFar | null, terms: Pick<FollowTerms, 'delaySeconds'>, yours = ''): readonly WayRow[] {
   const theirs = soFar?.trader.onYourMoney ?? null,
     names = STEP(terms);
   return [
     {
       key: 'theirs',
-      name: 'They made',
+      name: 'Their result',
       from: '0',
       to: theirs ?? '0',
-      says: theirs === null ? '' : dollars(theirs, true),
+      says: theirs === null ? '' : signed(theirs),
       tone: theirs === null ? '' : toneOf(theirs),
     },
     ...STEPS.map((step): WayRow => ({ key: step, name: names[step], from: '0', to: '0', says: '', tone: '' })),
-    { key: 'yours', name: 'You would have made', from: '0', to: '0', says: '', tone: '' },
+    { key: 'yours', name: 'Your result', from: '0', to: '0', says: yours, tone: '' },
   ];
 }
 /** The lowest and the highest place in the picture, with zero in it. */
@@ -339,9 +346,13 @@ export function reach(rows: readonly WayRow[]): FollowRange {
 
 // ---------------------------------------------------------------- while it is read
 
-export const USUAL = 'It usually takes 2 to 6 minutes.';
 const USUAL_MS = 6 * 60_000;
-export const tookWords = (ms: number): string => (ms > USUAL_MS ? 'This one takes longer than most. It goes on by itself.' : USUAL);
+export const tookWords = (ms: number, before: number): string =>
+  before > 0
+    ? 'Each look usually takes 2 to 6 minutes, and they go one after the other.'
+    : ms > USUAL_MS
+      ? 'It is taking longer than most.'
+      : 'It usually takes 2 to 6 minutes.';
 export const clockOf = (ms: number): string => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -349,16 +360,31 @@ export const clockOf = (ms: number): string => {
 export const waitsWords = (before: number): string =>
   before > 0 ? `${before === 1 ? 'One other look goes' : `${count(before)} other looks go`} first` : 'It is next';
 /** What is certain already, and whose it is. */
-export function certainWords(s: FollowSoFar, now: number): readonly string[] {
-  if (s.trades === 0) return ['No trade of theirs is known in this time.'];
-  const hours = s.lastTradeAt === null ? null : Math.floor((now - s.lastTradeAt) / 3_600_000);
+export const lastWords = (at: number, now: number): string => {
+  const hours = Math.floor((now - at) / 3_600_000);
+  return hours < 1 ? 'within the hour' : hours < 48 ? `${many(hours, 'hour')} ago` : `${many(Math.floor(hours / 24), 'day')} ago`;
+};
+export function certainWords(s: FollowSoFar, now: number): string {
+  if (s.trades === 0) return 'No trade of theirs is known in this time.';
+  const last = s.lastTradeAt === null ? '' : `, the last one ${lastWords(s.lastTradeAt, now)}`;
+  return `${theirsWords(s.trader)} That took ${many(s.trades, 'trade')} on ${many(s.markets, 'market')} since ${day(s.from)}${last}.`;
+}
+/** What is known of a trader about whom nobody can say more. */
+export function knownOf(s: FollowSoFar, now: number): readonly Fact[] {
+  const { made, onYourMoney } = s.trader;
   return [
-    theirsWords(s.trader),
-    `${many(s.trades, 'trade')} on ${many(s.markets, 'market')} since ${day(s.from)}${
-      hours === null
-        ? ''
-        : `, the last one ${hours < 1 ? 'within the hour' : hours < 48 ? `${many(hours, 'hour')} ago` : `${many(Math.floor(hours / 24), 'day')} ago`}`
-    }.`,
+    {
+      name: 'They made themselves',
+      value: made === null ? 'Unknown' : percent(made, { plus: true }),
+      more: onYourMoney === null ? 'the exchange’s record doesn’t say' : `${signed(onYourMoney)} on your money`,
+    },
+    { name: 'Trades still told of', value: count(s.trades), more: `since ${day(s.from)}` },
+    { name: 'Markets', value: count(s.markets), more: 'they traded on' },
+    {
+      name: 'Last trade',
+      value: s.lastTradeAt === null ? 'None' : shortDay(s.lastTradeAt),
+      more: s.lastTradeAt === null ? 'in this time' : lastWords(s.lastTradeAt, now),
+    },
   ];
 }
 
@@ -380,7 +406,7 @@ export function wrongWords(text: string): string | null {
   return 'An address has only digits and the letters a to f after the 0x.';
 }
 export const termsWords = (t: FollowTerms): string =>
-  `${dollars(t.money)}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', joined' : ''}`;
+  `${dollars(t.money)}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', their open trades joined' : ''}${t.size === 'theirs' ? ', as large as theirs' : ''}`;
 export function rowWords(r: FollowRow): { readonly says: string; readonly tone: '' | 'up' | 'down' } {
   if (r.state === 'reading') return { says: r.percent ? `${r.percent}%` : 'Waiting', tone: '' };
   if (r.state === 'failed') return { says: 'Not read', tone: '' };

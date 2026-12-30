@@ -6,7 +6,18 @@ export type Listed = Omit<Look, 'answer'> & { readonly short: Pick<Wire, 'verdic
 
 const at = (instant: string): number => Date.parse(instant);
 const when = (instant: string | null): number | null => (instant === null ? null : at(instant));
-const termsOf = ({ money, days, delaySeconds, atStart }: Look['terms']): FollowTerms => ({ money, days, delaySeconds, atStart });
+/** The most the service takes: larger than anybody may trade on the exchange, so nothing is held back. */
+const NO_LIMIT = '50';
+const termsOf = ({ money, days, delaySeconds, atStart, mostPerMarket }: Look['terms']): FollowTerms => ({
+  money,
+  days,
+  delaySeconds,
+  atStart,
+  size: mostPerMarket === NO_LIMIT ? 'theirs' : 'careful',
+});
+/** As the service takes them. Left out: what it begins with. */
+export const askedOf = ({ size, ...terms }: FollowTerms) =>
+  size === 'theirs' ? { ...terms, mostPerMarket: NO_LIMIT, mostLeverage: NO_LIMIT } : terms;
 const words = (all: readonly { readonly words: string }[]): string[] => all.map((one) => one.words);
 
 export function answerOf(a: Wire): FollowAnswer {
@@ -43,8 +54,10 @@ const soFarOf = (s: NonNullable<Look['soFar']>): FollowSoFar => ({
   lastTradeAt: when(s.lastTradeAt),
   trader: s.trader,
 });
-/** Its trades are read up to this part of the whole, and the prices after it (`services/svc-follow/src/looks.ts`). */
-const PRICES_FROM = 40;
+/** Its trades are read up to the first part of the whole, the prices up to the second, and then it is worked out (`services/svc-follow/src/looks.ts`). */
+const PRICES = { from: 40, until: 95 };
+const atOf = (percent: number): 'waits' | 'trades' | 'prices' | 'result' =>
+  !percent ? 'waits' : percent < PRICES.from ? 'trades' : percent < PRICES.until ? 'prices' : 'result';
 
 export function lookOf(l: Look): FollowLook {
   return {
@@ -55,12 +68,12 @@ export function lookOf(l: Look): FollowLook {
     readAt: when(l.readAt),
     state:
       l.state === 'ready' && l.answer
-        ? { is: 'ready', answer: answerOf(l.answer) }
+        ? { is: 'ready', answer: answerOf(l.answer), anyway: l.soFar && soFarOf(l.soFar) }
         : l.state === 'failed'
           ? { is: 'failed', why: l.why ?? 'Their past could not be read just now. Try again in some minutes.' }
           : {
               is: 'reading',
-              at: !l.progress?.percent ? 'waits' : l.progress.percent < PRICES_FROM ? 'trades' : 'prices',
+              at: atOf(l.progress?.percent ?? 0),
               percent: l.progress?.percent ?? 0,
               before: l.progress?.before ?? 0,
               soFar: l.soFar && soFarOf(l.soFar),

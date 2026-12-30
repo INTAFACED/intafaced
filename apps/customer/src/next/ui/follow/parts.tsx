@@ -1,8 +1,8 @@
 /** The pieces of the room that the desktop and the phone share: the field, the wait, the answer, and what stands beside it. */
-import { useEffect, useId, useRef, useState, type JSX } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { cmp, sub, toPixel } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
-import type { FollowAnswer, FollowExample, FollowLook, FollowRange, FollowState, FollowTerms } from '../../plug/follow.ts';
+import type { FollowAnswer, FollowExample, FollowLook, FollowSoFar, FollowState } from '../../plug/follow.ts';
 import { moneyWrong, type Follow } from './state.ts';
 import {
   apartWords,
@@ -12,15 +12,13 @@ import {
   count,
   day,
   dollars,
-  factsOf,
-  gainOf,
   headOf,
+  knownOf,
   lateWords,
   many,
   OVER,
   partWords,
   QUIET,
-  rangeWords,
   reasonsOf,
   rowWords,
   shortDay,
@@ -35,6 +33,7 @@ import {
   waitsWords,
   wayAhead,
   wayOf,
+  type Fact,
 } from './words.ts';
 import { Way } from './way.tsx';
 
@@ -44,6 +43,7 @@ const DELAYS = [0, 10, 60, 300] as const;
 /** One line: whom, with how much, for how long and how late. Every part of it is a part of the question. */
 export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: boolean }): JSX.Element {
   const id = useId(),
+    [open, unfold] = useState(false),
     { terms: t } = f;
   return (
     <form
@@ -58,7 +58,7 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
         <input
           id={id}
           value={f.text}
-          placeholder={phone ? 'Paste a trader’s address: 0x…' : 'Paste a trader’s public address, 0x…, or the link of a page about them'}
+          placeholder={phone ? 'Paste a trader’s address: 0x…' : 'Paste a trader’s public address: 0x…'}
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
@@ -74,7 +74,13 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
       <button type="submit" className="press" disabled={f.away || f.busy !== null || !f.text.trim()}>
         {f.busy === 'ask' ? 'Asking' : f.isVisitor ? 'Sign in and look' : 'Look'}
       </button>
-      <div className="fo-terms">
+      {phone ? (
+        <button type="button" className="fo-more" aria-expanded={open} aria-controls={`${id}t`} onClick={() => unfold(!open)}>
+          <span>With {termsWords(t)}</span>
+          <b>{open ? 'Done' : 'Change'}</b>
+        </button>
+      ) : null}
+      <div className="fo-terms" id={`${id}t`} hidden={phone && !open}>
         <span className={`fo-money${moneyWrong(t.money) ? ' wrong' : ''}`}>
           <label htmlFor={`${id}m`}>With</label>
           <u>$</u>
@@ -102,6 +108,22 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
           says={(n) => (n === 0 ? 'At once' : n < 60 ? `${n} s later` : `${n / 60} min later`)}
           pick={(delaySeconds) => f.set({ delaySeconds })}
         />
+        <span className="picks" role="group" aria-label="How you would follow">
+          <button
+            type="button"
+            aria-pressed={t.atStart === 'join'}
+            onClick={() => f.set({ atStart: t.atStart === 'join' ? 'leave' : 'join' })}
+          >
+            Join their open trades
+          </button>
+          <button
+            type="button"
+            aria-pressed={t.size === 'theirs'}
+            onClick={() => f.set({ size: t.size === 'theirs' ? 'careful' : 'theirs' })}
+          >
+            As large as theirs
+          </button>
+        </span>
       </div>
       {f.no || f.away ? (
         <p className="fo-no" role="alert">
@@ -156,30 +178,34 @@ export function Examples({ follow: f }: { follow: Follow }): JSX.Element {
   );
 }
 
-/** Whom they look at, when, and what can be done with it. */
+/** Whom they look at, and over which days. */
 export function Whose({ follow: f, look }: { follow: Follow; look: FollowLook }): JSX.Element {
-  const answer = look.state.is === 'ready' ? look.state.answer : null,
-    [sure, ask] = useState(false);
+  const answer = look.state.is === 'ready' ? look.state.answer : null;
   return (
-    <header className="fo-whose">
-      <p>
-        {f.example ? (
-          <b>A made-up trader, to show what you get</b>
-        ) : (
-          <b className="n" title={look.address}>
-            {shortOf(look.address)}
-          </b>
-        )}
-        {answer ? (
-          <span>
-            {shortDay(answer.from)} to {day(answer.until)}, {termsWords(look.terms)}
-          </span>
-        ) : (
-          <span>{termsWords(look.terms)}</span>
-        )}
-      </p>
-      {f.example ? null : sure ? (
-        <span>
+    <p className="fo-who">
+      {f.example ? (
+        <b>A made-up trader, to show what you get</b>
+      ) : (
+        <b className="n" title={look.address}>
+          {shortOf(look.address)}
+        </b>
+      )}
+      <span>
+        {termsWords(look.terms)}
+        {answer ? `, ${shortDay(answer.from)} to ${day(answer.until)}` : ''}
+      </span>
+    </p>
+  );
+}
+/** What can be done with a look. None of it is an order. */
+export function Acts({ follow: f, look }: { follow: Follow; look: FollowLook }): JSX.Element | null {
+  const [sure, ask] = useState(false),
+    answer = look.state.is === 'ready' ? look.state.answer : null;
+  if (f.example) return null;
+  return (
+    <div className="fo-acts">
+      {sure ? (
+        <>
           <em>Delete this trader and all that was read?</em>
           <button type="button" className="press quiet down" disabled={f.busy !== null} onClick={() => void f.forget()}>
             Delete
@@ -187,11 +213,11 @@ export function Whose({ follow: f, look }: { follow: Follow; look: FollowLook })
           <button type="button" className="press quiet" onClick={() => ask(false)}>
             Keep
           </button>
-        </span>
+        </>
       ) : (
-        <span>
+        <>
           {answer ? <Copy answer={answer} /> : null}
-          {look.state.is !== 'reading' ? (
+          {answer ? (
             <button type="button" className="press quiet" disabled={f.busy !== null || f.away} onClick={f.again}>
               Read again
             </button>
@@ -199,9 +225,9 @@ export function Whose({ follow: f, look }: { follow: Follow; look: FollowLook })
           <button type="button" className="press quiet" onClick={() => ask(true)}>
             Delete
           </button>
-        </span>
+        </>
       )}
-    </header>
+    </div>
   );
 }
 function Copy({ answer }: { answer: FollowAnswer }): JSX.Element {
@@ -229,9 +255,20 @@ function Copy({ answer }: { answer: FollowAnswer }): JSX.Element {
 }
 
 /** Both ends in one size, and directly under them why their result and yours are apart. */
-export function Answer({ look, answer: a }: { look: FollowLook; answer: FollowAnswer }): JSX.Element {
+export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: FollowLook; answer: FollowAnswer }): JSX.Element {
   const head = headOf(a),
-    why = reasonsOf(a);
+    why = reasonsOf(a),
+    /** A reason they can change is one press away from being tried. */ tries =
+      f.example || !why
+        ? []
+        : [
+            ...(look.terms.atStart === 'leave' && why.all.some((one) => one.step === 'start')
+              ? [{ says: 'See it with their open trades joined', set: { atStart: 'join' } as const }]
+              : []),
+            ...(look.terms.size === 'careful' && why.all.some((one) => one.step === 'limits')
+              ? [{ says: 'See it without these limits', set: { size: 'theirs' } as const }]
+              : []),
+          ];
   if (a.verdict === 'cannot' || !a.between) {
     const [reason, next] = cannotWords(a.cannot);
     return (
@@ -269,6 +306,11 @@ export function Answer({ look, answer: a }: { look: FollowLook; answer: FollowAn
             .
           </>
         ) : null}
+        {tries.map((one) => (
+          <button key={one.says} type="button" className="fo-try" disabled={f.busy !== null || f.away} onClick={() => f.set(one.set)}>
+            {one.says}
+          </button>
+        ))}
       </p>
       <small>
         {apartWords(look.terms)}
@@ -278,10 +320,10 @@ export function Answer({ look, answer: a }: { look: FollowLook; answer: FollowAn
   );
 }
 /** What stands against the gain, in the size of a figure that counts. */
-export function Facts({ answer }: { answer: FollowAnswer }): JSX.Element {
+export function Facts({ of }: { of: readonly Fact[] }): JSX.Element {
   return (
     <dl className="fo-facts">
-      {factsOf(answer).map((one) => (
+      {of.map((one) => (
         <div key={one.name} className={one.heed ? 'heed' : ''}>
           <dt>{one.name}</dt>
           <dd className="n">{one.value}</dd>
@@ -291,6 +333,8 @@ export function Facts({ answer }: { answer: FollowAnswer }): JSX.Element {
     </dl>
   );
 }
+/** Nobody can say more: what is known all the same, and what would have come off it. */
+export const Anyway = ({ of }: { of: FollowSoFar }): JSX.Element => <Facts of={knownOf(of, useNow(60_000))} />;
 export const Bridge = ({ look, answer }: { look: FollowLook; answer: FollowAnswer }): JSX.Element => (
   <Way rows={wayOf(answer, look.terms)} label="From what they made to what you would have made" />
 );
@@ -305,14 +349,21 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
         <span>{more}</span>
       </li>
     ),
-    prices = s.at === 'prices';
+    sums = s.at === 'result',
+    trades = s.at === 'trades' || s.at === 'waits';
   return (
     <div className="fo-answer reading">
       <h2>
-        {s.at === 'waits' && s.before > 0 ? 'Waiting for a turn' : prices ? 'Reading the prices of that time' : 'Reading their trades'}
+        {s.at === 'waits' && s.before > 0
+          ? 'Waiting for a turn'
+          : trades
+            ? 'Reading their trades'
+            : sums
+              ? 'Working out what would be left'
+              : 'Reading the prices of that time'}
       </h2>
       <p className="fo-lead" role="status">
-        {tookWords(went)} You can leave: it goes on without you, and the answer waits here.
+        {tookWords(went, s.before)} You can leave: it goes on without you, and the answer waits here.
       </p>
       <i
         className="fo-bar"
@@ -327,35 +378,31 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
       <ol className="fo-steps">
         {step(
           'Their trades',
-          prices ? 'done' : 'now',
-          prices && s.soFar
-            ? many(s.soFar.trades, 'trade')
-            : s.at === 'waits'
-              ? waitsWords(s.before)
-              : `${count(look.terms.days)} days of them`,
+          trades ? 'now' : 'done',
+          s.at === 'waits' ? waitsWords(s.before) : s.soFar ? many(s.soFar.trades, 'trade') : `${look.terms.days} days of them`,
         )}
         {step(
           'The prices of those moments',
-          prices ? 'now' : 'next',
-          prices
-            ? `${Math.round(((s.percent - 40) / 55) * 100)}% read`
+          trades ? 'next' : sums ? 'done' : 'now',
+          s.at === 'prices'
+            ? `${Math.floor(((s.percent - 40) / 55) * 100)}% read`
             : `What you would have paid ${lateWords(look.terms.delaySeconds).toLowerCase()}`,
         )}
-        {step('Your result', 'next', 'After every cost, from the worst to the best')}
+        {step('Your result', sums ? 'now' : 'next', 'After every cost, from the worst to the best')}
         <li className="fo-clock n" aria-label="Time so far">
           {clockOf(went)}
         </li>
       </ol>
       {s.soFar ? (
         <p className="fo-certain">
-          <b>Certain already.</b> {certainWords(s.soFar, now).join(' ')} That is theirs: how much of it would have been yours comes next.
+          <b>Certain already:</b> {certainWords(s.soFar, now)} All of that is theirs. How much would have been yours comes next.
         </p>
       ) : null}
     </div>
   );
 }
-export const BridgeAhead = ({ look, state }: { look: FollowLook; state: Extract<FollowState, { is: 'reading' }> }): JSX.Element => (
-  <Way rows={wayAhead(state.soFar, look.terms)} label="What will come off what they made" waits />
+export const BridgeAhead = ({ look, soFar, yours }: { look: FollowLook; soFar: FollowSoFar | null; yours?: string }): JSX.Element => (
+  <Way rows={wayAhead(soFar, look.terms, yours)} label="What comes off what they made" waits />
 );
 export function Failed({ follow: f, why }: { follow: Follow; why: string }): JSX.Element {
   return (
@@ -375,7 +422,10 @@ export function Failed({ follow: f, why }: { follow: Follow; why: string }): JSX
 export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
   const [on, set] = useState<number | null>(null),
     made = a.starts.map((one) => sub(one.left, a.money)),
-    most = Math.max(1e-9, ...made.map((v) => Math.abs(toPixel(v)))),
+    drawn = made.map(toPixel),
+    up = Math.max(0, ...drawn),
+    span = up - Math.min(0, ...drawn) || 1,
+    /** Where nothing gained and nothing lost lies, from the top. */ zero = (up / span) * 100,
     won = a.starts.filter((one) => cmp(one.left, a.money) > 0).length,
     p = on === null ? null : a.starts[on];
   if (!a.starts.length) return <p className="words">Too few days for another beginning.</p>;
@@ -395,7 +445,7 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
           </>
         )}
       </p>
-      <div onPointerLeave={() => set(null)}>
+      <div onPointerLeave={() => set(null)} style={{ '--zero': `${zero}%` } as CSSProperties}>
         {a.starts.map((one, i) => (
           <button
             key={one.from}
@@ -406,7 +456,7 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
             onFocus={() => set(i)}
             onClick={() => set(i)}
           >
-            <s style={{ height: `${Math.max(1.5, (Math.abs(toPixel(made[i]!)) / most) * 50)}%` }} />
+            <s style={{ height: `max(1.5px, ${(Math.abs(drawn[i]!) / span) * 100}%)` }} />
           </button>
         ))}
       </div>
@@ -417,28 +467,20 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
     </div>
   );
 }
-/** What being later costs, and what was paid. Both ends again. */
+/** What being later costs, each at its worst: one figure for each, and never the better one. */
 export function Costs({ look, answer: a }: { look: FollowLook; answer: FollowAnswer }): JSX.Element {
-  const line = (name: string, value: string, tone = '', isYours = false): JSX.Element => (
-      <div key={name} className={isYours ? 'on' : ''}>
-        <dt>{name}</dt>
-        <dd className={`n ${tone}`}>{value}</dd>
-      </div>
-    ),
-    rows: { readonly seconds: number; readonly between: FollowRange }[] = [
-      ...a.delays.filter((one) => one.seconds !== look.terms.delaySeconds),
-      ...(a.between ? [{ seconds: look.terms.delaySeconds, between: a.between }] : []),
-    ].sort((x, y) => x.seconds - y.seconds);
+  const mine = look.terms.delaySeconds,
+    rows = [...a.delays.filter((one) => one.seconds !== mine), ...(a.between ? [{ seconds: mine, between: a.between }] : [])].sort(
+      (x, y) => x.seconds - y.seconds,
+    );
   return (
     <dl className="fo-list">
-      {rows.map((one) =>
-        line(
-          lateWords(one.seconds),
-          rangeWords(one.between),
-          toneOf(gainOf(one.between, a.money).most) === 'down' ? 'down' : toneOf(gainOf(one.between, a.money).least) === 'up' ? 'up' : '',
-          one.seconds === look.terms.delaySeconds,
-        ),
-      )}
+      {rows.map(({ seconds, between }) => (
+        <div key={seconds} className={seconds === mine ? 'on' : ''}>
+          <dt>{lateWords(seconds)}</dt>
+          <dd className={`n ${toneOf(sub(between.least, a.money))}`}>{dollars(between.least)}</dd>
+        </div>
+      ))}
     </dl>
   );
 }
@@ -501,7 +543,6 @@ export function Looks({ follow: f }: { follow: Follow }): JSX.Element {
   );
 }
 export const Quiet = (): JSX.Element => <p className="fo-quiet">{QUIET}</p>;
-export type { FollowTerms };
 /** A list that scrolls begins at its first line when another trader opens. */
 export function useTop(of: string | null): React.RefObject<HTMLElement | null> {
   const top = useRef<HTMLElement>(null);

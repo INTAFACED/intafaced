@@ -4,7 +4,19 @@ import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { add, sub } from '../../base/dec.ts';
 import { answerOf, lookOf } from '../../live/follow/shape.ts';
 import type { FollowAnswer } from '../../plug/follow.ts';
-import { cannotWords, factsOf, gainWords, headOf, partWords, rangeWords, reasonsOf, toldWords, usedUp, wayOf, wrongWords } from './words.ts';
+import {
+  cannotWords,
+  factsOf,
+  gainWords,
+  headOf,
+  partWords,
+  rangeWords,
+  reasonsOf,
+  toldWords,
+  usedUp,
+  wayOf,
+  wrongWords,
+} from './words.ts';
 
 const holder = answerOf(EXAMPLES.holder.answer!),
   scalper = answerOf(EXAMPLES.scalper.answer!),
@@ -65,11 +77,15 @@ describe('a result that looks impossible', () => {
     expect(reasonsOf(strange)).toEqual({
       begins: 'What you would have been spared',
       all: [
-        { words: 'what they lost on trades they were in before you came', amount: '$498.40' },
-        { words: 'what they lost with money and markets you can’t follow', amount: '$12.10' },
+        { step: 'start', words: 'what they lost on trades they were in before you came', amount: '$498.40' },
+        { step: 'not_followed', words: 'what they lost with money and markets you can’t follow', amount: '$12.10' },
       ],
     });
-    expect(reasonsOf(holder)?.all[0]).toEqual({ words: 'what they made with money and markets you can’t follow', amount: '$209.79' });
+    expect(reasonsOf(holder)?.all[0]).toEqual({
+      step: 'not_followed',
+      words: 'what they made with money and markets you can’t follow',
+      amount: '$209.79',
+    });
   });
   // Catches: a cost that is said to have spared somebody money.
   it('never calls a cost something that spared them money', () => {

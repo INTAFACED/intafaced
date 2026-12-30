@@ -7,7 +7,9 @@ import { Title } from '../glass/parts.tsx';
 import { Pane } from '../glass/pool.tsx';
 import { Worth } from './chart.tsx';
 import {
+  Acts,
   Answer,
+  Anyway,
   Ask,
   Bridge,
   BridgeAhead,
@@ -24,6 +26,7 @@ import {
   Whose,
 } from './parts.tsx';
 import { useFollow } from './state.ts';
+import { factsOf } from './words.ts';
 import './follow.css';
 
 export interface FollowProps {
@@ -47,7 +50,8 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
     { now } = f,
     s = now?.state,
     a = s?.is === 'ready' ? s.answer : null,
-    whole = a?.between ? a : null;
+    whole = a?.between ? a : null,
+    anyway = s?.is === 'ready' ? s.anyway : null;
   return (
     <main className={`fo${whole ? ' whole' : ''}`} data-open data-rolls>
       <Pane className="fo-top" label={FOLLOW_TITLE}>
@@ -55,25 +59,35 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
         <Ask follow={f} />
       </Pane>
       <Pane className="fo-hero">
-        {now ? <Whose key={now.id} follow={f} look={now} /> : null}
+        {now ? (
+          <header className="fo-whose">
+            <Whose follow={f} look={now} />
+            <Acts key={now.id} follow={f} look={now} />
+          </header>
+        ) : null}
         {!now || f.begins ? (
           <p className="words fo-none">{f.look.is === 'unknown' ? f.look.why : 'Opening what you looked at last.'}</p>
         ) : s?.is === 'reading' ? (
           <>
             <Reading look={now} state={s} />
-            <BridgeAhead look={now} state={s} />
+            <BridgeAhead look={now} soFar={s.soFar} />
           </>
         ) : s?.is === 'failed' ? (
           <Failed follow={f} why={s.why} />
         ) : a ? (
           <>
-            <Answer look={now} answer={a} />
+            <Answer follow={f} look={now} answer={a} />
             {whole ? (
               <>
-                <Facts answer={whole} />
+                <Facts of={factsOf(whole)} />
                 <Bridge look={now} answer={whole} />
               </>
-            ) : null}
+            ) : (
+              <>
+                {anyway ? <Anyway of={anyway} /> : null}
+                <BridgeAhead look={now} soFar={anyway} yours="Nobody can say" />
+              </>
+            )}
           </>
         ) : null}
       </Pane>
@@ -88,7 +102,7 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
             <Starts key={now.id} answer={whole} />
           </Pane>
           <Pane className="fo-cost">
-            <Title>If you were slower</Title>
+            <Title>If you were slower, at worst</Title>
             <div className="list">
               <Costs look={now} answer={whole} />
               <h3>What you would have paid</h3>

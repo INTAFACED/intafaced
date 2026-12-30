@@ -11,6 +11,8 @@ export interface FollowTerms {
   readonly delaySeconds: number;
   /** What the trader already holds when they begin: left alone, or joined. */
   readonly atStart: 'leave' | 'join';
+  /** At most their money once in each market and three times in all, or trades as large beside their money as the trader's. */
+  readonly size: 'careful' | 'theirs';
 }
 /** What stands between the trader's result and theirs, in the order in which it is taken off. */
 export type FollowStep = 'not_followed' | 'start' | 'small' | 'limits' | 'later' | 'gap' | 'exchange_fee' | 'app_fee';
@@ -84,14 +86,15 @@ export interface FollowSoFar {
 export type FollowState =
   | {
       readonly is: 'reading';
-      /** What is happening: they wait for others, their trades are read, or the prices of that time. */
-      readonly at: 'waits' | 'trades' | 'prices';
+      /** What is happening: they wait for others, their trades are read, the prices of that time are, or it is worked out. */
+      readonly at: 'waits' | 'trades' | 'prices' | 'result';
       readonly percent: number;
       /** How many go first. */
       readonly before: number;
       readonly soFar: FollowSoFar | null;
     }
-  | { readonly is: 'ready'; readonly answer: FollowAnswer }
+  /** `anyway`: what is known of a trader about whom nobody can say more. */
+  | { readonly is: 'ready'; readonly answer: FollowAnswer; readonly anyway: FollowSoFar | null }
   | { readonly is: 'failed'; readonly why: string };
 export interface FollowLook {
   readonly id: string;

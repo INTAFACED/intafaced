@@ -84,6 +84,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  & .fo-terms {
+    flex: 1 0 100%;
+  }
   & > .press {
     width: auto;
     flex: none;
@@ -93,7 +96,7 @@
   }
 }
 :is(.glass, .ph) .fo-field {
-  flex: 1 1 320px;
+  flex: 1 1 240px;
   display: flex;
   height: 36px;
   border-radius: var(--r);
@@ -187,30 +190,30 @@
     border-radius: var(--r);
   }
 }
-:is(.glass, .ph) .fo-whose {
+.glass .fo-whose {
   flex: none;
   min-height: 44px;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 6px 12px 0 18px;
-  & p {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 12px;
-    color: var(--w3);
-  }
-  & p b {
+}
+:is(.glass, .ph) .fo-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  color: var(--w3);
+  & b {
     font-weight: 600;
     color: var(--w1);
   }
-  & > span {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
+}
+:is(.glass, .ph) .fo-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   & em {
     font-style: normal;
     color: var(--w1);
@@ -219,6 +222,17 @@
     width: auto;
     height: 28px;
     margin: 0;
+  }
+}
+:is(.glass, .ph) .fo-try {
+  margin-left: 10px;
+  color: var(--w1);
+  font-weight: 560;
+  text-decoration: underline;
+  text-decoration-color: rgba(var(--t3), 0.4);
+  text-underline-offset: 3px;
+  &:hover {
+    text-decoration-color: currentColor;
   }
 }
 :is(.glass, .ph) .fo-answer {
@@ -275,6 +289,7 @@
   margin: 0 18px;
   border-block: 1px solid var(--hair);
   & > div {
+    display: block;
     padding: 9px 14px 10px;
     border-left: 1px solid var(--hair);
   }
@@ -286,8 +301,10 @@
     color: var(--w2);
   }
   & dd {
+    margin: 0;
     font-size: 11.5px;
     line-height: 16px;
+    text-align: start;
     color: var(--w3);
   }
   & dd.n {
@@ -553,7 +570,7 @@
     min-height: 0;
     display: flex;
     margin: 8px 0 4px;
-    background: linear-gradient(rgba(var(--t3), 0.3), rgba(var(--t3), 0.3)) center / 100% 1px no-repeat;
+    background: linear-gradient(rgba(var(--t3), 0.3), rgba(var(--t3), 0.3)) 0 var(--zero) / 100% 1px no-repeat;
   }
   & button {
     position: relative;
@@ -567,11 +584,11 @@
     opacity: 0.85;
   }
   & .up s {
-    bottom: 50%;
+    bottom: calc(100% - var(--zero));
     background: var(--up);
   }
   & .down s {
-    top: 50%;
+    top: var(--zero);
     background: var(--down);
   }
   & button:is(:hover, :focus-visible) s {
@@ -650,6 +667,7 @@
   }
   & .name b {
     font-weight: 560;
+    text-align: start;
     color: var(--w1);
   }
   & small {
@@ -783,7 +801,7 @@
       --bp: 4px;
       flex: 1;
     }
-    & .picks:last-child {
+    & .picks:nth-child(n + 3) {
       flex: 1 0 100%;
     }
   }
@@ -793,20 +811,46 @@
       font-size: 16px;
     }
   }
-  & .fo-whose {
+  & .fo-who {
+    display: grid;
+    padding: 12px 16px 4px;
+    line-height: 17px;
+  }
+  & .fo-acts {
     flex-wrap: wrap;
-    gap: 6px;
-    padding: 12px 16px 6px;
-    & p {
-      flex: 1 0 100%;
-      display: grid;
-    }
+    padding: 4px 16px 14px;
     & .press {
-      height: 32px;
+      flex: 1;
+      height: 40px;
     }
     & em {
-      flex: 1;
+      flex: 1 0 100%;
     }
+  }
+  & .fo-try {
+    display: block;
+    min-height: 40px;
+    margin: 0;
+    text-align: start;
+  }
+  & .fo-more {
+    flex: 1 0 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    min-height: 32px;
+    padding: 0 3px;
+    text-align: start;
+    line-height: 16px;
+    color: var(--w2);
+    & b {
+      font-weight: 600;
+      color: var(--w1);
+    }
+  }
+  & .fo-terms[hidden] {
+    display: none;
   }
   & .fo-answer {
     padding: 4px 16px 12px;

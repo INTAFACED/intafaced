@@ -12,7 +12,7 @@ import { wrongWords } from './words.ts';
 
 /** What a visitor pasted before they went to sign in. It comes back into the field, once, and nothing begins by it. */
 let carried = '';
-export const USUAL: FollowTerms = { money: '1000', days: 90, delaySeconds: 10, atStart: 'leave' };
+export const USUAL: FollowTerms = { money: '1000', days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful' };
 const LEAST = '10',
   MOST = '1000000';
 export const moneyWrong = (money: string): boolean => !isDec(money) || cmp(money, LEAST) < 0 || cmp(money, MOST) > 0;

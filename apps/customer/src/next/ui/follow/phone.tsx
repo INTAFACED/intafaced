@@ -6,7 +6,9 @@ import { FOLLOW_TITLE } from '../../base/follow-of.ts';
 import { Pane } from '../phone/pool.tsx';
 import { Worth } from './chart.tsx';
 import {
+  Acts,
   Answer,
+  Anyway,
   Ask,
   Bridge,
   BridgeAhead,
@@ -24,6 +26,7 @@ import {
   Whose,
 } from './parts.tsx';
 import { useFollow } from './state.ts';
+import { factsOf } from './words.ts';
 import './follow.css';
 
 export interface FollowPhoneProps {
@@ -67,6 +70,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
     s = now?.state,
     a = s?.is === 'ready' ? s.answer : null,
     whole = a?.between ? a : null,
+    anyway = s?.is === 'ready' ? s.anyway : null,
     top = useTop(f.at ?? f.example);
   return (
     <main className="fo" data-open ref={top}>
@@ -75,7 +79,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
         <Ask follow={f} phone />
       </Pane>
       <Pane className="fo-hero">
-        {now ? <Whose key={now.id} follow={f} look={now} /> : null}
+        {now ? <Whose follow={f} look={now} /> : null}
         {!now || f.begins ? (
           <p className="words fo-none">{f.look.is === 'unknown' ? f.look.why : 'Opening what you looked at last.'}</p>
         ) : s?.is === 'reading' ? (
@@ -84,14 +88,20 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
           <Failed follow={f} why={s.why} />
         ) : a ? (
           <>
-            <Answer look={now} answer={a} />
-            {whole ? <Facts answer={whole} /> : null}
+            <Answer follow={f} look={now} answer={a} />
+            {whole ? <Facts of={factsOf(whole)} /> : anyway ? <Anyway of={anyway} /> : null}
           </>
         ) : null}
+        {now && !f.begins ? <Acts key={now.id} follow={f} look={now} /> : null}
       </Pane>
       {now && s?.is === 'reading' && !f.begins ? (
         <Part name="What will come off it">
-          <BridgeAhead look={now} state={s} />
+          <BridgeAhead look={now} soFar={s.soFar} />
+        </Part>
+      ) : null}
+      {a && !whole && now ? (
+        <Part name="What would have come off it">
+          <BridgeAhead look={now} soFar={anyway} yours="Nobody can say" />
         </Part>
       ) : null}
       {whole && now ? (
@@ -105,7 +115,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
           <Part name="Begun on another day">
             <Starts key={now.id} answer={whole} />
           </Part>
-          <Part name="If you were slower">
+          <Part name="If you were slower, at worst">
             <Costs look={now} answer={whole} />
           </Part>
           <Part name="What you would have paid">
