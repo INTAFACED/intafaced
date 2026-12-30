@@ -1,19 +1,44 @@
-// Phone head: a signed-in phone, one reader of what the exchange holds, and what stands on the screen.
-const V = await import(process.cwd()+'/apps/customer/tests/real-app/venue.mjs');
-const rd = async (p,x)=>(await V.venueRecord(user,p,x)).value;
-const books = async ()=>{const [balances,positions,open,hist,fills]=await Promise.all([rd('/balances'),rd('/positions'),rd('/open-orders'),rd('/order-history'),rd('/fills',{since:new Date(0).toISOString()})]);return {balances,positions,open,hist,fills}};
-const brief = b=>({balances:b.balances.map(x=>[x.asset,x.free,x.locked]),positions:b.positions.length,open:b.open.length,orders:b.hist.length,fills:b.fills.length});
-const b0=await books(); const ph=await home('phone'); const q=ph.page; q.setDefaultTimeout(6000);
-const sends=[]; q.on('request',r=>{if(r.method()==='POST'&&/order|submit|exchange|agree|allow/i.test(r.url()))sends.push(new URL(r.url()).pathname)});
-const W=ms=>q.waitForTimeout(ms);
-const st=()=>q.evaluate(()=>{const a=document.activeElement;return {path:location.pathname,typed:document.querySelector('.dock input')?.value,answer:document.querySelector('.found .ans b')?.textContent??null,buttons:[...document.querySelectorAll('.found button')].map(b=>b.innerText.replace(/\n+/g,' ')),sheets:[...document.querySelectorAll('.sh.on')].map(x=>x.dataset.page+':'+(x.getAttribute('aria-label')||'')),focus:a?`${a.tagName}:${(a.getAttribute('aria-label')||a.innerText||'').slice(0,40).replace(/\n/g,' ')}`:null}});
-const at=async(name,ms=900)=>{await W(ms);print(name,JSON.stringify(await st()));};
-const compare=async(words='compare btc eth')=>{const f=q.locator('.dock input');await f.tap();await f.fill(words);await q.locator('.found .ans b').waitFor();await W(500);};
-const shut=()=>q.locator('.sh.on').last().getByRole('button',{name:'Close this page'}).tap();
-const end=async()=>{const b=await books();print('BOOKS SAME',JSON.stringify(b0)===JSON.stringify(b),JSON.stringify(brief(b)),'SENDS',JSON.stringify(sends));};
-await q.goto('https://app.local-test.invalid/home'); await W(1200); await compare(); await q.locator('.found .ans-go').tap(); await W(900);
-const cdp=await q.context().newCDPSession(q); const T=(type,x,y)=>Promise.race([cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]}),new Promise(r=>setTimeout(()=>r('late'),1500))]);
-const b=await q.locator('.sh.on .sh-head').last().boundingBox(); const x=b.x+b.width/2; let y=b.y+12; const log=[];
-log.push(await T('touchStart',x,y)); for(let i=0;i<5;i++)log.push(await T('touchMove',x,y+=60)); log.push(await T('touchEnd'));
-log.push(await T('touchStart',x,y+40)); y+=40; for(let i=0;i<6;i++)log.push(await T('touchMove',x,y-=60)); log.push(await T('touchEnd')); print('late touches',log.filter(x=>x==='late').length);
-await at('THROWN, CAUGHT'); if((await st()).sheets.length){await shut(); await at('THEN CLOSED');}
+// Compares two coins, opens Bitcoin, comes back, and counts every drawn frame in which a coin's letter stands where its picture stood.
+const f = await open('phone'), p = f.page;
+const cdp = await p.context().newCDPSession(p);
+const press = async (l) => { await l.waitFor({ timeout: 8000 }); await l.tap(); };
+const look = () => p.evaluate(() => {
+  const w = (window.__w = { on: true, frames: 0, gone: [] }), t0 = performance.now();
+  const see = () => {
+    if (!w.on) return;
+    const found = document.querySelector('.found');
+    if (found && found.querySelector('.ans')) {
+      w.frames++;
+      for (const l of found.querySelectorAll('.coin.letters')) w.gone.push([Math.round(performance.now() - t0), l.textContent]);
+    }
+    requestAnimationFrame(see);
+  };
+  requestAnimationFrame(see);
+});
+const told = () => p.evaluate(() => { const w = window.__w; w.on = false; return { frames: w.frames, letter: w.gone.length, from: w.gone[0]?.[0], to: w.gone.at(-1)?.[0], which: [...new Set(w.gone.map((g) => g[1]))].join('') }; });
+let bad = 0, n = 0;
+for (const room of ['/home', '/markets']) {
+  await f.go(room);
+  const says = await f.ask('compare btc eth');
+  print(room, says.slice(0, 200));
+  await kit.wait(1500);
+  for (let i = 0; i < 8; i++) {
+    const way = i % 2 ? 'browser Back' : 'Close', gc = i >= 4;
+    await press(p.locator('.found').getByRole('button', { name: /Open Bitcoin|^Bitcoin/ }).first());
+    await p.waitForURL(/coin\/BTC/, { timeout: 8000 }).catch(() => {});
+    await kit.wait(700);
+    // A busy phone clears what nobody holds; the browser does it when it likes, so here it is asked to.
+    if (gc) await cdp.send('HeapProfiler.collectGarbage');
+    await look();
+    if (way === 'Close') await press(p.getByRole('button', { name: 'Close this page' }).last());
+    else await p.evaluate(() => history.back());
+    await p.locator('.found .ans').first().waitFor({ timeout: 8000 });
+    await kit.wait(900);
+    const r = await told();
+    n++; if (r.letter) bad++;
+    const state = await p.evaluate(() => ({ field: document.querySelector('[role=combobox]')?.value, focus: document.activeElement?.textContent?.slice(0, 30), pics: [...document.querySelectorAll('.found img.coin')].map((x) => x.getAttribute('src') + (x.complete && x.naturalWidth > 0 ? ' ok' : ' MISSING')) }));
+    print(room, way, gc ? 'memory cleared' : '', JSON.stringify(r), JSON.stringify(state));
+  }
+  await f.snap('back' + room.replace('/', '-'));
+}
+print(`letter seen on ${bad} of ${n} returns`);
