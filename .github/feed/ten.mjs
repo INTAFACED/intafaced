@@ -126,7 +126,7 @@ for (const s of st) {
     slices = await ask('userTwapSliceFillsByTime', s.address, from);
   const real = new Map(
     [...slices.map((x) => x.fill ?? x), ...fills]
-      .filter((f) => f.time <= until && !f.coin.startsWith('@') && !f.coin.includes('/') && Number(f.sz) > 0)
+      .filter((f) => f.time <= until && !/^[@#+]/.test(f.coin) && !f.coin.includes('/') && Number(f.sz) > 0)
       .map((f) => [`${f.tid}:${f.side === 'B' ? 'buy' : 'sell'}`, f]),
   );
   const got = mine.filter((r) => r.traded_at.getTime() >= from && r.traded_at.getTime() <= until),
@@ -138,10 +138,14 @@ for (const s of st) {
     got: ids.length,
     neverHeard: [...real.keys()].filter((k) => !ids.includes(k)).length,
     // Market and second of the run, never whose.
-    neverHeardAt: [...real]
-      .filter(([k]) => !ids.includes(k))
-      .slice(0, 12)
-      .map(([, f]) => `${f.coin} ${Math.round((f.time - t0) / 1000)}`),
+    neverHeardAt: Object.entries(
+      [...real]
+        .filter(([k]) => !ids.includes(k))
+        .reduce((all, [, f]) => {
+          const at = `${f.coin} ${Math.round((f.time - t0) / 1000)}`;
+          return { ...all, [at]: (all[at] ?? 0) + 1 };
+        }, {}),
+    ).slice(0, 40),
     twice: ids.length - new Set(ids).size,
     notReal: ids.filter((k) => !real.has(k)).length,
     missedMarkets: missed,
