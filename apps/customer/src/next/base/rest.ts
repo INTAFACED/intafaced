@@ -104,9 +104,9 @@ export function restHidden(): void {
     resting.set(room, again);
   }
 }
-const ahead = new Set<(room: HTMLElement) => void>();
-/** Whoever puts something of a room in its place by hand, once it stands, does so here for one that is only laid out. Returns what ends it. */
-export function whenLaidOut(f: (room: HTMLElement) => void): () => void {
+const ahead = new Set<(room: HTMLElement, size: number) => void>();
+/** Whoever puts something of a room in its place by hand, once it stands, does so here for one that is only laid out, at `size`. Returns what ends it. */
+export function whenLaidOut(f: (room: HTMLElement, size: number) => void): () => void {
   ahead.add(f);
   return () => void ahead.delete(f);
 }
@@ -118,7 +118,7 @@ export function layOutHidden(size: number): void {
   if (!able()) return;
   for (const room of roomsHere()) {
     if (!isHidden(room) || resting.has(room)) continue;
-    for (const f of ahead) f(room);
+    for (const f of ahead) f(room, size);
     for (const el of sized(room)) keepSize(el, size);
   }
   restHidden();

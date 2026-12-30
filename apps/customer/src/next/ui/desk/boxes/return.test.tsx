@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Known, Live, Market, Plug, Quote } from '../../../plug.ts';
 import { DeskSize } from '../../../base/desk-entry.ts';
+import { zoomPage } from '../../../base/page-zoom.ts';
 import { layOutHidden, wake } from '../../../base/rest.ts';
 import { Engine, Shell } from '../core.tsx';
 import { FrameContext } from '../parts';
@@ -120,22 +121,25 @@ it('finds every box in its place when the desk is opened again', async () => {
   expect([...document.querySelectorAll('.box > .boxHost')]).toEqual(hosts);
 });
 
-// Catches: behind Home every box of the desk stood empty and without a place, so all that was made ready of it was laid out on the first way there after all.
+// Catches: behind Home every box of the desk stood empty, or on the whole dots of Home's size, so all of it was laid out on the first way there after all.
 it('a desk built behind Home has what its boxes hold in them, where it will stand', async () => {
   vi.stubGlobal('CSS', { ...CSS, supports: () => true });
   await show('hidden');
   const boxes = (): string[] =>
     [...document.querySelectorAll<HTMLElement>('.box')].map(
-      (el) => `${el.dataset.box} ${el.style.width} ${el.querySelectorAll('.boxHost > .panel').length}`,
+      ({ dataset, style, children }) =>
+        `${dataset.box} ${style.left} ${style.top} ${style.width} ${style.height} ${children[0]?.children.length}`,
     );
   expect(document.querySelector('.box > .boxHost')).toBeNull();
   layOutHidden(0.8);
   const ahead = boxes();
   expect(ahead.length).toBeGreaterThan(4);
   expect(document.querySelector('.box:not(:has(> .boxHost > .panel))')).toBeNull();
+  zoomPage(document, 0.8);
   await show('visible');
   wake();
   expect(boxes()).toEqual(ahead);
+  zoomPage(document, null);
   vi.unstubAllGlobals();
 });
 

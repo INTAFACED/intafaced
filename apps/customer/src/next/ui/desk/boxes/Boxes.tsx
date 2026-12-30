@@ -702,14 +702,14 @@ export function Desk() {
   };
   // A desk that is built behind Home has no layout effects yet, so its boxes stood empty and all they hold was laid out on the first way there.
   useInsertionEffect(() =>
-    whenLaidOut((room) => {
+    whenLaidOut((room, size) => {
       if (ref.current || !w) return;
       const slots = new Map([...room.querySelectorAll<HTMLElement>('.boxes > .box')].map((el) => [el.dataset.box, el]));
       for (const g of all)
         for (const id of g.tabs) {
           const slot = slots.get(id);
           slot?.append(host(id));
-          if (slot && g.on === id) place(slot, rects.groups.get(g.g)!);
+          if (slot && g.on === id) place(slot, rects.groups.get(g.g)!, size);
         }
     }),
   );
