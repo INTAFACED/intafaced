@@ -1,9 +1,12 @@
 const ph = await home('phone'); const p = ph.page;
-await p.getByRole('button', { name: 'Read it back to me' }).click();
+await p.goto(new URL('/lab', p.url()).href); await ph.draws(150);
+await p.getByText('Buy the dip', { exact: true }).click(); await ph.draws(60);
+const read = p.getByRole('button', { name: 'Read it back to me' }); if (await read.isVisible().catch(()=>false)) await read.click();
 const yes = p.getByRole('button', { name: 'Yes, test this' }); await yes.waitFor({ timeout: 90000 }); await yes.scrollIntoViewIfNeeded(); await yes.click();
 const from = Date.now();
-await yes.waitFor({ state: 'hidden', timeout: 120000 }); await ph.draws(120);
-for (let i = 0; i < 40; i++) { const s = await p.locator('body').innerText(); if (!/usually waits|Fetching|Testing|Looking|Running/i.test(s)) break; await p.waitForTimeout(10000); }
+await yes.waitFor({ state: 'hidden', timeout: 120000 });
+for (let i = 0; i < 40; i++) { await p.waitForTimeout(8000); const s = await p.locator('body').innerText(); if (!/usually waits|Fetching|Testing…|Looking|Running|Being tested/i.test(s)) break; }
+await ph.draws(120);
 print('after s', Math.round((Date.now()-from)/1000));
 print(await ph.snap('phone-result'));
 print((await p.locator('body').innerText()).slice(0,1200));
