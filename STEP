@@ -1,8 +1,5 @@
 globalThis.P = print;
-const { b } = Q; await b.page.getByRole('button', { name: /^Take \$1/ }).last().click(); await kit.wait(9000); P('taken', await Q.kept(b), (await kit.squash(b.page.locator('.pay-mac'))).slice(0, 200)); await b.snap('taken');
-// the same person signs in for the next link on the laptop
-await Q.out(b); await Q.at(b, Q.urls[1]); await Q.pass(b, Q.whob); await Q.sees(b, 'mac-in');
-// closes it: gone for good
-await b.page.keyboard.press('Escape'); await kit.wait(800); P('closed', await Q.kept(b)); await b.page.reload(); await kit.settlePage(b.page); await Q.sees(b, 'mac-closed');
-// looks around first
-await Q.out(b); await Q.at(b, Q.urls[2]); await b.page.getByRole('button', { name: 'Look around without signing in' }).click(); await kit.wait(1500); P('looks around', await Q.kept(b), (await kit.squash(b.page.locator('.pay-mac'))).slice(0, 160)); await b.snap('around'); await b.page.getByRole('button', { name: /^Sign in/ }).first().click(); await kit.wait(1500); await Q.pass(b, Q.whob); await Q.sees(b, 'mac-around-in');
+const c = await Q.one('phone', 'c'); Q.c = c; Q.whoc = kit.freshTester(); await Q.at(c, Q.urls[3]); await c.page.reload(); await kit.settlePage(c.page); await kit.wait(1000); P('reloaded at the door', await Q.kept(c));
+await c.page.getByRole('button', { name: 'Look around without signing in' }).tap(); await kit.wait(1500); P('phone looks around', await Q.kept(c), await Q.top(c)); await c.snap('around'); P(await kit.pressable(c.page));
+await c.page.goto(Q.urls[3]); await kit.settlePage(c.page); await c.page.reload(); await kit.settlePage(c.page); await kit.wait(800); if (!/login/.test(c.page.url())) await c.page.goto(kit.PUBLIC + '/login?redirect=/money'); await kit.wait(1500);
+await Q.join(c, Q.whoc); await Q.sees(c, 'phone-joined'); await c.page.getByRole('button', { name: /^Take \$1/ }).last().waitFor({ timeout: 30000 }).then(() => P('the press came by itself'), () => P('no press')); await c.page.getByRole('button', { name: /^Take \$1/ }).last().tap(); await kit.wait(9000); P('taken', (await Q.top(c)).slice(0, 120));
