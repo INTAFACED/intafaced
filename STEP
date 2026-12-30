@@ -1,3 +1,6 @@
-await page.goto(kit.PUBLIC + '/desk'); await t.settle();
-await t.snap('01-desk');
-return (await kit.squash(page.locator('body'))).slice(0, 3000);
+await btn(page, 'Home').first().click().catch(()=>{});
+await page.getByRole('link', {name: 'Desk', exact: true}).or(page.getByRole('button', {name:'Desk', exact: true})).first().click(); await t.settle();
+await t.snap('02-desk');
+print(page.url().replace(kit.PUBLIC,''));
+return (await kit.squash(page.locator('body'))).slice(0, 2500);
+function btn(p, n){ return p.getByRole('button', {name:n, exact:true}) }
