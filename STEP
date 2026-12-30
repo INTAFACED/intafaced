@@ -1,0 +1,18 @@
+print('room', JSON.stringify(await kit.room('lab')), Object.keys(kit.here.rooms).join(','));
+let bearer = null;
+page.on('request', (r) => { const h = r.headers().authorization; if (h) bearer = h; });
+await page.goto('https://app.local-test.invalid/home'); for (let i = 0; i < 40 && !bearer; i++) await page.waitForTimeout(250);
+print('has a sign-in', Boolean(bearer));
+const me = JSON.parse(Buffer.from(bearer.split('.')[1], 'base64url').toString()).sub;
+const ask = (path, headers = {}) => page.evaluate(async ({ path, headers }) => { const r = await fetch(path, { method: 'POST', headers }); return { status: r.status, body: await r.text() }; }, { path, headers });
+const same = (r) => { const b = JSON.parse(r.body); return { status: r.status, isMe: b.who === me, mine: b.mine, private: b.private }; };
+const own = { authorization: bearer };
+print('signed in', JSON.stringify(same(await ask('/api/lab/v1/ideas', own))));
+const other = '66666666-6666-4666-8666-666666666666';
+const forged = { 'x-intafaced-principal': JSON.stringify({ userId: other }), 'x-intafaced-principal-signature': 'a'.repeat(86), 'x-intafaced-service': 'svc-edge' };
+print('forged beside my sign-in', JSON.stringify(same(await ask('/api/lab/v1/ideas', { ...own, ...forged }))));
+print('forged, not signed in', JSON.stringify(await ask('/api/lab/v1/ideas', forged)));
+print('refusal', JSON.stringify(await ask('/api/lab/v1/unclear', own)));
+for (const p of ['follow', 'people-pay', 'onchain']) print(p, JSON.stringify(await ask(`/api/${p}/v1/x`, own)));
+print(await page.evaluate(async () => (await fetch('/api/rooms')).text()));
+const direct = await fetch('http://127.0.0.1:4037/v1/ideas', { method: 'POST', headers: forged }); print('straight at the room, forged', direct.status);
