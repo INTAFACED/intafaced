@@ -1,6 +1,4 @@
 globalThis.P = print;
 const q = two.page;
-await q.getByRole('button', { name: 'Open it again' }).first().click();
-await q.waitForTimeout(6000);
-print('OPEN1 ' + flat(await q.locator('body').innerText()).slice(60, 700));
-await two.snap('open1');
+print('BTNS ' + JSON.stringify(await q.getByRole('button').allInnerTexts()).slice(0, 1200));
+print('DIALOG ' + flat(await q.locator('[role=dialog], dialog, [role=alert], [role=status]').allInnerTexts().then((a) => a.join(' || '))).slice(0, 800));
