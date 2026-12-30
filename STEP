@@ -1,9 +1,4 @@
-await t.go('/trade'); await t.draws(10);
-await page.getByRole('button',{name:/^Sell/}).first().click({timeout:5000});
-await new Promise(r=>setTimeout(r,2000));
-const max=page.getByRole('button',{name:/^(Max|All)\b/}); if(await max.count()) await max.last().click({timeout:3000});
-await new Promise(r=>setTimeout(r,2500));
-await page.getByRole('button',{name:/^Review/}).last().click({timeout:4000});
-await new Promise(r=>setTimeout(r,3500));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/Allow|Agree|agree|Hold|fee/i.test(x)));
-await t.snap('coin-sell-review');
+const h=page.getByRole('button',{name:/^Hold to sell/}); const b=await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await page.mouse.up();
+await new Promise(r=>setTimeout(r,6000));
+await t.snap('coin-sold');
+const x=await page.locator('body').innerText(); print(x.slice(x.lastIndexOf('Traded in 24h')).slice(0,500));
