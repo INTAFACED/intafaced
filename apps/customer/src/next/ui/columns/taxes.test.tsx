@@ -144,11 +144,18 @@ it.each([false, true])('the search leads to the year that was asked for (phone: 
     c.open();
     c.type(text);
     const { rows } = c.read(),
-      exact = rows.find((r) => lead(r)?.k === 'taxes'),
       told = asked(plug, text, false, rows[0]);
-    return { first: rows[0] && lead(rows[0]), exact, title: told?.title, page: told?.page?.[1], text: JSON.stringify(told) };
+    return {
+      rows: rows.map((r) => r.title),
+      first: rows[0] && lead(rows[0]),
+      title: told?.title,
+      page: told?.page?.[1],
+      text: JSON.stringify(told),
+    };
   };
   expect(answer('taxes').first).toEqual({ k: 'taxes' });
+  // The desk has no such page: there the same words give the file itself.
+  expect(answer('tax report for 2026').rows).toContain('Tax file of 2026');
   for (const [text, title] of [
     ['tax report for 2026', '2026 for your taxes'],
     ['my taxes 2025', '2025 for your taxes'],

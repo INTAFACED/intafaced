@@ -692,7 +692,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         act('open', 'Open it', room(s, 'activity', x.id)),
       ]);
     for (const x of (val(m.years?.read()) ?? []).slice(0, 8))
-      row(`year:${x.id}`, `Tax file of ${x.id}`, 'download taxes report csv year every trade export', x.running ? 'so far' : '', [
+      row(`year:${x.id}`, `Tax file of ${x.id}`, 'download taxes report for csv year every trade export', x.running ? 'so far' : '', [
         act('file', 'Save it as a file', file({ year: x.id })),
       ]);
     one(
