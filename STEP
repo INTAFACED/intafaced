@@ -1,9 +1,4 @@
-page.setDefaultTimeout(12000);
-await page.goto(new URL('/lab', page.url()).href);
-await page.waitForTimeout(4000);
-await page.getByText('buy sui when it falls 5%').first().click();
-await page.waitForTimeout(6000);
-const yes = page.getByRole('button', { name: 'Yes, test this' });
-if (await yes.count()) { await yes.click(); await page.waitForTimeout(12000); }
-print((await page.locator('main.lab').innerText()).slice(0,1500).replace(/\n+/g,' / '));
-await t.snap('lab-testing');
+page.setDefaultTimeout(10000);
+await page.goto(new URL('/follow', page.url()).href);
+await page.waitForTimeout(25000);
+print((await page.locator('body').innerText()).slice(280,700).replace(/\n+/g,' / '));
