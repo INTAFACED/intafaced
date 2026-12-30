@@ -1,6 +1,8 @@
-await page.evaluate(() => 0);
-await page.getByRole('button', { name: 'Stop everything' }).click();
-await page.waitForTimeout(3000);
-const b = page.getByRole('button', { name: /Stop|Yes|close/i });
+await page.getByRole('button', { name: 'Stop everything and close' }).click();
+await page.waitForTimeout(20000);
 print((await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(0, 900));
-print(await b.allInnerTexts());
+await t.go('/money'); await page.waitForTimeout(4000);
+print((await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(0, 500));
+await t.go('/home'); await page.waitForTimeout(4000);
+await page.keyboard.press('Control+K'); await page.waitForTimeout(800); await page.keyboard.type('daily loss limit'); await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(-900));
