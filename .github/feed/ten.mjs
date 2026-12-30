@@ -137,6 +137,11 @@ for (const s of st) {
     isCut: fills.length >= 2000,
     got: ids.length,
     neverHeard: [...real.keys()].filter((k) => !ids.includes(k)).length,
+    // Market and second of the run, never whose.
+    neverHeardAt: [...real]
+      .filter(([k]) => !ids.includes(k))
+      .slice(0, 12)
+      .map(([, f]) => `${f.coin} ${Math.round((f.time - t0) / 1000)}`),
     twice: ids.length - new Set(ids).size,
     notReal: ids.filter((k) => !real.has(k)).length,
     missedMarkets: missed,
