@@ -1,2 +1,5 @@
 const row = page.getByRole('row').filter({hasText:'42,000'}).first();
-print(await row.evaluate(e=>[...e.querySelectorAll('button,input,[role=button]')].map(b=>(b.getAttribute('aria-label')||b.innerText||b.tagName))));
+await row.getByRole('button',{name:'42,000'}).click();
+await page.waitForTimeout(800);
+print((await page.locator('body').ariaSnapshot()).split('\n').filter(l=>/textbox|dialog|button "(Review|Change|Cancel|Move|Save)|new price|price/i.test(l)).slice(0,30).join('\n'));
+print(await t.snap('edit-price'));
