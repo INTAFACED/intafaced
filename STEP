@@ -1,6 +1,4 @@
-await page.getByRole('textbox',{name:'To',exact:true}).fill(bh); await kit.wait(2000);
-await page.getByRole('textbox',{name:/They get/}).fill('5.37');
-await page.getByRole('textbox',{name:'For',exact:true}).fill('lunch test'); await kit.wait(1500);
-await t.snap('pay-form');
-const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('They get')-150, s.indexOf('What trading costs')));
-print(await page.getByRole('button').evaluateAll(b=>b.map(x=>x.innerText.trim().replace(/\n/g,' ')).filter(x=>/pay|review|confirm|send|\$5/i.test(x)).join(' | ')));
+await page.getByRole('button',{name:new RegExp(bh)}).first().click().catch(async()=>{await page.getByText(bh).first().click()}); await kit.wait(2500);
+await t.snap('pay-picked');
+const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('They get')-60, s.indexOf('Between you and others')));
+print(await page.getByRole('button').evaluateAll(b=>b.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(x=>/pay|review|confirm|send|say|\$5/i.test(x)).join(' | ')));
