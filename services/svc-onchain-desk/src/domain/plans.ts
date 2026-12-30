@@ -626,7 +626,16 @@ export async function withdraw(
 }
 
 /** An amount that no real one can be, so that its place in the data can be found. */
-const MARK = BigInt(`0x${'a5'.repeat(32)}`);
+const MARK = 'a5'.repeat(32);
+/**
+ * The transfer home of one coin with a gap where its amount goes, for a person to fill in when we are gone. The wallet stands right in front of the
+ * amount and may end like the mark, so the last place where it fits is the right one: behind it there are only zeros.
+ */
+export function homeWithoutUs(token: Address, wallet: Address): { token: Address; to: Address; before: Hex; after: string } {
+  const data = throughAccount([transferCall(token, { to: wallet, units: BigInt(`0x${MARK}`) })]);
+  const at = data.lastIndexOf(MARK);
+  return { token, to: COW.accounts.address, before: hexOf(data.slice(0, at)), after: data.slice(at + MARK.length) };
+}
 const MOST_ENDED = 40;
 
 /** What the customer needs when this service is gone. Worked out now, because then nobody can. */
@@ -655,10 +664,7 @@ function withoutUs(wallet: Address, { plans, others }: AccountOrders, at: At): W
         data: approve(t.address, COW.poller.address, 0n).callData,
       })),
     ],
-    home: TOKENS.map((t) => {
-      const [before = '', after = ''] = throughAccount([transferCall(t.address, { to: wallet, units: MARK })]).split('a5'.repeat(32));
-      return { token: t.address, to: COW.accounts.address, before: hexOf(before), after };
-    }),
+    home: TOKENS.map((t) => homeWithoutUs(t.address, wallet)),
   };
 }
 

@@ -17,7 +17,7 @@ import { useCollects } from './here.ts';
 import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
 import { PhoneAsks } from './lines.tsx';
-import { fullDay } from './words.ts';
+import { fullDay, openSays } from './words.ts';
 import { PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -356,6 +356,32 @@ test.each([
   await act(async () => button('Pay again anyway').click());
   expect(says()).toHaveLength(1);
   expect(says()[0]).toMatch(/^Hold to pay/);
+});
+
+// Catches: "it didn't get through, try that one again" about a repeat whose payment is on its way or has just arrived.
+test.each([
+  ['on its way', '$20.00 to @test_ana is on its way already. It is what you pay them every week.'],
+  ['unsure', '$20.00 to @test_ana may be on its way. Nobody can say yet. It is what you pay them every week.'],
+  ['arrived', '$20.00 reached @test_ana just now. It is what you pay them every week.'],
+] as const)('a time of a repeat that is %s is told as what it is before the same person is paid again', (state, words) => {
+  const [now, week] = [Date.now(), 7 * 86_400_000];
+  expect(
+    openSays(
+      item({
+        kind: 'repeat',
+        way: 'out',
+        amount: '20',
+        note: null,
+        state: 'runs',
+        every: 'week',
+        each: [
+          { at: now - week, state: 'arrived' },
+          { at: now - 1000, state },
+          { at: now + week, state: 'planned' },
+        ],
+      }),
+    ),
+  ).toBe(words);
 });
 
 // Catches: 20 more to somebody who gets the same 20 every week by itself, and no word about it. And a press more for what is only good to know.
