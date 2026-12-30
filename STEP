@@ -1,2 +1,5 @@
-const { execFileSync: x } = await import('node:child_process'); const sh = (c) => { try { return x('bash', ['-c', c], { timeout: 8000 }).toString(); } catch (e) { return 'x ' + String(e.message).slice(0, 100); } };
-print(sh("pid=$(ss -ltnpH 'sport = :4038' | grep -o 'pid=[0-9]*' | cut -d= -f2 | head -1); echo pid $pid etimes $(ps -o etimes= -p $pid); readlink /proc/$pid/fd/1 /proc/$pid/fd/2"));
+await t.page.goto(new URL(t.page.url()).origin + '/money'); await P.till; P.l0 = await P.bal();
+const drop = async () => { await P.open(t); const k = page.locator('.pay-mac button', { hasText: '@' }).first(); if (await k.count()) await k.click().catch(() => undefined); };
+await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {}); await drop();
+await P.form(t, { amount: '12.50', link: true }); await P.hold(t); print('link:', await P.till(t, /Not collected yet/)); await page.getByRole('button', { name: /Copy the link/ }).click();
+P.again = await page.evaluate(() => navigator.clipboard.readText()); P.made2 = Date.now(); print('made', new Date().toISOString(), P.show(await P.bal()));
