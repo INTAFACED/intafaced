@@ -1512,3 +1512,83 @@ it('keeps the highlighted market through jumps and filtering and dismisses the w
   expect(open).not.toHaveBeenCalled();
   expect(review).not.toHaveBeenCalled();
 });
+
+// Catches: a new position moving Enter from the selected alert to a close in the same slot.
+it('keeps the action by identity when a position arrives and clears selection if the action disappears', () => {
+  let changed = () => {};
+  vi.stubGlobal('reportError', (e: unknown) => {
+    throw e;
+  });
+  let positions: Position[] = [];
+  const box = new Command(
+    {
+      ...plug,
+      markets: live([{ ...ETH, priceStep: () => '0.1', sizeStep: '0.01' }]),
+      positions: {
+        read: () => ({ is: 'known', at: 0, value: positions }),
+        watch: (f) => {
+          changed = f;
+          return () => {};
+        },
+      },
+    },
+    { here: () => ETH.id, open: vi.fn() },
+  );
+  box.open('eth');
+  const choose = (id: string) => {
+    box.menu(box.read().rows.find((r) => r.id === 'market:' + ETH.id)!);
+    const index = box.read().menu!.acts.findIndex((a) => a.id === id);
+    expect(index).toBeGreaterThanOrEqual(0);
+    box.menuChoose(index);
+  };
+  const selected = () => {
+    const menu = box.read().menu!;
+    return menu.acts[menu.at]?.id;
+  };
+  choose('alert');
+  positions = [partial<Position>({ market: ETH.id, side: 'long', profit: '1', size: '1', entry: '1700', mark: '1800' })];
+  changed();
+  expect(selected()).toBe('alert');
+  choose('half');
+  positions = [];
+  changed();
+  expect(selected()).toBeUndefined();
+  box.menuRun();
+  expect(box.read().menu).not.toBeNull();
+  expect(box.read().step).toBe('list');
+  box.close();
+});
+
+// Catches: ETH-USDC from a spot row also being an alias for a future priced in USDC.
+it('keeps the exact instrument from a spot action when a future is in front', () => {
+  const future = { ...ETH, priceStep: () => '0.1', sizeStep: '0.01' };
+  const spot = { ...future, kind: 'spot' as const, id: 'ETH-USDC' };
+  const look = vi.fn(() => ({ way: 'up' as const, away: null, problem: null }));
+  const daily = partial<Daily>({
+    alerts: partial<Daily['alerts']>({
+      ...live({ list: [], watched: 'always' as const, room: null }),
+      ways: partial<Daily['alerts']['ways']>(live([])),
+      look,
+    }),
+    assets: live([]),
+    lists: partial<Daily['lists']>(live([])),
+    inbox: partial<Daily['inbox']>(live({ list: [], unread: 0 })),
+    asset: () => ({ read: () => ({ is: 'loading' }), watch: () => () => undefined }),
+    find: () => [],
+  });
+  const box = new Command(
+    { ...plug, markets: live([future, spot, { ...spot, id: 'ETH-USDT', quote: 'USDT' }]), daily },
+    { here: () => future.id, open: vi.fn() },
+  );
+  box.open('eth');
+  const coin = box.read().rows.find((r) => r.id === 'market:' + spot.id)!;
+  expect(coin).toBeDefined();
+  box.run(coin, 'alert');
+  expect(box.read().text).toBe('alert ETH-USDC ');
+  box.type(box.read().text + '1800');
+  expect(look).toHaveBeenLastCalledWith(expect.objectContaining({ market: spot.id }));
+  expect(box.read().rows[0]?.title).toContain('ETH coin');
+  box.type('alert ETH-PERP 1700');
+  expect(look).toHaveBeenLastCalledWith(expect.objectContaining({ market: future.id }));
+  box.close();
+});
