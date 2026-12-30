@@ -351,6 +351,7 @@ services:
       FOLLOW_URL: ${FOLLOW_URL:-}
       PERSONAL_PAY_URL: ${PERSONAL_PAY_URL:-}
       ONCHAIN_DESK_URL: ${ONCHAIN_DESK_URL:-}
+      EDGE_PAGE_ROOMS: ${EDGE_PAGE_ROOMS:-}
     ports: ['127.0.0.1:4000:4000']
     # The kill-switch state file (EDGE_KILL_STATE_PATH, relative to /app) outlives a recreated container, so an
     # incident halt is not lost on a redeploy. A new volume holds no file: the edge halts every module until an operator
