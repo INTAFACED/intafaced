@@ -185,7 +185,7 @@ const NOT_ANSWERED = [
 ] as const;
 const STILL_USED = [
   'quant.signal_account_in_use',
-  'a strategy still trades on that account or closes something. Stop it first',
+  'a strategy still trades on that account, closes something, or waits to hear what became of an order. Stop it if you haven’t, or ask again in a moment',
   409,
 ] as const;
 /** Null: nobody uses the account, so its money can go. */
