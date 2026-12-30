@@ -32,7 +32,7 @@ while (Date.now() - idle < 40 * 60_000) {
     const was = {};
     for (const f of r.faults ?? []) { const at = `${APP}/src/next/ui/${f.file}`, s = readFileSync(at, 'utf8'); was[at] ??= s; writeFileSync(at, s.slice(0, f.a) + f.to + s.slice(f.b)); }
     writeFileSync(LAWS, git('show', `FETCH_HEAD:bench-press/live/${r.laws ?? 'laws.tsx'}`));
-    await run(r.args ?? [], `${out}/${r.name}`, { REACH: `${process.cwd()}/${out}/reach.json` });
+    await run((r.args ?? []).map((x) => x.replace('$OUT', `${process.cwd()}/${out}`)), `${out}/${r.name}`, { REACH: `${process.cwd()}/${out}/reach.json` });
     for (const [at, s] of Object.entries(was)) writeFileSync(at, s);
   } } catch (e) { writeFileSync(`${out}/error.log`, String(e.stack)); }
   await send(`live-${tip.slice(0, 10)}`, out);

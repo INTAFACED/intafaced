@@ -1,1 +1,3 @@
-{"n":1798618761,"runs":[{"name":"v1-1","laws":"v1.tsx","args":[]},{"name":"v2-1","laws":"v2.tsx","args":[]},{"name":"v3-1","laws":"v3.tsx","args":[]},{"name":"v1-2","laws":"v1.tsx","args":[]},{"name":"v2-2","laws":"v2.tsx","args":[]},{"name":"v3-2","laws":"v3.tsx","args":[]},{"name":"v1-3","laws":"v1.tsx","args":[]},{"name":"v2-3","laws":"v2.tsx","args":[]},{"name":"v3-3","laws":"v3.tsx","args":[]}]}
+{"runs":[{"name":"d","laws":"laws.tsx","args":["-t","^desk: what came late","--pool=forks","--execArgv=--cpu-prof","--execArgv=--cpu-prof-dir=$OUT/desk"]},
+{"name":"s","laws":"laws.tsx","args":["-t","whatever the search offers","--pool=forks","--execArgv=--cpu-prof","--execArgv=--cpu-prof-dir=$OUT/search"]},
+{"name":"m","laws":"laws.tsx","args":["-t","^mac (money|activity|swap|order|exit)","--pool=forks","--execArgv=--cpu-prof","--execArgv=--cpu-prof-dir=$OUT/mac"]}]}

@@ -2425,7 +2425,7 @@ const kindOf = (d: Dest): string => {
 };
 const chosenOf = (b: Element): string | null =>
   b.getAttribute('aria-selected') ?? b.getAttribute('aria-checked') ?? b.getAttribute('aria-pressed');
-const typed = (): string => (found(box, 'input,textarea,select') as HTMLInputElement[]).map((i) => i.value).join('|');
+const typed = (): string => [...box.querySelectorAll<HTMLInputElement>('input,textarea,select')].map((i) => i.value).join('|');
 /** Whether anything on the screen became something else through it. What stands in a field stands in its attribute too. */
 async function changes(act: () => Promise<unknown>): Promise<boolean> {
   look();
@@ -2473,21 +2473,14 @@ const key = (el: Element | Window, k: string, more: KeyboardEventInit = {}): Pro
     ),
   );
 
-/** Every element of the page by its tag, in the order of the page, and all of them under “*”: read once for each look, because each press asks for several. */
-const tagged = seenAt(new WeakMap<Element, [number, Map<string, HTMLElement[]>]>(), (where: Element): Map<string, HTMLElement[]> => {
-  const all = [...(where.getElementsByTagName('*') as HTMLCollectionOf<HTMLElement>)],
-    by = new Map([['*', all]]);
-  for (const x of all) (by.get(x.localName) ?? by.set(x.localName, []).get(x.localName)!).push(x);
-  return by;
-});
-const modal = (): Element | undefined => tagged(document.body).get('dialog')?.findLast((x) => x.hasAttribute('open'));
+const modal = (): Element | undefined => [...document.getElementsByTagName('dialog')].filter((x) => x.hasAttribute('open')).at(-1);
 /** Everything that can be pressed now. The same words twice are two buttons. */
 const pressable = seenAt(new Map<'', [number, Map<string, HTMLElement>]>(), (): Map<string, HTMLElement> => {
   const met = new Map<string, number>(),
     all = new Map<string, HTMLElement>();
   // Under an open window nobody can press.
   const where = modal() ?? box;
-  for (const b of [...(tagged(where).get('button') ?? []), ...(tagged(where).get('*') ?? []).filter((x) => x.localName !== 'button' && x.getAttribute('role') === 'button')]) {
+  for (const b of [...where.getElementsByTagName('button'), ...where.querySelectorAll<HTMLElement>('[role=button]:not(button)')]) {
     if (isAway(b) || isDrawn(b)) continue;
     const words = nameOfButton(b),
       off = (b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true';
@@ -2945,38 +2938,23 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
 /** What the screen shows: its words, and which buttons take a press. */
 const shown = (): string[] => [
   box.textContent!,
-  ...found(box, 'button,[role=button]').map(
+  ...[...box.querySelectorAll<HTMLElement>('button,[role=button]')].map(
     (b) => `${wordsOf(b)}${b.matches(LIVE) ? '' : ' (waits)'} ${chosenOf(b) ?? ''}`,
   ),
 ];
 
 /** The browser's own search, asked a hundred thousand times here: words for a tag, a class and attributes are read directly, all others by the browser's way. */
 const PLAIN = /^([a-z]*)((?:\.[\w-]+)*)((?:\[[\w-]+(?:=(?:[\w-]+|"[^"]*"))?\])*)$/;
-const asked = new Map<string, { tag: string; is: (x: Element) => boolean } | null>();
-/** What one of these words asks for, or null for what only the browser reads. */
-const askedOf = (what: string): { tag: string; is: (x: Element) => boolean } | null => {
-  if (!asked.has(what)) {
-    const parts = what.split(',').map((one) => {
-      const [, tag, classes, more] = PLAIN.exec(one) ?? [];
-      if (more === undefined) return null;
-      const names = classes!.split('.').filter(Boolean),
-        has = [...more.matchAll(/\[([\w-]+)(?:="?([^"\]]*)"?)?\]/g)];
-      return {
-        tag: tag || '*',
-        is: (x: Element): boolean =>
-          (!tag || x.localName === tag) &&
-          names.every((n) => x.classList.contains(n)) &&
-          has.every(([, a, v]) => (v === undefined ? x.hasAttribute(a!) : x.getAttribute(a!) === v)),
-      };
-    });
-    asked.set(what, parts.includes(null) ? null : parts.length === 1 ? parts[0]! : { tag: '*', is: (x) => parts.some((one) => one!.is(x)) });
-  }
-  return asked.get(what)!;
-};
 const found = (where: Element | Document, what: string): HTMLElement[] => {
-  const one = askedOf(what);
-  if (!one) return [...where.querySelectorAll<HTMLElement>(what)];
-  return (tagged(where instanceof Element ? where : document.body).get(one.tag) ?? []).filter(one.is);
+  const [, tag, classes, more] = PLAIN.exec(what) ?? [];
+  if (more === undefined) return [...where.querySelectorAll<HTMLElement>(what)];
+  const names = classes!.split('.').filter(Boolean),
+    has = [...more.matchAll(/\[([\w-]+)(?:="?([^"\]]*)"?)?\]/g)];
+  return ([...where.getElementsByTagName(tag || '*')] as HTMLElement[]).filter(
+    (x) =>
+      names.every((n) => x.classList.contains(n)) &&
+      has.every(([, a, v]) => (v === undefined ? x.hasAttribute(a!) : x.getAttribute(a!) === v)),
+  );
 };
 const here = seenAt(new Map<string, [number, HTMLElement[]]>(), (what: string): HTMLElement[] =>
   found(box, what).filter((b) => !(b as HTMLButtonElement).disabled && b.getAttribute('aria-disabled') !== 'true' && !isAway(b)),
