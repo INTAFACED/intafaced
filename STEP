@@ -1,4 +1,2 @@
-const h = page.locator('[data-box="history1"]');
-if (!(await h.isVisible())) { await page.locator('[role=tab]').filter({ hasText: /^History/ }).first().click(); await page.waitForTimeout(800); }
-print('tabs', await h.locator('[role=tab],button').allInnerTexts().catch(e=>e.message));
-for (const name of ['Closed trades','Activity','Fills']) { const tab = h.getByRole('tab', { name, exact: true }).or(h.getByRole('button', { name, exact: true })).first(); try { await tab.click(); await page.waitForTimeout(1500); print('== ' + name, (await h.innerText()).replace(/\n+/g,' | ').slice(0,1500)); await t.snap('hist-' + name.replace(' ','-')); } catch (e) { print(name, e.message.slice(0,200)); } }
+await t.go('/money').catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(3500);
+print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500)); await t.snap('money');
