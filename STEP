@@ -1,0 +1,7 @@
+const errs=globalThis.__errs??=[]; page.on('pageerror',e=>errs.push(e.message));
+const size=page.viewportSize();
+await page.locator('[class*=door],button',{hasText:/^(the )?desk$/i}).first().click().catch(e=>print('no door',String(e).slice(0,200)));
+await page.waitForSelector('.summit .box .chart canvas',{timeout:20000});
+await page.waitForTimeout(2500);
+print(JSON.stringify({size,url:page.url(),...(await page.evaluate(()=>({zoom:document.body.style.zoom,rests:[...document.querySelectorAll('[data-rests]')].map(e=>e.className),inputs:[...document.querySelectorAll('.box[data-box^=ticket] input')].map(i=>i.getAttribute('aria-label')||i.name||i.placeholder),spans:[...document.querySelectorAll('.box[data-box=chart1] .tools button')].map(b=>(b.getAttribute('aria-label')||b.textContent)+(b.getAttribute('aria-pressed')??'')+(b.classList.contains('active')?'*':'')).slice(0,30),scrolls:[...document.querySelectorAll('.box .scroll')].map(s=>s.closest('.box').dataset.box+' '+s.scrollHeight+'/'+s.clientHeight),ways:[...document.querySelectorAll('.summit a,.summit header button')].slice(0,14).map(b=>(b.getAttribute('aria-label')||b.textContent).slice(0,30))})))}));
+await t.snap('desk-first');
