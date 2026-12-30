@@ -23,7 +23,6 @@ async function load(signal: AbortSignal): Promise<ApiResult<Dated>> {
   try {
     const answer = await fetch('/api/rooms', {
       signal: typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, late]) : late,
-      credentials: 'omit',
     });
     const { rooms } = (await answer.json()) as { rooms?: unknown };
     if (answer.ok && Array.isArray(rooms))
