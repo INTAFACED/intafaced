@@ -1,8 +1,15 @@
-const p = await home('phone');
-await p.go('/money'); await p.page.getByText(/Buy ETH for \$40/).first().click(); await p.page.waitForTimeout(3000);
-await p.page.getByRole('button',{name:'Put it away'}).click(); await p.page.waitForTimeout(5000);
-print('dialog:', (await p.page.getByRole('dialog').last().innerText().catch(()=>'closed')).replace(/\s+/g,' ').slice(0,300));
-await p.snap('away-phone');
-const l = await home(); await l.go('/money'); await l.page.waitForTimeout(5000);
-print('laptop:', (await l.page.locator('body').innerText()).replace(/\s+/g,' ').match(/From your wallet On.{0,300}/)?.[0]);
-await l.snap('away-laptop-money');
+await page.unrouteAll({behavior:'ignoreErrors'});
+await page.goto('https://app.local-test.invalid/coin/ETH'); await kit.wait(5000);
+for (let i=0;i<3&& await page.getByRole('button',{name:'Close',exact:true}).count();i++){ await page.getByRole('button',{name:'Close',exact:true}).last().click(); await kit.wait(1200); }
+await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await kit.wait(2000);
+const eth=page.getByRole('button',{name:/^EthereumETH/}); if (await eth.count()) { await eth.last().click(); await kit.wait(2000); }
+await page.getByText('From my wallet').click(); await kit.wait(2500);
+await page.getByText('Now',{exact:true}).last().click(); await kit.wait(1000);
+const f = page.locator('form, .form').filter({hasText:'From my wallet'}).first();
+print('boxes', JSON.stringify(await f.getByRole('textbox').evaluateAll(a=>a.map(x=>[x.getAttribute('aria-label')||x.labels?.[0]?.innerText, x.value]))));
+await f.getByRole('textbox').nth(0).fill('500');
+await kit.wait(2500);
+await page.getByRole('button',{name:/^Review/}).last().click(); await kit.wait(4000);
+const r = page.locator('form, .form, section').filter({hasText:/Hold|Confirm/}).last();
+print((await r.innerText()).replace(/\s+/g,' ').slice(0,600));
+print(JSON.stringify(await r.getByRole('button').allInnerTexts()));
