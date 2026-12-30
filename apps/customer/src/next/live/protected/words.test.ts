@@ -1,11 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import type { Someone } from '../../plug/protected';
 import { problemOf } from './check';
-import { meaning } from './words';
+import { meaning, resting } from './words';
 
 const friends = (many: number): Someone[] =>
   Array.from({ length: many }, (_, i) => ({ address: `0x${String(i + 1).padStart(40, '0')}`, name: null }));
 const hands = { key: `0x${'a'.repeat(40)}`, wallet: `0x${'b'.repeat(40)}`, silence: 0 };
+
+// Catches: "until 13 Jan 2027 at the latest" beside waits of one minute (30 Dec 2026): the day a forgotten claim lapses, told as the wait that counts.
+it('says which time ends what while nothing leaves', () => {
+  const at = (minute: number) => Date.UTC(2026, 11, 30, 10, minute),
+    lapses = Date.UTC(2027, 0, 13, 10, 5),
+    next = { key: '0xnew', by: 'guardians' as const, from: at(5), until: lapses, overrules: false },
+    said = (minute: number) => resting({ now: at(minute), next, restsUntil: lapses }).words;
+  expect(said(3)).toMatch(/Nothing leaves now\. The new key can take the account over from 30 Dec.*:05\./);
+  expect(said(3)).toMatch(/a claim that nobody finishes lapses on 13 Jan/);
+  expect(said(6)).toMatch(/It can now\./);
+  expect(said(6)).not.toContain('30 Dec');
+  const stopped = resting({ now: at(3), next: null, restsUntil: at(4) }).words;
+  expect(stopped).toMatch(/The claim was stopped\. Nothing leaves until 30 Dec/);
+  expect(stopped).not.toContain('lapses');
+  // the network knows of a claim that this page hasn't read yet: then no date is said
+  expect(resting({ now: at(3), next: null, restsUntil: null }).words).toMatch(/^Friends have just claimed this account\D*moment\.$/);
+});
 
 describe('what a choice of guardians means', () => {
   it('says how many of how many, for them and against them', () => {

@@ -7,7 +7,7 @@ import type { Account, Asked, Offer, Protected, Request } from '../../../plug/pr
 import type { Plug } from '../../../plug.ts';
 import type { Money, MoneyDraft, MoneyReviewed, Move, Way } from '../../../plug/money.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
-import { KeptSheet, KeptTrouble } from './index.tsx';
+import { KeptRoom, KeptSheet, KeptTrouble, State } from './index.tsx';
 import { SendIn } from './send-in.tsx';
 import { visitAt } from '../../../places.ts';
 import { pageAt } from '../../columns/trail.ts';
@@ -82,6 +82,48 @@ it('says that the waits are shorter than for real, and only where they are', asy
     short = { ...waits, slow: 60 };
   expect(await show(money, 'kept money')).not.toContain('Shorter than for real');
   expect(await show({ ...money, offer: is(partial<Offer>({ waits: short })) }, 'kept money')).toContain('every wait here is minutes');
+});
+// Catches: "Your money is protected" as the headline over an account with nothing in it (30 Dec 2026), and over one that nobody could read.
+it('says "protected" only about an amount that is in there', async () => {
+  const lines = async (inside: string | null) => {
+    const plug = partial<Plug>({
+      protected: partial<Protected>({
+        here: is(true),
+        offer: is(partial<Offer>({ waits })),
+        helps: is([]),
+        accounts: some(account({ inside, everyday: '0xday', heir: null, caps: [] } as Partial<Account>)),
+      }),
+    });
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <State go={vi.fn()} />
+          <KeptRoom act={{ do: 'kept money' }} shut={vi.fn()} go={vi.fn()} />
+        </HouseIs.Provider>,
+      ),
+    );
+    return [document.querySelector('.k-door span')!.textContent, document.querySelector('.k-try h1')!.textContent];
+  };
+  const empty = await lines('0');
+  expect(empty[0]).toBe('Nothing is protected yetOnly what you send in is protected');
+  expect(empty[1]).toBe('Nothing is protected yet');
+  expect(document.body.textContent).toContain('no expert from outside has looked at the contract yet');
+  const some_ = await lines('3000');
+  expect(some_[0]).toContain('$3,000 is protected');
+  expect(some_[1]).toBe('$3,000 is protected');
+  for (const line of await lines(null)) expect(line).toMatch(/^What is protected can’t be read right now/);
+});
+// Catches: "13 Jan 2027 at the latest" beside waits of one to three minutes.
+it('says of a claim when it counts, and apart from that when a forgotten one lapses', async () => {
+  const until = Date.UTC(2027, 0, 13, 12),
+    from = Date.UTC(2026, 11, 30, 12),
+    next = { key: '0xnew', by: 'guardians' as const, from, until, overrules: false },
+    said = await show({ accounts: some(account({ now: from - 60_000, next, restsUntil: until })) }, 'kept money');
+  expect(said).toMatch(/can take the account over from Wednesday,? 30 December/);
+  expect(said).toMatch(/lapses on Wednesday,? 13 January/);
+  expect(said).not.toContain('at the latest');
+  const stopped = await show({ accounts: some(account({ now: from - 60_000, restsUntil: from })) }, 'kept money');
+  expect(stopped).toMatch(/The claim was stopped\. Nothing leaves until Wednesday,? 30 December/);
 });
 // Catches: "$0 a day can leave" on the day the limit was used up, or when no everyday wallet is named, although the main key pays the next day.
 it('says what leaves every day, also when nothing more can today', async () => {

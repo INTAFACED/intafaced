@@ -1,6 +1,7 @@
 /** Protected money as it is now: what is in it, what a stolen everyday key could take today, whatever waits, and everything that can be changed about it. */
 import { useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
+import { protectedWords, restsWords } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Account, Deed, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -14,7 +15,7 @@ import { MainKey, TakeOver } from './main-key.tsx';
 import { Friends, NotCovered, short, Square } from './protect.tsx';
 import { at, Letters, sum } from './rescue.tsx';
 import { SendIn } from './send-in.tsx';
-import { alarmed, calledOf, comesHere, requestFor, Which, type Picked } from './which.tsx';
+import { alarmed, calledOf, comesHere, isEmpty, requestFor, Which, type Picked } from './which.tsx';
 
 type Go = (act: Act) => void;
 const named = (one: Someone): string => one.name ?? short(one.address);
@@ -55,7 +56,7 @@ export function Warnings({ account, phone }: { account: Account; phone: boolean 
         <p>
           <b>{next.by === 'guardians' ? 'Your friends say somebody else owns this' : 'Your account can go to another main key now'}</b>
           {next.by === 'guardians'
-            ? `Nothing leaves until then. On ${at(next.from)} it goes to ${short(next.key)}.`
+            ? `${short(next.key)} is to have it. ${restsWords(account, at) ?? ''}`
             : `${short(next.key)} can take it over until ${at(next.until)}. If you didn’t ask for that, stop it.`}
         </p>
       ) : null}
@@ -200,8 +201,14 @@ export function State({ go }: { go: Go }): JSX.Element | null {
                 ? 'Something waits. Look at it now'
                 : comesHere(account)
                   ? 'It can come to this device now'
-                  : `${sum(account.inside)} is protected`}
-              <small>{account.restsUntil !== null ? 'Nothing leaves at the moment' : riskOf(account, offer)}</small>
+                  : protectedWords(account.inside, sum)}
+              <small>
+                {account.restsUntil !== null
+                  ? 'Nothing leaves at the moment'
+                  : isEmpty(account)
+                    ? 'Only what you send in is protected'
+                    : riskOf(account, offer)}
+              </small>
             </span>
           </button>
         );
@@ -254,8 +261,11 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
         <h1>{account.inside === null ? 'Not all of it can be read' : sum(account.inside)}</h1>
         <p>
           {account.restsUntil !== null
-            ? `Nothing leaves until it is clear whose it is, ${at(account.restsUntil)} at the latest.`
-            : account.inside === '0'
+            ? // a claim that stands is told right above, with both of its times
+              account.next && alarmed(account)
+              ? 'Nothing leaves at the moment.'
+              : restsWords(account, at)
+            : isEmpty(account)
               ? 'Nothing is in it yet. Only what you send in is protected.'
               : `${riskOf(account, offer)}.`}
         </p>

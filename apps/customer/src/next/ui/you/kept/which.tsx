@@ -1,5 +1,6 @@
 /** Somebody can have several protected accounts: the one they made, and any they inherited. Which of them a page is about is always seen on it. */
 import { useState, type JSX } from 'react';
+import { cmp } from '../../../base/dec.ts';
 import type { Account, Request } from '../../../plug/protected.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { addressIn } from './ends.ts';
@@ -9,6 +10,8 @@ import { short } from './protect.tsx';
 export const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 /** An inherited one keeps the name of whoever left it. */
 export const calledOf = (account: Account): string => account.name ?? 'Your account';
+/** Read, and nothing of worth is in it. */
+export const isEmpty = ({ inside }: Account): boolean => inside !== null && cmp(inside, '0.01') < 0;
 export const comesHere = (account: Account): boolean => account.key === 'next' && account.next?.by === 'main key';
 export const alarmed = (account: Account): boolean =>
   account.key !== 'next' && (!!account.next || account.waiting.length > 0 || !!account.heir?.opens);
