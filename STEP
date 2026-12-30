@@ -1,29 +1,8 @@
-const size = page.viewportSize();
-const cdp = await page.context().newCDPSession(page);
-const setHidden = (h) => page.evaluate((h) => { const d = document, o = (value) => ({ configurable: true, value }); h ? Object.defineProperties(d, { hidden: o(true), visibilityState: o('hidden') }) : (delete d.hidden, delete d.visibilityState); d.dispatchEvent(new Event('visibilitychange')); if (!h) dispatchEvent(new Event('online')); }, h);
-const read = `(() => { const lines = document.body.innerText.split('\\n'); const i = lines.indexOf('Watchlist'); const btc = lines.slice(i).join('\\n').match(/\\nBTC(?:-PERP)?\\n([\\d,.]+)/)?.[1]; return { btc, state: [...new Set(lines.filter((l) => /Prices of|Reconnect|Live prices|Offline/.test(l)))].join(' | ') }; })()`;
-let asked = 0;
-const count = (r) => { if (decodeURIComponent(r.url()).includes('tickers')) asked++; };
-page.on('request', count);
-await page.waitForTimeout(3000);
-print('before', await page.evaluate(read));
-await t.snap(`before-${size.width}`);
-await setHidden(true); gate.off = true; for (const w of gate.live) await w.close().catch(() => {}); gate.live.clear();
-const a0 = asked; await page.waitForTimeout(66000); print('reads asked while hidden', asked - a0);
-let release; const held = new Promise((r) => (release = r));
-const slow = async (route) => { if (decodeURIComponent(route.request().url()).includes('tickers')) await held; await route.fallback(); };
-await page.route('**/api/v1/**', slow);
-const a1 = asked;
-gate.off = false; for (const w of gate.live) await w.close().catch(() => {}); gate.live.clear();
-await setHidden(false);
-const seen = []; const t0 = Date.now();
-for (let i = 0; i < 25; i++) { const now = await page.evaluate(read); const last = seen.at(-1); if (!last || last.state !== now.state || last.btc !== now.btc) seen.push({ ms: Date.now() - t0, asked: asked - a1, ...now }); await page.waitForTimeout(100); }
-print('while held', seen);
-print('prices held, reads asked', asked - a1, await page.evaluate(read)); await t.snap(`held-${size.width}`);
-release(); await page.waitForTimeout(6000);
-
-await page.unroute('**/api/v1/**', slow);
-print('after', await page.evaluate(read), 'sockets made', gate.made); await t.snap(`after-${size.width}`);
-const a2 = asked; await setHidden(true); await page.waitForTimeout(3000); await setHidden(false); await page.waitForTimeout(700);
-print('short switch: ticker reads', asked - a2, await page.evaluate(read));
-page.off('request', count);
+const ctx2 = await page.context().browser().newContext({ viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true });
+globalThis.guest = await ctx2.newPage();
+const g = globalThis.guest;
+globalThis.ggate = { off: false, live: new Set(), made: 0 };
+await g.routeWebSocket(/.*/, (ws) => { const x = globalThis.ggate; x.made++; if (x.off) { x.live.add(ws); return; } ws.connectToServer(); x.live.add(ws); ws.onClose(() => x.live.delete(ws)); });
+await g.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch((e) => print('goto', e.message.slice(0, 200)));
+await g.waitForTimeout(12000);
+print(g.url(), (await g.locator('body').innerText()).slice(0, 500));
