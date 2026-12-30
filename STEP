@@ -1,4 +1,2 @@
-const l = await home('laptop'); const P = l.page;
-await P.waitForTimeout(1500);
-print(await P.evaluate(() => { const i = document.body.innerText.indexOf('Open orders'); return document.body.innerText.slice(i, i+300).replace(/\s+/g,' '); }));
-print(await P.evaluate(() => [...document.querySelectorAll('[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.slice(0,200).replace(/\s+/g,' '))));
+const l = await home('laptop'); await l.page.waitForTimeout(1500); await l.snap('now');
+print(l.page.url());
