@@ -351,6 +351,8 @@ it('the desk that folds away stands before Home measures anything', async () => 
     await press('Home');
     expect(document.querySelector('[data-home]')).not.toBeNull();
     expect([born.desks, desk.classList.contains('leaving')]).toEqual(['', true]);
+    // Nothing on it comes in anew, and nothing that all of it inherits is said: either would make the browser look at every part of it again.
+    expect([desk.classList.contains('anew'), desk.inert, desk.style.pointerEvents]).toEqual([false, false, '']);
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

@@ -4,6 +4,7 @@
  * steps, how far they are and the buttons follow the film's own clock. Continue, Back, Skip, each step, the arrow keys, Space and Escape work at any moment,
  * also while a film is still coming or never comes.
  */
+import { pageZoom } from '../../base/page-zoom';
 import {
   useCallback,
   useEffect,
@@ -82,7 +83,7 @@ const brings = (one: Page['film']): Promise<string> => {
   );
 };
 /** The page is drawn at a size of its own; the window is measured in points of the screen. */
-const pageIs = (): number => Number(document.documentElement.style.zoom) || 1;
+const pageIs = pageZoom;
 
 /** The words turn softly from “all to read” to “this one now”. */
 function eases(root: HTMLElement | null): void {

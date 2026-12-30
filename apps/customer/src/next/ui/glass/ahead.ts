@@ -7,6 +7,7 @@
  * What is drawn is a copy: Home itself stays hidden and untouched. The copy lies in a closed frame of its own, so that nobody sees, presses, finds or hears
  * it, and no other code meets it.
  */
+import { pageZoom } from '../../base/page-zoom.ts';
 import { sleep } from '@intafaced/contracts/sleep';
 import { measured } from '../../base/boxes-ahead.tsx';
 import { freeMoments } from '../../base/free.ts';
@@ -117,7 +118,7 @@ export async function getReady(size: number, over: AbortSignal): Promise<void> {
   await drawAhead(ink, { tone: look.read(), calm: Number(ink.dataset['calm']) || 0, w, h, free, gone }).catch(() => undefined);
   await free();
   if (gone()) return;
-  const { frame, take, dressed } = frameFor(size, Number(document.documentElement.style.zoom) || 1),
+  const { frame, take, dressed } = frameFor(size, pageZoom()),
     away = (): void => frame.remove();
   over.addEventListener('abort', away, { once: true });
   await Promise.race([dressed, sleep(1_000)]);

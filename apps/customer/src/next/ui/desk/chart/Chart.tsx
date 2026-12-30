@@ -220,7 +220,7 @@ function View({
     { settings, workspace } = shell;
   const host = useRef<HTMLDivElement>(null),
     sheets = [useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null)],
-    { w } = useBox(host);
+    { w, mark: ofPlot } = useBox(host);
   const [stage, ready] = useState<Stage | null>(null);
   const [tool, hold] = useState<Shape | null>(null);
   const [writing, write] = useState<Drawing | null>(null);
@@ -434,7 +434,7 @@ function View({
         )}
         <More />
       </div>
-      <div className="plot" ref={host} style={{ touchAction: 'none' }}>
+      <div className="plot" ref={host} {...ofPlot} style={{ touchAction: 'none' }}>
         <canvas ref={sheets[0]} />
         <canvas ref={sheets[1]} />
         <canvas

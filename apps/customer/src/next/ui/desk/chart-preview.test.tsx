@@ -65,7 +65,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
-  document.documentElement.style.zoom = '';
+  document.body.style.zoom = '';
   document.body.replaceChildren();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -102,7 +102,7 @@ it('measures the largest visible group-one chart on opening and changes only the
 it('uses page pixels on resize, changes host, and clears placement when no linked chart remains', async () => {
   const resize = async () => act(async () => void window.dispatchEvent(new Event('resize')));
   await show('ETH');
-  document.documentElement.style.zoom = '2';
+  document.body.style.zoom = '2';
   await resize();
   expect(dialog.style.left).toBe('408px');
   expect(dialog.style.width).toBe('484px');
