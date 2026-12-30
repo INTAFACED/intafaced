@@ -1,15 +1,6 @@
-const pick = async (i, step) => {
-  await page.getByRole('button', { name: 'All intervals' }).nth(i).click();
-  await page.waitForTimeout(600);
-  await page.getByRole('menuitem', { name: new RegExp('^' + step, 'i') }).first().click({ timeout: 3000 }).catch(async () => page.getByText(new RegExp('^' + step + '$', 'i')).last().click());
-  await page.waitForTimeout(1200);
-};
 await page.getByRole('button', { name: /SOL, change market/ }).last().click();
 await page.waitForTimeout(600); await page.keyboard.type('ETH'); await page.waitForTimeout(600); await page.keyboard.press('Enter');
 await page.waitForTimeout(2000);
-await pick(1, '1D'); await pick(2, '1W');
-await page.waitForTimeout(3000);
-print(await t.snap('eth-dw'));
-await kit.price('ETH', 2900);
-await page.waitForTimeout(3500);
-print(await t.snap('eth-dw-moved'));
+await page.mouse.click(1151, 91);
+await page.waitForTimeout(1000);
+print(await t.snap('menu'));
