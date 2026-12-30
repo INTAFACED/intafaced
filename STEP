@@ -1,35 +1,38 @@
-await t.long('BTC', 1000, { limit: 30000, stop: false });
-await t.long('ETH', 1000, { limit: 1400, stop: false });
-print('book before: ' + (await t.book()));
-const ph = await open('phone');
-let cut = 0;
-await ph.page.addInitScript(() => {
-  const real = window.fetch;
-  let cut = 0;
-  window.fetch = async (...a) => {
-    const at = String(a[0]?.url ?? a[0]);
-    if (!at.includes('/venue/submit') || cut++) return real(...a);
-    const r = await real(...a);
-    window.lostReply = r.status + ' ' + (await r.text()).slice(0, 120);
-    throw new TypeError('Failed to fetch');
-  };
+const look = () => page.evaluate(() => {
+  const row = document.querySelector('dialog[open] [role=option][aria-selected=true]'), list = document.querySelector('dialog[open] .inkbody');
+  if (!row || !list) return { row: !!row, list: !!list };
+  const a = row.getBoundingClientRect(), b = list.getBoundingClientRect();
+  return { text: document.querySelector('dialog[open] input[role=combobox]').value, at: [...list.querySelectorAll('[role=option]')].indexOf(row), of: list.querySelectorAll('[role=option]').length,
+    top: Math.round(list.scrollTop), room: list.scrollHeight - list.clientHeight, card: !!list.querySelector('.pricecard'), seen: a.top >= b.top - 1 && a.bottom <= b.bottom + 1 };
 });
-await ph.go('/');
-await ph.page.reload();
-await ph.page.waitForTimeout(3000);
-print('search: ' + (await ph.ask('cancel all')).slice(0, 300));
-await ph.snap('search');
-await ph.page.getByRole('button', { name: 'Review', exact: true }).last().tap();
-const hold = ph.page.getByRole('button', { name: /^Hold to / }).last();
-const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-phone.mjs');
-await front.allow(ph.page.getByRole('dialog').last(), hold, new Set());
-print('review: ' + (await ph.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-700));
-await ph.snap('phone-review');
-await hold.click({ delay: 1200 });
-await ph.page.waitForTimeout(3000);
-print('at once: ' + (await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
-await ph.snap('phone-receipt');
-await ph.page.waitForTimeout(12000);
-print('later: ' + (await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
-await ph.snap('phone-later');
-print('reply dropped: ' + (await ph.page.evaluate(() => window.lostReply)) + ', book after: ' + (await t.book()));
+const bad = [];
+for (const [width, height] of [[1366, 768], [5120, 1440]]) {
+  await page.setViewportSize({ width, height });
+  await t.go('/trade/futures');
+  await t.settle();
+  for (const [words, leave] of [['e', 'beside'], ['e', 'button'], ['s', 'beside'], ['op', 'button'], ['me', 'beside'], ['w', 'button']]) {
+    await page.keyboard.press('Control+k');
+    const field = page.locator('dialog[open] input[role=combobox]');
+    await field.waitFor();
+    await field.fill(words);
+    await page.waitForTimeout(500);
+    for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(400);
+    const before = await look();
+    if (leave === 'button') await page.getByRole('button', { name: 'Close search' }).click();
+    else await page.mouse.click(6, height - 6);
+    const gone = await field.waitFor({ state: 'detached', timeout: 4000 }).then(() => true, () => false);
+    await page.keyboard.press('Control+k');
+    await field.waitFor();
+    const first = await look();
+    await page.waitForTimeout(1000);
+    const later = await look();
+    print(`${width}x${height} "${words}" ${leave} closed=${gone}\n  before ${JSON.stringify(before)}\n  first  ${JSON.stringify(first)}\n  later  ${JSON.stringify(later)}`);
+    if (!gone || !first.seen || !later.seen || later.at !== before.at) bad.push(`${width} ${words} ${leave}`);
+    if (words === 'e' && leave === 'beside') await t.snap(`again-${width}`);
+    await field.fill('');
+    await page.getByRole('button', { name: 'Close search' }).click();
+    await field.waitFor({ state: 'detached', timeout: 4000 });
+  }
+}
+print(bad.length ? `OUT OF SIGHT: ${bad.join(' | ')}` : 'ALWAYS IN SIGHT');
