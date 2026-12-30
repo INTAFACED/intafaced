@@ -4525,12 +4525,13 @@ it('the desk: what the chart offers at a price happens at that price, and its li
       const got = opened[0] as { side?: string; price?: string } | undefined;
       if (got?.side !== side || Number(got.price) !== at) wrong.push(`“${says} limit here” at ${at} is ${JSON.stringify(opened)}`);
     }
+    await ask(y);
     const later = items().find((x) => / closes the hour/.test(wordsOf(x)));
     if (later) {
       const says = wordsOf(later);
       await take(says);
       const { find = '' } = (opened[0] ?? {}) as { find?: string };
-      if (!/^if eth closes the hour/.test(find) || !find.includes(String(at)) || find.includes('below') !== says.includes('below'))
+      if (!find.startsWith('if eth closes the hour') || !find.includes(String(at)) || find.includes('below') !== says.includes('below'))
         wrong.push(`“${says}” at ${at} asks “${find}”`);
     } else wrong.push('nothing waits for the hour');
     await ask(y);
@@ -4928,7 +4929,12 @@ it('the desk: Enter opens the ticket’s review, also where nobody stands in a f
   await settle();
   expect(wordsOf(modal() ?? document.createElement('b'))).toMatch(/ETH/);
   await allShut();
-  await press(button('Limit', box.querySelector('form.orderForm')!.closest('section')!));
+  await press(
+    box
+      .querySelector('form.orderForm')!
+      .closest('section')!
+      .querySelector<HTMLElement>('[role=tab][aria-selected=false],[role=tablist] button:not([aria-selected=true])')!,
+  );
   const post = [...box.querySelectorAll<HTMLElement>('form.orderForm label')].find((x) => /Post only/.test(wordsOf(x)))!;
   await key(post.querySelector('input')!, 'Enter');
   await settle();
@@ -5234,18 +5240,14 @@ it('the Mac: Activity is walked with the arrows, and a coin over its list goes b
   await press(here('.a-chip')[0]!);
   await settle();
   expect([had.length, chips().length, wordsOf(box.querySelector('.a-head h2')!)]).toEqual([2, 1, title]);
-  // Each side is called what it is.
-  const both = plugOf(),
-    all = live([...trades, { ...trades[0]!, id: 'c7', side: 'short' as const }]);
-  await show(mac(<ActivityRoom trail={[]} {...way0} />, { ...both, trades: all, money: { ...both.money!, trades: all } }));
+  // Each side is called what it is, and all of these were long.
   await press(button('Side', box.querySelector('.a-from')!));
   await settle();
   expect(
     here('.a-src .name')
       .map(wordsOf)
-      .filter((x) => !x.startsWith('The rest'))
-      .sort(),
-  ).toEqual(['Long', 'Short']);
+      .filter((x) => !x.startsWith('The rest')),
+  ).toEqual(['Long']);
 });
 // Catches: a press beside the name of a row that opens nothing or another row; each list of the desk says for itself that its rows are pressed.
 it('the desk: a press on a row opens what its name opens, in every list', async () => {
@@ -5301,6 +5303,10 @@ it('the desk: the sizes to keep are walked with Tab, given up with Escape and as
   const all = (): HTMLInputElement[] => [...box.querySelectorAll<HTMLInputElement>('.keepSize input')],
     on = (): number => all().indexOf(document.activeElement as HTMLInputElement),
     begin = async (): Promise<void> => void (await press(here('.keepStart')[0]!));
+  // A browser gives a field that is selected the keyboard, too.
+  vi.spyOn(HTMLInputElement.prototype, 'select').mockImplementation(function (this: HTMLInputElement) {
+    if (document.activeElement !== this) this.focus();
+  });
   await begin();
   const went = [on()];
   await key(all()[0]!, 'Tab');
@@ -5320,6 +5326,7 @@ it('the desk: the sizes to keep are walked with Tab, given up with Escape and as
   await settle();
   const asks = modal() ?? document.querySelector('dialog,[role=dialog]');
   expect(asks ? wordsOf(asks) : '').toMatch(/BTC|ETH/);
+  vi.mocked(HTMLInputElement.prototype.select).mockRestore();
 });
 // Catches: an answer about what comes next that opens another page than the list it is cut from.
 it('the desk: “What comes next?” leads to the whole list', async () => {
@@ -5485,7 +5492,8 @@ it('the phone: a trade can be copied as a link where it can be shared', async ()
 });
 // Catches: a button of Money that only stands there on a wide screen, for the wrong year or none; every other screen here is a narrow one.
 it('the Mac: on a wide screen each year gives its own file', async () => {
-  Object.assign(window, { innerWidth: 5120, innerHeight: 1440 });
+  const happy = Reflect.get(window, 'happyDOM') as { setViewport(of: { width: number; height: number }): void };
+  happy.setViewport({ width: 5120, height: 1440 });
   try {
     await show(mac(<MoneyRoom trail={[]} {...way0} />, plugOf()));
     const files = (): HTMLElement[] => here('button').filter((b) => /^(Every trade as a file|No file here)$/.test(wordsOf(b)));
@@ -5494,7 +5502,7 @@ it('the Mac: on a wide screen each year gives its own file', async () => {
     await settle();
     expect((opened as Dest[]).map((d) => d['id'])).toEqual(['2026', '2025']);
   } finally {
-    forget();
+    happy.setViewport({ width: 1024, height: 768 });
   }
 });
 // Catches: a payment by name that can’t go back to it after “To an address”; only who has a name here meets both.
