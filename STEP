@@ -12,7 +12,7 @@ const draft=()=>one.evaluate(f=>({market:f.getAttribute('aria-label'),fields:[..
 const snapshot=async(name)=>{print(name,await draft(),await page.evaluate(()=>({url:location.pathname+location.search,back:document.querySelector('[data-goes=comparison]')?.innerText,focus:(document.activeElement?.getAttribute('aria-label')??document.activeElement?.innerText)?.slice(0,28),answer:document.querySelector('.inkAnswer')?.innerText?.replace(/\n+/g,' | '),query:document.querySelector('dialog[open] [role=combobox]')?.value})));await t.snap(name)};
 const field=l=>one.locator('[data-label="'+l+'"] input'), btn=name=>one.getByRole('button',{name,exact:true});
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b), check=(test,why)=>{print(test?'PASS':'FAIL',why);if(!test)throw Error(why)};
-const sent=[];const track=r=>{const p=new URL(r.url()).pathname;if(r.method()==='POST'&&/order|submit|exchange|venue\/(prepare|submit)/i.test(p))sent.push(p)};page.on('request',track);
+const sent=[];const track=r=>{const p=new URL(r.url()).pathname;if(r.method()==='POST'&&/order|submit|exchange|replay\/run|venue\/(prepare|submit)/i.test(p))sent.push(p)};page.on('request',track);
 const before=await read();print('before',sha,before);
 try {
 const chart=c=>page.locator('.box[data-box]').filter({has:page.locator('[aria-label="'+c+' 15m box"]')}).locator('.plot').first();
@@ -59,12 +59,17 @@ const main=async(n,c)=>{await setMarket(n,'SOL',false);await W(400);await compar
 const probe=async(tag,key)=>{const x=await forms();check((await inspected()).focus[0]==='BODY'||x.some(a=>a.focus==='Size'),'only using neutral focus or Size');await K(key,650);const f=await forms();const log=await trace(tag+' events ms');print(tag,'target',log.filter(([,v])=>v.startsWith('form submit')||v.startsWith('focused')),await inspected(),'current',f.map(a=>[a.id,a.market,a.focus]));if(await dial.isVisible()){print('dialog',await txt(dial));await t.snap(tag);await K('Escape',550)}};
 const pressIn=async(n)=>{await form(n).locator('[data-label="Size"] input').click();await W(150);await trace('clicked '+n);await probe('typed-'+n,'Enter')};
 const use=async(tag)=>{await probe(tag+'-bare','Enter');await probe(tag+'-shortcut','Shift+q');await t.snap(tag+'-shortcut');await probe(tag+'-in-shortcut','Enter');await pressIn(1);await pressIn(2);await report(tag+'-end');await K('Escape',700);await repeat();print('back',await inspected());await K('Escape',250);await K('Escape',450)};
-await page.goto('https://app.local-test.invalid/replay');await attach();await W(2900);
-const sample=page.getByRole('button',{name:/Try a recorded session|2.5 BTC long/}).first();
-await sample.waitFor({timeout:13000});print('recorded session',await txt(sample));await sample.click();
-await page.locator('.rp-desk-screen').waitFor({timeout:12000});await W(2000);
-print('simulation',await txt(page.locator('.rp-desk-quiet')));await report('08-replay-start');print('first ticket',(await txt(one)).slice(0,700));
-await menu(1).click();await page.getByRole('button',{name:/^Duplicate/}).click();await W(1000);await setMarket(1,'BTC',true);await setMarket(2,'ETH',false);await report('09-replay-pair');
-await K('Control+k');await page.keyboard.type('compare btc eth',{delay:25});await W(1200);print('search response',(await txt(dial)).slice(0,630));await t.snap('10-replay-query');
+const choose=async(n,c)=>{
+const f=form(n),b=name=>f.getByRole('button',{name,exact:true}),fill=async(l,v)=>f.locator('[data-label="'+l+'"] input').fill(v);
+const btc=c==='BTC';check((await f.getAttribute('aria-label'))==='Order for '+c+'-PERP','editing '+c);
+await b('Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('combobox',{name:'Size in'});if(!/USDC/.test(await txt(u))){await u.click();await page.locator('[data-unit="quote"]:visible').click()}await W(350);
+await fill('Size',btc?'731':'237');await fill('Limit price',btc?'49100':'1490');if(!await f.locator('[data-label="Auto-sell price"] input').isVisible()){await f.locator("label").filter({hasText:/^Auto-sell$/}).locator("input").check()}
+await fill('Auto-sell price',btc?'48950':'1420');await W(450);print('prepared',n,(await txt(f)).slice(0,760));
+};
+const selected=async(c,tag)=>{await K('Control+k');await page.keyboard.type('compare btc eth',{delay:25});await W(950);const ans=await txt(dial);print('compare',ans.slice(0,650));check(ans.includes('Open '+c),'comparison offers '+c);const chooseEthFirst=ans.indexOf('Open ETH')<ans.indexOf('Open BTC');await trace('initial');await K((c==='ETH')===chooseEthFirst?'Enter':'Control+Enter',800);await report(tag);check((await inspected()).focus[0]==='BODY'&&await back.isVisible(),'focus outside controls');await trace('selection')};
+const showReview=async tag=>{const prior=await inspected();check(prior.focus[0]==='BODY'||prior.focus[1]==='Size','only using neutral focus or Size');await page.keyboard.press('Enter');await W(880);print(tag,await inspected());await trace(tag+' events ms');if(!await dial.isVisible()){print('NO REVIEW',await forms());return}print('review',tag,(await txt(dial)).slice(0,620));await t.snap(tag);await K('Escape',520);check(!await dial.isVisible(),'dismissed without confirming')};
+print('comparison after waiting',await txt(dial));await K('Escape',300);await K('Escape',450);
+await choose(1,'BTC');await choose(2,'ETH');await report('11-replay-ready');
+await K('Control+k');await page.keyboard.type('eth',{delay:30});await W(1200);print('ETH search',(await txt(dial)).slice(0,720));await t.snap('12-replay-eth');
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
