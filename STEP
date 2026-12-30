@@ -1,4 +1,2 @@
-await page.getByRole('button', {name:'Yes, test this'}).click({timeout:10000}); await t.draws(5); await kit.wait(2500);
-await p2.page.getByRole('button', {name:'Yes, test this'}).click({timeout:10000}); await p2.draws(5); await kit.wait(14000); await p2.draws(10); await t.draws(10);
-for (const [n,x] of [['ANNA',t],['BEN',p2]]) { const a = await x.page.locator('body').innerText(); const i = a.search(/Fetching the past|Looking up how long/); print(n, i<0 ? a.slice(a.indexOf('Pine code'), a.indexOf('Pine code')+600) : a.slice(i, i+400)); }
-await p2.snap('ben-waits');
+await kit.wait(60000); await t.draws(10); await p2.draws(10);
+for (const [n,x] of [['ANNA',t],['BEN',p2]]) { const a = await x.page.locator('body').innerText(); const i = a.search(/Fetching the past|Looking up how long/); print(n, i<0 ? a.slice(a.indexOf('Desk\n'), a.indexOf('Desk\n')+500) : a.slice(i, i+320)); }
