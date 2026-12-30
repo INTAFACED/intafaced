@@ -401,7 +401,7 @@ export class SignalStore {
   ): Promise<'new' | 'same' | 'different'> {
     const stays = held === target;
     const made = await this.sql`
-      INSERT INTO trade.quant_run_signals (user_id, run_id, candle, target, received_at, held, acted_at, outcome)
+      INSERT INTO trade.quant_run_signals (user_id, run_id, candle, target, received_at, side_then, acted_at, outcome)
       VALUES (${userId}, ${runId}, ${candle}, ${target}, ${now}, ${held}, ${stays ? now : null}, ${stays ? (target === 'flat' ? 'flat' : 'held') : null})
       ON CONFLICT DO NOTHING RETURNING candle`;
     if (made.length > 0) return 'new';
@@ -433,8 +433,8 @@ export class SignalStore {
   ): Promise<readonly { readonly at: Date; readonly is: Target }[]> {
     const rows = await this.sql`
       SELECT at, is_held FROM (
-        SELECT candle AS at, held AS is_held, lag(held) OVER (ORDER BY candle) AS was FROM trade.quant_run_signals
-        WHERE user_id = ${userId} AND run_id = ${runId} AND held IS NOT NULL AND candle >= ${from} AND candle < ${until}
+        SELECT candle AS at, side_then AS is_held, lag(side_then) OVER (ORDER BY candle) AS was FROM trade.quant_run_signals
+        WHERE user_id = ${userId} AND run_id = ${runId} AND side_then IS NOT NULL AND candle >= ${from} AND candle < ${until}
       ) s WHERE was IS DISTINCT FROM is_held ORDER BY at DESC LIMIT ${MOST_CHANGES}`;
     return HeldRow.array()
       .parse(rows)
