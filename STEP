@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Close'}).filter({visible:true}).last().click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/Order from your own wallet/}).click(); await page.waitForTimeout(4000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1200));
-print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | ')));
+const d = page.getByRole('dialog').last();
+print(await d.count() ? (await d.innerText()).replace(/\s+/g,' ').slice(0,700) : 'no dialog');
+if (await d.count()) print(await d.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | ')));
+await t.snap('ownwallet');
