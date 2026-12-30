@@ -1,4 +1,3 @@
-await page.getByRole('button',{name:'From my wallet'}).or(page.getByRole('tab',{name:'From my wallet'})).or(page.getByRole('radio',{name:'From my wallet'})).first().click(); await page.waitForTimeout(4000);
-await t.snap('wallet-tab');
+await page.getByRole('button',{name:/Show that it.s your wallet/}).click(); await page.waitForTimeout(9000);
+await t.snap('proved');
 const g = page.getByRole('button',{name:/^Put .* in it/}); print('gift', await g.count() ? await g.innerText() : 'none');
-if (await g.count()) { await g.click(); await page.waitForTimeout(9000); await t.snap('gifted'); }
