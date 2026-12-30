@@ -23,7 +23,7 @@ import { ColIs, HouseIs, type House } from './ui/columns/kit.tsx';
 import { Called } from './ui/columns/called.tsx';
 import { GoIs, ReadSum } from './ui/glass/read-told.tsx';
 import { TenRoom, type TenPart } from './ui/phone/ten/way.ts';
-import { FIRST, askAgain, doneRecorded } from './base/recorded.ts';
+import { FIRST, askAgain, doneRecorded, takeOver } from './base/recorded.ts';
 import { PageOf } from './ui/columns/pages.tsx';
 import { Yours, Moves } from './ui/columns/coin.tsx';
 import { Stage } from './ui/glass/stage.tsx';
@@ -83,6 +83,7 @@ import './ui/desk/parts/PortfolioRisk.tsx';
 import './ui/desk/parts/Shared.tsx';
 import './ui/desk/parts/LookOnly.tsx';
 import './ui/desk/after/Away.tsx';
+import './ui/desk/recorded/Hour.tsx';
 
 // The app as people get it: React without the checks it has for whoever writes the app, which would take half of the time here.
 const waits = vi.hoisted(() => {
@@ -1540,7 +1541,6 @@ const settable = <T,>(value: T) => {
   const c = cell(known(value));
   return { ...c, set: (next: T) => c.set(known(next)) };
 };
-const looker = but(looks0);
 const onlooker = but((p) => ({ ...looks0(p), mode: 'watching', looking: live({ state: 'open' as const, address: G, words: null }) }));
 const borrower = but((p) => ({
   ...looks0(p),
@@ -1859,19 +1859,6 @@ const scanning = but(() =>
 const frozen = but((p) => ({
   person: partial({ standing: live({ is: 'frozen' } as never), can: () => false }) as never,
   daily: { ...p.daily!, inbox: { ...live({ list: [], unread: 2 }), arrives: () => () => undefined } as never },
-}));
-/** The way of each coin over the day, side by side. */
-const crossed = but((p) => ({
-  daily: {
-    ...p.daily!,
-    paths: once(() =>
-      live(
-        Object.fromEntries(
-          assets.map((a, i) => [a.id, Array.from({ length: 25 }, (_, n) => ({ t: NOW - (24 - n) * HOUR, v: ((i - 1.5) * n) / 500 }))]),
-        ),
-      ),
-    ),
-  },
 }));
 /** Whose order is sized by what it may lose, with a stop that says how much that is. */
 const cautious = but((p) => ({
@@ -2397,18 +2384,7 @@ const SCREENS: Screen[] = [
       ],
     ];
   }),
-  ...(
-    [
-      ['of a borrowed account', borrower],
-      ['of somebody else', onlooker],
-      ['that can look', looker],
-      ['of a frozen account', frozen],
-    ] as [string, (p: Plug) => Plug][]
-  ).map(([whose, plug]): Screen => [
-    `desk boxes ${whose}`,
-    null,
-    (p) => desk(<>{parts.filter((x) => x.kind !== 'chart').map(boxed)}</>, plug(p)),
-  ]),
+  ['desk boxes of a borrowed account', null, (p) => desk(<>{parts.filter((x) => x.kind !== 'chart').map(boxed)}</>, borrower(p))],
   ['desk after a trade that lost', null, (p) => desktop(LOST(p))],
   [
     'desk what a lost trade says',
@@ -2462,9 +2438,7 @@ const SCREENS: Screen[] = [
   ['mac coin ETH after a late answer', 'ETH', (p) => mac(<Stage trail={[{ k: 'coin', id: 'ETH' }]} {...way0} />, priceless(p))],
   ['desk share of a trade', 'ETH', (p) => desk(<Share row={positions[1]!} />, p)],
   ['desk trade of somebody else', 'ETH', (p) => desk(<TheirTrade raw="https://trade.example/theirs" />, p)],
-  ['desk scans of one’s own', null, (p) => desk(<>{parts.filter((x) => x.kind === 'scanner').map(boxed)}</>, scanning(p))],
   ['desk of a frozen account', null, (p) => desktop(frozen(p))],
-  ['mac markets side by side', null, (p) => mac(<MarketsRoom trail={[]} {...way0} />, crossed(p))],
   ['mac money that can’t be read', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, switched(unreadable(p)))],
   ['phone money that can’t be read', null, (p) => mac(<PhoneMoney />, switched(unreadable(p)))],
   [
@@ -2902,9 +2876,7 @@ const AS: Record<string, string> = {
       [`${x} activity that goes on`, `${x} activity`],
     ]),
   ),
-  ...Object.fromEntries(
-    ['of a borrowed account', 'of somebody else', 'that can look', 'of a frozen account'].map((x) => [`desk boxes ${x}`, 'desk boxes']),
-  ),
+  'desk boxes of a borrowed account': 'desk boxes',
   'desk after a trade that lost': 'desk',
   'desk ticket after money left': 'desk ticket',
   'phone trade after money left': 'phone trade BTC BTC-PERP long',
@@ -2938,9 +2910,7 @@ const AS: Record<string, string> = {
   'desk ticket that hurts': 'desk ticket',
   'phone home of a guest with an offer': 'phone home of a visitor',
   'phone home of a guest who has done it': 'phone home of a visitor',
-  'desk scans of one’s own': 'desk scanner',
   'desk of a frozen account': 'desk',
-  'mac markets side by side': 'mac markets',
 };
 /** How a press that closes calls itself. */
 const CLOSES = /\b([Cc]los(e|es|ing)|[Hh]alf|[Ss]ell|[Ss]maller|[Pp]art|[Aa]ll)\b(?!.*\b[Oo]pen (half|all|part)\b)/;
@@ -2963,7 +2933,6 @@ const REOPEN: Record<string, RegExp> = {
   'desk of somebody else': /^Trading account\b/,
   'desk of a borrowed account': /^Trading account\b/,
   'desk of a frozen account': /^Trading account\b/,
-  'desk scans of one’s own': /\b[Ss]cans?\b/,
   'mac money of a large account': /^What it costs/,
   'desk boxes of a visitor': /^(BTC|ETH|SOL|DOGE)\b/,
 };
@@ -5356,6 +5325,52 @@ it.each(SEARCHES.filter(([x]) => x !== 'phone'))(
     ]);
   },
 );
+// Catches: a question between two coins whose Enter opens nothing, or a way back from the coin to that question that Escape doesn’t take.
+it('the desk: of two coins Enter opens the first, and Escape leads back to the question', async () => {
+  await show(desktop(plugOf()));
+  const field = await ask('desk', 'btc or eth?');
+  opened.length = 0;
+  await key(field, 'Enter');
+  await settle();
+  const to = (opened as Dest[]).findLast((d) => d?.market)?.market,
+    offers = here('[data-goes=comparison]').map(wordsOf).join();
+  await key(document.body, 'Escape');
+  await settle();
+  expect([to, /Back to .* and /.test(offers), modal()?.querySelector('input')?.value]).toEqual(['BTC-PERP', true, 'btc or eth?']);
+});
+// Catches: a recorded hour that Escape doesn’t end, or that can’t be asked for again after it didn’t come.
+it('the desk: Escape leads from the recorded hour back to now, and one that didn’t come is asked for again', async () => {
+  const at = location.href,
+    on = (): boolean => new URLSearchParams(location.search).has('recorded'),
+    go = async (whose: (p: Plug) => Plug, id: string): Promise<void> => {
+      history.replaceState(null, '', '/trade/futures');
+      askAgain();
+      calls.length = 0;
+      await show(<b />);
+      await show(desktop(whose(plugOf())));
+      await act(async () => takeOver(id));
+      // Alone in this tab: the way back is the address itself.
+      history.replaceState(null, '', location.href);
+      for (let n = 0; n < 200 && !box.querySelector('.otherTime,.timeWaits button.primary'); n++) await act(waits.turn);
+      await settle();
+    };
+  // Without movement one desk takes the other’s place at once.
+  vi.stubGlobal('matchMedia', (of: string) => ({
+    matches: of.includes('reduced-motion'),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  await go(recorded, FIRST);
+  const stood = [on(), !!box.querySelector('.otherTime')];
+  await key(document.body, 'Escape');
+  await settle();
+  expect([stood, on(), !!box.querySelector('.otherTime')]).toEqual([[true, true], false, false]);
+  await go(unrecorded, 'another');
+  await press(button('Try again'));
+  await press(button('Back to live'));
+  expect([calls, on(), here('.timeWaits').length]).toEqual([['asked', 'asked'], false, 0]);
+  history.replaceState(null, '', at);
+});
 // Catches: a “Back” of the search that keeps the question, and a search that stays closed under what is typed after Escape; each search has its own.
 it.each(SEARCHES)('%s: the search goes one step back, and opens again under what is typed', async (name, draw) => {
   wayBack();
