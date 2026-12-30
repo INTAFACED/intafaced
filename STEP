@@ -1,5 +1,4 @@
 const main = () => page.getByRole('main').last();
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(5000);
-const s=(await main().innerText()).replace(/\n+/g,' | '); print(s.slice(s.search(/Bitcoin, day by day/)));
-const over = main().getByRole('button',{name:/Over since/});
-if (await over.count()) { await over.first().click(); await page.waitForTimeout(4000); print('OVER', (await main().innerText()).replace(/\n+/g,' | ').slice(0,300)); }
+await main().getByRole('button',{name:/On BTC · Over/}).first().click({timeout:8000}); await page.waitForTimeout(4000);
+print('OVER', (await main().innerText()).replace(/\n+/g,' | ').slice(0,400));
+print((await main().innerText()).replace(/\n+/g,' | ').match(/What it did \| \d\d:\d\d.{0,300}/)?.[0]);
