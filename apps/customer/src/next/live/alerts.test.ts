@@ -124,6 +124,22 @@ function world(rows: PriceAlert[] = [row()]) {
 beforeEach(() => void vi.useFakeTimers({ now: Date.parse(T0) }));
 
 describe('an alert while our service has not answered', () => {
+  // Catches: a crossing between the press and the answer showing a false pause with an undo.
+  it.each(['fired', 'expired', 'cancelled', 'active', 'stopped'] as const)(
+    'reports a pause only for a stopped alert, including after a lost response (%s)',
+    async (status) => {
+      for (const lost of [false, true]) {
+        const page = world();
+        const result = page.alerts.pause(ID, true);
+        const alert = row({ status });
+        page.state.rows = [alert];
+        await page.asked[0]!.answer(lost ? SILENT : { ok: true, data: { alert } });
+        const answer = await result;
+        if (status === 'stopped') expect(answer).toEqual({ done: true });
+        else expect(answer).toHaveProperty('refused');
+      }
+    },
+  );
   // Catches: a dragged alert that jumps back to its old price until the list was read again, or one that says it watches at a price nobody has saved
   // yet, on which a person relies (#19375). No type knows when an answer comes.
   it('stands where it was let go, says that it is being saved, and stays there once it is', async () => {

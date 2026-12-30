@@ -11,6 +11,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { PracticeStore, PracticeVenue } from '@intafaced/venue-practice';
 import { InMemoryDailyLossLimitStore } from './daily-loss-limit-store.js';
+import { PersonDayCounter } from './person-day.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
@@ -83,7 +84,7 @@ function world(strategyRuns?: boolean) {
     builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'], 'practice')),
     now,
-    dailyLoss: new DailyLossGuard({ store: limits, now }),
+    dailyLoss: new DailyLossGuard({ store: limits, now, days: strategyRuns ? new PersonDayCounter() : undefined }),
     ...(strategyRuns === undefined ? {} : { strategyRuns }),
   });
   const main = { venueId: 'practice', owner, subAccount: null };

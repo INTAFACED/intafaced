@@ -20,6 +20,7 @@ import { SqlPreparedActionStore } from '../../venue/prepared-action-store.js';
 import { UserVenueDoor } from '../../venue/user-venue-door.js';
 import { listedTestStore } from '../../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../../venue/venue-listing.js';
+import { PersonDayCounter } from '../../venue/person-day.js';
 import { SignedHere } from '../../venue/venue-without-wait.testkit.js';
 import { LiveRuns, parseLiveRunValues } from './live-runs.js';
 import { MemoryFreezeRead } from './ports.js';
@@ -191,7 +192,7 @@ export function signalWorld(database: Sql, { at = '2026-12-30T12:00:00.000Z', st
       builder: { address: BUILDER, feeBps: a('1') },
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'], 'practice')),
       now,
-      dailyLoss: new DailyLossGuard({ store: personLimits, now }),
+      dailyLoss: new DailyLossGuard({ store: personLimits, now, days: strategyRuns ? new PersonDayCounter() : undefined }),
       strategyRuns,
     });
     const values = parseAgentAccountValues({
@@ -244,12 +245,12 @@ export function signalWorld(database: Sql, { at = '2026-12-30T12:00:00.000Z', st
   const hand = new SignedHere();
   const sign = (prepared: PreparedVenueAction) => hand.sign(wallet, prepared);
   let pressed = 0;
-  /** The person's own hand, on their main account. */
-  const press = async (intent: VenueIntent) => {
+  /** The person's own hand, on their main account or on one beside it. */
+  const press = async (intent: VenueIntent, subAccount: string | null = null, on = first) => {
     const isNamed = 'subAccountKey' in intent || 'moveKey' in intent || 'clientOrderKey' in intent;
-    const { actionKey, prepared } = await first.door.prepare(person, {
+    const { actionKey, prepared } = await on.door.prepare(person, {
       owner,
-      subAccount: null,
+      subAccount,
       signer: {
         role: 'owner',
         address: owner,
@@ -257,7 +258,7 @@ export function signalWorld(database: Sql, { at = '2026-12-30T12:00:00.000Z', st
       intent,
       actionKey: isNamed ? undefined : `test:press:${userId}:${++pressed}`,
     });
-    const { outcome } = await first.door.submit(person, actionKey, await sign(prepared));
+    const { outcome } = await on.door.submit(person, actionKey, await sign(prepared));
     if (!outcome.definite || !outcome.accepted) throw new Error(`the exchange did not take ${intent.kind}: ${JSON.stringify(outcome)}`);
     return outcome;
   };
@@ -277,10 +278,13 @@ export function signalWorld(database: Sql, { at = '2026-12-30T12:00:00.000Z', st
 
   const main = { venueId: 'practice', owner, subAccount: null };
   let isFeeAgreed = false;
-  /** An account beside the main one, with money on it. */
-  const account = async (amount: string) => {
+  const agree = async () => {
     if (!isFeeAgreed) await press({ kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') });
     isFeeAgreed = true;
+  };
+  /** An account beside the main one, with money on it. */
+  const account = async (amount: string) => {
+    await agree();
     const known = new Set((await venue.subAccounts(main)).value.map((one) => one.subAccount));
     await press({ kind: 'create_sub_account', name: `run ${known.size + 1}`, subAccountKey: `own:sub-account:${randomUUID()}` });
     const made = (await venue.subAccounts(main)).value.find((one) => !known.has(one.subAccount));
@@ -403,6 +407,7 @@ export function signalWorld(database: Sql, { at = '2026-12-30T12:00:00.000Z', st
     sign,
     press,
     byHand,
+    agree,
     account,
     asked,
     begin,

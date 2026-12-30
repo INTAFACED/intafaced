@@ -5,6 +5,7 @@ import { getAddress, type Address } from 'viem';
 import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { createDb } from '@intafaced/db/drizzle';
 import { postgresFollowStore } from './warnings.pg.js';
+import { postgresVouchStore } from './vouch.pg.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
@@ -25,11 +26,37 @@ describe('who follows which protected account (Postgres)', () => {
   });
   afterAll(async () => {
     await cleanup();
+    await db.sql`DELETE FROM protocol.recovery_signatures WHERE account = ${at(77)}`;
     await db.close();
   });
 
+  it('keeps one signature of each guardian for one recovery, and stops one guardian at the most', async () => {
+    const vouches = postgresVouchStore(db.sql);
+    const asked = (deadline: number, newOwner = at(5)) => ({
+      chainId: CHAIN,
+      account: at(77),
+      newOwner,
+      round: '18446744073709551615',
+      deadline,
+    });
+    const soon = Math.floor(Date.now() / 1000) + 3_600;
+    const add = (deadline: number, signature: `0x${string}`) => vouches.add(asked(deadline), { signer: at(6), signature }, 2);
+    expect([await add(soon, '0xaa'), await add(soon, '0xbb'), await add(soon + 1, '0xcc'), await add(soon + 2, '0xdd')]).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+    // Full, and the one that is there can still be signed anew.
+    expect(await add(soon, '0xee')).toBe(true);
+    expect(await vouches.of(asked(soon))).toEqual([{ signer: at(6), signature: '0xee' }]);
+    expect(await vouches.of(asked(soon, at(8)))).toEqual([]);
+    expect(await vouches.of({ ...asked(soon), round: '1' })).toEqual([]);
+  });
+
   it('keeps each person’s own list, follows once, and stops at the most', async () => {
-    const add = (userId: string, n: number) => store.add({ userId, chainId: CHAIN, account: at(n), seenBlock: 10n }, 2);
+    const add = (userId: string, n: number) =>
+      store.add({ userId, chainId: CHAIN, account: at(n), seenBlock: 10n, sinceBlock: BigInt(n) }, 2);
     expect([await add(ALICE, 1), await add(ALICE, 1), await add(ALICE, 2), await add(ALICE, 3), await add(BOB, 1)]).toEqual([
       true,
       true,
@@ -41,6 +68,9 @@ describe('who follows which protected account (Postgres)', () => {
     expect(await add(ALICE, 2)).toBe(true);
     expect((await store.of(ALICE)).map((row) => row.account)).toEqual([at(1), at(2)]);
     expect((await store.of(BOB)).map((row) => row.account)).toEqual([at(1)]);
+    // Whoever came later knows of the account since later: its history is read from the earliest.
+    await db.sql`UPDATE protocol.followed_accounts SET since_block = 99 WHERE user_id = ${BOB}`;
+    expect([await store.since(CHAIN, at(1)), await store.since(CHAIN, at(9))]).toEqual([1n, null]);
   });
 
   it('moves on only those who were told, never back, and removes only the one that is named', async () => {

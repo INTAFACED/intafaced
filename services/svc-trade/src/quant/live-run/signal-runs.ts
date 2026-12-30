@@ -56,7 +56,7 @@ export interface SignalRunsDeps {
   readonly door: UserVenueDoor;
   readonly runs: LiveRunStore;
   readonly store: SignalStore;
-  readonly personLimits: Pick<DailyLossLimitStore, 'get'>;
+  readonly personLimits: Pick<DailyLossLimitStore, 'get' | 'noteReached'>;
   readonly asset: string;
   readonly worstPriceBps: Amount | null;
   readonly closeSlippageBps: number | null;
@@ -225,7 +225,7 @@ export class SignalRuns {
     const now = this.deps.now();
     const record = await this.deps.personLimits.get(person);
     const rule = record && inForce(record, now);
-    if (!rule?.active) return { limit: null, reached: false, day: own.day, lossAtStops: ZERO };
+    if (!rule?.active) return { limit: null, reached: false, day: own.day, lossAtStops: ZERO, asOf: own.asOf };
     if (rule.asset !== this.deps.asset)
       throw new Unreadable(`your daily limit is in ${rule.asset}, and this run trades in ${this.deps.asset}`);
     // It counts as a hard one here, also when it only warns on the desk: nobody is there to read a warning.
@@ -244,7 +244,11 @@ export class SignalRuns {
       },
     );
     const isNow = compare(lost(whole.day), limit) >= 0;
-    if (isNow && (reachedAt === null || reachedAt < since)) await this.store.noteReached(person, now);
+    if (isNow && (reachedAt === null || reachedAt < since)) {
+      // The desk reads the first note, and with it nothing of theirs opens until the day turns. A limit that only warns there stops the runs alone.
+      if (rule.active.mode === 'blocking') await this.deps.personLimits.noteReached(person, now, since);
+      await this.store.noteReached(person, now);
+    }
     return { limit, reached: isNow || reachedOn(rule, since) !== null || (reachedAt !== null && reachedAt >= since), ...whole };
   }
 
@@ -319,6 +323,9 @@ export class SignalRuns {
         this.plan(venue, terms, { account: accountOf(r), side }),
       ]);
       if (!held) throw new Error(`run ${r.runId} has no limits`);
+      const age = this.deps.now().getTime() - Math.min(own.asOf.getTime(), personFigures.asOf.getTime());
+      if (age > PRICE_LASTS_MS)
+        throw new Unreadable(`what your accounts made today is only known as it was ${Math.round(age / 1000)} seconds ago`);
       if ('why' in plan) return `not opened: ${plan.why}`;
       const order: NewOrder = {
         userId: r.userId,

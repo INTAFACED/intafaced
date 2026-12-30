@@ -78,6 +78,7 @@ export function world() {
     declines: false,
     storage: true,
     owner: OWNER as string | null,
+    practice: false,
     session: 'none' as 'none' | 'needed',
     missing: [] as Allow[] | null,
     unread: [] as Allow[],
@@ -338,7 +339,7 @@ export function world() {
     },
   };
   const status = () => ({
-    venue: { id: 'sim' },
+    venue: { id: 'sim', practice: state.practice },
     test: true,
     chainId: 1,
     tradesSignedBy: 'owner_wallet',

@@ -1,0 +1,606 @@
+import { appendFileSync } from 'node:fs';
+import type { Step } from '@intafaced/onchain-desk-contract';
+import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import { toHex, type Address, type Hex, maxUint256 } from 'viem';
+import { COW, tokenAt, type Token } from '../../src/chain/network.js';
+import { digestInUid, KIND_SELL } from '../../src/cow/order.js';
+import {
+  fundingCall,
+  planId,
+  readTerms,
+  removeCall,
+  revokeCall,
+  scheduleId,
+  startCalls,
+  throughAccount,
+  type PlanParams,
+} from '../../src/cow/plan.js';
+import { Refusal } from '../../src/errors.js';
+import { toUnits } from '../../src/money.js';
+import type { Sql } from '../../src/store/db.js';
+import { answer, eth, FOREIGN, foreign, invalidate, LIMITS, MemoryDesk, migrated, USDC, usdc, WETH } from './desk.js';
+import { accountOf, MemoryChain, uidOnChain } from './memory-chain.js';
+
+/**
+ * The same story as `test/e2e/random.test.ts`, on a chain in memory, so that thousands of runs take minutes. Several orders of one wallet
+ * share its account while everything happens in a random order. After each thing the customer sends, and at the end, the chain is the
+ * judge. RUNS sets how many, SEED where to begin.
+ */
+const RUNS = Number(process.env.RUNS ?? 60);
+const SEED = Number(process.env.SEED ?? Math.floor(Math.random() * 1e9));
+const STEPS = 45;
+const START = BigInt(Math.floor(Date.now() / 1000));
+const WALLET: Address = '0x00000000000000000000000000000000000a11ce';
+const STRANGER: Address = '0x0000000000000000000000000000000000000bad';
+
+let sql: Sql;
+beforeAll(async () => {
+  sql = await migrated(inject('postgres'));
+});
+afterAll(() => sql?.end());
+
+function numbers(seed: number) {
+  let a = seed >>> 0;
+  const next = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+  const whole = (low: number, high: number) => low + Math.floor(next() * (high - low + 1));
+  return { next, whole, one: <T>(list: readonly T[]): T | undefined => list[whole(0, list.length - 1)] };
+}
+
+interface Order {
+  readonly id: Hex;
+  readonly schedule: Hex;
+  readonly params: PlanParams;
+  readonly ours: boolean;
+}
+
+class Run {
+  readonly log: string[] = [];
+  trades = 0;
+  private readonly chain = new MemoryChain(START);
+  private readonly desk: MemoryDesk;
+  private readonly account = accountOf(WALLET);
+  private readonly orders: Order[] = [];
+  /** Every order at CoW that one of them has given so far. */
+  private readonly seen = new Map<Hex, { by: Order; token: Token; units: bigint; whole: bigint; validTo: number }>();
+  private late: { steps: Step[]; what: string }[] = [];
+  private price = 2_000;
+
+  constructor(private readonly r: ReturnType<typeof numbers>) {
+    this.desk = new MemoryDesk(this.chain, sql);
+  }
+
+  private async look(): Promise<void> {
+    for (const by of this.orders) {
+      const asked = await this.chain.ask(this.account, by.params);
+      if (asked.at !== 'order') continue;
+      const { order } = asked;
+      this.seen.set(uidOnChain(order, this.account), {
+        by,
+        token: tokenAt(order.sellToken)!,
+        units: order.sellAmount,
+        whole: order.kind === KIND_SELL ? order.sellAmount : order.buyAmount,
+        validTo: order.validTo,
+      });
+    }
+  }
+  /** How much of an order can still trade. */
+  private async left(uid: Hex): Promise<bigint> {
+    const filled = await this.chain.filled(uid);
+    const { whole } = this.seen.get(uid)!;
+    return filled.at === 'cancelled' ? 0n : filled.at === 'traded' ? whole - filled.units : whole;
+  }
+  private agreed = (o: Order): Promise<boolean> => this.chain.planAgreed(this.account, o.id);
+
+  /** How much of what running orders have paid for is missing from the account. */
+  private async missing(token: Token): Promise<bigint> {
+    let needs = 0n;
+    for (const [uid, s] of this.seen) {
+      if (
+        s.token !== token ||
+        s.validTo < this.chain.time ||
+        !(await this.agreed(s.by)) ||
+        !this.chain.isFunded(s.by.schedule, digestInUid(uid))
+      )
+        continue;
+      needs += (s.units * (await this.left(uid))) / s.whole;
+    }
+    const short = needs - (await this.chain.balance(token.address, this.account));
+    return short > 0n ? short : 0n;
+  }
+
+  /** As the page does: each step only while it still holds. It may stop after any of them, and may be sent long after. */
+  private async sends(steps: readonly Step[], what: string, refuseFrom = steps.length): Promise<number> {
+    await this.look();
+    const before = [await this.missing(USDC), await this.missing(WETH)];
+    let sent = 0;
+    for (const step of steps) {
+      if (sent >= refuseFrom || !(await this.desk.holds(step))) break;
+      if (!this.chain.send(WALLET, step.to, step.data).ok) break;
+      sent++;
+    }
+    const after = [await this.missing(USDC), await this.missing(WETH)];
+    this.log.push(`${what}: ${sent} of ${steps.length} sent`);
+    for (const i of [0, 1]) expect(after[i]! <= before[i]!, `${what} took money that an order needs`).toBe(true);
+    return sent;
+  }
+  private async nowOrLate(steps: Step[], what: string): Promise<void> {
+    if (this.r.next() < 0.6) return void (await this.sends(steps, what));
+    this.late.push({ steps, what });
+    this.log.push(`${what}, signs later`);
+  }
+
+  private async place(): Promise<void> {
+    const { r, chain, desk } = this;
+    await desk.settle();
+    const stop = r.next() < 0.45;
+    const every = r.whole(2, 5) * 300;
+    const draft = await answer<{ planId: Hex; steps: Step[] }>(
+      stop
+        ? desk.stop({
+            wallet: WALLET,
+            sellAmount: `0.${r.whole(1, 4)}`,
+            trigger: String(r.whole(Math.floor(this.price * 0.8), this.price - 5)),
+            slippageBps: 1_000,
+            validForSeconds: r.whole(1, 4) * 3_600,
+          })
+        : desk.repeat({
+            wallet: WALLET,
+            sellPerPart: String(r.whole(1, 3) * 50),
+            parts: r.whole(1, 4),
+            everySeconds: every,
+            openForSeconds: Math.min(every, 900),
+            toleranceBps: 300,
+            firstAt: chain.time + r.whole(30, 300),
+            leastPerPart: null,
+          }),
+    );
+    if (typeof draft === 'string') return void this.log.push(`placing: ${draft}`);
+    const from = (await chain.latest()).number;
+    // Sometimes the customer refuses a step, and what stands then must do no harm.
+    const refuse = r.next() < 0.2 ? r.whole(0, 1) : draft.steps.length;
+    await this.sends(draft.steps, `places a ${stop ? 'stop' : 'repeated order'} ${draft.planId.slice(0, 8)}`, refuse);
+    this.note(await chain.events(from + 1n, (await chain.latest()).number));
+  }
+  private note(events: Awaited<ReturnType<MemoryChain['events']>>, ours = true): void {
+    for (const e of events) {
+      if (e.kind !== 'created' || e.account !== this.account || this.orders.some((o) => o.id === planId(e.params))) continue;
+      this.orders.push({
+        id: planId(e.params),
+        params: e.params,
+        ours,
+        schedule: scheduleId({ funder: WALLET, handler: e.params.handler, account: this.account, salt: e.params.salt }),
+      });
+    }
+  }
+
+  /** Another app, or a person by hand, uses the same account for something that this desk could not have made. */
+  private async elsewhere(): Promise<void> {
+    if (this.orders.filter((o) => !o.ours).length > 1) return;
+    const { chain, r } = this;
+    const kind = r.one(FOREIGN)!;
+    const params = foreign(kind, { wallet: WALLET, stranger: STRANGER }, chain.time, BigInt(r.whole(1, 1e9)), this.price - r.whole(5, 100));
+    const from = (await chain.latest()).number;
+    const sellToken = kind === 'many parts' || kind === 'absurd tolerance' ? USDC.address : WETH.address;
+    this.desk.asAccount(WALLET, startCalls({ params, epoch: 0n, wallet: WALLET, account: this.account, sellToken, allow: maxUint256 }));
+    this.note(await chain.events(from + 1n, (await chain.latest()).number), false);
+    this.log.push(`an order made elsewhere: ${kind} ${planId(params).slice(0, 8)}`);
+  }
+
+  private fill(uid: Hex, bare: boolean): boolean {
+    const s = this.seen.get(uid);
+    // Up to a third at a time, where the order allows it.
+    const part = s && s.whole / BigInt(this.r.whole(1, 3));
+    const done = s !== undefined && this.chain.settle(uid, this.account, s.by.params, bare ? null : s.by.schedule, part);
+    if (done) this.trades++;
+    return done;
+  }
+
+  private async act(): Promise<void> {
+    const { r, chain, desk } = this;
+    const at = r.next();
+    if (at < 0.13) return this.place();
+    if (at < 0.16) return this.elsewhere();
+    if (at < 0.28) {
+      const order = r.one(this.orders);
+      if (order)
+        this.log.push(
+          `a stranger fetches ${order.id.slice(0, 8)}: ${chain.send(STRANGER, COW.poller.address, fundingCall(order.schedule)).ok}`,
+        );
+      return;
+    }
+    if (at < 0.46) {
+      const open: Hex[] = [];
+      for (const [uid, s] of this.seen)
+        if ((desk.book.held.has(uid) || !s.by.ours) && s.validTo >= chain.time && (await this.left(uid)) > 0n) open.push(uid);
+      const uid = r.one(open);
+      const bare = r.next() < 0.4;
+      if (uid) this.log.push(`a solver fills ${uid.slice(0, 8)}${bare ? ' without fetching' : ''}: ${this.fill(uid, bare)}`);
+      return;
+    }
+    if (at < 0.64) {
+      const seconds = r.whole(30, 700);
+      await desk.pass(seconds, 60);
+      desk.setPrice(this.price);
+      await desk.pass(20);
+      return void this.log.push(`${seconds} seconds pass`);
+    }
+    if (at < 0.72) {
+      if (r.next() < 0.35) {
+        chain.push(WETH, r.next() < 0.5 ? 0n : -5n);
+        await desk.pass(30);
+      }
+      this.price = r.whole(1_500, 2_300);
+      desk.setPrice(this.price);
+      return void this.log.push(`the price is ${this.price}`);
+    }
+    if (at < 0.8) {
+      await desk.settle();
+      const order = r.one(this.orders.filter((o) => o.ours));
+      const draft = order && (await answer(desk.end(WALLET, order.id)));
+      if (draft && typeof draft !== 'string') await this.nowOrLate(draft.steps, `stops ${order.id.slice(0, 8)}`);
+      return;
+    }
+    if (at < 0.85) {
+      await desk.settle();
+      const draft = await answer(desk.home(WALLET));
+      if (typeof draft !== 'string') await this.nowOrLate(draft.steps, 'brings money home');
+      return;
+    }
+    if (at < 0.89) {
+      await desk.settle();
+      const draft = await answer(desk.approvals(WALLET));
+      if (typeof draft !== 'string') await this.nowOrLate(draft.steps, 'sets the approval');
+      return;
+    }
+    if (at < 0.905) {
+      // The owner cancels one order on the chain. Its number is known once it was offered.
+      const uid = r.one([...this.seen].filter(([u, s]) => desk.book.ever.has(u) || !s.by.ours).map(([u]) => u));
+      if (uid) this.log.push(`the owner cancels ${uid.slice(0, 8)} on the chain: ${desk.asAccount(WALLET, [invalidate(uid)]).ok}`);
+      return;
+    }
+    if (at < 0.91) {
+      chain.finality = r.one(['fine', 'fails', 'newest', 'branch'] as const)!;
+      return void this.log.push(`the final block: ${chain.finality}`);
+    }
+    if (at < 0.92) {
+      const token = r.next() < 0.5 ? USDC : WETH;
+      chain.give(token, this.account, token === USDC ? usdc(r.whole(1, 100)) : eth(0.1));
+      return void this.log.push(`${token.symbol} falls into the account`);
+    }
+    if (at < 0.93) {
+      // Somebody ends everything by hand, as without our site.
+      const { withoutUs } = await desk.view(WALLET);
+      await this.sends(r.next() < 0.5 ? withoutUs.end : [withoutUs.end[1]!], 'ends things by hand');
+      return;
+    }
+    if (at < 0.95) {
+      desk.restart();
+      if (r.next() < 0.5) desk.book.held.clear();
+      return void this.log.push('our process starts again');
+    }
+    if (at < 0.975) {
+      const head = (await chain.latest()).number;
+      const back = BigInt(r.whole(1, 25));
+      // What is final is never replaced.
+      if (head <= back + 2n || head - back < chain.finalNumber) return;
+      chain.rewind(head - back);
+      chain.mine(r.whole(1, 30));
+      // The desk's cursor may stand on a block that is gone.
+      for (let i = 0; i < 4; i++) await desk.scan();
+      return void this.log.push(`the chain replaces ${back} blocks`);
+    }
+    if (r.next() < 0.45) {
+      // For a while our address has several nodes, and each question goes to one of them. Now and then blocks are replaced meanwhile.
+      chain.nodes = r
+        .one([
+          ['fine', 'still'],
+          ['fine', 'behind'],
+          ['fine', 'branch'],
+          ['fine', 'still', 'behind', 'branch'],
+        ] as const)!
+        .slice();
+      chain.standStill();
+      const seconds = r.whole(100, 1_500);
+      await desk.pass(Math.round(seconds / 2), 60);
+      if (r.next() < 0.4 && chain.newest > 6n) chain.rewind(chain.newest - BigInt(r.whole(1, 4)));
+      desk.setPrice(this.price);
+      await this.neverTooEarly();
+      await desk.pass(Math.round(seconds / 2), 60);
+      await this.neverTooEarly();
+      chain.nodes = [];
+      return void this.log.push(`several nodes for ${seconds} seconds`);
+    }
+    const old = this.late.shift();
+    if (old) {
+      await this.sends(old.steps, `${old.what}, late`);
+      this.note(await chain.events(0n, (await chain.latest()).number));
+    }
+  }
+
+  /** Whoever answers: a trade is said for good only when it is in a final block of the chain, and until then the order can be stopped. */
+  private async neverTooEarly(): Promise<void> {
+    const { chain, desk } = this;
+    const view = await desk.view(WALLET).catch((err: unknown) => {
+      if (err instanceof Refusal) return null;
+      throw err;
+    });
+    const nodes = chain.nodes;
+    chain.nodes = [];
+    const trades = new Map((await chain.events(0n, chain.newest)).flatMap((e) => (e.kind === 'trade' ? [[e.tx, e.block] as const] : [])));
+    for (const plan of view?.plans ?? []) {
+      for (const { fill } of plan.parts)
+        if (fill?.settled)
+          expect(trades.get(fill.transaction as Hex) ?? 2n ** 60n, `${plan.id}: a trade said for good`).toBeLessThanOrEqual(
+            chain.finalNumber,
+          );
+      if (plan.state === 'settling' && (await chain.planAgreed(this.account, plan.id as Hex)))
+        expect(plan.canStop, `${plan.id} can trade again`).toBe(true);
+    }
+    chain.nodes = nodes;
+  }
+
+  /** What the page says about each order and approval, against the chain. */
+  private async truth(): Promise<void> {
+    const { chain, desk } = this;
+    await this.look();
+    await desk.settle();
+    await this.look();
+    await this.neverTooEarly();
+    let view = await desk.view(WALLET);
+    // A part that ended a second ago is still open until a counted block is past its end. The next blocks must settle that.
+    if (view.plans.some((p) => p.parts.some((x) => x.to < chain.time && x.state === 'open'))) {
+      await desk.settle();
+      view = await desk.view(WALLET);
+    }
+    const now = chain.time;
+    const needs = new Map([USDC, WETH].map((t) => [t, 0n]));
+    const sold = new Set((await chain.events(0n, (await chain.latest()).number)).flatMap((e) => (e.kind === 'trade' ? [e.uid] : [])));
+    for (const order of this.orders.filter((o) => o.ours)) {
+      const agreed = await this.agreed(order);
+      const shown = view.plans.find((p) => p.id === order.id);
+      const parts = [...this.seen].filter(([, s]) => s.by === order);
+      const filled = await Promise.all(parts.map(([uid]) => chain.filled(uid)));
+      // The contract forgets that an order traded when its owner cancels it afterwards. The trade itself stays.
+      const traded = parts.map(([uid]) => sold.has(uid));
+      // A part is cancelled when every order it has given is. The chain can give it another one when blocks were replaced.
+      const cancelled = (to: number) => {
+        const of = filled.filter((_, i) => parts[i]![1].validTo === to);
+        return of.length > 0 && of.every((f) => f.at === 'cancelled') && !parts.some(([uid, s]) => s.validTo === to && sold.has(uid));
+      };
+      if (!shown) {
+        expect(agreed, `${order.id} runs and is not shown`).toBe(false);
+        continue;
+      }
+      expect(shown.partsFilled, `${order.id}: parts filled`).toBe(traded.filter(Boolean).length);
+      for (const p of shown.parts) if (cancelled(p.to)) expect(p.state, `${order.id}: a part that its owner cancelled`).toBe('cancelled');
+      const left = shown.parts.filter((p) => p.to >= now && !cancelled(p.to) && !parts.some(([, s], i) => s.validTo === p.to && traded[i]));
+      if (left.length === 0) expect(shown.state, `${order.id} has nothing left to trade`).not.toBe('active');
+      if (agreed && left.length > 0) expect(shown.state, `${order.id} can trade`).toBe('active');
+      if (shown.state === 'active') expect(agreed, `${order.id} is shown as running`).toBe(true);
+
+      const terms = readTerms(order.params, [LIMITS])!;
+      const token = tokenAt(terms.sellToken)!;
+      const units = terms.kind === 'stop' ? terms.sellAmount : terms.sellPerPart;
+      const may = await chain.allowance(token.address, { owner: this.account, spender: COW.vaultRelayer.address });
+      const fetches = (await chain.schedule(order.schedule)).wallet !== null;
+      if (agreed && fetches && may >= units) {
+        const open = left.filter((p) => !parts.some(([uid, s]) => s.validTo === p.to && chain.isFunded(order.schedule, digestInUid(uid))));
+        needs.set(token, needs.get(token)! + units * BigInt(open.length));
+      }
+    }
+    // Whatever this desk could not have made is shown as that, blocks the money, and is never called ours.
+    for (const order of this.orders.filter((o) => !o.ours)) {
+      expect(
+        view.elsewhere.some((e) => e.id === order.id),
+        `${order.id}, made elsewhere, is shown`,
+      ).toBe(await this.agreed(order));
+      expect(
+        view.plans.some((p) => p.id === order.id),
+        `${order.id}, made elsewhere, is shown as ours`,
+      ).toBe(false);
+    }
+    if (view.elsewhere.length > 0) {
+      for (const b of view.balances) expect(b.home, 'money that an order from elsewhere may need').not.toBe('free');
+      expect(typeof (await answer(desk.home(WALLET)))).toBe('string');
+    }
+    for (const [i, token] of [USDC, WETH].entries()) {
+      const allowed = await chain.allowance(token.address, { owner: WALLET, spender: COW.poller.address });
+      const { planApproval, accountApproval, neededFromAccount } = view.balances[i]!;
+      const ofAccount = await chain.allowance(token.address, { owner: this.account, spender: COW.vaultRelayer.address });
+      const inAccount = neededFromAccount === '0' ? 0n : toUnits(token, neededFromAccount);
+      if (accountApproval === 'right') expect(ofAccount, `${token.symbol}: the account's own approval`).toBe(inAccount);
+      if (accountApproval === 'low') expect(ofAccount < inAccount).toBe(true);
+      if (this.orders.every((o) => o.ours)) expect(ofAccount < 1n << 255n, 'an approval without a limit').toBe(true);
+      const is = allowed < needs.get(token)! ? 'low' : allowed === needs.get(token)! ? 'right' : 'high';
+      expect(
+        planApproval === 'shared' ? 'high' : planApproval,
+        `${token.symbol}: CoW may take ${allowed}, needed ${needs.get(token)}`,
+      ).toBe(is);
+      if ((await this.missing(token)) > 0n)
+        for (const plan of view.plans.filter(
+          (p) => p.state === 'active' && p.sellToken === token.address && p.parts.some((x) => x.funded && x.state === 'open'),
+        ))
+          expect(plan.note, `${plan.id} has lost its money and the page does not say so`).toContain('cannot trade');
+    }
+  }
+
+  /** Whatever happened before: an order that can trade now is with CoW within ten minutes. */
+  private async offered(): Promise<void> {
+    const { chain, desk } = this;
+    if (this.r.next() < 0.5) chain.finality = 'fine';
+    desk.setPrice(1_400);
+    await desk.pass(120);
+    desk.setPrice(1_400);
+    await desk.pass(600);
+    await this.look();
+    for (const [uid, s] of this.seen) {
+      if (!s.by.ours || s.validTo < chain.time || (await this.left(uid)) === 0n) continue;
+      if ((await chain.schedule(s.by.schedule)).wallet === null) continue;
+      const asked = await chain.ask(this.account, s.by.params);
+      const now = asked.at === 'order' && uidOnChain(asked.order, this.account) === uid;
+      if (now)
+        expect(desk.book.held.has(uid), `${uid.slice(0, 10)} of ${s.by.id.slice(0, 8)} can trade, and CoW does not know it`).toBe(true);
+    }
+  }
+
+  async go(): Promise<void> {
+    const { chain, desk, r } = this;
+    chain.give(USDC, WALLET, usdc(3_000));
+    chain.give(WETH, WALLET, eth(5));
+    desk.setPrice(this.price);
+    chain.mine(3);
+    await desk.empty();
+    await this.place();
+    await this.place();
+    for (let i = 0; i < STEPS; i++) {
+      await this.act();
+      await this.look();
+      if (i % 15 === 14) await this.truth();
+    }
+    for (const { steps, what } of this.late) await this.sends(steps, `${what}, last`);
+    this.note(await chain.events(0n, (await chain.latest()).number));
+    await this.truth();
+    await this.offered();
+
+    // What was made elsewhere is ended here or there. Then everything comes home, with our service or without it.
+    for (const o of this.orders.filter((x) => !x.ours)) {
+      await desk.settle();
+      if ((await this.agreed(o)) && r.next() < 0.6) {
+        for (const step of (await desk.end(WALLET, o.id)).steps) expect(chain.send(WALLET, step.to, step.data).ok).toBe(true);
+        expect(await this.agreed(o), `${o.id} was stopped here`).toBe(false);
+        continue;
+      }
+      const { epoch, wallet } = await chain.schedule(o.schedule);
+      const calls =
+        wallet === null ? [removeCall(o.id)] : [removeCall(o.id), revokeCall(o.params, { epoch, wallet: WALLET, account: this.account })];
+      expect(chain.send(WALLET, COW.accounts.address, throughAccount(calls)).ok).toBe(true);
+    }
+    await desk.settle();
+    if (r.next() < 0.3) {
+      const { withoutUs } = await desk.view(WALLET);
+      for (const step of withoutUs.end) chain.send(WALLET, step.to, step.data);
+      for (const uid of this.seen.keys()) expect(this.fill(uid, r.next() < 0.5), 'an ended order still trades').toBe(false);
+      for (const { token, to, before, after } of withoutUs.home) {
+        const units = await chain.balance(token as Address, this.account);
+        if (units > 0n) expect(chain.send(WALLET, to, `${before}${toHex(units, { size: 32 }).slice(2)}${after}`).ok).toBe(true);
+      }
+      this.log.push('ends without us');
+    } else {
+      for (const plan of (await desk.view(WALLET)).plans.filter((p) => p.canStop)) {
+        for (const step of (await desk.end(WALLET, plan.id)).steps) expect(chain.send(WALLET, step.to, step.data).ok).toBe(true);
+        await desk.settle();
+      }
+      const draft = await answer(desk.home(WALLET));
+      if (typeof draft === 'string') expect(draft).toBe('onchain_desk.nothing_waiting');
+      else expect(chain.send(WALLET, draft.steps[0]!.to, draft.steps[0]!.data).ok).toBe(true);
+      await desk.settle();
+      for (const step of (await desk.approvals(WALLET)).steps) chain.send(WALLET, step.to, step.data);
+      for (const token of [USDC, WETH]) {
+        expect(
+          await chain.allowance(token.address, { owner: WALLET, spender: COW.poller.address }),
+          `${token.symbol}: an approval is left`,
+        ).toBe(0n);
+        if (this.orders.every((o) => o.ours))
+          expect(
+            await chain.allowance(token.address, { owner: this.account, spender: COW.vaultRelayer.address }),
+            `${token.symbol}: the account's is left`,
+          ).toBe(0n);
+      }
+    }
+    for (const token of [USDC, WETH])
+      expect(await chain.balance(token.address, this.account), `${token.symbol} left in the account`).toBe(0n);
+  }
+}
+
+it(
+  `${RUNS} random runs from seed ${SEED}`,
+  async () => {
+    let trades = 0;
+    for (let i = 0; i < RUNS; i++) {
+      const run = new Run(numbers(SEED + i));
+      try {
+        await run.go();
+      } catch (err) {
+        throw new Error(`seed ${SEED + i}: ${(err as Error).message}\n${run.log.join('\n')}`, { cause: err });
+      }
+      trades += run.trades;
+    }
+    // Runs in which nothing trades prove nothing.
+    if (process.env.RUNS_LOG)
+      appendFileSync(
+        process.env.RUNS_LOG,
+        `memory: ${RUNS} runs from seed ${SEED}, ${trades} trades
+`,
+      );
+    // Only that the runs do trade: how often is chance, and 60 runs once had 59.
+    expect(trades).toBeGreaterThan(RUNS / 2);
+  },
+  RUNS * 20_000,
+);
+
+it('a stop whose trade is dropped twice is offered again within two minutes each time, also when it landed again in between', async () => {
+  const chain = new MemoryChain(START);
+  const desk = new MemoryDesk(chain, sql);
+  chain.give(WETH, WALLET, eth(1));
+  desk.setPrice(2_000);
+  chain.mine(3);
+  await desk.empty();
+  const { steps, planId: id } = await desk.stop({
+    wallet: WALLET,
+    sellAmount: '1',
+    trigger: '1800',
+    slippageBps: 300,
+    validForSeconds: 86_400,
+  });
+  for (const step of steps) expect(chain.send(WALLET, step.to, step.data).ok).toBe(true);
+  const [created] = (await chain.events(0n, (await chain.latest()).number)).filter((e) => e.kind === 'created');
+  if (created?.kind !== 'created') throw new Error('no order');
+  const [account, schedule] = [
+    accountOf(WALLET),
+    scheduleId({ funder: WALLET, handler: created.params.handler, account: accountOf(WALLET), salt: created.params.salt }),
+  ];
+  desk.setPrice(1_790);
+  await desk.pass(60);
+  const [uid] = [...desk.book.held.keys()] as [Hex];
+  expect(planId(created.params)).toBe(id);
+
+  const first = (await chain.latest()).number;
+  expect(chain.settle(uid, account, created.params, schedule)).toBe(true);
+  await desk.pass(130);
+  // Dropped, and in a later block again before we look.
+  chain.rewind(first);
+  chain.mine(40);
+  const second = (await chain.latest()).number;
+  expect(chain.settle(uid, account, created.params, schedule)).toBe(true);
+  await desk.pass(70);
+  // The block in which it was first seen is final by now. The one it is in is not.
+  chain.mine(30);
+  await desk.pass(560, 60);
+  expect(chain.finalNumber).toBeGreaterThan(first);
+  expect(chain.finalNumber).toBeLessThan(second);
+
+  desk.book.held.clear();
+  chain.rewind(second);
+  expect(await chain.filled(uid)).toEqual({ at: 'nothing' });
+  await desk.pass(120);
+  expect(desk.book.held.has(uid)).toBe(true);
+
+  // Once it is final, nobody asks about it every minute any more.
+  expect(chain.settle(uid, account, created.params, schedule)).toBe(true);
+  await desk.pass(900, 60);
+  desk.book.held.clear();
+  let asked = 0;
+  const filled = chain.filled;
+  chain.filled = async (u, at) => {
+    asked++;
+    return filled(u, at);
+  };
+  await desk.pass(600);
+  expect(asked).toBe(0);
+});

@@ -1,6 +1,7 @@
-/** What the box remembers of one person: what they open, their own words, their last searches. Never an address, a key or a recovery phrase, never an amount to pay out. */
+/** What the box remembers of one person: what they open, their own words, their last searches. Never an address, a key or a recovery phrase, never whom they pay or an amount to pay out. */
 import { isPersonalText, QUESTION_WORDS } from '@intafaced/contracts/personal-text';
 import type { Live, MarketId, Plug, Time } from '../../plug.ts';
+import { aboutPaying } from '../pay-said.ts';
 
 /** `line`: a whole trade with blanks, "long {market} risk {amount} stop 1%". `row`: the id of anything the box can find. */
 export type Word = { word: string; line: string; first: Readonly<Record<string, string>> } | { word: string; row: string; title: string };
@@ -61,7 +62,8 @@ function isSecretTradeText(text: string): boolean {
   if (/\d(?:[ -]?\d){8}/.test(text)) return true;
   return hasSeedPhrase(text);
 }
-const isSecretText = (text: string): boolean => isPersonalText(text) || SECRET_TOKEN.test(text);
+/** A search that nobody else in this browser may find: a secret, or money between people. */
+const isSecretText = (text: string): boolean => isPersonalText(text) || SECRET_TOKEN.test(text) || aboutPaying(text);
 const isSecretId = (id: string): boolean =>
   /0x[0-9a-f]{4}/i.test(id) ||
   /[0-9a-f]{32,}/i.test(id) ||
@@ -74,7 +76,7 @@ function isPersonalLast(last: Last): boolean {
   return (
     isSecretId(last.row) ||
     isSecretTradeText(last.act) ||
-    (last.text !== undefined && isSecretTradeText(last.text)) ||
+    (last.text !== undefined && (isSecretTradeText(last.text) || aboutPaying(last.text))) ||
     (typeof last.here === 'string' && isSecretId(last.here))
   );
 }

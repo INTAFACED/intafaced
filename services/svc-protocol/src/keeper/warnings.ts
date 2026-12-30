@@ -1,17 +1,9 @@
-import {
-  PROTECTED_ACCOUNTS_FOLLOWED,
-  PROTOCOL_PROTECTED_ACCOUNT_FOLLOW,
-  PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED,
-  PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW,
-  PROTOCOL_PROTECTED_ACCOUNT_WHERE,
-  type ProtectedAccountPlace,
-} from '@intafaced/contracts/protocol-protected-account-procedures';
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { PROTECTED_ACCOUNTS_FOLLOWED, type ProtectedAccountPlace } from '@intafaced/contracts/protocol-protected-account-procedures';
+import { TRPCError } from '@intafaced/contracts/trpc';
 import type { Payload } from '@intafaced/events';
-import { createPublicClient, decodeFunctionData, getAddress, http, zeroAddress, type Address, type Hex } from 'viem';
+import { createPublicClient, decodeFunctionData, getAddress, http, parseAbiItem, zeroAddress, type Address, type Hex } from 'viem';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
-import { mountProtocolRecord } from '../record-mount.js';
 
 export type Warning = Payload<'protocolProtectedAccountWarned'>;
 type Ready = Extract<ProtectedAccountPlace, { state: 'ready' }>;
@@ -28,7 +20,12 @@ export interface Followed {
 
 export interface FollowStore {
   /** False when the person follows as many as they may. Followed already: true, and nothing changes. */
-  add(row: Pick<Followed, 'userId' | 'chainId' | 'account' | 'seenBlock'>, most: number): Promise<boolean>;
+  add(
+    row: Pick<Followed, 'userId' | 'chainId' | 'account' | 'seenBlock'> & { readonly sinceBlock: bigint },
+    most: number,
+  ): Promise<boolean>;
+  /** The first block that anybody who follows this account knows of. */
+  since(chainId: number, account: Address): Promise<bigint | null>;
   remove(row: Pick<Followed, 'userId' | 'chainId' | 'account'>): Promise<void>;
   of(userId: string): Promise<readonly Followed[]>;
   on(chainId: number): Promise<readonly Followed[]>;
@@ -58,8 +55,15 @@ export interface WatchedChain {
   head(): Promise<{ block: bigint; at: number }>;
   logs(keeper: Address, from: bigint, to: bigint): Promise<readonly KeeperLog[]>;
   account(keeper: Address, account: Address): Promise<AccountState>;
+  /** In which of the newest blocks it was made. Null: it is older. */
+  madeIn(keeper: Address, account: Address): Promise<bigint | null>;
 }
 
+/** The most blocks a public node gives the events of in one answer. */
+const BLOCKS = 2_000n;
+/** The app follows an account right after it was made. */
+const MADE_READS = 5;
+const MADE = parseAbiItem('event Made(address indexed safe, address indexed owner)');
 const { abi } = loadArtifact('AccountKeeper');
 const TOLD = ['Asked', 'DailySet', 'OwnerNamed', 'OwnerChanged', 'HeirWaits'];
 const events = abi.filter((one) => one.type === 'event' && TOLD.includes(one.name));
@@ -82,6 +86,17 @@ export function watchedChain(url: string): WatchedChain {
     },
     account: async (at, account) =>
       accountState.parse(await client.readContract({ address: at, abi, functionName: 'accountOf', args: [account] })),
+    async madeIn(at, account) {
+      let toBlock = await client.getBlockNumber();
+      for (let read = 0; read < MADE_READS; read++) {
+        const fromBlock = toBlock >= BLOCKS ? toBlock - BLOCKS + 1n : 0n;
+        const [made] = await client.getLogs({ address: at, event: MADE, args: { safe: account }, fromBlock, toBlock });
+        if (made) return made.blockNumber;
+        if (fromBlock === 0n) return null;
+        toBlock = fromBlock - 1n;
+      }
+      return null;
+    },
   };
 }
 
@@ -137,8 +152,7 @@ export interface WarningDeps {
   readonly behind?: bigint;
 }
 
-/** The most blocks a public node gives the events of in one answer, and how many such answers one round takes. */
-const BLOCKS = 2_000n;
+/** How many answers of that size one round takes. */
 const READS = 100;
 const HOUR = 3_600;
 
@@ -210,13 +224,17 @@ export class ProtectedAccountWarnings {
     if (!place)
       throw refusal('PRECONDITION_FAILED', 'protocol.protected_account_unavailable', 'protected accounts can’t be read there now.');
     const chain = this.deps.open(chainId);
-    const [state, head] = await Promise.all([chain.account(getAddress(place.keeper), account), chain.head()]).catch(() => {
-      throw refusal('PRECONDITION_FAILED', 'protocol.protected_account_unavailable', 'the network gave no answer.');
-    });
+    const keeper = getAddress(place.keeper);
+    const [state, head, made] = await Promise.all([chain.account(keeper, account), chain.head(), chain.madeIn(keeper, account)]).catch(
+      () => {
+        throw refusal('PRECONDITION_FAILED', 'protocol.protected_account_unavailable', 'the network gave no answer.');
+      },
+    );
     if (state.owner === zeroAddress)
       throw refusal('NOT_FOUND', 'protocol.protected_account_unknown', 'no protected account has that address.');
     // From now on: what happened before is on the account itself.
-    if (!(await this.deps.store.add({ userId, chainId, account, seenBlock: head.block }, PROTECTED_ACCOUNTS_FOLLOWED)))
+    const row = { userId, chainId, account, seenBlock: head.block, sinceBlock: made ?? head.block };
+    if (!(await this.deps.store.add(row, PROTECTED_ACCOUNTS_FOLLOWED)))
       throw refusal('PRECONDITION_FAILED', 'protocol.protected_accounts_full', 'you follow as many accounts as one person can.');
   }
 
@@ -228,40 +246,5 @@ export class ProtectedAccountWarnings {
   }
 }
 
-const refusal = (code: TRPCError['code'], name: string, message: string) =>
+export const refusal = (code: TRPCError['code'], name: string, message: string) =>
   new TRPCError({ code, message: `${name}: ${message}`, cause: Object.assign(new Error(message), { code: name }) });
-
-export function createProtectedAccountRouter(places: () => Promise<ProtectedAccountPlace[]>, warnings: ProtectedAccountWarnings) {
-  return router({
-    where: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_WHERE, async () => ({ places: await places() })),
-    followed: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED, ({ ctx }) => warnings.followed(ctx.principal.userId)),
-    follow: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_FOLLOW, async ({ ctx, input }) => {
-      await warnings.follow(ctx.principal.userId, input.chainId, getAddress(input.account));
-      return warnings.followed(ctx.principal.userId);
-    }),
-    unfollow: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW, async ({ ctx, input }) => {
-      await warnings.unfollow(ctx.principal.userId, input.chainId, getAddress(input.account));
-      return warnings.followed(ctx.principal.userId);
-    }),
-  });
-}
-
-const nobody: FollowStore = {
-  add: async () => false,
-  remove: async () => undefined,
-  of: async () => [],
-  on: async () => [],
-  told: async () => undefined,
-  saidSilence: async () => undefined,
-};
-/** Switched off: no place, nobody followed, nothing said. */
-export const NO_PROTECTED_ACCOUNTS = {
-  places: async (): Promise<ProtectedAccountPlace[]> => [],
-  warnings: new ProtectedAccountWarnings({
-    places: async () => [],
-    store: nobody,
-    open: () => watchedChain('http://127.0.0.1:1'),
-    publish: async () => undefined,
-    onError: () => undefined,
-  }),
-};

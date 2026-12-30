@@ -42,6 +42,7 @@ const testValue = (name) => {
  * that a guest without a wallet can do all of it. While its `setting` says `on`, the room starts with it, on `settings`, and on a database of
  * its own: what people really did on a test network stays where it is, and comes back when the box's own file leaves that setting blank.
  * `tells` names the settings that only that program knows, and `files` are secrets of practice alone.
+ * `walletNodes`, if a room has it, says for a network by its number where the app's own TEST wallet finds it, so that a person can send there.
  */
 const EVERY_ROOM = [
   {
@@ -222,6 +223,8 @@ const EVERY_ROOM = [
     connections: 3,
     heapMb: 384,
     reaches: [],
+    // Its practice network has the number of Ethereum's own test network, because the contracts there are the same.
+    walletNodes: { 11155111: here(6262) },
     settings: {},
   },
   {
@@ -253,6 +256,15 @@ const beside = (rooms, which) => (which === 'all' ? rooms : which === 'on' ? onB
 /** Where svc-edge finds each of them. One whose service isn't here yet has an address too: the door says that it isn't available. */
 export const edgeRooms = (which = process.env.LOCAL_STACK_ROOMS, rooms = EVERY_ROOM) =>
   Object.fromEntries(beside(rooms, which).flatMap(({ edge, port }) => (edge ? [[edge, `http://127.0.0.1:${port}`]] : [])));
+
+/**
+ * The nodes that the app's TEST wallet knows, with those of the rooms that run. `known`: the ones it has without them, as its setting says them.
+ * Where no such room runs, that is the same text again.
+ */
+export const walletNodesWith = (known, which = process.env.LOCAL_STACK_ROOMS, rooms = ROOMS) => {
+  const more = Object.assign({}, ...beside(rooms, which).map(({ walletNodes }) => walletNodes));
+  return Object.keys(more).length === 0 ? known : JSON.stringify({ ...more, ...JSON.parse(known || '{}') });
+};
 
 /**
  * What svc-edge reads to say which pages people can open now (`services/svc-edge/src/rooms-door.ts`). Beside the beta each stands under its own

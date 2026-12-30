@@ -4,7 +4,7 @@
  */
 import { type Desk, type Desks, desksOn, type SetUp, pinned, TOLD } from '../ui/desk/boxes/desks';
 import { guestTitle } from '../ui/desk/parts/guest-title';
-import { type Kind, KINDS } from '../ui/desk/boxes/kinds';
+import { type Kind, KINDS, marks, sends } from '../ui/desk/boxes/kinds';
 import type { Group, Rect } from '../ui/desk/boxes/layout';
 import { paths } from '../ui/desk/look/icons';
 import mark from '../ui/desk/mark.svg';
@@ -102,11 +102,19 @@ export function inBox(g: Group, { desk, who, market, times: all }: Known, { w }:
     guest = who === null,
     panelName = (k: Kind) => (guest ? guestTitle(k) : undefined) ?? KINDS[k].name,
     coin = market.split(':').pop()!.split('-')[0]!,
-    shows = Object.values(desk.boxes).filter((one) => KINDS[one.kind as Kind].market),
-    many = shows.some((one) => one.link !== shows[0]!.link || one.link === 0),
     ring = h('i', { class: 'ring', 'data-link': String(own.link) }, own.link ? String(own.link) : ''),
     // Which market the others stand on is known only later.
-    said = is.market && many ? h('button', 'boxMark', ring, h('b', '', own.link === 1 ? coin : '')) : null,
+    said = marks(Object.values(desk.boxes))(own)
+      ? sends(kind)
+        ? h(
+            'button',
+            'boxMark sends',
+            own.link ? icon(paths.arrow, 10) : null,
+            ring,
+            h('b', '', own.link === 1 ? coin : own.link ? '' : 'Alone'),
+          )
+        : h('button', 'boxMark', ring, h('b', '', own.link === 1 ? coin : ''))
+      : null,
     tabs =
       g.tabs.length > 1
         ? h(
@@ -162,6 +170,7 @@ export function inBox(g: Group, { desk, who, market, times: all }: Known, { w }:
         h(
           'div',
           'head',
+          said,
           ...(tabs ? [tabs] : choose),
           more(),
           ...(tabs ? choose : []),
