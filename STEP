@@ -1,1 +1,67 @@
-const p=t.page; await p.locator('.fo-looks button').nth(0).click(); await p.mouse.move(5,5); await kit.wait(2000); print(await txt(p,'.fo-looks')); print((await txt(p,'.fo-hero')).slice(0,700)); await t.snap('worse'); await ph.page.locator('.fo-looks button').nth(0).click(); await kit.wait(1500); await ph.snap('worse')
+print('room on port', await kit.room('lab'));
+let header = null;
+page.on('request', (r) => { const h = r.headers().authorization; if (h) header = h; });
+await page.reload();
+for (let i = 0; i < 60 && !header; i += 1) await kit.wait(500);
+if (!header) throw new Error('the page never asked anything as the signed-in person');
+const ask = (method, path, body) => page.evaluate(async ({ method, path, body, auth }) => {
+  const r = await fetch('/api/lab' + path, { method, headers: { authorization: auth, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  return { status: r.status, body: await r.json().catch(() => null) };
+}, { method, path, body, auth: header });
+/** Asks again while the past is being fetched, as the app does, and tells what it says. */
+const patient = async (what, method, path, body, most) => {
+  const began = Date.now();
+  let told = 0;
+  for (;;) {
+    const r = await ask(method, path, body);
+    const secs = Math.round((Date.now() - began) / 1000);
+    if (r.status !== 503 || r.body?.code !== 'lab.collecting') return { ...r, secs };
+    if (Date.now() - told > 20_000) { told = Date.now(); print(`${what}: after ${secs} s it says "${r.body.error.message}" (${r.body.waitSeconds})`); }
+    if (secs > most) return { ...r, secs };
+    await kit.wait(4000);
+  }
+};
+const TODAY = '2026-12-30';
+
+
+const market = async (coin) => {
+  const m = (await ask('GET', `/v1/markets/${coin}`)).body;
+  return { bps: m.spreadBps, from: m.spreadFrom, first: m.earliest.find((e) => e.interval === '1h').day };
+};
+const test = async (ideaId, strategyId, bps, kind = 'tests') => {
+  let t = (await ask('POST', `/v1/ideas/${ideaId}/${kind}`, { strategyId, money: '1000', costs: { venueFeeBps: '4.5', spreadBps: bps, slippageBps: '1', delayMs: 2000 } })).body;
+  const { repeated } = t;
+  while (t.state === 'running') { await kit.wait(500); t = (await ask('GET', `/v1/tests/${t.testId}`)).body; }
+  return { ...t, repeated };
+};
+const tell = (what, t) => {
+  print(`${what}: ${t.from?.slice(0, 10)} to ${t.to?.slice(0, 10)}, ${t.data?.candles} candles, ${t.state} ${JSON.stringify(t.failure)}, ${t.money?.trades} trades, net ${t.money?.net}, repeated ${t.repeated}, ${t.trust?.verdict}: ${t.trust?.says}`);
+  for (const c of t.trust?.checks ?? []) if (['tries', 'random_moments'].includes(c.name)) print(`   ${c.name} (${c.state}): ${c.says}`);
+};
+const yes = async (d) => (await ask('POST', `/v1/drafts/${d.body.draftId}/confirm`, { hash: d.body.hash })).body;
+for (const coin of ['AAVE', 'LINK']) {
+  const words = `if ${coin} falls 4% in a day i buy, and sell after 24 hours. stop 5%`;
+  const d = await ask('POST', '/v1/drafts', { from: 'words', text: words });
+  if (d.status !== 200) throw new Error(JSON.stringify(d.body).slice(0, 300));
+  print(`${coin}: read back; waitSeconds ${d.body.waitSeconds}, notes ${d.body.notes.map((n) => n.why).join(' | ')}`);
+  const s = await yes(d);
+  const m = await market(coin);
+  print(`${coin}: first day ${m.first}, spread ${m.bps} (${m.from})`);
+  const idea = await patient(coin, 'POST', '/v1/ideas', { name: words.slice(0, 60), coin, interval: '1h', from: m.first, to: TODAY }, 700);
+  if (idea.status !== 200) throw new Error(`no idea after ${idea.secs} s: ${JSON.stringify(idea.body).slice(0, 400)}`);
+  print(`${coin}: THE PAST WAS THERE AFTER ${idea.secs} s`);
+  const one = await test(idea.body.ideaId, s.strategyId, m.bps);
+  tell(`${coin} first`, one);
+  await kit.wait(45_000);
+  const d2 = await ask('POST', '/v1/drafts', { from: 'words', text: words });
+  const m2 = await market(coin);
+  print(`${coin}: later first day ${m2.first}, spread ${m2.bps} (${m2.from})`);
+  const two = await test(idea.body.ideaId, (await yes(d2)).strategyId, m2.bps);
+  tell(`${coin} the same words again`, two);
+  if (m2.first !== m.first || two.testId !== one.testId || two.money.net !== one.money.net) throw new Error('the same words gave another result');
+  const f = await ask('POST', '/v1/drafts', { from: 'format', text: JSON.stringify(d.body.strategy) });
+  const kept = await yes(f);
+  print(`${coin}: the same rules as numbers; the words are still: ${kept.from} "${kept.text}"`);
+  if (kept.text !== words) throw new Error('the words are gone');
+  tell(`${coin} final check`, await test(idea.body.ideaId, s.strategyId, m.bps, 'final'));
+}
