@@ -1,4 +1,6 @@
-await page.goto(kit.PUBLIC+'/coin/BTC'); await page.waitForTimeout(3000);
-await t.snap('coin-btc');
-print((await page.locator('body').innerText()).slice(0,1800));
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
+await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().click(); await page.waitForTimeout(2000);
+const s=page.getByRole('dialog').last();
+print(await s.innerText());
+print((await s.getByRole('button').allInnerTexts()).join(' | '));
+print(await s.getByRole('textbox').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText)));
+await t.snap('buy-sheet');
