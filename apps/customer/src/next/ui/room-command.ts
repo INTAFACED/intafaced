@@ -3,6 +3,7 @@ import { pageForLine } from './columns/one-line.ts';
 import { Command, type Ask, type Place, type Row as Found } from '../base/command/index.ts';
 import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
+import { asTicket, marginStore, ticketOptions } from '../base/ticket-terms.ts';
 import { borrowedNow } from '../base/borrowed.ts';
 import { placesNextDoor } from '../base/next-door.ts';
 import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
@@ -113,7 +114,19 @@ export function createRoomCommand({
     },
   });
   places.push(feesPlace((it) => to(nowherePage(it))));
-  const c = new Command(plug, {
+  const options = ticketOptions(plug);
+  const reader: Plug = Object.create(plug);
+  reader.say = (line, market, how) => {
+    const said = plug.say(line, market, how);
+    const d = said.draft;
+    if (d?.do !== 'open' || d.when || d.closesOnly) return said;
+    return asTicket(plug, said, options);
+  };
+  const c = new Command(reader, {
+    tradeSettings: (market) => {
+      const current = plug.setting?.(market);
+      return [options, marginStore(plug), ...(current ? [current] : [])];
+    },
     tells: true,
     owns: true,
     here,

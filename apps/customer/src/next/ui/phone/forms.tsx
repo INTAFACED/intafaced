@@ -18,7 +18,8 @@ import { still } from '../../base/still.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
-import { stopFor } from '../../base/their-stop.ts';
+import { startsAt, stopFor } from '../../base/their-stop.ts';
+import { marginStore, readMargin, STOP_DISTANCE, ticketOptions, ticketStop, ticketTerms } from '../../base/ticket-terms.ts';
 import {
   useEffect,
   useId,
@@ -37,7 +38,7 @@ import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, round, 
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
-import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
+import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
@@ -503,10 +504,15 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   const { id, market, side } = page,
     plug = usePlug(),
     a = useAsset(id),
-    m = useMarket(market),
+    markets = useLive(plug.markets),
+    m = known(markets)?.find((one) => one.id === market) ?? null,
     open = useOpens(),
     account = useKnown(plug.account),
-    positions = useKnown(plug.positions),
+    standing = useLive(plug.positions),
+    positions = known(standing),
+    saved = useLive(marginStore(plug)),
+    options = useLive(ticketOptions(plug)),
+    setting = useLive(plug.setting?.(market) ?? NOT_YET),
     billsFeed = useLive(plug.bills ?? NO_BILLS_FEED),
     bills = billsFeed.is === 'known' ? billsFeed.value : undefined,
     safeOn = oneLineOn() && Boolean(plug.safeMoney),
@@ -545,7 +551,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   const [kind, when] = useState<When>(page.at ? 'at' : 'now'),
     [wanted, wait] = useState(page.at ?? ''),
     limit = kind === 'at' ? good(wanted) : null,
-    from = limit && mark ? ((up ? cmp(limit, mark) < 0 : cmp(limit, mark) > 0) ? limit : mark) : mark;
+    from = limit && mark ? startsAt(side, limit, known(quote)) : mark;
   const { same, against, text, set, amount, share, pick, worth, part, blocked, previous } = useTradeAmount(
       market,
       side,
@@ -559,9 +565,33 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     /** Money left trading: their usual size made smaller, to press. Under a loss it would be another kind of amount. */
     smaller = usual.smaller && m && cmp(usual.smaller.next, leastOf(m)) >= 0 ? usual.smaller : null,
     byLoss = by === 'loss' && !against,
-    lever = pulled || (byLoss && !same ? LOSS_LEVERAGE : String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER))),
+    picked = readMargin(saved.is === 'known' ? saved.value?.[market] : undefined),
+    terms =
+      m &&
+      ticketTerms(
+        m,
+        same ?? undefined,
+        picked,
+        options.is === 'known' ? options.value?.leverage : LOSS_LEVERAGE,
+        setting.is === 'known' ? setting.value : null,
+        pulled ? { leverage: pulled } : {},
+      ),
+    lever = terms?.leverage ?? LOSS_LEVERAGE,
+    mode = terms?.marginMode,
+    waiting =
+      standing.is !== 'known'
+        ? 'Waiting for open trades.'
+        : less || same
+          ? null
+          : markets.is !== 'known' || !m || m.maxLeverage === null || m.unread?.includes('maxLeverage')
+            ? 'Waiting for market rules.'
+            : saved.is !== 'known' || options.is !== 'known'
+              ? 'Waiting for trade settings.'
+              : plug.setting && !mode
+                ? 'Waiting for margin mode.'
+                : null,
     byRisk = (by === 'risk' || byLoss) && !against,
-    free = useFreeIn(account, m, same, String(lever), side);
+    free = useFreeIn(account, m, same, lever, side, mode);
   // Its book, for what an order now would pay. It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
   useLive(byLoss ? plug.book(market) : NOT_YET);
   // A close ending elsewhere must not put the default risk back on the button.
@@ -585,8 +615,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   // A loss that was typed decides the size, so there the usual distance stays.
   const adds = byRisk ? null : (amount ?? (share && free ? mul(mul(free, share, 'floor'), lever, 'floor') : null)),
     weighs = { value: adds && same ? add(same.value, adds) : adds, equity: account?.equity },
-    offered = stopAway('0.03', weighs),
-    offer = useKept([up, m?.id, !!mark, limit, offered], () => (from && m ? away(from, m, Number(offered), up) : null)),
+    offered = stopAway(STOP_DISTANCE, weighs),
+    offer = useKept([up, m?.id, !!mark, limit, offered], () => (from && m ? ticketStop(m, from, side, offered) : null)),
     automatic = byLoss && m ? lossStop(m, quote.is === 'known' ? quote.value : undefined, from, side, lever) : null,
     stopAt: Dec | 'none' | null =
       less || stop === 'none'
@@ -621,14 +651,24 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         : null;
   const how = limit ? { kind: 'limit' as const, price: limit } : { kind: 'market' as const };
   const draft: Draft | null =
-    blocked || (kind === 'at' && !limit) || (byLoss && (!preference.enabled || stopAt === 'none'))
+    blocked || waiting || (kind === 'at' && !limit) || (byLoss && (!preference.enabled || stopAt === 'none'))
       ? null
       : less
         ? part
           ? { do: 'close', market, share: part, ...how }
           : null
         : size && stopAt && !unread
-          ? { do: 'open', market, side, size, ...how, leverage: lever, stop: stopAt, target: targetAt ?? 'none' }
+          ? {
+              do: 'open',
+              market,
+              side,
+              size,
+              ...how,
+              leverage: lever,
+              ...(mode && !same ? { marginMode: mode } : {}),
+              stop: stopAt,
+              target: targetAt ?? 'none',
+            }
           : null;
   const v: Preview | null = draft ? plug.preview(draft) : null,
     sums = shownOpenSums(v),
@@ -652,6 +692,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         : null,
     /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck =
       blocked ??
+      waiting ??
       (byLoss && text !== '' && !risk ? 'Enter a loss above zero.' : null) ??
       (byLoss && risk && kind === 'at' && !limit ? 'Enter a limit price above zero.' : null) ??
       (byLoss && risk && stop === null && !stopAt ? NO_RANGE : null) ??
@@ -696,7 +737,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     often = useOften(a?.name ?? a?.symbol ?? id, market, side, from, stopAt === 'none' ? null : stopAt),
     // Changing the amount's unit must not change the leverage or replace the stop it was sized against.
     keepLossTerms = () => {
-      if (!byLoss) return;
+      if (!byLoss || waiting) return;
       pull(lever);
       if (typed === null && stopAt) keep({ stop: stopAt, at: limit });
     },
@@ -791,10 +832,21 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         ) : (
           <>
             <div className="f-row">
-              <span>Leverage</span>
+              <span>
+                Leverage
+                {mode && !waiting ? (
+                  <>
+                    <br />
+                    {mode}
+                  </>
+                ) : null}
+              </span>
               <Chips
-                of={[1, 2, 3, 5, 10, 20, 40].filter((x) => x <= most).map((x) => [`${x}×`, String(x)] as const)}
-                on={lever}
+                of={[...new Set([1, 2, 3, 5, 10, 20, 40, Number(lever)])]
+                  .filter((x) => x <= most)
+                  .sort((a, b) => a - b)
+                  .map((x) => [`${x}×`, String(x)] as const)}
+                on={waiting ? '' : lever}
                 set={pull}
               />
             </div>

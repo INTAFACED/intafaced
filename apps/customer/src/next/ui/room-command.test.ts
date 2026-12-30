@@ -1,8 +1,9 @@
 /** The plainest words of somebody who has never been here, typed into the search of Home and of the phone. */
 import { expect, it, vi } from 'vitest';
+import { marginStore, pickIn } from '../base/ticket-terms.ts';
 import { around } from '../base/around.ts';
 import { FIRST } from '../base/recorded.ts';
-import type { Account, Live, Plug, Position } from '../plug.ts';
+import type { Account, Live, Market, Plug, Position } from '../plug.ts';
 import type { CopyNow, CopyPart } from '../plug/copy.ts';
 import { createRoomCommand } from './room-command.ts';
 
@@ -32,7 +33,7 @@ const boxOf = (as: 'visitor' | 'person', phone: boolean, more: Partial<Plug> = {
     }),
     { c, lead } = createRoomCommand({ plug, here: () => null, go, visit, onColours: () => undefined, phone });
   c.open();
-  return { c, visit, go, lead };
+  return { c, visit, go, lead, plug };
 };
 
 // Catches: typing "what needs me" on Home opened the tour when it appeared among the suggestions.
@@ -206,4 +207,54 @@ it.each([
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+// Catches: the line on Home and phone opening at the exchange's 20× instead of the ticket's 4×.
+it.each([false, true])('typed and spoken trades carry the ticket terms from the suggestion to review (phone: %s)', (phone) => {
+  const market = 'ETH-PERP',
+    line = 'long eth $300 stop 2930',
+    draft = {
+      do: 'open',
+      market,
+      side: 'long',
+      size: { in: 'quote', amount: '300' },
+      kind: 'market',
+      stop: '2930',
+      target: 'none',
+    } as const,
+    send = vi.fn();
+  const { c, go, lead, plug } = boxOf('person', phone, {
+    markets: live([
+      partial<Market>({
+        id: market,
+        base: 'ETH',
+        name: 'Ethereum',
+        quote: 'USDC',
+        group: 'crypto',
+        kind: 'perp',
+        open: true,
+        maxLeverage: 10,
+        priceStep: () => '0.1',
+      }),
+    ]),
+    preview: () => ({ problems: [] }) as never,
+    quote: () => live({ mark: '3000', change24h: '0' }) as never,
+    setting: () => live({ leverage: '20', marginMode: 'isolated' }),
+    say: () => ({ draft, problems: [], parts: [{ text: 'eth', means: 'ETH' }], next: [] }),
+    send,
+  });
+  c.type(line);
+  const row = () => c.read().rows[0]!;
+  expect(lead(row())).toMatchObject({ k: 'sure', draft: { ...draft, leverage: '1', marginMode: 'isolated' } });
+  pickIn(marginStore(plug), market, { leverage: '4', marginMode: 'cross' });
+  expect(c.turned(row())).toBe(true);
+  c.run(row());
+  expect(go).not.toHaveBeenCalled();
+  for (const spoken of [false, true]) {
+    if (spoken) c.say(line);
+    expect(row().note).toContain('4× cross');
+    expect(lead(row())).toMatchObject({ k: 'sure', draft: { ...draft, leverage: '4', marginMode: 'cross' } });
+    expect(send).not.toHaveBeenCalled();
+  }
+  c.close();
 });

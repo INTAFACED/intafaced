@@ -4,7 +4,7 @@ import { leastOf } from '../../../base/smaller-next.ts';
 import { sentBeside, useSmallerNext } from '../../../base/use-smaller-next.ts';
 import { readSize } from '../look/number';
 import { useTicketOptions } from './Preferences';
-import { ticketTerms } from '../../../base/ticket-terms';
+import { ticketTerms, ticketStop } from '../../../base/ticket-terms';
 import { useMargins } from '../margins';
 import { coverage } from '../protection';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
@@ -27,9 +27,7 @@ export const shifted = (m: Market, mark: Dec, factor: Dec) => {
   const v = times(mark, factor);
   return toStep(v, m.priceStep(v), 'half-up');
 };
-export function stopPrice(m: Market, mark: Dec, side: Side) {
-  return shifted(m, mark, side === 'long' ? '0.98' : '1.02');
-}
+export const stopPrice = ticketStop;
 /** How many orders a ladder may have, as `Draft` says it, and how many it starts with. */
 export const RUNGS = { fewest: 2, most: 10, first: 3 } as const;
 /**

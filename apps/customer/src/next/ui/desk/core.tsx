@@ -2,6 +2,7 @@ import { clockTime, dayDate, numberFormatter, shownZone } from '../../base/share
 import { useRef, useLayoutEffect, useState, createContext, useContext, useSyncExternalStore, useMemo, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
 import { useLive, useNow } from '../../base/use-live';
+import { keptOnce } from '../../base/kept';
 import { aged } from './protection';
 import { isWaking, onAwake } from './waking';
 import { price as stepped, age, money, percent, short } from '../../base/format';
@@ -239,18 +240,6 @@ export function useAccountScope(active = true): string | null {
     copyPart = made ? `copied:${made.copied}:${(made.address ?? '').toLowerCase()}` : 'own';
   }
   return `${p.mode}:${who.name ?? ''}:${wallet}:${copyPart}`;
-}
-
-/** One store for each name, so that a change in Settings reaches every open ticket: `kept` gives each caller a reader of its own. */
-const keptBy = new WeakMap<Plug, Map<string, Live<never> & { set(next: never): void }>>();
-function keptOnce<T>(p: Plug, name: string, first: T): (Live<T> & { set(next: T): void }) | null {
-  if (!p.kept) return null;
-  const all = keptBy.get(p) ?? new Map<string, Live<never> & { set(next: never): void }>();
-  keptBy.set(p, all);
-  const known = all.get(name) as (Live<T> & { set(next: T): void }) | undefined,
-    one = known ?? p.kept(name, first);
-  if (!known) all.set(name, one as never);
-  return one;
 }
 
 export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] {

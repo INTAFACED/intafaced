@@ -69,6 +69,8 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
     openPos = (known(positions) ?? []).find((p) => p.market === market),
+    leverage = draft.do === 'open' && m?.kind === 'perp' ? (draft.leverage ?? openPos?.leverage) : null,
+    mode = draft.do === 'open' ? (draft.marginMode ?? openPos?.marginMode) : null,
     stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot');
   useProjection(plug, { k: 'sure', draft }, [m, quote, account, positions, holdings], v);
   return (
@@ -78,6 +80,11 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         {v.size && what !== 'protect' ? (
           <Pair name="Size">
             {many(v.size, 5)} {b}
+          </Pair>
+        ) : null}
+        {leverage ? (
+          <Pair name="Leverage">
+            {leverage}× {mode}
           </Pair>
         ) : null}
         {v.value && what !== 'protect' ? <Pair name="Worth">{cash(v.value)}</Pair> : null}

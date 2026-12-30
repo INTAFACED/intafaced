@@ -105,6 +105,8 @@ export interface Host {
   own?: (() => void) | undefined;
   /** "Buy solana" means the coin, to own it. On the desk it may as well be the future, so there the line asks. */
   owns?: true;
+  /** A new ticket setting can change the order offered under the same words. */
+  tradeSettings?(market: MarketId): readonly Live<unknown>[];
 }
 
 // ---------------------------------------------------------------- a row
