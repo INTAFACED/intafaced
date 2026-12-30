@@ -1,13 +1,2 @@
-t = await home('phone'); page = t.page;
-await t.go('/money'); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:/^Buy ETH for \$50 at/}).last().click(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:'Stop it',exact:true}).last().click(); await page.waitForTimeout(10000);
-let x=await page.locator('body').innerText(); print(x.slice(x.lastIndexOf('Buy ETH for $50 at')).slice(0,300)); await t.snap('ph-lim-stopped');
-await page.getByRole('button',{name:'Close this page'}).last().click(); await page.waitForTimeout(3000);
-await page.getByText('Markets',{exact:true}).last().click(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Ethereum ETH, \$/}).first().click(); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await page.waitForTimeout(4000);
-await page.getByText('From my wallet',{exact:true}).last().click(); await page.waitForTimeout(3000);
-await page.getByText('At a price',{exact:true}).last().click(); await page.waitForTimeout(3000);
-await page.locator('input:visible').last().fill('30').catch(()=>{}); await page.waitForTimeout(3000);
-print(await page.locator('input:visible').evaluateAll(a=>a.map(e=>e.value))); await t.snap('ph-lim-form');
+t = await open('phone'); page = t.page;
+print(await page.getByRole('textbox').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>[e.getAttribute('aria-label')||e.closest('label')?.innerText.replace(/\n/g,' '), e.value])));
