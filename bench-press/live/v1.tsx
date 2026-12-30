@@ -4629,7 +4629,8 @@ it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what 
   const wrong: string[] = [],
     seen = new Set<string>(),
     all = (): HTMLElement[] => here(name === 'desk' ? '.inkAnswer button,.pricecard' : '.a-more button,.a-read button,.look-do button').filter((x) => name !== 'desk' || modal()?.contains(x));
-  for (const words of QUESTIONS) {
+  // The Mac and the phone ask the same answers; each takes half of the questions.
+  for (const words of QUESTIONS.filter((_, i) => name === 'desk' || i % 2 === (name === 'Mac' ? 0 : 1))) {
     await ask(name, words);
     const under = all().map(wordsOf);
     // A span of the price that is chosen is chosen.

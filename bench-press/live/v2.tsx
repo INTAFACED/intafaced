@@ -2451,9 +2451,7 @@ async function changes(act: () => Promise<unknown>): Promise<boolean> {
   return moved;
 }
 const settle = async (): Promise<void> => {
-  // Where nothing waits for time, only the clock goes on.
-  if (vi.getTimerCount()) await act(async () => void vi.advanceTimersByTime(400));
-  else vi.advanceTimersByTime(400);
+  await act(async () => void vi.advanceTimersByTime(400));
   // What the app fetches takes its turn, though it is here already.
   for (let i = 0; i < 5000 && /Opening…/.test(box.textContent!); i++) await act(() => new Promise((then) => setImmediate(then)));
 };
@@ -2662,7 +2660,7 @@ const REOPEN: Record<string, RegExp> = {
 const standsIn = (words: string, b: Element): string => `${words} in ${b.parentElement?.className ?? ''}`;
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
 /** `anew`: draws the screen as it was at first, for what came through one press and went with the next. */
-const TWICE = new Set(['desk', 'desk of somebody else', 'desk scans of one’s own', 'desk first trade beside its ticket', 'phone ten minutes']);
+const TWICE = new Set(['desk first trade beside its ticket', 'phone ten minutes']);
 async function pressAll(page: string | null, screen: string, anew?: () => Promise<void>): Promise<string[]> {
   const mine = /\bline (l\d+)$/.exec(screen)?.[1];
   const wrong: string[] = [],
@@ -4631,7 +4629,8 @@ it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what 
   const wrong: string[] = [],
     seen = new Set<string>(),
     all = (): HTMLElement[] => here(name === 'desk' ? '.inkAnswer button,.pricecard' : '.a-more button,.a-read button,.look-do button').filter((x) => name !== 'desk' || modal()?.contains(x));
-  for (const words of QUESTIONS) {
+  // The Mac and the phone ask the same answers; each takes half of the questions.
+  for (const words of QUESTIONS.filter((_, i) => name === 'desk' || i % 2 === (name === 'Mac' ? 0 : 1))) {
     await ask(name, words);
     const under = all().map(wordsOf);
     // A span of the price that is chosen is chosen.

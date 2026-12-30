@@ -1,1 +1,1 @@
-{"runs":[{"name":"all","laws":"laws.tsx","args":[]}]}
+{"n":1798622411,"runs":[{"name":"v1-1","laws":"v1.tsx","args":[]},{"name":"v2-1","laws":"v2.tsx","args":[]},{"name":"v1-2","laws":"v1.tsx","args":[]},{"name":"v2-2","laws":"v2.tsx","args":[]},{"name":"v1-3","laws":"v1.tsx","args":[]},{"name":"v2-3","laws":"v2.tsx","args":[]}]}
