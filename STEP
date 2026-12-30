@@ -1,11 +1,7 @@
-globalThis.PR = print; const { l, h } = W;
-W.view = null; for (const x of [l, h]) x.page.on('response', async (r) => { if (/onchain\/v1\/wallets\/0x[0-9a-f]{40}$/i.test(r.url().split('?')[0]) && r.ok()) { const b = await r.json().catch(() => null); const v = b?.data ?? b; if (v?.balances) W.view = v; } });
-W.order = async (x, name, side, tab, fields) => { await W.start(x, side); if (tab) await W.tap(x, tab); for (const [n, v] of fields) await W.fill(x, n, v); await kit.wait(1200); const P = globalThis.PR; globalThis.PR = () => {}; await W.go(x, name, /^Hold to/, 24); globalThis.PR = P; print(name, (await W.said(x)).slice(0, 700)); };
-await W.order(l, 'm-weekly', 'Buy', 'Regularly', [[/You pay/, '40']]);
-await W.order(h, 'p-stop', 'Sell', 'If it falls', [[/You sell/, '1'], [/falls to/, '1500']]);
-// money sent to the order account, as anybody can: 60 dollars and 0.25 ETH
+globalThis.PR = print; const { l, h } = W; W.P = () => JSON.stringify(W.view.plans.map((p) => [p.kind, p.trigger, p.state, p.settled, p.canStop, p.note]));
+W.hit = async (x, name, until, secs = 30) => { await W.tap(x, name); let was = ''; for (let i = 0; i < secs / 1.5; i++) { await kit.wait(1500); const s = await W.said(x); if (s !== was) print(i * 1.5, s.slice(0, 1500)); was = s; if (until.test(s)) break; } };
+await W.page(h, 'What it allows'); await W.hit(h, 'Bring it back to my wallet', /^(?!.*Can come back)/, 30); await h.snap('p-home-done'); await W.now('home 1'); print(W.P());
+await W.page(l, 'What it allows'); await W.hit(l, 'Take everything away', /Nobody may take/, 40); await l.snap('m-nothing-allowed'); await W.now('nothing allowed'); print(W.P(), JSON.stringify(W.view.balances.map((b) => [b.home, b.free, b.allowedFromAccount])));
 const U = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', E = '0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14';
-W.give = async (tok, units, to) => { await W.rpc('anvil_impersonateAccount', [W.me]); const r = await W.rpc('eth_sendTransaction', [{ from: W.me, to: tok, data: '0xa9059cbb' + to.slice(2).toLowerCase().padStart(64, '0') + BigInt(units).toString(16).padStart(64, '0') }]); await W.rpc('anvil_stopImpersonatingAccount', [W.me]); return r; };
-await W.now('before'); await W.give(U, '60123456', W.view.account); await kit.wait(3000); await W.give(E, '250000000000000007', W.view.account); await kit.wait(9000); await W.now('put aside');
-print('phone', await W.page(h, 'What it allows')); await h.snap('p-home-both'); print('mac', await W.page(l, 'What it allows')); await l.snap('m-home-both');
-print(JSON.stringify(W.view.balances), JSON.stringify(W.view.plans.map((p) => [p.kind, p.state, p.settled, p.note, p.canStop])));
+await W.give(U, '60123456', W.view.account); await kit.wait(3000); await W.give(E, '250000000000000007', W.view.account); await kit.wait(9000);
+print('phone', await W.page(h, 'What it allows')); await h.snap('p-home-ends'); print('mac', await W.page(l, 'What it allows')); await l.snap('m-home-ends');
