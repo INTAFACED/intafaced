@@ -1,45 +1,13 @@
-globalThis.check = (list) => {
-  const by = {}; for (const r of list) (by[r.k] ??= []).push(r);
-  return Object.entries(by).map(([k, rs]) => {
-    const [sym, iv] = k.split(' '); const step = { '1m': 60e3, '5m': 3e5, '15m': 9e5, '1h': 36e5, '4h': 144e5, '1d': 864e5, '1D': 864e5 }[iv];
-    let bad = [], rewritten = [], roll = 0, moved = 0, prev = null, gaps = 0;
-    for (const r of rs) {
-      if (r.s === 304) continue;
-      const v = r.j?.value; if (!v) { bad.push('no value ' + r.s); continue; }
-      for (let i = 0; i < v.length; i++) { const c = v[i], [o,h,l,cl] = [c.openPrice,c.highPrice,c.lowPrice,c.closePrice].map(Number);
-        if (!(l <= o && l <= cl && h >= o && h >= cl)) bad.push('ohlc ' + c.openAt);
-        if (i) { const d = Date.parse(c.openAt) - Date.parse(v[i-1].openAt); if (d <= 0) bad.push('order ' + c.openAt); else if (step && d !== step) gaps++; } }
-      if (prev) { const old = new Map(prev.map(c => [c.openAt, c])); const lastOld = prev.at(-1).openAt;
-        if (v.at(-1).openAt !== lastOld) roll++;
-        if (v.at(-1).openAt < lastOld) bad.push('went back');
-        if (JSON.stringify(v.at(-1)) !== JSON.stringify(prev.at(-1))) moved++;
-        for (const c of v) { const o = old.get(c.openAt); if (o && c.openAt < prev.at(-2).openAt && JSON.stringify(o) !== JSON.stringify(c)) rewritten.push(c.openAt); } }
-      prev = v;
-    }
-    const last = prev?.at(-1);
-    return `${k}: ${rs.length} reads ${[...new Set(rs.map(r=>r.s))]} rows ${prev?.length} last ${last?.openAt?.slice(11,19)} close ${last?.closePrice} newBars ${roll} changed ${moved} gaps ${gaps} rewritten ${rewritten.length} bad ${bad.slice(0,3)}`;
-  });
-};
-const req = page.waitForRequest(r => r.url().includes('/venue/candles'), { timeout: 90000 });
-await page.reload();
-const h = await (await req).allHeaders(); const headers = { accept: h.accept, authorization: h.authorization };
-const get = (q) => page.evaluate(async ({q, headers}) => { const r = await fetch(`/api/v1/venue/candles?${q}`, { headers, cache: 'no-store' }); return { s: r.status, j: await r.json().catch(()=>null) }; }, {q, headers});
-let mismatch = 0, compared = 0, fails = [];
-for (let n = 0; n < 10; n++) {
-  for (const [s, iv] of [['BTC-PERP','1m'],['HYPE-PERP','1m'],['SOL-PERP','5m']]) {
-    const now = await get(`symbol=${s}&interval=${iv}&limit=720`); if (now.s !== 200) { fails.push(now.s); continue; }
-    const v = now.j.value, cut = v[v.length - 300].openAt;
-    const back = await get(`symbol=${s}&interval=${iv}&limit=100&before=${encodeURIComponent(cut)}`), since = await get(`symbol=${s}&interval=${iv}&limit=100&since=${encodeURIComponent(cut)}`);
-    const again = await get(`symbol=${s}&interval=${iv}&limit=720`);
-    for (const r of [back, since, again]) {
-      if (r.s !== 200) { fails.push(r.s + ' ' + JSON.stringify(r.j).slice(0,120)); continue; }
-      const m = new Map(v.map(c => [c.openAt, JSON.stringify(c)]));
-      for (const c of r.j.value) if (m.has(c.openAt) && c.openAt < v.at(-2).openAt) { compared++; if (m.get(c.openAt) !== JSON.stringify(c)) mismatch++; }
-    }
-  }
+for (const [w,h] of [[1440,900],[5120,1440]]) {
+  await page.setViewportSize({ width: w, height: h }); await page.reload(); await page.waitForTimeout(12000);
+  await t.snap(`charts-${w}`);
+  print(w, await page.evaluate(() => [...document.querySelectorAll('.boxes canvas')].length));
+  await page.locator('.boxes').getByRole('button', { name: /^BTC/ }).first().waitFor();
+  await page.getByRole('button', { name: /^ETH [\d,.]+/ }).first().click(); await page.waitForTimeout(6000); await t.snap(`charts-${w}-eth`);
+  await page.getByRole('button', { name: /^BTC [\d,.]+/ }).first().click(); await page.waitForTimeout(3000);
 }
-print({ compared, mismatch, fails: fails.slice(0,3) });
-const marks = await page.locator('.boxes').innerText(); const b = await get('symbol=BTC-PERP&interval=1m&limit=2');
-print('BTC candle close', b.j.value.at(-1).closePrice, 'screen', marks.match(/BTC[\s\S]{0,12}/)?.[0]);
-const x = await get(`symbol=ETH-PERP&interval=1h&limit=50&before=${encodeURIComponent(new Date(Date.now()-5*864e5).toISOString())}`), y = await get('symbol=ETH-PERP&interval=1h&limit=50');
-print('older page', x.s, x.j.value?.length, x.j.value?.at(-1)?.openAt, 'current after', y.j.value?.at(-1)?.openAt);
+const ph = await home('phone'); const p = ph.page;
+const got = []; p.on('response', r => { if (r.url().includes('/venue/candles')) got.push(r.status() + ' ' + new URL(r.url()).search); });
+await p.goto(new URL('/coin/ETH', p.url()).href); await p.waitForTimeout(9000); await ph.snap('phone-eth-chart');
+await p.goto(new URL('/coin/BTC', p.url()).href); await p.waitForTimeout(9000); await ph.snap('phone-btc-chart');
+print('phone reads', got.slice(0,6), (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,150));
