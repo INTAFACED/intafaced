@@ -1,4 +1,10 @@
-const p=b.page; await p.getByRole('button',{name:/^Pay \$1\.50/}).first().click(); await kit.wait(3000);
-let q=await p.locator('body').innerText(); print(q.slice(q.lastIndexOf('Back\n'), q.lastIndexOf('Back\n')+500));
-await hold(p); await kit.wait(18000); q=await p.locator('body').innerText(); print(q.slice(q.lastIndexOf('Back\n'), q.lastIndexOf('Back\n')+300)); print('B wallet', (q.match(/Your wallet\n(?:−?\$[\d.,]+\n)?\$[\d.,]+\nDollars\n\$[\d.,]+/)||[''])[0]);
-await page.bringToFront(); await t.go('/home'); await t.go('/money'); await kit.wait(6000); let s=await form(); print('A', s.slice(s.indexOf('Between you and others'), s.indexOf('Between you and others')+200)); print((s.match(/Your wallet\n(?:−?\$[\d.,]+\n)?\$[\d.,]+\nDollars\n\$[\d.,]+/)||[''])[0]); await t.snap('a-bill');
+print((await form()).match(/Your wallet[\s\S]{0,80}/g));
+await openPay(page); await page.getByRole('tab',{name:'Ask',exact:true}).click(); await kit.wait(1200);
+const chip=page.getByRole('button',{name:'trader_'+bh.split('_')[1],exact:true}); if(await chip.count()) await chip.first().click(); await kit.wait(500);
+await page.getByRole('textbox',{name:/You ask|They pay|Amount|You get/}).first().fill('0.50'); await page.getByRole('textbox',{name:'For',exact:true}).fill('ask test'); await kit.wait(800);
+await page.getByRole('button',{name:/^Ask @|^Ask for|^Ask \$/}).first().click(); await kit.wait(5000);
+await b.page.bringToFront(); await kit.go(b.page,'/home'); await kit.go(b.page,'/money'); await kit.wait(7000);
+await b.page.getByRole('button',{name:/asks you/}).first().click(); await kit.wait(2000);
+await b.page.getByRole('button',{name:'Say no',exact:true}).first().click(); await kit.wait(6000);
+let q=await b.page.locator('body').innerText(); print('B after no:', q.slice(q.lastIndexOf('Back\n'), q.lastIndexOf('Back\n')+250));
+await page.bringToFront(); await t.go('/home'); await t.go('/money'); await kit.wait(6000); let s=await form(); print('A', s.slice(s.indexOf('Between you and others'), s.indexOf('Between you and others')+200));
