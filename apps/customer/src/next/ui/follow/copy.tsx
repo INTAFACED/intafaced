@@ -66,7 +66,7 @@ export function Offer({ copying: c, phone = false }: { copying: Copying; phone?:
       )}
       <span>
         {c.begun
-          ? 'You began this, and it isn’t trading yet.'
+          ? 'You began this. It waits for your wallet and trades nothing.'
           : 'In an account of your own. They never hold your money, and don’t learn that you follow them.'}
       </span>
       {last}
