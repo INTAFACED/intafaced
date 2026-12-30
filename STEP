@@ -1,21 +1,14 @@
-async function go(size){
+t = await home('phone'); page = t.page; await page.waitForTimeout(2000);
+print('size', await page.evaluate(()=>[innerWidth,innerHeight]));
 for (const w of ['partner','payout','track record']) {
-  if (size==='phone') await page.getByRole('button',{name:'Search or say what to do'}).first().click().catch(async()=>{await page.keyboard.press('Control+k')});
-  else await page.keyboard.press('Control+k');
-  await page.waitForTimeout(1200);
+  await page.getByRole('button',{name:'Search or say what to do'}).first().click();
+  await page.waitForTimeout(1000);
   await page.keyboard.type(w); await page.waitForTimeout(4000);
-  await t.snap(size+'-s-'+w.replace(' ','-'));
+  await t.snap('s-'+w.replace(' ','-'));
   const pop = page.context().waitForEvent('page',{timeout:20000}).catch(e=>null);
-  const opt = page.getByRole('button',{name:/^Open/}).or(page.getByRole('option',{name:/Partner desk|Payout desk|trader.s record/i}));
-  if (size==='phone' && await opt.first().isVisible().catch(()=>false)) await opt.first().click(); else await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
   const p = await pop;
-  if (p) { await p.waitForLoadState('load',{timeout:30000}).catch(()=>{}); await p.waitForTimeout(3000); print(size,w,'->',p.url(), await p.title()); await p.screenshot({type:'jpeg'}); await p.close(); }
-  else { print(size,w,'-> no new tab'); await t.snap(size+'-none-'+w.replace(' ','-')); }
+  if (p) { await p.waitForLoadState('load',{timeout:30000}).catch(()=>{}); await p.waitForTimeout(3000); print(w,'->',p.url(), await p.title(), 'w', await p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth])); await p.close(); }
+  else { print(w,'-> no new tab'); await t.snap('none-'+w.replace(' ','-')); }
   await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-  await t.go('/').catch(()=>{});
-}}
-await go('phone');
-await page.setViewportSize({width:390,height:844});
-t = await home('laptop'); page=t.page; await page.setViewportSize({width:5120,height:1440}); await page.waitForTimeout(2000);
-await go('wide');
-await page.setViewportSize({width:1440,height:900});
+}
