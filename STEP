@@ -1,2 +1,8 @@
-const B = globalThis.__b;
-print(B.url(), (await B.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 500));
+const B = globalThis.__b; await B.bringToFront();
+await B.goto(new URL('/lab', page.url()).href); await new Promise(r => setTimeout(r, 4000));
+await B.locator('.lab-ideas .lab-idea').filter({ hasText: '20 EMA' }).or(B.getByRole('button', { name: /^Buy BTC on the 1 hour chart when the 20 EMA.*try/ })).first().click({ timeout: 4000 }); await new Promise(r => setTimeout(r, 2500));
+await B.getByRole('button', { name: 'Go on where you stopped' }).first().click({ timeout: 5000 }); await new Promise(r => setTimeout(r, 1500));
+await B.getByRole('button', { name: 'Take it back' }).first().click({ timeout: 5000 }); await new Promise(r => setTimeout(r, 8000));
+print('B after', (await B.locator('main').first().innerText()).replace(/\n+/g, ' | ').slice(0, 300));
+await page.bringToFront(); await new Promise(r => setTimeout(r, 6000));
+print('A after', (await page.locator('main').first().innerText()).replace(/\n+/g, ' | ').match(/Go on \| Take it back|Let it trade( \||$)|What you signed already|You began this/g), await page.evaluate(() => { const k = Object.keys(localStorage).find(k => /alone-asks$/.test(k)); return k ? localStorage.getItem(k).length : 'none'; }));
