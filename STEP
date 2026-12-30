@@ -1,6 +1,8 @@
-const p = await home('phone');
-await p.t?.go?.('/money');
-await p.go('/money'); await p.page.waitForTimeout(3000);
-await p.snap('g-phone-money');
-print((await p.page.locator('body').innerText()).slice(0, 900).replace(/\n+/g, ' | '));
-print('wide=' + await p.page.evaluate(() => `${document.scrollingElement.scrollWidth}/${innerWidth}`));
+t = await home('laptop'); page = t.page;
+await page.setViewportSize({ width: 1440, height: 900 });
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /Pay somebody/ }).first().click(); await page.waitForTimeout(2000);
+await page.locator('.fw-between .fw-list button').first().click(); await page.waitForTimeout(2500);
+await page.getByRole('button', { name: 'Stop it' }).click(); await page.waitForTimeout(3000);
+print((await page.locator('[role=dialog]').first().innerText()).slice(-300).replace(/\n+/g,' | '));
+print(await page.locator('[role=dialog] button:visible').allInnerTexts().then(a=>a.slice(-4)));
