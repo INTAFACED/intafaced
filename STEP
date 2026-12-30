@@ -1,7 +1,8 @@
-const form = page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
-await form.getByRole('button', { name: 'Margin mode and leverage' }).click();
+await page.locator('.marginFace').first().click();
 await page.getByRole('button', { name: 'Isolated', exact: true }).click();
 await page.keyboard.press('Escape');
+print(await page.locator('.marginFace').first().innerText());
 print(await t.long('ETH', 298, { leverage: 5, stop: false }));
 await kit.price('ETH', 2430);
+await kit.wait(4000);
 print(await t.both('/money'));
