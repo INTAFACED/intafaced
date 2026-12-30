@@ -1,6 +1,5 @@
-const l = await open('laptop'); const ps = l.page.context().pages(); const p = ps[0], q = ps.at(-1);
-for (const s of [p,q]) {
-  await s.getByRole('button',{name:'Send back 150 USDC'}).click({timeout:8000}); await s.waitForTimeout(3000);
-  await s.getByLabel('How much',{exact:true}).fill('20'); await s.getByRole('button',{name:'Look at it once more'}).last().click({timeout:8000}); await s.waitForTimeout(6000);
-  print(await s.getByRole('button',{name:'Hold to send it back'}).count());
+const l = await open('laptop'); const ps = l.page.context().pages();
+for (const [i,s] of ps.entries()) {
+  const r = await Promise.race([s.evaluate(() => ({p: location.pathname, v: document.visibilityState, btn: [...document.querySelectorAll('button')].filter(b=>/Send back/.test(b.innerText)).map(b=>b.innerText.replace(/\n/g,' '))})), new Promise(r=>setTimeout(()=>r('no answer in 20s'),20000))]);
+  print(i, r);
 }
