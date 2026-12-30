@@ -1,22 +1,8 @@
 const { b, c, names } = P;
-// Ana asks Cee for 7.40. Cee has no dollars in the wallet yet, so she takes some out of trading beside it.
-const funds = Promise.all([c.go('/money').then(() => c.out(100)), b.go('/money').then(() => b.out(100))]).catch((e) => e.message);
-await P.open(t, 'Ask');
-await page.locator('.pay-mac input[data-main]').fill('7.40');
-await P.choose(page, names.c);
-await page.locator('.pay-mac label.m-line', { hasText: 'For' }).locator('input').fill('taxi');
-await page.locator('.pay-mac .m-go').click();
-print('ask', await P.till(t, /You asked/));
-// A bill of 100 among three: Ana, Bee, Cee.
-await P.open(t, 'Split');
-await page.locator('.pay-mac input[data-main]').fill('100');
-await P.choose(page, names.b);
-await P.choose(page, names.c);
-await page.locator('.pay-mac label.m-line', { hasText: 'For' }).locator('input').fill('dinner');
-await kit.wait(300);
-await t.snap('4-split');
-print('split', await P.says(t));
-await page.locator('.pay-mac .m-go').click();
-print('bill', await P.till(t, /is in/));
-await t.snap('5-bill');
-print('funds', JSON.stringify(await funds));
+P.bal = async (addr) => { const { ROOMS } = await import(process.cwd() + '/tooling/beta/beta-rooms-list.mjs').catch(() => import(process.cwd() + '/app/tooling/beta/beta-rooms-list.mjs')); const s = ROOMS.find((r) => r.name === 'people-pay').settings; const j = await (await fetch(s.PERSONAL_PAY_RPC_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: s.PERSONAL_PAY_TOKEN, data: '0x70a08231' + addr.slice(2).padStart(64, '0') }, 'latest'] }) })).json(); return Number(BigInt(j.result)) / 1e6; };
+P.sum = async () => { const all = await Promise.all([user, b.user, c.user].map(P.bal)); return JSON.stringify(all) + ' together ' + (all.reduce((x, y) => x + Math.round(y * 1e6), 0) / 1e6); };
+print('before', await P.sum());
+await c.go('/home'); await kit.wait(800); await c.snap('home'); 
+await c.go('/money'); await kit.wait(1000); await c.snap('money');
+print('cee', (await kit.pressable(c.page)).match(/button "[^"]*(ana|ask|dinner|taxi)[^"]*"/gi)?.join(' | '));
+print('bee', (await b.go('/home'), await b.go('/money'), await kit.wait(800), (await kit.pressable(b.page)).match(/button "[^"]*(ana|ask|dinner|taxi)[^"]*"/gi)?.join(' | ')));
