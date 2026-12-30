@@ -1,8 +1,9 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:/^Protect your money/}).scrollIntoViewIfNeeded(); await t.snap('12-home-doors');
-await page.evaluate(()=>scrollTo(0,0));
-const found=async(q)=>{await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.type(q,{delay:40}); await page.waitForTimeout(900); const o=(await page.locator('[role=option]').allInnerTexts()).slice(0,4).map(x=>x.replace(/\s+/g,' ')); print(q+' => '+JSON.stringify(o)); return o;};
-await found('stop everything'); await t.snap('13-stop-everything-search');
-await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
-print(page.url()+' :: '+(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
-await t.snap('14-stop-everything-page');
+await t.go('/home'); await page.waitForTimeout(800);
+const found=async(q)=>{await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.type(q,{delay:25}); await page.waitForTimeout(800); const o=(await page.locator('[role=option]').allInnerTexts()).slice(0,3).map(x=>x.replace(/\s+/g,' ').slice(0,60)); print(q+' => '+JSON.stringify(o)); await page.keyboard.press('Escape'); await page.waitForTimeout(250); await page.keyboard.press('Escape'); await page.waitForTimeout(250);};
+for(const q of ['protected money','protect your money','trading bot','my ideas','let it trade','close btc','stop btc 47000']) await found(q);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.type('protect your money'); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+print('protect -> '+page.url()+' '+(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,350)); await t.snap('15-protected');
+await t.go('/home'); await page.waitForTimeout(500);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.type('trading bot'); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+print('bot -> '+page.url()+' '+(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,350));
