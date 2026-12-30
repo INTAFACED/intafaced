@@ -1,5 +1,9 @@
-await page.getByRole('button', { name: /^Copy the link/ }).click();
-globalThis.payUrl = await page.evaluate(() => window.__copied);
-print('link made', !!globalThis.payUrl);
-globalThis.B = await kit.another();
-print('second person in');
+const B = globalThis.B, u = new URL(globalThis.payUrl);
+await B.page.goto(kit.PUBLIC + u.pathname + u.hash);
+const take = B.page.getByRole('button', { name: /^Take \$/ });
+await take.waitFor({ timeout: 40000 });
+await B.snap('collect');
+await take.click();
+await B.page.getByText(/Collected|It is in your wallet/).first().waitFor({ timeout: 40000 }).catch((e) => print('no collected yet'));
+await B.snap('collected');
+print(await B.page.locator('.m-form').allInnerTexts());
