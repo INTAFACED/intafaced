@@ -137,7 +137,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     wait = deps.wait ?? ((ms: number) => new Promise<void>((go) => setTimeout(go, ms)));
   const call = <T>(schema: ZodType<T>, method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal): Promise<ApiResult<T>> =>
     api().scopedRest(PATH, path, schema, { method, ...(body === undefined ? {} : { body }), ...(signal ? { signal } : {}) });
-  const post = <T>(schema: ZodType<T>, path: string, body: unknown = {}): Promise<ApiResult<T>> => call(schema, 'POST', path, body);
+  /** A call that takes nothing is sent with nothing: the service refuses an empty `{}` there. */
+  const post = <T>(schema: ZodType<T>, path: string, body?: unknown): Promise<ApiResult<T>> => call(schema, 'POST', path, body);
   const lost = (r: Extract<ApiResult<unknown>, { ok: false }>): boolean =>
     r.reason === 'uncertain' || r.reason === 'unreachable' || r.reason === 'invalid_response';
   /** Only for what orders nothing: it is asked again after a lost answer, and while the last transaction is still being counted. */
