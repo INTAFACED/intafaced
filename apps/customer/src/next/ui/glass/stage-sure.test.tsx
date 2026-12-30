@@ -35,7 +35,7 @@ import type { Activity, Day, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
 import { Brings, MadeOf, soon, type Soon } from '../columns/home.tsx';
 import { HouseIs, usePlug, type House } from '../columns/kit.tsx';
-import { isHeard } from '../columns/left.ts';
+import { leftFor } from '../columns/left.ts';
 import { received, type Page } from '../columns/trail.ts';
 import { useLines as phoneLines } from '../phone/home.tsx';
 import { PhoneSure } from '../phone/sure.tsx';
@@ -72,6 +72,7 @@ function cell<T>(value: T): Live<T> & { set(next: T): void } {
   };
 }
 const SENT = 1_000;
+const noticeScope = cell('stage');
 let told: ReturnType<typeof cell<readonly Told[]>>, holds: ReturnType<typeof cell<readonly Hold[]>>, root: Root, box: HTMLElement;
 // A subscription to the full list would count even an unrelated answer as seen after three seconds.
 const filtered = (): Partial<Plug> => ({
@@ -87,6 +88,7 @@ const show = (draft: Draft, out: Outcome, more?: Partial<Plug>): void =>
   draw(<Receipt draft={draft} out={out} words="TEST" since={SENT} />, more);
 const draw = (page: JSX.Element, more: Partial<Plug> = {}, house: Partial<House> = {}): void => {
   const plug = partial<Plug>({
+    noticeScope,
     told,
     holds,
     positions: cell([]),
@@ -395,12 +397,12 @@ test('several orders of one press: one without an answer is no tick, and says wh
   act(() => told.set([other, older]));
   expect(box.textContent).not.toContain(other.words);
   expect(box.textContent).not.toContain(older.words);
-  expect(isHeard(other)).toBe(false);
+  expect(leftFor({ noticeScope }).isHeard(other)).toBe(false);
   expect(box.textContent).toContain('no answer yet');
   const answer = { market: 'ETH-PERP', at: SENT + 5, words: 'It arrived and is closed.', reached: true };
   act(() => told.set([answer, other, older]));
-  expect(isHeard(answer)).toBe(true);
-  expect(isHeard(other)).toBe(false);
+  expect(leftFor({ noticeScope }).isHeard(answer)).toBe(true);
+  expect(leftFor({ noticeScope }).isHeard(other)).toBe(false);
   expect(box.textContent).toContain('Every answer is here now');
   expect(box.textContent).toContain('It arrived and is closed.');
   expect(box.textContent).not.toContain('no answer yet');

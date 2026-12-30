@@ -4,7 +4,7 @@
  */
 import type { Told } from '../../plug';
 import { dollars } from '../../base/dollars';
-import { hear, unheard, useLeft } from '../columns/left.ts';
+import { useLeft } from '../columns/left.ts';
 import { Tool, useFeed, usePlug, val } from './core';
 import { toldOf } from './told';
 
@@ -16,7 +16,7 @@ const NONE: readonly Told[] = [];
 export function LateNews({ quiet }: { quiet: boolean }) {
   const p = usePlug(),
     told = val(useFeed(toldOf(p))) ?? NONE;
-  useLeft();
+  const { hear, unheard } = useLeft(p);
   if (quiet || p.mode === 'watching' || p.replayAt !== undefined) return null;
   return unheard(told, false)
     .slice(0, AT_ONCE)

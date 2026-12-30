@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../../live/cell.ts';
 import type { Account, Draft, Fill, Known, Market, Order, Plug, Position, Quote, Told, Who } from '../../plug.ts';
-import { isHeard } from '../columns/left.ts';
+import { leftFor } from '../columns/left.ts';
 import { useShell } from './core.tsx';
 
 const review: Draft = { do: 'close', kind: 'market', market: 'BTC-PERP', share: '1' };
@@ -68,7 +68,9 @@ const NEVER = 'What was sent in ETH never reached the exchange, and it can’t a
 const told = (more: Partial<Told> = {}): Told => ({ market: 'ETH-PERP', at: Date.now(), words: NEVER, reached: false, ...more });
 
 const became = cell<readonly Told[]>(known([]));
+const noticeScope = cell<string | null>(known('desk'));
 const plug = partial<Plug>({
+  noticeScope,
   mode: 'test',
   who: cell<Who>(known(partial<Who>({ as: 'person', name: 'Test' }))),
   markets: cell<readonly Market[]>(known([market('BTC'), market('ETH')])),
@@ -155,7 +157,7 @@ test('an answer from before the desk was opened is still said, each one until it
   expect(said()).toEqual([NEVER, btc.words]);
   await press('.notice button');
   expect(said()).toEqual([btc.words]);
-  expect(isHeard(eth)).toBe(true);
+  expect(leftFor(plug).isHeard(eth)).toBe(true);
   await shut();
   await open();
   expect(said()).toEqual([btc.words]);
@@ -168,13 +170,13 @@ test('what was read in another tab is read here, and neither tab forgets what th
   const [eth, btc] = [told(), told({ market: 'BTC-PERP', words: 'TEST BTC never arrived.' })];
   await comes([eth, btc]);
   const other = { [`told:${eth.market}:${eth.at}`]: Date.now() + 86_400_000 };
-  localStorage.setItem('glass:left', JSON.stringify(other));
-  await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'glass:left' })));
+  localStorage.setItem('glass:left:desk', JSON.stringify(other));
+  await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'glass:left:desk' })));
   expect(said()).toEqual([btc.words]);
-  localStorage.setItem('glass:left', JSON.stringify({ ...other, 'told:SOL-PERP:1': Date.now() + 86_400_000 }));
+  localStorage.setItem('glass:left:desk', JSON.stringify({ ...other, 'told:SOL-PERP:1': Date.now() + 86_400_000 }));
   await press('.notice button');
   expect(said()).toEqual([]);
-  expect(Object.keys(JSON.parse(localStorage.getItem('glass:left')!))).toEqual(
+  expect(Object.keys(JSON.parse(localStorage.getItem('glass:left:desk')!))).toEqual(
     expect.arrayContaining(['told:SOL-PERP:1', `told:${btc.market}:${btc.at}`]),
   );
 });
@@ -187,5 +189,39 @@ test('an order that arrived whole is said in passing', async () => {
   await comes([told({ words, reached: true, whole: true })]);
   expect(said()).toEqual([words]);
   await pass(5_000);
+  expect(said()).toEqual([]);
+});
+
+// Catches: the same order timestamp on two accounts hiding one of their notices on a desk that stays open.
+test('the mounted desk follows the account, including the interval before the next one is known', async () => {
+  const answer = told();
+  localStorage.setItem('glass:left', JSON.stringify({ [`told:${answer.market}:${answer.at}`]: Date.now() + 86_400_000 }));
+  await open();
+  await comes([answer]);
+  expect(said()).toEqual([NEVER]);
+  await press('.notice button');
+  expect(said()).toEqual([]);
+  const switchTo = (name: string | null) => act(async () => noticeScope.set(known(name)));
+  await switchTo(null);
+  expect(said()).toEqual([NEVER]);
+  await switchTo('second');
+  expect(said()).toEqual([NEVER]);
+  await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'glass:left:desk' })));
+  expect(said()).toEqual([NEVER]);
+  await switchTo('desk');
+  expect(said()).toEqual([]);
+  localStorage.removeItem('glass:left');
+});
+
+// Catches: an order confirmation staying on the desk during an account change.
+test('passing news ends with its account', async () => {
+  await open();
+  await pass(100);
+  const words = 'TEST order arrived.';
+  await comes([told({ words, reached: true, whole: true })]);
+  expect(said()).toEqual([words]);
+  await act(async () => noticeScope.set(known('second')));
+  expect(said()).toEqual([]);
+  await act(async () => noticeScope.set(known('desk')));
   expect(said()).toEqual([]);
 });

@@ -7,7 +7,7 @@ import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
 import { stopAction } from '../../base/stop-words.ts';
 import { isDec, plain as bare } from '../../base/dec.ts';
 import { oldSince, readAt } from '../../base/old.ts';
-import { isLeft, unheard } from './left.ts';
+import { leftFor } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
 import type { Room, Visit } from '../../base/house.ts';
 import { nowhereOf, type Nowhere } from '../../base/nowhere.ts';
@@ -274,7 +274,7 @@ export interface Need {
 }
 /** What Home draws those lines again for: another answer, and other words of the same one, because the order goes on after it. */
 export const toldLines = (all: readonly Told[]): string => all.map((x) => x.at + x.words).join();
-const answered = (plug: Plug, whole: boolean): readonly Told[] => unheard(known(plug.became?.read() ?? NEVER) ?? [], whole);
+const answered = (plug: Plug, whole: boolean): readonly Told[] => leftFor(plug).unheard(known(plug.became?.read() ?? NEVER) ?? [], whole);
 const about = (plug: Plug, id: string, market: MarketId, words: string, says: string, since: number, waits?: string): Need => ({
   id: `need:${id}`,
   market,
@@ -336,9 +336,14 @@ export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(pl
 export const otherNeeds = (plug: Plug, but: MarketId | null, ended: MarketId | null = null): Need[] =>
   needs(plug).filter((n) => !n.market || (n.market !== but && (n.market !== ended || isLost(n))));
 /** The trade row already says when there is no stop. Keep the warning for a partial one even while its shortcut cannot be offered. */
-export function coinRisks(markets: readonly MarketId[], positions: readonly Position[] | null, risks: readonly Danger[]): Danger[] {
+export function coinRisks(
+  plug: Plug,
+  markets: readonly MarketId[],
+  positions: readonly Position[] | null,
+  risks: readonly Danger[],
+): Danger[] {
   return risks.filter((d) => {
-    if (isLeft(d) || !d.market || !markets.includes(d.market) || d.draft) return false;
+    if (leftFor(plug).isLeft(d) || !d.market || !markets.includes(d.market) || d.draft) return false;
     if (d.kind === 'no stop') return positions?.some((p) => p.market === d.market && isPart(p));
     return !['stop fired', 'stop', 'one way', 'slip', 'away'].includes(d.kind);
   });
@@ -367,7 +372,8 @@ export function repairs(plug: Plug): Need[] {
   for (const d of known(plug.dangers.read()) ?? []) {
     if (at !== null) {
       const { market } = d;
-      if (!market || d.draft || isLeft(d) || !(d.fix || d.kind === 'stop fired') || out.some((n) => n.market === market)) continue;
+      if (!market || d.draft || leftFor(plug).isLeft(d) || !(d.fix || d.kind === 'stop fired') || out.some((n) => n.market === market))
+        continue;
       const words = `${baseOf(plug, market)}: current risk can’t be confirmed`,
         says = `Last read ${readAt(at)}`;
       out.push({ id: `need:${d.kind}:${market}`, market, words, cost: null, says, act: 'Look at it', page: coinOf(plug, market) });
@@ -379,7 +385,7 @@ export function repairs(plug: Plug): Need[] {
       out.push({ id: `need:${d.kind}:${d.market}`, ...own, act: 'Look at it', page: { k: 'deal', market: d.market, id: null } });
       continue;
     }
-    if (!d.fix || !d.market || isLeft(d)) continue;
+    if (!d.fix || !d.market || leftFor(plug).isLeft(d)) continue;
     const b = baseOf(plug, d.market),
       { page, covers } = leadsTo(plug, d.market, d.fix),
       posSide = currentPosition(plug.positions.read(), d.market)?.side;

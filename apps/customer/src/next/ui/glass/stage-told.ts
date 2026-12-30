@@ -51,7 +51,7 @@ import { SOME, hadWords, leftOut, whyNow } from '../columns/state.tsx';
 import { broughtWords, guardsUnread, sharesOf, shareText, soon, waitingFor, type Soon } from '../columns/home.tsx';
 import { leavesOf } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
-import { isLeft } from '../columns/left.ts';
+import { leftFor } from '../columns/left.ts';
 import { baseOf, isStanding, known, leadsTo, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, countedSince, isChecked, spanFrom, told as partsOf } from './since.ts';
 import { splitCents } from '../first/parts.ts';
@@ -1027,7 +1027,7 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
   const all = needs(plug),
     safe = safeIn(plug),
     line = (n: Need): string => `${n.words}${n.cost ? `: ${costOf(n)}` : ''}.`,
-    rest = (known(plug.dangers.read()) ?? []).filter((d) => !(d.fix && d.market) && !d.draft && !isLeft(d)),
+    rest = (known(plug.dangers.read()) ?? []).filter((d) => !(d.fix && d.market) && !d.draft && !leftFor(plug).isLeft(d)),
     other = rest.filter((d) => d.kind !== 'stop' && d.kind !== 'slip').map((d) => plain(d.words)),
     page: readonly [string, Page] = all[0]
       ? [all[0].act, all[0].page]
