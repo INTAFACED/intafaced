@@ -1,3 +1,10 @@
-await page.getByRole('button',{name:/Protect your money/}).first().click(); await page.waitForTimeout(5000);
-await t.snap('protect');
-print((await page.locator('body').innerText()).slice(0,2500));
+await t.go('/money'); await page.waitForTimeout(5000);
+await t.snap('money-after');
+print((await page.locator('body').innerText()).slice(0,900));
+const p = await home('phone');
+await p.page.getByRole('button',{name:'Your account'}).or(p.page.getByRole('link',{name:'Your account'})).first().click().catch(e=>print('nav '+e.message.slice(0,200)));
+await p.page.waitForTimeout(4000);
+await p.page.getByRole('button',{name:/Protect your money/}).first().click().catch(e=>print('open '+e.message.slice(0,200)));
+await p.page.waitForTimeout(5000);
+await p.snap('protect-phone');
+print((await p.page.locator('body').innerText()).slice(0,2500));
