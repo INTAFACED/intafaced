@@ -1,23 +1,19 @@
 t = await home('phone');
-const p = t.page, nap = (ms) => new Promise((r) => setTimeout(r, ms));
+let p = t.page; const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const text = async (l) => (await l.innerText()).replace(/\s+/g, ' ');
-globalThis.dropped = 0;
+const deal = p.getByRole('button', { name: /^This trade, from its first/ }).last();
+if (await deal.isVisible().catch(() => false)) { await deal.tap(); await nap(2500); print('PHONE DEAL', (await text(p.getByRole('dialog').last())).slice(0, 700)); await t.snap('5-phone-deal'); }
 await p.unroute('**/venue/submit').catch(() => {});
-await p.route('**/venue/submit', (r) => (globalThis.dropped++, r.abort('connectionfailed')));
-const cancel = p.getByRole('button', { name: /^Cancel it/ }).last();
-if (!(await cancel.isVisible().catch(() => false))) {
-  await t.go('/home');
-  await p.locator('[aria-label="Comes next"]').first().getByRole('button').filter({ hasText: 'BTC' }).first().tap();
-  await nap(1500);
-}
-await cancel.tap();
-await nap(2500);
-print('REVIEW', await text(p.getByRole('dialog').last()));
-const hold = p.getByRole('button', { name: /^(Hold to|Cancel the order)/ }).last();
-await hold.click({ delay: 1600 });
-await nap(3000);
-print('DROPPED', globalThis.dropped, 'SAYS', await text(p.getByRole('dialog').last()));
-await t.snap('3-phone-no-answer');
-for (let i = 0; i < 45; i++) { if (/never reached/.test(await p.locator('body').innerText())) break; await nap(1000); }
-print('LATER', await text(p.getByRole('dialog').last()));
-await t.snap('4-phone-answer');
+await t.go('/home');
+await nap(1500);
+const card = p.locator('[aria-label="Comes next"]').first();
+await card.scrollIntoViewIfNeeded();
+print('PHONE HOME AFTER', await text(card)); await t.snap('6-phone-still-waits');
+t = await home('laptop'); p = t.page; await t.go('/home'); await nap(2000);
+await p.route('**/venue/submit', (r) => r.abort('connectionfailed'));
+await p.locator('[aria-label="Comes next"]').first().getByRole('button').filter({ hasText: 'BTC' }).first().click(); await nap(1500);
+await p.getByRole('button', { name: /^Cancel this order/ }).last().click(); await nap(2500);
+await p.getByRole('button', { name: /^(Hold to|Cancel the order)/ }).last().click({ delay: 1600 }); await nap(4000);
+const said = async () => (await text(p.locator('body'))).match(/.{0,60}never reached.{0,140}/g);
+print('MAC', await said()); await t.snap('7-mac-answer');
+await p.unroute('**/venue/submit');
