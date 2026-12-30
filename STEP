@@ -1,9 +1,10 @@
-await page.getByRole('button',{name:/^Put \$10,000/}).click();
-await kit.wait(9000);
-await page.getByText('Regularly',{exact:true}).click();
-const f = page.locator('form, .form').filter({hasText:'From my wallet'}).first();
-await f.getByRole('textbox',{name:/You pay|Each time|\$/}).first().fill('50');
-await kit.wait(3000);
+const p = await home('phone'); 
+print('phone', p.page.url());
+await page.getByRole('button',{name:/^Review/}).last().click();
+await kit.wait(4000);
+const d = page.locator('body');
+print((await d.innerText()).replace(/\s+/g,' ').split('It lands').pop().slice(0,200));
+const f = page.locator('form, .form, section').filter({hasText:/Hold|Confirm/}).last();
 print((await f.innerText()).replace(/\s+/g,' ').slice(0,900));
 print('buttons', JSON.stringify(await f.getByRole('button').allInnerTexts()));
-await t.snap('fw-regular');
+await t.snap('fw-review');
