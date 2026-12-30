@@ -1,5 +1,2 @@
 t = PHT; page = PH;
-globalThis.btns = async () => (await page.getByRole('button').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').slice(0, 60)).filter(Boolean);
-globalThis.dlg = async (n = 1500) => (await page.locator('dialog, [role=dialog]').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').slice(0, n));
-await page.goto(kit.PUBLIC + '/', { waitUntil: 'domcontentloaded' }); await S(3500);
-await page.getByRole('button', { name: 'Protect your money' }).filter({ visible: true }).last().click(tm); await S(3500); await t.snap('protect-1'); print(page.url(), await dlg(3000), (await btns()).slice(0, 40));
+await page.getByRole('button', { name: 'Make my main key', exact: true }).filter({ visible: true }).last().click(tm); await S(5000); await t.snap('protect-2'); print(await dlg(4000), (await btns()).slice(-12), LOG.slice(-6), 'signatures', P.signatures());
