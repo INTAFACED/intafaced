@@ -1,0 +1,6 @@
+await t.go('/trade/futures').catch(async e=>{print('go: '+e.message); await page.goto(new URL('/trade/futures',page.url()).href)});
+await page.waitForTimeout(4000);
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,900));
+print(await page.getByRole('button',{name:/search/i}).allInnerTexts());
+await t.snap('desk');
