@@ -1,9 +1,9 @@
-const d=page.locator('[role=dialog]').last();
-let v; const grab=async(x)=>{ if(x.url().includes('/api/onchain/v1/wallets/')){ try{ v=JSON.parse(await x.text()); }catch{} } };
-page.on('response',grab); for(let i=0;i<20 && !v;i++) await page.waitForTimeout(1500); page.off('response',grab); print('got',!!v);
-v.late=true; v.balances=[];
-await page.context().route(/\/api\/onchain\/v1\/wallets\//, (route)=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(v)}));
-if(!(await d.count())){ await t.go('/money'); await page.getByRole('button',{name:/^What it allows/}).click(); }
-await page.waitForTimeout(14000);
-print('DIALOG', (await d.innerText()).replace(/\n+/g,' / ')); await t.snap('behind-allows');
-await page.context().unroute(/\/api\/onchain\/v1\/wallets\//); await page.waitForTimeout(14000); print('BACK', (await d.innerText()).replace(/\n+/g,' / ').split('What it allows /')[1]);
+const d=()=>page.locator('[role=dialog]').last(), body=async()=>(await d().innerText()).replace(/\n+/g,' / ').split('From its top / – / ')[1]?.slice(0,900);
+let faked=0, shape='';
+await page.context().route(/__test-wallet-provider\/client\/rpc/, async (route)=>{ const q=route.request().postData()||''; if(q.includes('eth_getTransactionCount') && q.includes('pending')){ faked++; shape=q.slice(0,200); const j=JSON.parse(q); return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({jsonrpc:'2.0',id:j.id,result:'0xffff'})}); } return route.fallback(); });
+for(let i=0;i<4 && !(await page.getByRole('tab',{name:'From my wallet'}).count());i++){ if(await d().count() && await d().getByRole('button',{name:'Buy',exact:true}).count()) await d().getByRole('button',{name:'Buy',exact:true}).click(); else if (await d().count()) await page.keyboard.press('Escape'); else { await t.go('/'); await page.getByRole('button',{name:/^Ethereum/}).first().click(); } await page.waitForTimeout(2000);} 
+await page.getByRole('tab',{name:'Buy'}).click(); await page.getByRole('tab',{name:'From my wallet'}).click(); await page.getByRole('tab',{name:'Regularly'}).click(); await page.waitForTimeout(500);
+await page.getByRole('textbox',{name:/You pay/}).fill('25'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(12000); print('R',faked, shape, await body()); await t.snap('onway');
+if(await page.getByRole('button',{name:/^Hold to/}).count()){ const b=page.getByRole('button',{name:/^Hold to/}).first(); await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox(); await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(12000); print('H',faked, shape, await body()); await t.snap('onway2'); }
+await page.context().unroute(/__test-wallet-provider\/client\/rpc/);
