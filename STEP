@@ -1,4 +1,4 @@
-const CSS="/* What the wallet has going stands under what is between people, beside the form. Rows as tall as what is in them: the column scrolls here as well. */\n@media (max-width: 1160px) {\n  .money .hand:has(> .pay-between) {\n    grid-template-rows: max-content max-content minmax(max-content, 1fr);\n    grid-auto-rows: max-content;\n    overflow-y: auto;\n    &:has(> .fw-between) {\n      & > .pay-between {\n        grid-row-end: 3;\n      }\n      & > .fw-between {\n        grid-area: 3 / 2;\n      }\n    }\n  }\n}\n";
+const CSS="/* The form, what is between people and what their wallet has going can be taller than the window. Then the column scrolls and each of them stays whole:\n   the one that gave way lay with its rows under the next one, where nobody could press them. */\n.money .hand:has(> :is(.pay-between, .fw-between)) {\n  overflow-y: auto;\n  scrollbar-width: none;\n  overscroll-behavior: contain;\n  & > :is(.m-hand, .pay-between, .m-rest) {\n    flex: none;\n    overflow: visible;\n  }\n  & > .pay-between .pay-list {\n    overflow: visible;\n    padding-bottom: 0;\n    mask: none;\n  }\n  /* The wheel over the form moves the column. */\n  & .m-scroll {\n    overscroll-behavior: auto;\n  }\n}\n/* What the wallet has going stands under what is between people, beside the form. Rows as tall as what is in them: the column scrolls here as well. */\n@media (max-width: 1160px) {\n  .money .hand:has(> :is(.pay-between, .fw-between)) {\n    grid-template-rows: max-content max-content minmax(max-content, 1fr);\n    grid-auto-rows: max-content;\n    overflow-y: auto;\n    & > .pay-between:has(+ .fw-between) {\n      grid-row-end: 3;\n    }\n    & > .pay-between + .fw-between {\n      grid-area: 3 / 2;\n    }\n  }\n}\n";globalThis.SNAP=true;
 await page.goto(`${kit.PUBLIC}/money`); await kit.settlePage(page);
 const back=page.locator('.money .m-back'); if (await kit.vis(back)) await back.click();
 await page.addStyleTag({content:CSS});
@@ -22,9 +22,20 @@ const look = async (name, sizes, prep) => { for (const [width,height] of sizes) 
   }, prep));
   if (globalThis.SNAP!==false) await t.snap(`${name}-${width}x${height}`);
 } };
-await look('many',[[1366,768],[1440,900],[1280,720],[1920,1080],[1100,900],[1000,800]],'many');
+await look('many',[[1366,768],[1100,900]],'many');
 await page.evaluate(()=>document.querySelectorAll('[data-copy]').forEach(x=>x.remove()));
 await page.getByRole('tab',{name:'Withdraw',exact:true}).or(page.getByRole('tab',{name:'Move',exact:true})).first().click({timeout:6000});
 await page.waitForTimeout(400);
-await look('mine',[[1366,768],[1440,900],[1100,900]],'mine');
+await look('mine',[[1440,900],[1100,900],[1920,1080]],'mine');
+
+
+await page.evaluate(()=>document.querySelectorAll('.money .hand > .pay-between').forEach(x=>x.remove()));
+await look('orders',[[1440,900],[1366,768],[1100,900]],'none');
+await page.setViewportSize({width:1366,height:768});
+for (const n of ['Move, send, add','From your wallet']) {
+  await page.evaluate(()=>{document.querySelector('.money .hand').scrollTop=0});
+  const b=await page.getByRole('region',{name:n}).boundingBox(); await page.mouse.move(b.x+150,Math.min(b.y+120,740)); await page.mouse.wheel(0,2000); await page.waitForTimeout(400);
+  print('wheel over', n, await page.evaluate(()=>{const h=document.querySelector('.money .hand'); return [Math.round(h.scrollTop),h.scrollHeight-h.clientHeight]}));
+}
+await t.snap('wheel-end');
 
