@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Draft, Hold, Known, Live, Order, OrderRecord, Outcome, Plug, Position, Refused, Reviewed, Told } from '../../plug';
 import { still } from '../../base/known';
 import { cell } from '../../live/cell';
+import { SEEN } from '../columns/meant';
 import { isHeard } from '../columns/left';
 import { Engine, Shell } from './core';
 import { Edit, Review } from './Review';
@@ -304,6 +305,51 @@ test('a press right after that sends what was read, not what has just come', asy
   await press();
   await pass(500);
   expect(sent).toEqual([was]);
+});
+
+// Catches: first-use permission leaving the keyboard on the page, or the Enter that opened review granting permission.
+test('a fresh Enter allows trading, then the desk asks separately for the order', async () => {
+  const start = vi.fn(async () => {
+    refuses = null;
+  });
+  refuses = { refused: 'trade.venue_session_needed', words: 'Trading needs permission.', next: { words: 'Allow trading', start } };
+  takes = 200;
+  await show(buy);
+  await pass(200);
+  expect(go().textContent).toBe('Allow trading');
+  expect(document.activeElement).toBe(go());
+  const enter = (repeat: boolean) =>
+    act(async () => {
+      const key = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat });
+      const target = document.activeElement as HTMLElement;
+      if (target.dispatchEvent(key)) target.click();
+    });
+  await enter(false);
+  await pass(SEEN);
+  await enter(true);
+  expect(start).not.toHaveBeenCalled();
+  await enter(false);
+  await pass(1000);
+  expect(start).toHaveBeenCalledTimes(1);
+  expect(go().textContent).toContain('Confirm');
+  expect(document.activeElement).toBe(go());
+  await enter(true);
+  expect(sent).toEqual([]);
+});
+
+test('permission arriving does not steal focus from Dismiss', async () => {
+  takes = 300;
+  refuses = {
+    refused: 'trade.venue_session_needed',
+    words: 'Trading needs permission.',
+    next: { words: 'Allow trading', start: async () => {} },
+  };
+  await show(buy);
+  const dismiss = document.querySelector<HTMLButtonElement>('dialog .title button')!;
+  dismiss.focus();
+  await pass(1000);
+  expect(go().textContent).toBe('Allow trading');
+  expect(document.activeElement).toBe(dismiss);
 });
 
 test('without an answer it says so, sends nothing, and comes back by itself', async () => {

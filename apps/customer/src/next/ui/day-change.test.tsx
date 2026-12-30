@@ -281,6 +281,34 @@ describe('a coin’s own page', () => {
     expect(box.querySelector('.has .g-lead span')!.textContent).toBe(says);
   });
 
+  // Catches: "−$49.98 since you bought" over "bought at 150.01, −$49.99": one gain, once in the cents of the day's sum and once rounded by itself.
+  it.each([
+    ['144', '1177.095456', '-49.98', '-49.986344', '−$49.98'],
+    ['150', '1226.1411', '-0.94', '-0.9407', '−$0.94'],
+    ['156.4', '1278.4564536', '51.38', '51.3746536', '+$51.38'],
+    // Its day isn't that gain: the exchange's record of a new account began after they bought. Both lines say what was gained since then.
+    ['144', '1177.095456', '-12.3', '-49.986344', '−$49.99'],
+  ])('says one gain of a coin bought today, at a price of %s', async (price, value, day, gain, says) => {
+    const w = world([OTHERS[0]!]),
+      own = { asset: 'BTC', name: 'Bitcoin', amount: '8.174274', price, value, cents: value, change24h: '0.01', where: 'trading' },
+      bought = { at: Date.now() - 600_000, price: '150.01', cost: '1227.0818', gain };
+    Object.assign(w.plug, { holdings: known([{ ...own, day, dayExact: gain, bought }]) });
+    await part(w, ['the column', (x: World) => outside(x, <Own id="BTC" />), '.own']);
+    expect(box.querySelector('.has .g-lead span b')!.textContent).toBe(says);
+    expect(box.querySelector('.has .g-lead span')!.textContent).toContain('since you bought');
+    expect(box.querySelector('.has-where b:last-child')!.textContent).toBe(says);
+  });
+  // Catches: the gain since three days ago written as what the coin did today, where the two happen to lie near each other.
+  it('leaves the gain of a coin bought earlier as it is', async () => {
+    const w = world([OTHERS[0]!]),
+      own = { asset: 'BTC', name: 'Bitcoin', amount: '1', price: '100', value: '100', cents: '100', change24h: '0.01', where: 'trading' },
+      bought = { at: Date.now() - 3 * 86_400_000, price: '99', cost: '99.006', gain: '0.994' };
+    Object.assign(w.plug, { holdings: known([{ ...own, day: '1', dayExact: '0.9901', bought }]) });
+    await part(w, ['the column', (x: World) => outside(x, <Own id="BTC" />), '.own']);
+    expect(box.querySelector('.has .g-lead span')!.textContent).toBe('+$1.00+1.00%in 24h');
+    expect(box.querySelector('.has-where b:last-child')!.textContent).toBe('+$0.99');
+  });
+
   // Catches: "Long" there to press again beside an order in the same coin that nobody has an answer to, or that was lost, and not a word of it.
   it.each([
     ['the column with its buttons', (w: World) => outside(w, <Own id="NVDA" />), '.own', 1],

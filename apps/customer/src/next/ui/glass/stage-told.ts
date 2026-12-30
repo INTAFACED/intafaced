@@ -16,7 +16,7 @@ import { abs, add, cmp, div, isDec, mul, neg, places, round, sub } from '../../b
 import { money as grouped } from '../../base/format.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
-import { madeBy, madeSince, sinceWords } from '../../base/made.ts';
+import { boughtGain, madeBy, madeSince, sinceWords } from '../../base/made.ts';
 import { isOld } from '../../base/old.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
@@ -561,7 +561,7 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (unknown) return unknown;
   const of = its(past(plug, null)),
     booked = tot(of.map((y) => y.booked)),
-    bought = x.all.flatMap((h) => (h.bought ? [gain(`${yours(x, a, h.amount)}, since ${day(h.bought.at)}`, h.bought.gain)] : []));
+    bought = x.all.flatMap((h) => (h.bought ? [gain(`${yours(x, a, h.amount)}, since ${day(h.bought.at)}`, boughtGain(h)!)] : []));
   if (!of.length && !held.length)
     return say(
       x.unread.length
@@ -1371,7 +1371,7 @@ function bought(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     lines = [
       ...of.flatMap((h) => [
         says(`${many(h.amount, 5)} ${a.symbol}, ${day(h.bought!.at)}`, `at ${priced(m, h.bought!.price)}`),
-        gain('Since then', h.bought!.gain),
+        gain('Since then', boughtGain(h)!),
       ]),
       ...x.ps.map((p) =>
         says(
