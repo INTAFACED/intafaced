@@ -1,7 +1,4 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-await page.locator('[data-box=chart2] canvas[role=application]').focus();
-await page.getByRole('button',{name:'Search',exact:true}).first().click();
-await page.waitForTimeout(700);
-await page.keyboard.type('add ema'); await page.waitForTimeout(700);
-await t.snap('g-ema');
-print((await page.locator('dialog [role=option], [role=listbox] [role=option]').allInnerTexts()).slice(0,6).join(' | ').replace(/\n/g,' '));
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+await t.snap('h-added');
+const txt=()=>page.evaluate(()=>[...document.querySelectorAll('.summit .chart')].map(c=>c.dataset.market+': '+c.innerText.replace(/\n+/g,' ').slice(0,120)));
+print(await txt());
