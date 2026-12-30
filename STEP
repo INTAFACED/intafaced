@@ -1,5 +1,5 @@
 const l = await home('laptop'); const pg = l.page;
-await pg.getByRole('button', { name: 'Desk', exact: true }).or(pg.getByRole('link', { name: 'Desk', exact: true })).first().click(); await pg.waitForTimeout(4000);
+await pg.getByRole('button', { name: 'Open the desk' }).click(); await pg.waitForTimeout(5000);
 print(new URL(pg.url()).pathname); await l.snap('desk');
 print(await pg.evaluate(() => [...document.querySelectorAll('.study.fits, .pending')].map(e => e.innerText.replace(/\s+/g, ' ').slice(0, 600))));
 print(await pg.evaluate(() => [...document.querySelectorAll('[data-box]')].map(e => e.dataset.box + ': ' + e.innerText.replace(/\s+/g, ' ').slice(0, 200))));
