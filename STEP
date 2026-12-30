@@ -1,12 +1,2 @@
-for (const a of ['0x77aa3f3498a4c61ee2e25ae0d97542277efa8833','0x6d6708c18bd7e830fe66a0e844e1a1bed4c9fa3d']) {
-  await page.goto('https://app.local-test.invalid/follow'); await page.waitForTimeout(3000);
-  await page.getByLabel('A trader’s public address').fill(a, {timeout:5000});
-  await page.getByText('30 days',{exact:true}).first().click({timeout:3000});
-  await page.getByText('As large as theirs',{exact:true}).first().click({timeout:3000});
-  await page.getByRole('button',{name:/^Look$/}).first().click({timeout:4000});
-  await page.waitForTimeout(2000);
-}
-print('sent');
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(8000);
-print((await page.getByRole('button').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label')||b.innerText.trim()).filter(x=>/Buy|Sell|Long|Short|stop|Stop|Review|Allow|trading/i.test(x)&&x.length<60))).join(' | '));
-print(await t.snap('deskfresh'));
+print(await t.long('BTC', 1000, { stop: 46000 })); await page.waitForTimeout(3000);
+print(await t.snap('long'));
