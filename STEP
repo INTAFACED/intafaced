@@ -1,6 +1,11 @@
-const p = await open('phone'); const q = p.page; q.setDefaultTimeout(8000);
-await q.goto(new URL('/', q.url()).href); await q.waitForTimeout(10000);
-await q.getByRole('tab', { name: 'Activity' }).click().catch(async()=>{ await q.getByRole('button', { name: 'Activity', exact: true }).click(); });
-await q.waitForTimeout(8000);
-let s = await q.locator('body').innerText();
-print(q.url().replace(/.*invalid/,''), s.slice(-900));
+await t.go('/money'); await page.waitForTimeout(8000);
+await page.route(/protectedAccount\.(look|held|followed)/, r => r.fulfill({ status: 503, body: '{}' }));
+const head = async () => { const s = await page.locator('body').innerText(); const a = s.indexOf('All your money'); return a<0 ? s.slice(0,500) : s.slice(a, s.indexOf('Trading\nKept')).replace(/\n+/g,' | '); };
+await page.waitForTimeout(45000);
+print('BLOCKED, open page:', await head());
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(20000);
+print('BLOCKED, reloaded:', await head());
+await t.snap('money-unread');
+await t.go('/'); await page.waitForTimeout(8000);
+print('HOME', (await page.locator('body').innerText()).slice(60, 500), (await page.locator('body').innerText()).match(/.*[Pp]rotected.*/g));
+await page.unrouteAll();
