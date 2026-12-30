@@ -1,0 +1,6 @@
+print(page.url(), await page.viewportSize());
+await t.go('/desk').catch(e=>print('go', e.message.slice(0,200)));
+await page.waitForTimeout(4000);
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('desk');
