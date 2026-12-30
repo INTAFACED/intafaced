@@ -1,4 +1,4 @@
-const b = page.getByRole('button',{name:/Hold to freeze/}).filter({visible:true}).first();
-await b.scrollIntoViewIfNeeded(); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up(); await page.waitForTimeout(9000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,500));
-await t.snap('frozen');
+await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(6000);
+let x=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(x.slice(0,200)); print(x.match(/(Trading by itself|What traded by itself).{0,250}/)?.[0]);
+const r=page.getByRole('button',{name:/^Buy BTC on the 1 hour chart/}).filter({visible:true}).first();
+if (await r.count()) { await r.click(); await page.waitForTimeout(5000); x=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(x.slice(150,500)); print(x.match(/What it did \d\d:\d\d.{0,300}/)?.[0]); await t.snap('frozen-run'); }
