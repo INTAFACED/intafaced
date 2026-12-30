@@ -1,5 +1,15 @@
-await page.getByRole('button',{name:/^Its own margin/}).click(); await page.waitForTimeout(2000);
-await t.snap('p-margin-empty');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-14));
-print((await page.locator('body').innerText()).slice(-700));
-globalThis.st = null;
+const field = page.getByRole('textbox').last();
+const state = async (label) => {
+  const picks = [];
+  for (const b of await page.getByRole('button',{name:/, put into this trade$|, take out|, /}).all()) { const n=await b.getAttribute('aria-label'); if(n && /(20%|30%|50%|Most)/.test(n)) picks.push(n.split(',')[0]+((await b.getAttribute('aria-pressed'))==='true'?'*':'')); }
+  print(label, 'amount=', await field.inputValue(), picks.join(' '));
+};
+const press = async (w) => { await page.locator(`button[aria-label^="${w}, "]`).click(); await page.waitForTimeout(700); };
+await state('start');
+for (const w of ['50%','20%','30%']) { await press(w); await state('add '+w); }
+await t.snap('p-add30');
+await page.waitForTimeout(8000); await state('after 8s');
+await field.fill('7'); await page.waitForTimeout(500); await state('typed 7');
+await press('50%'); await state('add 50% again');
+await page.getByRole('button',{name:'Take out'}).or(page.getByRole('tab',{name:'Take out'})).first().click(); await page.waitForTimeout(1000); await state('switched to take out');
+await t.snap('p-take-switched');
