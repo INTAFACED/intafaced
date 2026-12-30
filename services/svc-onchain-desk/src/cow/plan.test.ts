@@ -73,6 +73,7 @@ function shown(terms: ({ kind: 'repeat' } & RepeatTerms) | ({ kind: 'stop' } & S
     canTrade: true,
     agreed: true,
     settling: false,
+    settled: false,
     holds: true,
     unsure: false,
     fetches: true,

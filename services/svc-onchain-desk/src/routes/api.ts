@@ -10,6 +10,7 @@ import { quote } from '../domain/market.js';
 import { cancellation, cancelOrder, draftOrder, readOrder, submitOrder } from '../domain/orders.js';
 import { outcomeOf } from '../domain/outcomes.js';
 import { linkedOf, ownOrder, ownWallet, prove, startProof } from '../domain/owners.js';
+import { actingOf, endActing } from '../domain/acting.js';
 import { setApprovals, draftRepeat, draftStop, readWallet, stopPlan, withdraw } from '../domain/plans.js';
 import { Refusal } from '../errors.js';
 import { must } from '../must.js';
@@ -27,6 +28,8 @@ const READS: readonly ProcedureRecord[] = [
   calls.DESK_READ,
   calls.WALLETS_LIST,
   calls.WALLET_READ,
+  calls.ACTING_READ,
+  calls.ACTING_END,
   calls.ORDER_READ,
   calls.OUTCOME_READ,
   calls.ORDER_CANCEL_START,
@@ -140,6 +143,8 @@ export function registerApi(
   serve(calls.PLAN_STOP, async ({ who, params, input }) =>
     stopPlan(app, { id: params('id'), walletText: await ownWallet(app, who.id, input.wallet), after: input.after }),
   );
+  serve(calls.ACTING_READ, ({ who }) => actingOf(app, who.id));
+  serve(calls.ACTING_END, async ({ who, params, input }) => endActing(app, await ownWallet(app, who.id, params('wallet')), input));
   serve(calls.APPROVAL_DRAFT, async ({ who, params, input }) => setApprovals(app, await ownWallet(app, who.id, params('wallet')), input));
   serve(calls.WITHDRAW_DRAFT, async ({ who, params, input }) => withdraw(app, await ownWallet(app, who.id, params('wallet')), input));
   serve(calls.WALLET_READ, async ({ who, params }) => readWallet(app, await ownWallet(app, who.id, params('wallet'))));

@@ -239,6 +239,9 @@ const LARGE_REST_AFTER_MS = 30_000;
 export const crossesTrigger = (side: 'buy' | 'sell', trigger: VenueTrigger, price: Amount): boolean =>
   (trigger.role === 'take_profit') === (side === 'sell') ? compare(price, trigger.price) >= 0 : compare(price, trigger.price) <= 0;
 
+/** The entry an exit belongs to: signed with it, or placed for a part of it. */
+const entryOf = (o: PlacedOrder): string | null => o.parent?.cloid ?? o.closes ?? null;
+
 export const waitingName = ({ reduceOnly }: { readonly reduceOnly: boolean }, { role }: Pick<VenueTrigger, 'role'>): string =>
   reduceOnly ? (role === 'take_profit' ? 'target' : 'stop') : 'order';
 
@@ -990,8 +993,54 @@ export class PracticeEngine {
     return size !== ZERO && size > ZERO === (o.side === 'sell') ? abs(size) : ZERO;
   }
 
-  private fillable(state: AccountState, o: PlacedOrder): Amount {
-    return o.order.reduceOnly ? min(o.order.remaining, this.closable(state, o.order)) : o.order.remaining;
+  private fillable(tx: AccountChange, o: PlacedOrder): Amount {
+    if (!o.order.reduceOnly) return o.order.remaining;
+    const size = min(o.order.remaining, this.closable(tx.state, o.order));
+    const left = this.leftToClose(tx, o);
+    return left === null ? size : min(size, left);
+  }
+
+  /**
+   * What an order that belongs to an entry may still close: what the entry filled, less what everything that belongs to it has closed.
+   * So a stop on a part, the entry's own stop and its target never close another trade in the same market, in whichever order they go off.
+   * Null: it belongs to none, or to a copied entry, whose exits also stand for what had filled before the copy.
+   */
+  private leftToClose(tx: AccountChange, o: PlacedOrder): Amount | null {
+    const key = entryOf(o);
+    const entry = key === null ? null : this.known(tx, key);
+    if (!entry || compare(o.order.sentAmount ?? o.order.amount, entry.order.amount) > 0) return null;
+    return atLeastZero(sub(entry.order.filled, entry.closed ?? ZERO));
+  }
+
+  private countClosed(tx: AccountChange, key: string, size: Amount): void {
+    const entry = this.known(tx, key);
+    if (!entry) return;
+    const closed = add(entry.closed ?? ZERO, size);
+    if (tx.state.orders.has(key)) {
+      entry.closed = closed;
+      tx.touched.add(key);
+    } else tx.ended.set(key, { ...entry, closed });
+    this.fitExits(tx, key);
+  }
+
+  /**
+   * The stops of one entry together show no more than is left of it to close, and its targets likewise. The one signed with the entry
+   * keeps its size first, then the newest. One with nothing left to close leaves.
+   */
+  private fitExits(tx: AccountChange, key: string): void {
+    const standing = [...tx.state.orders.values()]
+      .filter((o) => entryOf(o) === key && o.parent?.live !== true)
+      .sort((x, y) => Number(y.parent !== null) - Number(x.parent !== null) || y.seq - x.seq);
+    const room = new Map<string, Amount>();
+    for (const o of standing) {
+      const role = o.order.trigger?.role ?? 'close';
+      const left = room.get(role) ?? this.leftToClose(tx, o);
+      if (left === null) continue;
+      const keeps = min(o.order.remaining, left);
+      room.set(role, sub(left, keeps));
+      if (keeps === ZERO) this.cancel(tx, o, 'linked');
+      else if (keeps !== o.order.remaining) this.cutTo(tx, o, keeps);
+    }
   }
 
   private fill(
@@ -1041,6 +1090,8 @@ export class PracticeEngine {
       this.finish(tx, o);
       if (o.parent) this.cancelExits(tx, (exit) => exit.parent?.cloid === o.parent?.cloid, 'linked');
     }
+    const entry = entryOf(o);
+    if (entry !== null) this.countClosed(tx, entry, size);
     // External: what only closes leaves when the position it stood beside ends, also by turning round. One that was placed before there
     // was a position waits on beside a position of either side (Hyperliquid's test network, 25 Dec 2026).
     const now = s.positions.get(m.symbol)?.size ?? ZERO;
@@ -1208,6 +1259,8 @@ export class PracticeEngine {
       tx.update(exit, { waitsForEntry: false });
       if (o.order.remaining !== ZERO) this.cancel(tx, exit, 'entry_ended');
     }
+    // A part of it that was closed before it had filled whole is not closed again by the exits that stand from here on.
+    if (o.closed) this.fitExits(tx, key);
   }
 
   protected cancel(tx: AccountChange, o: PlacedOrder, reason: NonNullable<UserVenueOrder['cancelReason']> | null): void {
@@ -1296,6 +1349,15 @@ export class PracticeEngine {
     return tx.state.orders.get(cloid) ?? tx.ended.get(cloid) ?? this.store.order(tx.state.no, cloid);
   }
 
+  private closesEntry(tx: AccountChange, intent: PlaceUserOrderIntent, entryKey: string): string {
+    const entry = this.known(tx, venueClientOrderId(this.options.id, entryKey));
+    if (!entry || !intent.reduceOnly || entry.order.symbol !== intent.symbol || entry.order.reduceOnly || entry.order.side === intent.side)
+      return this.refuse('venue_rejected', 'an order that closes a part of an entry names an entry on this account and only closes');
+    if (compare(intent.amount, entry.order.amount) > 0)
+      this.refuse('venue_rejected', 'an order that closes a part of an entry is not larger than it');
+    return orderKey(entry);
+  }
+
   private place(
     tx: AccountChange,
     intent: PlaceUserOrderIntent,
@@ -1309,6 +1371,7 @@ export class PracticeEngine {
       placedAt: tx.now,
       builderFee: intent.builderFee ? builderFeeOnOrder(intent.builderFee) : null,
       parent: null,
+      ...(intent.closesEntryKey ? { closes: this.closesEntry(tx, intent, intent.closesEntryKey) } : {}),
       ...(intent.trigger ? { triggerHistory: [{ atMs: tx.now.getTime(), triggerPrice: intent.trigger.price, price: intent.price }] } : {}),
       order: {
         venueOrderId: `${this.store.epoch}-${tx.state.no}-${seq}`,
@@ -1373,7 +1436,16 @@ export class PracticeEngine {
     if (intent.reduceOnly && closable === ZERO)
       this.refuse('venue_rejected', 'this order only closes, and there is no position for it to close');
     this.checkWorth(s, m, intent);
-    const amount = intent.reduceOnly ? min(intent.amount, closable) : intent.amount;
+    const entry = intent.closesEntryKey ? this.known(tx, this.closesEntry(tx, intent, intent.closesEntryKey)) : null;
+    const left = entry ? atLeastZero(sub(entry.order.filled, entry.closed ?? ZERO)) : null;
+    if (left === ZERO) {
+      // Another exit of the same entry has closed all of it meanwhile: nothing is traded, and this one ends as that one's sibling.
+      const o = this.place(tx, intent, { cloid, origin: 'user', amount: intent.amount });
+      this.cancel(tx, o, 'linked');
+      return { order: o.order, short: null };
+    }
+    const closes = min(intent.amount, closable);
+    const amount = !intent.reduceOnly ? intent.amount : left === null ? closes : min(closes, left);
     const withinPosition = !intent.reduceOnly && compare(amount, closable) <= 0;
     const holdsBefore = withinPosition ? holdsOf(s, this.marketOf) : null;
     const freeBefore = withinPosition ? (this.riskIn(s)?.free ?? null) : null;
@@ -1476,6 +1548,7 @@ export class PracticeEngine {
       parentClientOrderId: parent?.order.venueClientOrderId ?? null,
       ...(waits ? { waitsForEntry: true } : {}),
     });
+    if (o.closes) this.fitExits(tx, o.closes);
     return o.order;
   }
 
@@ -1505,11 +1578,7 @@ export class PracticeEngine {
           continue;
         }
         const { side, price } = o.order;
-        const through = walkBook(
-          this.against(m, side),
-          { side, limit: price, size: this.fillable(tx.state, o) },
-          this.takenIn(tx, m.symbol),
-        );
+        const through = walkBook(this.against(m, side), { side, limit: price, size: this.fillable(tx, o) }, this.takenIn(tx, m.symbol));
         const size = through.reduce((sum, t) => add(sum, t.size), ZERO);
         if (size === ZERO) continue;
         this.fillResting(tx, o, size);
@@ -1545,7 +1614,7 @@ export class PracticeEngine {
             this.ahead.set(at, sub(ahead, theirs));
             left = sub(left, theirs);
           }
-          const size = min(left, this.fillable(tx.state, o));
+          const size = min(left, this.fillable(tx, o));
           if (size === ZERO) continue;
           this.fillResting(tx, o, size);
           left = sub(left, size);
@@ -1638,12 +1707,18 @@ export class PracticeEngine {
         const o = tx.state.orders.get(key);
         const trigger = o?.order.trigger;
         if (!o || !trigger) continue;
-        const size = this.fillable(tx.state, o);
+        const size = this.fillable(tx, o);
+        if (size === ZERO && this.leftToClose(tx, o) === ZERO) {
+          this.cancel(tx, o, 'linked');
+          continue;
+        }
         if (size === ZERO) {
           this.failFired(tx, o, ['reduce_only', 'there was no position for it to close when its price was reached']);
           continue;
         }
-        if (this.tooSmall(tx.state, m, { ...o.order, amount: size })) {
+        // What is left of one that shrank because its entry was partly closed goes off at any size: nothing else stands for it.
+        const shrank = entryOf(o) !== null && compare(size, o.order.sentAmount ?? o.order.amount) < 0;
+        if (!shrank && this.tooSmall(tx.state, m, { ...o.order, amount: size })) {
           this.failFired(tx, o, ['below_minimum', 'it was for less than the smallest order the exchange takes, so nothing was traded']);
           continue;
         }
@@ -1663,7 +1738,7 @@ export class PracticeEngine {
   private meetNow(tx: AccountChange, m: Market, o: PlacedOrder): void {
     if (o.order.type === 'market') return this.goOn(tx, m, o);
     const { side, price } = o.order;
-    const takes = walkBook(this.against(m, side), { side, limit: price, size: this.fillable(tx.state, o) }, this.takenIn(tx, m.symbol));
+    const takes = walkBook(this.against(m, side), { side, limit: price, size: this.fillable(tx, o) }, this.takenIn(tx, m.symbol));
     if (!o.order.reduceOnly) this.leaveOwn(tx, { ...o.order, amount: o.order.remaining }, takes);
     this.takeAll(tx, o, takes);
     if (tx.state.orders.has(orderKey(o))) tx.joined.set(orderKey(o), this.shownAt(m, side, price));
@@ -1687,7 +1762,7 @@ export class PracticeEngine {
    */
   private goOn(tx: AccountChange, m: Market, o: PlacedOrder): void {
     const { side, price } = o.order;
-    const takes = walkBook(this.against(m, side), { side, limit: price, size: this.fillable(tx.state, o) }, this.takenIn(tx, m.symbol));
+    const takes = walkBook(this.against(m, side), { side, limit: price, size: this.fillable(tx, o) }, this.takenIn(tx, m.symbol));
     if (!o.order.reduceOnly && takes.length > 0) this.leaveOwn(tx, { ...o.order, amount: o.order.remaining }, takes);
     this.takeAll(tx, o, takes);
     if (takes.length > 0 || !tx.state.orders.has(orderKey(o))) return;

@@ -24,17 +24,26 @@ export function one<T>(rows: readonly T[], what: string): T {
   return row;
 }
 
+/** What the work gives back. It may well give nothing, so what it gave stands in a box. */
+async function inOne<T>(sql: Sql, options: string, work: (tx: Db) => Promise<T>): Promise<T> {
+  const done: { gave: T }[] = [];
+  await sql.begin(options, async (tx) => void done.push({ gave: await work(tx) }));
+  return one(done, 'a finished transaction').gave;
+}
+
 /** One transaction. Two that wait for each other's rows are told so by Postgres; the loser simply runs again. */
 export async function transact<T>(sql: Sql, work: (tx: Db) => Promise<T>): Promise<T> {
   for (let left = 3; ; left--) {
     try {
-      // It may well give nothing, so what it gave stands in a box.
-      const done: { gave: T }[] = [];
-      await sql.begin(async (tx) => void done.push({ gave: await work(tx) }));
-      return one(done, 'a finished transaction').gave;
+      return await inOne(sql, 'read write', work);
     } catch (err) {
       const code = fieldOf(err, 'code');
       if (left === 0 || (code !== '40P01' && code !== '40001')) throw err;
     }
   }
+}
+
+/** Reads that belong together, all from the same moment. Nothing that waits for the network belongs in here: it holds a connection. */
+export async function atOneMoment<T>(sql: Sql, read: (tx: Db) => Promise<T>): Promise<T> {
+  return inOne(sql, 'isolation level repeatable read read only', read);
 }

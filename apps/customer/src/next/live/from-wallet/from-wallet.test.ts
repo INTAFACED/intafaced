@@ -105,10 +105,16 @@ function stand(
     answer = () => null,
     goings = keptOf<readonly Going[]>([]),
     view = EXAMPLES.wallet.empty,
+    opens = 0,
+    quiet = false,
   }: {
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
     goings?: ReturnType<typeof keptOf<readonly Going[]>>;
     view?: WalletView;
+    /** So often nobody answers for the network yet, because the wallet is still being read. */
+    opens?: number;
+    /** It is the wallet that INTAFACED made, and changes its network without a window. */
+    quiet?: boolean;
   } = {},
   chain = { nonce: 5, there: new Set<string>(), gas: (10n ** 18n) as bigint | null },
 ) {
@@ -164,6 +170,8 @@ function stand(
     if (path === '/v1/orders') return { ok: true, data: EXAMPLES.orders.limit };
     return { ok: false, reason: 'error', status: 404, message: '', code: 'onchain_desk.order_not_found' };
   };
+  let asked = 0,
+    went = 0;
   const deps: FromWalletDeps = {
     api: () =>
       partial<ReturnType<FromWalletDeps['api']>>({
@@ -177,8 +185,9 @@ function stand(
     userId: user,
     address,
     sign,
-    node: () => node,
-    reach: async () => node,
+    node: () => ((asked += 1) > opens ? node : null),
+    reach: async () => ((went += 1), node),
+    quiet: () => quiet,
     pay,
     read: <T>(key: string) =>
       derive((get) => {
@@ -203,7 +212,7 @@ function stand(
     price: () => '2000',
     wait: async () => undefined,
   };
-  return { it: createFromWallet(deps), calls, user, address, mine, linked, sign, pay, runs, one, goings, chain };
+  return { it: createFromWallet(deps), calls, user, address, mine, linked, sign, pay, runs, one, goings, chain, went: () => went };
 }
 const swap = (more: Partial<Extract<WalletAsk, { do: 'now' }>> = {}): WalletAsk => ({
   do: 'now',
@@ -241,7 +250,18 @@ describe('before anybody signs', () => {
     const w = await reviewed(stand(), weekly);
     expect(w).toMatchObject({ gives: { amount: '1200' }, permits: [{ most: '1200', for: 'plans' }], transactions: 2, asks: 2 });
     expect(w.each).toMatchObject({ gives: '100', least: '0.0125', within: '0.02' });
+    // Its floor of 0.0125 ETH for $100 would read as $8,000 for one, four times the market.
+    expect(w.price).toBeNull();
     expect(w.each?.times).toHaveLength(12);
+  });
+  // Catches: "not known" for what the network takes, on a page that has just been opened (seen on a walk).
+  it('waits a moment for the wallet to be read before it says that a cost isn’t known', async () => {
+    expect((await reviewed(stand({ opens: 1 }))).takes).toEqual({ asset: 'ETH', amount: '0.00005' });
+    // Nobody is asked to change their network only because they look at a review.
+    const theirs = stand({ opens: 9 });
+    expect((await reviewed(theirs)).takes).toBeNull();
+    expect(theirs.went()).toBe(0);
+    expect((await reviewed(stand({ opens: 9, quiet: true }))).takes).toEqual({ asset: 'ETH', amount: '0.00005' });
   });
   // Catches: a limit that is rounded against the person, or typed one way round and ordered the other.
   it('waits for exactly the price that was typed, and rounds it to the person’s side', async () => {
@@ -469,11 +489,95 @@ describe('what is said of it', () => {
     // It was called back, and somebody who had it could still trade it.
     expect(of(w.ended, o.cancelled.uid)).toMatchObject({ state: 'stopping', final: false, may: ['rule out'] });
     expect(itemsOf(desk, w.ended, o.cancelled.validTo * 1000).find((x) => x.id === o.cancelled.uid)).toMatchObject({
-      state: 'stopped',
-      final: true,
+      state: 'stopping',
+      final: false,
+      may: [],
     });
     expect(of(w.ended, p.stopSold.id)).toMatchObject({ state: 'traded', final: false });
-    expect(of(w.ended, p.weeklyEnded.id)).toMatchObject({ state: 'stopped', may: [] });
+    // Both cancellations are in the same snapshot. Only one is in a final block.
+    expect(of(w.ended, p.weeklyEndedNow.id)).toMatchObject({ state: 'stopping', final: false, may: [] });
+    expect(of(w.ended, p.weeklyEnded.id)).toMatchObject({ state: 'stopped', final: true, may: [] });
+    const end = { ...o.cancelled, mayStillTrade: false },
+      ends = { ...w.ended, orders: [{ ...end, settled: false }], plans: [{ ...p.weeklyEnded, settled: false }] };
+    expect(all(ends).map((x) => [x.state, x.final])).toEqual([
+      ['stopping', false],
+      ['stopping', false],
+    ]);
+    const sure = { ...ends, orders: [{ ...end, settled: true }], plans: [{ ...p.weeklyEnded, settled: true }] };
+    expect(all(sure).map((x) => [x.state, x.final])).toEqual([
+      ['stopped', true],
+      ['stopped', true],
+    ]);
+  });
+  // Catches: somebody who thinks that a stop protects them, or that a weekly buy goes on, while the wallet has nothing left for it.
+  it('says of everything that waits what keeps it from trading, and puts that first', () => {
+    const { plans: p, orders: o, wallet: w } = EXAMPLES,
+      left = (more: Partial<WalletView['balances'][number]>): WalletView => ({
+        ...w.running,
+        balances: w.running.balances.map((b) => ({ ...b, ...more })),
+      });
+    expect(all(w.running).some((x) => x.stuck)).toBe(false);
+    const empty = left({ wallet: '0' });
+    expect(all(empty).filter((x) => x.stuck).length).toBe(3);
+    expect(all(empty).at(-1)?.stuck).toBeUndefined();
+    expect(of(empty, p.stop.id)).toMatchObject({ state: 'waits', stuck: { is: 'money', has: '0', needs: '1' } });
+    expect(of(empty, p.weekly.id)).toMatchObject({ state: 'runs', stuck: { is: 'money', needs: '100' } });
+    expect(of(empty, o.limit.uid)).toMatchObject({ stuck: { is: 'money', needs: '900' } });
+    expect(of(left({ allowedForPlans: '0', allowedForOrders: '0' }), p.stop.id)).toMatchObject({ stuck: { is: 'permission', has: '0' } });
+    // Its money lies ready already.
+    const ready = { ...empty, plans: [{ ...p.stop, parts: p.stop.parts.map((x) => ({ ...x, funded: true })) }] };
+    expect(of(ready, p.stop.id)?.stuck).toBeUndefined();
+  });
+  // Catches: a warning of the service that nobody gets to read.
+  it('loses none of the sentences the service says about an order or a wallet', () => {
+    const { plans: p, orders: o, wallet: w } = EXAMPLES,
+      plan = (note: string) => all({ ...w.running, orders: [], plans: [{ ...p.stop, note }] })[0]!,
+      order = (some: Partial<OrderView>) => all({ ...w.running, plans: [], orders: [{ ...o.limit, ...some }] })[0]!;
+    for (const [note, says] of [
+      [
+        'Your order account no longer lets CoW take the money, so this order cannot trade. Stop it here to end it for good.',
+        'trades nothing',
+      ],
+      ['The money that was fetched for this order is no longer there, or not all of it, so it cannot trade.', 'is gone'],
+      ['CoW fetches no more money for this order. Whatever waits in your order account can still trade.', 'No more money is taken'],
+      [
+        'You cancelled it on the chain, so nothing more of it can trade. CoW can still fetch its money into your order account.',
+        'Stop it here',
+      ],
+    ] as const) {
+      expect(plan(note)).toMatchObject({ stuck: { is: 'other' }, words: expect.stringContaining(says) });
+      expect(plan(note).words).not.toMatch(/CoW|chain/);
+    }
+    expect(plan('We cannot tell yet whether it traded. Do not place it again before we have caught up.')).toMatchObject({
+      state: 'unsure',
+      final: false,
+    });
+    // One that nobody knew when this was written.
+    expect(plan('TEST something about WETH').words).toBe('TEST something about ETH');
+    expect(order({ note: 'TEST something else' }).words).toBe('TEST something else');
+    expect(order({ state: 'stored', note: "CoW's order book did not answer. Trying again." }).words).toContain('hasn’t been handed over');
+    expect(order({ state: 'refused', note: 'CoW refused it: TooMuch' }).words).toContain('(“TooMuch”)');
+    const s = stand({
+      view: {
+        ...w.running,
+        notes: ['0.5 WETH were sold from your order account by an order we cannot name. Transaction 0xab.', 'TEST a third thing'],
+        elsewhere: [{ id: PLAN, handler: null, transaction: null }],
+        balances: w.running.balances.map((b, i) => (i ? { ...b, account: '0.25', home: 'order' as const } : b)),
+      },
+    });
+    const notes = known(s.it.now.read()).notes!;
+    expect(notes).toHaveLength(4);
+    expect(notes[0]).toContain('0.5 ETH');
+    expect(notes[1]).toBe('TEST a third thing');
+    expect(notes[2]).toContain('Another app');
+    expect(notes[3]).toContain('0.25 ETH is put aside for an order that still runs');
+  });
+  // Catches: the coin sold that a stop is there to protect, and nobody told that the stop sells nothing from then on.
+  it('says before the press that something else waits for the same money', () => {
+    const s = stand({ view: EXAMPLES.wallet.running }),
+      sell = (give: string) => s.it.look({ do: 'now', side: 'sell', coin: 'ETH', give, opened: 1 });
+    expect(sell('4')).toEqual([]);
+    expect(sell('5')).toMatchObject([{ weight: 'warns', words: expect.stringContaining('needs this ETH too') }]);
   });
   // Catches: advice to end a permission that a waiting order still lives on.
   it('knows which permission nothing needs, and advises nothing while it reads', () => {

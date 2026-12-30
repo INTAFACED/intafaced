@@ -127,7 +127,7 @@ it('reads a trader once: another question, and another person with the same mark
   expect(more.answer?.money).toBe('5000');
   expect(exchange.asked.slice(asked)).toEqual([]);
   await ready('boris', (await create('boris', HOLDER)).id);
-  expect(exchange.asked.slice(asked)).toEqual([`account ${HOLDER}`]);
+  expect(exchange.asked.slice(asked).filter((one) => one !== 'funding')).toEqual([`account ${HOLDER}`]);
   await ready('anna', (await create('anna', HOLDER, { again: true })).id);
   expect(exchange.asked.filter((one) => one.startsWith('account'))).toHaveLength(3);
 });
@@ -183,7 +183,8 @@ it('no address reaches the log', async () => {
 // Catches: minutes in which somebody sees nothing, and an early figure that the answer then takes back.
 it('tells what is certain of the trader as soon as their trades are read, and the answer says the same', async () => {
   const { ask, create, ready } = service();
-  exchange.hold();
+  // Neither what holding cost nor a price is there yet.
+  exchange.hold('funding');
   const { id, soFar } = await create('anna', HOLDER);
   expect(soFar).toBeNull();
   const early = await until('the first part', async () => lookSchema.parse((await ask('anna', 'GET', `/v1/looks/${id}`)).body), {
@@ -191,8 +192,10 @@ it('tells what is certain of the trader as soon as their trades are read, and th
     seconds: 20,
     everyMs: 10,
   });
+  expect(exchange.asked.some((one) => one.startsWith('bars'))).toBe(false);
   expect(early).toMatchObject({
     state: 'reading',
+    progress: { percent: 10, words: 'Reading what holding them cost.' },
     answer: null,
     soFar: { trader: EXAMPLES.holder.answer?.trader, from: EXAMPLES.holder.answer?.from },
   });
@@ -204,6 +207,28 @@ it('tells what is certain of the trader as soon as their trades are read, and th
   expect((await ask('anna', 'GET', '/v1/looks')).body).toMatchObject({
     looks: [{ short: { verdict: 'more', money: '1000', between: EXAMPLES.holder.answer?.between } }],
   });
+});
+
+// Catches: whoever stands behind others waiting many minutes without one word, and a trader read twice for the early one.
+it('whoever waits in line sees what is certain, and a wrong address its answer, before the first one is done', async () => {
+  const { ask, create, ready } = service();
+  exchange.hold('funding');
+  const [first, second, nobody] = [await create('anna', HOLDER), await create('anna', SCALPER), await create('boris', NOBODY)];
+  expect((await ready('boris', nobody.id)).answer).toMatchObject({ verdict: 'cannot', cannot: 'never_used' });
+  const waits = await until('the second', async () => lookSchema.parse((await ask('anna', 'GET', `/v1/looks/${second.id}`)).body), {
+    good: (look) => look.soFar !== null,
+    seconds: 20,
+    everyMs: 10,
+  });
+  expect(waits).toMatchObject({
+    state: 'reading',
+    progress: { percent: 0, before: 1 },
+    soFar: { trader: EXAMPLES.scalper.answer?.trader },
+  });
+  exchange.letGo();
+  expect((await ready('anna', second.id)).answer).toEqual(EXAMPLES.scalper.answer);
+  expect((await ready('anna', first.id)).answer).toEqual(EXAMPLES.holder.answer);
+  expect(exchange.asked.filter((one) => one.startsWith('account'))).toHaveLength(3);
 });
 
 // Catches: a look that hangs for ever after a stop, and a trader read twice for it.

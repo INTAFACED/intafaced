@@ -35,7 +35,7 @@ import { markProxied, registerReplyEnvelope, REQUEST_ID_HEADER, REQUEST_ID_OPTIO
 import { exchangePrincipal } from './principal-exchange.js';
 import { registerKeyCallLog } from './key-call-log.js';
 import { registerAccountCallLog, rememberCaller } from './account-call-log.js';
-import { EdgeLogController } from './request-logging.js';
+import { EDGE_LOG_SERIALIZERS, EdgeLogController } from './request-logging.js';
 import { registerResponseCompression } from './response-compression.js';
 import { upstreamBody } from './proxy-body.js';
 import { forwardUpstreamResponseHeaders, prepareUpstreamRequestHeaders, refuseCookieCsrf } from './refresh-cookie-proxy.js';
@@ -62,7 +62,7 @@ assertNoLocalTestFixtures(process.env);
 const trustProxy = parseEdgeTrustProxy(env.EDGE_TRUST_PROXY);
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL },
+  logger: { level: env.LOG_LEVEL, serializers: EDGE_LOG_SERIALIZERS },
   logController: new EdgeLogController({ requestLogging: env.EDGE_REQUEST_LOGGING }),
   bodyLimit: env.EDGE_BODY_LIMIT_BYTES,
   ...REQUEST_ID_OPTIONS,

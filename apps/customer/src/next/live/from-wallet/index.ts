@@ -6,7 +6,7 @@
  */
 import { desk as deskSchemas, type DeskView, type OrderTerms, type OrderView, type Step, type TypedData, type WalletView } from './schemas';
 import type { ZodType } from 'zod';
-import { compare, dec, str, ZERO } from '../../../data/decimal';
+import { add, compare, dec, str, sub, ZERO } from '../../../data/decimal';
 import { estimateCallFee, readNonce } from '../../../features/protocol/embedded-wallet/venue-deposit';
 import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { parseReceipt } from '../../../features/protocol/wallet/receipt';
@@ -29,6 +29,7 @@ import type {
 import type { Node, Paid } from '../moves/sending/send';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
+import { notesOf } from './notes';
 import { asideOf, coinsOf, DOLLARS, itemsOf, ofOrder, permitsOf, priceOf, same, sorted, tokenOf, coinOf } from './items';
 import { movesMoney, ofUnits, permitsIn, unitsOf, wrongOrder, wrongSteps, type CowOrder } from './steps';
 import { AWAY, refusalOf } from './words';
@@ -97,6 +98,8 @@ export interface FromWalletDeps {
   readonly node: (address: string, chainId: number) => Node | null;
   /** The same, once the wallet was asked to go to that network. */
   readonly reach: (address: string, chainId: number) => Promise<Node | null>;
+  /** Whether the wallet that is open here changes its network without asking the person. One that their browser brings opens a window for it. */
+  readonly quiet: (address: string) => boolean;
   /** Has the wallet send it under this number. */
   readonly pay: (call: { to: string; data: string; value: string; chainId: number }, owner: string, count: number) => Promise<Paid>;
   readonly read: <T>(
@@ -244,7 +247,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       side: g.ask.side,
       coin: g.ask.coin,
       gives: g.gives,
-      least: g.least,
+      least: g.ask.do === 'repeat' ? null : g.least,
       price: 'price' in g.ask ? g.ask.price : null,
       at: g.at,
       ends: g.ends,
@@ -311,10 +314,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const v = m.value.is === 'ready' && has(m.value.view) ? m.value.view.value : null,
       unread = m.value.is === 'ready' && !has(m.value.view) && m.value.view.missing === 'unread',
       late = v?.late ? 'It was away for a while and is reading what happened since. Until then nothing new can be ordered.' : null,
-      have: Record<string, Dec> = {};
+      have: Record<string, Dec> = {},
+      needed: Record<string, Dec> = {};
     for (const t of d.value.tokens) {
       const b = v?.balances.find((x) => same(x.token, t.address));
-      if (b) have[coinOf(t.symbol)] = b.wallet;
+      if (!b) continue;
+      have[coinOf(t.symbol)] = b.wallet;
+      needed[coinOf(t.symbol)] = str(add(dec(b.neededForOrders) ?? ZERO, dec(b.neededForPlans) ?? ZERO));
     }
     const nothing = v !== null && !v.late && v.balances.length > 0 && v.balances.every((b) => compare(dec(b.wallet) ?? ZERO, ZERO) === 0);
     return {
@@ -323,6 +329,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         wallet: m.value.is,
         have,
         calls: Object.fromEntries(d.value.tokens.flatMap((t) => (coinOf(t.symbol) === t.symbol ? [] : [[coinOf(t.symbol), t.symbol]]))),
+        needed,
+        notes: v ? notesOf(d.value, v) : [],
         off: !get(deps.runs) ? AWAY : late ? late : unread ? AWAY : null,
         late,
         repeats: d.value.contracts.repeatOrder !== null,
@@ -361,6 +369,14 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       all.push({
         field: 'times',
         words: 'There isn’t enough in this wallet for all of them yet. One that finds too little is left out.',
+        weight: 'warns',
+      });
+    // What waits already keeps its money in this wallet. Whichever trades first takes it, and the other one then does nothing.
+    const free = have === undefined || is?.needed?.[from] === undefined ? null : sub(dec(have) ?? ZERO, dec(is.needed[from]!) ?? ZERO);
+    if (give !== null && free !== null && dec(is!.needed![from]!) && compare(give, dec(have!) ?? ZERO) <= 0 && compare(give, free) > 0)
+      all.push({
+        field: 'amount',
+        words: `What already waits in this wallet needs ${from === DOLLARS ? 'these dollars' : `this ${ask.coin}`} too. Whichever trades first takes ${from === DOLLARS ? 'them' : 'it'}, and the other one can’t trade any more.`,
         weight: 'warns',
       });
     if (ask.do === 'at price' || ask.do === 'stop') {
@@ -575,7 +591,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       gives,
       least: least_,
       about: about === null ? null : { ...least_, amount: about },
-      price: ask.side === 'buy' ? priceOf(gives.amount, least_.amount) : priceOf(least_.amount, gives.amount),
+      price: each ? null : ask.side === 'buy' ? priceOf(gives.amount, least_.amount) : priceOf(least_.amount, gives.amount),
       fee: share(terms.feeBps),
       network,
       transactions: steps.length,
@@ -602,11 +618,18 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return result;
   }
   /** What the network takes for these transactions, and what there is to pay it with. */
-  async function costOf(r: Ready, steps: readonly Step[]): Promise<{ takes: Sum | null; fuel: Sum | null }> {
-    const node = deps.node(r.wallet, r.desk.chainId),
+  async function costOf(r: Ready, steps: readonly Step[], tries = 2): Promise<{ takes: Sum | null; fuel: Sum | null }> {
+    // Where nobody answers, the wallet itself may once it is on that network. It is only asked to go there where the person isn't.
+    const node = await (tries <= 1 && deps.quiet(r.wallet) ? deps.reach : deps.node)(r.wallet, r.desk.chainId),
       // Each of its networks is paid in ETH.
       symbol = 'ETH';
-    if (!node || !steps.length) return { takes: null, fuel: null };
+    if (!steps.length) return { takes: null, fuel: null };
+    if (!node) {
+      // On a page that has just been opened the wallet itself is still being read. A moment later somebody answers for it.
+      if (tries <= 1) return { takes: null, fuel: null };
+      await wait(LOOK_MS);
+      return costOf(r, steps, tries - 1);
+    }
     const [has_, ...fees] = await Promise.all([
       node('eth_getBalance', [r.wallet, 'latest']).then(
         (x) => (typeof x === 'string' && /^0x[0-9a-f]+$/i.test(x) ? BigInt(x) : null),
@@ -614,6 +637,11 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       ),
       ...steps.map((s) => estimateCallFee(node, r.desk.chainId, { from: r.wallet, to: s.to, data: s.data, value: '0x0' })),
     ]);
+    // A network that didn't answer once usually does a moment later, and "not known" is a poor thing to agree to.
+    if (tries > 1 && (has_ === null || fees.some((f) => !f.known))) {
+      await wait(LOOK_MS);
+      return costOf(r, steps, tries - 1);
+    }
     return {
       fuel: has_ === null ? null : { asset: symbol, amount: ofUnits(has_, 18) },
       takes: fees.every((f) => f.known)

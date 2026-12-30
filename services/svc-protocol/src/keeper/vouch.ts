@@ -6,12 +6,12 @@ import type { Keeper } from './look.js';
 
 const { abi } = loadArtifact('AccountKeeper');
 
-/** What guardians sign: this account, for this new key, in this round, until then. */
+/** What guardians sign: this account, for this new key, with this claim, until then. For the owner of now it is that they stand with them. */
 export interface Recovery {
   readonly chainId: number;
   readonly account: Address;
   readonly newOwner: Address;
-  readonly round: string;
+  readonly claim: string;
   readonly deadline: number;
 }
 export interface Vouch {
@@ -29,16 +29,16 @@ const MOST_AHEAD = 7 * 86_400;
 export const VOUCHES_EACH = 20;
 
 const address = z.string().transform((value) => getAddress(value));
-const stateSchema = z.object({ guardians: z.array(address), threshold: z.number(), round: z.bigint().transform(String) });
+const stateSchema = z.object({ owner: address, guardians: z.array(address), threshold: z.number(), claims: z.bigint().transform(String) });
 const hexSchema = z.custom<Hex>((value) => typeof value === 'string' && /^0x[0-9a-fA-F]*$/.test(value));
 
 export interface Vouched {
-  readonly round: string | null;
+  readonly claim: string | null;
   readonly threshold: number;
   readonly signatures: readonly Vouch[];
 }
-const NOTHING: Vouched = { round: null, threshold: 0, signatures: [] };
-type Asked = Omit<Recovery, 'round'>;
+const NOTHING: Vouched = { claim: null, threshold: 0, signatures: [] };
+type Asked = Omit<Recovery, 'claim'>;
 
 export function vouching(store: VouchStore) {
   async function read({ client, keeper }: Keeper, asked: Asked) {
@@ -49,11 +49,13 @@ export function vouching(store: VouchStore) {
   async function vouched(at: Keeper, asked: Asked): Promise<Vouched> {
     const { state } = await read(at, asked);
     if (state.threshold === 0) return NOTHING;
-    const { round, threshold } = state;
+    const { claims: claim } = state;
+    // One guardian is enough to stand with the owner.
+    const threshold = asked.newOwner === state.owner ? 1 : state.threshold;
     // Whoever is no guardian any more would spoil the others: the contract refuses all of them for one.
-    const signatures = (await store.of({ ...asked, round })).filter(({ signer }) => state.guardians.includes(signer));
+    const signatures = (await store.of({ ...asked, claim })).filter(({ signer }) => state.guardians.includes(signer));
     signatures.sort((a, b) => (a.signer.toLowerCase() < b.signer.toLowerCase() ? -1 : 1));
-    return { round, threshold, signatures };
+    return { claim, threshold, signatures };
   }
   return {
     vouched,
@@ -63,11 +65,15 @@ export function vouching(store: VouchStore) {
       const { timestamp } = await at.client.getBlock();
       const ahead = asked.deadline - Number(timestamp);
       if (state.threshold === 0 || !state.guardians.includes(vouch.signer) || ahead <= 0 || ahead > MOST_AHEAD) return null;
-      const digest = hexSchema.parse(await ask('recoverDigest', [asked.account, asked.newOwner, BigInt(asked.deadline)]));
+      const signs =
+        asked.newOwner === state.owner
+          ? ask('standDigest', [asked.account])
+          : ask('recoverDigest', [asked.account, asked.newOwner, BigInt(asked.deadline)]);
+      const digest = hexSchema.parse(await signs);
       // Also a guardian whose wallet is a contract, the way the contract itself asks it.
       const { signer, signature } = vouch;
       if (!(await at.client.verifyHash({ address: signer, hash: digest, signature }))) return null;
-      if (!(await store.add({ ...asked, round: state.round }, vouch, VOUCHES_EACH))) return null;
+      if (!(await store.add({ ...asked, claim: state.claims }, vouch, VOUCHES_EACH))) return null;
       return vouched(at, asked);
     },
   };

@@ -323,6 +323,8 @@ class Run {
     }
   }
 
+  /** Orders that were said to be over for good. */
+  private readonly forGood = new Set<string>();
   /** Whoever answers: a trade is said for good only when it is in a final block of the chain, and until then the order can be stopped. */
   private async neverTooEarly(): Promise<void> {
     const { chain, desk } = this;
@@ -339,6 +341,12 @@ class Run {
           expect(trades.get(fill.transaction as Hex) ?? 2n ** 60n, `${plan.id}: a trade said for good`).toBeLessThanOrEqual(
             chain.finalNumber,
           );
+      // What was said for good stays so, whatever the network replaces after that and whichever node answers.
+      const over = plan.state === 'stopped' || plan.state === 'finished';
+      if (plan.settled) this.forGood.add(plan.id);
+      // When no node can be asked whether an old part traded, that is what it says. Nothing of it runs.
+      const unsure = !plan.settled && plan.note?.startsWith('We cannot tell yet') === true;
+      if (this.forGood.has(plan.id) && !unsure) expect(over, `${plan.id}, ${plan.state}, was said to be over for good`).toBe(true);
       if (plan.state === 'settling' && (await chain.planAgreed(this.account, plan.id as Hex)))
         expect(plan.canStop, `${plan.id} can trade again`).toBe(true);
     }
@@ -543,6 +551,33 @@ it(
   },
   RUNS * 20_000,
 );
+
+// Catches: the last check of one part delaying the next (#20273). Random runs rarely finish right when a new part opens.
+it('offers the next part at its first block even when the previous one was just offered', async () => {
+  const chain = new MemoryChain(START);
+  const desk = new MemoryDesk(chain, sql);
+  chain.give(USDC, WALLET, usdc(200));
+  desk.setPrice(2_000);
+  chain.mine(3);
+  await desk.empty();
+  const { steps, firstAt } = await desk.repeat({
+    wallet: WALLET,
+    sellPerPart: '100',
+    parts: 2,
+    everySeconds: 600,
+    openForSeconds: 600,
+    toleranceBps: 300,
+    firstAt: chain.time + 120,
+    leastPerPart: null,
+  });
+  for (const step of steps) expect(chain.send(WALLET, step.to, step.data).ok).toBe(true);
+  await desk.settle();
+  chain.goTo(firstAt + 560);
+  await desk.pass(20);
+  expect(desk.book.held.size).toBe(1);
+  await desk.pass(20);
+  expect(desk.book.held.size).toBe(2);
+});
 
 it('a stop whose trade is dropped twice is offered again within two minutes each time, also when it landed again in between', async () => {
   const chain = new MemoryChain(START);

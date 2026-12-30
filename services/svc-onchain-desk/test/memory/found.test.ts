@@ -193,7 +193,12 @@ describe('2: an order that its owner cancelled on the chain', () => {
       await desk.settle();
       send((await desk.end(WALLET, id)).steps);
       await desk.settle();
-      expect(await plan(id)).toMatchObject({ state: 'stopped', canStop: false, note: null });
+      expect(await plan(id)).toMatchObject({
+        state: 'stopped',
+        canStop: false,
+        settled: false,
+        note: expect.stringContaining('not in a final block yet'),
+      });
       expect((await chain.schedule(schedule)).wallet).toBeNull();
       expect(chain.time).toBeGreaterThan(at);
     },

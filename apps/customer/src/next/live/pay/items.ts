@@ -4,6 +4,11 @@ import type { Payee, PayAct, PayItem, PayState } from '../../plug/pay';
 
 export const payee = (p: Person, lastPaid: number | null = null): Payee | null =>
   p.handle === null || p.me ? null : { handle: p.handle, was: p.handleThen, lastPaid };
+/** Who is paid by it. When somebody else had that name the last time, the person agrees to it by name first, also where they were asked. */
+export const paidBy = (p: Payment): Payee | null => {
+  const who = payee(p.to);
+  return who && p.changed ? { ...who, other: true, saw: p.changed.sawChange } : who;
+};
 const time = (t: string): number => Date.parse(t);
 
 const PAYMENT: Record<Exclude<Payment['state'], 'to_sign'>, PayState> = {
@@ -39,7 +44,7 @@ export function ofPayment(p: Payment): PayItem | null {
     id: p.id,
     kind: asked ? 'ask' : 'payment',
     way,
-    who: payee(fromMe ? p.to : p.from, time(p.createdAt)),
+    who: fromMe && p.changed ? paidBy(p) : payee(fromMe ? p.to : p.from, time(p.createdAt)),
     amount: p.amount,
     note: p.note || p.bill?.title || null,
     at: time(p.createdAt),
