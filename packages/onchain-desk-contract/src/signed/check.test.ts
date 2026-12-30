@@ -673,7 +673,8 @@ describe('what the service says of the orders that stand', () => {
       const others: Partial<PlanView>[] = [
         { id: word(1n) },
         { schedule: word(1n) },
-        { params: { ...plan.params, salt: word(1n) } },
+        { params: { ...plan.params!, salt: word(1n) } },
+        { params: undefined },
         { kind: plan.kind === 'stop' ? 'repeat' : 'stop' },
         { wallet: NOBODY },
         { account: NOBODY },

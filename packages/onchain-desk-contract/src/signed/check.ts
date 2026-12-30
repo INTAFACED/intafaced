@@ -199,6 +199,12 @@ function figuresOf(view: WalletView, token: string) {
 }
 
 /**
+ * The rules by which our own orders go. When one of these contracts gets another address, the earlier one stays in its list for as long as an order goes by
+ * it, just as in ONCHAIN_DESK_OLD_REPEAT_ORDERS of the service. Else nobody could end it from the page.
+ */
+const REPEATS: readonly string[] = [NETWORK.ours.repeatOrder];
+const STOPS: readonly string[] = [NETWORK.ours.stopOrder];
+/**
  * The terms of a repeated order or a stop, read out of the very text that its number is the hash of. What the service writes beside that has to say the
  * same, or somebody ends a stop that they took for something else. Null: it doesn't.
  */
@@ -211,7 +217,7 @@ export function provenPlan(p: PlanView, { wallet, account }: { wallet: string; a
     same(planId(params), p.id) &&
     same(p.wallet, wallet) &&
     same(p.account, account) &&
-    same(handler, p.kind === 'stop' ? NETWORK.ours.stopOrder : NETWORK.ours.repeatOrder) &&
+    (p.kind === 'stop' ? STOPS : REPEATS).some((rule) => same(handler, rule)) &&
     (p.schedule === null || same(p.schedule, scheduleId(by)));
   const [sell, buy] = [tokenAt(p.sellToken), tokenAt(p.buyToken)];
   if (!known || sell === undefined || buy === undefined) return null;

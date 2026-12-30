@@ -37,6 +37,7 @@ import {
   transferCall,
   type Call as Call_,
 } from '@intafaced/onchain-desk-contract/signed';
+import { formatUnits, parseUnits } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { madePlan, madeWallet } from '@intafaced/onchain-desk-contract/sample';
 import type { ApiResult } from '../../../shared/api';
@@ -110,7 +111,7 @@ const { poller, vaultRelayer } = desk.contracts,
 /** What the other orders in this wallet need of one coin. A new permission is on top of that. */
 const besides = (view: WalletView | null, token: unknown) => {
   const b = view?.balances.find((x) => isAt(x.token, String(token))),
-    of = (text = '0') => unitsOf(text, isAt(USDC, String(token)) ? 6 : 18)!;
+    of = (text = '0') => parseUnits(text, isAt(USDC, String(token)) ? 6 : 18);
   return {
     orders: of(b?.neededForOrders),
     plans: of(b?.neededForPlans),
@@ -902,8 +903,10 @@ describe('before anybody signs', () => {
     });
     const lies = stand({ view: shared('9') });
     expect(await lies.it.review(guard)).toMatchObject({ refused: 'next.order_differs' });
-    const honest = stand({ view: shared('9'), ofAccount: 9n * 10n ** 18n });
-    expect(await honest.it.review(guard)).not.toHaveProperty('refused');
+    for (const units of [9n * 10n ** 18n, 2n ** 256n - 1n]) {
+      const honest = stand({ view: shared(formatUnits(units, 18)), ofAccount: units });
+      expect(await honest.it.review(guard), `${units}`).not.toHaveProperty('refused');
+    }
     // Whoever stops one is told so only of an order in their own account.
     const plan = running.plans.find((p) => p.kind === 'repeat')!,
       end = {
