@@ -8,7 +8,7 @@ import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
 import { linkTo, long, proposed } from './ends.ts';
 import { Order } from './order.tsx';
-import { dollarOf, Friends, NotCovered, short, Square } from './protect.tsx';
+import { Friends, NotCovered, short, Square } from './protect.tsx';
 import { at, Letters, sum } from './rescue.tsx';
 
 type Go = (act: Act) => void;
@@ -219,7 +219,7 @@ function Change({
   offer: Offer;
   phone: boolean;
 }): JSX.Element {
-  const dollar = dollarOf(account.coins.map((one) => one.asset)) ?? account.coins[0]?.asset ?? '',
+  const dollar = account.coins.find((one) => one.asset === offer.dollar)?.asset ?? account.coins[0]?.asset ?? '',
     [asset, setAsset] = useState(dollar),
     [amount, setAmount] = useState<Dec>(''),
     [people, setPeople] = useState(account.guardians),

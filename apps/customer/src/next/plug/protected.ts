@@ -129,6 +129,8 @@ export interface Offer {
     readonly notice: number;
   };
   readonly assets: readonly string[];
+  /** The one of them that is a dollar there, which the daily limit stands on. Null: nobody has said which is. */
+  readonly dollar: string | null;
   /** The wallet that would pay every day. Null: none is known on this device. */
   readonly everyday: string | null;
   /** Whether that wallet is open here, so that this very device can spend with it too. */

@@ -359,7 +359,7 @@ function Steps({
             It opens for your new key now. Say once more who your friends are and what may leave in a day: nothing from before counts any
             more.
           </p>
-          {fresh ? <Setting offer={offer} start={startFrom(account)} as="take" phone={phone} /> : null}
+          {fresh ? <Setting offer={offer} start={startFrom(account, offer)} as="take" phone={phone} /> : null}
         </>
       )}
       {said ? <Heard of={said} /> : null}
