@@ -23,13 +23,17 @@ const compare=async()=>{await K('Control+k');await page.keyboard.type('compare b
 const back=page.locator('[data-goes=comparison]');
 const repeat=async()=>{await page.locator('.inkBoth button').first().waitFor();await W(600);check(await dial.getByRole('combobox').inputValue()==='compare btc eth'&&await dial.getByRole('combobox').evaluate(e=>document.activeElement===e),'same comparison and keyboard focus restored')};
 const values=async(c,size,price,stop)=>{await expectMarket(c);const v=Object.fromEntries((await draft()).fields);check(v.Size===size&&v['Limit price']===price&&v[c==='ETH'?'Auto-sell price':'Auto-close price']===stop,c+' size, limit, and stop restored')};
-await K('Control+k');await page.keyboard.type('btc eth 15m',{delay:25});await W(950);
-const top=await txt(page.getByRole('option').filter({visible:true}).first());print('top',top);check(/^BTC ETH 15m/i.test(top),'two charts offered');await K('Enter',2000);
-await values('BTC','731','51234','53789');await compare();await K('Enter',1200);await snapshot('15-choose-eth');await values('ETH','237','2901','2803');print('Position count',await txt(page.getByRole('tab',{name:/Positions/}).first()));print('form', (await txt(one)).slice(0,1000));
 await values('ETH','237','2901','2803');
-const allow=one.getByRole('button',{name:/^Allow trading/});
-print('only action',await txt(allow));await allow.click();await one.getByRole('button',{name:/^Review/}).waitFor({timeout:30000});await W(950);
-print('permission requests',sent.splice(0));await snapshot('16-allowed');check(await back.isVisible(),'way back after permission');await values('ETH','237','2901','2803');
+const cta=one.locator('.orderAction button.cta:visible');
+for(let i=0;i<3;i++){
+const action=await txt(cta);print('current action',action);
+if(/^Review/.test(action))break;
+check(/^Allow (trading|stops)/.test(action),'synthetic permission only');
+await one.getByRole('button',{name:/^Allow (trading|stops)/}).click();
+await W(4200);print('permission traffic',sent.splice(0));check(equal(before,await read()),'permission left exchange books unchanged');
+}
+print('after permission', (await txt(one)).slice(0,840));await snapshot('16-allowed');check(await back.isVisible(),'way back after permission');await values('ETH','237','2901','2803');
+check(/^Review/.test(await txt(cta)),'Review available');
 await values('ETH','237','2901','2803');await field('Size').focus();await K('Enter',1300);await dial.getByText('Order details').first().click();await W(400);print('review',await txt(dial));await t.snap('17-eth-review');check(/fee/i.test(await txt(dial)),'fee visible');
 await K('Escape',750);await snapshot('18-exit-review');check(!await dial.isVisible()&&await back.isVisible(),'Escape first leaves review');await values('ETH','237','2901','2803');
 await K('Escape',1100);await repeat();await snapshot('19-return-btc');await values('BTC','731','51234','53789');check(await one.getByLabel('Post only').isChecked(),'BTC post only still checked');print('charts after return',await chartInfo());
