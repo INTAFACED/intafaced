@@ -1,12 +1,6 @@
-const st = () => page.evaluate(()=>{const a=document.activeElement; const d=[...document.querySelectorAll('[role=dialog]')].filter(e=>e.getClientRects().length); const menu=document.querySelector('.inkmenu'); const foot=document.querySelector('.commandFoot [role=status]'); return JSON.stringify({open:d.length, f:(a?.placeholder||a?.tagName)+' v='+a?.value, hint:foot?.innerText, menu:menu&&menu.innerText.replace(/\n+/g,' | ').slice(0,200)})});
-const k = async (key, label) => { await page.keyboard.press(key); await page.waitForTimeout(900); print((label||key)+': '+await st()); };
-print('now', await st());
-await k('Control+k','close menu');
-await k('Control+a'); await k('Backspace','clear field');
-await k('Control+z','undo in empty search');
-await t.snap('search-after-undo');
-await k('Control+z','second undo');
-await page.keyboard.type('doge',{delay:60}); await page.waitForTimeout(900);
-await k('Control+k','doge actions');
-await k('Control+k','close menu');
-await k('Escape'); await k('Escape');
+await t.go('/home'); await page.waitForTimeout(2000);
+await page.getByRole('link',{name:/Test an idea/}).or(page.getByRole('button',{name:/Test an idea/})).first().click();
+await page.waitForTimeout(6000);
+print(page.url());
+print((await page.locator('main').first().innerText().catch(()=>page.locator('body').innerText())).slice(0,1800));
+await t.snap('lab');
