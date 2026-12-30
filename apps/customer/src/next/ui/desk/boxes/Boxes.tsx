@@ -125,7 +125,7 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       windows: new Map(),
       homes: new Map(),
       room: () => {},
-      second: (on) => make(new Store(kinds, kept, undefined, top, { desks: store.read().desks, on })),
+      second: (on) => make(new Store(kinds, kept, undefined, top, { on, opener: store })),
     });
     const room = typeof window !== 'undefined' ? roomOf(window, opens.current ?? undefined) : null;
     // The bars above and below, as `desk.css` puts them on whole dots. One point off, and the whole desk is drawn and laid out twice as it opens.
@@ -688,8 +688,7 @@ export function Desk() {
   const all = useMemo(() => groups(desk.tree), [desk]);
   const marked = useMemo(() => marks([...Object.values(desk.boxes), ...Object.values(now.away)]), [desk, now.away]);
   // A box out there and one here may have the same name: every desk has a first chart. The one out there keeps its place in React.
-  const keyOf = (id: Id) =>
-    id[0] === '@' ? id.slice(1) + ':' + now.away[id.slice(1)]!.kind : (now.away[id] ? '~' : '') + id + ':' + desk.boxes[id]!.kind;
+  const keyOf = (id: Id) => store.panelKey(id, now);
   const host = (id: Id) => {
     const key = keyOf(id);
     let el = hosts.current.get(key);
@@ -775,7 +774,7 @@ export function Desk() {
               const fills = now.full === id;
               return (
                 <Slot
-                  key={id}
+                  key={keyOf(id)}
                   id={id}
                   kind={desk.boxes[id]!.kind}
                   host={host(id)}
@@ -799,7 +798,7 @@ export function Desk() {
                 <Content
                   id={id}
                   at={at}
-                  seat={key}
+                  seat={store.seat(key)}
                   box={b}
                   g={g}
                   marked={marked(b)}

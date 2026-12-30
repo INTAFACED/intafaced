@@ -234,6 +234,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
   useCollects(
     plug,
     trail.some((p) => p.k === 'collect'),
+    !!under,
     () => {
       go('home');
       set([{ k: 'collect' }]);

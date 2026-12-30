@@ -333,7 +333,7 @@ export function createPay(deps: PayDeps): Pay {
         more = mine.user === user ? [...mine.items.values()].filter((x) => !there.has(x.id)) : [],
         // Whoever pressed for a link reads what became of it, also when it went back a moment before it was theirs and so stands in no list of theirs.
         code = valueOf(get(pressed)),
-        its = code?.user === user ? get(opened(`${user} ${code.is}`)).data?.link : undefined;
+        its = code?.user === user ? get(opened(linkKey(user, code.is))).data?.link : undefined;
       if (its && !there.has(its.id)) more.push(...[ofLink(its, null)].flatMap((x) => x ?? []));
       return more.length || gone.length ? [...gone, ...more, ...listed].sort((a, b) => b.at - a.at) : listed;
     });
@@ -982,6 +982,7 @@ export function createPay(deps: PayDeps): Pay {
       ...(changed ? { saw: changed.sawChange } : {}),
       ...(canBePaid ? {} : { noWallet: true as const }),
       lastPaid: changed?.what === 'other_person' ? null : (before?.lastPaid ?? null),
+      ...(changed?.what !== 'other_person' && before?.lastGot ? { lastGot: before.lastGot } : {}),
     };
   }
 
@@ -993,6 +994,8 @@ export function createPay(deps: PayDeps): Pay {
       OVERVIEW_MS,
     ),
   );
+  /** Read again as soon as their wallet is there: until then the link has nobody to go to. */
+  const linkKey = (user: string, code: string): string => `${user} ${code}${deps.address.read() === null ? ' no wallet' : ''}`;
   const came = derive((get): Known<PayCame | null> => {
     const link = get(cameLink),
       user = get(userId);
@@ -1003,7 +1006,8 @@ export function createPay(deps: PayDeps): Pay {
         value: { item: null, from: null, words: 'Sign in to collect it. It stays here until then.', can: false },
         at: 0,
       };
-    const one = get(opened(`${user} ${link.code}`));
+    get(deps.address);
+    const one = get(opened(linkKey(user, link.code)));
     if (!one.data) {
       if (!one.failure) return { is: 'loading' };
       const gone = one.failure.code === 'personal_pay.not_found';
@@ -1025,7 +1029,10 @@ export function createPay(deps: PayDeps): Pay {
       value: {
         item: ofLink(l, null),
         from: payee(l.from),
-        words: l.from.me ? 'This is your own link.' : cameWords(l),
+        words: l.from.me
+          ? 'This is your own link.'
+          : (cameWords(l) ??
+            (claim || !l.can.includes('collect') ? null : 'Your wallet isn’t ready yet. Once it is, you can take it here.')),
         can: l.can.includes('collect') && claim !== null,
         ...(isOver(l) ? { over: true as const } : {}),
       },
@@ -1039,7 +1046,7 @@ export function createPay(deps: PayDeps): Pay {
     const link = cameLink.read(),
       user = userId.read();
     if (!link || user === null) return refuse(no('next.gone', 'There is no link open here.'));
-    const key = `${user} ${link.code}`,
+    const key = linkKey(user, link.code),
       claim = opened(key).read().data?.claim;
     if (!claim) return refuse(no('next.gone', 'It can’t be collected right now.'));
     const own = deps.address.read(),

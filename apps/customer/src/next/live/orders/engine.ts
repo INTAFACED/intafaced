@@ -111,6 +111,9 @@ import {
 } from './words';
 
 /** A review speaks for half a minute, like the desk's own. */
+// Like transfer reviews, keep the page and a page-wide sequence. A second engine can start on the same page.
+const PAGE = Math.round(performance.timeOrigin * 1000).toString(36);
+let reviews = 0;
 const REVIEW_MS = 30_000;
 const LOOK_MS = 4_000;
 const LOOKED_AT_MS = 12_000;
@@ -421,7 +424,6 @@ export function createOrders(deps: OrdersDeps) {
   const began = new Map<string, number>();
   const looked = new Map<string, number>();
   const looks = cell<number>({ is: 'known', value: 0, at: Date.now() });
-  let reviews = 0;
   let fronts = '';
 
   /** Since when somebody watches what became of lost orders, and what came in while they did. */
@@ -1058,13 +1060,13 @@ export function createOrders(deps: OrdersDeps) {
     each: readonly Ready[],
     { preview, words, wide, turned }: { preview: Preview; words: string; wide: boolean; turned?: readonly Turned[] },
   ): Reviewed {
-    reviews += 1;
     const changed = lastReviews.since(draft, each, turned);
     const from = each.reduce<number | null>(
       (first, one) => (one.from !== null && (first === null || one.from < first) ? one.from : first),
       null,
     );
-    const name = `${wide ? 'all' : each[0]!.made.plan.market}-${Date.now().toString(36)}-${reviews}`;
+    // Two tabs can review the same market on the same tick. The shared book needs a distinct name for each review.
+    const name = `${wide ? 'all' : each[0]!.made.plan.market}-${PAGE}-${Date.now().toString(36)}-${++reviews}`;
     const said = from === null ? words : `${words} Your account can't be read right now: this is how it was at ${clock(from)}.`;
     const reviewed = frozen({
       id: name,
@@ -1237,7 +1239,7 @@ export function createOrders(deps: OrdersDeps) {
               ? refused({ refused: 'next.failed', words: 'That went wrong before anything was sent.' })
               : { result: 'unanswered', words: mine.left },
           ),
-        ),
+        ).then((answer) => (answer.result === 'unanswered' ? { ...answer, presses: [mine.id] } : answer)),
       ),
     );
     if (!wide) return answers[0]!;

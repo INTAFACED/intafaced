@@ -5,7 +5,7 @@
 import { coinName } from '@intafaced/contracts/coin-name';
 import type { VenueOwnMoves } from '@intafaced/contracts/protocol-venue-account';
 import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
-import { A_LINK, YOUR_LINK } from '../../base/pay-said';
+import { A_LINK, YOUR_LINK } from '../../base/pay-link-names';
 import type { Dec, Event, MarketId, Time } from '../../plug';
 import type { Move, Where } from '../../plug/money';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';

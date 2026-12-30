@@ -1,3 +1,4 @@
+import { beside } from '../../base/windows';
 import { visibleTickets } from './ticket-target';
 import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
@@ -65,7 +66,7 @@ import {
   type Place,
   type Popup,
 } from './core';
-import { KeyGuide, Keys, DeskKeys } from './Workspace';
+import { DeskKeys } from './DeskKeys';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
@@ -132,6 +133,7 @@ const EditMarginModal = modalLater<ComponentProps<typeof import('./Review').Edit
 );
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
 const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
+const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace').then((m) => m.Shortcuts));
 const NO_PROPS = {};
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
@@ -542,7 +544,7 @@ function Footer() {
         {keys('mod K')} Search
       </button>
       <DeskKeys />
-      <button aria-label="Desk keys" onClick={() => popup('keyGuide')}>
+      <button aria-label="Desk keys" onFocus={ShortcutsModal.near} onPointerEnter={ShortcutsModal.near} onClick={() => popup('keyGuide')}>
         ?
       </button>
       <button data-goes="risk" onClick={() => popup('risk')}>
@@ -666,10 +668,12 @@ function WorkspaceApp({
       if (event.type === 'focusin' && !(event.target instanceof Element && event.target.closest('.orderForm'))) return;
       say((now) => (now === notice ? { account: noticeAccount, words: '', good: false } : now));
     };
-    const changes = ['pointerdown', 'keydown', 'focusin', 'resize'] as const;
-    for (const name of changes) window.addEventListener(name, dismiss, true);
+    const changes = ['pointerdown', 'keydown', 'focusin', 'resize', 'pagehide'] as const;
+    const windows = [window, ...beside].filter((win) => !win.closed);
+    for (const win of windows) for (const name of changes) win.addEventListener(name, dismiss, true);
     return () => {
-      for (const name of changes) window.removeEventListener(name, dismiss, true);
+      for (const win of windows)
+        if (win === window || beside.has(win)) for (const name of changes) win.removeEventListener(name, dismiss, true);
     };
   }, [notice, noticeAccount]);
   // Settled before anything below is drawn, so no box begins with a market that doesn't exist.
@@ -776,7 +780,7 @@ function WorkspaceApp({
         tell(`Choose the ${called(intent.market)} ticket you want to edit.`, false, 'ticket');
         return;
       }
-      const ticket = matching[0]?.closest<HTMLElement>('[data-box]')?.dataset.box;
+      const ticket = matching[0]?.dataset.seat;
       // "Buy at market" is said about a market that isn't in the ticket: that is a whole new order, and nothing of an older one there slips into it.
       if (!drafts.has(intent.market) && (intent.example || /^(Buy|Sell)/.test(intent.action))) drafts.drop(intent.market);
       setPlace({ page: 'desk', market: intent.market });
@@ -846,6 +850,8 @@ function WorkspaceApp({
         tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
         return;
       }
+      // The ticket may be on another screen. Ask for the review window while the press still belongs to the user.
+      if (beside.size) window.focus();
       // The desk sleeps under the review and forgets where somebody stood. As in the search, only where the keyboard stood is returned to.
       const on = document.activeElement;
       if (on instanceof HTMLElement && on.closest('.workArea')) stood.current = on.matches(':focus-visible') ? on : null;
@@ -1092,8 +1098,7 @@ function WorkspaceApp({
             {modal === 'search' && <SearchModal shut={shutModal} first={command} reader={reader} />}
             {modal === 'settings' && <SettingsModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
-            {modal === 'keys' && <Keys />}
-            {modal === 'keyGuide' && <KeyGuide />}
+            {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}
             {modal === 'account' && <AccountBox />}
             {modal === 'watch' && (
               <Card title="Markets">
