@@ -1,0 +1,2 @@
+print(await t.page.evaluate(()=>[...document.querySelectorAll('button,a')].map(e=>e.innerText.trim()).filter(Boolean).slice(0,80).join(' | ')));
+print(await t.page.url());
