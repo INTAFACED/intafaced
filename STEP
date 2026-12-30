@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:/Confirm/}).click(); await page.waitForTimeout(6000);
-await t.snap('receipt-resting');
-print(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,900))));
+await page.getByRole('button',{name:/^Done/}).click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^BTC 4/}).first().click(); await page.waitForTimeout(2000);
+await page.mouse.click(1369,76); await page.waitForTimeout(800);
+await t.snap('short-ticket');
