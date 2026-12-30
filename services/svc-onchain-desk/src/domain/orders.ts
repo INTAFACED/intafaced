@@ -1,11 +1,12 @@
 import type { CowOrderWire, OrderTerms, OrderView, Step } from '@intafaced/onchain-desk-contract';
 import { hexOf } from '@intafaced/feature-kit';
-import { encodeFunctionData, getAddress, recoverAddress, size, toHex, type Address, type Hex } from 'viem';
+import { encodeFunctionData, recoverAddress, size, toHex, type Address, type Hex } from 'viem';
 import type { App } from '../app.js';
 import { lower, type Block } from '../chain/chain.js';
 import { COW, type Token } from '../chain/network.js';
-import { SETTLEMENT_ABI, TOKEN_ABI } from '../cow/abi.js';
-import { cancellationDigest, cancellationToSign, orderAppData, orderDigest, orderToSign, orderUid } from '../cow/order.js';
+import { TOKEN_ABI } from '../cow/abi.js';
+import { cancellationDigest, cancellationToSign, orderAppData, orderDigest, orderOf, orderToSign, orderUid } from '../cow/order.js';
+import { invalidateCall } from '../cow/plan.js';
 import { Refusal, stillCounting, Unsure } from '../errors.js';
 import { toUnits, wire } from '../money.js';
 import { stopPoint } from '../stop-point.js';
@@ -130,20 +131,15 @@ export async function draftOrder(
   const before = await mayTradeAt(app, wallet, head);
   if (before.filter((o) => o.open).length >= MOST_OPEN) throw tooMany();
 
-  const order: CowOrderWire = {
+  const order = orderOf({
     sellToken: sell.address,
     buyToken: buy.address,
-    receiver: getAddress(wallet),
-    sellAmount: sellUnits.toString(),
-    buyAmount: buyUnits.toString(),
+    wallet,
+    sellUnits,
+    buyUnits,
     validTo: Number(time) + input.validForSeconds,
     appData: orderAppData(app.settings.fee).hash,
-    feeAmount: '0',
-    kind: 'sell',
-    partiallyFillable: false,
-    sellTokenBalance: 'erc20',
-    buyTokenBalance: 'erc20',
-  };
+  });
   const needed = needs(before, sell) + sellUnits;
   const steps: Step[] = [];
   const allowed = await app.chain.allowance(sell.address, { owner: wallet, spender: COW.vaultRelayer.address }, head.hash);
@@ -273,12 +269,13 @@ export async function cancellation(app: App, id: string) {
   // One that CoW was only told to drop can still be ruled out for good.
   const asked = await readOrder(app, id);
   const { uid } = asked.mayStillTrade ? asked : await openOrder(app, id);
+  const ruledOut = invalidateCall(hexOf(uid));
   return {
     typedData: cancellationToSign(hexOf(uid)),
     onChain: {
       label: 'Make this order impossible on the chain. This is the only cancellation that nobody can be too late for',
-      to: COW.settlement.address,
-      data: encodeFunctionData({ abi: SETTLEMENT_ABI, functionName: 'invalidateOrder', args: [hexOf(uid)] }),
+      to: ruledOut.target,
+      data: ruledOut.callData,
       value: '0' as const,
       onlyIf: null,
     },

@@ -135,6 +135,7 @@ const refused = over('a2', { state: 'refused', note: 'CoW refused it: Insufficie
 const FIRST = NOW - WEEK - 1_200;
 /** 100 USDC each week, twelve times. The first part traded, the second is open now. */
 const weekly: PlanView = {
+  schedule: hash('1a'),
   id: hash('11'),
   kind: 'repeat',
   wallet: WALLET,
@@ -187,6 +188,7 @@ const weeklyEndedNow: PlanView = {
 
 const waiting: PlanView['parts'][number] = { number: 1, from: 0, to: NOW + 4 * WEEK, state: 'open', funded: false, fill: null };
 const stop: PlanView = {
+  schedule: hash('2a'),
   id: hash('21'),
   kind: 'stop',
   wallet: WALLET,

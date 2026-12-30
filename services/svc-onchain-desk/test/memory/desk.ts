@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { CowOrderWire, Step, WalletView } from '@intafaced/onchain-desk-contract';
 import { partial } from '@intafaced/service-kit/testing';
-import { decodeFunctionData, encodeFunctionData, toHex, type Address, type Hex } from 'viem';
+import { placesRepeat, placesStop, wrongIn, type Act } from '@intafaced/onchain-desk-contract/signed';
+import { decodeFunctionData, encodeFunctionData, parseUnits, toHex, type Address, type Hex } from 'viem';
 import type { App } from '../../src/app.js';
 import type { Chain } from '../../src/chain/chain.js';
 import { COW, TOKENS, type Token } from '../../src/chain/network.js';
@@ -240,13 +241,69 @@ export class MemoryDesk {
   }
 
   view = (wallet: Address): Promise<WalletView> => readWallet(this.app, wallet);
+  /**
+   * The screen opens every step and refuses what it doesn't know, down to the last byte. So whatever this desk drafts has to pass there, or
+   * nobody could order or end anything any more. Every random story goes through here.
+   */
+  private async opened<T extends { readonly steps: Step[] }>(
+    wallet: Address,
+    draft: Promise<T>,
+    act: (is: T, view: WalletView) => Act | null,
+  ): Promise<T> {
+    const made = await draft;
+    const view = await this.view(wallet).catch(() => null);
+    const agreed = view === null || view.late ? null : act(made, view);
+    const wrong = agreed && view && wrongIn(made.steps, agreed, { wallet, view });
+    if (wrong) throw new Error(`the screen would refuse this step as ${wrong}: ${JSON.stringify(made.steps)}`);
+    return made;
+  }
   repeat = (input: Omit<Parameters<typeof draftRepeat>[1], 'sellToken' | 'buyToken'>) =>
-    draftRepeat(this.app, { sellToken: USDC.address, buyToken: WETH.address, ...input });
+    this.opened(input.wallet, draftRepeat(this.app, { sellToken: USDC.address, buyToken: WETH.address, ...input }), (made) =>
+      placesRepeat({
+        id: made.planId,
+        fee: this.app.settings.fee,
+        terms: {
+          sellToken: USDC.address,
+          buyToken: WETH.address,
+          receiver: input.wallet,
+          sellPerPart: parseUnits(input.sellPerPart, USDC.decimals),
+          leastPerPart: parseUnits(made.leastPerPart, WETH.decimals),
+          parts: input.parts,
+          firstAt: made.firstAt,
+          every: input.everySeconds,
+          openFor: input.openForSeconds,
+          toleranceBps: input.toleranceBps,
+        },
+      }),
+    );
   stop = (input: Omit<Parameters<typeof draftStop>[1], 'sellToken' | 'buyToken'>) =>
-    draftStop(this.app, { sellToken: WETH.address, buyToken: USDC.address, ...input });
-  end = (wallet: Address, id: string) => stopPlan(this.app, { id, walletText: wallet });
-  approvals = (wallet: Address) => setApprovals(this.app, wallet, { to: 'needed' });
-  home = (wallet: Address, othersAreDone = false) => withdraw(this.app, wallet, { othersAreDone });
+    this.opened(input.wallet, draftStop(this.app, { sellToken: WETH.address, buyToken: USDC.address, ...input }), (made) =>
+      placesStop({
+        id: made.planId,
+        fee: this.app.settings.fee,
+        terms: {
+          sellToken: WETH.address,
+          buyToken: USDC.address,
+          receiver: input.wallet,
+          sellAmount: parseUnits(input.sellAmount, WETH.decimals),
+          leastAmount: parseUnits(made.terms.atLeast, USDC.decimals),
+          trigger: parseUnits(input.trigger, 18),
+          validTo: made.terms.endsAt,
+        },
+      }),
+    );
+  end = (wallet: Address, id: string) => {
+    const draft = stopPlan(this.app, { id, walletText: wallet });
+    return this.opened(wallet, draft, (_, view) => {
+      const plans = view.plans.filter((p) => p.id === id);
+      // One that another app made is ended by the service too, but the screen doesn't offer that yet.
+      return plans.length > 0 ? { does: 'end', plans } : null;
+    });
+  };
+  approvals = (wallet: Address, to: 'needed' | 'nothing' = 'needed') =>
+    this.opened(wallet, setApprovals(this.app, wallet, { to }), () => ({ does: 'allow', to }));
+  home = (wallet: Address, othersAreDone = false) =>
+    this.opened(wallet, withdraw(this.app, wallet, { othersAreDone }), () => ({ does: 'bring home' }));
 
   /** What the page asks just before it sends a step. */
   async holds({ onlyIf }: Step): Promise<boolean> {
