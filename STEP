@@ -1,39 +1,14 @@
-const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-print(await t.long('ETH', 1000, { stop: 2900 }));
-print('review: ' + (await t.long('ETH', 600, { stop: 2850, send: false })).replace(/\s+/g, ' ').slice(0, 200));
-let held = null;
-let sentNow;
-const failing = new Promise((ok) => (sentNow = ok));
-await page.route('**/submit', async (route) => {
-  if (!held) { held = await t.holdBack('orders/open', { fail: 503 }); sentNow(); }
-  await route.fallback();
-});
-const act = front.theTrade(page);
-await front.send(act);
-await failing;
-const got = await front.answer(act);
-print('answer: ' + got.words.replace(/\s+/g, ' '));
-const dialog = page.getByRole('dialog').last();
-const words = async () => (await dialog.innerText()).replace(/\s+/g, ' ');
-const over = async (ms, name) => {
-  let last = '';
-  for (const start = Date.now(); Date.now() - start < ms; await page.waitForTimeout(250)) {
-    const now = await words().catch(() => 'gone');
-    if (now !== last) print(`${name} +${Date.now() - start}ms: ${(last = now)}`);
-  }
-};
-await over(4000, 'failing');
-await t.snap('failing');
-print(await held.letGo());
-let heard = '';
-const from = Date.now();
-page.on('response', async (r) => {
-  if (!/together|positions|orders\/open/.test(r.url())) return;
-  const u = new URL(r.url());
-  heard += ` ${((Date.now() - from) / 1000).toFixed(1)}s:${r.status()}:${u.searchParams.getAll('ask').map((x) => x.split('?')[0].split('/').slice(-2).join('/')).join(',') || u.pathname.split('/').slice(-2).join('/')}`;
-});
-await over(28000, 'back');
-print('heard' + heard.slice(0, 1500));
-print('button: ' + (await dialog.getByRole('button', { name: 'Set auto-sell' }).count()));
-await t.snap('after');
-print(await t.book());
+await page.setViewportSize({ width: 5120, height: 1300 });
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+await page.locator('.strip strong').first().waitFor({ timeout: 30000 });
+await kit.wait(12000);
+await page.keyboard.press('Control+k');
+await page.keyboard.type('BTC price', { delay: 40 });
+await kit.wait(1500);
+await page.context().setOffline(true);
+for (const s of [12, 28, 10]) {
+  await kit.wait(s * 1000);
+  const all = (await page.locator('body').innerText()).split('\n').filter((x) => /old|Offline|in 24 hours/.test(x));
+  print(JSON.stringify(all.slice(0, 14)));
+}
+await t.snap('wide-50');
