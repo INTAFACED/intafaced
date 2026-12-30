@@ -1,7 +1,12 @@
 const p=t.page;
-await p.getByRole('button',{name:'Let it trade by itself'}).click();
-await p.waitForTimeout(5000);
-const d=p.getByRole('dialog'); const s=(await d.count())?await d.first().innerText():await p.locator('body').innerText();
-print(s.slice(0,3000));
-print('inputs', await p.locator('input').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>[e.getAttribute('aria-label')||e.labels?.[0]?.innerText,e.value])));
-await t.snap('how-much');
+await p.getByRole('button',{name:'I know this may be luck'}).click();
+const f=['It gets','One trade is worth','Stop after losing in a day','Stop after losing in all'].map(n=>p.getByLabel(n,{exact:true}));
+const read=async(vals)=>{for(let i=0;i<4;i++) await f[i].fill(vals[i]); await p.waitForTimeout(1200); const s=await p.locator('body').innerText(); const a=s.indexOf('How much may it use?'), b=s.indexOf('Where the money went'); print(JSON.stringify(vals), '=>', (await Promise.all(f.map(x=>x.inputValue()))).join('|'), s.slice(s.indexOf('What that means',a), b).replace(/\n+/g,' / ')); print('button disabled', await p.getByRole('button',{name:'Let it trade',exact:true}).isDisabled())};
+await read(['20000','200','50','100']);
+await read(['500','600','50','100']);
+await read(['500','5','50','100']);
+await read(['500','200.123456789','0','100']);
+await read(['500','200','600','100']);
+await read(['-500','1e3','5,000','abc']);
+await read(['500','200','50','100']);
+await t.snap('filled');
