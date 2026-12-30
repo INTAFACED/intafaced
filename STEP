@@ -1,0 +1,4 @@
+print(await t.go('/money') ?? '');
+await t.draws(30);
+await t.snap('money-laptop-empty');
+print((await page.locator('body').innerText()).slice(0,2500));
