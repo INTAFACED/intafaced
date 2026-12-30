@@ -1,17 +1,11 @@
-await page.getByRole('button', { name: 'Hold to buy' }).last().click({ delay: 1800 });
-await page.waitForTimeout(9000);
-print((await page.locator('body').innerText()).split('Ethereum').pop().slice(0, 900));
-globalThis.everything = async () => {
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+k');
-  await page.waitForTimeout(400);
-  await page.keyboard.type('stop everything');
-  await page.waitForTimeout(900);
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(3000);
-};
-await everything();
-print('---\n' + (await page.locator('.alone-all').innerText().catch(() => 'none')));
-await page.waitForTimeout(9000);
-print('--- later\n' + (await page.locator('.alone-all').innerText().catch(() => 'none')));
-await t.snap('all-two', { type: 'png' });
+const heads = async (ms, until) => { const s = Date.now(); let last = ''; while (Date.now() - s < ms) { const h = (await page.locator('.alone-all h2, .alone-all .lab-answer p, .alone-all .alone-said').allInnerTexts().catch(() => [])).join(' / '); if (h !== last) print(((Date.now() - s) / 1000).toFixed(1) + 's: ' + h); last = h; if (until.test(h)) break; await page.waitForTimeout(150); } };
+globalThis.heads_ = heads;
+await page.getByRole('button', { name: /^Stop everything( and close)?$/ }).first().click();
+await heads(12000, /never/);
+await t.snap('all-wallet', { type: 'png' });
+print('--- now the wallet');
+await page.getByRole('button', { name: /^End it/ }).click();
+await heads(60000, /Everything is off/);
+await t.snap('all-off', { type: 'png' });
+print(await page.locator('main.lab').innerText());
+print(errors.join('; '));
