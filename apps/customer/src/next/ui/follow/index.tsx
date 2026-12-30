@@ -3,16 +3,18 @@ import type { JSX } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { FollowPart } from '../../plug/follow.ts';
 import { FOLLOW_TITLE } from '../../base/follow-of.ts';
+import { useLive } from '../../base/use-live.ts';
+import { known } from '../columns/trail.ts';
 import { Title } from '../glass/parts.tsx';
 import { Pane } from '../glass/pool.tsx';
 import { Worth } from './chart.tsx';
 import {
   Acts,
+  Ahead,
   Answer,
   Anyway,
   Ask,
   Bridge,
-  BridgeAhead,
   Costs,
   Examples,
   Facts,
@@ -25,8 +27,8 @@ import {
   Starts,
   Whose,
 } from './parts.tsx';
-import { useFollow } from './state.ts';
-import { factsOf } from './words.ts';
+import { useFollow, type Follow } from './state.ts';
+import { aheadTitle, factsOf } from './words.ts';
 import './follow.css';
 
 export interface FollowProps {
@@ -43,6 +45,23 @@ export function FollowRoom({ plug, door }: FollowProps): JSX.Element {
       </Pane>
     </main>
   );
+}
+
+/** On a very wide screen a whole answer about a made-up trader stands beside the one that isn't there yet, so that nobody waits for a surprise. */
+function Sample({ follow: f, part }: { follow: Follow; part: FollowPart }): JSX.Element | null {
+  const look = known(useLive(part.example('holder'))),
+    a = look?.state.is === 'ready' ? look.state.answer : null,
+    made: Follow = { ...f, example: 'holder' };
+  return look && a?.between ? (
+    <Pane className="fo-sample">
+      <header className="fo-whose">
+        <Whose follow={made} look={look} />
+      </header>
+      <Answer follow={made} look={look} answer={a} />
+      <Facts of={factsOf(a)} />
+      <Bridge look={look} answer={a} />
+    </Pane>
+  ) : null;
 }
 
 function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => void }): JSX.Element {
@@ -70,7 +89,8 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
         ) : s?.is === 'reading' ? (
           <>
             <Reading look={now} state={s} />
-            <BridgeAhead look={now} soFar={s.soFar} />
+            <Title>{aheadTitle(false)}</Title>
+            <Ahead look={now} />
           </>
         ) : s?.is === 'failed' ? (
           <Failed follow={f} why={s.why} />
@@ -85,12 +105,14 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
             ) : (
               <>
                 {anyway ? <Anyway of={anyway} /> : null}
-                <BridgeAhead look={now} soFar={anyway} yours="Nobody can say" />
+                <Title>{aheadTitle(true)}</Title>
+                <Ahead look={now} over />
               </>
             )}
           </>
         ) : null}
       </Pane>
+      {now && !whole && !f.begins ? <Sample follow={f} part={part} /> : null}
       {whole && now ? (
         <>
           <Pane className="fo-days">

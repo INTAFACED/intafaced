@@ -9,7 +9,7 @@ import type { FollowAnswer } from '../../plug/follow.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { useSize } from '../columns/kit.tsx';
 import { tint, useLook } from '../glass/tone.ts';
-import { day, dollars, rangeWords, shortDay } from './words.ts';
+import { count, day, dollars, rangeWords, shortDay } from './words.ts';
 
 const DAY = 86_400_000;
 /** Round steps for the lines behind it: 100, 200, 250, 500. */
@@ -79,7 +79,7 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
       g.fillRect(left, Math.round(y(v) * k) / k, right - left, hair);
       if (Math.abs(y(v) - base) < 12 || y(v) < 10) continue;
       g.fillStyle = tint('t3', 0.5);
-      g.fillText(`$${Math.round(v).toLocaleString('en-US')}`, 0, y(v) + 3.5);
+      g.fillText(`$${count(Math.round(v))}`, 0, y(v) + 3.5);
     }
     const days = (a.until - a.from) / DAY,
       each = [1, 2, 7, 14, 30].find((n) => days / n <= (right - left) / (phone ? 62 : 78)) ?? 30;

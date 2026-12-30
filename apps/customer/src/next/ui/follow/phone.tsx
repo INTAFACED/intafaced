@@ -7,11 +7,11 @@ import { Pane } from '../phone/pool.tsx';
 import { Worth } from './chart.tsx';
 import {
   Acts,
+  Ahead,
   Answer,
   Anyway,
   Ask,
   Bridge,
-  BridgeAhead,
   Costs,
   Examples,
   Facts,
@@ -26,7 +26,7 @@ import {
   Whose,
 } from './parts.tsx';
 import { useFollow } from './state.ts';
-import { factsOf } from './words.ts';
+import { aheadTitle, factsOf } from './words.ts';
 import './follow.css';
 
 export interface FollowPhoneProps {
@@ -95,13 +95,13 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
         {now && !f.begins ? <Acts key={now.id} follow={f} look={now} /> : null}
       </Pane>
       {now && s?.is === 'reading' && !f.begins ? (
-        <Part name="What will come off it">
-          <BridgeAhead look={now} soFar={s.soFar} />
+        <Part name={aheadTitle(false)}>
+          <Ahead look={now} />
         </Part>
       ) : null}
       {a && !whole && now ? (
-        <Part name="What would have come off it">
-          <BridgeAhead look={now} soFar={anyway} yours="Nobody can say" />
+        <Part name={aheadTitle(true)}>
+          <Ahead look={now} over />
         </Part>
       ) : null}
       {whole && now ? (

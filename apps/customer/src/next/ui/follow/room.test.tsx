@@ -49,7 +49,7 @@ function open(
     nextDoor: live([{ name: 'follow' }]) as NonNullable<Plug['nextDoor']>,
     follow: {
       looks: list,
-      look: (id) => all.get(id) ?? all.values().next().value!,
+      look: (id) => all.get(id) ?? examples.holder,
       example: (one) => examples[one],
       ask,
       forget: async () => ({ ok: true, value: 1 }),

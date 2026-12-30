@@ -6,7 +6,7 @@ import type { CSSProperties, JSX } from 'react';
 import { toPixel } from '../../base/dec.ts';
 import { reach, type WayRow } from './words.ts';
 
-export function Way({ rows, label, waits = false }: { rows: readonly WayRow[]; label: string; waits?: boolean }): JSX.Element {
+export function Way({ rows, label }: { rows: readonly WayRow[]; label: string }): JSX.Element {
   const { least, most } = reach(rows),
     lo = toPixel(least),
     span = toPixel(most) - lo || 1,
@@ -16,7 +16,7 @@ export function Way({ rows, label, waits = false }: { rows: readonly WayRow[]; l
       return { '--a': x, '--b': y } as CSSProperties;
     };
   return (
-    <ol className={`fo-way${waits ? ' waits' : ''}`} aria-label={label} style={{ '--zero': part('0') } as CSSProperties}>
+    <ol className="fo-way" aria-label={label} style={{ '--zero': part('0') } as CSSProperties}>
       {rows.map((r) => (
         <li
           key={r.key}
@@ -34,7 +34,7 @@ export function Way({ rows, label, waits = false }: { rows: readonly WayRow[]; l
               <s style={ends(r.from, r.to)} />
             ) : null}
           </i>
-          <b className="n">{r.says || (waits ? '…' : '')}</b>
+          <b className="n">{r.says}</b>
         </li>
       ))}
     </ol>

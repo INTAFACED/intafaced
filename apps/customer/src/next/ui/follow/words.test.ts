@@ -9,6 +9,7 @@ import {
   factsOf,
   gainWords,
   headOf,
+  heldWords,
   partWords,
   rangeWords,
   reasonsOf,
@@ -59,6 +60,13 @@ describe('both ends', () => {
     expect(rangeWords({ least: '10.999', most: '10.9999' })).toBe('$10.99');
     expect(gainWords({ least: '-0.001', most: '2.999' })).toBe('−$0.01 to +$2.99');
     expect(partWords(strange.between!, '1000')).toBe('+1.4% to +6.7%');
+    expect(partWords({ least: '818.53', most: '827.8' }, '1000')).toBe('−18.2% to −17.3%');
+  });
+  // Catches: money that holding brought in a list of costs as if it had been paid, and the other way round.
+  it('says which way holding went', () => {
+    expect(heldWords('0.2182')).toEqual(['Holding brought you', '+$0.21']);
+    expect(heldWords('-50.129')).toEqual(['Holding cost', '$50.12']);
+    expect(heldWords('0')).toEqual(['Holding cost', '$0']);
   });
   // Catches: a gain in green where the lower end is a loss.
   it('have no colour while one of them is a gain and the other a loss', () => {
@@ -100,7 +108,14 @@ describe('a result that looks impossible', () => {
       expect(rows[0]!.to).toBe(sub(a.began!, a.money));
       expect(a.steps.reduce((sum, one) => add(sum, one.amount), a.began!)).toBe(a.left);
       expect(steps.at(-1)!.to).toBe(sub(a.left!, a.money));
-      steps.forEach((one, i) => expect(one.from).toBe(i ? steps[i - 1]!.to : rows[0]!.to));
+      // Each begins where all before it end, also those that are less than a cent and have no bar.
+      let at = rows[0]!.to;
+      for (const { step, amount } of a.steps) {
+        const bar = steps.find((one) => one.key === step);
+        if (bar) expect(bar.from).toBe(at);
+        else expect(amount).toMatch(/^-?0(\.00\d*)?$/);
+        at = add(at, amount);
+      }
     }
   });
   it('shows no way between them where one to one had used up everything', () => {

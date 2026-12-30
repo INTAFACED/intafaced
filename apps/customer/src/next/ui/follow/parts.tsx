@@ -5,6 +5,8 @@ import { useNow } from '../../base/use-live.ts';
 import type { FollowAnswer, FollowExample, FollowLook, FollowSoFar, FollowState } from '../../plug/follow.ts';
 import { moneyWrong, type Follow } from './state.ts';
 import {
+  aheadOf,
+  aheadTitle,
   apartWords,
   cannotWords,
   certainWords,
@@ -13,6 +15,7 @@ import {
   day,
   dollars,
   headOf,
+  heldWords,
   knownOf,
   lateWords,
   many,
@@ -31,7 +34,6 @@ import {
   usedUp,
   verdictWords,
   waitsWords,
-  wayAhead,
   wayOf,
   type Fact,
 } from './words.ts';
@@ -379,7 +381,11 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
         {step(
           'Their trades',
           trades ? 'now' : 'done',
-          s.at === 'waits' ? waitsWords(s.before) : s.soFar ? many(s.soFar.trades, 'trade') : `${look.terms.days} days of them`,
+          s.at === 'waits'
+            ? waitsWords(s.before)
+            : s.soFar
+              ? `${many(s.soFar.trades, 'trade')}${trades ? ', and now what holding them cost' : ''}`
+              : `${look.terms.days} days of them`,
         )}
         {step(
           'The prices of those moments',
@@ -401,9 +407,18 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
     </div>
   );
 }
-export const BridgeAhead = ({ look, soFar, yours }: { look: FollowLook; soFar: FollowSoFar | null; yours?: string }): JSX.Element => (
-  <Way rows={wayAhead(soFar, look.terms, yours)} label="What comes off what they made" waits />
-);
+export function Ahead({ look, over = false }: { look: FollowLook; over?: boolean }): JSX.Element {
+  return (
+    <dl className="fo-ahead" aria-label={aheadTitle(over)}>
+      {aheadOf(look.terms).map((one) => (
+        <div key={one.step}>
+          <dt>{one.name}</dt>
+          <dd>{one.why}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 export function Failed({ follow: f, why }: { follow: Follow; why: string }): JSX.Element {
   return (
     <div className="fo-answer">
@@ -491,7 +506,7 @@ export function Paid({ answer: a }: { answer: FollowAnswer }): JSX.Element | nul
     ['Bought and sold in all', dollars(a.orders.dollars)],
     ['The exchange’s fees', dollars(a.paid.exchange)],
     ['INTAFACED’s fees', dollars(a.paid.app)],
-    ['Holding cost', dollars(a.paid.funding)],
+    heldWords(a.paid.funding),
     ['Their trades too small for you', count(a.orders.tooSmall)],
     ...(a.enough === null ? [] : [['To copy nine of ten', `from ${dollars(a.enough)}`] as const]),
   ];

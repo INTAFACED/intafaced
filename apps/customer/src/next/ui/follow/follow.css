@@ -62,13 +62,16 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+.glass .fo-sample {
+  display: none;
+}
 .glass .fo-none {
   padding: 18px;
 }
-.glass .fo-hero > .fo-answer {
+.glass :is(.fo-hero, .fo-sample) > .fo-answer {
   padding: 6px 18px 12px;
 }
-.glass .fo-hero > .fo-way {
+.glass :is(.fo-hero, .fo-sample) > .fo-way {
   flex: 1;
   min-height: 150px;
   margin: 6px 18px 12px;
@@ -490,6 +493,36 @@
   border-top: 1px solid var(--hair);
   color: var(--w1);
 }
+:is(.glass, .ph) .fo-ahead {
+  display: grid;
+  color: var(--w3);
+  font-size: 12.5px;
+  line-height: 18px;
+  user-select: text;
+  & dt {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & dd {
+    margin: 0;
+    max-width: 64ch;
+    text-align: start;
+    text-wrap: pretty;
+  }
+}
+.glass .fo-ahead {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  grid-template: repeat(4, minmax(min-content, 1fr)) / auto-flow minmax(0, 1fr);
+  gap: 0 28px;
+  margin: 0 18px 8px;
+  & > div {
+    display: block;
+    padding: 11px 0;
+    border-top: 1px solid var(--hair);
+  }
+}
 :is(.glass, .ph) .fo-chart {
   flex: 1;
   min-height: 0;
@@ -652,6 +685,8 @@
 :is(.glass, .ph) .fo-looks {
   list-style: none;
   & .item {
+    position: relative;
+    overflow: hidden;
     min-height: 42px;
   }
   & [aria-current] {
@@ -670,7 +705,8 @@
     text-align: start;
     color: var(--w1);
   }
-  & small {
+  & .name small {
+    margin: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: 11px;
@@ -678,7 +714,6 @@
     color: var(--w3);
   }
   & .item > .n {
-    position: relative;
     font-weight: 560;
     color: var(--w2);
   }
@@ -691,7 +726,7 @@
   & .item > .n i {
     position: absolute;
     left: 0;
-    bottom: -3px;
+    bottom: 0;
     height: 2px;
     background: rgba(var(--t1), 0.8);
   }
@@ -709,7 +744,16 @@
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.8fr) minmax(0, 0.8fr) 1080px;
     grid-template-rows: auto minmax(0, 1fr) 420px;
   }
-  .glass .fo-side {
+  .glass main.fo:not(.whole) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 620px;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'top top side' 'hero sample side';
+  }
+  .glass main.fo:not(.whole) .fo-sample {
+    grid-area: sample;
+    display: flex;
+  }
+  .glass main.fo.whole .fo-side {
     display: grid;
     grid-template-columns: 1fr 1fr;
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -922,6 +966,16 @@
       inset-block: 0;
       left: calc(var(--a) * 100%);
       width: max(1.5px, calc((var(--b) - var(--a)) * 100%));
+    }
+  }
+  & .fo-ahead {
+    padding: 0 16px 10px;
+    & > div {
+      display: block;
+      padding: 9px 0;
+    }
+    & > div + div {
+      border-top: 1px solid var(--hair);
     }
   }
   & .fo-steps {

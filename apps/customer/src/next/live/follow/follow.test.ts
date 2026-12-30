@@ -25,7 +25,7 @@ function followOf(answers: (call: Call) => ApiResult<unknown> | undefined = () =
     kept = new Map<string, { of: Reading<unknown>; load: () => void }>(),
     tell = (): void => told.forEach((one) => one());
   const usual = ({ method, path }: Call): unknown =>
-    path === '/v1/looks' && method === 'GET' ? { looks: [] } : method === 'DELETE' ? { forgotten: 1 } : EXAMPLES.holder;
+    path === '/v1/looks' && method === 'GET' ? { looks: [] } : path.endsWith('/forget') ? { forgotten: 1 } : EXAMPLES.holder;
   const api = {
     scopedRest: async (module: string, path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
       const call = { module, method: opts.method ?? 'GET', path, body: opts.body };
@@ -107,7 +107,7 @@ it('sends one question about public data, and nothing that trades', async () => 
         again: true,
       },
     },
-    expect.objectContaining({ module: 'follow', path: '/v1/looks/some%2Fone' }),
+    { module: 'follow', method: 'POST', path: '/v1/looks/some%2Fone/forget', body: undefined },
   ]);
   expect(new Set(calls.map((one) => one.module))).toEqual(new Set(['follow']));
 });

@@ -42,7 +42,11 @@ export const gainOf = ({ least, most }: FollowRange, of: Dec): FollowRange => ({
 export const gainWords = (r: FollowRange): string =>
   isOne(r) ? dollars(r.least, true) : `${dollars(r.least, true)} to ${dollars(r.most, true)}`;
 export const partWords = ({ least, most }: FollowRange, of: Dec): string => {
-  const [a, b] = [least, most].map((end) => percent(div(sub(end, of), of, 'floor'), { plus: true }));
+  const [a, b] = [least, most].map((end) => {
+    const made = div(sub(end, of), of, 'floor');
+    // Toward less at both ends, as the dollars beside it: a loss is never shown smaller than it was.
+    return percent(made, { plus: true, up: sign(made) < 0 });
+  });
   return a === b ? a! : `${a} to ${b}`;
 };
 
@@ -120,7 +124,7 @@ const TOOK: Readonly<Record<FollowStep, string>> = {
   limits: 'your own limits',
   later: 'the price moving before your order',
   gap: 'the gap between buyers and sellers',
-  exchange_fee: 'the exchange’s fee',
+  exchange_fee: 'the exchange’s fee, higher than theirs',
   app_fee: 'INTAFACED’s fee',
 };
 /** Where it was a loss of theirs that you didn't share. A cost spares nobody anything, so it isn't here. */
@@ -271,7 +275,7 @@ const STEP = (terms: Pick<FollowTerms, 'delaySeconds'>): Readonly<Record<FollowS
   limits: 'Your own limits',
   later: terms.delaySeconds === 0 ? 'The price of the same moment' : `Being ${late(terms.delaySeconds)} later`,
   gap: 'Gap between buy and sell',
-  exchange_fee: 'The exchange’s fee',
+  exchange_fee: 'Exchange fee above theirs',
   app_fee: 'INTAFACED’s fee',
 });
 export const STEPS: readonly FollowStep[] = ['not_followed', 'start', 'small', 'limits', 'later', 'gap', 'exchange_fee', 'app_fee'];
@@ -321,22 +325,30 @@ export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds'>)
   }
   return rows;
 }
-/** Without a result: what they made if that is known, and the names of all that comes off it. `yours`: what stands in place of the result. */
-export function wayAhead(soFar: FollowSoFar | null, terms: Pick<FollowTerms, 'delaySeconds'>, yours = ''): readonly WayRow[] {
-  const theirs = soFar?.trader.onYourMoney ?? null,
-    names = STEP(terms);
-  return [
-    {
-      key: 'theirs',
-      name: 'Their result',
-      from: '0',
-      to: theirs ?? '0',
-      says: theirs === null ? '' : signed(theirs),
-      tone: theirs === null ? '' : toneOf(theirs),
-    },
-    ...STEPS.map((step): WayRow => ({ key: step, name: names[step], from: '0', to: '0', says: '', tone: '' })),
-    { key: 'yours', name: 'Your result', from: '0', to: '0', says: yours, tone: '' },
-  ];
+/** What comes off a trader's result before it is yours, and why, for whoever waits or can't be told how much it was. */
+export const aheadTitle = (over: boolean): string => `What ${over ? 'would have come' : 'comes'} off their result before it is yours`;
+export function aheadOf(terms: FollowTerms): readonly { readonly step: FollowStep; readonly name: string; readonly why: string }[] {
+  const names = STEP(terms),
+    WHY: Readonly<Record<FollowStep, string>> = {
+      not_followed: 'Coins they hold, and markets that can’t be read here. It counts for them and never for you.',
+      start:
+        terms.atStart === 'join'
+          ? 'You join the trades they are in on your first day, at the price of that day and not at theirs.'
+          : 'Trades they are already in on your first day. You wait for their next ones.',
+      small: 'With less money than theirs, some of their orders come out smaller than the exchange takes.',
+      limits:
+        terms.size === 'theirs'
+          ? 'You set none: your trades are as large beside your money as theirs are beside theirs.'
+          : `At most ${dollars(terms.money)} in each market, so one bad trade of theirs can’t take everything.`,
+      later:
+        terms.delaySeconds === 0
+          ? 'You buy in the same second, and even then the price is only known from one minute to the next.'
+          : 'They were first. By the time your order arrives, the price has moved, often against you.',
+      gap: 'You buy a little above the price and sell a little below it, each time.',
+      exchange_fee: 'You pay the full rate on every order, won or lost. Whoever trades a lot pays less.',
+      app_fee: 'Ours, on every order. The trader gets nothing of it.',
+    };
+  return STEPS.map((step) => ({ step, name: names[step], why: WHY[step] }));
 }
 /** The lowest and the highest place in the picture, with zero in it. */
 export function reach(rows: readonly WayRow[]): FollowRange {
@@ -346,13 +358,14 @@ export function reach(rows: readonly WayRow[]): FollowRange {
 
 // ---------------------------------------------------------------- while it is read
 
-const USUAL_MS = 6 * 60_000;
+/** Minutes that real traders took: few for one on a few markets, many for one on many. */
+const USUAL = { least: 3, most: 10 };
 export const tookWords = (ms: number, before: number): string =>
   before > 0
-    ? 'Each look usually takes 2 to 6 minutes, and they go one after the other.'
-    : ms > USUAL_MS
+    ? `They are read one after the other, so this one can take ${count((before + 1) * USUAL.most)} minutes.`
+    : ms > USUAL.most * 60_000
       ? 'It is taking longer than most.'
-      : 'It usually takes 2 to 6 minutes.';
+      : `It usually takes ${USUAL.least} to ${USUAL.most} minutes.`;
 export const clockOf = (ms: number): string => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -413,6 +426,9 @@ export function rowWords(r: FollowRow): { readonly says: string; readonly tone: 
   if (!r.short?.between) return { says: 'Nobody can say', tone: '' };
   return { says: rangeWords(r.short.between), tone: r.short.verdict === 'more' ? 'up' : r.short.verdict === 'less' ? 'down' : '' };
 }
+/** What holding brought (above zero) or took. A cost and an income never share a name. */
+export const heldWords = (funding: Dec): readonly [string, string] =>
+  sign(funding) > 0 ? ['Holding brought you', signed(funding)] : ['Holding cost', size(funding)];
 export const QUIET = 'This only reads what is public. Nothing here follows anybody or sends an order.';
 /** The whole answer as somebody passes it on, with what it can't say. The address stays out: whom they look at is their business. */
 export const toldWords = (a: FollowAnswer): string => [...a.says, ...(a.unknown[0] ? [a.unknown[0]] : [])].join('\n');
