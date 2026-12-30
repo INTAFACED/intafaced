@@ -543,6 +543,12 @@ contract AccountKeeperTest is KeeperKit {
         _yes(shop, _friendsSay(0, 1, fresh, deadline, good));
     }
 
+    // Catches: the last second a friend may sign for being refused, though every page and the service say that it counts.
+    function test_a_friend_may_sign_for_seven_days() public {
+        uint256 deadline = block.timestamp + 7 days;
+        _yes(shop, _friendsSay(0, 1, fresh, deadline, keeper.recoverDigest(safe, fresh, false, deadline)));
+    }
+
     // Catches: a digest that leaves out the account, the contract, the network, the number of the claim or what kind it is. A guardian's wallet shows these.
     function test_what_a_guardian_signs_is_exactly_this() public {
         _yes(shop, _recover(fresh)); // so that the number isn't the one of an account that nobody made
