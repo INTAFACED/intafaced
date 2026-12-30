@@ -163,3 +163,21 @@ it('names the same minute in the room’s own line', () => {
   expect(box.querySelector('.feed')!.textContent).toBe(`Offline, prices of ${clockTime(last)}`);
   page.end();
 });
+
+// Catches: on the beta, 20 seconds offline, "prices of 00:57" in the slim head and "00:58" under the price. A last price still came in after the
+// connection went, and only what was drawn again for another reason told its time.
+it('names one minute everywhere when a last price still comes in offline', () => {
+  const page = draw(
+    <>
+      <PhoneCoin id="BTC" at={0} />
+      <CoinSlim id="BTC" />
+    </>,
+  );
+  net(false);
+  const last = NOON + MIN;
+  vi.setSystemTime(last);
+  page.set({ is: 'known', value: figures, at: last });
+  const words = `Offline, prices of ${clockTime(last)}`;
+  expect([...box.querySelectorAll('.c-aged')].map((one) => one.textContent)).toEqual([words, words]);
+  page.end();
+});
