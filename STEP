@@ -1,4 +1,5 @@
-await page.getByRole('tab',{name:'People'}).click(); await page.waitForTimeout(3000);
+await page.locator('.pay-list button').filter({hasText:/Your link/}).first().click(); await page.waitForTimeout(2500);
 const read = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ').replace(/https?:\/\/\S+/g,'[link]');
-let x = await read(); print(x.slice(x.indexOf('Between you'), x.indexOf('Between you')+300));
-print(await page.locator('.pay-list button').allInnerTexts().then(a=>a.map(s=>s.replace(/\s+/g,' '))));
+await page.getByRole('button',{name:'Take back',exact:true}).click(); await page.waitForTimeout(1500);
+let x = await read(); print('ASKS', x.slice(x.lastIndexOf('Back '), x.lastIndexOf('Back ')+500)); print((await kit.pressable(page)).slice(-150));
+await t.snap('a-takeback-ask');
