@@ -1,5 +1,5 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:/^Follow the trend/}).click(); await t.draws(5);
-await t.snap('08-idea');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200));
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' || ').slice(0,600));
+await page.getByRole('button',{name:'Read it back to me'}).click(); await t.draws(8);
+await t.snap('09-readback');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(4).join(' || ').slice(0,300));
