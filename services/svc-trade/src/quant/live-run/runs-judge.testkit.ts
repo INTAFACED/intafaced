@@ -510,7 +510,9 @@ export class RunsJudge {
     this.must(on.length === 0, `everything is said to be off, and ${on.map((one) => short(one.run_id)).join()} is on`);
     const comes = late.filter((one) => openingOf(one) !== null && this.of.mayArrive(one));
     this.must(comes.length === 0, `everything is said to be off, and ${comes.map(keyOf).join()} is on its way`);
-    for (const one of all.filter((over) => over.wants_flat || over.permission === 'revoked'))
+    // What is open on an account belongs to the last one that traded there.
+    const last = new Map(all.filter((one) => one.started_at !== null).map((one) => [one.place, one]));
+    for (const one of [...last.values()].filter((over) => over.wants_flat || over.permission === 'revoked'))
       this.must((await this.open(one.place)).length === 0, `everything is said to be off, and ${short(one.run_id)} still holds something`);
     for (const one of all.filter(({ run_id: id }) => unread.includes(id)))
       this.must(
