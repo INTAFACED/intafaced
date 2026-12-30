@@ -51,6 +51,7 @@ export const NO_SERVICES = new Set([
   '@intafaced/svc-partner-desk',
   '@intafaced/svc-payout-desk',
   '@intafaced/svc-personal-pay',
+  '@intafaced/svc-strategy-lab',
   '@intafaced/svc-trader-record',
   '@intafaced/svc-ws',
   '@intafaced/telemetry',

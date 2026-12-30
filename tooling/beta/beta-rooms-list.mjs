@@ -8,17 +8,30 @@ const { stack, chain } = slotPorts(BETA_SLOT);
 const here = (port) => `http://127.0.0.1:${port}`;
 
 /**
- * The beta's own test fee account. It is written down in one place, where svc-trade reads it too. Should that be gone, it is blank and the room
- * says so: the front of the whole beta reads this list as well, and it has to start.
+ * One of the beta's TEST values, which are written down in one place each. Should that be gone, it is blank and the room says so: the front of the
+ * whole beta reads this list as well, and it has to start.
  */
-const testValue = (name) => {
+const testValue = (service, name) => {
   try {
-    const file = new URL('../profiles/test-owner-values/trade.json', import.meta.url);
+    const file = new URL(`../profiles/test-owner-values/${service}.json`, import.meta.url);
     return JSON.parse(fs.readFileSync(file, 'utf8')).values[name].value;
   } catch {
     return '';
   }
 };
+
+/** The practice exchange on this machine. What knows its port is asked in the same careful way: without it the room says what is blank. */
+const practiceExchange = await (async () => {
+  try {
+    const [{ slotPorts }, { BETA_SLOT }] = await Promise.all([
+      import('../scripts/local-test-facts.mjs'),
+      import('../scripts/stack-rule.mjs'),
+    ]);
+    return `http://127.0.0.1:${slotPorts(BETA_SLOT).stack['test-venue']}`;
+  } catch {
+    return '';
+  }
+})();
 
 /**
  * The services that stand beside the app on the beta, each a process of its own. The front (beta-front.mjs), the app's front door and what
@@ -143,7 +156,7 @@ const EVERY_ROOM = [
     settings: {
       PARTNER_DESK_PRACTICE: 'on',
       VENUE_WEIGHT_PER_MINUTE: '700',
-      PARTNER_DESK_BUILDER_ADDRESS: testValue('TRADE_USER_VENUE_BUILDER_ADDRESS'),
+      PARTNER_DESK_BUILDER_ADDRESS: testValue('trade', 'TRADE_USER_VENUE_BUILDER_ADDRESS'),
       // 0.025%, in tenths of a basis point.
       PARTNER_DESK_APP_FEE_TENTHS_BP: '25',
       PARTNER_DESK_LEADER_SHARE_MAX: '60000',
@@ -186,7 +199,12 @@ const EVERY_ROOM = [
     connections: 3,
     heapMb: 512,
     reaches: [],
-    settings: {},
+    settings: {
+      // The practice exchange beside it, the one program here that reads the real market (`/past/` in packages/venue-practice/src/past-door.ts).
+      LAB_HISTORY_URL: practiceExchange,
+      LAB_APP_FEE_BPS: testValue('lab', 'LAB_APP_FEE_BPS'),
+      LAB_APP_FEE_LABEL: testValue('lab', 'LAB_APP_FEE_LABEL'),
+    },
   },
   {
     name: 'people-pay',
