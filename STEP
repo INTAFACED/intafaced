@@ -1,7 +1,4 @@
-await page.getByRole('button',{name:'Pay again anyway'}).click(); await kit.wait(2500);
-await globalThis.__hold();
-const seen = []; let t0 = Date.now();
-await page.getByRole('button',{name:'Back',exact:true}).first().click({timeout:3000}).catch(()=>{});
-await globalThis.__form();
-for (let i=0;i<14;i++){ const x = await page.locator('body').innerText(); seen.push(`${((Date.now()-t0)/1000).toFixed(1)}s form=${(x.match(/\$[\d,.]+ in your wallet/g)||[]).join(';')} tile=${(x.match(/\nDollars\n(\$[\d,.]+)\nEthereum/)||[])[1]}`); await kit.wait(1000); }
-print(seen.join('\n'));
+const p = globalThis.__p, tp = globalThis.__tp; await p.bringToFront(); await p.reload(); await kit.wait(12000);
+const goMoney = async (pg) => { await pg.getByRole('tab',{name:'Money'}).or(pg.getByRole('button',{name:'Money',exact:true})).or(pg.getByRole('link',{name:'Money'})).first().click(); await kit.wait(2500); };
+await goMoney(p); await globalThis.__fill(p, '5'); print('LATER $5: ' + await globalThis.__sheet(p)); await tp.snap('runs-later');
+print((await p.locator('button:visible').allInnerTexts()).filter(x=>/pay again|hold|check/i.test(x)).join(' | ').replace(/\s+/g,' '));
