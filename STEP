@@ -1,3 +1,2 @@
-// A repeat that is stopped: what it says, and how long it takes.
-await P.form(t, { amount: '3', every: 'Every week' }); await P.till(t, /gets/); const any = t.page.getByRole('button', { name: 'Pay again anyway' }); if (await any.count()) await any.click(); await P.hold(t); await P.till(t, /Not due yet/); await kit.wait(8000);
-await t.page.locator('.pay-mac').getByRole('button', { name: /^Stop/ }).last().click(); P.stopped = Date.now(); print('stopping:', (await P.till(t, /Being stopped|Stopping/)).slice(0, 330)); await kit.wait(3000); print(await P.says(t)); await t.snap('stopping');
+let y = ''; for (const end = Date.now() + 80000; Date.now() < end; await kit.wait(1000)) { y = await P.says(t).catch(() => ''); if (/Stopped, nothing left|Over/.test(y)) break; }
+print(Math.round((Date.now() - P.stopped) / 1000), 's:', y.slice(0, 200)); await t.snap('stopped');
