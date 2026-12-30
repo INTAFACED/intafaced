@@ -2583,7 +2583,9 @@ describe(`${SEEDS.length} random rounds, the last from seed ${SEEDS.at(-ROUNDS)}
         localStorage.clear();
         const b = browser({ permits: true }),
           ask = anyAsk(r),
-          sleeps = r.whole(1, 24);
+          sleeps = r.whole(1, 24),
+          // Now and then nobody ends anything, whatever the dice say: then the order goes on after all. Without enough of those the rest would prove little.
+          quiet = sleeps % 6 === 1;
         let [moment, ready] = [0, false];
         let wakes: (() => void) | null = null;
         const [two, three] = [b.tab(2), b.tab(3)],
@@ -2605,7 +2607,7 @@ describe(`${SEEDS.length} random rounds, the last from seed ${SEEDS.at(-ROUNDS)}
         let ended = false;
         for (let n = r.whole(1, 4); n > 0; n -= 1) {
           for (const s of others) s.mine.set(b.now());
-          const what = r.one([
+          const picked = r.one([
             'ends',
             'both end',
             'signs out',
@@ -2614,6 +2616,7 @@ describe(`${SEEDS.length} random rounds, the last from seed ${SEEDS.at(-ROUNDS)}
             'orders',
             'a pause',
           ] as const);
+          const what = quiet && picked !== 'orders' ? 'a pause' : picked;
           if (what === 'ends' || what === 'both end') {
             const said = Promise.all((what === 'ends' ? [r.one([two, three])] : others).map((s) => s.it.allow('nothing')));
             await b.passes(20_000);
