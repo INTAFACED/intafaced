@@ -1,19 +1,8 @@
 await page.unrouteAll({behavior:'ignoreErrors'});
 if (await page.getByRole('button',{name:/^Done/}).count()) await page.getByRole('button',{name:/^Done/}).click();
-await kit.wait(1000);
-await t.long('ETH', 100, { stop: false, send: false }).catch(e=>print(e.message.slice(0,300)));
 await kit.wait(1500);
-print((await page.getByRole('dialog').allInnerTexts()).join(' ').replace(/\s+/g,' ').slice(0,300));
-let h=null;
-await page.route((u)=>u.pathname.endsWith("/venue/submit"), async (route) => { if (!h) h = await t.holdBack('orders/open', { fail: 503 }); await route.fallback(); });
-await page.getByRole('button',{name:/^Confirm buy/}).click();
-const seen=[]; const t0=Date.now();
-const read = async () => { const x=(await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,260); if (x!==seen.at(-1)?.x) seen.push({s:Math.round((Date.now()-t0)/1000),x}); };
-while (Date.now()-t0<20000 && !/Receipt|Declined/.test(seen.at(-1)?.x??'')) { await read(); await kit.wait(300); }
-await kit.wait(5000); await read(); await t.snap('nostop-failing');
-print('armed', !!h, h ? await h.letGo().catch(e=>e.message) : '');
-const t1=Date.now();
-while (Date.now()-t1<17000) { await read(); await kit.wait(500); }
-await t.snap('nostop-after');
-for (const q of seen.slice(1)) print(q.s+'s', q.x||'(no dialog)');
-print(kit.bookLine(await kit.venueBook(user)));
+await page.getByRole('button',{name:'Reverse',exact:true}).last().click();
+await kit.wait(2500);
+const r = page.getByRole('dialog').last();
+print((await r.innerText()).replace(/\s+/g,' ').slice(0,700));
+print('buttons', JSON.stringify(await r.getByRole('button').allInnerTexts()));
