@@ -45,6 +45,23 @@ export interface Begun extends Kept {
 /** What the first answers didn't say yet. They stay as they were given, and still open. */
 const LATER: Partial<FollowAnswer> = { inBitcoin: null, unsure: [], forcedAt: null };
 
+/**
+ * An answer from before it was told what each gain rests on. Nobody established that then, so nothing in it is a sure gain any more.
+ */
+function opened(kept: object): FollowAnswer {
+  const all: Record<string, unknown> = { ...LATER, ...kept };
+  const rows = (name: 'delays' | 'starts'): object[] => (Array.isArray(all[name]) ? all[name] : []);
+  const isOld = [...rows('delays'), ...rows('starts')].some((row) => !('gain' in row));
+  if (!isOld) return answerSchema.parse(all);
+  const unsure = (name: 'delays' | 'starts') => rows(name).map((row) => ({ ...row, gain: false }));
+  return answerSchema.parse({
+    ...all,
+    delays: unsure('delays'),
+    starts: unsure('starts'),
+    verdict: all.verdict === 'more' ? 'unclear' : all.verdict,
+  });
+}
+
 const plain = (value: unknown): postgres.JSONValue => JSON.parse(JSON.stringify(value));
 
 /** All that is kept. Every question about a look or a trader names the person, so nobody meets another one's. */
@@ -244,7 +261,7 @@ export class Store {
           row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn FROM looks WHERE state = 'reading' AND quick = ${row.quick}) o WHERE o.id = ${row.id})`;
       before = n;
     }
-    const answer = row.answer === null ? null : answerSchema.parse({ ...LATER, ...Object(row.answer) });
+    const answer = row.answer === null ? null : opened(Object(row.answer));
     return {
       id: row.id,
       address: row.address,
@@ -265,7 +282,10 @@ export class Store {
                       : 'Reading the prices of that time.',
             }
           : null,
-      soFar: row.so_far !== null && (row.state === 'reading' || answer?.verdict === 'cannot') ? soFarSchema.parse(row.so_far) : null,
+      soFar:
+        row.so_far !== null && (row.state === 'reading' || answer?.verdict === 'cannot')
+          ? soFarSchema.parse({ madeSince: Object(row.so_far).from, ...Object(row.so_far) })
+          : null,
       why: row.why,
       answer,
       askedAt: row.asked_at.toISOString(),

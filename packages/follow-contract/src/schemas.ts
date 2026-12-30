@@ -103,19 +103,29 @@ export const assumedNames = [
   'loss_looked_at_hourly',
 ] as const;
 
-/** Why nobody is told for sure. Each of them stands in `unknown` too, with its words. */
+/**
+ * What a gain rests on, and nobody could establish. With one of these it is never told as a gain. Each of them stands in `unknown` too, with its words.
+ */
 export const unsureNames = [
   /** The exchange closed everything on the way, or may have. */
   'forced',
   'funding',
   /** Trades on a market the exchange has closed since. */
   'market_gone',
+  /** More than a small part of what they traded was where nobody can follow here: coins, or another list of markets. */
+  'markets_left_out',
+  /** On some of their markets each position has money of its own, and it can be gone alone. */
+  'own_margin',
   'missing_trades',
   'no_price',
   /** What was open at the end was closed at a price from hours before. */
   'prices_end',
+  /** Which money stood behind their futures, or how much of it there was when they opened a position. */
+  'their_money',
   /** The same person has other accounts there. */
   'sub_accounts',
+  /** So few finished trades that it may just as well be luck. */
+  'few_trades',
 ] as const;
 
 export const unknownNames = [
@@ -124,14 +134,10 @@ export const unknownNames = [
   'reasons',
   'future',
   'depth',
-  'markets_left_out',
   'history_cut',
   'coarse_prices',
   'gap_unknown',
-  'few_trades',
   'their_result',
-  /** How much money they had when they opened a position: money came or left, and nothing says when. */
-  'their_money',
   /** How deep it fell between two looks. */
   'falls_between',
 ] as const;
@@ -143,18 +149,18 @@ export const answerSchema = z.object({
   from: instantSchema,
   until: instantSchema,
   /**
-   * `more` and `less`: whether the follower ends with more or less than they had, with every price of the delay at its best and at its worst alike.
-   * `unclear`: the delay decides it, a size that nobody knows (`guessed`), or one of `unsure`. `cannot`: nobody can say, and `left` is null.
+   * `more`: a gain, with every price of the delay at its worst, and everything it rests on is established. Only then anything here may look like a
+   * gain. `less`: a loss, with every price at its best. `unclear`: neither of them. `cannot`: nobody can say, and `left` is null.
    */
   verdict: z.enum(['more', 'less', 'unclear', 'cannot']),
-  /** Why nobody is told for sure that it was a gain. With one of these it is never `more`. */
+  /** Why nobody is told for sure that it was a gain. */
   unsure: z.array(z.enum(unsureNames)),
   cannot: z.enum(cannotNames).nullable(),
   /** The answer in plain sentences, the most important first. */
   says: z.array(z.string()),
   money: amount,
   left: amount.nullable(),
-  /** The least and the most, by the worst and the best price each order can have got and by the sizes nobody knows. Never show `left` without them. */
+  /** The least and the most, by the worst and the best price each order can have got and by all that nobody knows. Never show `left` without them. */
   between: z.object({ least: amount, most: amount }).nullable(),
   trader: z.object({
     /** What they made themselves by the exchange's own record, as a part of what they had. Null: it doesn't say. */
@@ -189,10 +195,10 @@ export const answerSchema = z.object({
   stoppedAt: instantSchema.nullable(),
   /** When the exchange closed everything by force. */
   forcedAt: instantSchema.nullable(),
-  /** The same with other delays. */
-  delays: z.array(z.object({ seconds: count, left: amount, least: amount })),
+  /** The same with other delays. `least`: at worst, at any moment up to that delay. `gain`: a sure one. */
+  delays: z.array(z.object({ seconds: count, left: amount, least: amount, gain: z.boolean() })),
   /** The same, begun on other days of that time. */
-  starts: z.array(z.object({ from: instantSchema, left: amount, least: amount })),
+  starts: z.array(z.object({ from: instantSchema, left: amount, least: amount, gain: z.boolean() })),
   /** With this much at the start nine of ten trades that opened or added were copied: tried with the same sum. Null: no such amount was found. */
   enough: amount.nullable(),
   /** Day by day what they had, and what the same money in Bitcoin was worth at that moment. Null or absent: its price of then is gone. */
@@ -211,8 +217,10 @@ export const soFarSchema = z.object({
   trades: count,
   markets: count,
   lastTradeAt: instantSchema.nullable(),
-  /** As in the answer. */
+  /** As in the answer. Where so little of their trades is known that there will be none, it tells of all the time that was asked for. */
   trader: answerSchema.shape.trader,
+  /** Since when `trader` counts. */
+  madeSince: instantSchema,
 });
 export type SoFar = z.infer<typeof soFarSchema>;
 

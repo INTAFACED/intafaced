@@ -22,7 +22,7 @@ async function look(past: Past, n: number): Promise<Look> {
   }
   const { tape, gapsUnknown } = tapeOf(past.reading, markets, bars);
   const bitcoin = holder().bars('BTC', { barMs: BAR_MS['1h'], startMs: sum.fromMs - BAR_MS['1h'], endMs: UNTIL });
-  const got = await answer(tape, sum, { delaysMs: DELAYS_MS });
+  const got = await answer(tape, sum, { delaysMs: DELAYS_MS, isWhole: true });
   return {
     id: `00000000-0000-4000-8000-00000000000${n}`,
     address: `0x${String(n).repeat(40)}`,

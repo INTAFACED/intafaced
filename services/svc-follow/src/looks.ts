@@ -1,5 +1,5 @@
 import type { FollowAnswer, Terms } from '@intafaced/follow-contract';
-import { answer, DAY_MS, HOUR_MS } from '@intafaced/follow-sum';
+import { answer, DAY_MS, HOUR_MS, untoldDays, type Run } from '@intafaced/follow-sum';
 import type { Amount } from '@intafaced/ledger-client/money';
 import { answerOf, cannotAnswer, hasOthers, isTold, settledAnswer, soFarOf, sumTerms } from './answer.js';
 import { SourceError, type AccountReading, type BarReading, type MarketReading, type Source } from './source.js';
@@ -262,9 +262,12 @@ export class Looks {
       await store.progress(look.id, 40 + Math.floor((55 * (at + 1)) / wanted.length));
     }
     const bitcoin = await this.bars({ coin: 'BTC', bar: '1h', fromMs: terms.fromMs - 3 * HOUR_MS, untilMs: terms.untilMs }, look);
-    const { tape, gapsUnknown } = tapeOf(reading, markets, bars);
-    const got = await answer(tape, terms, { delaysMs: DELAYS_MS, pause, isPartOnly: hasOthers(reading) });
-    await this.done(look, { answer: answerOf(got, { tape, reading, terms: look.terms, sum: terms, gapsUnknown, bitcoin }), readAt });
+    const { tape: first, gapsUnknown } = tapeOf(reading, markets, bars);
+    const told = await this.rates(look, kept, await untoldDays(first, terms, { delaysMs: DELAYS_MS, pause }));
+    if (told === undefined) return;
+    const { tape } = tapeOf(told, markets, bars);
+    const got = await answer(tape, terms, { delaysMs: DELAYS_MS, pause, isWhole: !hasOthers(told) });
+    await this.done(look, { answer: answerOf(got, { tape, reading: told, terms: look.terms, sum: terms, gapsUnknown, bitcoin }), readAt });
   }
 
   /** Another question about the same trader that waited goes on at once. */
@@ -315,13 +318,21 @@ export class Looks {
     return rows;
   }
 
-  /** Where their own payments don't tell what an hour cost, the rate for everybody does. Undefined: the look was deleted meanwhile. */
-  private async rates(
-    look: Waiting,
-    { reading, ...span }: Pick<First, 'reading' | 'fromMs' | 'untilMs'>,
-  ): Promise<AccountReading['rates'] | undefined> {
-    const rows: AccountReading['rates'] = [];
-    for (const read of ratesFor(reading, span)) {
+  /**
+   * Where their own payments don't tell what an hour cost whoever follows, the rate for everybody does. Which hours those are shows only once the
+   * prices are there. Undefined: the look was deleted meanwhile.
+   */
+  private async rates(look: Waiting, kept: Kept, untold: Run['untold']): Promise<AccountReading | undefined> {
+    // Of a day whose rates are there already, something else is missing, and no second reading tells it.
+    const known = new Set(kept.reading.rates.map(({ coin, atMs }) => `${coin} ${Math.floor(atMs / DAY_MS)}`));
+    const reads = ratesFor(
+      untold.filter(({ coin, dayMs }) => !known.has(`${coin} ${dayMs / DAY_MS}`)),
+      kept,
+    );
+    if (reads.length === 0) return kept.reading;
+    if (look.quick) throw new NeedsReading();
+    const rows = [...kept.reading.rates];
+    for (const read of reads) {
       if (!(await this.options.store.isWanted(look.id))) return undefined;
       this.asks += 1;
       const got = await this.during(look, (signal) => this.options.source.rates(read, signal)).catch((error: unknown) => {
@@ -331,7 +342,9 @@ export class Looks {
       });
       rows.push(...got);
     }
-    return rows;
+    const reading = { ...kept.reading, rates: rows };
+    await this.options.store.keep(look, { ...kept, reading });
+    return reading;
   }
 
   /** Null: the first part has settled it already, or nobody wants it any more. */
@@ -351,9 +364,7 @@ export class Looks {
     const funding = await this.funding(look, { reading, fromMs, untilMs });
     // Nobody wants it any more.
     if (funding === undefined) return null;
-    const rates = await this.rates(look, { reading: { ...reading, funding }, fromMs, untilMs });
-    if (rates === undefined) return null;
-    const kept: Kept = { fromMs, untilMs, readAt: new Date(now), reading: { ...reading, funding, rates } };
+    const kept: Kept = { fromMs, untilMs, readAt: new Date(now), reading: { ...reading, funding } };
     await store.keep(look, kept);
     await store.progress(look.id, 40);
     return kept;

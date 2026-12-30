@@ -46,6 +46,10 @@ const history = (all: readonly RealFill[], { newest, most, keeps = all.length }:
     states: async () => [{ list: '', token: 0, worth: 0n, positions: [], atMs: END }],
     role: async () => ({ is: 'account' }),
     others: async () => [],
+    marginMoves: async () => [],
+    money: async () => 'by list',
+    spot: async () => [],
+    coins: async () => ({ prices: new Map(), pairs: new Map(), named: new Map() }),
   };
   return { asked, reads };
 };
