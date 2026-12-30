@@ -1,5 +1,4 @@
 /** What happened, line by line and day by day. A press opens a line where it stands, with everything that led to it. */
-import { numberWords } from '../columns/locale.ts';
 import {
   memo,
   startTransition,
@@ -13,6 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { dayResult, fillPrice } from '../../base/activity-amounts.ts';
 import { isZero } from '../../base/dec.ts';
 import type { Dec, Known, Trade } from '../../plug.ts';
 import type { ActivityAsk, Day, Drawn, Line } from '../../plug/money.ts';
@@ -56,10 +56,7 @@ const wordsOf = (l: Line, trade?: Trade): ReactNode => {
         <small>
           {more
             ? `for ${more}`
-            : plain(l.more!).replace(
-                /^([\d.,]+) at ([\d.]+)$/,
-                (_, a: string, p: string) => `${many(a)} at ${numberWords(Number(p), { maximumFractionDigits: 6 })}`,
-              )}
+            : plain(l.more!).replace(/^([\d.,]+) at ([\d.]+)$/, (_, a: string, p: string) => `${many(a)} at ${fillPrice(p)}`)}
         </small>
       ) : null}
     </>
@@ -118,10 +115,14 @@ export function List({
     sums = a?.sums,
     /** What the picked days made is what the calendar says of them, to the cent. */
     made = useMemo(() => {
+      if (text && !look.market && look.kind === 'all' && sums && a?.lines.length && !a.more) {
+        const first = keyDay(a.lines[0]!.at);
+        if (first === keyDay(a.lines.at(-1)!.at)) return dayResult(sums.earned, days.get(first));
+      }
       if (!look.span || look.market || text || look.kind !== 'all') return sums?.earned ?? null;
       const { from, to } = look.span;
       return madeIn([...days.values()].filter((d) => d.at >= from && d.at < to)).made;
-    }, [look.span, look.market, look.kind, text, days, sums]);
+    }, [look.span, look.market, look.kind, text, days, sums, a]);
   const rows = useMemo(() => rowsOf(a?.lines ?? [], look.kind === 'funding' ? 'hour' : 'day', a?.more).map(rowOf), [a, look.kind]),
     /** Lines that stand together count as one, so who sees all of them hears a number only when the last one is read. */
     count = a?.more ? (sums?.lines ?? null) : rows.length,
@@ -274,6 +275,7 @@ export function List({
           <OneRow
             key={r.key}
             r={r}
+            day={g.rows.length === 1 && !look.market && (look.kind === 'all' || look.kind === 'trades') ? d : undefined}
             loose={loose}
             on={open === r.key}
             trade={r.line?.trade ? byId.get(r.line.trade) : undefined}
@@ -446,12 +448,14 @@ function Funding({ of }: { of: readonly Line[] }): JSX.Element {
 }
 const OneRow = memo(function OneRow({
   r,
+  day: alone,
   on,
   trade,
   loose,
   part,
 }: {
   r: Row;
+  day: Day | undefined;
   on: boolean;
   /** One fill of several: it says what it did itself. */ part: boolean;
   /** No day stands above it, so the line says its own. */ loose: boolean;
@@ -482,7 +486,8 @@ const OneRow = memo(function OneRow({
       shines.current = false;
       lamp.light(null);
     },
-    sum: Dec | null = l ? madeBy(l, trade, part) : summed(r.all!);
+    result = l ? madeBy(l, trade, part) : summed(r.all!),
+    sum: Dec | null = !l || l.what === 'funding' || l.what === 'trade' ? dayResult(result, alone) : result;
   const dollars = c?.usd ? cash(c.usd) : !sum ? (l ? '' : 'not known') : l ? listed(l.what, sum, l.what !== 'transfer') : cash(sum, true),
     figure = (l ? inCoin(l) : null) ?? dollars,
     colour = c?.usd || (l && (l.what === 'transfer' || l.what === 'withdrawal')) ? '' : tone(l?.coin ?? sum);

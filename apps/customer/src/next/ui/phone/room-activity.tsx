@@ -1,12 +1,13 @@
 /** Phone Activity room: daily PnL bars and chronological journal. */
 import { dateWords, numberWords } from '../columns/locale.ts';
 import { memo, startTransition, useEffect, useMemo, useState, type JSX } from 'react';
+import { dayResult } from '../../base/activity-amounts.ts';
 import { isZero } from '../../base/dec.ts';
 import { closedParts, noneEnded, tradeHistory } from '../../base/ended.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Trade } from '../../plug.ts';
-import type { ActivityAsk, Line as Told } from '../../plug/money.ts';
+import type { ActivityAsk, Day, Line as Told } from '../../plug/money.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
 import { booked, madeIn } from '../columns/cents.ts';
 import { paidOn, rowsOf } from '../columns/happened.ts';
@@ -86,7 +87,7 @@ export function ActivityRoom(): JSX.Element {
   }
   const own = what === 'all' || what === 'trades',
     /** What each day came to, as the engine says it: its lines leave out what a transfer cost, and those of trades the funding too. */
-    made = useMemo(() => new Map((kept?.days ?? []).map((d) => [new Date(d.at).toDateString(), d.cents])), [kept]);
+    made = useMemo(() => new Map((kept?.days ?? []).map((d) => [new Date(d.at).toDateString(), d])), [kept]);
   // A hundred payments of funding may be one line: it reads on until there are as many lines as were asked for.
   useEffect(() => {
     if (many >= 40) return;
@@ -167,11 +168,9 @@ export function ActivityRoom(): JSX.Element {
       {by.map((d, i) => {
         const whole = !(cut && i === by.length - 1),
           // Until the day's own figure is read, no other one stands in its place. Only funding is the sum of its lines, once all of them are here.
-          sum = own
-            ? made.get(new Date(d.rows[0]!.at).toDateString())
-            : what === 'funding' && whole
-              ? summed(d.rows.flatMap((r) => r.of))
-              : null;
+          booked = own ? made.get(new Date(d.rows[0]!.at).toDateString()) : undefined,
+          alone = whole && d.rows.length === 1 ? booked : undefined,
+          sum = own ? booked?.cents : what === 'funding' && whole ? summed(d.rows.flatMap((r) => r.of)) : null;
         return (
           <Pane key={d.name} className="dayof" label={d.name}>
             <Title more={sum && !isZero(sum) ? <span className={tone(sum)}>{cash(sum, true)}</span> : null}>{d.name}</Title>
@@ -180,13 +179,20 @@ export function ActivityRoom(): JSX.Element {
                 <Funding
                   key={key}
                   of={of}
+                  alone={alone}
                   press={() => {
                     set('funding');
                     more(40);
                   }}
                 />
               ) : (
-                <OneLine key={key} l={of[0]!} trade={of[0]!.trade ? byId.get(of[0]!.trade) : undefined} last={last.has(of[0]!.id)} />
+                <OneLine
+                  key={key}
+                  alone={alone}
+                  l={of[0]!}
+                  trade={of[0]!.trade ? byId.get(of[0]!.trade) : undefined}
+                  last={last.has(of[0]!.id)}
+                />
               ),
             )}
           </Pane>
@@ -217,10 +223,12 @@ export function ActivityRoom(): JSX.Element {
 /** What happened, how large and at which price under it; at the right what it brought, and when. An order that only opened cost its fee and lost nothing, so it says that. */
 const OneLine = memo(function OneLine({
   l,
+  alone,
   trade,
   last,
 }: {
   l: Told;
+  alone: Day | undefined;
   trade: Trade | undefined;
   /** It stands for the whole trade. */ last: boolean;
 }): JSX.Element {
@@ -243,9 +251,9 @@ const OneLine = memo(function OneLine({
         ) : onlyFee(l, trade, part) ? (
           <span className="dim">{l.fee && !isZero(l.fee) ? `${booked(l.fee)} fee` : ''}</span>
         ) : l.what === 'trade' ? (
-          <Did of={madeBy(l, trade, part)} />
+          <Did of={dayResult(madeBy(l, trade, part), alone)} />
         ) : (
-          <Made what={l.what} words={l.words} amount={l.amount} coin={inCoin(l)} />
+          <Made what={l.what} words={l.words} amount={l.what === 'funding' ? dayResult(l.amount, alone) : l.amount} coin={inCoin(l)} />
         )
       }
       d={<span className="dim">{hour(l.at)}</span>}
@@ -254,7 +262,7 @@ const OneLine = memo(function OneLine({
 });
 /** The exchange takes at most six digits, and the average of several parts has no end. */
 const plainPrice = (p: string): string => numberWords(Number(p.replace(/,/g, '')), { maximumSignificantDigits: 6 });
-function Funding({ of, press }: { of: readonly Told[]; press(): void }): JSX.Element {
+function Funding({ of, alone, press }: { of: readonly Told[]; alone: Day | undefined; press(): void }): JSX.Element {
   const plug = usePlug(),
     { markets, times } = paidOn(of),
     on = markets.map((m) => baseOf(plug, m)),
@@ -268,7 +276,7 @@ function Funding({ of, press }: { of: readonly Told[]; press(): void }): JSX.Ele
       face={<Sign of="clock" />}
       name={on.length === 1 ? `${on[0]} funding` : `Funding of ${on.length} trades`}
       sub={on.length === 1 ? '' : all === on.join(', ') ? all : `${some} and ${left} more`}
-      b={<Did of={summed(of)} />}
+      b={<Did of={dayResult(summed(of), alone)} />}
       d={<span className="dim">{times > 1 ? `${times} times` : hour(of[0]!.at)}</span>}
     />
   );

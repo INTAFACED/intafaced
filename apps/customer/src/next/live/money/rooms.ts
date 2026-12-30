@@ -193,8 +193,8 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
   };
   // what trades and funding come to needs only the lists of the exchange
   const only = ask.what === 'trades' || ask.what === 'funding' || ask.market !== undefined;
-  const found = kept(({ rows, count, gaps, coming, whole, today }: Pick<Told, 'rows' | 'gaps' | 'coming'> & Shown) => {
-    const { sums, ...all } = activityOf(rows, ask, count, gaps, today);
+  const found = kept(({ rows, trades, count, gaps, coming, whole, today }: Pick<Told, 'rows' | 'trades' | 'gaps' | 'coming'> & Shown) => {
+    const { sums, ...all } = activityOf(rows, ask, count, gaps, today, trades);
     // each line is right by itself, and what they come to together is only said once all of them are here
     return { ...all, sums: whole ? sums : null, ...(coming.length > 0 ? { coming } : {}) };
   });
@@ -205,7 +205,7 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
       const just = !only && isJustNow(get, now);
       const coming = just ? [...now.coming, JUST_NOW] : now.coming;
       const whole = !late && !just && (only ? unbooked(now, true) === null : now.silent.length === 0);
-      return found({ rows, count, gaps, coming, whole, today: begins(Date.now(), 'day') });
+      return found({ rows, trades: now.trades, count, gaps, coming, whole, today: begins(Date.now(), 'day') });
     });
   });
   return {
@@ -515,7 +515,7 @@ function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
   if (!has(now)) return Promise.resolve(NOT_YET);
   const { rows, gaps: left } = now.value;
   const coming = isJustNow((one) => one.read(), now.value) ? [...now.value.coming, JUST_NOW] : now.value.coming;
-  const all = activityOf(rows, of.activity, rows.length, [...coming, ...left], Date.now());
+  const all = activityOf(rows, of.activity, rows.length, [...coming, ...left], Date.now(), now.value.trades);
   return Promise.resolve(paper('activity', activityFile(coming.length > 0 ? { ...all, sums: null } : all)));
 }
 

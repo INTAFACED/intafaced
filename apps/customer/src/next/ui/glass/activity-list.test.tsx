@@ -487,3 +487,29 @@ test('a filter without a reading has no rows', async () => {
   expect(box.textContent).toContain('Funding, hour by hour');
   expect(box.textContent).not.toContain('FIRST');
 });
+
+// Catches: the sole funding line reads −$1.72 under a day worth −$1.71 (#20104).
+test.each([1, 2])('the only row, made from %i funding payments, uses its day’s cents in the list and on selection', async (n) => {
+  const at = midnight(Date.now());
+  const day = partial<Day>({ at, booked: '-1.716', cents: '-1.71', closed: '0', fees: '0', funding: '-1.716' });
+  const days = new Map([[new Date(at).toDateString(), day]]);
+  const entries = paid(n).map((l, i) => {
+    const amount = n === 1 ? '-1.716' : '-0.858';
+    return { ...l, amount, effect: amount, at: at + (4 - i) * HOUR };
+  });
+  const { live } = reading(entries);
+  const plug = partial<Plug>({ markets: still({ is: 'known', value: [], at: 0 }), money: partial<Money>({ activity: () => live }) });
+  for (const span of [null, { from: at, to: plusDays(at, 1), name: 'Today' }]) {
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <RoomIs.Provider value={{ look: { ...NOTHING, span }, put: () => {}, lamp }}>
+            <List days={days} trades={[]} />
+          </RoomIs.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(box.querySelector(span ? '.a-head b' : 'h3 span')?.textContent).toBe('−$1.71');
+    expect(box.querySelector('[data-line] .n')?.textContent).toBe('−$1.71');
+  }
+});

@@ -2587,3 +2587,25 @@ it('finds an open order in Search by its venue or client order reference, with o
   // Short strings under 4 characters must not spuriously match hex references.
   expect(find('74b')).toEqual([]);
 });
+
+// Catches: the first action in Search invites a frozen person to allow trading (#20103).
+it('leaves trading permission out of suggestions and typed results only while frozen', () => {
+  for (const is of ['open', 'frozen'] as const) {
+    const p = takesAway(NO_TRADE);
+    const next = { words: 'Allow trading', allows: true as const, start: async () => {} };
+    const box = new Command(
+      {
+        ...p,
+        who: live({ as: 'person', name: null, blocked: null, next }),
+        person: { ...p.person!, standing: live(partial<Standing>({ is, limits: [] })) },
+      },
+      { here: () => null, open: () => undefined },
+    );
+    box.open();
+    for (const text of ['', 'allow trading']) {
+      box.type(text);
+      expect(box.read().rows.some((r) => r.title === next.words)).toBe(is === 'open');
+    }
+    box.close();
+  }
+});
