@@ -1,8 +1,6 @@
-await page.waitForTimeout(8000);
-await page.getByRole('button', { name: /Pay somebody/ }).first().click();
-await t.draws(30);
-await t.snap('pay-somebody');
-const d = page.locator('[role=dialog]').last();
-print((await d.count()) ? (await d.innerText()).slice(0,1500) : (await page.locator('body').innerText()).slice(0, 1500));
-print((await page.locator('input,textarea').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||'')+':'+e.placeholder))).join(' | '));
-print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(-700));
+await page.getByRole('button', { name: 'By link', exact: true }).click();
+await t.draws(20);
+await page.getByLabel('They get').first().fill('10').catch(async()=>{ await page.locator('input[placeholder="0"]').last().fill('10'); });
+await t.draws(20);
+await t.snap('link-form');
+print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(-500));
