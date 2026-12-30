@@ -165,7 +165,15 @@ function planOf(
     params = { handler, salt, staticInput },
     others = besides(change.view ?? null, token),
     calls = [
-      ...startCalls({ params, epoch: 0n, wallet: ME as Address, account: ACCOUNT, sellToken: token, allow: others.account + units }),
+      ...startCalls({
+        params,
+        epoch: 0n,
+        wallet: ME as Address,
+        account: ACCOUNT,
+        sellToken: token,
+        // One without a limit was given by another app, and stays.
+        allow: others.account >= 1n << 255n ? null : others.account + units,
+      }),
       ...(change.calls ?? []),
     ];
   inIt.set(planId(params).slice(2), staticInput.slice(2).toLowerCase());
