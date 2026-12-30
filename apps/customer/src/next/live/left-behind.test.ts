@@ -11,6 +11,7 @@ const GOES = [
   'alone-asks',
   'desk:receipt:*',
   'from-wallet-goings',
+  'from-wallet-halts',
   'last-risk',
   'pay-links',
   'pay-made',
