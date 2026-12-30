@@ -8,9 +8,12 @@ const read = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
   return JSON.parse(text);
 };
 
+const NOBODY = { knownFromMs: null, role: 'never used', fills: [], open: [], funding: [], worth: [], moves: [] };
+
 /** What packages/venue-practice/src/trader-past.ts answers, from made-up pasts. */
 export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
   const asked: string[] = [];
+  let held: string | null = null;
   let shut: string | null = null;
   let gate: Promise<void> = Promise.resolve();
   let open: () => void = () => undefined;
@@ -27,25 +30,24 @@ export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
             : name,
       );
       if (name === shut) return void res.writeHead(503).end('{}');
-      if (name === 'bars') await gate;
+      if (name === 'bars' || name === held) await gate;
       const answer =
         name === 'account'
-          ? (pasts.get(String(body.address))?.reading ?? {
-              knownFromMs: null,
-              role: 'never used',
-              fills: [],
-              open: [],
-              funding: [],
-              worth: [],
-              moves: [],
-            })
-          : name === 'markets'
-            ? (Array.isArray(body.coins) ? body.coins : []).flatMap((coin) => coins.get(String(coin))?.one ?? [])
-            : (coins.get(String(body.coin))?.past.bars(String(body.coin), {
-                barMs: BAR_MS[String(body.interval) as BarName],
-                startMs: Number(body.startMs),
-                endMs: Number(body.endMs),
-              }) ?? []);
+          ? {
+              ...(pasts.get(String(body.address))?.reading ?? NOBODY),
+              ...(body.funding === 'later' ? { funding: [] } : {}),
+            }
+          : name === 'funding'
+            ? (pasts
+                .get(String(body.address))
+                ?.reading.funding?.filter(({ atMs }) => atMs >= Number(body.startMs) && atMs <= Number(body.endMs)) ?? null)
+            : name === 'markets'
+              ? (Array.isArray(body.coins) ? body.coins : []).flatMap((coin) => coins.get(String(coin))?.one ?? [])
+              : (coins.get(String(body.coin))?.past.bars(String(body.coin), {
+                  barMs: BAR_MS[String(body.interval) as BarName],
+                  startMs: Number(body.startMs),
+                  endMs: Number(body.endMs),
+                }) ?? []);
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
     })();
   });
@@ -55,8 +57,9 @@ export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
   return {
     url: `http://127.0.0.1:${at.port}`,
     asked,
-    /** Past prices are answered only after `letGo`. */
-    hold: () => {
+    /** Past prices, and what `also` names, are answered only after `letGo`. */
+    hold: (also: string | null = null) => {
+      held = also;
       gate = new Promise((done) => (open = done));
     },
     letGo: () => open(),

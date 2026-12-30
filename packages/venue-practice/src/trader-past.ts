@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { AddressReader, AddressReaderError, type RealFill } from '@intafaced/address-reader';
+import { AddressReader, AddressReaderError, type RealFill, type RealFunding } from '@intafaced/address-reader';
 import { formatAmount, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { MarketReaderError, type MarketReader } from '@intafaced/market-reader';
 import { marketFeeRate, type AsOf, type VenueBook } from '@intafaced/venue-contracts';
@@ -89,11 +89,32 @@ async function tradesOf(
   };
 }
 
+const paid = (rows: readonly RealFunding[]) =>
+  rows.map(({ coin, size, amount, atMs, samples }) => ({
+    coin,
+    size: formatAmount(size),
+    amount: formatAmount(amount),
+    atMs,
+    hours: samples ?? 1,
+  }));
+
+/** What holding cost them between two moments. Null: more than this reader asks for, and a sum with a hole is wrong. */
+async function funding({ addresses }: TraderPastOptions, body: Body, signal: AbortSignal): Promise<unknown> {
+  if (addresses === null) throw new AddressReaderError('closed', 'no public account is read here');
+  const address = AddressReader.address(text(body, 'address'));
+  if (address === null) throw new Asked('that is no address');
+  const { startMs, endMs } = span(body);
+  const rows = await addresses.funding(address, { fromMs: startMs, untilMs: endMs, signal }, 'follow');
+  return rows && paid(rows);
+}
+
 async function account({ addresses, dexs }: TraderPastOptions, body: Body, signal: AbortSignal): Promise<unknown> {
   if (addresses === null) throw new AddressReaderError('closed', 'no public account is read here');
   const address = AddressReader.address(text(body, 'address'));
   if (address === null) throw new Asked('that is no address');
   const { startMs, endMs } = span(body);
+  // Hourly payments of months take minutes. Whoever wants the trades first asks for those by themselves, in `funding`.
+  const isLater = body.funding === 'later';
   const [{ knownFromMs, fills }, record, moves, lists] = await Promise.all([
     tradesOf(addresses, address, { startMs, endMs, signal }),
     addresses.record(address, 'follow', { signal }),
@@ -103,7 +124,7 @@ async function account({ addresses, dexs }: TraderPastOptions, body: Body, signa
   ]);
   const open = lists.flatMap(({ positions }) => positions.map(({ coin, size }) => ({ coin, size: formatAmount(size) })));
   const [funding, role] = await Promise.all([
-    fills.length === 0 && open.length === 0
+    isLater || (fills.length === 0 && open.length === 0)
       ? []
       : addresses.funding(address, { fromMs: Math.floor(startMs / DAY_MS) * DAY_MS, untilMs: endMs, signal }, 'follow'),
     fills.length === 0 ? addresses.role(address, 'follow', { signal }) : null,
@@ -125,14 +146,7 @@ async function account({ addresses, dexs }: TraderPastOptions, body: Body, signa
         atMs,
       })),
     open,
-    funding:
-      funding?.map(({ coin, size, amount, atMs, samples }) => ({
-        coin,
-        size: formatAmount(size),
-        amount: formatAmount(amount),
-        atMs,
-        hours: samples ?? 1,
-      })) ?? null,
+    funding: funding && paid(funding),
     worth: record.points.map(({ atMs, worth, made }) => ({ atMs, worth: formatAmount(worth), made: formatAmount(made) })),
     // Beside a line of an unknown kind the others still say when money came. What it hides shows in the worth.
     moves: [...(moves.older ?? []), ...moves.lines].map(({ atMs, worth }) => ({ atMs, worth: formatAmount(worth) })),
@@ -182,6 +196,7 @@ async function bars({ prices }: TraderPastOptions, body: Body, signal: AbortSign
 export function traderPast(options: TraderPastOptions): (req: http.IncomingMessage, res: http.ServerResponse) => boolean {
   const does: Readonly<Record<string, (body: Body, signal: AbortSignal) => Promise<unknown>>> = {
     account: (body, signal) => account(options, body, signal),
+    funding: (body, signal) => funding(options, body, signal),
     markets: (body) => markets(options, body),
     bars: (body, signal) => bars(options, body, signal),
   };
