@@ -1,15 +1,5 @@
-const f = page.locator('form').filter({hasText:'Buy / Long'}).first();
-const unit = async (u) => { await f.getByRole('combobox',{name:'Size in'}).click(); await page.getByRole('option',{name:u,exact:true}).click(); await page.waitForTimeout(400); };
-const inp = f.locator('input[inputmode=decimal]').first();
-const val = async () => `${await inp.inputValue()} ${await f.getByRole('combobox',{name:'Size in'}).innerText()}`;
-const pick = async (re) => ((await f.innerText()).replace(/\n/g,' | ').match(re)||[''])[0];
-const out=[];
-// Max back to back from each unit
-for (const u of ['USDC','SOL','% max','USDC','SOL']) { await unit(u); await inp.fill(''); await f.getByRole('button',{name:'Max',exact:true}).click(); await page.waitForTimeout(150); out.push(`Max from ${u}: ${await val()} mark ${await pick(/Mark \| [\d.]+/)}`); }
-const a = await val(); await page.waitForTimeout(20000); out.push(`Max held 20s: ${a} -> ${await val()}; ${await pick(/Available after \| \$[\d,.]+/)} mark ${await pick(/Mark \| [\d.]+/)}`);
-for (const [u,typed] of [['USDC','50%'],['SOL','50%'],['% max','50%'],['USDC','150%'],['SOL','0.0000001%']]) {
-  await unit(u); await inp.fill(''); await inp.pressSequentially(typed,{delay:60}); await page.waitForTimeout(900);
-  const s = (await f.innerText()).replace(/\n/g,' | ');
-  out.push(`typed ${typed} in ${u}: ${await val()} :: ${s.slice(s.indexOf('+ Target'), s.indexOf('Slippage')).slice(0,330)}`);
-}
-print(out.join('\n'));
+print(await t.long('SOL', 1000, { stop: false }));
+print(await t.close('SOL'));
+await page.waitForTimeout(3000);
+const s = (await page.locator('body').innerText()).replace(/\n/g,' | ');
+print(s.slice(0,420));
