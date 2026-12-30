@@ -1,8 +1,4 @@
-page.setDefaultTimeout(5000);
-const seen = [];
-const on = async (r) => { if (/\/v1\/wallets\/0x|onchain/i.test(r.url()) && r.request().method()==='GET') { try { const j = await r.json(); seen.push([r.url().replace(/0x[0-9a-fA-F]{40}/g,'W').replace(/^https?:\/\/[^/]+/,''), j]); } catch {} } };
-page.on('response', on);
-await page.reload(); await page.waitForTimeout(15000); page.off('response', on);
-for (const [u,j] of seen) { const s = JSON.stringify(j); print(u, s.length); if (j.account || j?.wallet?.account) globalThis.__acc = j.account ?? j.wallet.account; if (/"plans"/.test(s)) { const v=j.plans?j:j.wallet??j.view; globalThis.__acc=v?.account??globalThis.__acc; print(JSON.stringify(v?.plans?.map(p=>({state:p.state,canStop:p.canStop,settled:p.settled}))), JSON.stringify(v?.balances?.map(b=>[b.free,b.home,b.allowedFromAccount,b.neededFromAccount]))); } }
-print('acc known', !!globalThis.__acc);
-const d = await page.locator('body').innerText(); let i=d.indexOf('From your wallet'); print(d.slice(i, i+400));
+const rpc = async (method, params=[]) => { try { const r = await fetch('http://127.0.0.1:6262',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(5000)}); return (await r.text()).slice(0,200).replace(/0x[0-9a-fA-F]{40}/g,'W'); } catch(e) { return 'ERR '+e.message; } };
+print(await rpc('eth_chainId')); print(await rpc('anvil_impersonateAccount',['0x0000000000000000000000000000000000000001'])); print(await rpc('eth_accounts'));
+const desk = await (await fetch(new URL('/api/onchain/v1/desk', page.url()))).json().catch(e=>null);
+print(desk ? desk.tokens.map(x=>x.symbol) : 'no desk');
