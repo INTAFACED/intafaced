@@ -55,10 +55,12 @@ import { TicketOptions } from './ui/desk/Settings.tsx';
 import { FirstSteps } from './ui/desk/FirstTrade.tsx';
 import { Edit, EditMargin, PastReceipt, Risk } from './ui/desk/Review.tsx';
 import { Share, SharedTrade as TheirTrade } from './ui/desk/parts/Shared.tsx';
+import { TradeReceipt } from './ui/desk/after/SaidWas.tsx';
+import { LastTrade } from './ui/desk/after/Line.tsx';
 import { TicketLink } from './ui/desk/Link.tsx';
 import { PriceFrom } from './ui/desk/PriceFrom.tsx';
 import { MovingStop } from './ui/desk/parts/StopKeys.tsx';
-import { HandsContext, type Hands } from './ui/desk/parts.ts';
+import { FrameContext, HandsContext, type Hands } from './ui/desk/parts.ts';
 import { RecordedContext, type RecordedDesk } from './ui/desk/recorded/now.ts';
 import { RecordedBar } from './ui/desk/recorded/Bar.tsx';
 import { Decide } from './ui/desk/recorded/Decide.tsx';
@@ -542,6 +544,7 @@ function plugOf(): Plug {
   const fields: Partial<Plug> = {
     who: live({ as: 'person', name: 'Ada', blocked: null }),
     markets: live(markets),
+    noticeScope: live("mine"),
     quotes: live(quotes),
     positions: live(positions),
     orders: live(orders),
@@ -957,6 +960,8 @@ beforeEach(() => {
   });
   vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   // A figure that rolls to its new value is there at the next picture: nobody looks at what lies between.
+  // No sheet of styles is read here, so what stands on the element is all there is.
+  vi.stubGlobal('getComputedStyle', (x: HTMLElement) => x.style);
   vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => setTimeout(() => draw(performance.now()), 390));
   vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
   clock += 1_000_000;
@@ -1733,6 +1738,8 @@ const cautious = but((p) => ({
 const studied = but((p) => ({ preview: cautious(p).preview }));
 /** Whose own trades can be played back. */
 const replayed = but((p) => ({ ...recorded(p), replay: { ...recorded(p).replay!, ownAccount: async () => ({}) as never, ownOwner: live({ address: G, unknown: false }) } as never }));
+/** Whose last trade has just ended with a loss. */
+const LOST = (p: Plug): Plug => replayed(but(() => ({ trades: live([trade('c8', 'BTC', 0, '-25'), ...trades]) }))(p));
 /** Who has too little left for any order. */
 const poor = but(() => ({ account: live({ ...account, free: '1' }) }));
 /** What each kind of market costs, what an account holds back, and an answer that came late. */
@@ -2047,7 +2054,7 @@ const SCREENS: Screen[] = [
   ['phone home of a guest who has done it', null, (p) => mac(<PhoneHome under={false} />, guest(p, true))],
   ['desk of a guest with an offer', null, (p) => desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, guest(p))],
   ['desk of a guest who has done it', null, (p) => desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, guest(p, true))],
-  ['desk boxes of a visitor', null, (p) => desk(<>{parts.filter((x) => ['risk', 'account', 'history', 'orders'].includes(x.kind)).map(boxed)}</>, visitor(p))],
+  ['desk boxes of a visitor', null, (p) => desk(<>{parts.filter((x) => ['exposure', 'account', 'history', 'orders'].includes(x.kind)).map(boxed)}</>, visitor(p))],
   ...RECEIPTS.map(([name, draft, out]): Screen => [
     `desk receipt of ${name}`,
     null,
@@ -2105,7 +2112,38 @@ const SCREENS: Screen[] = [
       ['of a frozen account', frozen],
     ] as [string, (p: Plug) => Plug][]
   ).map(([whose, plug]): Screen => [`desk boxes ${whose}`, null, (p) => desk(<>{parts.filter((x) => x.kind !== 'chart').map(boxed)}</>, plug(p))]),
-  ['desk after a trade that lost', null, (p) => desktop(replayed(but(() => ({ trades: live([trade('c8', 'BTC', 0, '-25'), ...trades]) }))(p)))],
+  [
+    'desk risk of a visitor',
+    null,
+    (p) =>
+      desk(
+        <>{parts.filter((x) => x.kind === 'exposure').map(boxed)}</>,
+        but(() => ({
+          positions: live(null as never),
+          quotes: live(Object.fromEntries(Object.entries(quotes).map(([k, q]) => [k, { ...q, low24h: String(Number(q.mark) * 0.9), high24h: String(Number(q.mark) * 1.1), volume24h: '1000000' }]))) as never,
+        }))(visitor(p)),
+      ),
+  ],
+  ['desk after a trade that lost', null, (p) => desktop(LOST(p))],
+  [
+    'desk what a lost trade says',
+    null,
+    (p) =>
+      desk(
+        <>
+          <TradeReceipt trade={trade('c8', 'BTC', 0, '-25')} />
+          <LastTrade open={(kind) => void opened.push({ open: kind })} />
+        </>,
+        LOST(p),
+      ),
+  ],
+  [
+    'desk boxes in tabs',
+    null,
+    (p) => (
+      <FrameContext value={{ tabs: <i />, menu: null } as never}>{desk(<>{parts.filter((x) => ['trades', 'watchlist', 'book'].includes(x.kind)).map(boxed)}</>, p)}</FrameContext>
+    ),
+  ],
   ['mac trade that is open', 'BTC', (p) => mac(<Stage trail={[{ k: 'deal', market: 'BTC-PERP', id: null } as never]} {...way0} />, p)],
   ['phone trade that is open', 'BTC', (p) => mac(sheet({ k: 'deal', market: 'BTC-PERP', id: null } as never), p)],
   ['mac money in trading and what holds it', null, (p) => mac(<MoneyRoom trail={[{ k: 'place', where: 'trading' }]} {...way0} />, priceless(p))],
@@ -2123,7 +2161,7 @@ const SCREENS: Screen[] = [
   ['desk scans of one’s own', null, (p) => desk(<>{parts.filter((x) => x.kind === 'scanner').map(boxed)}</>, scanning(p))],
   ['desk of a frozen account', null, (p) => desktop(frozen(p))],
   ['mac markets side by side', null, (p) => mac(<MarketsRoom trail={[]} {...way0} />, crossed(p))],
-  ['desk markets, many', null, (p) => desk(<>{parts.filter((x) => ['markets', 'risk', 'watchlist'].includes(x.kind)).map(boxed)}</>, crowd(p))],
+  ['desk markets, many', null, (p) => desk(<>{parts.filter((x) => ['markets', 'exposure', 'watchlist'].includes(x.kind)).map(boxed)}</>, crowd(p))],
 ];
 
 // ---- what somebody reads on a button, and what that has to lead to
@@ -2267,7 +2305,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Account and security\b/, (d) => d['room'] === 'account'],
   // Where the coin has a future, the desk opens that one.
   [/^Open on the desk\b/, (d) => d['room'] === 'desk' && d.market!.endsWith('-PERP')],
-  [/^Sign in\b/, (d) => d['room'] === 'door' && d['part'] !== 'new'],
+  [/^Sign in\b/, (d) => (d['room'] === 'door' && d['part'] !== 'new') || d['popup'] === 'signIn'],
   [/^(Create|Open) an account\b/, (d) => d['room'] === 'door' && d['part'] === 'new'],
   [/^(AD )?Home\b/, (d) => d['room'] === 'home'],
   [/^Markets$/, any(is('markets'), (d) => d['room'] === 'markets')],
@@ -2596,7 +2634,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   const lost = new Set<string>();
   /** Goes the way again that led to one that went away unpressed. */
   const retrace = async (): Promise<HTMLElement | null | undefined> => {
-    const to = second && lost.size < 12 ? [...through].find(([x, y]) => y && !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0] : undefined;
+    const to = second && lost.size < 5 ? [...through].find(([x, y]) => y && !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0] : undefined;
     if (to === undefined) return undefined;
     lost.add(to);
     const way: string[] = [];
@@ -2817,8 +2855,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
     if (ends && stand.length > 1 && ends.some((e, i) => !e.test(stand[i]!))) wrong.push(`“${says}” moves it from ${stand.join(' to ')}`);
     const send = SENDS.find(([w]) => w.test(says));
     if (send) for (const c of calls) if (!send[1].test(c)) wrong.push(`“${says}” does “${c}”`);
-    // One that can be chosen is chosen after its press. The phone's picks for a margin aren't yet: #20302.
-    if (chosen === 'false' && !opened.length && !calls.length && b.isConnected && !isAway(b) && chosenOf(b) === 'false' && wordsOf(b) === says && !QUIET.test(says) && !/^Most Most, take out/.test(says))
+    // One that can be chosen is chosen after its press.
+    if (chosen === 'false' && !opened.length && !calls.length && b.isConnected && !isAway(b) && chosenOf(b) === 'false' && wordsOf(b) === says && !QUIET.test(says))
       wrong.push(`“${says}” was pressed and isn’t chosen, with “${typed()}” in the fields`);
     // A plus never says that it takes away, nor a minus that it adds.
     const sign = b.textContent;
@@ -3623,7 +3661,7 @@ it('the desk: what a menu says of the boxes is what they become', async () => {
   expect([many('Watchlist'), many('Order book')]).toEqual([were + 1, books]);
   await menu('Watchlist box', 'Close');
   // With the order it takes the whole desk along; alone only itself, and its mark says which market it shows.
-  // Typed and with Enter: a press on a row takes the first one of the list (#19444).
+  // Typed and with Enter.
   const pick = async (coin: string): Promise<string | undefined> => {
     await menu('Order book box', 'Change market');
     opened.length = 0;
@@ -3637,6 +3675,14 @@ it('the desk: what a menu says of the boxes is what they become', async () => {
   await menu('Order book box', 'Back to the desk');
   const marks = (): boolean => here('button.boxMark').some((x) => wordsOf(x).includes('DOGE'));
   expect(await pick('SOL')).toBe('SOL');
+  // A press on a row takes that row's market, once, and not also the first one of the list (#19444).
+  await menu('Order book box', 'Change market');
+  opened.length = 0;
+  const rows = here('button.pickRow');
+  expect(wordsOf(rows[0]!).startsWith('ETH')).toBe(false);
+  await press(rows.find((x) => wordsOf(x).startsWith('ETH'))!);
+  await settle();
+  expect((opened as Dest[]).flatMap((d) => d?.market ?? [])).toEqual(['ETH-PERP']);
   expect(marks()).toBe(false);
   await menu('Order book box', 'Alone');
   for (const group of ['Group 3', 'Group 2']) {
@@ -4328,7 +4374,7 @@ it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what 
       await press(tab());
       if (chosenOf(tab()) !== 'true') wrong.push(`“${wordsOf(tab())}” under “${words}” isn’t chosen`);
     }
-    for (let i = 0; i < Math.min(many, 4); i++) {
+    for (let i = 0; i < Math.min(many, 7); i++) {
       if (i) await ask(name, words);
       const b = all()[i];
       if (!b) break;
@@ -4508,8 +4554,10 @@ it('the desk: a stop is picked up with S, goes with the arrows, and Escape, Tab 
   const from = await does('s'),
     up = await does('ArrowUp'),
     same = await does('ArrowDown'),
-    down = await does('ArrowDown');
-  expect([from !== null, up! > from!, same === from, down! < from!]).toEqual([true, true, true, true]);
+    down = await does('ArrowDown'),
+    right = await does('ArrowRight'),
+    left = await does('ArrowLeft');
+  expect([from !== null, up! > from!, same === from, down! < from!, right === from, left === down]).toEqual([true, true, true, true, true, true]);
   expect(await does('Escape')).toBeNull();
   expect(await does('s')).toBe(from);
   expect(await does('Tab')).toBeNull();
@@ -4540,7 +4588,7 @@ it.each([
 ] as [string, (p: Plug) => Plug][])('the desk: a press anywhere on a row %s does what the first button of the row does', async (_name, whose) => {
   const wrong: string[] = [];
   let rows = 0;
-  for (const kind of ['history', 'risk', 'orders', 'positions', 'markets', 'watchlist', 'scanner']) {
+  for (const kind of ['history', 'exposure', 'orders', 'positions', 'markets', 'watchlist', 'scanner']) {
     await show(<b />);
     await show(desk(<>{parts.filter((x) => x.kind === kind).map(boxed)}</>, whose(plugOf())));
     const tabs = here('[role=tab]').length;
@@ -4751,7 +4799,7 @@ it('the line through time: left is the past, right is “if”, and whatever is 
 });
 
 /** The desk has rooms where the others have pages, a list can offer the page or the form, and “Review” is one step of every form. */
-const TWO = /^(Set auto-sell|Go on Enter|Send|Withdraw|Buy|Sell|Markets|Review( Enter| · .*)?)$|^… (▲ Long|▼ Short)|^… (… #|long [+−])|-PERP\b/;
+const TWO = /^(Sign in|Set auto-sell|Go on Enter|Send|Withdraw|Buy|Sell|Markets|Review( Enter| · .*)?)$|^… (▲ Long|▼ Short)|^… (… #|long [+−])|-PERP\b/;
 // Catches: a button that opens another page, form, side or room than the same words on every other screen; each screen has its own code for them, and no other test looks at two screens at once.
 it('the same words lead to the same place, on whatever screen they stand', () => {
   const wrong: string[] = [];
