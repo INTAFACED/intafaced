@@ -1,15 +1,9 @@
-const { bee: b, cee: c } = P.all; P.at0 = await P.bal();
+const { bee: b, cee: c } = P.all; 
 const ph = P.ph ??= await home('phone'); const p = ph.page;
 P.phSays = async () => (await kit.squash(p.locator('.pay-form, .pay-sure, .pay-item').last())).slice(0, 700);
 P.phTill = async (re, ms = 40000) => { let y = ''; for (const end = Date.now() + ms; Date.now() < end; await kit.wait(300)) { y = await P.phSays(); if (re.test(y)) return y; } throw new Error(`phone never ${re}: ${y}`); };
 P.phHold = async () => { const h = p.getByRole('button', { name: /^Hold to/ }).last(); await h.waitFor({ timeout: 15000 }); for (let i = 0; i < 40 && (await h.getAttribute('aria-disabled')) === 'true'; i++) await kit.wait(250); await h.click({ delay: 1300, timeout: 8000 }); };
-await ph.go('/money'); await p.locator('.pay-three button').first().click();
-await p.locator('.pay-form input').first().fill('11.10');
-await p.getByPlaceholder('Their @handle').fill('@' + P.names.bee); await p.locator('.pay-hit', { hasText: '@' + P.names.bee }).first().click();
-await p.locator('.pay-form label.note input').fill('lunch'); await p.locator('.f-go .go').click();
-print('phone 1 review:', await P.phTill(/Hold to pay/)); await ph.snap('1-review'); await P.phHold(); print('phone 1:', await P.phTill(/It is there|Arrived/)); await ph.snap('1-arrived');
-await P.form(c, { tab: 'Ask', amount: '6.40', to: ['ana'], note: 'bus' }); print('cee asked:', await P.till(c, /You asked/));
-await ph.go('/home'); await ph.go('/money'); await p.locator('.pay-line.need').first().click(); print('phone 2 asked:', await P.phTill(/bus/)); await ph.snap('2-asked');
+await ph.go('/home'); await ph.go('/money'); await p.locator('.pay-line.need:visible').first().click(); print('phone 2 asked:', await P.phTill(/bus/)); await ph.snap('2-asked');
 await p.locator('.pay-item .go').first().click(); print('phone 2 review:', await P.phTill(/Hold to pay/)); await ph.snap('2-review'); await P.phHold(); print('phone 2:', await P.phTill(/It is there|Arrived/)); await ph.snap('2-paid');
 print('cee reads:', await P.till(c, /Paid|Arrived/i));
 const n = await P.bal(); print(P.show(n), 'exact:', n.bee - P.at0.bee === 11_100_000n, n.cee - P.at0.cee === 6_400_000n, P.at0.ana - n.ana === 17_500_000n);
