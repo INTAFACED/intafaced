@@ -854,6 +854,45 @@ describe('an entry with its stop and target', () => {
     expect(f((await positionOf(w, ann))!.size)).toBe('0.04');
   });
 
+  // Catches: what was closed of an entry forgotten over a restart, before or after it has filled whole, so that its exits add up to another size.
+  it('counts what was closed of an entry over a restart, and its exits close no more than it filled', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.02', price: '101000' }));
+    w.book('BTC', { bid: '99500', ask: '100010', size: '0' });
+    w.prices('BTC', '100000');
+    const sent = together(order('buy', { amount: '0.1', price: '99500' }));
+    const entry = sent.orders[0]!.clientOrderKey;
+    await send(w, ann, sent);
+    w.trade('BTC', { px: '99500', sz: '0.04', takerSide: 'sell' });
+    for (const [role, at] of [
+      ['stop_loss', '99000'],
+      ['take_profit', '101500'],
+    ] as const)
+      await send(w, ann, { ...exit(role, 'sell', { amount: '0.04', at }), closesEntryKey: entry });
+    const held = async () => f((await positionOf(w, ann))!.size);
+    const exits = async () => (await openOf(w, ann)).filter((o) => o.reduceOnly && !o.waitsForEntry).map((o) => f(o.remaining));
+    w.book('BTC', { bid: '98990', ask: '100010', size: '0.01' });
+    w.prices('BTC', '99000');
+    expect([await held(), await exits()]).toEqual(['0.05', ['0.03', '0.03']]);
+    w.restart();
+    w.live('BTC', { bid: '98990', ask: '100010', mark: '99600' });
+    expect([await held(), await exits()]).toEqual(['0.02', []]);
+    w.trade('BTC', { px: '99500', sz: '0.06', takerSide: 'sell' });
+    expect([await held(), await exits()]).toEqual(['0.08', ['0.06', '0.06']]);
+    w.restart();
+    w.book('BTC', { bid: '98990', ask: '100010', size: '0.05' });
+    w.prices('BTC', '99000');
+    w.restart();
+    w.live('BTC', { bid: '98980', ask: '100010', mark: '99000' });
+    expect([await held(), await openOf(w, ann)]).toEqual(['0.02', []]);
+    // One that comes late finds nothing left to close.
+    await send(w, ann, { ...exit('stop_loss', 'sell', { amount: '0.04', at: '98000' }), closesEntryKey: entry });
+    expect(
+      taken(await send(w, ann, { ...market('sell', { amount: '0.04', price: '90000', reduceOnly: true }), closesEntryKey: entry })),
+    ).toBe(true);
+    expect([await held(), await openOf(w, ann)]).toEqual(['0.02', []]);
+  });
+
   // Catches: a stop for the whole position that, after half was closed by hand, sells the other half twice and leaves a short.
   it('a stop larger than what is left closes the rest and opens nothing the other way', async () => {
     const w = btc();
