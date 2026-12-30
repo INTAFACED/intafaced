@@ -1,5 +1,7 @@
-await t.go('/money').catch(e=>print(String(e).slice(0,100)));
-await page.waitForTimeout(3000);
+await t.go('/').catch(()=>{});
+await page.waitForTimeout(1500);
+await page.getByText('Order from your own wallet', { exact: true }).first().click();
+await page.waitForTimeout(5000);
 const x = await page.locator('body').innerText();
-print(x.slice(x.indexOf('Desk'), x.indexOf('Desk')+2200));
-await t.snap('money');
+print(x.slice(x.indexOf('Desk'), x.indexOf('Desk')+1800));
+await t.snap('from-wallet');
