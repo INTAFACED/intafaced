@@ -1,5 +1,6 @@
-await t.page.bringToFront().catch(()=>{});
-await form('Split');
-await t.snap('a-splitform');
-print(await page.getByRole('textbox').evaluateAll(x=>x.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder).join(' | ')));
-await page.getByRole('textbox').filter({visible:true}).first().fill('10.01');
+await page.getByRole('textbox',{name:/^With/}).fill(globalThis.bh);
+await page.waitForTimeout(2000);
+print(await right(new RegExp(globalThis.bh)));
+await page.getByRole('textbox',{name:/^For/}).fill('pizza');
+await page.waitForTimeout(1500);
+await t.snap('a-splitfilled');
