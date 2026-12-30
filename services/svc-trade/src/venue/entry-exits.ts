@@ -483,7 +483,7 @@ export class VenueEntryExits {
         outcome = recovered.outcome;
       }
       if (!outcome.accepted) {
-        if (practice && outcome.refusal.code === 'feed_stale') continue;
+        if (practice && retryPracticePart(row, outcome.refusal)) continue;
         refused = refusedPart(row, intent, outcome.refusal.detail);
         continue;
       }
@@ -565,10 +565,7 @@ export class VenueEntryExits {
     const liveCross = practiceStop && crossed(row, position.markPrice);
     const covered = sub(entry.filled, due);
     const hit = practiceStop && !liveCross && at.lastTriggerId ? await this.crossedThrough(row, at, at.lastTriggerId) : ZERO;
-    const rebound = hit > covered;
-    const through = rebound ? min(hit, entry.filled) : entry.filled;
     const outstanding = min(due, position.size);
-    const amount = min(sub(through, covered), outstanding);
     await uncovered(outstanding);
     const scope = { userId: row.userId, venueId: row.venueId, owner: row.owner, kind: 'protections' as const };
     if (!(await this.deps.keys.statusOnVenue({ userId: row.userId, kind: 'protections', venue, account })).approved) return 'unapproved';
@@ -580,6 +577,14 @@ export class VenueEntryExits {
     if (!market) return fail(`${venue.venue.displayName} no longer lists ${row.symbol}`);
     // Practice refuses a stop while prices are away. Keep the amount due, including when the feed drops during signing.
     if (venue.venue.practice && market.status === 'cancel_only') return 'done';
+    const minimum = market.minOrderNotional ?? ZERO;
+    // Practice exempts a close of the whole position. Otherwise a tiny crossed part must join the
+    // next resting stop, never force a sale of newer fills or block their protection after a rebound.
+    const canClose = (size: Amount) => size === position.size || mul(size, position.markPrice, 'floor') >= minimum;
+    const crossedAmount = hit > covered ? min(sub(hit, covered), outstanding) : ZERO;
+    const rebound = crossedAmount > ZERO && canClose(crossedAmount);
+    const through = rebound ? min(hit, entry.filled) : entry.filled;
+    const amount = rebound ? crossedAmount : outstanding;
     const mark = practiceStop ? (liveCross ? position.markPrice : rebound ? row.triggerPrice : null) : passedMark(row, market);
     const passed = mark !== null;
     if (refused && !(passed && (refused.trigger || ranPast(row.side, mark, refused.price)))) return fail(refused.why);
@@ -589,8 +594,9 @@ export class VenueEntryExits {
       tick: market.tickSize,
       closeSlippageBps: this.deps.closeSlippageBps,
     });
-    const value = mul(amount, min(price, from), 'floor');
-    if (restsStill(entry) && compare(value, market.minOrderNotional ?? ZERO) < 0) return 'done';
+    if (practiceStop && passed) {
+      if (!canClose(amount)) return 'done';
+    } else if (restsStill(entry) && mul(amount, min(price, from), 'floor') < minimum) return 'done';
     const intent: PlaceUserOrderIntent = {
       kind: 'place_order',
       symbol: row.symbol,
@@ -627,10 +633,10 @@ export class VenueEntryExits {
           return passed ? 'closed' : 'done';
         }
         refusal = NOTHING_FILLED;
-      } else if (venue.venue.practice && outcome.refusal.code === 'feed_stale') return 'done';
+      } else if (venue.venue.practice && retryPracticePart(row, outcome.refusal)) return 'done';
       else refusal = outcome.refusal.detail;
     } catch (err) {
-      if (venue.venue.practice && err instanceof VenueRefusalError && err.refusal.code === 'feed_stale') return 'done';
+      if (venue.venue.practice && err instanceof VenueRefusalError && retryPracticePart(row, err.refusal)) return 'done';
       const said = orderRefusal(err);
       if (said === null) throw err;
       refusal = said;
@@ -663,6 +669,14 @@ function waitingExitsOf(prepared: PreparedVenueAction): Omit<EntryExit, 'id' | '
 }
 
 const NOTHING_FILLED = 'the venue filled nothing of it';
+
+// Another fill during signing can turn a valid whole-position close into a below-minimum partial close.
+// Reread the entry and position before sizing the next part, including after recovering a saved refusal.
+function retryPracticePart(row: EntryExit, refusal: VenueRefusalError['refusal']): boolean {
+  return (
+    refusal.code === 'feed_stale' || (row.kind === 'stop_loss' && row.triggerSource === 'mark' && refusal.code === 'order_below_venue_min')
+  );
+}
 
 function refusedPart(row: EntryExit, intent: PlaceUserOrderIntent, detail: string): RefusedPart {
   const trigger = intent.trigger != null;

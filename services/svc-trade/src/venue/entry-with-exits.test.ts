@@ -1244,6 +1244,80 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
     }
   });
 
+  // Catches: a crossed part below the venue minimum blocking the next stop or ending protection when the entry is cancelled.
+  it.each(['rapid', 'offline'] as const)('protects a larger fill after a subminimum crossing (%s)', async (mode) => {
+    const t = await practiceEntry(mode, '0.2');
+    try {
+      const active = async () => (await t.practice.openOrders(t.acct)).value.filter(exitProtectsNow).map((o) => o.remaining);
+      t.trade('0.002');
+      await t.exits.tick();
+      expect(await active()).toEqual([a('0.5')]);
+      t.advance(1);
+      t.setMarket('2840', '3001', '2840');
+      t.advance(2);
+      t.setMarket('3000', '3001', '3000');
+      t.trade('0.3');
+      if (mode === 'rapid') await vi.waitFor(async () => expect(await active()).toEqual([a('0.302')]));
+      await t.submit(
+        {
+          kind: 'cancel_orders',
+          orders: [{ symbol: ETH, venueClientOrderId: venueClientOrderId('practice', `${t.baseKey}:entry`) }],
+        },
+        `cancel:${t.baseKey}`,
+      );
+      await t.exits.tick();
+      await t.exits.tick();
+      expect(await active()).toEqual([a('0.302')]);
+      expect(t.sentStops).toHaveLength(2);
+      expect([...t.exitStore.rows.values()].map((row) => row.status)).toEqual(['set']);
+      t.advance(1000);
+      t.setMarket('2840', '3001', '2840');
+      await t.exits.tick();
+      expect((await t.practice.fills(t.acct, new Date(0))).value.filter((f) => f.side === 'sell').map((f) => f.amount)).toEqual([
+        a('0.5'),
+        a('0.302'),
+      ]);
+      expect((await t.practice.positions(t.acct)).value[0]?.size).toBe(a('0.2'));
+      expect(await active()).toEqual([]);
+    } finally {
+      t.practiceStore.close();
+    }
+  });
+
+  // Catches: missing the whole-position exception or treating its loss during signing as a permanent refusal.
+  it.each([false, true])('closes a tiny remainder only while it is the entire position, fill during signing=%s', async (duringSend) => {
+    const t = await practiceEntry('offline');
+    try {
+      t.trade('0.002');
+      t.advance(1);
+      t.setMarket('2840', '3001', '2840');
+      t.advance(2);
+      t.setMarket('3000', '3001', '3000');
+      const submit = t.practice.submit.bind(t.practice);
+      const close = vi.spyOn(t.practice, 'submit').mockImplementationOnce((prepared, signature) => {
+        if (duringSend) t.trade('0.3');
+        return submit(prepared, signature);
+      });
+      await t.exits.tick();
+      expect(close).toHaveBeenCalledOnce();
+      expect(close.mock.calls[0]?.[0].intent).toMatchObject({ kind: 'place_order', reduceOnly: true, amount: a('0.002') });
+      await t.exits.tick();
+      await t.exits.tick();
+      if (duringSend) {
+        await t.check('0.302');
+        expect(t.sentStops).toHaveLength(2);
+      } else {
+        expect((await t.practice.positions(t.acct)).value).toHaveLength(0);
+        expect(t.sentStops).toHaveLength(1);
+      }
+      expect((await t.practice.fills(t.acct, new Date(0))).value.filter((f) => f.side === 'sell').map((f) => f.amount)).toEqual(
+        duringSend ? [a('0.5')] : [a('0.5'), a('0.002')],
+      );
+    } finally {
+      t.practiceStore.close();
+    }
+  });
+
   // Catches: later fills waiting for the next five-second read. Counting the attached stop or checking only after a full fill hides it.
   it('covers each new practice fill between ticks, then retires every part when the native stop takes over', async () => {
     const t = await practiceEntry('rapid');
