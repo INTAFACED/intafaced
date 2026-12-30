@@ -1,6 +1,5 @@
 /** An idea that trades by itself: what a wallet signs for it, that one press makes one of it, and that "off" is said only when both services say so. */
 import { expect, it, vi } from 'vitest';
-import { partial } from '@intafaced/service-kit/testing';
 import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
@@ -9,6 +8,7 @@ import type { Reading } from '../services';
 import type { Store } from '../store';
 import { createAlone, type AloneDeps } from '.';
 
+const partial = <T>(one: Partial<T>): T => one as T;
 const USER = '11111111-1111-4111-8111-111111111111',
   RUN = '7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d',
   OWNER = `0x${'1'.repeat(40)}`,
