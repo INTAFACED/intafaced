@@ -1,7 +1,6 @@
-const pg = page;
-await pg.waitForTimeout(240000);
-const b = (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-print(b.match(/(It has made|It made|It is).{0,500}/)?.[0]);
-print(b.match(/What it did (?!The).{0,500}/)?.[0]);
-print(b.match(/What it may lose.{0,200}/)?.[0]);
-await t.snap('g-trading');
+let p = await home('laptop'), pg = p.page;
+const opts = async () => (await pg.getByRole('option').allInnerTexts()).join(' / ').replace(/\s+/g,' ');
+for (const line of ['if btc closes the hour below 40000 buy $25 btc', 'buy $25 HYPE at 50 stop 45', 'stop everything']) {
+  await pg.keyboard.press('Control+k'); await pg.waitForTimeout(600); await pg.keyboard.type(line); await pg.waitForTimeout(3000);
+  print(line, '=>', await opts()); await pg.keyboard.press('Escape'); await pg.waitForTimeout(800); await pg.keyboard.press('Escape'); await pg.waitForTimeout(500);
+}
