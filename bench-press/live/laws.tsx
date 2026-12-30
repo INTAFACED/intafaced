@@ -1017,7 +1017,7 @@ beforeEach(() => {
   watcher.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   box = document.body.appendChild(document.createElement('div'));
   // A part that breaks leaves an empty place, and nothing in an empty place can be wrong.
-  const breaks = (e: unknown): void => void broke.push(String((e as Error)?.stack ?? e).slice(0, 1600));
+  const breaks = (e: unknown): void => void broke.push(String((e as Error)?.stack ?? e).slice(0, 400));
   root = createRoot(box, { onCaughtError: breaks, onUncaughtError: breaks });
 });
 afterEach(() => {
@@ -2965,11 +2965,11 @@ async function press(b: HTMLElement): Promise<boolean> {
   if (!b.isConnected) return true;
   const did = await changes(() =>
     act(async () => {
-        b.click();
-        const id = b.getAttribute('popovertarget');
-        if (id) (document.getElementById(id) as HTMLElement & { togglePopover(): void }).togglePopover();
-      }),
-    );
+      b.click();
+      const id = b.getAttribute('popovertarget');
+      if (id) (document.getElementById(id) as HTMLElement & { togglePopover(): void }).togglePopover();
+    }),
+  );
   const small = document.getElementById(b.getAttribute('popovertarget') ?? '');
   if (small?.hasAttribute('data-open-popover') && !small.style.top) LOOSE.add(says);
   return did || down;
@@ -5199,15 +5199,10 @@ it('the desk: what the search writes on a button is the key that does the same',
       }
       if (!ends.length) continue;
       met2++;
-      if (ends[0] !== ends[1] || / does nothing$/.test(ends[0]!)) wrong.push(`“${words}” and ${face}: ${ends.map((x) => x.slice(-160)).join(' / ')}`);
+      if (ends[0] !== ends[1] || / does nothing$/.test(ends[0]!))
+        wrong.push(`“${words}” and ${face}: ${ends.map((x) => x.slice(-160)).join(' / ')}`);
     }
-  const GH: string[] = [];
-  for (const w of ['b','bt','btc','c','cl','close ','close btc','buy ','buy btc','buy btc 100','sell','stop btc','alert btc','alert','send','send 20','swap','move','lev','leverage btc','if btc','go','open','cancel','half','daily loss limit','day limit','limit','stop trading','pause','loss limit 200','every day buy btc','set ','remind','name','what if btc','protect btc','target','take profit','safe 200']) {
-    await ask('desk', w);
-    GH.push(`${w} => ${[...modal()!.querySelectorAll('button')].map((b) => wordsOf(b)).filter((x) => /Tab|↓|Set|Actions/.test(x)).join(' ; ')}`);
-    await leaveSearch('desk');
-  }
-  expect([wrong, GH]).toEqual([[], []]);
+  expect([wrong, met2 > 2]).toEqual([[], true]);
 });
 // Catches: an order that was begun and can’t be begun anew, or a press beside the name of a row that opens another row’s market; both stand only where something was left or is read.
 it('the desk: “Start again” empties an order that was left, and a press on a row is a press on its name', async () => {
@@ -5348,7 +5343,11 @@ it('the desk: a trade that was left without its stop gets the one it asked for',
 // Catches: a stop that somebody else’s trade offers at another distance than it says.
 it('the desk: a trade that came as a link gets the stop its button names', async () => {
   await show(
-    desk(<TheirTrade raw={`ETH-PERP,long,2,3000,${NOW - HOUR},,3600,3000`} />, { ...plugOf(), mode: 'practice', shared: undefined } as never),
+    desk(<TheirTrade raw={`ETH-PERP,long,2,3000,${NOW - HOUR},,3600,3000`} />, {
+      ...plugOf(),
+      mode: 'practice',
+      shared: undefined,
+    } as never),
   );
   await press(button('2%'));
   await settle();

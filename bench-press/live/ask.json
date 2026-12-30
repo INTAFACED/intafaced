@@ -1,1 +1,1 @@
-{"runs": [{"name": "dbg", "laws": "laws.tsx", "args": ["-t", "writes on a button|table|as a link|file|leads back|asked for|link gets|happens at that price|won trade"]}]}
+{"runs":[{"name":"all","laws":"laws.tsx","args":[]},{"name":"r","laws":"reach.tsx","args":[]}]}
