@@ -31,9 +31,5 @@ g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_g
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
 await t.go('/home');
-for (const q of ['am i safe','what can i lose today','what do i have open','how much money do i have','how much eth do i have','what trades by itself','stop everything']) { print('Q', q, '->', g.oneLine(String(await t.ask(q).catch(kit.why)), 420)); if(q=='am i safe') await t.snap('L65-safe'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
-// bring the money back: is everything in the total then?
-await page.goto('https://app.local-test.invalid/lab'); await t.settle(); await kit.wait(1500); await page.locator('main.lab .alone-list .lab-idea').first().click(); await kit.wait(2000);
-await page.getByRole('button',{name:/^Bring its/}).click(); await kit.wait(4000); print('BACK', g.oneLine(await g.see(page,'main.lab'),500)); await t.snap('L65-back');
-await g.money('L65b', t, ['/home','/money']);
-print('activity', g.oneLine(await (async()=>{await t.go('/money/activity'); await kit.wait(1500); return g.see(page)})(),1500)); await t.snap('L65-activity');
+for (const q of ['am i safe','how much money do i have','protected money','protect your money','stop trading','test an idea','weekly buy']) { print('Q', q, '->', g.oneLine(String(await t.ask(q).catch(kit.why)), 300)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
+print('open requests bot', g.oneLine(await g.see(page,'main'),900));
