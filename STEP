@@ -1,7 +1,5 @@
-print(await fill3('1.00','rent','Every week'));
-const c=page.getByRole('button',{name:/^Check it|^Pay again anyway/}).first(); if(await c.count()){ await c.click(); await kit.wait(2500); }
-print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>/hold|pay|check|anyway/i.test(y)).join(' | ')));
+await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(2500);
+for(const re of [/^Check it/,/^Pay again anyway/]){ const c=page.getByRole('button',{name:re}).first(); if(await c.count()){ await c.click(); await kit.wait(2500); } }
+print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>/hold|check|anyway/i.test(y)).join(' | ')));
+let s=await form(); print(s.slice(s.lastIndexOf('Back\n'), s.lastIndexOf('Back\n')+600));
 await t.snap('repeat-review');
-await hold(page,/^Hold to/); await kit.wait(15000);
-let s=await form(); print(s.slice(s.lastIndexOf('Back\n'), s.lastIndexOf('Back\n')+600)); await t.snap('repeat-made');
-print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>/stop|back/i.test(y)).join(' | ')));
