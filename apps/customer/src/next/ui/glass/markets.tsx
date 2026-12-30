@@ -39,6 +39,7 @@ import {
   useSize,
 } from '../columns/kit.tsx';
 import { known, largest, type Page } from '../columns/trail.ts';
+import { comparedIn } from './way-back.ts';
 import { Beside, LEAST } from './markets-beside.tsx';
 import { Field, type Dot } from './markets-field.tsx';
 import { follows } from './markets-together.ts';
@@ -179,7 +180,11 @@ export function MarketsRoom({ trail, back, shut, ahead }: RoomProps): JSX.Elemen
   let on: string | null = null;
   for (let i = trail.length - 1; i >= 0 && !on; i--) on = coinIn(plug, trail[i]);
   // The one that stands at the right stays marked in the picture and the list, also while something is done with it.
-  on = was.current = on ?? was.current ?? (known(plug.daily?.assets.read())?.length ? largest(plug) : null);
+  const before = was.current ?? (known(plug.daily?.assets.read())?.length ? largest(plug) : null);
+  on ??= before;
+  // One that was chosen from a comparison is only looked at: the way back leads to the one that stood here before it.
+  const looks = comparedIn(trail) !== null;
+  was.current = looks ? before : on;
   const shown: readonly Page[] = trail.length ? trail : [{ k: 'coin', id: on ?? largest(plug) }];
   const pick = useCallback((id: string) => house.open('home', 0, '', { k: 'coin', id }), [house]),
     still = trail.length < 2 && (!first || first.k === 'coin');
@@ -194,7 +199,7 @@ export function MarketsRoom({ trail, back, shut, ahead }: RoomProps): JSX.Elemen
   return (
     <div className="split markets">
       <Guard>
-        <Overview on={on} pick={pick} walk={still} />
+        <Overview on={on} looks={looks} pick={pick} walk={still} />
       </Guard>
       <Dock trail={shown} back={back} shut={shut} wait={!showDock} />
     </div>
@@ -257,7 +262,7 @@ function HoveredBeside({
 }
 
 /** The order is made again every 15 seconds at most, so that no line jumps away under the hand. */
-function Overview({ on, pick, walk }: { on: string | null; pick(id: string): void; walk: boolean }): JSX.Element {
+function Overview({ on, looks, pick, walk }: { on: string | null; looks: boolean; pick(id: string): void; walk: boolean }): JSX.Element {
   const plug = usePlug(),
     all = useKnown(plug.daily?.assets),
     board = useKnown(plug.daily?.board),
@@ -483,6 +488,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
           board={board?.rows ?? null}
           paths={paths}
           on={on}
+          looks={looks}
           hoverBus={hoverBus}
           pick={pick}
           star={star}
@@ -509,6 +515,7 @@ function List({
   board,
   paths,
   on,
+  looks,
   hoverBus,
   pick,
   star,
@@ -524,6 +531,8 @@ function List({
   board: Readonly<Record<string, Figures>> | null;
   paths: Paths | null;
   on: string | null;
+  /** That one was chosen from a comparison, which they go back to: the list then stands where they left it. */
+  looks: boolean;
   hoverBus: HoverBus;
   pick(id: string): void;
   star(a: Asset, yes: boolean): void;
@@ -538,7 +547,11 @@ function List({
     body = useRef<HTMLDivElement>(null),
     [topRow, setTopRow] = useState(0),
     quotes = known(plug.quotes.read());
+  /** Where the list stood, and on what, before they looked at one from a comparison. */
+  const left = useRef<{ on: string | null; top: number } | null>(null),
+    last = useRef(on);
   useEffect(() => {
+    left.current = null;
     setTopRow(0);
     if (body.current) body.current.scrollTop = 0;
   }, [group]);
@@ -554,7 +567,18 @@ function List({
   layoutRef.current = { rest: lines.rest, followOffset };
   useEffect(() => {
     const el = body.current;
+    const from = last.current;
+    last.current = on;
     if (!el || !on) return;
+    if (looks) left.current ??= { on: from, top: el.scrollTop };
+    else if (left.current) {
+      const back = left.current;
+      left.current = null;
+      if (back.on === on) {
+        el.scrollTop = back.top;
+        return;
+      }
+    }
     const found = el.querySelector('.m-row.on');
     if (found) {
       found.scrollIntoView({ block: 'nearest' });
@@ -566,7 +590,7 @@ function List({
     const rowTop = offset + idx * ROW;
     if (rowTop < el.scrollTop) el.scrollTop = rowTop;
     else if (rowTop + ROW > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, rowTop + ROW - el.clientHeight);
-  }, [on]);
+  }, [on, looks]);
   const few = useMemo(() => [...lines.follow, ...lines.rest], [lines]),
     /** What a short list leaves free. */
     room =

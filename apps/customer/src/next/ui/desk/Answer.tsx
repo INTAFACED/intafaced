@@ -1,5 +1,5 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref } from 'react';
 import { asksAhead, asksLeverage, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
@@ -9,6 +9,7 @@ import type { Away } from '../../plug/markets';
 import type { Told } from '../../plug/rest';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { dollars } from '../../base/dollars.ts';
+import { ENTER, keys } from '../../base/keys.ts';
 import { still } from '../../base/known.ts';
 import { notHere, notPaid, paidThen } from '../../base/paid-then.ts';
 import { LAST_TRADE, asksMissed, asksNext, asksSafe, dealNamed, lastNamed, namedIn, tradesNamed } from '../glass/stage-ask.ts';
@@ -260,6 +261,58 @@ function Missed({ asked, clear }: { asked: string; clear: () => void }) {
 }
 const SHOWN = 5;
 
+/** The two keys of an answer whose rows are buttons: Enter takes the first one, with Ctrl or ⌘ the second. */
+export interface Takes {
+  take(second: boolean): void;
+}
+/** Two of them and a word that sets one against the other. What else the sentence means, Home's own rule decides. */
+const COMPARES = /\b(vs|versus|or|and|against|compare\w*|than)\b/i;
+const comparesTwo = (p: Plug, text: string): boolean => COMPARES.test(text) && !OWN.test(text) && namedIn(p, text).length === 2;
+
+/** "Compare btc eth", "Which did better, btc or eth?": Home's own comparison, and either of the two opens here on the desk. */
+function Compare({ asked, clear, takes }: { asked: string; clear: () => void; takes?: Ref<Takes> | undefined }) {
+  const p = usePlug(),
+    { market, go, choose } = useShell(),
+    home = useHome(),
+    two = namedIn(p, asked),
+    board = useFeed<unknown>(p.daily?.board ?? NONE);
+  const kinds = val(useFeed(p.markets));
+  for (const feed of [p.quotes, p.daily?.assets ?? NEVER]) useFeed<unknown>(feed);
+  const told = home && home !== 'missing' ? home.toldOf(p, asked) : null,
+    /** As they stood first: a price that turns the answer round never changes what Enter opens. */
+    [first, hold] = useState<string | null>(null),
+    lead = told?.page?.[1];
+  if (first === null && told?.also && lead?.k === 'coin' && board.is !== 'loading') hold(lead.id);
+  const order = first !== null && two[1]?.id === first ? [two[1], two[0]!] : two,
+    ready = !!told?.also && board.is !== 'loading',
+    open = (at: number): void => {
+      const to = order[at];
+      if (!to || !ready) return;
+      if (choose) choose({ words: asked, names: two.map((x) => x.symbol).join(' and ') }, to.main);
+      else go('desk', to.main);
+    };
+  useImperativeHandle(takes, () => ({ take: (second) => open(second ? 1 : 0) }));
+  if (!home || (home !== 'missing' && board.is === 'loading')) return <div className="pending">Searching…</div>;
+  if (!told?.also) return <NoMatches asked={asked} clear={clear} />;
+  return (
+    <Said told={told}>
+      <span className="inkBoth">
+        {order.map((x, i) => (
+          <button type="button" key={x.id} className="minor" onClick={() => open(i)}>
+            Open {x.symbol}
+            {x.main === market ? ' again' : ''} <kbd>{i ? keys('mod+enter') : ENTER}</kbd>
+          </button>
+        ))}
+      </span>
+      <small>
+        {order.every((x) => kinds?.find((m) => m.id === x.main)?.kind === 'perp')
+          ? 'Each opens its futures market on this desk. Nothing is ordered.'
+          : 'Each opens its market on this desk. Nothing is ordered.'}
+      </small>
+    </Said>
+  );
+}
+
 function NoMatches({ asked, clear }: { asked: string; clear: () => void }) {
   const p = usePlug();
   return (
@@ -271,7 +324,7 @@ function NoMatches({ asked, clear }: { asked: string; clear: () => void }) {
   );
 }
 
-export function Answer({ text, clear }: { text: string; clear: () => void }) {
+export function Answer({ text, clear, takes }: { text: string; clear: () => void; takes?: Ref<Takes> | undefined }) {
   const p = usePlug(),
     asked = inOurWords(text).trim();
   // what was paid is read from these, and only while somebody watches them
@@ -315,6 +368,7 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
   if (tradesNamed(p, asked) || asksOneCoin(p, asked)) return <MyTrades asked={asked} clear={clear} />;
   // Of an account somebody only looks at, Home's own answer would be about another one.
   const own = val(p.who.read())?.as === 'person' && !borrowedNow(p);
+  if (comparesTwo(p, asked)) return <Compare key={asked} asked={asked} clear={clear} takes={takes} />;
   if (asksSafe(asked) || (own && asksLeverage(asked))) return <Safe asked={asked} clear={clear} />;
   if (own && asksWhatLeaves(asked) && !namedIn(p, asked).length) return <Unread of={p.money?.mayLeave ?? p.account} />;
   // Of an account somebody only looks at, nobody knows when they left it.
