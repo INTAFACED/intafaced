@@ -16,6 +16,6 @@ const search = async (words) => { await page.keyboard.press('Control+k'); const 
 const options = async () => (await page.getByRole('option').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
 const esc = async () => { for (let i = 0; i < 4 && (await page.getByRole('dialog').filter({ visible: true }).count()); i++) { await page.keyboard.press('Escape'); await kit.wait(400); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-await fetch(EX + '/test/set-mark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'SOL-PERP', price: '150.02' }) });
-const st = await state(); print('build', kit.here.sha, 'free', st.free, 'pos', st.positions.length, 'orders', st.orders.length, 'fills', st.fills.length);
-const w = await t.long('SOL', 180000, { limit: 150.03, stop: 150.01, leverage: 20, send: false }).catch((e) => 'ERR ' + e.message); print(w); await t.snap('review'); await esc();
+print((await page.getByRole('dialog').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').slice(0, 700)));
+print((await page.getByRole('button').filter({ visible: true, hasText: /allow|agree|review/i }).allInnerTexts()));
+await t.snap('perm');
