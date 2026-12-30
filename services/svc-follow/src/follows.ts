@@ -108,6 +108,8 @@ export class Follows {
     if (answer?.cannot && NEVER.has(answer.cannot)) return answer.says[0] ?? 'Nobody can follow this address.';
     const daysTo = (from: string, until: string): number => Math.max(1, (Date.parse(until) - Date.parse(from)) / 86_400_000);
     const isTooMany =
+      // Of nobody else the exchange tells less than two weeks.
+      answer?.cannot === 'too_little_known' ||
       (answer?.orders && answer.orders.sent + answer.orders.tooSmall > TRADES_A_DAY * daysTo(answer.from, answer.until)) ||
       (soFar && readAt && soFar.trades > TRADES_A_DAY * daysTo(soFar.from, readAt));
     return isTooMany ? 'They trade so often that a copy would always come too late. That can’t be followed.' : null;

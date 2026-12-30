@@ -120,7 +120,7 @@ describe.each([
   // Catches: a copy that begins without the person having said yes to the loss, or with a yes they gave to another answer.
   it('a loss needs its own yes, which counts for that one answer', async () => {
     const loss = seen('a', 'scalper'),
-      other = seen('b', 'machine');
+      other = seen('b', 'machine', { never: null });
     const { press, start, button, row, says } = open(phone, [loss, other]);
     await press('Follow with practice money');
     expect(says()).toContain('You would have lost money: $1,000 would have become $629.74 to $985.94.');
@@ -166,7 +166,7 @@ describe.each([
 
   // Catches: an offer to follow somebody the service refuses anyway.
   it('says in the service’s own words when nobody can follow them', () => {
-    const { button, says } = open(phone, [seen('a', 'machine', { never: 'They trade so often that a copy would always come too late.' })]);
+    const { button, says } = open(phone, [seen('a', 'machine')]);
     expect(says()).toContain('a copy would always come too late');
     expect(button('Follow with practice money')).toBeUndefined();
   });
