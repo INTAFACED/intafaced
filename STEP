@@ -1,6 +1,7 @@
-await t.go('/home');
-for (const q of ['my losing trades','btc drops 10%','what if btc drops 10%','my open trades','how much leverage am i using']) {
-  try { print('>> '+q); print((await t.ask(q)).slice(0,500));
-  await t.snap('home-on-'+q.replace(/[^a-z0-9]+/gi,'-')); } catch(e) { print(e.message.slice(0,150)) }
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await t.go('/home');
+await t.go('/money'); print((await page.locator('main').last().innerText()).replace(/\s+/g,' ').slice(0,600)); await t.snap('money-laptop');
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(3000);
+for (const q of ['how much can i withdraw?',"why can't i withdraw?",'what is my leverage?','what did i withdraw','am i safe?','do i have a stop?','will i get liquidated?','can i walk away?','my open trades']) {
+  try { print('>> '+q); print((await t.ask(q)).slice(0,400));
+  await t.snap('desk-on-'+q.replace(/[^a-z0-9]+/gi,'-')); } catch(e) { print(e.message.slice(0,150)) }
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 }
