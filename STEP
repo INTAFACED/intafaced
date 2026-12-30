@@ -1,4 +1,4 @@
 page = (await open('phone')).page; page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'What my wallet allows'}).click(); await page.waitForTimeout(6000);
-await (await open('phone')).snap('60-allows-phone');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900).replace(/0x[0-9a-fA-F]{8,}/g,'0x..'));
+await page.getByRole('button',{name:'Take everything away'}).last().click(); await page.waitForTimeout(20000);
+await (await open('phone')).snap('61-taken-phone');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-650).replace(/0x[0-9a-fA-F]{8,}/g,'0x..'));
