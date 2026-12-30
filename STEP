@@ -1,0 +1,5 @@
+page.on('request', r => { if (r.method()==='POST') (globalThis.posts ||= []).push(new URL(r.url()).host + new URL(r.url()).pathname); });
+await t.go('/trade/futures');
+print(await t.long('BTC', 100, { limit: 42000, stop: false }));
+print([...new Set(globalThis.posts)]);
+print(await t.snap('desk-resting'));
