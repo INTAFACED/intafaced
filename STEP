@@ -3,10 +3,6 @@ const room = async (p) => { if (!(await p.getByRole('button',{name:/A day out of
 const review = async (p, much) => { const box = p.getByRole('textbox',{name:'How much a day'}); if (!(await box.count())) await p.getByRole('button',{name:/A day out of it/}).first().click(); await box.fill(much); await p.getByRole('button',{name:'Look at it once more'}).first().click(); await p.getByRole('button',{name:/^Hold/}).first().waitFor(); return (await p.locator('body').innerText()).split('Less counts at once').pop().split('Friends\n')[0].replace(/\n+/g,' | ').slice(0,500); };
 const hold = async (p) => { await p.bringToFront(); const b = p.getByRole('button',{name:/^Hold/}).first(); await b.scrollIntoViewIfNeeded(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up(); };
 const said = async (p) => (await p.locator('body').innerText()).split('A day out of it').slice(1).join(' ').split('Friends\n')[0].replace(/\n+/g,' | ').slice(0,450);
-await room(page);
-const p2 = page.context().pages()[1] ?? await page.context().newPage(); await p2.setViewportSize(page.viewportSize()); await p2.goto(page.url()); await p2.waitForTimeout(3000); await room(p2);
-const rv = async (p) => { await p.getByRole('button',{name:'It was me, do it now'}).click(); await p.getByRole('button',{name:/^Hold/}).first().waitFor(); return (await p.locator('body').innerText()).split('the wait is over').pop().split('Send in')[0].replace(/\n+/g,' | ').slice(0,500); };
-const top = async (p) => (await p.locator('body').innerText()).split('Protected money').slice(1).join(' ').split('Friends\n')[0].replace(/\n+/g,' | ').slice(0,600);
-print('A review', await rv(page)); print('B review', await rv(p2));
-await hold(page); await page.waitForTimeout(9000); print('A after', await top(page));
-if (await p2.getByRole('button',{name:/^Hold/}).count()) { await hold(p2); await p2.waitForTimeout(8000); print('B after', await top(p2)); } else print('B: no button left', await top(p2));
+await page.reload(); await page.waitForTimeout(3000); await room(page);
+const p2 = page.context().pages()[1];
+for (const [n,p] of [['A',page],['B',p2]]) { if (!p) continue; const x = await p.locator('body').innerText(); print(n, x.slice(x.indexOf('Nothing is in it')).split('Friends\n')[0].replace(/\n+/g,' | ').slice(0,500), '|| waiting?', /the wait is over|It was me/.test(x), '|| lines:', (x.match(/[^\n]*(The limit is set|moved|Look again|already|Asked for|It didn.t wait|went)[^\n]*/g)||[]).slice(0,4)); }
