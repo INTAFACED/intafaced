@@ -1,1 +1,0 @@
-const G=globalThis.__proof; print(page.url(), (await G.say(page,'main.fo')).slice(0,1500)); await t.snap('b-look');
