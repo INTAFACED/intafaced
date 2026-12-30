@@ -1,0 +1,10 @@
+await page.goto('https://app.intafaced.com/trade/futures?symbol=ETH-PERP');
+const form = page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
+await form.waitFor();
+await form.getByRole('button', { name: 'Margin mode and leverage' }).click();
+await page.getByRole('button', { name: 'Isolated', exact: true }).click();
+await page.keyboard.press('Escape');
+print(await t.long('ETH', 298, { leverage: 5, stop: false }));
+await kit.price('ETH', 2430);
+print(JSON.stringify(await kit.venueBook(user)));
+print(await t.both('/money'));
