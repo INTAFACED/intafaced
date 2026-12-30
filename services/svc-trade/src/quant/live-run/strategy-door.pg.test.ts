@@ -186,12 +186,39 @@ describe('the door to strategies that trade by themselves', () => {
     const { ask, seen } = await lab(DONE);
     const { run } = await begin(w, callerOf(w, { lab: ask }), asked(w, { testId: TEST_ID, source: 'strategy' }));
     expect(run).toMatchObject({ state: 'running', testId: TEST_ID, source: 'strategy' });
+    expect(await w.first.store.strategy({ userId: w.userId, runId: run.runId })).toEqual(STRATEGY.strategy);
     expect(new Set(seen)).toEqual(new Set(['/v1/strategies', `/v1/tests/${TEST_ID}`, FORWARDED.raw, FORWARDED.signature]));
     expect(seen).not.toContain(undefined);
     await expect(callerOf(w).start(asked(w, { testId: TEST_ID, source: 'strategy' }))).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
     });
     await expect(callerOf(w).start(asked(w, { source: 'strategy' }))).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  // Catches: a run that trades and has nobody to ask, because its start ended before the strategy was kept.
+  it('brings the strategy with the next call when a start ended halfway, before anybody signs', async () => {
+    const w = world();
+    const start = asked(w, { testId: TEST_ID, source: 'strategy' });
+    const { ask } = await lab(DONE);
+    const keep = w.first.store.keepStrategy.bind(w.first.store);
+    let ended = 0;
+    w.first.store.keepStrategy = async () => {
+      ended += 1;
+      throw new Error('TEST: the process ended here');
+    };
+    const caller = callerOf(w, { lab: ask });
+    let answer = await caller.start(start);
+    let last = start;
+    while (answer.sign && ended === 0) {
+      last = { ...start, signed: await signed(w, answer.sign) };
+      answer = await caller.start(last).catch(() => ({ run: null, sign: null }));
+    }
+    expect(ended).toBe(1);
+    expect(await w.first.store.strategy({ userId: w.userId, runId: start.runId })).toBeNull();
+    w.first.store.keepStrategy = keep;
+    await expect(callerOf(w).start(start)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    expect((await begin(w, caller, start)).run.state).toBe('running');
+    expect(await w.first.store.strategy({ userId: w.userId, runId: start.runId })).toEqual(STRATEGY.strategy);
   });
 
   // Catches: a run with a candle or a size that the lab filled in and nobody chose, and one that trades something else than what was tested.
