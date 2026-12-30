@@ -23,6 +23,7 @@ export function useCopy(part: FollowPart, f: Follow) {
     answer: FollowAnswer | null = look?.state.is === 'ready' ? look.state.answer : null,
     /** Whose page about whom this is. What was pressed or said on another one counts for nothing here. */ at = `${who} ${look?.id ?? ''}`;
   const [opened, setOpened] = useState<{ at: string; view: View } | null>(null),
+    /** The copy they saw running here. */ [ran, setRan] = useState<string | null>(null),
     [knows, setKnows] = useState<string | null>(null),
     [said, setSaid] = useState<{ at: string; words: string } | null>(null),
     [busy, setBusy] = useState<{ at: string; step: AloneStep | null; is: 'start' | 'stop' | 'back' | 'on' } | null>(null),
@@ -44,8 +45,10 @@ export function useCopy(part: FollowPart, f: Follow) {
     },
     first = answer && askFirst(answer),
     not = answer && notYet(look, clock);
-  // One that trades lies open by itself: it matters more than the days that are over.
-  const view: View = opened?.at === at ? opened.view : isOn ? 'copy' : null;
+  // One that trades lies open by itself: it matters more than the days that are over. It stays open when it ends before their eyes: why, and the press that
+  // brings its money home, stand there.
+  if (isOn && ran !== copy.id) setRan(copy.id);
+  const view: View = opened?.at === at ? opened.view : isOn || (copy !== null && ran === copy.id) ? 'copy' : null;
   const open = (next: View): void => {
     setOpened({ at, view: next });
     setSaid(null);

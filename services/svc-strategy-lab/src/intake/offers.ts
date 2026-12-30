@@ -529,6 +529,13 @@ class Search {
     // "At 06:00 UTC" is a time and never a price of 6.
     if ([...this.asked.text.matchAll(TIMES)].some(([, hour, year]) => new RegExp(`price [a-z ]*\\b${hour ?? year}(?!\\.?\\d)`).test(text)))
       return;
+    if (/\b(?:when|and|or) (the [^.,]+?) (?:is|crosses) (?:above|below) \1(?=[.,]| and | or )/.test(text)) return;
+    // "Buy $500 when ..., above the 20 EMA" names a size and no price.
+    if (/\bwhen \d[\d.]* is (?:above|below)/.test(text)) return;
+    // "Short when the RSI comes back through 70, cover at 45" is an RSI of 45, unless they wrote it as money.
+    const [, level] = /\bprice is (?:at or )?(?:above|below) (\d+(?:\.\d+)?)(?= ?[.,]| and | or |$)/.exec(text) ?? [];
+    const isMoney = level !== undefined && (this.asked.text.includes(`$${level}`) || this.asked.text.includes(`${level}$`));
+    if (level !== undefined && Number(level) <= 100 && !isMoney && /\brsi\b/.test(textOf(this.words))) return;
     // What is offered is read once more, with what stands beside the text. It has to give the very same rules.
     const again = tryOut(wordsIn(text, names));
     if (again === null || !('draft' in again) || again.draft.hash !== draft.hash) return;
@@ -571,8 +578,9 @@ class Search {
   private said(state: State, draft: Draft, kind: OfferKind): string[] {
     const { ours } = state;
     const dropped = leftOut(state);
-    const does = this.side === 'long' ? ['buys', 'sells'] : ['sells short', 'covers'];
     const { signal, takeProfitPercent } = draft.strategy;
+    const isShort = signal.kind === 'rules' && signal.enterLong === undefined;
+    const does = isShort ? ['sells short', 'covers'] : ['buys', 'sells'];
     const left = dropped.map(quoted).join(' and ');
     if (ours === null) {
       const isOpen =

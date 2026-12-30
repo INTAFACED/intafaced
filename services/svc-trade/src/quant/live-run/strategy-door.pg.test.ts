@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { Principal } from '@intafaced/auth';
 import { TRPCError, type Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
-import { formatAmount, parseAmount as a, sub } from '@intafaced/ledger-client/money';
+import { add, formatAmount, parseAmount as a, sub } from '@intafaced/ledger-client/money';
 import { subAccountTransferAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { AccountInUse, assertMayTouch } from '../../venue/account-use.js';
@@ -655,6 +655,168 @@ describe('the door to strategies that trade by themselves', () => {
     expect(moves(w)).toBe(0);
     expect(await callerOf(w).get({ runId: start.runId })).toMatchObject({ state: 'over', trades: false });
   });
+
+  /** Money that its person moves by hand between their main account and this one. */
+  const byHandTo = async (w: SignalWorld, account: string, amount: string) =>
+    w.press({
+      kind: 'sub_account_transfer',
+      subAccount: account,
+      direction: amount.startsWith('-') ? 'out_of_sub_account' : 'into_sub_account',
+      asset: subAccountTransferAssetOf({}, 'USDC'),
+      amount: a(amount.replace('-', '')),
+      moveKey: `own:move:${randomUUID()}`,
+    });
+  const accountOf = async (w: SignalWorld, start: Asked) =>
+    (await w.first.live.find(w.userId, start.runId))?.subAccount ?? fail('no account');
+  /** All of it comes home, by the same button as ever, and the next start gets just what was said. */
+  const comesHome = async (w: SignalWorld, start: Asked) => {
+    const caller = callerOf(w);
+    const { sign } = await caller.bringBack({ runId: start.runId });
+    if (sign) await caller.bringBack({ runId: start.runId, signed: await signed(w, sign) });
+    expect(formatAmount((await w.look(null)).equity)).toBe('10000');
+    w.wait(1000);
+    const { run } = await begin(w, caller, asked(w));
+    expect(formatAmount((await w.look(run.account)).equity)).toBe('1000');
+  };
+
+  // Catches: a strategy that gets a cent more or less than its person said, and a start that nobody can finish and whose money nobody gets back.
+  it.each([
+    { step: 'move_money', by: '1' },
+    { step: 'move_money', by: '0.01' },
+    { step: 'move_money', by: '-1' },
+    { step: 'move_money', by: '-0.01' },
+    { step: 'let_it_trade', by: '500' },
+    { step: 'let_it_trade', by: '0.01' },
+    { step: 'let_it_trade', by: '-0.01' },
+    { step: 'let_it_trade', by: '-1000' },
+  ] as const)('is over at $step once $by moved there by hand, shown or signed, and all of it comes home', async ({ step, by }) => {
+    for (const isSigned of [false, true]) {
+      const w = world();
+      const caller = callerOf(w);
+      // 400 lie there from a run before, so 600 are to move.
+      const before = await begin(w, caller, asked(w, { money: '400', orderValue: '400' }));
+      await caller.stop({ runId: before.run.runId, positions: 'close' });
+      await w.first.runs.tick();
+      w.wait(1000);
+      const start = asked(w);
+      const last = await upTo(w, start, step);
+      const account = await accountOf(w, start);
+      expect(account).toBe(before.run.account);
+      await byHandTo(w, account, by);
+      const [so, there] = [moves(w), (await w.look(account)).equity];
+      expect(await refusedWith(caller.start(isSigned ? last : start))).toBe(OVER);
+      expect(moves(w)).toBe(so);
+      expect((await w.look(account)).equity).toBe(there);
+      expect(await caller.get({ runId: start.runId })).toMatchObject({ state: 'over', trades: false });
+      expect((await w.venue.agents({ ...w.main, subAccount: account })).value).toHaveLength(1);
+      await comesHome(w, start);
+    }
+  });
+
+  // What the exchange can't move at all, less than a millionth of a dollar, nobody could make exact. So it is no difference, and a whole one is.
+  it.each([
+    { step: 'move_money', dust: '0.0000009', goes: true },
+    { step: 'move_money', dust: '-0.0000009', goes: true },
+    { step: 'move_money', dust: '0.000001', goes: false },
+    { step: 'move_money', dust: '-0.000001', goes: false },
+    { step: 'let_it_trade', dust: '0.0000009', goes: true },
+    { step: 'let_it_trade', dust: '-0.0000009', goes: true },
+    { step: 'let_it_trade', dust: '0.000001', goes: false },
+    { step: 'let_it_trade', dust: '-0.000001', goes: false },
+  ] as const)('$dust beside the money they said at $step: it goes on $goes', async ({ step, dust, goes }) => {
+    const w = world();
+    const start = asked(w);
+    const last = await upTo(w, start, step);
+    reads(w, (read) => ({ ...read, value: { ...read.value, equity: add(read.value.equity, a(dust)) } }));
+    if (goes) expect((await callerOf(w).start(last)).run?.runId ?? start.runId).toBe(start.runId);
+    else expect(await refusedWith(callerOf(w).start(last))).toBe(OVER);
+    expect(moves(w)).toBe(step === 'let_it_trade' || goes ? 1 : 0);
+  });
+
+  type Summary = Awaited<ReturnType<NonNullable<SignalWorld['venue']['accountSummary']>>>;
+  /** What the exchange says of an account beside the main one, on its way to the service. */
+  const reads = (w: SignalWorld, as: (read: Summary) => Summary) => {
+    const summary = w.venue.accountSummary!.bind(w.venue);
+    return vi
+      .spyOn(w.venue, 'accountSummary')
+      .mockImplementation(async (account) => (account.subAccount === null ? summary(account) : as(await summary(account))));
+  };
+  const UNREAD = 'quant.live_plan_unavailable';
+
+  // Catches: an answer from before the last move that lets money go where money lies by now, or lets a strategy trade with it.
+  it.each([
+    { step: 'move_money', of: 'before the money came' },
+    { step: 'let_it_trade', of: 'before the money came' },
+    { step: 'move_money', of: 'a minute ago' },
+    { step: 'let_it_trade', of: 'a minute ago' },
+  ] as const)('signs nothing at $step on what the exchange said $of, ends nothing by it, and asks again', async ({ step, of }) => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const last = await upTo(w, start, step);
+    const account = await accountOf(w, start);
+    const old = await w.venue.accountSummary!({ ...w.main, subAccount: account });
+    w.wait(of === 'a minute ago' ? 60_000 : 2_000);
+    if (of === 'before the money came') await byHandTo(w, account, '500');
+    const stale = reads(w, () => old);
+    const so = moves(w);
+    for (const call of [start, last]) expect(await refusedWith(caller.start(call))).toBe(UNREAD);
+    expect(moves(w)).toBe(so);
+    expect((await w.first.live.find(w.userId, start.runId))?.state).toBe('signing');
+    stale.mockRestore();
+    if (of === 'before the money came') {
+      expect(await refusedWith(caller.start(last))).toBe(OVER);
+      return comesHome(w, start);
+    }
+    expect((await begin(w, caller, start)).run.state).toBe('running');
+    expect(formatAmount((await w.look(account)).equity)).toBe('1000');
+  });
+
+  // Catches: a start that is ended because the exchange's figures come a moment after its move, or one that waits for ever for what isn't coming.
+  it('waits a minute for a move that the exchange took and does not show yet, and then lets the money go', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const last = await upTo(w, start, 'let_it_trade');
+    const late = reads(w, (read) => ({ ...read, value: { ...read.value, equity: a('0') } }));
+    expect(await refusedWith(caller.start(last))).toBe(UNREAD);
+    w.wait(59_000);
+    expect(await refusedWith(caller.start(start))).toBe(UNREAD);
+    w.wait(2_000);
+    expect(await refusedWith(caller.start(last))).toBe(OVER);
+    late.mockRestore();
+    expect(moves(w)).toBe(1);
+    await comesHome(w, start);
+  });
+
+  // Catches: money of their own hand that is still on its way there, and a strategy that begins with one sum and has another a second later. Also a start that
+  // waits for ever, because nobody asks what became of that move.
+  it.each([{ arrived: true }, { arrived: false }])(
+    'waits while a move by hand to its account has no answer (it arrived: $arrived)',
+    async ({ arrived }) => {
+      const w = world();
+      const caller = callerOf(w);
+      const start = asked(w);
+      const last = await upTo(w, start, 'let_it_trade');
+      const account = await accountOf(w, start);
+      w.wire.submit = async (_prepared, forward) => {
+        if (arrived) await forward();
+        return SILENCE;
+      };
+      await expect(byHandTo(w, account, '5')).rejects.toThrow('did not take');
+      w.wire.submit = null;
+      if (!arrived) {
+        expect(await refusedWith(caller.start(last))).toBe(UNREAD);
+        expect((await w.first.live.find(w.userId, start.runId))?.state).toBe('signing');
+        // Neither that move nor the last signature of the start can arrive any more some days later.
+        w.wait(3 * 24 * 60 * 60_000);
+        w.price(60_000);
+      }
+      expect(await refusedWith(caller.start(last))).toBe(OVER);
+      expect((await w.venue.agents({ ...w.main, subAccount: account })).value).toEqual([]);
+      await comesHome(w, start);
+    },
+  );
 
   // Catches: "over" said of a start whose account went to another one, only with the press after.
   it('says that a start is over when another strategy got its account first', async () => {
@@ -1658,7 +1820,7 @@ describe('the door to strategies that trade by themselves', () => {
       expect(sign?.step).toBe('let_it_trade');
       await byHand();
       const again = step === 'asks for the last signature' ? next : { ...next, signed: await signed(w, sign!) };
-      await expect(caller.start(again)).rejects.toMatchObject({ message: expect.stringContaining('left its account') });
+      await expect(caller.start(again)).rejects.toMatchObject({ message: expect.stringContaining('isn’t what you said any more') });
       expect((await caller.get({ runId: next.runId })).state).toBe('over');
       // Nothing holds the account any more: the next start brings the missing dollar.
       const { steps, run } = await begin(w, caller, asked(w));
@@ -1755,6 +1917,45 @@ describe('the door to strategies that trade by themselves', () => {
     if (!sign) throw new Error('nothing to sign');
     expect(sign.actionKey).not.toBe(again.sign?.actionKey);
     expect(await caller.bringBack({ runId, signed: await signed(w, sign) })).toEqual({ amount: null, sign: null });
+  });
+
+  // Catches: money that never comes home, because each press offers the same move again: one from before the last signature, which nobody sends any more.
+  it('offers a new move home, or a new close, once something was signed there after the last one was made ready', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w, { stopPercent: '9' });
+    const { run } = await begin(w, caller, start);
+    const { runId } = start;
+    await w.signal({ userId: w.userId, runId }, 'long');
+    await w.first.runs.tick();
+    await caller.stop({ runId, positions: 'keep' });
+    const refuses = async (call: Promise<unknown>) => {
+      w.wire.submit = async () => ({ definite: true, accepted: false, refusal: REFUSED, asOf: w.now() });
+      await call.catch(() => undefined);
+      w.wire.submit = null;
+      // An order that is only made ready keeps its market for a while.
+      w.wait(HELD_FOR_MS);
+    };
+    const HELD_FOR_MS = 16_000;
+    /** Two tabs ask, and the first one is signed last. The exchange refuses it. Then somebody asks again. */
+    const again = async (closes: boolean, between: () => Promise<unknown>) => {
+      const ask = { runId, closes };
+      const first = (await caller.bringBack(ask)).sign ?? fail('nothing to sign');
+      w.wait(HELD_FOR_MS);
+      await between();
+      const second = (await caller.bringBack(ask)).sign ?? fail('nothing to sign');
+      expect(second.actionKey).not.toBe(first.actionKey);
+      w.wait(HELD_FOR_MS);
+      await refuses(caller.bringBack({ ...ask, signed: await signed(w, first) }));
+      const third = (await caller.bringBack(ask)).sign ?? fail('nothing to sign');
+      expect([first.actionKey, second.actionKey]).not.toContain(third.actionKey);
+      await caller.bringBack({ ...ask, signed: await signed(w, third) });
+    };
+    await again(true, async () => w.price(58_500));
+    expect((await w.look(run.account)).positions).toEqual([]);
+    w.wait(1000);
+    await again(false, async () => byHandTo(w, run.account, '7'));
+    expect((await w.look(run.account)).equity).toBe(a('0'));
   });
 
   // Catches: money and positions that nobody can reach any more once strategies are switched off.

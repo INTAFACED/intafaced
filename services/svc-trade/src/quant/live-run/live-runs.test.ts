@@ -138,6 +138,8 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
   let freeze: MemoryFreezeRead;
   let tier: Principal['tier'] | null;
   let runs: LiveRuns;
+  /** One more process beside the first, with the same store and the same exchange. */
+  let another: () => LiveRuns;
   let sub: UserVenueAccount;
   let venueDown = false;
   let loseNextSubmit = false;
@@ -183,24 +185,26 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     store = new InMemoryLiveRunStore();
     freeze = new MemoryFreezeRead();
     tier = 'basic';
-    runs = new LiveRuns({
-      door,
-      store,
-      values: parseLiveRunValues(env, AGENT),
-      strategies,
-      freeze,
-      liveTier: async () => {
-        if (tier === null) throw new Error('TEST: identity down');
-        return tier;
-      },
-      halts: {
-        async haltOf(userId, strategyId) {
-          if (haltsDown) throw new Error('TEST: halts unreadable');
-          return halted.get(`${userId}:${strategyId}`) ?? null;
+    another = () =>
+      new LiveRuns({
+        door,
+        store,
+        values: parseLiveRunValues(env, AGENT),
+        strategies,
+        freeze,
+        liveTier: async () => {
+          if (tier === null) throw new Error('TEST: identity down');
+          return tier;
         },
-      },
-      now,
-    });
+        halts: {
+          async haltOf(userId, strategyId) {
+            if (haltsDown) throw new Error('TEST: halts unreadable');
+            return halted.get(`${userId}:${strategyId}`) ?? null;
+          },
+        },
+        now,
+      });
+    runs = another();
   }
 
   let k = 0;
@@ -465,6 +469,55 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     await runs.applySelfFreeze(USER);
     expect(await openOrders()).toHaveLength(0);
     expect((await store.find(USER, v.runId))!).toMatchObject({ state: 'stopped', endReason: 'account_frozen', permission: 'revoked' });
+  });
+
+  // Catches: a run of saved orders that is over by any of its ends, and whose last order still opens. The table for signals is in run-ends.pg.test.ts.
+  it.each([
+    { reason: 'user_stop', by: async (_other: LiveRuns, id: string) => runs.stop(person, id, { seq: 1 }) },
+    // It holds nothing, so there is nothing to close, and it is stopped.
+    {
+      reason: 'user_stop',
+      by: async (_other: LiveRuns, id: string) =>
+        expect(runs.liquidate(person, id, { seq: 1 })).rejects.toMatchObject({ code: 'quant.nothing_to_liquidate' }),
+    },
+    { reason: 'account_frozen', by: async () => runs.applySelfFreeze(USER) },
+    {
+      reason: 'attempts_exhausted',
+      by: async (other: LiveRuns) => {
+        clock += 1_500;
+        for (let look = 0; look < 2; look += 1) await other.tick();
+      },
+    },
+  ])('$reason: an order on its way opens nothing any more', async ({ reason, by }) => {
+    const { runId } = await runs.start(person, {}, terms({ restartAttempts: '0' }), 'DE');
+    const { next } = await runs.get(person, runId);
+    await runs.submit(person, runId, next!.actionKey, await sign(next!.prepared));
+    const first = runs;
+    const submit = door.submit.bind(door);
+    let [reached, goes] = [() => undefined as void, () => undefined as void];
+    const [isReached, mayGo] = [new Promise<void>((is) => (reached = is)), new Promise<void>((is) => (goes = is))];
+    door.submit = async (principal, key, ...rest) => {
+      if (key.startsWith('algo:order:')) {
+        reached();
+        await mayGo;
+      }
+      return submit(principal, key, ...rest);
+    };
+    const look = first.tick();
+    await isReached;
+    // Its orders at the exchange are taken back first, one after the other, so it can wait for its turn. What is on its way is turned away before that.
+    const off = door.byItself.off.bind(door.byItself);
+    const isOff = new Promise<void>((is) => {
+      door.byItself.off = async (...asked) => off(...asked).then(is);
+    });
+    const ending = by(another(), runId);
+    await isOff;
+    goes();
+    await Promise.all([look, ending]);
+    expect(await positions()).toEqual([]);
+    expect(await store.find(USER, runId)).toMatchObject({ endReason: reason });
+    await first.tick();
+    expect(await positions()).toEqual([]);
   });
 
   it('a frozen account starts no run, and the process-kill control is not there outside a dev or test deployment', async () => {

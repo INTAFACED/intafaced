@@ -1193,7 +1193,8 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async listByPrefix(userId: string, prefix: string) {
     const rows = await this.sql<Row[]>`
-      SELECT user_id, business_key, created_at, prepared, signature, last_outcome, guard FROM trade.user_venue_actions
+      SELECT user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, last_outcome, guard
+      FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND starts_with(business_key, ${prefix})
       ORDER BY created_at, business_key`;
     return rows.map(fromRow);

@@ -1143,6 +1143,10 @@
     color: var(--w1);
     font-size: 13.5px;
     font-weight: 600;
+    & h2 {
+      margin: 0;
+      font: inherit;
+    }
     & .back-to,
     & .press {
       --bh: 32px;

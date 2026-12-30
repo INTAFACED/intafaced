@@ -63,9 +63,9 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
    * written it a moment ago. Until then a page goes on with what it read first.
    */
   return function kept<T>(name: string, first: T): Live<T> & { set(next: T): boolean; look(): void } {
-    /** `of` null: a visitor's, which is nobody's. `has`: what the browser had when this page read or wrote it last. */
+    /** `of` null: a visitor's, which goes from the page like anybody's. `has`: what the browser had when this page read or wrote it last. */
     const all = new Map<string, { readonly of: string | null; readonly is: Cell<T>; has: string | null }>();
-    forgets.push((now) => all.forEach(({ of }, key) => of !== null && of !== now && all.delete(key)));
+    forgets.push((now) => all.forEach(({ of }, key) => of !== now && all.delete(key)));
     const empty: Known<T> = { is: 'known', value: first, at: 0 };
     const keyOf = (): string | null => {
       const id = who.read();

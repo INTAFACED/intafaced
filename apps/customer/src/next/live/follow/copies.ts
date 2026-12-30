@@ -83,6 +83,8 @@ function leftOf(r: RunView, all: readonly RunView[]): Dec | 'unread' | null {
   if (worth !== null) return cmp(worth, '0.01') >= 0 ? worth : null;
   return isUnread(r, all) ? 'unread' : null;
 }
+/** So many of their last trades stand beside a copy. */
+const THEIRS_TOLD = 3;
 export function copyOf(r: RunView, all: readonly RunView[], follow: Follow): FollowCopy {
   const total = r.made?.total ?? (r.state === 'over' ? (r.madeInAll ?? null) : null),
     when = (iso: string | null): number | null => (iso === null ? null : Date.parse(iso));
@@ -102,6 +104,16 @@ export function copyOf(r: RunView, all: readonly RunView[], follow: Follow): Fol
     ended: when(r.stoppedAt),
     why: r.ended?.words ?? follow.over?.words ?? null,
     asOf: when(follow.asOf),
+    theirs: follow.trades.slice(0, THEIRS_TOLD).map(({ id, market: coin, side, size, price, tradedAt, hold, why }) => ({
+      id,
+      coin,
+      side,
+      size,
+      price,
+      at: Date.parse(tradedAt),
+      hold,
+      why,
+    })),
   };
 }
 

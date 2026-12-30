@@ -10,7 +10,7 @@ import type { FollowLook, FollowPart, FollowRow } from '../../plug/follow.ts';
 import type { FollowCopies, FollowCopy } from '../../plug/follow-copy.ts';
 import { FollowPhone } from './phone.tsx';
 import { FollowRoom } from './index.tsx';
-import { copyNow, inCents, notYet, upTo } from './copy-words.ts';
+import { copyNow, holdsNothing, inCents, notYet, theirRow, upTo } from './copy-words.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const live = <T,>(value: T): Live<T> => {
@@ -40,6 +40,7 @@ const COPY: FollowCopy = {
   ended: null,
   why: null,
   asOf: NOW,
+  theirs: [],
 };
 let root: Root | null = null;
 afterEach(() => {
@@ -47,7 +48,7 @@ afterEach(() => {
   root = null;
   document.body.replaceChildren();
 });
-function open(phone: boolean, looks: FollowLook[], { all = [] as FollowCopy[], may = true } = {}) {
+function open(phone: boolean, looks: FollowLook[], { all = [] as FollowCopy[] | Live<FollowCopy[]>, may = true } = {}) {
   const ask = vi.fn<FollowPart['ask']>(async () => ({ ok: true, value: 'new' })),
     start = vi.fn<FollowCopies['start']>(async () => ({ is: 'unanswered', words: 'No answer came.' })),
     stop = vi.fn<FollowCopies['stop']>(async () => ({ ok: true })),
@@ -66,7 +67,7 @@ function open(phone: boolean, looks: FollowLook[], { all = [] as FollowCopy[], m
     })),
     copies: FollowCopies = {
       may: live(may),
-      all: live(all),
+      all: 'read' in all ? all : live(all),
       beside: () =>
         live({
           is: 'ready',
@@ -194,6 +195,24 @@ describe.each([
     expect(stop.mock.calls).toEqual([['run']]);
   });
 
+  // Catches: a copy that vanishes behind a button the moment it ends, with why it ended and the press for its money.
+  it('stays open when it ends before their eyes', async () => {
+    let now = COPY;
+    const heard = new Set<() => void>(),
+      seenAs = new Map<FollowCopy, ReturnType<Live<FollowCopy[]>['read']>>(),
+      all: Live<FollowCopy[]> = {
+        read: () => seenAs.get(now) ?? (seenAs.set(now, { is: 'known', value: [now], at: 0 }), seenAs.get(now)!),
+        watch: (tell) => (heard.add(tell), () => void heard.delete(tell)),
+      };
+    const { says } = open(phone, [seen('a', 'holder')], { all });
+    expect(says()).toContain('So far it lost $12.41');
+    now = { ...COPY, state: 'over', holds: [], ended: NOW, why: 'You reached your own limit for the day, so all your strategies stopped.' };
+    act(() => heard.forEach((tell) => tell()));
+    expect(says()).toContain('You reached your own limit for the day');
+    expect(says()).toContain('Bring its $987.59 back');
+    expect(says()).toContain('Your last copy, $987.59 still on it');
+  });
+
   // Catches: money that stays on the account of a copy that is over, with nothing here that brings it home, or a press for it while something is open.
   it('brings the money of one that is over home, once nothing is open', async () => {
     const over: FollowCopy = { ...COPY, state: 'over', holds: [], ended: NOW - 60_000, why: 'You stopped it.' },
@@ -281,6 +300,24 @@ it('says when the comparison lacks how the copy ended', () => {
 it('one that was just begun says that it begins', () => {
   expect(copyNow({ ...COPY, began: NOW, asOf: null }, NOW + 5_000)).toContain('It begins to follow them now.');
   expect(copyNow({ ...COPY, began: NOW, asOf: null }, NOW + 60_000)).toContain('can’t be read right now');
+});
+
+// Catches: a trade of theirs that the copy rightly left alone, and a person who sees nothing happen and takes it for broken.
+it('says what became of each of their last trades, also of one it left alone', () => {
+  const one = { id: 'follow:1', coin: 'BTC', side: 'buy', size: '0.8', price: '60000.5', at: NOW, hold: '0.0077', why: null } as const;
+  expect(theirRow(one)).toEqual({ name: expect.stringMatching(/ bought 0\.8 BTC at 60,000\.5$/), more: 'yours: long 0.0077' });
+  expect(theirRow({ ...one, side: 'sell', hold: '-0.2' })).toEqual({ name: expect.stringMatching(/ sold /), more: 'yours: short 0.2' });
+  expect(theirRow({ ...one, hold: '0' }).more).toBe('yours closed with it');
+  expect(theirRow({ ...one, hold: null }).more).toBe('their next one came right after it');
+  expect(theirRow({ ...one, hold: '0', why: 'before_you' }).more).toBe('left alone, they were in it before you came');
+  expect(holdsNothing({ ...COPY, theirs: [] })).toMatch(/waits for their next trade/);
+  for (const phone of [false, true]) {
+    const { says } = open(phone, [seen('a', 'holder')], {
+      all: [{ ...COPY, holds: [], theirs: [{ ...one, hold: '0', why: 'before_you' }] }],
+    });
+    expect(says()).toContain('they were in it before you came');
+    expect(says()).not.toContain('It waits for their next trade');
+  }
 });
 
 // Catches: a yes to an answer about days that are long over.

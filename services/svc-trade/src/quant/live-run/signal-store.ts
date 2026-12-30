@@ -2,7 +2,7 @@ import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import { claimRow } from '@intafaced/db';
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { accountName, aloneWith, usesOf, type AccountBeside, type AccountUse } from '../../venue/account-use.js';
+import { accountName, aloneWith, lastMoveOf, usesOf, type AccountBeside, type AccountUse } from '../../venue/account-use.js';
 import { limitHeldBy, type DailyLossRecord } from '../../venue/daily-loss-limit-store.js';
 import { raises, sameLimits, tighter, type Exposure, type LimitRefusal, type Reserved, type RunLimits } from './run-limits.js';
 import type { LiveOrderKind, LiveOrderState, LiveRunEndReason, LiveRunState } from './store.js';
@@ -365,6 +365,10 @@ export class SignalStore {
   /** Who uses an account, or the accounts of a person, right now. */
   async uses(where: AccountBeside | Pick<PersonKey, 'userId' | 'venueId'>, at: Date): Promise<readonly AccountUse[]> {
     return usesOf(this.sql, where, at);
+  }
+
+  async lastMoveOf(account: AccountBeside): Promise<Date | null> {
+    return lastMoveOf(this.sql, account);
   }
 
   /** Keeps an account for a start until its run stands. Only one that nobody else uses, and what a start left behind is nobody's. */
