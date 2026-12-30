@@ -1,5 +1,4 @@
 const main = () => page.getByRole('main').last();
-await page.getByRole('button',{name:/Over since/}).first().click({timeout:8000}); await page.waitForTimeout(4000);
-print('OVER', (await main().innerText()).replace(/\n+/g,' | ').slice(0,700));
-await main().getByRole('button',{name:'See its test'}).click({timeout:8000}); await page.waitForTimeout(4000);
-print('BUTTONS', (await main().getByRole('button').allInnerTexts()).slice(0,8));
+await main().getByRole('button',{name:'Let it trade by itself'}).click({timeout:8000}); await page.waitForTimeout(4000);
+const s=(await main().innerText()).replace(/\n+/g,' | '); const k=s.search(/What your wallet may/); print(s.slice(k, k+600));
+print((await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back|let it trade|not now/i.test(x)));
