@@ -1,5 +1,5 @@
-await page.keyboard.press('Escape');
-await t.go('/desk').catch(e=>print(String(e).slice(0,200)));
-await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Close'}).first().click().catch(()=>page.keyboard.press('Escape'));
+await page.getByRole('button',{name:'Desk',exact:true}).click();
+await page.waitForTimeout(5000);
 print(await t.snap('desk'));
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,80));
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,60));
