@@ -3,11 +3,11 @@ const state = async () => page.evaluate(()=>[...document.querySelectorAll('form.
 const dialog = async () => page.evaluate(()=>[...document.querySelectorAll('dialog[open], [role=dialog], .later.over, .summit aside')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,500)));
 const pressAsk = async () => { await page.locator('button[aria-label^="Ask · Limit at"]:visible').filter({hasNot:page.locator('x')}).evaluateAll(()=>0); const btns = await page.locator('button[aria-label^="Ask · Limit at"]').all(); for (const b of btns) { const l = await b.getAttribute('aria-label'); const v = +l.split('at ')[1].replace(/,/g,''); if (v < 10000 && await b.isVisible()) { const i = btns.indexOf(b); await btns[i].click(); return l; } } return 'no eth ask'; };
 const forms = page.locator('form.orderForm');
-for (let n=0;n<2;n++){ const f=forms.nth(n); await f.getByRole('combobox',{name:'Size in'}).click(); await page.waitForTimeout(700);
- await page.getByRole('option',{name:/USDC/}).first().click(); await page.waitForTimeout(700);
- await f.locator('input:not([type=checkbox])').nth(1).fill(n?'321':'237'); await page.keyboard.press('Tab'); await page.waitForTimeout(800); }
-await forms.nth(1).locator('input:not([type=checkbox])').first().fill('51000');
+for (let n=0;n<2;n++){ const c=forms.nth(n).locator('input[type=checkbox]').first(); if (await c.isEnabled() && await c.isChecked()) await c.click(); await page.waitForTimeout(600); }
 await forms.nth(1).locator('input:not([type=checkbox])').nth(1).click(); await page.waitForTimeout(600);
-print(await state()); 
-await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('second-enter');
-print(await page.evaluate(()=>[...document.querySelectorAll('dialog[open], [role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,600))));
+print(await state());
+await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('second-enter2');
+const rv = async()=>page.evaluate(()=>[...document.querySelectorAll('dialog[open], [role=dialog], .later.over')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,600)));
+print('review', await rv());
+await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
+print('after esc', await rv(), await page.evaluate(()=>(document.body.innerText.match(/Choose the[^\n]*/g)||['no prompt']).join()), await state());
