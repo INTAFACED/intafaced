@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
-import { add, compare, div, formatAmount, isNegative, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, compare, div, formatAmount, isNegative, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type {
   strategyRunLimitsSchema,
   strategyRunResultSchema,
@@ -922,7 +922,8 @@ export class StrategyDoor {
     const asked = await this.askedOf(principal, account);
     const moves = asked.filter(({ businessKey }) => businessKey.startsWith(HOME_PREFIX));
     const lastSent = lastSentOf(asked);
-    const amount = movable(value.equity);
+    // What is still owed there, an hour's funding for one, stays behind: the exchange takes no move that is larger than what may leave.
+    const amount = movable(min(value.equity, value.withdrawable ?? value.equity));
     if (compare(amount, ZERO) <= 0) return { amount: null, sign: null };
     // The same question gets the same move, for as long as it fits and can still be sent, and nothing went out after it was made ready.
     const same = moves.find(
