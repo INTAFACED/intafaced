@@ -67,11 +67,14 @@ const endsSoon = (state: OrderState): string | null =>
       ? `You cancelled it on the chain, but not in a final block yet. ${NOT_FINAL}`
       : null;
 
+const OPEN: readonly OrderState[] = ['stored', 'open', 'cancelling'];
 /**
  * Whether an order traded, was made impossible or ran out is what the chain says. The stored word is what we did about it, and loses
  * when the two disagree: the chain can take blocks back, and then an order that had run out is open again.
+ * `now`: the moment at which its time is held against what the wallet needs. Without one it is the time up to which was counted.
  */
-export async function orderViews(app: App, by: { uid: string } | { wallet: Address }): Promise<OrderView[]> {
+export async function orderViews(app: App, by: { uid: string } | { wallet: Address; now: bigint }): Promise<OrderView[]> {
+  const now = 'now' in by ? app.sql`${by.now}::bigint` : app.sql`COALESCE((SELECT max(block_time) FROM scan_cursor), 0)`;
   // From one moment: were a trade written down between the two, the contract would be asked at its block about a row that doesn't have it yet.
   const { rows, cursor } = await atOneMoment(app.sql, async (tx) => ({
     rows: await tx<
@@ -93,12 +96,12 @@ export async function orderViews(app: App, by: { uid: string } | { wallet: Addre
     >`
     SELECT o.uid, o.wallet, o.kind, o.sell_token, o.buy_token, o.sell_units::text AS sell_units, o.buy_units::text AS buy_units, o.valid_to,
            o.state, o.note, o.created_at, f.sold::text AS sold, f.bought::text AS bought, f.block_number AS fill_block, f.tx_hash AS fill_tx,
-           i.block_number AS gone_block, o.valid_to < COALESCE((SELECT max(block_time) FROM scan_cursor), 0) AS over
+           i.block_number AS gone_block, o.valid_to < ${now} AS over
     FROM signed_orders o LEFT JOIN fills f ON f.uid = o.uid LEFT JOIN invalidated i ON i.uid = o.uid
     WHERE ${'uid' in by ? tx`o.uid = ${by.uid}` : tx`o.wallet = ${by.wallet}`}
     -- What can still trade comes first: it must never be hidden by a hundred newer ones.
-    ORDER BY f.uid IS NULL AND i.uid IS NULL AND o.valid_to >= COALESCE((SELECT max(block_time) FROM scan_cursor), 0) DESC, o.created_at DESC
-    LIMIT 100`,
+    ORDER BY f.uid IS NULL AND i.uid IS NULL AND o.valid_to >= ${now} DESC, o.created_at DESC
+    LIMIT ${'uid' in by ? 1 : tx`100 + (SELECT count(*) FROM signed_orders WHERE wallet = ${by.wallet} AND valid_to >= ${now})`}`,
     cursor: await readCursor(tx),
   }));
   const final = cursor?.final ?? 0n;
@@ -111,7 +114,8 @@ export async function orderViews(app: App, by: { uid: string } | { wallet: Addre
     const sell = token(row.sell_token);
     const buy = token(row.buy_token);
     const traded = filledRow(row);
-    const stored = row.state === 'expired' && !row.over ? 'open' : row.state;
+    // Whatever we did about it, and when: its time is over or it isn't.
+    const stored = row.over && OPEN.includes(row.state) ? 'expired' : row.state === 'expired' && !row.over ? 'open' : row.state;
     const said = says.get(row.uid);
     const gone = row.gone_block !== null || said === 'cancelled';
     const state: OrderState = traded || said === 'traded' ? 'filled' : gone ? 'cancelled' : stored;

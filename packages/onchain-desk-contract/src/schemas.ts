@@ -266,8 +266,12 @@ export const walletSchema = z.object({
   accountExists: z.boolean(),
   /** The chain was counted up to this second. `late`: orders and trades after that may be missing. */
   asOf: secondsSchema,
-  /** The last block that was counted. After a transaction, ask until this has passed its block. */
+  /**
+   * The newest block up to which everything of this wallet is in this answer. It goes beyond the last one that was counted where nothing of this wallet is in
+   * the blocks after that. The network may put another block in the place of one, so its hash says which one was looked at.
+   */
   countedTo: z.number().int(),
+  countedHash: hashSchema,
   late: z.boolean(),
   /** Empty while we catch up after an absence: then only what we had read is shown. */
   balances: z.array(

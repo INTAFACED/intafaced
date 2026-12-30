@@ -3,23 +3,24 @@ import { fileURLToPath } from 'node:url';
 import { NETWORK, type CowOrderWire, type OrderView, type Step, type TypedData, type WalletView } from '@intafaced/onchain-desk-contract';
 import { lowerHex } from '@intafaced/feature-kit';
 import { partial } from '@intafaced/service-kit/testing';
-import { permissionStep, placesRepeat, placesStop, wrongIn, type Act } from '@intafaced/onchain-desk-contract/signed';
+import { permissionStep, placesRepeat, placesStop, takenBy, wrongIn, type Act } from '@intafaced/onchain-desk-contract/signed';
 import { decodeFunctionData, encodeFunctionData, getAddress, keccak256, parseUnits, toHex, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { App } from '../../src/app.js';
 import { lower, type Chain } from '../../src/chain/chain.js';
-import { COW, TOKENS, type Token } from '../../src/chain/network.js';
+import { COW, tokenAt, TOKENS, type Token } from '../../src/chain/network.js';
 import { fromAny } from '../../src/chain/way.js';
 import { SETTLEMENT_ABI, TOKEN_ABI } from '../../src/cow/abi.js';
 import { askDoubtful, finalAnswered, follows, matchTrades, scanOnce, writeOffer } from '../../src/chain/scanner.js';
 import type { OrderBook, Outcome, PlacedOrder } from '../../src/cow/order-book.js';
 import { orderUid } from '../../src/cow/order.js';
-import { encodeRepeat, encodeStop, readTerms, STOP_ORDER, throughAccount, type Call, type PlanParams } from '../../src/cow/plan.js';
+import { encodeRepeat, encodeStop, planId, readTerms, STOP_ORDER, throughAccount, type Call, type PlanParams } from '../../src/cow/plan.js';
 import { cancellation, cancelOrder, draftOrder, submitOrder } from '../../src/domain/orders.js';
 import { placeOnce } from '../../src/domain/place.js';
 import { draftRepeat, draftStop, readWallet, setApprovals, stopPlan, withdraw } from '../../src/domain/plans.js';
 import { chainUnavailable, Refusal } from '../../src/errors.js';
 import { Relay, type RelayedPlan } from '../../src/relay/relay.js';
+import { must } from '../../src/must.js';
 import { openDatabase, type Sql } from '../../src/store/db.js';
 import { COW_STOP, cowStop } from '../support/cow-stop.js';
 import { ownDatabase } from '../support/database.js';
@@ -289,7 +290,35 @@ export class MemoryDesk {
     this.chain.push(WETH, BigInt(Math.round(dollars * 100)) * 1_000_000n);
   }
 
-  view = (wallet: Address): Promise<WalletView> => readWallet(this.app, wallet);
+  view = async (wallet: Address): Promise<WalletView> => {
+    const view = await readWallet(this.app, wallet);
+    await this.holdsWhatItSays(view);
+    return view;
+  };
+  /**
+   * Two things that every answer has to keep, whatever happened before. Whatever this wallet placed up to the block that it names is in it, so nobody places
+   * it a second time. And each sum in it is that of the orders it shows, so nothing is needed for an order that nobody can see, nor left out for one they can.
+   */
+  private async holdsWhatItSays(view: WalletView): Promise<void> {
+    const at = BigInt(view.countedTo);
+    const block = this.chain.block_(at);
+    if (block?.hash === view.countedHash)
+      for (const e of await this.chain.events(0n, at)) {
+        const terms = e.kind === 'created' && e.account === view.account.toLowerCase() ? readTerms(e.params, [LIMITS]) : null;
+        if (e.kind !== 'created' || terms?.receiver.toLowerCase() !== view.wallet.toLowerCase()) continue;
+        const id = planId(e.params);
+        if (![...view.plans, ...view.elsewhere].some((p) => p.id === id))
+          throw new Error(`everything up to block ${at} is said to be here, and ${id} of block ${e.block} isn't`);
+      }
+    for (const b of view.balances) {
+      const token = must(tokenAt(b.token), 'a coin of ours');
+      const uses = view.plans.filter((p) => p.sellToken === b.token).reduce((n, p) => n + parseUnits(p.stillUses, token.decimals), 0n);
+      const said = [b.neededForOrders, b.neededForPlans, b.neededFromAccount].map((x) => parseUnits(x, token.decimals));
+      const shown = [takenBy(view, b.token, 'orders'), takenBy(view, b.token, 'plans'), uses];
+      if (said.some((n, i) => n !== shown[i]))
+        throw new Error(`${token.symbol}: ${said.join(', ')} is said to be needed, and the orders shown take ${shown.join(', ')}`);
+    }
+  }
   /**
    * The screen opens every step and refuses what it doesn't know, down to the last byte. So whatever this desk drafts has to pass there, or
    * nobody could order or end anything any more. Every random story goes through here.

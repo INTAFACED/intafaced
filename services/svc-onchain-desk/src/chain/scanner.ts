@@ -176,7 +176,7 @@ async function goBack(app: App, cursor: Cursor, to: bigint): Promise<void> {
 
 const reports = new WeakMap<App, Reports>();
 function reportsOf(app: App): Reports {
-  const now = reports.get(app) ?? new Reports(app.chain, app.settings.logsAgainMs);
+  const now = reports.get(app) ?? new Reports(app.chain, app.settings);
   reports.set(app, now);
   return now;
 }
