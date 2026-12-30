@@ -1,7 +1,5 @@
-const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1]; np.setDefaultTimeout(6000);
-print('pages', pages.length);
-await np.getByRole('button', { name: /Protect your money Now whoever/ }).first().click(); await np.waitForTimeout(4000);
-const m = np.getByRole('button', { name: 'Make my main key' });
-print('make', await m.count());
-if (await m.count()) { await m.first().click(); await np.waitForTimeout(6000); }
-print((await np.locator('body').innerText()).slice(-1300));
+const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1]; np.setDefaultTimeout(5000);
+await np.getByRole('button', { name: 'Add', exact: true }).first().click(); await np.waitForTimeout(1500);
+const inputs = np.locator('input:visible');
+print(await inputs.evaluateAll(a => a.map(i => i.placeholder + '|' + (i.getAttribute('aria-label') || ''))));
+print((await np.locator('body').innerText()).slice(-500));
