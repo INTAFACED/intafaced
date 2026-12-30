@@ -1,14 +1,3 @@
 t = await home('phone');
 const p = t.page ?? page;
-print('10 again', await t.ask('eth orders down 10'));
-await p.waitForTimeout(1500);
-await t.snap('p5-move-line');
-await p.getByRole('button',{name:'Review',exact:true}).filter({visible:true}).last().click();
-const hold = p.getByRole('button',{name:/^Hold to/}).last();
-await hold.waitFor({timeout:15000});
-await t.snap('p6-move-review');
-print('REVIEW', (await p.getByRole('dialog').last().innerText()).replace(/\n+/g,' / ').slice(0,700));
-await hold.click({delay:1600});
-await p.waitForTimeout(5000);
-await t.snap('p7-moved');
-print('AFTER', (await p.getByRole('dialog').last().innerText().catch(()=>'' )).replace(/\n+/g,' / ').slice(0,700));
+print('LONG', await t.long('ETH', 200, { limit: 1200, stop: false }).catch((e)=>'ERR '+e.message.slice(0,400)));
