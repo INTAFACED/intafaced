@@ -1,1 +1,9 @@
-print(await txt('main.lab'));
+const m = (s) => pp.locator(s).first();
+globalThis.pt = async (sel) => (await m(sel).innerText({ timeout: 1500 }).catch(() => 'none')).replace(/\n+/g, ' | ');
+await pp.locator('.lab-idea', { hasText: 'Trades by itself' }).first().click(); await pp.waitForTimeout(3000); await ph.snap('run', { type: 'png' });
+await pp.getByRole('button', { name: 'See its test' }).click(); await pp.waitForTimeout(3000); await ph.snap('test', { type: 'png' });
+await pp.getByRole('button', { name: '← Back' }).click().catch(() => pp.locator('.lab-way button').first().click()); await pp.waitForTimeout(1000);
+const f = pp.locator('.lab-say textarea'); await f.waitFor(); await f.fill('On 5 minute candles, buy SOL when it falls 0.1% in 10 minutes, sell when it is up 0.15%, stop at 1%');
+await pp.getByRole('button', { name: 'Read it back to me' }).click(); await pp.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
+await pp.locator('.lab-answer:not(.waits) h2').first().waitFor({ timeout: 200000 }).catch(() => undefined); await pp.waitForTimeout(1500);
+print(await pt('.lab-answer')); print(await pt('.alone-offer')); await ph.snap('answer', { type: 'png' });
