@@ -1,8 +1,0 @@
-const s=await open('phone'), p=s.page, d=()=>p.locator('[role=dialog]').last(), body=async()=>(await d().innerText()).replace(/\n+/g,' / ').slice(0,900);
-const hold=async()=>{ const b=d().getByRole('button',{name:/^Hold to/}).first(); await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox(); await p.mouse.move(r.x+r.width/2,r.y+r.height/2); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up(); };
-const toForm=async(side)=>{ for(let i=0;i<5 && !(await p.getByText('From my wallet',{exact:true}).count());i++){ const b=p.getByRole('button',{name:side,exact:true}); if(await b.count()) await b.last().click(); else await p.keyboard.press('Escape'); await p.waitForTimeout(1500);} await p.getByText('From my wallet',{exact:true}).click(); await p.waitForTimeout(800); };
-const home0=async()=>{ for(let i=0;i<3;i++){ await p.keyboard.press('Escape'); await p.waitForTimeout(600);} await p.getByRole('button',{name:/Ethereum(?! Classic)/}).first().click(); await p.waitForTimeout(2500); };
-const way=async(w)=>{ await d().getByText(w,{exact:true}).click(); await p.waitForTimeout(800); };
-const amount=async(v)=>{ await d().getByRole('textbox').first().fill(v); await p.waitForTimeout(1500); };
-const review=async()=>{ await d().getByRole('button',{name:/^Review/}).click(); await p.waitForTimeout(8000); };
-await d().getByRole('button',{name:/^Sell 1 ETH if it falls/}).click(); await p.waitForTimeout(3000); print(await body()); await s.snap('p-stop-traded');
