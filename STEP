@@ -1,12 +1,7 @@
-globalThis.subs=[]; let dropped=false;
-await page.route('**/api/v1/venue/submit', async route => {
-  const b = route.request().postDataJSON?.(); globalThis.subs.push(JSON.stringify(b?.action ?? b).slice(0,200));
-  if (!dropped) { dropped=true; await route.fetch(); return route.abort('connectionreset'); }
-  return route.fallback();
-});
-const d = page.getByRole('dialog',{name:'Change BTC limit'});
-await d.getByRole('textbox',{name:'Price'}).fill('41000');
-await d.getByRole('button',{name:'Review change'}).click();
-await page.waitForTimeout(1500);
-print(await page.locator('body').ariaSnapshot().then(s=>s.split('\n').filter((l,i,a)=>true).join('\n').match(/- dialog[\s\S]{0,1500}/)?.[0]));
-print(await t.snap('review-change'));
+const d = page.getByRole('dialog').last();
+const b = d.getByRole('button',{name:/Confirm change order/});
+await b.dblclick();
+for (const s of [1,3,8,15]) { await page.waitForTimeout(s*1000); print(s, (await page.locator('body').ariaSnapshot()).match(/- dialog[\s\S]{0,900}/)?.[0] ?? 'no dialog'); if(s===1) print(await t.snap('lost-1')); }
+print(globalThis.subs);
+print(await t.snap('lost-end'));
+print(await kit.venueBook(user).then(kit.bookLine));
