@@ -1,8 +1,11 @@
 const hold=async(re)=>{const h=page.getByRole('button',{name:re}).last(); const b=await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await page.mouse.up(); await new Promise(r=>setTimeout(r,5000));};
 await t.go('/'); await t.draws(10);
-await page.locator('button:visible').filter({hasText:/^Close$/}).first().click({timeout:5000});
+await page.locator('button:visible').filter({hasText:/^Sell$/}).first().click({timeout:5000});
+await new Promise(r=>setTimeout(r,2500));
+await t.snap('phone-sell-form');
+const max=page.getByRole('button',{name:/^(Max|All)\b/}); if(await max.count()) await max.last().click({timeout:3000});
+await new Promise(r=>setTimeout(r,1500));
+await page.getByRole('button',{name:/^Review/}).last().click({timeout:4000});
 await new Promise(r=>setTimeout(r,3500));
 print((await page.getByRole('button').allInnerTexts()).filter(x=>/^(Allow|Agree|Hold)/i.test(x)));
-await t.snap('phone-close-review');
-await hold(/^Hold to close/); await t.snap('phone-closed');
-const x=await page.locator('body').innerText(); const i=x.indexOf('You asked for'); print(i<0?'(no receipt)':x.slice(i-60,i+200));
+await t.snap('phone-sell-review');
