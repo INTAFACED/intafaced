@@ -1,8 +1,4 @@
-await page.getByRole('dialog').last().getByRole('button',{name:'Close'}).first().click().catch(()=>page.keyboard.press('Escape'));
-await t.draws?.(20);
-const d=()=>page.getByRole('dialog',{name:'Ethereum'});
-if (!(await d().count())) { await page.getByText('Ethereum',{exact:true}).first().click(); await t.draws?.(20); }
-await d().getByRole('button',{name:'Buy',exact:true}).click(); await t.draws?.(20);
+const d=()=>page.getByRole('dialog').last();
 await d().getByRole('tab',{name:'From my wallet'}).click(); await t.draws?.(20);
 await d().getByRole('tab',{name:'Regularly'}).click(); await d().getByRole('textbox',{name:/You pay/}).fill('50'); await t.draws?.(20); await page.waitForTimeout(4000);
 await d().getByRole('button',{name:'Day',exact:true}).click(); await page.waitForTimeout(3000);
