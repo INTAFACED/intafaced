@@ -1,6 +1,4 @@
-await page.setViewportSize({ width: 1440, height: 900 });
-await t.go('/home').catch(e => print(String(e).slice(0, 200)));
-await page.getByRole('button', { name: /^Test an idea/ }).first().click({ timeout: 6000 });
+await page.getByRole('button', { name: /^Follow the trend/ }).click({ timeout: 5000 });
 await new Promise(r => setTimeout(r, 4000));
-print(page.url());
-await t.snap('i1');
+const txt = async () => (await page.locator('main, body').first().innerText()).replace(/\n+/g, ' | ').slice(0, 900);
+print(await txt());
