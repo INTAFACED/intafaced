@@ -1,6 +1,1 @@
-globalThis.body=async(p)=>(await p.locator('body').innerText()).replace(/\s+/g,' ');
-globalThis.two=await page.context().newPage(); await two.setViewportSize({width:1440,height:900}); await two.goto(kit.PUBLIC+'/uc/account',{waitUntil:'domcontentloaded'}); await S(2500);
-await two.getByRole('button',{name:'Sign out',exact:true}).filter({visible:true}).last().click(tm); await S(900); await two.getByRole('button',{name:/^(Sign out|Yes)/}).filter({visible:true}).last().click(tm); await S(3000);
-rpc.length=0; hold=false; held.splice(0).forEach(r=>r.continue().catch(()=>{})); await S(6000); print('after sign-out, one says', (await body(page)).slice(0,160)); print('one sent', rpc.join(' | ')||'nothing');
-print('left in browser', await two.evaluate(()=>Object.keys(localStorage).filter(k=>/from-wallet/.test(k)).length));
-print(typeof who, typeof kit.signIn, typeof kit.comeIn);
+await kit.home(t, who); await page.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(5000); const s=await body(page); print(s.slice(s.indexOf('From your wallet'), s.indexOf('From your wallet')+700)); await t.snap('m1-back');
