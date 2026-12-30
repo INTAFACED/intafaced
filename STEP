@@ -1,10 +1,10 @@
 const d = page.getByRole('dialog', { name: 'Solana' });
-await d.locator('button', { hasText: /^SOL$/ }).last().click();
+await d.getByRole('tab', { name: 'SOL', exact: true }).click();
 await d.locator('input').last().fill('8.18');
 await page.waitForTimeout(1500);
 const list = () => page.evaluate(() => [...document.querySelectorAll('[role=dialog] button')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\n/g,' ')).slice(-6).join(' | '));
 print(await list());
-await d.locator('button').last().click();
+await d.locator('button:visible').last().click();
 await page.waitForTimeout(1500);
 print(await list());
 await t.snap('review');
