@@ -1,5 +1,3 @@
-await page.getByRole('button', { name: 'Yes, test this' }).click();
-for (let i=0;i<50;i++){ await page.waitForTimeout(5000); const x = await page.locator('body').innerText(); if (/Let it trade|trade by itself|would have|It lost money in its test/i.test(x.slice(x.indexOf('Test an idea')))) break; }
-await t.snap('result');
 const txt = await page.locator('body').innerText();
-print(txt.slice(txt.indexOf('Test an idea'), txt.indexOf('Test an idea')+3000));
+print(txt.slice(Math.max(0,txt.indexOf('Test an idea')), Math.max(0,txt.indexOf('Test an idea'))+2500));
+await t.snap('result2');
