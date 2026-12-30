@@ -1,6 +1,3 @@
-await page.keyboard.press('Escape'); await kit.wait(800);
-await t.go('/money'); await kit.wait(1500);
-print((await page.locator('nav a:visible, nav button:visible, header a:visible, header button:visible').allInnerTexts()).join(' | '));
-await t.go('/history'); await kit.wait(3500);
-let a=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(page.url()); print(a.slice(0,1200));
-await t.snap('history-laptop');
+await page.getByText('Activity',{exact:true}).first().click({timeout:8000}); await kit.wait(3500);
+let a=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(page.url()); print(a.slice(0,1800));
+await t.snap('activity-laptop');
