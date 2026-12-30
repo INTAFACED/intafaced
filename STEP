@@ -1,7 +1,1 @@
-const rpc = async (method, params = []) => (await (await fetch('http://127.0.0.1:6262', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json());
-const h = '0xa1f367cd682ec9e9f1a1c43ce2e9b2a3724351f26e312f88014860a3b94e8598';
-const r = await rpc('eth_getTransactionReceipt', [h]); print('receipt', r.result && { status: r.result.status, block: r.result.blockNumber }, r.error);
-print('tx', JSON.stringify((await rpc('eth_getTransactionByHash', [h])).result)?.slice(0, 500));
-print('block', JSON.stringify((await rpc('eth_getBlockByNumber', ['latest', false])).result)?.slice(0, 30), (await rpc('eth_blockNumber')).result, 'counts', (await rpc('eth_getTransactionCount', [user, 'latest'])).result, (await rpc('eth_getTransactionCount', [user, 'pending'])).result, 'price', (await rpc('eth_gasPrice')).result, 'tip', (await rpc('eth_maxPriorityFeePerGas')).result);
-globalThis.NET = []; page.on('response', async (r) => { if (/api\/(onchain|protocol)/.test(r.url())) NET.push(`${r.request().method()} ${r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 60)} ${(r.request().postData() ?? '').slice(0, 130)} -> ${r.status()} ${(await r.text().catch(() => '')).slice(0, 200)}`); });
-await holdIt(); await done(22, /You got|Bought|Filled/); print(count()); print(NET.slice(0, 26).join('\n'));
+print(JSON.stringify((await (await fetch('http://127.0.0.1:6262', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionReceipt', params: ['0xa1f367cd682ec9e9f1a1c43ce2e9b2a3724351f26e312f88014860a3b94e8598'] }) })).text())).replace(/0{40,}/g, '0..'));
