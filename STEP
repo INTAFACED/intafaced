@@ -1,7 +1,5 @@
 const p = await home('phone');
 await p.page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await p.page.waitForTimeout(5000);
-await p.snap('coin-chart');
-await p.page.getByText('47,000', { exact: true }).locator('visible=true').first().click({ timeout: 5000 }).catch(e => print(e.message.split('\n')[0]));
-await p.page.waitForTimeout(1500);
-let x = await p.page.locator('body').innerText(); const i = x.indexOf('Bitcoin\nBTC perpetual'); print(x.slice(i, i + 700));
+await p.page.touchscreen.tap(200, 320); await p.page.waitForTimeout(1500);
+let x = await p.page.locator('body').innerText(); const i = x.indexOf('in 24h'); print((await p.page.getByRole('dialog').last().innerText()).slice(0, 700));
 await p.snap('touched-stop');
