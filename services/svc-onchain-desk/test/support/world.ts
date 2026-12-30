@@ -145,6 +145,16 @@ export class Customer {
       args: [this.address],
     });
   view = () => this.world.ok<WalletView>('GET', `/v1/wallets/${this.address}`);
+  /** The view once every order is read. Until the newest block is, it says that it doesn't know whether a permission is right. */
+  judged = () =>
+    this.world.until(
+      'every order to be read',
+      async () => {
+        const view = await this.view();
+        return view.balances.every((b) => b.planApproval !== 'unknown') && view;
+      },
+      { mine: false },
+    );
 
   async draft(input: { sellToken?: string; buyToken?: string; sellAmount: string; atLeast: string; validForSeconds?: number }) {
     return this.world.ok<{ uid: Hex; terms: OrderTerms; order: CowOrderWire; typedData: TypedData; steps: Step[] }>(

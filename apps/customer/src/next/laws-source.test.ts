@@ -1389,7 +1389,7 @@ live/money/activity.ts
   not known → effect | net
   resultsBaseOf() → closed | funding | fees
   resultsFromBase() → open
-  rowsOf() map#0 → arrives | move
+  rowsOf() map#0 → arrives | liquidation | move
   tally() → add#0:blind
   whole() total#0 → arrives.amount | arrives
   whole() → arrives
@@ -8822,7 +8822,7 @@ ui/glass/stage-told.ts
   You have # in trading. The rest isn → equity
   You own # → many·5 | amount
   Your # → many·5 | amount
-  Your trades are worth # times what lies in tradi → round·1·half-up | round#0:div·half-up | div#0:v | div#1:held
+  Your trades are worth # times what lies in tradi → div·floor | div#0:v ×2 | div#1:held ×2 | round·1·half-up | round#0:div·half-up
   and # → pct·1 | high
   at # → price ×2 | trigger | bought.price | k | at
   can lose about # at → abs#0:lost | abs#0:v
@@ -9298,10 +9298,11 @@ ui/pay/form.ts
   # of the bill is nobody’s → left
   .amount → each
   .toggle → add#0:p
+  =asks → each
   =beginsLike → was
   =zero → from | amount
   The shares come to # more than the bill. → neg#0:left
-  for # → each
+  for # → asks
   usePayForm() useOn#1 → add#0:name
   usePayForm() useState#0 → amount
 ui/pay/glass.tsx
@@ -11331,8 +11332,6 @@ const RIGHT: readonly string[] = [
   // A page that no engine fills yet. Whoever fills it says here what isn't known, instead of a zero.
   "ui/glass/sums.tsx many(x.amount ?? '0', 5)",
   "ui/glass/sums.tsx many(x.left ?? '0', 5)",
-  // A real fault, found by this law: #20329. Whoever repairs it takes this line out.
-  "ui/pay/form.ts short(shares?.each.get(keyOf(to!)) ?? '0')",
   // A name of the code's own, and words that say what isn't there because it couldn't be read.
   "live/copy/look-only.ts 'no stop'",
   "live/risk/walk.ts 'no stop'",

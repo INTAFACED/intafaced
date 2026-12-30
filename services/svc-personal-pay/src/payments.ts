@@ -406,9 +406,9 @@ export async function withdraw(app: App, who: Who, id: string): Promise<Payment>
 export async function remind(app: App, who: Who, id: string): Promise<Payment> {
   const row = await mine(app, who, id);
   if (row.creator !== who.id || (row.kind !== 'ask' && row.kind !== 'share')) throw notFound();
-  const next = nextReminder(row);
+  // Whether a day is over is asked of the clock that wrote down when it began.
   const [done] =
-    next === null || next.getTime() > Date.now()
+    nextReminder(row) === null
       ? []
       : await app.sql`
           UPDATE payments SET reminders = reminders + 1, reminded_at = now() WHERE id = ${row.id} AND reminders = ${row.reminders} AND reminders < ${MOST_REMINDERS}

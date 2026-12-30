@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { ZodError, type z } from 'zod';
 import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts/edge';
-import { div, formatAmount, mul, parseAmount } from '@intafaced/money-math';
+import { formatAmount, parseAmount } from '@intafaced/money-math';
 import {
   LAB_DELETE_IDEA,
   REFUSALS,
@@ -17,10 +17,11 @@ import {
   type RefusalCode,
 } from '@intafaced/strategy-lab-contract';
 import type { Settings } from '../env.js';
-import { BPS, iso } from '../fx.js';
+import { iso } from '../fx.js';
 import { accountOf, confirmDraft, createDraft, createIdea, listIdeas, listStrategies } from '../lab/ideas.js';
 import { deleteIdea } from '../lab/forget.js';
 import { together, tryElsewhere } from '../lab/markets.js';
+import { spreadFor } from '../lab/spread.js';
 import type { Tests } from '../lab/tests.js';
 import type { Wants } from '../lab/wants.js';
 import type { Coins } from '../market/coins.js';
@@ -116,20 +117,14 @@ export function buildApp({ sql, settings, history, coins, tests, wants }: AppPar
 
   // ---- the period and the tests ----
   app.get<{ Params: { coin: string } }>('/v1/markets/:coin', async (req): Promise<z.infer<typeof marketReplySchema>> => {
-    await who(req);
+    const accountId = await who(req);
     const coin = coinSchema.safeParse(req.params.coin);
     if (!coin.success) throw new Refusal('lab.market_unknown', 'this is not a market name');
     const look = await history.look(coin.data);
-    const { sizeDecimals, bid, ask } = look;
-    const spread = bid === null || ask === null || ask <= bid ? null : mul(div(ask - bid, (ask + bid) / 2n), BPS);
     return {
       coin: coin.data,
-      sizeDecimals,
-      spreadBps: spread === null ? null : formatAmount((spread / 10n ** 14n) * 10n ** 14n),
-      spreadFrom:
-        spread === null
-          ? 'the order book cannot be read just now, so the spread is not known'
-          : 'one look at the order book just now. It is often wider when prices move fast',
+      sizeDecimals: look.sizeDecimals,
+      ...(await spreadFor(sql, accountId, look)),
       venueFeeBps: formatAmount(parseAmount('4.5')),
       venueFeeFrom: "Hyperliquid's published fee for taking a perp order without any discount",
       appFeeBps: settings.appFee === null ? null : formatAmount(settings.appFee.bps),

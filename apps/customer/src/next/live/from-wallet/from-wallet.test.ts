@@ -23,19 +23,22 @@ import {
   planAppData,
   planId,
   proofToSign,
+  removeCall,
   scheduleId,
   startCalls,
   throughAccount,
   transferCall,
   type Call as Call_,
 } from '@intafaced/onchain-desk-contract/signed';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
 import type { Known } from '../../plug';
 import type { WalletAsk, WalletReviewed } from '../../plug/from-wallet';
 import { cell } from '../cell';
 import type { Paid } from '../moves/sending/send';
+import { keeper } from '../kept';
+import { watchPayLinks } from '../pay/link';
 import type { Reading } from '../services';
 import { derive, type Store } from '../store';
 import { createFromWallet, type FromWalletDeps, type Going } from './index';
@@ -189,6 +192,7 @@ function stand(
     desk: named = desk,
     opens = 0,
     quiet = false,
+    user = box<string | null>('sam'),
   }: {
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
     goings?: ReturnType<typeof keptOf<readonly Going[]>>;
@@ -198,11 +202,12 @@ function stand(
     opens?: number;
     /** It is the wallet that INTAFACED made, and changes its network without a window. */
     quiet?: boolean;
+    user?: ReturnType<typeof box<string | null>>;
   } = {},
-  chain = { nonce: 5, there: new Set<string>(), gas: (10n ** 18n) as bigint | null },
+  /** `waiting`: transactions that are in no block yet. */
+  chain: { nonce: number; there: Set<string>; gas: bigint | null; waiting?: number } = { nonce: 5, there: new Set(), gas: 10n ** 18n },
 ) {
   const calls: Call[] = [],
-    user = box<string | null>('sam'),
     address = box<string | null>(ME),
     mine = box<WalletView | null>(view),
     linked = box(EXAMPLES.linked.one as { wallets: { wallet: string; provenAt: string }[] }),
@@ -218,7 +223,8 @@ function stand(
     if (method === 'eth_getBalance') return chain.gas === null ? null : `0x${chain.gas.toString(16)}`;
     if (method === 'eth_estimateGas') return '0xc350';
     if (method === 'eth_gasPrice') return '0x3b9aca00';
-    if (method === 'eth_getTransactionCount') return `0x${chain.nonce.toString(16)}`;
+    if (method === 'eth_getTransactionCount')
+      return `0x${(chain.nonce + (params[1] === 'pending' ? (chain.waiting ?? 0) : 0)).toString(16)}`;
     if (method === 'eth_getTransactionReceipt') return { status: '0x1', blockNumber: '0x1a0', logs: [] };
     if (method === 'eth_call') {
       const { to, data } = params[0] as { to: string; data: string };
@@ -635,6 +641,57 @@ describe('sending', () => {
     expect(s.pay).not.toHaveBeenCalled();
     expect(known(s.goings.read())).toEqual([]);
   });
+  // Catches: “stopped”, and what the order was allowed to take stays, because a part of it was fetched while the wallet was asking.
+  it('lowers the permission of a stopped order afresh when a part was fetched meanwhile, and says so when it can’t', async () => {
+    const view = EXAMPLES.wallet.running,
+      plan = view.plans.find((p) => p.kind === 'repeat')!,
+      over: WalletView = {
+        ...view,
+        plans: view.plans.filter((p) => p !== plan),
+        balances: view.balances.map((b) => (b.token === USDC ? { ...b, neededForPlans: '0' } : b)),
+      },
+      lower = (before: bigint): Step => ({
+        ...approve(USDC, poller, 0n),
+        onlyIf: { to: USDC, data: allowance(USDC, poller), result: `0x${hex(before)}` },
+      }),
+      ends: Step = {
+        label: 'TEST end it',
+        to: desk.contracts.accounts,
+        data: throughAccount([removeCall(plan.id as Address)]),
+        value: '0',
+        onlyIf: null,
+      },
+      pressed = async (fresh: Step) => {
+        const s = stand({
+          view,
+          answer: (c) =>
+            c.path.endsWith('/stop')
+              ? { ok: true, data: { steps: [ends, lower(1_000_000_000n)] } }
+              : c.path.endsWith('/approval')
+                ? { ok: true, data: { steps: [fresh, approve(WETH, poller, 0n)] } }
+                : c.method === 'GET' && c.path === `/v1/wallets/${ME}`
+                  ? { ok: true, data: over }
+                  : null,
+        });
+        // The network has it at 900 by now: 100 of the 1,000 went to the part.
+        s.chain.there.add(`${USDC} ${approveCall(USDC as Address, poller as Address, 900_000_000n).callData}`);
+        const said = await s.it.act(plan.id, 'stop');
+        return { said, sent: s.pay.mock.calls.map((c) => [c[0].to, c[0].data]) };
+      };
+    expect(await pressed(lower(900_000_000n))).toEqual({
+      said: { ok: true },
+      sent: [
+        [ends.to, ends.data],
+        [USDC, lower(0n).data],
+      ],
+    });
+    // It never becomes right: nobody hears that all is done, and nothing else is signed.
+    for (const fresh of [lower(1_000_000_000n), approve(USDC, THEIRS, 0n)])
+      expect(await pressed(fresh)).toMatchObject({
+        said: { ok: true, words: expect.stringContaining('permission') },
+        sent: [[ends.to, ends.data]],
+      });
+  });
   // Catches: one person’s order or wallet shown to, or signed by, the next one on this device.
   it('stops where another person or wallet takes over, and shows them nothing', async () => {
     const s = stand(),
@@ -644,6 +701,72 @@ describe('sending', () => {
     expect(s.pay).not.toHaveBeenCalled();
     expect(orders(s)).toEqual([]);
     expect(s.it.items.read().is).toBe('loading');
+  });
+});
+
+describe('signing out', () => {
+  const NAME = 'from-wallet-goings',
+    /** A page of this browser: what it keeps is really in the browser, and what a sign-out takes is taken. */
+    page = (user: ReturnType<typeof box<string | null>>, more: Parameters<typeof stand>[0] = {}) => {
+      const off = watchPayLinks(user);
+      return { ...stand({ goings: keeper(user)<readonly Going[]>(NAME, []), user, ...more }), off };
+    },
+    lost = (c: Call) => (c.path.startsWith('/v1/orders') && c.path !== '/v1/orders/draft' ? LOST : null),
+    left = (): string => JSON.stringify({ ...localStorage });
+  beforeEach(() => localStorage.clear());
+
+  // Catches: a signed order left in a browser that somebody else uses next.
+  it('takes the signature of an order out of the browser, and the service says what became of it', async () => {
+    const user = box<string | null>('sam'),
+      s = page(user, { answer: lost }),
+      r = await reviewed(s);
+    expect(await s.it.send(r, [])).toMatchObject({ result: 'unanswered' });
+    expect(left()).toContain(SIG);
+    user.set(null);
+    expect(left()).not.toContain(SIG);
+    s.off();
+    // The same person again: nothing of it comes back, and the order stands in the list that the service has.
+    const back = page(box<string | null>('sam'));
+    expect(known(back.it.items.read())).toEqual([]);
+    back.mine.set({ ...EXAMPLES.wallet.empty, orders: [{ ...EXAMPLES.orders.limit, uid: r.id, wallet: ME }] });
+    expect(known(back.it.items.read())).toMatchObject([{ id: r.id, state: 'waits', may: ['stop'] }]);
+    expect(left()).not.toContain(SIG);
+    back.off();
+  });
+  // Catches: an order of somebody who never signed out that can’t be tried again after a reload.
+  it('leaves it to whoever stays signed in, also over a reload', async () => {
+    const user = box<string | null>('sam'),
+      s = page(user, { answer: lost });
+    await s.it.send(await reviewed(s), []);
+    s.off();
+    const after = page(box<string | null>('sam'), { answer: lost });
+    expect(left()).toContain(SIG);
+    expect(known(after.it.items.read())).toMatchObject([{ state: 'unsure', gives: { amount: '500' } }]);
+    after.off();
+  });
+  // Catches: the signature written down once more after the sign-out, because an answer was still being waited for.
+  it('writes nothing down for somebody who left while it was still being asked', async () => {
+    const user = box<string | null>('sam'),
+      s = page(user, {
+        answer: (c) => {
+          if (c.method !== 'GET' || !c.path.startsWith('/v1/orders/')) return lost(c);
+          user.set(null);
+          return { ok: true, data: EXAMPLES.orders.limit };
+        },
+      });
+    expect(await s.it.send(await reviewed(s), [])).toMatchObject({ result: 'refused', code: 'next.other_account' });
+    expect(left()).not.toContain(SIG);
+    s.off();
+  });
+  // Catches: a second weekly buy, because the first is on its way to the network and in no list yet.
+  it('orders nothing by transaction while another one of that wallet is still on its way', async () => {
+    const s = stand();
+    s.chain.waiting = 1;
+    expect(await s.it.review(weekly)).toHaveProperty('refused', 'next.on_its_way');
+    // Not so an order that is only signed: the service has that one or nobody does.
+    expect(await s.it.review(swap())).not.toHaveProperty('refused');
+    s.chain.waiting = 0;
+    expect(await s.it.review(weekly)).not.toHaveProperty('refused');
   });
 });
 
@@ -764,6 +887,22 @@ describe('what is said of it', () => {
     expect(notes[1]).toBe('TEST a third thing');
     expect(notes[2]).toContain('Another app');
     expect(notes[3]).toContain('0.25 ETH is put aside for an order that still runs');
+  });
+  // Catches: “all is right” for two orders that live on the same money, and money of a running order offered as free.
+  it('says when orders share too little money, and offers only what no order needs', () => {
+    const { running } = EXAMPLES.wallet,
+      of = (more: Partial<WalletView['balances'][number]>, plans = running.plans) => {
+        const s = stand({
+          view: { ...running, plans, balances: running.balances.map((b) => (b.token === USDC ? { ...b, ...more } : b)) },
+        });
+        return { notes: known(s.it.now.read()).notes ?? [], aside: known(s.it.aside.read()) };
+      },
+      short = { wallet: '50', neededForOrders: '900', neededForPlans: '1000', planApproval: 'short', orderApproval: 'short' } as const;
+    expect(of({}).notes).toEqual([]);
+    expect(of(short).notes).toEqual([expect.stringContaining('needs $1900 together, and your wallet holds $50')]);
+    const partly = of({ home: 'free', account: '150', free: '50' });
+    expect(partly.aside).toEqual([{ asset: 'USDC', amount: '50' }]);
+    expect(partly.notes).toEqual([expect.stringContaining('$100 is put aside for an order that still runs')]);
   });
   // Catches: the coin sold that a stop is there to protect, and nobody told that the stop sells nothing from then on.
   it('says before the press that something else waits for the same money', () => {

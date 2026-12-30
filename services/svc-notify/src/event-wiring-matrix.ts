@@ -231,6 +231,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'One inbox row for the person when an automatic top-up they had switched on has ended, once per end key (in the app only)',
   },
   {
+    event: 'strategyRunEnded',
+    durable: 'notify-strategy-run-ended',
+    subject: 'intafaced.trade.strategy_run.closed',
+    effect: 'One inbox row for the person when a strategy of theirs stopped without them, once per run, sent out of app',
+  },
+  {
     event: 'venueUrgentNotice',
     durable: 'notify-venue-urgent-notice',
     subject: 'intafaced.trade.venue_urgent_notice.triggered',

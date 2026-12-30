@@ -81,7 +81,7 @@
     {
       "line": null,
       "text": "",
-      "why": "Not all past prices of BTC are here yet. The first test waits up to about 4 minutes for them, and only once."
+      "why": "Not all past prices of BTC are here yet. The first test usually waits 1 to 8 minutes for them, and only once."
     }
   ],
   "notNamed": [],

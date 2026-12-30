@@ -260,6 +260,19 @@ export const en = {
     'Nothing goes into your {coin} trade by itself any more. What was added stays in it, and you can still add margin yourself.',
   'notify.trade.auto_top_up.ended.body_unanswered':
     'Nothing goes into your {coin} trade by itself any more. The exchange never confirmed the last top-up, so look at the margin of that trade. You can still add margin yourself.',
+  'notify.trade.strategy_run.ended.title': '“{name}” has stopped trading',
+  'notify.trade.strategy_run.ended.body_daily_loss':
+    'What you let it lose in one day is used up, or its next trade could have lost more than was left. What it held is being closed.',
+  'notify.trade.strategy_run.ended.body_total_loss':
+    'What you let it lose in total is used up, or its next trade could have lost more than was left. What it held is being closed.',
+  'notify.trade.strategy_run.ended.body_unprotected':
+    'Its position stood without a stop, so it is being closed. Look at the run to see what it made.',
+  'notify.trade.strategy_run.ended.body_strategy_failed':
+    'It gave no answer for several candles in a row. What it held is being closed. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_service_away':
+    'We couldn’t run it for a day, so it doesn’t go on by itself. What it held is being closed. We’re sorry. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_attempts_exhausted':
+    'It had to be started again too often. What it held is being closed. You can start it again when you like.',
   'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
   'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. Getting there would cost you ${cost}.',
   'notify.trade.urgent.forced_close.body_liquidation_most': '{coin} is {distancePct}% from liquidation. That would cost you up to ${cost}.',

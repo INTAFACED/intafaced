@@ -304,3 +304,21 @@ test('a single result uses the cents on its day, without replacing a different r
   expect(cells[0]).toContain('−$535.66');
   expect(cells[1]).toContain('+$12.34');
 });
+
+// Catches: a close the exchange forced, told on the phone as an ordinary sale, on its line and on the sheet it opens (#20330).
+test('a close the exchange forced says so on its line and on its sheet, and an ordinary one does not', () => {
+  const sold = { ...line('sold', 'trade', 0, '-57.05'), words: 'ETH-PERP sold', market: 'ETH-PERP' },
+    told = (item: Line) => {
+      const activity = { ...cell(partial<ActivityData>({ lines: [item], gaps: [], more: false })), older: async () => false },
+        money = partial<Money>({ activity: () => activity, trades: cell<readonly Trade[]>([]) });
+      show(<ActivityRoom />, { money });
+      const row = box.querySelector('.told')?.textContent;
+      show(<LineIs id={item.id} />, { money });
+      return [row, box.textContent];
+    };
+  for (const words of told({ ...sold, liquidation: true })) expect(words).toContain('ETH sold · Liquidation');
+  for (const words of told(sold)) {
+    expect(words).toContain('ETH sold');
+    expect(words).not.toContain('Liquidation');
+  }
+});

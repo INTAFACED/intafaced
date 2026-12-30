@@ -170,6 +170,19 @@ export function Asks({ no, lab }: { no: LabNo; lab: Lab }): JSX.Element {
           line={lab.pine ? one.line : null}
         />
       ))}
+      {no.offers?.length ? (
+        <section className="lab-near">
+          <h3>{no.offers.every((one) => one.common) ? 'Or begin with one of these' : 'Or take one of these, close to yours'}</h3>
+          {no.offers.map((one) => (
+            <button key={one.words} type="button" disabled={lab.busy !== null} onClick={() => lab.take(one.words)}>
+              <span>
+                <Lit of={one.words} />
+              </span>
+              <small>{one.changed.join(' ')}</small>
+            </button>
+          ))}
+        </section>
+      ) : null}
       {no.seen && lab.draft ? (
         <p>
           <button type="button" className="press quiet" onClick={() => lab.yes(true)}>
@@ -319,11 +332,17 @@ export function Go({ lab, name }: { lab: Lab; name: string }): JSX.Element {
       <button
         type="button"
         className="press"
-        disabled={!lab.text.trim() || lab.busy !== null}
+        disabled={(!lab.isVisitor && !lab.text.trim()) || lab.busy !== null}
         aria-busy={lab.busy === 'read'}
         onClick={() => lab.read()}
       >
-        {lab.busy === 'read' ? 'Reading it' : lab.isVisitor ? 'Sign in to test it' : 'Read it back to me'}
+        {lab.busy === 'read'
+          ? 'Reading it'
+          : lab.isVisitor
+            ? lab.text.trim()
+              ? 'Sign in to test it'
+              : 'Sign in to test an idea'
+            : 'Read it back to me'}
       </button>
       {lab.away && !lab.no ? (
         <span className="warn" role="status">

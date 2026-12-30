@@ -92,6 +92,73 @@ describe('Stage pause/resume lifecycle', () => {
     vi.unstubAllGlobals();
   });
 
+  // Catches: a frame of empty chart after the candles have arrived, or a late answer drawing on a replacement chart.
+  it('draws cached candles and levels with the controls, leaving pending answers and ticks in the shared loop', () => {
+    const at = Date.UTC(2026, 11, 20);
+    const said = <T>(value: T): Known<T> => ({ is: 'known', value, at });
+    const bar = (c: number) => ({ t: at, o: c - 1, h: c + 1, l: c - 2, c, v: 10 });
+    const btc = makeLive<readonly Candle[]>(said([bar(100)]));
+    const eth = makeLive<readonly Candle[]>({ is: 'loading' });
+    const plug = partial<Plug>({
+      candles: (id) => Object.assign(id === 'BTC-PERP' ? btc : eth, { older: async () => false }),
+      quote: (id) => makeLive(said(partial<Quote>({ mark: id === 'BTC-PERP' ? '100' : '20' }))),
+      book: () => makeLive(said({ bids: [], asks: [], spread: '0', mid: '20' })),
+      positions: makeLive(said([])),
+      orders: makeLive(said([])),
+      fills: makeLive(said([])),
+    });
+    const setup: Setup = { iv: '1h', style: 'candles', scale: 'log', volume: false, mine: true, studies: [], vs: [] };
+    const press = vi.fn();
+    const ears = partial<Ears>({ hands: partial<Hands>({ held: makeLive(said(null)), press }), still: true });
+    const open = (base: string) => {
+      const host = makeHost();
+      const sheets = [makeCanvas(), makeCanvas(), makeCanvas()];
+      host.append(...sheets);
+      const market = partial<Market>({ id: base + '-PERP', base, priceStep: () => '0.01', sizeStep: '0.001' });
+      const stage = new Stage(host, sheets, plug, market, setup, ears);
+      const live = sheets[1]!.getContext('2d')!;
+      stage.draw([{ id: 'line', shape: 'level', at: [{ t: at, p: base === 'BTC' ? 99 : 19 }] }]);
+      stage.showReady();
+      return { stage, live, host };
+    };
+    const first = open('BTC');
+    expect(first.stage.reading.read().candle?.c).toBe(100);
+    expect(first.live.fill).toHaveBeenCalled();
+    first.stage.end();
+    const next = open('ETH');
+    try {
+      expect(next.stage.reading.read().candle).toBeNull();
+      btc.set(said([bar(101)]));
+      expect(next.live.fill).not.toHaveBeenCalled();
+      eth.set(said([bar(20)]));
+      expect(next.live.fill).not.toHaveBeenCalled();
+      next.stage.frame(performance.now());
+      expect(next.stage.reading.read().candle?.c).toBe(20);
+      expect(next.live.fill).toHaveBeenCalled();
+      expect(next.stage.shows()[1]).toBeLessThan(30);
+      expect(vi.mocked(next.live.fillText).mock.calls.map(([text]) => text)).toContain('19.00');
+      const painted = vi.mocked(next.live.fill).mock.calls.length;
+      eth.set(said([bar(21)]));
+      expect(next.live.fill).toHaveBeenCalledTimes(painted);
+      next.stage.frame(performance.now() + 16);
+      expect(next.stage.reading.read().candle?.c).toBe(21);
+      expect([btc.listeners(), eth.listeners()]).toEqual([0, 1]);
+      next.host.setPointerCapture = vi.fn();
+      const send = (type: string) =>
+        next.host.lastElementChild!.dispatchEvent(
+          new PointerEvent(type, { pointerId: 1, button: 0, clientX: 120, clientY: 90, bubbles: true }),
+        );
+      send('pointerdown');
+      send('pointercancel');
+      send('pointerup');
+      expect(next.host.setPointerCapture).toHaveBeenCalledOnce();
+      expect(press).not.toHaveBeenCalled();
+    } finally {
+      next.stage.end();
+    }
+    expect([btc.listeners(), eth.listeners()]).toEqual([0, 0]);
+  });
+
   // Catches: an empty 15m chart still quotes the hour, including its moving average after a late answer (#20183).
   it('only reads the chosen interval while loading, reversing, and recovering from an empty answer', () => {
     const at = Date.UTC(2026, 11, 20);
@@ -124,6 +191,8 @@ describe('Stage pause/resume lifecycle', () => {
       stage.change({ ...setup, iv: '15m' });
       expect(stage.reading.read().candle).toBeNull();
       for (const clear of clears) expect(clear).toHaveBeenCalled();
+      stage.showReady();
+      expect(stage.reading.read().candle).toBeNull();
       stage.frame(20);
       expect(stage.state.read().is).toBe('loading');
       expect(stage.reading.read().candle).toBeNull();
@@ -144,6 +213,8 @@ describe('Stage pause/resume lifecycle', () => {
       expect(stage.reading.read().candle?.o).toBe(100);
       // Same timestamp, close and volume, but a different open and different history.
       stage.change({ ...setup, iv: '15m' });
+      stage.showReady();
+      expect(stage.reading.read().candle?.o).toBe(108);
       stage.frame(60);
       expect(stage.reading.read().candle?.o).toBe(108);
       expect(stage.values(average, 1)[0]?.value).toBe(109);

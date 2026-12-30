@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { procedureSchemaFiles } from '@intafaced/contracts/procedure';
 import { STRATEGY_LAB_PROCEDURES } from './procedure-registry.js';
-import { draftReplySchema, testReplySchema } from './schemas.js';
+import { draftReplySchema, refusalSchema, testReplySchema } from './schemas.js';
 
 /** What others read of a call: the JSON that is written from its schema. */
 interface Exported {
@@ -47,4 +47,15 @@ it('the three example answers are what a lab gives: an idea understood, a test t
     expect(last?.money).toBe(money?.end);
     expect(Number(last?.held) / Number(money?.start) - 1).toBeCloseTo(Number(money?.coinPercent) / 100, 12);
   }
+});
+
+it('beside a sentence that is not understood stand ideas to tap, each with what was changed', () => {
+  const said = refusalSchema.parse(example('draft-not-understood'));
+  expect(said.code).toBe('lab.not_understood');
+  const [offer] = said.offers ?? [];
+  if (offer === undefined) throw new Error('the example has no offer');
+  expect(offer.changed[0]).toContain('Left out');
+  // Without a word on what was changed it would pass for what the person said.
+  expect(refusalSchema.safeParse({ ...said, offers: [{ ...offer, changed: [] }] }).success).toBe(false);
+  expect(refusalSchema.safeParse({ ...said, offers: [offer, offer, offer, offer] }).success).toBe(false);
 });

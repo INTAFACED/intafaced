@@ -63,7 +63,7 @@
       {
         "name": "tries",
         "state": "bad",
-        "says": "You have tried once on this coin. 42 of 100 worthless ideas would have looked worse. That could easily be luck; we ask for 95."
+        "says": "You have tried once on this coin. It lost $13.30, so there is no gain here that luck could have made."
       },
       {
         "name": "double_costs",
