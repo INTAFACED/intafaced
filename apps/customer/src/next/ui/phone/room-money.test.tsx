@@ -4,11 +4,13 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Holding, Known, Live, Plug } from '../../plug.ts';
-import type { Activity, Gap, Money, Place, Stuck } from '../../plug/money.ts';
+import type { Activity, Gap, Money, Place, Stuck, Way } from '../../plug/money.ts';
+import type { Pay, PayNow } from '../../plug/pay.ts';
 import { add, sub } from '../../base/dec.ts';
 import { cover } from '../../base/veil.ts';
 import { written } from '../../live/money/cents.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { PlaceIs } from '../columns/money.tsx';
 import { MoneyRoom as LaptopMoney } from '../glass/money.tsx';
 import type { RoomProps } from '../glass/stage.tsx';
 import { MoneyRoom as PhoneMoney } from './room-money.tsx';
@@ -204,4 +206,99 @@ test('a share of more than nothing is never written as 0.0%, on either screen', 
   phone(plug);
   expect(texts('.m-of button')).toEqual(['Dollars100.0%', 'Ethereum<0.1%']);
   expect(texts('.place .dim')).toEqual(['100%', '<0.1%']);
+});
+
+// ---- a wallet with dollars and none of the network's own coin
+const noCoin = (dollars: string, amount = dollars, chainId = 84532): Stuck => ({
+    ...held('other', amount),
+    words: 'Waiting for the network’s fee',
+    parts: [
+      {
+        id: `gas-${chainId}`,
+        words: 'You need ETH on TEST net for the network’s fee',
+        market: null,
+        amount,
+        free: null,
+        lacks: { coin: 'ETH', network: 'TEST net', chainId, dollars },
+      },
+    ],
+  }),
+  paying = (plug: Plug, now: Partial<PayNow>): Plug => ({
+    ...plug,
+    pay: partial<Pay>({
+      here: live(true),
+      now: live({ most: null, off: null, links: true, chainId: 84532, ...now }),
+      people: live([]),
+      items: live([]),
+      elsewhere: live([]),
+      came: live(null),
+    }),
+  }),
+  lead = (): string => box.querySelector('.lead-in')!.textContent!,
+  under = (): string => box.querySelector('.m-all p')!.textContent!;
+
+// Catches: "Can leave now $0.00", "$300.00 held in wallet" over 300 dollars that can be paid to somebody by name right away (#20463).
+test('dollars without the network’s own coin are paid by name on both faces, and are held on neither', () => {
+  const plug = paying(plugOf({ places: [place('wallet', '300', '0', [noCoin('300')])], mayLeave: '0', everything: '300' }), {
+    most: '300',
+  });
+  expect(laptop(plug)).toEqual([['Your wallet', '$300.00', '100.0%, ']]);
+  expect(box.querySelector('.m-keys small')?.textContent).toContain('can be paid by name');
+  expect(box.querySelector('.m-keys')?.textContent).not.toContain('held');
+  expect(under()).toBe('$300.00 of it can be paid by name now');
+  expect(phone(plug)).toEqual(['$300.00 to pay by name']);
+  expect(lead()).toMatch(/^Can be paid by name now\$300\.00/);
+});
+
+test('what can be paid by name is never more than its service says, and what can’t be paid says why as before', () => {
+  const bare = plugOf({ places: [place('wallet', '360', '0', [noCoin('300', '360')])], mayLeave: '0', everything: '360' });
+  // 40 are signed away, and another coin worth 60 can't be paid by name
+  expect(phone(paying(bare, { most: '260' }))).toEqual(['$260.00 to pay by name', '$100.00 held in wallet']);
+  expect(laptop(paying(bare, { most: '260' })).map(([name, figure]) => [name, figure])).toEqual([
+    ['Your wallet', '$260.00'],
+    ['Kept back', '$100.00'],
+  ]);
+  // nobody can be paid by name: its service is away, stopped, silent or on another network
+  for (const none of [
+    bare,
+    paying(bare, { most: null }),
+    paying(bare, { most: '260', off: 'TEST off' }),
+    paying(bare, { most: '260', chainId: 1 }),
+  ]) {
+    expect(phone(none)).toEqual(['$360.00 held in wallet']);
+    expect(lead()).toMatch(/^Can leave now\$0\.00/);
+  }
+});
+
+test('beside money that can leave it is said as well, and a cent of rounding is never told as held', () => {
+  const plug = paying(
+    plugOf({
+      places: [place('trading', '500', '500'), place('wallet', '300.01', '0', [noCoin('300.006', '300.01')])],
+      mayLeave: '500',
+      everything: '800.01',
+    }),
+    { most: '300.006' },
+  );
+  // the wallet has one sum on the whole screen, and the cent that nobody is promised is named
+  expect(phone(plug)).toEqual(['$500.00 in trading', '$300.01 to pay by name', 'less $0.01 rounding']);
+  expect(lead()).toMatch(/^Can leave now\$500\.00/);
+  expect(laptop(plug).map(([name, figure]) => [name, figure])).toEqual([
+    ['Free in trading', '$500.00'],
+    ['Your wallet', '$300.01'],
+  ]);
+  expect(under()).toBe('$500.00 can leave now, $300.00 more by name');
+});
+
+// Catches: the wallet's own page with "Can leave now $0.00", and "Send to somebody" as its only way, which asks for the network's coin first (#20463).
+test('the wallet’s own page offers paying by name first and names the coin only for an address', () => {
+  const bare = plugOf({ places: [place('wallet', '300', '0', [noCoin('300')])], mayLeave: '0', everything: '300' }),
+    way = partial<Way>({ asset: 'USDC', from: 'wallet', to: 'somebody', off: { words: 'TEST no coin', until: null } }),
+    ways = { ...bare, money: { ...bare.money!, ways: live([way]) } };
+  show(paying(ways, { most: '300' }), <PlaceIs where="wallet" />);
+  expect(box.textContent).toContain('Can be paid by name now, free$300.00');
+  expect(box.textContent).toContain('Sending to an address, or moving it, needs ETH on TEST net.');
+  expect(box.textContent).not.toMatch(/Can leave now|Waiting for/);
+  expect(box.textContent).toMatch(/Pay somebody by name.*Send to an address/);
+  show(ways, <PlaceIs where="wallet" />);
+  expect(box.textContent).toMatch(/Can leave now\$0\.00.*Waiting for the network’s fee.*Send to somebody/);
 });

@@ -68,6 +68,29 @@ it('shows a link as collected only to whoever has its money', async () => {
   expect((await w.ok(eve, call.LINK_READ, { at })).link.collectedBy).toBeNull();
 });
 
+// Catches: the wallet of somebody else than a payment would go to, one of a person who doesn't want to be found, and an address where there is no wallet.
+it('tells the wallet of a person by their name, and of nobody else', async () => {
+  const [hal, ida] = [await w.person('hal', { dollars: 5 }), await w.person('ida')];
+  await w.person('joe', { wallet: false });
+  const walletOf = (handle: string) => w.ok(hal, call.PEOPLE_WALLET, { at: { handle } });
+  expect(await walletOf('@Ida')).toEqual({ handle: 'ida', address: ida.wallet.address.toLowerCase(), changed: null });
+  for (const [handle, no] of [
+    ['hal', '400 personal_pay.yourself'],
+    ['joe', '409 personal_pay.they_have_no_wallet'],
+    ['nobody_here', '404 personal_pay.nobody'],
+    ['no', '404 personal_pay.nobody'],
+  ] as const)
+    expect(await w.no(hal, call.PEOPLE_WALLET, { at: { handle } })).toBe(no);
+  // They paid Ida under this name, and somebody else has it now.
+  await w.send(hal, { to: 'ida', amount: '1' });
+  w.rename(ida, 'ida_two');
+  const other = await w.person('ida');
+  expect(await walletOf('ida')).toMatchObject({
+    address: other.wallet.address.toLowerCase(),
+    changed: { what: 'other_person', typed: 'ida' },
+  });
+});
+
 // Catches: "it is signed already" about a request that is over and that nobody ever signed.
 it('says why a request can’t be declined or taken back any more', async () => {
   const [flo, gus] = [await w.person('flo', { dollars: 5 }), await w.person('gus')];

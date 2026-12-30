@@ -9,9 +9,10 @@ import { Ends } from './ends.tsx';
 import { Friend } from './friend.tsx';
 import { HandOver } from './hand-over.tsx';
 import { Helping } from './helping.tsx';
-import { alarmed, Kept, State } from './money.tsx';
+import { Kept, State } from './money.tsx';
 import { DAILY, first, MANY, NotCovered, OnPhone, Setting, Trying } from './protect.tsx';
 import { DAYS, Rescue, Road, type Old } from './rescue.tsx';
+import { alarmed, calledOf, requestFor, usePicked } from './which.tsx';
 import './kept.css';
 
 const OLD: Readonly<Partial<Record<Act['do'], Old>>> = { 'key lost': 'lost', 'key taken': 'taken' };
@@ -20,21 +21,25 @@ export const isKept = (act: Act | undefined): boolean => act?.do === 'protect' |
 export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
-    account = useKnown(part?.account) ?? null,
-    mine = useKnown(part?.mine) ?? null,
+    picked = usePicked(act.id),
+    { account, all } = picked,
+    mine = requestFor(useKnown(part?.mine), account),
     asked = useKnown(mine ? part?.asked(mine) : undefined) ?? null,
     [choice, set] = useState(first),
     old = OLD[act.do],
     // Once it is there, setting it up is over, also when it was the phone that did it.
-    has = !old && !!account;
+    has = !old && all.length > 0;
   return (
     <>
       <Pane className="k-room" edge={20} label={old ? DAYS[old].title : has ? 'If something happens' : 'Protect your money'}>
         {!offer ? (
           <p className="y-say">The network can’t be read right now.</p>
+        ) : has && !account ? (
+          <p className="y-say">The network can’t be read right now.</p>
         ) : has && account ? (
           <div className="k-try">
             <div className="k-say">
+              {all.length > 1 ? <small>{calledOf(account)}</small> : null}
               <h1>{alarmed(account) ? 'Something waits. Was it you?' : 'Your money is protected'}</h1>
               <p>
                 {alarmed(account)
@@ -51,7 +56,7 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
               }}
               waits={offer.waits}
             />
-            <NotCovered />
+            <NotCovered waits={offer.waits} />
           </div>
         ) : !old ? (
           <Trying offer={offer} choice={choice} set={set} />
@@ -73,9 +78,9 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
           </button>
           <h2>{old ? DAYS[old].head : has ? 'Protected money' : 'Your main key belongs on your phone'}</h2>
           {old ? (
-            <Rescue old={old} of={act.id} go={go} />
+            <Rescue key={picked.account?.address} old={old} of={act.id} picked={picked} go={go} />
           ) : has ? (
-            <Kept phone={false} go={go} />
+            <Kept picked={picked} phone={false} go={go} />
           ) : (
             <OnPhone link={linkOf('protect', choice)} />
           )}
@@ -87,20 +92,20 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
 export function KeptSheet({ act, go }: { act: Act; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
-    has = !!useKnown(part?.account),
+    picked = usePicked(act.id),
     old = OLD[act.do];
   if (act.do === 'help friend') return <Friend id={act.id} phone />;
   if (act.do === 'hand over') return <HandOver id={act.id} phone go={go} />;
   if (act.do === 'helped') return <Helping id={act.id} phone go={go} />;
-  if (old) return <Rescue old={old} of={act.id} phone go={go} />;
+  if (old) return <Rescue key={picked.account?.address} old={old} of={act.id} picked={picked} phone go={go} />;
   if (!offer) return <p className="y-say">The network can’t be read right now.</p>;
-  if (has) return <Kept phone go={go} />;
+  if (picked.all.length) return <Kept picked={picked} phone go={go} />;
   const { dollarsADay, friends } = choiceOf(act.id, first(), DAILY, MANY);
   return (
     <Setting
       offer={offer}
       start={{ dollarsADay: dollarsADay ?? '500', friends, people: [] }}
-      as="protect"
+      take={null}
       phone
       done={() => go({ do: 'kept money' })}
     />

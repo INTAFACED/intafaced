@@ -11,7 +11,6 @@ import {
   type UserVenueFill,
   type UserVenueFundingPayment,
   type UserVenuePosition,
-  type VenueCandleInterval,
 } from '@intafaced/venue-contracts';
 
 export function dailyLossOf(fills: readonly FillResultInput[], asset: string): Amount | null {
@@ -124,6 +123,9 @@ const READS = 3;
 const AGAIN_MS = 400;
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
+/** The candles that end where a day, or a copy, begins. */
+const STEP_MS = { '1m': MINUTE_MS, '1h': 60 * MINUTE_MS } as const;
+type Step = keyof typeof STEP_MS;
 
 /** Null: nobody can copy an account there. Only play money can be a copy, so no other venue is asked. */
 async function copyThere(venue: UserVenue, account: UserVenueAccount): Promise<AsOf<UserVenueAccountCopy> | null> {
@@ -193,19 +195,21 @@ export class DayCounter {
     }
   }
 
-  private async pricesAt(venue: UserVenue, symbols: Iterable<string>, { from, step }: { from: Date; step: VenueCandleInterval }) {
+  private async pricesAt(venue: UserVenue, symbols: Iterable<string>, { from, step }: { from: Date; step: Step }) {
     // Only a candle that is over keeps its last price.
     const at = new Date(Math.floor(from.getTime() / MINUTE_MS) * MINUTE_MS);
     const each = [...symbols].map(async (symbol) => [symbol, await this.priceAt(venue, symbol, { at, step })] as const);
     return new Map(await Promise.all(each));
   }
 
-  private async priceAt(venue: UserVenue, symbol: string, { at, step }: { at: Date; step: VenueCandleInterval }): Promise<Amount> {
+  private async priceAt(venue: UserVenue, symbol: string, { at, step }: { at: Date; step: Step }): Promise<Amount> {
     const day = `${at.getTime()}:${venue.venue.id}:`;
     const kept = this.starts.get(day + symbol);
     if (kept !== undefined) return kept;
     const last = (await venue.candles?.(symbol, step, { limit: 1, openBefore: at }))?.value.at(-1);
-    if (!last) throw new DayUnreadError('unread', `${symbol} has no price from when the day began`);
+    // An older one, or one that is still going on, is a price from another moment. It would count wrong for the whole day, so it isn't kept either.
+    if (last?.openAt.getTime() !== at.getTime() - STEP_MS[step])
+      throw new DayUnreadError('unread', `${symbol} has no price from when the day began`);
     for (const key of this.starts.keys()) if (Number(key.slice(0, key.indexOf(':'))) < at.getTime() - DAY_MS) this.starts.delete(key);
     this.starts.set(day + symbol, last.closePrice);
     return last.closePrice;

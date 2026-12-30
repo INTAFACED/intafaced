@@ -45,7 +45,11 @@ const live = <T,>(value: T): Live<T> => {
 const way = (to: Way['to'], some: object = {}): Way =>
   ({ asset: 'USDC', from: 'wallet', to, fee: '0', most: '9', takes: null, off: null, legs: 1, ...some }) as never;
 
-async function picture(ways: readonly Way[], named: boolean): Promise<readonly (readonly [string | null, string | null])[]> {
+async function picture(
+  ways: readonly Way[],
+  named: boolean,
+  opened: (page: unknown) => void = () => undefined,
+): Promise<readonly (readonly [string | null, string | null])[]> {
   const box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box),
     plug = {
@@ -54,13 +58,16 @@ async function picture(ways: readonly Way[], named: boolean): Promise<readonly (
     } as Plug;
   await act(async () =>
     root.render(
-      <HouseIs.Provider value={{ plug, open: () => undefined } as Partial<House> as House}>
+      <HouseIs.Provider
+        value={{ plug, open: (...all: unknown[]) => opened(all.find((x) => typeof x === 'object')) } as Partial<House> as House}
+      >
         <Routes plan={{ from: 'wallet', to: 'trading' } as Partial<Plan> as Plan} who={null} near={false} pull={null} people={[]} />
       </HouseIs.Provider>,
     ),
   );
   await vi.waitFor(() => expect(box.querySelectorAll('button.r-figs')).toHaveLength(2));
   const says = [...box.querySelectorAll('button.r-figs')].map((b) => [b.textContent, b.getAttribute('aria-label')] as const);
+  await act(async () => box.querySelector<HTMLElement>('button.r-figs')!.click());
   await act(async () => root.unmount());
   box.remove();
   return says;
@@ -83,4 +90,11 @@ test('the way to people is open without the network’s own coin, and stays shut
     ways = [way('somebody', off), way('trading', off)];
   expect(await picture(ways, true)).toEqual([BY_NAME, ['closed', 'TEST no coin for the network']]);
   expect((await picture(ways, false)).map(([figure]) => figure)).toEqual(['closed', 'closed']);
+});
+// Catches: a press on "free by name" that opens the form for an address, which asks for the network's own coin first (#20463).
+test('the way that says "free by name" leads to paying by name, and without it to an address', async () => {
+  const opened: unknown[] = [];
+  await picture([way('somebody'), way('trading')], true, (page) => opened.push(page));
+  await picture([way('somebody'), way('trading')], false, (page) => opened.push(page));
+  expect(opened).toEqual([{ k: 'pay' }, { k: 'people' }]);
 });

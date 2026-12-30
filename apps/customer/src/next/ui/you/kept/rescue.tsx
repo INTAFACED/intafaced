@@ -13,6 +13,7 @@ import { Mark, Press } from '../bits.tsx';
 import { addressIn, DAY, linkBad, linkTo, long } from './ends.ts';
 import { Heard, Order } from './order.tsx';
 import { Setting, short, Square, startFrom } from './protect.tsx';
+import { calledOf, requestFor, same, Which, type Picked } from './which.tsx';
 
 export type Old = 'lost' | 'taken';
 export const DAYS: Readonly<Record<Old, { title: string; head: string; wait: keyof Offer['waits'] }>> = {
@@ -57,7 +58,9 @@ const saysOf = (it: Where, all: number): string =>
       : it.step === 'hand in'
         ? 'Enough of them signed'
         : it.signed === 0
-          ? `${FEW[it.needed] ?? it.needed} of your ${FEW[all]?.toLowerCase() ?? all} friends have to sign`
+          ? it.needed === all
+            ? `All ${FEW[all]?.toLowerCase() ?? all} of your friends have to sign`
+            : `${FEW[it.needed] ?? it.needed} of your ${FEW[all]?.toLowerCase() ?? all} friends have to sign`
           : `${FEW[it.needed - it.signed] ?? it.needed - it.signed} more ${it.needed - it.signed === 1 ? 'friend has' : 'friends have'} to sign`;
 
 /** Days that are over, of those in which nothing leaves. */
@@ -211,19 +214,21 @@ export function Circle({ account, asked }: { account: Account; asked: Asked | nu
 export function Rescue({
   old,
   of,
+  picked,
   phone,
   go,
 }: {
   old: Old;
+  picked: Picked;
   /** The account, where the link that led here says it. */ of?: string | undefined;
   phone?: boolean;
   go(act: Act): void;
 }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
-    account = useKnown(part?.account) ?? null,
+    { account, all, pick } = picked,
     key = useKnown(part?.key) ?? null,
-    mine = useKnown(part?.mine) ?? null,
+    mine = requestFor(useKnown(part?.mine), account),
     [said, say] = useState<Refused | ProtectedOutcome | null>(null),
     [busy, setBusy] = useState(false);
   const work = async (go: () => Promise<unknown>): Promise<void> => {
@@ -238,10 +243,28 @@ export function Rescue({
     return 'refused' in seen ? seen : part!.send(seen);
   };
   if (!part || !offer) return <p className="y-say">It isn’t offered here.</p>;
-  if (!account) return <Which first={addressIn(of) ?? ''} follow={(it) => work(() => part.follow(it))} said={said} busy={busy} />;
-  return <Steps {...{ old, phone: phone ?? false, offer, account, mine, said, busy, part, go }} held={key} work={work} press={press} />;
+  if (!account)
+    return (
+      <Unknown
+        first={addressIn(of) ?? ''}
+        follow={(it) => work(async () => ((out) => (out === true ? pick(it) : out))(await part.follow(it)))}
+        said={said}
+        busy={busy}
+      />
+    );
+  return (
+    <Steps
+      key={account.address}
+      {...{ old, phone: phone ?? false, offer, account, all, mine, said, busy, part, go }}
+      held={key}
+      work={work}
+      press={press}
+      which={<Which {...picked} />}
+      another={() => pick(null)}
+    />
+  );
 }
-function Which({
+function Unknown({
   first,
   follow,
   said,
@@ -252,7 +275,9 @@ function Which({
   said: Refused | ProtectedOutcome | null;
   busy: boolean;
 }): JSX.Element {
-  const [address, set] = useState(first);
+  const [address, set] = useState(first),
+    /** Whoever opens the link that is meant for their friend. */
+    friend = useKnown(usePlug().protected?.helps)?.find(({ who }) => same(who.address, address.trim()));
   return (
     <div className="k-set">
       <p className="y-lead">
@@ -268,8 +293,13 @@ function Which({
         aria-label="The address of your protected account"
         spellCheck={false}
       />
+      {friend ? (
+        <p className="y-wrong">
+          This is the account of {friend.who.name ?? 'a friend'}, whom you help. This page is for them: send them the link instead.
+        </p>
+      ) : null}
       {said ? <Heard of={said} /> : null}
-      <Press off={busy || !address.trim()} press={() => void follow(address.trim())}>
+      <Press off={busy || !address.trim() || !!friend} press={() => void follow(address.trim())}>
         Go on
       </Press>
     </div>
@@ -280,6 +310,7 @@ function Steps({
   phone,
   offer,
   account,
+  all,
   held,
   mine,
   said,
@@ -288,11 +319,14 @@ function Steps({
   work,
   press,
   go,
+  which,
+  another,
 }: {
   old: Old;
   phone: boolean;
   offer: Offer;
   account: Account;
+  all: readonly Account[];
   held: MainKey | null;
   mine: Request | null;
   said: Refused | ProtectedOutcome | null;
@@ -301,6 +335,8 @@ function Steps({
   work(go: () => Promise<unknown>): Promise<void>;
   press(order: ProtectedOrder): Promise<Refused | ProtectedOutcome>;
   go(act: Act): void;
+  which: JSX.Element;
+  /** It is one that isn't in the list. */ another(): void;
 }): JSX.Element {
   const asked = useKnown(mine ? part.asked(mine) : undefined) ?? null,
     fresh = !!held && (held.address === mine?.newKey || account.key === 'next'),
@@ -308,29 +344,33 @@ function Steps({
     [sent, copy] = useState(false),
     to = mine ? linkTo(mine) : '',
     /** The new key was about to take it. */ taking = useRef(false),
+    /** The same key gives these their orders too, so it is lost or stolen for them as well. */
+    also = all.filter((one) => one !== account && same(one.owner, account.owner)),
     has = account.key === 'main' && !account.next;
   // It is theirs again: from here on they see the account, and not the first step of a bad day that is over.
   useEffect(() => {
-    if (taking.current && has) go({ do: 'kept money' });
+    if (taking.current && has) go({ do: 'kept money', id: account.address });
     taking.current = it.step === 'take';
   });
   // The key they lost is found, or the new one has taken it already. Friends can't do more for them then.
   if (has && (old === 'lost' || taking.current))
     return (
       <div className="k-set k-rescue">
+        {which}
         <p className="y-lead">Your main key is on this device, and the account listens to it. Nothing is lost.</p>
-        <Press press={() => go({ do: 'kept money' })}>See your protected money</Press>
+        <Press press={() => go({ do: 'kept money', id: account.address })}>See your protected money</Press>
       </div>
     );
   return (
     <div className="k-set k-rescue">
+      {which}
       {phone ? <Tally it={it} old={old} account={account} /> : null}
       {old === 'taken' && it.opens === null ? (
         <Meanwhile
           account={account}
           offer={offer}
           off={busy}
-          shut={account.key === 'main' ? () => work(() => shutAll(account, press)) : null}
+          shut={account.key === 'main' ? () => work(() => shutAll(all, press)) : null}
         />
       ) : null}
       {it.step === 'key' ? (
@@ -345,8 +385,8 @@ function Steps({
               press={() =>
                 void work(async () =>
                   held && account.key !== 'main'
-                    ? part.ask(old)
-                    : ((made) => ('refused' in made ? made : part.ask(old)))(await part.makeKey()),
+                    ? part.ask(account.address, old)
+                    : ((made) => ('refused' in made ? made : part.ask(account.address, old)))(await part.makeKey()),
                 )
               }
             >
@@ -382,7 +422,7 @@ function Steps({
             {old === 'taken' ? ', and the old key can’t stop it alone' : ''}.
           </p>
           {phone ? <Circle account={account} asked={asked} /> : null}
-          <Order order={{ do: 'bring back' }} look="Hand it in" hold="Hold to hand it in" phone={phone} />
+          <Order order={{ do: 'bring back', account: account.address }} look="Hand it in" hold="Hold to hand it in" phone={phone} />
         </>
       ) : it.step === 'wait' ? (
         <p className="y-lead">
@@ -397,22 +437,38 @@ function Steps({
             more.
           </p>
           {fresh ? (
-            <Setting offer={offer} start={startFrom(account, offer)} as="take" phone={phone} done={() => go({ do: 'kept money' })} />
+            <Setting
+              offer={offer}
+              start={startFrom(account, offer)}
+              take={{ account: account.address, as: 'new key' }}
+              phone={phone}
+              done={() => go({ do: 'kept money', id: account.address })}
+            />
           ) : null}
         </>
       )}
       {said ? <Heard of={said} /> : null}
+      {also.length ? (
+        <p className="y-say">
+          That key holds {also.map(calledOf).join(' and ')} too. Do the same for {also.length === 1 ? 'that one' : 'each of them'}: its own
+          friends sign.
+        </p>
+      ) : null}
+      <Press quiet small press={another}>
+        It is about another account
+      </Press>
     </div>
   );
 }
-/** Every limit to nothing, which counts at once. One that is refused leaves the others to be shut, and it is what they hear. */
+/** Every limit to nothing, in every account this main key holds: whoever has it has it for all of them. It counts at once. One that is refused leaves the others to be shut, and it is what they hear. */
 async function shutAll(
-  account: Account,
+  accounts: readonly Account[],
   press: (order: ProtectedOrder) => Promise<Refused | ProtectedOutcome>,
 ): Promise<Refused | ProtectedOutcome> {
   let wrong: Refused | ProtectedOutcome | null = null;
-  for (const coin of account.coins) {
-    const out = await press({ do: 'limit', asset: coin.asset, aDay: '0', perPayee: '0' });
+  const all = accounts.flatMap((of) => (of.key === 'main' ? of.coins.map(({ asset }) => ({ account: of.address, asset })) : []));
+  for (const coin of all) {
+    const out = await press({ do: 'limit', ...coin, aDay: '0', perPayee: '0' });
     // Without an answer the next one would take the place of this one.
     if ('result' in out && out.result === 'unanswered') return out;
     if ('refused' in out || out.result !== 'done') wrong ??= out;

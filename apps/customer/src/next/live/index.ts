@@ -513,14 +513,15 @@ const protectedMoney = protectedLater(
         key: kept('main-key', null),
         names: derive(called.names),
         call: called.call,
+        byName: payRuns,
         draft: kept('protected-draft', null),
         theirs: kept('protected-theirs', []),
-        request: kept('protected-request', null),
+        requests: kept('protected-requests', []),
         flights: kept('protected-flights', []),
       }),
     ),
   ),
-  derive((get) => get(userId) !== null && get(walletRuns)),
+  derive((get) => get(userId) !== null),
 );
 
 /** What our service watches for this person: price alerts, and orders that wait. Both are one list, read once. */
@@ -1077,7 +1078,7 @@ const plug: Plug = {
       });
     }),
   ),
-  rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }), ...ownRules },
+  rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));

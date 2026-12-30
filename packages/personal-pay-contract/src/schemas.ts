@@ -70,6 +70,9 @@ export const lookupSchema = z.discriminatedUnion('found', [
   }),
 ]);
 export type Lookup = z.infer<typeof lookupSchema>;
+/** Where somebody's wallet is. Whatever is built on it goes by `address`, because a name can become another person's. */
+export const peopleWalletSchema = z.object({ handle: z.string(), address: addressSchema, changed: changeSchema.nullable() });
+export type PeopleWallet = z.infer<typeof peopleWalletSchema>;
 
 /**
  * What has become of one payment. Everything about money comes from the network itself, read at its newest block.

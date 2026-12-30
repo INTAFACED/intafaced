@@ -4889,7 +4889,7 @@ ui/columns/money.tsx
   more=<Row → free
   sure .draft → free
   title=<Fact → to
-  …What lies here can’t be read right now. Nothing lies here ye → from | to | value ×2
+  …What lies here can’t be read right now. Nothing lies here ye → needs | from | to | value ×2
 ui/columns/nearest.ts
   =ids → value
   =near → mark
@@ -8175,7 +8175,7 @@ ui/glass/money-picture.tsx
   amount=<Held → amount
   aside=<Vessel → amount ×2
   size=<Coin → size ×2
-  …What lies here can’t be read right now. It is still yours: o → amount
+  …What lies here can’t be read right now. It is still yours: o → needs
   …in 24h → made
   …nothing yet once# times# , ## → address
   …on → address
@@ -8223,7 +8223,7 @@ ui/glass/money.tsx
   # of it can leave now → amount
   .amount → amount
   .flexGrow → amount
-  .leaves → mayLeave
+  .leaves → mayLeave | amount
   =m → to
   =says → leaves
   =share → amount
@@ -9892,7 +9892,7 @@ ui/phone/room-money.tsx
   =going → needs
   =held → amount
   =inTransitPos → inTransitToSafe ×2
-  =less → add#1:worth | add#1:amount
+  =less → add#0:part | add#0:amount | add#1:worth | add#1:amount
   =openSafeEdit → target | suggestedFromBills
   =safeEnabled → safeMoney
   =safeLine → safeMoney

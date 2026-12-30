@@ -14,11 +14,27 @@ const OWN: Readonly<Record<string, string>> = {
   'protocol.protected_account_unavailable': 'The network can’t be read right now. Nothing was sent. Try again in a moment.',
   'protocol.protected_account_unknown': 'There is no protected account at this address.',
   'protocol.protected_accounts_full': 'You follow as many accounts as you can. Stop following one first.',
-  'protocol.protected_account_not_a_guardian': 'The wallet that is open here isn’t a guardian of this account, or the request is over.',
+  'protocol.protected_account_not_a_guardian':
+    'The wallet that is open here isn’t one this account names as a friend, or the request is over.',
   'protocol.protected_account_call_refused': 'The network didn’t take it. Nothing changed. Try it again.',
 };
 export const refusalOf = (one: No): Refused =>
   no(one.code ?? `next.${one.reason}`, OWN[one.code ?? ''] ?? said(one.message, 'It didn’t go through. Try again in a moment.'));
+
+const FIND: Readonly<Record<string, (name: string) => string>> = {
+  nobody: (name) =>
+    `Nobody here is called @${name}, or they can’t be found yet. In their account, under You, they switch on “Others can find me by it”.`,
+  yourself: () => 'That is you. It has to be somebody else.',
+  they_have_no_wallet: (name) => `@${name} has no wallet here yet. Ask them to open INTAFACED and make one, then add them.`,
+  lookups_used_up: () => 'That was a lot of names. Try again in a minute.',
+};
+/** Why a name leads to no wallet. */
+export const nobodyOf = (one: No, name: string): Refused =>
+  no(
+    one.code ?? `next.${one.reason}`,
+    FIND[/^personal_pay\.(.+)$/.exec(one.code ?? '')?.[1] ?? '']?.(name) ??
+      'Names can’t be looked up right now. Try again in a moment, or add them by the address of their wallet.',
+  );
 
 export const KEY_WORDS: Readonly<Record<MainKeyFailure, Refused>> = {
   unsupported: no('next.no_main_key', 'This device can’t hold a main key. Use a newer phone or browser, and don’t settle for less here.'),
@@ -44,13 +60,13 @@ const when = (seconds: number): string => `${dayDate(seconds * 1000)}, ${clockTi
 export const resting = (until: number): Refused =>
   no(
     'protected.disputed',
-    `Guardians claimed this account, so nothing leaves it and nothing is changed until it is clear whose it is: ${when(until)} at the latest.`,
+    `Your friends claimed this account, so nothing leaves it and nothing is changed until it is clear whose it is: ${when(until)} at the latest.`,
   );
 /** `needed`: null where only the network's answer is known. */
 export const overruled = (needed: number | null): Refused =>
   no(
     'protected.overruled',
-    `So many of your guardians say this together that the main key alone can’t stop it. ${needed === null ? 'Ask the others' : needed === 1 ? 'Ask one of them' : `Ask ${needed} of them`} to stand with your key. Then you can.`,
+    `So many of your friends say this together that the main key alone can’t stop it. ${needed === null ? 'Ask the others' : needed === 1 ? 'Ask one of them' : `Ask ${needed} of them`} to stand with your key. Then you can.`,
   );
 /** What a choice of guardians can do for the person and against them. It has to be true for every number of them. */
 export function meaning({ guardians, need, overrule }: Pick<Settings, 'guardians' | 'need' | 'overrule'>, slow: number): string {

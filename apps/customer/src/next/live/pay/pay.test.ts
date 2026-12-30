@@ -395,6 +395,8 @@ describe('paying somebody', () => {
       most = () => known(s.pay.now.read()).most;
     s.list.set({ ...emptyOverview, held: '3', free: '97' });
     expect(most()).toBe('97');
+    // and where those dollars lie: on another network nobody is paid by name (#20463)
+    expect(known(s.pay.now.read()).chainId).toBe(emptyOverview.standing.chainId);
     s.list.set({ ...emptyOverview, held: '0', free: null });
     expect(most()).toBeNull();
     s.list.set({ ...emptyOverview, held: '0', free: '100' });
@@ -1040,6 +1042,16 @@ describe('paying somebody', () => {
       ],
       [{ of: 'nina', amount: '10', sawChange: 'seen' }],
     ]);
+  });
+
+  // Catches: a limit that only time lifts, with words that send somebody to wait for something else, or for a day instead of a minute (#20467).
+  it.each([
+    ['personal_pay.asked_often', 'You asked the same person too often in one day. You can ask them again tomorrow.'],
+    ['personal_pay.lookups_used_up', 'You looked up many names just now. Try again in a minute.'],
+  ])('says when it works again after %s', async (code, words) => {
+    const s = stand((c) => (c.path === '/v1/asks' ? { ok: false, reason: 'error', message: '', code } : null)),
+      nina = { handle: 'nina', was: null, lastPaid: null };
+    expect(await s.pay.ask({ from: [{ who: nina, amount: '20' }], total: '20', opened: 1 })).toEqual({ result: 'refused', code, words });
   });
 
   it('counts out what is signed away already', async () => {

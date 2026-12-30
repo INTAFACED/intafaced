@@ -404,6 +404,7 @@ export function createPay(deps: PayDeps): Pay {
   const now = live(whose, (get): Answer<PayNow> =>
     map(overview(get), ({ standing: s }) => ({
       most: free(get),
+      chainId: s.chainId,
       off: !get(deps.runs)
         ? AWAY
         : s.service === 'off'
