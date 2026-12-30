@@ -40,6 +40,7 @@
     "@intafaced/svc-protocol": 36,
     "@intafaced/svc-support": 5,
     "@intafaced/svc-trade": 72,
+    "@intafaced/svc-strategy-lab": 260,
     "@intafaced/svc-trader-record": 79,
     "@intafaced/svc-ws": 3,
     "@intafaced/telemetry": 1,

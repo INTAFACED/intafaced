@@ -68,7 +68,7 @@
       {
         "name": "random_moments",
         "state": "good",
-        "says": "Of 100 versions that traded as often, the same way and for as long, but began at random moments, 0 ended with at least as much. The lab wants 5 at most."
+        "says": "Of 100 versions that traded as often, the same way and for as long, but began at random moments, 0 did at least as well. The lab wants 5 at most."
       },
       {
         "name": "double_costs",
@@ -111,7 +111,8 @@
         "says": "No entry was more than 1% of what traded in its candle."
       }
     ],
-    "luckIn100": 0
+    "luckIn100": 0,
+    "realCosts": true
   },
   "loss": {
     "says": [

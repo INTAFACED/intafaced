@@ -1,0 +1,159 @@
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { ZodError, type z } from 'zod';
+import { div, formatAmount, mul, parseAmount } from '@intafaced/money-math';
+import {
+  REFUSALS,
+  REFUSAL_HTTP_STATUS,
+  coinSchema,
+  confirmRequestSchema,
+  draftRequestSchema,
+  elsewhereRequestSchema,
+  ideaRequestSchema,
+  intervalSchema,
+  marketReplySchema,
+  testRequestSchema,
+  type Problem,
+  type RefusalCode,
+} from '@intafaced/strategy-lab-contract';
+import type { Settings } from '../env.js';
+import { BPS, iso } from '../fx.js';
+import { accountOf, confirmDraft, createDraft, createIdea, listIdeas, listStrategies } from '../lab/ideas.js';
+import { together, tryElsewhere } from '../lab/markets.js';
+import type { Tests } from '../lab/tests.js';
+import type { History } from '../market/history.js';
+import type { Venue } from '../market/venue.js';
+import { Refusal, messageOf, refusalFrom } from '../refusal.js';
+import type { Sql } from '../store/db.js';
+
+export interface AppParts {
+  readonly sql: Sql;
+  readonly settings: Pick<Settings, 'env' | 'appFee' | 'signedIn'>;
+  readonly history: History;
+  readonly venue: Venue;
+  readonly tests: Tests;
+}
+
+const statusOf = (code: RefusalCode): number => REFUSAL_HTTP_STATUS[REFUSALS[code]];
+/** A "no" in the shape of every other service: the code at the top, and once more beside the words. */
+const sayNo = (
+  reply: FastifyReply,
+  status: number,
+  { code, message, problems }: { readonly code: string; readonly message: string; readonly problems?: readonly Problem[] | undefined },
+): FastifyReply => reply.status(status).send({ code, error: { code, message }, ...(problems === undefined ? {} : { problems }) });
+
+// Postgres cannot store these two in text or JSON, so they are refused at the door and not deep inside.
+const unstorable = (value: unknown): boolean =>
+  typeof value === 'string'
+    ? value.includes('\u0000') || /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(value)
+    : value !== null && typeof value === 'object' && Object.entries(value).some(([k, v]) => unstorable(k) || unstorable(v));
+
+/** What a browser may be told to fix: a status between 400 and 499 that Fastify itself has given. */
+function askedWrongly(error: unknown): number | null {
+  if (error === null || typeof error !== 'object' || !('statusCode' in error)) return null;
+  const { statusCode } = error;
+  return typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500 ? statusCode : null;
+}
+
+export function buildApp({ sql, settings, history, venue, tests }: AppParts): FastifyInstance {
+  const { env } = settings;
+  const app = Fastify({
+    bodyLimit: 128 * 1024,
+    // What somebody tests is their business: the log has the route only.
+    logger: { level: env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    const refusal = refusalFrom(error);
+    if (refusal) return sayNo(reply, statusOf(refusal.code), { code: refusal.code, message: refusal.detail, problems: refusal.problems });
+    if (error instanceof ZodError) {
+      const detail = error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ');
+      return sayNo(reply, 400, { code: 'lab.input_invalid', message: detail });
+    }
+    const status = askedWrongly(error);
+    if (status !== null) return sayNo(reply, status, { code: 'lab.input_invalid', message: messageOf(error) });
+    request.log.error({ err: error }, 'request failed');
+    return sayNo(reply, 500, { code: 'lab.failed', message: 'something broke on our side. Nothing you confirmed is lost; ask again' });
+  });
+  app.setNotFoundHandler((_req, reply) => sayNo(reply, 404, { code: 'lab.not_found', message: 'there is nothing here' }));
+
+  app.addHook('preHandler', async (request) => {
+    if (unstorable(request.body)) throw new Refusal('lab.input_invalid', 'the text contains a character that cannot be stored');
+  });
+
+  /** The front door says who asks, signed. Nothing in the address or the body can name another person. */
+  const who = async (request: FastifyRequest): Promise<string> => {
+    const person = settings.signedIn(request.headers);
+    if (person === null) throw new Refusal('lab.sign_in', 'please sign in first');
+    return accountOf(sql, person.id);
+  };
+
+  // ---- from an idea to a strategy ----
+  app.post('/v1/drafts', async (req) =>
+    createDraft(sql, { accountId: await who(req), perHour: env.LAB_DRAFTS_PER_HOUR }, draftRequestSchema.parse(req.body)),
+  );
+  app.post<{ Params: { draftId: string } }>('/v1/drafts/:draftId/confirm', async (req) =>
+    confirmDraft(sql, await who(req), { draftId: req.params.draftId, hash: confirmRequestSchema.parse(req.body).hash }),
+  );
+  app.get('/v1/strategies', async (req) => ({ strategies: await listStrategies(sql, await who(req)) }));
+
+  // ---- the period and the tests ----
+  app.get<{ Params: { coin: string } }>('/v1/markets/:coin', async (req): Promise<z.infer<typeof marketReplySchema>> => {
+    await who(req);
+    const coin = coinSchema.safeParse(req.params.coin);
+    if (!coin.success) throw new Refusal('lab.market_unknown', 'this is not a market name');
+    const { sizeDecimals, time, bid, ask, network } = await venue.market(coin.data);
+    const spread = bid === null || ask === null || ask <= bid ? null : mul(div(ask - bid, (ask + bid) / 2n), BPS);
+    return {
+      coin: coin.data,
+      sizeDecimals,
+      spreadBps: spread === null ? null : formatAmount((spread / 10n ** 14n) * 10n ** 14n),
+      spreadFrom:
+        spread === null
+          ? 'the order book cannot be read just now, so the spread is not known'
+          : 'one look at the order book just now. It is often wider when prices move fast',
+      venueFeeBps: formatAmount(parseAmount('4.5')),
+      venueFeeFrom: "Hyperliquid's published fee for taking a perp order without any discount",
+      appFeeBps: settings.appFee === null ? null : formatAmount(settings.appFee.bps),
+      appFeeLabel: settings.appFee?.label ?? null,
+      earliest: await Promise.all(
+        intervalSchema.options.map(async (interval) => ({
+          interval,
+          day: iso(await history.earliest({ network, coin: coin.data, interval }, time)).slice(0, 10),
+        })),
+      ),
+    };
+  });
+  app.post('/v1/ideas', async (req) =>
+    createIdea({ sql, history }, { accountId: await who(req), perHour: env.LAB_IDEAS_PER_HOUR }, ideaRequestSchema.parse(req.body)),
+  );
+  app.get('/v1/ideas', async (req) => ({ ideas: await listIdeas(sql, await who(req)) }));
+  app.post<{ Params: { ideaId: string } }>('/v1/ideas/:ideaId/tests', async (req) =>
+    tests.ask({ accountId: await who(req), ideaId: req.params.ideaId, kind: 'try' }, testRequestSchema.parse(req.body)),
+  );
+  app.post<{ Params: { ideaId: string } }>('/v1/ideas/:ideaId/final', async (req) =>
+    tests.ask({ accountId: await who(req), ideaId: req.params.ideaId, kind: 'final' }, testRequestSchema.parse(req.body)),
+  );
+  app.get<{ Params: { ideaId: string } }>('/v1/ideas/:ideaId/tests', async (req) => ({
+    tests: await tests.list(await who(req), req.params.ideaId),
+  }));
+  app.get<{ Params: { testId: string } }>('/v1/tests/:testId', async (req) => tests.read(await who(req), req.params.testId));
+  const limits = { drafts: env.LAB_DRAFTS_PER_HOUR, ideas: env.LAB_IDEAS_PER_HOUR };
+  app.post<{ Params: { testId: string } }>('/v1/tests/:testId/markets', async (req) =>
+    tryElsewhere(
+      { sql, history, tests, limits },
+      { accountId: await who(req), testId: req.params.testId },
+      elsewhereRequestSchema.parse(req.body),
+    ),
+  );
+  app.get<{ Params: { testId: string } }>('/v1/tests/:testId/markets', async (req) => together(sql, await who(req), req.params.testId));
+
+  app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
+  app.get('/ready', async (_req, reply) => {
+    const up = await sql`SELECT 1`.then(
+      () => true,
+      () => false,
+    );
+    return reply.status(up ? 200 : 503).send({ ready: up, appFee: settings.appFee?.label ?? 'not set: tests are refused' });
+  });
+  return app;
+}
