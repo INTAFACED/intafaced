@@ -730,12 +730,15 @@ const isGuardsReadCompare = (one: Syntax, target: string): boolean => {
 };
 
 const GUARDS_COMPARED = compared('guardsRead', 'unknown');
-/** `x.guardsRead === 'unknown' || x.guardsRead === 'old'` as one operand: both stand in the same `||` or `&&`, so this one is right. */
-const GUARDS_BOTH =
-  /(?<=(?:[({?:]|=>?|\|\||&&|\breturn)\s*)(?:[\w$]+\??\.)*guardsRead [=!]== "unknown" (?:\|\||&&) (?:[\w$]+\??\.)*guardsRead [=!]== "old"/g;
+/** `x.guardsRead === 'unknown' || x.guardsRead === 'old'`: both stand in the same `||` or `&&`, so this one is right. */
+const GUARDS_BOTH = /guardsRead [=!]== "unknown" (?:\|\||&&) (?:[\w$]+\??\.)*guardsRead [=!]== "old"/g;
+/** What stands before it is the start of an operand, so it isn't part of a longer sum. */
+const OPERAND = /(?:[({?:]|=>?|\|\||&&|\breturn)\s*(?:[\w$]+\??\.)*$/;
+const withoutBoth = (text: string) =>
+  text.replace(GUARDS_BOTH, (both, at: number) => (OPERAND.test(text.slice(Math.max(0, at - 80), at)) ? '' : both));
 /** No `guardsRead === 'unknown'` / `!== 'unknown'` omitting `'old'` anywhere in `next/`. */
 const guardsReadOmittingOld = wall(
-  (text) => text.includes('guardsRead') && GUARDS_COMPARED.test(text) && GUARDS_COMPARED.test(text.replace(GUARDS_BOTH, '')),
+  (text) => text.includes('guardsRead') && GUARDS_COMPARED.test(text) && GUARDS_COMPARED.test(withoutBoth(text)),
   ({ rel, walk, lineAt }, found) => {
     walk((one, ancestors) => {
       if (!isGuardsReadCompare(one, 'unknown')) return;
