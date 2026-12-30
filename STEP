@@ -1,4 +1,4 @@
-print(globalThis.seen.map(x => x.status ? x : {url:x.url, changed:x.changed, money: JSON.parse(x.before).money, orderValue: JSON.parse(x.before).orderValue, signed: String(JSON.stringify(JSON.parse(x.before).signed)).slice(0,60)}));
+for (let i=0;i<8 && globalThis.seen.length<2;i++) await page.waitForTimeout(5000);
+print(globalThis.seen.length, globalThis.seen.slice(1));
 const d = page.locator('[aria-label="Let it trade by itself"]').first();
-print((await d.innerText().catch(()=>(''))).slice(-600));
-print((await page.locator('body').innerText()).slice(-900));
+print((await d.innerText().catch(()=>(''))).slice(-400));
