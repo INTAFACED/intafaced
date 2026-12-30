@@ -1,5 +1,5 @@
 const pg = globalThis.pg;
-await pg.getByRole('button',{name:'$2,000'}).last().click(); await pg.waitForTimeout(1000);
+await pg.getByRole('textbox',{name:'How much a day'}).fill('2000'); await pg.waitForTimeout(1000);
 await pg.getByRole('button',{name:'Look at it once more'}).last().click(); await pg.waitForTimeout(4000);
 let all = await pg.locator('body').innerText(); print(all.slice(all.lastIndexOf('A day out of it'), all.lastIndexOf('A day out of it')+600));
 const b = pg.getByRole('button',{name:/^Hold/}).last();
@@ -10,4 +10,4 @@ await pg.waitForTimeout(30000);
 await pg.screenshot({path:'/tmp/raised.png'});
 all = await pg.locator('body').innerText(); print(all.slice(all.lastIndexOf('Send back'), all.lastIndexOf('Send back')+900));
 await t.go('/money'); await page.waitForTimeout(4000);
-all = await page.locator('body').innerText(); print(all.slice(all.indexOf('Your wallet\nOnly'), all.indexOf('Your wallet\nOnly')+200)); print(all.slice(0,400));
+all = await page.locator('body').innerText(); print(all.slice(0,500)); const i = all.indexOf('Only you have the key'); print(all.slice(i,i+200));
