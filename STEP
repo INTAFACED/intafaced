@@ -1,6 +1,1 @@
-await page.locator('textarea').fill("Dip hunter: BTC 1h, buy on a 5% drop in a day, sell when it is up 3% or down 4%");
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.getByRole('button',{name:'Yes, test this'}).click({timeout:30000});
-const main = page.locator('main').last();
-await main.getByText(/random moments|luck/i).first().waitFor({timeout:420000});
-await page.waitForTimeout(4000); await t.snap('result');
-const x = await main.innerText(); print(x.slice(x.indexOf('Days'), x.indexOf('Days')+3000).replace(/\n+/g,' / '));
+await t.draws(30); await t.snap('result2'); print((await page.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(0,3500));
