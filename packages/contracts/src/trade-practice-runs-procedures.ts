@@ -21,6 +21,9 @@ export const PRACTICE_RUNS_REFUSALS = [
   'not_kept',
 ] as const;
 
+/** Of several accounts. Null: a price for it is missing. */
+const together = { worth: amount.nullable(), made: amount.nullable(), open: z.number().int() };
+
 const run = {
   /** The play-money exchange's own name of the account, as `accountCopy.get` says it in `stands`. */
   run: z.string(),
@@ -36,6 +39,14 @@ const run = {
   coins: z.array(z.object({ coin: z.string(), size: amount })),
   /** How many positions are open on it. They stand still while it is kept. */
   open: z.number().int(),
+  /**
+   * The accounts beside this one, where strategies trade. `worth`, `made` and `open` above leave them out, so whoever shows a total shows `whole`, or
+   * says this part beside it. Null: there is nothing on them.
+   */
+  strategies: z
+    .object({ accounts: z.number().int(), ...together, whole: z.object(together) })
+    .nullable()
+    .default(null),
 };
 
 /** Somebody's play-money accounts: the one that stands here now, and those from before, each whole. No dollar goes from one to another. */

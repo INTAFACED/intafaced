@@ -21,6 +21,8 @@ import {
   builderFeeOnOrder,
   type AccountCopyForget,
   type PracticeRun,
+  type AccountsTogether,
+  type WithStrategies,
   type PracticeRunAdd,
   type PracticeRunBack,
   type PracticeRunStart,
@@ -1919,9 +1921,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const isolated = r.positions.filter((p) => p.mode === 'isolated');
     const maintenance = isolated.reduce((sum, p) => add(sum, p.maintenance), r.crossMaintenance);
     const free = atLeastZero(r.free);
+    const strategies = account.subAccount === null ? this.strategiesOf(s) : null;
     return this.priced(s, {
       asset: ASSET,
       equity: r.equity,
+      ...(strategies && { strategies }),
       hasPlacedOrder: this.store.hasPlacedOrder(s.owner),
       free,
       // the fee comes out of what arrives
@@ -2435,6 +2439,27 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     };
   }
 
+  /** Null: everything of theirs stands on the main account. */
+  private strategiesOf(main: AccountState): WithStrategies | null {
+    const seen = (state: AccountState): AccountsTogether => {
+      const worth = this.riskIn(state)?.equity ?? null;
+      return { worth, made: worth === null ? null : madeOf(state, worth), open: state.positions.size };
+    };
+    const beside = this.store
+      .subAccounts(main.no)
+      .map(({ no }) => seen(this.isLoaded(no) ? this.loaded(no) : this.store.aside(no)))
+      .filter(({ worth, made, open }) => worth !== ZERO || made !== ZERO || open > 0);
+    if (beside.length === 0) return null;
+    const plus = (a: Amount | null, b: Amount | null) => (a === null || b === null ? null : add(a, b));
+    const together = (all: readonly AccountsTogether[]): AccountsTogether =>
+      all.reduce((sum, one) => ({ worth: plus(sum.worth, one.worth), made: plus(sum.made, one.made), open: sum.open + one.open }), {
+        worth: ZERO,
+        made: ZERO,
+        open: 0,
+      });
+    return { accounts: beside.filter(({ worth }) => worth !== ZERO).length, ...together(beside), whole: together([seen(main), ...beside]) };
+  }
+
   private runTold({ state, before }: RunSeen): PracticeRun {
     const worth = this.riskIn(state)?.equity ?? null;
     return {
@@ -2446,6 +2471,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       made: worth === null ? null : madeOf(state, worth),
       coins: [...state.coins].sort(([a], [b]) => a.localeCompare(b)).map(([coin, size]) => ({ coin, size })),
       open: state.positions.size,
+      strategies: this.strategiesOf(state),
     };
   }
 

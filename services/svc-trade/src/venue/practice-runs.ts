@@ -11,6 +11,7 @@ import {
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
+  type AccountsTogether,
   type AsOf,
   type PracticeRun,
   type UserVenueAccount,
@@ -62,7 +63,12 @@ const refusalOf: RefusalOf = (err) => {
 };
 
 type View = z.input<typeof practiceRunsViewSchema>;
-const runOf = ({ run, startedAt, start, added, worth, made, coins, open }: PracticeRun): View['now'] => ({
+const togetherOf = ({ worth, made, open }: AccountsTogether) => ({
+  worth: worth === null ? null : formatAmount(worth),
+  made: made === null ? null : formatAmount(made),
+  open,
+});
+const runOf = ({ run, startedAt, start, added, worth, made, coins, open, strategies }: PracticeRun): View['now'] => ({
   run,
   startedAt: startedAt.toISOString(),
   start: start === null ? null : formatAmount(start),
@@ -71,6 +77,7 @@ const runOf = ({ run, startedAt, start, added, worth, made, coins, open }: Pract
   made: made === null ? null : formatAmount(made),
   coins: coins.map(({ coin, size }) => ({ coin, size: formatAmount(size) })),
   open,
+  strategies: strategies && { accounts: strategies.accounts, ...togetherOf(strategies), whole: togetherOf(strategies.whole) },
 });
 const viewOf = ({ stands, turn, now, kept, least, most, add, holds, refused }: UserVenuePracticeRuns): View => ({
   stands,
