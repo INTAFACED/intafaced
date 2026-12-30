@@ -1,8 +1,12 @@
 const lab = page.locator('main.lab');
-await page.context().grantPermissions(['clipboard-read','clipboard-write']).catch(e=>print('perm', e.message.slice(0,80)));
-await page.getByRole('button',{name:'Copy the answer'}).click();
-await page.waitForTimeout(800);
-print('CLIP:', await page.evaluate(()=>navigator.clipboard.readText()).catch(e=>e.message.slice(0,100)));
-const colors = await page.evaluate(()=>{const out=[];const w=document.createTreeWalker(document.querySelector('main.lab'),NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())){const s=n.textContent.trim();if(/[$%]/.test(s)&&s.length<120){const e=n.parentElement;out.push(`${s} | ${getComputedStyle(e).color} | ${e.className?.baseVal ?? e.className}`)}}return out});
-print(colors.join('\n'));
-await t.snap('dip-top');
+// chart labels
+print(await page.evaluate(()=>[...document.querySelectorAll('main.lab svg text, main.lab figure *, main.lab [class*=chart] *')].filter(e=>e.children.length===0&&/[$%]/.test(e.textContent)).map(e=>`${e.textContent} | ${getComputedStyle(e).color} | ${getComputedStyle(e).fill} | ${e.getAttribute('class')}`).join('\n')));
+// bet on a fall
+await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(1500);
+await page.getByText('Follow the trend', {exact:true}).click(); await page.waitForTimeout(800);
+let rb = page.getByRole('button',{name:'Read it back to me'}); if (await rb.isVisible().catch(()=>false)) await rb.click();
+await page.getByRole('button',{name:'Yes, test this'}).click({timeout:20000});
+await page.waitForTimeout(30000);
+print((await lab.innerText()).slice(0,900));
+print((await lab.innerText()).split('Your ideas').slice(1).join('|').slice(0,700));
+await t.snap('trend');
