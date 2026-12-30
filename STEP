@@ -1,4 +1,4 @@
-await page.getByText('Markets',{exact:true}).first().click(); await t.settle();
+await page.getByRole('tab',{name:'Markets'}).click(); await t.settle();
 print(page.url().replace(kit.PUBLIC,''));
-await t.snap('06-markets');
-return (await page.locator('[aria-label*="ollow"], [aria-label*="atch"], [aria-label*="tar"]').evaluateAll(es=>es.slice(0,40).map(e=>e.tagName+' '+e.getAttribute('aria-label')+' '+e.getAttribute('aria-pressed'))));
+await t.snap('07-markets');
+return (await page.locator('[aria-label*="ollow"], [aria-label*="atch"], [aria-label*="tar"]').evaluateAll(es=>es.filter(e=>e.checkVisibility()).slice(0,30).map(e=>e.tagName+' '+e.getAttribute('aria-label')+' '+e.getAttribute('aria-pressed'))));
