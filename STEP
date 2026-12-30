@@ -1,14 +1,34 @@
-await page.setViewportSize({ width: 5120, height: 1300 });
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
-await page.locator('.strip strong').first().waitFor({ timeout: 30000 });
-await kit.wait(12000);
-await page.keyboard.press('Control+k');
-await page.keyboard.type('BTC price', { delay: 40 });
-await kit.wait(1500);
-await page.context().setOffline(true);
-for (const s of [12, 28, 10]) {
-  await kit.wait(s * 1000);
-  const all = (await page.locator('body').innerText()).split('\n').filter((x) => /old|Offline|in 24 hours/.test(x));
-  print(JSON.stringify(all.slice(0, 14)));
-}
-await t.snap('wide-50');
+await t.long('BTC', 1000, { limit: 30000, stop: false });
+await t.long('ETH', 1000, { limit: 1400, stop: false });
+print('book before: ' + (await t.book()));
+const ph = await open('phone');
+let cut = 0;
+await ph.page.addInitScript(() => {
+  const real = window.fetch;
+  let cut = 0;
+  window.fetch = async (...a) => {
+    const at = String(a[0]?.url ?? a[0]);
+    if (!at.includes('/venue/submit') || cut++) return real(...a);
+    const r = await real(...a);
+    window.lostReply = r.status + ' ' + (await r.text()).slice(0, 120);
+    throw new TypeError('Failed to fetch');
+  };
+});
+await ph.go('/');
+await ph.page.reload();
+await ph.page.waitForTimeout(3000);
+print('search: ' + (await ph.ask('cancel all')).slice(0, 300));
+await ph.snap('search');
+await ph.page.getByRole('button', { name: 'Review', exact: true }).last().tap();
+const hold = ph.page.getByRole('button', { name: /^Hold to / }).last();
+await ph.page.waitForTimeout(3000);
+print('review: ' + (await ph.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-700));
+await ph.snap('phone-review');
+await hold.click({ delay: 1200 });
+await ph.page.waitForTimeout(3000);
+print('at once: ' + (await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
+await ph.snap('phone-receipt');
+await ph.page.waitForTimeout(12000);
+print('later: ' + (await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
+await ph.snap('phone-later');
+print('reply dropped: ' + (await ph.page.evaluate(() => window.lostReply)) + ', book after: ' + (await t.book()));
