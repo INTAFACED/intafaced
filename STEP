@@ -1,7 +1,8 @@
-page.setDefaultTimeout(6000);
-await page.getByRole('tab',{name:'People'}).first().click(); await page.waitForTimeout(800);
-await pay2('2');
+page.setDefaultTimeout(4000);
+await page.getByRole('button',{name:bh, exact:true}).click(); await page.waitForTimeout(800);
+await page.getByRole('textbox',{name:/They get/}).fill('2'); await page.waitForTimeout(1200);
+await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(1500);
 globalThis.armed = false; await stall1(page); armed = true;
-await hold(); await page.waitForTimeout(1500);
-await page.reload(); await page.waitForTimeout(7000);
+await hold(); await page.waitForTimeout(1000);
+await page.reload(); await page.waitForTimeout(6000);
 let y = await page.locator('main, body').first().innerText(); print('cut=' + /wasn’t sent/.test(y) + ' nothing=' + /Nothing was sent/.test(y) + ' wallet15=' + /\$15\.00/.test(y));
