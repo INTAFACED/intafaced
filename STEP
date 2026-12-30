@@ -1,24 +1,25 @@
-const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-print(await t.long('ETH', 1000, { stop: 2900 }));
-const act = await front.anotherStop(page, 'ETH-PERP', '2880');
-print(JSON.stringify(await front.review(act)).replace(/\s+/g, ' ').slice(0, 200));
-let held = null;
-const failing = (async () => {
-  await page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/submit'), { timeout: 40000 });
-  held = await t.holdBack('orders/open', { fail: 503 });
-})();
-await front.send(act);
-await failing;
-const got = await front.answer(act);
-print('answer: ' + got.words.replace(/\s+/g, ' '));
-await page.waitForTimeout(6000);
-const dialog = page.getByRole('dialog').last();
-const words = async () => (await dialog.innerText()).replace(/\s+/g, ' ');
-print('while failing: ' + (await words()));
-await t.snap('failing');
-print(await held.letGo());
-await dialog.getByText('Active').first().waitFor({ timeout: 9000 }).catch(() => print('never Active'));
-print('AFTER: ' + (await words()));
-print('button: ' + (await dialog.getByRole('button', { name: 'Set auto-sell' }).count()));
-await t.snap('after');
-print(await t.book());
+const context = page.context();
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+await page.locator('.strip strong').waitFor({ timeout: 30000 });
+await kit.wait(12000);
+const say = async (when) => {
+  const text = async (css) => (await page.locator(css).filter({ visible: true }).allInnerTexts()).join(' ').replace(/\s+/g, ' ').trim();
+  const search = page.getByRole('dialog').filter({ visible: true }).last();
+  const lines = (await search.innerText().catch(() => 'no search')).split('\n').map((x) => x.trim()).filter((x) => /price|24 hours|\$/i.test(x));
+  print(`${when}: header "${await text('.strip strong')}" note "${await text('.strip .asOf')}" | foot "${await text('.foot .sayAll')}" | search ${JSON.stringify(lines.slice(0, 4))}`);
+};
+await page.keyboard.press('Control+k');
+await page.keyboard.type('BTC price', { delay: 40 });
+await kit.wait(2500);
+await say('online');
+await context.setOffline(true);
+const from = Date.now();
+for (const s of [5, 12, 28, 34, 42, 50, 62, 75, 95, 110]) {
+  await kit.wait(Math.max(0, from + s * 1000 - Date.now()));
+  await say(`offline ${s} s`);
+  if (s === 12 || s === 50 || s === 110) await t.snap(`offline-${s}`);
+}
+await context.setOffline(false);
+await kit.wait(9000);
+await say('online again');
+await t.snap('online-again');
