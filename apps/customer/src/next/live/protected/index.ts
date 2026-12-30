@@ -101,7 +101,8 @@ const AWAY = 'It can’t be read right now.';
 const FIRST: Answer<never> = { missing: 'unread', why: 'Sign in to see it.' };
 
 type Chain = typeof import('../../../features/protocol/protected-account/keeper-viem');
-type Keeps<T> = { read(): Known<T>; watch(tell: () => void): () => void; set(next: T): void };
+/** `look`: takes what another tab wrote since. */
+type Keeps<T> = { read(): Known<T>; watch(tell: () => void): () => void; set(next: T): void; look?(): void };
 type Ready = Extract<ProtectedAccountPlace, { state: 'ready' }>;
 /** Sent, and nobody has said yet what became of it. */
 export interface Flight {
@@ -143,8 +144,7 @@ export interface ProtectedDeps {
   readonly theirs: Keeps<readonly string[]>;
   readonly draft: Keeps<Draft | null>;
   readonly requests: Keeps<readonly Request[]>;
-  /** `look`: takes what another tab wrote a moment ago. */
-  readonly flights: Keeps<readonly Flight[]> & { look?(): void };
+  readonly flights: Keeps<readonly Flight[]>;
   readonly chain?: () => Promise<Chain>;
   readonly wait?: (ms: number) => Promise<void>;
 }
@@ -163,7 +163,11 @@ interface Sealed {
   /** It takes this out for the person's own wallet. */
   readonly pays: Omit<Paying, 'tx'> | null;
   going: Promise<ProtectedOutcome> | null;
+  /** The transaction that carries it out. */
+  tx: string | null;
 }
+/** What the account may wait with, so that the same thing has to be confirmed a second time. */
+const TWICE: ReadonlySet<ProtectedOrder['do']> = new Set(['pay', 'finish', 'limit', 'cap', 'guardians', 'heir', 'move key', 'leave']);
 /** What our service surely didn't hand in. Any other answer may have come after it did. */
 const NOT_TAKEN: ReadonlySet<string> = new Set(['protocol.protected_account_call_refused', 'protocol.protected_account_too_many']);
 const refuse = ({ refused, words }: Refused): ProtectedOutcome => ({ result: 'refused', code: refused, words });
@@ -182,10 +186,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     api = () => createProtectedAccountApi(deps.api()),
     sealed = new WeakMap<ProtectedReviewed, Sealed>(),
     paying = cell<readonly Paying[]>({ is: 'known', value: [], at: 0 }),
-    goesOut = ({ pays }: Sealed, tx: string): void =>
-      pays === null
-        ? undefined
-        : paying.set({ is: 'known', value: [{ ...pays, tx }, ...(valueOf(paying.read()) ?? [])].slice(0, 8), at: 0 });
+    goesOut = (one: Sealed, tx: string): void => {
+      one.tx = tx;
+      if (one.pays) paying.set({ is: 'known', value: [{ ...one.pays, tx }, ...(valueOf(paying.read()) ?? [])].slice(0, 8), at: 0 });
+    };
 
   // ---- what is read
   const whereKey = (user: string) => `next-protected-where:${user}`,
@@ -221,6 +225,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       .map((one) => low(one.token ?? NATIVE))
       .slice(0, 10);
     const load = async (signal: AbortSignal) => {
+      // A key that was made in another tab is this person's too, and whoever isn't told so reads that a stranger claims their account.
+      for (const kept of [deps.key, deps.shown, deps.requests, deps.theirs]) kept.look?.();
       const now = await api().look({ chainId, account, tokens }, signal);
       return now.ok ? { ...now, data: { ...now.data, asOf: new Date().toISOString() } } : now;
     };
@@ -430,10 +436,23 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     }
     return 'lost';
   }
+  interface Next {
+    readonly from: string;
+    readonly chainId: number;
+    readonly data: string;
+    readonly nonce: number;
+    /** So many of this key are with the network and in no block yet. */
+    readonly ahead: number;
+    /** While somebody takes the money, a stop waits for nothing: it comes right behind whatever went before it. */
+    readonly urgent: boolean;
+  }
+  const isUrgent = ({ order }: Sealed): boolean => order.do === 'stop' || order.do === 'alive';
   /** What stands in the way of a new one: an earlier one that nobody has heard of since. Null: nothing. */
-  async function before(from: string, chainId: number, data: string, nonce: number): Promise<ProtectedOutcome | null> {
+  async function before({ from, chainId, data, nonce, ahead, urgent }: Next): Promise<ProtectedOutcome | null> {
     const one = flying(from, chainId);
-    if (!one) return null;
+    if (urgent && one?.data !== data) return null;
+    // This browser doesn't know what is on its way, as after a sign-out. It can be the very same payment.
+    if (!one) return ahead > 0 && !urgent ? refuse(SENDING) : null;
     if (one.hash !== null) {
       const now = await api().landed(chainId, one.hash);
       if (!now.ok) return refuse(UNREAD);
@@ -466,17 +485,22 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     return came === 'done' ? null : refuse(REVERTED);
   };
 
+  interface Going extends Pick<Next, 'chainId' | 'from' | 'urgent'> {
+    readonly to: string;
+    readonly data: `0x${string}`;
+    readonly value: bigint;
+    readonly of?: Sealed;
+  }
   /** Out of the wallet that is open here. `value`: coins of the network that go along. */
-  async function byWallet(
-    { chainId, from, to, data, value, of }: { chainId: number; from: string; to: string; data: `0x${string}`; value: bigint; of?: Sealed },
-    gone: () => boolean,
-  ): Promise<ProtectedOutcome | null> {
+  async function byWallet({ chainId, from, to, data, value, of, urgent }: Going, gone: () => boolean): Promise<ProtectedOutcome | null> {
     const node = await deps.reach(from, chainId);
     if (!node) return refuse(UNREAD);
-    const now = await readNonce((method, params) => node(method, [...params]), from).catch(() => null);
-    if (now === null) return refuse(UNREAD);
-    const nonce = now;
-    const stop = await before(from, chainId, data, nonce);
+    const [nonce, mined] = await Promise.all([
+      readNonce((method, params) => node(method, [...params]), from).catch(() => null),
+      node('eth_getTransactionCount', [from, 'latest']).catch(() => null),
+    ]);
+    if (nonce === null || typeof mined !== 'string' || !/^0x[0-9a-f]+$/i.test(mined)) return refuse(UNREAD);
+    const stop = await before({ from, chainId, data, nonce, ahead: Math.max(0, nonce - Number(mined)), urgent });
     if (stop) return stop;
     const holds = await balanceOf(node, from);
     if (holds !== null && holds <= value) return refuse(noGas(chainId, from, holds, value));
@@ -515,12 +539,13 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     return { much: first || (got < one * SPARE && wallet.read() !== null) ? one * SPARE - got : 0n, first };
   };
   /** As it is this second: a review can be minutes old, and another tab or device can have sent something since. */
-  async function asNow({ at, from, data, order, nonce }: Sealed): Promise<Good | ProtectedOutcome> {
+  async function asNow(s: Sealed): Promise<Good | ProtectedOutcome> {
+    const { at, from, data, order, nonce } = s;
     const now = await api().check({ chainId: at.chainId, from, data });
     if (!now.ok) return refuse(refusalOf(now));
     if (now.data.is === 'refused') return refuse(whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order)));
-    // What went out since then can have been this very payment. Everything else, a stop first of all, never waits for a second look.
-    return (order.do === 'pay' || order.do === 'finish') && now.data.nonce > nonce ? refuse(MOVED_ON) : now.data;
+    // What went out since then can have been this very thing, out of another tab. Only a stop never waits for a second look.
+    return !isUrgent(s) && now.data.nonce > nonce ? refuse(MOVED_ON) : now.data;
   }
   /** With the main key: it signs first, and only then does anything leave the wallet that pays its fee. */
   async function byKey(
@@ -531,7 +556,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     gone: () => boolean,
   ): Promise<ProtectedOutcome | null> {
     const { chainId, keeper } = s.at;
-    const stop = await before(s.from, chainId, s.data, good.nonce);
+    const urgent = isUrgent(s),
+      next = (now: Good): Next => ({ from: s.from, chainId, data: s.data, nonce: now.nonce, ahead: now.ahead, urgent });
+    const stop = await before(next(good));
     if (stop) return stop;
     const { signCall, showKey, addressOfKey } = await chain();
     step('Confirm it with your face, your finger or the code of this device.');
@@ -546,7 +573,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     // Once it is theirs neither the old key nor the wallet for every day is named any more, and somebody nobody knows would hear nothing.
     if (s.order.do === 'accept') await warnMe(s.order.account);
     const { much, first } = giftOf(good),
-      give = (from: string) => deps.alone(from, () => byWallet({ chainId, from, to: s.from, data: '0x', value: much }, gone));
+      give = (from: string) => deps.alone(from, () => byWallet({ chainId, from, to: s.from, data: '0x', value: much, urgent }, gone));
     if (first) {
       const from = wallet.read();
       if (from === null) return refuse(NO_WALLET);
@@ -561,7 +588,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     const turn = await deps.alone(s.from, async (): Promise<ProtectedOutcome | null> => {
       const now = await asNow(s);
       if ('result' in now) return now;
-      const other = await before(s.from, chainId, s.data, now.nonce);
+      const other = await before(next(now));
       if (other) return other;
       // Something else has this number by now, so this signature is worth nothing any more.
       if (now.nonce > good.nonce) return refuse(MOVED_ON);
@@ -819,7 +846,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         fee: { asset: gas, amount: ofUnits(BigInt(now.data.costs), 18) },
         gift: gift > 0n ? { asset: gas, amount: ofUnits(gift, 18), first } : null,
         means: order.do === 'protect' || order.do === 'take' || order.do === 'guardians' ? meaning(order, ready.waits.slow) : null,
-        waits: told.waits,
+        waits: waitedAlready(order, data) ? null : told.waits,
         until: Date.now() + REVIEW_MS,
       } satisfies Omit<ProtectedReviewed, symbol>);
     if (gift > 0n && wallet.read() === null)
@@ -827,7 +854,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         'protected.no_fee',
         `The main key has nothing to pay the network with. Open your everyday wallet here, or send ${ofUnits(gift, 18)} ${gas} to ${from} on ${networkLabel(ready.chainId).name}.`,
       );
-    sealed.set(reviewed, { order, user, at: ready, from, data, nonce: now.data.nonce, pays: paysOf(order), going: null });
+    sealed.set(reviewed, { order, user, at: ready, from, data, nonce: now.data.nonce, pays: paysOf(order), going: null, tx: null });
     return reviewed;
   }
   /** What an order takes out at once for the everyday wallet of whoever is signed in. */
@@ -838,6 +865,12 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       pay = order.do === 'pay' ? order : waits && waits.what === 'pay' ? { ...waits, to: waits.to.address } : null;
     return pay && same(pay.to, deps.everyday.read()) ? { account: order.account, asset: pay.asset, amount: pay.amount } : null;
   }
+  /** Exactly this was asked for before and its wait is over, so it is done at once. */
+  const waitedAlready = (order: ProtectedOrder, data: string): boolean => {
+    const own = mine.read(),
+      seen = order.do === 'protect' || !has(own) ? null : oneOf(own.value, order.account);
+    return seen?.view.waiting.some((one) => same(one.call, data) && one.from <= seen.view.now) === true;
+  };
   const accountIn = (order: ProtectedOrder): Account | null => {
     const all = every.read();
     return order.do === 'protect' || !has(all) ? null : (oneOf(all.value, order.account)?.account ?? null);
@@ -877,6 +910,21 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   };
   const UNWARNED = 'Our warnings about it aren’t on yet. They come on with the next thing your main key signs here, so do one soon.';
   const ASKED = 'Asked for. It counts after the wait, once you confirm it again.';
+  const ANEW = 'It didn’t wait any more, so this asked for it anew. It counts after the wait, once you confirm it again.';
+  const UNSEEN = 'It went through. What it did can’t be read right now: look here again in a moment.';
+  /**
+   * The same call asks for something and, after the wait, does it. Which of the two it was the network says and not the review, because what waited can
+   * have been stopped in between, and what is asked for can have waited already.
+   */
+  async function askedOnly({ at, tx }: Sealed, account: string): Promise<boolean | null> {
+    for (let n = 0; n < 3; n += 1) {
+      const now = await api().look({ chainId: at.chainId, account, tokens: [] });
+      const did = now.ok ? now.data.changes.filter((one) => same(one.tx, tx)) : [];
+      if (did.length > 0) return did.some((one) => one.what === 'asked');
+      await wait(STEP_MS);
+    }
+    return null;
+  }
   async function deliver(reviewed: ProtectedReviewed, s: Sealed, step: (words: string) => void): Promise<ProtectedOutcome> {
     const { order } = reviewed,
       { chainId, keeper } = s.at,
@@ -894,7 +942,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       step('Your everyday wallet signs it.');
       const turn = await deps.alone(s.from, async () => {
         const good = await asNow(s);
-        return 'result' in good ? good : byWallet({ chainId, from: s.from, to: keeper, data: s.data, value: 0n, of: s }, gone);
+        return 'result' in good
+          ? good
+          : byWallet({ chainId, from: s.from, to: keeper, data: s.data, value: 0n, of: s, urgent: isUrgent(s) }, gone);
       });
       if (!turn) return refuse(BUSY);
       out = turn.done;
@@ -911,14 +961,17 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         refresh();
       }
     if (out) return out;
-    const waits = reviewed.waits !== null;
     if (order.do === 'bring back')
       return {
         result: 'done',
         words: 'Your new key is named. Nothing leaves the account any more, and after the wait the key can take it.',
       };
     if (order.do === 'inherit') return { result: 'done', words: DONE.inherit };
-    return { result: 'done', words: waits ? ASKED : warned ? DONE[order.do] : `${DONE[order.do]} ${UNWARNED}` };
+    if (order.do !== 'protect' && TWICE.has(order.do) && (order.do !== 'pay' || order.slowly)) {
+      const asked = await askedOnly(s, order.account);
+      if (asked !== false) return { result: 'done', words: asked === null ? UNSEEN : order.do === 'finish' ? ANEW : ASKED };
+    }
+    return { result: 'done', words: warned ? DONE[order.do] : `${DONE[order.do]} ${UNWARNED}` };
   }
   /** What stays with the person, and that they are warned from the first minute. False: our service doesn't watch their new account yet. */
   async function after(order: ProtectedOrder, s: Sealed): Promise<boolean> {
