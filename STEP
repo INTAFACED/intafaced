@@ -1,2 +1,4 @@
-const d = page.getByRole('dialog').last(); print(await d.count()? (await d.innerText()).replace(/\n+/g,' / ').slice(0,900) : 'no dialog');
-await t.snap('lap-wallet-order2');
+const d = page.getByRole('dialog').last();
+await d.getByRole('button',{name:'Show that it’s your wallet'}).click({timeout:8000}); await t.draws(60);
+await d.getByRole('button',{name:'Sell',exact:true}).or(d.getByRole('tab',{name:'Sell',exact:true})).first().click({timeout:8000}); await t.draws(20);
+print((await d.innerText()).replace(/\n+/g,' / ').split('Usual day')[1].slice(0,700));
