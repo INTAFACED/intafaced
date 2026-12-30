@@ -1,7 +1,11 @@
-await page.getByRole('button', { name: /Set it/ }).click(); await page.waitForTimeout(5000);
-await page.keyboard.press('Escape');
-print(await t.long('BTC', 2000).then((x) => x ?? 'long ok').catch((e) => 'long: ' + e.message.slice(0, 300)));
-await page.waitForTimeout(6000);
-print(await t.close('BTC', {}).then((x) => x ?? 'close ok').catch((e) => 'close: ' + e.message.slice(0, 300)));
-await page.waitForTimeout(8000);
-print((await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(0, 1200));
+await t.go('/lab').catch(async () => page.goto('https://app.local-test.invalid/lab')); await page.waitForTimeout(5000);
+await page.getByText(/1 try · Final check/).first().click(); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /Let it trade anyway|Let it trade by itself|Run it again|Start it again/ }).first().click(); await page.waitForTimeout(5000);
+const know = page.getByRole('button', { name: 'I know it lost money' }); if (await know.count()) await know.click();
+const inputs = page.locator('input[aria-invalid]');
+const vals = ['200', '100', '10', '50'];
+for (let i = 0; i < 4; i++) await inputs.nth(i).fill(vals[i]);
+await page.waitForTimeout(4000);
+const s = await page.locator('body').innerText(); const i = s.indexOf('How much may it use?');
+print(s.slice(i).replace(/\n+/g, ' / ').slice(0, 1500));
+await t.snap('dayover');
