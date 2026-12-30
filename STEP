@@ -1,10 +1,6 @@
-await page.unrouteAll({ behavior: 'ignoreErrors' });
-await page.reload();
-await t.draws(10);
-await t.go('/money');
-const t0 = Date.now();
-const grab = async () => (await page.locator('body').innerText()).match(/.{0,200}@trader_\w+.{0,200}/s)?.[0]?.replace(/\n/g,' / ');
-print(0, await grab()); await t.snap('lost-0');
-for (let i = 0; i < 6; i++) { await page.waitForTimeout(8000); print(Math.round((Date.now()-t0)/1000), await grab()); }
-await t.snap('lost-48');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/again|trader/i.test(x)).join(' || '));
+await page.getByRole('tab', { name: 'People' }).click();
+await t.draws(30);
+await t.snap('people');
+const pane = async () => (await page.locator('body').innerText()).match(/People[\s\S]{0,700}$|(.{0,100}trader_[\s\S]{0,300})/)?.[0];
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/again|trader|finish|\$10/i.test(x)).join(' || '));
+print((await page.getByRole('tabpanel').last().innerText().catch(()=>'')).slice(0,900));
