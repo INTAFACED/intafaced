@@ -117,6 +117,7 @@ describe('one daily limit for everything a person trades, by hand and by itself'
     const [holds, waits] = [await w.start({ signal: { stopPercent: '4' } }), await w.start()];
     await w.signal(holds, 'long');
     await w.first.runs.tick();
+    w.wait(1_000);
     await lose(w, 70);
     await w.setPersonLimit('60');
     await expect(w.press(w.byHand('buy', '0.01'))).rejects.toMatchObject(REACHED);
