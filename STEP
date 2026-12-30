@@ -1,9 +1,7 @@
-globalThis.fresh = async () => { await t.go('/activity'); await t.draws(10); await t.go('/money'); await t.draws(10); await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await t.draws(15); };
-globalThis.boxes = async () => (await page.getByRole('textbox').evaluateAll((xs) => xs.slice(0,3).map((x) => `"${x.value}"`))).join(' ');
 const amt = page.getByRole('textbox', { name: /They get/ }), to = page.getByRole('textbox', { name: 'To' });
-await fresh(); print('fresh', await boxes());
-await amt.click(); await page.keyboard.type('20'); await t.draws(20); print('typed before choosing', await boxes());
-await to.fill(HB); await t.draws(20); print('who typed', await boxes());
-await page.locator('.pay-who button, .pay-mac button').filter({ hasText: '@' + HB }).first().click(); await t.draws(20);
-print('chosen', await boxes());
-print(await side());
+const who = () => page.locator('.pay-who button, .pay-mac button').filter({ hasText: '@' + HB }).first();
+for (const i of [1,2]) {
+  await fresh(); await to.click(); await page.keyboard.type(HB); await t.draws(20); await who().click(); await t.draws(20);
+  print('chosen', await boxes(), await who().count());
+  await amt.click(); await page.keyboard.type('20'); print('just typed', await boxes()); await t.draws(30); print('later', await boxes());
+}
