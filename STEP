@@ -1,3 +1,10 @@
-seen.length = 0;
-await page.getByRole('button', {name:'Stop', exact:true}).click(); await kit.wait(4000);
-await t.snap('a-stop-press'); print('A:', await panel(page)); print(seen.join(' ; '));
+await t.snap('a-stop-later');
+for (const [amt, note] of [['2.40','remind laptop'], ['2.60','remind phone'], ['4.20','phone pay check'], ['3.30','phone take back']]) {
+  await moneyRoom(t); await askFor(amt, note);
+  await page.getByRole('button', {name: new RegExp('^Ask @trader_ee72.* for \\$' + amt.replace('.','\\.'))}).click(); await kit.wait(4000);
+  print('asked', amt);
+}
+globalThis.PB = await kit.sameAt('phone', globalThis.B, globalThis.B.who);
+await PB.go('/home'); await PB.go('/money'); await PB.settle(); await kit.wait(3000);
+await PB.snap('money');
+print(await PB.page.getByRole('button').evaluateAll(a=>a.filter(x=>x.offsetParent).map(x=>x.getAttribute('aria-label')||x.innerText).join(' | ').replace(/\n+/g,' ').slice(0,2000)));
