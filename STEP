@@ -1,5 +1,27 @@
-globalThis.__seen.length = 0;
-await new Promise(r => setTimeout(r, 12000));
-print([...new Set(globalThis.__seen)].slice(0, 10).join('\n'));
-print(await page.evaluate(async () => (navigator.serviceWorker?.controller ? 'sw' : 'no sw')));
-await t.snap('desk-1m');
+await page.unrouteAll({ behavior: 'ignoreErrors' });
+await page.addInitScript(() => {
+  const real = window.fetch;
+  window.__hits = 0; window.__bump = null;
+  const walk = (o) => {
+    if (Array.isArray(o) && o.length > 60 && o[0] && typeof o[0] === 'object' && 'openAt' in o[0] && 'high' in o[0]) {
+      const step = Date.parse(o[1].openAt) - Date.parse(o[0].openAt);
+      if (step === 60000 && Number(o.at(-1).close) > 10000) {
+        window.__hits++;
+        if (window.__bump) { const i = o.findIndex((c) => c.openAt === window.__bump.at); if (i >= 0) o[i] = { ...o[i], high: window.__bump.high }; }
+        window.__rows = o.slice(-60).map((c) => [c.openAt, c.open, c.high, c.low, c.close]);
+      }
+      return;
+    }
+    if (o && typeof o === 'object') for (const v of Object.values(o)) walk(v);
+  };
+  window.fetch = async (...a) => {
+    const res = await real(...a);
+    const u = String(a[0]?.url ?? a[0]);
+    if (!/candles/.test(decodeURIComponent(u))) return res;
+    try { const j = await res.clone().json(); walk(j); return new Response(JSON.stringify(j), { status: res.status, headers: res.headers }); } catch { return res; }
+  };
+});
+await page.reload();
+await new Promise(r => setTimeout(r, 14000));
+print(await page.evaluate(() => ({ hits: window.__hits, rows: window.__rows?.length, sample: window.__rows?.slice(-3) })));
+await t.snap('c1');
