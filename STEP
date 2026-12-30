@@ -1,8 +1,4 @@
-const f = page.getByLabel('Filter activity');
-const read = async () => (await f.evaluate(e=>{let n=e; for(let i=0;i<8;i++){n=n.parentElement; if(n.innerText.length>40 && /line|Nothing/i.test(n.innerText)) break;} return n.innerText})).replace(/\n+/g,' | ').slice(0,400);
-for (const q of ['0.45','SOL','0.21','SOL sold']) { await f.fill(q); await page.waitForTimeout(2500); print(q,'::',await read()); if(['0.45','SOL'].includes(q)) await t.snap('night-'+q); }
-await f.fill('');
-t = await home('phone'); page = t.page; await page.waitForTimeout(3000);
-await t.go('/activity').catch(e=>print(e.message)); await page.waitForTimeout(4000);
+await page.getByRole('tab',{name:'Activity'}).first().click({timeout:8000}).catch(async e=>{ print(e.message.split('\n')[0]); await page.getByRole('button',{name:/Activity/}).first().click({timeout:8000}); });
+await page.waitForTimeout(5000);
 await t.snap('phone-activity');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1400));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1600));
