@@ -1,6 +1,8 @@
-await page.evaluate(()=>window.getSelection().removeAllRanges());
-const row = page.getByRole('row').filter({hasText:'Limit'}).filter({hasText:'150.01'}).first();
-print(await row.count(), JSON.stringify(await row.getByRole('button').evaluateAll(a=>a.map(b=>[b.getAttribute('aria-label'),b.title,b.innerText]))));
-await row.getByRole('button').first().click();
+await page.getByRole('button',{name:'150.01',exact:false}).filter({hasText:'150.01'}).last().count();
+const row = page.getByRole('row').filter({hasText:'Limit'}).first();
+await row.getByRole('button',{name:/150\.01|Change/}).or(row.locator('button[title="Change order"]')).first().click();
 await page.waitForTimeout(1500);
-print(await t.snap('price-editor'));
+print(JSON.stringify(await page.getByRole('dialog').allInnerTexts()).slice(0,1500));
+print(JSON.stringify(await page.getByRole('textbox').evaluateAll(a=>a.map(i=>[i.getAttribute('aria-label')||i.labels?.[0]?.innerText,i.value]))));
+print(JSON.stringify(await page.locator('[role=status],[role=alert]').allInnerTexts()));
+print(await t.snap('price-editor2'));
