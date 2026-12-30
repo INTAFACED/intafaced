@@ -1,0 +1,8 @@
+const fs = await import('node:fs'); const path = await import('node:path'); const { createRequire } = await import('node:module');
+const dir = process.env.LOCAL_STACK_STATE; const rec = JSON.parse(fs.readFileSync(path.join(dir, 'test-chain.json'), 'utf8'));
+print(process.cwd(), rec.rpcUrl, rec.accountKeeper);
+const roots = [process.cwd(), path.join(process.cwd(), 'app'), path.join(process.cwd(), '..'), path.join(process.cwd(), '../app')].filter((r) => fs.existsSync(path.join(r, 'services/svc-protocol')));
+print(JSON.stringify(roots));
+for (const f of ['chain.log']) print(fs.existsSync(path.join(dir, 'logs')) ? fs.readdirSync(path.join(dir, 'logs')).join(' ') : '');
+const auth = await new Promise((done) => { page.on('request', (r) => { const a = r.headers().authorization; if (a && /protocol/.test(r.url())) done(a); }); void page.reload(); });
+print(await page.evaluate(async (auth) => { const r = await fetch('/api/protocol/trpc/protectedAccount.where', { headers: { authorization: auth } }); return r.status + ' ' + (await r.text()); }, auth));
