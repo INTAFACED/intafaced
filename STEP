@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:'Send in'}).last().click(); await page.waitForTimeout(5000);
-const s = await page.locator('body').innerText();
-print(s.slice(s.lastIndexOf('Protected money')-200));
-await t.snap('send-in');
-print(await page.locator('button:visible, input:visible').evaluateAll(a=>a.slice(-14).map(e=>e.tagName+':'+(e.innerText||e.placeholder||e.ariaLabel||''))));
+print(await t.out(500));
+await page.waitForTimeout(5000);
+await t.go('/money').catch(e=>print(e.message));
+await page.getByRole('button',{name:/account/i}).first().click(); await page.waitForTimeout(3000);
+let s = await page.locator('body').innerText();
+print(s.slice(0,700));
