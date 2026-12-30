@@ -4,14 +4,8 @@ const go=page.getByRole('button',{name:/Confirm reverse position/}); await go.wa
 let h=null;
 await page.context().route('**/venue/submit*', async route=>{ if(!h){h='x'; h=await t.holdBack('orders/open',{fail:500});} return route.fallback();});
 await go.click();
-const r=page.locator('.receipt');
-const say=async l=>print(l+': '+(await r.innerText().catch(()=> 'no receipt')).replace(/\n+/g,' | '));
 const t0=Date.now();
-await page.getByText("wasn't opened").first().waitFor({timeout:15000}).catch(e=>print('no half yet'));
-await say('answer there +'+Math.round((Date.now()-t0)/1000)+'s'); await t.snap('flip-half-answer');
-if(h&&h.letGo) await h.letGo().catch(e=>print(e.message));
-const t1=Date.now();
-for(const s of [2,5,10]){await page.waitForTimeout(Math.max(0,s*1000+t1-Date.now())); await say('+'+s+'s after');}
-await t.snap('flip-half-after');
-await page.context().unroute('**/venue/submit*').catch(()=>{});
+const dlg=async()=> (await page.getByRole('dialog').last().innerText({timeout:2000}).catch(()=> page.locator('.receipt').innerText({timeout:1000}).catch(()=> 'nothing'))).replace(/\n+/g,' | ').slice(0,500);
+for(const s of [10,25,45,60]){ const ok=await page.getByText("wasn't opened").first().waitFor({timeout:Math.max(1,s*1000+t0-Date.now())}).then(()=>true,()=>false); print('+'+Math.round((Date.now()-t0)/1000)+'s: '+await dlg()); if(ok) break; }
 print(await kit.venueBook(user).then(kit.bookLine).catch(e=>e.message));
+await t.snap('flip-half-wait');
