@@ -1,5 +1,10 @@
-await page.waitForTimeout(75000);
-await page.getByText('Pay somebody',{exact:true}).first().click(); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).replace(/\n/g,' | ').slice(0,200));
-const d = page.locator('dialog[open]'); print(await d.count() ? (await d.last().innerText()).replace(/\n/g,' | ').slice(0,900) : page.url());
-print(await t.snap('pay2'));
+const panel = () => page.locator('body').innerText().then(s => s.replace(/\n/g,' | '));
+const out=[];
+await page.getByRole('button',{name:'By link'}).click(); await page.waitForTimeout(600);
+const amount = page.getByLabel(/They get|amount|how much/i).first();
+if (await amount.count()) await amount.fill('5.01'); else { await page.getByText('$0',{exact:true}).first().click(); await page.keyboard.type('5.01'); }
+await page.waitForTimeout(1500);
+let s = await panel(); out.push(s.slice(s.indexOf('They get')-60, s.indexOf('Between you')));
+out.push(await t.snap('link-form'));
+out.push((await page.getByRole('button').allInnerTexts()).filter(x=>/link|5\.01|make|sign/i.test(x)).join(' ; '));
+print(out.join('\n'));
