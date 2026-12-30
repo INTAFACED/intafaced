@@ -1,4 +1,9 @@
 const B = globalThis.B;
-await B.page.getByRole('button', {name:/@trader_fad7460fcea2 asks you/}).first().click(); await kit.wait(6000);
-await B.snap('answer');
+globalThis.walls = async (p) => (await p.locator('body').innerText()).replace(/\n+/g,' | ').match(/Your wallet \| Only you have the key \| (\$[\d,.]+) \| Dollars \| (\$[\d,.]+)/)?.slice(1);
+print('before B wallet', await walls(B.page), 'A', await walls(page));
+await B.page.getByRole('button', {name:/^Pay \$5\.25/}).click(); await kit.wait(12000);
+await B.snap('paid');
 print('B:', await panel(B.page));
+print('after B wallet', await walls(B.page), 'A', await walls(page));
+print('A:', await panel(page));
+await t.snap('a-got-paid');
