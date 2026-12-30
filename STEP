@@ -1,90 +1,28 @@
-
-// Rounds: a run of the idea, "Stop everything" pressed while its order is on its way, and what stood afterwards.
+// The first idea trades for itself for some minutes, and then the books, from every single trade.
 const G = globalThis.__proof;
 const crypto = process.getBuiltinModule('node:crypto');
-const { createRequire } = process.getBuiltinModule('node:module');
-const { execFileSync } = process.getBuiltinModule('node:child_process');
-const at = (d = new Date()) => new Date(d).toISOString().slice(11, 23);
-if (!G.sql) {
-  const { pgAdmin } = JSON.parse(G.fs.readFileSync(`${kit.here.state}/secrets.json`, 'utf8'));
-  const text = G.fs.readFileSync('tooling/scripts/local-test-stack.mjs', 'utf8');
-  const nameOf = (what) => new RegExp(`${what} = '([^']+)'`).exec(text)?.[1];
-  const [admin, name] = [nameOf('DB_ADMIN'), nameOf('DB_NAME')];
-  const { STACK_PORTS } = await import(`${process.cwd()}/tooling/scripts/local-test-facts.mjs`);
-  const pg = createRequire(process.cwd() + '/services/svc-trade/package.json')('postgres');
-  G.sql = (pg.default ?? pg)(`postgres://${admin}:${encodeURIComponent(pgAdmin)}@127.0.0.1:${STACK_PORTS.postgres}/${name}`, { max: 2 });
-  G.of = { venueId: (await (await fetch(`${kit.here.exchange}/venue`)).json()).venue.id, owner: user };
-  G.exPort = Number(new URL(kit.here.exchange).port);
-}
-const pidOf = (port) => Number(/pid=(\d+)/.exec(execFileSync('ss', ['-ltnpH', `sport = :${port}`], { encoding: 'utf8' }))?.[1]);
-G.fresh ??= async () => { delete G.bearer; await page.reload(); for (let n = 0; n < 40 && !G.bearer; n += 1) await G.wait(1000); };
-const begins = async () => {
+await G.fresh();
+Object.assign(G, { start: G.first.start, accepts: G.first.accepts });
+if (!G.long) {
   G.start = { ...G.start, runId: crypto.randomUUID(), acceptsVerdict: G.accepts };
   let answer = await G.trade('start', G.start);
-  const steps = [];
   while (answer.sign) {
-    const { step, actionKey, digest, typedData } = answer.sign;
-    steps.push(step);
-    if (steps.length > 6) throw new Error(`it asks for ever: ${steps}`);
+    const { actionKey, digest, typedData } = answer.sign;
     answer = await G.trade('start', { ...G.start, signed: { actionKey, signature: { digest, signature: await G.sign(typedData.types, typedData), signedBy: user } } });
   }
-  return { steps, run: answer.run };
-};
-if (!G.second) {
-  G.first = { start: G.start, accepts: G.accepts };
-  const IDEA = 'Buy BTC on the 1 minute chart when the price is above 100, sell when the price is below 100. 1% stop. $2000 per trade.';
-  await G.fresh();
-  const draft = await G.lab('/drafts', { from: 'words', name: 'TEST buys at once', text: IDEA });
-  const strategy = await G.lab(`/drafts/${draft.draftId}/confirm`, { hash: draft.hash });
-  const day = (ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
-  const idea = await G.lab('/ideas', { name: 'TEST buys at once', coin: 'BTC', interval: '1m', from: day(2), to: day(1), withoutHeldBack: true });
-  let test = await G.lab(`/ideas/${idea.ideaId}/tests`, { strategyId: strategy.strategyId, money: '3000', costs: { venueFeeBps: '4.5', spreadBps: '0.5', slippageBps: '1', delayMs: 2000 } });
-  const { testId } = test;
-  for (let look = 0; look < 40 && test.state !== 'done'; look += 1) { await G.wait(2000); test = await G.lab(`/tests/${testId}`); }
-  print('typed:', IDEA, '->', test.trust?.verdict, test.trust?.says, 'trades', test.money?.trades);
-  G.start = { ...G.start, name: 'TEST buys at once', testId };
-  G.accepts = test.trust.verdict;
-  G.second = true;
+  G.long = { start: G.start, account: answer.run.account };
 }
-const until = Date.now() + 5 * 60_000;
-G.rounds ??= [];
+const of = { ...G.of, subAccount: G.long.account };
+const id = { runId: G.long.start.runId };
+const until = Date.now() + 7.5 * 60_000;
+let was = '';
+while (Date.now() < until) {
+  const [positions, orders, summary] = await Promise.all(['/positions', '/open-orders', '/account-summary'].map((r) => G.exchange(r, { account: of })));
+  const line = `${positions.map((p) => `${p.side} ${p.size}`).join()} stops ${orders.length}`;
+  if (line !== was) print(new Date().toISOString().slice(11, 19), line, 'worth', summary.equity);
+  was = line;
+  await G.wait(1500);
+}
 await G.fresh();
-while (Date.now() < until - 90_000) {
-  const { steps, run } = await begins();
-  const of = { ...G.of, subAccount: run.account };
-  // Every second one lets the order stand at an exchange that answers nobody for three seconds.
-  const hangs = true;
-  const pid = pidOf(G.exPort);
-  const since = Date.now();
-  let order = null;
-  while (!order && Date.now() < since + 200_000 && Date.now() < until - 45_000) {
-    [order] = await G.sql`SELECT action_key, created_at, state FROM trade.quant_live_run_orders WHERE run_id = ${run.runId} LIMIT 1`;
-    if (!order) await G.wait(3);
-  }
-  if (!order) { print(at(), 'no order in this round; signals', (await G.trade('get', { runId: run.runId }, true)).signals); await G.trade('stopEverything', { positions: 'close' }); break; }
-  if (hangs) { process.kill(pid, 'SIGSTOP'); setTimeout(() => process.kill(pid, 'SIGCONT'), 3000); }
-  const pressed = Date.now();
-  const [first, second] = await Promise.all([G.trade('stopEverything', { positions: 'close' }), G.trade('stopEverything', { positions: 'close' })].map((p) => p.catch((e) => ({ error: e.message.slice(0, 200) }))));
-  const answered = Date.now();
-  const short = (n) => n.error ?? { isOff: n.isOff, unread: n.unread, runs: n.runs.filter((r) => r.runId === run.runId).map(({ trades, isOnItsWay, isClosing, open }) => ({ trades, isOnItsWay, isClosing, open: open && open.map((o) => `${o.side} ${o.size} stop ${o.stop?.at}`) })) };
-  let off = null;
-  let offAt = null;
-  for (let look = 0; look < 60 && !offAt; look += 1) {
-    const now = await G.trade('now', {}, true).catch(() => null);
-    if (now?.isOff) { off = now; offAt = Date.now(); } else await G.wait(500);
-  }
-  const atOff = await G.exchange('/positions', { account: of });
-  await G.wait(6000);
-  const [positions, orders, fills, summary] = await Promise.all([G.exchange('/positions', { account: of }), G.exchange('/open-orders', { account: of }), G.exchange('/fills', { account: of, since: new Date(since).toISOString() }), G.exchange('/account-summary', { account: of })]);
-  const sent = await G.sql`SELECT kind, reduce_only, state, created_at FROM trade.quant_live_run_orders WHERE run_id = ${run.runId} ORDER BY created_at`;
-  const over = await G.trade('get', { runId: run.runId }, true);
-  const round = {
-    round: G.rounds.length + 1, exchange: hangs ? 'silent for 3 s' : 'normal', signed: steps.join(','), order: at(order.created_at), pressedMsAfter: pressed - new Date(order.created_at).getTime(), answeredMs: answered - pressed,
-    first: short(first), second: short(second), offAfterMs: offAt && offAt - pressed, heldWhenOff: atOff.length,
-    then: { positions: positions.length, orders: orders.length, fills: fills.map((f) => `${at(f.filledAt)} ${f.side} ${f.amount}`), worth: summary.equity },
-    sent: sent.map((s) => `${at(s.created_at)} ${s.kind}${s.reduce_only ? ' closes' : ' opens'} ${s.state}`), ended: over.ended?.why, signals: over.signals.map((s) => s.outcome),
-  };
-  G.rounds.push(round);
-  print(JSON.stringify(round));
-}
-print('rounds', G.rounds.length);
+const run = await G.trade('get', id, true);
+print(run.state, run.made, run.ended, run.signals.map((s) => `${s.candle.slice(11, 16)} ${s.target}: ${s.outcome}`));
