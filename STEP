@@ -12,10 +12,14 @@ const run = async (p, lines) => {
 };
 const paying = ['split the dinner bill with zzqcz','share the dinner bill with zzqcz','split our electricity and water bill with zzqcz','split a pizza with zzqcz','split it with zzqcz','split the dinner bill with zz','send money to zzqcz','ask zzqcz for the taxi money','request the dinner money from zzqcz','transfer 20 to zzqcz','lend zzqcz 20','zzqcz owes me 20','did zzqcz pay me','what did i pay zzqcz last month','@zzqcz for dinner','split the taxi with zzqcz','go halves on dinner with zzqcz','i owe zzqcz for lunch','give zzqcz back the 20','split the bill between zzqcz and me','settle up with zzqcz','pay zzqcz back for the concert tickets'];
 const trading = ['split btc into 3 orders','share the btc chart','how much funding did i pay on eth','split 0.5 btc between 2900 and 3000','send 100 to spot','ask why my stop fired'];
-await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(9000);
-await page.getByRole('button',{name:/^(Open the desk|Desk)$/}).first().click(); await page.waitForTimeout(8000);
-print(page.url());
-globalThis.__run = run; globalThis.__paying = paying; globalThis.__trading = trading;
-const seen = await run(page, [...trading, ...paying]);
-print('desk arrow-up: '+JSON.stringify(seen));
-print('stored: '+await page.evaluate(()=>{const k=Object.keys(localStorage).filter(k=>/\.command$/.test(k)); return k.map(x=>localStorage.getItem(x)).join(' ## ')}));
+print('seeded: '+await page.evaluate((old)=>{const k=Object.keys(localStorage).find(k=>/\.command$/.test(k)); const v=JSON.parse(localStorage.getItem(k)); v.recent=[...old,...v.recent]; v.uses['act:BTC-PERP:open'].texts=[old[0],...v.uses['act:BTC-PERP:open'].texts]; localStorage.setItem(k,JSON.stringify(v)); return v.recent.length}, ['split the dinner bill with zzold','share the dinner bill with zzold','ask zzold for the taxi money','zzold owes me 20']));
+await page.reload(); await page.waitForTimeout(12000);
+print('after reload, arrow-up: '+JSON.stringify(await run(page, [])));
+const box = page.getByRole('combobox').first();
+for (const l of ['send 100 to spot','split the dinner bill with zzqcz','zzqcz owes me 20','pay zzqcz 5']) {
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await box.fill(l); await page.waitForTimeout(900);
+  await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+  await t.snap('ran-'+l.replace(/\W+/g,'-'));
+  for (let i=0;i<6;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(350); }
+}
+print('after running lines: '+await page.evaluate(()=>{const k=Object.keys(localStorage).filter(k=>/\.command$/.test(k)); return k.map(x=>localStorage.getItem(x)).join(' ## ')}));
