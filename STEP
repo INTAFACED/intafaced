@@ -1,21 +1,11 @@
-const tap = `(() => {
-  if (window.__tap) return;
-  const T = window.__tap = { socks: [], frozen: false, seen: [] };
-  const Real = window.WebSocket;
-  window.WebSocket = class extends Real {
-    constructor(...a) {
-      super(...a); T.socks.push(this);
-      this.addEventListener('message', (e) => {
-        if (e.__mine) return;
-        const s = String(e.data);
-        if (s.includes('candles')) {
-          if (T.frozen) { e.stopImmediatePropagation(); return; }
-          T.seen.push({ s, ws: this }); if (T.seen.length > 60) T.seen.shift();
-        }
-      });
-    }
-  };
-})()`;
-await page.addInitScript(tap);
-await page.reload(); await page.waitForTimeout(10000);
-print(await page.evaluate(()=>({n:__tap.socks.length, urls:__tap.socks.map(s=>s.url), seen:__tap.seen.slice(-3).map(x=>x.s.slice(0,600))})));
+const head = () => page.evaluate(()=>{ const hit=[...document.querySelectorAll('div,span,p,output')].filter(e=>e.offsetParent&&/^\s*O\s*[\d,.]+\s*H\s*[\d,.]+\s*L\s*[\d,.]+\s*C\s*[\d,.]+/.test(e.innerText||'')&&(e.innerText||'').length<90); return [...new Set(hit.map(e=>e.innerText.replace(/\s+/g,' ').trim()))]; });
+await page.waitForFunction(()=>__tap.seen.some(x=>/"market":"BTC-PERP","interval":"1h"/.test(x.s)), null, {timeout:30000}).catch(()=>{});
+const got = await page.evaluate(()=>{ __tap.frozen = true; const x=[...__tap.seen].reverse().find(x=>/"market":"BTC-PERP","interval":"1h"/.test(x.s)); window.__base = x; return x?.s; });
+print(got);
+const send = (patch) => page.evaluate((patch)=>{ const m=JSON.parse(__base.s); m.data={...__base.cur??m.data,...patch}; __base.cur=m.data; const e=new MessageEvent('message',{data:JSON.stringify(m)}); e.__mine=true; __base.ws.dispatchEvent(e); return m.data; }, patch);
+const num = (s,d)=>String(Number(s)+d);
+const b = JSON.parse(got).data;
+await send({}); await page.waitForTimeout(1500); print('base', await head()); await t.snap('chart-0-base');
+await send({h: num(b.h, 140)}); await page.waitForTimeout(1500); print('high +140', await head()); await t.snap('chart-1-high');
+await send({l: num(b.l, -130)}); await page.waitForTimeout(1500); print('low -130', await head()); await t.snap('chart-2-low');
+await send({o: num(b.o, 25)}); await page.waitForTimeout(1500); print('open +25', await head()); await t.snap('chart-3-open');
