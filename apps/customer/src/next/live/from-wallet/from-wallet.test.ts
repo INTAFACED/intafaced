@@ -2447,7 +2447,7 @@ describe('what is said of it', () => {
       state: 'refused',
       final: false,
       may: [],
-      words: expect.stringContaining('in a few minutes it is certain'),
+      words: expect.stringContaining('in about a quarter of an hour it is certain'),
     });
     const over = one({ mayStillTrade: false, settled: true });
     expect(over).toMatchObject({
