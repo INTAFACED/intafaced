@@ -1,2 +1,9 @@
-await page.getByRole('button',{name:'Desks'}).click(); await page.waitForTimeout(1500);
-print(await page.evaluate(()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);const out=[];let n;while(n=w.nextNode()){if(n.textContent.trim()==='Pro desk'){let e=n.parentElement,c=[];for(let i=0;i<4&&e;i++){c.push(e.tagName+'.'+e.className+'['+(e.getAttribute('role')||'')+']');e=e.parentElement}const r=n.parentElement.getBoundingClientRect();out.push({c,x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width)})}}return out}));
+const rows = async (label) => {
+  const r = await page.evaluate(()=>[...document.querySelectorAll('.boxTabs')].filter(r=>r.offsetParent).map(r=>{const tabs=[...r.querySelectorAll('[data-tab]')];const a=tabs.find(t=>t.classList.contains('active'));const m=r.querySelector('[data-rest]');const rr=r.getBoundingClientRect();const ar=a?.getBoundingClientRect();return {w:r.clientWidth,over:r.scrollWidth>r.clientWidth+1,active:a?.innerText.replace(/\s+/g,' '),activeSeen:!!a&&!a.hidden&&ar.width>0&&ar.left>=rr.left-1&&ar.right<=rr.right+1,shown:tabs.filter(t=>!t.hidden).map(t=>t.innerText.replace(/\s+/g,' ')),hidden:tabs.filter(t=>t.hidden).length,more:m&&!m.hidden?m.innerText:null}}));
+  const bad = r.filter(x=>x.over||!x.activeSeen||(x.hidden>0 && x.more!==('+'+x.hidden)));
+  print(label, 'rows', r.length, 'bad', bad.length, bad.length?bad:'', 'withMenu', r.filter(x=>x.hidden).map(x=>x.active+' | shown '+x.shown.join(',')+' | '+x.more));
+};
+const desk = async (name) => { const dlg = page.locator('.deskList'); if (!(await dlg.count())) await page.getByRole('button',{name:'Desks'}).click(); await page.waitForTimeout(700); await dlg.locator('.deskRow button', { has: page.locator('b', { hasText: new RegExp('^'+name+'$') }) }).first().click(); await page.waitForTimeout(3000); if (await dlg.count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); } };
+const errs = []; page.on('pageerror',e=>errs.push(e.message.slice(0,200)));
+for (const n of ['Pro desk','Scan','Portfolio','Execution','Pro desk']) { await desk(n); await rows(n); await t.snap('d-'+n.replace(' ','-')); }
+print('errors', errs);
