@@ -5,7 +5,7 @@ import { hexOf } from '@intafaced/feature-kit';
 import { getAddress, isAddress, toHex, type Address, type Hex } from 'viem';
 import { randomBytes } from 'node:crypto';
 import type { App } from '../app.js';
-import { behind, lower, type Block, type Header } from '../chain/chain.js';
+import { behind, lower, type Block, type Gap, type Header } from '../chain/chain.js';
 import { COW, TOKENS, type Token } from '../chain/network.js';
 import { eventsOn, readCursor, wayUp, type Cursor } from '../chain/scanner.js';
 import { planAppData } from '../cow/order.js';
@@ -698,6 +698,8 @@ export async function readWallet(app: App, text: string): Promise<WalletView> {
   return viewAt(app, { wallet, account, head: cursor, cursor, at: 'stored', newer: null });
 }
 
+/** More of them than this are counted, and not each named. */
+const MOST_GAPS = 3;
 /**
  * What there is to say about the prices that each waiting stop goes by. The contract sells nothing while one of them is too old, however far the market
  * falls. Whoever relies on a stop has to know that, and also that it was so while they were away.
@@ -712,13 +714,12 @@ async function pricesFor(
       TOKENS.filter((t) => stops.some((p) => p.sell === t || p.buy === t)).map(async (token) => {
         const fresh = (await app.chain.price(token, time, at)) !== null;
         // Only what it is now has to be known. The rest is said when somebody can tell.
-        return [token, { fresh, gap: fresh ? await app.chain.gap(token, time, at).catch(() => null) : null }] as const;
+        return [token, { fresh, gaps: fresh ? await app.chain.gaps(token, time, at).catch(() => []) : [] }] as const;
       }),
     ),
   );
-  const gaps = [...of.values()].flatMap(({ gap }) => (gap === null ? [] : [gap]));
   const began = new Map(
-    gaps.length === 0
+    [...of.values()].every(({ gaps }) => gaps.length === 0)
       ? []
       : await app.chain.headers(stops.map((p) => p.block)).then(
           (all) => stops.flatMap((p, i) => (all[i] ? [[p, all[i].time] as const] : [])),
@@ -735,13 +736,25 @@ async function pricesFor(
           'There is no price now that is new enough to go by, so this stop cannot sell, however far the market falls. It works again by itself with the next price.',
       };
     const since = began.get(plan);
-    const [last] = both
-      .flatMap((x) => (x?.gap && since !== undefined && since < x.gap.to ? [x.gap] : []))
-      .sort((a, b) => Number(b.to - a.to));
-    if (last === undefined || since === undefined) return null;
+    if (since === undefined) return null;
+    // It needs both prices. So a time without the one goes on where the other is missing after it.
+    const gaps: Gap[] = [];
+    for (const { from, to } of both
+      .flatMap((x) => x?.gaps ?? [])
+      .filter((gap) => since < gap.to)
+      .sort((a, b) => Number(a.from - b.from))) {
+      const last = gaps.at(-1);
+      if (last !== undefined && from <= last.to) gaps[gaps.length - 1] = { from: last.from, to: most(last.to, to) };
+      else gaps.push({ from: most(from, since), to });
+    }
+    const [first, last] = [gaps[0], gaps.at(-1)];
+    if (first === undefined || last === undefined) return null;
+    const said = (from: bigint, to: bigint) => `from ${day(Number(from))} to ${day(Number(to))}`,
+      times =
+        gaps.length > MOST_GAPS ? `${gaps.length} times ${said(first.from, last.to)}` : gaps.map((g) => said(g.from, g.to)).join(' and ');
     return {
       old: false,
-      words: `This stop works again. From ${day(Number(most(last.from, since)))} to ${day(Number(last.to))} there was no price new enough to go by, so it could not sell.`,
+      words: `This stop works again. ${times.charAt(0).toUpperCase()}${times.slice(1)} there was no price new enough to go by, so it could not sell.`,
     };
   };
 }

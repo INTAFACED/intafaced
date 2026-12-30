@@ -1641,6 +1641,14 @@ describe('what is said of it', () => {
     // Over midnight both days are said, within one day only once.
     expect(again.stop.words!.match(/30 Dec|Dec 30/g)).toHaveLength(1);
     expect(of(null)).toMatchObject({ notes: [], stop: { words: null } });
+    // Each of several times is said, by the clock of whoever reads it.
+    const twice = of(
+      'This stop works again. From 2026-12-30 01:00 UTC to 2026-12-30 02:05 UTC and from 2026-12-30 09:12 UTC to 2026-12-30 11:03 UTC there was no price new enough to go by, so it could not sell.',
+    );
+    for (const text of [twice.stop.words, twice.notes[0]]) {
+      for (const when of ['01:00Z', '02:05Z', '09:12Z', '11:03Z']) expect(text).toContain(minute(`2026-12-30T${when}`));
+      expect(text).not.toContain('UTC');
+    }
   });
   // Catches: “all is right” for two orders that live on the same money, and money of a running order offered as free.
   it('says when orders share too little money, and offers only what no order needs', () => {

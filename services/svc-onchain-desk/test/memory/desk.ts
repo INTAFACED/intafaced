@@ -119,7 +119,7 @@ export const invalidate = (uid: Hex): Call => ({
   callData: encodeFunctionData({ abi: SETTLEMENT_ABI, functionName: 'invalidateOrder', args: [uid] }),
 });
 
-const AT_A_BLOCK = new Set(['balance', 'allowance', 'filled', 'planAgreed', 'root', 'schedule', 'ask', 'priced', 'price', 'gap']);
+const AT_A_BLOCK = new Set(['balance', 'allowance', 'filled', 'planAgreed', 'root', 'schedule', 'ask', 'priced', 'price', 'gaps']);
 
 /** A person with a wallet of their own, for these tests alone: whoever reads this can sign for it, on a chain that is only in memory. */
 export const PERSON = privateKeyToAccount(keccak256(toHex('a person in memory')));

@@ -783,10 +783,6 @@ live/from-wallet/later.ts
 live/from-wallet/notes.ts
   # orders → elsewhere
   .account → sub#1:free
-  From # to → from
-  It works again. From # to → from
-  to # the price it goes by was → to
-  to # → to
 live/from-wallet/steps.ts
   .most → decimals
   =agrees → plain#0:asked | plain#0:ours
