@@ -4192,9 +4192,10 @@ it.each(SCREENS)(
     if (AS[_name]) {
       // Run by itself it first looks at the screen it is a state of, which else came before it.
       const first_: Screen[] = [];
-      for (let of = AS[_name]; of && !pressed.has(of); of = AS[of]) first_.unshift(...SCREENS.filter(([x]) => x === of));
+      for (let of: string | undefined = AS[_name]; of && !pressed.has(of); of = AS[of])
+        first_.unshift(...SCREENS.filter(([x]) => x === of));
       for (const [name, about_, base] of first_) {
-        const full = boxesFull;
+        const full: typeof boxesFull = boxesFull;
         boxesFull = name === 'desk' || AS[name] === 'desk';
         const from = async (): Promise<void> => {
           await show(<b />);
