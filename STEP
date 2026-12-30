@@ -1,5 +1,5 @@
-const p=t.page;
-await t.go('/lab'); await p.waitForTimeout(4000);
-let s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(900,2600));
-await p.getByText(/Buy SOL on the 1 minute/).first().click(); await p.waitForTimeout(5000);
-s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print('IDEA', s.slice(0,1200)); await t.snap('sol-idea');
+const p=t.page; let n=0; const done=[];
+await p.route('**/*strategyRuns.start*', async route=>{ n++; try{ const r=await route.fetch({timeout:20000}); done.push(n+':'+r.status()); if(n<=3){await route.abort('connectionreset'); done.push('answer cut');} else await route.fulfill({response:r}); }catch(e){done.push(n+':ERR '+String(e.message).split('\n')[0].slice(0,150)); await route.continue().catch(()=>{});} });
+await p.getByRole('button',{name:'Go on where you stopped'}).click(); await p.waitForTimeout(3000);
+let s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print('form', s.match(/How much may it use.{0,200}/)?.[0]); await t.snap('goon');
+for(let i=0;i<5;i++){ const b=p.getByRole('button',{name:/^(Go on|Let it trade)$/}); if(await b.count()&&await b.first().isEnabled()) await b.first().click(); await p.waitForTimeout(10000); s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(i, done.join('|'), s.match(/(No answer|Nobody|Go on|It trades by itself|What your wallet).{0,260}/)?.[0]); await t.snap('cut2-'+i); if(/Stop it/.test(s)) break; }
