@@ -154,7 +154,7 @@ export function Kept({ phone, go }: { phone: boolean; go: Go }): JSX.Element {
     more: Readonly<Record<(typeof PARTS)[number], ReactNode>> = {
       'Send in': null,
       'Send back': account.coins.map((one) => `${one.holds === null ? 'unknown' : many(one.holds)} ${one.asset}`).join(', '),
-      'A day out of it': sum(account.canTake) + ' left today',
+      'A day out of it': `${sum(account.coins.find((one) => one.asset === offer.dollar)?.left ?? account.canTake)} left today`,
       Friends: account.guardians.length ? `${account.need} of ${account.guardians.length} bring you back` : 'nobody can bring you back',
       Heir: account.heir ? named(account.heir.who) : 'nobody',
       'Everyday wallet': account.everyday ? short(account.everyday) : 'none',
@@ -167,7 +167,9 @@ export function Kept({ phone, go }: { phone: boolean; go: Go }): JSX.Element {
         <p>
           {account.restsUntil !== null
             ? `Nothing leaves until it is clear whose it is, ${at(account.restsUntil)} at the latest.`
-            : `A stolen everyday key could take ${sum(account.canTake)} today.`}
+            : account.inside === '0'
+              ? 'Nothing is in it yet. Only what you send in is protected.'
+              : `A stolen everyday key could take ${sum(account.canTake)} today.`}
         </p>
       </div>
       {signs && fuel?.low ? (

@@ -20,6 +20,7 @@ import './you.css';
 export function AccountSheet({ act, at }: { act: Act | undefined; at: number }): JSX.Element {
   const open = useOpens(),
     person = usePlug().person,
+    kept = useKnown(usePlug().protected?.account),
     me = useKnown(person?.me),
     security = useKnown(act?.do === 'remove way in' ? person?.security : undefined),
     /** Somebody got in: then the steps stand right under how it is. */ broken = midway(useKnown(person?.standing)),
@@ -32,7 +33,7 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
   if (act && (left || !outside))
     return (
       <div className="sh-body you phone">
-        <h2 className="y-head">{titleOfAct(act, security)}</h2>
+        <h2 className="y-head">{titleOfAct(act.do === 'protect' && kept ? { do: 'kept money' } : act, security)}</h2>
         {act.do === 'news' ? (
           <News open={(page) => open(page, at)} />
         ) : act.do === 'way' ? (

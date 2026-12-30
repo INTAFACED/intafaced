@@ -5,7 +5,7 @@ import type { ProtectedOrder, ProtectedOutcome, ProtectedReviewed } from '../../
 import { usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { Press } from '../bits.tsx';
-import { long } from './ends.ts';
+import { atMost, long } from './ends.ts';
 
 export type Said = Refused | ProtectedOutcome;
 export const Heard = ({ of }: { of: Said }): JSX.Element => (
@@ -71,10 +71,17 @@ export function Order({
         <>
           {review.means ? <p className="k-means">{review.means}</p> : null}
           <p className="y-say">
-            {review.waits === null ? 'It counts at once. ' : `It counts after ${long(review.waits)}. Until then you can stop it. `}
+            {review.waits === null
+              ? 'It counts at once. '
+              : order.do === 'bring back'
+                ? `Your new key can take the account after ${long(review.waits)}. `
+                : `It counts after ${long(review.waits)}. Until then you can stop it. `}
             {review.signs === 'main key' ? 'Your main key signs it. ' : 'Your everyday wallet signs it. '}
-            The network takes {review.fee.amount} {review.fee.asset} at most
-            {review.gift ? `, and your everyday wallet gives your main key ${review.gift.amount} ${review.gift.asset} for it first` : ''}.
+            The network takes at most {atMost(review.fee.amount)} {review.fee.asset}
+            {review.gift
+              ? `, and your everyday wallet first gives your main key up to ${atMost(review.gift.amount)} ${review.gift.asset} for it`
+              : ''}
+            .
           </p>
         </>
       ) : null}

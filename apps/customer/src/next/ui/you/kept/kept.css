@@ -455,7 +455,7 @@
     display: none;
   }
   & .k-track {
-    --after: 58px;
+    --after: 80px;
   }
   & .k-for {
     display: block;

@@ -4,7 +4,7 @@ import { useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Pane } from '../../glass/pool.tsx';
 import { Mark } from '../bits.tsx';
-import { choiceOf, linkOf } from './ends.ts';
+import { choiceOf, limitOf, linkOf } from './ends.ts';
 import { Ends } from './ends.tsx';
 import { Friend } from './friend.tsx';
 import { alarmed, Kept, State } from './money.tsx';
@@ -41,7 +41,12 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
               </p>
             </div>
             <Ends
-              of={{ dollarsADay: account.canTake, friends: account.guardians.length, need: account.need, overrule: account.overrule }}
+              of={{
+                dollarsADay: limitOf(account, offer),
+                friends: account.guardians.length,
+                need: account.need,
+                overrule: account.overrule,
+              }}
               waits={offer.waits}
             />
             <NotCovered />
@@ -59,7 +64,7 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
             Your account
           </button>
           <h2>{old ? DAYS[old].head : has ? 'Protected money' : 'Your main key belongs on your phone'}</h2>
-          {old ? <Rescue old={old} /> : has ? <Kept phone={false} go={go} /> : <OnPhone link={linkOf('protect', choice)} />}
+          {old ? <Rescue old={old} go={go} /> : has ? <Kept phone={false} go={go} /> : <OnPhone link={linkOf('protect', choice)} />}
         </div>
       </Pane>
     </>
@@ -71,11 +76,19 @@ export function KeptSheet({ act, go }: { act: Act; go(act: Act): void }): JSX.El
     has = !!useKnown(part?.account),
     old = OLD[act.do];
   if (act.do === 'help friend') return <Friend id={act.id} phone />;
-  if (old) return <Rescue old={old} phone />;
+  if (old) return <Rescue old={old} phone go={go} />;
   if (!offer) return <p className="y-say">The network can’t be read right now.</p>;
   if (has) return <Kept phone go={go} />;
   const { dollarsADay, friends } = choiceOf(act.id, first(), DAILY, MANY);
-  return <Setting offer={offer} start={{ dollarsADay: dollarsADay ?? '500', friends, people: [] }} as="protect" phone />;
+  return (
+    <Setting
+      offer={offer}
+      start={{ dollarsADay: dollarsADay ?? '500', friends, people: [] }}
+      as="protect"
+      phone
+      done={() => go({ do: 'kept money' })}
+    />
+  );
 }
 export { Friend, State };
 /** The two ways out, in the list of what to do when something is wrong. */
