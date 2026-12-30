@@ -1,0 +1,13 @@
+const p2=await page.context().newPage(); await p2.setViewportSize({width:1440,height:900});
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await kit.wait(7000);
+await page.getByRole('button',{name:/^Review · long/}).click(); await kit.wait(2000);
+print('old window holds:', (await page.getByRole('button',{name:/^Confirm buy/}).count()));
+await p2.goto('https://app.local-test.invalid/uc/account'); await kit.wait(5000);
+await p2.getByText('The money here').first().click(); await kit.wait(2500);
+await p2.getByRole('button',{name:'Begin again with $10,000'}).click(); await kit.wait(500);
+const c=page.getByRole('button',{name:/^Confirm buy/});
+if(await c.count() && !(await c.isDisabled())) await c.click(); else print('old review withdrawn before the press');
+await kit.wait(7000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,100}(review|again|changed|nothing was sent|not sent).{0,100}/i)?.[0]);
+print(kit.bookLine(await kit.venueBook(user)), String(await kit.venueMoney(user)));
+await t.snap('stale-review'); await p2.close();
