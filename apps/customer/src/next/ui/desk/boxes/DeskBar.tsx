@@ -1,5 +1,5 @@
 // Which desk, how many charts, one more box: the three things a hand wants from above.
-import { useContext, useState } from 'react';
+import { useCallback, useContext, useState } from 'react';
 import { DeskSeat } from '../../../base/desk-entry';
 import { base, Icon, useShell } from '../core';
 import { parts, useBench, useDesk } from './Boxes';
@@ -28,12 +28,16 @@ function Cells({ n }: { n: number }) {
 }
 export function useCharts() {
   const { store } = useBench();
-  return (n: number) => {
-    const d = store.read().desk,
-      step = d.boxes[charts(d)[0] ?? '']?.chosen as object | undefined;
-    // Which market a new one shows, the desk finds (`filled`): what is open first, then the most traded.
-    store.count(n, (): Box => ({ kind: 'chart', link: 0, market: null, chosen: step }));
-  };
+  // Search uses this action to build the desk commands. Typing leaves those commands unchanged.
+  return useCallback(
+    (n: number) => {
+      const d = store.read().desk,
+        step = d.boxes[charts(d)[0] ?? '']?.chosen as object | undefined;
+      // Which market a new one shows, the desk finds (`filled`): what is open first, then the most traded.
+      store.count(n, (): Box => ({ kind: 'chart', link: 0, market: null, chosen: step }));
+    },
+    [store],
+  );
 }
 function Charts({ close }: { close: () => void }) {
   const now = useDesk(),

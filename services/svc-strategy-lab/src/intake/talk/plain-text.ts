@@ -230,7 +230,27 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   ],
   // "It takes back 60000".
   [/\b(it|\uE000\w+|price) (?:takes back|retakes|gets back over|gets back above|wins back) (?=\$?\d|the )/g, '$1 crosses above '],
-  // "Let go at 5% up", "get some SOL whenever".
+  // "Down for the day".
+  [/\b(up|down|red|green) (?:for|so far) (?:the day|today)\b/g, '$1 on the day'],
+  // "Cheaper than 0.2".
+  [/\b(?:is |gets |its )?cheaper than (?=\$?\d[\d.,]*(?! ?%))/g, 'is below '],
+  // "It lost a fifth of its value in a month".
+  [/\b(?:loses|lost|has lost|sheds|shed) half (?:of )?(?:its|the) (?:value|price) (?=in |within |over )/g, 'falls 50 % '],
+  [/\b(?:loses|lost|has lost|sheds|shed) a quarter (?:of )?(?:its|the) (?:value|price) (?=in |within |over )/g, 'falls 25 % '],
+  [/\b(?:loses|lost|has lost|sheds|shed) a fifth (?:of )?(?:its|the) (?:value|price) (?=in |within |over )/g, 'falls 20 % '],
+  [/\b(?:loses|lost|has lost|sheds|shed) a tenth (?:of )?(?:its|the) (?:value|price) (?=in |within |over )/g, 'falls 10 % '],
+  // "The 20 day line".
+  [/\b(\d+) (day|hour|candle|week) line\b/g, '$1 $2 average'],
+  // "Was above the 50 EMA yesterday and is below it today".
+  [
+    /\b(?:was|closed) (?:above|over) (the \d+ (?:\w+ )?(?:ema|sma|ma|average)) yesterday and (?:is |closes )?(?:below|under) (?:it|that) (?:today|now)\b/g,
+    'crosses below $1 on the daily chart',
+  ],
+  [
+    /\b(?:was|closed) (?:below|under) (the \d+ (?:\w+ )?(?:ema|sma|ma|average)) yesterday and (?:is |closes )?(?:above|over) (?:it|that) (?:today|now)\b/g,
+    'crosses above $1 on the daily chart',
+  ],
+  // "Let go at 5% up\", "get some SOL whenever".
   [/\blet go (?=at |when |if |once |after )/g, 'sell '],
   [/^(?:get|grab|pick up) (?:some |a bit of |a little )(\uE000?\w+) (?=when |if |once |whenever |every )/g, 'buy $1 '],
   // "Today it is down 5%".
@@ -524,7 +544,27 @@ const LONGER_THAN =
 const FEW: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 };
 const atLeast = (s: string): string =>
   s.replace(LONGER_THAN, (_, ...[word, n = '']: string[]) => `${word} at least ${String((FEW[n] ?? Number(n)) + 1)} `);
-const everyday = (s: string): string => EVERYDAY.reduce((text, [from, to]) => text.replace(from, to), atLeast(itsOpen(fastAndSlow(s))));
+const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+/** "If Monday closes red" is known when Tuesday begins, and "on Tuesday if Monday was red" says the same. */
+const howADayWent = (s: string): string => {
+  const [all, , , name = ''] = HOW_IT_WENT.exec(s) ?? [];
+  if (all === undefined) return s;
+  const next = DAYS[(DAYS.indexOf(name) + 1) % 7] ?? '';
+  const [, one, two] =
+    new RegExp(`(\\bon ${next}s? )|\\b((?:mon|tues|wednes|thurs|fri|satur|sun)days?\\b.*)`).exec(s.slice(0, s.indexOf(all))) ?? [];
+  if (one === undefined && two !== undefined) return s;
+  return s
+    .replace(`on ${next} `, '')
+    .replace(
+      HOW_IT_WENT,
+      (_, ...[when = '', , , way = '']: string[]) =>
+        `${when} it is ${/red|down|lower/.test(way) ? 'down' : 'up'} on the day on ${next} at 00:00 utc`,
+    );
+};
+const HOW_IT_WENT =
+  /\b(if|when|once|whenever) (last |the last )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday) (?:is|was|closes|closed|ends|ended|finishes|finished) (?:a )?(red|green|down|up|lower|higher)\b(?: day)?(?! \d)/;
+const everyday = (s: string): string =>
+  EVERYDAY.reduce((text, [from, to]) => text.replace(from, to), atLeast(itsOpen(fastAndSlow(howADayWent(s)))));
 /** The names a script gives its lines, and how a person says them. */
 const KEYS: readonly (readonly [string, string])[] = [
   ['(?:candle|bar|kline)s?(?: size| length)?|interval|tf', 'timeframe : '],

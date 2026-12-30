@@ -99,7 +99,7 @@ export default function DoorSheet({
   }, []);
   const [comes] = useState(!alone);
   return (
-    <div className={`glass over dr${alone ? ' alone' : ''}${comes ? ' comes' : ''}`}>
+    <div className={`glass over surfaceControls dr${alone ? ' alone' : ''}${comes ? ' comes' : ''}`}>
       {alone ? (
         <header className="bar">
           <span className="brand">

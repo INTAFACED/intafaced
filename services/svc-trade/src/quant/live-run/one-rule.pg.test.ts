@@ -278,7 +278,7 @@ describe('one rule for everything that is signed for an account', () => {
             account: { ...w.main, subAccount: account },
             intent: intent as VenueIntent,
           });
-          await assertMayTouch(tx, { businessKey: key, prepared, createdAt: w.now() }, { at: w.now(), sentBy });
+          await assertMayTouch(tx, { businessKey: key, prepared, createdAt: w.now() }, { at: w.now(), sentBy, movesSeen: null });
           return 'signed';
         })
         .catch((error: unknown) => (error instanceof AccountInUse ? 'refused' : Promise.reject(error)));
