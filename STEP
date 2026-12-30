@@ -7,11 +7,19 @@ const brief = b=>({balances:b.balances.map(x=>[x.asset,x.free,x.locked]),positio
 const sheet = async ()=>{const d=page.getByRole('dialog').filter({visible:true});return (await d.count())?(await d.last().innerText()).replace(/\n+/g,' | '):null};
 const sha = async()=>kit.readStatus().sha;
 const body = async(n=2000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
-// The same words in the two boxes, up to the review. And a purchase that is too big, given time to answer.
-const b0=await books(); await page.goto('https://app.local-test.invalid/home'); await page.getByRole('button',{name:/^Bitcoin\s*BTC.*Buy$/}).click({timeout:9000}); await page.getByRole('textbox',{name:/^You pay/}).fill('20000'); await page.waitForTimeout(3500);
-print('TOO MUCH', (await body(9000)).match(/Buy BTC \|.*?(Review|Hold to buy BTC)/)?.[0], 'review on', await page.getByRole('button',{name:/^Review\b/}).last().isEnabled().catch(()=>null)); await t.snap('too-much');
-await page.goto('https://app.local-test.invalid/trade/futures'); await page.waitForTimeout(1800);
-const ask=async(q)=>{for(let i=0;i<3&&await sheet();i++){await page.keyboard.press('Escape');await page.waitForTimeout(200);}await page.keyboard.press('Control+k');await page.waitForTimeout(300);await page.getByRole('combobox').filter({visible:true}).last().fill(q);await page.waitForTimeout(900);return sheet()};
-print('DESK coin', (await ask('buy $500 btc coin'))?.slice(0,380)); print('DESK btc-usdc', (await ask('buy $500 btc-usdc'))?.slice(0,300));
-print('DESK no stop', (await ask('buy $500 btc no stop'))?.slice(0,500)); await page.keyboard.press('Enter'); for(let i=0;i<14;i++){const a=page.getByRole('dialog').getByRole('button',{name:/^(Allow|Agree)/,disabled:false}).last(); if(await page.getByRole('dialog').getByRole('button',{name:/^Confirm/}).last().isVisible())break; if(await a.isVisible())await a.click().catch(()=>{}); await page.waitForTimeout(300);} const r=await sheet(); print('DESK REVIEW', r); print('says future or perp or leverage', /future/i.test(r), /perp/i.test(r), /leverage/i.test(r)); await t.snap('desk-buy-review');
-await page.keyboard.press('Escape'); print('NOTHING SENT', JSON.stringify(b0)===JSON.stringify(await books()));
+const WAIT=0,WHERE='home',SIDE='Buy';
+// One tab holds a finished review on the first account, the other begins again, and then the old review is held. WAIT, WHERE and SIDE come first.
+const A=await books(); const base='https://app.local-test.invalid'; const ctx=page.context(); for(const x of ctx.pages()) if(x!==page) await x.close();
+await page.goto(base+'/uc/account'); await page.getByRole('button',{name:/^The money here/}).click({timeout:8000}); const amt=page.getByRole('textbox',{name:'Another amount'}); await amt.waitFor(); await amt.fill('31000'); const begin=page.getByRole('button',{name:/^Begin again with/}); print('begin ready', await begin.isEnabled());
+const p2=await ctx.newPage(); p2.setDefaultTimeout(5000); const sends=[]; p2.on('response',async r=>{if(/venue\/(submit|prepare)/.test(r.url())&&r.request().method()==='POST'){const q=r.request().postData()||'';sends.push([new URL(r.url()).pathname,r.status(),(q.match(/"(kind|type|action|do|account|standing|run)":"?[^",}]*/g)||[]).slice(0,8),(await r.text().catch(()=>'')).slice(0,160)])}});
+const F=await import(process.cwd()+'/apps/customer/tests/real-app/next-coins.mjs'); const rv=p2.getByRole('button',{name:/^Review\b/,disabled:false});
+if(WHERE==='home'){await p2.goto(base+'/home');await p2.getByRole('button',{name:/^Bitcoin\s*BTC.*Buy$/}).click({timeout:9000});await p2.getByRole('textbox',{name:/^You pay/}).fill('500');}
+else {await p2.goto(base+'/coin/BTC');await p2.getByRole('navigation',{name:'What you can do'}).getByRole('button',{name:SIDE,exact:true}).click({timeout:9000});await p2.waitForTimeout(600);if(SIDE==='Buy')await p2.getByRole('textbox',{name:/^You pay/}).fill('500');}
+await F.allowUntil(p2,rv,new Set()); await rv.click(); const hold=p2.getByRole('button',{name:/^Hold to (buy|long)/i}).last(); await hold.waitFor(); await p2.waitForTimeout(400);
+const say=async()=>(await p2.locator('body').innerText()).replace(/\n+/g,' | '); const free=async()=>(await say()).match(/Free to use \| [^|]+\| [^|]+/)?.[0];
+print('REVIEW ON FIRST ACCOUNT', await free(), await hold.innerText()); await begin.click();
+for(let i=0;i<40;i++){if((await rd('/balances')).some(x=>x.asset==='USDC'&&Number(x.free)===31000))break;await page.waitForTimeout(200);} const t0=Date.now(); const B=await books(); print('SECOND ACCOUNT', brief(B));
+await p2.waitForTimeout(WAIT); print('OLD REVIEW after', Date.now()-t0,'ms', await free(), 'button', await hold.isEnabled({timeout:400}).catch(()=>'gone'));
+await hold.click({delay:1250,timeout:2500}).catch(e=>print('could not hold', String(e).slice(0,90))); await p2.waitForTimeout(2500);
+print('SAID', (await say()).match(/(Another account|Declined|Not sent|Nothing was sent|Refused|Bought|Opened|Receipt|Long BTC|Look again|changed)[^]{0,240}/)?.[0]); const C=await books();
+print('SECOND ACCOUNT AFTER', brief(C), 'fills', C.fills.map(f=>[f.symbol,f.side,f.price,f.amount]), JSON.stringify(B)===JSON.stringify(C)?'SAFE':'ORDER LANDED ON THE OTHER ACCOUNT'); print('sends', sends);
