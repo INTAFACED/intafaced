@@ -1,6 +1,5 @@
 page.setDefaultTimeout(8000);
-await page.unrouteAll({behavior:'ignoreErrors'});
-await page.reload(); await t.draws(10);
-await t.snap('15-reload');
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(page.url()); print(a.slice(0,900));
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(4,20));
+await page.getByRole('button',{name:/On BTC · 1 try/}).click(); await t.draws(12);
+await t.snap('16-idea-again');
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(4,30));
+const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = a.search(/signing|Starting|Let it trade|not started|did not/i); print(a.slice(Math.max(0,i-200), i+600));
