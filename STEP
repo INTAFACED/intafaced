@@ -1,8 +1,0 @@
-globalThis.PR = print; const { l, h } = W; W.seen = [];
-W.refuse = async (x, n, give) => { await x.page.route(/onchain\/v1\/orders$/, W.turn);
-  await W.start(x, 'Buy'); await W.fill(x, /You pay/, give); await kit.wait(2500); await W.tap(x, /^Review/); await x.page.getByRole('button', { name: /^Hold to|Order it again anyway/ }).last().waitFor(); await kit.wait(900); const any = x.page.getByRole('button', { name: /Order it again anyway/ }); if (await any.count()) { print(n, 'first', (await W.has(x)).slice(0, 300)); await any.click(); await kit.wait(1500); } await x.page.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1300 });
-  let was = ''; for (let i = 0; i < 16; i++) { await kit.wait(1500); const s = await W.has(x); if (s !== was) print(n, i * 1.5, s.slice(0, 700)); was = s; if (/Turned down/.test(s)) break; } print(JSON.stringify(W.seen)); W.seen = []; await x.snap(n + '-turned-first');
-  print(n, 'opened anew', await W.page(x, 'for $' + give)); await x.snap(n + '-turned'); print(W.V());
-  if (await x.page.getByRole('button', { name: /^Make certain/ }).count()) { await W.tap(x, /^Make certain/); let w = ''; for (let i = 0; i < 14; i++) { await kit.wait(1500); const s = await W.has(x); if (s !== w) print(n, 'ruling', i * 1.5, s.slice(0, 700)); w = s; } await x.snap(n + '-ruled'); }
-  print(W.V()); await W.now(n); };
-await W.refuse(h, 'p', '26');
