@@ -1,6 +1,5 @@
 const l = await open('laptop'); const p = l.page;
-await l.snap('laptop-protected2');
+await p.getByRole('button',{name:'Close',exact:true}).first().click({timeout:8000}).catch(e=>print('close',e.message.slice(0,80))); await p.waitForTimeout(2000);
 await p.getByText('$150 is protected').last().click({timeout:8000}); await p.waitForTimeout(6000);
 await l.snap('laptop-protected3');
-print(await p.getByRole('button',{name:'Send back'}).count(), await p.getByRole('button',{name:/Send back/}).count());
-print((await p.locator('body').innerText()).replace(/\n+/g,' | ').split('$150 is protected').slice(1).join(' ## ').slice(0,900));
+print(await p.getByRole('button',{name:/Send back/}).count());
