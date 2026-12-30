@@ -1,5 +1,6 @@
-await t.go('/desk').catch(e=>print(e.message));
-await page.waitForTimeout(3000);
+await page.getByRole('link',{name:'Desk',exact:true}).or(page.getByRole('button',{name:'Desk',exact:true})).first().click();
+await page.waitForTimeout(4000);
 print(page.url().replace(/https?:\/\/[^/]+/,''));
-print(await page.locator('body').innerText().then(s=>s.slice(0,2500)));
+print(await page.locator('body').innerText().then(s=>s.slice(0,1500)));
+print(await page.getByRole('button').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText).trim().replace(/\s+/g,' ').slice(0,30)+(e.getAttribute('aria-pressed')==='true'?'*':'')).join(' | ')));
 await t.snap('desk');
