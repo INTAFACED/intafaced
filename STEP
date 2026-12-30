@@ -1,15 +1,3 @@
-globalThis.fresh = async () => { await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000); await page.goto('https://app.local-test.invalid/coin/ETH'); await page.waitForTimeout(6000); };
-await globalThis.fresh();
-await page.getByRole('button', { name: 'Buy', exact: true }).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('tab', { name: 'From my wallet' }).click(); await page.waitForTimeout(2000);
-await page.getByRole('tab', { name: 'Regularly' }).click(); await page.waitForTimeout(1500);
-await page.getByRole('textbox', { name: /You pay/ }).fill('100'); await page.waitForTimeout(3000);
-print((await globalThis.right()).split('You pay')[1]);
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(5000);
-print(await globalThis.right());
-await t.snap('repeat-review');
-globalThis.log.length = 0;
-await globalThis.hold(/^Hold to/);
-await page.waitForTimeout(45000);
-print(await globalThis.right());
-await t.snap('repeat-placed');
+await t.go('/money').catch(()=>{}); await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(9000);
+let s = await page.locator('body').innerText(); print(s.slice(s.indexOf('From your wallet')));
+const j = JSON.parse(globalThis.seenViews.at(-1)); print(j.balances.map(b=>[b.wallet,b.allowedForOrders,b.neededForOrders,b.allowedForPlans,b.neededForPlans]), j.orders.map(o=>[o.kind,o.state,o.sellAmount,o.atLeast,o.fill?.sold,o.fill?.bought]), j.plans);
