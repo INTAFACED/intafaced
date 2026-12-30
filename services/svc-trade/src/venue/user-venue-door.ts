@@ -3905,7 +3905,13 @@ export class UserVenueDoor {
     readonly prefetched?: PrefetchedRiskRecords | null | undefined;
   }): Promise<RiskAdmitted> {
     const { principal, venue, account, intent, caller } = check;
-    if (caller?.agentAccount) return new RiskAdmitted([]);
+    if (caller?.agentAccount) {
+      // An assistant and an own agent trade on accounts of their own. Where a day counts for the whole person, it counts for them too.
+      const { dailyLoss, strategyRuns } = this.deps;
+      if (!strategyRuns || !dailyLoss) return new RiskAdmitted([]);
+      const kindOf = (symbol: string) => this.marketKind(venue, symbol);
+      return new RiskAdmitted(await dailyLoss.admit({ principal, venue, account, intent, kindOf }));
+    }
     const prefetched = check.prefetched !== undefined ? check.prefetched : await this.prefetchRiskGuards(check);
     if (prefetched === null) return new RiskAdmitted([]);
     const ask = { principal, venue, account, intent, kindOf: (symbol: string) => this.marketKind(venue, symbol) };
