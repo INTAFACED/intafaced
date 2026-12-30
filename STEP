@@ -1,5 +1,3 @@
 globalThis.P = print;
-const c = await Q.one('phone', 'c'); Q.c = c; Q.whoc = kit.freshTester(); await Q.at(c, Q.urls[3]); await c.page.reload(); await kit.settlePage(c.page); await kit.wait(1000); P('reloaded at the door', await Q.kept(c));
-await c.page.getByRole('button', { name: 'Look around without signing in' }).tap(); await kit.wait(1500); P('phone looks around', await Q.kept(c), await Q.top(c)); await c.snap('around'); P(await kit.pressable(c.page));
-await c.page.goto(Q.urls[3]); await kit.settlePage(c.page); await c.page.reload(); await kit.settlePage(c.page); await kit.wait(800); if (!/login/.test(c.page.url())) await c.page.goto(kit.PUBLIC + '/login?redirect=/money'); await kit.wait(1500);
-await Q.join(c, Q.whoc); await Q.sees(c, 'phone-joined'); await c.page.getByRole('button', { name: /^Take \$1/ }).last().waitFor({ timeout: 30000 }).then(() => P('the press came by itself'), () => P('no press')); await c.page.getByRole('button', { name: /^Take \$1/ }).last().tap(); await kit.wait(9000); P('taken', (await Q.top(c)).slice(0, 120));
+const { c } = Q; await Q.quit(c); P('out', await Q.kept(c)); await Q.at(c, Q.urls[4]); await Q.pass(c, Q.whoc); await Q.sees(c, 'phone-in');
+await Q.quit(c); P('c went', new URL(c.page.url()).pathname, await Q.kept(c)); await c.page.goto(kit.PUBLIC + '/login?redirect=/money'); await kit.settlePage(c.page); await kit.wait(1000); await Q.pass(c, Q.whob); await Q.sees(c, 'phone-other');
