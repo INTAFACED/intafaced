@@ -1,2 +1,3 @@
-const b = globalThis.__b.page; await b.bringToFront(); await b.getByRole('button',{name:'Say no',exact:true}).last().click(); await kit.wait(5000); print('B: ' + await globalThis.__room(b));
-await page.bringToFront(); await kit.wait(9000); print('A: ' + await globalThis.__room(page)); await t.snap('split-no');
+await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(1500);
+await page.getByRole('button',{name:/every week Next.*\$5\.00/}).first().click(); await kit.wait(2500); print('REPEAT: ' + await globalThis.__room(page));
+print((await page.locator('button:visible').allInnerTexts()).filter(x=>/stop|back|hold/i.test(x)).join(' | ').replace(/\s+/g,' '));
