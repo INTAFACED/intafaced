@@ -11,8 +11,9 @@
   & .legend.lane{top:auto;flex-direction:row}
   & .legend>div:not([popover]),& .legend.lane{display:flex;align-items:center;height:18px;gap:2px;pointer-events:none}
   & .legend button{pointer-events:auto;height:18px;padding:0 5px;gap:7px;color:var(--soft)}
-  & .legend [aria-label^="Remove "]{opacity:0;width:18px;padding:0}
-  & .legend>div:hover [aria-label^="Remove "],& .legend.lane:hover [aria-label^="Remove "],& .legend [aria-label^="Remove "]:focus-visible{opacity:1}
+  & .legend [aria-label^="Remove "]{opacity:var(--show-remove,0);width:18px;padding:0}
+  & .legend>div:hover,& .legend.lane:hover{--show-remove:1}
+  & .legend [aria-label^="Remove "]:focus-visible{opacity:1}
   & .legend [popover]{pointer-events:auto;font-size:var(--body)}
   & .legend .off{color:var(--dim);text-decoration:line-through}
   & .tools .intervals{display:flex;align-items:center;gap:1px;padding:0 6px;position:relative}

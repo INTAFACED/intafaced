@@ -111,7 +111,7 @@
   }
   @media (hover: hover) {
     &:hover,
-    button:hover & {
+    button:hover &:where(em) {
       border-color: rgba(var(--bi), 0.62);
     }
   }

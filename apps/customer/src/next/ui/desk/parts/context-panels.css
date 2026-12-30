@@ -9,8 +9,8 @@
  & .volBins, & .relativeLines {position:relative;flex:1; min-height:36px;border-bottom:1px solid var(--edge);background:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 25%);}
  & .volBins {display:flex;gap:3px;}
  & .volBins span{flex:1;display:flex;align-items:flex-end}
- & .volBins i {display:block;width:100%;opacity:.68;min-height:1px;}
- & .volBins span:hover i {opacity:1;}
+ & .volBins i {display:block;width:100%;opacity:var(--bin-opacity,.68);min-height:1px;}
+ & .volBins span:hover {--bin-opacity:1;}
  & .meanLine {position:absolute;inset-inline:0;border-top:1px dashed var(--soft);pointer-events:none}
  & .relativeLines svg {position:absolute;width:calc(100% - 64px);height:100%;}
  & .zeroLine {stroke:var(--dim);stroke-width:1;stroke-dasharray:3 3;vector-effect:non-scaling-stroke;}

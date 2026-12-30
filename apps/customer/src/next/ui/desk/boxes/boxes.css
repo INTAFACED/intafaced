@@ -669,9 +669,14 @@
   .chart
   .tools
   > :is(button, span, div):not(.boxMark, .boxTabs, .intervals, .boxMore) {
-  opacity: 0;
+  opacity: var(--chart-tools, 0);
   transition: opacity 0.12s;
 }
-.summit .boxes > .box:not([data-box='chart1']) .chart:is(:hover, :focus-within) .tools > :is(button, span, div) {
+/* When Search takes the pointer, only the toolbars need to respond. A hover rule ending in
+   button, span or div makes the browser reconsider those elements across the entire desk. */
+.summit .boxes > .box:not([data-box='chart1']) .chart:is(:hover, :focus-within) .tools {
+  --chart-tools: 1;
+}
+.summit .boxes > .box:not([data-box='chart1']) .chart:is(:hover, :focus-within) .tools > .boxMore {
   opacity: 1;
 }

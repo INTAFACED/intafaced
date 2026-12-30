@@ -655,6 +655,116 @@ describe('two tickets that go to another market together', () => {
     expectOwn();
   });
 
+  describe('and one is chosen for the pressed price', () => {
+    /** As a mouse does it: the press, the keyboard's place, and then the click. */
+    const point = async (el: Element, to = 0) => {
+      await act(async () => void el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 0 })));
+      if (el instanceof HTMLInputElement) await act(async () => el.focus());
+      await act(async () => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: to })));
+    };
+    const key = async (el: Element, name: string) => {
+      const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+      await act(async () => void el.dispatchEvent(event));
+      return event;
+    };
+    const limits = () => [field('Limit price')!.value, field('Limit price', twin())!.value];
+    const question = () => at('.notice')?.textContent ?? null;
+    beforeEach(async () => {
+      await click(button('limit', main()));
+      await type('Limit price', '46000');
+      await click(button('limit', twin()));
+      await type('Limit price', '51500', twin());
+      await press('BTC');
+      expect(question()).toContain('Choose the BTC-PERP ticket for 59,000');
+      expect(limits()).toEqual(['46000', '51500']);
+    });
+
+    // Catches: a press into a ticket that only closes the question, so that the price has to be typed by hand (#20698).
+    it.each(['Limit price', 'Size'])('a press into its %s takes it, and the other stays as it was', async (label) => {
+      const pressed = field(label, twin())!;
+      await point(pressed);
+      expect(limits()).toEqual(['46000', '59000']);
+      expectOwn();
+      expect(question()).toBeNull();
+      // Whoever goes on typing types where they pressed.
+      expect(document.activeElement).toBe(pressed);
+      // One answer: a press into the other one afterwards takes nothing.
+      await point(field('Limit price')!);
+      expect(limits()).toEqual(['46000', '59000']);
+    });
+
+    it('a press beside its fields takes it too, and the size has the keyboard', async () => {
+      await point(main().querySelector('form')!);
+      expect(limits()).toEqual(['59000', '51500']);
+      expect(document.activeElement).toBe(field('Size'));
+    });
+
+    it('its own buttons still do what they say', async () => {
+      await point(button('Sell / Short', main())!);
+      expect(limits()).toEqual(['59000', '51500']);
+      expect(side()).toBe('Sell / Short');
+    });
+
+    // Catches: a review with a price that wasn't in the ticket when its button was pressed.
+    it('a press on Review reviews the order as it stood', async () => {
+      await point(main().querySelector('.orderAction [type=submit]')!);
+      await act(async () => vi.waitFor(() => expect(at('[data-review]')).not.toBeNull()));
+      expect(JSON.parse(at('[data-review]')!.dataset['review']!)).toMatchObject({ price: '46000' });
+      expect(question()).toBeNull();
+    });
+
+    it('from the keyboard, going past a ticket chooses nothing, and Enter chooses without a review', async () => {
+      await key(field('Size')!, 'Tab');
+      await act(async () => field('Size')!.focus());
+      await act(async () => field('Size', twin())!.focus());
+      expect(limits()).toEqual(['46000', '51500']);
+      expect(question()).toContain('Choose the BTC-PERP ticket');
+      const enter = await key(field('Size', twin())!, 'Enter');
+      expect(enter.defaultPrevented).toBe(true);
+      expect(limits()).toEqual(['46000', '59000']);
+      expect(at('[data-review]')).toBeNull();
+      expect((await key(field('Size', twin())!, 'Enter')).defaultPrevented).toBe(false);
+    });
+
+    it.each(['press', 'letter', 'dismissal', 'drag'])('is forgotten after a %s that chooses none', async (way) => {
+      if (way === 'press') await point(at('[data-warn]')!);
+      else if (way === 'letter') await key(field('Size')!, '5');
+      else if (way === 'drag') await point(field('Limit price')!, 40);
+      else await point(at('.notice button')!);
+      expect(question() ?? '').not.toContain('Choose');
+      await point(field('Limit price')!);
+      expect(limits()).toEqual(['46000', '51500']);
+    });
+
+    // Catches: two tickets behind tabs, where the press that shows one of them already throws the price away.
+    it('waits while somebody opens the tab a ticket is behind', async () => {
+      const tab = document.createElement('button');
+      tab.dataset.tab = 'ticket2';
+      document.querySelector('.workArea')!.append(tab);
+      await point(tab);
+      expect(question()).toContain('Choose the BTC-PERP ticket for 59,000');
+      await point(field('Size', twin())!);
+      expect(limits()).toEqual(['46000', '59000']);
+    });
+
+    it('a newer price takes its place', async () => {
+      await point(at('[data-press="BTC"]')!);
+      expect(question()).toContain('Choose the BTC-PERP ticket for 59,000');
+      await point(field('Limit price')!);
+      expect(limits()).toEqual(['59000', '51500']);
+    });
+
+    // Catches: a price that somebody pressed waiting for whoever comes next.
+    it('goes with the account it was pressed in', async () => {
+      await act(async () => who.set(known(partial<Who>({ as: 'person', name: 'OTHER TEST', blocked: null }))));
+      await turn();
+      expect(question()).toBeNull();
+      await click(button('limit', main()));
+      await point(field('Limit price')!);
+      expect(field('Limit price')!.value).not.toBe('59000');
+    });
+  });
+
   it('a confirmed market change with two followers chooses no order for the price or side', async () => {
     await list('ETH');
     await click(button('limit', main()));
@@ -672,6 +782,10 @@ describe('two tickets that go to another market together', () => {
     expect(at('.notice')?.textContent).toContain('Choose the ETH-PERP ticket');
     expect([field('Limit price')!.value, field('Limit price', twin())!.value]).toEqual(['2900', '3100']);
     expect(side()).toBe('Buy / Long');
+    // The side that was pressed goes to the same ticket as its price.
+    await click(field('Size'));
+    expect([field('Limit price')!.value, field('Limit price', twin())!.value]).toEqual(['3060', '3100']);
+    expect([side(), side(twin())]).toEqual(['Sell / Short', 'Buy / Long']);
     await list('BTC');
     expectOwn();
   });

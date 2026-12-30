@@ -52,8 +52,12 @@ describe('plain words', () => {
     ['the RSI is below 30 and Whales buy 5% of supply, stop 4%', 'Whales buy 5% of supply'],
     [
       'the RSI is below 30 and the vibes on crypto Twitter are really very good today, stop 4%',
-      'vibes on crypto Twitter are really very good today',
+      'the vibes on crypto Twitter are really very good today',
     ],
+    ['the RSI is below 30 and smart money is buying the dip, stop 4%', 'smart money is buying the dip'],
+    ['the RSI is below 30 and open interest is rising fast, stop 4%', 'open interest is rising fast'],
+    ['the RSI is below 30 and the order book looks thick, stop 4%', 'the order book looks thick'],
+    ['the RSI is below 30 and whales buy SOL like mad, stop 4%', 'whales buy SOL like mad'],
   ])('quote only what could not be read, so that an answer can take its place: %s', (when, quote) => {
     const text = `Buy SOL when ${when}`;
     expect(refusal(() => words(text)).problems).toEqual([{ line: 1, text: quote, why: expect.any(String) }]);

@@ -21,10 +21,21 @@ export interface IdeaReads {
   readonly list: (user: string, often: boolean) => Store<Reading<{ readonly runs: readonly Run[] }>>;
   /** What one of them really did. */
   readonly result: (user: string, run: Pick<Run, 'runId' | 'state'>) => Store<Reading<Result>>;
+  /** Asks now whether somebody who had none has one, and not at the next turn. */
+  readonly again?: (user: string) => void;
 }
 let reads: IdeaReads | null = null;
 /** Said once, where the page is put together (`live/index.ts`). */
 export const asksIdeas = (one: IdeaReads | null): void => void (reads = one);
+
+/**
+ * Money left the trading account, or came there, and no list says why: it can have gone to an idea that was started on their phone. That is asked once a
+ * minute here, and until then the money would be in no sum and "what's open" would say nothing.
+ */
+export const asksIdeasNow = (): void => {
+  const user = userId.read();
+  if (user !== null) reads?.again?.(user);
+};
 
 /** The accounts this browser last knew of. Somebody without one must not wait for this read, nor hear that it failed. */
 const memory = createPlaceMemory('ideas-at');
@@ -197,7 +208,7 @@ export function countsIdeas(part: AlonePart): AlonePart {
       money.ends(end.is === 'trades');
       return end;
     },
-    async bringBack(id) {
+    async bringBack(id, closes) {
       const user = userId.read();
       const run =
         user === null
@@ -207,10 +218,10 @@ export function countsIdeas(part: AlonePart): AlonePart {
               .read()
               .data?.runs.find((one) => one.runId === id);
       const worth = dec(run?.made?.worth ?? run?.worth);
-      if (worth === null || worth <= ZERO) return part.bringBack(id);
+      if (worth === null || worth <= ZERO) return part.bringBack(id, closes);
       const money = moves(`idea-out:${id}:${Date.now()}`, { from: 'ideas', to: 'trading', amount: str(worth) });
       money.leaves();
-      const end = await part.bringBack(id);
+      const end = await part.bringBack(id, closes);
       money.ends(end.ok);
       return end;
     },

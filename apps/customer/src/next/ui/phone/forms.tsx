@@ -1609,9 +1609,7 @@ export function MarginForm({
     adds = f.way === 'add',
     then = ends.after ?? ends.now,
     line = then.at,
-    [touched, touch] = useState(!!amount),
-    // By its word: what a pick comes to moves with the price, and the amount in the field stays as it was pressed.
-    [picked, choose] = useState<{ word: string; amount: string } | null>(null);
+    [touched, touch] = useState(!!amount);
   const lines = useMemo<readonly Mark[]>(
     () => [...all, ...(line ? [{ price: line, word: 'Liquidation', kind: 'new' as const }] : [])],
     [all, line],
@@ -1657,12 +1655,11 @@ export function MarginForm({
             f.set(t);
           }}
           share={null}
-          fills={picked && picked.amount === f.text ? picked.word : null}
-          pick={(x, word) => {
-            choose(x && word ? { word, amount: x } : null);
-            if (!x) return;
+          fills={f.picked}
+          pick={(_, word) => {
+            if (!word) return;
             touch(true);
-            f.set(x);
+            f.pick(word);
           }}
           shares={f.picks}
           wrong={trouble?.weight === 'stops' && touched ? plain(trouble.words) : null}

@@ -143,16 +143,32 @@ export function Start({
   /** A thumb types slowly, so every amount has a few to press. */
   phone?: boolean;
 }): JSX.Element | null {
-  const { form, know, begun, room, waits, wrong, means, far, wants, ready, missing, set, candle, bigger, knows, go, at } = alone.form(
-      test,
-      knowOf(result, known(lab.rows) ?? []),
-      result.start,
-    ),
+  const {
+      form,
+      know,
+      begun,
+      room,
+      waits,
+      wrong,
+      means,
+      far,
+      wants,
+      ready,
+      missing,
+      set,
+      candle,
+      bigger,
+      knows,
+      beside,
+      more,
+      another,
+      go,
+      at,
+    } = alone.form(test, knowOf(result, known(lab.rows) ?? []), result.start),
     busy = alone.busy === at,
     typed = form?.typed,
-    // Begun in another tab or on another device since this form was opened.
-    stands = alone.of(test.id),
-    other = !begun && stands?.state === 'running' && stands.id !== form?.id ? stands : null,
+    // Begun here before, or in another tab or on another device since this form was opened.
+    first = beside.find((one) => one.state === 'running') ?? beside[0],
     left = test.asRun?.open ?? [],
     tested = test.asRun?.each ? `Its test used ${dollars(test.asRun.each)} of ${dollars(result.start)}.` : '',
     one = means ? lossOf(means.each, test) : null,
@@ -186,6 +202,26 @@ export function Start({
       }}
     >
       <section>
+        {first ? (
+          <div className="alone-asks">
+            <span role="status">
+              <b>
+                {first.state === 'running'
+                  ? `This idea already trades by itself${first.began ? ` since ${when(first.began)}` : ''}.`
+                  : 'You began this already, and it waits for your wallet.'}
+              </b>{' '}
+              Another one trades beside it, with money of its own.
+            </span>
+            <span className="picks">
+              <button type="button" disabled={busy} onClick={() => alone.look({ is: 'run', id: first.id })}>
+                See {first.state === 'running' ? 'how it does' : 'it'}
+              </button>
+              <button type="button" aria-pressed={more} disabled={busy} onClick={another}>
+                I want another one
+              </button>
+            </span>
+          </div>
+        ) : null}
         {know ? (
           <div className={know.heavy ? 'alone-asks heavy' : 'alone-asks'}>
             <h3>What its test found</h3>
@@ -267,12 +303,6 @@ export function Start({
       </section>
       <section>
         <h3>What that means</h3>
-        {other ? (
-          <p className="alone-waits">
-            <b>This idea already trades by itself{other.began ? ` since ${when(other.began)}` : ''}.</b> What you start here is a second
-            one, with money of its own.
-          </p>
-        ) : null}
         {waits ? (
           <p className="alone-waits">
             <b>You reached your own limit for today.</b> You can start it now, but it opens nothing before{' '}
@@ -336,7 +366,7 @@ export function Start({
       </section>
       <footer>
         <button type="submit" className="press" disabled={!ready || alone.busy !== null} aria-busy={busy}>
-          {busy ? (alone.step ? 'Waiting for your wallet' : 'Starting it') : begun ? 'Go on' : 'Let it trade'}
+          {busy ? (alone.step ? 'Waiting for your wallet' : 'Starting it') : begun ? 'Go on' : first ? 'Start another one' : 'Let it trade'}
         </button>
         {begun ? (
           <button type="button" className="press quiet" disabled={alone.busy !== null} onClick={() => alone.stop(form.id, true)}>
@@ -682,7 +712,7 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
           className="press"
           disabled={alone.busy !== null}
           aria-busy={alone.busy === back}
-          onClick={() => alone.bringBack(run.id)}
+          onClick={() => alone.bringBack(run.id, true)}
         >
           {alone.busy === back ? 'Waiting for your wallet' : 'Close its trade and bring its money back'}
         </button>
@@ -715,7 +745,9 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
   }
   const { test } = run,
     goesOn = run.state === 'waiting' && test !== null && alone.begun(test),
-    renews = run.permission?.renews === true;
+    renews = run.permission?.renews === true,
+    // It can close nothing any more, so a press that only stops it would leave its trade open.
+    byWallet = run.permission?.over === true && holds;
   return (
     <>
       {run.permission && renews ? (
@@ -746,10 +778,20 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
         type="button"
         className={goesOn || renews ? 'press quiet' : 'press'}
         disabled={alone.busy !== null}
-        aria-busy={busy}
-        onClick={() => alone.stop(run.id, true)}
+        aria-busy={busy || alone.busy === back}
+        onClick={() => (byWallet ? alone.stopWithWallet(run.id) : alone.stop(run.id, true))}
       >
-        {busy ? 'Stopping it' : holds ? 'Stop it and close' : run.state === 'waiting' ? 'Take it back' : 'Stop it'}
+        {busy
+          ? 'Stopping it'
+          : alone.busy === back
+            ? 'Waiting for your wallet'
+            : byWallet
+              ? 'Stop it and close with your wallet'
+              : holds
+                ? 'Stop it and close'
+                : run.state === 'waiting'
+                  ? 'Take it back'
+                  : 'Stop it'}
       </button>
       {holds && !busy ? (
         <button type="button" className="press quiet" disabled={alone.busy !== null} onClick={() => alone.stop(run.id, false)}>
@@ -845,6 +887,7 @@ export function AloneList({ alone, most = 4, stops = true }: { alone: Alone; mos
 }
 
 const short = (wallet: string): string => `${wallet.slice(0, 6)}…${wallet.slice(-4)}`;
+const shortly = (name: string): string => (name.length > 24 ? `${name.slice(0, 23).trimEnd()}…` : name);
 /** One press stops what we can stop. What only a wallet can end stands under it, with its own button, and nothing here says "off" before both sides do. */
 export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.Element {
   const now = known(alone.now),
@@ -853,6 +896,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
     busy = alone.busy === 'all',
     walletBusy = alone.busy === 'wallet',
     wallet = plug.fromWallet;
+  const isVisitor = known(useLive(plug.who ?? NOT_YET))?.as === 'visitor';
   useLanding(alone.busy);
   // What the wallet signs is made from these, and they are read only while somebody looks at them.
   useLive(wallet?.now ?? NOT_YET);
@@ -885,11 +929,14 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
           {busy ? 'Stopping everything…' : alone.now.is === 'loading' ? 'Looking…' : 'This can’t be checked right now.'}
         </h2>
         <p>{why}</p>
-        {alone.now.is === 'loading' ? stops(true, true) : null}
+        {/* A visitor has nothing to stop. Anybody else keeps the button, also while nobody can say what trades. */}
+        {isVisitor ? null : stops(true, true)}
         <Said alone={alone} at="all" />
       </div>
     );
-  const kept = keptOf(alone.list ?? []),
+  const theirs = now.acts.filter((one) => one.state === 'needs'),
+    // The two lists are read one after the other, so one of them can say it a moment before the other.
+    kept = keptOf(alone.list ?? []).filter(({ id }) => !now.acts.some((one) => one.id === id)),
     lines = [
       ...[...namedOf(now, alone.list ?? []), ...kept].map((one) => ({
         key: one.id,
@@ -922,21 +969,23 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
             ? now.stays.length
               ? 'What stays trades by itself once its price comes. You end it in Money, under “From your wallet”.'
               : 'Nothing of yours trades or pays by itself.'
-            : now.tradesNothing
-              ? now.pays.length
-                ? `${now.pays.length === 1 ? 'A payment that repeats goes' : 'Payments that repeat go'} on.`
-                : 'Whether a payment of yours repeats can’t be checked right now.'
-              : pressed && !busy && !may && now.wallets.length
-                ? 'What we can stop is stopped. The rest is in your own wallet, and only that wallet can end it.'
-                : now.unread.length
-                  ? 'Something of yours may still trade where nothing could be read. We keep asking.'
-                  : leaving
-                    ? leaving.says
-                    : may
-                      ? 'One press stops all that we can stop. It ends for good and doesn’t come back by itself.'
-                      : now.wallets.length
-                        ? 'It is in your own wallet, so only that wallet can end it.'
-                        : 'It opens nothing any more. This page says so as soon as the last of it is closed.'}
+            : now.tradesNothing && theirs.length
+              ? 'The permission to trade there is gone, so nobody can close it for you until you sign once. A stop at the exchange still works.'
+              : now.tradesNothing
+                ? now.pays.length
+                  ? `${now.pays.length === 1 ? 'A payment that repeats goes' : 'Payments that repeat go'} on.`
+                  : 'Whether a payment of yours repeats can’t be checked right now.'
+                : pressed && !busy && !may && now.wallets.length
+                  ? 'What we can stop is stopped. The rest is in your own wallet, and only that wallet can end it.'
+                  : now.unread.length
+                    ? 'Something of yours may still trade where nothing could be read. We keep asking.'
+                    : leaving
+                      ? leaving.says
+                      : may
+                        ? 'One press stops all that we can stop. It ends for good and doesn’t come back by itself.'
+                        : now.wallets.length
+                          ? 'It is in your own wallet, so only that wallet can end it.'
+                          : 'It opens nothing any more. This page says so as soon as the last of it is closed.'}
         </p>
         {may ? (
           stops(holds || leaving?.closes === true, holds && !leaving)
@@ -947,7 +996,24 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
             </button>
           </p>
         ) : null}
+        {/* Beside something that still trades, the first press is the one that stops that. */}
+        {theirs.map((one) => (
+          <p key={one.id} className="picks">
+            <button
+              type="button"
+              className={may ? 'press quiet' : 'press'}
+              disabled={alone.busy !== null}
+              aria-busy={alone.busy === `back:${one.id}`}
+              onClick={() => alone.bringBack(one.id, true)}
+            >
+              {alone.busy === `back:${one.id}`
+                ? 'Waiting for your wallet'
+                : `Close ${(may || theirs.length > 1) && one.name ? `“${shortly(one.name)}”` : 'it'} with your wallet and bring its money back`}
+            </button>
+          </p>
+        ))}
         <Said alone={alone} at="all" />
+        {alone.said?.at.startsWith('back:') ? <Said alone={alone} at={alone.said.at} /> : null}
       </div>
       {lines.length || now.unread.length ? (
         <ul className="alone-kinds">
