@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(8000);
-const x=(await page.locator('body').innerText()); const i=x.indexOf('From my wallet'); print(x.slice(Math.max(0,i-200),i+2500)); await t.snap('gh-review');
+const x=(await page.locator('body').innerText()); const i=x.indexOf('Buy ETH for $50'); print(x.slice(i+350,i+2200));
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim().replace(/\n/g,' ')).filter(s=>s.length&&s.length<60).slice(-10).join(' | ')));
