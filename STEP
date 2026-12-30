@@ -1,4 +1,13 @@
 page.setDefaultTimeout(10000);
-await page.waitForTimeout(40000);
-print((await page.locator('[role=status]').allInnerTexts()).join(' | ').replace(/\n+/g,' / '));
-print((await page.locator('body').innerText()).slice(150,800).replace(/\n+/g,' / '));
+t = await home('phone'); page = t.page;
+await page.goto(new URL('/follow', page.url()).href);
+await page.waitForTimeout(3500);
+await page.getByPlaceholder(/trader’s public address/).fill('0xdfc24b077bc1425ad1dea75bcb6f8158e10df303');
+await page.getByRole('button', { name: 'Look', exact: true }).click();
+await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).slice(0,600).replace(/\n+/g,' / '));
+await t.snap('phone-follow-wait');
+await page.goto(new URL('/lab', page.url()).href);
+await page.waitForTimeout(6000);
+print((await page.locator('main.lab').innerText()).slice(-1500).replace(/\n+/g,' / '));
+await t.snap('phone-lab-result');
