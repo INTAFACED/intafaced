@@ -1,3 +1,1 @@
-const p = t.page; let last=''; for (let i=0;i<20;i++){ const x = await txt(p, '.fo-looks'); if (x!==last) {print(secs(), x); last=x;} await kit.wait(5000);} 
-for (const i of [0,1,2]) { await p.locator('.fo-mine button').nth(i).click(); await kit.wait(1800); print(i, (await txt(p, '.fo-hero')).slice(60, 420)); }
-print(await p.evaluate(async()=>{const r=await fetch('/api/follow/v1/looks'); return r.status}));
+print(secs(), await txt(t.page, '.fo-looks'));
