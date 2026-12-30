@@ -1,7 +1,8 @@
-t = await open('phone'); page = t.page;
-await page.getByRole('button',{name:'10%'}).last().click();
-await page.waitForTimeout(2000);
-print((await page.getByRole('button').allInnerTexts()).slice(-6));
-const txt = await page.locator('body').innerText();
-print(txt.slice(-900));
-await t.snap('phone-target-changed');
+await page.getByRole('button',{name:'Go back'}).first().click().catch(()=>{});
+print(await t.close('BTC').catch(e=>String(e.message).slice(0,500)));
+await page.getByRole('button',{name:'Dismiss'}).first().click().catch(()=>{});
+await t.go('/lab').catch(e=>print(String(e.message).slice(0,300)));
+await page.waitForTimeout(3000);
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('lab');
