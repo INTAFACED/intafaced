@@ -1,13 +1,6 @@
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(7000);
-await page.getByRole('button', { name: /^Pay somebody/ }).first().click();
-await page.getByRole('button', { name: 'By link' }).click();
-await page.getByRole('textbox', { name: /In the link/ }).fill('10');
-await page.getByRole('button', { name: /^Review/ }).last().click();
-await page.waitForTimeout(1500);
-const r = await page.getByRole('button', { name: /Hold to make the link/ }).boundingBox();
-await page.mouse.move(r.x + r.width/2, r.y + r.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(20000);
 const b = page.context().pages().at(-1);
-await b.goto(new URL('/money', page.url()).href); await b.waitForTimeout(8000);
-print((await b.locator('button:visible').allTextContents()).filter(s => /link|collect|10/i.test(s)));
-print((await b.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').match(/Between you and others.{0,300}/)?.[0]);
+await b.getByRole('button', { name: /Sent to your link.*10\.00/ }).first().click(); await b.waitForTimeout(3000);
+print('A buttons', (await page.locator('button:visible').allTextContents()).filter(s => /take|copy|back/i.test(s)));
+print('B buttons', (await b.locator('button:visible').allTextContents()).filter(s => /take|copy|back/i.test(s)));
+await b.screenshot();
+print((await b.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(-700));
