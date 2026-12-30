@@ -9,13 +9,6 @@ const look = async (tag) => { p = await home('laptop'); pg = p.page; await pg.wa
   const hold = pg.getByRole('button',{name:/^Hold to long/}).last();
   print(tag, 'TICKET: hold button', await hold.count(), 'enabled', (await hold.count()) ? await hold.isEnabled() : '-', '|', (await body()).match(/(You lost|Day limit|Daily limit|New trades).{0,120}/)?.[0]);
   await p.snap(tag+'-ticket'); };
-const begin = async () => { await cmd('begin again'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(6000); await pg.getByRole('radio',{name:'$10,000',exact:true}).click(); await pg.getByRole('button',{name:'Begin again with $10,000',exact:true}).click(); await pg.waitForTimeout(8000); print('ROOM:', (await body()).match(/(You begin|You have ).{0,200}/)?.[0]); };
-// A: a small trade, then put aside while no limit was ever set
-print(await p.long('BTC', 100)); await pg.waitForTimeout(2000); print(await p.close('BTC', {}));
 await pg.keyboard.press('Escape'); await pg.waitForTimeout(800);
-await begin();
-p = await home('laptop'); pg = p.page; await pg.waitForTimeout(3000);
-await cmd('day limit 20'); await pg.getByRole('button',{name:/^Review/}).first().click(); await pg.waitForTimeout(1500); await pg.getByRole('button',{name:/^Set it/}).first().click(); await pg.waitForTimeout(3000);
-print(await p.long('BTC', 40000, { leverage: 10 })); await pg.waitForTimeout(2000); print(await p.close('BTC', {}));
-await pg.waitForTimeout(5000); await pg.keyboard.press('Escape'); await pg.waitForTimeout(800);
-await look('g-B-reached');
+await bring(/^Bring back the account with/);
+await look('g-A-back');
