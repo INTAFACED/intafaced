@@ -147,6 +147,11 @@ const timed = <A extends unknown[], R>(name: string, f: (...a: A) => R): ((...a:
   deep.push(name);
   try { return f(...a); } finally { deep.pop(); const d = Number(process.hrtime.bigint() - t) / 1e6; const e = (TT[name] ??= [0, 0]); e[0]++; if (!deep.includes(name)) e[1] += d; }
 };
+const timedA = <A extends unknown[], R>(name: string, f: (...a: A) => Promise<R>): ((...a: A) => Promise<R>) => async (...a) => {
+  const t = process.hrtime.bigint(), out = deep.includes(name) ? null : name;
+  if (out) deep.push(name);
+  try { return await f(...a); } finally { if (out) { deep.splice(deep.lastIndexOf(name), 1); const e = (TT[name] ??= [0, 0]); e[0]++; e[1] += Number(process.hrtime.bigint() - t) / 1e6; } }
+};
 const NOW = Date.UTC(2026, 11, 24, 12),
   HOUR = 3_600_000;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -2463,23 +2468,25 @@ const chosenOf = (b: Element): string | null =>
   b.getAttribute('aria-selected') ?? b.getAttribute('aria-checked') ?? b.getAttribute('aria-pressed');
 const typed = (): string => (found(box, 'input,textarea,select') as HTMLInputElement[]).map((i) => i.value).join('|');
 /** Whether anything on the screen became something else through it. What stands in a field stands in its attribute too. */
-async function changes(act: () => Promise<unknown>): Promise<boolean> {
+const changes = timedA('changes', changes0) as typeof changes0;
+async function changes0(act: () => Promise<unknown>): Promise<boolean> {
   look();
   moved = false;
   await act();
   look();
   return moved;
 }
-const settle = async (): Promise<void> => {
+const settle = timedA('settle', async (): Promise<void> => {
   await act(async () => void vi.advanceTimersByTime(400));
   // What the app fetches takes its turn, though it is here already.
   for (let i = 0; i < 5000 && /Opening…/.test(box.textContent!); i++) await act(() => new Promise((then) => setImmediate(then)));
-};
-const show = async (el: JSX.Element): Promise<void> => {
+});
+const show = timedA('show', async (el: JSX.Element): Promise<void> => {
   await act(async () => root.render(el));
   await settle();
-};
-async function press(b: HTMLElement): Promise<boolean> {
+});
+const press = timedA('press', press0) as typeof press0;
+async function press0(b: HTMLElement): Promise<boolean> {
   look();
   moved = false;
   // Some choices are made as the finger goes down. The keyboard comes along, except where the app keeps it.
@@ -2688,7 +2695,8 @@ const REOPEN: Record<string, RegExp> = {
 const standsIn = (words: string, b: Element): string => `${words} in ${b.parentElement?.className ?? ''}`;
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
 /** `anew`: draws the screen as it was at first, for what came through one press and went with the next. */
-async function pressAll(page: string | null, screen: string, anew?: () => Promise<void>): Promise<string[]> {
+const pressAll = timedA('pressAll', pressAll0) as typeof pressAll0;
+async function pressAll0(page: string | null, screen: string, anew?: () => Promise<void>): Promise<string[]> {
   const mine = /\bline (l\d+)$/.exec(screen)?.[1];
   const wrong: string[] = [],
     reopen = REOPEN[screen],
@@ -3013,7 +3021,8 @@ const here = seenAt(new Map<string, [number, HTMLElement[]]>(), (what: string): 
 );
 
 /** Escape, and what a browser does with it by itself when nobody takes it: it closes its small window or its dialog. */
-async function escape(small?: HTMLElement | null): Promise<void> {
+const escape = timedA('escape', escape0) as typeof escape0;
+async function escape0(small?: HTMLElement | null): Promise<void> {
   // A hand needs a moment between two presses.
   await act(async () => void vi.advanceTimersByTime(100));
   if (!(await key(document.activeElement ?? document.body, 'Escape'))) return;
@@ -3026,7 +3035,8 @@ async function escape(small?: HTMLElement | null): Promise<void> {
 /** They unfold a part of the page itself, over nothing: there Escape belongs to the page. */
 const FOLDS = /^(More|At each level)\b/;
 /** What a press opens says so, and the same press or Escape closes it, with the focus where it was. */
-async function folds(): Promise<string[]> {
+const folds = timedA('folds', folds0) as typeof folds0;
+async function folds0(): Promise<string[]> {
   const out: string[] = [],
     kinds = new Map<string, number>();
   for (let i = 0; i < here('button[aria-expanded]').length; i++) {
@@ -3058,7 +3068,8 @@ async function folds(): Promise<string[]> {
 }
 
 /** What the hand chooses in a row of choices is the one that is chosen, and what stands under it follows. */
-async function choices(): Promise<string[]> {
+const choices = timedA('choices', choices0) as typeof choices0;
+async function choices0(): Promise<string[]> {
   const CHOICE = '[aria-selected]:not([role=option]),[aria-checked],[aria-pressed]';
   const out: string[] = [],
     rows = (): HTMLElement[][] => {
@@ -3102,7 +3113,8 @@ async function choices(): Promise<string[]> {
 }
 
 /** The arrows walk over the days of a calendar: one on, one back, a week down and up. */
-async function calendar(): Promise<string[]> {
+const calendar = timedA('calendar', calendar0) as typeof calendar0;
+async function calendar0(): Promise<string[]> {
   const all = here('[data-day]:not(:disabled)'),
     one = all[Math.min(8, all.length - 1)];
   if (all.length < 15 || !one) return [];
@@ -3117,7 +3129,8 @@ async function calendar(): Promise<string[]> {
   return went.join() === '1,8,7,0' ? [] : [`the arrows lead from a day to ${went.join()}`];
 }
 /** What a press chose, a second one lets go where nothing had to be chosen; and what puts all back puts back all. */
-async function again(): Promise<string[]> {
+const again = timedA('again', again0) as typeof again0;
+async function again0(): Promise<string[]> {
   const out: string[] = [],
     kinds = new Map<string, number>(),
     free = here('button[aria-pressed]').filter((b) => {
@@ -3153,7 +3166,8 @@ async function again(): Promise<string[]> {
   return out;
 }
 /** What was typed to look for something goes with its “Clear” and with Escape, and everything it hid is back. */
-async function clears(): Promise<string[]> {
+const clears = timedA('clears', clears0) as typeof clears0;
+async function clears0(): Promise<string[]> {
   const out: string[] = [];
   // Enter in what looks for something takes the first of what it found.
   const first = here('input').find((x) => (x as HTMLInputElement).placeholder.endsWith('or any other')) as HTMLInputElement | undefined;
@@ -3189,7 +3203,8 @@ async function clears(): Promise<string[]> {
   return out;
 }
 /** What the hand sets in a list, a slide or a switch is what stands there afterwards. */
-async function sets(): Promise<string[]> {
+const sets = timedA('sets', sets0) as typeof sets0;
+async function sets0(): Promise<string[]> {
   const out: string[] = [],
     put = (f: HTMLInputElement | HTMLSelectElement, v: string): Promise<void> =>
       act(async () => {
@@ -3242,7 +3257,8 @@ async function sets(): Promise<string[]> {
   return out;
 }
 /** On the phone Enter in a field ends the typing, and the letters go away. */
-async function ends(): Promise<string[]> {
+const ends = timedA('ends', ends0) as typeof ends0;
+async function ends0(): Promise<string[]> {
   const out: string[] = [];
   for (let i = 0; i < here('.sh input:not([type]),.sh input[type=text]').length; i++) {
     const f = here('.sh input:not([type]),.sh input[type=text]')[i] as HTMLInputElement;
@@ -3254,7 +3270,8 @@ async function ends(): Promise<string[]> {
   return out;
 }
 /** On a picture the hand points at a place, and a press there is about what the picture just named. */
-async function points(): Promise<string[]> {
+const points = timedA('points', points0) as typeof points0;
+async function points0(): Promise<string[]> {
   const out: string[] = [];
   // Beside each other the lines lie anywhere, so the hand looks for one.
   for (let y = 60; y < 880; y += 20) {
@@ -3287,7 +3304,8 @@ async function points(): Promise<string[]> {
   return out;
 }
 /** Where the keyboard’s own Enter says “done”, it is done: the field lets the letters go. */
-async function saysDone(): Promise<string[]> {
+const saysDone = timedA('saysDone', saysDone0) as typeof saysDone0;
+async function saysDone0(): Promise<string[]> {
   const out: string[] = [];
   for (const f of here('input[enterkeyhint=done]') as HTMLInputElement[]) {
     if (!f.isConnected || f.form) continue;
@@ -3299,7 +3317,8 @@ async function saysDone(): Promise<string[]> {
   return out;
 }
 /** From another moment one press leads back to now, wherever a screen offers it. */
-async function toNow(): Promise<string[]> {
+const toNow = timedA('toNow', toNow0) as typeof toNow0;
+async function toNow0(): Promise<string[]> {
   const line = [...timesOf.values()].at(-1)?.line;
   if (!line) return [];
   await act(async () => line.step(-1, true));
@@ -3314,7 +3333,8 @@ async function toNow(): Promise<string[]> {
 }
 
 /** A row that is no button of the browser’s own takes Enter and space like a press, and a held key only once. */
-async function keys(): Promise<string[]> {
+const keys = timedA('keys', keys0) as typeof keys0;
+async function keys0(): Promise<string[]> {
   const out: string[] = [];
   for (let i = 0; i < here('[role=button]').length; i++) {
     const says = wordsOf(here('[role=button]')[i]!);
@@ -3356,7 +3376,8 @@ const PAIRS: [RegExp, RegExp][] = [
   [/^Smaller$/, /^Bigger$/],
   [/^Less$/, /^More$/],
 ];
-async function pairs(): Promise<string[]> {
+const pairs = timedA('pairs', pairs0) as typeof pairs0;
+async function pairs0(): Promise<string[]> {
   const out: string[] = [];
   for (const [a, b] of PAIRS) {
     const find = (w: RegExp): HTMLElement | undefined => here('button').find((x) => w.test(wordsOf(x)));
@@ -3386,7 +3407,8 @@ async function pairs(): Promise<string[]> {
 }
 
 /** What the finger chose on the line through time stays when it lifts: left of now is the past, right of it “if”. */
-async function drags(it: () => HTMLElement, line: Through): Promise<string[]> {
+const drags = timedA('drags', drags0) as typeof drags0;
+async function drags0(it: () => HTMLElement, line: Through): Promise<string[]> {
   const out: string[] = [],
     name = it().getAttribute('aria-label');
   for (const [x, is] of [
@@ -3413,7 +3435,8 @@ async function drags(it: () => HTMLElement, line: Through): Promise<string[]> {
   return out;
 }
 /** Arrows: right and up is more or later, left and down is less or earlier, and the one undoes the other. A row of tabs goes on to the next. */
-async function arrows(): Promise<string[]> {
+const arrows = timedA('arrows', arrows0) as typeof arrows0;
+async function arrows0(): Promise<string[]> {
   const out: string[] = [];
   // One that the keyboard can’t reach is only for the hand.
   const all = (): HTMLElement[] => here('[role=slider][tabindex="0"]'),
@@ -3487,7 +3510,8 @@ async function arrows(): Promise<string[]> {
 }
 
 /** Enter in a field does what the button beside it says it does. */
-async function fields(): Promise<string[]> {
+const fields = timedA('fields', fields0) as typeof fields0;
+async function fields0(): Promise<string[]> {
   const out: string[] = [];
   for (let i = 0; i < here('input:not([type=checkbox],[type=radio],[type=range],[type=file])').length; i++) {
     const field = here('input:not([type=checkbox],[type=radio],[type=range],[type=file])')[i] as HTMLInputElement,
@@ -4709,7 +4733,8 @@ it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what 
   expect(wrong).toEqual([]);
 });
 /** The search of each product, open and with these words in it. */
-async function ask(name: string, words: string): Promise<HTMLInputElement> {
+const ask = timedA('ask', ask0) as typeof ask0;
+async function ask0(name: string, words: string): Promise<HTMLInputElement> {
   if (name === 'desk' && !modal()) {
     await key(document.body, 'k', { ctrlKey: true });
     await settle();
@@ -4726,7 +4751,8 @@ async function ask(name: string, words: string): Promise<HTMLInputElement> {
   return field;
 }
 /** Back to the page as it stood before the search. */
-async function leaveSearch(name: string): Promise<void> {
+const leaveSearch = timedA('leaveSearch', leaveSearch0) as typeof leaveSearch0;
+async function leaveSearch0(name: string): Promise<void> {
   if (name === 'desk') while (modal()) await escape();
   else {
     while (lies()) await back();
