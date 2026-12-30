@@ -1,6 +1,4 @@
 t = await open('phone'); page = t.page;
-await t.snap('over');
-await page.getByRole('button',{name:/Bring its/}).click(); await page.waitForTimeout(6000);
-await t.snap('brought');
-const x=await page.locator('body').innerText(); print(x.split('\n').filter(l=>/back|came|\$999|\$9,999|Bring|wallet/i.test(l)));
-print(await page.locator('button:visible').allInnerTexts());
+await t.go('/money').catch(async()=>{ await page.getByRole('button',{name:'← Back'}).click(); });
+await page.waitForTimeout(2000);
+print((await page.locator('body').innerText()).slice(0,900));
