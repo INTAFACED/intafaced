@@ -1,4 +1,8 @@
-await page.unrouteAll({behavior:'ignoreErrors'});
-await page.getByRole('button',{name:'All intervals'}).first().click();
-await page.waitForTimeout(1200);
-await t.snap('all-intervals');
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.route(/venue\/candles\?symbol=BTC-PERP&interval=1w&/i, r=>r.fulfill({status:503,contentType:'application/json',body:'{"error":"down"}'}));
+await page.route(/venue\/candles\?symbol=BTC-PERP&interval=1M&/, async r=>{ const res=await r.fetch(); const j=await res.json(); print('shape', Object.keys(j)); for (const k of Object.keys(j)) if (Array.isArray(j[k])) j[k]=[]; if (j.data?.candles) j.data.candles=[]; await r.fulfill({response:res,json:j}); });
+const b = page.getByRole('button',{name:'All intervals'}).first();
+const pick = async iv => { await b.click(); await page.waitForTimeout(900); await page.getByText(iv,{exact:true}).last().click(); await page.waitForTimeout(6000); };
+await pick('1W'); await page.mouse.move(400,300); await page.waitForTimeout(800); await t.snap('1w-error');
+await page.mouse.move(5,5);
+await pick('1M'); await page.mouse.move(400,300); await page.waitForTimeout(800); await t.snap('1mo-empty');
