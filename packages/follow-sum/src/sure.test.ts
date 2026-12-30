@@ -210,11 +210,12 @@ it('what really happened by the minutes lies between the two ends that the hours
 
 // Catches: "five minutes later" with a better worst than "five seconds later", because their order fell into the next hour and forgot this one's peak.
 it('nobody ends better at worst by being later', async () => {
+  const first = Math.ceil(START / (2 * HOUR)) * 2 * HOUR + 4 * HOUR;
   const trades = Array.from({ length: 24 }, (_, n): Trade => {
     const isIn = n % 2 === 0;
-    return { atMs: START + (5 + n) * HOUR - 60_000, side: isIn ? 'buy' : 'sell', size: '100', price: '100' };
+    return { atMs: first + (2 * n + 1) * HOUR - 60_000, side: isIn ? 'buy' : 'sell', size: '100', price: '100' };
   });
-  // Every other hour reaches far, and the one after it doesn't.
+  // The hour of every trade reaches far, and the one after it doesn't.
   const rows = hours((atMs) => ((atMs / HOUR) % 2 === 0 ? { open: '100', high: '101', low: '99' } : '100'));
   const { delays, between } = await answer(tape({ trades, rows }), { ...NOW, delayMs: 10_000 }, { delaysMs: [0, 5_000, 30_000, 300_000] });
   const least = delays.map((one) => one.least);
