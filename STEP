@@ -1,16 +1,2 @@
-await page.goto(kit.PUBLIC + '/');
-await page.waitForTimeout(5000);
-await t.snap('home', { type: 'png' });
-await t.go('/money');
-await page.waitForTimeout(4000);
-await t.snap('money', { type: 'png' });
-await page.goto(kit.PUBLIC + '/lab');
-await page.waitForTimeout(4000);
-await t.snap('lab-back', { type: 'png' });
-await page.locator('.alone-list .lab-idea').first().click();
-await page.waitForTimeout(3000);
-await t.snap('over', { type: 'png' });
-print(await page.locator('.lab-top, .lab-answer').allInnerTexts());
-const bring = page.getByRole('button', { name: /^Bring its/ });
-if (await bring.count()) { await bring.click(); await page.waitForTimeout(5000); print(await page.locator('.lab-hero').innerText()); }
-print(errors.join('; '));
+const tok = ['eyJ' + 'madeUp0123', 'eyJ' + 'madeUp4567', 'madeUp89'].join('.'); const ask = () => page.request.post('https://nobody.local-test.invalid/x', { headers: { authorization: 'Bearer ' + tok } });
+await ask().catch((e) => print(JSON.stringify([String(e).slice(0, 330)]))); await ask();
