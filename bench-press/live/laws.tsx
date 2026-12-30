@@ -4861,6 +4861,7 @@ it.each(SEARCHES.filter(([x]) => x !== 'phone'))('%s: speaking starts and stops 
   }
   // The Mac offers it while the search is open.
   if (name === 'Mac') await ask(name, 'e');
+  if (name === 'Mac') expect(`${box.querySelector('.voice-bar')?.outerHTML.slice(0,500)} ${wordsOf(document.activeElement!)} ${box.querySelector('.found')?.className} ${did}`).toBe('x');
   const tongue = (): HTMLElement => box.querySelector<HTMLElement>('.voiceLang,.voice-lang') ?? document.querySelector<HTMLElement>('.voiceLang')!,
     was = wordsOf(tongue());
   await press(tongue());
