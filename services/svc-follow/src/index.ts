@@ -1,14 +1,29 @@
+import { JetStreamEventBus } from '@intafaced/events';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { buildApp } from './app.js';
 import { readSettings } from './env.js';
 import { Looks } from './looks.js';
 import { Source } from './source.js';
 import { openDatabase, Store } from './store.js';
+import { Teller } from './tell.js';
 
 const { env, signedIn } = readSettings();
 const sql = openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX);
 const store = new Store(sql);
 const { FOLLOW_SOURCE_URL: source, FOLLOW_APP_FEE_BPS: fee } = env;
+let bus: Promise<JetStreamEventBus> | null = null;
+/** Reached only when there is something to tell, so that a look never waits for it. One that failed is tried anew. */
+const events = (): Promise<JetStreamEventBus> =>
+  (bus ??= JetStreamEventBus.connect({
+    servers: env.NATS_URL,
+    producer: env.SERVICE_NAME,
+    streamPrefix: env.NATS_STREAM_PREFIX,
+    ownedStreams: ['follow'],
+  }).catch((error: unknown) => {
+    bus = null;
+    throw error;
+  }));
+const teller = new Teller({ store, bus: events, warn: (what) => app.log.warn(what) });
 const looks =
   source === undefined || fee === undefined
     ? null
@@ -17,6 +32,7 @@ const looks =
         source: new Source(source.replace(/\/+$/, '')),
         appFeeBps: parseAmount(fee),
         warn: (what) => app.log.warn(what),
+        over: () => teller.wake(),
       });
 const app = buildApp({
   store,
@@ -39,6 +55,7 @@ await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 forgetOld();
 // Whatever waited when the service stopped goes on.
 looks?.wake();
+teller.wake();
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const)
   process.once(signal, () => {
@@ -46,6 +63,8 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const)
       clearInterval(cleaner);
       await app.close();
       await looks?.stop();
+      await teller.stop();
+      await bus?.then((one) => one.close()).catch(() => undefined);
       await sql.end({ timeout: 5 });
       process.exit(0);
     })();
