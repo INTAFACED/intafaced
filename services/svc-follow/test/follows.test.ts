@@ -3,13 +3,14 @@ import { createServer, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { applyMigrations } from '@intafaced/db';
-import { startPostgres, type LocalPostgres } from '@intafaced/feature-test-kit';
-import { termsSchema, wantsSchema, type Terms, type Wants } from '@intafaced/follow-contract';
-import { formatAmount, parseAmount as $, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { startPostgres, until, type LocalPostgres } from '@intafaced/feature-test-kit';
+import { termsSchema, wantsSchema, type BesideAsked, type FollowBeside, type Terms, type Wants } from '@intafaced/follow-contract';
+import { formatAmount, mul, parseAmount as $, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { Besides } from '../src/beside.js';
 import { Follows, NoSuchFollow, Unread } from '../src/follows.js';
 import { Source } from '../src/source.js';
-import { openDatabase, type Sql } from '../src/store.js';
+import { openDatabase, Store, type Sql } from '../src/store.js';
 
 const ADDRESS = `0x${'12'.repeat(20)}`;
 const START = Date.UTC(2026, 11, 30, 8);
@@ -55,6 +56,11 @@ class World {
       atMs: this.nowMs,
     });
   }
+  /** Up for five hours and down for five, a tenth of a dollar each minute. */
+  static price(atMs: number): string {
+    const minute = Math.floor(atMs / 60_000) % 600;
+    return formatAmount($('100') + (BigInt(minute < 300 ? minute : 600 - minute) * $('1')) / 10n);
+  }
   move(dollars: string): void {
     this.money += $(dollars);
     this.moves.push({ atMs: this.nowMs, futures: dollars, dollars });
@@ -69,6 +75,30 @@ class World {
         futures: formatAmount(this.money),
         open: [...this.held].filter(([, size]) => size !== ZERO).map(([coin, size]) => ({ coin, size: formatAmount(size), price: '100' })),
       };
+    if (name === 'account')
+      return {
+        knownFromMs: null,
+        role: 'account',
+        others: 0,
+        fills: this.fills,
+        open: [...this.held].map(([coin, size]) => ({ coin, size: formatAmount(size) })),
+        openAtMs: this.nowMs,
+        funding: [],
+        worth: [{ atMs: START - 86_400_000, worth: '10000', made: '0' }],
+        moves: [],
+        purse: { kept: 'apart', dollars: null, futures: [{ atMs: START - 86_400_000, worth: '10000', made: '0' }], moves: [] },
+      };
+    if (name === 'funding') return [];
+    if (name === 'rates') return [];
+    if (name === 'bars') {
+      const [barMs, from, until] = [body.interval === '1m' ? 60_000 : 3_600_000, Number(body.startMs), Number(body.endMs)];
+      const rows: [number, string, string, string, string][] = [];
+      for (let at = Math.ceil(from / barMs) * barMs; at + barMs <= until; at += barMs) {
+        const [open, close] = [World.price(at), World.price(at + barMs)];
+        rows.push([at, open, $(open) > $(close) ? open : close, $(open) > $(close) ? close : open, close]);
+      }
+      return rows;
+    }
     if (name === 'trades')
       return {
         fills: this.fills.slice(0, this.fills.length - this.hides).filter(({ atMs }) => atMs >= Number(body.fromMs)),
@@ -112,7 +142,7 @@ afterAll(async () => {
 beforeEach(() => void (world = new World()));
 afterEach(async () => {
   for (const one of running.splice(0)) await one.stop();
-  await sql`TRUNCATE follows, heard`;
+  await sql`TRUNCATE follows, heard, bars`;
 });
 
 const follows = (): Follows => {
@@ -327,4 +357,117 @@ it('copies nothing in a market that nobody can trade here', async () => {
   later(5);
   await copy.step();
   expect(copy.held.size).toBe(0);
+});
+
+type Did = BesideAsked['orders'][number];
+/** Somebody follows for a day and a half, and the made-up exchange fills each order at the price of that moment. */
+async function dayAndHalf(goesWrong: (n: number, did: Did[], held: Map<string, Amount>) => void = () => undefined) {
+  const service = follows();
+  const copy = new Copy(await begun(), service);
+  const did: Did[] = [];
+  const note = (order: Omit<Did, 'price' | 'fee' | 'at'>): void => {
+    const price = World.price(world.nowMs);
+    const fee = formatAmount(mul(mul($(order.size), $(price)), $('0.0007'), 'ceil'));
+    did.push({ ...order, price, fee, at: new Date(world.nowMs).toISOString() });
+  };
+  later(20 * 60);
+  await copy.step();
+  for (const [n, [coin, change]] of (
+    [
+      ['BTC', '20'],
+      ['SOL', '-10'],
+      ['BTC', '15'],
+      ['BTC', '-20'],
+      ['SOL', '10'],
+      ['BTC', '-15'],
+      ['SOL', '30'],
+      ['BTC', '-10'],
+    ] as const
+  ).entries()) {
+    later(4 * 3_600);
+    world.trade(coin, change, World.price(world.nowMs));
+    later(6);
+    const before = new Map(copy.held);
+    const { wants } = await copy.step();
+    for (const { market, id } of wants) {
+      const by = (copy.held.get(market) ?? ZERO) - (before.get(market) ?? ZERO);
+      if (by !== ZERO) note({ id, market, side: by > ZERO ? 'buy' : 'sell', size: formatAmount(by > ZERO ? by : -by), why: null });
+    }
+    goesWrong(n, did, copy.held);
+  }
+  later(4 * 3_600);
+  const [{ person } = { person: '' }] = await sql<{ person: string }[]>`SELECT person FROM follows`;
+  const besides = new Besides({
+    store: new Store(sql),
+    source: new Source(url),
+    appFeeBps: $('2.5'),
+    warn: () => undefined,
+    clock: () => world.nowMs,
+  });
+  const ask = async (more: Partial<BesideAsked> = {}): Promise<FollowBeside> => {
+    const followed = await service.followed(person, copy.id);
+    return until('both sides', () => besides.of(followed!, { money: '1000', orders: did, funding: [], unsent: [], ...more }), {
+      good: ({ state }) => state !== 'reading',
+      seconds: 20,
+      everyMs: 20,
+    });
+  };
+  expect(await service.followed(randomUUID(), copy.id)).toBeNull();
+  return { ask, did, besides };
+}
+const between = ({ page, copy, reasons }: FollowBeside): Amount => {
+  const all = reasons.reduce((sum, { amount }) => sum + $(amount), ZERO);
+  expect(all).toBe($(copy ?? '0') - $(page ?? '0'));
+  return all;
+};
+
+// Catches: a page that says something else about the same days than the copy that did just what it was told.
+it('the page and a copy that did as it was told end within a dollar of each other', async () => {
+  const { ask, did } = await dayAndHalf();
+  const got = await ask();
+  expect(got).toMatchObject({ state: 'ready', money: '1000', from: new Date(START + 20 * 60_000).toISOString() });
+  expect(did.length).toBeGreaterThan(7);
+  // They did make something, so that being close means something.
+  expect($(got.page!) < $('990') || $(got.page!) > $('1010'), got.page!).toBe(true);
+  const apart = between(got);
+  expect(apart < $('1') && apart > $('-1'), JSON.stringify(got)).toBe(true);
+  expect(
+    got.reasons.every(({ why }) => ['price', 'size', 'fees'].includes(why)),
+    JSON.stringify(got.reasons),
+  ).toBe(true);
+});
+
+// Catches: a stop or a refused order whose loss is told as a bad price.
+it('names the stop and the trade that was never sent', async () => {
+  let refused: Did | undefined;
+  const { ask } = await dayAndHalf((n, did, held) => {
+    if (n === 1) {
+      refused = did.pop();
+      held.delete('SOL');
+    }
+    if (n !== 2) return;
+    did.push({ ...did.at(-1)!, id: null, side: 'sell', size: formatAmount(held.get('BTC') ?? ZERO), why: 'stop' });
+    held.delete('BTC');
+  });
+  const got = await ask({ unsent: [refused!.id!] });
+  between(got);
+  const of = (name: string): Amount => $(got.reasons.find(({ why }) => why === name)?.amount ?? '0');
+  // They went on to lose with what the stop had closed at 110, and won with the short that was never sent.
+  expect(of('stop') > $('3') && of('unsent') < $('-3'), JSON.stringify(got.reasons)).toBe(true);
+  for (const small of ['price', 'size']) expect(of(small) < $('2') && of(small) > $('-2'), JSON.stringify(got.reasons)).toBe(true);
+});
+
+// Catches: a wait without an end, and a question that asks the exchange again each time somebody looks.
+it('says when it can’t compare yet, and reads once an hour', async () => {
+  const { ask, besides } = await dayAndHalf();
+  await ask();
+  const asked = world.asked.length;
+  await ask();
+  expect(world.asked).toHaveLength(asked);
+  later(3_600);
+  await ask();
+  await until('the next hour', async () => world.asked.length > asked, { good: Boolean, seconds: 10, everyMs: 10 });
+  const fresh = { id: 'x', address: ADDRESS, terms: termsSchema.parse({}), sinceMs: world.nowMs - 60_000, fills: new Map() };
+  expect(await besides.of(fresh, { money: '1000', orders: [], funding: [], unsent: [] })).toMatchObject({ state: 'cannot', page: null });
+  await besides.stop();
 });
