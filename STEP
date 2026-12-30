@@ -1,5 +1,3 @@
-await page.getByRole('button',{name:'Let it trade anyway'}).click({timeout:5000}); await page.waitForTimeout(3000);
-await t.snap('let-1');
-const d=page.getByRole('dialog'); const src = (await d.count()) ? d.last() : page.locator('body');
-const x=(await src.innerText()).replace(/\n+/g,' / '); print(x.slice(-1500));
-print(await page.evaluate(()=>[...document.querySelectorAll('input')].filter(e=>e.offsetWidth).map(e=>(e.getAttribute('aria-label')||e.closest('label')?.innerText||'').replace(/\n/g,' ')+':'+e.value)));
+await t.snap('let-2');
+const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); const i=x.search(/Let it trade by itself|How much money|What it may/); print(x.slice(i, i+1200));
+print(await page.evaluate(()=>[...document.querySelectorAll('input')].map((e,i)=>i+':'+(e.getAttribute('aria-label')||e.closest('label')?.innerText||e.id&&document.querySelector('label[for="'+e.id+'"]')?.innerText||'').replace(/\n/g,' ')+':'+e.value)));
