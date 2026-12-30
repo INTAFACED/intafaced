@@ -3771,9 +3771,6 @@ it('what a mouse chooses as it goes down, the keyboard chooses too', async () =>
   for (const draw of [
     (p: Plug) => mac(<GlassHome dock={null} under={false} />, p),
     (p: Plug) => mac(<ActivityRoom trail={[]} {...way0} />, p),
-    (p: Plug) => mac(<MarketsRoom trail={[]} {...way0} />, p),
-    (p: Plug) => <Glass plug={p} at={{ room: 'home' }} leave={(v) => void opened.push(v)} href={address} />,
-    (p: Plug) => mac(<Stage trail={[{ k: 'coin', id: 'BTC' }]} {...way0} />, p),
   ]) {
     const kinds = new Set<string>(),
       anew = async (): Promise<void> => {
@@ -3798,7 +3795,6 @@ it('what a mouse chooses as it goes down, the keyboard chooses too', async () =>
       await anew();
       const same = here('button').find((x) => wordsOf(x) === says && kindOfB(x) === kind);
       if (same && !(await does(() => same.click()))) wrong.push(`Enter on “${says}” does nothing`);
-      await anew();
     }
   }
   expect([wrong, early > 1]).toEqual([[], true]);

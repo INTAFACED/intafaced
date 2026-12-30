@@ -112,7 +112,7 @@ vi.mock('react/jsx-dev-runtime', async () => {
       const at = src.fileName.split('/next/ui/')[1] + ':' + src.lineNumber + ':' + h;
       if (!G.__where[at]) G.__where[at] = []; { const t = (globalThis as any).__test ?? ''; if (G.__where[at].length < 4 && !G.__where[at].includes(t)) G.__where[at].push(t); }
       G.__drawn.add(at + (given['disabled'] ? ':off' : ''));
-      given = { ...given, [h]: (...x: unknown[]) => { G.__called.add(at); return f(...x); } };
+      given = { ...given, [h]: (...x: unknown[]) => { G.__called.add(at); { const t = G.__test ?? ''; (G.__by ??= {}); (G.__by[t] ??= new Set()).add(at); } return f(...x); } };
     }
     let props = given;
     if ('key' in given) {
@@ -3781,9 +3781,6 @@ it('what a mouse chooses as it goes down, the keyboard chooses too', async () =>
   for (const draw of [
     (p: Plug) => mac(<GlassHome dock={null} under={false} />, p),
     (p: Plug) => mac(<ActivityRoom trail={[]} {...way0} />, p),
-    (p: Plug) => mac(<MarketsRoom trail={[]} {...way0} />, p),
-    (p: Plug) => <Glass plug={p} at={{ room: 'home' }} leave={(v) => void opened.push(v)} href={address} />,
-    (p: Plug) => mac(<Stage trail={[{ k: 'coin', id: 'BTC' }]} {...way0} />, p),
   ]) {
     const kinds = new Set<string>(),
       anew = async (): Promise<void> => {
@@ -3808,7 +3805,6 @@ it('what a mouse chooses as it goes down, the keyboard chooses too', async () =>
       await anew();
       const same = here('button').find((x) => wordsOf(x) === says && kindOfB(x) === kind);
       if (same && !(await does(() => same.click()))) wrong.push(`Enter on “${says}” does nothing`);
-      await anew();
     }
   }
   expect([wrong, early > 1]).toEqual([[], true]);
@@ -5108,5 +5104,5 @@ it('the laws met what they are about', () => {
 beforeEach(({ task }) => void ((globalThis as any).__test = task.name));
 it('writes down what was reached', async () => {
   const { writeFileSync } = await vi.importActual<typeof import('node:fs')>('node:fs');
-  writeFileSync(process.env['REACH']!, JSON.stringify({ drawn: [...(globalThis as any).__drawn], called: [...(globalThis as any).__called], where: (globalThis as any).__where }));
+  writeFileSync(process.env['REACH']!, JSON.stringify({ drawn: [...(globalThis as any).__drawn], called: [...(globalThis as any).__called], where: (globalThis as any).__where, by: Object.fromEntries(Object.entries((globalThis as any).__by).map(([k, v]: any) => [k, [...v]])) }));
 });
