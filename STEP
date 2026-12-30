@@ -1,7 +1,6 @@
 const lab = page.locator('main.lab');
-await page.getByRole('button',{name:'New idea'}).click().catch(()=>{}); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/when the 14 RSI/}).first().click();
-await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Buy BTC on the 1 hour chart when the 14 /}).first().click();
+await page.waitForTimeout(4000);
 await page.getByRole('button',{name:'Let it trade by itself'}).click();
 await page.waitForTimeout(3000);
 print((await lab.innerText()).slice(0,2200));
