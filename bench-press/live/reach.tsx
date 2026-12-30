@@ -3958,44 +3958,6 @@ it.each(PRODUCTS)('%s: a coin typed in the search and Enter open that coin, and 
     }
   expect(wrong).toEqual([]);
 });
-/** Questions about one's own account, and what can be done about each. */
-const QUESTIONS = ['how did my last sol trade go?', 'how did my btc trades go?', 'what comes next?', 'how did my week go?', 'btc or eth?', 'is my money safe?', 'what did i pay in fees?', 'eth'];
-// Catches: an answer to a question whose buttons lead to another page than they name, or nowhere; the search's other laws take only its first button.
-it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what it names', async (name, draw) => {
-  wayBack();
-  await show(draw(plugOf()));
-  const wrong: string[] = [],
-    seen = new Set<string>(),
-    all = (): HTMLElement[] => here(name === 'desk' ? '.inkAnswer button' : '.a-more button,.a-read button,.look-do button').filter((x) => name !== 'desk' || modal()?.contains(x));
-  for (const words of QUESTIONS) {
-    await ask(name, words);
-    const many = all().length;
-    for (let i = 0; i < Math.min(many, 4); i++) {
-      if (i) await ask(name, words);
-      const b = all()[i];
-      if (!b) break;
-      const says = wordsOf(b);
-      if (seen.has(says)) continue;
-      seen.add(says);
-      opened.length = 0;
-      met.asked++;
-      const did = await press(b);
-      await settle();
-      const over = wordsOf((name === 'desk' ? modal() : lies()) ?? document.createElement('b')),
-        to = LEADS.find(([w]) => w.test(says)),
-        coin = firstCoin(says);
-      if (!did && !opened.length) wrong.push(`“${says}” under “${words}” does nothing`);
-      if (to && !opened.length && !to[1].test(over)) wrong.push(`“${says}” under “${words}” opens “${over.slice(0, 80)}”`);
-      for (const d of opened as Dest[]) {
-        if (d.market && coin && d.market.split('-')[0] !== coin) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
-        if (d['room'] && d.market && !['desk', 'coin'].includes(d['room'] as string)) wrong.push(`“${says}” takes ${d.market} to ${String(d['room'])}`);
-      }
-      await leaveSearch(name);
-    }
-    await leaveSearch(name);
-  }
-  expect(wrong).toEqual([]);
-});
 /** Each thing one sentence can offer, and where its button leads: on the Mac and the phone, and on the desk. Null: nowhere, it only goes away. */
 const BARE: Draft = { do: 'protect', market: 'ETH-PERP', stop: '3100', target: 'keep' },
   AWAY = { do: 'move', asset: 'USDC', amount: '20', from: 'trading', to: 'wallet' } as const;
@@ -4110,6 +4072,44 @@ const SEARCHES: [string, (p: Plug) => JSX.Element][] = [
   ['phone', (p) => <Phone plug={p} at={{ room: 'activity' }} leave={(v) => void opened.push(v)} href={address} />],
   ['desk', desktop],
 ];
+/** Questions about one's own account, and what can be done about each. */
+const QUESTIONS = ['how did my last sol trade go?', 'how did my btc trades go?', 'what comes next?', 'how did my week go?', 'btc or eth?', 'is my money safe?', 'what did i pay in fees?', 'eth'];
+// Catches: an answer to a question whose buttons lead to another page than they name, or nowhere; the search's other laws take only its first button.
+it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what it names', async (name, draw) => {
+  wayBack();
+  await show(draw(plugOf()));
+  const wrong: string[] = [],
+    seen = new Set<string>(),
+    all = (): HTMLElement[] => here(name === 'desk' ? '.inkAnswer button' : '.a-more button,.a-read button,.look-do button').filter((x) => name !== 'desk' || modal()?.contains(x));
+  for (const words of QUESTIONS) {
+    await ask(name, words);
+    const many = all().length;
+    for (let i = 0; i < Math.min(many, 4); i++) {
+      if (i) await ask(name, words);
+      const b = all()[i];
+      if (!b) break;
+      const says = wordsOf(b);
+      if (seen.has(says)) continue;
+      seen.add(says);
+      opened.length = 0;
+      met.asked++;
+      const did = await press(b);
+      await settle();
+      const over = wordsOf((name === 'desk' ? modal() : lies()) ?? document.createElement('b')),
+        to = LEADS.find(([w]) => w.test(says)),
+        coin = firstCoin(says);
+      if (!did && !opened.length) wrong.push(`“${says}” under “${words}” does nothing`);
+      if (to && !opened.length && !to[1].test(over)) wrong.push(`“${says}” under “${words}” opens “${over.slice(0, 80)}”`);
+      for (const d of opened as Dest[]) {
+        if (d.market && coin && d.market.split('-')[0] !== coin) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
+        if (d['room'] && d.market && !['desk', 'coin'].includes(d['room'] as string)) wrong.push(`“${says}” takes ${d.market} to ${String(d['room'])}`);
+      }
+      await leaveSearch(name);
+    }
+    await leaveSearch(name);
+  }
+  expect(wrong).toEqual([]);
+});
 /** The search of each product, open and with these words in it. */
 async function ask(name: string, words: string): Promise<HTMLInputElement> {
   if (name === 'desk' && !modal()) {
