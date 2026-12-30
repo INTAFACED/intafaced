@@ -2,20 +2,7 @@ const F = () => page.locator('form.orderForm:visible').first();
 const state = async () => page.evaluate(()=>[...document.querySelectorAll('form.orderForm')].filter(f=>f.getClientRects().length).map(f=>{const tk=f.closest('.ticket');return {m:tk?.dataset.market, side:[...f.querySelectorAll('button')].filter(b=>/^(Buy|Sell)/.test(b.innerText)&&(b.getAttribute('aria-pressed')==='true'||b.className.match(/on|active|sel/))).map(b=>b.innerText)[0], inputs:[...f.querySelectorAll('input')].filter(x=>x.getClientRects().length).map(x=>x.type==='checkbox'?(x.checked?'☑':'☐'):x.value), review:[...f.querySelectorAll('button')].map(b=>b.innerText).find(x=>/^Review/.test(x))}}));
 const dialog = async () => page.evaluate(()=>[...document.querySelectorAll('dialog[open], [role=dialog], .later.over, .summit aside')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,500)));
 const pressAsk = async () => { await page.locator('button[aria-label^="Ask · Limit at"]:visible').filter({hasNot:page.locator('x')}).evaluateAll(()=>0); const btns = await page.locator('button[aria-label^="Ask · Limit at"]').all(); for (const b of btns) { const l = await b.getAttribute('aria-label'); const v = +l.split('at ')[1].replace(/,/g,''); if (v < 10000 && await b.isVisible()) { const i = btns.indexOf(b); await btns[i].click(); return l; } } return 'no eth ask'; };
-const forms=page.locator('form.orderForm:visible');
-await forms.nth(0).locator('input:not([type=checkbox])').first().fill('237'); await page.keyboard.press('Tab'); await page.waitForTimeout(700);
-await forms.nth(1).locator('input:not([type=checkbox])').first().fill('321'); await page.keyboard.press('Tab'); await page.waitForTimeout(700);
-const before=await state(); print(before);
-for (const k of ['Shift+Q','5','b']) { await page.evaluate(()=>document.activeElement.blur()); await page.keyboard.press(k); await page.waitForTimeout(900); print(k, await page.evaluate(()=>(document.body.innerText.match(/Choose the[^\n]*/g)||['-']).join()), await page.evaluate(()=>document.activeElement.tagName), (await state()).map(s=>s.inputs[0]).join()); }
-await forms.nth(0).locator('input:not([type=checkbox])').first().click(); await page.waitForTimeout(700);
-print('clicked first; msg', await page.evaluate(()=>(document.body.innerText.match(/Choose the[^\n]*/g)||['-']).join()));
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000); print((await dialog())[0]?.slice(0,120)); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-const books=page.locator('[data-box]:has(button[aria-label^="BTC, change market or group"]):has(button[title*="Limit at"])');
-print('books', await books.count());
-await books.first().getByRole('button',{name:/change market or group/}).first().click(); await page.waitForTimeout(800);
-await page.locator(':popover-open').getByText('Alone',{exact:true}).first().click(); await page.waitForTimeout(700);
-if (!(await page.locator(':popover-open').getByText('ETH',{exact:true}).count())) { await page.getByRole('button',{name:/change market or group/}).filter({hasText:'BTC'}).nth(2).click(); await page.waitForTimeout(800);} 
-await page.locator(':popover-open').getByText('ETH',{exact:true}).first().click(); await page.waitForTimeout(2000);
-const asks=page.locator('button[title^="Ask · Limit at 1"]:visible'); print('eth asks', await asks.count());
-await asks.first().click(); await page.waitForTimeout(1200); await t.snap('wide-ask');
-print(await dialog());
+await page.getByRole('button',{name:/^Keep BTC/}).click(); await page.waitForTimeout(800);
+print('tickets', await state());
+const sw = async(c)=>{ await page.locator('.watch button.watchrow:visible',{hasText:new RegExp('^'+c)}).first().click(); await page.waitForTimeout(1800); };
+await sw('ETH'); print('ETH', await state()); await sw('BTC'); print('back BTC', await state());
