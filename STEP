@@ -29,6 +29,27 @@ async function trpcGet(proc, input) {
   );
 }
 
+async function trpcPost(proc, input) {
+  return page.evaluate(
+    async ({ proc, input, auth }) => {
+      const headers = { 'content-type': 'application/json', ...(auth ? { authorization: auth } : {}) };
+      const r = await fetch(`/api/notify/trpc/${proc}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify(input),
+      });
+      const text = await r.text();
+      try {
+        return { status: r.status, body: JSON.parse(text) };
+      } catch {
+        return { status: r.status, body: text.slice(0, 400) };
+      }
+    },
+    { proc, input, auth: authHeader },
+  );
+}
+
 async function notifySnapshot() {
   const [alerts, triggers, inbox, catPrefs, channels, mutePrefs, targets] = await Promise.all([
     trpcGet('notify.alerts', { limit: 50 }),
@@ -88,11 +109,48 @@ async function searchRowsText() {
   });
 }
 
-// 1. Baseline & navigate to trader desk on ETH-PERP
+async function selectAlertRowInSearch() {
+  // Highlight the "ETH alert at ..." row using ArrowDown (without activating primary click)
+  const opts = page.locator('[role=option]').filter({ visible: true });
+  const count = await opts.count();
+  let targetIdx = -1;
+  for (let i = 0; i < count; i++) {
+    const txt = (await opts.nth(i).innerText()).replace(/\s+/g, ' ').trim();
+    if (/^ETH alert at/i.test(txt)) {
+      targetIdx = i;
+      break;
+    }
+  }
+  if (targetIdx < 0) throw new Error(`No ETH alert option found in Search. Rows: ${JSON.stringify(await searchRowsText())}`);
+  for (let i = 0; i < targetIdx; i++) {
+    await page.keyboard.press('ArrowDown');
+    await kit.wait(120);
+  }
+  await kit.wait(250);
+  return {
+    selectedText: (await opts.nth(targetIdx).innerText()).replace(/\s+/g, ' ').trim(),
+    footerButtons: await page.evaluate(() => {
+      const dlg = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter((e) => e.checkVisibility()).at(-1);
+      return dlg ? [...dlg.querySelectorAll('button')].filter((b) => b.checkVisibility()).map((b) => b.innerText.replace(/\s+/g, ' ').trim()) : [];
+    }),
+  };
+}
+
+// 0. Ensure clean starting state (remove any prior ETH alert from an earlier interrupted run)
 await page.goto(`${kit.PUBLIC}/trade/futures?symbol=ETH-PERP`);
 await kit.settlePage(page);
 await kit.wait(2000);
+await kit.price('ETH', 3000);
 
+const preClean = await notifySnapshot();
+for (const old of preClean.alerts?.items ?? []) {
+  if (old.status !== 'cancelled') await trpcPost('notify.cancelAlert', { id: old.id });
+}
+await page.reload();
+await kit.settlePage(page);
+await kit.wait(1800);
+
+// 1. Baseline
 const envInfo = await page.evaluate(() => ({
   url: location.href,
   tryAttr: document.documentElement.dataset.try ?? null,
@@ -101,51 +159,20 @@ const envInfo = await page.evaluate(() => ({
 const baseBook = await kit.venueBook(user);
 const baseMoney = Number((await kit.venueMoney(user)) / 10n ** 14n) / 1e4;
 const baseNotify = await notifySnapshot();
-const outboxBefore = readOutbox();
-
 print('G3_BASELINE', JSON.stringify({
   sha: kit.here.sha,
-  hasAuth: Boolean(authHeader),
   envInfo,
   baseMoney,
   baseOrders: baseBook.orders.length,
   basePositions: baseBook.positions.length,
-  alertsCount: baseNotify.alerts?.items?.length ?? baseNotify.alerts,
+  activeAlerts: (baseNotify.alerts?.items ?? []).filter((a) => a.status === 'active').length,
   evaluation: baseNotify.alerts?.evaluation ?? null,
-  triggersCount: baseNotify.triggers?.items?.length ?? baseNotify.triggers,
-  inboxCount: baseNotify.inbox?.items?.length ?? baseNotify.inbox,
-  catPrefs: baseNotify.catPrefs,
   channels: baseNotify.channels,
-  mutePrefs: baseNotify.mutePrefs,
-  targets: baseNotify.targets,
-  outboxCount: outboxBefore.length,
+  priceAlertCatPrefs: (baseNotify.catPrefs ?? []).filter?.((c) => c.category === 'price_alerts') ?? null,
+  outboxCount: baseNotify.outboxLines,
 }));
-await t.snap('g3-01-desk-initial');
 
-// 2. Check channel visibility in Search (including mail vs push)
-await openSearchAndType('price alerts');
-const channelSearchRows = await searchRowsText();
-// Try activating "Price alerts by mail" to see exact response when platform mail is down/off
-let mailAttempt = null;
-const mailOpt = page.locator('[role=option]').filter({ hasText: /Price alerts by mail/i }).first();
-if (await kit.vis(mailOpt)) {
-  await mailOpt.click();
-  await kit.wait(300);
-  const doIt = page.getByRole('button', { name: /^Do it/i }).first();
-  if (await kit.vis(doIt)) await doIt.click();
-  else await page.keyboard.press('Enter');
-  await kit.wait(900);
-  mailAttempt = await page.locator('[role=status], [role=alert], .notice, .warn').allInnerTexts().catch(() => []);
-}
-await closeSearch();
-
-// Also test searching for "push" to confirm price-alert push is absent/unsupported
-await openSearchAndType('price alert push');
-const pushSearchRows = await searchRowsText();
-await closeSearch();
-print('G3_CHANNELS_CHECK', JSON.stringify({ channelSearchRows, mailAttempt, pushSearchRows }));
-
-// 3. Find the main ETH chart canvas (largest visible canvas on desk) and right-click ABOVE 3000.1
+// 2. Create price alert from chart context menu at a level ABOVE 3000.1
 const canvases = await page.evaluate(() =>
   [...document.querySelectorAll('canvas')]
     .filter((c) => c.checkVisibility())
@@ -156,12 +183,10 @@ const canvases = await page.evaluate(() =>
     .sort((a, b) => b.area - a.area),
 );
 const mainCanvas = canvases[0];
-if (!mainCanvas || mainCanvas.w < 300) throw new Error(`Main ETH canvas not found: ${JSON.stringify(canvases)}`);
-
 let p1 = null;
 let menuText = null;
 let clickedCoords = null;
-for (const yFrac of [0.16, 0.22, 0.28, 0.12, 0.34]) {
+for (const yFrac of [0.14, 0.16, 0.20, 0.10]) {
   const cx = mainCanvas.x + mainCanvas.w * 0.45;
   const cy = mainCanvas.y + mainCanvas.h * yFrac;
   await page.mouse.click(cx, cy, { button: 'right' });
@@ -183,7 +208,7 @@ for (const yFrac of [0.16, 0.22, 0.28, 0.12, 0.34]) {
     await kit.wait(200);
   }
 }
-if (!p1) throw new Error(`Could not open ETH chart context menu above 3002; canvas=${JSON.stringify(mainCanvas)}`);
+if (!p1) throw new Error('Could not open ETH chart context menu above 3002');
 await t.snap('g3-02-chart-context-menu');
 
 const alertMenuItem = page.getByRole('menuitem', { name: /Alert me here/i }).last();
@@ -192,12 +217,11 @@ await alertMenuItem.click();
 await kit.wait(1500);
 
 const afterCreate = await notifySnapshot();
-const createdAlert = afterCreate.alerts?.items?.[0] ?? null;
+const createdAlert = (afterCreate.alerts?.items ?? []).find((a) => a.status === 'active') ?? null;
 const bookAfterCreate = await kit.venueBook(user);
 print('G3_CREATED', JSON.stringify({
   clickedCoords,
   alertMenuLabel: alertMenuLabel.replace(/\s+/g, ' ').trim(),
-  menuOptions: menuText.replace(/\s+/g, ' ').trim(),
   createdAlert,
   venueOrdersAfterCreate: bookAfterCreate.orders.length,
   venuePositionsAfterCreate: bookAfterCreate.positions.length,
@@ -205,72 +229,71 @@ print('G3_CREATED', JSON.stringify({
 await t.snap('g3-03-chart-alert-created');
 if (!createdAlert) throw new Error('Alert was not persisted in svc-notify');
 
-// 4. Find alert in Search & move it to P2 (distinctly above P1)
+// 3. Find alert in Search & move it to P2 (distinctly above P1)
 const p1Num = Number(createdAlert.targetPrice);
 const p2 = Math.round(p1Num) + 40;
 const midLevel = Math.round(p1Num) + 15; // strictly > P1 and < P2
 
 await openSearchAndType('ETH alert');
-const foundRows = await searchRowsText();
-await t.snap('g3-04-search-alert-found');
+const selMove = await selectAlertRowInSearch();
+await t.snap('g3-04-search-alert-selected');
 
-const alertOption = page.locator('[role=option]').filter({ hasText: /ETH alert at/i }).first();
-await alertOption.waitFor({ timeout: 8000 });
-await alertOption.click();
-await kit.wait(300);
+// Press real footer button "Change its price…"
 const changeBtn = page.getByRole('button', { name: /Change its price/i }).first();
-if (await kit.vis(changeBtn)) await changeBtn.click();
-else await page.keyboard.press('Enter');
+await changeBtn.waitFor({ timeout: 5000 });
+await changeBtn.click();
 await kit.wait(400);
 
-const priceInput = page.getByRole('textbox', { name: 'Price' }).last();
+const askTitle = await page.locator('.commandAsk b').first().innerText().catch(() => null);
+const priceInput = page.locator('.commandAsk input').first();
 await priceInput.waitFor({ timeout: 8000 });
 await priceInput.fill(String(p2));
-await page.keyboard.press('Enter');
+await t.snap('g3-05a-move-form');
+const continueBtn = page.locator('.commandAsk button').filter({ hasText: /Continue/i }).first();
+await continueBtn.click();
 await kit.wait(1500);
-const moveToast = await page.locator('[role=status], [role=alert], .notice').allInnerTexts().catch(() => []);
+const moveToast = await page.locator('.notice, [role=status], [role=alert]').allInnerTexts().catch(() => []);
 await closeSearch();
 
 const afterMove = await notifySnapshot();
-const movedAlert = afterMove.alerts?.items?.find((a) => a.id === createdAlert.id) ?? null;
+const movedAlert = (afterMove.alerts?.items ?? []).find((a) => a.id === createdAlert.id) ?? null;
 print('G3_MOVED', JSON.stringify({
-  foundRows,
+  selMove,
+  askTitle,
   p1Num,
   p2,
   midLevel,
-  moveToast,
+  moveToast: moveToast.filter(Boolean),
   movedAlert,
   sameId: movedAlert?.id === createdAlert.id,
 }));
-await t.snap('g3-05-alert-moved');
+await t.snap('g3-05b-alert-moved');
 
-// 5. Pause alert via Search & cross P2 while paused
+// 4. Pause alert via Search & cross P2 while paused
 await openSearchAndType('ETH alert');
-const alertOpt2 = page.locator('[role=option]').filter({ hasText: /ETH alert at/i }).first();
-await alertOpt2.waitFor({ timeout: 8000 });
-await alertOpt2.click();
-await kit.wait(300);
+const selPause = await selectAlertRowInSearch();
 const pauseBtn = page.getByRole('button', { name: /^Pause it/i }).first();
-if (await kit.vis(pauseBtn)) await pauseBtn.click();
-else await page.keyboard.press('Control+Enter');
+await pauseBtn.waitFor({ timeout: 5000 });
+await pauseBtn.click();
 await kit.wait(1500);
-const pauseToast = await page.locator('[role=status], [role=alert], .notice').allInnerTexts().catch(() => []);
+const pauseToast = await page.locator('.notice, [role=status], [role=alert]').allInnerTexts().catch(() => []);
 await closeSearch();
 
 const afterPause = await notifySnapshot();
-const pausedAlert = afterPause.alerts?.items?.find((a) => a.id === createdAlert.id) ?? null;
+const pausedAlert = (afterPause.alerts?.items ?? []).find((a) => a.id === createdAlert.id) ?? null;
 await t.snap('g3-06-alert-paused');
 
 // Cross P2 while paused!
 await kit.price('ETH', p2 + 15);
-await kit.wait(5000); // > 2 sweep cycles total
+await kit.wait(5000); // > 2 sweep cycles total (3s in kit.price + 5s)
 const whilePausedCross = await notifySnapshot();
 const pausedTriggers = (whilePausedCross.triggers?.items ?? []).filter((x) => x.alertId === createdAlert.id);
 print('G3_PAUSED_AND_CROSSED', JSON.stringify({
-  pauseToast,
+  selPause,
+  pauseToast: pauseToast.filter(Boolean),
   pausedAlertStatus: pausedAlert?.status,
   crossedAt: p2 + 15,
-  alertStatusAfterPausedCross: whilePausedCross.alerts?.items?.find((a) => a.id === createdAlert.id)?.status,
+  alertStatusAfterPausedCross: (whilePausedCross.alerts?.items ?? []).find((a) => a.id === createdAlert.id)?.status,
   triggersWhilePaused: pausedTriggers.length,
   inboxCountWhilePaused: whilePausedCross.inbox?.items?.length,
   outboxCountWhilePaused: whilePausedCross.outboxLines,
@@ -280,47 +303,45 @@ print('G3_PAUSED_AND_CROSSED', JSON.stringify({
 await kit.price('ETH', 3000);
 await kit.wait(1500);
 
-// 6. Resume alert via Search
+// 5. Resume alert via Search
 await openSearchAndType('ETH alert');
-const pausedRowsInSearch = await searchRowsText();
-const alertOpt3 = page.locator('[role=option]').filter({ hasText: /ETH alert at/i }).first();
-await alertOpt3.waitFor({ timeout: 8000 });
-await alertOpt3.click();
-await kit.wait(300);
+const selResume = await selectAlertRowInSearch();
+await t.snap('g3-07a-search-alert-paused');
 const resumeBtn = page.getByRole('button', { name: /^Go on ringing/i }).first();
-if (await kit.vis(resumeBtn)) await resumeBtn.click();
-else await page.keyboard.press('Control+Enter');
+await resumeBtn.waitFor({ timeout: 5000 });
+await resumeBtn.click();
 await kit.wait(1500);
-const resumeToast = await page.locator('[role=status], [role=alert], .notice').allInnerTexts().catch(() => []);
+const resumeToast = await page.locator('.notice, [role=status], [role=alert]').allInnerTexts().catch(() => []);
 await closeSearch();
 
 const afterResume = await notifySnapshot();
-const resumedAlert = afterResume.alerts?.items?.find((a) => a.id === createdAlert.id) ?? null;
+const resumedAlert = (afterResume.alerts?.items ?? []).find((a) => a.id === createdAlert.id) ?? null;
 print('G3_RESUMED', JSON.stringify({
-  pausedRowsInSearch,
-  resumeToast,
+  selResume,
+  resumeToast: resumeToast.filter(Boolean),
   resumedAlertStatus: resumedAlert?.status,
+  resumedTargetPrice: resumedAlert?.targetPrice,
 }));
-await t.snap('g3-07-alert-resumed');
+await t.snap('g3-07b-alert-resumed');
 
-// 7. Cross the OLD level (P1) separately (move to midLevel: > P1, < P2)
+// 6. Cross the OLD level (P1) separately (move to midLevel: > P1, < P2)
 await kit.price('ETH', midLevel);
 await kit.wait(5000); // 8s total > 2 sweep ticks
 const afterOldCross = await notifySnapshot();
 const oldCrossTriggers = (afterOldCross.triggers?.items ?? []).filter((x) => x.alertId === createdAlert.id);
-const oldCrossNotices = await page.locator('.notice, [role=alert]').allInnerTexts().catch(() => []);
+const oldCrossNotices = await page.locator('.notice').allInnerTexts().catch(() => []);
 print('G3_OLD_LEVEL_CROSSED', JSON.stringify({
   oldLevel: p1Num,
   movedMarkTo: midLevel,
   newLevel: p2,
-  alertStatus: afterOldCross.alerts?.items?.find((a) => a.id === createdAlert.id)?.status,
+  alertStatus: (afterOldCross.alerts?.items ?? []).find((a) => a.id === createdAlert.id)?.status,
   triggersCount: oldCrossTriggers.length,
   inboxCount: afterOldCross.inbox?.items?.length,
   outboxCount: afterOldCross.outboxLines,
-  deskNotices: oldCrossNotices,
+  deskNotices: oldCrossNotices.filter(Boolean),
 }));
 
-// 8. Cross the NEW level (P2) separately & verify delivery!
+// 7. Cross the NEW level (P2) separately & verify delivery!
 const outboxBeforeFire = readOutbox();
 await kit.price('ETH', p2 + 15);
 
@@ -329,15 +350,15 @@ let deskBadgeSeen = null;
 let firedSnap = null;
 for (let i = 0; i < 16; i++) {
   await kit.wait(1000);
-  const notices = await page.locator('.notice, [role=alert], [role=status]').allInnerTexts().catch(() => []);
+  const notices = await page.locator('.notice').allInnerTexts().catch(() => []);
   const alertNotice = notices.find((s) => /Alert\s*·/i.test(s) || /rose to/i.test(s));
-  if (alertNotice && !deskToastSeen) deskToastSeen = { sec: i + 4, text: alertNotice };
+  if (alertNotice && !deskToastSeen) deskToastSeen = { sec: i + 4, text: alertNotice.replace(/\s+/g, ' ').trim() };
   const badge = await page.locator('#desk-new').getAttribute('aria-label').catch(() => null);
   if (badge && !deskBadgeSeen) deskBadgeSeen = { sec: i + 4, label: badge };
   const snap = await notifySnapshot();
-  const a = snap.alerts?.items?.find((x) => x.id === createdAlert.id);
+  const a = (snap.alerts?.items ?? []).find((x) => x.id === createdAlert.id);
   const tr = (snap.triggers?.items ?? []).filter((x) => x.alertId === createdAlert.id);
-  if (a?.status === 'fired' && tr.length > 0 && (deskToastSeen || i >= 8)) {
+  if (a?.status === 'fired' && tr.length > 0 && (deskToastSeen || deskBadgeSeen || i >= 10)) {
     firedSnap = snap;
     break;
   }
@@ -349,7 +370,7 @@ const outboxAfterFire = readOutbox();
 const newEmails = outboxAfterFire.slice(outboxBeforeFire.length);
 const bookAfterFire = await kit.venueBook(user);
 const moneyAfterFire = Number((await kit.venueMoney(user)) / 10n ** 14n) / 1e4;
-const firedAlert = firedSnap.alerts?.items?.find((x) => x.id === createdAlert.id) ?? null;
+const firedAlert = (firedSnap.alerts?.items ?? []).find((x) => x.id === createdAlert.id) ?? null;
 const firedTriggers = (firedSnap.triggers?.items ?? []).filter((x) => x.alertId === createdAlert.id);
 const alertInboxItems = (firedSnap.inbox?.items ?? []).filter(
   (n) => n.category === 'price_alerts' || /ETH/i.test(JSON.stringify(n)),
@@ -365,13 +386,12 @@ print('G3_NEW_LEVEL_FIRED', JSON.stringify({
   alertInboxItemsCount: alertInboxItems.length,
   alertInboxItems,
   newEmailsCount: newEmails.length,
-  newEmailsRedacted: newEmails.map((l) => l.replace(/email=\S+/g, 'email=[hidden]')),
   venueOrdersAfterFire: bookAfterFire.orders.length,
   venuePositionsAfterFire: bookAfterFire.positions.length,
   moneyAfterFire,
 }));
 
-// 9. Verify once-only (re-cross should NOT fire a second time)
+// 8. Verify once-only (re-cross should NOT fire a second time)
 await kit.price('ETH', 3000);
 await kit.price('ETH', p2 + 30);
 await kit.wait(5000);
@@ -386,25 +406,25 @@ print('G3_RECROSS_ONCE_CHECK', JSON.stringify({
   outboxLinesAfterRecross: afterRecross.outboxLines,
 }));
 
-// 10. Verify in-app inbox UI in Account -> What happened + reload persistence
+// 9. Verify in-app inbox UI in Account -> What happened + reload persistence
 await t.go('/uc/account');
 await kit.settlePage(page);
 await kit.wait(1200);
-const accountTextBeforeReload = await page.evaluate(() => document.body.innerText.slice(0, 3500));
+const accountTextBeforeReload = await page.evaluate(() => document.body.innerText.slice(0, 4000));
 await t.snap('g3-09-account-inbox');
 
 await page.reload();
 await kit.settlePage(page);
 await kit.wait(1200);
 const afterReload = await notifySnapshot();
-const alertAfterReload = afterReload.alerts?.items?.find((x) => x.id === createdAlert.id) ?? null;
+const alertAfterReload = (afterReload.alerts?.items ?? []).find((x) => x.id === createdAlert.id) ?? null;
 
 // Restore ETH mark to 3000
 await kit.price('ETH', 3000);
 page.off('request', captureAuth);
 print('G3_INBOX_AND_RELOAD', JSON.stringify({
   accountMentionsETH: /ETH/i.test(accountTextBeforeReload),
-  accountSnippet: accountTextBeforeReload.split('\n').filter((l) => /ETH|alert|happened|rose|3,?0|3,?1/i.test(l)).slice(0, 15),
+  accountSnippet: accountTextBeforeReload.split('\n').filter((l) => /ETH|alert|happened|rose|3,?0|3,?1|above/i.test(l)).slice(0, 15),
   alertStatusAfterReload: alertAfterReload?.status,
   triggersAfterReload: (afterReload.triggers?.items ?? []).filter((x) => x.alertId === createdAlert.id).length,
   inboxAfterReload: (afterReload.inbox?.items ?? []).filter((n) => n.category === 'price_alerts').length,
