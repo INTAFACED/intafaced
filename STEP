@@ -1,7 +1,8 @@
-let limit=null, done=new Set(['ETH','HYPE','ZEC']);
+await page.waitForTimeout(20000);
+let limit=null, done=new Set(['ETH','HYPE','ZEC','SOL']);
 for(let k=0;k<20 && !limit;k++){
   const g=page.getByRole('group',{name:'Try it on another coin'}); const c=(await g.innerText()).split('\n').filter(x=>x&&!done.has(x))[0]; if(!c){print('no coins');break;} done.add(c);
-  await g.getByRole('button',{name:c,exact:true}).click(); 
-  for(let i=0;i<30;i++){ await page.waitForTimeout(2500); const no=(await page.locator('main.lab .lab-no, main.lab [role=alert]').allInnerTexts()).join(' '); if(no && !no.includes('final check of another')){limit=c+': '+no;break;} if((await page.locator('.lab-other').innerText()).match(new RegExp('\\n'+c+'\\n[+−]'))) { print('tried',c); break; } if(no && i>2) break; }
+  await g.getByRole('button',{name:c,exact:true}).click(); await page.waitForTimeout(1500);
+  for(let i=0;i<40;i++){ await page.waitForTimeout(2500); const no=(await page.locator('main.lab .lab-no, main.lab [role=alert]').allInnerTexts()).join(' '); if(/still running/.test(no)){ await page.waitForTimeout(8000); done.delete(c); break; } if(no && !no.includes('final check of another')){limit=c+': '+no;break;} if((await page.locator('.lab-other').innerText()).match(new RegExp('\\n'+c+'\\n[+−]'))) { print('tried',c); break; } if(no && i>2) { print(c,no); break; } }
 }
 print('LIMIT', limit); await t.snap('limit');
