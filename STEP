@@ -1,7 +1,5 @@
 const read = async(p)=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.getByRole('button',{name:'Ethereum 0.01',exact:false}).filter({visible:true}).first().click();
+await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().click();
 await page.waitForTimeout(4000);
-print(page.url());
-print((await read(page)).slice(0,1500));
-print(await page.getByRole('button').filter({visible:true}).allInnerTexts().then(a=>a.filter(x=>/wallet|buy|sell|review|hold/i.test(x))));
-await t.snap('eth');
+print((await read(page)).match(/Buy[\s\S]{0,100}You own[\s\S]{0,100}|From your wallet[\s\S]{0,600}/g)?.slice(0,3));
+print(await t.snap('eth-buy'));
