@@ -1,7 +1,0 @@
-let txt = async (p) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
-const ph = await open('phone'); const p = ph.page;
-await p.getByRole('button',{name:/Bring its \$1,000.00 back/}).click(); await p.waitForTimeout(9000);
-print((await txt(p)).slice(-700));
-print(await p.locator('button:visible').evaluateAll(a=>a.map(b=>(b.innerText||'').trim()).filter(Boolean).slice(-4)));
-await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(8000);
-print((await txt(p)).match(/(Everything you have.{0,60}|Dollars in trading.{0,30})/g));
