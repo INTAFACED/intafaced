@@ -1530,8 +1530,7 @@ const told = (press: LinePress, words: string, button: string, moment: Moment = 
 });
 /** The sentence that stands there now. */
 const spoken = cell<Known<OneLine | null>>(known(null));
-let tellsHere: 'not set up' | 'step' = 'not set up';
-const teller = but((p) => ({
+const teller = (step?: string) => but((p) => ({
   rest: partial({ do: async (x: unknown) => (calls.push(`rest ${JSON.stringify(x)}`), { result: 'done' }) as never }),
   lines: {
     on: true,
@@ -1542,9 +1541,7 @@ const teller = but((p) => ({
   },
   person: partial({
     can: () => true,
-    get telling() {
-      return live({ ways: [{ way: 'push', state: 'not set up', to: null, words: '', ...(tellsHere === 'step' ? { step: 'Add it to your home screen first' } : {}) }], about: [] } as never);
-    },
+    telling: live({ ways: [{ way: 'push', state: 'not set up', to: null, words: '', ...(step ? { step } : {}) }], about: [] } as never),
     do: async (x: { to?: string }) => (
       calls.push(`tell ${x.to}`), x.to === 'this-device' ? { result: 'refused', code: 'push_needs_code', words: 'We sent you a code.' } : { result: 'done' }
     ),
@@ -2099,6 +2096,9 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^(Where this money is|Money arrives)\b/, is('move')],
   [/^This trade, from its first\b/, is('deal')],
   [/^Look at your\b/, is('place')],
+  [/^Look at it$/, (d) => !!(d['popup'] as { trade?: string }).trade],
+  // The recorded hour, and no other place.
+  [/^Take over this trade$|^(B )?24 December again\b/, any((d) => d['part'] === FIRST, (d) => d['at'] === FIRST)],
   [/^Look at\b/, is('coin')],
   [
     /^([A-Z] )?(Bitcoin|Ether|Solana|Dogecoin)\b/,
@@ -2407,6 +2407,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       chosen = chosenOf(b),
       want = named(b, page);
     opened.length = calls.length = 0;
+    const stood = location.href;
     // A button that shows Enter is what Enter in its field does.
     let led = '';
     if (!entered && /^Review\b.*\bEnter$/.test(says)) {
@@ -2446,8 +2447,15 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
         if (coin && !coin.some((c) => want['coin']!.includes(c))) wrong.push(`“${says}” opens “${wordsOf(x).slice(0, 60)}” in its place`);
       }
     // What offers a smaller size writes one, and what brings something back says what went.
-    const cut = /^Cut\b/.test(says) ? texts().find((f) => f.value !== '50' && Number(f.value) > 0 && Number(f.value) < 13) : null;
-    if (cut === undefined) wrong.push(`“${says}” writes ${typed()}`);
+    // One that only turns to another address leads there.
+    if (location.href !== stood) {
+      opened.push({ at: new URLSearchParams(location.search).get('recorded') });
+      history.replaceState(null, '', stood);
+    }
+    if (/^Cut\b/.test(says)) {
+      const sizes = opened.length ? opened.map((d) => sizeOf((d as { draft: Draft }).draft)) : texts().map((f) => f.value);
+      if (!sizes.some((n) => Number(n) > 0 && Number(n) < 13)) wrong.push(`“${says}” makes it ${sizes.join(', ')}`);
+    }
     const gone = /^(?:× )?Remove (.+)$/.exec(b.getAttribute('aria-label') ?? '')?.[1],
       back = gone && here('button').find((x) => /^Bring back/.test(wordsOf(x)));
     if (back && !wordsOf(back).includes(gone)) wrong.push(`“${says}” offers “${wordsOf(back)}”`);
@@ -2462,7 +2470,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
           !says.replace(/,/g, '').includes(String(d.price).replace(/\.?0+$/, '')))
       )
         wrong.push(`“${says}” takes ${String(d.price)}`);
-      if (d['room'] === 'desk' && !d.market && want['coin'] && !page) wrong.push(`“${says}” goes to the desk without its market`);
+      if (d['room'] === 'desk' && !d.market && !d['part'] && want['coin'] && !page) wrong.push(`“${says}” goes to the desk without its market`);
       for (const [kind, id] of about(d))
         if (want[kind] && !want[kind].includes(id)) wrong.push(`“${says}” names ${want[kind]!.join(', ')} and opens ${JSON.stringify(d)}`);
       if (mine && (d.k === 'deal' || d.k === 'move') && d.id !== OF_LINE[mine])
@@ -2782,7 +2790,7 @@ async function points(): Promise<string[]> {
       const it = here(what)[0];
       if (!it) break;
       const at = { clientX: x, clientY: y, pointerType: 'mouse', bubbles: true };
-      act(() => void it.dispatchEvent(new PointerEvent('pointermove', at)));
+      await act(async () => void it.dispatchEvent(new PointerEvent('pointermove', at)));
       const says = wordsOf(what === '.beside' ? (it.querySelector('.over,.on,.lead') ?? it) : it.parentElement!.querySelector('p')!);
       opened.length = 0;
       await act(async () => void it.dispatchEvent(new MouseEvent('click', at)));
@@ -3762,12 +3770,17 @@ const SPEAKERS: [string, Draw, () => string][] = [
 ];
 // Catches: the button of a one-sentence card that leads to another room, trade or price than the sentence is about, or a “Later” that doesn’t send it away; each product has its own code for the same fourteen presses.
 it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Later” sends it away', async (name, draw, where) => {
-  const plug = switched(teller(plugOf())),
+  const plug = switched(teller()(plugOf())),
     wrong: string[] = [],
     onDesk = name.startsWith('desk'),
     moment = name === 'desk ticket' ? 'before' : 'leave';
   let n = 0;
-  const speak = (press: LinePress, more: Partial<OneLine> = {}): Promise<void> =>
+  const hit = async (w: string | RegExp): Promise<void> => {
+      const b = says(w);
+      if (b) await press(b);
+      else wrong.push(`no “${w}” after ${JSON.stringify([...opened, ...calls])}: ${here(`${where()} button`).map(wordsOf).join(' | ')}`);
+    },
+    speak = (press: LinePress, more: Partial<OneLine> = {}): Promise<void> =>
       act(async () => spoken.set(known(told(press, `Sentence ${++n}.`, `Do ${n}`, moment, { id: `s${n}`, ...more })))),
     says = (w: string | RegExp): HTMLElement | undefined =>
       here(`${where()} button`).find((b) => (typeof w === 'string' ? wordsOf(b) === w : w.test(wordsOf(b))));
@@ -3792,12 +3805,12 @@ it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Late
   await speak({ open: 'day-limit', most: '40' });
   await settle();
   opened.length = calls.length = 0;
-  await press(says(`Do ${n}`)!);
+  await hit(`Do ${n}`);
   if (name === 'phone') {
-    await press(says(/^Cancel/)!);
+    await hit(/^Cancel/);
     if (calls.length || !says(`Do ${n}`)) wrong.push('“Cancel” doesn’t lead back to the sentence');
-    await press(says(`Do ${n}`)!);
-    await press(says(/^Confirm\b/)!);
+    await hit(`Do ${n}`);
+    await hit(/^Confirm\b/);
     if (calls[0] !== 'rest {"do":"rule","dayLoss":{"most":"40","hard":true}}' || calls[1] !== `away s${n}`) wrong.push(`the limit becomes ${calls.join()}`);
   } else if (!/day limit 40/.test(JSON.stringify(opened))) wrong.push(`the limit opens ${JSON.stringify(opened)}`);
   if (name === 'desk ticket') return expect(wrong).toEqual([]);
@@ -3805,17 +3818,17 @@ it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Late
   await speak(BARE, { moment: 'open' });
   await settle();
   opened.length = calls.length = 0;
-  await press(says(onDesk ? /^Esc\b/ : 'Later')!);
+  await hit(onDesk ? /^Esc\b/ : 'Later');
   if (calls.join() !== `later s${n}`) wrong.push(`“Later” does ${calls.join() || 'nothing'}`);
   if (onDesk) {
     if (says(`Do ${n}`)) wrong.push('“Later” keeps it');
     return expect(wrong).toEqual([]);
   }
   calls.length = 0;
-  await press(says('Allow alerts')!);
+  await hit('Allow alerts');
   const code = here('.one-line-pane input')[0] as HTMLInputElement;
   await typeIn(code, '123456');
-  await press(says('Confirm')!);
+  await hit('Confirm');
   await act(async () => code.form?.requestSubmit());
   if (calls.join() !== 'tell this-device,tell 123456') wrong.push(`the code does ${calls.join()}`);
   if (says('Confirm')) wrong.push('the code stays after its answer');
@@ -3824,17 +3837,14 @@ it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Late
     ['step', 'Not now'],
     ['step', 'Got it'],
   ] as const) {
-    tellsHere = step;
-    const again = teller({ ...plugOf() });
-    await show(draw(again));
+    await show(draw(teller(step === 'step' ? 'Add it to your home screen first' : undefined)(plugOf())));
     await speak(BARE, { moment: 'open' });
     await settle();
-    await press(says('Later')!);
+    await hit('Later');
     if (!says(step === 'step' ? 'Got it' : 'Allow alerts')) wrong.push(`“Later” offers no “${step}”`);
-    else await press(says(out)!);
+    else await hit(out);
     if (says(out)) wrong.push(`“${out}” keeps the offer`);
   }
-  tellsHere = 'not set up';
   expect(wrong).toEqual([]);
 });
 // Over the room with the least in it: the search is the same over each.
@@ -3958,7 +3968,9 @@ it.each(SEARCHES)('%s: the arrows walk through what the search found, and Enter 
   await leaveSearch(name);
   await ask(name, 'sol');
   opened.length = 0;
-  await press(lines().find((x) => wordsOf(x) === says)!);
+  const row = lines().find((x) => wordsOf(x) === says)!;
+  if (name === 'desk') await act(async () => row.click());
+  else await press(row);
   await settle();
   expect(`${JSON.stringify(opened)}${name === 'desk' ? '' : inSight()}`).toBe(byKey);
 });
