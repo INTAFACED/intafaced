@@ -1,9 +1,0 @@
-if(kit.readStatus().sha!=='b59b64a44996fc7cf20ced966067f148f3ae86f4'||new URL(page.url()).hostname!=='app.local-test.invalid')throw Error('isolated TEST only');
-const nav=async path=>{await page.goto(kit.PUBLIC+path);await t.settle()};
-const range=page.getByLabel('How far back',{exact:true}).first();
-const choice=async()=>print('span',await range.evaluate(el=>[el.tagName,[...el.querySelectorAll('button,[role=tab],[role=radio]')].map(e=>[e.innerText,e.getAttribute('aria-pressed'),e.getAttribute('aria-selected'),e.getAttribute('aria-checked')])]).catch(()=>null));
-await page.keyboard.press('Control+k');const prompt=page.getByRole('combobox').filter({visible:true}).last();
-const read=async(label)=>print(label,(await kit.squash(page.locator('.found, .inkbody').filter({visible:true}).last())).slice(0,300));
-await prompt.fill("How much can I withdraw?");await kit.wait(1200);await read('before');
-try{await page.context().setOffline(true);await kit.wait(19000);await read('offline')}finally{await page.context().setOffline(false)}
-await kit.wait(7000);await read('restored');await page.keyboard.press('Shift+Escape');
