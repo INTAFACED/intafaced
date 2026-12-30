@@ -1,217 +1,27 @@
 const origin = new URL(page.url()).origin;
-const safe = async (tag, fn) => {
-  try {
-    const res = await fn();
-    print(tag, JSON.stringify(res));
-  } catch (e) {
-    print(tag + '_ERR', String(e?.message || e).slice(0, 300));
-  }
-};
-
-const closeOverlays = async () => {
-  for (let i = 0; i < 4; i++) {
-    await page.keyboard.press('Escape').catch(() => {});
-    await page.waitForTimeout(100);
-  }
-};
-
-const readReview = async () => {
-  const dlg = page.locator('[role="dialog"]').last();
-  await dlg.waitFor({ state: 'visible', timeout: 4000 });
-  const text = await dlg.innerText();
-  const cancelBtn = dlg.getByRole('button', { name: /cancel|back|close/i }).first();
-  if (await cancelBtn.isVisible().catch(() => false)) await cancelBtn.click().catch(() => {});
-  else await page.keyboard.press('Escape');
-  await page.waitForTimeout(150);
-  return text.replace(/\s+/g, ' ').trim();
-};
-
-const askSearch = async (query, enter = true) => {
-  await closeOverlays();
-  await page.keyboard.press('Control+k');
-  const inp = page.locator('input[aria-label*="Search" i], input[placeholder*="Search" i], input[placeholder*="Ask" i]').first();
-  await inp.waitFor({ state: 'visible', timeout: 4000 });
-  await inp.fill(query);
-  await page.waitForTimeout(450);
-  const preview = await page.locator('.searchPop, [role="dialog"], .cmd').last().innerText().catch(() => '');
-  let reviewText = null;
-  if (enter) {
-    await inp.press('Enter');
-    await page.waitForTimeout(450);
-    const dlg = page.locator('[role="dialog"]').last();
-    if (await dlg.isVisible().catch(() => false)) {
-      reviewText = (await dlg.innerText()).replace(/\s+/g, ' ').trim();
-    }
-  }
-  await closeOverlays();
-  return { preview: preview.replace(/\s+/g, ' ').trim().slice(0, 320), review: reviewText?.slice(0, 420) ?? null };
-};
-
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.goto(origin + '/trade/futures', { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('.summit .panel', { timeout: 25000 });
-await page.waitForTimeout(1500);
-
-await safe('SETUP_TWO_CHARTS', async () => {
-  const two = page.getByRole('button', { name: '2 charts' });
-  if (await two.isVisible().catch(() => false)) {
-    await two.click();
-    await page.waitForTimeout(1000);
-  }
-  const marks = await page.locator('button.boxMark').allInnerTexts();
-  return { marks };
+await page.waitForTimeout(1200);
+const info = await page.evaluate(() => {
+  const panels = [...document.querySelectorAll('.summit .panel')].map((p, i) => ({
+    i,
+    head: p.querySelector('.head')?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 80),
+    headBtns: [...p.querySelectorAll('.head button')].map(b => ({ text: b.textContent?.trim(), aria: b.getAttribute('aria-label'), cls: b.className })),
+    hasBids: !!p.querySelector('.depth.bids'),
+    hasForm: p.querySelector('form')?.getAttribute('aria-label') || null,
+    hasChart: !!p.querySelector('.chart'),
+  }));
+  const form = document.querySelector('form[aria-label^="Order for "]');
+  const formBtns = form ? [...form.querySelectorAll('button, input, label, select')].map(el => ({
+    tag: el.tagName, type: el.getAttribute('type'), role: el.getAttribute('role'),
+    text: el.textContent?.replace(/\s+/g, ' ').trim().slice(0, 40),
+    aria: el.getAttribute('aria-label'),
+  })) : [];
+  const barBtns = [...document.querySelectorAll('.deskBar button, header button, nav button')].map(b => ({
+    text: b.textContent?.replace(/\s+/g, ' ').trim().slice(0, 30),
+    aria: b.getAttribute('aria-label'),
+  }));
+  return { url: location.href, panels, formBtns: formBtns.slice(0, 45), barBtns: barBtns.slice(0, 30) };
 });
-
-// 1. Focus SOL Order book (Group 2) and press 's' vs focus ETH/SOL chart (Group 2) and press 's'
-await safe('NONCHART_VS_CHART_KEY_S', async () => {
-  const bookPanel = page.locator('.summit .panel').filter({ has: page.locator('.depth.bids') }).first();
-  const markBtn = bookPanel.locator('button.boxMark').first();
-  const beforeMark = await markBtn.innerText();
-  await markBtn.click();
-  await page.waitForTimeout(300);
-  await page.locator('[aria-label^="Group 2,"]').first().click();
-  await page.waitForTimeout(300);
-  const findInp = page.locator('input[aria-label="Find market"]').first();
-  await findInp.fill('sol');
-  await page.waitForTimeout(250);
-  await findInp.press('Enter');
-  await page.waitForTimeout(600);
-  const afterMark = await bookPanel.locator('button.boxMark').first().innerText();
-
-  // Focus inside SOL Order book
-  const tabBtn = bookPanel.locator('.head button[role="tab"], .head button.boxMark').first();
-  await tabBtn.focus();
-  await page.waitForTimeout(150);
-  const activeTag = await page.evaluate(() => {
-    const el = document.activeElement;
-    return { tag: el?.tagName, cls: el?.className, inChart: !!el?.closest('.summit .chart'), panel: el?.closest('.summit .panel')?.querySelector('.head')?.textContent?.trim()?.slice(0, 60) };
-  });
-  await page.keyboard.press('s');
-  const bookSReview = await readReview();
-
-  // Control: click the second chart and press 's'
-  const charts = page.locator('.summit .panel').filter({ has: page.locator('.chart') });
-  const chartCount = await charts.count();
-  let chartSReview = null;
-  let secondChartMark = null;
-  if (chartCount >= 2) {
-    const c2 = charts.nth(1);
-    secondChartMark = await c2.locator('button.boxMark').first().innerText().catch(() => '');
-    await c2.locator('.chart').first().click({ position: { x: 80, y: 80 } });
-    await page.waitForTimeout(200);
-    await page.keyboard.press('s');
-    chartSReview = await readReview();
-  }
-  await bookPanel.locator('button.boxMark').first().click();
-  await page.waitForTimeout(250);
-  await page.locator('[aria-label^="Group 1,"]').first().click();
-  await closeOverlays();
-  return { beforeMark, afterMark, activeTag, bookSReview: bookSReview.slice(0, 180), secondChartMark, chartSReview: chartSReview?.slice(0, 180) };
-});
-
-// 2. Ticket switches across Book click, Trades click, Market<->Limit toggle, and Market switch & return
-await safe('TICKET_SWITCHES', async () => {
-  await askSearch('add trades', true);
-  await page.waitForTimeout(500);
-
-  const ticket = page.locator('.summit .panel').filter({ has: page.locator('form[aria-label^="Order for "]') }).first();
-  const marketLabel0 = await ticket.locator('form[aria-label^="Order for "]').getAttribute('aria-label');
-  await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
-  await page.waitForTimeout(200);
-  const postOnly = ticket.getByLabel(/Post only/i);
-  if (!(await postOnly.isChecked())) await postOnly.check();
-  const poBeforeBook = await postOnly.isChecked();
-
-  const bookPanel = page.locator('.summit .panel').filter({ has: page.locator('.depth.bids') }).first();
-  await bookPanel.locator('.depth.bids button').first().click();
-  await page.waitForTimeout(300);
-  const poAfterBook = await postOnly.isChecked();
-  const limitAfterBook = await ticket.getByLabel(/Limit price|Price/i).first().inputValue().catch(() => '');
-
-  const tradesPanel = page.locator('.summit .panel').filter({ has: page.locator('button[title*="Set limit"]') }).last();
-  const tradeBtn = tradesPanel.locator('button[title*="Set limit"]').first();
-  let tradeClickInfo = { found: false };
-  if (await tradeBtn.isVisible().catch(() => false)) {
-    const txt = await tradeBtn.innerText();
-    await tradeBtn.click();
-    await page.waitForTimeout(250);
-    tradeClickInfo = {
-      found: true,
-      clickedText: txt,
-      poAfterTrade: await postOnly.isChecked(),
-      limitAfterTrade: await ticket.getByLabel(/Limit price|Price/i).first().inputValue().catch(() => ''),
-    };
-  }
-
-  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
-  await page.waitForTimeout(200);
-  await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
-  await page.waitForTimeout(200);
-  const poAfterMarketLimit = await postOnly.isChecked();
-
-  if (!(await postOnly.isChecked())) await postOnly.check();
-  await ticket.getByLabel(/Size/i).first().fill('250');
-  await page.waitForTimeout(150);
-  await askSearch('eth', true);
-  await page.waitForTimeout(600);
-  const ethLabel = await ticket.locator('form[aria-label^="Order for "]').getAttribute('aria-label');
-  const ethSize = await ticket.getByLabel(/Size/i).first().inputValue().catch(() => '');
-  const ethIsLimit = await ticket.getByRole('button', { name: 'Limit', exact: true }).getAttribute('aria-pressed').catch(() => null);
-  const ethPostOnlyVisible = await ticket.getByLabel(/Post only/i).isVisible().catch(() => false);
-  await askSearch('btc', true);
-  await page.waitForTimeout(600);
-  const btcLabelBack = await ticket.locator('form[aria-label^="Order for "]').getAttribute('aria-label');
-  const btcSizeBack = await ticket.getByLabel(/Size/i).first().inputValue().catch(() => '');
-  const btcPostOnlyBack = await ticket.getByLabel(/Post only/i).isChecked().catch(() => null);
-
-  return {
-    marketLabel0, poBeforeBook, poAfterBook, limitAfterBook,
-    tradeClickInfo, poAfterMarketLimit,
-    ethLabel, ethSize, ethIsLimit, ethPostOnlyVisible,
-    btcLabelBack, btcSizeBack, btcPostOnlyBack
-  };
-});
-
-// 3. SOL 5x Isolated: Ticket 50% vs Desk Search 50% vs Desk Search $300 vs Home Search $300
-await safe('SOL_5X_COMPARE', async () => {
-  await askSearch('sol', true);
-  await page.waitForTimeout(700);
-  const ticket = page.locator('.summit .panel').filter({ has: page.locator('form[aria-label^="Order for "]') }).first();
-  const mBtn = ticket.locator('button[aria-label="Margin mode and leverage"]').first();
-  await mBtn.click();
-  await page.waitForTimeout(300);
-  await page.locator('[aria-label="Margin mode"]').getByRole('button', { name: 'Isolated', exact: true }).click();
-  await page.waitForTimeout(150);
-  await page.locator('[aria-label="Quick leverage"]').getByRole('button', { name: '5×', exact: true }).click();
-  await page.waitForTimeout(200);
-  await closeOverlays();
-  const marginText = await mBtn.innerText();
-
-  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
-  await page.waitForTimeout(150);
-  await ticket.getByRole('button', { name: '50%', exact: true }).click();
-  await page.waitForTimeout(300);
-  const ticketSize50 = await ticket.getByLabel(/Size/i).first().inputValue().catch(() => '');
-  await ticket.locator('button[type="submit"]').click();
-  const ticket50Review = await readReview();
-
-  const deskSearch50 = await askSearch('buy sol 50%', true);
-  const deskSearch50Exp = await askSearch('buy sol 50% 5x', true);
-  const deskSearch300 = await askSearch('buy sol $300', true);
-
-  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(1500);
-  const homeSearch300 = await askSearch('buy sol $300', true);
-  const homeSearch50 = await askSearch('buy sol 50%', true);
-
-  return {
-    marginText,
-    ticketSize50,
-    ticket50Review: ticket50Review.slice(0, 320),
-    deskSearch50,
-    deskSearch50Exp,
-    deskSearch300,
-    homeSearch300,
-    homeSearch50
-  };
-});
+print(JSON.stringify(info));
