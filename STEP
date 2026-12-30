@@ -1,4 +1,5 @@
 const g = globalThis;
-await page.getByRole('button',{name:'Let it trade anyway'}).click(); await kit.wait(1500); await t.settle();
-print(g.oneLine(await g.see(page,'main.lab .lab-hero'),3000)); await t.snap('L06-start');
+await page.getByRole('button',{name:'I know it lost money'}).click();
+for (const [n,v] of [['It gets','500'],['One trade is worth','50'],['Stop after losing in a day','10'],['Stop after losing in all','20']]) await page.getByRole('textbox',{name:n,exact:true}).fill(v);
+await kit.wait(1200); print(g.oneLine(await g.see(page,'main.lab .lab-hero'),2500)); await t.snap('L07-filled');
 print(await kit.pressable(page));
