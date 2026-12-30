@@ -1,4 +1,7 @@
-await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(2000);
-const body = async()=> { const d=page.getByRole('dialog').last(); return (await d.count())? d.innerText() : (await page.locator('body').innerText()).slice(-900); };
-print(await body()); print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-6).join(' | '));
-await t.snap('A-link-review');
+const h = page.getByRole('button',{name:'Hold to make the link'}); const bx = await h.boundingBox();
+await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await page.mouse.down(); await kit.wait(2000); await page.mouse.up();
+await kit.wait(6000);
+const txt = await page.locator('body').innerText();
+print(txt.slice(-700).replace(/https?:\/\/\S+/g,'<url>'));
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-6).join(' | '));
+await t.snap('A-link-made');
