@@ -1,3 +1,5 @@
-const h = page.getByRole('button',{name:'Hold to buy'}); await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up(); await page.waitForTimeout(10000);
-await t.snap('wallet-placed');
-const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(0,100)); print(x.slice(x.indexOf('Month / – / 3 months'),x.indexOf('Month / – / 3 months')+900));
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(2500);
+await page.getByRole('button',{name:'Pay',exact:true}).first().click({timeout:5000}); await page.waitForTimeout(2500);
+await t.snap('pay-1');
+print((await page.locator('button:visible, [role=tab]:visible').allInnerTexts()).map(b=>b.replace(/\n/g,' ')).slice(-25));
+print(await page.evaluate(()=>[...document.querySelectorAll('input')].filter(e=>e.offsetWidth).map(e=>(e.getAttribute('aria-label')||e.closest('label')?.innerText||'').replace(/\n/g,' ')+':'+e.placeholder)));
