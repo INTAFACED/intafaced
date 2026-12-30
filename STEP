@@ -59,8 +59,12 @@ const main=async(n,c)=>{await setMarket(n,'SOL',false);await W(400);await compar
 const probe=async(tag,key)=>{const x=await forms();check((await inspected()).focus[0]==='BODY'||x.some(a=>a.focus==='Size'),'only using neutral focus or Size');await K(key,650);const f=await forms();const log=await trace(tag+' events ms');print(tag,'target',log.filter(([,v])=>v.startsWith('form submit')||v.startsWith('focused')),await inspected(),'current',f.map(a=>[a.id,a.market,a.focus]));if(await dial.isVisible()){print('dialog',await txt(dial));await t.snap(tag);await K('Escape',550)}};
 const pressIn=async(n)=>{await form(n).locator('[data-label="Size"] input').click();await W(150);await trace('clicked '+n);await probe('typed-'+n,'Enter')};
 const use=async(tag)=>{await probe(tag+'-bare','Enter');await probe(tag+'-shortcut','Shift+q');await t.snap(tag+'-shortcut');await probe(tag+'-in-shortcut','Enter');await pressIn(1);await pressIn(2);await report(tag+'-end');await K('Escape',700);await repeat();print('back',await inspected());await K('Escape',250);await K('Escape',450)};
-await setMarket(1,'ETH',false);await setDraft(1,'ETH');await main(1,'ETH');
-await probe('linked-first-bare','Enter');await probe('linked-first-size','Shift+q');await probe('linked-first-input','Enter');await report('04-first-follows');
-await menu(2).click();await page.getByRole('button',{name:/^Fill the desk/}).click();await W(800);await report('05-hidden');await compare();await K('Enter',650);await report('06-hidden-selected');await trace('hidden baseline');await probe('hidden-bare','Enter');await probe('hidden-shortcut','Shift+q');await report('07-hidden-after');
+await page.goto('https://app.local-test.invalid/replay');await attach();await W(2900);
+const sample=page.getByRole('button',{name:/Try a recorded session|2.5 BTC long/}).first();
+await sample.waitFor({timeout:13000});print('recorded session',await txt(sample));await sample.click();
+await page.locator('.rp-desk-screen').waitFor({timeout:12000});await W(2000);
+print('simulation',await txt(page.locator('.rp-desk-quiet')));await report('08-replay-start');print('first ticket',(await txt(one)).slice(0,700));
+await menu(1).click();await page.getByRole('button',{name:/^Duplicate/}).click();await W(1000);await setMarket(1,'BTC',true);await setMarket(2,'ETH',false);await report('09-replay-pair');
+await K('Control+k');await page.keyboard.type('compare btc eth',{delay:25});await W(1200);print('search response',(await txt(dial)).slice(0,630));await t.snap('10-replay-query');
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
