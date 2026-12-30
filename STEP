@@ -92,17 +92,24 @@ const pic = async (x, name) => { await clean(x); await x.snap(name); };
 const text = async (x, to, wait = 3000) => { await go(x, to); await kit.wait(wait); return kit.squash(x.page.locator('body')); };
 const gasOf = async (x) => BigInt(await chain.chainRpc('eth_getBalance', [x.user, 'latest']));
 const nonceOf = async (x) => BigInt(await chain.chainRpc('eth_getTransactionCount', [x.user, 'latest']));
+const limit = async (x, amount) => {
+  const p = x.page; await p.keyboard.press('Control+k');
+  const box = p.getByRole('dialog', { name: 'Search and do anything' });
+  await box.getByRole('combobox').fill('day limit ' + amount);
+  await box.getByRole('option').filter({ hasText: 'Day limit $' }).first().click();
+  await kit.wait(1500); const said = await kit.squash(box);
+  await box.getByRole('button', { name: /^Set it/ }).click({ delay: 1200 }); await kit.wait(2500);
+  if (await box.isVisible()) await p.keyboard.press('Escape');
+  return said.slice(0, 260);
+};
+const rules = async (x) => { let got = null; const on = async (r) => { if (/dailyLoss\.get/.test(r.url())) got = await r.json().catch(() => null) ?? got; }; x.page.on('response', on); await x.page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.wait(4000); x.page.off('response', on); return JSON.stringify(got); };
 const a = Object.assign(t, { user });
-const cut = (s, from, n = 260) => { const i = s.search(from); return i < 0 ? `NOT THERE ${from}` : s.slice(i, i + n); };
-const home = await text(a, '/home', 4000);
-say('HOME', cut(home, /Everything you have/, 130), '||', cut(home, /Needs you/, 160), '||', cut(home, /In the last 24 hours/, 170));
-await pic(a, '2-home-zero');
-say('HOME any 31,5', /31,5\d\d/.test(home));
-const act = await text(a, '/money/activity', 4000);
-say('ACTIVITY', act.slice(0, 2200));
-await pic(a, '3-activity-zero');
-await a.page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.wait(3500);
-const tabs = a.page.getByRole('button', { name: 'History', exact: true }).or(a.page.getByRole('tab', { name: /^History/ })).last();
-await tabs.click(); await kit.wait(1500);
-say('DESK HISTORY', cut(await kit.squash(a.page.locator('body')), /Positions 0/, 1100));
-await a.snap('4-desk-history');
+for (const tab of ['Closed trades', 'Orders', 'Activity']) {
+  await a.page.getByRole('button', { name: tab, exact: true }).or(a.page.getByRole('tab', { name: tab, exact: true })).last().click(); await kit.wait(1000);
+  const s = await kit.squash(a.page.locator('body')); say(tab.toUpperCase(), s.slice(s.indexOf('Fills Orders Closed'), s.indexOf('Fills Orders Closed') + 420));
+}
+say('SET', await limit(a, '20000'));
+say('SERVICE', await rules(a));
+const s = await kit.squash(a.page.locator('body'));
+say('TICKET', (s.match(/Day limit.{0,90}/g) ?? []), (s.match(/You need.{0,70}/g) ?? []));
+await a.snap('5-ticket-limit');
