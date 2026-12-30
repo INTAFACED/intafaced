@@ -1,8 +1,6 @@
-const read = () => page.evaluate(() => (document.body.innerText.match(/O\s*\n?[\d,.]+\s*\n?H\s*\n?[\d,.]+\s*\n?L\s*\n?[\d,.]+\s*\n?C\s*\n?[\d,.]+/) || ['none'])[0].replace(/\n/g, ' '));
-print(await page.evaluate(() => [window.__newN, window.__ws.length, window.__ws.map(w => w.readyState), window.__bump?.high]));
-const n0 = await page.evaluate(() => { window.__ws.filter(w => w.readyState === 1).forEach((w) => w.close()); return window.__newN; });
-await page.context().setOffline(true); await new Promise(r => setTimeout(r, 8000)); await page.context().setOffline(false);
-for (let i = 0; i < 28 && (await page.evaluate(() => window.__newN)) === n0; i++) await new Promise(r => setTimeout(r, 1000));
-await new Promise(r => setTimeout(r, 1000));
-for (let x = 2085; x < 2150; x += 3) { await page.mouse.move(x, 600); await new Promise(r => setTimeout(r, 80)); const h = await read(); if (h.startsWith('O 48,248 ')) { print('header', x, h); break; } }
-print(await page.evaluate(() => [window.__newN, window.__ws.map(w => w.readyState)]));
+await page.setViewportSize({ width: 1440, height: 900 });
+await t.go('/home').catch(e => print(String(e).slice(0, 200)));
+await page.getByRole('button', { name: /^Test an idea/ }).first().click({ timeout: 6000 });
+await new Promise(r => setTimeout(r, 4000));
+print(page.url());
+await t.snap('i1');
