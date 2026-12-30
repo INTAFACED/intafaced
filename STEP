@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:'Close',exact:true}).click(); await page.waitForTimeout(800); await t.go('/money'); await page.getByRole('button',{name:/^EthereumETH/}).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Sell',exact:true}).or(page.getByRole('tab',{name:'Sell',exact:true})).first().click().catch(async()=>page.getByText('Sell',{exact:true}).first().click()); await page.waitForTimeout(800);
-await page.getByText('From my wallet',{exact:true}).first().click().catch(()=>{}); await page.waitForTimeout(1500);
-await page.getByText('At a price',{exact:true}).first().click(); await page.waitForTimeout(1500);
-const x=(await page.locator('body').innerText()); const i=x.lastIndexOf('From my wallet'); print(x.slice(i-100,i+900)); await t.snap('sell-form');
+await page.getByText('If it falls',{exact:true}).first().click(); await page.waitForTimeout(1000);
+const inputs=await page.locator('[role=dialog] input').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||'')+'|'+e.placeholder+'|'+e.value)); print(inputs);
+await page.locator('[role=dialog] input').first().fill('1');
+if (inputs.length>1) await page.locator('[role=dialog] input').nth(1).fill('3200');
+await page.waitForTimeout(2000);
+const x=(await page.locator('body').innerText()); const i=x.lastIndexOf('From my wallet'); print(x.slice(i,i+900)); await t.snap('stop-form');
