@@ -137,7 +137,8 @@ export interface ProtectedDeps {
   readonly theirs: Keeps<readonly string[]>;
   readonly draft: Keeps<Draft | null>;
   readonly requests: Keeps<readonly Request[]>;
-  readonly flights: Keeps<readonly Flight[]>;
+  /** `look`: takes what another tab wrote a moment ago. */
+  readonly flights: Keeps<readonly Flight[]> & { look?(): void };
   readonly chain?: () => Promise<Chain>;
   readonly wait?: (ms: number) => Promise<void>;
 }
@@ -146,14 +147,19 @@ export interface ProtectedEngine extends Protected {
   readonly paying: Live<readonly Paying[]>;
 }
 interface Sealed {
+  readonly order: ProtectedOrder;
   readonly user: string;
   readonly at: Ready;
   readonly from: string;
   readonly data: `0x${string}`;
+  /** The number it would have had when it was looked at. */
+  readonly nonce: number;
   /** It takes this out for the person's own wallet. */
   readonly pays: Omit<Paying, 'tx'> | null;
   going: Promise<ProtectedOutcome> | null;
 }
+/** What our service surely didn't hand in. Any other answer may have come after it did. */
+const NOT_TAKEN: ReadonlySet<string> = new Set(['protocol.protected_account_call_refused', 'protocol.protected_account_too_many']);
 const refuse = ({ refused, words }: Refused): ProtectedOutcome => ({ result: 'refused', code: refused, words });
 const answer = <T>(one: Reading<T>): Answer<T> =>
   one.data !== null
@@ -335,11 +341,15 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   }
 
   // ---- one transaction, and what became of it
+  /** Of all tabs: another one may have sent something a moment ago. */
+  const flown = (): readonly Flight[] => {
+    flights.look?.();
+    return valueOf(flights.read()) ?? [];
+  };
   const flying = (from: string, chainId: number): Flight | null =>
-    (valueOf(flights.read()) ?? []).find((one) => same(one.from, from) && one.chainId === chainId) ?? null;
-  const fly = (next: Flight): void =>
-    flights.set([next, ...(valueOf(flights.read()) ?? []).filter((one) => !same(one.from, next.from))].slice(0, 8));
-  const land = (from: string): void => flights.set((valueOf(flights.read()) ?? []).filter((one) => !same(one.from, from)));
+    flown().find((one) => same(one.from, from) && one.chainId === chainId) ?? null;
+  const fly = (next: Flight): void => flights.set([next, ...flown().filter((one) => !same(one.from, next.from))].slice(0, 8));
+  const land = (from: string): void => flights.set(flown().filter((one) => !same(one.from, from)));
 
   type Came = 'done' | 'failed' | 'lost';
   async function landing(chainId: number, hash: string, resend: (() => Promise<unknown>) | null, gone: () => boolean): Promise<Came> {
@@ -390,9 +400,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
 
   /** Out of the wallet that is open here. `value`: coins of the network that go along. */
   async function byWallet(
-    { chainId, from, to, data, value }: { chainId: number; from: string; to: string; data: `0x${string}`; value: bigint },
+    { chainId, from, to, data, value, of }: { chainId: number; from: string; to: string; data: `0x${string}`; value: bigint; of?: Sealed },
     gone: () => boolean,
-    left: (tx: string) => void = () => undefined,
   ): Promise<ProtectedOutcome | null> {
     const node = await deps.reach(from, chainId);
     if (!node) return refuse(UNREAD);
@@ -415,7 +424,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       return refuse(no(paid.refused, paid.words.replace('Nothing left.', 'Nothing was sent.')));
     }
     fly({ ...flight, hash: paid.hash });
-    left(paid.hash);
+    if (of) goesOut(of, paid.hash);
     return settled(from, await landing(chainId, paid.hash, null, gone));
   }
   /** Null: the network didn't say, and then nobody is told that it is too little. */
@@ -437,6 +446,14 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       first = got < one;
     return { much: first || (got < one * SPARE && wallet.read() !== null) ? one * SPARE - got : 0n, first };
   };
+  /** As it is this second: a review can be minutes old, and another tab or device can have sent something since. */
+  async function asNow({ at, from, data, order, nonce }: Sealed): Promise<Good | ProtectedOutcome> {
+    const now = await api().check({ chainId: at.chainId, from, data });
+    if (!now.ok) return refuse(refusalOf(now));
+    if (now.data.is === 'refused') return refuse(whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order)));
+    // What went out since then can have been this very payment. Everything else, a stop first of all, never waits for a second look.
+    return (order.do === 'pay' || order.do === 'finish') && now.data.nonce > nonce ? refuse(MOVED_ON) : now.data;
+  }
   /** With the main key: it signs first, and only then does anything leave the wallet that pays its fee. */
   async function byKey(
     key: MainKeyHere,
@@ -465,14 +482,25 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     }
     const { signed, hash } = out.data,
       handIn = () => api().send(chainId, signed);
-    fly({ from: s.from, chainId, nonce: good.nonce, hash, data: s.data });
-    goesOut(s, hash);
-    step('On its way to the network.');
-    const sent = await handIn();
-    if (!sent.ok && sent.code === 'protocol.protected_account_call_refused') {
-      land(s.from);
-      return refuse(refusalOf(sent));
-    }
+    // One tab at a time, and only for this moment: nobody's stop waits behind a face that another tab asks for.
+    const turn = await deps.alone(s.from, async (): Promise<ProtectedOutcome | null> => {
+      const now = await asNow(s);
+      if ('result' in now) return now;
+      const other = await before(s.from, chainId, s.data, now.nonce);
+      if (other) return other;
+      // Something else has this number by now, so this signature is worth nothing any more.
+      if (now.nonce > good.nonce) return refuse(MOVED_ON);
+      if (gone()) return refuse(OTHER);
+      step('On its way to the network.');
+      fly({ from: s.from, chainId, nonce: good.nonce, hash, data: s.data });
+      const sent = await handIn();
+      // It stays noted: the same thing may be on its way from a press before this one. Its number says what became of it.
+      if (!sent.ok && NOT_TAKEN.has(sent.code ?? '')) return refuse(refusalOf(sent));
+      goesOut(s, hash);
+      return null;
+    });
+    if (!turn) return refuse(BUSY);
+    if (turn.done) return turn.done;
     const became = settled(s.from, await landing(chainId, hash, handIn, gone)),
       from = wallet.read();
     // What was asked for is done. A wallet that is empty or says no changes nothing about it.
@@ -721,7 +749,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         'protected.no_fee',
         `The main key has nothing to pay the network with. Open your everyday wallet here, or send ${ofUnits(gift, 18)} ${gas} to ${from} on ${networkLabel(ready.chainId).name}.`,
       );
-    sealed.set(reviewed, { user, at: ready, from, data, pays: paysOf(order), going: null });
+    sealed.set(reviewed, { order, user, at: ready, from, data, nonce: now.data.nonce, pays: paysOf(order), going: null });
     return reviewed;
   }
   /** What an order takes out at once for the everyday wallet of whoever is signed in. */
@@ -776,22 +804,19 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       gone = () => userId.read() !== s.user;
     if (gone()) return refuse(OTHER);
     if (Date.now() > reviewed.until) return refuse(LATE);
-    // As it is this second: a review can be minutes old.
-    const now = await api().check({ chainId, from: s.from, data: s.data });
-    if (!now.ok) return refuse(refusalOf(now));
-    if (now.data.is === 'refused') return refuse(whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order)));
-    const good = now.data;
     let out: ProtectedOutcome | null;
     if (reviewed.signs === 'main key') {
       const key = here((one) => one.read());
       if (!key || !same(key.address, s.from)) return refuse(NOT_HERE);
-      out = await byKey(key, s, good, step, gone);
+      const good = await asNow(s);
+      out = 'result' in good ? good : await byKey(key, s, good, step, gone);
     } else {
       if (!same(wallet.read(), s.from)) return refuse(NO_WALLET);
       step('Your everyday wallet signs it.');
-      const turn = await deps.alone(s.from, () =>
-        byWallet({ chainId, from: s.from, to: keeper, data: s.data, value: 0n }, gone, (tx) => goesOut(s, tx)),
-      );
+      const turn = await deps.alone(s.from, async () => {
+        const good = await asNow(s);
+        return 'result' in good ? good : byWallet({ chainId, from: s.from, to: keeper, data: s.data, value: 0n, of: s }, gone);
+      });
       if (!turn) return refuse(BUSY);
       out = turn.done;
     }

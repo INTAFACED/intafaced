@@ -17,6 +17,8 @@ const OWN: Readonly<Record<string, string>> = {
   'protocol.protected_accounts_full': 'You follow as many accounts as you can. Stop following one first.',
   'protocol.protected_account_not_a_guardian':
     'The wallet that is open here isn’t one this account names as a friend, or the request is over.',
+  'protocol.protected_account_too_many':
+    'That was a lot in one hour, so our service takes no more for a while. This wasn’t sent. Try again in an hour.',
   'protocol.protected_account_call_refused': 'The network didn’t take it. Nothing changed. Try it again.',
 };
 export const refusalOf = (one: No): Refused =>
@@ -45,7 +47,10 @@ export const KEY_WORDS: Readonly<Record<MainKeyFailure, Refused>> = {
     'Your device gave another key than before. Nothing was sent, and nothing may be built on this one.',
   ),
 };
-export const BUSY = no('next.busy', 'Your wallet is still at the thing before this. Try again in a moment.');
+export const BUSY = no(
+  'next.busy',
+  'Another tab or window is still at something with the same wallet or key. Finish it there or close it, then press again here. Nothing was sent.',
+);
 export const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
 export const LATE = no('next.too_late', 'This stood open for too long. Look at it again.');
 export const UNREAD = no('next.unread', 'The network can’t be read right now. Nothing was sent. Try again in a moment.');
