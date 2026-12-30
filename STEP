@@ -1,0 +1,22 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+await t.go('/trade').catch(() => page.goto(home + '/trade').catch(()=>{}));
+await page.waitForSelector('[data-box]', { timeout: 30000 });
+const names = ['Order book','Trades','Order','Watchlist','Trading','Positions','Open orders','History','Funding','Exposure','Scanner','Depth','Trade flow','Large trades','Volume by price','Technicals','Hourly volume','Performance','Market bar'];
+const out = [];
+const type = async (line) => {
+  await page.keyboard.press('Escape'); await page.keyboard.press('Control+K'); await page.waitForTimeout(250);
+  await page.keyboard.press('Control+A'); await page.keyboard.type(line); await page.waitForTimeout(350);
+  const top = await page.evaluate(() => (document.querySelector('[role=option][aria-selected=true]')?.textContent ?? document.querySelector('[role=option]')?.textContent ?? 'none').slice(0, 110));
+  await page.keyboard.press('Enter'); await page.waitForTimeout(700);
+  return top;
+};
+for (const n of names) {
+  const top = await type('btc 1m 15m 4h with ' + n);
+  const boxes = await page.evaluate(() => [...document.querySelectorAll('[data-box]')].map((e) => e.dataset.box + (e.hidden ? '(tab)' : '')));
+  out.push(n + ' | ' + top + ' | ' + boxes.join(' '));
+  if (n === 'Depth') await t.snap('depth');
+}
+print(out.join('\n'));
+await type('btc 1m 15m 4h with scanner, depth and trade flow'); await page.waitForTimeout(1500); await t.snap('three');
+await type('btc 1m 15m 4h without history with volume by price'); await t.snap('without');
+await page.setViewportSize({ width: 1000, height: 780 }); await page.waitForTimeout(800); await t.snap('narrow');
