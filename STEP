@@ -1,18 +1,7 @@
 globalThis.P = print;
-const q = two.page;
-print('TABLIST ' + flat(await tab.locator('main').last().innerText()).replace(/^.*Trading by itself/, ''));
-await tab.getByRole('button', { name: /Buy ETH on the 1 minute/ }).first().click();
-await tab.waitForTimeout(4000);
-print('TABRUN ' + flat(await tab.locator('main').last().innerText()).slice(0, 900));
-const go = tab.getByRole('button', { name: 'Go on', exact: true }), go1 = q.getByRole('button', { name: 'Go on', exact: true });
-print('GO ' + (await go.count()) + ' ' + (await go1.count()));
-await q.evaluate(() => localStorage.setItem('walk-go', '1'));
-await Promise.all([go1.click(), go.click()]);
-for (const at of [2000, 4000, 8000]) {
-  await q.waitForTimeout(at);
-  print('ONE ' + flat(await q.locator('main').last().innerText()).slice(0, 420));
-  print('TWO ' + flat(await tab.locator('main').last().innerText()).slice(0, 420));
-}
-await money('both');
-print('AGENTS ' + JSON.stringify(await X('/agents', acc(two.user))).slice(0, 600));
-await two.snap('both');
+print('TWO ' + flat(await tab.locator('main').last().innerText()).slice(0, 5000).replace(/^.*What its test found/, ''));
+print('SUBS ' + JSON.stringify(await X('/sub-accounts', acc(two.user))));
+for (const s of await X('/sub-accounts', acc(two.user))) { print(s.subAccount + (await X('/account-summary', acc(two.user, s.subAccount))).equity); print('AG ' + JSON.stringify(await X('/agents', acc(two.user, s.subAccount)))); }
+print('MAIN ' + JSON.stringify(await X('/balances', acc(two.user))));
+await two.page.waitForTimeout(500);
+const shot = await tab.screenshot({ path: '/tmp/tab.png' }).catch((e) => String(e).slice(0, 100));
