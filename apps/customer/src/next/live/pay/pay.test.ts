@@ -560,7 +560,7 @@ describe('a link', () => {
       asked = async (what: 'stop' | 'take back', all: ToSign[]) => {
         const s = stand(
           (c) =>
-            /-words$/.test(c.path)
+            c.path.endsWith('-words')
               ? { ok: true, data: { toSign: all } }
               : c.path.endsWith('/stop')
                 ? { ok: true, data: payment(2, 'stopping') }
