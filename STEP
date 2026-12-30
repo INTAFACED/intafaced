@@ -1,11 +1,8 @@
-const p=await open('phone'), ph=p.page;
-await ph.getByRole('combobox',{name:'Search or say what to do'}).click({timeout:8000}); await ph.keyboard.type('BTC price');
-await page.reload(); await page.waitForTimeout(3000); await page.keyboard.press('Control+k'); await page.keyboard.type('BTC price');
+await page.setViewportSize({width:1440,height:900}); await page.reload(); await page.waitForTimeout(3000);
+print(await t.long('BTC', 1000, { stop: 45000 }));
+await page.waitForTimeout(3000);
+print(await page.getByRole('button',{name:'Reverse',exact:true}).count());
+await page.getByRole('button',{name:'Reverse',exact:true}).first().click();
 await page.waitForTimeout(2500);
-const look=async(label)=>{for(const [n,pg] of [['wide',page],['phone',ph]]){const x=await pg.evaluate(()=>[...new Set(document.body.innerText.split('\n').map(s=>s.trim()).filter(l=>/offline|Live price|Prices of|in 24 hours/i.test(l)))].slice(0,8).join(' | '));print(n+' '+label+': '+x);}};
-await look('online');
-await page.context().setOffline(true); await ph.context().setOffline(true);
-const t0=Date.now(); const at=async s=>{await page.waitForTimeout(Math.max(0,s*1000-(Date.now()-t0))); await look('offline '+s+'s');};
-await at(12); await at(48); await (await open('laptop')).snap('wide-search-48s'); await p.snap('search-answer-48s');
-await page.context().setOffline(false); await ph.context().setOffline(false);
-await page.waitForTimeout(4000); await look('online again');
+const d=page.getByRole('dialog').last(); print((await d.innerText().catch(()=> 'no dialog')).replace(/\n/g,' | '));
+print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(s=>/revers|confirm|send|cancel|back/i.test(s))));
