@@ -1,7 +1,5 @@
-const zone = async (one) => (await one.page.context().newCDPSession(one.page)).send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Makassar' });
-const needs = async (one) => (await one.page.locator('.one-line-pane, .needs').allInnerTexts()).join(' | ').replace(/\s+/g, ' ');
-const o = await kit.another('laptop', 'offer'); await kit.allowTrading(o);
-await zone(o); print(await o.long('BTC', 20000, { stop: false, leverage: 5 }));
-await kit.price('BTC', 57500); await o.page.waitForTimeout(7000);
-await o.close('BTC'); await o.go('/home'); await o.page.waitForTimeout(8000);
-print('offer: ' + await needs(o)); await o.snap('home');
+const o = kit.usedLast() ?? page;
+await o.getByRole('button', { name: /limit from 08:00/ }).first().click(); await o.waitForTimeout(2500);
+print((await o.getByRole('option').allInnerTexts()).slice(0, 3).join(' | ').replace(/\s+/g, ' '));
+await o.getByRole('option').filter({ hasText: 'Day limit' }).first().click(); await o.waitForTimeout(2000);
+print((await o.locator('.found, .inkbody').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 700));
