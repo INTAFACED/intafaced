@@ -62,6 +62,8 @@ export interface LinkRow {
   readonly collect_to: Address | null;
   readonly collect_signature: Hex | null;
   readonly back_signature: Hex | null;
+  /** Takes the number away that the money went in with. */
+  readonly cancel_signature: Hex | null;
   readonly seen: 'open' | 'collected' | 'returned' | null;
   readonly seen_to: Address | null;
   readonly seen_tx: Hex | null;

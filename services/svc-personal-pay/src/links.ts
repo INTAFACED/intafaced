@@ -1,9 +1,10 @@
 import { hexOf, lowerHex, Refusal } from '@intafaced/feature-kit';
 import { claimTypedData, depositTypedData, takeBackTypedData } from '@intafaced/personal-pay-vault';
 import type { Link, Signed, ToSign } from '@intafaced/personal-pay-contract';
+import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
 import { transact, type Db } from './db.js';
-import { hashOf, newCode } from './ids.js';
+import { hashOf, idFrom, newCode } from './ids.js';
 import { enough, madeBefore, onePersonAtATime, positive, room, seenNow, wrongSignature } from './payments.js';
 import { walletOf, type Who } from './people.js';
 import { signedBy } from './network.js';
@@ -64,18 +65,21 @@ export async function createLink(
   return { link: linkOf(app, row, who.id), toSign };
 }
 
-const theOne = (row: LinkRow, signatures: readonly Signed[]) => {
-  const given = signatures.find((s) => s.id === row.id);
+type Words = ToSign & { readonly typedData: Parameters<typeof signedBy>[1] };
+/** The signature for exactly this. */
+async function theOne(from: Address, { id, typedData }: Words, signatures: readonly Signed[]): Promise<Hex> {
+  const given = signatures.find((s) => s.id === id);
   if (!given) throw new Refusal('personal_pay.signatures_missing', 'It isn’t signed yet. Nothing was sent.');
-  return hexOf(given.signature);
-};
+  const signature = hexOf(given.signature);
+  if (!(await signedBy(from, typedData, signature))) throw wrongSignature();
+  return signature;
+}
 export async function signLink(app: App, who: Who, { code, signatures }: { code: string; signatures: readonly Signed[] }): Promise<Link> {
   const row = await own(app, who, code);
   if (row.signature === null) {
     if (row.outcome !== null || row.put_in_before <= seenNow(app).time)
       throw new Refusal('personal_pay.over', 'It is too late for this link. Make a new one.');
-    const signature = theOne(row, signatures);
-    if (!(await signedBy(row.from_wallet, putInWords(app, row), signature))) throw wrongSignature();
+    const signature = await theOne(row.from_wallet, { id: row.id, typedData: putInWords(app, row) }, signatures);
     await enough(app, await walletOf(app, who), BigInt(row.units));
     await app.sql`UPDATE links SET signature = ${signature}, signed_at = now() WHERE id = ${row.id} AND signature IS NULL AND outcome IS NULL`;
   }
@@ -111,23 +115,31 @@ export async function collect(app: App, who: Who, { code, signature }: { code: s
   return linkOf(app, await byCode(app, code), who.id);
 }
 
+/** Also while it is on its way in: whether it got there or not, it comes back and stays. */
 const canGoBack = (row: LinkRow): void => {
-  if (row.outcome !== null || row.seen !== 'open' || row.collect_signature !== null)
+  if (row.outcome !== null || (row.seen !== 'open' && row.seen !== null) || row.signature === null || row.collect_signature !== null)
     throw notOpen('This money can’t be taken back: it is on its way already.');
 };
+/**
+ * The first brings the money back out of the contract. The second takes away the number it went in with: the network can still take its newest blocks
+ * back, and then nobody can put the money in again, whoever has the first signature.
+ */
+const wordsBack = (app: App, row: LinkRow): readonly [Words, Words] => [
+  { id: row.id, typedData: takeBackTypedData(place(app), row.link_id) },
+  { id: idFrom(row.id, 'cancel'), typedData: app.network.stopData({ from: row.from_wallet, nonce: row.link_id }) },
+];
 export async function backWords(app: App, who: Who, code: string): Promise<{ toSign: ToSign[] }> {
   const row = await own(app, who, code);
   canGoBack(row);
-  return { toSign: [{ id: row.id, typedData: takeBackTypedData(place(app), row.link_id) }] };
+  return { toSign: [...wordsBack(app, row)] };
 }
 export async function takeBack(app: App, who: Who, { code, signatures }: { code: string; signatures: readonly Signed[] }): Promise<Link> {
   const row = await own(app, who, code);
   if (row.back_signature === null) {
     canGoBack(row);
-    const signature = theOne(row, signatures);
-    if (!(await signedBy(row.from_wallet, takeBackTypedData(place(app), row.link_id), signature))) throw wrongSignature();
+    const [back, cancel] = await Promise.all(wordsBack(app, row).map((words) => theOne(row.from_wallet, words, signatures)));
     const [done] = await app.sql`
-      UPDATE links SET back_signature = ${signature}, sent_at = NULL
+      UPDATE links SET back_signature = ${back ?? null}, cancel_signature = ${cancel ?? null}, sent_at = NULL
       WHERE id = ${row.id} AND collect_signature IS NULL AND back_signature IS NULL AND outcome IS NULL RETURNING id`;
     if (!done) throw notOpen('Somebody collected it at this very moment.');
   }
