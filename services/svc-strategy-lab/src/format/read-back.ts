@@ -1,4 +1,6 @@
+import { SCALE, formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import type { Expr, Interval, PriceSeries, Rules, Strategy } from '@intafaced/strategy-lab-contract';
+import { HUNDRED } from '../fx.js';
 
 const PRICE_WORDS: Record<PriceSeries, string> = {
   open: 'the opening price',
@@ -27,10 +29,27 @@ const COMPARE: Record<string, string> = {
   '!=': 'is not equal to',
 };
 
+/** "the closing price falls to more than 5% below where it was 24 candles earlier", which is a product in the format. */
+function movedInWords(e: Expr): string | null {
+  const [cross, a, b] = 'op' in e ? [null, e.a, e.b] : 'fn' in e ? [e.fn, e.args[0], e.args[1]] : [null, undefined, undefined];
+  const up = cross === 'crossover' || ('op' in e && e.op === '>');
+  if (!up && cross !== 'crossunder' && !('op' in e && e.op === '<')) return null;
+  if (a === undefined || b === undefined || !('price' in a) || !('op' in b) || b.op !== '*' || !('of' in b.a) || !('num' in b.b))
+    return null;
+  const { of, ago } = b.a;
+  const share = parseAmount(b.b.num) - SCALE;
+  if (!('price' in of) || of.price !== a.price || ago === 0 || share === 0n || share > 0n !== up) return null;
+  const percent = formatAmount(mul(up ? share : -share, HUNDRED));
+  const verb = cross === null ? 'is' : up ? 'rises to' : 'falls to';
+  return `${PRICE_WORDS[a.price]} ${verb} more than ${percent}% ${up ? 'above' : 'below'} where it was ${ago} candle${ago === 1 ? '' : 's'} earlier`;
+}
+
 /** An expression in words. Everything that could be read in two ways gets brackets. */
 export function wordsOf(e: Expr): string {
   const inner = (x: Expr): string =>
     'op' in x || 'when' in x || ('fn' in x && ['max', 'min', 'crossover', 'crossunder'].includes(x.fn)) ? `(${wordsOf(x)})` : wordsOf(x);
+  const moved = movedInWords(e);
+  if (moved !== null) return moved;
   if ('num' in e) return e.num;
   if ('yes' in e) return e.yes ? 'always' : 'never';
   if ('position' in e) return e.position === 'flat' ? 'it holds no position' : `it holds a ${e.position} position`;
@@ -42,6 +61,11 @@ export function wordsOf(e: Expr): string {
   if ('not' in e) return `not ${inner(e.not)}`;
   if ('neg' in e) return `minus ${inner(e.neg)}`;
   if ('when' in e) return `if ${inner(e.when)} then ${inner(e.so)}, otherwise ${inner(e.else)}`;
+  if ('of' in e && e.ago === 1 && 'fn' in e.of && /^(highest|lowest)$/.test(e.of.fn)) {
+    const [of, over] = e.of.args;
+    if (of !== undefined && over !== undefined && 'price' in of && 'num' in over)
+      return `the ${e.of.fn} ${of.price === 'close' ? 'closing price' : of.price} of the ${over.num} candles before`;
+  }
   if ('of' in e) return e.ago === 0 ? wordsOf(e.of) : `${inner(e.of)} ${e.ago} candle${e.ago === 1 ? '' : 's'} earlier`;
   if ('op' in e)
     return COMPARE[e.op] === undefined ? `${inner(e.a)} ${e.op} ${inner(e.b)}` : `${inner(e.a)} ${COMPARE[e.op]} ${inner(e.b)}`;
@@ -105,7 +129,9 @@ export function readBack(s: Strategy): string[] {
     for (const i of signal.inputs) out.push(`Setting ${i.name}: ${i.value}.`);
   }
   out.push(
-    'usd' in s.size ? `Each trade is $${s.size.usd}.` : `Each trade uses ${s.size.percentOfMoney}% of the money there is at that moment.`,
+    'usd' in s.size
+      ? `Each trade is $${s.size.usd}.`
+      : `Each trade uses ${s.size.percentOfMoney === '100' ? 'all' : `${s.size.percentOfMoney}% of`} the money there is at that moment.`,
   );
   out.push(`Stop: ${s.stopPercent}% from the entry. It is always there.`);
   if (s.takeProfitPercent) out.push(`Target: it leaves at the first close that is ${s.takeProfitPercent}% or more in profit.`);

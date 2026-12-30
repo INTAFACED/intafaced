@@ -96,6 +96,21 @@ export class History {
     return kept !== null && kept.to >= published ? Math.min(published, Math.ceil(kept.from / DAY) * DAY) : published;
   }
 
+  /** All the whole days there are now, however long it takes. Nothing is given out: they are there when somebody asks. */
+  async readAll(coin: string, interval: Interval): Promise<void> {
+    for (;;) {
+      const { time: now, network } = await this.venue.market(coin);
+      const last = Math.floor((now - SETTLED_MS) / DAY) * DAY;
+      try {
+        await this.read(coin, interval, [await this.earliest({ network, coin, interval }, now), last]);
+        return;
+      } catch (error) {
+        // `read` has waited for some seconds by then, and the collecting goes on.
+        if (!(error instanceof Refusal) || error.code !== 'lab.collecting') throw error;
+      }
+    }
+  }
+
   /** Candles and funding of a period of whole days, split at `cuts`, checked and ready to be stored. */
   async read(coin: string, interval: Interval, cuts: readonly number[]): Promise<CandleSet[]> {
     const [first, last] = [need(cuts[0]), need(cuts[cuts.length - 1])];

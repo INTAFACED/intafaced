@@ -1,5 +1,6 @@
 import { readSettings } from './env.js';
 import { Tests } from './lab/tests.js';
+import { Ahead } from './market/ahead.js';
 import { History } from './market/history.js';
 import { Venue } from './market/venue.js';
 import { messageOf } from './refusal.js';
@@ -20,6 +21,11 @@ const app = buildApp({ sql, settings, history, venue, tests });
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 
+const ahead = new Ahead(history, env.LAB_READY_COINS?.split(',') ?? [], log);
+const readAhead = (): void => void ahead.round();
+const everyHour = setInterval(readAhead, 3_600_000);
+readAhead();
+
 const look = (): void => void tests.look().catch((error: unknown) => log('looking for tests failed', messageOf(error)));
 const lookForTests = setInterval(look, 5_000);
 look();
@@ -28,6 +34,8 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
       clearInterval(lookForTests);
+      clearInterval(everyHour);
+      ahead.stop();
       tests.stop();
       await app.close();
       await sql.end({ timeout: 5 });

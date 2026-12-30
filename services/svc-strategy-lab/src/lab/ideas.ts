@@ -85,6 +85,7 @@ interface StrategyRow {
   id: string;
   hash: string;
   way_in: WayIn;
+  source: string;
   strategy: StrategyReply['strategy'];
   read_back: string[];
   confirmed_at: Date;
@@ -93,10 +94,15 @@ const strategyView = (r: StrategyRow): StrategyReply => ({
   strategyId: r.id,
   hash: r.hash,
   from: r.way_in,
+  text: r.source,
   strategy: r.strategy,
   readBack: r.read_back,
   confirmedAt: r.confirmed_at.toISOString(),
 });
+
+/** Confirmed strategies with the text they came from. Both are this account's own: a draft is never confirmed by anybody else. */
+const strategiesOf = (sql: Db, accountId: string) =>
+  sql`SELECT s.*, d.source FROM strategies s JOIN drafts d ON d.id = s.draft_id AND d.account_id = s.account_id WHERE s.account_id = ${accountId}`;
 
 /** The trader's yes to exactly the format they were shown. Confirming the same rules again gives the same strategy back. */
 export async function confirmDraft(
@@ -112,14 +118,12 @@ export async function confirmDraft(
     INSERT INTO strategies (id, account_id, hash, draft_id, way_in, strategy, read_back)
     SELECT ${randomUUID()}, account_id, hash, id, way_in, strategy, read_back FROM drafts WHERE id = ${draftId}
     ON CONFLICT (account_id, hash) DO NOTHING`;
-  const [row] = await sql<StrategyRow[]>`SELECT * FROM strategies WHERE account_id = ${accountId} AND hash = ${hash}`;
+  const [row] = await sql<StrategyRow[]>`${strategiesOf(sql, accountId)} AND s.hash = ${hash}`;
   return strategyView(need(row));
 }
 
 export async function listStrategies(sql: Sql, accountId: string): Promise<StrategyReply[]> {
-  return (await sql<StrategyRow[]>`SELECT * FROM strategies WHERE account_id = ${accountId} ORDER BY confirmed_at DESC LIMIT 100`).map(
-    strategyView,
-  );
+  return (await sql<StrategyRow[]>`${strategiesOf(sql, accountId)} ORDER BY s.confirmed_at DESC LIMIT 100`).map(strategyView);
 }
 
 // ---- ideas ----

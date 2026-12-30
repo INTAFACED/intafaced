@@ -224,6 +224,98 @@ describe('plain words', () => {
     if (one === undefined) expect(asked).toBeGreaterThan(5_000);
   });
 
+  /** What the app offers whoever has no idea yet (apps/customer/src/next/ui/lab/words.ts). A press writes one into the field, and nothing else is said. */
+  it.each([
+    [
+      "Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%",
+      { interval: '1h', stopPercent: '4', takeProfitPercent: '3' },
+      'Buy (go long) when the closing price falls to more than 5% below where it was 24 candles earlier.',
+    ],
+    [
+      'Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%',
+      { interval: '1h', stopPercent: '5' },
+      'Leave the long position when the exponential average of the closing price over 20 candles crosses below',
+    ],
+    [
+      'Buy BTC on the 4 hour chart when it closes above the highest high of the last 20 candles, take profit at 8%, stop at 4%',
+      { interval: '4h', stopPercent: '4', takeProfitPercent: '8' },
+      'Buy (go long) when the closing price is above the highest high of the 20 candles before.',
+    ],
+    [
+      'Buy BTC on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%',
+      { interval: '1h', stopPercent: '6' },
+      'Leave the long position when the RSI of the closing price over 14 candles crosses above 55.',
+    ],
+    [
+      'Short BTC on the 4 hour chart when the 20 SMA crosses below the 50 SMA, take profit at 6%, stop at 3%',
+      { interval: '4h', stopPercent: '3', takeProfitPercent: '6' },
+      'Sell short when the simple average of the closing price over 20 candles crosses below',
+    ],
+  ])('is understood as it stands: %s', (text, strategy, says) => {
+    const d = words(text);
+    expect(d.strategy).toMatchObject({ coin: 'BTC', size: { percentOfMoney: '100' }, ...strategy });
+    expect(d.readBack.join(' ')).toContain(says);
+    expect(d.readBack).toContain('Each trade uses all the money there is at that moment.');
+    // What was filled in is said, and only that.
+    const filled = d.notes.filter((n) => n.line === null).map((n) => n.why);
+    expect(filled).toEqual([
+      ...(text.includes('chart') ? [] : [expect.stringContaining('no length of candle')]),
+      expect.stringContaining('no size'),
+    ]);
+  });
+
+  it('fills in nothing that was said, in the text or beside it, and never a stop', () => {
+    const text = "Buy BTC when it falls 5% in a day, sell when it's up 3%";
+    expect(refusal(() => words(text)).code).toBe('lab.incomplete');
+    const d = words(text, { interval: '15m', size: { usd: '50' }, stopPercent: '2' });
+    expect(d.strategy).toMatchObject({ interval: '15m', size: { usd: '50' }, stopPercent: '2' });
+    expect(d.readBack.join(' ')).toContain('where it was 96 candles earlier');
+    expect(d.notes.filter((n) => n.line === null)).toEqual([]);
+  });
+
+  it('a move in a time is measured against the close that long ago, and happens once', () => {
+    const bars = marketOf(5, 400, 3_600_000);
+    const c = bars.map((b) => approx(b.c));
+    const under = (i: number): boolean => i >= 4 && (c[i] as number) < (c[i - 4] as number) * 0.99;
+    const over = (i: number): boolean => i >= 4 && (c[i] as number) > (c[i - 4] as number) * 1.005;
+    const rest = 'a 3% stop, 1 hour chart';
+    const falls = rulesSignal(words(`Buy BTC when price drops 1% within 4 hours, ${rest}`).strategy.signal as Rules);
+    const isUp = rulesSignal(words(`Short BTC when it is up 0.5% over the last 4 candles, ${rest}`).strategy.signal as Rules);
+    let [fell, stood] = [0, 0];
+    bars.forEach((b, i) => {
+      const [first, second] = [falls.next(b, 'flat') as Wish, isUp.next(b, 'flat') as Wish];
+      if (i > 5) expect([i, first.enterLong]).toEqual([i, under(i) && !under(i - 1)]);
+      expect([i, second.enterShort]).toEqual([i, over(i)]);
+      fell += Number(first.enterLong);
+      stood += Number(second.enterShort);
+    });
+    expect([fell > 5, stood > 20]).toEqual([true, true]);
+  });
+
+  it('up and down from the entry are the target and the stop, for a short the other way round', () => {
+    const start = 'Buy BTC when the 14 RSI is below 30';
+    expect(words(`${start}. Sell when it's up 3%. Get out when it's down 2%.`).strategy).toMatchObject({
+      takeProfitPercent: '3',
+      stopPercent: '2',
+    });
+    expect(words('Short BTC when the 14 RSI is above 70. Cover when it is down 6%. 3% stop').strategy).toMatchObject({
+      takeProfitPercent: '6',
+    });
+    // Said of a time, it speaks of the price and not of the trade.
+    expect(words('Buy BTC when price is above 3. Sell when it is up 3% in a day. 2% stop').strategy.signal).toMatchObject({
+      exitLong: { op: '>', b: { op: '*', b: { num: '1.03' } } },
+    });
+    for (const bad of [
+      `${start}. Sell when it's up 3% and the RSI is above 50. 2% stop`,
+      `${start}. Sell when it's up 3% or down 5%. 2% stop`,
+      'Buy BTC when price falls 100% in a day. 2% stop',
+      'Buy BTC when price falls 0% in a day. 2% stop',
+      'Buy BTC when price falls 5% in a while. 2% stop',
+      'Buy BTC when it falls 5%. 2% stop',
+    ])
+      expect([bad, refusal(() => words(bad)).code]).toEqual([bad, 'lab.not_understood']);
+  });
+
   it('refuses a form that says something else than the text', () => {
     expect(refusal(() => words(AVERAGES, { stopPercent: '4' })).code).toBe('lab.contradiction');
     expect(words(AVERAGES, { stopPercent: '3', coin: 'BTC' }).strategy.stopPercent).toBe('3');

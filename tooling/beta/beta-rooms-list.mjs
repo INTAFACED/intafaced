@@ -203,6 +203,8 @@ const EVERY_ROOM = [
     settings: {
       // The practice exchange beside it, the one program here that reads the real market (`/past/` in packages/venue-practice/src/past-door.ts).
       LAB_HISTORY_URL: practiceExchange,
+      // Their first history takes some minutes, so it is there before anybody asks.
+      LAB_READY_COINS: 'BTC,ETH,SOL,HYPE',
       LAB_APP_FEE_BPS: testValue('lab', 'LAB_APP_FEE_BPS'),
       LAB_APP_FEE_LABEL: testValue('lab', 'LAB_APP_FEE_LABEL'),
     },

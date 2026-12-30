@@ -48,6 +48,8 @@ export const strategyReplySchema = z.strictObject({
   strategyId: id,
   hash: hashSchema,
   from: z.enum(WAYS_IN),
+  /** Every letter of what this person sent for it, and only they get it back. */
+  text: z.string().optional(),
   strategy: strategySchema,
   readBack: z.array(z.string()),
   confirmedAt: time,

@@ -1,7 +1,7 @@
 {
-  "testId": "89335fdf-ae77-4c7a-b172-3e7647c1f88e",
-  "ideaId": "88769d8d-f91f-4e90-8a2a-b2175700cbed",
-  "strategyId": "eca325d5-c9d0-416b-af29-d0672591a6d6",
+  "testId": "b0e220be-8b29-405e-9567-05314ff0c5c5",
+  "ideaId": "d421bb63-47ed-46aa-9bb1-006f9901299f",
+  "strategyId": "1e8994e1-6ce2-40de-b441-e817e0ba56d1",
   "kind": "try",
   "repeated": false,
   "state": "done",
@@ -43,12 +43,12 @@
   },
   "trust": {
     "verdict": "lost_money",
-    "says": "It lost money: -$13.30 after costs. With only 20 trades chance can have a large part in that.",
+    "says": "It lost $13.30 after costs. With only 20 trades chance can have a large part in that.",
     "checks": [
       {
         "name": "no_looking_ahead",
         "state": "good",
-        "says": "At 12 points the later prices were swapped for false ones. Nothing before those points changed."
+        "says": "At 12 moments we swapped all later prices for false ones. It did the same up to then, so it did not look ahead."
       },
       {
         "name": "repeatable",
@@ -58,32 +58,32 @@
       {
         "name": "enough_trades",
         "state": "bad",
-        "says": "20 trades. Under 30 say almost nothing; 100 or more is better."
+        "says": "20 trades. That is too few to tell skill from luck. It takes 30 at least, and 100 are better."
       },
       {
         "name": "tries",
         "state": "bad",
-        "says": "You have tried 1 time on this market. A worthless strategy would look worse than this 42 times in 100. The lab wants 95."
+        "says": "You have tried 1 time on this coin. 42 of 100 worthless ideas would have looked worse. That could easily be luck; we ask for 95."
       },
       {
         "name": "double_costs",
         "state": "bad",
-        "says": "With all costs doubled, counting from at least 4.5 bps of fee, 1 of spread, 1 of slippage and 1000 ms of delay, it ends at -$28.80 instead of -$13.30."
+        "says": "If all of it cost twice as much, it would have lost $28.80. As it is, it lost $13.30."
       },
       {
         "name": "one_trade",
         "state": "good",
-        "says": "Without its best trade ($31.51) the result is -$44.81."
+        "says": "Without its best trade, which made $31.51, it would have lost $44.81."
       },
       {
         "name": "small_changes",
         "state": "good",
-        "says": "With every length 20% shorter and 20% longer: $18.89 and $1.55."
+        "says": "With all its lengths a fifth shorter it would have made $18.89, and a fifth longer made $1.55."
       },
       {
         "name": "other_prices",
         "state": "bad",
-        "says": "With every candle's price moved a little, by a tenth of an ordinary candle at most: -$9.74 and -$7.32."
+        "says": "We moved every price a tiny bit, twice. It would have lost $9.74, and lost $7.32."
       },
       {
         "name": "length",
@@ -93,17 +93,17 @@
       {
         "name": "against_the_coin",
         "state": "good",
-        "says": "The coin itself moved -23.76% in that time, the money here -1.33%."
+        "says": "The coin itself lost 23.76% in that time, and the money here lost 1.33%."
       },
       {
         "name": "against_holding",
         "state": "good",
-        "says": "Simply holding its average position the whole time would have made nothing."
+        "says": "Just holding as much all the time would have made nothing."
       },
       {
         "name": "size_against_the_market",
         "state": "good",
-        "says": "No entry was more than 1% of what traded in its candle."
+        "says": "Its orders were small beside all that was traded, so they would hardly have moved the price."
       }
     ],
     "luckIn100": null,

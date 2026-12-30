@@ -155,6 +155,30 @@ describe('the past is read once, for everybody', () => {
     }
   });
 
+  it('the coins most people ask for are there before anybody asks, and one that cannot be read holds up none of the others', async () => {
+    const start = Date.UTC(2026, 0, 1);
+    const long = randomCandles(9, 5_100, HOUR, start).map(rowOf);
+    const busy = await new Market('BTC', '1h', long, new Map(), start + 5_050 * HOUR).start();
+    const mine = new Lab(await labDatabase(inject('postgres')), { ...env(), LAB_HISTORY_URL: busy.url, LAB_READY_COINS: 'GONE,BTC' });
+    await mine.start();
+    try {
+      const kept = () => mine.sql((sql) => sql`SELECT (to_ms - from_ms) / ${HOUR} AS hours FROM candles_known WHERE coin = 'BTC'`);
+      await until('BTC is there', async () => Number((await kept())[0]?.hours) > 4_900);
+      await until(
+        'its funding too',
+        async () => (await mine.sql((sql) => sql`SELECT 1 FROM funding_known WHERE coin = 'BTC'`)).length === 1,
+      );
+      const before = busy.asked.filter((q) => q === 'candles BTC').length;
+      const idea = await mine.post('/v1/ideas', { ...PERIOD, from: '2026-03-01', to: '2026-06-01' });
+      expect(idea.status, JSON.stringify(idea.body)).toBe(200);
+      // The one more is for the 4 hour candles, which this market does not have.
+      expect(busy.asked.filter((q) => q === 'candles BTC').length - before).toBeLessThanOrEqual(1);
+    } finally {
+      await mine.stop();
+      busy.stop();
+    }
+  });
+
   it('a hole beside a period says no only to the period it lies in', async () => {
     const mine = new Lab(await labDatabase(inject('postgres')), env());
     await mine.start();

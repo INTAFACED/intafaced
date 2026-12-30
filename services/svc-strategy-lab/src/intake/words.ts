@@ -1,6 +1,8 @@
+import { SCALE, div, formatAmount, parseAmount } from '@intafaced/money-math';
 import type { Expr, Interval, PriceSeries, Problem, Rules, Settings } from '@intafaced/strategy-lab-contract';
 import { INTERVAL_MS, MAX_LENGTH, intervalSchema } from '@intafaced/strategy-lab-contract';
-import { need } from '../fx.js';
+import { INTERVAL_WORDS } from '../format/read-back.js';
+import { HUNDRED, need } from '../fx.js';
 
 /**
  * A fixed English for strategies. Every word has to be used by a rule below or be on the short list of words that carry no meaning here.
@@ -414,6 +416,7 @@ class Parser {
     }
     if (r.done) this.fail(`it does not say when to ${action.startsWith('enter') ? 'open' : 'close'} the position`);
     if (!r.take('as soon as')) r.at += 1;
+    if (this.gain(action)) return this.ends();
     const isEntry = action === 'enterLong' || action === 'enterShort';
     const found: Compared[] = [];
     const condition = this.either(found);
@@ -424,6 +427,23 @@ class Parser {
       this.lastEntry = action;
       this.last = found;
     }
+  }
+
+  /** "sell when it's up 3%": measured from the entry, so it is the target, and the other way the stop. "Up 3% in a day" speaks of the price. */
+  private gain(action: Action): boolean {
+    const { r } = this;
+    if (action === 'enterLong' || action === 'enterShort') return false;
+    const said = r.attempt(() => {
+      r.take('it|its|im|youre|price');
+      r.take('is|goes|gets');
+      const up = r.take('up') ? true : r.take('down') ? false : null;
+      const n = up === null ? null : r.number();
+      if (up === null || n === null || !r.take('percent')) return null;
+      r.take('in profit');
+      r.take('from|since|on the|my? entry|trade');
+      return /^(in|within|over|during)$/.test(r.peek()) ? null : { wins: up === (action === 'exitLong'), n };
+    });
+    return said !== null && this.once(said.wins ? 'target' : 'stop', said.n);
   }
 
   /** One level of `or` and `and`, up to the end of the condition or of its brackets. */
@@ -498,18 +518,19 @@ class Parser {
         this.fail('the entry has several conditions, so its opposite could mean different things. Write the exit out');
       return this.compared({ ...last, up: !last.up, orEqual: false }, found);
     }
-    const broken = this.newHighOrLow(found);
-    if (broken !== null) return broken;
+    const special = this.newHighOrLow(found) ?? this.moved(found);
+    if (special !== null) return special;
     const from = r.at;
-    // "it" is what was spoken of last: in this condition, or else in the entry.
+    // "it" is what was spoken of last: in this condition, or else in the entry. Before anything was, it is what is bought: its price.
     const spoken = found.length > 0 ? found : this.last;
     const isOne = (of: 'left' | 'right'): boolean => new Set(spoken.map((c) => JSON.stringify(c[of]))).size === 1;
-    const it = r.take('it|they') ? spoken[0] : undefined;
-    if (r.at > from && !isOne('left')) {
+    const isIt = r.take('it|they');
+    const it = isIt ? spoken[0] : undefined;
+    if (isIt && spoken.length > 0 && !isOne('left')) {
       r.at = from;
       this.fail('it is not clear what "it" is. Name the line or the price');
     }
-    const left = it?.left ?? this.value();
+    const left = it?.left ?? (isIt ? UNNAMED : this.value());
     if (left === null) {
       r.at = from;
       this.fail('the lab expected a price, an average, the RSI, a high or a low, or a number');
@@ -574,6 +595,37 @@ class Parser {
     });
   }
 
+  /** "falls 5% in a day": the close comes to stand more than 5% under the close a day before. With "is down" it is enough that it stands there. */
+  private moved(found: Compared[]): Expr | null {
+    const { r } = this;
+    return r.attempt(() => {
+      const it = (found.length > 0 ? found : this.last)[0]?.left;
+      const isPrice = it === undefined || ('price' in it && it.price === 'close');
+      if (!r.take('the? price|close') && !(isPrice && r.take('it|its'))) return null;
+      const is = r.take('is|has');
+      const goes = !is && r.take('goes|moves|gets');
+      const crosses = goes || !/^(up|down)$/.test(r.peek());
+      const up = r.take(crosses && !goes ? 'rises|climbs|jumps|risen|climbed|jumped|gains|gained' : 'up')
+        ? true
+        : r.take(crosses && !goes ? 'falls|drops|dips|fallen|dropped|dipped|loses|lost' : 'down')
+          ? false
+          : null;
+      if (up === null) return null;
+      r.take('by|more than');
+      const n = r.number();
+      if (n === null || !r.take('percent') || !r.take('in|within|over|during')) return null;
+      r.take('the? last|past?');
+      const many = r.take('a|an|one') || !isNumber(r.peek()) ? '1' : need(r.number());
+      if (!/^(day|hour|minute|min|bar|candle|period)$/.test(one(r.peek())))
+        return this.fail('say in what time, as "in a day" or "in 4 hours"');
+      const share = div(parseAmount(n), HUNDRED);
+      const ago = Number(this.candles(many));
+      if (ago === 0 || share === 0n || (!up && share >= SCALE)) return this.fail('the price cannot move like that');
+      const then: Expr = { op: '*', a: { of: UNNAMED, ago }, b: { num: formatAmount(up ? SCALE + share : SCALE - share) } };
+      return this.compared({ left: UNNAMED, right: then, up, crosses, orEqual: false }, found);
+    });
+  }
+
   /** After a number: "day", "hour", "bar" or nothing. Gives the length in candles. */
   private candles(n: string): string {
     const { r } = this;
@@ -587,7 +639,11 @@ class Parser {
       if (count > MAX_LENGTH) this.fail(`${n} ${unit}s is ${count} candles of ${interval}; the lab looks back at most ${MAX_LENGTH}`);
       // Said also when the number stays: "the 4 hour EMA" is no average of 4 hour candles here.
       if (unit !== 'day' || interval !== '1d')
-        this.notes.push({ line: r.line, text: `${n} ${unit}`, why: `read as ${count} candle${count === 1 ? '' : 's'} of ${interval}` });
+        this.notes.push({
+          line: r.line,
+          text: `${n} ${unit}`,
+          why: `read as ${count} candle${count === 1 ? '' : 's'} of ${INTERVAL_WORDS[interval]}`,
+        });
       r.at += 1;
       return String(count);
     }

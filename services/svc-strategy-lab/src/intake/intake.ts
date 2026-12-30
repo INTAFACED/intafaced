@@ -1,6 +1,7 @@
 import { FORMAT, type DraftRequest, type Problem, type Settings, type Strategy } from '@intafaced/strategy-lab-contract';
 import { canonical, checkedStrategy, strategyHash } from '../format/check.js';
 import { readBack } from '../format/read-back.js';
+import { need } from '../fx.js';
 import { Refusal } from '../refusal.js';
 import { readPine } from './pine.js';
 import { readWords } from './words.js';
@@ -27,6 +28,17 @@ const NAMES: Record<keyof Settings, string> = {
 };
 
 const KEYS = ['coin', 'interval', 'size', 'stopPercent', 'takeProfitPercent'] as const satisfies readonly (keyof Settings)[];
+
+/**
+ * What people leave out of a sentence without thinking of it. It gets the usual value, and that is said twice before the yes: in what is read
+ * back, and here. A stop is never filled in, and neither is anything for Pine or code: whoever writes those thinks of all of it.
+ */
+const USUAL: readonly { readonly is: Settings; readonly why: string }[] = [
+  { is: { interval: '1h' }, why: 'You named no length of candle, so it looks at the price once an hour.' },
+  { is: { size: { percentOfMoney: '100' } }, why: 'You named no size, so each trade uses all the money there is.' },
+];
+const missingFrom = (...said: readonly Settings[]) =>
+  USUAL.filter(({ is }) => KEYS.every((key) => is[key] === undefined || said.every((s) => s[key] === undefined)));
 
 /** What the text says and what the form says, together. Where both speak they must agree. */
 function settled(text: Settings, form: Settings): Settings {
@@ -87,7 +99,7 @@ function translated(request: DraftRequest): Draft {
     signal = { kind: 'code', language: 'javascript', source: request.text.replaceAll('\r\n', '\n'), inputs: [] };
     settings = settled({}, form);
   } else {
-    const read = request.from === 'pine' ? readPine(request.text) : readWords(request.text, form);
+    const read = request.from === 'pine' ? readPine(request.text) : readWords(request.text, { ...need(USUAL[0]).is, ...form });
     refuseFirst(read.problems);
     if (read.rules === null)
       throw new Refusal(
@@ -95,8 +107,9 @@ function translated(request: DraftRequest): Draft {
         'it does not say when to buy or to sell short, as "buy when the 20 EMA crosses above the 50 EMA"',
       );
     signal = read.rules;
-    settings = settled(read.settings, form);
-    notes = read.notes;
+    const usual = request.from === 'words' ? missingFrom(read.settings, form) : [];
+    settings = settled(read.settings, Object.assign({}, form, ...usual.map((u) => u.is)));
+    notes = [...read.notes, ...usual.map(({ why }) => ({ line: null, text: '', why }))];
     if (name === undefined && 'name' in read && typeof read.name === 'string') name = read.name;
   }
   name ??= `${settings.coin} ${settings.interval} from ${request.from}`;

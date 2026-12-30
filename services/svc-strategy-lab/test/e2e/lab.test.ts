@@ -81,6 +81,8 @@ describe('from an idea to a result', () => {
     }
     // The same again is not a new try.
     const strategies = (await mine.get('/v1/strategies')).body.strategies;
+    // Every letter that was typed or pasted comes back, to change it later.
+    expect(strategies.map((s: { text: string }) => s.text)).toEqual([CODE, PINE, WORDS]);
     const again = await mine.post(`/v1/ideas/${idea.body.ideaId}/tests`, {
       strategyId: strategies[0].strategyId,
       money: '1000.00',

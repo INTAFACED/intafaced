@@ -157,7 +157,7 @@ export async function together(sql: Sql, accountId: string, testId: string): Pro
       ? fall === null
         ? 'So it cannot be compared with luck either.'
         : 'There is too little here to compare with luck.'
-      : `${luck.alone ? 'Together it counts for no more than its best market alone' : 'Taken together'}: ${luck.tries === 1 ? 'a worthless strategy' : `the best of ${luck.tries} worthless strategies`} would look worse than this ${worseIn100} times in 100. The lab wants ${SURE * 100}.`,
+      : `${luck.alone ? 'Together it counts for no more than its best market alone' : 'Taken together'}: ${luck.tries === 1 ? `${worseIn100} of 100 worthless ideas would have looked worse` : `of 100 people who try ${luck.tries} worthless ideas each, ${worseIn100} would have a best one that looks worse`}. ${luck.sure >= SURE ? 'Luck alone hardly does that.' : `That could easily be luck; we ask for ${SURE * 100}.`}`,
     'Which markets you chose counts too: coins that are popular today are mostly those that rose, and that makes buying look good.',
   ];
   return {
