@@ -13,7 +13,8 @@ import { channelState } from '../../../features/notifications/screen/prefs';
 import { clearPushOwner, readPushOwner, writePushOwner, type PushHost } from '../../../features/notifications/screen/push-device';
 import { createAlerts } from '../alerts';
 import { cell } from '../cell';
-import { disablePushDevice, disconnectPushForSignOut, enablePushDevice, reconcilePushOwner, tellingOf, type Told } from './telling';
+import { disconnectPushForSignOut, reconcilePushOwner, tellingOf, type Told } from './telling';
+import { disablePushDevice, enablePushDevice } from './telling-sends';
 
 const VAPID_KEY = Buffer.alloc(65, 9).toString('base64url');
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-abc';
