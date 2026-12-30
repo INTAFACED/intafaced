@@ -1,4 +1,0 @@
-const p = t.page; await p.setViewportSize({ width: 1710, height: 980 }); await p.addStyleTag({ content: '.fo-top input{caret-color:transparent}' });
-for (const [n, name] of [[1, 'better'], [2, 'worse'], [0, 'machine']]) { await p.locator('.fo-looks button').nth(n).click(); await p.mouse.move(5, 5); await kit.wait(1500); await t.snap('G-' + name); if (name === 'worse') print(await txt(p, '.fo-hero'), '\n', await txt(p, '.fo-cost'), '\n', await txt(p, '.fo-unknown')); if (name === 'machine') print(await txt(p, '.fo-hero')); }
-globalThis.ph = await home('phone'); await ph.page.goto(new URL('/follow', ph.page.url()).href); await kit.wait(5000);
-for (const [n, name] of [[1, 'better'], [2, 'worse']]) { await ph.page.locator('.fo-looks button').nth(n).click(); await kit.wait(1800); await ph.snap('G-' + name); }
