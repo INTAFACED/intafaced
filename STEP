@@ -1,6 +1,6 @@
 const ph = await home('phone'); const p = ph.page;
-await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(8000);
-await p.getByRole('button',{name:'Withdraw',exact:true}).click(); await p.waitForTimeout(3000);
-print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(-800));
-print(await p.locator('input:visible').evaluateAll(a=>a.map(i=>[i.placeholder,i.getAttribute('aria-label')].join('/'))));
-print(await p.locator('button:visible').evaluateAll(a=>a.map(b=>(b.innerText||b.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim()).filter(Boolean).slice(-10)));
+const amt = p.getByRole('textbox',{name:'Amount'});
+await amt.fill('3001'); await p.waitForTimeout(800);
+await p.getByRole('button',{name:'Review'}).last().click(); await p.waitForTimeout(3000);
+print((await p.locator('body').innerText()).replace(/\s+/g,' ').split('Withdraw to your wallet').pop().slice(0,400));
+print(await p.locator('button:visible').evaluateAll(a=>a.map(b=>(b.innerText||b.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim()).filter(Boolean).slice(-5)));
