@@ -30,25 +30,22 @@ const panel = async (x) => {
   return { begin: b, told: async () => (await x.page.locator('.y-done, .y-wrong').allTextContents()).join(' | '), back: x.page.getByRole('button', { name: /^Bring back/ }) };
 };
 const words = async (x) => (await kit.squash(x.page.locator('.m-form').first())).replace(/0x[0-9a-fA-F…]{4,}/g, '0x[hidden]').slice(0, 400);
+// Bring back while a payment of the other browser is with its wallet
 const s0 = await look('before');
-// The first browser confirms; its wallet's answer is slow. The second one begins again meanwhile.
 let go; const gate = new Promise((r) => (go = r)); let held = 0;
-await p.page.route('**/__test-wallet-provider/client/sendtx', async (route) => { held++; await gate; await route.continue(); });
+const slow = async (route) => { held++; await gate; await route.continue(); };
+await p.page.route('**/__test-wallet-provider/client/sendtx', slow);
 const s = await panel(q);
-print('can begin again:', await s.begin.getAttribute('aria-disabled'), await s.begin.innerText());
-const r = await review(p, 100);
+const r = await review(p, 70);
 await r.hold();
 await until('the payment is with the wallet', async () => held > 0, 20);
-print('held requests', held, 'nonce', await nonce());
-await s.begin.click();
+await s.back.first().click();
 await until('an answer in the second browser', async () => await s.told(), 15);
 print('second browser says:', await s.told());
-const s1 = await look('after begin again, payment not yet sent');
-await q.snap('begun');
+const s1 = await look('after bring back, payment not yet sent');
 go();
-await until('the dollars left the wallet', async () => Number(await chain.chainUsd(p.user)) / 1e6 < s0.wallet, 20);
-await until('they arrived somewhere', async () => { const v = await ask('/practice-runs'); return Number(v.now.worth) !== Number(s1.now.worth) || v.kept.some((k) => Number(k.worth) !== Number(s1.kept.find((o) => o.run === k.run)?.worth)); }, 40);
-await kit.wait(3000);
-const s2 = await look('after the payment arrived');
-await p.page.unroute('**/__test-wallet-provider/client/sendtx');
-await p.settle(); print('first browser says:', await words(p)); await p.snap('paid'); print('sendtx requests', held);
+await until('it was credited', async () => { const v = await ask('/practice-runs'); return Number(v.now.worth) !== Number(s1.now.worth) || v.kept.some((k) => Number(k.worth) !== Number(s1.kept.find((o) => o.run === k.run)?.worth)); }, 40);
+await kit.wait(1500);
+await look('after the payment arrived');
+await p.page.unroute('**/__test-wallet-provider/client/sendtx', slow);
+print('sendtx requests', held);
