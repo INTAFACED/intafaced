@@ -1,4 +1,4 @@
-import { MONEY_EACH_TIME, filterLast, sameThing, settingFirst, fastAndSlow } from './shorthand.js';
+import { MONEY_EACH_TIME, filterLast, sameThing, settingFirst, fastAndSlow, itsOpen } from './shorthand.js';
 import { SCALE, formatAmount, parseAmount } from '@intafaced/money-math';
 import { unmarked, type CoinNames } from '../coins.js';
 
@@ -227,6 +227,7 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   ],
   // "A quarter of my money".
   [/\ba quarter (?=of (?:my|the) (?:money|account|cash|capital|balance)\b)/g, '25 % '],
+  [/\b(?:a|one) third (?=of (?:my|the) (?:money|account|cash|capital|balance)\b)/g, '33.33 % '],
   // "Half of my money into ETH when".
   [
     /(^|[.|] )(?:put )?(half|a third|a quarter|\d+(?:\.\d+)? ?%) (?:of )?(?:all )?(?:my|the) (?:money|account|cash|capital|balance) (?:in|into|on) (\uE000?\w+) (?=when |if |once |whenever )(?!.*\b(?:buy|long|short)\b)/g,
@@ -354,6 +355,14 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   [/\b(the|its) average (?:price )?(?:of|over|in|for) the (?:last|past) (\d+) (day|hour|candle|week)\b/g, '$1 $2 $3 average'],
   [/\b(?:the|this) weeks? (?:top|peak)\b/g, 'the high of the week'],
   [/\b(?:the|this) weeks? bottom\b/g, 'the low of the week'],
+  // "3% under its open today" is the open of the day, on candles of any length.
+  [/\b(?:its|the|todays) (open|high|low)(?: price)? (?:of |from |for )?today\b/g, 'the $1 of the day'],
+  [/\b(?:today it|it today) opened\b/g, 'the open of the day'],
+  // "If it's green 3 days straight".
+  [
+    /\b(?:it is|its|it was|it has been|it closes) (red|green) (?:for )?(\d) (day|hour|candle) (?:straight|in a row|running)\b/g,
+    'there are $2 $1 $3 in a row',
+  ],
   // "7% below this week's high".
   [/\b(?:the|this|its) weeks? (high|low)\b/g, 'the $1 of the week'],
   [/\b(high|low) of this week\b/g, '$1 of the week'],
@@ -465,7 +474,7 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
     'long when $1 turns green , short when $1 turns red',
   ],
 ];
-const everyday = (s: string): string => EVERYDAY.reduce((text, [from, to]) => text.replace(from, to), fastAndSlow(s));
+const everyday = (s: string): string => EVERYDAY.reduce((text, [from, to]) => text.replace(from, to), itsOpen(fastAndSlow(s)));
 /** The names a script gives its lines, and how a person says them. */
 const KEYS: readonly (readonly [string, string])[] = [
   ['(?:candle|bar|kline)s?(?: size| length)?|interval|tf', 'timeframe : '],
