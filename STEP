@@ -1,7 +1,7 @@
 const d = page.getByRole('dialog').last();
-const boxes = d.getByRole('textbox');
-print(await boxes.count());
-await boxes.first().fill('4000');
-await page.waitForTimeout(1500);
-print((await d.innerText()).slice(0,1200));
-print((await d.getByRole('button').allInnerTexts()).join(' | '));
+await d.getByRole('button',{name:/^Review/}).click();
+await page.waitForTimeout(3000);
+const s = page.getByRole('dialog').last();
+print((await s.innerText()).slice(-900));
+print((await s.getByRole('button').allInnerTexts()).join(' | '));
+await t.snap('buy-review');
