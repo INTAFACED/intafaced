@@ -237,6 +237,13 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'One inbox row for the person when a strategy of theirs stopped without them, once per run, sent out of app',
   },
   {
+    event: 'strategyPermissionEnds',
+    durable: 'notify-strategy-permission-ends',
+    subject: 'intafaced.trade.strategy_permission.triggered',
+    effect:
+      'One inbox row for the person two weeks before a strategy of theirs may trade no more, on the last day and once it is over, sent out of app',
+  },
+  {
     event: 'venueUrgentNotice',
     durable: 'notify-venue-urgent-notice',
     subject: 'intafaced.trade.venue_urgent_notice.triggered',

@@ -30,6 +30,8 @@ interface RunRow {
   state: LiveRunState;
   end_reason: LiveRunRecord['endReason'];
   permission: LiveRunRecord['permission'];
+  permission_until: Date | null;
+  permission_no: number;
   restarts: number;
   next_seq: number;
   strategy_state: { ticks: number };
@@ -58,7 +60,7 @@ interface OrderRow {
 }
 
 const RUN_COLUMNS =
-  'user_id, run_id, strategy_id, strategy_version, strategy_name, venue_id, region, owner, sub_account, agent_address, asset, cap, plan, restart_attempts, state_policy, live_control, state, end_reason, permission, restarts, next_seq, strategy_state, heartbeat_at, stop_seq, created_at, started_at, stopped_at';
+  'user_id, run_id, strategy_id, strategy_version, strategy_name, venue_id, region, owner, sub_account, agent_address, asset, cap, plan, restart_attempts, state_policy, live_control, state, end_reason, permission, permission_until, permission_no, restarts, next_seq, strategy_state, heartbeat_at, stop_seq, created_at, started_at, stopped_at';
 const ORDER_COLUMNS =
   'user_id, run_id, seq, action_key, kind, block, symbol, side, order_type, size, price, reduce_only, state, created_at';
 
@@ -82,6 +84,8 @@ const runOf = (r: RunRow): LiveRunRecord => ({
   state: r.state,
   endReason: r.end_reason,
   permission: r.permission,
+  permissionUntil: r.permission_until,
+  permissionNo: r.permission_no,
   restarts: r.restarts,
   nextSeq: r.next_seq,
   strategyState: { ticks: Number(r.strategy_state?.ticks ?? 0) },
@@ -112,7 +116,10 @@ const orderOf = (o: OrderRow): LiveOrderRecord => ({
 const PATCH_COLUMNS: Record<keyof LiveRunPatch, string> = {
   state: 'state',
   endReason: 'end_reason',
+  agentAddress: 'agent_address',
   permission: 'permission',
+  permissionUntil: 'permission_until',
+  permissionNo: 'permission_no',
   restarts: 'restarts',
   strategyState: 'strategy_state',
   heartbeatAt: 'heartbeat_at',

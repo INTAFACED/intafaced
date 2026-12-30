@@ -10,6 +10,7 @@ import type {
   strategyRunStartedSchema,
   STRATEGY_RUNS_BRING_BACK,
   STRATEGY_RUNS_NEW_ALERT_KEY,
+  STRATEGY_RUNS_RENEW,
   STRATEGY_RUNS_START,
 } from '@intafaced/contracts/trade-strategy-runs-procedures';
 import {
@@ -32,6 +33,7 @@ import { ALERT_PATH, alertMessage, newAlertKey } from './alerts.js';
 import { LiveRunError, type LiveRunCode, type LiveRuns } from './live-runs.js';
 import { tradesOf } from './run-result.js';
 import type { RunLimits } from './run-limits.js';
+import { holdsPermission, isPermissionEnding } from './run-permission.js';
 import { runLimitsSchema } from './signal-start.js';
 import { ENDED_BECAUSE, type Held, type SignalRuns } from './signal-runs.js';
 import type { SignalStore } from './signal-store.js';
@@ -158,6 +160,12 @@ const limitsOut = (limits: RunLimits): z.input<typeof strategyRunLimitsSchema> =
   ordersPerMinute: limits.ordersPerMinute,
   markets: [...limits.markets],
 });
+const permissionOut = (r: LiveRunRecord, now: Date) =>
+  r.permissionUntil && {
+    until: r.permissionUntil.toISOString(),
+    isOver: !holdsPermission(r, now),
+    mayRenew: isPermissionEnding(r, now),
+  };
 const oneHeld = ({ symbol, side, size, stop }: Held) => ({
   symbol,
   side,
@@ -596,6 +604,7 @@ export class StrategyDoor {
       return null;
     };
     const isOnItsWay = state === 'over' && (await this.deps.live.isOnItsWay(r));
+    const now = this.deps.now();
     const later = here.filter((one) => one.createdAt > r.createdAt);
     const [venue, open, figures, worth, madeInAll, asked, events, alertKeySince] = await Promise.all([
       this.deps.door.venue(),
@@ -613,9 +622,10 @@ export class StrategyDoor {
       state,
       trades: state !== 'over' || isOnItsWay,
       isOnItsWay,
-      isClosing: state === 'over' && terms.wantsFlat,
+      isClosing: state === 'over' && terms.wantsFlat && holdsPermission(r, now),
       open: heldOut(open),
-      needsThem: state === 'over' && r.permission === 'revoked' && (open?.length ?? 0) > 0,
+      needsThem: state === 'over' && !holdsPermission(r, now) && (open?.length ?? 0) > 0,
+      permission: state === 'running' ? permissionOut(r, now) : null,
       ended: r.endReason && { why: r.endReason, words: ENDED_BECAUSE[r.endReason] },
       symbol: terms.symbol,
       intervalMs: terms.intervalMs,
@@ -724,6 +734,20 @@ export class StrategyDoor {
     if (!(await signals.store.changeLimits(r, read.data, this.deps.now())))
       return refuse('quant.run_not_found', 'you have no such run', 404);
     return this.get(principal, runId);
+  }
+
+  /** What to sign so that it goes on after its permission ends, and with `signed` it does. Its trades, its limits and its account stay as they are. */
+  async renew(
+    principal: Principal,
+    { runId, signed }: z.output<(typeof STRATEGY_RUNS_RENEW)['input']>,
+  ): Promise<z.input<(typeof STRATEGY_RUNS_RENEW)['output']>> {
+    const { signals, runs, live } = this.deps;
+    if (!signals?.isOn) return refuse('quant.signal_runs_off', 'strategies are switched off here', 409);
+    const id = runId.toLowerCase();
+    if (!(await signals.store.terms({ userId: principal.userId, runId: id })) || !(await runs.find(principal.userId, id)))
+      return refuse('quant.run_not_found', 'you have no such run', 404);
+    const asked = await live.renew(principal, id, signed);
+    return { run: await this.get(principal, id), sign: asked && toSign('let_it_trade', asked.actionKey, asked.prepared) };
   }
 
   /** The key is shown this once. Whoever lost the answer asks again, and the key they never saw is worth nothing from then on. */

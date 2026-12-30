@@ -1112,6 +1112,25 @@ export const strategyRunEnded = defineEvent(
   'A strategy that traded by itself has ended without its person asking for it. svc-trade publishes before it writes that down, republishing until it is written; consumers dedupe on (endKey), so the person is told once per run.',
 );
 
+export const strategyPermissionEnds = defineEvent(
+  'trade',
+  'strategy_permission',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    runId: z.string().uuid(),
+    /** What the person called it. */
+    name: z.string().min(1).max(256),
+    symbol: z.string().min(1).max(64),
+    /** `soon`: within two weeks. `last_day`: within a day. `over`: it has ended, so the strategy opens and closes nothing. */
+    when: z.enum(['soon', 'last_day', 'over']),
+    endsAt: z.string().datetime({ offset: true }),
+  }),
+  'The permission under which a strategy trades by itself ends, and its person can give the next one with one signature. svc-trade publishes before it writes that down, republishing until it is written; consumers dedupe on (noticeKey), so the person is told each of the three once.',
+);
+
 export const venueUrgentNotice = defineEvent(
   'trade',
   'venue_urgent_notice',
@@ -1498,6 +1517,7 @@ export const EVENT_CATALOG = {
   venueUrgentNotice,
   venueAutoTopUpEnded,
   strategyRunEnded,
+  strategyPermissionEnds,
 } as const;
 
 export type EventCatalog = typeof EVENT_CATALOG;
