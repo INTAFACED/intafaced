@@ -1,1 +1,6 @@
-print(secs(), await txt(t.page,'.fo-looks'))
+globalThis.ph = await home('phone'); await ph.page.goto(new URL('/follow', ph.page.url()).href); await kit.wait(4500);
+await ph.page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+globalThis.p4 = Date.now(); await paste(ph.page, people.more); await kit.wait(2500);
+print('phone', await txt(ph.page, '.fo-looks')); await ph.snap('q1-reading');
+await ph.page.locator('.fo-looks button').nth(3).click(); await kit.wait(1800); await ph.snap('q2-cannot'); print((await txt(ph.page, '.fo-hero')).slice(0, 900));
+await t.page.locator('.fo-looks button').nth(3).click(); await kit.wait(1500); await t.snap('v4-cannot');
