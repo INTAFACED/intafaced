@@ -1,3 +1,9 @@
-print(await side()); await t.snap('after-fill-empty');
-const boxes = page.getByRole('textbox');
-print(await boxes.evaluateAll((xs) => xs.map((x) => `${x.getAttribute('aria-label') ?? x.closest('label')?.innerText.replace(/\s+/g,' ')} = "${x.value}" ${x.getBoundingClientRect().x|0},${x.getBoundingClientRect().y|0}`)));
+globalThis.fresh = async () => { await t.go('/activity'); await t.draws(10); await t.go('/money'); await t.draws(10); await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await t.draws(15); };
+globalThis.boxes = async () => (await page.getByRole('textbox').evaluateAll((xs) => xs.slice(0,3).map((x) => `"${x.value}"`))).join(' ');
+const amt = page.getByRole('textbox', { name: /They get/ }), to = page.getByRole('textbox', { name: 'To' });
+await fresh(); print('fresh', await boxes());
+await amt.click(); await page.keyboard.type('20'); await t.draws(20); print('typed before choosing', await boxes());
+await to.fill(HB); await t.draws(20); print('who typed', await boxes());
+await page.locator('.pay-who button, .pay-mac button').filter({ hasText: '@' + HB }).first().click(); await t.draws(20);
+print('chosen', await boxes());
+print(await side());
