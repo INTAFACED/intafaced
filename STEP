@@ -3,7 +3,7 @@ W.start = async (x, side) => { const p = x.page; await p.goto(kit.PUBLIC + '/coi
   else { await p.locator('.s-do button:visible', { hasText: side }).first().click(); await kit.wait(1500); await p.locator('.side .lens button:visible', { hasText: 'From my wallet' }).click(); }
   await kit.wait(1200); };
 W.said = async (x) => x === W.h ? W.top(x) : kit.squash(x.page.locator('.side').last()).catch(() => '(none)');
-W.tap = async (x, n) => { const b = x.page.getByRole('button', { name: n }).last(); return x === W.h ? b.tap() : b.click(); };
+W.tap = async (x, n) => { const b = x.page.getByRole('button', { name: n }).or(x.page.getByRole('tab', { name: n })).last(); return x === W.h ? b.tap() : b.click(); };
 W.fill = (x, n, v) => x.page.getByRole('textbox', { name: n }).last().fill(v);
 W.go = async (x, name, hold, secs = 16) => { await W.tap(x, /^Review/); await x.page.getByText('The network takes').first().waitFor({ timeout: 20000 }).catch(() => {}); await kit.wait(700); await x.snap(name + '-sure'); print(name, 'REVIEW', await W.said(x)); await x.page.getByRole('button', { name: hold }).last().click({ delay: 1300 }); await W.follow(x, name, secs); };
 W.follow = async (x, name, secs) => { let was = ''; for (let i = 0; i < secs; i += 2) { await kit.wait(2000); const s = await W.said(x); if (s !== was) print(name, i + 2, s); was = s; } await x.snap(name); };
