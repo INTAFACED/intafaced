@@ -1,4 +1,5 @@
-await kit.clock('2027-01-07T12:00:00Z'); await kit.wait(60000);
-await page.reload(); await kit.wait(8000); await home(); const s0=await kit.squash(page.locator('body')); await t.go('/money'); await kit.wait(5000);
-const back=page.getByRole('button',{name:'Back',exact:true}); if(await kit.vis(back.first())) await back.first().click(); await kit.wait(800);
-await page.getByRole('tab',{name:'People'}).first().click(); await kit.wait(20000); await t.snap('c-after'); const s=await kit.squash(page.locator('body')); print(s.match(/Between you and others.{0,500}/)?.[0] ?? s.slice(0,600)); print(s.match(/Dollars \$[\d,.]+/g)?.join(' ; '));
+const b=globalThis.B; await kit.wait(30000);
+await page.getByRole('button',{name:/every week/}).first().click(); await kit.wait(5000); await t.snap('c-repeat'); print('A', (await kit.squash(page.locator('body'))).match(/Back @\w+, every week.{0,250}/)?.[0]);
+await b.page.reload(); await kit.wait(5000); await b.home?.(); await b.page.goto('/money'); await b.settle(); await kit.wait(4000);
+const sb=await kit.squash(b.page.locator('body')); if (/Sign in/.test(sb)) { await kit.home(b, b.who); await b.go('/money'); await kit.wait(4000); }
+await b.page.getByRole('tab',{name:'People'}).first().click().catch(e=>print('no tab')); await kit.wait(15000); await b.snap('c-b'); const s2=await kit.squash(b.page.locator('body')); print('B', s2.match(/Between you and others.{0,500}/)?.[0]); print(s2.match(/Dollars \$[\d,.]+/g)?.join(' ; '));
