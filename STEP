@@ -1,9 +1,8 @@
 const p=t.page;
-p.on('request',r=>{const u=new URL(r.url()); if(/strateg/i.test(u.pathname)) t.urls=(t.urls||new Set()).add(r.method()+' '+u.pathname);});
 const ae=()=>p.evaluate(()=>{const e=document.activeElement;return e?`${e.tagName}.${e.className} tab=${e.getAttribute('tabindex')} role=${e.getAttribute('role')} :: ${(e.innerText||'').slice(0,150).replace(/\n/g,' / ')}`:'none'});
-const key=async(name,w=3000)=>{const b=p.getByRole('button',{name}).first(); await b.focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(w); await t.draws(30);};
-await key('Back'); print('after Back', await ae());
-await key('Stop everything', 5000); print('STOP PAGE AE', await ae());
-print((await p.locator('main, body').first().innerText()).slice(0,800));
+const key=async(name,w=2500)=>{const b=p.getByRole('button',{name}).first(); await b.focus({timeout:8000}); await p.keyboard.press('Enter'); await p.waitForTimeout(w); await t.draws(30);};
+await key('New idea'); 
 print('BUTTONS', (await p.locator('main button').allInnerTexts()).filter(Boolean));
-print([...(t.urls||[])]);
+await key(/Trades by itself since/); print('RUN HEADING AE', await ae());
+await key('New idea').catch(()=>{}); await key('Back').catch(()=>{}); 
+print('BUTTONS', (await p.locator('main button').allInnerTexts()).filter(Boolean));
