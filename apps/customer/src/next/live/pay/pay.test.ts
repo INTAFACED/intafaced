@@ -789,6 +789,46 @@ describe('paying somebody', () => {
       expect((await reviewed(two, draft({ opened: 9 }))).open).toEqual([]);
       expect(known(two.pay.elsewhere.read())).toEqual([]);
     });
+    // Catches: a payment that was pressed, and a page that went before it was signed, with nothing anywhere that says so. Whoever counts on it has paid nobody.
+    it('says that nothing was sent once the page that was pressed in has gone, and not while it is still there', async () => {
+      const held = new Set<string>();
+      vi.stubGlobal('navigator', {
+        locks: {
+          request: async (name: string, _how: unknown, work: (lock: object | null) => unknown) => {
+            if (held.has(name)) return work(null);
+            held.add(name);
+            return Promise.resolve(work({})).finally(() => held.delete(name));
+          },
+        },
+      });
+      try {
+        const { tab, now } = browser(),
+          one = tab();
+        one.sign.mockImplementationOnce(() => new Promise(() => undefined));
+        const r = await reviewed(one);
+        void one.pay.send(r, []);
+        await pressed(one);
+        const beside = tab();
+        beside.list.set(now());
+        await vi.waitFor(() => expect(known(beside.pay.elsewhere.read())).toMatchObject([{ id: r.id }]));
+        expect(known(beside.pay.elsewhere.read())[0]!.cut).toBeUndefined();
+        // The page goes, and the browser gives back what it held.
+        held.clear();
+        const after = tab();
+        after.list.set(now());
+        await vi.waitFor(() =>
+          expect(known(after.pay.elsewhere.read())).toMatchObject([{ id: r.id, state: 'not there', cut: true, may: ['finish', 'drop'] }]),
+        );
+        // Nothing of it can still go out, so the next one to the same person is no second payment.
+        expect((await reviewed(after, draft({ opened: 8 }))).open).toEqual([]);
+        expect(signs(after)).toEqual([]);
+        // Gone on with, it is that same payment and is told no more.
+        const same = await reviewed(after, { do: 'answer', item: r.id }).catch(() => null);
+        expect(same === null || same.id === r.id).toBe(true);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
     it('sends at most one when both are pressed in the same moment', async () => {
       const { tab, goOn } = browser(),
         [one, two] = [tab(), tab()],

@@ -341,19 +341,54 @@ export function createPay(deps: PayDeps): Pay {
   /** What was pressed in this page and isn't over. Its own review shows that one. */
   const pressing = new Set<string>();
   /**
+   * What was pressed in a page that went before it was signed. A signature is kept before it goes out, so one that is pressed, has none here and is in no
+   * open tab any more was never sent. The browser says which tabs still are at it: it gives a tab's locks back when that tab goes.
+   */
+  let cut: ReadonlySet<string> = new Set();
+  const cutTold = new Set<() => void>();
+  const cutOff: Store<ReadonlySet<string>> = { read: () => cut, watch: (tell) => (cutTold.add(tell), () => void cutTold.delete(tell)) };
+  const lockOf = (id: string): string => `intafaced.pay.${id}`;
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  const isNowhere = (id: string): boolean =>
+    !pressing.has(id) && !waitingFor(id) && !!valueOf(deps.made.read())?.some((x) => x.id === id && x.pressed !== undefined);
+  async function lookForCut(): Promise<void> {
+    if (!locks || userId.read() === null) return;
+    lookInBrowser();
+    for (const { id } of valueOf(deps.made.read()) ?? []) {
+      if (cut.has(id) || !isNowhere(id)) continue;
+      const isFree = await locks.request(lockOf(id), { ifAvailable: true }, (lock) => {
+        lookInBrowser();
+        return lock !== null && isNowhere(id);
+      });
+      if (!isFree) continue;
+      cut = new Set([...cut, id]);
+      for (const tell of cutTold) tell();
+    }
+  }
+  /**
    * What was made elsewhere and isn't signed as far as the service knows. Nobody here can say whether it was confirmed there, so it may still come in.
    * One that a tab of this browser is about to send counts as such too.
    */
   const loose = (o: Overview, isElse: (id: string) => boolean = () => true): PayItem[] => {
-    const goes = (x: MadeHere): boolean => x.pressed !== undefined && Date.now() - x.pressed < JUST_NOW_MS && isElse(x.id),
+    const goes = (x: MadeHere): boolean =>
+        x.pressed !== undefined && !cut.has(x.id) && Date.now() - x.pressed < JUST_NOW_MS && isElse(x.id),
       made = (valueOf(deps.made.read()) ?? []).filter((x) => !goes(x)),
       here = new Set([...made, ...(valueOf(deps.waits.read()) ?? [])].map((x) => x.id));
     return unsignedOf(o, Date.now()).filter((x) => !here.has(x.id));
   };
   const elsewhere = live(whose, (get): Answer<readonly PayItem[]> => {
-    get(deps.made);
-    get(deps.waits);
-    return map(overview(get), (o) => loose(o, (id) => !pressing.has(id)));
+    const pressed = valueOf(get(deps.made)) ?? [],
+      sent = new Set((valueOf(get(deps.waits)) ?? []).map((x) => x.id)),
+      off = get(cutOff);
+    // Not after a sign-out or on another device: only what this browser wrote down says that nobody signed it.
+    const isCut = (id: string): boolean =>
+      off.has(id) && !pressing.has(id) && !sent.has(id) && pressed.some((x) => x.id === id && x.pressed !== undefined);
+    return map(overview(get), (o) => [
+      ...unsignedOf(o, Date.now()).flatMap((x): PayItem[] =>
+        isCut(x.id) ? [{ ...x, cut: true, ends: null, may: x.kind === 'payment' ? ['finish', 'drop'] : ['drop'] }] : [],
+      ),
+      ...loose(o, (id) => !pressing.has(id)),
+    ]);
   });
   /**
    * What is still open towards the same person, and the same amount that has just reached them: so that nobody pays them twice because an answer got lost,
@@ -370,7 +405,11 @@ export function createPay(deps: PayDeps): Pay {
       all = valueOf(items.read()) ?? [],
       listed = now ? itemsOf(now, () => null) : [],
       // What this page knows comes first: it has what the service hasn't got.
-      both = [...all, ...listed.filter((x) => !all.some((y) => y.id === x.id)), ...(now ? loose(now) : (valueOf(elsewhere.read()) ?? []))];
+      both = [
+        ...all,
+        ...listed.filter((x) => !all.some((y) => y.id === x.id)),
+        ...(now ? loose(now) : (valueOf(elsewhere.read()) ?? []).filter((x) => !x.cut)),
+      ];
     const equal = (x: PayItem): boolean => dec(x.amount) === dec(amount),
       justNow = (x: PayItem): boolean => x.state === 'arrived' && equal(x) && (!x.final || Date.now() - x.at < JUST_NOW_MS),
       // One time of a repeat is a payment like any other while it goes out, and for a moment after it.
@@ -710,7 +749,9 @@ export function createPay(deps: PayDeps): Pay {
     const s = sealed.get(r);
     if (!s) return { result: 'refused', code: 'next.review_unknown', words: 'Review it again. Nothing was sent.' };
     if (s.going) return s.going;
-    s.going = go(r, s, agreed).finally(() => {
+    const goes = (): Promise<PayOutcome> => go(r, s, agreed);
+    // Held for as long as this tab is at it, so that no other one takes it for a press whose page has gone.
+    s.going = (locks ? (locks.request(lockOf(r.id), { ifAvailable: true }, goes) as Promise<PayOutcome>) : goes()).finally(() => {
       s.going = null;
       // By now it is kept with its signature, or it was turned down.
       if (pressing.delete(r.id) && userId.read() === s.user) keepMade({ id: r.id, ends: r.ends });
@@ -902,6 +943,13 @@ export function createPay(deps: PayDeps): Pay {
     const user = userId.read(),
       x = find(id);
     if (user === null || !x) return no('next.gone', 'This isn’t here any more.');
+    if (what === 'drop') {
+      const r = await post(outcomeSchema, `/v1/reviews/${id}/leave`);
+      if (!r.ok) return refusalOf(r);
+      keepMade({ id, ends: x.ends ?? Date.now() });
+      again();
+      return { ok: true };
+    }
     const done = (r: ApiResult<unknown>, kind: Kind): { ok: true } | Refused => {
       again();
       if (!r.ok) return lost(r) ? no('next.no_answer', 'No answer yet. Look here again in a moment.') : refusalOf(r);
@@ -1080,6 +1128,12 @@ export function createPay(deps: PayDeps): Pay {
     }
     return refuse(refusalOf(answer));
   }
+
+  const looksForCut = (): void => void lookForCut().catch(() => undefined);
+  looksForCut();
+  userId.watch(looksForCut);
+  // What this browser keeps is read a moment after the page began.
+  deps.made.watch(looksForCut);
 
   return {
     here,

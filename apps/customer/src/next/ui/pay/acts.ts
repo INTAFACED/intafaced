@@ -182,6 +182,7 @@ export const DOES: Record<Exclude<PayAct, 'yes' | 'again' | 'finish' | 'no for g
   remind: 'Remind',
   'take back': 'Take back',
   stop: 'Stop',
+  drop: 'Leave it',
 };
 /** One press, sent once; what came back stands under it. */
 export function useAct(): {

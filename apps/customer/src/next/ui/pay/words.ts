@@ -68,6 +68,9 @@ export const STATE: Record<PayState, readonly [string, Tone]> = {
   runs: ['Goes on', 'wait'],
   ended: ['Over', 'over'],
 };
+/** Its page went before it was signed. */
+const CUT: readonly [string, Tone] = ['Nothing was sent', 'doubt'];
+export const stateOf = (x: Pick<PayItem, 'state' | 'cut'>): readonly [string, Tone] => (x.cut ? CUT : STATE[x.state]);
 const untilOf = (x: PayItem): string =>
   x.ends ? `, until ${new Date(x.ends).toDateString() === new Date().toDateString() ? dayOf(x.ends) : fullDay(x.ends)}` : '';
 /** Before somebody is paid a second time: what is still open towards them. */
@@ -97,6 +100,10 @@ export function runsSay(x: PayItem): string {
 export function meansOf(x: PayItem): string | null {
   if (x.waits === 'money') return 'There isn’t enough in the wallet it comes from. It goes by itself once there is, or not at all.';
   if (x.waits === 'service') return 'Payments go out a little later than usual right now. It goes by itself, and only once.';
+  if (x.cut)
+    return x.may.includes('finish')
+      ? 'The page closed before you signed it, so nothing was sent. You can still pay it now, or leave it.'
+      : 'The page closed before you signed it, so nothing was sent. Start a new one if you still want it.';
   switch (x.state) {
     case 'on its way':
       return 'Usually under a minute. It isn’t there yet.';
@@ -141,7 +148,7 @@ export interface Said {
 }
 /** One line of a list, and the head of its own page. */
 export function saysOf(x: PayItem): Said {
-  const [state, tone] = STATE[x.state],
+  const [state, tone] = stateOf(x),
     who = withOf(x),
     about = x.note ? ` · ${x.note}` : '';
   switch (x.kind) {
@@ -188,6 +195,8 @@ export function saysOf(x: PayItem): Said {
   }
 }
 export const needsMe = (x: PayItem): boolean => x.may.includes('yes');
+/** Over what waits for them on Home. */
+export const needsWords = (all: readonly PayItem[]): string => (all.some(needsMe) ? 'Somebody asks you' : 'This wasn’t sent');
 export const goesOn = (x: PayItem): boolean =>
   x.kind === 'bill'
     ? (x.parts ?? []).some(isOpen)
