@@ -69,12 +69,12 @@ async function tradesOf(
   let isWhole = false;
   for (let page = 0; page < PAGES && !isWhole; page += 1) {
     const got = await reads.fillsByTime(address, { fromMs: from, untilMs: known - 1 }, { turn: 'follow', signal });
-    const last = got.lines.at(-1);
-    // The last moment of a full answer may have more trades than fitted.
-    const sure = got.truncated && last ? got.lines.filter(({ atMs }) => atMs < last.atMs) : got.lines;
-    older.push(...sure);
-    isWhole = !got.truncated;
-    if (!isWhole) from = Math.max(from + 1, last?.atMs ?? known);
+    const until = got.truncated ? (got.wholeBeforeMs ?? from) : null;
+    older.push(...(until === null ? got.lines : got.lines.filter(({ atMs }) => atMs < until)));
+    isWhole = until === null;
+    // A single moment with more trades than one answer holds: nothing here gets past it.
+    if (until !== null && until <= from) break;
+    from = until ?? from;
   }
   if (!isWhole) return { knownFromMs: known, fills: newest.lines };
   // Nothing says whether the exchange has dropped what lies before the oldest trade it still tells of, so the known time begins there.

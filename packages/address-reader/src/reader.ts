@@ -462,13 +462,14 @@ export class AddressReader {
 
   /**
    * Fills inside `[fromMs, untilMs]` (both regular fills and TWAP slices). Hyperliquid caps each list at 2,000 rows oldest-first;
-   * `truncated` is true when either list hit the cap and newer fills up to `untilMs` may be missing.
+   * `truncated` is true when either list hit the cap and newer fills up to `untilMs` may be missing. `wholeBeforeMs`: before this moment none is, in
+   * neither list, so whoever reads on begins there. The two lists end at different moments, and the last fill of both together says nothing.
    */
   async fillsByTime(
     address: string,
     { fromMs, untilMs }: { readonly fromMs: number; readonly untilMs?: number },
     opts?: ReadOptions & { readonly turn?: Turn },
-  ): Promise<RealLines<RealFill> & { readonly truncated: boolean }> {
+  ): Promise<RealLines<RealFill> & { readonly truncated: boolean; readonly wholeBeforeMs?: number }> {
     const turn = opts?.turn ?? 'past';
     const told = await Promise.all(
       (['fillsWindow', 'slicesWindow'] as const).map(async (of) => {
@@ -479,11 +480,11 @@ export class AddressReader {
         return { lines, truncated: lines.length >= LINES_MOST[of] };
       }),
     );
-    const truncated = told.some((list) => list.truncated);
+    const ends = told.filter((list) => list.truncated).map(({ lines }) => lines.at(-1)?.atMs ?? fromMs);
     const seen = new Map<string, RealFill>();
     for (const list of told) for (const f of list.lines) seen.set(`${f.id}:${f.side}`, f);
     const lines = orderSameMsFills([...seen.values()]);
-    return { fromMs, lines, truncated };
+    return ends.length === 0 ? { fromMs, lines, truncated: false } : { fromMs, lines, truncated: true, wholeBeforeMs: Math.min(...ends) };
   }
 
   /**

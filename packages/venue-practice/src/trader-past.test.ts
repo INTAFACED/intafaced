@@ -37,7 +37,8 @@ const history = (all: readonly RealFill[], { newest, most, keeps = all.length }:
       asked.push('page');
       const inside = told.filter(({ atMs }) => atMs >= fromMs && atMs <= untilMs);
       const lines = inside.slice(0, most);
-      return { lines, fromMs, truncated: lines.length < inside.length };
+      const isCut = lines.length < inside.length;
+      return { lines, fromMs, truncated: isCut, ...(isCut ? { wholeBeforeMs: lines.at(-1)?.atMs ?? fromMs } : {}) };
     },
     funding: async () => [],
     record: async () => ({ now: { worth: 0n, futures: 0n }, points: [{ atMs: 0, worth: parseAmount('1000'), made: 0n }], futures: [] }),
@@ -83,6 +84,24 @@ it('older trades are read page by page up to the newest ones, each of them once'
   expect(fills.filter(({ atMs }: { atMs: number }) => atMs >= knownFromMs).map(({ id }: { id: string }) => id)).toEqual(since);
   expect(since.length).toBeGreaterThan(20);
   expect(fills[0]).toMatchObject({ price: '60000.5', size: '0.01', before: '0', fee: '0.27' });
+});
+
+// Catches: ordinary trades lost between two pages, because the list of the other kind reached further and the next page began behind it.
+it('two kinds of trades that end at different moments leave no trade out', async () => {
+  const ordinary = Array.from({ length: 80 }, (_, n) => fill(END - 80 * DAY + n * DAY, `a${n}`));
+  const slices = [fill(END - 39 * DAY + 5, 's1'), fill(END - 12 * DAY + 5, 's2')];
+  const all = [...ordinary, ...slices].sort((a, b) => a.atMs - b.atMs);
+  const { reads } = history(all, { newest: 10, most: 1_000 });
+  const page = async (_: string, { fromMs, untilMs = END }: { fromMs: number; untilMs?: number }) => {
+    const inside = (rows: readonly RealFill[]) => rows.filter(({ atMs }) => atMs >= fromMs && atMs <= untilMs);
+    const [told, isCut] = [inside(ordinary).slice(0, 20), inside(ordinary).length > 20];
+    const lines = [...told, ...inside(slices)].sort((a, b) => a.atMs - b.atMs);
+    return { lines, fromMs, truncated: isCut, ...(isCut ? { wholeBeforeMs: told.at(-1)?.atMs ?? fromMs } : {}) };
+  };
+  const { body } = await (await door({ addresses: { ...reads, fillsByTime: page } }))('account', question);
+  const got = body.fills.filter(({ atMs }: { atMs: number }) => atMs >= body.knownFromMs).map(({ id }: { id: string }) => id);
+  expect(got).toEqual(all.filter(({ atMs }) => atMs >= body.knownFromMs).map(({ id }) => `${id}:buy`));
+  expect(body.knownFromMs).toBe(END - 40 * DAY);
 });
 
 // Catches: a history the exchange has cut off that is told as if it were whole.
