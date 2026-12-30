@@ -1,10 +1,2 @@
-await kit.wait(2000);
-const inputs = page.locator('.workArea form.orderForm input');
-const loss = page.locator('.workArea .ticket').nth(1).locator('form.orderForm input').first();
-await loss.click(); await page.keyboard.press('Enter'); await kit.wait(3000);
-print('inside', await page.evaluate(() => [...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].filter(d=>d.getClientRects().length).map(d=>d.innerText.replace(/\s+/g,' ').slice(0,200))));
-await t.snap('inside');
-await page.keyboard.press('Escape'); await kit.wait(1500);
-print('after esc', await page.evaluate(() => [...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].filter(d=>d.getClientRects().length).length));
-// header controls of the second ticket
-print(await page.evaluate(() => { const s=[...document.querySelectorAll('.workArea .ticket')][1]; let box=s.closest('[data-box]')||s.parentElement; return [...box.querySelectorAll('button')].slice(0,6).map(b=>b.textContent+'|'+b.getAttribute('aria-label')); }));
+await page.locator('.workArea .ticket').nth(1).locator('..').getByRole('button',{name:'ETH, change market or group'}).first().click(); await kit.wait(1500);
+await t.snap('change');
