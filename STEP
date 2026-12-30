@@ -1,2 +1,7 @@
-print(page.url(), (await kit.squash(page.locator('body'))).slice(0, 500));
-print(await page.evaluate(() => [...document.querySelectorAll('button')].slice(0, 80).map((b) => b.getAttribute('aria-label') ?? b.textContent).join(' | ')));
+await page.getByRole('button', { name: 'Desks', exact: true }).click();
+print((await kit.squash(page.locator('.floating:popover-open'))).slice(0, 300));
+await page.locator('.floating:popover-open').getByRole('button', { name: /^Pro\b/ }).first().click();
+const s = page.locator('.scanner').first();
+print('scanners', await page.locator('.scanner').count(), JSON.stringify(await s.boundingBox().catch(() => null)));
+print(await page.evaluate(() => [...document.querySelectorAll('.box .head')].map((b) => b.innerText.replace(/\s+/g, ' ').slice(0, 60)).join(' | ')));
+await t.snap('pro');
