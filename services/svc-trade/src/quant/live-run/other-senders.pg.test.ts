@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { TestDatabase } from '@intafaced/db';
 import { parseAmount as a } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
-import type { UserVenueOrder } from '@intafaced/venue-contracts';
+import { VenueRefusalError, type UserVenueOrder } from '@intafaced/venue-contracts';
 import { NO_PAUSES } from '../../controls/platform-pauses.js';
 import { RecurringBuys } from '../../recurring/recurring-buys.js';
 import { InMemoryRecurringStore, type RecurringRule } from '../../recurring/store.js';
@@ -152,8 +152,12 @@ describe('what else opens something for a person, after a stop', () => {
       expect(await store.orders(ruleId)).toMatchObject([{ orderKey, status: 'refused' }]);
     });
 
-    // Catches: the second coin of a basket, bought after the stop.
-    it('buys none of the rest of its basket', async () => {
+    // Catches: a coin of a basket bought after the stop: the second one, or the first one while its price was being read.
+    it.each([
+      { when: 'its first order leaves', reads: 0, asked: ['BTC-USDC'] },
+      { when: 'the price of its first coin is read', reads: 1, asked: [] },
+      { when: 'the price of its second coin is read', reads: 2, asked: ['BTC-USDC'] },
+    ])('buys none of the rest of its basket, turned off while $when', async ({ reads, asked: expected }) => {
       const w = world();
       const { buys, store, ruleId } = await buying(w, {});
       const spot = { kind: 'spot', status: null, lotSize: a('0.0001'), quoteAsset: 'USDC' };
@@ -165,7 +169,12 @@ describe('what else opens something for a person, after a stop', () => {
         asOf: w.now(),
       } as never);
       const book = { bids: [{ price: a('9'), size: a('1000') }], asks: [{ price: a('10'), size: a('1000') }] };
-      vi.spyOn(w.venue, 'book').mockResolvedValue({ value: book, asOf: w.now() } as never);
+      let read = 0;
+      vi.spyOn(w.venue, 'book').mockImplementation(async () => {
+        read += 1;
+        if (read === reads) await off(w, { buys }).stop();
+        return { value: book, asOf: w.now() } as never;
+      });
       vi.spyOn(w.venue, 'balances').mockResolvedValue({
         value: [{ asset: 'USDC', free: a('1000'), total: a('1000') }],
         asOf: w.now(),
@@ -173,15 +182,18 @@ describe('what else opens something for a person, after a stop', () => {
       const asked: string[] = [];
       vi.spyOn(w.first.door, 'prepare').mockImplementation(async (_who, { intent }) => {
         asked.push('symbol' in intent ? intent.symbol : intent.kind);
-        await off(w, { buys }).stop();
-        throw new Error('TEST: no answer');
+        if (reads === 0) {
+          await off(w, { buys }).stop();
+          throw new Error('TEST: no answer');
+        }
+        throw new VenueRefusalError({ venueId: 'practice', code: 'order_below_venue_min', detail: 'TEST: too small' });
       });
       vi.spyOn(w.first.door, 'stored').mockResolvedValue(null);
       const keys = Reflect.get(Reflect.get(buys, 'rt'), 'keys');
       vi.spyOn(keys, 'signingKeyFor').mockResolvedValue({ signer: {}, key: { agentAddress: `0x${'aa'.repeat(20)}` } });
       await buys.tickAll();
       await buys.tickAll();
-      expect(asked).toEqual(['BTC-USDC']);
+      expect(asked).toEqual(expected);
       expect((await store.orders(ruleId)).filter(({ status }) => status === 'open').length).toBeLessThanOrEqual(1);
       expect((await store.find(ruleId))?.status).toBe('paused');
       expect(await off(w, { buys }).now()).toMatchObject({ isOff: true });
