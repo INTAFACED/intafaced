@@ -1,0 +1,5 @@
+await t.go('/money');
+await t.snap('money');
+print((await page.locator('body').innerText()).slice(0,2500));
+print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,900));
+print((await page.getByRole('link').allInnerTexts()).join(' | ').slice(0,900));
