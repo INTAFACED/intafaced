@@ -1,5 +1,7 @@
-await t.go('/'); await page.getByRole('button', { name: /Your account/ }).first().click(); await page.waitForTimeout(6000);
-print('laptop count', ((await page.locator('body').innerText()).match(/has stopped trading/g) ?? []).length);
-await page.locator('text=has stopped trading').first().scrollIntoViewIfNeeded().catch(e=>print(e.message.slice(0,100)));
-await t.snap('notice-laptop-account');
-await kit.clock(new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()+1, 0, 2)).toISOString()).then(x=>print('clock', x)).catch(e=>print(e.message.slice(0,200)));
+await t.go('/'); await t.go('/lab'); await page.waitForTimeout(3000);
+const s = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900);
+const back = page.getByRole('button', { name: /Bring its/ }).first();
+if (!(await back.count())) { await page.getByRole('button', { name: /above 1000/ }).first().click(); await page.waitForTimeout(3000); }
+if (await back.count()) { await back.click(); await page.waitForTimeout(30000); }
+print(await s());
+print(await page.locator('button:visible').evaluateAll(a=>a.map(x=>x.innerText.replace(/\n/g,' ').slice(0,30)).filter(Boolean).join(' / ')));
