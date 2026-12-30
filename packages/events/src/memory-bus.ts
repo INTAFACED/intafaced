@@ -36,6 +36,8 @@ export class MemoryEventBus implements EventBus {
           current.filter((e) => e !== entry),
         );
       },
+      // Whoever publishes here waits until every subscriber is done.
+      behind: async () => 0,
     };
   }
 
