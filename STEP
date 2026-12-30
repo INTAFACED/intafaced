@@ -1,7 +1,8 @@
-await page.getByRole('button',{name:'Let it trade anyway'}).click();
-await page.waitForTimeout(3000);
 const f = page.getByRole('form',{name:'Let it trade by itself'});
-print((await f.innerText()).slice(0,2500));
-print((await f.locator('input').evaluateAll(es=>es.map((e,i)=>i+':'+e.value+':'+(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||'')))));
+await f.getByRole('button',{name:'I know it lost money'}).click();
+const i = f.locator('input');
+await i.nth(0).fill('200'); await i.nth(1).fill('20'); await i.nth(2).fill('10'); await i.nth(3).fill('20');
+await page.waitForTimeout(2000);
+print((await f.innerText()).slice(0,3000));
 print(await f.getByRole('button').allInnerTexts());
-await t.snap('start-form');
+await t.snap('start-filled');
