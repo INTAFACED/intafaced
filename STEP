@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/Show that it’s your wallet/}).click();
-await page.waitForTimeout(8000);
+await page.getByRole('button',{name:/Put \$10,000 and 5 ETH in it/}).click();
+await page.waitForTimeout(10000);
 let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Buy ETH')-100));
-await t.snap('proved');
+await t.snap('funded');
+print(await page.locator('button:visible, input:visible, [role=tab]:visible, [role=radio]:visible').evaluateAll(a=>a.slice(-30).map(e=>(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)+(e.disabled?' (off)':''))));
