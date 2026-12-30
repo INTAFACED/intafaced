@@ -1,2 +1,5 @@
-const B = globalThis.__b;
-print(B.url(), (await B.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 700));
+await globalThis.__b.close();
+const t2 = await home('phone'), p = t2.page; globalThis.__p = p; globalThis.__t2 = t2;
+await p.goto(new URL('/lab', p.url()).href); await new Promise(r => setTimeout(r, 6000));
+print((await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 600));
+await t2.snap('p1');
