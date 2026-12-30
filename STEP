@@ -1,6 +1,7 @@
-const box = page.getByRole('combobox', {name:'Search or say what to do'});
-await box.click(); await box.fill('follow a trader'); await page.waitForTimeout(1500);
-print((await page.getByRole('option').allInnerTexts()).slice(0,6));
-await box.press('Enter'); await page.waitForTimeout(5000);
-print(page.url()); print((await page.locator('body').innerText()).slice(0,1500));
-await t.snap('follow-empty');
+for (const name of ['One that gained, and so would you','One that gained, and you would have lost','One nobody can say anything about']) {
+  await page.getByRole('button', {name}).click(); await page.waitForTimeout(1500);
+  print('== '+name);
+  print((await page.locator('dl.fo-list').allInnerTexts()).map(s=>s.replace(/\n/g,' | ')));
+  print((await page.locator('body').innerText()).split('A made-up trader, to show what you get')[1]?.slice(0,500));
+  await t.snap('ex-'+name.slice(-10).replace(/\W/g,''));
+}
