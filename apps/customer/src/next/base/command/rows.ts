@@ -2,6 +2,7 @@
 import { dayOf } from '../day.ts';
 import { readAt } from '../old.ts';
 import type { AccountPicture } from './account-picture.ts';
+import { unavailableKept } from '../kept-of.ts';
 import { accountQuestion } from './account-question.ts';
 import { dealAsked } from './deal-asked.ts';
 import { questionsOn } from './suggestion.ts';
@@ -1027,8 +1028,12 @@ export function find(s: Seen, words: string): readonly Group[] {
   return left.length ? [...found, { title: TITLES.scans, rows: left.map((h) => h.row) }] : found;
 }
 function search(s: Seen, words: string): readonly Group[] {
-  const place = wholePlace(s, words);
-  if (!place) return searchAll(s, words);
+  const said = wholly(words),
+    place = wholePlace(s, said);
+  if (!place) {
+    const missing = unavailableKept(s.plug, said);
+    return missing ? [{ title: 'Answer', rows: [missing] }] : searchAll(s, words);
+  }
   const first = { ...placeRow(s, place), named: true as const },
     /** What the same words could also be stays under it, but no sentence read as a trade or answered as a question. */
     also = new Set<string>([TITLES.now, TITLES.yours, TITLES.do, TITLES.go, TITLES.scans, TITLES.help]);
@@ -1472,8 +1477,7 @@ const wholly = (text: string): string => {
   return t.replace(/(?: (?:please|now|right now|immediately|at once))+$/, '').replace(/\b(?:my|your|the) /g, '');
 };
 /** The place these words are the whole name of, where it may stand above everything else. */
-const wholePlace = (s: Seen, words: string): Place | undefined => {
-  const said = wholly(words);
+const wholePlace = (s: Seen, said: string): Place | undefined => {
   return said ? s.places().find((p) => p.whole && [p.title, ...p.whole].some((name) => wholly(name) === said)) : undefined;
 };
 /** The words were the whole name of the place this row leads to: a screen puts nothing of its own above it. */

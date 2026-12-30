@@ -536,3 +536,34 @@ it.each([false, true])('leads "stop everything" and "protected money" there firs
   expect(off.c.read().rows.some((r) => r.id === 'place:kept')).toBe(false);
   off.c.close();
 });
+
+// Catches: the product name gets an answer about trade stops or a trade form when that room cannot open.
+it.each([false, true])('keeps Protected money distinct from protective stops while the room is unavailable (phone: %s)', (phone) => {
+  let state: ReturnType<Live<boolean>['read']> = { is: 'known', value: false, at: 1 };
+  const here: Live<boolean> = { read: () => state, watch: () => () => {} };
+  const { c, visit, plug } = boxOf('person', phone, {
+    protected: partial<NonNullable<Plug['protected']>>({ here, accounts: live([]) as never }),
+  });
+  for (const [now, title] of [
+    [{ is: 'known', value: false, at: 1 }, 'Protected money isn’t available here.'],
+    [{ is: 'loading' }, 'Checking whether Protected money is available…'],
+    [{ is: 'old', value: true, at: 1 }, 'We can’t check right now whether Protected money is available.'],
+    [{ is: 'unknown', why: 'unavailable' }, 'We can’t check right now whether Protected money is available.'],
+  ] as const) {
+    state = now;
+    for (const phrase of ['protected money', 'Protect your money', 'how do I protect my money?', 'protected account']) {
+      c.type(phrase);
+      const { rows } = c.read();
+      expect(rows[0], phrase).toMatchObject({ id: 'question', title, acts: [] });
+      expect(asked(plug, phrase, understood(rows), rows[0])?.title).toBe(title);
+      c.run(rows[0]);
+      expect(visit).not.toHaveBeenCalled();
+    }
+  }
+  c.type('protect my BTC');
+  expect(c.read().rows.some((row) => row.title.includes('Protected money'))).toBe(false);
+  state = { is: 'known', value: true, at: 2 };
+  c.type('protected money');
+  expect(c.read().rows[0]).toMatchObject({ id: 'place:kept' });
+  c.close();
+});
