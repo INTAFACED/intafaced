@@ -1,7 +1,4 @@
 t = await open('phone'); page = t.page;
 const list=async()=>print(await page.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>(e.innerText||e.placeholder||e.value||'').replace(/\n/g,' ').slice(0,30)).join(' | ')));
-const b=page.getByRole('button',{name:/Hold to buy/}).last(); await b.scrollIntoViewIfNeeded(); const bb=await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(25000);
-await t.snap('ph-repeat-on'); let x=await page.locator('body').innerText(); print(x.slice(x.lastIndexOf('Buy ETH for $60')-20).slice(0,800));
-await page.getByRole('button',{name:'What my wallet allows'}).last().click(); await page.waitForTimeout(6000);
-x=await page.locator('body').innerText(); print('=== '+x.slice(x.lastIndexOf('What it allows')).slice(0,700)); await t.snap('ph-repeat-allows'); await list();
+await page.getByRole('button',{name:/^Close/}).last().click().catch(()=>{}); await page.waitForTimeout(60000);
+let x=await page.locator('body').innerText(); print(x.slice(x.lastIndexOf('Buy ETH for $60, 12')-20).slice(0,700)); await t.snap('ph-repeat-later'); await list();
