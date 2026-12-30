@@ -49,7 +49,7 @@ export const placesNextDoor = (rooms: Live<readonly NextDoor[]> | undefined): re
     title,
     called,
     also,
-    now: () => does,
+    now: () => `${does[0]!.toUpperCase()}${does.slice(1)}.`,
     kind: 'room',
     go: open,
   }));

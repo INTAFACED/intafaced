@@ -141,7 +141,7 @@ it.each([false, true])('opens our pages beside the app while they run, phone: %s
     for (const words of ['a trader’s record', 'track record', 'trader record'])
       expect(first(words)?.id, words).toBe('place:next-door-record');
     for (const words of ['payouts', 'payout desk', 'payroll']) expect(first(words)?.id, words).toBe('place:next-door-payouts');
-    expect(first('payroll')?.note).toMatch(/list of people/);
+    expect(first('payroll')?.note).toBe('A whole list of people, sent at once from your own wallet.');
     expect(first('pay')?.id).toBe('place:people');
     expect(first('desk')?.id).toBe('place:desk');
     expect(first('trade')?.id).toBe('place:desk');
