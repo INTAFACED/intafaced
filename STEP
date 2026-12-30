@@ -1,3 +1,6 @@
-const P = ph.page;
-await hh(); await kit.wait(15000); await ph.draws(60); print('SET', await end(ph,420)); await ph.snap('month-set');
-await P.getByRole('button', {name:/^Stop$/}).last().click(); await ph.draws(60); await kit.wait(3000); await ph.draws(30); print('STOP', await end(ph,520)); await ph.snap('month-stopping'); await shut();
+await shut(q); const Q = q.page;
+await Q.getByRole('button', {name:'Ask', exact:true}).first().click(); await q.draws(60); await kit.wait(1500);
+await Q.getByText('You ask for').last().click(); await Q.keyboard.type('1.23'); await q.draws(20);
+await Q.getByRole('button', {name:/trader_653b24d538d0/}).last().click(); await q.draws(30);
+print((await end(q,350))); 
+await Q.getByRole('button', {name:/^Ask @.* for \$1\.23/}).last().click(); await q.draws(60); await kit.wait(4000); print('SENT', await end(q,250));
