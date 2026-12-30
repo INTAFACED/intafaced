@@ -1,9 +1,10 @@
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.getByText('Desk', { exact: true }).last().click(); await page.waitForTimeout(6000);
 print(page.url());
+await page.keyboard.press('Control+k'); await page.waitForTimeout(1000);
 for (const l of ['long btc risk 1.000 stop 2%','long btc 1.000 stop 2%','long btc risk 1000 stop 2%']) {
-  if (!(await page.getByRole('combobox').filter({ visible: true }).count())) { await page.keyboard.press('Control+k'); await page.waitForTimeout(700); }
   const box = page.getByRole('combobox').filter({ visible: true }).last();
   await box.fill(''); await box.pressSequentially(l); await page.waitForTimeout(1500);
-  const o = page.getByRole('option').filter({ visible: true });
-  print('desk | ' + l + ' => ' + (await o.allInnerTexts()).join(' / ').replace(/\s+/g, ' ').slice(0, 300));
-  await t.snap('desk2-' + l.replace(/\W+/g, '-'));
+  print('desk | ' + l + ' => ' + (await page.getByRole('option').filter({ visible: true }).allInnerTexts()).join(' / ').replace(/\s+/g, ' ').slice(0, 260));
+  await t.snap('desk3-' + l.replace(/\W+/g, '-'));
 }
