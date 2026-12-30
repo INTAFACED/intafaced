@@ -19,5 +19,17 @@ globalThis.hold=async(pg,ms=25000)=>{
   const b=pg.getByRole('button',{name:/^Hold to/}).first(); await b.hover(); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up(); await pg.waitForTimeout(ms);
   const s=await dlg(pg); return s.slice(s.lastIndexOf('Sell ')-0).slice(0,900);
 };
-print(await place(page,'At a price','1','+5%'));
-print(await hold(page));
+globalThis.both=async(a,b,gap)=>{
+  const bs=[a,b].map(p=>p.getByRole('button',{name:/^Hold to/}).first());
+  const box=await Promise.all(bs.map(x=>x.boundingBox()));
+  await a.mouse.move(box[0].x+box[0].width/2,box[0].y+box[0].height/2); await b.mouse.move(box[1].x+box[1].width/2,box[1].y+box[1].height/2);
+  await a.mouse.down(); if(gap) await a.waitForTimeout(gap); await b.mouse.down();
+  await a.waitForTimeout(2500); await a.mouse.up(); await b.mouse.up(); await a.waitForTimeout(30000);
+  return [await dlg(a), await dlg(b)].map(s=>s.slice(s.lastIndexOf('Sell ')-600).slice(-900));
+};
+globalThis.p2=await page.context().newPage(); await p2.setViewportSize(page.viewportSize());
+await p2.goto(new URL('/coin/ETH',page.url()).href); await p2.waitForTimeout(8000);
+print((await place(page,'At a price','0.5','+10%')).slice(0,120));
+print((await place(p2,'At a price','0.5','+10%')).slice(0,600));
+const [x,y]=await both(page,p2,0);
+print('TAB1',x); print('TAB2',y);
