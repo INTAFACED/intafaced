@@ -1,15 +1,7 @@
-const state = async (tag) => {
-  await t.go('/home'); await page.waitForTimeout(6000);
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
-  await page.keyboard.type('day limit'); await page.waitForTimeout(3000);
-  print(tag, 'SEARCH:', (await page.getByRole('option').allInnerTexts()).join(' / ').replace(/\s+/g,' '));
-  await t.snap(tag + '-search');
-  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-  const body = (await page.locator('body').innerText()).replace(/\s+/g,' ');
-  print(tag, 'HOME:', (body.match(/.{0,100}(Day limit|Daily limit).{0,120}/gi)||[]).join(' || '));
-  await t.snap(tag + '-home');
-};
-await state('fresh');
-print(await t.long('BTC', 100));
-await page.waitForTimeout(4000);
-print(await t.close('BTC', {}));
+await t.go('/home'); await page.waitForTimeout(2000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
+await page.keyboard.type('begin again'); await page.waitForTimeout(2000);
+await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/^Bring back the account/}).first().click(); await page.waitForTimeout(8000);
+await t.snap('brought-back');
+const b = (await page.locator('body').innerText()).replace(/\s+/g,' '); print(b.match(/(You have ).{0,500}/)?.[0]);
