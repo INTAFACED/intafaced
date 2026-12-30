@@ -4188,6 +4188,28 @@ it('the phone: what stands small at the top brings the page back to its first li
   await settle();
   expect([pin.getAttribute('aria-label'), went]).toEqual(['Back to the top', [{ top: 0, behavior: 'smooth' }]]);
 });
+// Catches: a “Back” of the desk that stays or leads to another market than the one that stood there before a press on a trade.
+it('the desk: a press on a trade turns the desk to it, and “Back” leads to the market from before', async () => {
+  boxesFull = true;
+  await show(desktop(plugOf()));
+  const front = (): string | undefined => (opened as Dest[]).findLast((d) => d?.market)?.market;
+  await press(here('table[aria-label] tbody tr td:first-child button').find((x) => firstCoin(wordsOf(x)) === 'BTC' && !x.closest('.watch'))!);
+  await settle();
+  const to = front();
+  await press(here('.backTo')[0]!);
+  await settle();
+  expect([to, front(), here('.backTo').length]).toEqual(['BTC-PERP', 'ETH-PERP', 0]);
+});
+// Catches: a page about signing in whose only button keeps it open.
+it('the desk of a visitor: what asks to sign in over the desk goes with its button', async () => {
+  boxesFull = true;
+  await show(desktop(ranged(visitor(plugOf()))));
+  await press(here('.riskGuest button')[0]!);
+  await settle();
+  const was = !!modal();
+  if (was) await press(button('Back to the desk', modal()!));
+  expect([was, !!modal()]).toEqual([true, false]);
+});
 // Catches: a box that says it opens in its own window and stays, or opens nothing.
 it('the desk: a box goes to its own window', async () => {
   boxesFull = true;
@@ -5000,7 +5022,7 @@ it('the desk: a box that is dragged goes back with Escape', async () => {
 // Catches: a press beside the words of a row that leads elsewhere than its first button, or nowhere; the other laws press only buttons.
 it.each([
   ['of one’s own', (p: Plug) => p],
-  ['of a visitor', (p: Plug) => visitor(p)],
+  ['of a visitor', (p: Plug) => ranged(visitor(p))],
 ] as [string, (p: Plug) => Plug][])('the desk: a press anywhere on a row %s does what the first button of the row does', async (_name, whose) => {
   const wrong: string[] = [];
   let rows = 0;
@@ -5021,8 +5043,19 @@ it.each([
         const did = await changes(() => act(async () => first.click())),
           by = JSON.stringify(opened);
         opened.length = 0;
-        if (did && by === '[]' && calls.length < 0) continue;
-        if (!cell.isConnected || by === '[]') continue;
+        if (!cell.isConnected) continue;
+        if (by === '[]') {
+          // One that only chooses is chosen by its row as well, where the row takes a press at all.
+          let takes: Element | null = cell,
+            by = 0;
+          const own = (x: Element): { onClick?: unknown } => (x as unknown as Record<string, object>)[Object.keys(x).find((k) => k.startsWith('__reactProps'))!] ?? {};
+          while (takes && !own(takes).onClick) takes = takes.parentElement;
+          if (!takes || !did) continue;
+          first.addEventListener('click', () => void by++);
+          await act(async () => void cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+          if (by !== 1) wrong.push(`${kind}: “${wordsOf(row!).slice(0, 60)}” isn’t chosen by its row`);
+          continue;
+        }
         await act(async () => void cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
         rows++;
         if (JSON.stringify(opened) !== by) wrong.push(`${kind}: “${wordsOf(row!).slice(0, 60)}” opens ${JSON.stringify(opened)} and its button ${by}`);
