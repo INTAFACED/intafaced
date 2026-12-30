@@ -2140,7 +2140,7 @@ const SCREENS: Screen[] = [
     'desk boxes in tabs',
     null,
     (p) => (
-      <FrameContext value={{ tabs: <i />, menu: null } as never}>{desk(<>{parts.filter((x) => ['prints', 'chart', 'markets', 'book'].includes(x.kind)).map(boxed)}</>, p)}</FrameContext>
+      <FrameContext value={{ tabs: <i />, menu: null } as never}>{desk(<>{parts.filter((x) => ['trades', 'watchlist', 'book'].includes(x.kind)).map(boxed)}</>, p)}</FrameContext>
     ),
   ],
   ['mac trade that is open', 'BTC', (p) => mac(<Stage trail={[{ k: 'deal', market: 'BTC-PERP', id: null } as never]} {...way0} />, p)],
@@ -2304,7 +2304,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Account and security\b/, (d) => d['room'] === 'account'],
   // Where the coin has a future, the desk opens that one.
   [/^Open on the desk\b/, (d) => d['room'] === 'desk' && d.market!.endsWith('-PERP')],
-  [/^Sign in\b/, (d) => d['room'] === 'door' && d['part'] !== 'new'],
+  [/^Sign in\b/, (d) => (d['room'] === 'door' && d['part'] !== 'new') || d['popup'] === 'signIn'],
   [/^(Create|Open) an account\b/, (d) => d['room'] === 'door' && d['part'] === 'new'],
   [/^(AD )?Home\b/, (d) => d['room'] === 'home'],
   [/^Markets$/, any(is('markets'), (d) => d['room'] === 'markets')],
@@ -4798,7 +4798,7 @@ it('the line through time: left is the past, right is “if”, and whatever is 
 });
 
 /** The desk has rooms where the others have pages, a list can offer the page or the form, and “Review” is one step of every form. */
-const TWO = /^(Set auto-sell|Go on Enter|Send|Withdraw|Buy|Sell|Markets|Review( Enter| · .*)?)$|^… (▲ Long|▼ Short)|^… (… #|long [+−])|-PERP\b/;
+const TWO = /^(Sign in|Set auto-sell|Go on Enter|Send|Withdraw|Buy|Sell|Markets|Review( Enter| · .*)?)$|^… (▲ Long|▼ Short)|^… (… #|long [+−])|-PERP\b/;
 // Catches: a button that opens another page, form, side or room than the same words on every other screen; each screen has its own code for them, and no other test looks at two screens at once.
 it('the same words lead to the same place, on whatever screen they stand', () => {
   const wrong: string[] = [];
@@ -4833,15 +4833,4 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
-});
-
-it('DBG', async () => {
-  const out: unknown[] = [];
-  for (const [n, , d] of SCREENS.filter(([x]) => /^desk (risk of a visitor|what a lost|boxes in tabs|boxes of a visitor|markets, many)/.test(x))) {
-    await show(<b />);
-    await show(d(plugOf()));
-    out.push(n + ' :: ' + [...pressable('').keys()].join(' ; ').slice(0, 500));
-  }
-  out.push([...views.keys()].join());
-  expect(out).toEqual(['none']);
 });
