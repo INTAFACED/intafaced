@@ -1,6 +1,5 @@
-await t.go('/trade'); await t.draws(15);
-await page.getByRole('button',{name:/^Close half/}).first().click({timeout:5000});
-await new Promise(r=>setTimeout(r,4000));
-await t.snap('close-half-review');
-const x=await page.locator('body').innerText(); const i=x.lastIndexOf('1Y'); print(x.slice(x.indexOf('Traded in 24h',i)).slice(0,900)); print(x.includes('Agree to')||x.includes('agree to'));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/Allow|Agree|agree|Hold|fee/i.test(x)));
+const hold=page.getByRole('button',{name:/^Hold to close half/});
+const b=await hold.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await page.mouse.up();
+await new Promise(r=>setTimeout(r,6000));
+await t.snap('closed-half');
+const x=await page.locator('body').innerText(); const i=x.lastIndexOf('Traded in 24h'); print(x.slice(i).slice(0,600));
