@@ -10,17 +10,19 @@ const account={venueId,owner:user,subAccount:null}, get=(route,params={})=>post(
 const own=async()=>{const [copy,book,money,fills,history]=await Promise.all([get('/account-copy'),kit.venueBook(user),kit.venueMoney(user),get('/fills',{since:new Date(0)}),get('/order-history')]);return {copy,book,money,fills,history}}
 const empty=s=>s.money===kit.units('10000')&&!s.copy.copy&&s.book.positions.length===0&&s.book.orders.length===0&&s.fills.length===0&&s.history.length===0
 const original=s=>empty(s)&&s.copy.stands===t.originRun
-print({sha,practice:true,viewport:page.viewportSize()})
-stage='baseline'
-const s=await own()
-print({tenThousand:s.money===kit.units('10000'),positions:s.book.positions.length,orders:s.book.orders.length,fills:s.fills?.length,history:s.history?.length,noCopy:s.copy.copy===null})
-if(!empty(s))return
-t.originRun=s.copy.stands
-stage='books'
-const books=await post('/borrowed-books',{}).catch(()=>null)
-print({supported:Array.isArray(books),suggestions:books?.length})
-stage='account'
-await go('/uc/account')
-print({preview:await page.evaluate(()=>!!document.documentElement.dataset.try),borrow:await visible(btn(/Borrow a public account/)),you:await btn(/^You\b/).count(),intro:await btn(/^First look/).count(),account:await has(/Who may act for you/),test:await has(/practice|test|isn’t real money/i)})
-
+stage='borrow'
+if(!original(await own()))return print('starting state differs')
+await btn(/Borrow a public account/).first().click({timeout:4000})
+const source=page.locator('.ft-source')
+const present=await visible(source,32000)
+print({present,readOnly:await has(/Look only/i),ownSafe:await has(/Your own account stays as it is. Leave/),empty:await has(/No public account is offered/),delayed:await has(/takes longer than usual/),feed:await has(/didn’t answer/),unchanged:original(await own()),openDesk:await btn(/Open desk/).count()})
+if(!present)return
+stage='read-only desk'
+if(await visible(source.getByRole('button',{name:/Open desk/}),5000)) await source.getByRole('button',{name:/Open desk/}).click({timeout:5000})
+const look=await visible(page.locator('.lookOnly'),11000)
+await wait(1100)
+print({deskLook:look,tickets:await page.locator('form[aria-label^="Order for"]:visible').count(),tradeButtons:await btn(/^(Buy \/ Long|Sell \/ Short|Close all|Cancel all|Half)$/).count(),back:await btn(/Leave this account/).count(),unchanged:original(await own())})
+stage='read reload'
+await page.reload({waitUntil:'domcontentloaded'})
+print({persists:await visible(btn(/Leave this account/),10000),reading:await has(/Look only/),unchanged:original(await own())})
 }catch(e){print({stoppedAt:stage,timeout:e.name==='TimeoutError'})}
