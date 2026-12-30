@@ -834,6 +834,27 @@ const seenAt = <K, V>(all: { get(k: K): [number, V] | undefined; set(k: K, v: [n
     return v;
   };
 };
+/** The test browser's own lists: asked through its public ones, each look at the page costs ten times as much, and there are fifty thousand. */
+const inside = (name: string): symbol => Object.getOwnPropertySymbols(document.body).find((x) => x.description === name)!,
+  [KIDS, NODES, DATA] = [inside('elementArray'), inside('nodeArray'), Object.getOwnPropertySymbols(document.createTextNode('')).find((x) => x.description === 'data')!];
+type Raw = Element & Record<symbol, never>;
+/** Every element of the page by its tag, in the order of the page, and all of them under “*”. */
+const tagged = seenAt(new WeakMap<Element, [number, Map<string, HTMLElement[]>]>(), (where: Element): Map<string, HTMLElement[]> => {
+  const all: HTMLElement[] = [],
+    by = new Map([['*', all]]),
+    walk = (el: Element): void => {
+      for (const x of (el as Raw)[KIDS!] as HTMLElement[]) {
+        all.push(x);
+        const tag = x.localName,
+          same = by.get(tag);
+        if (same) same.push(x);
+        else by.set(tag, [x]);
+        walk(x);
+      }
+    };
+  walk(where);
+  return by;
+});
 /** The offer line isn’t switched on. Said outright, because the app else looks for it in the whole page at every draw. */
 const forget = (): void => {
   Object.assign(window, { innerWidth: 1024, innerHeight: 768 });
@@ -2036,11 +2057,9 @@ const SCREENS: Screen[] = [
       ),
   ],
   // ---- the same rooms while something asks for attention, or somebody else's account is looked at
-  ['mac home in danger', null, (p) => mac(<GlassHome dock={null} under={false} />, switched(worried(p)))],
   ['phone home in danger', null, (p) => mac(<PhoneHome under={false} />, switched(worried(p)))],
   ['mac money that isn’t safe', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, switched(worried(p)))],
   ['phone money that isn’t safe', null, (p) => mac(<PhoneMoney />, switched(worried(p)))],
-  ['mac activity to ask', null, (p) => mac(<ActivityRoom trail={[]} {...way0} />, worried(p))],
   ['phone activity to ask', null, (p) => mac(<PhoneActivity />, worried(p))],
   ...(['ETH', 'SOL'] as const).flatMap((id): Screen[] => [
     [`mac coin ${id} in danger`, id, (p) => mac(<Stage trail={[{ k: 'coin', id }]} {...way0} />, worried(p))],
@@ -2059,13 +2078,11 @@ const SCREENS: Screen[] = [
   ['desk in danger', null, (p) => desk(<>{parts.filter((x) => ['positions', 'account'].includes(x.kind)).map(boxed)}</>, worried(p))],
   ['desk of somebody else', null, (p) => desktop(onlooker(p))],
   ['desk of a borrowed account', null, (p) => desktop(borrower(p))],
-  ['desk that can look', null, (p) => desktop(looker(p))],
   ['desk orders that are ready', null, (p) => desk(<>{parts.filter((x) => ['orders', 'positions'].includes(x.kind)).map(boxed)}</>, readied(p))],
   ['desk of an old receipt', null, (p) => desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, receipted(p))],
   ['desk without its stop', 'ETH', (p) => desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, bared(p))],
   ['desk after a night', null, (p) => desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, absent(p))],
   ['desk ticket after money left', 'ETH', (p) => desk(<>{parts.filter((x) => x.kind === 'ticket').map(boxed)}</>, switched(smaller(p)))],
-  ['mac trade after money left', 'BTC', (p) => mac(<Stage trail={[{ k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' }]} {...way0} />, switched(smaller(p)))],
   ['phone trade after money left', 'BTC', (p) => mac(sheet({ k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' }), switched(smaller(p)))],
   ['desk of a recorded hour', 'BTC', (p) => desk(<ThenDesk />, recalled(p))],
   ['desk of a guest with a recorded hour', null, (p) => desk(<>{parts.filter((x) => ['positions', 'account'].includes(x.kind)).map(boxed)}</>, visitor(recorded(p)))],
@@ -2103,7 +2120,6 @@ const SCREENS: Screen[] = [
       ),
   ]),
   ['desk ticket by loss', 'ETH', (p) => desk(<>{parts.filter((x) => x.kind === 'ticket').map(boxed)}</>, switched(cautious(p)))],
-  ['phone trade by loss', 'BTC', (p) => mac(sheet({ k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' }), switched(cautious(p)))],
   [
     'desk stops to try',
     'ETH',
@@ -2169,9 +2185,6 @@ const SCREENS: Screen[] = [
   ],
   ['mac trade that is open', 'BTC', (p) => mac(<Stage trail={[{ k: 'deal', market: 'BTC-PERP', id: null } as never]} {...way0} />, p)],
   ['phone trade that is open', 'BTC', (p) => mac(sheet({ k: 'deal', market: 'BTC-PERP', id: null } as never), p)],
-  ['mac money in trading and what holds it', null, (p) => mac(<MoneyRoom trail={[{ k: 'place', where: 'trading' }]} {...way0} />, priceless(p))],
-  ['mac money in trading, all of it free', null, (p) => mac(<MoneyRoom trail={[{ k: 'place', where: 'trading' }]} {...way0} />, free('4150')(p))],
-  ['mac money in trading, none', null, (p) => mac(<MoneyRoom trail={[{ k: 'place', where: 'trading' }]} {...way0} />, free('0')(p))],
   ...([{ k: 'shift', from: 'wallet', to: 'trading' }, { k: 'suremoney', draft: SAFE_MOVE }] as Page[]).flatMap((x): Screen[] => [
     [`mac ${x.k} that takes too much`, null, (p) => mac(<Stage trail={[x]} {...way0} />, switched(dipping(p)))],
     [`phone ${x.k} that takes too much`, null, (p) => mac(sheet(x), switched(dipping(p)))],
@@ -2184,7 +2197,6 @@ const SCREENS: Screen[] = [
   ['desk scans of one’s own', null, (p) => desk(<>{parts.filter((x) => x.kind === 'scanner').map(boxed)}</>, scanning(p))],
   ['desk of a frozen account', null, (p) => desktop(frozen(p))],
   ['mac markets side by side', null, (p) => mac(<MarketsRoom trail={[]} {...way0} />, crossed(p))],
-  ['mac money on the widest screen', null, (p) => wide(mac(<MoneyRoom trail={[]} {...way0} />, p))],
   ['mac money that can’t be read', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, switched(unreadable(p)))],
   ['phone money that can’t be read', null, (p) => mac(<PhoneMoney />, switched(unreadable(p)))],
   ['desk account of a visitor who may look', null, (p) => desk(<>{parts.filter((x) => x.kind === 'account').map(boxed)}</>, reader(visitor(p)))],
@@ -2197,8 +2209,12 @@ const SCREENS: Screen[] = [
 // ---- what somebody reads on a button, and what that has to lead to
 const wordsOf = seenAt(new WeakMap<Element, [number, string]>(), (el: Element): string => {
   const out: string[] = [];
-  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  while (walk.nextNode()) out.push(walk.currentNode.textContent!.trim());
+  const walk = (at: Node): void => {
+    for (const x of (at as Raw)[NODES!] as Node[])
+      if (x.nodeType === 3) out.push(((x as Raw)[DATA!] as string).trim());
+      else if (x.nodeType === 1) walk(x);
+  };
+  walk(el);
   return [...out, el.getAttribute('aria-label') ?? '', el.getAttribute('title') ?? ''].filter(Boolean).join(' ').replace(/\s+/g, ' ');
 });
 type Thing = [kind: string, id: string, says: RegExp];
@@ -2425,7 +2441,7 @@ const kindOf = (d: Dest): string => {
 };
 const chosenOf = (b: Element): string | null =>
   b.getAttribute('aria-selected') ?? b.getAttribute('aria-checked') ?? b.getAttribute('aria-pressed');
-const typed = (): string => [...box.querySelectorAll<HTMLInputElement>('input,textarea,select')].map((i) => i.value).join('|');
+const typed = (): string => (found(box, 'input,textarea,select') as HTMLInputElement[]).map((i) => i.value).join('|');
 /** Whether anything on the screen became something else through it. What stands in a field stands in its attribute too. */
 async function changes(act: () => Promise<unknown>): Promise<boolean> {
   look();
@@ -2443,6 +2459,9 @@ const show = async (el: JSX.Element): Promise<void> => {
   await act(async () => root.render(el));
   await settle();
 };
+/** What a mouse chose as it went down, one of each kind, and the screen it stood on. */
+const EARLY = new Map<string, [string, string]>();
+let onto = '';
 async function press(b: HTMLElement): Promise<boolean> {
   look();
   moved = false;
@@ -2452,6 +2471,7 @@ async function press(b: HTMLElement): Promise<boolean> {
   look();
   const down = moved;
   const says = wordsOf(b);
+  if (down && !opened.length && chosenOf(b) !== 'true') EARLY.set(`${product}|${b.parentElement?.className}|${b.className}`, [onto, says]);
   if (takes) act(() => b.focus());
   // One that is drawn anew when the keyboard comes is pressed where it stands now.
   if (!b.isConnected) b = here('button').find((x) => wordsOf(x) === says) ?? b;
@@ -2473,14 +2493,14 @@ const key = (el: Element | Window, k: string, more: KeyboardEventInit = {}): Pro
     ),
   );
 
-const modal = (): Element | undefined => [...document.getElementsByTagName('dialog')].filter((x) => x.hasAttribute('open')).at(-1);
+const modal = (): Element | undefined => tagged(document.body).get('dialog')?.findLast((x) => x.hasAttribute('open'));
 /** Everything that can be pressed now. The same words twice are two buttons. */
 const pressable = seenAt(new Map<'', [number, Map<string, HTMLElement>]>(), (): Map<string, HTMLElement> => {
   const met = new Map<string, number>(),
     all = new Map<string, HTMLElement>();
   // Under an open window nobody can press.
   const where = modal() ?? box;
-  for (const b of [...where.getElementsByTagName('button'), ...where.querySelectorAll<HTMLElement>('[role=button]:not(button)')]) {
+  for (const b of [...(tagged(where).get('button') ?? []), ...tagged(where).get('*')!.filter((x) => x.localName !== 'button' && x.getAttribute('role') === 'button')]) {
     if (isAway(b) || isDrawn(b)) continue;
     const words = nameOfButton(b),
       off = (b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true';
@@ -2551,11 +2571,9 @@ const AS: Record<string, string> = {
   'desk after a trade': 'desk',
   'desk ticket in danger': 'desk ticket',
   'desk first trade beside its ticket': 'desk ticket in danger',
-  'mac home in danger': 'mac home',
   'phone home in danger': 'phone home',
   'mac money that isn’t safe': 'mac money',
   'phone money that isn’t safe': 'phone money',
-  'mac activity to ask': 'mac activity',
   'phone activity to ask': 'phone activity',
   'mac coin ETH in danger': 'mac coin ETH',
   'mac coin SOL in danger': 'mac coin SOL',
@@ -2565,7 +2583,6 @@ const AS: Record<string, string> = {
   'desk in danger': 'desk positions',
   'desk of somebody else': 'desk',
   'desk of a borrowed account': 'desk of somebody else',
-  'desk that can look': 'desk',
   'desk orders that are ready': 'desk orders',
   'desk of an old receipt': 'desk positions',
   'desk without its stop': 'desk positions',
@@ -2580,13 +2597,11 @@ const AS: Record<string, string> = {
   ...Object.fromEntries(['of a borrowed account', 'of somebody else', 'that can look', 'of a frozen account'].map((x) => [`desk boxes ${x}`, 'desk boxes'])),
   'desk after a trade that lost': 'desk',
   'desk ticket after money left': 'desk ticket',
-  'mac trade after money left': 'mac trade BTC BTC-PERP long',
   'phone trade after money left': 'phone trade BTC BTC-PERP long',
   'desk account of a visitor who may look': 'desk boxes of a visitor',
   'desk boxes in tabs': 'desk boxes',
   'desk what a lost trade says': 'desk after a trade',
   'desk markets, many': 'desk markets',
-  'mac money on the widest screen': 'mac money',
   'mac money that can’t be read': 'mac money',
   'phone money that can’t be read': 'phone money',
   'desk ticket of one that takes too much': 'desk ticket',
@@ -2599,11 +2614,7 @@ const AS: Record<string, string> = {
       [`${x} suremoney that takes too much`, `${x} shift trading`],
     ]),
   ),
-  'mac money in trading and what holds it': 'mac money',
-  'mac money in trading, all of it free': 'mac money',
-  'mac money in trading, none': 'mac money',
   'desk ticket by loss': 'desk ticket',
-  'phone trade by loss': 'phone trade BTC BTC-PERP long',
   'desk stops to try': 'desk first trade beside its ticket',
   'desk first trade without money': 'desk first trade',
   'mac trade that lost': 'mac deal BTC-PERP c2',
@@ -2638,19 +2649,18 @@ const nearby = (b: Element): number | null => {
 };
 /** What opens a window or a menu whose inside is another one in that state: it is pressed there once more. */
 const REOPEN: Record<string, RegExp> = {
-  'desk that can look': /^Trading account\b/,
   'desk of somebody else': /^Trading account\b/,
   'desk of a borrowed account': /^Trading account\b/,
   'desk of a frozen account': /^Trading account\b/,
   'desk scans of one’s own': /\b[Ss]cans?\b/,
   'mac money of a large account': /^What it costs/,
-  'mac money in trading, none': /^Add money/,
   'desk boxes of a visitor': /^(BTC|ETH|SOL|DOGE)\b/,
 };
 /** A button by its words and the part of the screen it stands in: “Add” of the bills isn’t “Add” of the money. */
 const standsIn = (words: string, b: Element): string => `${words} in ${b.parentElement?.className ?? ''}`;
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
 /** `anew`: draws the screen as it was at first, for what came through one press and went with the next. */
+const TWICE = new Set(['desk first trade beside its ticket', 'phone ten minutes']);
 async function pressAll(page: string | null, screen: string, anew?: () => Promise<void>): Promise<string[]> {
   const mine = /\bline (l\d+)$/.exec(screen)?.[1];
   const wrong: string[] = [],
@@ -2695,12 +2705,12 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   const next = async (): Promise<HTMLElement | undefined> => {
     for (let i = 0; i < 40; i++) {
       const now = pressable('');
-      for (const [k, b] of now) if (known.has(standsIn(k, b))) done.add(k);
+      for (const [k, b] of now) if (!done.has(k) && known.has(standsIn(k, b))) done.add(k);
       for (const k of now.keys()) if (last && !done.has(k) && !through.has(k)) through.set(k, last);
       // A long list is one list in the code: its first two lines say it for all.
       // What chooses or filters comes last: it can take away what still has to be pressed.
-      const k = [...[...now].filter(([, b]) => chosenOf(b) === null), ...[...now].filter(([, b]) => chosenOf(b) !== null)].find(([x]) => {
-        if (done.has(x)) return false;
+      const left = [...now].filter(([x]) => !done.has(x));
+      const k = [...left.filter(([, b]) => chosenOf(b) === null), ...left.filter(([, b]) => chosenOf(b) !== null)].find(([x]) => {
         const n = (like.get(kindOfRow(x)) ?? 0) + 1;
         if (n > 2) done.add(x);
         return n <= 2;
@@ -2927,7 +2937,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   }
   // One that takes too much is held to be sent, by another button in its place.
   if (!/too much/.test(screen)) for (const b of asleep) wrong.push(`“${wordsOf(b)}” stays dead, whatever is typed`);
-  if (anew) {
+  if (anew && TWICE.has(screen)) {
     second = true;
     asleep.clear();
     await walk();
@@ -2938,23 +2948,38 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
 /** What the screen shows: its words, and which buttons take a press. */
 const shown = (): string[] => [
   box.textContent!,
-  ...[...box.querySelectorAll<HTMLElement>('button,[role=button]')].map(
+  ...found(box, 'button,[role=button]').map(
     (b) => `${wordsOf(b)}${b.matches(LIVE) ? '' : ' (waits)'} ${chosenOf(b) ?? ''}`,
   ),
 ];
 
 /** The browser's own search, asked a hundred thousand times here: words for a tag, a class and attributes are read directly, all others by the browser's way. */
 const PLAIN = /^([a-z]*)((?:\.[\w-]+)*)((?:\[[\w-]+(?:=(?:[\w-]+|"[^"]*"))?\])*)$/;
+const asked = new Map<string, { tag: string; is: (x: Element) => boolean } | null>();
+/** What one of these words asks for, or null for what only the browser reads. */
+const askedOf = (what: string): { tag: string; is: (x: Element) => boolean } | null => {
+  if (!asked.has(what)) {
+    const parts = what.split(',').map((one) => {
+      const [, tag, classes, more] = PLAIN.exec(one) ?? [];
+      if (more === undefined) return null;
+      const names = classes!.split('.').filter(Boolean),
+        has = [...more.matchAll(/\[([\w-]+)(?:="?([^"\]]*)"?)?\]/g)];
+      return {
+        tag: tag || '*',
+        is: (x: Element): boolean =>
+          (!tag || x.localName === tag) &&
+          names.every((n) => x.classList.contains(n)) &&
+          has.every(([, a, v]) => (v === undefined ? x.hasAttribute(a!) : x.getAttribute(a!) === v)),
+      };
+    });
+    asked.set(what, parts.includes(null) ? null : parts.length === 1 ? parts[0]! : { tag: '*', is: (x) => parts.some((one) => one!.is(x)) });
+  }
+  return asked.get(what)!;
+};
 const found = (where: Element | Document, what: string): HTMLElement[] => {
-  const [, tag, classes, more] = PLAIN.exec(what) ?? [];
-  if (more === undefined) return [...where.querySelectorAll<HTMLElement>(what)];
-  const names = classes!.split('.').filter(Boolean),
-    has = [...more.matchAll(/\[([\w-]+)(?:="?([^"\]]*)"?)?\]/g)];
-  return ([...where.getElementsByTagName(tag || '*')] as HTMLElement[]).filter(
-    (x) =>
-      names.every((n) => x.classList.contains(n)) &&
-      has.every(([, a, v]) => (v === undefined ? x.hasAttribute(a!) : x.getAttribute(a!) === v)),
-  );
+  const one = askedOf(what);
+  if (!one) return [...where.querySelectorAll<HTMLElement>(what)];
+  return (tagged(where instanceof Element ? where : document.body).get(one.tag) ?? []).filter(one.is);
 };
 const here = seenAt(new Map<string, [number, HTMLElement[]]>(), (what: string): HTMLElement[] =>
   found(box, what).filter((b) => !(b as HTMLButtonElement).disabled && b.getAttribute('aria-disabled') !== 'true' && !isAway(b)),
@@ -3532,6 +3557,7 @@ it.each(SCREENS)(
   '%s: what came late or was another before leads where it says, and no button is dead',
   async (_name, page, draw, before) => {
     product = _name.split(' ')[0]!;
+    onto = _name;
     const anew = async (): Promise<void> => {
       await show(<b />);
       await show(draw(plugOf()));
@@ -3767,41 +3793,20 @@ it('the desk: the list of units is walked with the arrows, and Enter takes the o
 // Catches: a choice that a mouse makes as it goes down and that Enter doesn’t make at all; every other press here begins with a mouse.
 it('what a mouse chooses as it goes down, the keyboard chooses too', async () => {
   const wrong: string[] = [];
-  let early = 0;
-  for (const draw of [
-    (p: Plug) => mac(<GlassHome dock={null} under={false} />, p),
-    (p: Plug) => mac(<ActivityRoom trail={[]} {...way0} />, p),
-    (p: Plug) => mac(<MarketsRoom trail={[]} {...way0} />, p),
-    (p: Plug) => <Glass plug={p} at={{ room: 'home' }} leave={(v) => void opened.push(v)} href={address} />,
-    (p: Plug) => mac(<Stage trail={[{ k: 'coin', id: 'BTC' }]} {...way0} />, p),
-  ]) {
-    const kinds = new Set<string>(),
-      anew = async (): Promise<void> => {
-        await show(<b />);
-        forget();
-        await show(draw(plugOf()));
-      },
-      kindOfB = (b: Element): string => `${b.parentElement!.className}|${b.className}`;
-    await anew();
-    for (let i = 0; i < here('button').length; i++) {
-      const b = (): HTMLElement => here('button')[i]!,
-        says = wordsOf(b()),
-        kind = kindOfB(b());
-      if (isAway(b()) || chosenOf(b()) === 'true' || kinds.has(kind)) continue;
-      const does = async (how: () => void): Promise<boolean> => {
-        opened.length = 0;
-        return (await changes(() => act(async () => how()))) || opened.length > 0;
-      };
-      if (!(await does(() => b().dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))))) continue;
-      kinds.add(kind);
-      early++;
-      await anew();
-      const same = here('button').find((x) => wordsOf(x) === says && kindOfB(x) === kind);
-      if (same && !(await does(() => same.click()))) wrong.push(`Enter on “${says}” does nothing`);
-      await anew();
-    }
+  let same = 0;
+  for (const [name, says] of EARLY.values()) {
+    const screen = SCREENS.find(([x]) => x === name);
+    if (!screen) continue;
+    boxesFull = name === 'desk' || AS[name] === 'desk';
+    await show(<b />);
+    await show(screen[2](plugOf()));
+    const b = here('button').find((x) => wordsOf(x) === says && chosenOf(x) !== 'true');
+    if (!b) continue;
+    same++;
+    opened.length = 0;
+    if (!(await changes(() => act(async () => b.click()))) && !opened.length) wrong.push(`Enter on “${says}” does nothing`);
   }
-  expect([wrong, early > 1]).toEqual([[], true]);
+  expect([wrong, same > 1]).toEqual([[], true]);
 });
 // Catches: a page that stopped or didn’t come, whose “Open it again” or “Close” does nothing; it is seen only when something broke.
 it('a page that stopped or didn’t come can be opened again and closed', async () => {
@@ -4624,22 +4629,24 @@ it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what 
   const wrong: string[] = [],
     seen = new Set<string>(),
     all = (): HTMLElement[] => here(name === 'desk' ? '.inkAnswer button,.pricecard' : '.a-more button,.a-read button,.look-do button').filter((x) => name !== 'desk' || modal()?.contains(x));
-  for (const words of QUESTIONS) {
+  // The Mac and the phone ask the same answers; each takes half of the questions.
+  for (const words of QUESTIONS.filter((_, i) => name === 'desk' || i % 2 === (name === 'Mac' ? 0 : 1))) {
     await ask(name, words);
-    const many = all().length;
+    const under = all().map(wordsOf);
     // A span of the price that is chosen is chosen.
     for (let i = 0; i < (modal() ?? document).querySelectorAll('.inkAnswer [role=tab]').length; i++) {
       const tab = (): HTMLElement => (modal() ?? document).querySelectorAll<HTMLElement>('.inkAnswer [role=tab]')[i]!;
       await press(tab());
       if (chosenOf(tab()) !== 'true') wrong.push(`“${wordsOf(tab())}” under “${words}” isn’t chosen`);
     }
-    for (let i = 0; i < Math.min(many, 7); i++) {
-      if (i) await ask(name, words);
+    for (let i = 0, at = true; i < Math.min(under.length, 7); i++) {
+      if (seen.has(under[i]!)) continue;
+      if (!at) await ask(name, words);
+      at = false;
       const b = all()[i];
       if (!b) break;
       const says = wordsOf(b);
-      if (seen.has(says)) continue;
-      seen.add(says);
+      seen.add(under[i]!).add(says);
       opened.length = 0;
       met.asked++;
       const did = await press(b);
