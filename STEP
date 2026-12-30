@@ -1,11 +1,6 @@
 const p=await open('phone'); const pg=p.page;
-let n=0, seen='';
-await pg.route('**/api/onchain/v1/wallets/**', async route=>{ try{ const res=await route.fetch(); const j=await res.json();
-   const walk=o=>{ if(!o||typeof o!=='object') return; if(Array.isArray(o.orders)&&Array.isArray(o.plans)){ const x=o.orders[0]; if(x){ Object.assign(x,{state:'refused',mayStillTrade:true,note:'CoW refused it: InsufficientValidTo',fill:null,validTo:Math.floor(Date.now()/1000)+600}); if('settled' in x) x.settled=false; if('final' in x) x.final=false; }
-       for(const s of o.plans) if(s.state==='active') s.note='This stop works again. From 2026-12-30 09:12 UTC to 2026-12-30 11:03 UTC there was no price new enough to go by, so it could not sell.'; seen=Object.keys(x||{}).join(','); n++; } else Object.values(o).forEach(walk); };
-   walk(j); await route.fulfill({response:res, json:j}); }catch(e){ await route.continue().catch(()=>{}); } });
-await pg.goto(new URL('/money', pg.url()).href); await pg.waitForTimeout(8000);
-print('rewritten', n, seen);
-const b=await pg.getByRole('button').allInnerTexts(); print(JSON.stringify(b.filter(x=>/allow|Turned|Stop|Sell|Buy ETH|Try/i.test(x))));
-await p.snap('p-mock-money');
-const tx=await pg.locator('body').innerText(); const i=tx.indexOf('From your wallet'); print(tx.slice(i,i+500));
+await pg.unrouteAll({behavior:'ignoreErrors'});
+const out=[];
+await pg.route(/\/api\/onchain\/v1\/wallets\//, async route=>{ try{ const res=await route.fetch(); const j=await res.json(); out.push(Object.keys(j).join(',')+' / '+(j.data?Object.keys(j.data).join(','):'')+' / '+JSON.stringify(j).slice(0,60).replace(/0x[0-9a-fA-F]{6,}/g,'0x…')); await route.fulfill({response:res, json:j}); }catch(e){ out.push('err '+e.message.slice(0,100)); await route.continue().catch(()=>{}); } });
+await pg.goto(new URL('/money', pg.url()).href); await pg.waitForTimeout(9000);
+print(out.length, out.slice(0,3).join('\n'));
