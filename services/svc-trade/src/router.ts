@@ -20,6 +20,8 @@ import { ownAgentsRouter, type OwnAgentsDoor } from './venue/own-agents-router.j
 import type { VenueCoolDowns } from './venue/cool-down.js';
 import { coolDownRouter } from './venue/cool-down-router.js';
 import { accountCopyRouter, accountLookRouter, CopiesSeen, type AccountCopyDoor, type CopyClosed } from './venue/account-copy.js';
+import type { StrategyDoor } from './quant/live-run/strategy-door.js';
+import { strategyRunsRouter } from './quant/live-run/strategy-runs-router.js';
 import { practiceRunsRouter, type PracticeRunsDeps } from './venue/practice-runs.js';
 import { replayRouter } from './venue/replay.js';
 import type { VenueTradeLimits } from './venue/trade-limit.js';
@@ -236,6 +238,7 @@ export function createTradeRouter(
   copyClosed?: ((copy: CopyClosed) => Promise<void>) | null,
   keptMonths?: KeptMonthsStore | null,
   practiceRuns?: PracticeRunsDeps | null,
+  strategyRuns?: StrategyDoor | null,
 ) {
   const pauses = async <T>(fn: (desk: PlatformPauseDesk) => Promise<T>): Promise<T> => {
     try {
@@ -292,6 +295,7 @@ export function createTradeRouter(
     coolDown: coolDownRouter(coolDowns),
     accountCopy: accountCopyRouter(venueDoor, copies),
     practiceRuns: practiceRunsRouter(venueDoor, practiceRuns, copies),
+    strategyRuns: strategyRunsRouter(strategyRuns),
     accountLook: accountLookRouter(venueDoor),
     replay: replayRouter(venueDoor),
     tradeLimit: tradeLimitRouter(tradeLimits),

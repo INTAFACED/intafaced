@@ -97,6 +97,8 @@ const schema = serviceEnvSchema
       TRADE_STRATEGY_RUNS: z.enum(['', 'on']).default(''),
       /** Owner value: the largest order such a strategy may send, whatever its person allows. Blank refuses every start quant.signal_order_bound. */
       TRADE_STRATEGY_MAX_ORDER_NOTIONAL: z.string().default(''),
+      /** Where our strategy lab answers. Blank: no run takes over a test, because nobody could say whether it stood real costs. */
+      TRADE_LAB_URL: z.union([z.literal(''), z.string().url()]).default(''),
       IDENTITY_ADMISSION_SECRET: z.string().default(''),
 
       NOTIFY_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
