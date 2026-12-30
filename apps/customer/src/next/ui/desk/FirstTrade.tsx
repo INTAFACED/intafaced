@@ -1,3 +1,4 @@
+import { NOT_YET } from '../../base/known';
 import { dayOf } from '../../base/day';
 import { DaySpan } from '../../base/day-words';
 import { useMemo, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from 'react';
@@ -475,10 +476,9 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
   };
   const side = useSyncExternalStore(link.watch, () => draft()?.side ?? 'long'),
     leverage = useSyncExternalStore(link.watch, () => (p.fits ? (draft()?.leverage ?? '1') : '1'));
-  // A ticket update can be the first draw after a preview read or a personal limit
-  // changed. Keep those refreshes without redrawing the table for every market's read.
-  useSyncExternalStore(link.watch, () => p.previewChanges?.read());
-  useSyncExternalStore(link.watch, () => p.rest?.rules?.read());
+  // A limit can change while both the market and the ticket are quiet.
+  useFeed(p.previewChanges ?? NOT_YET);
+  useFeed(p.rest?.rules ?? NOT_YET);
   const money = val(account)?.free ?? null;
   const list = useMemo(() => {
     const all = val(markets) ?? [],

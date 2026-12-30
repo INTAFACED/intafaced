@@ -84,6 +84,11 @@ export interface PlaceUserOrderIntent {
   readonly label?: string | null;
   readonly trigger?: VenueTrigger | null;
   readonly parentClientOrderKey?: string | null;
+  /**
+   * The entry this order closes a filled part of. It acts at once, where an exit with a `parentClientOrderKey` waits for its entry. Sent
+   * only to a venue that says `countsExitsByEntry`.
+   */
+  readonly closesEntryKey?: string | null;
   readonly clientOrderKey: string;
   readonly builderFee: OrderBuilderFee | null;
 }
@@ -1641,6 +1646,8 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    * (Hyperliquid: `grouping: 'normalTpsl'`, "TP/SL associated with a parent order"). Read through `takesExitsWithEntry`.
    */
   readonly exitsWithEntry?: boolean;
+  /** Everything that closes one entry (`parentClientOrderKey`, `closesEntryKey`) closes together at most what that entry filled. */
+  readonly countsExitsByEntry?: true;
   /**
    * External: The venue holds an order that opens or grows a perpetual position once its mark price reaches a trigger (Hyperliquid:
    * "Stop Market", "Stop Limit", "Take Market" and "Take Limit" orders, `t.trigger` with `r: false`). Read through `takesTriggerEntry`.
