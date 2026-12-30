@@ -491,7 +491,7 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
         />
       </Head>
       <div
-        className={'scroll' + (why ? ' asking' : '')}
+        className={'scroll' + (why ? ' asking' : '') + (w < 520 ? ' slim' : '')}
         ref={scroll}
         onClick={pressRow}
         onKeyDown={(e) => {

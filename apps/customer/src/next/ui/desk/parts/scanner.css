@@ -6,6 +6,12 @@
   & > .head > * {
     flex: none;
   }
+  /* The name gives way before the times beside it do. */
+  & > .head > .scanFace {
+    flex: 0 1 auto;
+    min-width: 23px;
+    overflow: hidden;
+  }
   & > .head > .grow {
     flex: 1 1 0;
   }
@@ -46,6 +52,9 @@
   }
   & > .scroll.asking {
     --why: 24px;
+  }
+  & > .scroll.asking.slim {
+    --why: 38px;
   }
   & table,
   & tbody tr + tr {
@@ -168,7 +177,11 @@
   & .scanFace:is(:hover, .on) {
     color: var(--fg);
   }
+  & .scanFace > :is(svg, small) {
+    flex: none;
+  }
   & .scanFace > span {
+    min-width: 0;
     max-width: 150px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -231,6 +244,15 @@
   }
   & > .whyLine > small {
     flex: none;
+  }
+  & > .scroll.slim + .whyLine {
+    height: 38px;
+  }
+  & > .scroll.slim + .whyLine p {
+    flex-wrap: wrap;
+    gap: 1px 9px;
+    max-height: 36px;
+    overflow-y: auto;
   }
   & .floating.scanPop {
     width: 296px;
