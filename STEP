@@ -1,0 +1,19 @@
+await t.go?.('/trade');
+await page.waitForTimeout(3000);
+const key = await page.evaluate(() => {
+  const who = Object.keys(localStorage).filter((k) => k.startsWith('intafaced.next.')).map((k) => k.split('.')[2].split(':')[0]).filter((w) => w && w !== 'visitor');
+  const n = new Map(); for (const w of who) n.set(w, (n.get(w) ?? 0) + 1);
+  for (const w of n.keys()) localStorage.setItem(`intafaced.next.${w}.command`, JSON.stringify({ uses: {}, words: [], recent: ['split the dinner bill with zzold', 'long btc 500'] }));
+  return `${n.size} account(s), lengths ${[...n.keys()].map((w) => w.length).join()}`;
+});
+print(key);
+for (const load of ['first', 'second']) {
+  await page.reload();
+  await page.waitForTimeout(8000);
+  await page.keyboard.press('Control+k');
+  await page.waitForTimeout(1500);
+  const look = () => page.evaluate(() => ({ at: location.pathname, focus: `${document.activeElement?.tagName} ${document.activeElement?.placeholder ?? ''}=${document.activeElement?.value ?? ''}` , boxes: [...document.querySelectorAll('input')].map((i) => `${i.role ?? i.getAttribute('role')}|${i.placeholder}|${i.value}`), stored: Object.keys(localStorage).filter((k) => k.endsWith('.command')).map((k) => localStorage.getItem(k)) }));
+  print(`${load} load open: ` + JSON.stringify(await look()));
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowUp'); await page.waitForTimeout(400); print(`${load} load, up ${i + 1}: ` + (await look()).focus); }
+}
+await t.snap?.('search');
