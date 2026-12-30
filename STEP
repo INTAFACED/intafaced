@@ -1,7 +1,4 @@
-const src = await page.getByText('Order', {exact:true}).filter({visible:true}).last().boundingBox();
-const to = await page.getByText('Trades', {exact:true}).filter({visible:true}).first().boundingBox();
-await page.mouse.move(src.x+src.width/2, src.y+src.height/2); await page.mouse.down();
-await page.mouse.move(src.x+100, src.y-40, {steps:8});
-await page.mouse.move(to.x+to.width+30, to.y+to.height/2, {steps:30}); await page.waitForTimeout(600);
-await t.snap('drag'); await page.mouse.up(); await page.waitForTimeout(2000);
-await t.snap('tabbed');
+print(page.viewportSize()); print(await page.evaluate(()=>[innerWidth,innerHeight,devicePixelRatio]));
+const o = page.getByText('Order', {exact:true}).filter({visible:true}); 
+for (let i=0;i<await o.count();i++) print(await o.nth(i).boundingBox());
+print(await page.getByText('Trades', {exact:true}).filter({visible:true}).first().boundingBox());
