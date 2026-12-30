@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:'Close',exact:true}).click();
-await page.getByRole('button',{name:'Activity',exact:true}).or(page.getByRole('link',{name:'Activity',exact:true})).first().click(); await new Promise(r=>setTimeout(r,2500));
+await page.getByRole('tab',{name:'Activity',exact:true}).click(); await new Promise(r=>setTimeout(r,2500));
 print(page.url().replace(/^https:\/\/[^/]+/,''));
 print((await page.getByRole('main').last().innerText()).slice(0,3000));
+print('BUTTONS', (await page.getByRole('main').last().getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | ').slice(0,1200));
 await t.snap('activity');
