@@ -1,16 +1,6 @@
-const l = await open('laptop'); const pg = l.page;
-const fits = () => pg.evaluate(() => (document.querySelector('.study.fits .fitHow')?.innerText || [...document.querySelectorAll('.pending')].map(e => e.innerText).join(' / ')).replace(/\s+/g, ' '));
-const tab = (id) => pg.locator(`[role=tab][data-tab=${id}]:visible`).first().click();
-const tk = (id) => pg.locator(`[data-box=${id}]:visible`);
-const drafts = async (id) => (await tk(id).locator('input').evaluateAll(els => els.map(e => e.value))).join('|') + ' short=' + await tk(id).getByRole('button', { name: /Sell \/ Short/ }).evaluate(b => b.getAttribute('aria-pressed') + '/' + b.className);
-print('shown ticket2: ' + await fits());
-for (let i = 0; i < 4; i++) { const id = i % 2 ? 'ticket2' : 'ticket1'; await tab(id); await pg.waitForTimeout(900); print(id + ': ' + await fits() + ' draft=' + await drafts(id)); }
-await tab('ticket2'); await pg.waitForTimeout(600);
-await pg.locator('[data-box=ticket2]:visible').locator('input').first().fill('40'); await pg.waitForTimeout(700);
-print('ticket2 typed 40: ' + await fits() + ' draft=' + await drafts('ticket2'));
-await pg.locator('.study.fits button', { hasText: /Try long/ }).nth(1).click(); await pg.waitForTimeout(1500);
-print('after Try on ticket2: ' + await fits() + ' draft=' + await drafts('ticket2'));
-await l.snap('tab2-tried');
-await tab('ticket1'); await pg.waitForTimeout(900);
-print('hidden ticket1 then: ' + await fits() + ' draft=' + await drafts('ticket1'));
-print((await pg.locator('[data-box=positions1]').innerText()).slice(0, 60).replace(/\s+/g, ' '));
+const who = kit.freshTester(); const B = await kit.openTester({ size: 'laptop' });
+await kit.signUp(B, who); const w = await kit.getFunded(B); if (kit.allowTrading) await kit.allowTrading(B).catch(()=>{}); await kit.home(B, who);
+globalThis.B = B; globalThis.whoB = who; print('B is ' + who.handle);
+const A = await home('laptop'); const pg = A.page;
+await pg.getByRole('button', { name: 'Pay', exact: true }).first().click(); await pg.waitForTimeout(3000);
+await A.snap('pay-form'); print(await pg.evaluate(() => (document.querySelector('[role=dialog], .m-form')?.innerText || document.body.innerText).replace(/\s+/g, ' ').slice(0, 800)));
