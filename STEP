@@ -10,5 +10,7 @@ g.rpc = async (port, method, params=[]) => (await (await fetch('http://127.0.0.1
 g.tail=(p,n=500)=>g.see(p).then(s=>g.oneLine(s.slice(-n),n));
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).last(); await h.scrollIntoViewIfNeeded(); const b=await h.boundingBox(); await p.mouse.move(b.x+b.width/2,b.y+b.height/2); await p.mouse.down(); await p.waitForTimeout(1700); await p.mouse.up(); };
 g.until = async (f, s=60) => { for(let i=0;i<s*2;i++){ if(await f()) return true; await g.kitt.wait(500);} return false; };
-await g.hold(page,/^Hold to withdraw/); await kit.wait(1500); print('a', await g.tail(page,300));
-const t0=Date.now(); await g.until(async()=>/arrived|is in your wallet|Done|Back to|There now/i.test((await g.see(page)).slice(-500)),60); print('ms',Date.now()-t0, await g.tail(page,600)); print(await kit.pressable(page)); await t.snap('L16-brought');
+await page.getByRole('button',{name:'Close',exact:true}).last().click(); await kit.wait(1500);
+print('after close', page.url(), await g.tail(page,300)); print('dialog/panes:', await page.getByRole('textbox',{name:'They get $'}).count());
+if(!await page.getByRole('textbox',{name:'They get $'}).count()){ await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1500); }
+print('form: amount=', await page.getByRole('textbox',{name:'They get $'}).inputValue(), '|', await g.tail(page,200)); await t.snap('L17-form');
