@@ -1,2 +1,2 @@
-const t0=Date.now(); await t.draws(10); print('drew', Date.now()-t0);
-const a = await page.locator('body').innerText(); print(a.slice(a.indexOf('Pine code'), a.indexOf('With what')).slice(0,600));
+print(await page.locator('textarea').first().inputValue());
+print((await page.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,900));
