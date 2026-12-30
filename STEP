@@ -1,2 +1,12 @@
-await page.unrouteAll({behavior:'ignoreErrors'});
-print(await page.evaluate(async()=>{const r=await fetch('/api/v1/venue/candles?symbol=BTC-PERP&interval=1d&limit=2'); return r.status+' '+(await r.text()).slice(0,500)}));
+const vid = await page.evaluate(()=>{const s=localStorage.getItem('intafaced.next.candles')||''; return (s.match(/"venueId":"([^"]+)"/)||[])[1]||null});
+print('venue', vid);
+await page.getByRole('button',{name:'1h',exact:true}).first().click();
+await page.route(u=>/SOXL-PERP/.test(decodeURIComponent(u.href)) && /candles/.test(u.href), async r=>{ const u=decodeURIComponent(r.request().url());
+  if (/\/together\?/.test(u)) return r.fulfill({status:503,contentType:'application/json',body:'{"error":"down"}'});
+  if (/interval=1h&/.test(u)) return r.fallback();
+  if (/interval=1d&/.test(u)) return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({venueId:vid||'hyperliquid',value:[],asOf:new Date().toISOString(),test:true,depth:1})});
+  return r.fulfill({status:503,contentType:'application/json',body:'{"error":"down"}'}); });
+await page.getByRole('button',{name:/^SOXL /}).first().click();
+await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'1D',exact:true}).first().click(); await page.waitForTimeout(6000);
+await page.mouse.move(400,300); await page.waitForTimeout(800); await t.snap('soxl-1d-empty');
