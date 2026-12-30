@@ -1,0 +1,18 @@
+if(kit.HOST!=='app.local-test.invalid'||kit.readStatus().sha!=='87758f2cd882c99a15d61028bae3875c8eb2add8')throw Error('expected isolated build');
+page.setDefaultTimeout(5200);
+const url=kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions';
+const W={width:5120,height:1440},L={width:1710,height:980};
+const inspect=async(label,detail=false)=>print(label,await page.evaluate(detail=>{
+ const body=document.body, clean=e=>e.innerText.trim().replace(/\s+/g,' ').replace(/0x[a-f0-9]+/ig,'…').replace(/\S+@\S+/g,'…'),rect=e=>{let {x,y,width,height}=e.getBoundingClientRect();return [x,y,width,height].map(Math.round)};
+ const boxes=[...document.querySelectorAll('.box[data-box]')].filter(e=>e.offsetWidth>0&&e.offsetHeight>0), charts=boxes.filter(e=>e.querySelector('.chart'));
+ const stats={viewport:[innerWidth,innerHeight],doc:[body.scrollWidth,body.scrollHeight],etc:clean(body).match(/Technicals|Heat\s*map|Retry|No prices|Offline|Connect again/ig),broken:document.querySelectorAll('.boxBroken').length,visible:boxes.length,charts:charts.length,drawn:charts.filter(e=>e.querySelector('canvas')).length,loading:boxes.filter(e=>/Loading|Connecting|Retry|not available/i.test(clean(e))).map(e=>e.dataset.box),scan:document.querySelector('.scanner table')?.getAttribute('aria-rowcount'),tabs:[...document.querySelectorAll('[data-tab]')].filter(e=>e.offsetWidth).map(e=>e.dataset.tab)};
+ if(detail)stats.boxes=boxes.map(e=>[e.dataset.box,rect(e),e.querySelector('[data-menu]')?.getAttribute('aria-label'),e.querySelectorAll('canvas').length,clean(e).slice(0,132)]);
+ return stats
+},detail));
+const waitTo=async(start,ms)=>kit.wait(Math.max(0,start+ms-Date.now()));
+const direct=async(size)=>{await page.setViewportSize(size);const start=Date.now();await page.goto(url,{waitUntil:'domcontentloaded'});for(const ms of [1000,5000,12000]){await waitTo(start,ms);await inspect('entry '+size.width+' '+(Date.now()-start)+'ms',ms===12000)}};
+const resize=async(size)=>{const start=Date.now();await page.setViewportSize(size);for(const ms of [400,4000]){await waitTo(start,ms);await inspect('resize '+size.width+' '+(Date.now()-start)+'ms',ms===4000)}};
+const box=id=>page.locator('[data-box="'+id+'"]:visible');
+const q=x=>kit.squash(x), ticket=()=>page.getByRole('form',{name:/^Order for/});
+print('build',kit.readStatus().sha);
+await direct(W);await resize(L);await direct(L);await resize(W);
