@@ -1,2 +1,7 @@
-const p = await home('phone');
-print(await p.close('NEAR'));
+t = await home('laptop'); page = t.page;
+await page.goto(kit.PUBLIC+'/trade/futures?symbol=ETH-PERP'); await t.settle(); await kit.wait(3000);
+await page.getByRole('button',{name:'Trading',exact:true}).filter({visible:true}).first().click(); await t.settle(); await kit.wait(2000);
+await t.snap('31-trading-desk');
+await page.getByText(/(Cross|Isolated) · \d+×/).filter({visible:true}).first().click(); await kit.wait(1500);
+await t.snap('32-leverage-pop');
+return (await page.locator('[role=menu], [role=dialog], .pop, [popover]').filter({visible:true}).allInnerTexts()).join(' / ').slice(0,700);
