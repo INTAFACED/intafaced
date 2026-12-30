@@ -1,7 +1,7 @@
 t = await home('phone'); page = t.page;
 const main = () => page.locator('main').last().innerText().then(s=>s.replace(/\s+/g,' '));
 const said = s => (s.match(/(would have (made|lost)[^.]*\.\d*[^.]*\.)|(Costs took[^.]*(\.\d+)?[^.]*\.)|(It lost[^.]*(\.\d+)?[^.]*(\.\d+)?[^.]*\.)|(The idea itself made[^.]*(\.\d+)?[^.]*\.)|Where the money went.{0,330}/g)||[]).join(' // ');
-for (const [name, label] of [['Against the crowd','crowd'],['Buy the dip','dip'],['Bet on a fall','fall']]) {
+for (const [name, label] of [['Buy the dip','dip'],['Buy the breakout','breakout']]) {
   await page.goto('/lab').catch(async()=>{ await t.go('/lab'); }); await page.waitForTimeout(6000);
   await page.getByRole('button', { name: new RegExp(name) }).first().click(); await page.waitForTimeout(1500);
   const rb = page.getByRole('button', { name: 'Read it back to me' }); if (await rb.count()) await rb.first().click(); 
