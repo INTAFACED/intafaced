@@ -1,16 +1,9 @@
-const timed = async (label, press) => {
-  const t0 = Date.now();
-  const [r] = await Promise.all([page.waitForResponse(r=>/\/api\/lab\/v1\/drafts/.test(r.url()) && r.request().method()==='POST',{timeout:60000}), press()]);
-  const j = await r.json().catch(()=>null);
-  await page.getByRole('button',{name:'Reading it'}).waitFor({state:'detached',timeout:30000}).catch(()=>{});
-  print(label,'| ms', Date.now()-t0, r.status(), j?.code ?? '', j?.error?.message ?? '', j?.strategy?.coin ?? '', 'earliest=', j?.earliest, 'from', j?.strategy?.from, j?.strategy?.days);
-  return j;
-};
-await timed('I mean NEAR', ()=>page.getByRole('button',{name:'I mean the coin NEAR'}).click());
-const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('Your idea'), s.indexOf('Your idea')+1100));
-for (const c of ['CHIP','INIT','BANANA','STRK','DASH','AVNT','MINIMAX','ZEC']) {
-  await page.locator('textarea').first().fill(`Buy $${c} when it falls 5% in a day, sell when it is up 3%, stop at 4%`);
-  await timed(c, ()=>page.getByRole('button',{name:'Read it back to me'}).first().click()).catch(e=>print(c,'ERR',e.message.slice(0,200)));
-  const b=await page.locator('body').innerText(); print((b.match(/Days\s*\n[^\n]+/)||['no days'])[0].replace('\n',' '), /Not all past prices/.test(b)?'(past prices not all here)':'');
+for (const c of ['CHIP','INIT','AVNT','KAITO','MON','LIT']) {
+  await page.locator('textarea').first().fill(`Buy $${c} on the 1 day chart when it closes above the highest high of the last 20 candles, take profit at 8%, stop at 4%`);
+  const t0=Date.now();
+  const [r] = await Promise.all([page.waitForResponse(r=>/\/api\/lab\/v1\/drafts/.test(r.url()),{timeout:60000}), page.getByRole('button',{name:'Read it back to me'}).first().click()]);
+  const j=await r.json(); await page.getByRole('button',{name:'Reading it'}).waitFor({state:'detached',timeout:30000}).catch(()=>{});
+  const b=await page.locator('body').innerText();
+  print(c, Date.now()-t0, r.status(), j.code??'', 'earliest=', j.earliest, (b.match(/Days\s*\n[^\n]+/)||[''])[0].replace('\n',' '));
 }
-await t.snap('unseen-coin-draft');
+await t.snap('daily-first-day');
