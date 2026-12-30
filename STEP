@@ -1,3 +1,4 @@
-const G=globalThis; const q=G.mal.p; G.t1=Date.now(); G.clock=(w)=>print(Math.round((Date.now()-G.t1)/1000)+'s '+w);
-const go=q.getByRole('button',{name:'Go on'}); if (await go.count()) await go.click(); await kit.wait(2500);
-print((await G.sheet(q)).slice(0,700)); await G.shot(q,'a1b-thief');
+const G=globalThis; const q=G.mal.p; 
+await q.getByRole('button',{name:'Make a new main key'}).click(); await kit.wait(5000); await q.getByRole('button',{name:'Send my link'}).click(); await kit.wait(800); G.malLink=await q.evaluate(()=>navigator.clipboard.readText()); G.clock('the thief asks');
+for (const i of [0,1]) { const g=G.friends[i].t.page; await G.open(g,G.malLink); if(i===0) await G.shot(g,'a2-fooled-friend'); await g.getByRole('button',{name:'I heard them read the same letters'}).click(); await kit.wait(600); await G.hold(g,/^Hold/); await kit.wait(4000); }
+G.clock('two friends were fooled'); await kit.wait(6000); print((await G.sheet(q)).slice(0,500)); await G.shot(q,'a3-thief-ready');
