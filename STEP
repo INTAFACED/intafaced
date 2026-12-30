@@ -1,3 +1,2 @@
-const main = () => page.getByRole('main').last();
-await main().getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(30000);
-print('calls', globalThis.starts, (await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back|let it trade/i.test(x)), await main().getByRole('alert').allInnerTexts(), (await main().innerText()).match(/You have \$[\d,.]+ free/)?.[0]);
+globalThis.letThrough = true;
+print(String(await t.out(9900)).slice(0,200));
