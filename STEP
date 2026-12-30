@@ -1,1 +1,0 @@
-await P.c.page.reload(); await kit.settlePage(P.c.page); await kit.wait(2500); print(await kit.squash(P.c.page.locator('.pay-between')));
