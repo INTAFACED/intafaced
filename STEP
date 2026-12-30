@@ -1,9 +1,7 @@
 page.setDefaultTimeout(8000);
-const loss=page.getByLabel(/How much can you lose/i).first();
-if(!await loss.count()) print('no label; inputs: '+await page.locator('input').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.placeholder)));
-await loss.fill('20'); await page.waitForTimeout(1500);
-const rev=page.getByRole('button',{name:/^Review/}).first();
-print('review: '+await rev.innerText()+' enabled='+await rev.isEnabled());
-await rev.click(); await page.waitForTimeout(2000);
-await t.snap('05-review');
-print(await page.getByRole('button').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\s+/g,' ').trim()).filter(x=>/long|short|confirm|place|buy|sell|hold|review|cancel|back|edit/i.test(x)&&!/\d%/.test(x)).join(' | ')));
+await page.getByRole('button',{name:/Confirm buy BTC/}).click(); await page.waitForTimeout(4000);
+const b=(await page.locator('body').innerText()).replace(/\s+/g,' ');
+const i=b.indexOf('Positions'); print(b.slice(i,i+600));
+print('orders: '+b.slice(b.indexOf('Open orders'),b.indexOf('Open orders')+200));
+print('history: '+b.slice(b.indexOf('History Fills'),b.indexOf('History Fills')+300));
+await t.snap('06-filled');
