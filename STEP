@@ -1,10 +1,5 @@
-globalThis.__log = []; globalThis.__body = null;
-await page.route(/\/api\/v1\/(venue\/candles|together)/, async (route) => {
-  const u = decodeURIComponent(route.request().url());
-  const res = await route.fetch(); const text = await res.text();
-  if (/BTC-PERP&interval=1m/.test(u)) globalThis.__body = { u: u.slice(u.indexOf('/api'), u.indexOf('/api') + 260), text };
-  await route.fulfill({ response: res, body: text });
-});
-await page.getByRole('button', { name: '1m', exact: true }).first().click({ timeout: 5000 });
-await new Promise(r => setTimeout(r, 9000));
-const b = globalThis.__body; print(b ? b.u : 'none'); if (b) { print(b.text.slice(0, 600)); print(b.text.length); }
+globalThis.__seen.length = 0;
+await new Promise(r => setTimeout(r, 12000));
+print([...new Set(globalThis.__seen)].slice(0, 10).join('\n'));
+print(await page.evaluate(async () => (navigator.serviceWorker?.controller ? 'sw' : 'no sw')));
+await t.snap('desk-1m');
