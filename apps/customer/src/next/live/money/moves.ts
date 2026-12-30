@@ -113,7 +113,7 @@ export function moveOf(one: Moved, now: Time): Move {
     (to.where === 'somebody' || to.where === 'outside' ? 'its address' : one.elsewhere ? 'the account you had then' : PLACE[to.where]);
 
   const steps: MoveStep[] = [];
-  if (start === null) steps.push(step('Seen on the network', one.at));
+  if (start === null) steps.push(step(one.grant ? 'Practice funds added' : 'Seen on the network', one.at));
   else if (asking || (spending && spending.status !== 'sent')) steps.push(step(`Leaving ${PLACE[start]}`, null, 'now'));
   else steps.push(step(`Left ${PLACE[start]}`, one.at));
   if (landing && !lost)

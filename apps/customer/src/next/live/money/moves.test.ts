@@ -30,6 +30,23 @@ const left = (more: Partial<Left> = {}): Left => ({
 const first = (lists: Partial<typeof none>, now = NOW) => movesOf(movedOf({ ...none, ...lists }), now)[0]!;
 
 describe('where money is that moves', () => {
+  it('distinguishes practice dollars from a deposit in the receipt as well as the list', () => {
+    const credit = { asset: 'USDC', amount: '500', arrivedAt: iso(NOW) };
+    const grant = first({ arrivals: [{ ...credit, kind: 'transfer_in', arrivalId: 'granted:3-0' }] });
+    expect(grant).toMatchObject({
+      from: { where: 'outside', name: 'INTAFACED', address: null },
+      to: { where: 'trading' },
+      amount: '500',
+      fee: '0',
+      arrives: '500',
+      proof: null,
+    });
+    expect(grant.steps.map((step) => step.words)).toEqual(['Practice funds added', 'Reached your trading account']);
+    const deposit = first({ arrivals: [{ ...credit, kind: 'deposit', arrivalId: 'external' }] });
+    expect(deposit.steps[0]?.words).toBe('Seen on the network');
+    expect(deposit.from).toEqual({ where: 'outside', address: null });
+  });
+
   it('tells what leaves, what it costs and what lands, and those add up', () => {
     for (const one of movesOf(moved, NOW))
       if (one.fee !== null && one.arrives !== null) expect(one.amount).toBe(str(dec(one.fee)! + dec(one.arrives)!));
