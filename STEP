@@ -1,20 +1,40 @@
-const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
-const origin = new URL(page.url()).origin;
-let rules = [];
-for (const pid of fs.readdirSync('/proc').filter(x => /^\d+$/.test(x))) { try { const a = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); const r = a.filter(x => /^--(host-resolver-rules|ignore-certificate-errors)/.test(x)); if (r.length) { rules = r; break; } } catch {} }
-print('found rules', rules.length);
-const bt = page.context().browser().browserType();
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nodata-'));
-fs.mkdirSync(path.join(dir, 'Default'));
-fs.writeFileSync(path.join(dir, 'Default', 'Preferences'), JSON.stringify({ profile: { default_content_setting_values: { cookies: 2 } } }));
-for (const size of ['laptop','phone']) {
-  let ctx;
-  try {
-    ctx = await bt.launchPersistentContext(dir, { channel: 'chromium', ...(size === 'phone' ? { viewport:{width:390,height:844}, isMobile:true, hasTouch:true } : { viewport: { width: 1440, height: 900 } }), args: rules });
-    const p = await ctx.newPage(); const reqs = [], errs = [];
-    p.on('request', r => { if (['document','fetch','xhr','websocket'].includes(r.resourceType())) reqs.push(r.method()+' '+new URL(r.url()).pathname); });
-    p.on('pageerror', e => errs.push(e.message.slice(0,150)));
-    await p.goto(origin + '/trade/futures'); await p.waitForTimeout(8000);
-    print(size, 'real block', await p.evaluate(() => { let l, s; try { window.localStorage.length; l='open'; } catch (e) { l=e.name; } try { window.sessionStorage.length; s='open'; } catch (e) { s=e.name; } return { local:l, session:s, h: document.querySelector('#stopped h1')?.textContent ?? document.body.innerText.slice(0,200), focus: document.activeElement?.textContent?.slice(0,20), root: document.getElementById('root')?.childElementCount }; }), reqs, errs);
-  } catch (e) { print(size, 'ERR', e.message.slice(0,400)); } finally { await ctx?.close(); }
-}
+// A signed-in trader leaves the desk for 66 s with the live prices cut, comes back while the reads are slow, and reads what the desk says.
+let cut = false;
+await page.routeWebSocket(/.*/, (ws) => {
+  const server = ws.connectToServer();
+  ws.onMessage((m) => { if (!cut) server.send(m); });
+  server.onMessage((m) => { if (!cut) ws.send(m); });
+});
+await page.goto(`${new URL(page.url()).origin}/trade/futures?symbol=BTC-PERP`);
+await page.locator('footer.foot').waitFor({ timeout: 30000 });
+await page.waitForTimeout(4000);
+const see = (value) => page.evaluate((v) => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: v });
+  Object.defineProperty(document, 'hidden', { configurable: true, value: v === 'hidden' });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, value);
+const said = async (when) => {
+  const now = await page.evaluate(() => {
+    const flat = (e) => (e ? e.innerText.replace(/\s+/g, ' ').trim() : null);
+    const row = [...document.querySelectorAll('tr, li, [role=row], [role=option], button, a')].find((e) => /^BTC\b/.test(flat(e) ?? '') && /\d[\d,]{3,}/.test(flat(e)));
+    return { foot: flat(document.querySelector('footer.foot')).slice(0, 160), cls: document.querySelector('footer.foot').className, btc: flat(row)?.slice(0, 120), reconnecting: /Reconnecting|Connecting/.test(document.body.innerText) };
+  });
+  print(`${when}: ${JSON.stringify(now)}`);
+  return now;
+};
+const start = await said('1 live');
+// the long pause
+cut = true; await see('hidden'); await page.waitForTimeout(66000);
+const markets = await t.holdBack('markets'); const tickers = await t.holdBack('tickers');
+await see('visible');
+const back = await said('3 back after 66 s, reads held'); 
+await page.waitForTimeout(1200); const later = await said('4 1.2 s later');
+print(await t.snap("back"));
+await page.waitForTimeout(1300); await said('5 2.5 s later, still held');
+cut = false;
+for (const h of [markets, tickers]) print(await h.letGo().catch((e) => String(e.message ?? e)));
+
+{ const t0 = Date.now(); let foot = ''; const log = []; 
+page.on('response', (r) => { const p = r.url(); if (/venue(\/|%2F)(markets|tickers)/.test(p)) log.push(`${Date.now() - t0}ms ${r.status()} ${new URL(p).pathname.split('/').pop()}`); });
+while (Date.now() - t0 < 40000) { foot = await page.evaluate(() => document.querySelector('footer.foot').innerText.replace(/\s+/g, ' ').slice(0, 30)); if (/Live prices/.test(foot)) break; await page.waitForTimeout(300); }
+print(`RECOVERY ${/Live prices/.test(foot) ? 'live again after ' + (Date.now() - t0) + ' ms' : 'STILL ' + foot + ' after 40 s'}; reads: ${log.join(', ')}`); }
