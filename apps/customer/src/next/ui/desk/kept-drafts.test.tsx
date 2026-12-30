@@ -28,7 +28,7 @@ vi.mock('./parts/Levels', () => ({ AtLevels: () => null, Profile: () => null }))
 vi.mock('./parts/DepthCost', () => ({ DepthCost: () => null }));
 vi.mock('./parts/Snapshot', () => ({ LastWeek: () => null, Snapshot: () => null }));
 vi.mock('./parts/PriceStudy', () => ({ StopHistory: () => null }));
-vi.mock('./parts/Exposure', () => ({ Exposure: () => null }));
+vi.mock('./parts/Exposure', () => ({ Exposure: ({ draft }: { draft: Draft | null }) => (draft ? <i data-exposure /> : null) }));
 vi.mock('./boxes/Boxes', async () => {
   const { ticket: Ticket } = await import('./parts/Views');
   const box = { show: () => {}, w: 300, h: 700, chosen: {}, choose: () => {} };
@@ -724,9 +724,13 @@ describe('two tickets that go to another market together', () => {
     });
 
     it('a size key sizes just that order and leaves the keyboard alone', async () => {
+      // Drawn anew, so nobody has touched either yet.
+      await act(async () => desk.set({ arranged: desk.read().arranged + 1 }));
+      expect(main().querySelector('[data-exposure]')).toBeNull();
       await key(document.body, '5');
       const words = question();
       await point(main().querySelector('form')!);
+      expect(main().querySelector('[data-exposure]')).not.toBeNull();
       expect([field('Size')!.value, field('Size', twin())!.value]).toEqual(['4500', '321']);
       expect(document.activeElement).toBe(field('Size', twin()));
       expect(words).toContain('set Size to 50%');
