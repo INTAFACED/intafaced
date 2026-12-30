@@ -1,4 +1,1 @@
-await say('Open long on ETH when 9-EMA crosses above 21-EMA and RSI above 55, close the long when 9-EMA crosses below 21-EMA, 2% stop loss');
-await say('get in btc when price reclaims the 200 ema on the 4h, get out when it loses it, stop 5%');
-await say('Purchase ETH whenever the price sits 10% below its 30 bar average. Let it go when price returns to the average. 15% stop.');
-await say('buy HYPE if its down 8% today and sell it up 5%, stop 8%');
+print('A'); const no = page.getByRole('button', {name:/No, change the words|Change it/}); print(await no.count()); print((await page.locator('body').innerText()).slice(0,700));
