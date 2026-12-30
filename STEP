@@ -1,9 +1,5 @@
-const h = await home('laptop'); const hh = await toPeople('Ask'); const pg = hh.page;
-const posts = []; pg.on('request', (r) => { if (r.method() === 'POST' && /people-pay/.test(r.url())) posts.push(new URL(r.url()).pathname.replace(/\/[0-9a-f-]{20,}/g, '/id')); });
-await fillAsk(pg, '5', nn, 'TEST after rename'); await pickRight(pg, nn); await pg.waitForTimeout(2000);
-await pg.getByRole('button', { name: /^Ask @.* for \$5/ }).click(); await pg.waitForTimeout(5000); await hh.snap('a-newname-asked');
-print('posts', posts, (await said(pg)).match(/Back (.{0,200})/)?.[0]);
-// the phone: ask and split with the same person
 const p = await home('phone'); const pp = p.page; const base = pp.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
-await pp.goto(base + '/money'); await pp.waitForTimeout(4000); await p.snap('p-money');
-print((await pp.getByRole('button').filter({ visible: true }).allInnerTexts()).join(' | ').replace(/\n/g, ' ').slice(0, 600));
+await pp.goto(base + '/money'); await pp.waitForTimeout(3000);
+await pp.getByRole('button', { name: 'Ask', exact: true }).filter({ visible: true }).first().tap(); await pp.waitForTimeout(2500);
+await p.snap('p-ask0');
+print((await said(pp)).match(/You ask for.{0,300}/)?.[0], await pp.getByRole('textbox').filter({ visible: true }).evaluateAll((a) => a.map((e) => [e.getAttribute('aria-label'), e.placeholder])));
