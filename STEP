@@ -1,0 +1,9 @@
+await t.go('/lab');
+const box = page.getByRole('textbox', { name: /Your idea/ }).first();
+await box.fill('Buy BTC on 5 minute candles when the price is above 1000, stop 5%');
+await page.getByRole('button', { name: /Read it back/ }).first().click();
+await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /Yes, test this/ }).click();
+await page.getByRole('button', { name: /Let it trade/ }).first().waitFor({ timeout: 480000 }).catch(e=>print(e.message.slice(0,100)));
+const s = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+print(s.slice(0,500), '...', s.match(/.{0,200}Let it trade.{0,200}/)?.[0]);
