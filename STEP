@@ -1,1 +1,7 @@
-print(await say()); print((await btns()).slice(-14))
+let held=0; globalThis.re9=/\/api\/onchain\/v1\/wallets\/0x[0-9a-fA-F]+$/; const at=[]; await page.route(re9, async r => { const n=++held; at.push('ask '+n+' '+(Date.now()-t1)); if(n===1) await new Promise(k=>setTimeout(k,9000)); await r.continue().catch(()=>{}); at.push('go '+n+' '+(Date.now()-t1)) })
+globalThis.t1=Date.now(); const tm={timeout:6000}; const st=(w)=>print(w, Date.now()-t1, at.join(' | '));
+await page.goto(kit.PUBLIC + '/trade', { waitUntil:'domcontentloaded' });
+await page.getByText('Ethereum',{exact:true}).first().click(tm); st('coin');
+await page.getByRole('button',{name:'Buy',exact:true}).last().click(tm); st('buy');
+await page.getByText('From my wallet',{exact:true}).last().click(tm).catch(()=>{}); st('wallet');
+await kit.wait(300); print(await say()); print((await btns()).slice(-10)); await t.snap('w4a');
