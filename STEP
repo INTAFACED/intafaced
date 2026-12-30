@@ -1,0 +1,9 @@
+globalThis.LOG = [];
+page.on('response', (r) => { const u = r.url(); if (/test-provider-client|test-wallet-provider\/client|owner-(signer|transaction)|wallet-door/.test(u)) LOG.push(r.status() + ' ' + r.request().method() + ' ' + new URL(u).pathname); });
+await page.goto(home ?? page.url(), { waitUntil: 'load' }).catch((e) => print(String(e)));
+await page.waitForTimeout(4000);
+print('after load', LOG.splice(0));
+try { print(await t.long('BTC', 100, { leverage: 2 })); } catch (e) { print('long', String(e).slice(0, 300)); }
+await page.waitForTimeout(1500);
+print('after long', LOG.splice(0));
+await t.snap('long');
