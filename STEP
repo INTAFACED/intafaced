@@ -1,15 +1,18 @@
-await page.evaluate(() => localStorage.removeItem('__cutb'));
-await page.getByRole('button', { name: /^Done/ }).click();
-await page.getByRole('button', { name: /Edit exits/ }).click();
-await page.waitForTimeout(2000);
-await page.getByRole('textbox', { name: 'Auto-sell (stop loss)' }).fill('58500');
-await page.keyboard.press('Tab');
-await page.waitForTimeout(1000);
-await page.getByRole('button', { name: /^Review exits/ }).click();
-await page.getByRole('checkbox', { name: /Accept wider stop/ }).check();
-await page.getByRole('button', { name: /^Set BTC stop to 58,500/ }).click();
-await page.waitForTimeout(12000);
-print(await page.evaluate(() => (document.querySelector('.receipt')?.closest('section,[role=dialog]') ?? document.body).innerText.replace(/\n+/g, '|').slice(0, 300)));
-print('old notice still said: ' + await page.evaluate(() => /never reached the exchange|send it again|make it again/i.test(document.body.innerText)));
-await page.getByRole('button', { name: /^Done/ }).click();
-print(await t.close('BTC'));
+t = await home('phone'); page = t.page;
+await page.evaluate(() => { localStorage.setItem('__cut', '1'); localStorage.removeItem('__cutlog'); });
+await page.addInitScript(() => {
+  if (window.__w3) return; window.__w3 = true;
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const url = String(input?.url ?? input);
+    if (localStorage.getItem('__cut') && /\/venue\/(convert\/submit|orders\/by-client-id)/.test(url)) {
+      if (/submit/.test(url)) { const r = await real(input, init); await r.clone().text(); localStorage.setItem('__cutlog', 'lost after ' + r.status); }
+      throw new TypeError('Failed to fetch');
+    }
+    return real(input, init);
+  };
+});
+await page.reload(); await page.waitForTimeout(8000);
+await page.goto(new URL('/coin/SOL', page.url()).href); await page.waitForTimeout(6000);
+await t.snap('phone-sol');
+print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.innerText.replace(/\n+/g, ' ')).filter(Boolean).slice(-10)));
