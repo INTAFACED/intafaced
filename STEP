@@ -1,7 +1,5 @@
-globalThis.cut.max = globalThis.cut.n; globalThis.wire = [];
-await page.getByRole('button', { name: 'Go on', exact: true }).click();
-await page.waitForTimeout(40000);
-print(wire.filter((w) => /strategy/.test(w.path ?? 'x') || w.err));
-const s = await page.locator('body').innerText();
-print(s.replace(/\n+/g, ' / ').slice(0, 1600));
-await t.snap('after-goon');
+await t.go('/money'); await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(0, 900));
+await t.snap('money');
+await t.go('/lab'); await page.waitForTimeout(4000);
+print((await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(0, 1400));
