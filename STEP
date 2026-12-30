@@ -1,7 +1,8 @@
-await page.waitForTimeout(10000);
-await t.snap('after-steps');
-const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=b.lastIndexOf('From your wallet'); print(b.slice(i,i+900));
-t = await home('phone'); page = t.page; await t.go('/money'); await page.waitForTimeout(5000);
-const h = page.getByText('From your wallet',{exact:true}); print('phone panes', await h.count());
-if (await h.count()) await h.first().scrollIntoViewIfNeeded();
-await t.snap('phone-money');
+t = await home('phone'); page = t.page;
+await page.getByText('What it allows',{exact:true}).first().click();
+const btn = page.getByRole('button',{name:'Save the way home'}); await btn.waitFor({timeout:20000}); await btn.scrollIntoViewIfNeeded();
+await t.snap('wayhome-phone-before');
+const [dl] = await Promise.all([page.waitForEvent('download',{timeout:30000}), btn.click()]);
+const text=(await import('node:fs')).readFileSync(await dl.path(),'utf8');
+print(dl.suggestedFilename(), text.length, 'steps:', [...text.matchAll(/^(\d+)\. (.*)$/gm)].map(m=>m[1]+' '+m[2]), 'privatekey-like:', /private key|seed|bearer|eyJ|cookie|token=/i.test(text));
+await page.waitForTimeout(500); await t.snap('wayhome-phone-after');
