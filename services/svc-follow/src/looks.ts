@@ -4,15 +4,13 @@ import type { Amount } from '@intafaced/ledger-client/money';
 import { answerOf, cannotAnswer, soFarOf, sumTerms } from './answer.js';
 import { SourceError, type AccountReading, type BarReading, type MarketReading, type Source } from './source.js';
 import { gapsIn, TRADES_READ, type Kept, type Store, type Waiting } from './store.js';
-import { BAR_MS, BARS_KEPT, MARKETS_MOST, barsFor, coinsOf, tapeOf, type BarName, type WantedBars } from './tape.js';
+import { BAR_MS, BARS_KEPT, MARKETS_MOST, barsFor, coinsOf, piecesOf, tapeOf, type BarName, type WantedBars } from './tape.js';
 
 /** Another question about the same trader is worked out from the same reading for so long. */
 export const FRESH_MS = 6 * HOUR_MS;
 export const DELAYS_MS = [0, 5_000, 30_000, 300_000];
 const TRIES = 5;
 const AGAIN_MS = 15_000;
-/** What holding cost is read in pieces of so long, and between two of them somebody sees that it goes on. */
-const PIECE_MS = 10 * DAY_MS;
 /** So many hourly payments are read for one trader. More of them are a machine's, and would keep everybody behind it waiting. */
 const HOURS_MOST = 6_000;
 /** The exchange's books are opened for so many markets at once. */
@@ -215,17 +213,14 @@ export class Looks {
   ): Promise<AccountReading['funding'] | undefined> {
     const { store, source } = this.options;
     const rows: NonNullable<AccountReading['funding']> = [];
-    // Older payments come as one line for a whole day, so a piece begins with a day.
-    const start = Math.floor(fromMs / DAY_MS) * DAY_MS;
-    for (let at = start; at <= untilMs; at += PIECE_MS) {
+    const pieces = piecesOf(fromMs, untilMs);
+    for (const [at, piece] of pieces.entries()) {
       if (!(await store.isWanted(look.id))) return undefined;
-      const q = { address: look.address, startMs: at, endMs: Math.min(untilMs, at + PIECE_MS - 1) };
-      // The last piece may be a single moment.
-      const got = q.endMs > q.startMs ? await source.funding(q, this.stopped.signal) : [];
+      const got = await source.funding({ address: look.address, ...piece }, this.stopped.signal);
       if (got === null) return null;
       rows.push(...got);
       if (rows.reduce((hours, one) => hours + one.hours, 0) > HOURS_MOST) return null;
-      await store.progress(look.id, TRADES_READ + Math.floor(((40 - TRADES_READ) * (q.endMs - start)) / (untilMs - start)));
+      await store.progress(look.id, TRADES_READ + Math.floor(((40 - TRADES_READ) * (at + 1)) / pieces.length));
     }
     return rows;
   }
