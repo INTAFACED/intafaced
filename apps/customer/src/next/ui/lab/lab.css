@@ -425,7 +425,7 @@
   & h2 b {
     font-weight: 640;
   }
-  & .lab-made-up {
+  & .lab-heed {
     color: var(--w1);
     font-weight: 560;
   }
@@ -459,6 +459,28 @@
       animation: none;
       opacity: 0.4;
     }
+  }
+}
+/* The first past of a coin takes minutes, so the wait has a place of its own and a clock that goes on. */
+:is(.glass, .ph) .lab-longer {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 10px 14px;
+  margin-top: 4px;
+  & .lab-runs {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+  & p {
+    max-width: 88ch;
+    color: var(--w2);
+  }
+  & > .n {
+    font-size: 15px;
+    line-height: 20px;
+    color: var(--w1);
   }
 }
 @keyframes lab-runs {

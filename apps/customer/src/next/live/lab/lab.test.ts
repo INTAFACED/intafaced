@@ -154,19 +154,38 @@ it('tests nothing before the yes, and nothing while a cost isn’t known', async
   expect(unset.sent('/tests')).toEqual([]);
 });
 
-// Catches: a second idea, and so a second try and a second stretch of closed days, because the answer to the first press was lost on its way.
+// Catches: a second idea, and so a second try and a second stretch of closed days, because the lab stopped before it could answer the press.
 it('goes on from where a lost answer left it', async () => {
-  const { lab, sent } = labOf(({ method, path }, nth) =>
-    method === 'POST' && path.endsWith('/tests') && nth === 1 ? { ok: false, reason: 'uncertain', message: 'lost' } : undefined,
-  );
+  vi.useFakeTimers();
+  const lost = { ok: false, reason: 'uncertain', message: 'lost' } as const;
+  let made: object | null = null;
+  const { lab, sent } = labOf(({ method, path, body }, nth) => {
+    if (method === 'POST' && path === '/v1/ideas') {
+      made = {
+        ...(body as object),
+        ideaId: TEST.ideaId,
+        test: { from: TEST.from, to: TEST.to },
+        heldBack: { from: TEST.to, to: TEST.to, state: 'closed', openedAt: null },
+      };
+      return lost;
+    }
+    if (path === '/v1/ideas') return { ok: true, data: { ideas: made ? [made] : [] } };
+    return method === 'POST' && path.endsWith('/tests') && nth !== 4 ? lost : undefined;
+  });
   const read = await lab.read(SAID);
   if (!read.ok) throw new Error(read.words);
-  // It may have been tested, so nothing here says that it wasn’t.
-  expect(await lab.confirm(read.value.id)).toEqual({ ok: false, words: LOST });
-  expect((await lab.confirm(read.value.id)).ok).toBe(true);
+  const asked = lab.confirm(read.value.id);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(lab.waits.read()).toMatchObject({ value: { for: 'lab' } });
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect((await asked).ok).toBe(true);
   expect(sent('/v1/ideas')).toHaveLength(1);
   expect(sent('/confirm')).toHaveLength(1);
-  expect(sent('/tests')[0]!.body).toEqual(sent('/tests')[1]!.body);
+  expect(new Set(sent('/tests').map((one) => JSON.stringify(one.body))).size).toBe(1);
+  // When it stays away the page says so, and not that nothing was tested: nobody knows that.
+  const never = lab.confirm(read.value.id);
+  await vi.advanceTimersByTimeAsync(200_000);
+  expect(await never).toEqual({ ok: false, words: LOST });
 });
 
 // Catches: whoever is first to ask for a coin is turned away, or their one press becomes two tests, while its past is still being fetched.
@@ -179,11 +198,24 @@ it('waits for a coin’s past and asks the same again', async () => {
   if (!read.ok) throw new Error(read.words);
   const asked = lab.confirm(read.value.id);
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(lab.collects.read()).toMatchObject({ value: true });
+  expect(lab.waits.read()).toMatchObject({ value: { for: 'past' } });
   await vi.advanceTimersByTimeAsync(5_000);
   expect((await asked).ok).toBe(true);
-  expect(lab.collects.read()).toMatchObject({ value: false });
+  expect(lab.waits.read()).toMatchObject({ value: null });
   expect(new Set(sent('/tests').map((one) => JSON.stringify(one.body))).size).toBe(1);
+
+  // They took it back while it waited: a test they no longer want would count as a try all the same.
+  const slow = labOf(({ method, path }) => (method === 'POST' && path === '/v1/ideas' ? refused('lab.collecting') : undefined)),
+    again = await slow.lab.read(SAID),
+    stop = new AbortController();
+  if (!again.ok) throw new Error(again.words);
+  const taken = slow.lab.confirm(again.value.id, { stop: stop.signal });
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(slow.lab.waits.read()).toMatchObject({ value: { for: 'past' } });
+  stop.abort();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect((await taken).ok).toBe(false);
+  expect(slow.sent('/tests')).toEqual([]);
 });
 
 // Catches: a changed number that changes only the way in and not the way out, a test of something else than the numbers somebody typed, and the final

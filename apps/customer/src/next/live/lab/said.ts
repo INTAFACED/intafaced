@@ -31,7 +31,7 @@ const SAID: Readonly<Record<RefusalCode, string>> = {
   'lab.try_first': 'Test the idea first. The final check comes after that.',
   'lab.cost_unset': 'One of the costs isn’t known, and without it the answer would be too good. Nothing was tested.',
   'lab.app_fee_unset': 'INTAFACED’s own fee isn’t set yet, and without it the answer would be too good. Nothing was tested.',
-  'lab.code_failed': 'The code stopped with a fault while it ran. Nothing was tested.',
+  'lab.code_failed': 'The code stopped with a fault while it ran, so there is no result.',
   'lab.code_too_slow': 'The code takes too long to run. Make it simpler.',
   'lab.code_too_big': 'The code is too long. Paste less of it.',
   'lab.number_too_big': 'A number in it is too big to count with.',
@@ -53,6 +53,11 @@ export const OTHER: LabNo = { ok: false, words: 'Another account is open now. Sa
 const isCode = (code: string | undefined): code is RefusalCode => code !== undefined && code in SAID;
 
 export const wordsOf = (code: string | undefined): string | null => (isCode(code) ? SAID[code] : null);
+
+/** Why a test that began has no result. The lab gives a fault of its own the code of broken code, and somebody who wrote no code isn't to blame for it. */
+export const failedWords = (code: string | undefined, isTheirCode: boolean): string =>
+  (code === 'lab.code_failed' && !isTheirCode ? null : wordsOf(code)) ??
+  'Something broke on our side while it was tested. It isn’t your idea. The same test would stop here again, so change a number and test that.';
 
 export function noOf(failure: Failure): LabNo {
   const { code, problems } = failure;

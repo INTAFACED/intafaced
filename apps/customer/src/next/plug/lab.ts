@@ -128,6 +128,8 @@ export interface LabResult {
     readonly checks: readonly LabCheck[];
     /** Of 100 versions that traded as often and as long, but began at random moments, so many did at least as well. Null: nobody can tell. */
     readonly luckIn100: number | null;
+    /** False: somebody gave a cost lower than anybody really pays, so the result is better than the truth and nothing may praise it. */
+    readonly realCosts: boolean;
   } | null;
   /** How much can be lost, every figure as a positive one. Null: it isn't known. */
   readonly hurts: {
@@ -223,9 +225,15 @@ export interface LabStarted {
   readonly repeated: boolean;
 }
 
+/** `past`: the prices of a coin nobody tested yet are being fetched. `lab`: the lab stopped answering after it was asked, and is asked for the same again. */
+export interface LabWait {
+  readonly since: Time;
+  readonly for: 'past' | 'lab';
+}
+
 export interface LabPart {
-  /** The past of a coin nobody asked for yet is on its way, and whatever was pressed waits for it. */
-  readonly collects: Live<boolean>;
+  /** What was pressed takes longer than an answer does. Null: nothing waits. */
+  readonly waits: Live<LabWait | null>;
   /** This person's own, the newest first. */
   readonly ideas: Live<readonly LabIdea[]>;
   /** Every test of one idea, the newest first. */
@@ -236,9 +244,13 @@ export interface LabPart {
   read(ask: { readonly text: string; readonly by: 'words' | 'pine'; readonly settings: LabSettings }): Promise<LabAnswer<LabDraft>>;
   /**
    * Tests what somebody said yes to, on $1,000. `idea`: it is a changed version of that one, so it counts as one more try of it. `nothingKept`:
-   * they were told that these days hold no final check any more, and want to see them all the same.
+   * they were told that these days hold no final check any more, and want to see them all the same. `stop`: they took it back while it waited for
+   * the past of a coin, so nothing is tested.
    */
-  confirm(draft: string, how?: { readonly idea?: string; readonly nothingKept?: true }): Promise<LabAnswer<LabStarted>>;
+  confirm(
+    draft: string,
+    how?: { readonly idea?: string; readonly nothingKept?: true; readonly stop?: AbortSignal },
+  ): Promise<LabAnswer<LabStarted>>;
   /** The idea of this test with other numbers, by their `key`: one more try. */
   again(test: string, numbers: Readonly<Record<string, Dec>>): Promise<LabAnswer<LabStarted>>;
   /** The one look at the days kept back, with exactly what this test tested. It can't be taken back. */

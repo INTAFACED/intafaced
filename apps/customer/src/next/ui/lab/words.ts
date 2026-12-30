@@ -24,15 +24,29 @@ export const day = (at: Time): string => `${shortDay(at)} ${yearOf(at, 'UTC')}`;
 export const lastDay = (until: Time): string => day(until - 1);
 
 /** The answer in three pieces, so that the figure in it can be lit: "After costs this would have", "lost $214", "of $1,000." */
-export function answerOf(r: Pick<LabResult, 'net' | 'start' | 'trades'>): readonly [string, string, string] {
+export function answerOf(r: Pick<LabResult, 'net' | 'start' | 'trades' | 'trust'>): readonly [string, string, string] {
   if (r.trades === 0) return ['This idea', 'never traded', 'on any of these days.'];
-  const s = sign(round(r.net, 2, 'half-up'));
-  if (s === 0) return ['After costs this would have', 'made nothing', `on ${dollars(r.start)}.`];
-  return [
-    'After costs this would have',
-    `${s < 0 ? 'lost' : 'made'} ${dollars(abs(r.net))}`,
-    `${s < 0 ? 'of' : 'on'} ${dollars(r.start)}.`,
-  ];
+  const s = sign(round(r.net, 2, 'half-up')),
+    begins = isReal(r) ? 'After costs this would have' : 'Without real costs this would have';
+  if (s === 0) return [begins, 'made nothing', `on ${dollars(r.start)}.`];
+  return [begins, `${s < 0 ? 'lost' : 'made'} ${dollars(abs(r.net))}`, `${s < 0 ? 'of' : 'on'} ${dollars(r.start)}.`];
+}
+/** False: a cost was given lower than anybody pays. Such a result has no colour and no praise, only the reason why it is worth nothing. */
+export const isReal = (r: Pick<LabResult, 'trust'>): boolean => r.trust?.realCosts !== false;
+export const UNREAL = 'It was given lower costs than anybody really pays. A real account would have done worse than this.';
+/**
+ * Trades the idea asked for and didn't get. One lost trade can leave too little money for the next, and then the answer is about that one trade and not
+ * about the idea: so it stands beside the answer, as soon as it is one in ten.
+ */
+export function missedWords({ skipped, trades, list }: Pick<LabResult, 'skipped' | 'trades' | 'list'>): string | null {
+  const { count: n, why } = skipped;
+  if (!n || n * 10 < trades) return null;
+  const more = trades ? `${countOf(n, 'more trade')} never happened` : `${countOf(n, 'trade')} never happened`;
+  if (why?.startsWith('not enough money'))
+    return trades
+      ? `After ${day(list.at(-1)!.outAt)} it no longer had enough money for the size you gave each trade, so ${more}.`
+      : `The money isn’t enough for the size you gave each trade, so ${more}.`;
+  return why ? `${more}: ${why}.` : `${more}.`;
 }
 export const costsOf = (r: Pick<LabResult, 'net' | 'gross'>): Dec => sub(r.gross, r.net);
 /** What doing nothing would have done: every answer is measured against it. */
@@ -59,6 +73,8 @@ export function toldWords(t: LabTest, r: LabResult, name: string): string {
   return [
     [`“${t.name}”`, t.apart?.length ? `with ${numbersSaid(t.apart)}` : null].filter(Boolean).join(' '),
     `${a} ${b} ${c} ${heldWords(r.held, name)}`,
+    isReal(r) ? null : UNREAL,
+    missedWords(r),
     [luckWords(r), restWords(r)].filter(Boolean).join(' '),
     `${name}, ${day(t.from)} to ${lastDay(t.until)}, ${countOf(r.trades, 'trade')}.${t.madeUp ? ' The prices are made up.' : ''}`,
   ]
@@ -125,7 +141,7 @@ export function rateRows(r: LabRates): readonly (readonly [name: string, says: s
 const ENOUGH = 30;
 /** How likely plain luck is, in one sentence. It never says more than what was really played. */
 export function luckWords(r: Pick<LabResult, 'trust' | 'trades' | 'net'>): string | null {
-  if (!r.trust || r.trades === 0) return null;
+  if (!r.trust || r.trades === 0 || !isReal(r)) return null;
   const n = r.trust.luckIn100;
   if (n === null)
     return r.trades < ENOUGH
@@ -148,6 +164,7 @@ export function restWords(r: Pick<LabResult, 'trust' | 'trades'>): string | null
 }
 /** The lab's checks by the question each one answers. A new one is shown by its own name until it has a better one here. */
 const ASKS: Readonly<Record<string, string>> = {
+  costs: 'Costs as they really are',
   no_looking_ahead: 'It never knew the future',
   repeatable: 'Played twice, it does the same',
   enough_trades: 'Enough trades',

@@ -20,6 +20,7 @@ import {
   Hurts,
   Ideas,
   Kept,
+  Longer,
   Missing,
   Numbers,
   Say,
@@ -153,6 +154,7 @@ function Answered({ lab }: { lab: Lab }): JSX.Element {
         ) : (
           <Waiting test={t} lab={lab} />
         )}
+        {lab.waits && lab.busy !== 'also' ? <Longer wait={lab.waits} name={name} /> : null}
         {lab.no ? (
           <p className="lab-no warn" role="alert">
             {lab.no.words}

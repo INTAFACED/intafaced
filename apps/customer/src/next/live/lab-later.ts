@@ -11,7 +11,7 @@ export function labLater(lab: Later<LabPart>): LabPart {
     return now ? work(now) : LOST;
   };
   return {
-    collects: lab.live((now) => now.collects),
+    waits: lab.live((now) => now.waits),
     ideas: lab.live((now) => now.ideas),
     tests: perKey((idea) => lab.live((now) => now.tests(idea))),
     test: perKey((id) => lab.live((now) => now.test(id))),

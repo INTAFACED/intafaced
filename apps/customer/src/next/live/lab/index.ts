@@ -24,9 +24,9 @@ import {
 } from '@intafaced/strategy-lab-contract';
 import { sleep } from '@intafaced/contracts/sleep';
 import type { ZodType } from 'zod';
-import type { ApiClient, ApiResult } from '../../../shared/api';
+import { wentNowhere, type ApiClient, type ApiResult } from '../../../shared/api';
 import type { Live } from '../../plug';
-import type { LabAnswer, LabNo, LabPart, LabRates, LabStarted, LabTest } from '../../plug/lab';
+import type { LabAnswer, LabNo, LabPart, LabRates, LabStarted, LabTest, LabWait } from '../../plug/lab';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { DOOR, nameOf, noOf, OTHER, readable, wordsOf } from './said';
@@ -51,9 +51,20 @@ const RUNS_MS = 900;
 /** Reading an idea and testing it both take the lab longer than a price does. */
 const WAITS_MS = 60_000;
 const COLLECTING: RefusalCode = 'lab.collecting';
-const COLLECTS_MS = 3 * 60_000;
 const AGAIN_MS = 2_000;
+/**
+ * The first past of a coin takes minutes, and each answer to this question some seconds. It is counted in questions and not by the clock, because a
+ * phone in a pocket asks nothing: whoever takes it out again finds the wait going on, not over. A lab that stopped is back sooner, or not at all.
+ */
+const MOST_ASKED: Readonly<Record<LabWait['for'], number>> = { past: 200, lab: 60 };
+/** The lab writes such a test down before it works it out, and finds it again when it is asked for the same: so it can be asked for until it answers. */
+const ONE_ROW: ReadonlySet<Call> = new Set<Call>([LAB_TRY, LAB_FINAL, LAB_ELSEWHERE]);
+/** What stops the fetch for a moment. The lab goes on where it was, as soon as somebody asks again. */
+const STUMBLES: ReadonlySet<string | undefined> = new Set<RefusalCode>(['lab.source_down', 'lab.database_down']);
+const MOST_STUMBLES = 30;
+const MOST_LOST = 5;
 const SIGN_IN = { missing: 'unread', why: DOOR } as const;
+const STOPPED: LabNo = { ok: false, words: 'You stopped it, and nothing was tested.' };
 
 interface Kept {
   readonly user: string;
@@ -81,33 +92,48 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
       },
     ) as Promise<ApiResult<Out<R>>>;
   /**
-   * Whoever pressed waits while a coin's past is being fetched for the first time. The lab did nothing yet when it says so, and asking the same again is
-   * the same question: it starts no second test.
+   * Whoever pressed waits while a coin's past is being fetched for the first time, or while the lab is away after it was asked for a test. Asking the
+   * same again is the same question both times: it starts no second test.
    */
-  const waits = { at: 0, tell: new Set<() => void>() };
-  const count = (by: 1 | -1): void => {
-    waits.at += by;
-    for (const tell of waits.tell) tell();
+  const waiting = { all: [] as readonly LabWait[], tell: new Set<() => void>() };
+  const setWaiting = (all: readonly LabWait[]): void => {
+    waiting.all = all;
+    for (const tell of waiting.tell) tell();
   };
-  const collects: Store<boolean> = {
-    read: () => waits.at > 0,
-    watch: (tell) => (waits.tell.add(tell), () => void waits.tell.delete(tell)),
+  const waits: Store<LabWait | null> = {
+    read: () => waiting.all[0] ?? null,
+    watch: (tell) => (waiting.tell.add(tell), () => void waiting.tell.delete(tell)),
   };
-  async function ask<R extends Call>(record: R, ids: Readonly<Record<string, string>>, body?: unknown): Promise<ApiResult<Out<R>>> {
+  const waitsFor = (record: Call, answer: ApiResult<unknown>): LabWait['for'] | null =>
+    answer.ok ? null : answer.code === COLLECTING ? 'past' : answer.reason === 'uncertain' && ONE_ROW.has(record) ? 'lab' : null;
+  async function ask<R extends Call>(
+    record: R,
+    ids: Readonly<Record<string, string>>,
+    body?: unknown,
+    stop?: AbortSignal,
+  ): Promise<ApiResult<Out<R>>> {
     const user = userId.read(),
-      end = Date.now() + COLLECTS_MS;
-    let answer = await once(record, ids, body);
-    if (answer.ok || answer.code !== COLLECTING) return answer;
-    count(1);
+      since = Date.now();
+    let answer = await once(record, ids, body),
+      why = waitsFor(record, answer),
+      mine: LabWait | null = null;
+    const show = (next: LabWait | null): void => {
+      setWaiting([...waiting.all.filter((one) => one !== mine), ...(next ? [next] : [])]);
+      mine = next;
+    };
     try {
-      while (!answer.ok && answer.code === COLLECTING && Date.now() < end && userId.read() === user) {
+      for (let asked = 0, stumbled = 0; why && asked < MOST_ASKED[why]; asked++) {
+        if ((mine as LabWait | null)?.for !== why) show({ since, for: why });
         await sleep(AGAIN_MS);
-        if (userId.read() !== user) break;
-        answer = await once(record, ids, body);
+        if (userId.read() !== user || stop?.aborted) break;
+        const now = await once(record, ids, body);
+        // A connection that was away sent nothing, and one that stumbled lost nothing: neither ends a wait of minutes.
+        if (!now.ok && (wentNowhere(now) || STUMBLES.has(now.code)) && ++stumbled <= MOST_STUMBLES) continue;
+        [answer, why, stumbled] = [now, waitsFor(record, now), 0];
       }
       return answer;
     } finally {
-      count(-1);
+      if (mine) show(null);
     }
   }
 
@@ -201,7 +227,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
         if (!of) return LOADING;
         const coin = coinOf(get, t, of.strategy);
         return {
-          value: testOf(t, of, coin, firstOf(list.value.strategies, of.strategy), typed.get(`${whose(get)} ${t.strategyId}`), wordsOf),
+          value: testOf(t, of, coin, firstOf(list.value.strategies, of.strategy), typed.get(`${whose(get)} ${t.strategyId}`)),
           at: now.at,
           ...(now.late ? { late: true } : {}),
         };
@@ -291,9 +317,9 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
   });
 
   return {
-    collects: live(
+    waits: live(
       () => '',
-      (get) => ({ value: get(collects), at: Date.now() }),
+      (get) => ({ value: get(waits), at: Date.now() }),
     ),
     ideas: live(whose, (get) => map(ideas(get), (list) => list.ideas.map(ideaOf))),
     tests: perKey((id) =>
@@ -348,17 +374,30 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
           : kept.mine.find(
               (one) => (how.idea ? one.ideaId === how.idea : one.name === name) && one.coin === coin && one.interval === interval,
             ));
-      if (!idea) {
+      for (let lost = 0; !idea; lost++) {
         const made = await ask(
           LAB_CREATE_IDEA,
           {},
           { name, coin, interval, ...days, ...(how.nothingKept ? { withoutHeldBack: true } : {}) },
+          how.stop,
         );
         if (isOther(user)) return OTHER;
-        if (!made.ok) return noOf(made);
-        idea = made.data;
+        if (made.ok) idea = made.data;
+        else if (made.reason !== 'uncertain' || lost === MOST_LOST) return noOf(made);
+        else {
+          // The answer got lost, after minutes of waiting perhaps. Whether the idea was made stands in their list, so no second one is.
+          await sleep(AGAIN_MS);
+          const now = await ask(LAB_IDEAS, {});
+          if (isOther(user)) return OTHER;
+          if (!now.ok) return noOf(made);
+          const before = new Set(kept.mine.map((one) => one.ideaId));
+          idea = now.data.ideas.find(
+            (one) => !before.has(one.ideaId) && one.name === name && one.coin === coin && one.interval === interval,
+          );
+        }
       }
       kept.idea = idea;
+      if (how.stop?.aborted) return STOPPED;
       return send(user, LAB_TRY, idea.ideaId, yes.value.strategyId, costs, coin);
     },
     async again(id, numbers) {

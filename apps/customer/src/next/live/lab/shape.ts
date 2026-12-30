@@ -18,6 +18,7 @@ import { chartValue } from '../../../shared/chart-value';
 import { dec, ratio, roundScaled, str, times } from '../../../data/decimal';
 import { utcDay } from '../../../shared/time';
 import { apart, numbersOf } from './numbers';
+import { failedWords } from './said';
 import type {
   LabDraft,
   LabElsewhere,
@@ -199,6 +200,7 @@ function resultOf(t: TestReply): LabResult | null {
       says: t.trust.says,
       checks: t.trust.checks,
       luckIn100: t.trust.luckIn100 ?? null,
+      realCosts: t.trust.realCosts !== false,
     },
     hurts: t.loss && {
       underMs: t.loss.seen.longestUnderMs,
@@ -221,7 +223,6 @@ export function testOf(
   coin: string,
   /** What the idea was when somebody first said it in these words. */ first: StrategyReply | null,
   /** What they typed, while this page still knows it. */ typed: string | undefined,
-  failed: (code: string) => string | null,
 ): LabTest {
   const result = t.state === 'done' ? resultOf(t) : null;
   return {
@@ -252,7 +253,7 @@ export function testOf(
         ? { is: 'running' }
         : result
           ? { is: 'done', result }
-          : { is: 'failed', words: failed(t.failure?.code ?? '') ?? 'The test stopped before it had an answer. Try it again.' },
+          : { is: 'failed', words: failedWords(t.failure?.code, of.strategy.signal.kind === 'code') },
   };
 }
 export const elsewhereOf = (m: MarketsReply): LabElsewhere => ({

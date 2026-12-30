@@ -45,7 +45,7 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
   useLive(plug.nextDoor ?? NOT_YET);
   /** Known to be away. While nobody knows, nothing is said about it. */
   const away = labRuns(plug) === false;
-  const collects = useLive(lab.collects);
+  const waits = known(useLive(lab.waits));
   const nameOf = (coin: string): string => markets?.find((m) => m.id === `${coin}-PERP`)?.name || coin;
 
   const [text, setText] = useState(() => carried),
@@ -66,6 +66,8 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
   /** The room stays when they go to another one: `here` is false while it is only hidden. */
   const here = useRef(true),
     /** Which question they stand at. Another one, or other words, and an answer to the last changes nothing any more. */ turn = useRef(0);
+  /** Takes back a yes whose test hasn't begun. Only their own words do that: whoever looks at something else meanwhile still gets their answer. */
+  const stop = useRef<AbortController | null>(null);
   const leave = (): void => {
     turn.current++;
     setBusy(null);
@@ -144,7 +146,8 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     coins,
     nameOf,
     away,
-    /** What was pressed waits for the past of a coin nobody asked for yet. */ waits: busy !== null && known(collects) === true,
+    /** What was pressed takes longer than an answer does. */ waits: busy === null ? null : waits,
+    /** The same for a test they no longer stand at: it goes on, and comes into their list. */ goesOn: busy === null ? waits : null,
     isVisitor: who?.as === 'visitor',
     draft,
     no,
@@ -159,12 +162,14 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     beside,
     other: beside ? known(other) : null,
     say(next: string): void {
+      stop.current?.abort();
       leave();
       setText(next);
       setDraft(null);
       setNo(null);
     },
     set(next: Partial<LabSettings>): void {
+      stop.current?.abort();
       leave();
       setSettings((was) => ({ ...was, ...next }));
       setDraft(null);
@@ -185,7 +190,8 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     },
     yes: (nothingKept?: true): void => {
       if (!draft) return;
-      const how = { ...(changes ? { idea: changes } : {}), ...(nothingKept ? { nothingKept } : {}) };
+      stop.current = new AbortController();
+      const how = { ...(changes ? { idea: changes } : {}), ...(nothingKept ? { nothingKept } : {}), stop: stop.current.signal };
       void ask('test', () => lab.confirm(draft.id, how), show);
     },
     again: (numbers: Readonly<Record<string, Dec>>): void => {

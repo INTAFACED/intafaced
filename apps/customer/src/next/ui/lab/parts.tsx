@@ -1,9 +1,9 @@
 /** The pieces of the room that the desktop and the phone share: what was understood, the answer, what it cost, whether it was luck, and what comes next. */
 import { Fragment, useEffect, useId, useRef, useState, type JSX, type KeyboardEvent, type ReactNode } from 'react';
 import { abs, cmp, isDec, isZero, plain, toPixel } from '../../base/dec.ts';
-import type { Dec, Known } from '../../plug.ts';
-import type { LabDraft, LabIdea, LabNo, LabNumber, LabResult, LabRow, LabSettings, LabStep, LabTest } from '../../plug/lab.ts';
-import { useLive } from '../../base/use-live.ts';
+import type { Dec, Known, Time } from '../../plug.ts';
+import type { LabDraft, LabIdea, LabNo, LabNumber, LabResult, LabRow, LabSettings, LabStep, LabTest, LabWait } from '../../plug/lab.ts';
+import { useLive, useNow } from '../../base/use-live.ts';
 import { Face } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import type { Lab } from './state.ts';
@@ -21,7 +21,10 @@ import {
   falls,
   heldFor,
   heldWords,
+  isReal,
   luckWords,
+  missedWords,
+  UNREAL,
   restWords,
   checkName,
   withUnit,
@@ -237,8 +240,40 @@ export const Lit = ({ of }: { of: string }): JSX.Element => (
       .map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}
   </>
 );
-/** The past of a coin comes once, and whoever asked first waits for it. Nothing is lost and nothing is pressed twice. */
-const WAITS = 'The past of this coin is being fetched for the first time. It goes on by itself, in a minute or so.';
+const Elapsed = ({ since }: { since: Time }): JSX.Element => {
+  const s = Math.max(0, Math.floor((useNow() - since) / 1000));
+  return (
+    <span className="n" aria-hidden>
+      {Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}
+    </span>
+  );
+};
+/** The past of a coin comes once, and whoever asked first waits minutes for it. They see that it goes on, may leave, and lose nothing by it. */
+export function Longer({ wait, name, stop }: { wait: LabWait; name: string; stop?: () => void }): JSX.Element {
+  return (
+    <div className="lab-longer">
+      <i className="lab-runs" aria-hidden />
+      <p role="status">
+        {wait.for === 'past' ? (
+          <>
+            <b>Fetching the past prices of {name}.</b> Nobody has tested on them yet, so this once it takes a few minutes. You can look
+            around the app meanwhile: the test goes on by itself, and its answer waits here.
+          </>
+        ) : (
+          <>
+            <b>Testing stopped answering.</b> Your test is asked for again until it does. However often that takes, it counts as one try.
+          </>
+        )}
+      </p>
+      <Elapsed since={wait.since} />
+      {stop && wait.for === 'past' ? (
+        <button type="button" className="press quiet" onClick={stop}>
+          Stop
+        </button>
+      ) : null}
+    </div>
+  );
+}
 /** Reads the idea, or says why nobody can now. What was typed stays either way. */
 export function Go({ lab, name }: { lab: Lab; name: string }): JSX.Element {
   return (
@@ -256,8 +291,6 @@ export function Go({ lab, name }: { lab: Lab; name: string }): JSX.Element {
         <span className="warn" role="status">
           Ideas can’t be tested right now. What you type stays here, and everything else works.
         </span>
-      ) : lab.waits ? (
-        <span role="status">{WAITS}</span>
       ) : (
         <span>
           {lab.isTaken && lab.text.trim() ? `On ${name}, unless you name another coin. ` : ''}
@@ -322,19 +355,23 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
           {draft.cannot}
         </p>
       ) : null}
-      <footer>
-        <button
-          ref={yes}
-          type="button"
-          className="press"
-          disabled={!!draft.cannot || lab.busy !== null}
-          aria-busy={lab.busy === 'test'}
-          onClick={() => lab.yes()}
-        >
-          {lab.busy === 'test' ? 'Starting the test' : 'Yes, test this'}
-        </button>
-        {lab.waits ? <span role="status">{WAITS}</span> : foot}
-      </footer>
+      {lab.waits === null ? (
+        <footer>
+          <button
+            ref={yes}
+            type="button"
+            className="press"
+            disabled={!!draft.cannot || lab.busy !== null}
+            aria-busy={lab.busy === 'test'}
+            onClick={() => lab.yes()}
+          >
+            {lab.busy === 'test' ? 'Starting the test' : 'Yes, test this'}
+          </button>
+          {foot}
+        </footer>
+      ) : (
+        <Longer wait={lab.waits} name={lab.nameOf(draft.coin)} stop={() => lab.say(lab.text)} />
+      )}
     </div>
   );
 }
@@ -345,13 +382,16 @@ export function Answer({ test, result: r, name }: { test: LabTest; result: LabRe
   const [a, b, c] = answerOf(r),
     why = whyWords(r),
     luck = luckWords(r),
-    rest = restWords(r);
+    rest = restWords(r),
+    missed = missedWords(r);
   return (
     <div className="lab-answer">
       {test.kind === 'final' ? <small>The final check, on the days nobody had looked at</small> : null}
       <h2>
-        {a} <b className={r.trades ? toneOf(r.net) : ''}>{b}</b> {c}
+        {a} <b className={r.trades && isReal(r) ? toneOf(r.net) : ''}>{b}</b> {c}
       </h2>
+      {isReal(r) ? null : <p className="lab-heed">{UNREAL}</p>}
+      {missed ? <p className="lab-heed">{missed}</p> : null}
       <p>
         {heldWords(r.held, name)} {why}
       </p>
@@ -360,13 +400,22 @@ export function Answer({ test, result: r, name }: { test: LabTest; result: LabRe
           {luck} {rest}
         </p>
       ) : null}
-      {test.madeUp ? <p className="lab-made-up">The prices here are made up, so this says nothing about the real {name}.</p> : null}
+      {test.madeUp ? <p className="lab-heed">The prices here are made up, so this says nothing about the real {name}.</p> : null}
     </div>
   );
 }
 export function Waiting({ test, lab }: { test: LabTest | null; lab: Lab }): JSX.Element {
-  const why = test ? null : whyOf(lab.test, '');
-  if (why) return <Failed words={why} lab={lab} />;
+  // The lab writes a test down before it begins and takes it up again by itself, so while nobody answers there is nothing to do and nothing lost.
+  if (lab.away || lab.test.is === 'old' || lab.test.is === 'unknown')
+    return (
+      <div className="lab-answer waits" role="status">
+        <h2>Your test is waiting.</h2>
+        <p>
+          Testing isn’t answering right now. The test is written down and goes on by itself, so you can leave this page. It’s no second try.
+        </p>
+        <i className="lab-runs" aria-hidden />
+      </div>
+    );
   return (
     <div className="lab-answer waits" role="status">
       <h2>Going through every day…</h2>
@@ -557,7 +606,7 @@ export function Hurts({ result: r }: { result: LabResult }): JSX.Element {
 export function Kept({ lab, idea, test, row }: { lab: Lab; idea: LabIdea; test: LabTest; row: LabRow | null }): JSX.Element {
   const [sure, set] = useState(false),
     { kept } = idea,
-    lost = test.state.is === 'done' && cmp(test.state.result.net, '0') <= 0;
+    lost = test.state.is === 'done' && (cmp(test.state.result.net, '0') <= 0 || !isReal(test.state.result));
   useEffect(() => set(false), [test.id]);
   if (kept.state === 'opened')
     return (
@@ -791,6 +840,11 @@ export function Ideas({ lab, on }: { lab: Lab; on?: string | null }): JSX.Elemen
   if (!all.length) return <p className="words">None yet. Every idea you test stays here, with how often you tried it.</p>;
   return (
     <>
+      {lab.goesOn === null ? null : (
+        <p className="words" role="status">
+          One more is on its way. It waits for the past prices of its coin, and then comes in here by itself.
+        </p>
+      )}
       {all.map((one) => (
         <IdeaLine key={one.id} lab={lab} one={one} on={one.id === on} />
       ))}
@@ -864,12 +918,8 @@ export function Elsewhere({ lab, test }: { lab: Lab; test: LabTest }): JSX.Eleme
       ) : (
         <p className="words">{why}</p>
       )}
-      {lab.waits && lab.busy === 'also' ? (
-        <p className="words" role="status">
-          {WAITS}
-        </p>
-      ) : null}
-      {all?.says.map((one) => (
+      {lab.waits && lab.busy === 'also' ? <Longer wait={lab.waits} name={lab.nameOf(asked ?? '')} /> : null}
+      {(all && all.rows.length > 1 ? all.says : []).map((one) => (
         <p key={one} className="words">
           <Lit of={one} />
         </p>
