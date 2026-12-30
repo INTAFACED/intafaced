@@ -122,11 +122,14 @@ export function warns(r: WalletReviewed): string | null {
   return null;
 }
 /** Its transactions are paid beside the trade. Whoever trades it pays the network too, and takes that out of what comes back. */
-function networkTakes(r: WalletReviewed, fuelPrice: Dec | null): string {
+function networkTakes(r: WalletReviewed, fuelPrice: Dec | null): readonly (readonly [string, string])[] {
   const inside = r.network ? feeIn({ asset: r.least.asset, amount: r.network }, fuelPrice) : null;
-  if (!r.transactions) return inside ? `${inside}, already taken off` : 'Taken off when it trades';
-  if (!r.takes) return 'Not known right now';
-  return `${feeSum(r.takes, fuelPrice)}, and ${inside ? `${inside} out of` : 'a part of'} the trade`;
+  return r.transactions
+    ? [
+        ['The network takes', r.takes ? feeSum(r.takes, fuelPrice) : 'Not known right now'],
+        ['Out of the trade too', inside ?? 'Known when it trades'],
+      ]
+    : [['The network takes', inside ? `${inside}, already taken off` : 'Taken off when it trades']];
 }
 /** The rows of a review: the same on the phone and on the Mac. */
 export function factsOf(r: WalletReviewed, fuelPrice: Dec | null): readonly (readonly [string, string])[] {
@@ -146,7 +149,7 @@ export function factsOf(r: WalletReviewed, fuelPrice: Dec | null): readonly (rea
       : ([['You get at least', about(r.least)]] as const)),
     ...(r.price && r.ask.do !== 'stop' && !each ? ([[`At worst, for one ${r.ask.coin}`, priceWords(r.price)]] as const) : []),
     ['Our fee', cmp(r.fee, '0') === 0 ? 'None' : `${share(r.fee)}, already taken off`],
-    ['The network takes', networkTakes(r, fuelPrice)],
+    ...networkTakes(r, fuelPrice),
     ['It ends by itself', moment(r.ends)],
   ];
 }
