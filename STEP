@@ -1,2 +1,5 @@
 t = await open('phone'); page = t.page;
-print(await page.getByRole('textbox').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>[e.getAttribute('aria-label')||e.closest('label')?.innerText.replace(/\n/g,' '), e.value])));
+await page.getByText('−10%',{exact:true}).last().click(); await page.waitForTimeout(2000);
+await page.getByRole('textbox',{name:/You pay/}).last().fill('30'); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(8000);
+await t.snap('ph-lim-review'); let x=await page.locator('body').innerText(); print(x.slice(x.lastIndexOf('Look once')-100));
