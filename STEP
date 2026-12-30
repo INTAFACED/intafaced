@@ -1,16 +1,9 @@
 const main = async () => page.locator('main.fo').innerText();
-const tail = async () => (await main()).split('\nLook\n')[1] ?? '';
-await t.snap('ex-loss');
-print('== LOSS', (await main()).slice(0,1800));
-await page.getByRole('button',{name:/One nobody can say anything about/}).click(); await page.waitForTimeout(1500);
-await t.snap('ex-nobody'); print('== NOBODY', (await main()).slice(0,1500));
+await page.waitForTimeout(15000); await t.snap('vault'); 
+print('VAULT:', (await main()).split('As large as theirs')[1].slice(0,900));
 const box = page.getByRole('textbox',{name:/public address/});
-await box.fill('0x' + '12'.repeat(19) + '1g'); await page.waitForTimeout(800); await t.snap('bad-last');
-print('WRONG LAST:', (await tail()).slice(0,300), 'look off=', await page.getByRole('button',{name:'Look',exact:true}).isDisabled());
-await box.fill('0x1234'); await box.press('Enter'); await page.waitForTimeout(800); print('SHORT:', (await tail()).slice(0,250));
 await box.fill('');
-const money = page.getByRole('textbox',{name:/With/});
-await box.fill('0xdfc24b077bc1425ad1dea75bcb6f8158e10df303');
-for (const v of ['5','2000000','abc']) { await money.fill(v); await money.press('Enter'); await page.waitForTimeout(700); print('MONEY '+v+':', ((await main()).match(/Choose an amount[^\n]*/)||['(no message)'])[0], '| field='+await money.inputValue()); }
-await money.fill('1000'); await box.fill('0xdfc24b077bc1425ad1dea75bcb6f8158e10df303'); await box.press('Enter'); await page.waitForTimeout(8000);
-await t.snap('vault'); print('VAULT:', (await main()).slice(0,1000));
+await box.evaluate((el, v) => { const d = new DataTransfer(); d.setData('text/plain', v); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, '0x' + '12'.repeat(19) + '1g');
+await page.waitForTimeout(800); await t.snap('bad-last');
+print('WRONG LAST:', (await main()).split('\nWith\n')[0].slice(0,400));
+print('list:', ((await main()).split('Whom you looked at')[1]||'').slice(0,300));
