@@ -1,30 +1,15 @@
-const flow = async (o, coin, name) => {
-  const p = o.page;
-  await o.go('/lab');
-  const say = p.locator('textarea').filter({ visible: true }).first();
-  await say.fill(`Buy ${coin} on the daily chart when it falls 6% in a day, sell when it's up 4%, stop at 5%`);
-  await p.getByRole('button', { name: 'Read it back to me' }).click();
-  await p.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
-  const seal = p.locator('.lab-seal').filter({ visible: true }).first();
-  await seal.waitFor({ timeout: 120000 });
-  await seal.scrollIntoViewIfNeeded();
-  print(name, 'closed:', (await seal.innerText()).replace(/\s+/g, ' '));
-  print(await o.snap(`${name}-kept`));
-  if (name === 'laptop') {
-    const c = p.locator('.lab-chart canvas').first(), b = await c.boundingBox();
-    for (let f = 0.05; f < 0.7; f += 0.03) {
-      await p.mouse.move(b.x + b.width * f, b.y + b.height * 0.5);
-      const key = (await p.locator('.lab-key').first().innerText()).replace(/\s+/g, ' ');
-      if (/^Trade/.test(key)) { print('chart:', key); print(await o.snap(`${name}-trade`)); break; }
-    }
-    await p.mouse.move(5, 5);
-  }
-  await seal.getByRole('button', { name: 'Final check, once' }).click();
-  await seal.getByRole('button', { name: 'Open these days' }).click();
-  const used = p.locator('.lab-seal.open').filter({ visible: true }).first();
-  const got = await used.waitFor({ timeout: 90000 }).then(() => true, () => false);
-  print(name, 'opened:', got ? (await used.innerText()).replace(/\s+/g, ' ') : 'no opened seal on this page');
-  print(await o.snap(`${name}-after`));
-};
-await flow(await open('laptop'), 'ATOM', 'laptop');
-await flow(await open('phone'), 'BTC', 'phone');
+const fs = await import('node:fs');
+await t.long('BTC', 1000); await t.close('BTC');
+await t.long('ETH', 700); await t.close('ETH');
+await t.go('/money');
+await t.snap('money');
+await page.getByRole('button', { name: 'For your taxes', exact: true }).click();
+await page.getByText('Every trade as a file').waitFor();
+await t.snap('taxes-from-money');
+print('PAGE', await page.locator('.columns').filter({ hasText: 'For your taxes' }).last().innerText());
+const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Every trade as a file' }).click()]);
+print('FILE', d.suggestedFilename(), '\n' + fs.readFileSync(await d.path(), 'utf8'));
+await page.goto(new URL('/home', page.url()).href);
+print('taxes:', await t.ask('taxes')); await t.snap('search-taxes');
+print('report:', await t.ask('tax report for 2026')); await t.snap('search-report');
+await page.keyboard.press('Enter'); await page.getByText('Every trade as a file').waitFor(); await t.snap('taxes-from-search');
