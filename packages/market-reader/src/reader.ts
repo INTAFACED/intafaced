@@ -464,14 +464,16 @@ export class MarketReader {
    * One stretch of the past, for a reader of ours that keeps it on its own disk. It goes out behind everything somebody looks at, and none of
    * it stays in memory here: 5,000 bars are more than a whole market holds.
    */
-  async pastCandles(q: CandleWindow & { readonly signal?: AbortSignal }): Promise<readonly RealCandle[]> {
+  async pastCandles(
+    q: CandleWindow & { readonly signal?: AbortSignal; readonly turn?: 'later' | 'follow' },
+  ): Promise<readonly RealCandle[]> {
     this.mustBeOpen();
-    const { interval, startMs, endMs, signal } = q;
+    const { interval, startMs, endMs, signal, turn = 'later' } = q;
     const coin = coinOf(q.coin);
     checkWindow(startMs, endMs);
     if (endMs - startMs >= CANDLES_PER_READ * intervalMsOf(interval))
       throw new MarketReaderError('refused', `one read brings at most ${CANDLES_PER_READ} candles`);
-    const { answer } = this.info.ask({ type: 'candleSnapshot', coin, interval, startMs, endMs }, 'later', signal);
+    const { answer } = this.info.ask({ type: 'candleSnapshot', coin, interval, startMs, endMs }, turn, signal);
     return this.rowsOf('candles', await answer, candleOf);
   }
 

@@ -710,8 +710,8 @@ function Next({ of }: { of: NonNullable<Plug['nextDoor']> }): JSX.Element {
   useLive(of);
   return (
     <>
-      {pagesNextDoor(of).map(({ name, title, does, open }) => (
-        <Row key={name} face={DOORS[name] ?? 'go'} name={title} more={does} end="Open" press={open} />
+      {pagesNextDoor(of).map(({ name, title, does, open, off }) => (
+        <Row key={name} face={DOORS[name] ?? 'go'} name={title} more={off ?? does} {...(open ? { end: 'Open', press: open } : {})} />
       ))}
     </>
   );

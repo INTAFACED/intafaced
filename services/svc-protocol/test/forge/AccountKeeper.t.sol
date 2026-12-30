@@ -104,6 +104,22 @@ contract AccountKeeperTest is KeeperKit {
         require(usd.balanceOf(shop) == 500 && usd.balanceOf(thief) == 0, "wrong amounts");
     }
 
+    // Catches: a thief who made themselves the heir with the stolen key, and inherits years after the friends threw them out.
+    function test_an_heir_the_thief_named_is_gone_after_the_recovery() public {
+        _slowly(owner, abi.encodeCall(AccountKeeper.setHeir, (safe, thief, 90 days)));
+        _yes(shop, _recover(fresh));
+        require(keeper.accountOf(safe).heir == thief, "a recovery that may be false already took the heir away");
+        _later(3 days);
+        _yes(fresh, abi.encodeCall(AccountKeeper.take, (safe)));
+        _later(400 days);
+        _no(thief, abi.encodeCall(AccountKeeper.inherit, (safe)), NOT_YOURS);
+        // Controls: the new owner names an heir again, and an owner who only changes their own key keeps theirs.
+        _slowly(fresh, abi.encodeCall(AccountKeeper.setHeir, (safe, heir, SILENCE)));
+        _slowly(fresh, abi.encodeCall(AccountKeeper.setOwner, (safe, owner)));
+        _yes(owner, abi.encodeCall(AccountKeeper.take, (safe)));
+        require(keeper.accountOf(safe).heir == heir && _ownerNow() == owner, "the heir got lost");
+    }
+
     // ── A thief with the daily key ──────────────────────────────────────────
 
     // Catches: more than the limit leaving in one payment, in many small ones, or over many addresses.
@@ -524,8 +540,10 @@ contract AccountKeeperTest is KeeperKit {
         _later(3 days);
         _no(heir, inherit, NOT_ALLOWED);
         _yes(fresh, abi.encodeCall(AccountKeeper.take, (safe)));
+        _no(heir, inherit, NOT_YOURS);
+        // Control: a recovery that nobody finishes doesn't keep the heir out, and leaves them the heir.
+        _slowly(fresh, abi.encodeCall(AccountKeeper.setHeir, (safe, heir, SILENCE)));
         _no(heir, inherit, TOO_SOON);
-        // Control: a recovery that nobody finishes doesn't keep the heir out.
         _later(SILENCE);
         _yes(heir, inherit);
         _later(29 days);

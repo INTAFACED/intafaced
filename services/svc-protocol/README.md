@@ -42,7 +42,7 @@ Nothing in `contracts/` is audited. Do not deploy to a chain holding real value 
 - The money lies in a Safe 1.4.1 of the person's own, unchanged and as Safe deployed it. The keeper is its only owner. The keeper has no admin, no upgrade and no address of ours, and it never may: the platform is nobody's guardian or heir (`docs/adr/2026-08-08-inheritance-never-platform-guardian.md`).
 - Money leaves only as a `transfer` to an address. A free contract call, an approval or a signature by the account would each be a way around the limits, so none is offered. Don't add one: a new way out needs a limit that holds for it.
 - What gives more away waits, what gives less counts at once. A slow call is made twice: the first asks, the same one again does it.
-- Every recovery that starts, is stopped or ends moves `round` on, and all that was asked for or signed before is void.
+- Every recovery that starts, is stopped or ends moves `round` on, and all that was asked for or signed before is void. Once the guardians' new key has taken the account, nobody is its heir until the new owner names one.
 - `leave` hands the whole Safe over at the same address, so a person, or a later version, is never locked in.
 - A test deployment may use short waits. They are fixed when the contract is made and anybody can read them.
 

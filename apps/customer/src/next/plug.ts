@@ -1398,6 +1398,10 @@ export interface Plug {
   walkAway?: Live<import('./plug/waits.ts').Leaving>;
   /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */
   shared?: import('./plug/shared.ts').Shared;
+  /** Orders that leave the money in the person's own wallet until it trades: `plug/from-wallet.ts`. */
+  fromWallet?: import('./plug/from-wallet.ts').FromWallet;
+  /** Money between people, by their handles: `plug/pay.ts`. */
+  pay?: import('./plug/pay.ts').Pay;
   /** Isolated ten-minute twin-future replay: `plug/replay.ts`. Absent where the exchange does not offer it. */
   replay?: ReplayPart;
   /** An idea in somebody's own words, tested on the past: `plug/lab.ts`. */

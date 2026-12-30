@@ -27,6 +27,7 @@ export const NO_SERVICES = new Set([
   '@intafaced/exchange-contract',
   '@intafaced/feature-kit',
   '@intafaced/feature-test-kit',
+  '@intafaced/follow-sum',
   '@intafaced/i18n',
   '@intafaced/invitation',
   '@intafaced/ledger-client',

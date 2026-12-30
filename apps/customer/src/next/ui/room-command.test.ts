@@ -126,9 +126,7 @@ it.each([false, true])('opens our pages beside the app while they run, phone: %s
   const opened = vi.fn();
   vi.stubGlobal('window', { open: opened });
   const all = [{ name: 'record', page: 'https://record.test' }, { name: 'payouts', page: 'https://payouts.test' }, { name: 'lab' }];
-  let sure = true;
-  const read = () => (sure ? { is: 'known' as const, value: all, at: 0 } : { is: 'old' as const, value: all, at: 0 });
-  const { c, lead } = boxOf('person', phone, { nextDoor: { read, watch: () => () => undefined } });
+  const { c, lead } = boxOf('person', phone, { nextDoor: live(all) });
   const first = (words: string) => {
     c.type(words);
     return c.read().rows[0];
@@ -152,9 +150,59 @@ it.each([false, true])('opens our pages beside the app while they run, phone: %s
     expect(opened).not.toHaveBeenCalled();
     c.run(page!);
     expect(opened.mock.calls).toEqual([['https://payouts.test', '_blank', 'noopener,noreferrer']]);
-    // The front door stopped answering: nobody knows whether it still runs.
-    sure = false;
-    expect(titles('payroll')).not.toContain('Payout desk');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+// Catches: "I don't understand that yet" for a page of ours while our own list can't be read, and a press that opens a page that may be down.
+it.each([
+  ['laptop', false],
+  ['phone', true],
+])('says that nobody knows whether a page is open, and opens nothing, %s', (_, phone) => {
+  const opened = vi.fn();
+  vi.stubGlobal('window', { open: opened });
+  const before = [{ name: 'record', page: 'https://record.test' }];
+  let now: ReturnType<NonNullable<Plug['nextDoor']>['read']> = { is: 'loading' };
+  const { c, lead } = boxOf('person', phone, { nextDoor: { read: () => now, watch: () => () => undefined } });
+  const rowsFor = (words: string) => {
+    c.type(words);
+    return c.read().rows;
+  };
+  try {
+    for (const [state, says] of [
+      [{ is: 'loading' }, 'Checking whether this is open…'],
+      [{ is: 'unknown', why: 'x' }, 'We can’t check right now whether this is open. We keep trying.'],
+      [{ is: 'old', value: before, at: 0 }, 'We can’t check right now whether this is open. We keep trying.'],
+    ] as const) {
+      now = state;
+      for (const [words, name] of [
+        ['track record', 'record'],
+        ['payouts', 'payouts'],
+        ['payroll', 'payouts'],
+        ['partner', 'desks'],
+      ] as const) {
+        const rows = rowsFor(words);
+        expect(rows[0], `${words}, ${state.is}`).toMatchObject({ id: `place:next-door-${name}`, off: says });
+        expect(rows.filter((r) => r.thing.is === 'line')).toEqual([]);
+        expect(lead(rows[0])).toBeNull();
+        c.run(rows[0]!);
+      }
+      for (const [words, id] of [
+        ['pay', 'place:people'],
+        ['desk', 'place:desk'],
+        ['trade', 'place:desk'],
+      ] as const)
+        expect(rowsFor(words)[0]?.id, words).toBe(id);
+      // Nobody asked for them, so they don't stand in the way.
+      expect(rowsFor('').some((r) => r.id.startsWith('place:next-door-'))).toBe(false);
+    }
+    expect(opened).not.toHaveBeenCalled();
+    // Read, and not in it: it isn't there. Read, and in it: it opens.
+    now = { is: 'known', value: before, at: 0 };
+    expect(rowsFor('payroll').some((r) => r.title === 'Payout desk')).toBe(false);
+    c.run(rowsFor('track record')[0]!);
+    expect(opened).toHaveBeenCalledTimes(1);
   } finally {
     vi.unstubAllGlobals();
   }
