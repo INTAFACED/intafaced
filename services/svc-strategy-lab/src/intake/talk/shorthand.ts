@@ -131,12 +131,17 @@ export const inTheMiddle = (s: string): string =>
 export const MONEY_EACH_TIME =
   /((?:\$ ?\d[\d.,]*k?|\d[\d.,]*k? ?(?:\$|usdc?|usdt|dollars?|bucks|percent|%)|\bmoney|\baccount|\bcash|\bcapital|\bequity|\bbalance|\bportfolio)(?: (?:of|my|the|worth|in|it|on|trade|account|money|cash|capital|size|please|say|equity|balance|portfolio|for)){0,4} )(?:each|every|any) ?time(?=\s*(?:[.,;:!?|)\n]|$|and\b|with\b|stop\b|sl\b|tp\b|take\b|then\b|please\b|max\b))/gi;
 
+const SETTING_WORD =
+  /^(?:with|a|use|using|risk|risking|only|and|stop|loss|sl|size|max|on|at|is|per|trade|of|my|money|account|cash|usd|dollars|percent|each|time|\$|%|,|\$?\d[\d.]*[%$]?),?$/i;
 /** "Stop 3%: buy ...", "With 200 dollars per trade: buy ...": a setting put first is a sentence of its own. */
-export const settingFirst = (s: string): string =>
-  s.replace(
-    /^(\s*(?:(?:with|a|use|using|risk|risking|only|and|stop|stop loss|sl|size|max|on|at|is|per|trade|of|my|money|account|cash|usd|dollars|percent|each|time|\$|%|,|\$?\d[\d.]*%?) ?){2,14}) ?:\s+(?=\S)/i,
-    (all, first: string) => (/\d/.test(first) ? `${first.trimEnd()} . ` : all),
-  );
+export function settingFirst(s: string): string {
+  const colon = s.search(/:\s/);
+  // Word by word and never by one long pattern: that one could be made to try for minutes.
+  if (colon < 1 || colon > 120) return s;
+  const words = s.slice(0, colon).trim().split(/\s+/);
+  const isSetting = words.length >= 2 && words.length <= 14 && words.every((w) => SETTING_WORD.test(w)) && /\d/.test(s.slice(0, colon));
+  return isSetting ? `${words.join(' ')} . ${s.slice(colon + 1).trimStart()}` : s;
+}
 
 /** "Only trade when the ADX is above 25. Buy ETH when ...": what is said first holds for the way in that follows. */
 export const filterLast = (s: string): string =>

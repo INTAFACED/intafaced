@@ -86,6 +86,27 @@ describe('ideas in ordinary words', () => {
   );
 });
 
+describe('no text keeps the reader busy', () => {
+  // A pattern that tries every way to cut a long word up would hold up everybody else's ideas.
+  it.each([
+    ['digits', '1'.repeat(2_000)],
+    ['digits before a colon', `${'1'.repeat(60)}: buy SOL when RSI is below 30, stop 5%`],
+    ['letters', 'a'.repeat(2_000)],
+    ['money', `${'$5 my '.repeat(200)}buy SOL`],
+    ['settings', `${'with a stop of 3% '.repeat(60)}: buy SOL when RSI is below 30`],
+    ['conditions', 'only when a . buy when '.repeat(40)],
+    ['exits', 'up 3 or down 2 '.repeat(60)],
+  ])('%s', (_, text) => {
+    const began = performance.now();
+    try {
+      read(text);
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+    }
+    expect(performance.now() - began).toBeLessThan(3_000);
+  });
+});
+
 describe('what "it" is', () => {
   const FIRST = 'Leave the long position when the closing price is below the exponential average of the closing price over 20 candles.';
   // Once read as the ADX, which closes nowhere.
