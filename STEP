@@ -1,11 +1,4 @@
-t = await home('phone'); page = t.page; page.setDefaultTimeout(8000);
-const btn = (n) => page.getByRole('button',{name:n,exact:true}).last();
-await page.getByRole('button',{name:/^Order from your own wallet/}).click(); await t.draws(4);
-await btn('From my wallet').click(); await btn('At a price').click();
-await page.getByRole('textbox',{name:'You pay'}).last().fill('100');
-await page.getByRole('textbox',{name:/At or below/}).last().fill('1200'); await t.draws(4);
-await page.getByRole('button',{name:/^Review/}).last().click(); await t.draws(8);
-const h = page.getByRole('button',{name:/^Hold to buy/}).last(); await h.scrollIntoViewIfNeeded(); const bb = await h.boundingBox();
-await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(12000); await t.snap('59-placed-phone');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-350).replace(/0x[0-9a-fA-F]{8,}/g,'0x..'));
+page = (await open('phone')).page; page.setDefaultTimeout(8000);
+await page.getByRole('button',{name:'What my wallet allows'}).click(); await page.waitForTimeout(6000);
+await (await open('phone')).snap('60-allows-phone');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900).replace(/0x[0-9a-fA-F]{8,}/g,'0x..'));
