@@ -1,4 +1,4 @@
-const l = await home('laptop'); await l.go('/money'); await l.page.waitForTimeout(6000);
-const x = await l.page.locator('body').innerText();
-print(x.slice(0,300)); print('AFTER', x.match(/Between you and others[\s\S]{0,500}/)?.[0]);
-print(await l.snap('laptop-after-signin'));
+await page.waitForTimeout(8000);
+const x = await page.locator('body').innerText();
+print(x.split('Save it as a file')[1]); print('n', (x.match(/Nothing left so far/g)||[]).length);
+print(await page.locator('button:visible').evaluateAll(a=>a.map(e=>e.innerText.replace(/\s+/g,' ')).filter(s=>/lunch|tickets|gym|Pay somebody|Nothing/.test(s))));
