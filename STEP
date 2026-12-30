@@ -1,16 +1,29 @@
-const b = await kit.openTester({ size: 'laptop' });
-await kit.signUp(b, kit.freshTester());
-await kit.getFunded(b);
-await b.page.getByRole('button', { name: 'Money', exact: true }).or(b.page.getByRole('tab', { name: 'Money', exact: true })).first().click();
-await b.page.waitForTimeout(5000);
-await b.page.getByRole('button', { name: /Pay somebody/ }).first().click();
-await b.page.getByRole('button', { name: /^Ask$/ }).or(b.page.getByRole('tab', { name: /^Ask$/ })).first().click();
-await b.page.waitForTimeout(5000);
-const h = (await b.page.locator('body').innerText()).match(/You are\s+@([a-z0-9_]+)/i)?.[1];
-print('their handle', h);
-const click = async () => { await t.go('/money'); await page.getByRole('button', { name: /Pay somebody/ }).first().click(); await page.getByRole('button', { name: /^Ask$/ }).or(page.getByRole('tab', { name: /^Ask$/ })).first().click(); };
-await click();
-await page.getByPlaceholder('Their @handle').fill(h);
-await page.waitForTimeout(4000);
-const s = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ').split('| Pay | Ask |')[1]?.slice(0,500);
-print(await s());
+const h = 'trader_055ea19db4fe';
+const amount = () => page.getByRole('textbox', { name: /You ask for|Amount|split|You pay|total|bill/i }).or(page.locator('input[inputmode="decimal"]:visible')).first();
+const btn = () => page.locator('button:visible').filter({ hasText: /^(Ask @|Ask \d|Say how much|Choose a name|Ask$)/ }).last();
+const run = async (label) => {
+  for (const v of ['12.345', '12.3456', '0.001', '1.250', '12.34', '0', '']) {
+    const inputs = page.locator('input[inputmode="decimal"]:visible');
+    const n = await inputs.count();
+    await inputs.nth(n - 1).fill(v);
+    await page.waitForTimeout(700);
+    const b = btn();
+    const words = (await b.count()) ? (await b.innerText()).replace(/\n/g, ' ') : '(no button)';
+    const off = (await b.count()) ? await b.isDisabled() : null;
+    const note = (await page.locator('body').innerText()).match(/[^\n]*(part of a cent|This can be)[^\n]*/)?.[0] ?? '';
+    print(label, JSON.stringify(v), '->', words, off ? '(off)' : '(on)', note);
+    if (v === '12.345') await t.snap(`${label}-12345`);
+    if (v === '12.34') await t.snap(`${label}-1234`);
+  }
+};
+const open = async (tab) => {
+  await t.go('/money');
+  await page.getByRole('button', { name: tab === 'Split' ? /Split a bill/ : /Pay somebody/ }).first().click();
+  await page.getByRole('button', { name: new RegExp(`^${tab}$`) }).or(page.getByRole('tab', { name: new RegExp(`^${tab}$`) })).first().click();
+  await page.getByPlaceholder(/@handle/).first().fill(h);
+  await page.waitForTimeout(3500);
+  const pick = page.getByRole('button', { name: new RegExp(`@${h}`) });
+  print('inputs', await page.locator('input:visible').evaluateAll(a=>a.map(x=>x.inputMode+':'+(x.getAttribute('aria-label')||x.placeholder)).join(', ')));
+};
+await open('Ask'); await run('laptop-ask');
+await open('Split'); await run('laptop-split');
