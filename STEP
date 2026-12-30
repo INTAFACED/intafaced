@@ -1,0 +1,8 @@
+print(await t.long('BTC', 1234));
+await page.waitForTimeout(3000);
+print(await t.close('BTC'));
+print(await t.long('ETH', 777));
+await t.go('/money');
+await page.waitForTimeout(4000);
+await t.snap('money-1');
+print(await page.locator('body').innerText());
