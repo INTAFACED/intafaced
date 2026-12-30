@@ -1,6 +1,4 @@
-const ph=await home('phone'); globalThis.ph=ph; const p=ph.page; await p.bringToFront(); await ph.go('/money'); await kit.wait(6000);
-const tx=async()=>p.locator('body').innerText();
-let s=await tx(); let i=s.indexOf('From your wallet'); print(s.slice(i-50, i+600));
-await p.getByRole('button',{name:/Buy ETH for \$6,000 at \$1,000/}).first().click(); await kit.wait(3000); await ph.snap('phone-order');
-s=await tx(); i=s.lastIndexOf('Buy ETH for $6,000 at $1,000'); print('---', s.slice(i, i+600));
-await p.getByRole('button',{name:'Stop it',exact:true}).last().click(); await kit.wait(4000); s=await tx(); i=s.lastIndexOf('Buy ETH for $6,000 at $1,000'); print('--- stopped:', s.slice(i, i+700)); await ph.snap('phone-stopped');
+const p=ph.page; await p.clock.setFixedTime(new Date(Date.now()+40*864e5)); await ph.go('/home'); await ph.go('/money'); await kit.wait(8000);
+const tx=async()=>p.locator('body').innerText(); let s=await tx(); let i=s.indexOf('On our own network'); print(i<0?'no section; '+s.slice(0,300):s.slice(i-30, i+300)); await ph.snap('phone-clock-ahead');
+const b1=p.getByRole('button',{name:/Buy ETH for \$6,000 at \$1,000/}).first(); if(await b1.count()){ await b1.click(); await kit.wait(3000); s=await tx(); i=s.lastIndexOf('Buy ETH for $6,000 at $1,000'); print('---', s.slice(i, i+600)); await ph.snap('phone-clock-ahead-order'); }
+await p.clock.setFixedTime(new Date());
