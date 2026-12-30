@@ -1,9 +1,28 @@
-// The hour of the first funding rate of every listed coin, which is when trading there began.
-const ask = async (body) => { for (let i = 0; i < 12; i += 1) { try { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }); if (r.ok) return await r.json(); } catch {} await kit.wait(7000); } throw new Error('no answer'); };
-const meta = await ask({ type: 'meta' });
-const names = meta.universe.filter((u) => !u.isDelisted).map((u) => u.name);
-const mine = names.filter((_, i) => i % 3 === 0);
-print('listed', names.length, 'mine', mine.length);
-const out = [];
-for (const coin of mine) { const f = await ask({ type: 'fundingHistory', coin, startTime: 0 }); out.push(`${coin}:${f[0] ? Math.round(f[0].time / 3600000) : 'none'}:${f.length}`); await kit.wait(2400); }
-for (let i = 0; i < out.length; i += 20) print('BEGAN', out.slice(i, i + 20).join(' '));
+const f = await open('phone'), p = f.page;
+let hold = false, waiting = [];
+await p.route('**/coins/**', async (r) => { if (hold === 'fail') return r.abort(); if (hold) await new Promise((go) => waiting.push(go)); await r.continue().catch(() => {}); });
+const let_go = () => { hold = false; waiting.splice(0).forEach((g) => g()); };
+await f.go('/home');
+await f.ask('compare arb eth');
+await kit.wait(1200);
+const row = () => p.locator('.found [data-other] .face').first();
+const is = () => row().evaluate((e) => { const c = e.querySelector('canvas'), b = (x) => { const r = x.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(); }; let ink = null; if (c) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; ink = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) ink++; ink = ink / (d.length / 4); } return { text: e.textContent, canvas: c && [c.width, c.height, b(c), 'ink ' + ink], img: e.querySelector('img') && [e.querySelector('img').style.opacity || 'shown', b(e.querySelector('img'))] }; });
+const shot = async (n) => { const b = await row().boundingBox(); await p.screenshot({ path: `${kit.here.out}/${n}.png`, clip: { x: b.x - 6, y: b.y - 6, width: b.width + 90, height: b.height + 12 } }); };
+print('before', await is()); await shot('1-before');
+await p.locator('.found').getByRole('button', { name: /Open Arbitrum/ }).first().tap();
+await p.waitForURL(/coin\/ARB/); await kit.wait(700);
+hold = true;
+await p.getByRole('button', { name: 'Close this page' }).last().tap();
+await p.locator('.found .ans').first().waitFor(); await kit.wait(1200);
+print('held back', await is()); await shot('2-held'); await f.snap('held');
+let_go(); await kit.wait(1200);
+print('came', await is()); await shot('3-came');
+await p.locator('.found').getByRole('button', { name: /Open Arbitrum/ }).first().tap();
+await p.waitForURL(/coin\/ARB/); await kit.wait(700);
+hold = 'fail';
+await p.evaluate(() => history.back());
+await p.locator('.found .ans').first().waitFor(); await kit.wait(1200);
+print('fetch fails, had come', await is()); await shot('4-failed');
+await f.ask('compare atom algo'); await kit.wait(1000);
+print('fetch fails, never came', await is()); await shot('5-never');
+const field = await p.evaluate(() => document.querySelector('[role=combobox]').value); print('field', field);
