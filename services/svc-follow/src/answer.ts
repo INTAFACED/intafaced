@@ -65,10 +65,11 @@ const TAKES: Readonly<Record<FollowAnswer['steps'][number]['step'], string>> = {
   app_fee: 'our fee',
 };
 /** The same where it was a loss of the trader's that the follower didn't share. */
-const SPARES: Partial<typeof TAKES> = {
+const SPARES: Readonly<Partial<typeof TAKES>> = {
   not_followed: 'what they lost with money and markets you can’t follow',
   start: 'what they lost on positions they had before you came',
   small: 'losses on trades that were too small for your money',
+  limits: TAKES.limits,
 };
 const NAMES = {
   start: 'start',
@@ -158,14 +159,14 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
   if (instead !== null) out.push(`The same money in Bitcoin, bought once and left alone, would have become ${dollars(instead)}.`);
   // What makes the two results differ the most, down and up. A cent of a hundred dollars explains nothing.
   const by = steps.map(({ step, amount }) => ({ step, amount: parseAmount(amount) })).sort((a, b) => (a.amount < b.amount ? -1 : 1));
-  const [took, spared] = [by[0], by.at(-1)];
+  // A cost spares nobody anything: where it seems to, it only moved the day on which the loss limit ended it.
+  const [took, spared] = [by[0], by.filter(({ step }) => SPARES[step] !== undefined).at(-1)];
   // Then the amounts between the two results only say how the way was cut, and this is what matters.
   if (got.theirTrades <= ZERO) out.push('Copied one to one and without your limits, their trades would have used up all your money.');
   else {
     if (took && -took.amount * 100n > money)
       out.push(`What took the most on the way to you: ${TAKES[took.step]}, ${dollars(-took.amount)}.`);
-    if (spared && spared.amount * 100n > money)
-      out.push(`What spared you the most: ${SPARES[spared.step] ?? TAKES[spared.step]}, ${dollars(spared.amount)}.`);
+    if (spared && spared.amount * 100n > money) out.push(`What spared you the most: ${SPARES[spared.step]}, ${dollars(spared.amount)}.`);
   }
   if (follower.stoppedAtMs !== null)
     out.push(`Your loss limit would have ended it on ${new Date(follower.stoppedAtMs).toISOString().slice(0, 10)}.`);
