@@ -1,5 +1,7 @@
-await page.getByRole('button', { name: '1D', exact: true }).first().click();
+await page.keyboard.type('ETH'); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await page.keyboard.press('Escape');
+await page.mouse.move(1900, 1200);
 await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /^Indicators/ }).first().click();
-await page.waitForTimeout(1000);
-print(await t.snap('ind-menu'));
+print(await t.snap('compare'));
+await kit.price('ETH', 2800);
+await page.waitForTimeout(10000);
+print(await t.snap('compare-moved'));
