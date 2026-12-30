@@ -1,7 +1,8 @@
-await B.go('/activity'); await B.draws(10);
-await B.page.goto(globalThis.LINK2); await kit.wait(5000); await B.draws(60); await kit.wait(3000); await B.draws(30);
-let txt = await B.page.locator('body').innerText(); let i = txt.search(/sends you|Money for you/); print('--- B opens taken-back link'); print(txt.slice(Math.max(0, i - 80), i + 300)); await B.snap('b-link2');
-await B.page.goto(globalThis.LINK); await kit.wait(5000); await B.draws(60); await kit.wait(3000); await B.draws(30);
-txt = await B.page.locator('body').innerText(); i = txt.search(/sends you|Money for you/); print('--- B opens collected link'); print(txt.slice(Math.max(0, i - 80), i + 300));
-await t.go('/activity'); await t.draws(10); await t.go('/money'); await t.draws(30); await kit.wait(3000); await t.draws(20);
-txt = await page.locator('body').innerText(); i = txt.indexOf('Between you and others'); print('--- A list'); print(txt.slice(i, i + 700)); await t.snap('a-list');
+const who = kit.freshTester();
+const c = await kit.openTester({ size: 'laptop' });
+await kit.signUp(c, who); await kit.getFunded(c);
+globalThis.C = c; globalThis.CW = who;
+print(Object.keys(c).join(' '));
+if (c.out) print(await c.out(100));
+await kit.wait(20000); await c.go('/money'); await c.draws(30);
+const x = await c.page.locator('body').innerText(); print(x.slice(x.indexOf('Your wallet'), x.indexOf('Your wallet') + 200));
