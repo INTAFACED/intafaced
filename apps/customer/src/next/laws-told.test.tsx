@@ -1752,7 +1752,7 @@ async function screens(plug: Plug) {
     ]),
   ];
   const brief = ([name]: View): boolean => BRIEF.test(name);
-  return { views: views.filter((one) => !brief(one)), more: [...more, ...views.filter(brief)], times };
+  return { views: views.filter((one) => !brief(one)), more: [...more, ...views.filter(brief)], times, asked, toldOf };
 }
 const quiet = async (ms = 400): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const QUESTIONS = [
@@ -1959,7 +1959,7 @@ const parse = (line: string) => {
   }
   return it;
 };
-function readFrom(box: Element) {
+function readFrom(box: Element | string[]) {
   const said: Said[] = [],
     lines: string[] = [];
   let words = '',
@@ -1973,10 +1973,29 @@ function readFrom(box: Element) {
       if (figures) said.push({ words: (under ?? (own ? rest : words)).slice(0, 70), figures });
     }
   };
+  // An answer consists only of text. Feed the same text nodes to the same reader without constructing a temporary DOM per question.
+  if (Array.isArray(box)) {
+    take(box, null);
+    return { said, lines };
+  }
+  // Read each table's headings and each row's symbol once per snapshot. Either may change on the next draw.
+  const headers = new Map<Element, NodeListOf<Element>>();
+  const rowNames = new Map<Element, string>();
   const flush = (): void => {
-    const row = cell?.closest('tr'),
-      head = row && cell?.closest('table')?.querySelectorAll('thead th')[[...row.children].indexOf(cell!)]?.textContent;
-    take(texts, head ? `${/[A-Z]{3,}/.exec(row.textContent!)?.[0] ?? ''} · ${plain(head)}` : null);
+    const row = cell?.closest('tr');
+    const table = row && cell?.closest('table');
+    let under: string | null = null;
+    if (row && table) {
+      let heads = headers.get(table);
+      if (!heads) headers.set(table, (heads = table.querySelectorAll('thead th')));
+      const head = heads[[...row.children].indexOf(cell!)]?.textContent;
+      if (head) {
+        let name = rowNames.get(row);
+        if (name === undefined) rowNames.set(row, (name = /[A-Z]{3,}/.exec(row.textContent!)?.[0] ?? ''));
+        under = name + ' · ' + plain(head);
+      }
+    }
+    take(texts, under);
     texts = [];
   };
   // One walk by hand: a search through the page for each kind of thing took longer than drawing it.
@@ -7593,7 +7612,7 @@ beforeAll(async () => {
   const { openPlug } = await import('./live');
   window.history.replaceState(null, '', `#take=${THEIRS[0]![0]}`);
   const { plug } = openPlug();
-  const { views, more, times } = await screens(plug);
+  const { views, more, times, asked, toldOf } = await screens(plug);
   // A window of the desk looks for the order box through the whole page: here it finds one at once.
   document.body.innerHTML = '<div class="boxes"><i class="ticket"></i></div>';
   const roots: Root[] = [];
@@ -7637,8 +7656,6 @@ beforeAll(async () => {
     );
     for (const value of [up, tickers.value]) await act(async () => w.tell('The prices could not be read.', { ...tickers, value }));
   };
-  const { asked } = await import('./ui/glass/asked');
-  const { toldOf } = await import('./ui/glass/stage-told');
   /** `half`: every third question, in turn, for a state that much stands in already. */
   let turn = 0;
   const look = (half = false): Seen => {
@@ -7646,10 +7663,10 @@ beforeAll(async () => {
     turn += 1;
     for (const question of QUESTIONS.filter((_, i) => !half || i % 3 === turn % 3)) {
       const told = asked(plug, question, false) ?? toldOf(plug, question),
-        box = document.createElement('div');
+        texts: string[] = [];
       for (const text of told ? [told.title, ...told.lines.flatMap((it) => [it.words, it.text]), told.topic?.text, told.foot] : [])
-        if (text) box.appendChild(document.createElement('p')).textContent = String(text);
-      seen.set(`asked ${question}`, readFrom(box));
+        if (text) texts.push(String(text));
+      seen.set(`asked ${question}`, readFrom(texts));
     }
     return seen;
   };
@@ -7701,9 +7718,10 @@ beforeAll(async () => {
         if (!on.test(name) || (round > 9 && !/ ticket /.test(name) && !LISTS.test(name))) continue;
         const product = name.split(' ')[0]!;
         for (const one of box.querySelectorAll<HTMLButtonElement>('button,[role=tab],summary')) {
+          if (one.disabled) continue;
           const said = calledAs(one),
             id = `${LISTS.test(name) ? name : product} ${DAYS.test(said) ? 'day' : said}`;
-          if (one.disabled || pressed.has(name + said) || idle.has(id) || NEVER.test(said)) continue;
+          if (pressed.has(name + said) || idle.has(id) || NEVER.test(said)) continue;
           pressed.add(name + said);
           // The spans of a chart are the same on every page.
           if (SPAN.test(said) || DAYS.test(said)) idle.add(id);
