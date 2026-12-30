@@ -1,8 +1,0 @@
-const pg = globalThis.__pg;
-await pg.goto(new URL('/follow',page.url()).href); await pg.waitForTimeout(10000);
-const look = pg.getByRole('button',{name:'Look'}).first();
-await pg.getByLabel(/public address/i).first().fill('0xdfc24b077bc1425ad1dea75bcb6f8158e10df303').catch(e=>print(e.message.slice(0,200)));
-await look.click(); await pg.waitForTimeout(150000);
-const s = await pg.locator('body').innerText();
-print(s.slice(s.lastIndexOf('Follow a trader'), s.lastIndexOf('Follow a trader')+900));
-await pg.screenshot({path:'/tmp/bl203/gh/phone-follow.png'});
