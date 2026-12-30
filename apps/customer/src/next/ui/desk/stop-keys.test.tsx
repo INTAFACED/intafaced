@@ -193,7 +193,8 @@ test('a desk key follows keyboard focus or the desk market, never a chart under 
 test('the footer names the market its key and a press on it would close', async () => {
   const frame = document.createElement('div');
   frame.className = 'summit';
-  frame.innerHTML = '<div class="chart" data-market="BTC-PERP"><canvas tabindex="0"></canvas><button></button></div>';
+  frame.innerHTML =
+    '<div class="workArea"><div class="chart" data-market="BTC-PERP"><canvas tabindex="0"></canvas><button></button></div></div>';
   document.body.append(frame);
   const chart = frame.querySelector<HTMLElement>('.chart')!,
     canvas = frame.querySelector('canvas')!,
@@ -251,6 +252,15 @@ test('the footer names the market its key and a press on it would close', async 
     expect(says()).toBe(closing('ETH'));
     await focus(canvas);
     await act(async () => canvas.blur());
+    expect(says()).toBe(closing('ETH'));
+
+    // Under a window, which takes the keyboard, it goes on naming what was asked for. Then it says again where the keyboard is.
+    await focus(canvas);
+    const desk = frame.querySelector('.workArea')!;
+    await act(async () => desk.toggleAttribute('inert', true));
+    await focus(somewhere());
+    expect(says()).toBe(closing('BTC'));
+    await act(async () => desk.toggleAttribute('inert', false));
     expect(says()).toBe(closing('ETH'));
 
     // The chart takes another market, and then leaves the desk, while it has the keyboard.

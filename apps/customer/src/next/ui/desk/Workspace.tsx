@@ -91,12 +91,18 @@ export function Keys() {
 }
 /** The chart with the keyboard, never one under a resting pointer: that must not retarget a trade. */
 const chartInFocus = () => document.activeElement?.closest<HTMLElement>('.summit .chart');
-/** The market of that chart, for as long as it has the keyboard. The button that names it can take the keyboard without changing what it says. */
+/**
+ * The market of that chart, for as long as it has the keyboard. The button that names it can take the keyboard without changing what it says, and so
+ * can a window over the desk, where no key belongs to the desk until it is gone.
+ */
 function useChartInFocus(market: string, button: RefObject<HTMLButtonElement | null>) {
   const [id, set] = useState<string | null>(null);
   useLayoutEffect(() => {
     // A chart also takes another market, or leaves the desk, without a word from the focus.
-    const changes = new MutationObserver(changed);
+    const changes = new MutationObserver(changed),
+      desk = document.querySelector('.summit .workArea'),
+      wakes = new MutationObserver(changed);
+    if (desk) wakes.observe(desk, { attributeFilter: ['inert'] });
     function look() {
       const chart = chartInFocus();
       changes.disconnect();
@@ -106,7 +112,7 @@ function useChartInFocus(market: string, button: RefObject<HTMLButtonElement | n
       set(chart?.dataset.market ?? null);
     }
     function changed() {
-      if (!button.current || document.activeElement !== button.current) look();
+      if (!desk?.hasAttribute('inert') && (!button.current || document.activeElement !== button.current)) look();
     }
     const moved = (e: FocusEvent) => {
       // On its way to another place, which says so itself.
@@ -117,6 +123,7 @@ function useChartInFocus(market: string, button: RefObject<HTMLButtonElement | n
     document.addEventListener('focusout', moved);
     return () => {
       changes.disconnect();
+      wakes.disconnect();
       document.removeEventListener('focusin', moved);
       document.removeEventListener('focusout', moved);
     };
