@@ -1,4 +1,5 @@
-t=await home('laptop'); page=t.page;
-const sent=await t.long('BTC',500,{stop:false}); await page.waitForTimeout(8000);
-print('later:', (await page.locator('dialog[open], [role=dialog]').last().innerText().catch(e=>'no receipt open')).replace(/\s+/g,' ').slice(0,300), (await page.locator('body').innerText()).match(/Auto-sell[^\n]{0,30}\n?[^\n]{0,30}/g)?.slice(0,4));
+await page.setViewportSize({width:1710,height:980});
+const sent=await t.long('BTC',500,{stop:false}); const seen=[];
+for(let i=0;i<8;i++){ const s=(await page.locator('body').innerText()).replace(/\s+/g,' '); const m=s.match(/Trade filled.{0,90}/); seen.push(i+'s '+(m?m[0]:'no receipt')); await page.waitForTimeout(1000); }
+print(seen.join(' || '));
 await page.keyboard.press('Escape'); print(String(await t.close('BTC')).replace(/\s+/g,' ').slice(0,200));
