@@ -1824,15 +1824,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     };
   }
 
-  async positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>> {
+  async positions(account: UserVenueAccount, opts?: { readonly fresh?: boolean }): ReturnType<UserVenue['positions']> {
     const s = this.of(account);
-    if (s.positions.size === 0) return this.about(s, []);
-    return this.priced(
-      s,
-      this.risk(s)
-        .positions.map((p) => this.viewOf(p))
-        .sort((a, b) => a.symbol.localeCompare(b.symbol)),
-    );
+    const read =
+      s.positions.size === 0
+        ? this.about(s, [])
+        : this.priced(
+            s,
+            this.risk(s)
+              .positions.map((p) => this.viewOf(p))
+              .sort((a, b) => a.symbol.localeCompare(b.symbol)),
+          );
+    return opts?.fresh ? { ...read, practiceRevision: this.store.revision(s.no) } : read;
   }
 
   async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
