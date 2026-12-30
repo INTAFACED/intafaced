@@ -1,5 +1,5 @@
 const main = () => page.getByRole('main').last();
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(5000);
-await page.getByRole('textbox').last().fill('Buy BTC on the 1 hour chart when the 14 RSI is below 99, sell when it rises above 100, stop at 2%');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(8000);
-print((await main().innerText()).replace(/\n+/g,' | ').slice(0,900));
+await page.getByRole('button',{name:/^(Yes|Test it|Yes, test it)/}).first().click().catch(async()=>print('buttons', await main().getByRole('button').allInnerTexts()));
+await page.waitForTimeout(30000);
+print((await main().innerText()).replace(/\n+/g,' | ').slice(0,2500));
+print('BUTTONS', await main().getByRole('button').allInnerTexts());
