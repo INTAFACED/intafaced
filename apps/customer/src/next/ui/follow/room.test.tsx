@@ -16,6 +16,7 @@ const live = <T,>(value: T): Live<T> => {
   const now = { is: 'known', value, at: 0 } as const;
   return { read: () => now, watch: () => () => undefined };
 };
+const LOADING = { is: 'loading' } as const;
 const partial = <T,>(some: Partial<T>): T => some as T;
 const WHOM = `0x${'ab'.repeat(20)}`;
 const own = (id: string, look: FollowLook): FollowLook => ({ ...look, id, address: WHOM });
@@ -37,7 +38,12 @@ afterEach(() => {
 });
 function open(
   phone: boolean,
-  { as = 'person', looks = [], rows = [] }: { as?: 'person' | 'visitor'; looks?: FollowLook[]; rows?: FollowRow[] },
+  {
+    as = 'person',
+    looks = [],
+    rows = [],
+    late = false,
+  }: { as?: 'person' | 'visitor'; looks?: FollowLook[]; rows?: FollowRow[]; late?: boolean },
 ) {
   const ask = vi.fn<FollowPart['ask']>(async () => ({ ok: true, value: 'new' })),
     door = vi.fn(),
@@ -49,7 +55,7 @@ function open(
     nextDoor: live([{ name: 'follow' }]) as NonNullable<Plug['nextDoor']>,
     follow: {
       looks: list,
-      look: (id) => all.get(id) ?? examples.holder,
+      look: (id) => (late ? { read: () => LOADING, watch: () => () => undefined } : (all.get(id) ?? examples.holder)),
       example: (one) => examples[one],
       ask,
       forget: async () => ({ ok: true, value: 1 }),
@@ -132,6 +138,13 @@ describe.each([
     expect(look.disabled).toBe(false);
     await press('Look');
     expect(ask.mock.calls).toEqual([[WHOM, expect.objectContaining({ money: '2500.5' }), false]]);
+  });
+
+  // Catches: a room that breaks between the list and the trader that lies open in it: the list always comes first.
+  it('stands while the trader they looked at last is still on the way', () => {
+    const { at, says } = open(phone, { rows: [listed(EXAMPLES.holder, 'a')], late: true });
+    expect(at.querySelector('.fo-field input')).not.toBeNull();
+    expect(says()).toContain('Opening what you looked at last.');
   });
 
   // Catches: a question that goes out for a visitor, or a door that opens before they asked for anything.
