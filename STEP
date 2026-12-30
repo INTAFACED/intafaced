@@ -1,7 +1,9 @@
 const main = async () => (await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ');
-await page.getByRole('button', { name: 'Open these days' }).click(); await page.waitForTimeout(15000);
-let m = await main(); print(m.slice(m.indexOf('Change the words')-100, m.indexOf('Change the words')+1500));
-await t.snap('lab-final-after');
-await page.getByRole('button', { name: 'Delete this idea' }).click(); await page.waitForTimeout(3000);
-m = await main(); const i=m.indexOf('Delete'); print('AFTER DELETE PRESS: '+m.slice(Math.max(0,i-400), i+600));
-print(await page.locator('button').allInnerTexts().then(a=>a.filter(x=>/delete|keep|yes|no/i.test(x))));
+await page.getByRole('button', { name: 'Delete for good' }).click(); await page.waitForTimeout(6000);
+await page.reload(); await page.waitForTimeout(8000);
+let m = await main(); print(m.slice(m.indexOf('Test an idea'), m.indexOf('Test an idea')+1300));
+await t.snap('lab-deleted');
+await page.locator('textarea').fill(['//@version=5','strategy("Cross", overlay=true)','fast = ta.ema(close, 20)','slow = ta.ema(close, 50)','if ta.crossover(fast, slow)','    strategy.entry("L", strategy.long)','if ta.crossunder(fast, slow)','    strategy.close("L")','strategy.exit("S", "L", stop=strategy.position_avg_price * 0.95)'].join('\n'));
+await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(10000);
+m = await main(); print('PINE: '+m.slice(m.indexOf('Test an idea'), m.indexOf('Test an idea')+1500));
+await t.snap('lab-pine');
