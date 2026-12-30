@@ -1,45 +1,26 @@
-// The wallet buys each week by itself.
+// A weekly payment, the wallet's orders ended with one signature, and the payments' service gone for a moment.
 const G = globalThis.__proof;
-// A call without a body.
-G.room = async (path, body) => {
-  const { status, said } = body === 'post'
-    ? await page.evaluate(async ([path, bearer]) => { const r = await fetch(path, { method: 'POST', headers: { authorization: bearer } }); return { status: r.status, said: await r.json() }; }, [path, G.bearer])
-    : await G.ask(path, body);
-  if (status >= 300) throw new Error(`${path}: ${status} ${JSON.stringify(said).slice(0, 500)}`);
-  return said;
-};
-const { createRequire } = process.getBuiltinModule('node:module');
-const viem = createRequire(process.cwd() + '/services/svc-protocol/package.json')('viem');
-const w = `/api/onchain/v1/wallets/${user}`;
-const proof = await G.room(`${w}/proof`, "post");
-await G.room(`${w}/prove`, { at: proof.at, signature: await G.sign(proof.typedData.types, proof.typedData) });
-print('money', await G.room(`${w}/practice-money`, "post"));
-const desk = await G.room('/api/onchain/v1/desk');
-print(desk.tokens.map((t) => `${t.symbol} ${t.address}`));
-const of = (s) => desk.tokens.find((t) => t.symbol === s).address;
-const chain = { id: desk.chainId, name: 'TEST', nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: ['http://127.0.0.1:6262'] } } };
-const transport = viem.http('http://127.0.0.1:6262');
-const reads = viem.createPublicClient({ chain, transport });
-const sends = viem.createWalletClient({ chain, transport, account: G.wallet });
-G.send = async (steps) => {
-  for (const s of steps) {
-    if (s.onlyIf) {
-      const { data } = await reads.call({ to: s.onlyIf.to, data: s.onlyIf.data });
-      if ((data ?? '0x').toLowerCase() !== s.onlyIf.result.toLowerCase()) throw new Error(`out of date: ${s.label}`);
-    }
-    const { status } = await reads.waitForTransactionReceipt({ hash: await sends.sendTransaction({ to: s.to, data: s.data, value: 0n }) });
-    print('sent', s.label, status);
-  }
-};
-G.w = w;
-let plan;
-for (let go = 0; !plan; go += 1)
-  plan = await G.room('/api/onchain/v1/plans/repeat', {
-    wallet: user, sellToken: of('USDC'), buyToken: of('WETH'), sellPerPart: '100', parts: 4, everySeconds: 604800, openForSeconds: 3600,
-    toleranceBps: 100, firstAt: null, leastPerPart: null,
-  }).catch((e) => { print(e.message); if (go > 10) throw e; return G.wait(5000); });
-await G.send(plan.steps);
+const crypto = process.getBuiltinModule('node:crypto');
+const friend = await another('laptop', 'friend');
+const id = crypto.randomUUID();
+const { toSign } = await G.room('/api/people-pay/v1/repeats', { id, to: friend.who.handle, amount: '10', note: 'TEST rent', every: 'week', times: 3 });
+const signatures = [];
+for (const one of toSign) signatures.push({ id: one.id, signature: await G.sign(one.typedData.types, one.typedData) });
+print('repeat', (await G.room(`/api/people-pay/v1/repeats/${id}/sign`, { signatures })).state);
+print('STOP with both', await G.trade('stopEverything', { positions: 'close' }));
+const end = await G.room(`${G.w}/acting/end`, {});
+print('ends', end.ends.length, 'transactions', end.steps.length);
+await G.send(end.steps);
 await G.wait(4000);
-print('its own service says', await G.room('/api/onchain/v1/acting'));
-print('now', await G.trade('now', {}, true));
-print('STOP', await G.trade('stopEverything', { positions: 'close' }));
+const paid = await G.trade('stopEverything', { positions: 'close' });
+print('STOP, the wallet ended', paid);
+const words = await G.room(`/api/people-pay/v1/repeats/${id}/stop-words`, "post");
+const stops = [];
+for (const one of words.toSign) stops.push({ id: one.id, signature: await G.sign(one.typedData.types, one.typedData) });
+print('payment', (await G.room(`/api/people-pay/v1/repeats/${id}/stop`, { signatures: stops })).state);
+for (let look = 0; look < 40; look += 1) {
+  const now = await G.trade('now', {}, true);
+  if (look === 0 || now.isOff) print('now', now);
+  if (now.isOff) break;
+  await G.wait(5000);
+}
