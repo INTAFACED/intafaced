@@ -1,5 +1,6 @@
-const l = await home('laptop'); const p = l.page; await p.setViewportSize({width:1440,height:900});
-await l.go('/money'); await p.waitForTimeout(3000);
+const l = await home('laptop'); const p = l.page;
+await l.go('/home'); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:/^EthereumETH/}).first().click(); await p.waitForTimeout(4000);
 print(p.url().replace(/^https?:\/\/[^/]+/,''));
-print((await p.locator('main, body').first().innerText()).replace(/\n+/g,' | ').slice(0,2500));
-await l.snap('20-money');
+print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
+await l.snap('21-eth');
