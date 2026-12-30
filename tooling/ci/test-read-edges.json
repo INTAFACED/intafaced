@@ -16,6 +16,7 @@
       "services/svc-ws"
     ],
     "services/svc-identity": ["services/svc-edge", "services/svc-trade"],
+    "services/svc-protocol": ["apps/customer"],
     "services/svc-support": ["services/svc-edge"]
   }
 }
