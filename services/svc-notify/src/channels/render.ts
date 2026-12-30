@@ -37,7 +37,9 @@ export function renderNotification(notification: Notification, locale: string, c
   const t = createTranslator(normaliseLocale(locale), undefined, { mode: 'prod' });
   const params = toParamValues(notification.params);
   // Anybody can read a locked screen: where a message has words of its own for that, they name no address and no amount.
-  const locked = notification.bodyKey.replace(/\.body$/, '.locked');
+  const own = notification.bodyKey.replace(/\.body$/, '.locked');
+  // To whoever helps with an account or inherits it, it is somebody else's.
+  const locked = isMessageKey(own) && params.whose !== 'own' ? 'notify.protocol.protected_account.named.locked' : own;
   const bodyCore = t.tUnsafe(channel === 'push' && isMessageKey(locked) ? locked : notification.bodyKey, params);
   const footer = channel === 'push' ? null : t.t('notify.channel.footer');
   return {

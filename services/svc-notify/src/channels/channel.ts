@@ -93,11 +93,6 @@ export const PUSH_ALLOWED_KINDS: ReadonlySet<string> = new Set([
 export function isPushAllowedKind(kind: string): boolean {
   return PUSH_ALLOWED_KINDS.has(kind);
 }
-/** Of protected accounts only somebody's own: what goes on at a friend's stands in the app. */
-export function isPushAllowed({ kind, params }: { readonly kind: string; readonly params: Readonly<Record<string, unknown>> }): boolean {
-  return isPushAllowedKind(kind) && (!PROTECTED_IN_TIME.includes(kind) || params.whose === 'own');
-}
-
 export interface NotificationChannel {
   readonly channel: ChannelId;
   readonly unavailableReason: RefusalCode | null;

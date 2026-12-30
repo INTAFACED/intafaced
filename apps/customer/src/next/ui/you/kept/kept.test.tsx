@@ -132,7 +132,7 @@ it('says at the account that nobody watches it yet, and only while that is so', 
   expect(document.body.textContent).toContain('Our service is away.');
 });
 const CLOSED = 'or a warning reaches you only while the app is open',
-  FRIENDS_CLOSED = 'While it is closed nothing reaches you yet';
+  FRIENDS_CLOSED = 'or you hear of it only while the app is open';
 // Catches: somebody who protects their money, or whose friend does, and counts on a warning that reaches a closed app (31 Dec 2026).
 it('says how far a warning reaches, wherever somebody would count on one', async () => {
   const offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true, byName: false })),
@@ -148,7 +148,7 @@ it('says how far a warning reaches, wherever somebody would count on one', async
   expect(await show({ helps: is([]) }, 'helped', vi.fn(), address)).toContain(FRIENDS_CLOSED);
   const helped = await show({ helps }, 'helped');
   expect(helped).toContain(FRIENDS_CLOSED);
-  expect(helped).toContain('we can tell them only while their app is open');
+  expect(helped).toContain('they are told when you ask, if their app is open or alerts are on');
 });
 // Catches: a door that leads in for a wallet that can't get anything out again: an address to pay into, a new key, the last step of a way back (31 Dec 2026).
 it('opens no door while nothing can begin, and says why at each of them', async () => {

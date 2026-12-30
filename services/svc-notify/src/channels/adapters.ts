@@ -75,7 +75,7 @@ export class PushChannel extends GatewayChannel {
       throw new ChannelRefusal(
         'push',
         'channel.disabled',
-        `push only carries urgent warnings about their own trades and protected money, not ${message.kind}`,
+        `push only carries urgent warnings about their trades and protected money, not ${message.kind}`,
       );
     }
     const receipt = await super.deliver(message);

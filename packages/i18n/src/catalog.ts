@@ -213,6 +213,8 @@ export const en = {
   'notify.wallet.received.title': 'Money received',
   'notify.wallet.received.title_test': 'Money received',
   'notify.wallet.received.body': '{amount} {asset} to your wallet.',
+  'notify.protocol.protected_account.named.locked':
+    'It is about somebody you help or inherit from. Call them on a number you know, then open INTAFACED to see it.',
   'notify.protocol.protected_account.payment_asked.title': 'A payment above an account’s limits is waiting',
   'notify.protocol.protected_account.payment_asked.locked':
     'It can go out from {from}. If it wasn’t you, open INTAFACED and stop it before then.',

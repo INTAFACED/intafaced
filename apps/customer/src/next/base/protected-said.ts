@@ -18,10 +18,10 @@ export const protectedWords = (
 export const UNWARNED = 'Our warnings about it aren’t on yet, not even while the app is open.';
 /** How far a warning reaches, said wherever somebody would count on one. */
 export const ONLY_OPEN =
-  'Switch alerts on for this device under “What we tell you”, or a warning reaches you only while the app is open. Your friends and your heir hear of it only while theirs is open.';
+  'Switch alerts on for this device under “What we tell you”, or a warning reaches you only while the app is open. Your friends and your heir have to do the same.';
 /** The same for whoever helps, or inherits. */
 export const ONLY_OPEN_FRIEND =
-  'We can tell you of it only while the app is open. While it is closed nothing reaches you yet, so your friend has to call you.';
+  'Switch alerts on for this device under “What we tell you”, or you hear of it only while the app is open. Your friend can always call you.';
 /** At an account that is there, where the wallet that is open here only signs. */
 export const CANT_SEND = 'Your wallet can’t send this yet.';
 /** Before the first step, by the one rule in the engine: nothing begins with a wallet that can't send, or of which nobody knows it. */

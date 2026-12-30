@@ -143,7 +143,8 @@ function Heir({ of: { account }, phone, go }: { of: Helped; phone: boolean; go(a
     ) : (
       <>
         <p className="y-say">
-          Their main key has been silent for {long(heir.silence)}. Try to reach them first: we can tell them only while their app is open.
+          Their main key has been silent for {long(heir.silence)}. Try to reach them first: they are told when you ask, if their app is open
+          or alerts are on.
         </p>
         {offer.notYet ? (
           <NotYet why={offer.notYet} />

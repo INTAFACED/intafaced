@@ -55,9 +55,8 @@ it('a warning is tried again for a day, and not five times', async () => {
   expect(most * nakBackoffMs(most)).toBeGreaterThanOrEqual(86_400_000);
 });
 
-// Catches: a thief at the door of somebody's money whom nobody hears of while the app is closed, a friend whose phone rings for an account that isn't
-// theirs, and an address or an amount on a screen that anybody can read.
-it('only what threatens somebody’s own protected money reaches a closed app, without an address or an amount', async () => {
+// Catches: a thief at the door of somebody's money whom nobody hears of while the app is closed, a friend who is told to use a main key they don't have, and an address or an amount on a screen that anybody can read.
+it('what threatens protected money reaches a closed app, without an address or an amount', async () => {
   const sent: OutboundMessage[] = [];
   const out = OUT_OF_APP_CHANNELS.map((channel): NotificationChannel => ({
     channel,
@@ -93,7 +92,8 @@ it('only what threatens somebody’s own protected money reaches a closed app, w
         { userId, chainId: 84_532, account: ACCOUNT, warning, whose, from: '2027-01-16T08:00:00.000Z', warningKey: `${whose}:${warning}` },
         { idempotencyKey: crypto.randomUUID() },
       );
-  expect([...new Set(sent.map((one) => one.userId))]).toEqual([ALICE]);
+  expect([...new Set(sent.map((one) => one.userId))]).toEqual([ALICE, BOB]);
+  for (const { userId, body } of sent) expect(body.includes('somebody you help'), body).toBe(userId === BOB);
   expect(PROTECTED_ACCOUNT_WARNINGS.filter((one) => !sent.some(({ kind }) => kind.endsWith(`.${one}`)))).toEqual([
     'claim_stopped',
     'owner_changed',
