@@ -1,3 +1,4 @@
-for (let i=0;i<14;i++) { const x = await page.locator('body').innerText(); if (/trade by itself|Final check|Run it|net of|Its test|after fees/i.test(x) && !/Starting the test|Fetching the past/.test(x)) break; await page.waitForTimeout(5000); }
-const x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Test an idea')+10).replace(/\n+/g,' | ').slice(0,1800));
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(s=>/itself|trade|Run|Test|Start/i.test(s)));
+await page.getByRole('button',{name:'Let it trade anyway'}).first().click(); await page.waitForTimeout(3000);
+const x = await page.locator('body').innerText(); const i = x.indexOf('Let it trade anyway'); print(x.slice(i).replace(/\n+/g,' | ').slice(0,1500));
+print(await page.getByRole('textbox').evaluateAll(a=>a.map(x=>x.getAttribute('aria-label')||x.placeholder||x.id)));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(s=>/itself|trade|know|Start|sign|yes/i.test(s)));
