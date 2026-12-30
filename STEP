@@ -1,2 +1,1 @@
-P(await said(page).catch(() => 'no answer yet')); P(flat(await page.locator('main.lab').first().innerText()).slice(0, 900));
-P(Object.keys(kit).join(' '));
+print("hello " + page.url())
