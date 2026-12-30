@@ -1,3 +1,1 @@
-await hold(page,/^Hold to buy/); await kit.wait(25000);
-let s=await form(); let j=s.lastIndexOf('Back\n'); print(j<0?s.slice(s.indexOf('From my wallet'), s.indexOf('From my wallet')+900):s.slice(j, j+900)); await t.snap('fw-placed');
-print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')+(y.disabled?' (off)':'')).filter(y=>/allow|hold|stop|sign|back|change|change|buy|ethereum/i.test(y)).join(' | ')));
+await t.snap('fw-after'); let s=await form(); const i=s.search(/Buy ETH for \$6,000/); print(s.slice(i-100, i+1200));
