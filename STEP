@@ -1,3 +1,2 @@
-const ph = await open('phone'), q = ph.page;
-const read = async () => { const btn = q.getByRole('button', { name: 'Save this list as a file' }).first(); const [dl] = await Promise.all([q.waitForEvent('download', { timeout: 15000 }), btn.tap()]); const s = await dl.createReadStream(); let x=''; for await (const c of s) x+=c; return x; };
-print('phone All', sum(await read()));
+const get = async (size) => { const x = await open(size), q = x.page; const btn = q.getByRole('button', { name: /Save this list as a file/ }).first(); const [dl] = await Promise.all([q.waitForEvent('download', { timeout: 15000 }), btn.click()]); const s = await dl.createReadStream(); let c=''; for await (const k of s) c+=k; const r = c.split(/\r?\n/).find(l=>/ETH received/.test(l)); return r.split(',').slice(5,8).join(' ').replace(/0x\w+/g,'0x…'); };
+print('laptop', await get('laptop')); print('phone', await get('phone'));
