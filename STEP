@@ -1,4 +1,4 @@
 const h = await home('phone'); const pg = h.page;
-await kit.wait(3000);
-await h.snap('home');
-print(await pg.evaluate(() => [...document.querySelectorAll('input')].filter(i=>i.getClientRects().length).map(i=>i.placeholder||i.getAttribute('aria-label'))), pg.url().replace(/\?.*/,''));
+const field = pg.getByPlaceholder('Am I safe?').or(pg.locator('label.say input')).first();
+await field.tap(); await pg.keyboard.type('compare btc eth',{delay:30}); await kit.wait(3000);
+await h.snap('cmp');
