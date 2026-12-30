@@ -1,7 +1,11 @@
 globalThis.P = print;
-P('AGREED ' + (await agreed(user)));
-P('ASKED ' + said((await old.call('/api/v1/venue/status')).body).slice(0, 500));
-await page.goto(kit.PUBLIC + '/uc/safe');
-await page.waitForTimeout(3500);
-P(new URL(page.url()).pathname + ' ' + (await kit.pressable(page)).slice(0, 1200));
-await t.snap('security');
+P('ASKED ' + said((await old.call('/api/v1/venue/status')).body).slice(400, 1500).match(/.{0,80}(uilder|Bps).{0,120}/g)?.join(' | '));
+globalThis.addPasskey = async (me) => {
+  const p = me.page;
+  await p.goto(kit.PUBLIC + '/uc/safe');
+  await p.getByRole('button', { name: 'Add a passkey', exact: true }).first().click();
+  await p.waitForTimeout(1500);
+  P('1 ' + (await kit.pressable(p)).slice(0, 500));
+};
+await addPasskey(old);
+await t.snap('add');
