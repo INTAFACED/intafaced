@@ -1,2 +1,28 @@
-print(await t.long('BTC', 500, { stop: false }));
-await page.waitForTimeout(3000); print(page.url()); print(await t.snap('position'));
+const tk = page.locator('.boxHost').filter({has: page.getByRole('button',{name:'Buy / Long'})}).first();
+const state = async () => tk.evaluate(e=>({ f: [...e.querySelectorAll('input,select')].filter(x=>x.getClientRects().length).map(x=>(x.getAttribute('aria-label')||x.closest('[data-label]')?.getAttribute('data-label')||x.closest('label')?.innerText)+'='+(x.type==='checkbox'?x.checked:x.value)).join(' | '), kind: [...e.querySelectorAll('.tabs button[aria-pressed=true]')].map(b=>b.innerText).join(), unit: e.querySelector('[aria-label="Size in"]')?.innerText?.trim(), ladder: /− Ladder/.test(e.innerText), keptLine: /Unsent order from/.test(e.innerText), side: [...e.querySelectorAll('.side button[aria-pressed=true]')].map(b=>b.innerText.trim()).join(), review: [...e.querySelectorAll('button')].map(b=>b.innerText).find(t=>/^Review|^Allow/.test(t)) }));
+const reduce = tk.getByRole('checkbox',{name:'Reduce only'});
+const unit = async (re) => { await tk.getByRole('combobox',{name:'Size in'}).click(); await page.getByRole('option',{name:re}).first().click(); await page.waitForTimeout(400); };
+const field = (l) => tk.locator(`[data-label="${l}"] input`);
+if (await tk.getByRole('button',{name:'Start again'}).count()) await tk.getByRole('button',{name:'Start again'}).click();
+await page.waitForTimeout(600);
+// A: ladder sized in BTC
+await tk.getByRole('button',{name:'limit',exact:true}).click(); await unit(/BTC/); await field('Size').fill('0.0123');
+await tk.getByRole('button',{name:'+ Ladder'}).click(); await field('From').fill('48000'); await field('To').fill('47000'); await tk.getByRole('combobox',{name:'Orders'}).selectOption('4'); await page.waitForTimeout(800);
+print('A draft', await state());
+await reduce.check(); await page.waitForTimeout(900); print('A on', await state()); print(await t.snap('reduce-on'));
+await field('Close').fill('25'); await tk.getByRole('button',{name:'market',exact:true}).click(); await page.waitForTimeout(500);
+await reduce.uncheck(); await page.waitForTimeout(900); print('A off', await state()); print(await t.snap('reduce-off'));
+// B: one limit order with a typed price
+await tk.getByRole('button',{name:'− Ladder'}).click(); await field('Limit price').fill('41000'); await page.waitForTimeout(500);
+print('B draft', await state());
+await reduce.check(); await page.waitForTimeout(600); print('B on', await state());
+await field('Limit price').fill('52000'); await field('Close').fill('100');
+await page.getByTitle(/^Ask · Limit at/).nth(3).click(); await page.waitForTimeout(900); print('B price click while closing', await state());
+await reduce.uncheck(); await page.waitForTimeout(900); print('B off', await state());
+// C: market order in USDC
+await tk.getByRole('button',{name:'market',exact:true}).click(); await unit(/^USDC/); await field('Size').fill('321.45'); await page.waitForTimeout(500);
+print('C draft', await state());
+await reduce.check(); await tk.getByRole('button',{name:'limit',exact:true}).click(); await page.waitForTimeout(600); print('C on', await state());
+await reduce.uncheck(); await page.waitForTimeout(900); print('C off', await state());
+// D: the side button leaves the close too
+await reduce.check(); await page.waitForTimeout(400); await tk.getByRole('button',{name:'Sell / Short'}).click(); await page.waitForTimeout(700); print('D side', await state());
