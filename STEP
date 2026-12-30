@@ -1,3 +1,5 @@
-await t.snap('home');
-print((await page.locator('body').innerText()).slice(0,1500));
-print(await page.locator('button:visible, a:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean).join(' | ')));
+await page.getByRole('button',{name:'Test an idea'}).first().click();
+await page.waitForTimeout(3000);
+await t.snap('lab');
+print((await page.locator('main.lab, .lab').first().innerText()).slice(0,1500));
+print(await page.locator('.lab input:visible, .lab textarea:visible, .lab button:visible').evaluateAll(e=>e.map(x=>x.tagName+':'+(x.getAttribute('aria-label')||x.placeholder||x.innerText||'').trim().replace(/\n/g,' ')).join(' | ')));
