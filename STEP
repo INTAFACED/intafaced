@@ -1,20 +1,6 @@
 t = await home('phone'); page = t.page;
-await t.go('/'); await page.waitForTimeout(1500);
-print(String(await t.close('BTC').catch((e) => e.message)).slice(0,300));
-await t.go('/'); await page.waitForTimeout(1500);
-const need = page.locator('button.need');
-const list = async () => (await need.allInnerTexts()).map((x) => x.replace(/\n+/g, ' '));
-await page.route('**/api/v1/venue/submit', (r) => { print('held back one submit'); return r.abort(); });
-for (const usd of [200, 300]) {
-  const seen = page.waitForRequest('**/api/v1/venue/submit', { timeout: 60000 }).catch(() => null);
-  const run = t.long('BTC', usd, { stop: false }).then((x) => 'done: ' + x, (e) => 'err: ' + e.message.slice(0, 80));
-  await seen; await page.waitForTimeout(700);
-  const x = page.getByRole('button', { name: /^(Close|Done|×)$/ });
-  print('sheet says', ((await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/(Unconfirmed|Sending|no answer|didn’t go).{0,120}/i)?.[0] ?? '').slice(0,160));
-  if (await x.count()) await x.last().click().catch(() => {});
-  await page.waitForTimeout(700);
-  await t.go('/').catch((e) => print('go', e.message.slice(0, 100)));
-  print('home right after', usd, await list());
-}
-await t.snap('p-home-pending');
-if (await need.count()) { print('click', (await list())[0]); await need.first().click(); await page.waitForTimeout(1500); const txt=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(txt.match(/(There is an answer now|No answer yet|Unconfirmed|Sent at|Buy 0\.).{0,240}/i)?.[0] ?? txt.slice(-600)); await t.snap('p-opened-first'); }
+await t.go('/').catch((e)=>print(e.message.slice(0,100)));
+await page.waitForTimeout(1000);
+await t.snap('p-now');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,500));
+print(await page.evaluate(() => [...document.querySelectorAll('button, a')].filter((b) => /answer|through|Look at it/i.test(b.textContent)).map((b) => b.tagName + '.' + b.className + ': ' + b.textContent)));
