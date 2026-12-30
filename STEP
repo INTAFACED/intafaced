@@ -1,9 +1,10 @@
 const pop = () => page.locator('[role=menu], [role=dialog], .pop, [popover]').filter({visible:true});
-const marks = () => page.locator('.boxMark').filter({visible:true}).evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||'')+' ['+e.innerText.replace(/\s+/g,' ')+']'));
-await page.getByRole('button',{name:/^Sends a market to the order, HYPE/}).click(); await kit.wait(800);
-await pop().getByRole('group',{name:'Sends a market to'}).getByRole('button').nth(1).click(); await kit.wait(800);
-await page.keyboard.press('Escape'); await kit.wait(500);
-// the Scanner's ZEC row is the last ZEC cell on the page
-await page.locator('td, [role=cell], button').filter({hasText:/^ZEC$/, visible:true}).last().click(); await t.settle(); await kit.wait(2000);
-await t.snap('24-scanner-group2');
-return {url: page.url().replace(kit.PUBLIC,''), marks: await marks()};
+const marks = () => page.locator('.boxMark.sends').filter({visible:true}).evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||'').replace('. Change market or group','')));
+const boxes = [];
+for (const k of ['Exposure','Performance','Open orders']) {
+  await page.getByRole('button',{name:'Add a box'}).filter({visible:true}).first().click(); await kit.wait(1000);
+  await pop().getByRole('button',{name:new RegExp('^'+k)}).first().click(); await t.settle(); await kit.wait(2000);
+  await t.snap('25-added-'+k.replace(' ','-'));
+  boxes.push({k, marks: await marks()});
+}
+return boxes;
