@@ -1,7 +1,9 @@
-print(await t.out(8500));
-await t.go('/lab');
-const go = page.getByRole('button', { name: 'Go on where you stopped' });
-if (!(await kit.vis(go)) && !(await kit.vis(page.locator('form.alone-start')))) print('no offer: ' + (await kit.squash(page.locator('main'))).slice(0, 900));
-if (await kit.vis(go)) await go.click();
-await t.snap('back');
-print(await kit.squash(page.locator('form.alone-start footer')));
+const seen = [];
+page.on('request', (r) => { if (r.method() === 'POST') seen.push(new URL(r.url()).pathname + ' ' + (r.postData() ?? '').slice(0, 160)); });
+print((await kit.squash(page.locator('.lab-mine'))).slice(0, 500));
+await page.locator('.lab-mine .lab-ideas button, .lab-mine .list button').filter({ hasText: 'RSI' }).last().click();
+await kit.wait(2500);
+print((await kit.squash(page.locator('.lab-hero'))).slice(0, 1500));
+await kit.wait(4000);
+print([...new Set(seen)].join('\n').slice(0, 1500));
+await t.snap('now');
