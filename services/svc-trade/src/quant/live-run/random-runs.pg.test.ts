@@ -108,6 +108,8 @@ class Story {
   private readonly byHand = new Set<string>();
   /** In some stories months go by, and the permissions of what trades run out. */
   private months: number;
+  /** The day that began while something else happened at the same moment: which of the two was first nobody can say, so its figures aren't judged. */
+  private unsureDay: number | null = null;
   private readonly midnights = new Map<number, Amount>();
   private madeBefore = new Map<string, Amount>();
   private trouble = 0;
@@ -274,12 +276,12 @@ class Story {
     const held = await this.w.first.store.limits({ userId: this.w.userId, runId: run }, this.w.now());
     const mine = this.runs.find(({ asked }) => asked.runId === run);
     const lost = negative(await this.todayOf(mine, account.subAccount));
-    if (held && !this.isBusy)
+    if (held && !this.isBusy && this.knowsDay)
       this.must(
         compare(add(lost, atStop), held.limits.dailyLoss) <= 0,
         `${short(run)} lost ${formatAmount(lost)} today, risks ${formatAmount(atStop)}, and may lose ${formatAmount(held.limits.dailyLoss)}`,
       );
-    if (this.limitNow !== null && !this.isBusy) {
+    if (this.limitNow !== null && !this.isBusy && this.knowsDay) {
       const all = negative(await this.todayOfAll());
       this.must(
         compare(add(all, atStop), this.limitNow) <= 0,
@@ -356,6 +358,9 @@ class Story {
     const midnight = Math.floor(this.w.now().getTime() / DAY) * DAY;
     if (!run?.began || run.began.at < midnight) return this.today(subAccount);
     return sub(await this.made(subAccount), run.began.made);
+  }
+  private get knowsDay(): boolean {
+    return this.unsureDay !== Math.floor(this.w.now().getTime() / DAY) * DAY;
   }
   private async todayOfAll(): Promise<Amount> {
     let sum = await this.today(null);
@@ -660,6 +665,7 @@ class Story {
     const midnight = Math.floor(now / DAY) * DAY + DAY;
     if (now + ms < midnight) return this.w.wait(ms);
     this.w.wait(midnight - now);
+    this.unsureDay = this.isBusy ? midnight : null;
     this.madeBefore = new Map();
     for (const one of [null, ...(await this.really(() => this.places()))])
       this.madeBefore.set(one ?? '', await this.really(() => this.made(one)));
@@ -836,7 +842,7 @@ class Story {
       if (one.made && one.open !== null && one.worth !== null) {
         const [total, today] = [sub(await this.made(place), mine.began.made), await this.todayOf(mine, place)];
         this.must(near(a(one.made.total), total), `${short(one.runId)} made ${formatAmount(total)}, and says ${one.made.total}`);
-        if (!this.hasOldDay(one))
+        if (!this.hasOldDay(one) && this.knowsDay)
           this.must(near(a(one.made.today), today), `${short(one.runId)} made ${formatAmount(today)} today, and says ${one.made.today}`);
       }
       const after = said.flatMap(({ runId }) =>

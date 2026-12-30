@@ -256,7 +256,7 @@ export function Lead({
     </div>
   );
   return (
-    <Pane className="a-lead" label="What trading made">
+    <Pane className="a-lead" label="Your trades and fees">
       <div className="a-made">
         <h2>{name}</h2>
         <strong className={tone(sums?.made)}>

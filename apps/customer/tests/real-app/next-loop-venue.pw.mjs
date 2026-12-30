@@ -63,7 +63,7 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
     expect(eth.mark.known).toBe(true);
     return initial * 10n ** 12n + (wei * toUnits(eth.mark.value)) / toUnits('1');
   };
-  const money = page.getByRole('region', { name: 'All your money', exact: true });
+  const money = page.getByRole('region', { name: 'Everything you have', exact: true });
   const parts = async () => {
     const value = await walletValue();
     await expect(money.locator('strong')).toHaveText(cash(free + value), wait);

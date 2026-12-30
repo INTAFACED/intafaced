@@ -13,6 +13,10 @@
     "./signed": {
       "types": "./dist/signed/index.d.ts",
       "default": "./dist/signed/index.js"
+    },
+    "./sample": {
+      "types": "./dist/sample.d.ts",
+      "default": "./dist/sample.js"
     }
   },
   "scripts": {

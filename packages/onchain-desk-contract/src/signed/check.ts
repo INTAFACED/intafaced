@@ -8,6 +8,8 @@ import {
   allowanceCall,
   approve,
   balanceCheck,
+  decodeRepeat,
+  decodeStop,
   encodeRepeat,
   encodeStop,
   fundingCall,
@@ -58,7 +60,8 @@ export type Act =
   /** Brings home what waits in the order account. */
   | { readonly does: 'bring home' };
 
-type Ended = Pick<PlanView, 'id' | 'schedule' | 'sellToken' | 'stillTakes' | 'stillUses'>;
+/** `params`: missing for one from elsewhere, of which nothing but its number is known. */
+type Ended = Pick<PlanView, 'id' | 'schedule' | 'sellToken' | 'stillTakes' | 'stillUses'> & Partial<PlanView>;
 interface Placed<T> {
   readonly id: Hex;
   readonly fee: Fee;
@@ -195,6 +198,64 @@ function figuresOf(view: WalletView, token: string) {
   };
 }
 
+/**
+ * The rules by which our own orders go. When one of these contracts gets another address, the earlier one stays in its list for as long as an order goes by
+ * it, just as in ONCHAIN_DESK_OLD_REPEAT_ORDERS of the service. Else nobody could end it from the page.
+ */
+const REPEATS: readonly string[] = [NETWORK.ours.repeatOrder];
+const STOPS: readonly string[] = [NETWORK.ours.stopOrder];
+/**
+ * The terms of a repeated order or a stop, read out of the very text that its number is the hash of. What the service writes beside that has to say the
+ * same, or somebody ends a stop that they took for something else. Null: it doesn't.
+ */
+export function provenPlan(p: PlanView, { wallet, account }: { wallet: string; account: string }): RepeatTerms | StopTerms | null {
+  if (p.params === undefined) return null;
+  const params = { handler: lowerHex(hexOf(p.params.handler)), salt: hexOf(p.params.salt), staticInput: hexOf(p.params.staticInput) };
+  const { handler, salt } = params;
+  const by = { funder: lowerHex(hexOf(wallet)), handler, account: lowerHex(hexOf(account)), salt };
+  const known =
+    same(planId(params), p.id) &&
+    same(p.wallet, wallet) &&
+    same(p.account, account) &&
+    (p.kind === 'stop' ? STOPS : REPEATS).some((rule) => same(handler, rule)) &&
+    (p.schedule === null || same(p.schedule, scheduleId(by)));
+  const [sell, buy] = [tokenAt(p.sellToken), tokenAt(p.buyToken)];
+  if (!known || sell === undefined || buy === undefined) return null;
+  const said = {
+    one: parseUnits(p.sellPerPart, sell.decimals),
+    least: p.atLeast === null ? null : parseUnits(p.atLeast, buy.decimals),
+    takes: parseUnits(p.stillTakes, sell.decimals),
+    uses: parseUnits(p.stillUses, sell.decimals),
+  };
+  // What it can still take is no more than all of it, and one that is over or fetches nothing takes nothing.
+  const most = p.state === 'active' ? said.one * BigInt(p.partsInAll) : 0n;
+  if (said.takes > said.uses || said.uses > most || (p.schedule === null && said.takes > 0n)) return null;
+  const goes = (t: RepeatTerms | StopTerms): boolean =>
+    same(t.sellToken, sell.address) && same(t.buyToken, buy.address) && same(t.receiver, wallet);
+  if (p.kind === 'stop') {
+    const t = decodeStop(params.staticInput);
+    const right = t.sellAmount === said.one && t.leastAmount === said.least && t.validTo === p.endsAt && p.partsInAll === 1;
+    return goes(t) && right && p.trigger !== null && t.trigger === parseUnits(p.trigger, 18) ? t : null;
+  }
+  const t = decodeRepeat(params.staticInput);
+  const price = t.sellPerPart === said.one && t.leastPerPart === said.least && t.toleranceBps === p.toleranceBps;
+  return goes(t) && price && t.parts === p.partsInAll && t.firstAt + (t.parts - 1) * t.every + t.openFor - 1 === p.endsAt ? t : null;
+}
+/**
+ * Whether what the service says all of them need, of one coin, is what the orders on the page need when they are added up here, each of them being what its
+ * number says. Else a permission could be for an order that nobody was shown.
+ */
+function addsUp(view: WalletView, token: string): boolean {
+  const [b, is] = [view.balances.find((x) => same(x.token, token)), tokenAt(token)];
+  if (b === undefined || is === undefined || !view.plans.every((p) => provenPlan(p, view) !== null)) return false;
+  const uses = view.plans.filter((p) => same(p.sellToken, token)).reduce((n, p) => n + parseUnits(p.stillUses, is.decimals), 0n);
+  return (
+    parseUnits(b.neededForOrders, is.decimals) === takenBy(view, token, 'orders') &&
+    parseUnits(b.neededForPlans, is.decimals) === takenBy(view, token, 'plans') &&
+    parseUnits(b.neededFromAccount, is.decimals) === uses
+  );
+}
+
 /** Null: these transactions do what was agreed to, and nothing else. */
 export function wrongIn(steps: readonly Step[], act: Act, { wallet, view }: Who): Wrong | null {
   try {
@@ -306,7 +367,7 @@ function holds(steps: readonly Step[], says: Statement | null, who: Asked): Wron
  */
 function ordering({ token, units }: Extract<Act, { does: 'order' }>, { view }: Asked): Statement | null {
   const is = figuresOf(view, token)?.orders;
-  if (is === undefined) return null;
+  if (is === undefined || !addsUp(view, token)) return null;
   // One without a limit was given by another app, and nothing is changed about it.
   if (is.allowed >= NO_LIMIT) return new Map();
   const all = is.base + units;
@@ -348,6 +409,8 @@ const lowers = (floor: (before: bigint) => bigint, before: bigint | null, units:
  */
 function ending(plans: readonly Ended[], { view }: Asked): Statement | null {
   if (plans.length === 0) return null;
+  // Whoever ends one goes by what they read of it. One from elsewhere has only its number.
+  if (view.plans.some((p) => plans.some((e) => same(e.id, p.id)) && provenPlan(p, view) === null)) return null;
   const says = new Map<string, Said>();
   for (const { id, schedule } of plans) {
     says.set(removal(id), { must: true, right: always });
@@ -389,7 +452,8 @@ function allowing(to: 'needed' | 'nothing', { view }: Asked): Statement {
   const says = new Map<string, Said>();
   for (const b of view.balances) {
     const is = figuresOf(view, b.token);
-    if (is === null) continue;
+    // What is needed isn't what the orders on the page need: nothing of this coin is touched.
+    if (is === null || (to === 'needed' && !addsUp(view, b.token))) continue;
     for (const [purse, how] of [
       ['orders', b.orderApproval],
       ['plans', b.planApproval],
@@ -427,7 +491,7 @@ export function takenBy({ orders, plans }: Pick<WalletView, 'orders' | 'plans'>,
 }
 /** To just what the orders on the page take, up or down as it was read there. What another app may need isn't in that, and `cut` says so to the person. */
 function setting({ does, token, of, units }: Extract<Act, { does: 'raise' | 'cut' }>, { view }: Asked): Statement | null {
-  if (units !== takenBy(view, token, of)) return null;
+  if (units !== takenBy(view, token, of) || !addsUp(view, token)) return null;
   const right = ({ before }: Change): boolean => before !== null && (does === 'raise' ? before < units : before > units);
   return new Map([[permission(of, token), { must: true, right: (c) => c.units === units && right(c) }]]);
 }
@@ -447,7 +511,7 @@ function ofPlan(steps: readonly Step[], act: Extract<Act, { does: 'plan' }>, { w
   const first = steps.length > 1 ? (steps[0] ?? null) : null;
   const is = figuresOf(view, act.token);
   if (last === undefined || steps.length > 2) return 'other';
-  if (is === null) return 'changed';
+  if (is === null || !addsUp(view, act.token)) return 'changed';
   const a = first && approvalOf(first, wallet);
   if (first !== null && (a === null || !same(a.spender, poller) || !same(a.token, act.token))) return 'other';
   if (a !== null && !grows(a.units, is.plans, act)) return 'changed';
@@ -519,7 +583,7 @@ function ofHome(steps: readonly Step[], { wallet, view }: Asked): Wrong | null {
     if (checked.length !== 2 || checked.some((c) => !same(c.token, token)) || home.has(token)) return 'other';
     const { functionName, args } = decodeFunctionData({ abi: TOKEN_ABI, data: call.callData });
     if (functionName !== 'transfer' || !exact(call, transferCall(token, { to: wallet, units: args[1] }))) return 'other';
-    if (is === null) return 'changed';
+    if (is === null || !addsUp(view, token)) return 'changed';
     const ends = view.plans
       .filter((p) => same(p.sellToken, token) && endsWithHome(p, is.account.allowed))
       .map((p) => removeCall(hexOf(p.id)));
