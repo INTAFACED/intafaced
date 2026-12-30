@@ -1,8 +1,4 @@
-await t.snap('p-open');
-const d = page.getByRole('dialog'); print((await d.allInnerTexts()).join('\n---\n').slice(0,1000));
-await page.getByRole('button', { name: 'Close' }).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: /^Buy$/ }).last().click(); await page.waitForTimeout(4000);
-await page.getByText('From my wallet', {exact:true}).last().click(); await page.waitForTimeout(5000);
-await t.snap('p-buy');
-print((await d.allInnerTexts()).join('\n---\n').slice(0,900));
-print((await d.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).join(' | '));
+await page.goto(new URL('/coin/ETH', page.url()).href); await page.waitForTimeout(9000);
+await t.snap('p-eth2');
+print((await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).join(' | ').slice(-600));
+print((await page.getByRole('dialog').allInnerTexts()).join('\n---\n').slice(-900));
