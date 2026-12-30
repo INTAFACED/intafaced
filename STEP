@@ -1,5 +1,8 @@
 const got = [];
-page.on('request', r => { if (/\/(api|trpc)\//.test(r.url())) got.push(r); });
-await page.waitForTimeout(9000);
-const names = new Set(got.map(r => r.method()+' '+new URL(r.url()).pathname));
-print([...names].slice(0,30));
+page.on('request', r => { if (/\/api\/identity\/trpc|\/api\/v1\/together/.test(r.url()) && r.headers().authorization) got.push(r); });
+await page.reload(); await page.waitForTimeout(9000);
+const auth = got.at(-1)?.headers().authorization;
+print('auth', !!auth);
+const out = await page.evaluate(async ({a, owner}) => { const r = await fetch('/api/trade/trpc/entryExits.list?input=' + encodeURIComponent(JSON.stringify({ owner })), { headers: { authorization: a } }); return r.status + ' ' + (await r.text()); }, {a: auth, owner: user});
+print(out.replace(/0x[0-9a-fA-F]{40,}/g,'0x…').slice(0,1500));
+const b = await kit.venueBook(user); print(b.positions.map(p=>p.size).join(), b.orders.map(o=>`${o.side} rem ${o.remaining} @${o.trigger?.price ?? o.price}`).join(' ; '));
