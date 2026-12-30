@@ -1,4 +1,2 @@
-globalThis.wal=async()=>{const s=await body(p2); const i=s.indexOf('From your wallet'); return s.slice(i, i+190)};
-await p2.getByRole('button',{name:/Buy ETH for \$50, 12 times/}).filter({visible:true}).last().click(tm); await S(1500); print((await body(p2)).slice(-560)); await b2.snap('m2-card');
-print((await p2.locator('button:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\s+/g,' ').slice(0,60)))).slice(-6).join(' | '));
-const go=p2.getByRole('button',{name:/^(Go on|Finish)/}).filter({visible:true}).last(); print(await go.count()); await go.click(tm); for(let i=0;i<5;i++){ await S(3000); print(await wal()) } print((await body(p2)).slice(-300));
+await holdIt(p2); for(let i=0;i<5;i++){ await S(3000); print((await body(p2)).slice(-430).slice(0,260)); } await b2.snap('m3-gone-on');
+await p2.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(4000); print(await wal());
