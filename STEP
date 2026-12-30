@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:'Let it trade anyway'}).click(); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,1200));
-print(await page.locator('input,select').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>[e.type,e.getAttribute('aria-label')||e.labels?.[0]?.innerText,e.value].join(':')).join(' | ')));
-print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | ')));
+const b = n => page.getByRole('button',{name:n,exact:true}).filter({visible:true}).first();
+const two = await page.context().newPage(); global.two = two;
+await two.goto(page.url()); await two.waitForTimeout(6000);
+print('tab2 url', two.url().replace(/^https?:\/\/[^/]+/,''));
+print((await two.locator('body').innerText()).replace(/\s+/g,' ').slice(60,500));
+print(await two.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | ')));
