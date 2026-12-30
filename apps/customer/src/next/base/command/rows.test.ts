@@ -348,6 +348,53 @@ it('leaves only a correction when a number in a command cannot be read exactly',
   expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Close half');
 });
 
+// A stop or target can also be a percentage. Only the reader's resolved size can label the order.
+it.each(['typed', 'spoken'])('shows the %s size basis alongside leverage and stop without changing the draft', (input) => {
+  const order = {
+    do: 'open',
+    market: ETH.id,
+    side: 'long',
+    kind: 'market',
+    stop: '1470',
+    target: 'none',
+    leverage: '5',
+    marginMode: 'isolated',
+  } as const;
+  const quantity = { in: 'quote', amount: '5000' } as const;
+  const said: Said = {
+    draft: { ...order, size: quantity },
+    parts: [
+      { text: 'eth', means: 'ETH' },
+      { text: '2%', means: 'stop 2 % away' },
+      { text: '50%', means: 'Order value · 50% of available USDC' },
+    ],
+    problems: [],
+    next: [],
+  };
+  const plug = basePlug({ say: () => said, preview: () => partial<ReturnType<Plug['preview']>>({ problems: [] }) });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
+  box.open();
+  const read = (line: string) => {
+    if (input === 'spoken') box.say(line);
+    else box.type(line);
+    return box.read().rows.find((r) => r.id === 'line');
+  };
+  expect(read('long eth 50% 5x stop 2%')).toMatchObject({
+    note: expect.stringMatching(/Order value · 50% of available USDC · at market · stop 1,?470.*5× isolated/),
+    thing: { said: { draft: { ...order, size: quantity } } },
+  });
+  said.draft = { ...order, size: { in: 'risk', amount: '100' } };
+  said.parts = [{ text: '1%', means: 'Risk · 1% of equity' }];
+  expect(read('long eth risk 1% 5x stop 2%')?.note).toContain('Risk · 1% of equity');
+  said.draft = { ...order, size: quantity };
+  said.parts = [{ text: '2%', means: 'stop 2 % away' }];
+  expect(read('long eth $5000 5x stop 2%')?.note).toMatch(/^at market · stop/);
+  said.draft = null;
+  said.problems = [{ field: 'size', words: 'Specify an order value.', weight: 'stops' }];
+  expect(read('long eth 50% margin 5x stop 2%')?.off).toBe('Specify an order value.');
+  box.close();
+});
+
 // Catches: negated lines ("don't close eth", "never flip eth", "don't close everything") offering an executable order action
 // or letting `elsewhere` splice out the parser's refusal row.
 it('refuses negated commands without offering trade actions or splicing away the refusal row', () => {

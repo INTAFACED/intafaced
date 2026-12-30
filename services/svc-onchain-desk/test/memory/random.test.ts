@@ -29,7 +29,8 @@ import { accountOf, MemoryChain, uidOnChain } from './memory-chain.js';
 const RUNS = Number(process.env.RUNS ?? 60);
 const SEED = Number(process.env.SEED ?? Math.floor(Math.random() * 1e9));
 const STEPS = 45;
-const START = BigInt(Math.floor(Date.now() / 1000));
+/** Each chain starts now: the desk holds a chain that stands behind the clock for one that gives old answers. */
+const freshChain = () => new MemoryChain(BigInt(Math.floor(Date.now() / 1000)));
 const WALLET: Address = '0x00000000000000000000000000000000000a11ce';
 const STRANGER: Address = '0x0000000000000000000000000000000000000bad';
 
@@ -62,7 +63,7 @@ interface Order {
 class Run {
   readonly log: string[] = [];
   trades = 0;
-  private readonly chain = new MemoryChain(START);
+  private readonly chain = freshChain();
   private readonly desk: MemoryDesk;
   private readonly account = accountOf(WALLET);
   private readonly orders: Order[] = [];
@@ -554,7 +555,7 @@ it(
 
 // Catches: the last check of one part delaying the next (#20273). Random runs rarely finish right when a new part opens.
 it('offers the next part at its first block even when the previous one was just offered', async () => {
-  const chain = new MemoryChain(START);
+  const chain = freshChain();
   const desk = new MemoryDesk(chain, sql);
   chain.give(USDC, WALLET, usdc(200));
   desk.setPrice(2_000);
@@ -580,7 +581,7 @@ it('offers the next part at its first block even when the previous one was just 
 });
 
 it('a stop whose trade is dropped twice is offered again within two minutes each time, also when it landed again in between', async () => {
-  const chain = new MemoryChain(START);
+  const chain = freshChain();
   const desk = new MemoryDesk(chain, sql);
   chain.give(WETH, WALLET, eth(1));
   desk.setPrice(2_000);

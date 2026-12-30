@@ -3,7 +3,8 @@ import { termsSchema } from '@intafaced/follow-contract';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { parseAmount as $ } from '@intafaced/ledger-client/money';
 import { expect, it } from 'vitest';
-import { dollars, percentLost, says, sumTerms } from './answer.js';
+import { dollars, percentLost, says, settledAnswer, soFarOf, sumTerms } from './answer.js';
+import type { AccountReading } from './source.js';
 
 const terms = termsSchema.parse({});
 const sum = sumTerms(terms, { untilMs: 500 * 86_400_000, appFeeBps: $('2.5') });
@@ -49,4 +50,42 @@ it('no cost is told as something that spared money', () => {
 it('rounds against whoever hopes', () => {
   expect(['1048.079', '-0.001', '1234567.5'].map((text) => dollars($(text)))).toEqual(['$1,048.07', '−$0.01', '$1,234,567.50']);
   expect(['0.1161', '0.116', '0'].map((text) => percentLost($(text)))).toEqual(['11.7%', '11.6%', '0%']);
+});
+
+// Catches: "they made no trade" about somebody who trades ten thousand times an hour (a real one, 30 Dec 2026), or a trader who is still to be read
+// and is sent away without an answer.
+it('settles only what the trades and the money alone decide', () => {
+  const { untilMs } = sum,
+    day = 86_400_000;
+  const trade = (atMs: number) => ({
+    id: String(atMs),
+    coin: 'BTC',
+    side: 'buy' as const,
+    price: '1',
+    size: '1',
+    before: '0',
+    fee: '0',
+    atMs,
+  });
+  const reading = (more: Partial<AccountReading>): AccountReading => ({
+    knownFromMs: null,
+    role: 'account',
+    fills: [trade(untilMs - 80 * day), trade(untilMs - day)],
+    open: [],
+    funding: [],
+    worth: [{ atMs: untilMs - 100 * day, worth: '1000', made: '0' }],
+    moves: [],
+    ...more,
+  });
+  const why = (more: Partial<AccountReading>) => settledAnswer(reading(more), terms, sum)?.cannot ?? null;
+  expect(why({})).toBeNull();
+  const busy = { knownFromMs: untilMs + 60_000, fills: [trade(untilMs + 120_000), trade(untilMs + 180_000)] };
+  expect(why(busy)).toBe('too_little_known');
+  expect(soFarOf(reading(busy), sum)).toMatchObject({ trades: 2, markets: 1, lastTradeAt: new Date(untilMs + 180_000).toISOString() });
+  expect(why({ knownFromMs: untilMs - 13 * day })).toBe('too_little_known');
+  expect(why({ knownFromMs: untilMs - 14 * day })).toBeNull();
+  expect(why({ fills: [trade(untilMs - 91 * day)] })).toBe('no_trades');
+  expect(why({ worth: [] })).toBe('no_worth');
+  expect(why({ fills: [], worth: [] })).toBe('never_used');
+  expect(why({ role: 'trading key' })).toBe('trading_key');
 });

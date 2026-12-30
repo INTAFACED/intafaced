@@ -113,7 +113,12 @@ export function Finds({
       },
       visit: (v, to, looking) => {
         if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
-        else if (v.market) to(coinOf(plug, v.market));
+        else if (v.room === 'lab') {
+          if (looking) return;
+          field.current?.blur();
+          clear();
+          house.current.leave?.(v);
+        } else if (v.market) to(coinOf(plug, v.market));
         else if (looking && v.room !== 'money' && v.room !== 'activity' && v.room !== 'markets') return;
         else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
         else if (v.room === 'money') to(v.part === 'safe' ? { k: 'money' } : { k: 'worth' });

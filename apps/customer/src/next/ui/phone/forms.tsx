@@ -207,6 +207,7 @@ export function Amount({
   unit,
   share,
   pick,
+  fills,
   shares = SHARES,
   means,
   wrong,
@@ -219,7 +220,8 @@ export function Amount({
   set(t: string): void;
   unit: string;
   share: string | null;
-  pick(s: string | null): void;
+  pick(s: string | null, word?: string): void;
+  /** Its picks are amounts, and `pick` writes them in the field: the word of the one that stands there, or null. */ fills?: string | null;
   shares?: readonly (readonly [string, string])[];
   means?: string | null;
   wrong?: string | null;
@@ -260,12 +262,12 @@ export function Amount({
           <button
             key={w}
             type="button"
-            aria-pressed={share === v}
+            aria-pressed={fills === undefined ? share === v : fills === w}
             aria-label={`${w}, ${label.toLowerCase()}`}
             onClick={() => {
               tick(4);
-              pick(v);
-              set('');
+              pick(v, w);
+              if (fills === undefined) set('');
               ref.current?.blur();
             }}
           >
@@ -277,7 +279,7 @@ export function Amount({
   );
 }
 /** `near`: the chips are distances from a price that moves, so the chosen one stays marked while it does. */
-const Chips = ({
+export const Chips = ({
   of,
   on,
   set,
@@ -1597,7 +1599,9 @@ export function MarginForm({
     adds = f.way === 'add',
     then = ends.after ?? ends.now,
     line = then.at,
-    [touched, touch] = useState(!!amount);
+    [touched, touch] = useState(!!amount),
+    // By its word: what a pick comes to moves with the price, and the amount in the field stays as it was pressed.
+    [picked, choose] = useState<{ word: string; amount: string } | null>(null);
   const lines = useMemo<readonly Mark[]>(
     () => [...all, ...(line ? [{ price: line, word: 'Liquidation', kind: 'new' as const }] : [])],
     [all, line],
@@ -1643,7 +1647,9 @@ export function MarginForm({
             f.set(t);
           }}
           share={null}
-          pick={(x) => {
+          fills={picked && picked.amount === f.text ? picked.word : null}
+          pick={(x, word) => {
+            choose(x && word ? { word, amount: x } : null);
             if (!x) return;
             touch(true);
             f.set(x);

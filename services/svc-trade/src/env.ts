@@ -109,6 +109,9 @@ const schema = serviceEnvSchema
       TRADE_STRATEGY_MAX_ORDER_NOTIONAL: z.string().default(''),
       /** Where our strategy lab answers. Blank: no run takes over a test, because nobody could say whether it stood real costs. */
       TRADE_LAB_URL: z.union([z.literal(''), z.string().url()]).default(''),
+      /** Where orders in a person's own wallet and payments between people are asked about when they stop everything. Blank: that service doesn't run beside this one. */
+      TRADE_ONCHAIN_DESK_URL: z.union([z.literal(''), z.string().url()]).default(''),
+      TRADE_PERSONAL_PAY_URL: z.union([z.literal(''), z.string().url()]).default(''),
       IDENTITY_ADMISSION_SECRET: z.string().default(''),
 
       NOTIFY_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),

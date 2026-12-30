@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { CowOrderWire, Step, WalletView } from '@intafaced/onchain-desk-contract';
 import { partial } from '@intafaced/service-kit/testing';
-import { decodeFunctionData, encodeFunctionData, toHex, type Address, type Hex } from 'viem';
+import { placesRepeat, placesStop, wrongIn, type Act } from '@intafaced/onchain-desk-contract/signed';
+import { decodeFunctionData, encodeFunctionData, parseUnits, toHex, type Address, type Hex } from 'viem';
 import type { App } from '../../src/app.js';
 import type { Chain } from '../../src/chain/chain.js';
 import { COW, TOKENS, type Token } from '../../src/chain/network.js';
@@ -11,11 +12,12 @@ import { SETTLEMENT_ABI, TOKEN_ABI } from '../../src/cow/abi.js';
 import { askDoubtful, finalAnswered, follows, matchTrades, scanOnce, writeOffer } from '../../src/chain/scanner.js';
 import type { OrderBook, PlacedOrder } from '../../src/cow/order-book.js';
 import { orderUid } from '../../src/cow/order.js';
-import { encodeRepeat, encodeStop, readTerms, throughAccount, type Call, type PlanParams } from '../../src/cow/plan.js';
+import { encodeRepeat, encodeStop, readTerms, STOP_ORDER, throughAccount, type Call, type PlanParams } from '../../src/cow/plan.js';
 import { draftRepeat, draftStop, readWallet, setApprovals, stopPlan, withdraw } from '../../src/domain/plans.js';
 import { chainUnavailable, Refusal } from '../../src/errors.js';
 import { Relay, type RelayedPlan } from '../../src/relay/relay.js';
 import { openDatabase, type Sql } from '../../src/store/db.js';
+import { COW_STOP, cowStop } from '../support/cow-stop.js';
 import { ownDatabase } from '../support/database.js';
 import { MAX_OPEN_FOR, MAX_TOLERANCE_BPS, MemoryChain, REPEAT } from './memory-chain.js';
 
@@ -39,7 +41,16 @@ export async function migrated(beside: string): Promise<Sql> {
 }
 
 /** What another app, a false page or a person by hand can put into the same order account, and this desk could never have made. */
-export const FOREIGN = ['many parts', 'absurd tolerance', 'in pieces', 'buying', 'pays a stranger', 'another feed', 'rubbish'] as const;
+export const FOREIGN = [
+  'many parts',
+  'absurd tolerance',
+  'in pieces',
+  'buying',
+  'pays a stranger',
+  'more than it is worth',
+  'another feed',
+  'rubbish',
+] as const;
 export function foreign(
   kind: (typeof FOREIGN)[number],
   who: { wallet: Address; stranger: Address },
@@ -57,27 +68,27 @@ export function foreign(
     appData: word,
   };
   const times = { parts: 2, firstAt: now + 200, every: 900, openFor: 900, toleranceBps: 300 };
-  const stop = {
-    sellToken: WETH.address,
-    buyToken: USDC.address,
+  const cows = {
+    receiver: who.wallet,
     sellAmount: eth(1),
     buyAmount: usdc(strike * 0.9),
-    appData: word,
-    receiver: who.wallet,
-    isSellOrder: true,
-    isPartiallyFillable: false,
     validTo: now + 7_200,
-    sellTokenPriceOracle: WETH.feed,
-    buyTokenPriceOracle: USDC.feed,
     strike: eth(strike),
-    maxTimeSinceLastOracleUpdate: 90_000n,
+    appData: word,
+  };
+  const ours = {
+    sellToken: WETH.address,
+    buyToken: USDC.address,
+    receiver: who.wallet,
+    sellAmount: eth(1),
+    leastAmount: usdc(strike * 0.9),
+    trigger: eth(strike),
+    validTo: now + 7_200,
+    appData: word,
   };
   const repeated = (change: object) => ({ handler: REPEAT, salt: word, staticInput: encodeRepeat({ ...repeat, ...times, ...change }) });
-  const stopped = (change: object) => ({
-    handler: lower(COW.stopOrder.address),
-    salt: word,
-    staticInput: encodeStop({ ...stop, ...change }),
-  });
+  const stopped = (change: object) => ({ handler: COW_STOP, salt: word, staticInput: cowStop({ ...cows, ...change }) });
+  const byOurs = (change: object) => ({ handler: STOP_ORDER, salt: word, staticInput: encodeStop({ ...ours, ...change }) });
   switch (kind) {
     case 'many parts':
       return repeated({ parts: 1_001 });
@@ -88,14 +99,15 @@ export function foreign(
     case 'buying':
       return stopped({ isSellOrder: false });
     case 'pays a stranger':
-      return stopped({ receiver: who.stranger });
+      return byOurs({ receiver: who.stranger });
+    case 'more than it is worth':
+      return byOurs({ leastAmount: usdc(strike) + 1n });
     case 'another feed':
       return stopped({ sellTokenPriceOracle: USDC.feed });
     case 'rubbish':
       return { handler: '0x000000000000000000000000000000000000dead', salt: word, staticInput: '0x1234' };
   }
 }
-const lower = (text: Address): Address => text.toLowerCase() as Address;
 
 /** The owner makes one order impossible, from the account that owns it. */
 export const invalidate = (uid: Hex): Call => ({
@@ -154,6 +166,7 @@ export class MemoryDesk {
       settings: {
         fee: { bps: 10, recipient: '0x00000000000000000000000000000000000000fe', label: 'TEST' },
         repeat: LIMITS,
+        stops: true,
         repeatOrders: [LIMITS],
         maxOffMarketBps: 500,
         confirmations: 2,
@@ -228,13 +241,69 @@ export class MemoryDesk {
   }
 
   view = (wallet: Address): Promise<WalletView> => readWallet(this.app, wallet);
+  /**
+   * The screen opens every step and refuses what it doesn't know, down to the last byte. So whatever this desk drafts has to pass there, or
+   * nobody could order or end anything any more. Every random story goes through here.
+   */
+  private async opened<T extends { readonly steps: Step[] }>(
+    wallet: Address,
+    draft: Promise<T>,
+    act: (is: T, view: WalletView) => Act | null,
+  ): Promise<T> {
+    const made = await draft;
+    const view = await this.view(wallet).catch(() => null);
+    const agreed = view === null || view.late ? null : act(made, view);
+    const wrong = agreed && view && wrongIn(made.steps, agreed, { wallet, view });
+    if (wrong) throw new Error(`the screen would refuse this step as ${wrong}: ${JSON.stringify(made.steps)}`);
+    return made;
+  }
   repeat = (input: Omit<Parameters<typeof draftRepeat>[1], 'sellToken' | 'buyToken'>) =>
-    draftRepeat(this.app, { sellToken: USDC.address, buyToken: WETH.address, ...input });
+    this.opened(input.wallet, draftRepeat(this.app, { sellToken: USDC.address, buyToken: WETH.address, ...input }), (made) =>
+      placesRepeat({
+        id: made.planId,
+        fee: this.app.settings.fee,
+        terms: {
+          sellToken: USDC.address,
+          buyToken: WETH.address,
+          receiver: input.wallet,
+          sellPerPart: parseUnits(input.sellPerPart, USDC.decimals),
+          leastPerPart: parseUnits(made.leastPerPart, WETH.decimals),
+          parts: input.parts,
+          firstAt: made.firstAt,
+          every: input.everySeconds,
+          openFor: input.openForSeconds,
+          toleranceBps: input.toleranceBps,
+        },
+      }),
+    );
   stop = (input: Omit<Parameters<typeof draftStop>[1], 'sellToken' | 'buyToken'>) =>
-    draftStop(this.app, { sellToken: WETH.address, buyToken: USDC.address, ...input });
-  end = (wallet: Address, id: string) => stopPlan(this.app, { id, walletText: wallet });
-  approvals = (wallet: Address) => setApprovals(this.app, wallet, { to: 'needed' });
-  home = (wallet: Address, othersAreDone = false) => withdraw(this.app, wallet, { othersAreDone });
+    this.opened(input.wallet, draftStop(this.app, { sellToken: WETH.address, buyToken: USDC.address, ...input }), (made) =>
+      placesStop({
+        id: made.planId,
+        fee: this.app.settings.fee,
+        terms: {
+          sellToken: WETH.address,
+          buyToken: USDC.address,
+          receiver: input.wallet,
+          sellAmount: parseUnits(input.sellAmount, WETH.decimals),
+          leastAmount: parseUnits(made.terms.atLeast, USDC.decimals),
+          trigger: parseUnits(input.trigger, 18),
+          validTo: made.terms.endsAt,
+        },
+      }),
+    );
+  end = (wallet: Address, id: string) => {
+    const draft = stopPlan(this.app, { id, walletText: wallet });
+    return this.opened(wallet, draft, (_, view) => {
+      const plans = view.plans.filter((p) => p.id === id);
+      // One that another app made is ended by the service too, but the screen doesn't offer that yet.
+      return plans.length > 0 ? { does: 'end', plans } : null;
+    });
+  };
+  approvals = (wallet: Address, to: 'needed' | 'nothing' = 'needed') =>
+    this.opened(wallet, setApprovals(this.app, wallet, { to }), () => ({ does: 'allow', to }));
+  home = (wallet: Address, othersAreDone = false) =>
+    this.opened(wallet, withdraw(this.app, wallet, { othersAreDone }), () => ({ does: 'bring home' }));
 
   /** What the page asks just before it sends a step. */
   async holds({ onlyIf }: Step): Promise<boolean> {

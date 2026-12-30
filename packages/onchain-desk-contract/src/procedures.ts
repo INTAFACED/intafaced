@@ -369,7 +369,7 @@ export const REPEAT_DRAFT = defineProcedure({
 
 /**
  * The transactions that place a stop: once the Chainlink price is at the trigger, it sells everything or nothing. No guarantee: when the
- * price jumps below the least amount, or nobody takes it, it does not sell.
+ * price jumps below the least amount, nobody takes it, or Chainlink has no fresh price of one of the two, it does not sell.
  */
 export const STOP_DRAFT = defineProcedure({
   name: 'onchain_desk.plans.draft_stop',
@@ -378,7 +378,7 @@ export const STOP_DRAFT = defineProcedure({
   method: 'POST',
   path: '/v1/plans/stop',
   access,
-  refusals: PLAN,
+  refusals: { ...PLAN, 'onchain_desk.stop_unavailable': 'SERVICE_UNAVAILABLE' },
   input: z.object({
     wallet: addressSchema,
     sellToken: addressSchema,

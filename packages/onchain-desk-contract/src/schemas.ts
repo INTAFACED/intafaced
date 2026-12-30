@@ -99,7 +99,8 @@ export const deskSchema = z.object({
     composable: addressSchema,
     poller: addressSchema,
     accounts: addressSchema,
-    stopOrder: addressSchema,
+    /** Ours. Null where it doesn't stand yet: then no such order can be made. */
+    stopOrder: addressSchema.nullable(),
     repeatOrder: addressSchema.nullable(),
   }),
   limits: z.object({
@@ -208,6 +209,8 @@ export type PartView = z.infer<typeof partSchema>;
 export const planStateSchema = z.enum(['active', 'settling', 'stopped', 'finished']);
 export const planSchema = z.object({
   id: hashSchema,
+  /** Under this number CoW's contract fetches its money from the wallet. Null: it fetches nothing for it. */
+  schedule: hashSchema.nullable(),
   kind: planKindSchema,
   wallet: addressSchema,
   account: addressSchema,

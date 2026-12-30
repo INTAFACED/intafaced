@@ -547,6 +547,7 @@ export function planView(plan: Plan, note: string | null): PlanView {
   const shown = plan.canTrade || over ? parts : parts.filter((p) => isOver(p) || p.funded);
   return {
     id: plan.id,
+    schedule: plan.schedule,
     kind: terms.kind,
     wallet: getAddress(plan.wallet),
     account: getAddress(plan.account),
@@ -554,8 +555,8 @@ export function planView(plan: Plan, note: string | null): PlanView {
     buyToken: plan.buy.address,
     sellPerPart: wire(plan.sell, plan.perPart),
     toleranceBps: terms.kind === 'repeat' ? terms.toleranceBps : null,
-    trigger: terms.kind === 'stop' ? wire({ decimals: 18 }, terms.strike) : null,
-    atLeast: wire(plan.buy, terms.kind === 'stop' ? terms.buyAmount : terms.leastPerPart),
+    trigger: terms.kind === 'stop' ? wire({ decimals: 18 }, terms.trigger) : null,
+    atLeast: wire(plan.buy, terms.kind === 'stop' ? terms.leastAmount : terms.leastPerPart),
     endsAt: must(parts.at(-1), 'the last part').to,
     feeBps: feeIn(plan.document),
     state: plan.canTrade

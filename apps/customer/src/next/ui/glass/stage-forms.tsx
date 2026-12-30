@@ -582,11 +582,15 @@ export function SwapForm({
   way: first,
   amount,
   at,
+  pick,
+  turned,
 }: {
   id: string;
   way: 'buy' | 'sell';
   amount?: string;
   /** The price it waits for, when a sentence said one. */ at?: Dec;
+  /** Where the money comes from, when their own wallet can trade this coin too: then this form is about trading alone. */ pick?: ReactNode;
+  turned?: (way: 'buy' | 'sell') => void;
 }): JSX.Element {
   const plug = usePlug(),
     a = useAsset(id),
@@ -601,7 +605,7 @@ export function SwapForm({
     was = useRef(wallet);
   if (wallet) was.current = true;
   const [asked, ask, back] = useAsk<Draft | SaleAsk>(),
-    sale = way === 'sell' && !!plug.money?.sale && was.current && from === 'wallet',
+    sale = !pick && way === 'sell' && !!plug.money?.sale && was.current && from === 'wallet',
     typed = first === way && amount ? { amount } : {};
   const head = (
     <Head
@@ -629,7 +633,10 @@ export function SwapForm({
             ['sell', 'Sell'],
           ]}
           on={way}
-          set={turn}
+          set={(to) => {
+            turn(to);
+            turned?.(to);
+          }}
         />
       ) : (
         <b>Buy {sym}</b>
@@ -642,6 +649,7 @@ export function SwapForm({
       review={!asked ? null : 'do' in asked ? <Review draft={asked} back={back} /> : <ReviewSale ask={asked} back={back} />}
     >
       {head}
+      {pick}
       {sale ? (
         <Sell key="wallet" id={id} ask={ask} {...typed} />
       ) : (

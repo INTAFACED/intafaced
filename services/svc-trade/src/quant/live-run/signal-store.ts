@@ -9,6 +9,8 @@ import type { LiveOrderKind, LiveOrderState, LiveRunEndReason, LiveRunState } fr
 export const RAISE_WAITS_MS = 24 * 60 * 60 * 1000;
 /** Figures older than this decide nothing: they are read again. */
 const FIGURES_LAST_MS = 3_000;
+/** How many changes of what was held the lab takes with one question. */
+const MOST_CHANGES = 2_000;
 
 export type Target = 'long' | 'short' | 'flat';
 
@@ -117,6 +119,7 @@ const SignalRow = z.object({
   acted_at: z.date().nullable(),
   outcome: z.string().nullable(),
 });
+const HeldRow = z.object({ at: z.date(), is_held: z.enum(['long', 'short', 'flat']) });
 const PersonRow = z.object({ revision: z.string(), reached_at: z.date().nullable() });
 const OrderRow = z.object({
   user_id: z.string(),
@@ -255,6 +258,19 @@ export class SignalStore {
     return rows[0] ? termsOf(rows[0]) : null;
   }
 
+  /** The strategy as it was tested. Written once, before anything trades: what a run follows never changes under it. */
+  async keepStrategy({ userId, runId }: RunKey, strategy: unknown): Promise<void> {
+    await this.sql`
+      UPDATE trade.quant_signal_runs SET strategy = ${JSON.stringify(strategy)}::text::jsonb
+      WHERE user_id = ${userId} AND run_id = ${runId} AND source = 'strategy' AND strategy IS NULL`;
+  }
+
+  async strategy({ userId, runId }: RunKey): Promise<unknown> {
+    const rows = await this.sql<{ strategy: unknown }[]>`
+      SELECT strategy FROM trade.quant_signal_runs WHERE user_id = ${userId} AND run_id = ${runId}`;
+    return rows[0]?.strategy ?? null;
+  }
+
   /** What its account had made before the run began. Written once. */
   async noteBaseline({ userId, runId }: RunKey, baseline: Amount): Promise<void> {
     await this.sql`
@@ -374,15 +390,20 @@ export class SignalStore {
 
   // The signals
 
-  /** The first word about a candle counts. */
+  /**
+   * The first word about a candle counts. `held`: what was held when the strategy was asked. Where it wants to go on with just that, there is
+   * nothing to do: a stop that is hit a moment later stays hit, and nothing is opened again before the next candle.
+   */
   async putSignal(
     { userId, runId }: RunKey,
-    { candle, target }: Pick<RunSignal, 'candle' | 'target'>,
+    { candle, target, held = null }: Pick<RunSignal, 'candle' | 'target'> & { readonly held?: Target | null },
     now: Date,
   ): Promise<'new' | 'same' | 'different'> {
+    const stays = held === target;
     const made = await this.sql`
-      INSERT INTO trade.quant_run_signals (user_id, run_id, candle, target, received_at)
-      VALUES (${userId}, ${runId}, ${candle}, ${target}, ${now}) ON CONFLICT DO NOTHING RETURNING candle`;
+      INSERT INTO trade.quant_run_signals (user_id, run_id, candle, target, received_at, side_then, acted_at, outcome)
+      VALUES (${userId}, ${runId}, ${candle}, ${target}, ${now}, ${held}, ${stays ? now : null}, ${stays ? (target === 'flat' ? 'flat' : 'held') : null})
+      ON CONFLICT DO NOTHING RETURNING candle`;
     if (made.length > 0) return 'new';
     const rows = await this.sql<{ target: string }[]>`
       SELECT target FROM trade.quant_run_signals WHERE user_id = ${userId} AND run_id = ${runId} AND candle = ${candle}`;
@@ -403,6 +424,22 @@ export class SignalStore {
       SELECT candle, target, received_at, acted_at, outcome FROM trade.quant_run_signals
       WHERE user_id = ${userId} AND run_id = ${runId} ORDER BY candle DESC LIMIT ${most}`;
     return SignalRow.array().parse(rows).map(signalOf);
+  }
+
+  /** What was held at the closes before this one, the oldest first, and only where it changed. */
+  async heldBefore(
+    { userId, runId }: RunKey,
+    { until, from }: { readonly until: Date; readonly from: Date },
+  ): Promise<readonly { readonly at: Date; readonly is: Target }[]> {
+    const rows = await this.sql`
+      SELECT at, is_held FROM (
+        SELECT candle AS at, side_then AS is_held, lag(side_then) OVER (ORDER BY candle) AS was FROM trade.quant_run_signals
+        WHERE user_id = ${userId} AND run_id = ${runId} AND side_then IS NOT NULL AND candle >= ${from} AND candle < ${until}
+      ) s WHERE was IS DISTINCT FROM is_held ORDER BY at DESC LIMIT ${MOST_CHANGES}`;
+    return HeldRow.array()
+      .parse(rows)
+      .map((one) => ({ at: one.at, is: one.is_held }))
+      .toReversed();
   }
 
   /** Why signals led to nothing, each reason once. */

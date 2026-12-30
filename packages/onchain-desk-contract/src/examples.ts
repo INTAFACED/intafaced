@@ -1,3 +1,4 @@
+import { NETWORK } from './network.js';
 import type {
   ActingView,
   DeskView,
@@ -31,19 +32,8 @@ const desk: DeskView = {
   chainId: 11_155_111,
   testnet: true,
   fee: { bps: 2, recipient: '0x14dC79964da2C08b23698B3D3cc7Ca32193d9955', label: 'Our fee' },
-  tokens: [
-    { symbol: 'USDC', address: USDC, decimals: 6, feed: '0xA2F78ab2355fe2f984D808B5CeE7FD0A93D5270E', maxPriceAge: 90_000 },
-    { symbol: 'WETH', address: WETH, decimals: 18, feed: '0x694AA1769357215DE4FAC081bf1f309aDC325306', maxPriceAge: 7_200 },
-  ],
-  contracts: {
-    settlement: '0x9008D19f58AAbD9eD0D60971565AA8510560ab41',
-    vaultRelayer: '0xC92E8bdf79f0507f65a392b0ab4667716BFE0110',
-    composable: '0xfdaFc9d1902f4e0b84f65F49f244b32b31013b74',
-    poller: '0xd8088f0d57dB91AC6404FB3a9723A890100a6bB3',
-    accounts: '0x221c28Ec177CF7da6f837DfD0052Ba8F265Fb4CA',
-    stopOrder: '0x412c36e5011CD2517016D243a2dfB37f73A242E7',
-    repeatOrder: '0x7a2088a1bFc9d81c55368AE168C2C02570cB814F',
-  },
+  tokens: [...NETWORK.tokens],
+  contracts: { ...NETWORK.cow, ...NETWORK.ours },
   limits: { maxOffMarketBps: 500, maxToleranceBps: 500, maxOpenForSeconds: HOUR, maxParts: 1_000 },
   head: { block: '412', time: NOW },
   countedTo: '411',
@@ -145,6 +135,7 @@ const refused = over('a2', { state: 'refused', note: 'CoW refused it: Insufficie
 const FIRST = NOW - WEEK - 1_200;
 /** 100 USDC each week, twelve times. The first part traded, the second is open now. */
 const weekly: PlanView = {
+  schedule: hash('1a'),
   id: hash('11'),
   kind: 'repeat',
   wallet: WALLET,
@@ -197,6 +188,7 @@ const weeklyEndedNow: PlanView = {
 
 const waiting: PlanView['parts'][number] = { number: 1, from: 0, to: NOW + 4 * WEEK, state: 'open', funded: false, fill: null };
 const stop: PlanView = {
+  schedule: hash('2a'),
   id: hash('21'),
   kind: 'stop',
   wallet: WALLET,

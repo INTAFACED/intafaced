@@ -27,7 +27,8 @@ import type { Standing } from '../../../plug/person';
 import type { Rules } from '../../../plug/rest';
 import { SEEN } from '../../columns/meant';
 import { DeskEvents, type DeskEventState, Engine, Shell, useDeskEvents } from '../core';
-import { TicketLink } from '../Link';
+import { TicketLink, useLink } from '../Link';
+import { FirstSteps } from '../FirstTrade';
 import { openVeil } from '../../../base/veil';
 import { useAcceptedMargins } from '../margins';
 import { DeskKeys } from '../Workspace';
@@ -98,6 +99,7 @@ beforeEach(() => {
   set = undefined;
   kept = new Map();
   rules = {};
+  left = {};
   refuses = () => false;
   copies = 1;
   review.mockClear();
@@ -232,6 +234,69 @@ const typeIntoFocus = (value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
+
+// The chart needs a valid proposal. What fits only needs the side of the ticket beside it.
+test.each([false, true])('What fits keeps the chosen side through edits, permission pending = %s', async (blocked) => {
+  left = {
+    watchlist: Object.assign(live([market.id]), { set: vi.fn() }),
+    quotes: live({}),
+    ...(blocked ? { who: live(partial<Who>({ as: 'person', blocked: 'Permission needed' })) } : {}),
+  };
+  const render = await showTicket();
+  let read!: ReturnType<typeof useLink>['read'];
+  function Observe() {
+    read = useLink().read;
+    return null;
+  }
+  const panels = (first = true, second = false) =>
+    render(
+      {},
+      <>
+        <Activity mode={first ? 'visible' : 'hidden'}>
+          <Ticket m={market} />
+        </Activity>
+        {second && <Ticket m={market} />}
+        <Observe />
+        <FirstSteps orders={false} />
+      </>,
+    );
+  await panels();
+  const how = () => document.querySelector('.fits .fitHow')?.textContent;
+  const button = () => document.querySelector<HTMLButtonElement>('.fits button[aria-label]')!;
+  expect(how()).toContain('1× long');
+  await act(async () => box().focus());
+  await typeIntoFocus('300');
+  await press('Sell / Short');
+  expect(how()).toContain('$500.00 · 1× short');
+  expect(button().getAttribute('aria-label')).toBe('Try X short at 1×');
+  if (blocked) expect(read()).toBeNull();
+  else expect(read()?.draft).toMatchObject({ side: 'short', size: { amount: '300' } });
+  await act(async () => button().click());
+  expect(prepare).toHaveBeenCalledWith({
+    market: market.id,
+    action: 'Try trade',
+    example: { side: 'short', amount: '500', unit: 'quote', leverage: '1', stop: '102' },
+  });
+  expect(box().value).toBe('300');
+  asked.length = 0;
+  await act(async () => box().focus());
+  await typeIntoFocus('301');
+  await typeIntoFocus('');
+  expect(how()).toContain('1× short');
+  expect(read()).toBeNull();
+  expect(asked.some((d) => d.do === 'open' && d.size.amount === '500')).toBe(false);
+  await panels(true, true);
+  expect(button()).toBeNull();
+  expect(document.body.textContent).toContain('Show a single X ticket');
+  await panels(false, true);
+  expect(how()).toContain('1× long');
+  await panels();
+  expect(how()).toContain('1× short');
+  await press('Buy / Long');
+  expect(how()).toContain('1× long');
+  expect(review).not.toHaveBeenCalled();
+  expect(sendToExchange).not.toHaveBeenCalled();
+});
 
 // Catches: the last permission arrives on a quiet market and the ticket waits for another tick to enable Review.
 test('a preview update rechecks the ticket without a price change and never grants permission by itself', async () => {
@@ -618,6 +683,36 @@ test.each([
   expect(lines).toEqual([words]);
 });
 
+test.each(['USDC', 'X', '% max'])('the 50% button always sizes order value from available funds, even after %s', async (unit) => {
+  left = { account: live({ ...account, free: '10004.88' }) };
+  await showTicket();
+  if (unit !== 'USDC') await slideTo(unit);
+  expect(document.body.textContent).toContain('% of available USDC as order value');
+  await press('50%');
+  expect(sizeIn().textContent).toBe('USDC');
+  expect(box().value).toBe('5002.44');
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'quote', amount: '5002.44' });
+  expect(sendToExchange).not.toHaveBeenCalled();
+});
+
+test('a typed percentage follows the chosen basis and Max always freezes the same quote amount', async () => {
+  await showTicket();
+  await act(async () => box().focus());
+  await typeIntoFocus('50%');
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'quote', amount: '500' });
+  await slideTo('% max');
+  await typeIntoFocus('50%');
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'free', amount: '0.5' });
+  await press('Max');
+  expect(sizeIn().textContent).toBe('USDC');
+  expect(box().value).toBe('497.24');
+  await slideTo('Risk');
+  await typeIntoFocus('1%');
+  expect(box().value).toBe('12.34');
+});
 test('the ticket asks for exactly what was typed, and Max and a risk are never rounded up', async () => {
   await showTicket();
   await act(async () => {
@@ -1330,7 +1425,7 @@ test('a click leaves the units open for a second click, and a press elsewhere pu
   await showTicket();
   await pointer('pointerdown', sizeIn());
   await pointer('pointerup', sizeIn());
-  expect(units().map((one) => one.textContent)).toEqual(['USDC', 'X', '% free', 'Risk']);
+  expect(units().map((one) => one.textContent)).toEqual(['USDC', 'X', '% max', 'Risk']);
   expect(sizeIn().getAttribute('aria-expanded')).toBe('true');
   await pointer('pointerdown', document.body);
   expect(units()).toEqual([]);

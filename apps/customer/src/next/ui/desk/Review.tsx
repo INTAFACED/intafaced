@@ -819,7 +819,7 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
   const p = usePlug(),
     positions = useFeed(p.positions),
     orders = useFeed(p.orders);
-  useHeard([told]);
+  useHeard(p, [told]);
   const pos = positions.is === 'known' && positions.at >= told.at ? positions.value.find((r) => r.market === told.market) : undefined,
     status = pos && coverage(pos);
   const bare =
@@ -1335,7 +1335,10 @@ function Cleared({
   // A close without an answer hears its end here too, each for itself: the exchange is asked until it knows.
   const endOf = (r: NonNullable<typeof out.parts>[number]) =>
     r.state === 'unanswered' ? told?.find((t) => t.market === r.market && t.at >= since) : undefined;
-  useHeard(out.parts!.flatMap((r) => endOf(r) ?? []));
+  useHeard(
+    p,
+    out.parts!.flatMap((r) => endOf(r) ?? []),
+  );
   const parts = out.parts!.map((r) => {
     const end = endOf(r);
     if (!end) return r;

@@ -297,6 +297,13 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   // A ladder that can't be placed at these prices keeps its lines, so that a hand can pull them back.
   const { stopTo: moveStop, enableTarget, targetTo, kindTo, limitTo, fromTo, toTo } = t,
     wrong = t.ladder && t.turnedDown ? null : t.issue;
+  // An incomplete amount or a pending permission hides the chart proposal, not the side button.
+  // Hidden Activity tabs unregister until they are shown again.
+  const studyLeverage = t.p.fits && opens && v && !wrong ? (opens.leverage ?? '1') : '1';
+  useLayoutEffect(
+    () => (selected ? undefined : link.showTicket({ market: m.id, side, leverage: studyLeverage })),
+    [link, m.id, selected, side, studyLeverage],
+  );
   const linkKey =
     opens && v && !wrong
       ? JSON.stringify([
@@ -363,10 +370,11 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     });
   }
   const byRisk = byLoss || (!selected && t.unit === 'risk');
+  const futuresSize = !selected && !t.ladder && m.kind === 'perp';
   const sizeUnits = [
     { unit: 'quote', words: m.quote },
     { unit: 'base', words: m.base },
-    { unit: 'percent', words: '% free' },
+    { unit: 'percent', words: futuresSize ? '% max' : '% free' },
     ...(t.offerLoss || byLoss
       ? [{ unit: 'loss', words: 'Loss' } as const]
       : m.kind === 'perp'
@@ -503,6 +511,14 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     if (!instruction || instruction.market !== m.id || instruction === carried.current || t.p.mode === 'watching') return;
     carried.current = instruction;
     const { action, example } = instruction;
+    if (instruction.ticket && instruction.ticket !== form.current?.closest<HTMLElement>('[data-box]')?.dataset.box) return;
+    // A market change can bring a second ticket into view between the key and this layout effect.
+    const { matching } = visibleTickets(m.id);
+    if (matching.length > 1) {
+      if (matching[0] === form.current) tell(`Choose the ${called(m.id)} ticket you want to edit.`, false, 'ticket');
+      return;
+    }
+    if (matching.length && matching[0] !== form.current) return;
     if (example) {
       t.reduceTo(false);
       t.sideChange(example.side);
@@ -517,18 +533,11 @@ function OrderTicket({ m, orderLine }: TicketProps) {
       t.targetTo(null);
       return;
     }
-    if (instruction.ticket && instruction.ticket !== form.current?.closest<HTMLElement>('[data-box]')?.dataset.box) return;
-    // A market change can bring a second ticket into view between the key and this layout effect.
-    const { matching } = visibleTickets(m.id);
-    if (matching.length > 1) {
-      if (matching[0] === form.current) tell(`Choose the ${called(m.id)} ticket you want to edit.`, false, 'ticket');
-      return;
-    }
-    if (matching.length && matching[0] !== form.current) return;
-    if (action.startsWith('Size ')) t.setPct(div(action.slice(5, -1), '100', 'half-up'));
-    else if (action === 'Focus size') focusSize(form.current);
+    if (action.startsWith('Size ')) {
+      if (byRisk) tell('Choose a risk percentage under Size.', false, 'ticket');
+      else t.setPct(div(action.slice(5, -1), '100', 'half-up'));
+    } else if (action === 'Focus size') focusSize(form.current);
     else {
-      if (t.selected) t.sizeTo(null);
       t.reduceTo(false);
       t.ladderTo(false);
       t.sideChange(action.startsWith('Buy') ? 'long' : 'short');
@@ -539,7 +548,13 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   useLayoutEffect(() => carryOut(), [instruction, m.id]);
   const booked = useRef<typeof limit>(t.heard?.limit ?? null);
   useLayoutEffect(() => {
-    if (limit && limit !== booked.current && limit.market === m.id && t.kind === 'limit' && t.ref === limit.price) {
+    if (!limit || limit === booked.current || limit.market !== m.id) return;
+    // A refused price can equal an end of the ladder. It must never select Size, even after leaving the ladder.
+    if (t.ladder) {
+      booked.current = limit;
+      return;
+    }
+    if (t.kind === 'limit' && t.ref === limit.price) {
       // Each click, even at the same price, sends the next digit to Size before it can be a percentage shortcut.
       booked.current = limit;
       focusSize(form.current);
@@ -660,7 +675,6 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               onClick={() => {
                 t.reduceTo(false);
                 t.sideChange(s);
-                if (selected) t.sizeTo(null);
               }}
             >
               <Icon name="coin" />
@@ -761,6 +775,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             Details
           </button>
         )}
+        {futuresSize && (
+          <small>{byRisk ? 'Risk · % of equity' : '% of available ' + m.quote + ' as order value · Max with leverage'}</small>
+        )}
         {byRisk ? (
           <div className="chips">
             {(byLoss ? LOSS_SHARES : RISKS).map(([word, share]) => (
@@ -793,7 +810,19 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         ) : (
           <div className="chips">
             {t.options.sizes.map((s) => (
-              <button type="button" key={s} onClick={() => t.setPct(div(String(s), '100', 'half-up'))}>
+              <button
+                type="button"
+                key={s}
+                title={
+                  futuresSize
+                    ? s === 100
+                      ? 'Maximum order with leverage, after fees'
+                      : s + '% of available ' + m.quote + ' as order value'
+                    : undefined
+                }
+                disabled={futuresSize && s !== 100 && t.free == null}
+                onClick={() => t.setPct(div(String(s), '100', 'half-up'))}
+              >
                 {s === 100 ? 'Max' : s + '%'}
               </button>
             ))}
@@ -802,15 +831,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         <div className="toggles">
           {pos && (
             <label>
-              <input
-                type="checkbox"
-                checked={!!selected}
-                onChange={(e) => {
-                  t.reduceTo(e.target.checked);
-                  t.unitTo('quote');
-                  t.sizeTo(e.target.checked ? '50' : null);
-                }}
-              />
+              <input type="checkbox" checked={!!selected} onChange={(e) => t.reduceTo(e.target.checked)} />
               Reduce only
             </label>
           )}

@@ -58,8 +58,12 @@ export function strategyRunsRouter(door: StrategyDoor | null | undefined) {
     limits: mountRecord(STRATEGY_RUNS_LIMITS, ({ ctx, input }) => on().limits(ctx.principal, input.runId, input.limits), guards),
     newAlertKey: mountRecord(STRATEGY_RUNS_NEW_ALERT_KEY, ({ ctx, input }) => on().newAlertKey(ctx.principal, input.runId), guards),
     endAlertKey: mountRecord(STRATEGY_RUNS_END_ALERT_KEY, ({ ctx, input }) => on().endAlertKey(ctx.principal, input.runId), guards),
-    now: mountRecord(STRATEGY_RUNS_NOW, ({ ctx }) => on().now(ctx.principal), guards),
-    stopEverything: mountRecord(STRATEGY_RUNS_STOP_ALL, ({ ctx, input }) => on().stopEverything(ctx.principal, input.positions), guards),
+    now: mountRecord(STRATEGY_RUNS_NOW, ({ ctx }) => on().now(ctx.principal, forwardedPrincipalHeaders(ctx)), guards),
+    stopEverything: mountRecord(
+      STRATEGY_RUNS_STOP_ALL,
+      ({ ctx, input }) => on().stopEverything(ctx.principal, input.positions, forwardedPrincipalHeaders(ctx)),
+      guards,
+    ),
     bringBack: mountRecord(STRATEGY_RUNS_BRING_BACK, ({ ctx, input }) => on().bringBack(ctx.principal, input), guards),
   });
 }

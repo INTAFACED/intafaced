@@ -62,7 +62,7 @@ import { useSafeNote } from './alone.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { ownIn } from '../../base/own-in.ts';
 import { takeReview } from '../../base/warm-review.ts';
-import { leave, useHeard } from './left.ts';
+import { leftFor, useHeard } from './left.ts';
 import { keepTyped } from './typed.ts';
 import { askReview, useOn, useSlow, waitsWords } from './kept.ts';
 import { AGAIN, useAgainAfter } from './again.ts';
@@ -129,6 +129,7 @@ export function useReview<D, R extends { until: number; id: string }>(
   step: Step | undefined;
   awake: boolean;
   again(): void;
+  /** After a refusal: the page opened anew, so that what is held next was read next. */ afresh: Step | undefined;
 } {
   const plug = usePlug(),
     retired = useReviewChanged(plug, still) && !still,
@@ -229,6 +230,7 @@ export function useReview<D, R extends { until: number; id: string }>(
     step: retired ? (anew ? { words: 'Open a new review', start: async () => anew() } : undefined) : said ? (door ?? step) : undefined,
     awake: awake && good,
     again: () => next((n) => n + 1),
+    afresh: anew ? { words: 'Look at it again', start: async () => anew() } : undefined,
   };
 }
 /**
@@ -355,7 +357,8 @@ export function sendReviewed(
   onDone: (out: Outcome, rWords: string, d: Draft, times: { since: number; heard: number }) => void,
 ): void {
   tellPressed(r.draft);
-  const undo = undoOf(plug, r.draft),
+  const { leave } = leftFor(plug),
+    undo = undoOf(plug, r.draft),
     since = Date.now(),
     finish = (out: Outcome): void => {
       tellPressed(null);
@@ -657,7 +660,7 @@ export function useLost(
     ),
     waits = only ? false : !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
     all = !waits && told.length > 0;
-  useHeard(told);
+  useHeard(plug, told);
   return {
     all,
     told,
@@ -682,7 +685,7 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
     // A market that its review left out is in no part, only in the words of the press. So "every" is said of the trades that are open, not of the parts.
     every = clear && draft.do === 'close all' && !(draft.share && cmp(draft.share, '1') < 0) && open?.length === 0,
     several = !('market' in draft && draft.market);
-  useHeard(told);
+  useHeard(plug, told);
   return {
     told,
     clear,

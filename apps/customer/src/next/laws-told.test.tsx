@@ -2212,8 +2212,8 @@ const TRUE_NOW = `
 # came in → $2,814.40
 # can come out → $16.59
 # can go @ glass add → $717.17 | $6,543.21
-# can go @ glass home → $717.17
-# can go @ glass money → $717.17
+# can go @ glass home → $817.55 | $717.17
+# can go @ glass money → $817.55 | $717.17
 # can go @ glass people → $717.17 | $6,543.21
 # can go @ glass send → $717.17 | $6,543.21
 # can go @ glass shift → $717.17 | $6,543.21
@@ -2890,7 +2890,7 @@ For futures → $12,345.67
 Free → $6,543.21 | 46.2%
 Free to use @ glass margin → $7,011.11 | $6,961.11 | $7,021.11 | $7,027.70
 Free to use @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.67 | $6,961.11
-Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11 | $7,012.31
+Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11 | $7,027.70 | $7,012.31
 Free to use @ phone sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.67
 Free to use after → $7,862.92 | $7,437.01 | $8,714.74
 From entry → −$140.30 | −$206.01
@@ -3014,7 +3014,7 @@ In coins. Only dollars can leave the trading account → $945.00
 In the last ~ → +$73.49
 In this trade @ glass margin → $513.72 | $563.72 | $503.72 | $497.13
 In this trade @ glass sure → $513.72 | $563.72
-In this trade @ phone margin → $513.72 | $563.72 | $503.72 | $512.52
+In this trade @ phone margin → $513.72 | $563.72 | $503.72 | $497.13 | $512.52
 In this trade now → $513.72
 In trading @ asked how → $12,345.67
 In trading @ phone coin → 6.25 | $945.00 | −2.95%
@@ -3095,7 +3095,7 @@ Liquidation @ phone margin → 167.86
 Liquidation @ phone sure → 167.86 133.48 | 19,344 14,799 | 20,321
 Liquidation @ phone trade → 8,841 | 19,344
 Liquidation of all of it → 168.76 | 169.07 | 169.05 | 167.84
-Liquidation then → 167.86 | 169.98 | 167.43 | 167.80
+Liquidation then → 167.86 | 169.98 | 167.43 | 167.15 | 167.80
 Liquidation then # away → 12.3% | 15% | 20% | 30% | 50% | 10.7% | 10.5%
 Liquidation, from entry @ phone coin → 167.86 | −$432.92 | 10.9%
 Liquidation, from entry @ phone home → 167.86 | −$432.92 | 10.9%
@@ -3422,7 +3422,7 @@ Sunday ~ @ phone home → −$2.29
 Sunday ~, #, no trade ended → −$2.29
 TEST words # → 2,900 | 2,975 | 3,050
 Take half → +$277.30 | +$219.62
-Take out of this trade: # → 1.2
+Take out of this trade: # → 16.59 | 1.2
 Take profit → +$551.95 | +$438.34
 Take the auto-sell at # off your BTC long. Your position then has no a → 47,100
 Target # → 3,400.0 | +$59.91
@@ -3742,8 +3742,8 @@ Your trading account, in ~ → +$71.52
 Your wallet @ asked how → $817.56
 Your wallet @ asked my → $817.56
 Your wallet @ glass add → $817.56
-Your wallet @ glass home → $817.55 | 5.8%
-Your wallet @ glass money → $817.55 | 5.8%
+Your wallet @ glass home → $817.56 | 5.8%
+Your wallet @ glass money → $817.56 | 5.8%
 Your wallet @ glass people → $817.56
 Your wallet @ glass send → $817.56
 Your wallet @ glass shift → $817.56
@@ -5314,8 +5314,8 @@ Your trades lost # this month, costs inside → $320.85
 Your trades lost # this week, costs inside → $318.56
 Your trades made # this year, costs inside → $66.25
 Your usual → $4,379
-Your wallet @ glass home → $817.55 | 5.9%
-Your wallet @ glass money → $817.55 | 5.9%
+Your wallet @ glass home → $817.56 | 5.9%
+Your wallet @ glass money → $817.56 | 5.9%
 Your worst trade last month: ETH long, # → −$53.20
 Your worst trade: BTC long, # → −$279.64
 a day @ glass home → +$0.50
@@ -6614,7 +6614,8 @@ Your trades @ asked what → −$1,774.07 | −$1,265.65 | −$10,780.24 | −$3
 Your trades @ glass if → −$506 | +$644 | −$1,162
 Your wallet @ asked how → $717.17
 Your wallet @ glass add → $717.17
-Your wallet @ glass money → $1.20 | $717.17
+Your wallet @ glass home → $817.55
+Your wallet @ glass money → $817.55 | $1.20 | $717.17
 Your wallet @ glass people → $717.17
 Your wallet @ glass send → $717.17
 Your wallet @ glass shift → $717.17
@@ -7788,11 +7789,12 @@ beforeAll(async () => {
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   for (const amount of ['60', '1.2']) {
     await act(async () => {
-      for (const box of boxes.values()) {
+      for (const [name, box] of boxes) {
         const one = [...box.querySelectorAll('input')].find(
           (it) =>
             !it.disabled &&
-            (it.value === '' || it.value === '60') &&
+            // The last pick of a margin stands in its field, and somebody types over it.
+            (it.value === '' || it.value === '60' || name.startsWith('phone margin ')) &&
             /^(text|number|)$/.test(it.type) &&
             !/address|name|search/i.test(it.outerHTML),
         );

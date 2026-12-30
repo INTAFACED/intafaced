@@ -29,13 +29,13 @@ Before anybody signs, `terms` says what the order gives, what it brings at least
 - All repeated and stop orders of a wallet share one order account, which CoW's factory gives. Money that was fetched and not used comes home once every order there in that token is over or stopped.
 - A solver can let one order use the money that waits there for another in the same token. Nothing is lost, that other order can't trade, and its note says so.
 - When Chainlink puts a new feed behind the same address during a part, that part can get a second order. The approval still limits the total.
-- Stops use one age limit for both prices, 25 hours, because CoW's stop contract has only one.
+- A stop looks at Chainlink's prices, not at every trade. ETH's is written once an hour, or sooner when it moved by more than its feed's threshold. When it is more than two hours old, or the dollar's more than 25, the stop waits.
 - Repeated orders need a relay: ours, or anybody who runs `relay-only`.
 - If a node on a dead branch was ever believed, stop the service, empty `scan_cursor` and `scan_checkpoints`, and start it: everything but the signed orders is read from the chain again.
 
 ## Settings
 
-It refuses to start without `ONCHAIN_DESK_FEE_BPS` (0 is a decision too), `ONCHAIN_DESK_MAX_OFF_MARKET_BPS` and, the first time, `ONCHAIN_DESK_START_BLOCK`, and names the missing one. Only CoW's order books for the test network, or one on this machine, are taken. `ONCHAIN_DESK_REPEAT_ORDER` blank switches repeated orders off. The rest stands with its meaning in [`src/env.ts`](src/env.ts).
+It refuses to start without `ONCHAIN_DESK_FEE_BPS` (0 is a decision too), `ONCHAIN_DESK_MAX_OFF_MARKET_BPS` and, the first time, `ONCHAIN_DESK_START_BLOCK`, and names the missing one. Only CoW's order books for the test network, or one on this machine, are taken. Our two contracts have fixed addresses in [`packages/onchain-desk-contract/src/network.ts`](../../packages/onchain-desk-contract/src/network.ts); where they don't stand, repeated orders and stops are refused and the rest works. The rest stands with its meaning in [`src/env.ts`](src/env.ts).
 
 ## Tests
 

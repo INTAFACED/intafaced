@@ -6,6 +6,8 @@ import { around } from '../base/around.ts';
 import { FIRST } from '../base/recorded.ts';
 import type { Account, Live, Market, Plug, Position } from '../plug.ts';
 import type { CopyNow, CopyPart } from '../plug/copy.ts';
+import type { Money, MoneyPreview, Somebody } from '../plug/money.ts';
+import { understood } from './glass/asked.tsx';
 import { createRoomCommand } from './room-command.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -36,6 +38,51 @@ const boxOf = (as: 'visitor' | 'person', phone: boolean, more: Partial<Plug> = {
   c.open();
   return { c, visit, go, lead, plug };
 };
+
+// Catches: a complete payment being treated as a request for another form while the account is unavailable.
+it.each([false, true])('keeps a payment on its named route up to review (phone: %s)', (phone) => {
+  const to = '0x' + '12'.repeat(20),
+    other = '0x' + '34'.repeat(20),
+    people = live([partial<Somebody>({ name: 'Mira', address: to }), partial<Somebody>({ name: 'Mina', address: other })]),
+    ready = partial<MoneyPreview>({ problems: [] }),
+    preview = vi.fn(() => ready),
+    { c, lead, go } = boxOf('person', phone, {
+      mode: 'test',
+      money: partial<Money>({
+        people,
+        ways: live([]),
+        places: live([]),
+        moves: live([]),
+        gaps: live([]),
+        statements: live([]),
+        mayLeave: live('0'),
+        preview,
+      }),
+    });
+  for (const name of ['Mira', 'Mina']) {
+    c.type('send 5 from trading to ' + name);
+    expect(lead(c.read().rows[0])).toEqual({
+      k: 'suremoney',
+      draft: { do: 'send', amount: '5', asset: 'USDC', from: 'trading', to: name === 'Mira' ? to : other },
+    });
+  }
+  const words = 'Reading your account.';
+  preview.mockReturnValue({ ...ready, problems: [{ field: 'account', weight: 'stops', words }] });
+  for (const line of ['send 5 from wallet to Mira', 'send 5 to Mira', 'withdraw 5 from trading to ' + to]) {
+    c.type(line);
+    const { rows } = c.read();
+    expect(rows[0]).toMatchObject({ id: 'money', off: words, acts: [] });
+    expect(rows[0]?.title).toContain(line.includes('from trading') ? 'from trading' : 'from your wallet');
+    expect(understood(rows)).toBe(true);
+    expect(lead(rows[0])).toBeNull();
+  }
+  c.type('send 5 from trading to Mi');
+  expect(c.read().rows[0]).toMatchObject({ id: 'money', off: expect.stringContaining('2 people'), acts: [] });
+  expect(understood(c.read().rows)).toBe(true);
+  expect(lead(c.read().rows[0])).toBeNull();
+  expect(go).not.toHaveBeenCalled();
+  c.close();
+});
 
 // Catches: a second plug for the room reader hid the last action made on the real account.
 it.each([false, true])('undo knows the last change made outside search (phone: %s)', (phone) => {

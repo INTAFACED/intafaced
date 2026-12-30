@@ -16,6 +16,9 @@ import type { Draft, Exit, Live, Owned, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark, Span } from '../columns/chart.tsx';
 import { inWallet } from '../columns/can.ts';
+import { walletSells } from '../columns/can.ts';
+import { useTradesFromWallet } from '../from-wallet/form.ts';
+import { CoinWalletLines } from '../from-wallet/phone.tsx';
 import { Moves, Yours, useMarks } from '../columns/coin.tsx';
 import {
   Face,
@@ -35,7 +38,7 @@ import {
   useStep,
 } from '../columns/kit.tsx';
 import { LateHere } from '../columns/late-here.tsx';
-import { leave, mayLeave, useLeft } from '../columns/left.ts';
+import { mayLeave, useLeft } from '../columns/left.ts';
 import { useOnce, useSellUnread, Why } from '../columns/state.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
@@ -100,7 +103,8 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const wallet = known(
     usePart(plug.holdings, (all) => all.some((x) => x.asset === a?.symbol && x.where === 'wallet' && cmp(x.amount, '0') > 0)),
   );
-  const sells = Boolean((here && a?.own) || (wallet && plug.money?.sale)),
+  const walletTrades = !!useTradesFromWallet(a?.symbol) && walletSells(plug, a?.symbol ?? ''),
+    sells = Boolean((here && a?.own) || (wallet && plug.money?.sale) || walletTrades),
     sellable = Boolean(a?.own || plug.money?.sale),
     unlooked = useSellUnread(a?.symbol),
     // "Long" and "Short" stood in the bar while what they own couldn't be read. "Sell" then comes behind the dots, so that it takes no place of theirs.
@@ -255,8 +259,9 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ) : blind && !visitor ? (
           <p className="words">Your trades can’t be read right now. One may be open here.</p>
         ) : null}
-        {wallet && !here && !plug.money?.sale ? <p className="words">{inWallet(a.symbol)}</p> : null}
+        {wallet && !here && !sells ? <p className="words">{inWallet(a.symbol)}</p> : null}
         <Yours a={a} rows={40} />
+        <CoinWalletLines coin={a.symbol} />
         <Moves a={a} said />
         <div className="sh-end tall" />
       </div>
@@ -335,10 +340,10 @@ function Picture({ a, market, span, spot }: { a: Asset; market: string | null; s
 }
 /** What may go wrong with his trade here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
 function Risk({ a, at, primary }: { a: Asset; at: number; primary: string | undefined }): JSX.Element | null {
-  useLeft();
   const plug = usePlug(),
+    { leave } = useLeft(plug),
     open = useOpens(),
-    all = coinRisks(a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
+    all = coinRisks(plug, a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
   if (!all.length) return null;
   return (
     <>

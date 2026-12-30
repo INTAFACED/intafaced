@@ -1,3 +1,5 @@
+import { keccak_256 } from '@noble/hashes/sha3.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import type { Known, Live } from '../plug';
 import { cell, type Cell } from './cell';
 import { derive, type Get, type Store } from './store';
@@ -34,6 +36,14 @@ export function accountScope({ userId, owner, venue, standing, copyAccount }: Ac
       return account === null ? null : `${user}:${who}:${up.id}:${account}`;
     }
     return `${user}:${who}:${up.id}:${heard ?? 'own'}`;
+  });
+}
+
+/** Keep the account details out of notice keys. Only compute a new key when the account changes. */
+export function noticeScope(account: Scope): Live<string | null> {
+  return derive((get): Known<string | null> => {
+    const scope = get(account);
+    return { is: 'known', value: scope === null ? null : bytesToHex(keccak_256(utf8ToBytes(`glass:left:${scope}`))), at: 0 };
   });
 }
 

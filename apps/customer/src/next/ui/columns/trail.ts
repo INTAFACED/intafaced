@@ -2,12 +2,13 @@
  * The one rule of this product: what you pick opens beside the thing you picked it in. A trail is the row of pages from Home to where you
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
+import { failsWords, nameOf as walletOrder } from '../from-wallet/words.ts';
 import { carried } from '../../base/carried.ts';
 import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
 import { stopAction } from '../../base/stop-words.ts';
 import { isDec, plain as bare } from '../../base/dec.ts';
 import { oldSince, readAt } from '../../base/old.ts';
-import { isLeft, unheard } from './left.ts';
+import { leftFor } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
 import type { Room, Visit } from '../../base/house.ts';
 import { nowhereOf, type Nowhere } from '../../base/nowhere.ts';
@@ -15,7 +16,10 @@ import { isPrivateRoom } from '../../places.ts';
 import type { Danger, Dec, Draft, Known, MarketId, Outcome, Plug, Position, Told } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
+import type { PayDraft } from '../../plug/pay.ts';
+import type { WalletAsk } from '../../plug/from-wallet.ts';
 import type { PersonOrder } from '../../plug/person.ts';
+import type { PayAsked } from '../pay/form.ts';
 
 /** One thing somebody does to their account, or a part of it that has a page of its own. It stands in the browser's history, so it never holds what was typed. */
 export interface Act {
@@ -43,7 +47,14 @@ export type Page =
   | { k: 'order'; id: string }
   | { k: 'move'; id: string }
   | { k: 'line'; id: string }
-  | { k: 'swap'; id: string; way: 'buy' | 'sell'; amount?: string; /** The price it waits for. */ at?: Dec }
+  | {
+      k: 'swap';
+      id: string;
+      way: 'buy' | 'sell';
+      amount?: string;
+      /** The price it waits for. */ at?: Dec;
+      /** Where it is paid from, when that was said already. */ from?: 'wallet';
+    }
   | {
       k: 'trade';
       id: string;
@@ -78,6 +89,19 @@ export type Page =
   | { k: 'add' }
   | { k: 'people'; asset?: string; amount?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
+  /** Paying people, asking them and sharing a bill are one form; then its review, and the page of what became of it. */
+  | ({ k: 'pay' } & PayAsked)
+  | { k: 'surepay'; draft: PayDraft }
+  | { k: 'paid'; id: string }
+  /** An order from their own wallet: its review, and the page of one. Without an `id`: all of them, and what the wallet allows. */
+  | { k: 'surewallet'; ask: WalletAsk }
+  | {
+      k: 'fromwallet';
+      id?: string;
+      /** It was sent just now, for this coin: the review and the form it came from are over. */ sent?: string;
+    }
+  /** Money that came as a link. */
+  | { k: 'collect' }
   | { k: 'shift'; from: Where; to: Where; amount?: string }
   /** `said`: what was typed for it, where it came from a typed line. `beside`: the smaller size it was offered beside, after money left trading. */
   | { k: 'sure'; draft: Draft; said?: string; beside?: Dec }
@@ -116,6 +140,8 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   line: 'activity',
   order: 'activity',
   share: 'activity',
+  surewallet: 'activity',
+  fromwallet: 'activity',
   deal: 'deal',
   money: 'money',
   worth: 'money',
@@ -124,6 +150,10 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   add: 'money',
   people: 'money',
   send: 'money',
+  pay: 'money',
+  surepay: 'money',
+  paid: 'money',
+  collect: 'money',
   shift: 'money',
   suremoney: 'money',
   suresell: 'money',
@@ -274,7 +304,7 @@ export interface Need {
 }
 /** What Home draws those lines again for: another answer, and other words of the same one, because the order goes on after it. */
 export const toldLines = (all: readonly Told[]): string => all.map((x) => x.at + x.words).join();
-const answered = (plug: Plug, whole: boolean): readonly Told[] => unheard(known(plug.became?.read() ?? NEVER) ?? [], whole);
+const answered = (plug: Plug, whole: boolean): readonly Told[] => leftFor(plug).unheard(known(plug.became?.read() ?? NEVER) ?? [], whole);
 const about = (plug: Plug, id: string, market: MarketId, words: string, says: string, since: number, waits?: string): Need => ({
   id: `need:${id}`,
   market,
@@ -304,8 +334,8 @@ function sent(plug: Plug): Need[] {
 }
 /** News of an order whose fate they don't know. It stands before every other sentence, or they may send it again. */
 export const isLost = (n: Need): boolean => n.page.k === 'lost';
-/** An unanswered order or a transfer waiting on the person's code or signature: neither is spoken by Home's one sentence, so neither may be hidden under it. */
-export const isStanding = (n: Need): boolean => n.page.k === 'lost' || n.page.k === 'move';
+/** An unanswered order, a transfer waiting on the person's code or signature, or an order of their own wallet that can't trade: none is spoken by Home's one sentence, so none may be hidden under it. */
+export const isStanding = (n: Need): boolean => n.page.k === 'lost' || n.page.k === 'move' || n.page.k === 'fromwallet';
 /** Orders whose answer came late and that did arrive whole. They need nobody, so they are never counted among what does. What each did stands under it: three in one coin are three different orders. */
 export const received = (plug: Plug): Need[] =>
   answered(plug, true).map((x) => {
@@ -336,9 +366,14 @@ export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(pl
 export const otherNeeds = (plug: Plug, but: MarketId | null, ended: MarketId | null = null): Need[] =>
   needs(plug).filter((n) => !n.market || (n.market !== but && (n.market !== ended || isLost(n))));
 /** The trade row already says when there is no stop. Keep the warning for a partial one even while its shortcut cannot be offered. */
-export function coinRisks(markets: readonly MarketId[], positions: readonly Position[] | null, risks: readonly Danger[]): Danger[] {
+export function coinRisks(
+  plug: Plug,
+  markets: readonly MarketId[],
+  positions: readonly Position[] | null,
+  risks: readonly Danger[],
+): Danger[] {
   return risks.filter((d) => {
-    if (isLeft(d) || !d.market || !markets.includes(d.market) || d.draft) return false;
+    if (leftFor(plug).isLeft(d) || !d.market || !markets.includes(d.market) || d.draft) return false;
     if (d.kind === 'no stop') return positions?.some((p) => p.market === d.market && isPart(p));
     return !['stop fired', 'stop', 'one way', 'slip', 'away'].includes(d.kind);
   });
@@ -367,7 +402,8 @@ export function repairs(plug: Plug): Need[] {
   for (const d of known(plug.dangers.read()) ?? []) {
     if (at !== null) {
       const { market } = d;
-      if (!market || d.draft || isLeft(d) || !(d.fix || d.kind === 'stop fired') || out.some((n) => n.market === market)) continue;
+      if (!market || d.draft || leftFor(plug).isLeft(d) || !(d.fix || d.kind === 'stop fired') || out.some((n) => n.market === market))
+        continue;
       const words = `${baseOf(plug, market)}: current risk can’t be confirmed`,
         says = `Last read ${readAt(at)}`;
       out.push({ id: `need:${d.kind}:${market}`, market, words, cost: null, says, act: 'Look at it', page: coinOf(plug, market) });
@@ -379,7 +415,7 @@ export function repairs(plug: Plug): Need[] {
       out.push({ id: `need:${d.kind}:${d.market}`, ...own, act: 'Look at it', page: { k: 'deal', market: d.market, id: null } });
       continue;
     }
-    if (!d.fix || !d.market || isLeft(d)) continue;
+    if (!d.fix || !d.market || leftFor(plug).isLeft(d)) continue;
     const b = baseOf(plug, d.market),
       { page, covers } = leadsTo(plug, d.market, d.fix),
       posSide = currentPosition(plug.positions.read(), d.market)?.side;
@@ -416,9 +452,22 @@ export function repairs(plug: Plug): Need[] {
         act: waitsFor(plug, m.id),
       };
     });
+  // Somebody counts on a stop from their own wallet, and it sells nothing. Nothing else would tell them.
+  const wallet = (known(plug.fromWallet?.items.read()) ?? [])
+    .filter((x) => x.stuck)
+    .sort((a, b) => Number(b.do === 'stop') - Number(a.do === 'stop'))
+    .map((x): Need => ({
+      id: `need:wallet:${x.id}`,
+      market: null,
+      words: failsWords(x),
+      cost: null,
+      says: walletOrder(x),
+      act: 'Look at it',
+      page: { k: 'fromwallet', id: x.id },
+    }));
   // A trade without a stop can cost the most. Then comes money that stands still, then the rest.
   const open = (n: Need): boolean => n.page.k === 'exit' || n.act === COVER;
-  return [...out.filter(open), ...money, ...out.filter((n) => !open(n))];
+  return [...out.filter(open), ...wallet, ...money, ...out.filter((n) => !open(n))];
 }
 /** The coin that holds most of the person's money. Without one: what trades most. */
 export function largest(plug: Plug): string {

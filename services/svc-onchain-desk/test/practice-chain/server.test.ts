@@ -16,7 +16,6 @@ let running: ChildProcess | null = null;
 
 interface Ready {
   readonly epoch: string;
-  readonly ONCHAIN_DESK_REPEAT_ORDER: string;
 }
 /** Runs it as the machine does, until it says READY. */
 function start(): Promise<Ready> {
