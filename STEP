@@ -1,6 +1,13 @@
-const st = () => page.evaluate(()=>{const a=document.activeElement; const d=[...document.querySelectorAll('[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,700)); return JSON.stringify({f:a?.tagName+' '+(a.getAttribute('aria-label')||a.placeholder||'')+' v='+a.value, d})});
-await page.keyboard.press('Control+k'); await page.waitForTimeout(2000);
+const st = () => page.evaluate(()=>{const a=document.activeElement; const d=[...document.querySelectorAll('[role=dialog]')].filter(e=>e.getClientRects().length); const menu=document.querySelector('.inkmenu'); const foot=document.querySelector('.commandFoot [role=status]'); return JSON.stringify({open:d.length, f:(a?.placeholder||a?.tagName)+' v='+a?.value, hint:foot?.innerText, menu:menu&&menu.innerText.replace(/\n+/g,' | ').slice(0,200), top:d[0]?.innerText.replace(/\n+/g,' | ').slice(0,200)})});
+const k = async (key, label) => { await page.keyboard.press(key); await page.waitForTimeout(900); print((label||key)+': '+await st()); };
+const type = async (s) => { await page.keyboard.type(s,{delay:60}); await page.waitForTimeout(900); print('type '+s+': '+await st()); };
+print('now', await st());
+await k('Control+Shift+F','watch');
 print(await st());
-await page.keyboard.type('doge',{delay:60}); await page.waitForTimeout(1500); print(await st());
-await page.keyboard.press('Control+k'); await page.waitForTimeout(800); print(await st());
-await t.snap('desk-actions');
+await k('Escape'); await k('Escape');
+// empty search, actions menu with empty query
+await k('Control+k','open'); await k('Control+k','actions');
+await type('price');
+await k('Control+z','undo in filter');
+await t.snap('filter-after-undo');
+await k('Control+z','undo again');
