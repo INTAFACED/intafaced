@@ -1,5 +1,5 @@
-const got=[]; const on = async r => { if (r.url().includes('/tests')) { try { got.push(await r.json()); } catch {} } };
-page.on('response', on); await page.reload(); await page.waitForTimeout(9000); page.off('response', on);
-const j=got[0]; const test=(j.tests??[j])[0];
-print(Object.keys(j), Object.keys(test), Object.keys(test.result??test));
-print(JSON.stringify(test.result??test).slice(0,3000));
+const got=[]; const on = async r => { if (/\/tests\/[0-9a-f-]{36}|\/results|\/trades/.test(r.url())) { try { got.push({u:new URL(r.url()).pathname, j:await r.json()}); } catch {} } };
+page.on('response', on); await page.reload(); await page.waitForTimeout(9000);
+await page.getByRole('button', { name: /Try 1/ }).first().click().catch(()=>{}); await page.waitForTimeout(5000); page.off('response', on);
+if (!got.length) { const r = await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>new URL(e.name).pathname).filter(p=>p.includes('/api/lab'))); print(r); return; }
+const g=got[0]; print(g.u, Object.keys(g.j), JSON.stringify(g.j).slice(0,3500));
