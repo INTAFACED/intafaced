@@ -1,3 +1,4 @@
+const origin = new URL(page.url()).origin;
 const safe = async (tag, fn) => {
   try {
     const res = await fn();
@@ -10,7 +11,7 @@ const safe = async (tag, fn) => {
 const closeOverlays = async () => {
   for (let i = 0; i < 4; i++) {
     await page.keyboard.press('Escape').catch(() => {});
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(100);
   }
 };
 
@@ -31,7 +32,7 @@ const askSearch = async (query, enter = true) => {
   const inp = page.locator('input[aria-label*="Search" i], input[placeholder*="Search" i], input[placeholder*="Ask" i]').first();
   await inp.waitFor({ state: 'visible', timeout: 4000 });
   await inp.fill(query);
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(450);
   const preview = await page.locator('.searchPop, [role="dialog"], .cmd').last().innerText().catch(() => '');
   let reviewText = null;
   if (enter) {
@@ -43,11 +44,11 @@ const askSearch = async (query, enter = true) => {
     }
   }
   await closeOverlays();
-  return { preview: preview.replace(/\s+/g, ' ').trim().slice(0, 300), review: reviewText?.slice(0, 400) ?? null };
+  return { preview: preview.replace(/\s+/g, ' ').trim().slice(0, 320), review: reviewText?.slice(0, 420) ?? null };
 };
 
 await page.setViewportSize({ width: 1440, height: 900 });
-await page.goto(url + '/trade/futures', { waitUntil: 'domcontentloaded' });
+await page.goto(origin + '/trade/futures', { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('.summit .panel', { timeout: 25000 });
 await page.waitForTimeout(1500);
 
@@ -64,7 +65,6 @@ await safe('SETUP_TWO_CHARTS', async () => {
 
 // 1. Focus SOL Order book (Group 2) and press 's' vs focus ETH chart (Group 2) and press 's'
 await safe('NONCHART_VS_CHART_KEY_S', async () => {
-  // Link Order book panel to Group 2 and set Group 2 to SOL
   const bookPanel = page.locator('.summit .panel').filter({ has: page.locator('.depth.bids') }).first();
   const markBtn = bookPanel.locator('button.boxMark').first();
   const beforeMark = await markBtn.innerText();
@@ -79,10 +79,10 @@ await safe('NONCHART_VS_CHART_KEY_S', async () => {
   await page.waitForTimeout(600);
   const afterMark = await bookPanel.locator('button.boxMark').first().innerText();
 
-  // Focus inside SOL Order book (click the panel title or grouping control, not a price button)
-  await bookPanel.locator('select[aria-label="Price grouping"], .head b, .head .tab.active').first().click();
-  await page.waitForTimeout(200);
-  // Press Escape if select opened, or focus the panel head button
+  // Focus inside SOL Order book (focus the Grouping select or the panel header tab)
+  const tabBtn = bookPanel.locator('.head button[role="tab"], .head button.boxMark').first();
+  await tabBtn.focus();
+  await page.waitForTimeout(150);
   const activeTag = await page.evaluate(() => {
     const el = document.activeElement;
     return { tag: el?.tagName, cls: el?.className, inChart: !!el?.closest('.summit .chart'), panel: el?.closest('.summit .panel')?.querySelector('.head')?.textContent?.trim()?.slice(0, 60) };
@@ -90,7 +90,7 @@ await safe('NONCHART_VS_CHART_KEY_S', async () => {
   await page.keyboard.press('s');
   const bookSReview = await readReview();
 
-  // Control: click a chart showing SOL (if Group 2 linked a chart) or link second chart to ETH and press 's'
+  // Control: click the second chart (which is now on Group 2 -> SOL, or another market) and press 's'
   const charts = page.locator('.summit .panel').filter({ has: page.locator('.chart') });
   const chartCount = await charts.count();
   let chartSReview = null;
@@ -113,13 +113,11 @@ await safe('NONCHART_VS_CHART_KEY_S', async () => {
 
 // 2. Ticket switches across Book click, Trades click, Market<->Limit toggle, and Market switch & return
 await safe('TICKET_SWITCHES', async () => {
-  // Add Trades panel so we can click a trade price too
   await askSearch('add trades', true);
   await page.waitForTimeout(500);
 
   const ticket = page.locator('.summit .panel').filter({ has: page.locator('form[aria-label^="Order for "]') }).first();
   const marketLabel0 = await ticket.locator('form[aria-label^="Order for "]').getAttribute('aria-label');
-  // Switch to Limit
   await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
   await page.waitForTimeout(200);
   const postOnly = ticket.getByLabel(/Post only/i);
@@ -134,8 +132,8 @@ await safe('TICKET_SWITCHES', async () => {
   const limitAfterBook = await ticket.getByLabel(/Limit price|Price/i).first().inputValue().catch(() => '');
 
   // Click a price in Trades panel if visible
-  const tradesPanel = page.locator('.summit .panel').filter({ hasText: /Trades/i }).filter({ hasNot: page.locator('.depth.bids') }).first();
-  const tradeBtn = tradesPanel.locator('button.price, tbody button, .tape button, .flow button').first();
+  const tradesPanel = page.locator('.summit .panel').filter({ has: page.locator('button[title*="Set limit"]') }).last();
+  const tradeBtn = tradesPanel.locator('button[title*="Set limit"]').first();
   let tradeClickInfo = { found: false };
   if (await tradeBtn.isVisible().catch(() => false)) {
     const txt = await tradeBtn.innerText();
@@ -158,25 +156,25 @@ await safe('TICKET_SWITCHES', async () => {
 
   // Re-check Post only, set size 250, switch market to ETH and back to BTC
   if (!(await postOnly.isChecked())) await postOnly.check();
-  const sizeInp = ticket.getByLabel(/Size/i).first();
-  await sizeInp.fill('250');
+  await ticket.getByLabel(/Size/i).first().fill('250');
   await page.waitForTimeout(150);
   await askSearch('eth', true);
   await page.waitForTimeout(600);
   const ethLabel = await ticket.locator('form[aria-label^="Order for "]').getAttribute('aria-label');
   const ethSize = await ticket.getByLabel(/Size/i).first().inputValue().catch(() => '');
   const ethIsLimit = await ticket.getByRole('button', { name: 'Limit', exact: true }).getAttribute('aria-pressed').catch(() => null);
+  const ethPostOnlyVisible = await ticket.getByLabel(/Post only/i).isVisible().catch(() => false);
   await askSearch('btc', true);
   await page.waitForTimeout(600);
   const btcLabelBack = await ticket.locator('form[aria-label^="Order for "]').getAttribute('aria-label');
   const btcSizeBack = await ticket.getByLabel(/Size/i).first().inputValue().catch(() => '');
-  const btcLimitAfterReturn = await ticket.getByLabel(/Post only/i).isChecked().catch(() => null);
+  const btcPostOnlyBack = await ticket.getByLabel(/Post only/i).isChecked().catch(() => null);
 
   return {
     marketLabel0, poBeforeBook, poAfterBook, limitAfterBook,
     tradeClickInfo, poAfterMarketLimit,
-    ethLabel, ethSize, ethIsLimit,
-    btcLabelBack, btcSizeBack, btcLimitAfterReturn
+    ethLabel, ethSize, ethIsLimit, ethPostOnlyVisible,
+    btcLabelBack, btcSizeBack, btcPostOnlyBack
   };
 });
 
@@ -212,7 +210,7 @@ await safe('SOL_5X_COMPARE', async () => {
   const deskSearch300 = await askSearch('buy sol $300', true);
 
   // Navigate to Home (/) and test Home Search $300
-  await page.goto(url + '/', { waitUntil: 'domcontentloaded' });
+  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1500);
   const homeSearch300 = await askSearch('buy sol $300', true);
   const homeSearch50 = await askSearch('buy sol 50%', true);
