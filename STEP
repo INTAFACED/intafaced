@@ -1,9 +1,5 @@
 globalThis.P = print;
-P('RUN ' + (await txt(page, 'main.lab', 700)));
-P('BOOK ' + JSON.stringify(await book(user, SUB)).slice(0, 300));
-await hit(page, 'Back');
 await page.waitForTimeout(800);
-await page.locator('.back-to').first().click().catch(() => undefined);
 await page.waitForTimeout(800);
 await page.getByRole('button', { name: 'Stop everything', exact: true }).first().click();
 await page.waitForTimeout(1500);
