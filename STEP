@@ -1,1 +1,2 @@
-await page.getByRole('combobox', {name:/Search or say/}).click(); await page.keyboard.type('lab'); await t.draws(30); await t.snap('search-lab'); print((await page.getByRole('option').allInnerTexts()).join(' | ').slice(0,900)); await page.keyboard.press('Escape');
+await page.goto(new URL('/lab', page.url()).href); await t.draws(60); await page.waitForTimeout(3000); await t.snap('lab'); print(page.url()); print((await page.locator('body').innerText()).slice(0,2500));
+print(await page.locator('textarea,input').evaluateAll(e=>e.map(x=>x.tagName+' '+(x.getAttribute('aria-label')||x.placeholder||x.id))));
