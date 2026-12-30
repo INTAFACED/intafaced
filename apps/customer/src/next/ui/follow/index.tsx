@@ -21,6 +21,7 @@ import {
   Failed,
   Fit,
   Looks,
+  NoAddress,
   Paid,
   Quiet,
   Reading,
@@ -85,6 +86,7 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
       <Pane className="fo-top" label={FOLLOW_TITLE}>
         <h1>{FOLLOW_TITLE}</h1>
         <Ask follow={f} />
+        <NoAddress follow={f} />
       </Pane>
       <Pane className="fo-hero">
         {now ? (

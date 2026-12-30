@@ -238,6 +238,28 @@ describe.each([
     expect(ask).not.toHaveBeenCalled();
   });
 
+  // Catches: somebody who knows no trader yet and finds nothing here to do, or an address that this room recommends to them.
+  it('somebody without an address learns where one stands, and has three made-up traders to play with', async () => {
+    const { at, press, says } = open(phone, {});
+    expect(says()).toContain('No address yet?');
+    expect(says()).toContain('We recommend nobody.');
+    expect(at.querySelector('.fo-top')!.textContent).not.toMatch(/0x[0-9a-f]{2}/i);
+    const names = phone
+        ? ['You gain too', 'Only they gain', 'Nobody can say']
+        : ['One that gained, and so would you', 'One that gained, and you would have lost', 'One nobody can say anything about'],
+      heads: string[] = [];
+    for (const name of names) {
+      await press(name);
+      heads.push(at.querySelector('.fo-answer h2')!.textContent!);
+    }
+    expect(new Set(heads).size).toBe(3);
+    expect(at.querySelectorAll('.fo-example, .fo-where button')).toHaveLength(3);
+    act(() => root?.unmount());
+    // Whoever has looked at somebody knows where addresses are.
+    const mine = own('a', lookOf(EXAMPLES.holder));
+    expect(open(phone, { looks: [mine], rows: [listed(EXAMPLES.holder, 'a')] }).says()).not.toContain('No address yet?');
+  });
+
   // Catches: whom the last person was looking at, with how much, in front of whoever signs in on the same laptop next.
   it('nothing of the last person stays when they sign out', async () => {
     const theirs = own('a', { ...lookOf(EXAMPLES.holder), terms: { ...lookOf(EXAMPLES.holder).terms, money: '250000', days: 180 } }),

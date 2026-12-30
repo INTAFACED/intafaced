@@ -28,6 +28,7 @@ import {
   partWords,
   percent,
   QUIET,
+  WHERE,
   QUIET_FOLLOWS,
   reasonsOf,
   rowTerms,
@@ -74,7 +75,7 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
         <input
           id={id}
           value={f.text}
-          placeholder={phone ? 'Paste a trader’s address: 0x…' : 'Paste a trader’s public address: 0x…'}
+          placeholder={phone ? 'Paste an address: 0x…' : 'Paste a trader’s public address: 0x…'}
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
@@ -189,6 +190,32 @@ const EXAMPLE: Readonly<Record<FollowExample, string>> = {
   scalper: 'One that gained, and you would have lost',
   machine: 'One nobody can say anything about',
 };
+const SHORT: Readonly<Record<FollowExample, string>> = {
+  holder: 'You gain too',
+  scalper: 'Only they gain',
+  machine: 'Nobody can say',
+};
+/** Somebody who knows no trader yet: where an address stands, and on the phone three made-up ones to play with. It names and recommends nobody. */
+export function NoAddress({ follow: f, picks = false }: { follow: Follow; picks?: boolean }): JSX.Element | null {
+  if (!f.example) return null;
+  return (
+    <div className="fo-where">
+      <p>{WHERE}</p>
+      {picks ? (
+        <>
+          <p>Or see what you get, on traders we made up:</p>
+          <span className="picks" role="group" aria-label="Traders we made up">
+            {(Object.keys(SHORT) as FollowExample[]).map((one) => (
+              <button key={one} type="button" aria-pressed={f.example === one} aria-label={EXAMPLE[one]} onClick={() => f.show(one)}>
+                {SHORT[one]}
+              </button>
+            ))}
+          </span>
+        </>
+      ) : null}
+    </div>
+  );
+}
 export function Examples({ follow: f }: { follow: Follow }): JSX.Element {
   return (
     <>
