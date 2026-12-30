@@ -1,5 +1,1 @@
-await page.getByRole('textbox').first().fill('Buy BTC on the 1 hour chart when the 14 RSI falls below 45, sell when it rises above 55, stop at 6%');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(5000);
-const yes = page.getByRole('button',{name:/^Yes|Test it|Run the test|That.s it/}).first(); print((await page.getByRole('button').allInnerTexts()).slice(-10).map(x=>x.replace(/\s+/g,' ')));
-if (await yes.count()) { await yes.click(); await page.waitForTimeout(25000); }
-print((await page.locator('body').innerText()).slice(-2200).replace(/\n+/g,' | '));
+print((await page.locator('body').innerText()).slice(-1800).replace(/\n+/g,' | '));
