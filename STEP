@@ -1,5 +1,16 @@
-print(await t.snap('say-review'));
-const dl = page.locator('dialog[open],[role=dialog]');
-for (const x of await dl.all()) if (await x.isVisible()) print((await x.innerText()).replace(/\n/g,' | ').slice(0,900));
-await page.getByRole('button',{name:'Dismiss'}).first().click(); await page.waitForTimeout(800);
-print(await page.getByRole('button',{name:/Confirm buy/}).count());
+const sent = []; const on = (r) => { if (r.method()==='POST') sent.push(new URL(r.url()).pathname); }; page.on('request', on);
+await page.setViewportSize({width:1366,height:768}); await page.waitForTimeout(2000);
+const d = page.locator('dialog.window.ink');
+const out = [];
+for (const [q,shot] of [['long sol 50% no stop','say-nostop'],['long sol 25% stop 58 5x','say-small'],['long sol risk 1% of available',null],['long sol risk 1% of notional',null],['long sol risk 150% stop 58',null]]) {
+  await page.keyboard.press('Control+k'); await d.waitFor({state:'visible'}); await page.waitForTimeout(400);
+  const i = d.locator('input').first(); await i.fill(q); await page.waitForTimeout(1500);
+  out.push(`>>> ${q}\n${(await d.innerText()).replace(/\n/g,' | ').slice(0,500)}`);
+  if (shot) out.push(await t.snap(shot));
+
+  if (await d.isVisible()) { const x = d.locator('input').first(); if (await x.isVisible()) await x.fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+  if (await d.isVisible()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+}
+out.push('posts while asking: ' + JSON.stringify([...new Set(sent)]));
+page.off('request', on);
+print(out.join('\n'));
