@@ -1,3 +1,4 @@
+print(new Date().toISOString(), globalThis.busy, JSON.stringify(globalThis.done));
 const cp = await import('node:child_process');
-print(globalThis.busy, JSON.stringify(globalThis.done));
-print(cp.execSync(`grep -rl "practice.minute" ${kit.here.state} --include=*.log | head -3; f=$(grep -rl "practice.minute" ${kit.here.state} --include=*.log | head -1); grep "practice.minute" $f | tail -4 | cut -c1-900; grep -v "practice.minute" $f | tail -5 | cut -c1-300`, { encoding: 'utf8' }));
+for (let i = 0; i < 5; i++) { await new Promise((r) => setTimeout(r, 13000)); print(new Date().toISOString(), globalThis.busy, JSON.stringify(globalThis.done)); }
+print(cp.execSync(`grep "practice.minute" ${kit.here.state}/logs/test-venue.log | tail -2 | cut -c60-900`, { encoding: 'utf8' }));
