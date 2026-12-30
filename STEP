@@ -1,0 +1,9 @@
+var t=await home(); page=t.page; page.setDefaultTimeout(12000);
+var B=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
+await page.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{});
+var a=page.locator('textarea').filter({visible:true}).last(); await a.waitFor({timeout:25000});
+await a.fill("buy btc when the 5 minute candle closes above the last one, take profit 0.4%, stop 0.4%");
+await page.getByRole('button',{name:/Read it back/}).last().click(); await kit.wait(5000);
+print((await B()).slice(0,2500));
+print(JSON.stringify(await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(0,1500));
+await t.snap('a1');
