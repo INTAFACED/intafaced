@@ -1,4 +1,5 @@
-const words = async () => (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
-try { print(String(await Promise.race([t.back(100), new Promise((r) => setTimeout(() => r('no end after 40s'), 40000))])).slice(0, 400)); } catch (e) { print('back', String(e).slice(0, 200)); }
-const w = await words(); const i = w.search(/Withdraw|Hold to/); print('SCREEN', w.slice(-900));
-print(SAID.splice(0)); print(await t.snap('cut2'));
+let cuts = 1; await page.unroute('**/__test-wallet-provider/client/sendtx').catch(() => {});
+await page.route('**/__test-wallet-provider/client/sendtx', async (route) => { if (cuts-- > 0) { const r = await route.fetch(); print('CUT', r.status(), (await r.text()).slice(0, 90)); return route.abort(); } return route.continue(); });
+const screen = async (n) => { const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = w.search(/For your taxes/); print(n, w.slice(i > 0 ? i : -900).slice(0, 1100)); };
+try { print(String(await Promise.race([t.back(50), new Promise((r) => setTimeout(() => r('no end after 45s'), 45000))])).slice(0, 300)); } catch (e) { print('back', String(e).slice(0, 200)); }
+await screen('AFTER'); print(SAID.splice(0)); print(await t.snap('cut3'));
