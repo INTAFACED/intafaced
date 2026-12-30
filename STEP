@@ -1,1 +1,1 @@
-print(secs(), (await txt(t.page, '.fo-looks')).replace(/0x\w+/g,'0x')); print(await t.snap('R-reading'));
+const p = t.page; print(secs(), await p.evaluate(() => (document.querySelector('.fo-page') ?? document.body).innerText.replace(/0x\w+/g,'0x').replace(/\n+/g,' / ').slice(0,1800)));
