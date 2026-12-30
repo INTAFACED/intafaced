@@ -114,7 +114,8 @@ export async function orderViews(app: App, by: { uid: string } | { wallet: Addre
       state,
       note: state === 'filled' && !traded ? 'It traded. We are looking up the amounts.' : state === row.state ? row.note : null,
       fill: traded ? fillView(traded, { sell, buy, final }) : null,
-      mayStillTrade: state === 'cancelled' && !gone && !row.over,
+      // Whoever has it already is not asked, neither while CoW is being told nor after that.
+      mayStillTrade: (state === 'cancelling' || state === 'cancelled') && !gone && !row.over,
       createdAt: row.created_at.toISOString(),
     };
   });
