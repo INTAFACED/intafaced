@@ -1,7 +1,5 @@
-const q = await home('phone'); const pg = q.page; globalThis.q = q;
-await pg.goto('https://app.local-test.invalid/money'); await pg.waitForTimeout(9000);
-await pg.getByRole('button', { name: /Buy ETH for \$100, 12 times/ }).first().click(); await pg.waitForTimeout(4000);
-let s = await pg.locator('body').innerText(); print(s.slice(s.lastIndexOf('1 of 12 done')-200));
-await pg.getByRole('button', { name: 'Stop it' }).last().click(); await pg.waitForTimeout(4000);
-s = await pg.locator('body').innerText(); print('AFTER STOP', s.slice(-900));
-await q.snap('repeat-stop');
+const q = await home('laptop'); const pg = q.page;
+globalThis.seenViews = [];
+pg.on('response', async r => { if (/\/api\/onchain\/v1\/wallets\//.test(r.url()) && r.request().method()==='GET') { try { globalThis.seenViews.push(await r.text()); } catch {} } });
+await pg.goto('https://app.local-test.invalid/money'); await pg.waitForTimeout(10000);
+const j = JSON.parse(globalThis.seenViews.at(-1)); print(j.balances.map(b=>[b.wallet,b.account,b.allowedForOrders,b.allowedForPlans]), j.orders.map(o=>[o.kind,o.state,o.fill?.sold,o.fill?.bought]), j.plans.map(p=>[p.kind,p.state,p.partsFilled,p.stillTakes,p.canStop]));
