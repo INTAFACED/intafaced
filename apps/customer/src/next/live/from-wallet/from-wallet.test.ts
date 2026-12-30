@@ -197,6 +197,7 @@ function stand(
     user = box<string | null>('sam'),
     reach,
     silent,
+    deaf = false,
     read: real,
     again = () => undefined,
   }: {
@@ -213,6 +214,8 @@ function stand(
     reach?: FromWalletDeps['reach'];
     /** One question that the network leaves without an answer, so often. */
     silent?: { method: string; times: number };
+    /** The network answers nothing before the wallet was asked to go there, as with the wallet we made after a page has just been opened. */
+    deaf?: boolean;
     /** The app's own way to read, for what is asked about one order. */
     read?: FromWalletDeps['read'];
     again?: FromWalletDeps['again'];
@@ -234,6 +237,7 @@ function stand(
     return { is: 'sent', hash: `0x${'ab'.repeat(32)}` };
   });
   const node = async (method: string, params: unknown[]): Promise<unknown> => {
+    if (deaf && went === 0) return null;
     if (silent?.method === method && quietly < silent.times) return ((quietly += 1), null);
     if (method === 'eth_getBalance') return chain.gas === null ? null : `0x${chain.gas.toString(16)}`;
     if (method === 'eth_estimateGas') return '0xc350';
@@ -978,6 +982,15 @@ describe('signing out', () => {
       expect(await stand({ silent: { method: silent, times: 1 } }).it.review(weekly), silent).not.toHaveProperty('refused');
       expect(await s.it.review(swap()), silent).not.toHaveProperty('refused');
     }
+  });
+  // Catches: every weekly buy and every stop refused with “the network doesn’t answer”, because nobody asked the wallet to go to it.
+  it('asks the wallet to go to that network before it says that nobody answers there', async () => {
+    const s = stand({ deaf: true });
+    expect(await s.it.review(weekly)).not.toHaveProperty('refused');
+    expect(s.went()).toBe(1);
+    const waits = stand({ deaf: true });
+    waits.chain.waiting = 1;
+    expect(await waits.it.review(weekly)).toHaveProperty('refused', 'next.on_its_way');
   });
   // Catches: the same, in the half minute in which the first one is in a block that the service hasn’t read.
   it('and none while the newest blocks are still being read, or when one has just come in', async () => {
