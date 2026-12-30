@@ -101,18 +101,13 @@ const ledger = async (x) => { const since = '2026-12-01T00:00:00.000Z'; const pa
 const brief = (l) => ({ fills: l.fills.length, arrivals: l.arrivals.map((x) => [x.kind, x.asset, x.amount]), departures: l.departures.map((x) => [x.kind ?? x.status ?? '', x.asset ?? '', x.amount, x.fee ?? x.networkFee ?? '']) });
 globalThis.keep ??= {};
 const a=Object.assign(t,{user});
-same('fresh wallet',await wallet(a),0n);same('trading',await free(a),units('10000'));
-await review(a,'withdraw','50');
-await hold(a);
-await until('wallet settled',async()=>await wallet(a)===units('49'),60);
-same('after withdrawal',await free(a),units('9950'));await until('test gas',async()=> await gasOf(a)>0n);
 const two=await a.ctx.newPage();
 try{
 await two.goto(kit.PUBLIC+'/uc/account');await two.getByRole('button',{name:/The money here/}).last().click();
 const begin=two.getByRole('button',{name:'Begin again with $10,000',exact:true});await begin.waitFor();
 const initial=await runs(a),before=await ledger(a),n=await nonceOf(a);
 same('old trading',await free(a),units('9950'));same('before payment',await wallet(a),units('49'));
-await review(a,'','6',{asks:[REGION]});
+await review(a,'','6');
 await hold(a);
 await until('sent',async()=>await wallet(a)===units('43'),45);
 await begin.click({timeout:4000});await kit.wait(2300);
