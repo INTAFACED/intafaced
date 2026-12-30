@@ -404,7 +404,7 @@ export function createCoins(deps: CoinsDeps) {
       const spend = within ?? (side === 'buy' ? mul(size, dec(limit)!, 'ceil') : size);
       const id = draftId(Date.now(), (asked += 1));
       const quoteKey = up.venue.practice ? practiceQuoteKey(accountStanding(owner), id) : `cq-${id}`;
-      if (!quoteKey) return refusal('next.account_unread', 'Checking which practice account is open. Review it again in a moment.');
+      if (!quoteKey) return refusal('next.account_unread', 'Checking which account is open. Review it again in a moment.');
       const [from, to] = side === 'buy' ? [pair.quote, pair.base] : [pair.base, pair.quote];
       const at = Date.now();
       const answer = await convert().quote({ owner, from, to, amount: str(spend), quoteKey });
