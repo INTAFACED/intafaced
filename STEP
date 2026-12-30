@@ -1,3 +1,4 @@
-await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(8000);
-await t.snap('g-laptop-idea3');
-print((await page.locator('body').innerText()).split('Test an idea').slice(1).join(' ').slice(0,1500).replace(/\n+/g,' | '));
+await page.getByRole('button', { name: 'Yes, test this' }).click(); await page.waitForTimeout(12000);
+await t.snap('g-laptop-idea4');
+const b = (await page.locator('body').innerText()); print(b.slice(-2200).replace(/\n+/g,' | '));
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/trade|Trade|Go on|final|Start/.test(x)).join(' || ').replace(/\n/g,' '));
