@@ -1,4 +1,6 @@
-const p=await home('phone');
-await p.page.goto(new URL('/coin/ETH', p.page.url()).href); await p.page.waitForTimeout(3500);
-await p.snap('p-coin');
-const b=await p.page.getByRole('button').allInnerTexts(); print(JSON.stringify(b.filter(x=>x).slice(-15)));
+const p=await home('phone'); const pg=p.page;
+await pg.getByRole('button',{name:'Buy',exact:true}).last().tap(); await pg.waitForTimeout(3000);
+const sheet=pg.getByRole('dialog').last();
+await pg.getByRole('tab',{name:'From my wallet'}).or(pg.getByRole('button',{name:'From my wallet'})).last().tap(); await pg.waitForTimeout(4000);
+await p.snap('p-form');
+print((await sheet.innerText()).slice(0,700));
