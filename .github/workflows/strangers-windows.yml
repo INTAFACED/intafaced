@@ -29,7 +29,7 @@ concurrency:
 env:
   TURBO_TELEMETRY_DISABLED: 1
   # Build and run the same unmodified product revision on both machines. Only the probes come from the test branch.
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && '085b6073222083ec9ba7c118200ee8be83a522cb' || github.sha }}
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && '256b614fb8e69e116d522f9d1c7bdffa55411f96' || github.sha }}
 
 jobs:
   build-practice-js:
@@ -42,14 +42,14 @@ jobs:
       - name: How many Windows machines
         id: shards
         env:
-          SOAK: ${{ contains(github.event.head_commit.message, '[soak]') }}
+          VISIBILITY: ${{ contains(github.event.head_commit.message, '[visibility]') }}
           WANTED: ${{ inputs.shards || '2' }}
         run: |
           if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
           lanes=$(seq -s, 1 "$WANTED")
           if [[ "$GITHUB_REF_NAME" == strangers-windows/brave-endurance-30 ]]; then
-            test "$SOAK" = true
-            lanes='"soak"'
+            test "$VISIBILITY" = true
+            lanes='"visibility"'
           fi
           echo "list=[$lanes]" >> "$GITHUB_OUTPUT"
 
@@ -139,7 +139,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$PRODUCT"
           test "$(git -C .windows-tests rev-parse HEAD)" = "$GITHUB_SHA"
-          cp .windows-tests/tooling/strangers/{brave-current,brave-desk,brave-review,brave-marks,windows-replay}.mjs tooling/strangers/
+          cp .windows-tests/tooling/strangers/{brave-visibility,brave-current,brave-desk,brave-review,brave-marks,windows-replay}.mjs tooling/strangers/
           git diff --exit-code -- apps packages crates services
           echo "Product $PRODUCT, probes $GITHUB_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -256,6 +256,19 @@ jobs:
           if (!$browser) { throw 'Brave executable missing' }
           Write-Host "Brave $($browser.VersionInfo.ProductVersion)"
           "WINDOWS_BRAVE=$($browser.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Observe native tabs in headed Windows Brave on the signed-out TEST desk
+        if: matrix.shard == 'visibility'
+        shell: bash
+        run: |
+          export LOCAL_STACK_STATE="$RUNNER_TEMP/strangers-win-state"
+          ws_port=$(node --input-type=module -e 'import { STACK_PORTS } from "./tooling/scripts/local-test-facts.mjs"; console.log(STACK_PORTS.ws)')
+          export CUSTOMER_WS_URL="http://127.0.0.1:$ws_port"
+          # Use the complete public list built into the dev/test stack. No private settings for this job.
+          rows=$(node --input-type=module -e 'import {screeningListFromRows} from "./packages/config/dist/screening.js"; console.log(screeningListFromRows().regions.map(r=>r.region).join(","))')
+          test -n "$rows"
+          export INTAFACED_SANCTIONS_REGIONS="$rows"
+          export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-visibility.mjs
       - name: Exercise the current Windows Brave desk
         if: matrix.shard == 'current' || matrix.shard == 'soak' || matrix.shard == 'keyboard' || matrix.shard == 'marks'
         env:
@@ -273,7 +286,7 @@ jobs:
           fi
           node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-current.mjs "${{ matrix.shard }}" lifecycle
       - name: Run Real Windows Chrome replay against local practice exchange
-        if: matrix.shard != 'current' && matrix.shard != 'soak' && matrix.shard != 'keyboard' && matrix.shard != 'marks'
+        if: matrix.shard != 'visibility' && matrix.shard != 'current' && matrix.shard != 'soak' && matrix.shard != 'keyboard' && matrix.shard != 'marks'
         env:
           INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
           INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
@@ -287,7 +300,7 @@ jobs:
             "${{ matrix.shard }}/${{ inputs.shards || '2' }}" 6
           cat "$RUNNER_TEMP/win-out/windows-scoreboard.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Real Windows Chrome results and screenshots
-        if: always() && matrix.shard != 'current' && matrix.shard != 'soak' && matrix.shard != 'keyboard' && matrix.shard != 'marks'
+        if: always() && matrix.shard != 'visibility' && matrix.shard != 'current' && matrix.shard != 'soak' && matrix.shard != 'keyboard' && matrix.shard != 'marks'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: strangers-windows-shard-${{ matrix.shard }}

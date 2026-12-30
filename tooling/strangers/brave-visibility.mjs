@@ -1,0 +1,323 @@
+// Short, signed-out Windows test on the local practice stack. No Playwright page, focus emulation or synthetic lifecycle events.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+
+const { customerUrl, venueUrl } = JSON.parse(fs.readFileSync(path.join(process.env.LOCAL_STACK_STATE, 'win-stack-ready.json'), 'utf8'));
+assert.equal(process.platform, 'win32');
+assert.equal(new URL(customerUrl).hostname, 'localhost');
+assert.equal(new URL(venueUrl).hostname, '127.0.0.1');
+const pro = customerUrl + '/trade/futures?from=film&layout=pro&place=positions';
+const report = (what, record) => console.log('[visibility]', what, JSON.stringify(record));
+const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'brave-tab-'));
+const browser = spawn(
+  process.env.WINDOWS_BRAVE,
+  [
+    '--user-data-dir=' + profile,
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--remote-debugging-address=127.0.0.1',
+    '--remote-debugging-port=0',
+    '--window-size=1920,1080',
+    'about:blank',
+  ],
+  { stdio: 'ignore' },
+);
+const browserId = browser.pid;
+assert.ok(Number.isSafeInteger(browserId) && browserId > 0);
+const failures = [];
+let stage = 'launch',
+  blockedOrders = 0,
+  exceptions = 0,
+  ws;
+async function until(test, timeout = 15000) {
+  const end = Date.now() + timeout;
+  do {
+    const answer = await test();
+    if (answer) return answer;
+    await wait(100);
+  } while (Date.now() < end);
+  return null;
+}
+async function attach() {
+  const port = await until(() => {
+    try {
+      return Number(fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
+    } catch {
+      return null;
+    }
+  });
+  assert.ok(Number.isInteger(port) && port > 0 && port < 65536);
+  const base = '127.0.0.1:' + port;
+  const target = await until(async () => {
+    const pages = await fetch('http://' + base + '/json/list', { redirect: 'error', signal: AbortSignal.timeout(2500) })
+      .then((r) => r.json())
+      .catch(() => []);
+    return pages.find((p) => p.type === 'page' && p.url === 'about:blank');
+  });
+  assert.ok(target && new URL(target.webSocketDebuggerUrl).host === base);
+  ws = new WebSocket(target.webSocketDebuggerUrl);
+  await once(ws, 'open', { signal: AbortSignal.timeout(8000) });
+  const pending = new Map();
+  let seq = 0;
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = ++seq;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error('CDP timeout'));
+      }, 12000);
+      pending.set(id, (m) => {
+        clearTimeout(timer);
+        if (m.error) reject(new Error('CDP operation'));
+        else resolve(m.result);
+      });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  ws.onmessage = ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.id) {
+      pending.get(m.id)?.(m);
+      pending.delete(m.id);
+    }
+    if (m.method === 'Runtime.exceptionThrown') exceptions++;
+    if (m.method === 'Fetch.requestPaused') {
+      const { request, requestId } = m.params;
+      const url = new URL(request.url);
+      const order = ['/venue/session/start', '/venue/prepare', '/venue/submit'].some((p) => url.pathname.endsWith(p));
+      if (order) blockedOrders++;
+      const allowed = ['localhost', '127.0.0.1'].includes(url.hostname) && !order;
+      const action = allowed
+        ? send('Fetch.continueRequest', { requestId })
+        : send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+      action.catch(() => {});
+    }
+  };
+  await send('Fetch.enable', { patterns: [{ urlPattern: 'http://*' }, { urlPattern: 'https://*' }] });
+  await send('Runtime.enable');
+  return send;
+}
+async function nativeSwitch(next) {
+  const ps = spawn(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -Name Foreground -Namespace Test -MemberDefinition '
+      [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+      [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint owner);
+      [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr window);'
+    $browser=Get-Process -Id ${browserId}
+    if($browser.ProcessName -ne 'brave') {exit 4}
+    function Test-BraveForeground {
+      [uint32]$owner=0
+      [void][Test.Foreground]::GetWindowThreadProcessId([Test.Foreground]::GetForegroundWindow(),[ref]$owner)
+      return $owner -eq $browser.Id
+    }
+    if (!(Test-BraveForeground)) {
+      if($browser.MainWindowHandle -eq [IntPtr]::Zero) {exit 5}
+      [void][Test.Foreground]::SetForegroundWindow($browser.MainWindowHandle)
+      Start-Sleep -Milliseconds 350
+    }
+    if (!(Test-BraveForeground)) {exit 3}
+    if (${next === null ? '$true' : '$false'}) {exit 0}
+    [System.Windows.Forms.SendKeys]::SendWait('${next ? '^t' : '^+{TAB}'}')
+  `,
+    ],
+    { timeout: 20000, windowsHide: true, stdio: 'ignore' },
+  );
+  const [status] = await once(ps, 'exit');
+  assert.equal(status, 0);
+}
+async function mark(price) {
+  const response = await fetch(venueUrl + '/test/set-mark', {
+    method: 'POST',
+    redirect: 'error',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ symbol: 'BTC-PERP', price }),
+    signal: AbortSignal.timeout(5000),
+  });
+  assert.ok(response.ok && (await response.json()).ok);
+}
+// Collect only lifecycle events and the public BTC watchlist reading. Require a hit-testable price on two frames.
+function observe() {
+  const events = [];
+  for (const type of ['visibilitychange', 'freeze', 'resume', 'focus', 'blur', 'pagehide', 'pageshow']) {
+    const target = ['visibilitychange', 'freeze', 'resume'].includes(type) ? document : window;
+    target.addEventListener(type, (e) => events.push([e.type, e.isTrusted, document.visibilityState, Date.now()]));
+  }
+  const find = () => {
+    const spans = document.querySelectorAll('.watchrow[data-goes="coin BTC-PERP"] > span');
+    for (const el of spans) {
+      const text = el.innerText.replace(/[$,\s]/g, '').replace(/\.0+$/, '');
+      if (!/^\d{4,7}(?:\.\d+)?$/.test(text)) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const hit = el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      return { price: text, hit };
+    }
+    return { price: null, hit: false };
+  };
+  let expected,
+    previous = false,
+    confirmed;
+  function tick() {
+    if (!expected || confirmed) return;
+    const { price, hit } = find();
+    const ok = price === expected && hit && document.visibilityState === 'visible' && document.hasFocus();
+    if (previous && ok) {
+      confirmed = Date.now();
+      return;
+    }
+    previous = ok;
+    requestAnimationFrame(tick);
+  }
+  window.deskObservation = {
+    expect(price) {
+      expected = price;
+      previous = false;
+      confirmed = null;
+      requestAnimationFrame(tick);
+    },
+    read() {
+      return {
+        events,
+        visibility: document.visibilityState,
+        focus: document.hasFocus(),
+        origin: performance.timeOrigin,
+        brave: !!navigator.brave,
+        headless: navigator.userAgent.includes('HeadlessChrome'),
+        width: innerWidth,
+        height: innerHeight,
+        dpr: devicePixelRatio,
+        plots: document.querySelectorAll('.plot .ohlc b').length,
+        dialog: !!document.querySelector('dialog[open]'),
+        confirmed,
+        ...find(),
+      };
+    },
+  };
+}
+try {
+  const send = await attach();
+  const read = async (expression) => {
+    const reply = await send('Runtime.evaluate', { expression, returnByValue: true });
+    if (reply.exceptionDetails) throw new Error('Observation unavailable');
+    return reply.result.value;
+  };
+  const state = () => read('window.deskObservation?.read()');
+  const expect = async (price) => {
+    assert.match(price, /^\d{5}$/);
+    await read('window.deskObservation.expect("' + price + '")');
+  };
+  const seen = async (price) =>
+    until(async () => {
+      const s = await state();
+      return s?.confirmed && s.hit && s.price === price && s.visibility === 'visible' && s.focus ? s : null;
+    });
+  stage = 'open Pro';
+  await send('Page.navigate', { url: pro });
+  assert.ok(await until(() => read('location.pathname==="/trade/futures" && document.readyState!=="loading"').catch(() => false), 30000));
+  await read('(' + observe.toString() + ')()');
+  await send('Page.bringToFront');
+  await nativeSwitch(null);
+  const ready = await until(async () => {
+    const s = await state();
+    return s?.price && s.hit && s.plots && s.focus ? s : null;
+  }, 30000);
+  report('loaded', ready ?? (await state()));
+  assert.ok(ready?.brave && !ready.headless);
+  stage = 'baseline';
+  await expect('60100');
+  await mark('60100');
+  const baseline = await seen('60100');
+  report('baseline', baseline ?? (await state()));
+  assert.ok(baseline);
+  for (const [mode, first, last, next] of [
+    ['ordinary', '60200', '60300', '60400'],
+    ['freeze', '60500', '59800', '59900'],
+  ]) {
+    stage = mode + ' switch';
+    const start = await state();
+    await expect(last);
+    await nativeSwitch(true);
+    const hidden = await until(async () => {
+      const s = await state();
+      return s?.visibility === 'hidden' && !s.focus ? s : null;
+    }, 8000);
+    report(mode + ' away', hidden ?? (await state()));
+    assert.ok(hidden);
+    const hid = hidden.events
+      .slice(start.events.length)
+      .find(([event, trusted, v]) => event === 'visibilitychange' && trusted && v === 'hidden');
+    assert.ok(hid);
+    let requested = false;
+    try {
+      if (mode === 'freeze') {
+        stage = 'freeze request';
+        await send('Page.setWebLifecycleState', { state: 'frozen' });
+        requested = true;
+      }
+      stage = mode + ' price changes';
+      await mark(first);
+      report(mode + ' mark', { price: first, at: Date.now() });
+      await wait(33000);
+      await mark(last);
+      report(mode + ' mark', { price: last, at: Date.now() });
+      await wait(32000);
+    } finally {
+      if (requested) await send('Page.setWebLifecycleState', { state: 'active' });
+    }
+    stage = mode + ' return';
+    const before = await state();
+    report(mode + ' before return', before);
+    await nativeSwitch(false);
+    const end = (await seen(last)) ?? (await state());
+    const changes = end.events.slice(start.events.length);
+    const events = changes.filter((e) => e[1]);
+    const visible = events.find(([event, , v]) => event === 'visibilitychange' && v === 'visible');
+    const freeze = events.find(([event]) => event === 'freeze'),
+      resume = events.find(([event]) => event === 'resume');
+    const hiddenMs = visible ? visible[3] - hid[3] : null;
+    const frameMs = visible && end.confirmed ? end.confirmed - visible[3] : null;
+    const frozenMs = freeze && resume ? resume[3] - freeze[3] : null;
+    const ok =
+      before.visibility === 'hidden' &&
+      end.visibility === 'visible' &&
+      end.focus &&
+      end.origin === ready.origin &&
+      end.hit &&
+      end.price === last &&
+      last !== start.price &&
+      hiddenMs >= 65000 &&
+      frameMs !== null &&
+      frameMs >= 0 &&
+      events.filter((e) => e[0] === 'visibilitychange').length === 2 &&
+      (mode !== 'freeze' || frozenMs >= 64000);
+    report(mode + ' returned', { ok, hiddenMs, frameMs, frozenMs, ...end });
+    if (!ok) failures.push(mode + ' lifecycle or quote');
+    stage = mode + ' next quote';
+    await expect(next);
+    await mark(next);
+    const updated = await seen(next);
+    report(mode + ' next', updated ?? (await state()));
+    if (!updated || updated.origin !== ready.origin) failures.push(mode + ' next quote');
+  }
+  if (blockedOrders || exceptions) failures.push('unexpected request or page error');
+  stage = 'complete';
+} catch (e) {
+  failures.push(stage);
+  report('error', { stage, name: e.name, where: e.stack?.match(/brave-visibility.mjs:\d+:\d+/)?.[0] });
+} finally {
+  report('finished', { stage, blockedOrders, exceptions, failures });
+  ws?.close();
+  browser.kill();
+  if (failures.length) process.exitCode = 1;
+}
