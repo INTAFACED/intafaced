@@ -1,24 +1,19 @@
-const ideas = [
-  "Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%",
-  'Buy ETH on the 1 hour chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%',
-  'Buy BTC on the 4 hour chart when it closes above the highest high of the last 20 candles, take profit at 8%, stop at 4%',
-  'Buy SOL on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%',
-  'Short ETH on the 4 hour chart when the 20 SMA crosses below the 50 SMA, take profit at 6%, stop at 3%',
-];
-const origin = new URL(page.url()).origin;
-const vis = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
-let kept = false;
-for (const [i, words] of ideas.entries()) {
-  try {
-    await page.goto(`${origin}/lab`);
-    await page.locator('.lab-say textarea').fill(words);
-    await vis('Read it back to me').click();
-    await vis('Yes, test this').click({ timeout: 60000 });
-    const said = page.locator('.lab-answer');
-    await said.waitFor({ timeout: 150000 });
-    const text = (await said.innerText()).replace(/\s+/g, ' ');
-    const table = (await page.locator('.lab-costs').first().innerText().catch(() => 'no table')).replace(/\s+/g, ' ');
-    print(`${i}: ${text}\n   TABLE ${table}`);
-    if (!kept || /\.\d\d /.test(text)) { await t.both(new URL(page.url()).pathname + new URL(page.url()).search); kept = true; }
-  } catch (e) { print(`${i} FAILED ${String(e).slice(0, 300)} | ${(await page.locator('main').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 500)}`); }
+const p = await open('phone');
+print('phone order: ' + (await p.long('ETH', 200, { limit: 2500, stop: false }).catch((e) => 'ERR ' + e.message)));
+for (const [i, line] of ['eth bids down +10', 'eth orders down', 'eth ask orders down 10', 'eth bids down 10 20', 'eth orders down 10', 'is eth down'].entries()) {
+  await p.go('/');
+  print(`phone "${line}": ` + (await p.ask(line).catch((e) => 'ERR ' + e.message)));
+  await p.snap(`phone-${i}`);
+}
+// A suggested line completes the sentence with one press.
+await p.go('/');
+await p.ask('eth orders down');
+await p.page.locator('.found .fr').filter({ hasText: '0.5%' }).first().click();
+await new Promise((r) => setTimeout(r, 2500));
+print('phone, after pressing the 0.5% line: ' + (await p.page.locator('.found').innerText()).replace(/\s+/g, ' '));
+await p.snap('phone-next');
+for (const [i, line] of ['eth bids down +10', 'eth orders down', 'eth ask orders down 10', 'eth orders down 10'].entries()) {
+  await t.go('/');
+  print(`laptop "${line}": ` + (await t.ask(line).catch((e) => 'ERR ' + e.message)));
+  await t.snap(`laptop-${i}`);
 }
