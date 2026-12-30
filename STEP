@@ -1,8 +1,5 @@
 const p = (await open('phone')).page;
-const b = p.getByRole('button', { name: /Allow only \$100 instead of \$600/ }).first();
-await b.evaluate(x=>x.click());
 await p.waitForTimeout(4000);
 let x = await p.locator('body').innerText();
-print('allowed', await allowed());
-const hold = p.getByRole('button', { name: /Hold to|Confirm/ });
-print(await hold.allInnerTexts(), x.slice(x.indexOf('Allow only'), x.indexOf('Allow only')+500));
+const i = x.indexOf('From your wallet'); print(x.slice(i, i+700));
+await (await open('phone')).snap('phone-after-cut');
