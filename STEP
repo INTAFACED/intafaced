@@ -1,4 +1,1 @@
-const p = t.page; await p.mouse.move(5, 5); await p.locator('.fo-looks button').nth(1).click(); await kit.wait(2000); print(await txt(p, '.fo-hero')); await t.snap('v6-worse');
-await ph.page.locator('.fo-looks button').nth(1).click(); await kit.wait(1800); await ph.snap('q3-worse');
-await p.getByRole('button', { name: 'As large as theirs' }).click(); await kit.wait(7000); print(await txt(p, '.fo-looks'));
-await p.locator('.fo-field input').fill('0x1234'); await p.keyboard.press('Enter'); await kit.wait(500); print('wrong:', await txt(p, '.fo-no'));
+const p=t.page; print(await p.evaluate(() => { const b=[...document.querySelectorAll('.fo-starts button')]; return [b.findIndex(x=>x.matches(':hover')), b.findIndex(x=>x===document.activeElement), document.activeElement?.className, document.querySelector('.fo-starts p').textContent] })); await p.mouse.move(700, 300); await kit.wait(400); print(await txt(p,'.fo-starts p')); await p.mouse.move(700, 850); await kit.wait(300); print(await txt(p,'.fo-starts p')); await p.mouse.move(700,300); await kit.wait(300); print(await txt(p,'.fo-starts p'))
