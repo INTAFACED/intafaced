@@ -1,7 +1,6 @@
-await t.go('/'); await page.getByRole('button', { name: /^Order from your own wallet/ }).first().click(); await page.waitForTimeout(5000);
-await page.getByRole('button', { name: 'At a price' }).or(page.getByRole('tab', { name: 'At a price' })).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('textbox', { name: /You pay/ }).first().fill('500');
-const price = page.getByRole('textbox', { name: /price/i }).first(); if (await price.isVisible().catch(()=>false)) await price.fill('1000');
-await page.waitForTimeout(4000);
-await t.snap('g-laptop-walletorder');
+const boxes = page.getByRole('textbox').filter({visible:true});
+await page.getByRole('button', { name: '−10%' }).click(); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(6000);
+await t.snap('g-laptop-walletorder-review');
 const b = await page.locator('body').innerText(); const i=b.indexOf('It lands in your own wallet'); print(b.slice(i, i+900).replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n+/g,' | '));
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/Hold|Place|Allow|Sign|Confirm|Agree/i.test(x)).join(' || ').replace(/\n/g,' '));
