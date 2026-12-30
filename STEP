@@ -1,9 +1,5 @@
 const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1]; np.setDefaultTimeout(3000);
 const d = np.getByRole('dialog', { name: 'Protected money' });
-const box = d.getByRole('checkbox').first(); print('checkbox', await box.count());
-if (await box.count()) await box.check(); else await d.getByText('I am not located in').click();
-await np.waitForTimeout(800);
-const h = d.getByRole('button', { name: /^Hold to send/ }).first(); print('hold enabled', await h.isEnabled()); await h.scrollIntoViewIfNeeded(); const r = await h.boundingBox();
-await np.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await np.mouse.down(); await np.waitForTimeout(2500); await np.mouse.up(); await np.waitForTimeout(12000);
-const b = await d.innerText(); print(b.slice(0, 900).replace(/0x[0-9a-fA-F]{20,}/g,'0x…'));
-await np.screenshot({ path: '/tmp/claude-walk-5838/g/protected-in.png' });
+await d.getByRole('button', { name: /^A day out of it/ }).click(); await np.waitForTimeout(2500);
+const top = np.getByRole('dialog').last(); print((await top.innerText()).slice(0, 1100).replace(/0x[0-9a-fA-F]{20,}/g,'0x…'));
+print((await top.getByRole('button').allInnerTexts()).join(' | ').replace(/\n/g,' '));
