@@ -1,0 +1,7 @@
+// A made-up trader, put into the page's own answer: their trades are read, their own result is not in the record.
+const seenUrls = [];
+page.on('response', async (r) => { if (/looks/.test(r.url())) seenUrls.push(r.status() + ' ' + new URL(r.url()).pathname + ' ' + (await r.text().catch(() => '')).slice(0, 200)); });
+await t.go('/follow');
+await page.waitForTimeout(4000);
+print(seenUrls.slice(0, 5).join('\n'));
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 500));
