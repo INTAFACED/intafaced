@@ -1,36 +1,7 @@
-const boxes = async () => page.evaluate(() => [...document.querySelectorAll('.summit .chart')].map(c=>{const r=c.querySelector('canvas[tabindex]').getBoundingClientRect(); return {m:c.dataset.market,x:r.x+r.width*0.35,y:r.y+r.height*0.25};}));
-const state = async () => page.evaluate(() => {
-  const d=[...document.querySelectorAll('.summit dialog[open], .summit :popover-open')].map(x=>x.innerText.replace(/\s+/g,' ').slice(0,150));
-  const tk=document.querySelector('.summit .ticket');
-  const picked=tk&&[...tk.querySelectorAll('[aria-pressed=true],[aria-selected=true],[aria-checked=true]')].map(x=>x.textContent.trim()).join('|');
-  const size=tk&&[...tk.querySelectorAll('input:not([type=range]):not([type=checkbox])')].map(i=>(i.getAttribute('aria-label')??'')+'='+i.value).join(',');
-  const last=tk&&[...tk.querySelectorAll('button')].map(x=>x.textContent.trim()).filter(t=>/^(Review|Buy|Sell|Long|Short|Confirm)/.test(t)).slice(-1)[0];
-  const stopLine=document.querySelector('.summit .stopResult')?.innerText.replace(/\s+/g,' ').slice(0,100);
-  const a=document.activeElement;
-  return {desk:new URL(location.href).searchParams.get('symbol'), focus: a?.closest('.chart')?.dataset.market ?? (a===document.body?'body':a?.tagName+' '+(a?.getAttribute('aria-label')??a?.textContent??'').slice(0,30)), ticket:tk&&(tk.dataset.market+' ['+picked+'] '+size+' '+last), ...(stopLine?{stopLine}:{}), dialogs:d};
-});
-const focus = async m => { await page.locator('.summit .chart[data-market="'+m+'"] canvas[tabindex]').focus(); };
-const blur = async () => page.evaluate(()=>document.activeElement?.blur());
-const run = async (label, key, focusOn, hoverOn) => {
-  const b = await boxes();
-  if (focusOn) await focus(focusOn); else await blur();
-  const h = b.find(x=>x.m===hoverOn); await page.mouse.move(h.x,h.y); await page.waitForTimeout(300);
-  await page.keyboard.press(key); await page.waitForTimeout(1300);
-  print(label, key, 'focused='+(focusOn??'none'), 'pointer='+hoverOn, '=>', JSON.stringify(await state()));
-};
-const note = async () => page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert],.toast')].map(x=>x.innerText.trim()).filter(Boolean).join(' / ').slice(0,200));
-await run('reset','b','BTC-PERP','BTC-PERP');
-for (const [l,f,h] of [['A',null,'HYPE-PERP'],['B','HYPE-PERP','ETH-PERP']]) { await page.keyboard.press('Escape'); await page.waitForTimeout(6000); await run(l,'e',f,h); print('note:', await note()); await t.snap('e-hype-'+l); }
-// a mouse drag on a chart, as a person pans it
-await page.keyboard.press('Escape'); await blur();
-const b = await boxes(); const eth = b.find(x=>x.m==='ETH-PERP');
-await page.mouse.move(eth.x, eth.y); await page.mouse.down(); await page.mouse.move(eth.x-40, eth.y, {steps:5}); await page.mouse.up(); await page.waitForTimeout(800);
-print('after drag on ETH', JSON.stringify(await state()));
-const hype = b.find(x=>x.m==='HYPE-PERP'); await page.mouse.move(hype.x, hype.y);
-print('footer says', await page.evaluate(()=>document.querySelector('footer .dangerAction')?.textContent));
-await page.keyboard.press('Shift+H'); await page.waitForTimeout(1300); print('Shift+H after drag', JSON.stringify(await state()));
-await t.snap('after-drag-half');
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.getByRole('button',{name:'Desk keys'}).click(); await page.waitForTimeout(800);
-print('guide:', await page.evaluate(()=>[...document.querySelectorAll('.summit dialog[open], .summit :popover-open')].map(x=>x.innerText.replace(/\s+/g,' ')).join(' | ').slice(0,900)));
-await page.keyboard.press('Escape');
+t = await home('phone'); page = t.page;
+await t.go('/trade');
+await page.waitForTimeout(1500);
+print(page.url(), await page.evaluate(()=>({desk:document.querySelectorAll('.summit .chart').length, footerKey:!!document.querySelector('footer .dangerAction')})));
+await t.snap('trade');
+await page.keyboard.press('Shift+H'); await page.waitForTimeout(1000);
+print('dialogs after Shift+H', await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(x=>x.innerText.slice(0,120))));
