@@ -5,6 +5,7 @@
  * an order's own number is its key, and a transaction with the same number goes into the network only once.
  */
 import { desk as deskSchemas, type DeskView, type OrderTerms, type OrderView, type Step, type TypedData, type WalletView } from './schemas';
+import { isPlacedCall, knownDesk, placesRepeat, placesStop, type Act } from '@intafaced/onchain-desk-contract/signed';
 import type { ZodType } from 'zod';
 import { add, compare, dec, str, sub, ZERO } from '../../../data/decimal';
 import { estimateCallFee, readNonce } from '../../../features/protocol/embedded-wallet/venue-deposit';
@@ -31,7 +32,7 @@ import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { notesOf } from './notes';
 import { asideOf, coinsOf, DOLLARS, itemsOf, ofOrder, permitsOf, priceOf, same, sorted, tokenOf, coinOf } from './items';
-import { movesMoney, ofUnits, permitsIn, unitsOf, wrongOrder, wrongSteps, type CowOrder } from './steps';
+import { movesMoney, ofUnits, permitsIn, refusedSteps, unitsOf, wrongOrder, type CowOrder } from './steps';
 import { AWAY, refusalOf } from './words';
 
 const PATH = 'onchain';
@@ -62,6 +63,7 @@ const MOST_TIMES = 52;
 /** Agreed to by name where the same order from before has no answer yet. */
 const ORDER_ANYWAY = 'order anyway';
 
+type Hex = `0x${string}`;
 type Keeps<T> = { read(): Known<T>; watch(tell: () => void): () => void; set(next: T): void };
 interface GoingStep {
   readonly step: Step;
@@ -69,6 +71,8 @@ interface GoingStep {
   readonly nonce: number | null;
   readonly hash: string | null;
   readonly done: boolean;
+  /** Only of the one that places a repeated order or a stop: the network says yes to this once the order is there. */
+  readonly placed?: { readonly to: string; readonly data: string };
 }
 /** What was confirmed here and stands in no list of the service yet. */
 export interface Going {
@@ -119,6 +123,11 @@ export interface FromWalletDeps {
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const OTHER = no('next.other_account', 'Another account or wallet is open now. Nothing more was sent.');
 const GONE = no('next.gone', 'This isn’t here any more.');
+const NOT_THERE = no(
+  'next.desk_differs',
+  'This app doesn’t know the contracts that it was told to use here. Nothing was sent. Reload the page, and if it stays like this, don’t order from your wallet.',
+);
+const DIFFERS = no('next.order_differs', 'What came back isn’t the order you typed. Nothing was signed.');
 const NO_NETWORK = no('next.no_network', 'Your wallet can’t reach the network this trades on. Nothing was sent.');
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
 const refuse = (x: Refused, item?: string): WalletOutcome => ({
@@ -405,6 +414,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     readonly desk: DeskView;
     readonly steps: readonly Step[];
     readonly order: { readonly body: CowOrder; readonly typed: TypedData } | null;
+    /** The order account, where a repeated order or a stop stands. */
+    readonly account: string;
     going: Promise<WalletOutcome> | null;
   }
   const sealed = new WeakMap<WalletReviewed, Sealed>();
@@ -428,10 +439,17 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const get: Get = (one) => one.read(),
       [d, m] = [desk(get), mine(get)];
     if (!has(d) || !has(m)) return no('next.from_wallet_away', AWAY);
+    if (!knownDesk(d.value)) return NOT_THERE;
     if (m.value.is !== 'ready')
       return no('next.wallet_unproven', 'Say first that this wallet is yours. That is one signature, it is free and moves nothing.');
     return has(m.value.view) ? { user, wallet, desk: d.value, view: m.value.view.value } : no('next.from_wallet_away', AWAY);
   }
+  /** What stands between these transactions and the wallet. When only a figure is another one, the page is read anew. */
+  const held = (r: Ready, steps: readonly Step[], act: Act): Refused | null => {
+    const wrong = refusedSteps(steps, act, r);
+    if (wrong) again();
+    return wrong;
+  };
   const changed = ({ user, wallet }: Pick<Ready, 'user' | 'wallet'>): boolean => userId.read() !== user || address.read() !== wallet;
 
   async function quoteOf(r: Ready, ask: WalletAsk, sell: string, buy: string) {
@@ -479,7 +497,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       steps: readonly Step[],
       seconds: number,
       total = units,
-      least: bigint;
+      least: bigint,
+      act: Act;
+    const sides = { sellToken: pair.sell.address as Hex, buyToken: pair.buy.address as Hex, receiver: r.wallet as Hex };
     if (ask.do === 'now' || ask.do === 'at price') {
       let atLeast: Dec;
       if (ask.do === 'now') {
@@ -503,6 +523,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (changed(r)) return OTHER;
       if (!d.ok) return refusalOf(d);
       least = unitsOf(atLeast, pair.buy.decimals) ?? 0n;
+      act = { does: 'order', token: sides.sellToken, units };
       ({ uid: id, terms, steps } = d.data);
       order = { body: d.data.order, typed: d.data.typedData };
       const wrong = wrongOrder(d.data.typedData, d.data.order, id, {
@@ -537,6 +558,22 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       total = units * BigInt(ask.times);
       seconds = every * (ask.times - 1) + open;
       least = unitsOf(d.data.leastPerPart, pair.buy.decimals) ?? 0n;
+      act = placesRepeat({
+        id: id as Hex,
+        fee: r.desk.fee,
+        terms: {
+          ...sides,
+          sellPerPart: units,
+          leastPerPart: least,
+          parts: ask.times,
+          firstAt: d.data.firstAt,
+          every,
+          openFor: open,
+          toleranceBps: within,
+        },
+      });
+      // The times it shows are the ones it goes by.
+      if (terms.endsAt !== d.data.firstAt + seconds - 1) return DIFFERS;
       each = {
         gives: ask.give,
         least: d.data.leastPerPart,
@@ -561,6 +598,17 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (!d.ok) return refusalOf(d);
       ({ planId: id, terms, steps } = d.data);
       least = (((give * at) / SCALE) * BigInt(10_000 - STOP_BPS)) / 10_000n / 10n ** BigInt(18 - pair.buy.decimals);
+      act = placesStop({
+        id: id as Hex,
+        fee: r.desk.fee,
+        terms: {
+          ...sides,
+          sellAmount: units,
+          leastAmount: unitsOf(terms.atLeast, pair.buy.decimals) ?? 0n,
+          trigger: at,
+          validTo: terms.endsAt,
+        },
+      });
     }
     // The terms are what the service will hold to. They have to be the ones that were typed.
     const [sells, brings] = [unitsOf(terms.sells, pair.sell.decimals), unitsOf(terms.atLeast, pair.buy.decimals)];
@@ -574,9 +622,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       terms.feeBps !== r.desk.fee.bps ||
       terms.endsAt * 1000 > from + (seconds + 900) * 1000
     )
-      return no('next.order_differs', 'What came back isn’t the order you typed. Nothing was signed.');
-    const wrong = wrongSteps(steps, r.desk, r.view, { token: pair.sell.address, units: total });
-    if (wrong) return no('next.order_differs', wrong);
+      return DIFFERS;
+    const wrong = held(r, steps, act);
+    if (wrong) return wrong;
     const costs = await costOf(r, steps);
     if (changed(r)) return OTHER;
     const gives: Sum = { asset: ask.side === 'buy' ? DOLLARS : ask.coin, amount: terms.sells },
@@ -614,7 +662,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       ),
       until: Date.now() + REVIEW_MS,
     } satisfies Omit<WalletReviewed, symbol>);
-    sealed.set(result, { user: r.user, wallet: r.wallet, id, desk: r.desk, steps, order, going: null });
+    sealed.set(result, { user: r.user, wallet: r.wallet, id, desk: r.desk, steps, order, account: r.view.account, going: null });
     return result;
   }
   /** What the network takes for these transactions, and what there is to pay it with. */
@@ -692,6 +740,16 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (!node) return { is: 'no', why: NO_NETWORK };
     let { nonce, hash } = one;
     const { step } = one;
+    const unread = no('next.unread', 'The network can’t be read right now. Nothing more was sent. Try again in a moment.');
+    if (hash === null && one.placed) {
+      // Its permission stays as it is once the order is there, so only the order itself tells that it is.
+      const says = await node('eth_call', [one.placed, 'latest']).catch(() => null);
+      if (typeof says !== 'string' || !/^0x0{63}[01]$/.test(says)) return nonce === null ? { is: 'no', why: unread } : { is: 'lost' };
+      if (says.endsWith('1')) {
+        tell({ ...one, done: true });
+        return { is: 'done', block: null };
+      }
+    }
     if (nonce !== null && hash === null) {
       // The wallet never said whether it sent it. Its number tells: once that is used up, either this one went in or another one took its place.
       const [used, right] = [await count(node, wallet, 'latest'), await stillRight(node, step)];
@@ -704,16 +762,14 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     }
     if (hash === null) {
       const right = await stillRight(node, step);
-      if (right === null)
-        return { is: 'no', why: no('next.unread', 'The network can’t be read right now. Nothing more was sent. Try again in a moment.') };
+      if (right === null) return { is: 'no', why: unread };
       if (!right)
         return {
           is: 'no',
           why: no('next.order_old', 'Something in your wallet changed since you looked. Nothing more was sent. Review it again.'),
         };
       nonce ??= await count(node, wallet, 'pending');
-      if (nonce === null)
-        return { is: 'no', why: no('next.unread', 'The network can’t be read right now. Nothing more was sent. Try again in a moment.') };
+      if (nonce === null) return { is: 'no', why: unread };
       if (gone()) return { is: 'no', why: OTHER };
       tell({ ...one, nonce });
       const paid = await deps
@@ -878,7 +934,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         least: r.least,
         at: Date.now(),
         ends: r.ends,
-        steps: s.steps.map((step) => ({ step, nonce: null, hash: null, done: false })),
+        steps: s.steps.map((step, i) => ({
+          step,
+          nonce: null,
+          hash: null,
+          done: false,
+          ...(order === null && i === s.steps.length - 1 ? { placed: placedAt(s) } : {}),
+        })),
         order,
         sentAt: null,
       },
@@ -888,6 +950,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (o.result === 'accepted') done.add(s.id);
     return o;
   }
+  const placedAt = ({ account, id }: Sealed) => {
+    const { target, callData } = isPlacedCall(account.toLowerCase() as Hex, id as Hex);
+    return { to: target, data: callData };
+  };
   /** What went out from this page. A second press on the same review is the same order. */
   const done = new Set<string>();
   /** The same order again: first it is asked for by its number, and only what isn't there goes out, with the signature it has. */
@@ -910,9 +976,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
 
   // ---- what can be done about it later
   /** Transactions that end, take back or lower something. None of them orders anything, so nothing has to be kept for them. */
-  async function run(r: Ready, steps: readonly Step[]): Promise<{ ok: true } | Refused> {
-    const wrong = wrongSteps(steps, r.desk, r.view, null);
-    if (wrong) return no('next.order_differs', wrong);
+  async function run(r: Ready, steps: readonly Step[], act: Act): Promise<{ ok: true } | Refused> {
+    const wrong = held(r, steps, act);
+    if (wrong) return wrong;
     for (const step of steps) {
       const sent = await sendStep(
         r.desk,
@@ -950,14 +1016,16 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
     }
     if (x.do === 'repeat' || x.do === 'stop') {
+      const plans = r.view.plans.filter((p) => p.id === id);
+      if (!plans.length) return GONE;
       const d = await draftSteps(`/v1/plans/${id}/stop`, { wallet: r.wallet, ...after(r.wallet) });
       if (changed(r)) return OTHER;
-      return 'refused' in d ? d : run(r, d.steps);
+      return 'refused' in d ? d : run(r, d.steps, { does: 'end', plans });
     }
     const c = await sure(() => post(deskSchemas.cancellation, `/v1/orders/${id}/cancellation`));
     if (changed(r)) return OTHER;
     if (!c.ok) return refusalOf(c);
-    if (what === 'rule out') return run(r, [c.data.onChain]);
+    if (what === 'rule out') return run(r, [c.data.onChain], { does: 'rule out', uid: id as Hex });
     const { typedData } = c.data;
     if (
       movesMoney(typedData) ||
@@ -978,7 +1046,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if ('refused' in r) return r;
       const d = await draftSteps(`/v1/wallets/${r.wallet}/approval`, { to, ...after(r.wallet) });
       if (changed(r)) return OTHER;
-      return 'refused' in d ? d : run(r, d.steps);
+      return 'refused' in d ? d : run(r, d.steps, { does: 'allow', to });
     }, BUSY);
   const bringBack = () =>
     alone(async (): Promise<{ ok: true } | Refused> => {
@@ -986,7 +1054,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if ('refused' in r) return r;
       const d = await draftSteps(`/v1/wallets/${r.wallet}/withdrawal`, after(r.wallet));
       if (changed(r)) return OTHER;
-      return 'refused' in d ? d : run(r, d.steps);
+      return 'refused' in d ? d : run(r, d.steps, { does: 'bring home' });
     }, BUSY);
 
   async function prove(): Promise<{ ok: true } | Refused> {
@@ -995,6 +1063,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (user === null) return no('next.signed_out', 'Sign in first.');
     if (wallet === null) return no('next.no_wallet', 'Open your wallet first.');
     if (!has(d)) return no('next.from_wallet_away', AWAY);
+    if (!knownDesk(d.value)) return NOT_THERE;
     const p = await sure(() => post(deskSchemas.proof, `/v1/wallets/${wallet}/proof`));
     if (changed({ user, wallet })) return OTHER;
     if (!p.ok) return refusalOf(p);

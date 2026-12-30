@@ -1,10 +1,12 @@
 /**
- * What the wallet is asked to do for an order, held against what the person was shown. A transaction goes only to the coin itself or to a contract the
- * service named before, moves no ETH, and on a coin it can do nothing but set a permission. What is signed is the order that was reviewed, field by field.
+ * What the wallet is asked to do for an order, held against what the person was shown. Every transaction is opened down to its last call
+ * (packages/onchain-desk-contract/src/signed/check.ts), and one that does anything else doesn't reach the wallet. What is signed is the order that was
+ * reviewed, field by field.
  */
 import type { DeskView, Step, TypedData, WalletView } from '@intafaced/onchain-desk-contract';
+import { wrongIn, type Act } from '@intafaced/onchain-desk-contract/signed';
 import { dec, str } from '../../../data/decimal';
-import type { Dec } from '../../plug';
+import type { Dec, Refused } from '../../plug';
 import type { Permit } from '../../plug/from-wallet';
 import { coinOf, same } from './items';
 
@@ -17,7 +19,6 @@ export type CowOrder = {
   validTo: number;
   feeAmount: string;
 };
-const APPROVE = '0x095ea7b3';
 /** Whole coins in the smallest units of that coin. Null: it has more digits than the coin does. */
 export function unitsOf(amount: Dec, decimals: number): bigint | null {
   const x = dec(amount),
@@ -26,47 +27,23 @@ export function unitsOf(amount: Dec, decimals: number): bigint | null {
 }
 export const ofUnits = (units: bigint, decimals: number): Dec => str(units * 10n ** BigInt(18 - decimals));
 
-const named = (desk: DeskView): string[] => Object.values(desk.contracts).filter((x): x is string => x !== null);
 interface Approval {
   readonly token: string;
   readonly spender: string;
   readonly units: bigint;
 }
-export function approvalIn({ to, data }: Pick<Step, 'to' | 'data'>): Approval | null {
+function approvalIn({ to, data }: Pick<Step, 'to' | 'data'>): Approval | null {
   const m = /^0x095ea7b30{24}([0-9a-f]{40})([0-9a-f]{64})$/i.exec(data);
   return m ? { token: to, spender: `0x${m[1]!}`, units: BigInt(`0x${m[2]!}`) } : null;
 }
-/**
- * Null: these steps are what was shown. `sells`: what this order takes of a coin, in its smallest units, on top of what the running ones need. Left out
- * where nothing new is ordered, and then no permission may grow beyond what is there or needed.
- */
-export function wrongSteps(
-  steps: readonly Step[],
-  desk: DeskView,
-  view: WalletView | null,
-  sells: { token: string; units: bigint } | null,
-): string | null {
-  const contracts = named(desk);
-  for (const s of steps) {
-    const token = desk.tokens.find((t) => same(t.address, s.to));
-    if (!token) {
-      if (!contracts.some((c) => same(c, s.to)) && !(view && same(view.account, s.to)))
-        return 'Your wallet would be asked to call something that nobody named here. Nothing was sent.';
-      if (s.data.toLowerCase().startsWith(APPROVE)) return 'This would give a permission that wasn’t shown. Nothing was sent.';
-      continue;
-    }
-    const a = approvalIn(s);
-    if (!a || !contracts.some((c) => same(c, a.spender)))
-      return 'This would do more with your coins than you were shown. Nothing was sent.';
-    const b = view?.balances.find((x) => same(x.token, a.token)),
-      orders = same(a.spender, desk.contracts.vaultRelayer),
-      held = [b?.[orders ? 'neededForOrders' : 'neededForPlans'], b?.[orders ? 'allowedForOrders' : 'allowedForPlans']].map(
-        (x) => (x && unitsOf(x, token.decimals)) || 0n,
-      ),
-      most = (held[0]! > held[1]! ? held[0]! : held[1]!) + (sells && same(sells.token, a.token) ? sells.units : 0n);
-    if (a.units > most) return 'This would allow more than this order takes. Nothing was sent.';
-  }
-  return null;
+const NO = {
+  other: 'This would do something with your wallet that you weren’t shown. Nothing was sent.',
+  changed: 'Something in your wallet changed since you looked. Nothing was sent. Look at it again in a moment.',
+} as const;
+/** Null: these transactions do what was agreed to and nothing else. */
+export function refusedSteps(steps: readonly Step[], act: Act, who: { wallet: string; view: WalletView }): Refused | null {
+  const wrong = wrongIn(steps, act, { wallet: who.wallet as `0x${string}`, view: who.view });
+  return wrong && { refused: wrong === 'other' ? 'next.order_differs' : 'next.order_old', words: NO[wrong] };
 }
 /** The permissions these steps give. One that is set to nothing isn't one. */
 export const permitsIn = (steps: readonly Step[], desk: DeskView): Permit[] =>
