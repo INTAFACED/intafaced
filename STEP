@@ -13,32 +13,23 @@ function run(label,zone,code=original,conf=config,cold=false){
  const t=Date.now()
  const r=spawnSync('node_modules/.bin/vitest',['run',file],{cwd:dir,env,encoding:'utf8',timeout:110000})
  const lines=(r.stdout+'\n'+r.stderr).replace(/\x1B\[[0-9;]*m/g,'').split('\n')
- print(label, r.status,Date.now()-t,lines.filter(l=>l.length<350).filter(l=>/PHASE|PROFILE|COUNTS|Tests +|Duration|FAIL|Error:|^\+.*(week|wrong|WEEK|[0-9])/.test(l)).slice(0,23).join('\n'))
+ print(label, r.status,Date.now()-t,lines.filter(l=>l.length<350).filter(l=>/PHASE|PROFILE|COUNTS|Tests +|Duration|FAIL|Error:|^\+.*(week|wrong|WEEK|[0-9])/.test(l)).slice(0,92).join('\n'))
  if(!lines.some(l=>l.includes('PHASE')))print(lines.slice(0,18).join('\n'))
 }
-const one = original.replace('function readFrom(box: Element) {',`function readFrom(box: Element | string[]) {
-  const headers = new Map<Element, NodeListOf<Element>>();
-  const rowNames = new Map<Element, string>();`).replace(/    const row = cell\?\.closest\('tr'\),[\s\S]*?    texts = \[\];/, `    const row = cell?.closest('tr');
-    const table = row && cell?.closest('table');
-    let under: string | null = null;
-    if (row && table) {
-      let heads = headers.get(table);
-      if (!heads) headers.set(table, (heads = table.querySelectorAll('thead th')));
-      const head = heads[Array.prototype.indexOf.call(row.children, cell)]?.textContent;
-      if (head) {
-        let name = rowNames.get(row);
-        if (name === undefined) rowNames.set(row, (name = /[A-Z]{3,}/.exec(row.textContent!)?.[0] ?? ''));
-        under = name + ' · ' + plain(head);
-      }
-    }
-    take(texts, under);
-    texts = [];`).replace('  walk(box, null, true);', `  if (Array.isArray(box)) {
-    take(box, null);
-    return { said, lines };
-  }
-  walk(box, null, true);`).replace("        box = document.createElement('div');","        box: string[] = [];").replace("if (text) box.appendChild(document.createElement('p')).textContent = String(text);","if (text) box.push(String(text));")
+const detailed=original.replace('await mount(views);',`
+const {Session}=await import('node:inspector/promises');const session=new Session();session.connect();await session.post('Profiler.enable');await session.post('Profiler.start');
+await mount(views);`).replace('if (process.env.TOLD',`
+const {profile}=await session.post('Profiler.stop');session.disconnect()
+const sums=new Map(),calls=new Map()
+function count(id){
+const n=profile.nodes[id-1];const name=n.callFrame.url.split('/').at(-1)+':'+n.callFrame.functionName+':'+n.callFrame.lineNumber;
+const val=n.hitCount+(n.children??[]).reduce((a,i)=>a+count(i),0)
+if(name.includes('laws-told')||name.includes('Element.js:')||name.includes('react-dom')||name.includes('Node.js:')||name.includes('QuerySelector')||name.includes('services.ts')) sums.set(name,(sums.get(name)||0)+val)
+return val}
+count(1)
+for(const [name,c] of [...sums].sort((a,b)=>b[1]-a[1]).slice(0,75))console.log('PROFILE',name,c)
+if (process.env.TOLD`)
 
 try {
-run('first','UTC',one)
-run('batch','UTC',one.replace('await vi.advanceTimersByTimeAsync(ms)','vi.advanceTimersByTime(ms)'))
+run('cpu','UTC',detailed)
 } finally {writeFileSync(path,original);writeFileSync(cfg,config)}
