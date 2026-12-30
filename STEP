@@ -1,1 +1,1 @@
-const pg=G.friends[0].t.page; print(await pg.evaluate(()=>[...document.querySelectorAll('button,[role=switch],input[type=checkbox]')].map(b=>[b.tagName,b.getAttribute('role'),b.getAttribute('aria-label'),b.getAttribute('aria-pressed')??b.getAttribute('aria-checked'),b.innerText?.slice(0,40)].join('|')).join('\n')))
+const G=globalThis; for(const f of G.friends){const pg=f.t.page; print(await pg.evaluate(()=>[...document.querySelectorAll('button,[role=switch]')].filter(b=>/find me/.test(b.innerText)).map(b=>b.outerHTML.slice(0,900)).join('\n'))); }
