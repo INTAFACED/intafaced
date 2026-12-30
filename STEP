@@ -90,6 +90,23 @@ if(k==='Shift+KeyQ'){check(msg?.toLowerCase().startsWith(mode+' the '+c.toLowerC
 }
 const log=await trace(tag+' shortcut events');check(!log.some(([,s])=>s.includes('focused ticket')||s.startsWith('form submit')),'no transient ticket focus or submit');
 await enter(tag+'-enter',0,c,mode,true);check(equal(orig,await current()),'no draft mutation after held Enter')};
+const byID=async n=>(await forms()).find(x=>x.id===ID(n));
+const stable=x=>[x.market,x.values];
+const changes=async(n,tag)=>{
+await neutral();const other=await byID(3-n);print(tag,'prior',await forms());await trace('prior');
+for(const key of edits.slice(0,-1)){
+const before=await byID(n);await K(key,320);const after=await byID(n),mate=await byID(3-n);print(tag,key,typed(after),mate&&stable(mate), (await inspected()).focus[0]);
+if(other)check(mate&&equal(stable(other),stable(mate))&&(!mate.shown||equal(typed(other),typed(mate))),'other draft stable '+key);
+check(!await dial.isVisible(),'no dialog on '+key);
+if(/[1-9]/.test(key))check(!equal(before.values,after.values)||!equal(before.pressed,after.pressed),'unique size update '+key);
+else {const side=key.toLowerCase().endsWith('s')?'short':'long',kind=key.startsWith('Shift')?'limit':'market',p=after.pressed.join(' ').toLowerCase();check(p.includes(side)&&p.includes(kind),'correct side and kind '+key)}
+}
+await focusSize(n,'ETH');const e=await trace(tag+' shortcut events');check(!e.some(([,s])=>s.includes('focused '+ID(3-n))||s.startsWith('form submit')),'no other focus or local submission');await report(tag+'-after')
+};
+const tab=n=>page.locator('[data-tab="'+ID(n)+'"]:visible');
+const stack=async()=>{const b=page.locator('.box[data-box="ticket2"]'), dest=await page.locator('.box[data-box="ticket1"]').boundingBox();
+const pt=await b.evaluate(e=>{const r=e.getBoundingClientRect();for(let y=r.y+5;y<r.y+33;y+=5)for(let x=r.x+12;x<r.right-8;x+=5){const h=document.elementFromPoint(x,y);if(h?.closest('[data-tab],.head,.tools,.strip')&&(!h.closest('button,select,input,label,[popover]')||h.closest('[data-tab]')))return [x,y,h.className]}});
+print('tab drag',pt,dest);check(!!pt,'found handle');await page.mouse.move(pt[0],pt[1]);await page.mouse.down();try{await page.mouse.move(dest.x+dest.width*.48,dest.y+dest.height*.45,{steps:24});await W(300);print('target',await page.locator('.landing:visible').allInnerTexts());check(!!await page.locator('.landing[data-onto=true]:visible').count(),'tab drop target')}finally{await page.mouse.up()}await W(850);check(await tab(1).isVisible()&&await tab(2).isVisible(),'true sibling tabs')};
 const choose=async(n,c)=>{
 const f=form(n),b=name=>f.getByRole('button',{name,exact:true}),fill=async(l,v)=>f.locator('[data-label="'+l+'"] input').fill(v);
 const btc=c==='BTC';check((await f.getAttribute('aria-label'))==='Order for '+c+'-PERP','editing '+c);
@@ -97,11 +114,7 @@ await b('Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('c
 await fill('Size',btc?'731':'237');await fill('Limit price',btc?'49100':'1490');if(!await f.locator('[data-label="Auto-sell price"] input').isVisible()){await f.locator("label").filter({hasText:/^Auto-sell$/}).locator("input").check()}
 await fill('Auto-sell price',btc?'48950':'1420');await W(450);print('prepared',n,(await txt(f)).slice(0,760));
 };
-await kit.price('BTC',50000);await kit.price('ETH',3000);await kit.price('SOL',150);
-await page.setViewportSize({width:2200,height:1500});await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');await attach();await one.waitFor({timeout:13000});await W(1800);await K('Control+k');await page.keyboard.type('btc 15m',{delay:25});await W(950);
-const top=await txt(page.getByRole('option').filter({visible:true}).first());print('top',top);check(/^BTC 15m/i.test(top),'one chart');await K('Enter',1600);
-await setMarket(1,'ETH',false);await setDraft(1,'ETH');await choice('ETH','01-solo');await focusSize(1,'ETH');await report('02-solo-size');await closeComparison();
-await menu(1).click();await page.getByRole('button',{name:/^Duplicate/}).click();await W(900);await setMarket(2,'ETH',true);await distinct();await choice('ETH','03-first-linked');await protect('04-first-linked');await closeComparison();
-await setMarket(1,'ETH',true);await setMarket(2,'ETH',false);await distinct();await choice('ETH','05-second-linked');await protect('06-second-linked');await closeComparison();await report('07-local-after');
+await report('08-active');await setMarket(1,'BTC',true);await setDraft(1,'BTC');await setDraft(2,'ETH');await choice('ETH','09-eth-only');await changes(2,'09-eth-only');await closeComparison();
+await setMarket(1,'ETH',true);await distinct();await report('10-pre-stack');await stack();await report('11-tabbed');
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
