@@ -30,9 +30,9 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-const p=g.ph.page; g.bname=g.b.handle;
-// pay by name on the phone; the laptop has the same review open at the same time
-const form=async(tt)=>{ const q=tt.page; await tt.go('/home'); await kit.wait(1500); await q.getByRole('button',{name:'Pay',exact:true}).filter({visible:true}).first().click(); await kit.wait(1500); print(tt.size, (await g.dlg(q,260))); await q.getByRole('textbox',{name:/^They get/}).fill('15'); await q.getByRole('textbox',{name:'To',exact:true}).fill('@'+g.bname); await kit.wait(2800); await g.d1(q).getByRole('button',{name:new RegExp(g.bname)}).first().click(); await kit.wait(1000); const f=q.getByRole('textbox',{name:'For'}); if(await kit.vis(f)) await f.fill('taxi'); await q.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click(); await q.getByRole('button',{name:/^Hold to pay/}).last().waitFor(); await kit.wait(600); };
-await form(t); print('LAPTOP REVIEW', await g.dlg(page,500)); await form(g.ph); print('PHONE REVIEW', await g.dlg(p,600)); await g.ph.snap('A8-review');
-await g.hold(p,/^Hold to pay/); await kit.wait(6000); print('PHONE', await g.dlg(p,400)); print('B', await g.usdc(g.b.user));
-await g.hold(page,/^Hold to pay/).catch(e=>print(kit.why(e))); await kit.wait(6000); print('LAPTOP after its own hold', await g.dlg(page,700)); await t.snap('A8-laptop-second'); print('A', await g.usdc(user), 'B', await g.usdc(g.b.user)); print(await kit.pressable(page).then(x=>x.slice(0,400)));
+const p=g.ph.page;
+print('LAPTOP now', await g.dlg(page,400));
+await p.getByRole('button',{name:'Check it',exact:true}).click(); await kit.wait(5000); print('PHONE after Check it', await g.dlg(p,600)); print(await kit.pressable(p).then(x=>x.slice(0,300))); await g.ph.snap('A9-check');
+print('A', await g.usdc(user), 'B', await g.usdc(g.b.user));
+await g.hold(page,/^Hold to pay/).catch(e=>print('laptop hold', kit.why(e))); await kit.wait(7000); print('LAPTOP after hold', await g.dlg(page,500)); await t.snap('A9-laptop');
+print('PHONE then', await g.dlg(p,500)); print('A', await g.usdc(user), 'B', await g.usdc(g.b.user));
