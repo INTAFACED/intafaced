@@ -1,6 +1,6 @@
-const out = await page.evaluate(async () => {
-  const q = async (method, params, chainId) => { const r = await fetch('/__test-wallet-provider/client/rpc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, params, chainId }) }); return chainId + ' ' + method + ' ' + (await r.text()).slice(0, 700); };
-  const h = '0xec210c81a6a687e1b61c8ae085e50f2f2a17b2868905874a33a51e46ede7f14e', a = '0x5d61d5fa4c34ff780aa28ed8ad21cb2d20f8a015';
-  return [await q('eth_getTransactionReceipt', [h], 84532), await q('eth_getTransactionCount', [a, 'pending'], 84532), await q('eth_getTransactionReceipt', [h], 11155111), await q('eth_getBalance', [a, 'latest'], 11155111), await q('eth_gasPrice', [], 11155111)];
+const r = await page.evaluate(async () => {
+  const q = async (method, params, chainId) => { const r = await fetch('/__test-wallet-provider/client/rpc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, params, chainId }) }); return r.json(); };
+  const a = (await q('eth_getTransactionReceipt', ['0xec210c81a6a687e1b61c8ae085e50f2f2a17b2868905874a33a51e46ede7f14e'], 84532)).result;
+  return { block: parseInt(a.blockNumber, 16), to: a.to?.slice(0, 8), self: a.from?.slice(0, 8), gas: parseInt(a.gasUsed, 16), status: a.status, head84: parseInt((await q('eth_blockNumber', [], 84532)).result, 16), head11: parseInt((await q('eth_blockNumber', [], 11155111)).result, 16) };
 });
-print(out.join('\n'));
+print(r);
