@@ -1,26 +1,67 @@
-// The app's own next questions carry the header and the wallet; both stay on this machine.
-const seen = {};
-const onReq = (q) => { if (q.url().includes('/api/') && q.headers().authorization) seen.auth = q.headers().authorization; };
-const onRes = async (r) => { if (r.url().includes('embeddedWallet.status')) { const t = await r.text().catch(() => ''); const m = /"wallet":(\{[^{}]*\})/.exec(t); if (m) seen.wallet = JSON.parse(m[1]); seen.raw = t.replace(/"signerTicket":"[^"]*"/g, '"signerTicket":"…"').slice(0, 900); } };
-page.on('request', onReq); page.on('response', onRes);
-await page.reload();
-for (let i = 0; i < 60 && !(seen.auth && seen.wallet); i++) await page.waitForTimeout(500);
-const inPage = (method, path, body, headers) => page.evaluate(async ([m, p, b, h]) => {
-  const r = await fetch(p, { method: m, headers: { ...h, ...(b === undefined ? {} : { 'content-type': 'application/json' }) }, ...(b === undefined ? {} : { body: JSON.stringify(b) }) });
-  const t = await r.text(); let j; try { j = JSON.parse(t) } catch { j = t.slice(0, 400) }
-  return { s: r.status, b: j };
-}, [method, path, body, headers ?? {}]);
-const api = (method, path, body) => inPage(method, '/api/onchain' + path, body, { authorization: seen.auth });
-const W = seen.wallet?.address;
-const prov = (what, body) => inPage('POST', '/__test-wallet-provider/client/' + what, body);
-const act = (what, payload) => prov(what, { walletId: seen.wallet.providerWalletId, payload, ticket: seen.wallet.signerTicket });
-const rpc = async (method, params) => (await prov('rpc', { method, params, chainId: 11155111 })).b?.result ?? null;
-print({ wallet: W, keys: Object.keys(seen.wallet ?? {}), raw: seen.wallet ? undefined : seen.raw, auth: !!seen.auth });
-print({ chain: await rpc('eth_chainId', []), block: await rpc('eth_blockNumber', []) });
-const pr = await api('POST', `/v1/wallets/${W}/proof`, {});
-print(pr);
-const sg = await act('signtyped', { typedData: pr.b.typedData });
-print({ s: sg.s, keys: Object.keys(sg.b ?? {}), b: sg.s === 200 ? undefined : sg.b });
-if (sg.s === 200) print(await api('POST', `/v1/wallets/${W}/prove`, { at: pr.b.at, signature: sg.b.signature }));
-print(await api('POST', `/v1/wallets/${W}/practice-money`, {}));
-print(await api('POST', `/v1/wallets/${W}/practice-money`, {}));
+const verify=(b,m)=>{if(!b)throw Error(m)};
+const hit=key=>page.keyboard.press(key);
+const ask=async(text)=>{
+  await hit('Control+k');
+  const input=page.locator('.cmdPanel input[role=combobox]:visible').first();
+  await input.fill(text,{timeout:10000});
+  const results=page.locator('.cmdPanel [role=option]:visible');
+  await results.first().waitFor({timeout:6000});
+  await page.waitForTimeout(240);
+  const rows=await results.evaluateAll(rs=>rs.map(r=>[r.querySelector('.k-title')?.innerText,r.dataset.is]));
+  print(text,rows.slice(0,3));
+  return rows;
+};
+const away=async()=>{
+  await hit('Escape');
+  await page.waitForTimeout(150);
+  if(await page.locator('.cmdPanel:visible').count()){
+    verify((await page.locator('.cmdPanel input[role=combobox]:visible').first().inputValue())==='','Escape clears the search');
+    await hit('Escape');
+  }
+  await page.locator('.cmdPanel:visible').waitFor({state:'hidden',timeout:5000});
+};
+for(const [width,height] of [[1710,980],[5120,1440]]){
+  print(width,height);
+  await page.setViewportSize({width,height});
+  await page.goto(new URL('/trade/futures?symbol=BTC-PERP',page.url()).href);
+  const size=page.locator('form.orderForm:visible').first().locator('[data-label="Size"] input, [data-label="Risk $"] input, [data-label="How much can you lose?"] input').first();
+  await page.locator('form.orderForm:visible').first().waitFor();
+  await page.waitForTimeout(900);
+  await size.fill('123',{timeout:30000});
+  for(const coin of ['BTC','LINK']){
+    const list=await ask(coin);
+    verify(list[0][1]==='market' && list[0][0].includes(coin),coin+' market first');
+    if(coin==='LINK')verify(list.some(([name])=>name==='Link panels'),'also offer link help');
+    await away();
+  }
+  for(const text of ['link panels','link widgets','widget','add widget','panel']){
+    const list=await ask(text);
+    verify(list[0][0]===(text.startsWith('link')?'Link panels':'Add a panel'),'first match for '+text);
+    if(text==='link panels')await t.snap('links-'+width);
+    if(text!=='panel')await away();
+  }
+  await hit('Enter');
+  const choices=page.locator('.deskAdd .addGrid button:visible');
+  await choices.first().waitFor({timeout:5000});
+  const items=await choices.evaluateAll(bs=>bs.map(b=>{
+    const small=b.querySelector('small'),r=b.getBoundingClientRect(),s=small.getBoundingClientRect();
+    return [b.querySelector('b').innerText,small.innerText,s.bottom<=r.bottom+1&&s.right<=r.right+1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1];
+  }));
+  print(items);
+  await t.snap('add-'+width);
+  verify(items.length===20&&items.every(([,why])=>why),'All 20 notes');
+  const focused=()=>page.evaluate(()=>document.activeElement?.querySelector('b')?.textContent);
+  verify(await focused()===items[0][0],'focus the first choice');
+  await hit('ArrowRight');
+  verify(await focused()===items[1][0],'ArrowRight');
+  await hit('ArrowDown');
+  verify(await focused()===items[3][0],'ArrowDown');
+  await hit('Escape');
+  await choices.first().waitFor({state:'hidden',timeout:5000});
+  const depth=await ask('add depth');
+  verify(depth[0][0]==='Add Depth','Add Depth');
+  await hit('Enter');
+  await page.locator('[data-box^=depth]:visible').first().waitFor({timeout:8000});
+  verify(await size.inputValue()==='123' && !(await page.locator('dialog[open]').count()),'preserved size and no review');
+  print('Add menu, keyboard, Esc and Add Depth passed',width);
+}
