@@ -1,10 +1,5 @@
-await page.getByRole('button',{name:/^Follow the trend/}).first().click({timeout:8000}).catch(async()=>page.getByText('Follow the trend').first().click({timeout:8000}));
-await page.waitForTimeout(3000);
-const btns = async()=> (await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-20);
-print(await btns());
-await page.getByRole('button',{name:/Read it back/}).first().click({timeout:5000}).catch(()=>{});
-await page.waitForTimeout(4000); print(await btns());
-await page.getByRole('button',{name:/^(Yes|Test it)/}).first().click({timeout:5000}).catch(e=>print('no yes'));
-await page.waitForTimeout(12000);
-await t.snap('tested'); print(await btns());
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1200));
+await page.getByRole('button',{name:'Yes, test this'}).click({timeout:8000});
+await page.waitForTimeout(20000);
+await t.snap('result');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-20));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500));
