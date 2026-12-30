@@ -2,8 +2,7 @@ if(kit.readStatus().sha!=='4eb9e7ce3ebf82137ba4bd222c1a3839d14320a5'||new URL(pa
 const nav=async path=>{await page.goto(kit.PUBLIC+path);await t.settle()};
 const range=page.getByLabel('How far back',{exact:true}).first();
 const choice=async()=>print('span',await range.evaluate(el=>[el.tagName,[...el.querySelectorAll('button,[role=tab],[role=radio]')].map(e=>[e.innerText,e.getAttribute('aria-pressed'),e.getAttribute('aria-selected'),e.getAttribute('aria-checked')])]).catch(()=>null));
-const skip=page.getByRole('button',{name:'Skip',exact:true});if(await skip.isVisible())await skip.click();await kit.wait(2000);await choice();
-const tabs=range.locator('[role=tab]');print('ranges',await tabs.allTextContents());await tabs.first().click({timeout:3000});await kit.wait(600);await choice();await page.reload();await t.settle();await kit.wait(3000);await choice();
+print('home', (await kit.squash(page.locator('body'))).slice(0,930));print('choices',(await kit.pressable(page)).slice(0,780));print(await page.evaluate(()=>[...document.querySelectorAll('[aria-label="How far back"]')].map(e=>[e.getBoundingClientRect().width,e.closest('section,main')?.className,e.parentElement?.className])));
 await page.setViewportSize({width:5120,height:1440});
 await page.addInitScript(()=>{
 const m=window.timings={},at=()=>Math.round(performance.now());
