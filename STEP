@@ -2,12 +2,8 @@ const short = async (idea, tag) => {
   await globalThis.say(idea);
   const x = await page.locator('body').innerText();
   const a = x.indexOf('Your idea, in your own words'); const c=x.indexOf('With what');
-  print('=== '+idea); print(x.slice(a+40, c>0?c:a+600).split('Or take one of these')[0].slice(0,600)); print(globalThis.answers.splice(0).map(s=>s.slice(0,220)));
+  print('=== '+idea); print(x.slice(a+40, c>0?c:a+600).split('Or take one of these')[0].slice(0,700)); print(globalThis.answers.splice(0).map(s=>s.slice(0,500)));
   if (tag) await t.snap(tag);
 };
-await short('buy $NEAR on the 4 hour chart when it falls 5% in a day, sell when it\'s up 3%, stop at 4%','near-caps');
-await short('buy SUI on the 4 hour chart when it falls 5% in a day, sell when it\'s up 3%, stop at 4%');
-await short('buy sui on the 4 hour chart when it falls 5% in a day, sell when it\'s up 3%, stop at 4%','sui-small');
-await short('buy near the low on the 1 hour chart, sell when it\'s up 3%, stop at 4%');
-await page.getByRole('button', { name: /I mean the coin/ }).click(); await page.waitForTimeout(7000);
-print('--- after I mean the coin'); print((await page.locator('body').innerText()).split('Your idea, in your own words')[1].slice(0,700)); print(globalThis.answers.splice(0).map(s=>s.slice(0,220)));
+for (const c of ['AZTEC','SKR']) await short(`Buy ${c} on the daily chart when it falls 5% in a day, sell when it's up 3%, stop at 4%`, 'young-'+c);
+await t.both('/lab', 'room').catch(e=>print(e.message));
