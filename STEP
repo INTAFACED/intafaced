@@ -1,4 +1,6 @@
 globalThis.PR = print; const { l, h } = W;
-print('stop page', await W.page(h, '1 ETH if it falls to $2,700')); await h.snap('phone-notallowed');
-await kit.price('ETH', 2650); await kit.wait(10000); await W.now('2650, nothing allowed'); print(await W.top(h)); await kit.price('ETH', 2790); await kit.wait(8000); await W.now('back');
-const a = h.page.getByRole('button', { name: 'Allow it again' }); print('allow again', await a.count()); if (await a.count()) { await a.last().tap(); await W.follow(h, 'phone-allowed-again', 30); await W.now('allowed again'); }
+await W.page(h, '1 ETH if it falls to $2,700'); await W.tap(h, 'Stop it'); await W.follow(h, 'phone-stop-ended', 16);
+print(await W.page(h, '$200 at')); const a = h.page.getByRole('button', { name: 'Allow it again' }); if (await a.count()) { await a.last().tap(); await W.follow(h, 'phone-allowed-again', 14); } await W.now('allowed again');
+// one called back while it is on its way
+await W.start(h, 'Buy'); await W.fill(h, 'You pay', '400'); await kit.wait(3500); await W.tap(h, /^Review/); await h.page.getByText('The network takes').first().waitFor(); await kit.wait(700); await h.page.getByRole('button', { name: /^Hold to buy/ }).last().click({ delay: 1300 });
+const s = h.page.getByRole('button', { name: 'Stop it' }).last(); await s.waitFor({ timeout: 15000 }); await s.tap(); await W.follow(h, 'phone-back-underway', 30); await W.now('called back under way');
