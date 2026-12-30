@@ -1,5 +1,7 @@
-print('home', (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 900));
-await page.evaluate(() => sessionStorage.setItem('__mode', 'gain'));
-await page.goto(new URL('/lab', page.url()).href); await new Promise(r => setTimeout(r, 6000));
-await page.locator('.alone-list .lab-idea').first().click({ timeout: 4000 }); await new Promise(r => setTimeout(r, 3000));
-print('gain', await globalThis.__see()); await t.snap('s-gain');
+await page.evaluate(() => sessionStorage.setItem('__mode', 'looking'));
+await page.goto(new URL('/home', page.url()).href); await new Promise(r => setTimeout(r, 5000));
+await page.getByRole('combobox', { name: 'Search or say what to do' }).click({ timeout: 4000 });
+await page.keyboard.type('stop everything', { delay: 40 }); await new Promise(r => setTimeout(r, 1500));
+await page.keyboard.press('Enter'); await new Promise(r => setTimeout(r, 4000));
+print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 700));
+await t.snap('s-looking');
