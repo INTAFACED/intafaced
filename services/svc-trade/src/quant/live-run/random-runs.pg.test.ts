@@ -537,8 +537,9 @@ class Story {
       return say(state.isSilent ? 'nobody can see them' : 'they can be seen again');
     }
     if (roll <= 11) {
-      state.asOf = state.asOf ? null : new Date(this.w.now().getTime() - r.one([30, 70, 4 * 60])! * SECOND);
-      return say(`what is known ${state.asOf ? `is from ${state.asOf.toISOString()}` : 'is new again'}`);
+      // Nothing newer comes from now on. What was known once is never known less well later.
+      state.asOf = state.asOf ? null : this.w.now();
+      return say(`what is known ${state.asOf ? `stays as of ${state.asOf.toISOString()}` : 'is new again'}`);
     }
     if (roll <= 13) {
       state.over = 'TEST: they took their money out.';
@@ -1636,7 +1637,11 @@ class Story {
     if (r.is(0.5)) state.isSilent = true;
     else state.asOf ??= this.w.now();
     // It counts only while somebody looks, as often as the service does. Now and then the exchange is away for one look, and the count goes on after it.
-    for (let look = 0; look < 12; look += 1) {
+    // The first of these looks can still bring something new, and only the next one begins to count.
+    const trades = r.whole(4, 8);
+    for (let look = 0; look < 14; look += 1) {
+      // What they do meanwhile is heard of only with news that is too old to open anything.
+      if (look === trades) this.theyHold(run, r.one(COINS)!, { dollars: r.one([-700, 700])!, lasts: 10 * MINUTE });
       if (r.is(0.15)) {
         await this.pass(3 * SECOND);
         this.isAway = true;
