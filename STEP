@@ -1,0 +1,4 @@
+await t.go('/money'); await t.draws(30);
+print(await t.snap('money-laptop'));
+const names = await page.getByRole('button').allInnerTexts(); print('buttons', names.map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,60));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500));
