@@ -1,3 +1,5 @@
-await page.getByRole('button', {name:/^Pay somebody/}).first().click(); await t.draws(40);
-print((await page.locator('body').innerText()).split('From outside')[1]?.slice(0,1800) ?? (await page.locator('body').innerText()).slice(0,2500));
-await t.snap('pay');
+print(await t.out(500)); await t.draws(30);
+print((await page.locator('body').innerText()).split('All your money')[1]?.slice(0,700));
+print(Object.keys(t).join(' '));
+print(Object.keys(kit).join(' '));
+await t.snap('after-out');
