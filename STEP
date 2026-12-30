@@ -1,4 +1,8 @@
-const box = page.getByRole('combobox',{name:'Search, trade or do anything'});
-await box.fill('stop on everything 5%'); await page.waitForTimeout(1500);
-await box.press('Enter'); await page.waitForTimeout(3000);
-print((await page.locator('body').ariaSnapshot()).match(/- dialog[\s\S]{0,1500}/)?.[0]);
+globalThis.subs=[]; const cdp = await page.context().newCDPSession(page); globalThis.cdp=cdp; let n=0;
+await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*api/v1/venue/submit',requestStage:'Response'}]});
+cdp.on('Fetch.requestPaused', async e => { n++; globalThis.subs.push(e.responseStatusCode + ' ' + e.request.postData?.slice(0,50)); if (n===1) await cdp.send('Fetch.failRequest',{requestId:e.requestId,errorReason:'ConnectionReset'}); else await cdp.send('Fetch.continueRequest',{requestId:e.requestId}); });
+await page.getByRole('button',{name:/^Set 2 stops/}).click();
+for (const s of [1,2,3,6,12]) { await page.waitForTimeout(s*1000); print(s, (await page.locator('body').ariaSnapshot()).match(/- dialog[\s\S]{0,700}/)?.[0] ?? 'no dialog'); if (s===1) print(await t.snap('prot-1')); }
+print(globalThis.subs); print(await t.snap('prot-end'));
+print(await kit.venueBook(user,undefined,true).then(kit.bookLine));
+await cdp.send('Fetch.disable');
