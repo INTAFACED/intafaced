@@ -405,6 +405,11 @@ await app.register(async (api) => {
             code: 'edge.upstream_unavailable',
           });
         }
+        // What a room refuses has a status of its own and goes through as it is. A 500 is none of them: it is a fault, and may tell of inside.
+        if (target.upstream.room && response.status === 500) {
+          req.log.error({ upstream: target.upstream.prefix }, 'edge: a room failed');
+          return reply.code(502).send({ error: userCopy('edge.room_unavailable'), code: 'edge.upstream_unavailable' });
+        }
         const forwarded: Record<string, string | string[]> = {
           ...forwardUpstreamResponseHeaders(url.pathname, response.headers),
           ...idempotencyHeaders(url.pathname, response.headers),

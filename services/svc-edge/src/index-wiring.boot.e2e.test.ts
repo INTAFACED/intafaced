@@ -33,6 +33,11 @@ const DOWN_KEY = 'ifc_identity_down_key_material_00';
 const SANDBOX_KEY = 'ifc_sandbox_key_material_00000000';
 const SANDBOX_HOST = 'sandbox.test';
 const APP_ORIGIN = 'https://app.test';
+const LAB_REFUSAL = {
+  error: 'lab.not_understood',
+  detail: 'Two parts of this are not clear yet.',
+  problems: [{ at: 'exit', ask: 'When does it sell?', choices: ['after 5 candles', '2% down'] }],
+};
 const BANK_ERROR = '{"code":"bank.refused","error":"refused by the bank stand-in"}';
 
 interface Seen {
@@ -271,7 +276,11 @@ beforeAll(async () => {
   });
   protocol = await standIn((_seen, res) => json(res, 200, { result: { data: { ok: true } } }));
 
-  lab = await standIn((_seen, res) => json(res, 200, { ok: true }));
+  lab = await standIn((seen, res) => {
+    if (seen.url === '/refuses') return json(res, 422, LAB_REFUSAL);
+    if (seen.url === '/fails') return json(res, 500, { error: 'connect ECONNREFUSED 127.0.0.1:5432', stack: 'at /app/services/lab' });
+    return json(res, 200, { ok: true });
+  });
 
   edge = await bootEdge({
     IDENTITY_URL: identity.url,
@@ -403,7 +412,21 @@ describe('index.ts: the services beside the app', () => {
     expect(lab.seen.slice(before)).toEqual([]);
   });
 
-  it('one that is off and one that is down say so, and each by its own name', async () => {
+  // Catches: the door writing its own words over a refusal, so the screen can't ask about what wasn't understood.
+  it('a refusal arrives with its status and its whole body, and a fault tells nothing of inside', async () => {
+    const authorization = await bearer(SESSION);
+    const refused = await call(edge, '/api/lab/refuses', { method: 'POST', headers: { authorization } });
+    expect(refused.status, refused.text).toBe(422);
+    const { requestId, ...body } = refused.body;
+    expect(body).toEqual(LAB_REFUSAL);
+    expect(requestId).toEqual(expect.any(String));
+    const failed = await call(edge, '/api/lab/fails', { headers: { authorization } });
+    expect(failed.status, failed.text).toBe(502);
+    expect(failed.body).toMatchObject({ code: 'edge.upstream_unavailable', error: 'This is not available right now.' });
+    expect(failed.text).not.toMatch(/ECONNREFUSED|5432|stack|services/);
+  });
+
+  it('one that is off and one that is down say so, and tell nothing of inside', async () => {
     const authorization = await bearer(SESSION);
     for (const path of ['/api/follow/v1/x', '/api/onchain/v1/x']) {
       const off = await call(edge, path, { headers: { authorization } });
@@ -413,5 +436,6 @@ describe('index.ts: the services beside the app', () => {
     const down = await call(edge, '/api/people-pay/v1/x', { headers: { authorization } });
     expect(down.status, down.text).toBe(502);
     expect(down.body).toMatchObject({ code: 'edge.upstream_unavailable', error: 'This is not available right now.' });
+    expect(down.text).not.toMatch(/127\.0\.0\.1|ECONN|localhost/);
   });
 });
