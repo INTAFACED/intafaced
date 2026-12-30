@@ -52,9 +52,14 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
       case 'waits':
         return { ...none, words: `${what} waits`, more: asked ?? '' };
       case 'refused':
-        return { ...none, sign: 'warn', warn: true, words: `${what} turned down`, more: join(asked, s.why && sentence(s.why)) };
+        return { ...none, sign: 'warn', warn: true, words: `${what} sent, then rejected`, more: join(asked, s.why && sentence(s.why)) };
       case 'cancelled':
-        return { ...none, sign: 'shut', words: `${what} taken away`, more: join(asked, 'nothing filled', s.why && sentence(s.why)) };
+        return {
+          ...none,
+          sign: 'shut',
+          words: `${what} sent, later cancelled`,
+          more: join(asked, 'nothing filled', s.why && sentence(s.why)),
+        };
       case 'unknown':
         return {
           ...none,
