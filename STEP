@@ -1,8 +1,4 @@
-await page.getByText('Put $10,000 and 5 ETH in it').click();
-await page.waitForTimeout(8000);
-const amount = page.getByLabel(/You pay/).first();
-await amount.click(); await page.keyboard.type('100');
-await page.getByText('−10%',{exact:true}).click();
-await page.waitForTimeout(3000);
-const txt=await page.locator('body').innerText(); print(txt.slice(txt.indexOf('It lands'), txt.indexOf('It lands')+1500));
-print(await t.snap('wallet-ticket3'));
+await page.getByRole('button',{name:/^Review/}).click();
+await page.waitForTimeout(4000);
+const txt=await page.locator('body').innerText(); print(txt.slice(txt.indexOf('It lands')-200, txt.indexOf('It lands')+1800));
+print(await t.snap('review'));
