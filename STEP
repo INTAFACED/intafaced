@@ -1,3 +1,6 @@
-print(seen.n, !!seen.dropped, seen.log);
-const u = await page.evaluate(() => performance.getEntriesByType('resource').filter(e=>/strategyRuns|strategy/i.test(e.name)).map(e=>[e.name.replace(/0x[0-9a-fA-F]{8,}/g,'0x..').replace(/input=.*/,'').slice(-70), Math.round(e.startTime/1000), Math.round(e.duration), e.responseStatus]));
-print(u, Math.round(await page.evaluate(()=>performance.now()/1000)));
+page.setDefaultTimeout(8000);
+await page.unrouteAll({behavior:'ignoreErrors'});
+await page.reload(); await t.draws(10);
+await t.snap('15-reload');
+const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(page.url()); print(a.slice(0,900));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(4,20));
