@@ -1,8 +1,4 @@
-for (const w of ["Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 6%", "Buy BTC when it falls 4% in a day, sell when it's up 3%, stop at 4%", "Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%", "Buy BTC when it falls 3% in a day, sell when it's up 3%, stop at 4%"]) {
-  await page.getByRole('button', { name: 'New idea' }).click();
-  await f.fill(w); await page.keyboard.press('Enter'); await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
-  await page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 400000 }); await page.waitForTimeout(900);
-  const tone = await page.locator('.lab-answer h2 b').getAttribute('class'), says = (await page.locator('.lab-answer').innerText()).replace(/\n+/g, ' | ');
-  print('[' + tone + '] ' + says);
-  if (/Too few/.test(says)) { await page.mouse.move(5, 5); await t.snap('few', { type: 'png' }); break; }
-}
+const p = await home('phone'); const pp = p.page; await pp.goto(kit.PUBLIC + '/lab'); await pp.locator('.lab-say textarea').waitFor(); await pp.waitForTimeout(2500);
+const idea = pp.locator('.lab-idea').first(); if (await idea.count()) { await idea.click(); await pp.waitForTimeout(2500); await p.snap('few', { type: 'png' }); print((await pp.locator('.lab-answer').innerText()).replace(/\n+/g, ' | ')); await pp.getByRole('button', { name: '← New idea' }).click(); }
+const f2 = pp.locator('.lab-say textarea'); await f2.fill('Get into SUI at 3.20 and out at 3.80, stop at 3'); await pp.getByRole('button', { name: 'Read it back to me' }).click(); await pp.locator('.lab-near button').first().waitFor({ timeout: 60000 }); await pp.waitForTimeout(700); await p.snap('offers', { type: 'png' });
+await pp.locator('.lab-near button').first().click(); await pp.locator('.lab-back').waitFor({ timeout: 60000 }); await pp.waitForTimeout(700); await p.snap('taken', { type: 'png' });
