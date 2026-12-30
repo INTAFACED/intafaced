@@ -1,12 +1,12 @@
 const flat = async (l) => (await l.innerText({ timeout: 3000 }).catch(() => 'not there')).replace(/\s+/g, ' ');
-const there = await page.locator('.lab-answer').waitFor({ timeout: 40000 }).then(() => true, () => false);
-if (!there) print('NOT YET: ' + (await flat(page.locator('main.lab'))).slice(-300));
-else {
-  print(await flat(page.locator('.lab-answer'))); print('TABLE ' + (await flat(page.locator('.lab-costs').first())));
-  await t.snap('answer');
-  const p = await home('phone');
-  await p.page.goto(new URL(page.url()).origin + '/lab');
-  await p.page.locator('.lab-idea').first().click({ timeout: 20000 });
-  await p.page.locator('.lab-answer').waitFor({ timeout: 20000 });
-  print('PHONE ' + (await flat(p.page.locator('.lab-answer')))); await p.snap('answer');
+const p = await home('phone');
+const done = (pg) => pg.locator('.lab-answer h2 b').waitFor({ timeout: 45000 });
+await done(p.page); print('PHONE ' + (await flat(p.page.locator('.lab-answer')))); await p.snap('phone-answer');
+for (const words of ["Buy ETH on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%", "Short ETH on the 1 hour chart when the 20 SMA crosses below the 50 SMA, take profit at 6%, stop at 3%"]) {
+  await page.goto(new URL(page.url()).origin + '/lab');
+  await page.locator('.lab-say textarea').fill(words);
+  const press = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click({ timeout: 30000 });
+  await press('Read it back to me'); await press('Yes, test this');
+  if (await done(page).then(() => true, () => false)) { print(await flat(page.locator('.lab-answer'))); print('TABLE ' + (await flat(page.locator('.lab-costs').first()))); }
+  else print('no answer in 45 s');
 }
