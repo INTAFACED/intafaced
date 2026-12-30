@@ -26,7 +26,7 @@ const SAID: Readonly<Record<RefusalCode, string>> = {
   'lab.source_old': 'The newest prices haven’t come yet, so nothing was tested. Try again in a few minutes.',
   'lab.collecting': 'The prices of this coin are being fetched. Try again in a minute.',
   'lab.held_back_seen': 'You have already seen what happened on some of these days, so a final check on them would prove nothing.',
-  'lab.held_back_protected': 'Some of these days are closed for the final check of another idea of yours, so they can’t be tested yet.',
+  'lab.held_back_protected': 'Some of these days are set aside for the final check of another idea of yours.',
   'lab.held_back_used': 'The final check of this idea was used. It works only once.',
   'lab.held_back_none': 'No days were kept back for this idea, so it has no final check.',
   'lab.try_first': 'Test the idea first. The final check comes after that.',
@@ -76,7 +76,7 @@ export function failedAs(code: string | undefined): { readonly words: string; re
 const kindOf = (kind: string): LabOffer['kind'] => (kind === 'almost' || kind === 'to_start' ? kind : 'like_it');
 
 export function noOf(failure: Failure): LabNo {
-  const { code, problems, offers } = failure;
+  const { code, problems, offers, understood } = failure;
   if (code === 'lab.sign_in' || failure.reason === 'unauthorized') return { ok: false, words: DOOR, door: true };
   const words = code === 'lab.hour_full' && failure.waitSeconds !== undefined ? roomAgain(failure.waitSeconds) : wordsOf(code);
   if (!words) {
@@ -88,6 +88,7 @@ export function noOf(failure: Failure): LabNo {
     ok: false,
     words,
     ...(code === 'lab.held_back_seen' ? { seen: true as const } : {}),
+    ...(understood?.length ? { understood } : {}),
     ...(problems?.length ? { asks: problems.map(({ line, text, why }) => ({ line, about: text.trim() || null, why })) } : {}),
     ...(offers?.length ? { offers: offers.map(({ kind, text, changed }) => ({ words: text, changed, kind: kindOf(kind) })) } : {}),
   };

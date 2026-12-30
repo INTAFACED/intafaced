@@ -3,6 +3,7 @@
  * the past and sends no order. Every amount is the service's own exact text; `between` always stands where `left` does.
  */
 import type { Dec, Live, Time } from '../plug.ts';
+import type { FollowCopies } from './follow-copy.ts';
 
 /** How they would have followed. What they never chose is as the service has it. */
 export interface FollowTerms {
@@ -140,6 +141,8 @@ export interface FollowLook {
   readonly terms: FollowTerms;
   readonly askedAt: Time;
   readonly readAt: Time | null;
+  /** Why nobody can follow them, whatever the terms, in the service's words. Null: somebody can, or nobody knows yet. */
+  readonly never: string | null;
   readonly state: FollowState;
 }
 /** One line of their list. Its result is two ends, and never one likely figure. */
@@ -175,4 +178,6 @@ export interface FollowPart {
   readonly ask: (address: string, terms: FollowTerms, again?: boolean) => Promise<FollowDone<string>>;
   /** Deletes every look at this trader and all that was read about them. */
   readonly forget: (id: string) => Promise<FollowDone<number>>;
+  /** Following one with practice money. Absent: that can't be done here, and nothing in the room speaks of it. */
+  readonly copies?: FollowCopies;
 }

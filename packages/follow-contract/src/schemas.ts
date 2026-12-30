@@ -269,6 +269,8 @@ export const lookSchema = z.object({
   askedAt: instantSchema,
   /** When the trader's trades were read. */
   readAt: instantSchema.nullable(),
+  /** Why nobody can follow this trader, whatever the terms, in words. Null: somebody can. Absent while it is being read. */
+  notToFollow: z.string().nullable().optional(),
 });
 export type Look = z.infer<typeof lookSchema>;
 

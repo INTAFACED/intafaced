@@ -77,6 +77,7 @@ export function lookOf(l: Look): FollowLook {
     terms: termsOf(l.terms),
     askedAt: at(l.askedAt),
     readAt: when(l.readAt),
+    never: l.notToFollow ?? null,
     state:
       l.state === 'ready' && l.answer
         ? { is: 'ready', answer: answerOf(l.answer, l.terms), anyway: l.soFar && soFarOf(l.soFar) }

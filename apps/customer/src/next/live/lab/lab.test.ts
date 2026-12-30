@@ -4,6 +4,8 @@ import { hashSchema, strategySchema, testReplySchema, type RefusalCode, type Str
 import draft from '@intafaced/strategy-lab-contract/examples/draft-understood.json';
 import lost from '@intafaced/strategy-lab-contract/examples/test-lost-after-costs.json';
 import type { ApiResult } from '../../../shared/api';
+import { labLater } from '../lab-later';
+import { later } from '../later';
 import type { Reading } from '../services';
 import type { Answer, Store } from '../store';
 import { createLab, type LabDeps, type LabGoing } from '.';
@@ -227,8 +229,9 @@ it('tests nothing before the yes, and nothing while a cost isn’t known', async
   expect(unset.sent('/tests')).toEqual([]);
 });
 
-// Catches: a second idea on the same coin that is refused for good, because nobody says which other idea keeps its days closed.
-it('says which idea still keeps the days closed', async () => {
+// Catches: a second idea on the same coin that is refused for good, one that takes the final check of another without a word, and a result that still
+// looks as well proven after its check is gone.
+it('names whose final check a test would cost, and takes it only after the yes to exactly that', async () => {
   const one = (ideaId: string, coin: string, from: string, state: string) => ({
       ideaId,
       name: `the idea ${ideaId}`,
@@ -238,18 +241,61 @@ it('says which idea still keeps the days closed', async () => {
       heldBack: { from, to: '2026-12-29T00:00:00Z', state, openedAt: null },
       tries: { thisIdea: 1, thisMarket: 1, elsewhere: 0 },
     }),
-    ideas = [
-      one('of-another-coin', 'ETH', '2026-08-01T00:00:00Z', 'closed'),
-      one('used', 'BTC', '2026-08-01T00:00:00Z', 'opened'),
-      one('this-one', 'BTC', '2026-10-29T00:00:00Z', 'closed'),
-    ];
-  const { lab, sent } = labOf(({ method, path }) =>
-    path !== '/v1/ideas' ? undefined : method === 'POST' ? refused('lab.held_back_protected') : { ok: true, data: { ideas } },
-  );
-  const read = await lab.read(SAID);
-  if (!read.ok) throw new Error(read.words);
-  expect(await lab.confirm(read.value.id)).toMatchObject({ ok: false, keeps: { id: 'this-one', coin: 'BTC' } });
+    ideas = [one('used', 'BTC', '2026-08-01T00:00:00Z', 'opened'), one(TEST.ideaId, 'BTC', '2026-10-29T00:00:00Z', 'closed')],
+    costsNothing = { from: '2026-06-01', to: '2026-11-20' };
+  let isLost = false;
+  const { lab, sent } = labOf(({ method, path, body }) => {
+    if (path === `/v1/tests/${TEST.testId}` && isLost)
+      return { ok: true, data: { ...TEST, trust: { ...TEST.trust, verdict: 'not_known', says: 'judged anew' } } };
+    if (path !== '/v1/ideas') return undefined;
+    if (method !== 'POST') return { ok: true, data: { ideas } };
+    const { givesUp, to } = body as { givesUp?: string[]; to: string };
+    if (givesUp) isLost = true;
+    return givesUp || to === costsNothing.to
+      ? { ok: true, data: one('the-new-one', 'BTC', '2026-10-29T00:00:00Z', 'closed') }
+      : ({
+          ...refused('lab.held_back_protected'),
+          wouldLose: [
+            { ideaId: TEST.ideaId, name: 'its name' },
+            { ideaId: 'made-meanwhile', name: 'another' },
+          ],
+          costsNothing,
+        } as ApiResult<never>);
+  });
+  const old = lab.test(TEST.testId),
+    stop = old.watch(() => void old.read());
+  await vi.waitFor(() => expect(old.read()).toMatchObject({ value: { state: { result: { trust: { verdict: TEST.trust?.verdict } } } } }));
+
+  const read = async (): Promise<string> => {
+    const now = await lab.read(SAID);
+    if (!now.ok) throw new Error(now.words);
+    return now.value.id;
+  };
+  const no = await lab.confirm(await read());
+  expect(no).toMatchObject({
+    ok: false,
+    loses: [
+      { id: TEST.ideaId, name: 'its name', idea: { kept: { state: 'closed' } } },
+      { id: 'made-meanwhile', name: 'another', idea: null },
+    ],
+  });
   expect(sent('/tests')).toEqual([]);
+
+  // On the fewer days nobody is asked to give anything up.
+  if (no.ok || !no.costsNothing) throw new Error('no other days');
+  expect((await lab.confirm(await read(), { days: no.costsNothing })).ok).toBe(true);
+  expect(sent('/v1/ideas').at(-1)?.body).toMatchObject(costsNothing);
+  expect(sent('/v1/ideas').at(-1)?.body).not.toHaveProperty('givesUp');
+
+  const givesUp = no.loses!.map(({ id }) => id);
+  expect((await lab.confirm(await read(), { givesUp })).ok).toBe(true);
+  expect(sent('/v1/ideas').at(-1)?.body).toMatchObject({ givesUp });
+  // The same yes on another coin, through the door the page presses.
+  await labLater(later(async () => lab)).also(TEST.testId, 'ETH', givesUp);
+  expect(sent('/markets').at(-1)?.body).toMatchObject({ coin: 'ETH', givesUp });
+  // The page held the old result as one that never changes. What it is worth did.
+  await vi.waitFor(() => expect(old.read()).toMatchObject({ value: { state: { result: { trust: { verdict: 'not_known' } } } } }));
+  stop();
 });
 
 // Catches: a second idea, and so a second try and a second stretch of closed days, because the lab stopped before it could answer the press.

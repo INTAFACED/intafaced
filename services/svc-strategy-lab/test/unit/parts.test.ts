@@ -91,6 +91,20 @@ describe('the verdict', () => {
   it.each(cases)('%j after %i tries is %s', (change, tries, verdict, finals = 1) => {
     expect(judge({ ...FACTS, ...change }, { tries, sharpes: [], finals }).verdict).toBe(verdict);
   });
+  // Catches: an idea whose final check is gone that looks as well proven as one that still has it, or passed it.
+  it('nothing speaks for an idea that can never be checked on days nobody had seen', () => {
+    for (const noUnseen of ['lost', 'none'] as const)
+      for (const [change, tries, verdict, finals = 1] of cases) {
+        const f = { ...FACTS, ...change };
+        const { verdict: now, says, checks } = judge(f, { tries, sharpes: [], finals }, noUnseen);
+        const isTry = f.kind === 'try';
+        // What was worse stays as bad as it was, and a final check is one of its own.
+        expect(now).toBe(isTry && verdict === 'nothing_against_it' ? 'not_known' : verdict);
+        const said = checks.find((c) => c.name === 'unseen_days');
+        expect(said?.state).toBe(isTry ? 'not_known' : undefined);
+        if (isTry && verdict === 'nothing_against_it') expect(says).toContain(said?.says);
+      }
+  });
   it('names the costs that are too low as they were given, never as 0', () => {
     const says = (costs: Partial<Facts['costs']>) =>
       judge({ ...FACTS, costs: { ...FACTS.costs, ...costs } }, { tries: 1, sharpes: [], finals: 1 }).checks.find((c) => c.name === 'costs');
