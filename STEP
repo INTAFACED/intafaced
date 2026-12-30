@@ -1,5 +1,0 @@
-const o = kit.usedLast() ?? page;
-await o.getByRole('button', { name: /limit from 08:00/ }).first().click(); await o.waitForTimeout(2500);
-print((await o.getByRole('option').allInnerTexts()).slice(0, 3).join(' | ').replace(/\s+/g, ' '));
-await o.getByRole('option').filter({ hasText: 'Day limit' }).first().click(); await o.waitForTimeout(2000);
-print((await o.locator('.found, .inkbody').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 700));
