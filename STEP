@@ -1,11 +1,8 @@
 const q = second.page;
-if (await q.getByRole('button', { name: 'Go on', exact: true }).count()) { print((await q.locator('[role=dialog]').allInnerTexts()).join(' | ').slice(0,400)); await q.getByRole('button', { name: 'Go on', exact: true }).click(); await q.waitForTimeout(3000); }
-await q.goto(kit.PUBLIC + '/lab');
-await q.waitForTimeout(4000);
-print('LAB ' + (await q.locator('main').innerText()).replace(/\n+/g, ' | ').slice(0, 700));
 await q.evaluate(() => { window.cut = 0; });
-await q.locator('.lab-idea', { hasText: 'BTC' }).first().click();
+await q.locator('.lab-idea', { hasText: 'BTC when it falls 5%' }).last().click();
 await q.waitForTimeout(3000);
+print('OFFER ' + (await q.locator('.alone-offer').innerText().catch(() => 'none')).replace(/\n+/g, ' | '));
 if (await q.locator('.alone-offer button').count()) await q.locator('.alone-offer button').first().click();
 await q.waitForTimeout(1000);
 print('FORM ' + (await q.locator('.alone-start footer').innerText().catch(() => 'no form')).replace(/\n+/g, ' | '));
