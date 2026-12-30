@@ -395,6 +395,8 @@ describe('paying somebody', () => {
       most = () => known(s.pay.now.read()).most;
     s.list.set({ ...emptyOverview, held: '3', free: '97' });
     expect(most()).toBe('97');
+    // and where those dollars lie: on another network nobody is paid by name (#20463)
+    expect(known(s.pay.now.read()).chainId).toBe(emptyOverview.standing.chainId);
     s.list.set({ ...emptyOverview, held: '0', free: null });
     expect(most()).toBeNull();
     s.list.set({ ...emptyOverview, held: '0', free: '100' });

@@ -13,7 +13,7 @@ import { Why, useMove } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
-import { NOT_SAID, useLeaves } from './leaves.ts';
+import { NOT_SAID, useByName, useLeaves } from './leaves.ts';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
   Face,
@@ -210,6 +210,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
   const plug = usePlug(),
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
     may = useLeaves(p),
+    byName = useByName(p),
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.where === where && !h.onItsWay),
     ways = useKnown(plug.money?.ways) ?? [],
     /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
@@ -252,7 +253,13 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           </>
         ) : null}
         <Fact name={may.label} b={may.amount === null ? NOT_SAID : cash(may.amount)} />
-        {p.stuck.map((s) => (
+        {byName ? (
+          <>
+            <Fact name="Can be paid by name now, free" b={cash(byName.amount)} />
+            <Words>{byName.needs}.</Words>
+          </>
+        ) : null}
+        {(byName?.stuck ?? p.stuck).map((s) => (
           <div key={s.why}>
             <Part name={s.words} b={cash(s.amount)} />
             {s.parts?.map((x) => (

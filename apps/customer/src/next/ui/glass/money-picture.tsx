@@ -10,7 +10,7 @@ import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
-import { NOT_SAID, useLeaves } from '../columns/leaves.ts';
+import { NOT_SAID, useByName, useLeaves } from '../columns/leaves.ts';
 import {
   Face,
   Sign,
@@ -456,6 +456,7 @@ function Held({
 function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
   const plug = usePlug(),
     coins = useLying(plug, 'wallet'),
+    byName = useByName(p),
     on = useCountedOn();
   return (
     <Vessel
@@ -469,8 +470,19 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
         {coins.map((x) => (
           <Coin key={x.asset} asset={x.asset} where="wallet" size={x.size} />
         ))}
-        {p?.stuck
-          .flatMap((s) => s.parts ?? [])
+        {byName ? (
+          <>
+            <p className="v-group">
+              <span className="name">You can pay it by name, free</span>
+              <span className="n">{cash(byName.amount)}</span>
+            </p>
+            <p className="v-group" title={byName.needs}>
+              <span className="name">{byName.needs}</span>
+            </p>
+          </>
+        ) : null}
+        {(byName?.stuck ?? p?.stuck)
+          ?.flatMap((s) => s.parts ?? [])
           .map((x) => (
             <p key={x.id} className="v-group">
               <span className="name warn">{x.words}</span>

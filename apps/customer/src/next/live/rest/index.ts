@@ -27,7 +27,7 @@ export interface Coming {
 }
 
 /** Its sources are the reads every other screen has. */
-export function createRest(trades: ToldReads['trades'], preview: Plug['preview'], coming: Coming) {
+export function createRest(trades: ToldReads['trades'], preview: Plug['preview'], coming: Coming, payable?: ToldReads['payable']) {
   const { who, positions, orders, past, events } = account;
   const reach = Date.parse(account.since);
   const reads: ToldReads = {
@@ -44,6 +44,7 @@ export function createRest(trades: ToldReads['trades'], preview: Plug['preview']
     moves,
     places,
     mayLeave,
+    ...(payable ? { payable } : {}),
     markets,
     quote,
     preview,

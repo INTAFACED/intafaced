@@ -160,6 +160,8 @@ export interface PayItem {
 export interface PayNow {
   /** In dollars, what can go now. Null: it couldn't be read. */
   most: Dec | null;
+  /** The network its dollars lie on. Those on another one can't be paid by name. */
+  chainId?: number;
   /** Why nothing can go now. Null: it can. */
   off: string | null;
   /** Its links aren't switched on, so the screen doesn't offer one. */

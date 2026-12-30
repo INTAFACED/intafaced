@@ -1050,7 +1050,7 @@ const plug: Plug = {
       });
     }),
   ),
-  rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }), ...ownRules },
+  rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
