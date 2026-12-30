@@ -1,0 +1,7 @@
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href);
+await page.getByRole('form', { name: 'Order for ETH-PERP', exact: true }).waitFor({ timeout: 30000 });
+const panel = await front.marginPanel(page);
+await panel.getByRole('button', { name: 'Isolated', exact: true }).click();
+await page.keyboard.press('Escape');
+print(await t.long('ETH', 1000, { leverage: 5, stop: 2700 }));
