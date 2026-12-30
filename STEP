@@ -1,5 +1,8 @@
-const p = t.page;
-print(await kit.squash(p.locator('.pay-mac')));
-const who = p.getByPlaceholder('Their @handle'); print(await who.inputValue());
-await who.fill('walkmya2dn1v19c1'); await who.press('Enter'); await p.waitForTimeout(4000);
-print(await kit.squash(p.locator('.pay-mac')), await p.locator('.pay-mac').innerHTML().then(h=>h.slice(0,3000)));
+print(typeof b, typeof globalThis.b);
+const c = await kit.another('laptop','third');
+print(c.who.handle);
+const r = await c.page.evaluate(async()=>JSON.stringify(Object.keys(localStorage)));
+print(r);
+await c.page.goto(kit.PUBLIC+'/account'); await kit.settlePage(c.page);
+print(c.page.url(), (await c.page.locator('body').innerText()).slice(0,1500));
+globalThis.c=c;
