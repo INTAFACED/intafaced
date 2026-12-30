@@ -1,4 +1,6 @@
-await page.getByRole('button', { name: 'Your account' }).first().click();
-await page.waitForTimeout(3000);
-await t.snap('account-laptop');
+await page.getByRole('button', { name: /Protect your money/ }).first().click();
+await page.waitForTimeout(5000);
+await t.snap('protect-laptop');
 print((await page.locator('body').innerText()).slice(0, 2500));
+t = await home('phone'); await t.go('/money'); await t.page.waitForTimeout(3000); await t.snap('money-phone');
+print('PHONE', (await t.page.locator('body').innerText()).slice(0, 1500));
