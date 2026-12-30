@@ -181,7 +181,12 @@ export const scalper = (seed = 257): Past =>
 /** The exchange tells of the newest ten thousand trades only, and for a machine those are some days. */
 export const machine = (): Past =>
   trader({
-    ...{ seed: 3, worth: 900_000, times: '0.2', everyHours: 1, holdsHours: 1, right: 55 },
+    seed: 3,
+    worth: 900_000,
+    times: '0.2',
+    everyHours: 1,
+    holdsHours: 1,
+    right: 55,
     knownDays: 5,
     markets: [{ coin: 'HYPE', price: '33.4', lotDecimals: 2, gapBps: '0.6', moves: 300 }],
   });
