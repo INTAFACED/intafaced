@@ -1,1 +1,10 @@
-print(await page.evaluate(() => { const host = document.querySelector('dialog.window')?.parentElement ?? document.querySelector('.boxes')?.parentElement ?? document.body; const d = document.createElement('dialog'); d.className='window ink'; const list = document.createElement('div'); list.style.cssText='height:100px;overflow:auto'; for (let i=0;i<30;i++){const r=document.createElement('div'); r.textContent='row '+i; r.style.height='20px'; list.append(r);} d.append(list); host.append(d); const closed = getComputedStyle(d).display; list.lastChild.scrollIntoView({block:'nearest'}); d.showModal(); const after = list.scrollTop; list.lastChild.scrollIntoView({block:'nearest'}); const whenOpen = list.scrollTop; d.close(); d.remove(); return { closedDisplay: closed, scrolledByCallWhileClosed: after, scrolledByCallWhileOpen: whenOpen }; }));
+const p = await home('phone'); const pg = p.page;
+await pg.goto('https://app.local-test.invalid/home'); await pg.waitForTimeout(7000);
+await pg.getByRole('combobox',{name:'Search or say what to do'}).or(pg.getByRole('button',{name:/Search/})).first().click(); await pg.waitForTimeout(1200);
+const out=[]; 
+for (const q of ['long sol 25% stop 58 5x','long sol risk 1% stop 58','long sol 50% margin','long sol 150%']) {
+  const i = pg.locator('input[role=combobox]:visible').first(); await i.fill(q); await pg.waitForTimeout(1800);
+  out.push(`>>> ${q}\n` + (await pg.locator('body').innerText()).replace(/\n/g,' | ').match(/.{0,40}(Order value|Risk ·|Margin and order|Choose up to).{0,160}/)?.[0]);
+  if (q.includes('25%')) out.push(await p.snap('search-basis'));
+}
+print(out.join('\n'));
