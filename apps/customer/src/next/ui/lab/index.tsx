@@ -1,5 +1,5 @@
 /** Test an idea, on a laptop and on a very wide screen. One page that changes: the field, what was understood, and the answer. */
-import type { JSX } from 'react';
+import { useRef, type JSX } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { LabPart } from '../../plug/lab.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -32,6 +32,7 @@ import {
   Tries,
   Trust,
   Understood,
+  useOpened,
   Versus,
   Waiting,
   whyOf,
@@ -82,10 +83,12 @@ const Without = (): JSX.Element => (
 function Room({ plug, part, door }: { plug: Plug; part: LabPart; door: () => void }): JSX.Element {
   const alone = useAlone(plug),
     lab = useLab(plug, part, door, () => alone.look(null)),
-    { view } = alone;
+    { view } = alone,
+    room = useRef<HTMLElement>(null);
+  useOpened(room, `${view && `${view.is}${'id' in view ? view.id : ''}`}:${lab.at}`, view?.is === 'start');
   if (view?.is === 'all')
     return (
-      <main className="lab asking whole" data-open data-rolls>
+      <main className="lab asking whole" data-open data-rolls ref={room}>
         <Pane className="lab-hero">
           <header className="lab-top">
             <button type="button" className="back-to" onClick={() => alone.look(null)}>
@@ -100,7 +103,7 @@ function Room({ plug, part, door }: { plug: Plug; part: LabPart; door: () => voi
     );
   if (view?.is === 'run')
     return (
-      <main className="lab answered trading" data-open data-rolls>
+      <main className="lab answered trading" data-open data-rolls ref={room}>
         <Trading lab={lab} alone={alone} />
       </main>
     );
@@ -110,6 +113,7 @@ function Room({ plug, part, door }: { plug: Plug; part: LabPart; door: () => voi
       className={`lab ${lab.at ? 'answered' : 'asking'}${lab.now?.state.is === 'failed' ? ' failed' : ''}${view?.is === 'start' && view.test === lab.at ? ' starting' : ''}`}
       data-open
       data-rolls
+      ref={room}
     >
       {lab.at ? <Answered lab={lab} alone={alone} /> : <Asking lab={lab} alone={alone} />}
     </main>

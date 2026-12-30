@@ -59,19 +59,26 @@ export function moment(): { readonly is: Promise<void>; readonly now: () => void
   return { is, now: () => now() };
 }
 
-/** The end of a process, at one exact step: `at` counts everything it writes to the database and every action it sends. */
-export class Death {
+/** Everything a process writes to the database and every action it sends goes through here, one step at a time. */
+export interface Steps {
+  readonly isDead: boolean;
+  readonly step: <T>(name: string, does: () => PromiseLike<T>) => Promise<T>;
+}
+
+/** The end of a process, at one exact step. */
+export class Death implements Steps {
   steps: string[] = [];
   isDead = false;
+  /** `at`: which step it is, or the first one that begins like this. */
   constructor(
-    private readonly at: number,
+    private readonly at: number | string,
     private readonly when: 'before' | 'after',
   ) {}
 
   async step<T>(name: string, does: () => PromiseLike<T>): Promise<T> {
     if (this.isDead) throw new Error('TEST: this process is dead');
     this.steps.push(name);
-    const isHere = this.steps.length === this.at;
+    const isHere = typeof this.at === 'string' ? name.startsWith(this.at) : this.steps.length === this.at;
     if (isHere && this.when === 'before') this.die();
     const done = await does();
     if (isHere) this.die();
@@ -86,8 +93,40 @@ export class Death {
   }
 }
 
-/** The same database, seen by a process that ends at one step. */
-const mortal = (sql: Sql, death: Death): Sql =>
+/** A process that is held up right before one exact step, and goes on from there once it is let: a slow machine, a long wait for the database. */
+export class Pause implements Steps {
+  readonly isDead = false;
+  private readonly came = moment();
+  private readonly goes = moment();
+  private count = 0;
+  /** What it was about to do. Null: it never came that far. */
+  stoodAt: string | null = null;
+  /** `at`: which step it is, or the first one of this name. */
+  constructor(private readonly at: number | string) {}
+
+  async step<T>(name: string, does: () => PromiseLike<T>): Promise<T> {
+    this.count += 1;
+    if (this.stoodAt === null && (this.count === this.at || name === this.at)) {
+      this.stoodAt = name;
+      this.came.now();
+      await this.goes.is;
+    }
+    return does();
+  }
+
+  /** Until it stands still, or is done without. */
+  async stands(work: Promise<unknown>): Promise<boolean> {
+    await Promise.race([this.came.is, work.catch(() => undefined)]);
+    return this.stoodAt !== null;
+  }
+
+  goOn(): void {
+    this.goes.now();
+  }
+}
+
+/** The same database, seen by a process that ends or is held up at one step. */
+const mortal = (sql: Sql, death: Steps): Sql =>
   new Proxy(sql, {
     apply: (target, self, args: unknown[]) => {
       const text = Array.isArray(args[0]) ? args[0].join('?') : '';
@@ -231,7 +270,7 @@ export function signalWorld(
 
   /** `only`: it comes to this run alone, as when two processes share the runs between them. */
   const process = (
-    over: { readonly signals?: boolean; readonly halted?: boolean; readonly only?: () => RunKey; readonly death?: Death } = {},
+    over: { readonly signals?: boolean; readonly halted?: boolean; readonly only?: () => RunKey; readonly death?: Steps } = {},
   ) => {
     const { death, only } = over;
     const sql = death ? mortal(database, death) : database;
@@ -460,7 +499,7 @@ export function signalWorld(
       return sub(add(sum, paid), add(f.venueFee, f.builderFee));
     }, given);
   };
-  const setPersonLimit = (limit: string) =>
+  const setPersonLimit = (limit: string, mode: 'blocking' | 'advisory' = 'blocking') =>
     personLimits.update({ userId, venueId: 'practice', owner }, () => ({
       userId,
       venueId: 'practice',
@@ -470,7 +509,7 @@ export function signalWorld(
       updatedAt: now(),
       active: {
         limit: a(limit),
-        mode: 'blocking' as const,
+        mode,
       },
       pending: null,
       reachedAt: null,

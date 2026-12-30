@@ -9,7 +9,7 @@ import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
 import { Face, long, many, when } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
-import { Amount, Lit, whyOf } from '../parts.tsx';
+import { Amount, land, Lit, whyOf } from '../parts.tsx';
 import type { Lab } from '../state.ts';
 import { countOf, dollars, exact, pct, toneOf, uncheckedWords, unseenWords } from '../words.ts';
 import type { Alone } from './state.ts';
@@ -52,10 +52,6 @@ import {
   type Field,
 } from './words.ts';
 
-/** The button that was pressed is gone or can't be pressed any more, and the focus with it. So it goes to what came of the press. */
-const land = (to: HTMLElement | null): void => {
-  if (to && (document.activeElement ?? document.body) === document.body) to.focus({ preventScroll: true });
-};
 /** Where a press leaves no words behind, what came of it is the headline. */
 function useLanding(busy: string | null): void {
   const was = useRef(busy);
