@@ -1,4 +1,3 @@
-const sent=[]; const on = r => { if (r.method()!=='GET' && !/test-wallet|rpc/.test(r.url())) sent.push(r.method()+' '+new URL(r.url()).pathname.replace(/[A-Za-z0-9_-]{16,}/g,'<id>')); }; page.on('request', on);
-const b = page.getByRole('button',{name:'Hold to make the link'}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(12000);
-print(await t.snap('link-made'));
-page.off('request', on); print(JSON.stringify(sent));
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(10000);
+const s = (await page.locator('body').innerText()).replace(/\n/g,' | ');
+print(s.match(/All your money.{0,260}/)?.[0]); print(s.match(/Month by month.{0,330}/)?.[0]); print(s.match(/Between you and others.{0,400}/)?.[0]); print(await t.snap('money-after-link'));
