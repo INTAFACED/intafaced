@@ -1,16 +1,11 @@
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(()=>{});
-await page.waitForSelector('.orderForm .cta',{timeout:40000}); await kit.wait(2500);
-globalThis.act = ()=>kit.squash(page.locator('.orderAction'));
-globalThis.raw = async()=>{const b=await kit.venueBook(user);return b.orders.length+' orders, '+b.positions.length+' positions: '+kit.bookLine(b)};
-globalThis.dl = async()=>JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('dialog,[role=dialog]')].filter(e=>e.checkVisibility()).map(e=>e.innerText.slice(0,600))));
-globalThis.note = ()=>kit.squash(page.locator('.notices'));
-print('1 before', await act());
-await page.keyboard.press('Control+k'); await page.keyboard.type('one-click trading',{delay:20}); await kit.wait(900); await page.keyboard.press('Enter'); await kit.wait(700);
-print('1 asks', (await dl()).slice(0,300)); await kit.btn(page,'Turn it on').click(); await kit.wait(600); print('1 notice', await note());
-const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true});
-await form.getByRole('button',{name:/^limit$/i}).filter({visible:true}).last().click(); await kit.wait(400);
-await form.getByRole('combobox',{name:'Size in',exact:true}).click(); await form.getByRole('listbox',{name:'Size in',exact:true}).locator('[role=option][data-unit="quote"]').click();
-const st = form.getByRole('checkbox',{name:/^Auto-(sell|close)$/}); await st.setChecked(false);
-await form.getByRole('textbox',{name:'Size'}).fill('500'); await form.getByRole('textbox',{name:'Limit price'}).fill('43500'); await kit.wait(1500);
-print('2 first order key', await act(), '|', await raw());
-await page.locator('.orderAction .cta').click(); await kit.wait(3000); print('2 review', await dl(), '| book', await raw());
+const {act,raw,dl,note}=globalThis;
+if(!(await dl()).includes('Confirm')){ await page.locator('.orderAction .cta').click(); await kit.wait(2500);}
+await page.locator('dialog button, [role=dialog] button').filter({hasText:/^\s*Confirm/}).filter({visible:true}).last().click(); await kit.wait(4000);
+print('2 yes', (await dl()).slice(0,160), await raw()); await page.keyboard.press('Escape'); await kit.wait(700);
+const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true}), cta=page.locator('.orderAction .cta');
+const size=form.getByRole('textbox',{name:'Size'}), lim=form.getByRole('textbox',{name:'Limit price'}), st=form.getByRole('checkbox',{name:/^Auto-(sell|close)$/});
+const fill=async(z,p)=>{ await size.fill(z); await lim.fill(p); await kit.wait(1500); };
+await fill('500','43400'); print('3 key', await act()); await t.snap('1-key-says-now'); await cta.click(); await kit.wait(3500); print('3 one press', await note(), (await dl()).slice(0,100), await raw()); await t.snap('2-one-press-placed');
+await fill('500','43300'); print('4 key', await act()); await cta.dblclick(); await kit.wait(3500); print('4 double click', await note(), await raw());
+await fill('500','43200'); await page.evaluate(()=>{const b=document.querySelector('.orderAction .cta'); b.click(); b.click(); b.click();}); await kit.wait(3500); print('5 three at once', await note(), await raw());
+await fill('500','43100'); await st.setChecked(true); await kit.wait(1300); print('6 with a stop', await act()); await st.setChecked(false);
