@@ -230,7 +230,7 @@ export const en = {
     'A new main key was named for protected account {account}. It can take the account from {from}. If it is a mistake or a theft, the main key it has now can stop it before then.',
   'notify.protocol.protected_account.owner_changed.title': 'An account has a new main key',
   'notify.protocol.protected_account.owner_changed.body':
-    'Protected account {account} has a new main key. The old keys can’t do anything there any more, and all that was asked for before is void.',
+    'Protected account {account} has a new main key. The old keys can’t do anything there any more, and all that was asked for before is void. If friends brought the account back, its heir has to be named again.',
   'notify.protocol.protected_account.heir_waits.title': 'The heir has come forward',
   'notify.protocol.protected_account.heir_waits.body':
     'The heir of protected account {account} asked for it after a long silence. They can take it from {from}. Any use of the main key before then stops this.',

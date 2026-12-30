@@ -68,6 +68,8 @@ contract AccountKeeper {
         uint48 heirFrom;
         address next;
         uint48 nextFrom;
+        /// The guardians named `next`, not the owner.
+        bool byGuardians;
         address[] guardians;
     }
 
@@ -288,11 +290,16 @@ contract AccountKeeper {
         _name(a, safe, newOwner, block.timestamp + recoveryWait, true);
     }
 
-    /// The new key takes the account itself, which proves that it works.
+    /// The new key takes the account itself, which proves that it works. After a recovery nobody is the heir until the new owner says so:
+    /// a thief with the old key may have named one.
     function take(address safe) external {
         Account storage a = _accounts[safe];
         if (msg.sender != a.next || !recovering(safe)) revert NotYours();
         if (block.timestamp < a.nextFrom) revert TooSoon(a.nextFrom);
+        if (a.byGuardians) {
+            (a.heir, a.silence) = (address(0), 0);
+            emit HeirSet(safe, address(0), 0);
+        }
         _change(a, safe, msg.sender);
     }
 
@@ -378,7 +385,7 @@ contract AccountKeeper {
 
     function _name(Account storage a, address safe, address newOwner, uint256 from, bool byGuardians) private {
         if (newOwner == address(0) || newOwner == a.owner || newOwner == a.daily || newOwner == safe) revert NotAllowed();
-        (a.next, a.nextFrom) = (newOwner, uint48(from));
+        (a.next, a.nextFrom, a.byGuardians) = (newOwner, uint48(from), byGuardians);
         emit OwnerNamed(safe, newOwner, from, byGuardians);
     }
 
