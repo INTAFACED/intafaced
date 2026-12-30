@@ -1,5 +1,5 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
-import { add, isZero, neg, sub } from '../../base/dec.ts';
+import { add, isZero, neg } from '../../base/dec.ts';
 import { coinFill, fillPrice } from '../../base/activity-amounts.ts';
 import { short } from '../../base/format.ts';
 import { useMemo, useState, type JSX, type ReactNode } from 'react';

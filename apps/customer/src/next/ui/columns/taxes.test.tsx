@@ -46,7 +46,14 @@ const plugOf = (years: Money['years'], file = vi.fn<Money['file']>(async () => (
     running: true,
     from: 0,
     to: 1,
-    ...{ start: '10', in: '0', out: '0', trading: '0', coins: '0', funding: '0', fees: '0', end: '10' },
+    start: '10',
+    in: '0',
+    out: '0',
+    trading: '0',
+    coins: '0',
+    funding: '0',
+    fees: '0',
+    end: '10',
   });
   const list = <T,>() => live<readonly T[]>([]);
   return {
@@ -66,7 +73,11 @@ const plugOf = (years: Money['years'], file = vi.fn<Money['file']>(async () => (
       quote: () => live({}) as never,
       say: () => ({ draft: null, parts: [], problems: [], next: [] }),
       money: partial<Money>({
-        ...{ people: list(), ways: list(), places: list(), moves: list(), gaps: list() },
+        people: list(),
+        ways: list(),
+        places: list(),
+        moves: list(),
+        gaps: list(),
         statements: live([month]),
         mayLeave: live('0'),
         years,
