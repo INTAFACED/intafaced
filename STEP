@@ -1,7 +1,2 @@
-print((await page.locator('.lab-hero').innerText()).split('Yes, test this')[0].slice(-200)); print((await page.locator('.lab-hero').innerText()).split('change the words')[1]);
-await t.snap('seen-refusal');
-await page.getByRole('button',{name:'Test these days without a final check'}).click();
-await page.getByText('What is left').waitFor({timeout:120000});
-print((await page.locator('.lab-hero').innerText()));
-print((await page.locator('.lab-luck').innerText()).slice(0,900));
-print((await page.locator('.lab-again').innerText()));
+print((await page.locator('.lab-side').innerText()).split('Was it more than luck?')[0]);
+await t.snap('try4');
