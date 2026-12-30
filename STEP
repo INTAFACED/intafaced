@@ -1,10 +1,5 @@
-const p = await home('phone'); const pg = p.page;
-await pg.goto('https://app.local-test.invalid/home'); await pg.waitForTimeout(7000);
-await pg.getByRole('combobox',{name:'Search or say what to do'}).or(pg.getByRole('button',{name:/Search/})).first().click(); await pg.waitForTimeout(1200);
-const out=[]; 
-for (const q of ['long sol 25% stop 58 5x','long sol risk 1% stop 58','long sol 50% margin','long sol 150%']) {
-  const i = pg.locator('input[role=combobox]:visible').first(); await i.fill(q); await pg.waitForTimeout(1800);
-  out.push(`>>> ${q}\n` + (await pg.locator('body').innerText()).replace(/\n/g,' | ').match(/.{0,40}(Order value|Risk ·|Margin and order|Choose up to).{0,160}/)?.[0]);
-  if (q.includes('25%')) out.push(await p.snap('search-basis'));
-}
-print(out.join('\n'));
+await t.page.setViewportSize({width:1366,height:768});
+await t.page.goto('https://app.local-test.invalid/money'); await t.page.waitForTimeout(8000);
+print((await t.page.locator('main, body').first().innerText()).replace(/\n/g,' | ').slice(0,1500));
+await t.page.goto('https://app.local-test.invalid/home'); await t.page.waitForTimeout(7000);
+print((await t.page.locator('body').innerText()).replace(/\n/g,' | ').match(/Your money.{0,200}|What you own.{0,200}/g));
