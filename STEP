@@ -1,8 +1,6 @@
 const q=__p.page; q.setDefaultTimeout(4000);
-for (let i=0;i<3;i++){ const c=q.getByRole('button',{name:'Close this page'}).filter({visible:true}); if(await c.count()) { await c.last().click(); await q.waitForTimeout(500);} }
-await __p.go('/home'); await q.waitForTimeout(1000);
-await q.getByRole('button',{name:/^Ethereum \d/}).filter({visible:true}).first().click(); await q.waitForTimeout(1500);
-await q.getByRole('button',{name:'Sell',exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(1200);
+await q.getByRole('button',{name:'Sell',exact:true}).filter({visible:true}).first().click(); await q.waitForTimeout(1500);
+if(!await q.getByText('From my wallet',{exact:true}).filter({visible:true}).count()){ await q.getByText('Ethereum',{exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(1200); }
 await q.getByText('From my wallet',{exact:true}).filter({visible:true}).last().click();
 await q.getByText('If it falls',{exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(600);
 await q.getByRole('textbox').filter({visible:true}).first().fill('1'); await q.getByText('−10%',{exact:true}).filter({visible:true}).first().click(); await q.waitForTimeout(1500);
