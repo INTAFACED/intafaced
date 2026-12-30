@@ -37,7 +37,7 @@ const lets = z.strictObject({
   agentName: z.literal('strategy'),
   validUntil: z.string().datetime(),
 });
-/** The one order here: it closes a trade of an idea that is over, at the price of now, and can't open anything. We take nothing of it. */
+/** The one order here: it closes a trade of an idea that is over, at the price of now, and can't open anything. It costs the fee a close always costs. */
 const closes = z.strictObject({
   kind: z.literal('place_order'),
   symbol: z.string(),
@@ -48,7 +48,9 @@ const closes = z.strictObject({
   timeInForce: z.literal('IOC'),
   reduceOnly: z.literal(true),
   clientOrderKey: z.string(),
-  builderFee: z.null(),
+  builderFee: z.strictObject({ builder: ADDRESS, feeBps: z.string() }).nullable(),
+  /** When the exchange stops taking it, in milliseconds. */
+  expiresAfter: z.string().regex(/^\d+$/).optional(),
 });
 
 export interface Signer {
@@ -66,6 +68,8 @@ export type Allowed =
       readonly account: string;
       /** What they were shown: a trade on this market and side, of this size. */
       readonly held: { readonly symbol: string; readonly side: 'long' | 'short'; readonly size: Dec };
+      /** Our fee as it is for every trade: whom it goes to, and the most it may be. */
+      readonly fee: { readonly to: string; readonly mostBps: Dec } | null;
     }
   | { readonly step: 'bring_back'; readonly account: string; readonly amount: Dec };
 
@@ -130,9 +134,10 @@ export function wrongWith(typed: TypedData, allowed: Allowed, by: Signer): strin
     case 'close': {
       const x = is(closes, allowed.account),
         { symbol, side, size } = allowed.held;
-      return x && x.symbol === symbol && x.side === (side === 'long' ? 'sell' : 'buy') && upTo(x.amount, size) && above(x.price)
-        ? null
-        : NOT;
+      if (!x || x.symbol !== symbol || x.side !== (side === 'long' ? 'sell' : 'buy') || !upTo(x.amount, size) || !above(x.price))
+        return NOT;
+      const [ours, may] = [x.builderFee, allowed.fee];
+      return !ours || (may && same(ours.builder, may.to) && upTo(ours.feeBps, may.mostBps)) ? null : NOT;
     }
     case 'bring_back': {
       const x = is(moves, '');

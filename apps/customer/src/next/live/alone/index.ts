@@ -421,7 +421,11 @@ export function createAlone(deps: AloneDeps): AlonePart {
             closed.add(sign.actionKey);
             if (!held || closed.size > MOST_CLOSES)
               return { end: { ok: false, words: 'Something of its trade is still open. Press again.' } };
-            return { sign, allowed: { step: 'close', account: run.account, held }, so: 'its trade stays open' };
+            return {
+              sign,
+              allowed: { step: 'close', account: run.account, held, fee: deps.venue()?.fee ?? null },
+              so: 'its trade stays open',
+            };
           }
           if (!sign || amount === null) return null;
           moved = amount;

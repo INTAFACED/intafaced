@@ -591,8 +591,12 @@ export function Limits({ run }: { run: AloneRun }): JSX.Element {
         {line('Lost in all', lost(run.inAll ?? undefined), run.limits.total)}
       </ul>
       <p className="words dim">
-        {run.state === 'over' ? 'It had' : 'At either one it closes what it holds and stops for good. It has'} {exact(run.each, false)} for
-        each trade, and one trade at a time.
+        {run.state === 'over'
+          ? 'It had'
+          : run.permission?.over
+            ? 'Its permission is over, so at these it closes nothing until you let it go on. It has'
+            : 'At either one it closes what it holds and stops for good. It has'}{' '}
+        {exact(run.each, false)} for each trade, and one trade at a time.
       </p>
       {run.permission && !run.permission.renews ? (
         <p className="words dim">
@@ -757,7 +761,8 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
 }
 export const RunSaid = ({ alone, run }: { alone: Alone; run: AloneRun }): JSX.Element => (
   <>
-    <Said alone={alone} at={`on:${run.id}`} />
+    {/* "It goes on" is over once it has to be asked again. */}
+    {alone.said?.good && run.permission?.renews ? null : <Said alone={alone} at={`on:${run.id}`} />}
     <Said alone={alone} at={`stop:${run.id}`} />
     <Said alone={alone} at={`back:${run.id}`} />
   </>

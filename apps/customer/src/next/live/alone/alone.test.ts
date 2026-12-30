@@ -519,6 +519,7 @@ it('brings the money back with one signature, also with a second press after an 
 });
 
 const LEFT = { symbol: 'BTC-PERP', side: 'long', size: '0.004', stop: null };
+/** As the exchange writes it for a wallet: with our usual fee and until when it takes it. */
 const CLOSE = {
   kind: 'place_order',
   symbol: 'BTC-PERP',
@@ -529,7 +530,8 @@ const CLOSE = {
   timeInForce: 'IOC',
   reduceOnly: true,
   clientOrderKey: 'k',
-  builderFee: null,
+  builderFee: { builder: FEE, feeBps: '2.5' },
+  expiresAfter: '1798652509869',
 };
 /** One whose permission is gone, with a trade that only its person can close. */
 async function stuck(order: Record<string, unknown> = CLOSE, on = ACCOUNT) {
@@ -570,7 +572,8 @@ it.each([
   ['is larger', { amount: '0.0041' }],
   ['is for another market', { symbol: 'ETH-PERP' }],
   ['waits at a price', { type: 'limit' }],
-  ['pays somebody', { builderFee: { builder: FEE, feeBps: '2.5' } }],
+  ['pays somebody else', { builderFee: { builder: AGENT, feeBps: '2.5' } }],
+  ['costs more than our fee', { builderFee: { builder: FEE, feeBps: '2.6' } }],
   ['has more in it than they were shown', { trigger: null }],
 ])('signs no closing order that %s', async (_, other) => {
   const one = await stuck({ ...CLOSE, ...other });
