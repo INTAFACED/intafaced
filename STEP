@@ -1,0 +1,8 @@
+await kit.price('BTC', 50000);
+await t.go('/money'); await page.waitForTimeout(2000);
+await t.long('BTC', 500, { stop: false }).then(x=>print(x.slice(0,120))).catch(e=>print('older: '+String(e).slice(0,300)));
+await page.keyboard.press('Escape');
+await t.long('BTC', 5000, { limit: 50000, stop: 48000, target: false }).then(x=>print(x.slice(0,250))).catch(e=>print('entry: '+String(e).slice(0,400)));
+const show = async () => { const b = await kit.venueBook(user); return `pos ${b.positions.map(p=>p.size).join(',')||'none'} | orders ${b.orders.map(o=>`${o.side} rem ${o.remaining} filled ${o.filled} @${o.trigger?.price ?? o.price}${o.trigger?' '+o.trigger.state:''}${o.waitsForEntry?' waitsForEntry':''}`).join(' ; ')||'none'}`; };
+for (let i=0;i<3;i++){ await page.waitForTimeout(6000); print(await show()); }
+await t.snap('partial50');
