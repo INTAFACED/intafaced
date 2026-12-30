@@ -1,5 +1,8 @@
-const say = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await t.go('/'); await t.go('/money'); await page.waitForTimeout(5000);
-await page.locator('[data-vessel="wallet"] .v-head button').click(); await page.waitForTimeout(4000);
-await t.snap('wallet-page');
-print(await page.locator('nav.s-do').allInnerTexts(), 'held?', /held/i.test(await say()));
+const say = async (pg) => (await pg.locator('body').innerText()).replace(/\n+/g,' | ').replace(/0x[0-9a-fA-F]{3,}…[0-9a-fA-F]{3,}/g,'0x…');
+await page.getByRole('button',{name:'Pay somebody by name'}).click(); await page.waitForTimeout(3000);
+print('pay-by-name ->', (await say(page)).slice(-420));
+await t.ask('why can’t I withdraw my money'); await page.waitForTimeout(6000);
+await t.snap('laptop-ask'); print('ask ->', (await say(page)).slice(0,900));
+await page.keyboard.press('Escape');
+const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(6000);
+print('phone ->', (await say(p.page)).slice(0,900)); await p.snap('phone-no-eth');
