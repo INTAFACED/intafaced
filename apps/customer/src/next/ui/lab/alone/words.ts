@@ -551,7 +551,13 @@ const waits = (runs: readonly AloneRun[], one: AloneActs): boolean =>
 export const keptOf = (runs: readonly AloneRun[]): readonly { id: string; name: string; state: string }[] =>
   runs.flatMap((run) =>
     run.state === 'over' && !run.closing && run.holds?.length
-      ? [{ id: run.id, name: run.name, state: `opens nothing any more, and you kept ${holdingOf(run.holds)}` }]
+      ? [
+          {
+            id: run.id,
+            name: run.name,
+            state: `opens nothing any more, and ${run.needsThem ? 'only your wallet can close' : 'you kept'} ${holdingOf(run.holds)}`,
+          },
+        ]
       : [],
   );
 /** Ideas by their names, with what each still does. What is on its way out is said as that. */
@@ -573,7 +579,7 @@ export const namedOf = (now: AloneNow, runs: readonly AloneRun[]): readonly { id
                 ? 'nobody can say yet whether it stopped'
                 : waits(runs, one)
                   ? 'waits for your wallet, and trades nothing before that'
-                  : `trades by itself${has ? `, and holds ${has}` : has === '' ? ', and holds nothing' : ''}`,
+                  : `${run?.permission?.over ? 'opens nothing until you let it go on' : 'trades by itself'}${has ? `, and holds ${has}` : has === '' ? ', and holds nothing' : ''}`,
       },
     ];
   });

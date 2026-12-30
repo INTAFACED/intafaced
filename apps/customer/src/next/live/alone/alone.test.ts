@@ -518,6 +518,100 @@ it('brings the money back with one signature, also with a second press after an 
   expect(one.signs).toHaveLength(1);
 });
 
+const LEFT = { symbol: 'BTC-PERP', side: 'long', size: '0.004', stop: null };
+const CLOSE = {
+  kind: 'place_order',
+  symbol: 'BTC-PERP',
+  side: 'sell',
+  type: 'market',
+  amount: '0.004',
+  price: '60000',
+  timeInForce: 'IOC',
+  reduceOnly: true,
+  clientOrderKey: 'k',
+  builderFee: null,
+};
+/** One whose permission is gone, with a trade that only its person can close. */
+async function stuck(order: Record<string, unknown> = CLOSE, on = ACCOUNT) {
+  const one = tradesOf();
+  one.world.ours = { runs: [{ ...ENDED, open: [LEFT], needsThem: true }] };
+  one.alone.runs.watch(() => undefined);
+  await vi.waitFor(() => expect(one.alone.runs.read()).toMatchObject({ value: [{ needsThem: true }] }));
+  const first = { ...toSign('close', on, { kind: 'place_order', ...order }), actionKey: 'key:close' },
+    brought = new Set<string>();
+  one.world.answers = (path) => {
+    if (path !== 'strategyRuns.bringBack') return undefined;
+    const signed = one.calls.at(-1)!.input['signed'] as { actionKey: string } | null;
+    if (signed) brought.add(signed.actionKey);
+    const data = !brought.has('key:close')
+      ? { amount: null, sign: first, closing: LEFT }
+      : brought.has(HOME.actionKey)
+        ? { amount: null, sign: null }
+        : { amount: '412.5', sign: HOME };
+    return { ok: true, data };
+  };
+  return one;
+}
+// Catches: a trade that nobody can close, with its money behind it, once the permission of its idea is gone.
+it('has their own wallet close what an idea can’t close any more, and then brings the money back', async () => {
+  const one = await stuck();
+  expect(await one.alone.bringBack(RUN)).toEqual({ ok: true, amount: '412.5' });
+  expect(one.signs).toHaveLength(2);
+  expect(one.calls.filter(({ path }) => path === 'strategyRuns.bringBack').every(({ input }) => input['closes'] === true)).toBe(true);
+  // Turned down at the second question: its trade is closed all the same, and that is said.
+  const half = await stuck();
+  half.say.sign = (nth) => (nth === 2 ? { status: 'rejected' } : null);
+  expect(await half.alone.bringBack(RUN)).toMatchObject({ ok: false, words: expect.stringContaining('its trade is closed') });
+});
+// Catches: an order for their own wallet that opens something, is larger than what they were shown, or is for another market or account.
+it.each([
+  ['could open something', { reduceOnly: false }],
+  ['adds to the trade', { side: 'buy' }],
+  ['is larger', { amount: '0.0041' }],
+  ['is for another market', { symbol: 'ETH-PERP' }],
+  ['waits at a price', { type: 'limit' }],
+  ['pays somebody', { builderFee: { builder: FEE, feeBps: '2.5' } }],
+  ['has more in it than they were shown', { trigger: null }],
+])('signs no closing order that %s', async (_, other) => {
+  const one = await stuck({ ...CLOSE, ...other });
+  expect(await one.alone.bringBack(RUN)).toMatchObject({ ok: false });
+  expect(one.signs).toEqual([]);
+});
+it('signs no closing order for another account', async () => {
+  const one = await stuck(CLOSE, '');
+  expect(await one.alone.bringBack(RUN)).toMatchObject({ ok: false });
+  expect(one.signs).toEqual([]);
+});
+
+// Catches: an idea that stops for good after 90 days, a second signature after a lost answer, or a permission for longer or for another account.
+it('lets one go on with one signature, also after an answer that never came', async () => {
+  const agent = { kind: 'approve_agent', agentAddress: AGENT, agentName: 'strategy', validUntil: inDays(90) },
+    world = async (sign: ReturnType<typeof toSign>) => {
+      const one = tradesOf();
+      await withRun(one);
+      let isLost = true;
+      one.world.answers = (path) => {
+        if (path !== 'strategyRuns.renew') return undefined;
+        if (!one.calls.at(-1)!.input['signed']) return { ok: true, data: { run: ENDED, sign } };
+        if (isLost) return ((isLost = false), lost);
+        return { ok: true, data: { run: ENDED, sign: null } };
+      };
+      return one;
+    };
+  const one = await world(toSign('let_it_trade', ACCOUNT, agent));
+  expect(await one.alone.renew(RUN)).toEqual({ ok: true });
+  expect(one.signs).toHaveLength(1);
+  for (const wrong of [
+    toSign('let_it_trade', ACCOUNT, { ...agent, validUntil: inDays(93) }),
+    toSign('let_it_trade', '', agent),
+    toSign('move_money', '', MOVE),
+  ]) {
+    const bad = await world(wrong);
+    expect(await bad.alone.renew(RUN)).toMatchObject({ ok: false });
+    expect(bad.signs).toEqual([]);
+  }
+});
+
 // Catches: money in an idea's account that no line names, because what can't be read was taken for nothing.
 it('never calls money that can’t be read nothing', async () => {
   const money = async (runs: readonly unknown[], refused?: ApiResult<never>) => {

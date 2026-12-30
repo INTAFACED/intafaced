@@ -258,6 +258,21 @@ export function useAlone(plug: Plug) {
               : { words: a.words, good: false },
         );
     },
+    /** `isOver`: its permission had ended already, so it begins again. */
+    renew(id: string, isOver: boolean): void {
+      if (part)
+        void press(
+          `on:${id}`,
+          () => part.renew(id),
+          (a) =>
+            a.ok
+              ? {
+                  words: isOver ? 'It trades again, with the same amounts as before.' : 'It goes on, with the same amounts as before.',
+                  good: true,
+                }
+              : { words: a.words, good: false },
+        );
+    },
     bringBack(id: string): void {
       if (part)
         void press(

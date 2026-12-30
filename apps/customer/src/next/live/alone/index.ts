@@ -8,6 +8,7 @@ import {
   STRATEGY_RUNS_BRING_BACK,
   STRATEGY_RUNS_LIST,
   STRATEGY_RUNS_NOW,
+  STRATEGY_RUNS_RENEW,
   STRATEGY_RUNS_RESULT,
   STRATEGY_RUNS_START,
   STRATEGY_RUNS_STOP,
@@ -25,7 +26,7 @@ import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneStep } from '
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { wrongWith, type Allowed } from './may-sign';
-import { AWAY, isLost, isSaid, OFF_HERE, OTHER, OVER, SILENT, wordsAtStart, wordsOf } from './said';
+import { AWAY, isLost, isSaid, OFF_HERE, OTHER, OVER, SILENT, wordsAtStart, wordsOf, type Failure } from './said';
 import { moneyOf, nowOf, resultOf, runOf } from './shape';
 
 type Signature = z.input<typeof strategyRunSignedSchema>;
@@ -65,6 +66,7 @@ export interface AloneDeps {
   readonly wait?: (ms: number) => Promise<void>;
 }
 type Typed = NonNullable<z.output<(typeof STRATEGY_RUNS_START)['output']>['sign']>['typedData'];
+type Listed = z.output<(typeof STRATEGY_RUNS_LIST)['output']>['runs'][number];
 
 const LOOK_MS = 10_000;
 const RETRY_MS = 3_000;
@@ -78,6 +80,8 @@ const MONEY_MS = 60_000;
 const AGAIN_MS = [600, 1_500, 3_000] as const;
 /** Four signatures, and a lost answer after each of them. */
 const MOST_ROUNDS = 16;
+/** In a thin market one order can close a part only. So often the wallet is asked in one press. */
+const MOST_CLOSES = 3;
 const PACE = 6;
 const SIGNED_OUT = { missing: 'unread', why: 'Sign in first.', over: true } as const;
 
@@ -170,7 +174,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
   async function signed(
     typed: Typed,
     allowed: Allowed,
-    by: { owner: string; venue: Venue },
+    by: { owner: string; venue: Venue; /** What that leaves as it is. */ so: string },
   ): Promise<{ signature: string } | { words: string }> {
     const wrong = wrongWith(typed as Parameters<typeof wrongWith>[0], allowed, { owner: by.owner, venue: by.venue.id });
     if (wrong) return { words: wrong };
@@ -179,8 +183,8 @@ export function createAlone(deps: AloneDeps): AlonePart {
       by.venue.chainId,
     );
     if (a.status === 'signed') return { signature: a.signature };
-    if (a.status === 'rejected') return { words: 'You turned it down in your wallet, so it doesn’t trade.' };
-    return { words: a.status === 'failed' ? a.message : 'Your wallet didn’t sign it, so it doesn’t trade.' };
+    if (a.status === 'rejected') return { words: `You turned it down in your wallet, so ${by.so}.` };
+    return { words: a.status === 'failed' ? a.message : `Your wallet didn’t sign it, so ${by.so}.` };
   }
 
   /**
@@ -295,7 +299,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
               : { step: 'let_it_trade', account };
       if (!allowed) return no('What your wallet would sign isn’t what you were shown. Nothing was signed.', begun);
       tell(sign.step);
-      const by = await signed(sign.typedData, allowed, { owner, venue });
+      const by = await signed(sign.typedData, allowed, { owner, venue, so: 'it doesn’t trade' });
       if ('words' in by) return no(by.words, begun);
       if (changed()) return no(OTHER, begun);
       begun = true;
@@ -342,47 +346,60 @@ export function createAlone(deps: AloneDeps): AlonePart {
     }
   }
 
-  async function bringBack(id: string): ReturnType<AlonePart['bringBack']> {
+  type Asked = Pick<NonNullable<z.output<(typeof STRATEGY_RUNS_START)['output']>['sign']>, 'actionKey' | 'digest' | 'typedData'>;
+  /** What our service asks the wallet for next about one that stands already. `so`: what stays as it is if the wallet doesn't sign. */
+  type Next = { readonly sign: Asked; readonly allowed: Allowed; readonly so: string } | { readonly end: AloneAnswer } | null;
+  /** One signature after the other until nothing is left to sign (`next` says null). Each is asked for once, whatever became of the answer to it. */
+  async function settle<T>(
+    id: string,
+    call: (run: Listed, with_: Signature | null) => Promise<ApiResult<T>>,
+    { next, no: said }: { next: (run: Listed, data: T) => Next; no?: (answer: Failure, isSigned: boolean) => string | null },
+  ): Promise<AloneAnswer> {
     const [user, owner, venue] = [userId.read(), address.read(), deps.venue()];
     if (user === null || owner === null) return { ok: false, words: 'Open your wallet first.' };
     if (venue === null) return { ok: false, words: 'The exchange couldn’t be asked right now. Try again in a moment.' };
-    const list = listRead(user)
+    const run = listRead(user)
       .read()
       .data?.runs.find((one) => one.runId === id);
-    if (!list) return { ok: false, words: 'It isn’t there any more.' };
-    const call = (with_: Signature | null) => api().call(STRATEGY_RUNS_BRING_BACK, { runId: id, signed: with_ });
+    if (!run) return { ok: false, words: 'It isn’t there any more.' };
     const changed = (): boolean => userId.read() !== user || address.read() !== owner,
       done = signedBy(user);
     let signature: Signature | null = null,
-      moved: Dec | null = null,
       misses = 0;
     try {
       for (let round = 0; round < MOST_ROUNDS; round += 1) {
         if (changed()) return { ok: false, words: OTHER };
-        const answer: Awaited<ReturnType<typeof call>> = await call(signature);
+        const answer: ApiResult<T> = await call(run, signature);
         if (changed()) return { ok: false, words: OTHER };
         if (!answer.ok) {
           const ms = isLost(answer) ? AGAIN_MS[misses++] : undefined;
           if (ms === undefined)
-            return { ok: false, words: isLost(answer) && !(signature === null && isSaid(answer)) ? SILENT : wordsOf(answer) };
+            return {
+              ok: false,
+              words:
+                isLost(answer) && !(signature === null && isSaid(answer))
+                  ? SILENT
+                  : (said?.(answer, signature !== null) ?? wordsOf(answer)),
+            };
           await wait(ms);
           continue;
         }
-        const { amount, sign } = answer.data;
-        if (!sign || amount === null) return { ok: true, amount: moved };
-        const before = done.get(messageOf(owner, sign));
-        // The same move again means that it hasn't arrived: it isn't signed twice.
+        const then = next(run, answer.data);
+        if (then === null) return { ok: true };
+        if ('end' in then) return then.end;
+        const { sign, allowed, so } = then,
+          before = done.get(messageOf(owner, sign));
+        // The same question again means that its answer hasn't arrived: it isn't signed twice.
         if (before) {
           const ms = signature === before ? AGAIN_MS[misses++] : 0;
           if (ms === undefined) return { ok: false, words: SILENT };
           if (ms > 0) await wait(ms);
-          [moved, signature] = [amount, before];
+          signature = before;
           continue;
         }
         misses = 0;
-        const by = await signed(sign.typedData, { step: 'bring_back', account: list.account, amount }, { owner, venue });
+        const by = await signed(sign.typedData, allowed, { owner, venue, so });
         if ('words' in by) return { ok: false, words: by.words };
-        moved = amount;
         signature = { actionKey: sign.actionKey, signature: { digest: sign.digest, signature: by.signature, signedBy: owner } };
         done.set(messageOf(owner, sign), signature);
       }
@@ -391,6 +408,42 @@ export function createAlone(deps: AloneDeps): AlonePart {
       refresh(id);
     }
   }
+  async function bringBack(id: string): ReturnType<AlonePart['bringBack']> {
+    let moved: Dec | null = null;
+    const closed = new Set<string>();
+    const done = await settle(
+      id,
+      (run, with_) => api().call(STRATEGY_RUNS_BRING_BACK, { runId: id, signed: with_, closes: run.needsThem === true }),
+      {
+        next: (run, { amount, sign, closing }) => {
+          if (sign && closing) {
+            const held = run.open?.find((one) => one.symbol === closing.symbol);
+            closed.add(sign.actionKey);
+            if (!held || closed.size > MOST_CLOSES)
+              return { end: { ok: false, words: 'Something of its trade is still open. Press again.' } };
+            return { sign, allowed: { step: 'close', account: run.account, held }, so: 'its trade stays open' };
+          }
+          if (!sign || amount === null) return null;
+          moved = amount;
+          return {
+            sign,
+            allowed: { step: 'bring_back', account: run.account, amount },
+            so: `${closed.size ? 'its trade is closed, and ' : ''}its money stays where it is`,
+          };
+        },
+      },
+    );
+    return done.ok ? { ok: true, amount: moved } : done;
+  }
+  const renew = (id: string): Promise<AloneAnswer> =>
+    settle(id, (_, with_) => api().call(STRATEGY_RUNS_RENEW, { runId: id, signed: with_ }), {
+      next: (run, { sign }) =>
+        sign && { sign, allowed: { step: 'let_it_trade', account: run.account }, so: 'it may trade no longer than before' },
+      no: ({ code }, isSigned) =>
+        isSigned && code === 'quant.live_request_invalid'
+          ? 'The exchange didn’t take that signature, so nothing changed. Press again for a new one.'
+          : null,
+    });
 
   const wallets = (get: Get, user: string): Answer<ActingView | 'none'> => {
     const [runs, did] = [get(deps.wallets), get(deps.walletActs)];
@@ -437,6 +490,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
       refresh();
       return 'ok' in done ? { ok: true } : { ok: false, words: done.words };
     },
+    renew,
     bringBack,
   };
 }
