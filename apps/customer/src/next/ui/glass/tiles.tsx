@@ -8,7 +8,7 @@ import { toPixel } from '../../base/dec.ts';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Plug } from '../../plug.ts';
-import type { Alerts, Board, PathPoint, Paths } from '../../plug/markets.ts';
+import type { Alerts, Asset, Board, PathPoint, Paths } from '../../plug/markets.ts';
 import { Away, Face, Moved, Price, cash, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { Why } from '../columns/state.tsx';
 import { idOf, known } from '../columns/trail.ts';
@@ -120,15 +120,20 @@ export function choose(plug: Plug, n: number, mine: ReadonlySet<string>, begins:
   return [...out.values()];
 }
 
-/** Who was there already keeps its place; only the others go into the places that got free. */
+/** A small screen shows only the first few. Keep orders, alerts and the saved list in the order chosen for them,
+ * even when examples filled the grid first. Only the remaining tiles can keep their old places. */
 function stay(was: readonly Tile[], next: readonly Tile[]): readonly Tile[] {
   if (was.length !== next.length) return next;
-  const fresh = next.filter((x) => !was.some((w) => w.id === x.id));
-  return was.map((w) => next.find((x) => x.id === w.id) ?? fresh.shift()!);
+  const start = next.findIndex(({ why }) => why.is !== 'follows' && !('market' in why));
+  if (start < 0) return next;
+  const before = was.slice(start),
+    rest = next.slice(start);
+  const fresh = rest.filter((x) => !before.some((w) => w.id === x.id));
+  return [...next.slice(0, start), ...before.map((w) => rest.find((x) => x.id === w.id) ?? fresh.shift()!)];
 }
 /** They are chosen when Home opens and stay for a quarter of an hour, so that nothing changes places under somebody's eyes. */
 const STAYS = 15 * 60_000;
-const kept = new WeakMap<Plug, { key: string; at: number; list: readonly Tile[] }>();
+const kept = new WeakMap<Plug, { key: string; at: number; assets: readonly Asset[] | null; list: readonly Tile[] }>();
 interface Mine {
   many: number;
   mine: ReadonlySet<string>;
@@ -174,12 +179,18 @@ function Chosen({ many: n, mine, begins }: Mine): JSX.Element {
     history = useLive(plug.daily?.paths?.('1D') ?? NO_HISTORY),
     paths = known(history),
     b = usePart(plug.daily?.board ?? NEVER, (x) => Object.keys(x.rows).length),
-    assets = usePart(plug.daily?.assets ?? (NEVER as never), (x: readonly unknown[]) => x.length),
-    listed = 'value' in assets ? assets.value : 0,
+    assets = useLive(plug.daily?.assets ?? (NEVER as never)),
+    listed = known(assets),
     al = usePart(plug.daily?.alerts ?? (NEVER as never), (x: Alerts) =>
       x.list
-        .filter(hasPlace)
-        .map((y) => y.market)
+        .filter((y) => hasPlace(y) && !y.on)
+        .map((y) => `${y.market}:${y.price}`)
+        .sort()
+        .join(),
+    ),
+    orders = usePart(plug.orders, (all) =>
+      all
+        .map((o) => `${o.market}:${o.trigger ?? o.price}`)
         .sort()
         .join(),
     ),
@@ -187,10 +198,10 @@ function Chosen({ many: n, mine, begins }: Mine): JSX.Element {
     ready = 'value' in b && 'value' in al && 'value' in wl,
     now = useNow(60_000),
     // Render market tiles as soon as assets/board are ready; alerts and watchlist overlay cleanly when they resolve.
-    can = ready || listed > 0 || (b.is !== 'loading' && assets.is !== 'loading'),
-    key = `${n}|${begins}|${'value' in b ? 1 : 0}|${ready}|${[...mine].sort().join()}|${'value' in al ? al.value : ''}|${'value' in wl ? wl.value : ''}`;
+    can = ready || !!listed?.length || (b.is !== 'loading' && assets.is !== 'loading'),
+    key = `${n}|${begins}|${'value' in b ? 1 : 0}|${ready}|${[...mine].sort().join()}|${'value' in al ? al.value : ''}|${'value' in orders ? orders.value : ''}|${'value' in wl ? wl.value : ''}`;
   // While there are too few of them, every market that comes in may be one more.
-  const grown = `${'value' in b ? b.value : 0}|${listed}`;
+  const grown = 'value' in b ? b.value : 0;
   const list = useMemo(() => {
     void grown;
     if (reading) {
@@ -207,11 +218,12 @@ function Chosen({ many: n, mine, begins }: Mine): JSX.Element {
     }
     if (!can) return [];
     const was = kept.get(plug);
-    if (was && was.key === key && now - was.at < STAYS) return was.list;
+    // A followed market may have become available while the grid was already full, even with the same number listed.
+    if (was && was.key === key && was.assets === listed && now - was.at < STAYS) return was.list;
     const next = stay(was?.list ?? [], choose(plug, n, mine, begins));
-    if (next.length === n) kept.set(plug, { key, at: now, list: next });
+    if (next.length === n) kept.set(plug, { key, at: now, assets: listed, list: next });
     return next;
-  }, [plug, key, now, can, n, mine, begins, grown, reading]);
+  }, [plug, key, now, can, n, mine, begins, grown, listed, reading]);
   if (!can && !reading) return <Waits many={n} />;
   if (!list.length)
     return (
