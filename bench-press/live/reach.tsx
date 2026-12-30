@@ -2838,6 +2838,7 @@ const QUIET = /^(Copied|Paste$|Hold |It is set|Press a key|Last$)/;
  * whole desk what is in a box is left out: each box is a screen of its own. */
 const DRAWN = '.swatches,.studies,.plot,[aria-label^="Zoom"],[aria-label$=" charts"],.boxMenu,.addGrid,.pick,.summit .boxHost';
 /** The words without what they are about, and where they led on each screen. */
+const UNJ = new Map<string, string>();
 const LEDS = new Map<string, Map<string, string>>();
 const plainly = (says: string): string =>
   says
@@ -3359,6 +3360,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         )
           wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
         if (mean && !mean[1](d)) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
+        if (!mean && typeof d === 'object' && kindOf(d) && !thingsIn(says)['coin']) UNJ.set(plainly(says).slice(0, 90) + ' => ' + kindOf(d), screen);
         const coin = thingsIn(says)['coin'];
         if (coin?.length === 1 && !about(d).length && [d.k, d['room'], d['popup']].some((x) => WIDE.includes(x as string)))
           wrong.push(`“${says}” names ${coin[0]!} and opens ${JSON.stringify(d)}`);
@@ -3370,6 +3372,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
           (LEDS.get(w) ?? LEDS.set(w, new Map()).get(w)!).set(screen, d);
       }
       const over = WINDOWS.find(([w]) => w.test(says));
+      if (!over && !opened.length && !calls.length && modal() && !modal()!.contains(b)) UNJ.set('W ' + plainly(says).slice(0, 90) + ' => ' + `${wordsOf(modal()!).slice(0, 60)}`, screen);
       if (over && !opened.length && !calls.length && modal() && !modal()!.contains(b) && !over[1].test(wordsOf(modal()!)))
         wrong.push(`“${says}” opens “${wordsOf(modal()!).slice(0, 60)}”`);
       if (/^(Esc )?Open\b/.test(says) && inside && !modal() && !opened.length && !calls.length) wrong.push(`“${says}” closes the window`);
@@ -6171,6 +6174,8 @@ it('the laws met what they are about', () => {
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(3);
 });
+
+it('unj', () => { expect([...UNJ].map((x) => x.join(' @ ')).sort()).toEqual([]); });
 
 beforeEach(({ task }) => void ((globalThis as any).__test = task.name));
 it('writes down what was reached', async () => {
