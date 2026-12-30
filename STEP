@@ -1,5 +1,10 @@
-const bs = () => page.locator('button:visible').allInnerTexts().then((x) => JSON.stringify(x.map((y) => y.replace(/\s+/g, ' ')).filter(Boolean)).slice(0, 1200));
-print(await bs());
-const next = page.getByRole('button', { name: /^(Review|See|Make|Go on|Continue|Look)/ }).filter({ visible: true });
-print('next', JSON.stringify(await next.allInnerTexts()));
-await t.snap('form2');
+const seen = (r) => page.getByRole('button', { name: r }).filter({ visible: true }).first();
+await seen(/^Review/).click(); await kit.wait(5000);
+await t.snap('review');
+const hold = seen(/Hold to/);
+print('hold', await hold.count(), await hold.innerText().catch(() => ''));
+await hold.hover(); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(8000);
+await t.snap('made');
+print(JSON.stringify((await page.locator('button:visible').allInnerTexts()).map((y) => y.replace(/\s+/g, ' ')).filter(Boolean)).slice(-500));
+const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => /pay-links/.test(k)).length);
+print('kept links', keys);
