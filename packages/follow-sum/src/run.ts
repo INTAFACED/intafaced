@@ -517,7 +517,7 @@ export function run(
     const { market, prices } = one.about;
     const isLong = one.held > ZERO;
     const isBeyond = (price: Amount, stop: Stop): boolean => (isLong ? price <= stop.at : price >= stop.at);
-    for (const bar of prices.across(one.stopsMs, atMs) ?? []) {
+    for (const bar of prices.through(one.stopsMs, atMs)) {
       const isEnded = bar.endMs <= atMs;
       if (!isEnded && !isLast) return;
       if (isEnded) one.stopsMs = bar.endMs;

@@ -79,6 +79,20 @@ it('fills at the first price beyond it when the hour begins there', () => {
   expect(told(walk(tape, STOPS, { counts: { ...ALL, price: 'bad' } }).all)[1]).toMatchObject({ price: $('70') });
 });
 
+// Catches: a quiet hour, of which there is no bar, that switches a stop off for as long as the position is held.
+it('meets a stop after hours in which nobody traded', () => {
+  const fall = made({ 7: { low: '50' } }, [[30, 'buy', '50']]);
+  const jump = made({ 6: { open: '70', close: '70' } }, [[30, 'buy', '50']]);
+  const without = (tape: Tape, ...gone: number[]): Tape => ({
+    ...tape,
+    bars: new Map([['BTC', tape.bars.get('BTC')!.map((bars) => ({ ...bars, rows: bars.rows.filter((_, n) => !gone.includes(n)) }))]]),
+  });
+  expect(walk(without(fall, 4))).toMatchObject({ stopped: 1, stoppedPerhaps: 0 });
+  expect(told(walk(without(fall, 2, 4, 5)).all)[1]).toMatchObject({ price: $('90'), after: ZERO });
+  // The first price after them is beyond the stop already, and that one it gets.
+  expect(told(walk(without(jump, 4, 5)).all)[1]).toMatchObject({ price: $('70'), after: ZERO });
+});
+
 it('gives a short its stop above, and each order its own', () => {
   const tape = made({ 5: { high: '111' }, 9: { high: '125' } }, [
     [30, 'sell', '50'],

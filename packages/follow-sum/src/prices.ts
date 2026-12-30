@@ -123,6 +123,28 @@ export class Prices {
     return null;
   }
 
+  /** The shortest bars there are of a time, one after the other. Where none is, nobody traded, and the next one is the first price after that. */
+  through(fromMs: number, untilMs: number): readonly Closed[] {
+    const whole = this.across(fromMs, untilMs);
+    if (whole) return whole;
+    const inside: Closed[] = [];
+    for (let reachedMs = fromMs; reachedMs < untilMs;) {
+      let next: Closed | null = null;
+      for (const { barMs, rows } of this.lengths) {
+        const index = indexAt(rows, reachedMs);
+        const now = rows[index];
+        const bar = now && now.openMs + barMs > reachedMs ? now : rows[index + 1];
+        // One that is open already stands before every one that opens later, and of two the shorter one tells more.
+        if (bar && (next === null || Math.max(bar.openMs, reachedMs) < Math.max(next.openMs, reachedMs)))
+          next = { ...bar, endMs: bar.openMs + barMs };
+      }
+      if (next === null || next.openMs >= untilMs) break;
+      inside.push(next);
+      reachedMs = next.endMs;
+    }
+    return inside;
+  }
+
   /**
    * What somebody got who came `delayMs` after a trade at `price`.
    *
