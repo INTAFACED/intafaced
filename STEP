@@ -1,6 +1,3 @@
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP');
-await page.waitForTimeout(8000);
-print(page.url(), await t.snap('desk'));
-const forms = page.locator('form');
-print(await forms.count());
-for (const f of await forms.all()) if (await f.isVisible()) print((await f.innerText()).replace(/\n/g,' | ').slice(0,900));
+const f = page.locator('form').filter({hasText:'Buy / Long'}).first();
+print((await f.evaluate(e=>e.outerHTML.replace(/<svg.*?<\/svg>/g,'').replace(/class="[^"]*"/g,''))).slice(0,2500));
+print(await page.getByRole('button',{name:/Cross|Isolated/}).allInnerTexts());
