@@ -622,7 +622,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
           what: 'markets_left_out',
           count: 2,
           words:
-            '2 trades on 1 market are left out, because nobody can follow them here or because they hardly count: 1.8% of all they traded.',
+            '2 trades on 1 market are left out, because nobody can follow them here or because they are too small to change the answer: 1.8% of all they traded.',
         },
         {
           what: 'coarse_prices',
