@@ -528,7 +528,6 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     if (action.startsWith('Size ')) t.setPct(div(action.slice(5, -1), '100', 'half-up'));
     else if (action === 'Focus size') focusSize(form.current);
     else {
-      if (t.selected) t.sizeTo(null);
       t.reduceTo(false);
       t.ladderTo(false);
       t.sideChange(action.startsWith('Buy') ? 'long' : 'short');
@@ -539,7 +538,13 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   useLayoutEffect(() => carryOut(), [instruction, m.id]);
   const booked = useRef<typeof limit>(t.heard?.limit ?? null);
   useLayoutEffect(() => {
-    if (limit && limit !== booked.current && limit.market === m.id && t.kind === 'limit' && t.ref === limit.price) {
+    if (!limit || limit === booked.current || limit.market !== m.id) return;
+    // A refused price can equal an end of the ladder. It must never select Size, even after leaving the ladder.
+    if (t.ladder) {
+      booked.current = limit;
+      return;
+    }
+    if (t.kind === 'limit' && t.ref === limit.price) {
       // Each click, even at the same price, sends the next digit to Size before it can be a percentage shortcut.
       booked.current = limit;
       focusSize(form.current);
@@ -660,7 +665,6 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               onClick={() => {
                 t.reduceTo(false);
                 t.sideChange(s);
-                if (selected) t.sizeTo(null);
               }}
             >
               <Icon name="coin" />
@@ -802,15 +806,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         <div className="toggles">
           {pos && (
             <label>
-              <input
-                type="checkbox"
-                checked={!!selected}
-                onChange={(e) => {
-                  t.reduceTo(e.target.checked);
-                  t.unitTo('quote');
-                  t.sizeTo(e.target.checked ? '50' : null);
-                }}
-              />
+              <input type="checkbox" checked={!!selected} onChange={(e) => t.reduceTo(e.target.checked)} />
               Reduce only
             </label>
           )}
