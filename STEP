@@ -1,5 +1,3 @@
-await p2.page.getByRole('button', {name:/^Ask @.* for \$1\.11/}).first().click(); await p2.draws(60); await kit.wait(4000);
-print(await tail(p2,'',500)); await p2.snap('ask-sent');
-await t.go('/money'); await t.draws(30); await page.getByRole('button', {name:'Back'}).first().click().catch(()=>{}); await t.draws(30);
-await page.getByRole('tab', {name:'People'}).click().catch(()=>{}); await t.draws(30); await kit.wait(5000); await t.draws(30);
-const a = await page.locator('body').innerText(); print('PAYER', a.slice(a.indexOf('Between you and others'), a.indexOf('Between you and others')+400)); await t.snap('ask-got');
+await t.go('/home'); await t.draws(30); await t.go('/money'); await t.draws(30);
+await page.getByRole('tab', {name:'People'}).click(); await t.draws(40); await kit.wait(4000); await t.draws(30);
+const a = await page.locator('body').innerText(); print(a.slice(a.indexOf('Withdraw\nPeople'), a.indexOf('What trading costs'))); await t.snap('ask-got');
