@@ -139,6 +139,52 @@ it('a name that belongs to somebody else now is shown before it is paid, and wha
   expect(await look()).toMatchObject({ found: true, changed: null, paidBefore: true });
 });
 
+// Catches: money to whoever has a friend's old name now, because they asked for it instead of being paid by name.
+it('a request from somebody who has a name of another person now needs the same look, and nobody is learned before it', async () => {
+  const [lea, tom] = [await w.person('lea', { dollars: 100 }), await w.person('tom')];
+  await w.send(lea, { to: 'tom', amount: '1' });
+  const early = await w.person('early');
+  const asks = async (who: typeof early) => {
+    const id = randomUUID();
+    await w.ok(who, call.ASKS_CREATE, { body: { id, of: 'lea', amount: '15', note: 'Dinner', payWithinDays: 7 } });
+    return id;
+  };
+  const before = await asks(early);
+  // Asked for before anything changed, and its words are out already.
+  const words = await w.ok(lea, call.PAYMENT_WORDS, { at: { id: before } });
+  w.rename(tom, 'tom_two');
+  await w.ok(tom, call.OVERVIEW_READ);
+  w.rename(early, 'tom');
+  await w.ok(lea, call.PEOPLE_LOOKUP, { at: { handle: 'tom' } });
+  const bill = randomUUID();
+  await w.ok(early, call.BILLS_CREATE, {
+    body: { id: bill, title: 'Dinner', total: '20', includeMe: true, shares: [{ of: 'lea' }], payWithinDays: 7 },
+  });
+  const share = (await w.ok(lea, call.OVERVIEW_READ)).toAnswer.find((p) => p.bill?.id === bill)?.id ?? '';
+  const known = () => w.app.sql<{ person: string }[]>`SELECT person FROM known_names WHERE payer = ${lea.id} AND name = 'tom'`;
+  for (const id of [before, await asks(early), share])
+    expect(await w.no(lea, call.PAYMENT_WORDS, { at: { id } })).toBe('409 personal_pay.name_changed');
+  expect(await w.no(lea, call.PAYMENT_SIGN, { at: { id: before }, body: await w.sign(lea, words.toSign) })).toBe(
+    '409 personal_pay.name_changed',
+  );
+  expect((await known()).map((k) => k.person)).toEqual([tom.id]);
+  expect(await w.balance(early)).toBe(0n);
+
+  // Whoever saw it and goes on can, and only for this one: the next is asked about until that one was signed.
+  const { changed } = await w.payment(lea, share);
+  expect(changed).toMatchObject({ what: 'other_person', typed: 'tom' });
+  expect((await w.payment(early, share)).changed).toBeNull();
+  const sawChange = changed?.sawChange ?? '';
+  const { toSign } = await w.ok(lea, call.PAYMENT_WORDS, { at: { id: share }, body: { sawChange } });
+  expect(await w.no(lea, call.SENDS_CREATE, { body: { id: randomUUID(), to: 'tom', amount: '1', note: '' } })).toBe(
+    '409 personal_pay.name_changed',
+  );
+  await w.ok(lea, call.PAYMENT_SIGN, { at: { id: share }, body: await w.sign(lea, toSign) });
+  await until('the share to arrive', () => w.balance(early), { good: (x) => x === usd(10) });
+  expect((await known()).map((k) => k.person)).toEqual([early.id]);
+  expect(await w.balance(tom)).toBe(usd(1));
+});
+
 it('somebody who only has a new name is still found under the old one, and it is said', async () => {
   const [gil, hana] = [await w.person('gil', { dollars: 20 }), await w.person('hana')];
   await w.send(gil, { to: 'hana', amount: '1' });
