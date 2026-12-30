@@ -1,14 +1,12 @@
-let down = false; const socks = [];
-await page.routeWebSocket(/.*/, (ws) => { if (down) return ws.close(); const s = ws.connectToServer(); socks.push([ws, s]); });
-await page.goto(page.url().replace(/\/[^/]*$/, '/home'));
-await page.waitForTimeout(8000);
-print('fresh:', (await t.ask('eth at 1600')).slice(0,300));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-const h = [await t.holdBack('tickers', { fail: 503 }), await t.holdBack('market-states', { fail: 503 })];
-down = true; for (const [a, b] of socks) { await a.close().catch(()=>{}); await b.close().catch(()=>{}); }
-print('sockets closed', socks.length);
-await page.waitForTimeout(110_000);
-print('prices away 110 s:', (await t.ask('eth at 1600')).slice(0,300));
-print(await t.snap('scenario-old'));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-down = false; for (const x of h) print(await x.letGo().catch(e => e.message));
+print(await t.close('ETH'));
+const A = '0x' + '1'.repeat(40), B = '0x' + '2'.repeat(40);
+const clean = (s) => s.replaceAll(A,'ADDR1').replaceAll(B,'ADDR2').replace(/\s+/g,' ');
+const top = async (p) => clean((await p.locator('[role="dialog"]').filter({ visible: true }).allInnerTexts()).join(' | ')).slice(0, 500);
+const words = ['withdraw 100 to my wallet', `withdraw 100 usdc from trading to ${A}`, `withdraw 999999 usdc from trading to ${A}`, 'move 999999 from trading to wallet', `withdraw 100 to ${A}`, 'withdraw 100 0x123', `send 25 from spending to ${B}`];
+let p = await home('phone');
+for (const w of words) {
+  await p.go('/home');
+  print(`## phone ${clean(w)}`); print(clean(await p.ask(w)).slice(0,400));
+  print(await p.snap('pay-' + clean(w).replace(/\W+/g,'-')));
+  if (/usdc from trading to/.test(w) && !/999999/.test(w)) { await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(2500); print('review:', await top(p.page)); print(await p.snap('pay-review')); }
+}
