@@ -356,7 +356,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     fresh = reading ? null : draft;
 
   useLines(plug);
-  useLeft();
+  useLeft(plug);
   // what stood here at the last visit stands from the first moment, and its title says that the newest is on its way
   const has = known(seenOf(plug).holdings.read()),
     holdings = has && countedIn(has),

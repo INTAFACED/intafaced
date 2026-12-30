@@ -1301,6 +1301,8 @@ export interface Plug {
   told?: Live<readonly Told[]>;
   /** The same list for a screen that only says that there is an answer, and not which: watching this one never counts as heard. */
   became?: Live<readonly Told[]>;
+  /** Opaque storage scope for advice and order notices. Null until the trading account is known. */
+  noticeScope?: Live<string | null>;
   /** `set` shows at once. Where it is saved with the account it answers whether that worked, and a refused change is taken back. */
   watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void | Promise<Done> };
   /** Upcoming bills over the next 45 days that this person wants kept safe while trading. Empty until entered; scoped per account. */

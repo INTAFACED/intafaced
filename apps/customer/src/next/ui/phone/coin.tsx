@@ -35,7 +35,7 @@ import {
   useStep,
 } from '../columns/kit.tsx';
 import { LateHere } from '../columns/late-here.tsx';
-import { leave, mayLeave, useLeft } from '../columns/left.ts';
+import { mayLeave, useLeft } from '../columns/left.ts';
 import { useOnce, useSellUnread, Why } from '../columns/state.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
@@ -335,10 +335,10 @@ function Picture({ a, market, span, spot }: { a: Asset; market: string | null; s
 }
 /** What may go wrong with his trade here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
 function Risk({ a, at, primary }: { a: Asset; at: number; primary: string | undefined }): JSX.Element | null {
-  useLeft();
   const plug = usePlug(),
+    { leave } = useLeft(plug),
     open = useOpens(),
-    all = coinRisks(a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
+    all = coinRisks(plug, a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
   if (!all.length) return null;
   return (
     <>

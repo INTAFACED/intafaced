@@ -9,7 +9,7 @@ import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import type { Danger, Position } from '../../plug.ts';
 import { baseOf, coinOf, known, type Need } from '../columns/trail.ts';
 import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
-import { isLeft } from '../columns/left.ts';
+import { useLeft } from '../columns/left.ts';
 import { useScenario, exitWord } from './scenario.tsx';
 import { useReading } from './reading.tsx';
 import './trade-risks.css';
@@ -70,7 +70,7 @@ function reasons(p: Position, dangers: readonly Danger[], track = false) {
   ];
   if (p.room !== null && cmp(p.room, '0.1') <= 0) parts.push('Liquidation ' + pct(p.room, 1, false) + ' away');
   for (const d of dangers) {
-    if (d.market !== p.market || d.draft || isLeft(d)) continue;
+    if (d.market !== p.market || d.draft) continue;
     if (d.kind === 'weekend' || d.kind === 'closed market') parts.push('May jump at open');
     if (d.kind === 'funding') parts.push('High funding');
     if (d.kind === 'crash') parts.push('Sharp move');
@@ -184,7 +184,8 @@ function Comparison({
 }) {
   const plug = usePlug(),
     open = useOpen(),
-    dangers = useKnown(plug.dangers) ?? [];
+    left = useLeft(plug),
+    dangers = (useKnown(plug.dangers) ?? []).filter((d) => !left.isLeft(d));
   const scenario = useScenario();
   const forecast = scenario?.result;
   const target = (id: string) => forecast?.ends.get(id);

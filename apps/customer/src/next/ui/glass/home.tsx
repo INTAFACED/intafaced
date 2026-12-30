@@ -177,7 +177,7 @@ function GlassBody({
     open = useOpen();
 
   useLines(plug);
-  useLeft();
+  useLeft(plug);
   // The extra market column must already have its place when the first chart is painted.
   const [box, size] = useSize<HTMLDivElement>('before paint', 'home');
   const [own, { h: room }] = useSize<HTMLDivElement>('observed', 'own');
