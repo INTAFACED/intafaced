@@ -1,10 +1,5 @@
+print((await page.__res()).slice(150,1500)); print(await t.snap('f3'));
 const p = page.__phone;
-await p.getByText('At a price',{exact:true}).last().click({timeout:4000});
-await p.getByRole('textbox',{name:/You pay/}).or(p.getByLabel(/You pay/)).first().fill('50',{timeout:5000}).catch(async e=>{print('keypad?', e.message.split('\n')[0])});
-await p.getByRole('button',{name:'−10%'}).click({timeout:4000}).catch(()=>print('no -10'));
-await p.getByText('1 week',{exact:true}).last().click({timeout:4000}).catch(()=>print('no until'));
-await p.waitForTimeout(2500);
-await p.getByRole('button',{name:'Review'}).click({timeout:5000}); await p.waitForTimeout(3000);
-const b = p.getByRole('button',{name:/Hold to/}); const box = await b.boundingBox({timeout:5000});
-await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(9000);
-print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600)); print(await t.snap('order'));
+await p.getByRole('button',{name:'What my wallet allows'}).click({timeout:5000}); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:'Take everything away'}).click({timeout:5000}); await p.waitForTimeout(9000);
+print('PHONE:', (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700));
