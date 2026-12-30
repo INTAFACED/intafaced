@@ -1,20 +1,5 @@
-const p = t.page, seen=[];
-p.on('response', async r => { if (/asks|withdraw|take-back/.test(r.url()) && r.request().method()==='POST') seen.push(r.status()+' '+new URL(r.url()).pathname+' '+(r.ok()?'':(await r.text()).slice(0,200))); });
-for (let i=1;i<=6;i++){
-  await p.goto(kit.PUBLIC+'/money'); await kit.settlePage(p);
-  await p.getByRole('button',{name:/^Pay somebody/}).filter({visible:true}).first().click();
-  await p.getByRole('tab',{name:'Ask',exact:true}).click();
-  await p.locator('.pay-mac input[data-main]').fill(String(10+i));
-  const who = p.getByPlaceholder('Their @handle'); await who.fill('walkmya2dn1v19c1'); 
-  await p.locator('.pay-found button').first().waitFor({timeout:8000}).catch(async()=>{await who.press('Enter');});
-  if(await p.locator('.pay-found button').count()) await p.locator('.pay-found button').first().click();
-  await p.waitForTimeout(600);
-  if(i===1) await t.snap('ask-form');
-  await p.locator('.pay-mac .m-go').click();
-  await p.waitForTimeout(2500);
-  const back = p.getByRole('button',{name:/^(Take back|Take it back|Let it go)$/}).filter({visible:true});
-  print(i, await kit.squash(p.locator('.pay-mac [role=alert]')), 'back buttons', await back.count());
-  if(i<6 && await back.count()){ await back.first().click(); await p.waitForTimeout(1500); }
-  if(i===6||i===1) await t.snap('ask-'+i);
-}
-print(JSON.stringify(seen,null,1));
+const p = t.page;
+print(await kit.squash(p.locator('.pay-mac')));
+const who = p.getByPlaceholder('Their @handle'); print(await who.inputValue());
+await who.fill('walkmya2dn1v19c1'); await who.press('Enter'); await p.waitForTimeout(4000);
+print(await kit.squash(p.locator('.pay-mac')), await p.locator('.pay-mac').innerHTML().then(h=>h.slice(0,3000)));
