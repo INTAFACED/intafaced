@@ -1,1 +1,7 @@
-for (const [n,p] of [['A',page],['B',B.page]]) { await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(9000); const x=(await p.locator('body').innerText()).replace(/\s+/g,' '); print(n, x.match(/Dollars \$[\d.,]+ Ethereum/)?.[0] ?? x.match(/Your wallet[^]{0,50}/)?.[0], '|', x.slice(x.indexOf('What moved lately'), x.indexOf('Month by month'))); }
+print(await t.ask('send 100'));
+if (2 === 2) await page.getByRole('option', { name: /between your own places/ }).click();
+await page.keyboard.press('Enter');
+const box = page.getByRole('textbox', { name: /amount|how much/i }).filter({ visible: true });
+await kit.wait(4000);
+print('boxes', await page.locator('input').evaluateAll((all) => all.filter((x) => x.offsetParent).map((x) => [x.getAttribute('aria-label') ?? x.name, x.value])));
+print(await t.snap('form-between'));
