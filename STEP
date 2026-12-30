@@ -1,17 +1,4 @@
-let w = page.context().pages().find(p=>p!==page && !p.isClosed());
-const state = async()=>await page.locator('.ticket').first().getAttribute('data-market');
-const d = w.locator('dialog[open]');
-const ask = async()=> (await d.count()) ? (await d.first().innerText()).replace(/\s+/g,' ').slice(0,160) : null;
-await w.getByText(/^ETH$/).first().click(); await w.waitForTimeout(900);
-print('scanner row asks', await ask(), 'order', await state());
-if(await d.count()){ await d.getByRole('button',{name:/^Keep/}).click(); await w.waitForTimeout(500); print('kept', await state()); }
-// keyboard route on a row
-const row = w.locator('.scanner [tabindex], .scanner button').filter({hasText:'ZEC'}).first();
-await row.focus(); await w.keyboard.press('Enter'); await w.waitForTimeout(900);
-print('keyboard row asks', await ask(), 'order', await state());
-if(await d.count()){ await w.keyboard.press('Escape'); await w.waitForTimeout(500); }
-// the panel goes away while the question is open
-await w.getByText(/^ETH$/).first().click(); await w.waitForTimeout(700);
-print('asking', await d.count(), 'ask main', await page.locator('dialog[open]').count());
-await w.close(); await page.waitForTimeout(900);
-print('after window closed: order', await state(), 'dialogs', await page.locator('dialog[open]').count());
+await page.getByRole('button',{name:'Desks'}).click(); await page.waitForTimeout(500);
+await page.getByRole('button',{name:/^Scan(?!.*in its own)/}).first().click(); await page.waitForTimeout(2500);
+print(await page.evaluate(()=>[...document.querySelectorAll('.scanner button, .scanStart button')].slice(0,30).map(b=>(b.ariaLabel||b.innerText).replace(/\s+/g,' '))));
+await t.snap('scan-desk');
