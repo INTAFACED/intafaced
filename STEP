@@ -33,9 +33,9 @@ globalThis.permits=async(pg)=>{
   await pg.getByText('What it allows').first().click(); await pg.waitForTimeout(3000);
   const s=await dlg(pg); return s.slice(s.lastIndexOf('From your wallet'));
 };
-await p2.close();
-print(await permits(page));
-await page.getByRole('button',{name:/Take everything away/}).first().click(); await page.waitForTimeout(30000);
-let s=await dlg(page); print(s.slice(s.lastIndexOf('From your wallet')));
-await page.locator('[role=dialog]').getByRole('button',{name:/^Sell 1 ETH at/}).last().click(); await page.waitForTimeout(8000);
-s=await dlg(page); print(s.slice(s.lastIndexOf('Sell 1 ETH at'))); await t.snap('raise-laptop');
+globalThis.ph=await home('phone'); const p=ph.page;
+await p.goto(new URL('/money',p.url()).href); await p.waitForTimeout(10000);
+let txt=red(await p.locator('body').innerText()); let i=txt.indexOf('From your wallet'); print(txt.slice(i,i+600));
+await p.getByText('Sell 0.5 ETH at $1,732.80').first().click(); await p.waitForTimeout(6000);
+let s=await dlg(p); if(!s.includes('Sell 0.5')) s=red(await p.locator('body').innerText()); print(s.slice(s.lastIndexOf('Sell 0.5 ETH at')));
+await ph.snap('raise-phone');
