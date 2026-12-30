@@ -1,7 +1,8 @@
-await t.go('/money');
-await page.getByRole('button', { name: 'Buy' }).first().click(); await page.waitForTimeout(6000);
-const b = page.getByRole('button', { name: 'From my wallet' }).first();
-print('from wallet buttons', await page.getByRole('button', { name: 'From my wallet' }).count());
-if (await b.count()) { await b.click(); await page.waitForTimeout(8000); }
-let body = await page.locator('body').innerText(); const i = body.indexOf('From my wallet'); print(body.slice(Math.max(0,i-200), i+1500));
-await t.snap('wallet-buy');
+await t.go('/markets').catch(e=>print(e.message));
+await page.waitForTimeout(3000);
+let body = await page.locator('body').innerText(); print(body.slice(0,900));
+await page.keyboard.press('Control+k'); await page.keyboard.type('buy ethereum'); await page.waitForTimeout(2500);
+body = await page.locator('body').innerText(); print('---', body.slice(-700));
+await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+print('wallet btn', await page.getByText('From my wallet').count());
+await t.snap('buy-eth');
