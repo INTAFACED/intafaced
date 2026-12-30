@@ -1,0 +1,22 @@
+const B=(id)=>page.locator(`[data-box="${id}"]`);
+const state=async(w)=>print(w+' :: '+await page.evaluate(()=>{const q=(b)=>document.querySelector(`[data-box="${b}"]`);const tk=q('ticket1');return [...document.querySelectorAll('.box:not([hidden])')].filter(b=>b.querySelector('.boxMark')&&!/^chart[3-7]|^book|^trades|^strip/.test(b.dataset.box)).map(b=>b.dataset.box+'='+b.querySelector('.boxMark').innerText.replace(/\s+/g,' ').trim()).join(', ')+' || DRAFT '+[...tk.querySelectorAll('input:not([type=checkbox])')].filter(e=>e.checkVisibility()).map(e=>e.value).join(', ')+' || SAID '+document.querySelector('.deskSaid').innerText.replace(/\s+/g,' ')+' || URL '+location.search}));
+const open=async(l)=>{ await page.keyboard.press('Escape'); await l.click(); await kit.wait(400); return page.locator('[id="'+await l.getAttribute('popovertarget')+'"]'); };
+const says=async(id)=>{const pop=await open(B(id).locator('[data-menu]').first()); print('menu '+id+': '+(await pop.locator('.linkRow button').evaluateAll(a=>a.map(x=>x.title||x.innerText).join('; ')))); return pop;};
+const heads=async(w)=>print(w+' heads: '+await page.evaluate(()=>[...document.querySelectorAll('.box:not([hidden])')].filter(b=>b.querySelector('.boxMark.sends')).map(b=>{const h=b.querySelector('.head'),bx=b.getBoundingClientRect();const cut=[...h.children].filter(e=>e.checkVisibility()&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().right>bx.right+1).map(e=>e.innerText||e.ariaLabel);return b.dataset.box+' '+Math.round(bx.width)+'px: '+h.innerText.replace(/\s+/g,' ').slice(0,70)+(cut.length?' CUT '+cut:'')}).join(' | ')));
+await page.goto(new URL('/trade/perps?symbol=BTC-PERP', page.url()).href); await kit.settlePage?.(page); await kit.wait(2500);
+// the ready Scan desk at laptop size
+await page.getByRole('button',{name:'Scan',exact:true}).first().click(); await kit.wait(2500);
+print('boxes '+await page.evaluate(()=>[...document.querySelectorAll('.box')].map(b=>b.dataset.box+(b.hidden?'(tab)':'')+(b.querySelector('.boxMark.sends')?'*':'')).join(' ')));
+await t.snap('scan-default');
+const lone=await page.evaluate(()=>[...document.querySelectorAll('.box:not([hidden])')].filter(b=>/^chart/.test(b.dataset.box)).map(b=>b.dataset.box));
+print('charts '+lone);
+const c=lone.at(-1);
+let pop=await says('scanner1'); await pop.getByRole('button',{name:/^Group 2/}).click(); await page.keyboard.press('Escape'); await kit.wait(500); await heads('scanner on 2');
+await B('scanner1').locator('tbody button[data-goes]',{hasText:'ETH'}).first().click(); await kit.wait(900);
+print('SAID '+await page.locator('.deskSaid').innerText()); await t.snap('scan-no-panel-yet');
+pop=await says(c); await pop.getByRole('button',{name:/^Group 2/}).click(); await page.keyboard.press('Escape'); await kit.wait(1200);
+print(c+' now '+await B(c).locator('.boxMark').innerText().catch(()=>'-'), page.url().split('?')[1]);
+await says('scanner1'); await page.keyboard.press('Escape');
+await heads('both on 2'); await t.snap('scan-group2');
+await page.reload(); await kit.settlePage?.(page); await kit.wait(2500); await heads('reloaded');
+print(page.url().split('?')[1]);
