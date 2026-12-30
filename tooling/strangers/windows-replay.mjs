@@ -271,6 +271,28 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
       recordingFindings.push(...findings.map((words) => outOfDate(step, words)));
       scriptedMs += scriptedStepMs(step);
     } catch (err) {
+      if (enter && tape.strangerId === 104 && step.step === 13) {
+        const reason =
+          ['stays switched off', 'nothing happened', 'is drawn anew', 'not found', 'covered'].find((label) =>
+            String(err?.message).includes(label),
+          ) ?? 'other';
+        const ui = await page.evaluate(() => {
+          const dialog = document.querySelector('[role=dialog], dialog[open]');
+          return {
+            hasDialog: !!dialog,
+            trading: !!dialog?.innerText.includes('Allow trading'),
+            stops: !!dialog?.innerText.includes('Allow stops'),
+            hold: !!dialog?.innerText.includes('Hold to'),
+            denied: !!dialog?.innerText.includes('Not enough'),
+            signedOut: !!dialog?.innerText.includes('Sign in'),
+            controls: Array.from(dialog?.querySelectorAll('button') || []).map((b) => [
+              Math.round(b.getBoundingClientRect().bottom),
+              b.disabled,
+            ]),
+          };
+        });
+        console.log('[Brave] keyboard stop reason', reason, JSON.stringify(ui));
+      }
       const words = scrubText(String(err?.message ?? err).split('\n')[0], hidden).slice(0, 600);
       if (err instanceof StepStopped && err.blames === 'recording') recordingFindings.push(outOfDate(step, words));
       else appFindings.push(`the app failed at step ${step.step}: ${words}`);

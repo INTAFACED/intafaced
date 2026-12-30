@@ -21,6 +21,24 @@ async function desk(browser, url, width, height) {
   try {
     const errors = [];
     page.on('pageerror', () => errors.push('page error'));
+    await page.addInitScript(() => {
+      const activity = [];
+      window.deskEvents = activity;
+      for (const event of ['pointerdown', 'pointerup', 'click'])
+        document.addEventListener(
+          event,
+          (e) => {
+            const button = e.target.closest?.('.topbar button');
+            activity.push([event, button?.ariaLabel || e.target.tagName, Math.round(performance.now())]);
+          },
+          true,
+        );
+      let active;
+      new MutationObserver(() => {
+        const now = document.querySelector('.topbar .active')?.ariaLabel;
+        if (active !== now) activity.push(['changed', (active = now), Math.round(performance.now())]);
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed'] });
+    });
     const start = Date.now();
     await page.goto(url + '/trade/futures?from=film&layout=pro&place=positions', { waitUntil: 'domcontentloaded' });
     const active = page.locator('.topbar .active').first();
@@ -40,7 +58,12 @@ async function desk(browser, url, width, height) {
       const at = Date.now();
       await page.locator('.topbar').getByRole('button', { name: label, exact: true }).first().click();
       console.log('[Brave] pressed', width, label, 'current', await active.getAttribute('aria-label'));
-      await page.waitForFunction((name) => document.querySelector('.topbar .active')?.ariaLabel === name, label);
+      try {
+        await page.waitForFunction((name) => document.querySelector('.topbar .active')?.ariaLabel === name, label);
+      } catch (err) {
+        console.log('[Brave] first press sequence', JSON.stringify(await page.evaluate(() => window.deskEvents.slice(-16))));
+        throw err;
+      }
       console.log('[Brave]', width, label, 'ms', Date.now() - at);
     }
     const at = Date.now();
@@ -169,6 +192,18 @@ export async function checkBrave(chromium, ready, files, replay, setup, shard) {
         'last step',
         result.recording.stoppedAt,
       );
+      if (tape.strangerId === 104) {
+        console.log(
+          '[Brave] keyboard diagnosis',
+          JSON.stringify({
+            overflow: result.windows.overflowPx,
+            clipping: result.windows.clippedControls.length,
+            collisions: result.windows.scrollbarCollisions.length,
+            errors: result.windows.pageErrors.length,
+            diverged: result.windows.replayDivergences.length,
+          }),
+        );
+      }
       if (result.recording.stoppedAt)
         console.log(
           '[Brave]',
