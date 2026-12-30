@@ -30,10 +30,4 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-const f=page.getByRole('textbox').filter({visible:true}).first(); await f.fill("Buy ETH on the 1 minute chart when the 2 SMA crosses above the 3 SMA, sell when it crosses back below, stop at 1%");
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.getByRole('button',{name:'Yes, test this'}).waitFor(); if(await kit.vis(page.getByRole('button',{name:'A tenth',exact:true}))) { await page.getByRole('button',{name:'A tenth',exact:true}).click(); await kit.wait(2000);} await page.getByRole('button',{name:'Yes, test this'}).click();
-await g.until(async()=>await kit.vis(page.getByRole('button',{name:/^Let it trade/}).first()),150);
-await page.getByRole('button',{name:/^Let it trade/}).first().click(); await kit.wait(1500); await page.getByRole('button',{name:/^I know/}).click();
-for (const [n,v] of [['It gets','500'],['One trade is worth','50'],['Stop after losing in a day','10'],['Stop after losing in all','20']]) await page.getByRole('textbox',{name:n,exact:true}).fill(v);
-await kit.wait(800); await page.getByRole('button',{name:'Let it trade',exact:true}).last().click(); await kit.wait(6000); print('LAB', g.oneLine(await g.see(page,'main.lab'),900)); await t.snap('b1-lab');
-await g.money('b1', t, ['/home','/money','/trade/futures'],30);
+await kit.wait(2000); print('LAB', g.oneLine(await g.see(page,'main.lab'),700)); await t.snap('b3-lab');
