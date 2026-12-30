@@ -1,0 +1,28 @@
+// Shared head for every step: a short press limit and one reader of what the exchange holds.
+page.setDefaultTimeout(4000);
+const V = await import(process.cwd()+'/apps/customer/tests/real-app/venue.mjs');
+const rd = async (p,x)=>(await V.venueRecord(user,p,x)).value;
+const books = async ()=>{const [balances,positions,open,hist,fills]=await Promise.all([rd('/balances'),rd('/positions'),rd('/open-orders'),rd('/order-history'),rd('/fills',{since:new Date(0).toISOString()})]);return {balances,positions,open,hist,fills}};
+const brief = b=>({balances:b.balances.map(x=>[x.asset,x.free,x.locked]),positions:b.positions.length,open:b.open.length,orders:b.hist.length,fills:b.fills.length});
+const sheet = async ()=>{const d=page.getByRole('dialog').filter({visible:true});return (await d.count())?(await d.last().innerText()).replace(/\n+/g,' | '):null};
+const sha = async()=>kit.readStatus().sha;
+const body = async(n=2000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
+// What a trader would want back: room, filter, order, selected market, scroll, comparison and what is typed.
+const state = ()=>page.evaluate(()=>{const lb=document.querySelector('[role=listbox][aria-label="Markets"]');let sc=lb;while(sc&&!(sc.scrollHeight>sc.clientHeight+4&&/auto|scroll/.test(getComputedStyle(sc).overflowY)))sc=sc.parentElement;
+ const tabs=[...document.querySelectorAll('[role=tab][aria-selected=true]')].map(e=>e.innerText.trim());const box=[...document.querySelectorAll('[role=combobox]')][0];const a=document.activeElement;
+ return {path:location.pathname+location.search,tabs,sort:[...document.querySelectorAll('button')].map(b=>b.innerText.trim()).find(x=>/^Sort by/.test(x)),selected:[...document.querySelectorAll('[role=option][aria-selected=true]')].map(e=>e.innerText.split('\n')[0]),scroll:sc?Math.round(sc.scrollTop):null,first:lb?.querySelector('[role=option]')?.innerText.split('\n')[0],typed:box?.value,comparing:/did better than|did the same/.test([...document.querySelectorAll('body *')].filter(e=>e.children.length===0&&e.offsetParent).map(e=>e.textContent).join(' ')),focus:a?`${a.getAttribute('role')||a.tagName}:${(a.getAttribute('aria-label')||a.innerText||'').slice(0,40).replace(/\n/g,' ')}`:null}});
+const sends=[]; page.on('request',r=>{if(r.method()==='POST'&&/order|submit|exchange/i.test(r.url()))sends.push(new URL(r.url()).pathname)});
+const b0=await books(); const K=async(k,ms=350)=>{await page.keyboard.press(k);await page.waitForTimeout(ms)};
+const own=async(ms=0)=>{await page.waitForTimeout(ms);return page.evaluate(()=>{const a=document.activeElement;return `${a.getAttribute('role')||a.tagName}:${(a.getAttribute('aria-label')||a.closest('label')?.innerText||a.innerText||'').replace(/\n/g,' ').slice(0,40)}`})};
+const tabTo=async(rx,most=40)=>{for(let i=0;i<=most;i++){const n=await own();if(rx.test(n))return `${n} in ${i}`;await page.keyboard.press('Tab');}return 'NOT REACHED '+rx;};
+await page.goto('https://app.local-test.invalid/trade'); await page.getByRole('listbox',{name:'Markets'}).waitFor({timeout:9000});
+await page.getByRole('tab',{name:'Coins',exact:true}).focus(); await K('Enter'); await page.waitForTimeout(500); print('A', await state());
+await K('Control+k'); await page.keyboard.type('compare btc eth',{delay:8}); await page.waitForTimeout(900); print('comparing', (await state()).comparing); await t.snap('r-compare'); await K('Enter',1200); print('chose', await state());
+print('Buy', await tabTo(/^BUTTON:Buy$/)); await K('Enter',600); print('lands on', await own()); await page.keyboard.type('500'); await page.waitForTimeout(900);
+print('Review', await tabTo(/^BUTTON:Review/)); await K('Enter',1500); print('hold shown', await page.getByRole('button',{name:/^Hold to/}).count());
+await K('Escape',500); print('Esc 1', await own(), 'review open', await page.getByRole('button',{name:/^Hold to/}).count());
+await K('Escape',600); print('Esc 2', await state()); await K('Escape',900); print('Esc 3 BACK', await state()); await t.snap('r-back');
+await K('Control+Enter',1000); print('other coin', await state()); await page.goBack(); await page.waitForTimeout(900); print('browser back', await state());
+await page.goForward(); await page.waitForTimeout(900); print('browser forward', await state()); await page.goBack(); await page.waitForTimeout(700); print('back again', await state());
+await K('Escape',300); await K('Escape',500); print('left', await state());
+print('MONEY SAME', JSON.stringify(b0)===JSON.stringify(await books()), 'order requests', sends);
