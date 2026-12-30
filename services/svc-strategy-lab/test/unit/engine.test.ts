@@ -127,6 +127,55 @@ describe('one trade, worked out by hand', () => {
     expect(short?.funding).toBe(0n);
     expect(long?.funding).toBe(a('11.5'));
   });
+  describe('money that is gone does not come back', () => {
+    const all = { size: { percentOfMoney: '100' }, stopPercent: a('50') } as const;
+    const flat = (from: number, to: number, price: string) =>
+      Array.from({ length: to - from }, (_, i) => bar(from + i, price, price, price, price));
+    const hourly = (rate: string) => new Map(Array.from({ length: 40 }, (_, h) => [h * HOUR, a(rate)] as const));
+
+    it('a short whose price doubles inside a candle and comes back has lost at its stop', async () => {
+      const short = (high: string) =>
+        runEngine(
+          input([...flat(0, 3, '100'), bar(3, '100', high, '99', '100'), ...flat(4, 8, '80')], scripted({ 0: { enterShort: true } }), all),
+        );
+      const doubled = await short('210');
+      expect(doubled.trades.map((t) => [t.exitKind, t.net])).toEqual([['stop', a('-500')]]);
+      expect(doubled.end).toBe(a('500'));
+      // Below its stop it goes on, and the fall to 80 is its gain.
+      expect((await short('149')).end).toBe(a('1200'));
+    });
+    it('a short that jumps past everything ends there, and nothing is traded with money that is not there', async () => {
+      const play = (jump: string) =>
+        runEngine(
+          input(
+            [...flat(0, 3, '100'), ...flat(3, 5, jump), ...flat(5, 9, '50')],
+            scripted({ 0: { enterShort: true }, 4: { enterShort: true } }),
+            all,
+          ),
+        );
+      const gone = await play('250');
+      expect([gone.trades.length, gone.end, gone.skipped.length]).toEqual([1, a('-500'), 1]);
+      expect((await play('140')).end).toBe(a('1500'));
+    });
+    it.each([
+      ['long', '0.1', '0.01', '1000'],
+      ['short', '-0.1', '-0.01', '10'],
+    ] as const)(
+      'a %s is closed when holding it has eaten the money behind it, and a later rise does not bring it back',
+      async (side, eats, nibbles, later) => {
+        const wish = side === 'long' ? { enterLong: true } : { enterShort: true };
+        const play = (rate: string) =>
+          runEngine(input([...flat(0, 15, '100'), ...flat(15, 20, later)], scripted({ 0: wish }), { ...all, funding: hourly(rate) }));
+        const eaten = await play(eats);
+        // 10 coins at 100, and $100 an hour: after nine of them $100 are left, less than a sixth of what is held.
+        expect([eaten.trades.length, eaten.trades[0]?.exit?.at, eaten.end, eaten.ranOutAt]).toEqual([1, 10 * HOUR, a('100'), 10 * HOUR]);
+        expect(eaten.equity.at(-1)?.money).toBe(a('100'));
+        const held = await play(nibbles);
+        expect(held.end).toBeGreaterThan(a('1500'));
+        expect(held.ranOutAt).toBeNull();
+      },
+    );
+  });
   it('turns around in one step, and leaves at the target only at a close', async () => {
     const turn = await runEngine(input(bars, scripted({ 0: { enterLong: true }, 1: { enterShort: true } }), { stopPercent: a('20') }));
     expect(turn.trades.map((t) => [t.long, t.exitKind, t.entry.at / HOUR])).toEqual([
