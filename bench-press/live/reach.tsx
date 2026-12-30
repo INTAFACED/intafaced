@@ -39,6 +39,7 @@ import { MoneyRoom as PhoneMoney } from './ui/phone/room-money.tsx';
 import { ActivityRoom as PhoneActivity } from './ui/phone/room-activity.tsx';
 import { Opens, type Any } from './ui/phone/opens.ts';
 import { SheetIs } from './ui/phone/sheet.tsx';
+import { There, ThereActs, makeSpot } from './ui/phone/there.tsx';
 import { Line as Through, momentAt, rangeOf, spanOf } from './ui/sheet/moment.ts';
 import Glass from './ui/glass/index.tsx';
 import Phone from './ui/phone/index.tsx';
@@ -59,6 +60,9 @@ import { Edit, EditMargin, PastReceipt, Risk } from './ui/desk/Review.tsx';
 import { Share, SharedTrade as TheirTrade } from './ui/desk/parts/Shared.tsx';
 import { TradeReceipt } from './ui/desk/after/SaidWas.tsx';
 import { LastTrade } from './ui/desk/after/Line.tsx';
+import { Guarded } from './ui/desk/Guards.tsx';
+import { Laddered } from './ui/desk/Laddered.tsx';
+import { LeftToday, Moved } from './ui/desk/Moved.tsx';
 import { TicketLink } from './ui/desk/Link.tsx';
 import { PriceFrom } from './ui/desk/PriceFrom.tsx';
 import { MovingStop } from './ui/desk/parts/StopKeys.tsx';
@@ -2018,6 +2022,27 @@ const longer = but((p) => {
     },
   };
 });
+/** Whose trades are over and whose account asks for nothing. */
+const atRest = but((p) => ({
+  positions: live([]),
+  orders: live([]),
+  dangers: live([]) as never,
+  daily: { ...p.daily!, todo: live([]) } as never,
+  lines: { ...p.lines!, now: live(null), soon: live('no') } as never,
+}));
+/** Who said what a day may lose at most, or that it is enough for today. */
+const limited = (more: object) =>
+  but((p) => ({
+    rest: {
+      ...p.rest,
+      rules: live({ ...(NO_RULES as object), dayLoss: { now: { most: '100' }, coming: null }, ...more } as never),
+    } as never,
+  }));
+const LIMITS = [
+  limited({}),
+  limited({ done: NOW + HOUR }),
+  limited({ dayLoss: { now: null, coming: { to: { most: '100' }, at: NOW + HOUR } } }),
+];
 /** Whose safe money can’t be read just now. */
 const unreadable = but((p) => ({
   safeMoney: {
@@ -2399,6 +2424,55 @@ const SCREENS: Screen[] = [
     ];
   }),
   ['phone activity that goes on', null, (p) => mac(<PhoneActivity />, longer(p))],
+  ['mac activity that goes on', null, (p) => mac(<ActivityRoom trail={[]} {...way0} />, longer(p))],
+  ['phone home at rest', null, (p) => mac(<PhoneHome under={false} />, atRest(p))],
+  ...LIMITS.map((of, i): Screen => [`desk day limit ${i}`, null, (p) => desk(<LeftToday />, of(p))]),
+  ...(['Moved', 'Guarded', 'Laddered'] as const).map((what): Screen => [
+    `desk after many: ${what}`,
+    null,
+    (p) => {
+      const out = accepted({ parts: parts2('refused') }) as never,
+        close = (): void => void opened.push('shut');
+      return desk(
+        what === 'Moved' ? (
+          <Moved out={out} close={close} />
+        ) : what === 'Guarded' ? (
+          <Guarded out={out} list={[]} close={close} />
+        ) : (
+          <Laddered
+            out={out}
+            close={close}
+            sealed={
+              {
+                id: 'r1',
+                draft: { do: 'ladder', market: 'ETH-PERP', count: 2, stop: 'none', target: 'none' },
+                preview: {},
+                words: '',
+                until: NOW,
+              } as never
+            }
+          />
+        ),
+        p,
+      );
+    },
+  ]),
+  ...(['3100', '2900'] as const).map((price): Screen => [
+    `phone price ${price} held`,
+    'ETH',
+    (p) => {
+      const spot = makeSpot(),
+        of = { a: assetOf(COINS[1]), market: 'ETH-PERP', spot };
+      spot.set(price);
+      return mac(
+        <>
+          <There {...of} />
+          <ThereActs {...of} at={0} or={null} />
+        </>,
+        p,
+      );
+    },
+  ]),
   ['desk after a trade that lost', null, (p) => desktop(LOST(p))],
   [
     'desk what a lost trade says',
@@ -2696,7 +2770,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^((AD )?Account|Frozen)\b/, (d) => d['room'] === 'account'],
   [/^(Leave|View only)\b/, (d) => d['room'] === 'desk'],
   [/^What if I’d done it differently\b/, (d) => d['room'] === 'replay'],
-  [/^Wait for a price$/, (d) => d['popup'] === 'search'],
+  [/^(Wait for a price$|Day limit\b|Done until\b)/, (d) => d['popup'] === 'search'],
   [/^Closed [+−]/, (d) => d['room'] === 'desk'],
   // The page before this one, not the first of them all.
   [/^(Back|← )/, (d) => d['back'] === undefined || d['back'] === 1],
@@ -2710,7 +2784,7 @@ const WINDOWS: [RegExp, RegExp][] = [
   [/^Manage watchlists\b/, /^Watchlists/],
   [/^(Change keys|Trading keys|\? Desk keys)\b/, /^Shortcuts/],
   [/\b(Account details|Trading account)\b/, /account\b/],
-  [/^(Ctrl K |⌘K )?(Search|Find a market)\b/, /^Search/],
+  [/^(Ctrl K |⌘K )?(Search|Find a market)\b/, /^(Search|Esc)\b|\bSearch$/],
   [/^(Trade picture|Picture)\b/, /^Trade picture/],
   [/\breview closing\b/, /^Review · Close/],
   [/^Cancel those$/, /^Review · Cancel/],
@@ -2920,6 +2994,7 @@ const AS: Record<string, string> = {
       [`${x} money after a win`, `${x} money that isn’t safe`],
     ]),
   ),
+  'phone home at rest': 'phone home',
   'phone activity that goes on': 'phone activity',
   'desk after a trade that lost': 'desk',
   'desk ticket after money left': 'desk ticket',
@@ -3248,8 +3323,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
           (LEDS.get(w) ?? LEDS.set(w, new Map()).get(w)!).set(screen, d);
       }
       const over = WINDOWS.find(([w]) => w.test(says));
-      if (over && !opened.length && !calls.length && !modal()?.contains(b) && !over[1].test(modal() ? wordsOf(modal()!) : ''))
-        wrong.push(`“${says}” opens “${modal() ? wordsOf(modal()!).slice(0, 60) : ''}”`);
+      if (over && !opened.length && !calls.length && modal() && !modal()!.contains(b) && !over[1].test(wordsOf(modal()!)))
+        wrong.push(`“${says}” opens “${wordsOf(modal()!).slice(0, 60)}”`);
       const ends = STANDS.find(([w]) => w.test(says))?.[1],
         stand = here('[aria-label=From],[aria-label=To]').map((x) =>
           wordsOf([...x.querySelectorAll('[aria-checked=true],[aria-pressed=true]')][0] ?? x),
@@ -4603,6 +4678,11 @@ it('the desk: a box that stopped can be started again and closed', async () => {
   await press(button('Close box'));
   await settle();
   expect([were > 0, count()]).toEqual([true, were - 1]);
+  // What went by a slip comes back.
+  await press(button('Undo'));
+  await settle();
+  expect(count()).toBe(were);
+  await press(button('Start again', here('.boxBroken')[0]));
   broke.length = 0;
   bad = false;
 });
@@ -4824,6 +4904,19 @@ it.each(WALKS)('%s: arrow down goes to the next row and arrow up to the one befo
   const order = [...Array(count).keys()];
   expect(down).toEqual(order);
   expect(up).toEqual(order.slice(0, -1).reverse());
+});
+// Catches: a word of the account’s window or of the line over the chart that opens another window; inside another window each is held to nothing but its own test.
+it('the desk: what hurts, and the trade over the chart, open what they say', async () => {
+  await show(desktop(plugOf()));
+  await press(button('Trading account'));
+  await settle();
+  await press(button('What can hurt me?', modal()));
+  await settle();
+  const hurts = wordsOf(modal()!);
+  while (modal()) await escape();
+  await press(here('.stripPos')[0]!);
+  await settle();
+  expect([hurts.slice(0, 17), /ETH/.test(modal() ? wordsOf(modal()!) : '')]).toEqual(['What can hurt me?', true]);
 });
 // Catches: “Sign in” and “Create an account” leading to each other’s page; both are the same call with one word more.
 it('the desk of a visitor: “Sign in” and “Create an account” lead to their own page from every window', async () => {
@@ -5396,6 +5489,11 @@ it('the desk: of two coins Enter opens the first, and Escape leads back to the q
   await settle();
   const to = (opened as Dest[]).findLast((d) => d?.market)?.market,
     offers = here('[data-goes=comparison]').map(wordsOf).join();
+  await press(here('[data-goes=comparison]')[0]!);
+  await settle();
+  expect(modal()?.querySelector('input')?.value).toBe('btc or eth?');
+  await key(modal()!.querySelector('input')!, 'Enter');
+  await settle();
   await key(document.body, 'Escape');
   await settle();
   expect([to, /Back to .* and /.test(offers), modal()?.querySelector('input')?.value]).toEqual(['BTC-PERP', true, 'btc or eth?']);
