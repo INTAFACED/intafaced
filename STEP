@@ -1,9 +1,24 @@
-globalThis.say = (name, v) => page.getByLabel(name, { exact: true }).fill(v);
-globalThis.txt = async (sel) => (await page.locator(sel).first().innerText({ timeout: 1500 }).catch(() => 'none')).replace(/\n+/g, ' | ');
-await test('On 5 minute candles, buy SOL with half my money when it falls 0.1% in 10 minutes, sell when it is up 0.15%, stop at 1%', 120000);
-await t.snap('loss-answer', { type: 'png' });
-await page.locator('.alone-offer button').click({ timeout: 5000 }).catch((e) => print(e.message.slice(0, 200)));
-await page.waitForTimeout(500);
+await page.getByRole('button', { name: 'I know it lost money' }).click();
+await say('It gets', '400'); await say('One trade is worth', '200'); await say('Stop after losing in a day', '20'); await say('Stop after losing in all', '100');
+await page.waitForTimeout(300);
 print(await txt('.alone-start'));
-await t.snap('loss-form', { type: 'png' });
-print(errors.join('; '));
+await t.snap('loss-ready', { type: 'png' });
+let n = 0; const calls = [];
+await page.route(/strategyRuns[./]start|strategy-runs\/start/i, async (r) => {
+  n++; const res = await r.fetch().catch(() => null); const body = (await res?.text().catch(() => '')) ?? '';
+  const cut = n >= 3 && n <= 6;
+  calls.push(n + (cut ? ' CUT ' : ' ') + (res?.status() ?? '-') + ' ' + (/"step":"(\w+)"/.exec(body)?.[1] ?? '') + ' ' + (/"state":"(\w+)"/.exec(body)?.[1] ?? ''));
+  if (cut) return r.abort('connectionreset');
+  return r.fulfill({ response: res, body });
+});
+globalThis.follow = async (ms) => { const s = Date.now(); let last = ''; while (Date.now() - s < ms) {
+  const says = (await page.locator('.alone-signs li.on, .alone-start footer, .lab.trading .lab-answer h2').allInnerTexts().catch(() => [])).join(' / ').replace(/\n+/g, ' | ');
+  if (says !== last) print(((Date.now() - s) / 1000).toFixed(1) + 's: ' + says); last = says;
+  if (await page.locator('main.lab.trading').count() || (Date.now() - s > 1500 && await page.locator('.alone-said').count())) break; await page.waitForTimeout(100); } };
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
+await follow(60000);
+await t.snap('lost-answer', { type: 'png' });
+print(calls.join('\n'));
+await page.reload(); await page.waitForTimeout(4000);
+print('after reload: ' + page.url() + ' ' + await txt('main.lab'));
+await t.snap('lost-reload', { type: 'png' });
