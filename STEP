@@ -1,11 +1,6 @@
 globalThis.P = print;
-P('ASKED ' + said((await old.call('/api/v1/venue/status')).body).slice(400, 1500).match(/.{0,80}(uilder|Bps).{0,120}/g)?.join(' | '));
-globalThis.addPasskey = async (me) => {
-  const p = me.page;
-  await p.goto(kit.PUBLIC + '/uc/safe');
-  await p.getByRole('button', { name: 'Add a passkey', exact: true }).first().click();
-  await p.waitForTimeout(1500);
-  P('1 ' + (await kit.pressable(p)).slice(0, 500));
-};
-await addPasskey(old);
-await t.snap('add');
+await page.getByRole('button', { name: 'Make my passkey', exact: true }).click();
+await page.waitForTimeout(4000);
+P((await kit.squash(page.locator('body'))).slice(0, 700));
+P('fee asked ' + said((await old.call('/api/v1/venue/builder-fee-approval?owner=' + user)).body));
+await t.snap('added');
