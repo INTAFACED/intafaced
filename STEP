@@ -1,18 +1,4 @@
-const sizes=[[5120,1440],[1710,980],[1366,590],[1440,900]];
-for (const [w,h] of sizes) {
-  await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(1500);
-  for (const [word,pause] of [['ETH',0],['SOL',250],['ETH',125],['solana',0]]) {
-    await page.keyboard.press('Control+K'); await page.waitForTimeout(400);
-    await page.evaluate(()=>{ const s=window.__s=[]; const t0=performance.now(); const f=()=>{ const i=document.activeElement?.tagName==='INPUT'?document.activeElement:null, d=i?.closest('dialog,[role=dialog]'), r=i?.getBoundingClientRect(), c=document.querySelector('.pricecard');
-      s.push([Math.round(performance.now()-t0), r?Math.round(r.x):null, r?Math.round(r.y):null, c?c.innerText.replace(/\s+/g,' ').slice(0,30):null, !!document.querySelector('.chartPreview'), d?.classList.contains('besideChart')||!!d?.closest('.besideChart')]); if(performance.now()-t0<3500) requestAnimationFrame(f);}; requestAnimationFrame(f); });
-    await page.keyboard.type(word.slice(0,-1)); await page.waitForTimeout(pause); await page.keyboard.type(word.slice(-1));
-    await page.waitForTimeout(3600);
-    const s=await page.evaluate(()=>window.__s);
-    const ch=[]; let p=''; for (const x of s){const k=JSON.stringify([x[1],x[2],x[3]?.slice(0,3)||null,x[4],x[5]]); if(k!==p){ch.push(x);p=k;}}
-    print(`${w}x${h} ${word} p${pause}: `+ch.map(x=>`${x[0]}ms in(${x[1]},${x[2]}) card=${x[3]?x[3]:'none'} look=${x[4]?1:0} beside=${x[5]?1:0}`).join(' | '));
-    if(word==='ETH'&&pause===0) await t.snap(`search-${w}`);
-    await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-    const left=await page.evaluate(()=>({d:document.querySelectorAll('dialog[open]').length,c:document.querySelectorAll('.chartPreview').length}));
-    if(left.d||left.c) print('after escape',left);
-  }
-}
+await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(800);
+await page.keyboard.press('Control+K'); await page.waitForTimeout(400);
+await page.keyboard.type('hide amounts'); await page.waitForTimeout(800);
+print((await page.locator('dialog[open]').last().innerText()).slice(0,500));
