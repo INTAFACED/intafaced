@@ -1,6 +1,7 @@
-await page.keyboard.press('Enter').catch(()=>{}); await page.waitForTimeout(5000);
-await t.go('/'); await page.waitForTimeout(3000);
-let s = await page.locator('body').innerText(); print((s.match(/[^\n]*(limit|lost|today)[^\n]*/gi)||[]).slice(0,10));
-print(await t.long('BTC', 1000));
-s = await page.locator('body').innerText(); print((s.match(/[^\n]*(limit|reached|Nothing was sent)[^\n]*/gi)||[]).slice(0,10));
-await t.snap('limit-reached');
+await t.go('/lab').catch(()=>{}); await page.waitForTimeout(3000);
+let s = await page.locator('main.lab').innerText(); print(s.slice(0,400));
+await t.snap('lab-runs');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/back|stop|14 RSI/i.test(x)));
+await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(3000);
+s = await page.locator('body').innerText(); print(s.slice(0,1800));
+print((await page.getByRole('button').allInnerTexts()).slice(0,60));
