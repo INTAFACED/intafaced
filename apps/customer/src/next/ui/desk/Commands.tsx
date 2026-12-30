@@ -46,6 +46,7 @@ import { parts, useBench, useDesk } from './boxes/Boxes';
 import { saveAs } from './boxes/keys';
 import { useCharts } from './boxes/DeskBar';
 import { charts, COUNTS } from './boxes/desks';
+import { scanCharts } from './parts/scan-matches';
 import { scanPlaces, showScan, useScans } from './parts/scans';
 import { type ChartChoice, chartPart, Spark, STUDIES, useBars } from './chart';
 import { RowView } from './CommandRow';
@@ -644,7 +645,7 @@ export function Commands({
         also: 'add box panel ' + part.kind,
         go: () => hand.go(store.add(part.kind, part.kind === 'chart' ? { link: 0 } : {}), true),
       });
-    for (const desk of now.desks.all)
+    for (const desk of now.desks.all.filter((d) => !d.research))
       list.push({
         id: 'desk-' + desk.id,
         // One of ours is called "Open charts", and that already says it.
@@ -723,6 +724,7 @@ export function Commands({
           if (id) requestAnimationFrame(() => hand.slots.get(id)?.querySelector<HTMLElement>('.scanFace')?.focus({ preventScroll: true }));
         },
         () => shell.tell('That scan isn’t there any more.'),
+        (scan, note) => scanCharts(p, store, scan, note),
       ),
     ],
     says,
