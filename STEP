@@ -1,7 +1,4 @@
 page.setDefaultTimeout(8000);
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await t.draws(4);
-await t.go('/lab'); await t.draws(6);
-await page.getByRole('button',{name:'New idea'}).click({timeout:2000}).catch(()=>{});
-await page.getByRole('button',{name:'Stop everything'}).click(); await t.draws(6);
-await t.snap('40-stopall');
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,40)).filter(x=>/stop|yes|keep|sure/i.test(x)));
+await page.getByRole('button',{name:'Stop everything'}).click(); await page.waitForTimeout(12000);
+await t.snap('41-stopped');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,500));
