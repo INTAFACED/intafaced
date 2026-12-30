@@ -279,3 +279,4 @@ describe('the months on paper', () => {
     expect(one.read(COARSER, kept, wallet).statements[0]).toMatchObject({ id: '2026-12', running: true, start: kept.months[1]!.end });
   });
 });
+// measured after2 3
