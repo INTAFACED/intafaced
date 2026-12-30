@@ -17,6 +17,7 @@ import {
 } from '@intafaced/venue-contracts';
 import type { AccountCopyDoor, CopiesSeen } from './account-copy.js';
 import { UserVenueDoorError, type ConnectedUserVenue } from './user-venue-door.js';
+import { isNotOfferedError } from './venue-capabilities.js';
 import { venueChecks } from './venue-trade-clear.js';
 
 /** Whose account at which exchange. `owner` in small letters. */
@@ -118,7 +119,11 @@ export function practiceRunsRouter(
     // That turn is over: the press before this one, or another tab, did it already.
     if (value.turn !== over) return value;
     if (value.holds === 'still_working') return { ...value, refused: 'still_working' };
-    const looks = () => copies.look(userId, account, venue).catch((err: unknown) => warn('copy_unseen', err));
+    const looks = () =>
+      copies.look(userId, account, venue).catch((err: unknown) => {
+        // Where nothing can be copied there is no copy to leave.
+        if (!isNotOfferedError(err)) warn('copy_unseen', err);
+      });
     if (!copies.has(account)) await looks();
     const after = viewOf(((await change(venue, account)) ?? unavailable()).value);
     if (after.turn !== over) await Promise.all([told.turned(whose).catch((err: unknown) => warn('turn_untold', err)), looks()]);

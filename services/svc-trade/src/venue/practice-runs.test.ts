@@ -1,9 +1,18 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { privateKeyToAccount } from 'viem/accounts';
 import { expect, it, vi } from 'vitest';
 import type { Context } from '@intafaced/contracts/trpc';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
 import type { AccountCopyMade, UserVenueAccountCopy, UserVenuePracticeRuns } from '@intafaced/venue-contracts';
+import { userVenueHandler } from '@intafaced/venue-hyperliquid';
+import { PRACTICE_VENUE_ID, PracticeStore, PracticeVenue } from '@intafaced/venue-practice';
 import { CopiesSeen, type AccountCopyDoor, type CopyClosed } from './account-copy.js';
+import { HttpUserVenue } from './http-user-venue.js';
 import { practiceRunsRouter, type RunOwner } from './practice-runs.js';
 import { stillWorking } from './still-working.js';
 
@@ -13,6 +22,12 @@ type Working = Parameters<typeof stillWorking>[0];
 const PERSON = '11111111-1111-4111-8111-1111111111d1';
 const OWNER = '0x00000000000000000000000000000000000000F2';
 const WHOSE: RunOwner = { userId: PERSON, venueId: 'practice', owner: OWNER.toLowerCase() };
+const CONTEXT = {
+  principal: partial<NonNullable<Context['principal']>>({ userId: PERSON, scopes: ['trade:read', 'trade:write'], tier: 'basic' }),
+  service: null,
+  region: 'XX',
+  requestId: 'r',
+} as Context;
 const THEN = new Date('2026-12-30T00:00:00.000Z');
 
 function desk({ practice = true, copied = false, working = 0 } = {}) {
@@ -57,13 +72,7 @@ function desk({ practice = true, copied = false, working = 0 } = {}) {
   });
   const turned = vi.fn(async (_whose: RunOwner) => undefined);
   const closed = vi.fn(async (_copy: CopyClosed) => undefined);
-  const principal = partial<NonNullable<Context['principal']>>({ userId: PERSON, scopes: ['trade:read', 'trade:write'], tier: 'basic' });
-  const caller = practiceRunsRouter(door, { working: async () => working, turned }, new CopiesSeen(closed)).createCaller({
-    principal,
-    service: null,
-    region: 'XX',
-    requestId: 'r',
-  } as Context);
+  const caller = practiceRunsRouter(door, { working: async () => working, turned }, new CopiesSeen(closed)).createCaller(CONTEXT);
   return { caller, next, turned, closed };
 }
 
@@ -101,6 +110,55 @@ it('exists on play money only', async () => {
   await expect(caller.get({ owner: OWNER })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
   await expect(caller.start({ owner: OWNER, turn: '1-5', start: '10000' })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
   expect(next).not.toHaveBeenCalled();
+});
+
+// Catches: a sum or a time that our service can't read any more once it came over HTTP: "$10,000" told as a tiny fraction, and a start that never opens.
+it('says and does the same over HTTP with the exchange itself', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'practice-runs-'));
+  const store = new PracticeStore(join(dir, 'accounts.sqlite'));
+  let server: http.Server | null = null;
+  try {
+    const wallet = privateKeyToAccount(`0x${'5a'.repeat(32)}`);
+    const owner = wallet.address.toLowerCase();
+    const venue = new PracticeVenue({
+      id: PRACTICE_VENUE_ID,
+      displayName: 'Practice',
+      appEnv: 'test',
+      chainId: 421_614,
+      deposit: null,
+      clock: () => THEN,
+      store,
+      markets: [
+        { coin: 'BTC', dex: null, szDecimals: 5, maxLeverage: 40, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 40 }] },
+      ],
+      start: parseAmount('10000'),
+      addresses: null,
+    });
+    server = http.createServer(userVenueHandler(venue, { chainId: 421_614, deposit: null }));
+    await new Promise<void>((listens) => server!.listen(0, '127.0.0.1', listens));
+    const { port } = server.address() as AddressInfo;
+    const over = await HttpUserVenue.connect({ baseUrl: `http://127.0.0.1:${port}`, timeoutMs: 5000 });
+    const account = { venueId: PRACTICE_VENUE_ID, owner, subAccount: null };
+    const door: AccountCopyDoor = { venue: async () => over, account: async () => account };
+    const caller = practiceRunsRouter(door, { working: async () => 0, turned: async () => undefined }, new CopiesSeen(null)).createCaller(
+      CONTEXT,
+    );
+
+    const first = await caller.get({ owner });
+    expect(first).toMatchObject({ least: '10000', most: '1000000', now: { start: '10000', worth: '10000', made: '0' }, kept: [] });
+    venue.credit(account, { asset: 'USDC', amount: parseAmount('5.25'), ref: 'test:paid-in' });
+    const next = await caller.start({ owner, turn: first.turn, start: '25000' });
+    const was = { run: first.stands, start: '10000', worth: '10005.25', made: '0', keptAt: THEN.toISOString() };
+    expect(next).toMatchObject({ refused: null, now: { start: '25000', worth: '25000' }, kept: [was] });
+    expect(await caller.start({ owner, turn: next.turn, start: '9999' })).toMatchObject({ refused: 'not_an_amount', stands: next.stands });
+    const back = await caller.back({ owner, turn: next.turn, run: first.stands });
+    expect(back).toMatchObject({ refused: null, stands: first.stands, now: { worth: '10005.25' } });
+  } finally {
+    server?.closeAllConnections();
+    server?.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 type Rule = Awaited<ReturnType<Working['recurring']['listForUser']>>[number];
