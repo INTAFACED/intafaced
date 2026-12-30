@@ -1,14 +1,5 @@
 var t=await home(); page=t.page; page.setDefaultTimeout(9000);
-globalThis.T=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
-await page.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3000);
-await page.getByRole('button',{name:/try/}).filter({visible:true}).filter({hasText:'RSI'}).last().click(); await kit.wait(2000);
-print((await page.getByRole('button',{name:/trade/i}).filter({visible:true}).allInnerTexts()).join(' | ').slice(0,300));
-await page.getByRole('button',{name:/Let it trade/}).filter({visible:true}).first().click(); await kit.wait(1500);
-var f=page.getByRole('form',{name:'Let it trade by itself'});
-await f.getByRole('button',{name:'I know it lost money'}).click();
-for (const [k,v] of [['money','1000'],['each','500'],['day','20'],['total','50']]) await f.locator('input[aria-describedby="alone-about-'+k+'"]').fill(v);
-await kit.wait(800); await f.getByRole('button',{name:'Let it trade',exact:true}).click();
-for(var i=0;i<16;i++){await kit.wait(2000); if(/It trades by itself since/.test(await T())) break;}
-print(i+' '+(await T()).slice(60,900));
-for(var i=0;i<22;i++){await kit.wait(3000); if(/It holds 0/.test(await T())) break;}
-print(i+' '+(await T()).slice(200,700));
+var T=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
+await page.getByRole('combobox',{name:/Search/}).first().click(); await kit.wait(700); await page.keyboard.type('freeze my account'); await kit.wait(1500); await page.keyboard.press('Enter'); await kit.wait(2500);
+print((await T()).slice(0,300)); var d=page.getByRole('dialog').filter({visible:true}); if(await d.count()) print('DIALOG '+(await d.last().innerText()).replace(/\s+/g,' ').slice(0,900));
+for (const b of await (await d.count()?d.last():page).getByRole('button').filter({visible:true}).all()) print('B '+(await b.innerText()).replace(/\s+/g,' ').slice(0,80)); await t.snap('b2');
