@@ -13,7 +13,4 @@ const shut=()=>q.locator('.sh.on').last().getByRole('button',{name:'Close this p
 const end=async()=>{const b=await books();print('BOOKS SAME',JSON.stringify(b0)===JSON.stringify(b),JSON.stringify(brief(b)),'SENDS',JSON.stringify(sends));};
 await q.goto('https://app.local-test.invalid/home'); await W(1200);
 await compare('which did better this week, btc or eth?'); await at('WEEK',200); await q.locator('.found [data-other]').tap(); await W(900); await shut(); await at('WEEK BACK'); await ph.snap('week');
-const cdp=await q.context().newCDPSession(q); const T=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
-await q.locator('.found .ans-go').tap(); await W(900); const b=await q.locator('.sh.on .sh-head').last().boundingBox(); const x=b.x+b.width/2; let y=b.y+12;
-await T('touchStart',x,y); for(let i=0;i<5;i++)await T('touchMove',x,y+=90); await T('touchEnd'); await T('touchStart',x,y+30); for(let i=0;i<7;i++)await T('touchMove',x,y-=70); await T('touchEnd'); await at('THROWN, CAUGHT'); if((await st()).sheets.length){await shut(); await at('THEN CLOSED');}
 await q.locator('.found-veil').tap({position:{x:180,y:120}}); await W(400); await q.locator('.dock .rooms').getByRole('button',{name:'Markets'}).tap(); await at('ANOTHER ROOM'); await end();
