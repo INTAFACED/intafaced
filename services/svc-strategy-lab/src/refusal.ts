@@ -1,11 +1,11 @@
-import { REFUSALS, type Problem, type RefusalCode } from '@intafaced/strategy-lab-contract';
+import { REFUSALS, type Offer, type Problem, type RefusalCode } from '@intafaced/strategy-lab-contract';
 
 /** A "no" with its reason, in words the caller can act on. */
 export class Refusal extends Error {
   constructor(
     readonly code: RefusalCode,
     readonly detail: string,
-    readonly more: { readonly problems?: readonly Problem[]; readonly waitSeconds?: number } = {},
+    readonly more: { readonly problems?: readonly Problem[]; readonly waitSeconds?: number; readonly offers?: readonly Offer[] } = {},
   ) {
     super(`${code}: ${detail}`);
     this.name = 'Refusal';

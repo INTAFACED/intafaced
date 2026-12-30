@@ -20,13 +20,13 @@ export interface FromWords {
   readonly needsDays: boolean;
 }
 
-interface Word {
+export interface Word {
   readonly text: string;
   readonly line: number;
 }
 
 /** Said by people, meaning nothing at the start of a sentence or between an action and its "when". Never skipped right after a condition. */
-const EMPTY = new Set(
+export const EMPTY: ReadonlySet<string> = new Set(
   'a an the i want bot test backtest try optional to would like please my me it is that this trade trades trading position positions order orders with using use on at in of for from by and then when whenever if chart charts candle candles bar bars timeframe perp perps market per each every just strategy idea new go goes be there will some but id ill lets we wanna gonna going can could you should ok okay so well scalp swing basically simply actually thanks'.split(
     ' ',
   ),
@@ -292,7 +292,6 @@ class Parser {
   private coin: string | undefined;
   /** The first word that could have been the coin, and what to ask about it. */
   private mayBeCoin: { readonly line: number; readonly word: string; readonly ask: string } | undefined;
-  private readonly names: CoinNames;
   private size: Settings['size'];
   private stop: string | undefined;
   /** After an "and" that has not been followed by anything yet. */
@@ -311,13 +310,52 @@ class Parser {
   /** The left side is the volume, so an average of nothing named is the volume's own. */
   private besideVolume = false;
 
+  /** Where it stopped, for whoever looks for the nearest thing that can be read. */
+  get stopped(): Stopped {
+    return { at: this.r.at, acting: this.acting, hasNoRule: this.hasNoRule };
+  }
+  /** After an action nothing says when. */
+  private hasNoRule = false;
+
   constructor(
-    text: string,
+    words: readonly Word[],
     private readonly given: Settings,
-    listed: readonly string[],
+    private readonly names: CoinNames,
   ) {
-    this.names = new CoinNames(listed);
-    this.r = new Reader(split(this.names.mark(text)));
+    this.r = new Reader(words);
+  }
+
+  /** Coin, candles, size, stop and target, wherever they stand, and the words that say them. What else is there does not matter here. */
+  parts(): { readonly settings: Settings; readonly said: ReadonlySet<Word> } {
+    const { r } = this;
+    const said = new Set<Word>();
+    try {
+      this.findInterval();
+    } catch (error) {
+      if (!(error instanceof NotUnderstood)) throw error;
+    }
+    for (r.at = 0; !r.done;) {
+      const from = r.at;
+      let got = false;
+      if (/^risk(ing)?$/.test(r.peek(-1))) {
+        // "Risk 1% of my account" is no size.
+        r.at += 1;
+        continue;
+      }
+      try {
+        // "Down by 100 dollars" is a move and no size.
+        const isMove =
+          /^(by|to|from|at|above|below|under|over|falls?|drops?|rises?|up|down|loses|gains|than|least|made|make|makes|earn|earned|won|win|lost|lose|reach|reaches|stop|loss|sl|target|profit)$/.test(
+            r.peek(-1),
+          );
+        got = (this.stopOrTarget() ?? (isMove ? null : this.sizeWords()) ?? this.chart() ?? this.market()) === true;
+      } catch (error) {
+        if (!(error instanceof NotUnderstood)) throw error;
+      }
+      if (got && r.at > from) for (const word of r.words.slice(from, r.at)) said.add(word);
+      else r.at = from + 1;
+    }
+    return { settings: this.settings(), said };
   }
 
   private fail(why: string, words = this.r.rest()): never {
@@ -366,15 +404,18 @@ class Parser {
         `a stop ${this.stopIs} the entry does not stop a ${wrong === 'enterLong' ? 'long' : 'short'} position; say only how many percent`,
         '',
       );
-    const settings: Settings = {
+    const settings = this.settings();
+    if (this.rules.size === 0) return { rules: null, settings };
+    return { rules: { kind: 'rules', inputs: [], lines: [], ...Object.fromEntries(this.rules) }, settings };
+  }
+  private settings(): Settings {
+    return {
       ...(this.coin === undefined ? {} : { coin: this.coin }),
       ...(this.interval === undefined ? {} : { interval: this.interval }),
       ...(this.size === undefined ? {} : { size: this.size }),
       ...(this.stop === undefined ? {} : { stopPercent: this.stop }),
       ...(this.target === undefined ? {} : { takeProfitPercent: this.target }),
     };
-    if (this.rules.size === 0) return { rules: null, settings };
-    return { rules: { kind: 'rules', inputs: [], lines: [], ...Object.fromEntries(this.rules) }, settings };
   }
 
   /** Where a candle length stands without the word "chart": "on the 4h when ...", "SOL 15m: buy ...". */
@@ -731,7 +772,10 @@ class Parser {
   private rule(action: Action): void {
     const { r } = this;
     const isEntry = action === 'enterLong' || action === 'enterShort';
-    const failOpen = (): never => this.fail(`it does not say when to ${isEntry ? 'open' : 'close'} the position`);
+    const failOpen = (): never => {
+      this.hasNoRule = true;
+      return this.fail(`it does not say when to ${isEntry ? 'open' : 'close'} the position`);
+    };
     this.acting = action;
     let isListed = false;
     // What stands between the action and its condition: "buy BTC on the 1 hour chart when ...".
@@ -1667,6 +1711,14 @@ class Parser {
     return n;
   }
 
+  /** "RSI 4h" is the RSI on the chart of 4 hours to most people, and never one over 4 candles. */
+  private isChartOfRsi(n: string, unit: string): void {
+    if (/^(h|hour|min|minute)$/.test(unit))
+      this.fail(
+        `say the candles for the whole idea, as "on the ${n} ${unit === 'h' || unit === 'hour' ? 'hour' : 'minute'} chart", and the RSI without them`,
+      );
+  }
+
   private value(): Expr | null {
     const { r } = this;
     r.take('the|a|an|its');
@@ -1722,6 +1774,7 @@ class Parser {
       }
       if (n === null && kind === 'sma' && this.besideVolume) return this.usualVolume();
       if (n === null) return this.fail(`say the length, as "14 ${kind === 'rsi' ? 'RSI' : 'EMA'}". The lab does not fill it in`);
+      if (kind === 'rsi') this.isChartOfRsi(n, one(r.peek()));
       const line = this.line(kind, this.candles(n));
       if (inBrackets && !r.take(')')) this.fail('the lab expected the closing bracket here');
       return line;
@@ -1730,7 +1783,10 @@ class Parser {
 
     const n = r.number();
     if (n === null) return null;
+    if (r.peek(1) === 'rsi') this.isChartOfRsi(n, one(r.peek()));
     const measured = this.trying((): Expr | null => {
+      // "Above 1.50" is a price: no length has a part of a candle.
+      if (!/^\d+$/.test(n) && !isSpan(r.peek())) return null;
       const length = this.candles(n);
       const kind = this.kind();
       if (kind !== null) return this.line(kind, length);
@@ -1888,27 +1944,37 @@ function intervalOf(ms: number): Interval | null {
 
 /** `listed`: the names of all markets there are. What cannot be read is read once more with its spelling put right, and a note says so. */
 export function readWords(text: string, given: Settings = {}, listed: readonly string[] = []): FromWords {
-  const first = readOnce(text, given, listed);
+  const names = new CoinNames(listed);
+  const first = readOnce(wordsIn(text, names), given, names);
   // "By BTC when it falls ..." has no mistake in its grammar, and yet nothing in it buys.
   const opens = ({ rules }: FromWords): boolean => rules !== null && ('enterLong' in rules || 'enterShort' in rules);
   if (first.problems.length === 0 && opens(first)) return first;
   const { text: better, notes } = spelled(text, listed);
   if (notes.length === 0) return first;
-  const second = readOnce(better, given, listed);
+  const second = readOnce(wordsIn(better, names), given, names);
   if (second.problems.length > 0 ? !second.needsDays : !opens(second)) return first;
   return { ...second, notes: [...notes, ...second.notes] };
 }
 
-function readOnce(text: string, given: Settings, listed: readonly string[]): FromWords {
-  const parser = new Parser(text, given, listed);
+export interface Stopped {
+  readonly at: number;
+  readonly acting: string | undefined;
+  readonly hasNoRule: boolean;
+}
+/** The text as the reader sees it: small letters, "5 percent" for "5%", a full stop at the end of each line. */
+export const wordsIn = (text: string, names: CoinNames): readonly Word[] => split(names.mark(text));
+export const partsOf = (words: readonly Word[], names: CoinNames): ReturnType<Parser['parts']> => new Parser(words, {}, names).parts();
+
+export function readOnce(words: readonly Word[], given: Settings, names: CoinNames): FromWords & { readonly stopped: Stopped } {
+  const parser = new Parser(words, given, names);
   try {
     const read = parser.run();
     // The same is often noted twice: for the entry and for the exit.
     const notes = parser.notes.filter((n, i, all) => all.findIndex((m) => m.why === n.why && m.text === n.text) === i);
-    return { ...read, problems: [], notes, needsDays: false };
+    return { ...read, problems: [], notes, needsDays: false, stopped: parser.stopped };
   } catch (error) {
     if (!(error instanceof NotUnderstood)) throw error;
     const problems = [{ line: error.line, text: error.words, why: error.message }];
-    return { rules: null, settings: {}, problems, notes: [], needsDays: error.needsDays };
+    return { rules: null, settings: {}, problems, notes: [], needsDays: error.needsDays, stopped: parser.stopped };
   }
 }
