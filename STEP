@@ -1,7 +1,4 @@
-const p=ap.page; await p.bringToFront();
-await p.getByRole('button',{name:/^Bring its \$200/}).tap(); await kit.wait(20000);
-print((await p.locator('body').innerText()).slice(0,450));
+const p=ap.page; await p.bringToFront(); await p.goto('https://app.local-test.invalid/lab'); await kit.wait(4000);
+await p.getByRole('button',{name:/^Buy BTC when it falls.*1 try|^Buy BTC when it falls.*Too little/}).last().tap(); await kit.wait(6000);
 print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
-await ap.snap('run-brought-phone');
-await page.bringToFront(); await page.goto('https://app.local-test.invalid/money'); await kit.wait(5000);
-print((await page.locator('body').innerText()).match(/Free in trading[\s\S]{0,60}/)?.[0]);
+await ap.snap('idea-phone');
