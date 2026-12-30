@@ -1,7 +1,8 @@
-const seen = [];
-page.on('request', (r) => { const u = r.url(); if (/\/api\/|venue|trade|market/i.test(u) && !/\.js|\.css/.test(u)) seen.push(u.replace(/^https?:\/\/[^/]+/, '').slice(0,120)); });
-await page.getByRole('link', { name: /^(Trade|Pro|Desk)$/ }).first().click({ timeout: 5000 }).catch(async () => { print((await page.getByRole('navigation').first().innerText()).slice(0,200)); });
-await new Promise(r => setTimeout(r, 12000));
+globalThis.__seen = [];
+page.on('request', (r) => { const u = decodeURIComponent(r.url()); if (/candle/i.test(u) && !/assets/.test(u)) globalThis.__seen.push(u.replace(/^https?:\/\/[^/]+/, '').slice(0,200)); });
+page.on('websocket', (w) => w.on('framesent', (f) => { if (/candle/i.test(String(f.payload))) globalThis.__seen.push('ws> ' + String(f.payload).slice(0, 160)); }));
+await page.getByRole('button', { name: /^Desk$/ }).or(page.getByRole('link', { name: /^Desk$/ })).first().click({ timeout: 5000 });
+await new Promise(r => setTimeout(r, 9000));
 print(page.url());
-print([...new Set(seen)].slice(0, 30).join('\n'));
-await t.snap('desk2');
+print([...new Set(globalThis.__seen)].slice(0, 14).join('\n'));
+await t.snap('desk3');
