@@ -1,4 +1,10 @@
-await page.getByRole('button',{name:/buy bitcoin when it drops 5%/}).first().click(); await page.waitForTimeout(2500);
-await t.snap('keeper');
-print('buttons', (await page.locator('button:visible').allInnerTexts()).filter(s=>/What you wrote|final check|Delete|Let it trade/i.test(s)));
-print((await page.locator('body').innerText()).split('\n').filter(l=>/How much its test|with \$|While it held|Just holding/i.test(l)));
+await page.getByRole('button',{name:'What you wrote'}).click(); await page.waitForTimeout(1500);
+print('words', await page.locator('textarea:visible').first().inputValue());
+await page.getByRole('button',{name:/On DOGE/}).first().click(); await page.waitForTimeout(2500);
+const legend=page.locator('.k-while:visible').first();
+await legend.scrollIntoViewIfNeeded().catch(()=>{}); await page.waitForTimeout(500);
+await t.snap('legend');
+print('legend', await page.locator('.k-idea:visible, .k-hold:visible, .k-while:visible, .k-days:visible').evaluateAll(a=>a.map(e=>{const r=e.getBoundingClientRect();return e.innerText+' '+Math.round(r.x)+','+Math.round(r.y)+' '+Math.round(r.width)+'x'+Math.round(r.height)})));
+await page.getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(2500);
+await t.snap('start-laptop');
+const x=await page.locator('body').innerText(); print(x.split('\n').filter(l=>/too little|Too few|hurt|with \$/i.test(l)));
