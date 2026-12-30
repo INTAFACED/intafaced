@@ -1,15 +1,10 @@
-await t.snap('money-now');
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-const box = page.getByRole('combobox', { name: 'Search or say what to do' }).or(page.getByRole('textbox', { name: 'Search or say what to do' }));
-const form = () => page.evaluate(() => [...document.querySelectorAll('input')].filter(e=>e.getClientRects().length).map(e=>`[${e.getAttribute('aria-label')||e.labels?.[0]?.innerText||''}=${e.value}]`).join(' '));
-for (const [line,row] of [['deposit 100',/\$100 from your wallet to trading/],['deposit',/Move money from your wallet to trading/]]) {
-  await t.go('/home').catch(()=>{});
-  await box.first().click(); await box.first().fill(line); await page.waitForTimeout(3000);
-  const o = page.getByRole('option', { name: row });
-  print(line,'row', await o.first().innerText(), await o.first().isEnabled());
-  if (await o.first().isEnabled()) { await o.first().click(); await page.waitForTimeout(3000); print(await form()); await t.snap('f-'+line.replace(/ /g,'-')); await page.keyboard.press('Escape'); await page.waitForTimeout(800); }
-}
-// desk
-await t.go('/desk').catch(e=>print(String(e.message).slice(0,200))); await page.waitForTimeout(3000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+const box = page.getByRole('combobox', { name: 'Search or say what to do' });
+await t.go('/home').catch(()=>{});
+await box.first().click(); await box.first().fill('deposit'); await page.waitForTimeout(3000);
+await t.snap('g-deposit');
+await page.keyboard.press('Escape'); await box.first().fill('').catch(()=>{}); await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Open the desk' }).or(page.getByRole('button',{name:'Desk'})).first().click(); await page.waitForTimeout(5000);
 print(page.url().replace(/https?:\/\/[^/]+/,''), await page.evaluate(()=>[...document.querySelectorAll('input')].filter(e=>e.getClientRects().length).map(e=>`${e.getAttribute('aria-label')}/${e.placeholder}`).join(' | ')));
-await t.snap('desk');
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(e=>e.getClientRects().length).map(e=>e.getAttribute('aria-label')||e.innerText.replace(/\s+/g,' ')).filter(x=>/search|say|K$/i.test(x)).join(' | ')));
+await t.snap('g-desk');
