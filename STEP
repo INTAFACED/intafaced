@@ -1,5 +1,5 @@
 const read = async(p)=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().click();
-await page.waitForTimeout(4000);
-print((await read(page)).match(/Buy[\s\S]{0,100}You own[\s\S]{0,100}|From your wallet[\s\S]{0,600}/g)?.slice(0,3));
-print(await t.snap('eth-buy'));
+await page.getByText('From my wallet',{exact:true}).click();
+await page.waitForTimeout(5000);
+print((await read(page)).match(/From my wallet[\s\S]{0,700}/)?.[0]);
+await t.snap('eth-wallet');
