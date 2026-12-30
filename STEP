@@ -1,5 +1,4 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:/^SolanaSOL .* Buy$/}).click(); await t.draws(8);
-await t.snap('37-coin-phone');
-print(page.url()); const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print((a.match(/.{0,100}(fee|Fee|0\.0\d+%).{0,80}/g)||[]).join(' ## ').slice(0,600)); print(a.slice(-600));
-print((await page.locator('input').evaluateAll(e=>e.map(i=>i.labels?.[0]?.innerText||i.getAttribute('aria-label')))).join(' · '));
+await page.getByLabel('You pay').last().fill('200'); await t.draws(8);
+await t.snap('38-coin-200');
+const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=a.indexOf('You can use'); print(a.slice(i, i+600));
