@@ -1,7 +1,3 @@
-await page.getByRole('button',{name:/^Test an idea See/}).click({timeout:8000}); await page.waitForTimeout(3000);
-await page.getByText('Follow the trend').first().click({timeout:8000}); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/Read it back/}).first().click({timeout:5000}).catch(()=>{});
-await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Yes, test this'}).click({timeout:8000});
-await page.getByText(/Some of the prices|Let it trade|trade by itself|practice money, inside/i).first().waitFor({timeout:35000}).catch(()=>{});
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1400,-200));
+const all = await page.getByRole('button').allInnerTexts(); print(all.filter(x=>/trade|money|start|alone|itself/i.test(x)));
+const body = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print([...body.matchAll(/.{0,200}(by itself|Let it trade|practice money).{0,200}/g)].map(m=>m[0]).slice(0,4));
+await t.snap('lab');
