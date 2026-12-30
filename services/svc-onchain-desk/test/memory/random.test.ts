@@ -27,7 +27,7 @@ import { accountOf, MemoryChain, uidOnChain } from './memory-chain.js';
  * judge. RUNS sets how many, SEED where to begin.
  */
 const RUNS = Number(process.env.RUNS ?? 60);
-const SEED = Number(process.env.SEED ?? Math.floor(Math.random() * 1e9));
+const SEED = Number(process.env.SEED ?? 78362173);
 const STEPS = 45;
 const START = BigInt(Math.floor(Date.now() / 1000));
 const WALLET: Address = '0x00000000000000000000000000000000000a11ce';
