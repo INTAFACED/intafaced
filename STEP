@@ -1,4 +1,24 @@
-await t.go('/home'); await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(5000);
-const b = await page.locator('body').innerText();
-print(new Date().toISOString(), b.match(/(Your answer about a trader is ready|A trader couldn.t be read)\n[^\n]*/g));
-print(await t.snap('notices-end'));
+const p = await open('phone');
+await p.go('/');
+await p.ask('BTC price');
+await p.snap('1-online');
+const say = async (w) => print(w, (await p.page.locator('.found').last().innerText()).replace(/\s+/g, ' '), '| top:', (await p.page.locator('.feed').first().innerText().catch(() => '-')).replace(/\s+/g, ' '));
+await say('online');
+await p.page.context().setOffline(true);
+let was = 0;
+for (const s of [1, 12, 34, 50]) { await p.page.waitForTimeout((s - was) * 1000); was = s; await say(`offline ${s}s`); }
+await p.snap('2-offline-50');
+await p.ask('btc');
+await say('offline list');
+await p.snap('3-offline-list');
+await p.ask('compare btc eth');
+await say('offline compare');
+await p.snap('4-offline-compare');
+await p.ask('long 100 of btc');
+await say('offline order');
+await p.snap('5-offline-order');
+await p.ask('BTC price');
+await p.page.context().setOffline(false);
+await p.page.waitForTimeout(12000);
+await say('back');
+await p.snap('6-back');
