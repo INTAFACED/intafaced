@@ -1,3 +1,4 @@
-print(page.url().replace(/^https?:\/\/[^/]+/,''));
-const x=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(x.slice(0,900));
-print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,60)).filter(Boolean).join(' | ')));
+await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(3000);
+const x=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(x.slice(x.search(/Trading by itself/i), x.search(/Trading by itself/i)+600));
+await page.getByRole('button',{name:/^Buy BTC on the 1 minute chart/}).filter({visible:true}).first().click(); await page.waitForTimeout(4000);
+const y=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(y.slice(100,600)); print(y.slice(y.indexOf('Every trade'), y.indexOf('Every trade')+900));
