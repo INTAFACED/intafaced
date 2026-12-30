@@ -1,5 +1,12 @@
-await page.getByRole('button', { name: /What it allows/ }).filter({visible:true}).first().click();
-await page.waitForTimeout(5000);
-let s = await page.locator('body').innerText(); print('PAGE', s.slice(s.lastIndexOf('On our own network')).slice(0,500));
-const stopped = page.getByRole('button', { name: /can’t trade|Stopped|Called off/i }).filter({visible:true});
-if (await stopped.count()) { await stopped.last().click(); await page.waitForTimeout(3000); s = await page.locator('body').innerText(); print('ONE', s.slice(s.lastIndexOf('Buy ETH for $100')).slice(0,400)); await t.snap('final'); }
+await t.snap('both-final');
+await page.getByRole('button', { name: /Buy ETH for \$100 at \$1,500 Stopped/ }).filter({visible:true}).first().click();
+await page.waitForTimeout(3000);
+let s = await page.locator('body').innerText(); print('ONE', s.slice(s.lastIndexOf('Buy ETH for $100')).slice(0,400));
+await page.getByRole('button', { name: 'Put it away' }).click(); await page.waitForTimeout(2000);
+print((await page.locator('button:visible').allInnerTexts()).filter(x=>/Buy ETH/.test(x)));
+await page.getByRole('button', { name: /Buy ETH for \$100 at \$1,500\s*Waits/ }).filter({visible:true}).first().click();
+await page.waitForTimeout(3000);
+print((await page.locator('button:visible').allInnerTexts()).slice(-6));
+await page.getByRole('button', { name: 'Stop it' }).filter({visible:true}).last().click();
+await page.waitForTimeout(12000);
+s = await page.locator('body').innerText(); print('STOPPED', s.slice(s.lastIndexOf('Buy ETH for $100')).slice(0,500));
