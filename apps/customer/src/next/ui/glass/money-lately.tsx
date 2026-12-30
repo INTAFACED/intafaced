@@ -176,18 +176,34 @@ export function Months({ each, taxes }: { each?: boolean; taxes?: boolean }): JS
         {s ? (
           <Month key={s.id} s={s} low={h > 0 && h < LOW} taxes={!!taxes} />
         ) : (
-          <Why what="Your months" of={[plug.money?.statements]} none="Your first month begins when money comes in." />
+          <>
+            <Why what="Your months" of={[plug.money?.statements]} none="Your first month begins when money comes in." />
+            {taxes ? (
+              <div className="mo-foot">
+                <ToTaxes />
+              </div>
+            ) : null}
+          </>
         )}
       </div>
     </Pane>
   );
+}
+/** The years stand on a page of their own, and are there while no month can be read. */
+function ToTaxes(): JSX.Element | null {
+  const plug = usePlug(),
+    open = useOpen();
+  return plug.money?.years ? (
+    <button type="button" onClick={() => open('', { k: 'taxes' })}>
+      For your taxes
+    </button>
+  ) : null;
 }
 /** Below this many pixels eight lines, the note and the button don't all have room. */
 const LOW = 210;
 /** A month as a bank writes it: with what it began, what came and went, and with what it ends. Every bar stands where the one above it ended. `low`: only the lines in which something happened. */
 function Month({ s, low, taxes }: { s: Statement; low?: boolean; taxes?: boolean }): JSX.Element {
   const plug = usePlug(),
-    open = useOpen(),
     [said, tell] = useState('');
   const lines: readonly (readonly [string, Dec])[] = [
     ['Came in', s.in],
@@ -242,11 +258,7 @@ function Month({ s, low, taxes }: { s: Statement; low?: boolean; taxes?: boolean
         <p className="words" title={s.note ?? undefined}>
           {s.note}
         </p>
-        {taxes && plug.money?.years ? (
-          <button type="button" onClick={() => open('', { k: 'taxes' })}>
-            For your taxes
-          </button>
-        ) : null}
+        {taxes ? <ToTaxes /> : null}
         <button type="button" onClick={() => void keep(plug.money!.file({ statement: s.id }), tell)}>
           {said || 'Save it as a file'}
         </button>

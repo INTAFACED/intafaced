@@ -470,7 +470,7 @@ function PhoneTaxes(): JSX.Element | null {
         <Line
           className="thin"
           to={{ k: 'taxes' }}
-          face={<Sign of="line" />}
+          face={<Sign of="dollar" />}
           name={y.running ? `${y.id} so far` : y.id}
           b={<span className={tone(y.booked)}>{cash(y.booked, true)}</span>}
         />

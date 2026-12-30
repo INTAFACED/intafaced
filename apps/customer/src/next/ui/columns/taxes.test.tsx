@@ -39,7 +39,11 @@ const BEFORE: Year = {
   lost: 0,
   blind: ['HYPE'],
 };
-const plugOf = (years: Money['years'], file = vi.fn<Money['file']>(async () => ({ refused: 'TEST', words: 'No file here' }))) => {
+const plugOf = (
+  years: Money['years'],
+  months = true,
+  file = vi.fn<Money['file']>(async () => ({ refused: 'TEST', words: 'No file here' })),
+) => {
   const month = partial<Statement>({
     id: '2026-12',
     name: 'December 2026',
@@ -78,7 +82,7 @@ const plugOf = (years: Money['years'], file = vi.fn<Money['file']>(async () => (
         places: list(),
         moves: list(),
         gaps: list(),
-        statements: live([month]),
+        statements: live(months ? [month] : []),
         mayLeave: live('0'),
         years,
         file,
@@ -93,15 +97,23 @@ it('the lines of a year come to its sum, to the cent', () => {
     const lines = yearLines(y).map(([, v]) => v);
     expect(lines.slice(0, -1).reduce((sum, v) => add(sum, v), '0')).toBe(lines.at(-1));
   }
-  expect(yearLines(YEAR).at(-1)).toEqual(['So far', '-1.41']);
+  // The file says −0.02, −0.005 and −1.386: each line is that one in cents, and what they leave over is named.
+  expect(yearLines(YEAR)).toEqual([
+    ['Trades', '-0.02'],
+    ['Coins you sold', '-0.01'],
+    ['Funding', '0'],
+    ['Fees', '-1.39'],
+    ['Rounding', '0.01'],
+    ['So far', '-1.41'],
+  ]);
 });
 
-// Catches: the year's figures and its file that only the widest screen could reach (#20608).
-it('opens from Money on a laptop, and each year gives its own file', async () => {
+// Catches: the year's figures and its file that only the widest screen could reach (#20608), or only while a month can be read.
+it.each([true, false])('opens from Money on a laptop, and each year gives its own file (a month is read: %s)', async (months) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box),
-    { plug, file } = plugOf(live([YEAR, BEFORE])),
+    { plug, file } = plugOf(live([YEAR, BEFORE]), months),
     open = vi.fn(),
     show = (page: JSX.Element) =>
       act(() => root.render(<HouseIs.Provider value={partial<House>({ plug, open })}>{page}</HouseIs.Provider>)),

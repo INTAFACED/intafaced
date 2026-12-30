@@ -1,34 +1,26 @@
 /** Every year as a tax form asks for it, each with its file: the same figures on a wide screen's card, on this page and in the answer to "taxes". */
 import { useState, type JSX } from 'react';
-import { round, sub } from '../../base/dec.ts';
+import { add, isZero, round, sub } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Year } from '../../plug/money.ts';
-import { withRest } from './cents.ts';
 import { Fact, Head, Part, Row, Sign, Words, cash, tone, useKnown, usePlug } from './kit.tsx';
 import { keep } from './paper.tsx';
 import { Why } from './state.tsx';
 
 export const YEAR_FILE = 'Every trade as a file';
 export const NO_YEAR = 'No trade has ended yet.';
-/** The parts of a year in whole cents, which come to its sum as it is written under them. */
+/** Each part of a year as its file rounds to, then the sum. What the roundings leave over has a line of its own: hidden in a part, that one would differ from the file. */
 export function yearLines(y: Year): readonly (readonly [string, Dec])[] {
-  const parts: readonly (readonly [string, Dec])[] = [
-      ['Trades', sub(y.closed, y.sold ?? '0')],
-      ...(y.sold ? [['Coins you sold', y.sold] as const] : []),
-      ['Funding', y.funding],
-      ['Fees', y.fees],
+  const cents = (v: Dec): Dec => round(v, 2, 'half-up'),
+    parts: readonly (readonly [string, Dec])[] = [
+      ['Trades', cents(sub(y.closed, y.sold ?? '0'))],
+      ...(y.sold ? [['Coins you sold', cents(y.sold)] as const] : []),
+      ['Funding', cents(y.funding)],
+      ['Fees', cents(y.fees)],
     ],
-    whole = round(y.booked, 2, 'half-up'),
-    { lines, rest } = withRest(
-      parts.map(([, v]) => v),
-      whole,
-      y.booked,
-    );
-  return [
-    ...parts.map(([name], i) => [name, lines[i]!] as const),
-    ...(rest ? [['Rounding', rest] as const] : []),
-    [y.running ? 'So far' : 'Together', whole],
-  ];
+    whole = cents(y.booked),
+    rest = sub(whole, add('0', ...parts.map(([, v]) => v)));
+  return [...parts, ...(isZero(rest) ? [] : [['Rounding', rest] as const]), [y.running ? 'So far' : 'Together', whole]];
 }
 /** What isn't in a year, in the words of its file. */
 export const yearLacks = (y: Year | undefined): string =>
@@ -42,7 +34,7 @@ export function Taxes(): JSX.Element {
     [said, tell] = useState<Readonly<Record<string, string>>>({});
   return (
     <>
-      <Head face={<Sign of="line" />} name="For your taxes" sub="What each year made and cost you" />
+      <Head face={<Sign of="dollar" />} name="For your taxes" sub="What each year made and cost you" />
       <div className="body">
         {all.map((y) => (
           <section key={y.id} aria-label={y.id}>
