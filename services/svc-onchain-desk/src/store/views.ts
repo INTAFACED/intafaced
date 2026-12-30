@@ -70,9 +70,7 @@ async function askedAgain(
 /** The last block of our copy, while a node still knows it. How old it is by the clock says nothing: a network may have rested. */
 async function copyAsked(app: App, cursor: Cursor | null): Promise<Hex | null> {
   const newest = cursor && (await app.chain.latest().catch(() => null));
-  // One that is behind doesn't have our block at all.
-  const knows = newest && newest.number >= cursor.number && newest.time - cursor.time <= BigInt(OLDEST_COPY);
-  return knows ? cursor.hash : null;
+  return newest && newest.time - cursor.time <= BigInt(OLDEST_COPY) ? cursor.hash : null;
 }
 
 const NOT_FINAL = 'If the network takes that back, the order can trade again.';
