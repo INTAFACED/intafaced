@@ -300,7 +300,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
           <span>Somebody else has it</span>
         </button>
       </div>
-      {phone ? <NotCovered /> : null}
+      {phone ? <NotCovered waits={offer?.waits} /> : null}
     </div>
   );
 }

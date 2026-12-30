@@ -6,7 +6,7 @@ import type { Account, Found, MainKey, Offer, ProtectedOrder, Someone } from '..
 import { Mark, Press } from '../bits.tsx';
 import { squareCode } from '../qr.ts';
 import { Ends } from './ends.tsx';
-import { long, proposed, type Choice } from './ends.ts';
+import { DAY, long, proposed, type Choice } from './ends.ts';
 import { Heard, Order } from './order.tsx';
 
 export const DAILY: readonly Dec[] = ['200', '500', '2000'],
@@ -52,9 +52,14 @@ function Chips<T extends string | number>({
     </span>
   );
 }
-/** What it doesn't cover stands beside what it does, always. */
-export const NotCovered = (): JSX.Element => (
+/** What it doesn't cover stands beside what it does, always, and that the waits are short where they are. */
+export const NotCovered = ({ waits }: { waits: Offer['waits'] | undefined }): JSX.Element => (
   <ul className="k-not">
+    {waits && waits.slow < DAY ? (
+      <li>
+        <b>Shorter than for real:</b> every wait here is minutes. With real money it will be days.
+      </li>
+    ) : null}
     <li>
       <b>Not covered:</b> money in trading, and what lies in your everyday wallet itself.
     </li>
@@ -98,7 +103,7 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
         </label>
       </div>
       <Ends of={choice} waits={offer.waits} />
-      <NotCovered />
+      <NotCovered waits={offer.waits} />
     </div>
   );
 }
@@ -243,7 +248,7 @@ export function Setting({
         done={done}
         off={people.length < 3 || (heirOf ? !offer.everydayHere : !offer.everyday) || !dollar}
       />
-      <NotCovered />
+      <NotCovered waits={offer.waits} />
     </div>
   );
 }

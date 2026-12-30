@@ -56,7 +56,7 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
               }}
               waits={offer.waits}
             />
-            <NotCovered />
+            <NotCovered waits={offer.waits} />
           </div>
         ) : !old ? (
           <Trying offer={offer} choice={choice} set={set} />

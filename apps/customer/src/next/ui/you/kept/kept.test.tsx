@@ -74,6 +74,13 @@ it('says at once what a stolen main key can take, and by when', async () => {
   expect(said).toContain('everything can leave');
   expect(endsOf({ dollarsADay: '500', friends: 5, ...proposed(5) }, waits).find((one) => one.id === 'taken')?.all).toBe(waits.slow);
 });
+// Catches: somebody who learns here that a stolen key is stopped in minutes, or a real network that says its days are shorter than for real.
+it('says that the waits are shorter than for real, and only where they are', async () => {
+  const money = { accounts: some(account()) },
+    short = { ...waits, slow: 60 };
+  expect(await show(money, 'kept money')).not.toContain('Shorter than for real');
+  expect(await show({ ...money, offer: is(partial<Offer>({ waits: short })) }, 'kept money')).toContain('every wait here is minutes');
+});
 // Catches: "$0 a day can leave" on the day the limit was used up, or when no everyday wallet is named, although the main key pays the next day.
 it('says what leaves every day, also when nothing more can today', async () => {
   const said = await show({ accounts: some(account({ canTake: '0', byMainKey: { today: '0', aDay: '500' } })) }, 'key taken');
