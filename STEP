@@ -1,7 +1,7 @@
-const p = await home('phone'); const pg = p.page;
-await p.go('/lab'); await p.draws(20);
-await pg.locator('main textarea').last().fill("Buy ETH when it falls 5% in a day, sell when it's up 3%");
-await pg.getByRole('button',{name:'Read it back to me'}).click();
-await pg.getByText('Only its stop is missing').waitFor({timeout:30000});
-print((await pg.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(0,600));
-await p.snap('onlystop');
+const p = await home('phone'); const pg = p.page; await p.go('/lab'); await p.draws(20);
+if (!await pg.getByText('Only its stop is missing').count()) { await pg.locator('main textarea').last().fill("Buy ETH when it falls 5% in a day, sell when it's up 3%"); await pg.getByRole('button',{name:'Read it back to me'}).click(); await pg.getByText('Only its stop is missing').waitFor({timeout:20000}); }
+await pg.getByRole('textbox',{name:'Another'}).fill('7'); await pg.getByRole('button',{name:'Take this'}).click();
+const yes = pg.getByRole('button',{name:'Yes, test this'}); await yes.waitFor({timeout:25000});
+print((await pg.locator('main').last().innerText()).match(/Stop:[^\n]*/)?.[0]);
+await yes.click(); await pg.locator('.lab-answer').first().waitFor({timeout:25000}).catch(()=>print('still testing'));
+print((await pg.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(0,700));
