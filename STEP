@@ -1,2 +1,8 @@
-const L = await open('laptop'), p = L.page; await L.go('/'); await p.waitForTimeout(1000); await p.getByRole('tab', { name: 'Activity' }).click(); await p.waitForTimeout(5000);
-print((await p.getByRole('button').or(p.getByRole('tab')).or(p.getByRole('radio')).filter({visible:true}).evaluateAll(es=>es.map(e=>e.getAttribute('role')+':'+(e.innerText||'').trim().slice(0,20)))).slice(0,30).join(' | '));
+const L = await open('laptop'), p = L.page;
+const read = async (q) => { const btn = q.getByRole('button', { name: /Save this list as a file|Save it as a file/ }).first(); const [dl] = await Promise.all([q.waitForEvent('download', { timeout: 15000 }), btn.click()]); const s = await dl.createReadStream(); let x=''; for await (const c of s) x+=c; return x; };
+await p.getByRole('tab', { name: 'Money' }).last().click(); await p.waitForTimeout(2500);
+print('Money', sum(await read(p)));
+await L.snap('g-l-activity-money');
+const ph = await home('phone'), q = ph.page; await q.getByRole('tab', { name: 'Activity' }).or(q.getByRole('button', { name: 'Activity' })).or(q.getByRole('link', { name: 'Activity' })).last().tap(); await q.waitForTimeout(6000);
+await ph.snap('g-p-activity');
+print((await q.getByRole('button').or(q.getByRole('tab')).filter({visible:true}).allInnerTexts()).filter(x=>/file|Save|Money|Trades|All/.test(x)).join(' | ').replace(/\n/g,' ').slice(0,300));
