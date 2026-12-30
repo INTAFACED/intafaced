@@ -1,5 +1,6 @@
-print(net.slice(-4).join('\n'));
-print(await page.evaluate(()=>document.querySelector('.lab-no')?.innerText||'no .lab-no'));
-print(await page.evaluate(()=>new Date().toISOString()));
-const txt=await page.evaluate(()=>document.body.innerText); const i=txt.indexOf('same idea'); print(txt.slice(i-100,i+400));
-await t.snap('after-the-hour-laptop');
+await t.go('/home'); await page.waitForTimeout(2000);
+await page.getByRole('link',{name:/Follow a trader/}).or(page.getByRole('button',{name:/Follow a trader/})).first().click();
+await page.waitForTimeout(8000);
+print(page.url());
+print((await page.evaluate(()=>document.body.innerText)).slice(0,2500));
+await t.snap('follow');
