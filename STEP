@@ -1,3 +1,10 @@
 t = await open('phone'); page = t.page;
-await t.snap('p-now');
-print(await page.evaluate(()=>[...document.querySelectorAll('[role=dialog] button, button')].filter(b=>/20%|30%|50%|Most/.test(b.textContent)).map(b=>({t:b.textContent, a:b.getAttribute('aria-label'), p:b.getAttribute('aria-pressed'), v:b.offsetParent!==null}))));
+await t.go('/'); await page.waitForTimeout(1000);
+await page.getByText('Long', {exact:false}).filter({hasText:/^Long/}).first().click(); await page.waitForTimeout(2000);
+await t.snap('p-coin2');
+let own = page.getByRole('button',{name:/^Its own margin/});
+if (!(await own.count())) { print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-20)); return; }
+await own.click(); await page.waitForTimeout(2000);
+await t.snap('p-sheet');
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(20%|30%|50%|Most)/.test(b.textContent)).map(b=>({t:b.textContent, a:b.getAttribute('aria-label'), p:b.getAttribute('aria-pressed')}))));
+print(await page.getByRole('textbox').last().ariaSnapshot());
