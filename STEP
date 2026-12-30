@@ -1,4 +1,7 @@
-await page.getByRole('tab', { name: /^Open orders/ }).click();
-await page.waitForTimeout(800);
-print((await page.getByRole('button').filter({ visible: true }).evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || x.textContent).trim()).filter((s) => /cancel|×|✕/i.test(s)))).join(' | '));
-await t.snap('open-orders');
+globalThis.cut = [];
+await page.route('**/api/v1/venue/submit', (route) => { const b = route.request().postData() || ''; if (/"actionKey":"cancel/.test(b)) { cut.push(new Date().toISOString().slice(11,19)); return route.abort('connectionfailed'); } return route.continue(); });
+log.length = 0;
+await page.getByRole('button', { name: 'Cancel BTC limit', exact: true }).click();
+await page.waitForTimeout(2500);
+await t.snap('cancel-review');
+print((await page.locator('body').innerText()).split('\n').filter(Boolean).slice(-40).join(' / '));
