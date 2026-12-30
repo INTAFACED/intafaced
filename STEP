@@ -1,5 +1,9 @@
-const ph = await home('phone'); globalThis.ph = ph; const p = ph.page;
-await p.waitForTimeout(5000);
-await ph.go('/money'); await p.waitForTimeout(6000);
-await ph.snap('ph-money');
-print(await p.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent).map(x=>x.innerText.replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,40).join(' | ')));
+const p = globalThis.ph.page;
+await p.getByRole('button',{name:'Pay',exact:true}).first().tap();
+await p.waitForTimeout(3000);
+await p.getByRole('textbox',{name:/^To/}).first().fill(globalThis.bh);
+await p.getByRole('textbox',{name:/They get|Amount/}).first().fill('1.11');
+await p.waitForTimeout(1500);
+await p.getByRole('button',{name:new RegExp(globalThis.bh)}).filter({visible:true}).first().tap().catch(e=>print(kit.why(e)));
+await p.waitForTimeout(1500);
+await ph.snap('ph-payform');
