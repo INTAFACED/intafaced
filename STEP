@@ -1,0 +1,5 @@
+await t.snap('home');
+await t.ask('buy BTC when it drops 0.1% in an hour, sell at 0.2% profit, stop 2%');
+await page.waitForTimeout(3000);
+await t.snap('asked');
+print((await page.locator('body').innerText()).slice(0, 2500));
