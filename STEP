@@ -1,0 +1,7 @@
+await t.go('/money'); await t.snap('a-money');
+const b = await kit.another('laptop','second');
+print('second handle', b.who.handle);
+globalThis.B = b;
+await b.go('/money'); await b.snap('b-money');
+print((await kit.squash(page.locator('main'))).slice(0,900));
+print('B:', (await kit.squash(b.page.locator('main'))).slice(0,900));
