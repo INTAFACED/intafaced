@@ -1,8 +1,5 @@
-t = await home('phone'); page = t.page;
-await page.getByRole('button', { name: /Test an idea/ }).first().click(); await page.waitForTimeout(6000);
-const main = () => page.locator('main').last().innerText().then(s=>s.replace(/\s+/g,' '));
-await page.locator('textarea:visible').first().fill('Buy ETH on the 15 minute chart when the 10 EMA crosses above the 30 EMA, sell when it crosses back below, stop at 3%');
-await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(8000);
-await page.getByRole('button', { name: 'Yes, test this' }).click({timeout:60000}); await page.waitForTimeout(40000);
-const s = await main(); const i = s.indexOf('Copy the answer'); print(s.slice(Math.max(0,i), i+450)); const j=s.indexOf('Where the money went'); print(s.slice(j, j+360));
-await t.snap('s-eth');
+await page.keyboard.press('Escape'); await t.go('/home').catch(()=>{});
+await page.getByRole('button', { name: /Follow a trader/ }).first().click(); await page.waitForTimeout(8000);
+const s = (await page.locator('main').last().innerText()).replace(/\s+/g,' '); print(s.slice(0,1500));
+print(await page.evaluate(()=>[...document.querySelectorAll('main button')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,60)).join(' | ')));
+await t.snap('u-follow');
