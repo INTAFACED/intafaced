@@ -1,3 +1,3 @@
-await t.go('/home'); 
-const links = await page.getByRole('link').allInnerTexts(); const buttons = await page.getByRole('button').allInnerTexts();
-print({links: links.map(s=>s.replace(/\s+/g,' ')), buttons: buttons.map(s=>s.replace(/\s+/g,' '))});
+await t.go('/lab'); await t.draws?.(3);
+print((await page.locator('main').innerText()).slice(0,1800));
+print((await page.locator('main input, main textarea').evaluateAll(es=>es.map(e=>[e.tagName,e.getAttribute('aria-label'),e.placeholder]))));
