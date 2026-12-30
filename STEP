@@ -1,22 +1,5 @@
-print(await t.back(6, { send: false }));
-const two = await page.context().newPage();
-await two.goto(page.url().replace(/(https:\/\/[^/]+).*/, '$1/')); await new Promise(r=>setTimeout(r,5000));
-await two.getByRole('button',{name:'Your account'}).first().click(); await new Promise(r=>setTimeout(r,2000));
-await two.getByRole('button',{name:/The money here/}).click(); await new Promise(r=>setTimeout(r,3000));
-let sends = 0; const count = r => { if (/sendtx/.test(r.url())) sends++; };
-page.context().on('request', count);
-const slow = async (route) => { await new Promise(res => setTimeout(res, 15000)); return route.fallback(); };
-await page.context().route('**/sendtx', slow);
-await page.getByRole('button', { name: /^Hold to move/ }).last().click({ delay: 1500 });
-await new Promise(r=>setTimeout(r,2000));
-print('LAPTOP WAITING', (await page.locator('body').innerText()).replace(/\n+/g,' / ').match(/Back \/.{0,500}/)?.[0]);
-await t.snap('waiting');
-const b = two.getByRole('button',{name:'Begin again with $10,000'});
-print('TAB2 begin disabled', await b.isDisabled());
-if (!(await b.isDisabled())) { await b.click(); await new Promise(r=>setTimeout(r,3000)); }
-print('TAB2', (await two.locator('body').innerText()).replace(/\n+/g,' / ').match(/You have .{0,900}/)?.[0]);
-await new Promise(r=>setTimeout(r,30000));
-await page.context().unroute('**/sendtx', slow);
-print('sendtx requests', sends, 'venue', String(await kit.venueMoney(user)));
-print('LAPTOP AFTER', (await page.locator('body').innerText()).replace(/\n+/g,' / ').match(/Back \/.{0,500}/)?.[0]);
-await two.close();
+await t.go('/'); await new Promise(r=>setTimeout(r,2000));
+await page.getByRole('button',{name:'Your account'}).first().click(); await new Promise(r=>setTimeout(r,2000));
+await page.getByRole('button',{name:/The money here/}).click(); await new Promise(r=>setTimeout(r,3000));
+print((await page.locator('body').innerText()).replace(/\n+/g,' / ').match(/You have .{0,900}/)?.[0]);
+print('venue', String(await kit.venueMoney(user)));
