@@ -5,6 +5,7 @@ import { Activity, memo, startTransition, useCallback, useEffect, useMemo, useRe
 import { askDesk, askMoney } from '../../base/ask-ahead.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
 import { onceItRests } from '../../base/press.ts';
+import { labMarket } from '../../base/lab-of.ts';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -17,6 +18,7 @@ import { Guard } from '../columns/guard.tsx';
 import { later, useIntent, Waits } from '../columns/later.tsx';
 import { HouseIs, seenOf, useOpen, type House } from '../columns/kit.tsx';
 import { sharesOf } from '../columns/home.tsx';
+import { useOn } from '../columns/kept.ts';
 import { useArrives } from '../columns/taken.ts';
 import { useCollects } from '../pay/here.ts';
 import { Times } from '../columns/times.tsx';
@@ -33,6 +35,7 @@ import { useStageKeys, type RoomProps } from './stage-keys.ts';
 import { useTuner } from './tuner-state.ts';
 import { useWake } from './wake.ts';
 import { overWhat, useGlassStand } from './way-back.ts';
+import type { LabProps } from '../lab/index.tsx';
 import { Would, WouldIs } from './would.ts';
 import './glass.css';
 import './press.css';
@@ -67,6 +70,7 @@ const ReplayRoom = later<{
   leave?: ProductProps['leave'];
   onDeskOpen?: (open: boolean) => void;
 }>(() => import('../replay/asked.tsx').then((m) => m.AskedReplayRoom));
+const LabRoom = later<LabProps>(() => import('../lab/index.tsx').then((m) => m.LabRoom));
 const Stage = later<RoomProps>(
   () => import('./stage.tsx').then((m) => m.Stage),
   (p) => p.shut,
@@ -75,7 +79,7 @@ const Tuner = later<{ shut(): void }>(
   () => import('./tuner.tsx').then((m) => m.Tuner),
   (p) => p.shut,
 );
-const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, account: AccountRoom, replay: ReplayRoom };
+const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, account: AccountRoom, replay: ReplayRoom, lab: LabRoom };
 /** The rooms of the rail and the account, in the order they are built. */
 const BESIDE = ['markets', 'money', 'activity', 'account'] as const;
 type Beside = (typeof BESIDE)[number];
@@ -102,13 +106,13 @@ const FORMS = new Set([
   'pay',
   'surepay',
 ]);
-const ICON: Record<Exclude<Room, 'account' | 'replay'>, string> = {
+const ICON: Record<Exclude<Room, 'account' | 'replay' | 'lab'>, string> = {
   home: 'M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4',
   markets: 'M3 13l3.600-4.500 3 2.500L15 4M11.200 4H15v3.800',
   money: 'M3 5.500h12v8.500H3zM3 5.500 12 3v2.500M11.800 9.800h.2',
   activity: 'M2.500 9.500h3L7.500 4l3 10 2-4.500h3',
 };
-const NAMES: readonly (readonly [Exclude<Room, 'account' | 'replay'>, string])[] = [
+const NAMES: readonly (readonly [Exclude<Room, 'account' | 'replay' | 'lab'>, string])[] = [
   ['home', 'Home'],
   ['markets', 'Markets'],
   ['money', 'Money'],
@@ -133,7 +137,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
   }, [room]);
   // The rooms beside this one are built before anybody goes there. A hidden room asks for nothing and hears of nothing.
   useEffect(() => {
-    if (room === 'replay' || room === 'account' || under) return;
+    if (room === 'replay' || room === 'lab' || room === 'account' || under) return;
     const rooms = visited.scope === scope ? visited.rooms : [room];
     const beside = (): Beside[] => {
       const read = plug.who.read(),
@@ -223,6 +227,10 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
       set([{ k: 'taken' }]);
     },
   );
+  // The coin that lies open is the one they are looking at, and an idea to test begins there.
+  const looks = trail.findLast((p) => p.k === 'coin'),
+    looksAt = useRef<string | null>(null);
+  looksAt.current = looks?.k === 'coin' ? looks.id : null;
   useCollects(
     plug,
     trail.some((p) => p.k === 'collect'),
@@ -244,11 +252,12 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
         leave({ room: r });
         return;
       }
+      if (r === 'lab' && looksAt.current) labMarket.set(known(plug.daily?.asset(looksAt.current).read())?.future);
       set([]);
       nearRoom(r);
       go(r);
     },
-    [leave, gated, go, set],
+    [plug, leave, gated, go, set],
   );
   const near = useCallback(
     (r: Room): void => {
@@ -260,12 +269,13 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
   const would = useMemo(() => new Would(), []),
     asks = useSyncExternalStore(would.watch, () => !!would.read());
   const cmd = useCommand({ plug, go: (p) => open('home', 0, '', p), room: visit, here: () => null });
+  useOn([at], () => labMarket.set(at?.room === 'lab' ? at.market : null));
   const house = useMemo<House>(
     () => ({
       plug,
       open,
       times,
-      leave: (to) => (to.room === 'replay' ? visit('replay') : leave?.(to)),
+      leave: (to) => (to.room === 'replay' || to.room === 'lab' ? visit(to.room) : leave?.(to)),
       ...(elsewhere ? { elsewhere } : {}),
       ...(href ? { href } : {}),
       desk: (market) => leave?.({ room: 'desk', ...(market ? { market } : {}) }),
@@ -304,7 +314,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
       <WouldIs.Provider value={would}>
         <Pool calm={some ? 0 : 0.8}>
           <div
-            className={`glass${covered ? ' staged' : room === 'home' ? (wide ? ' wide' : trail.length ? ' staged' : '') : room === 'replay' && trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}
+            className={`glass${covered ? ' staged' : room === 'home' ? (wide ? ' wide' : trail.length ? ' staged' : '') : (room === 'replay' || room === 'lab') && trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}
             inert={covered}
           >
             <header className="bar">
@@ -400,6 +410,8 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                           />
                         </main>
                       ) : null
+                    ) : r === 'lab' ? (
+                      <LabRoom key={scope} plug={plug} door={() => leave?.({ room: 'door' })} />
                     ) : (
                       <ActivityRoom {...props} />
                     )}
@@ -407,7 +419,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                 </Activity>
               );
             })}
-            {((room === 'home' && !wide) || room === 'replay') && trail.length ? <Stage {...way} /> : null}
+            {((room === 'home' && !wide) || room === 'replay' || room === 'lab') && trail.length ? <Stage {...way} /> : null}
             {tuner ? <Tuner shut={() => tune(false)} /> : null}
           </div>
         </Pool>
