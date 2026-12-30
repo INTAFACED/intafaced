@@ -1,0 +1,303 @@
+import { useEffect, useState } from 'react';
+import { Pop } from '../boxes/Pop';
+import { Icon } from '../core';
+import {
+  alike,
+  amountOf,
+  called,
+  conditionWords,
+  FLOOR_WORDS,
+  FLOORS,
+  HOW,
+  METRICS,
+  MOST,
+  NAME_LENGTH,
+  nameOf,
+  opened,
+  STARTS,
+  useScans,
+  withScan,
+  type Condition,
+  type Floor,
+  type Metric,
+  type Scan,
+  type ScannerChosen,
+  type Settled,
+} from './scans';
+import type { Span } from './scanner';
+
+export interface Tally {
+  /** How many markets the conditions are asked of. */
+  of: number;
+  match: number;
+  unknown: number;
+  /** How many meet each condition by itself. Null: of none of them is it known, which is not the same as none. */
+  each: Partial<Record<Metric, number | null>>;
+}
+interface Props {
+  set: Settled;
+  scan: string | undefined;
+  tally: Tally | null;
+  narrow: boolean;
+  take: (next: ScannerChosen) => void;
+}
+
+/** One small button in the head: what this panel is asked for, and the scans that were given a name. */
+export function ScanMenu(props: Props) {
+  const { set, scan, narrow } = props,
+    { scans } = useScans(),
+    from = scans.find((one) => one.id === scan),
+    changed = !!from && !alike(from.set, set),
+    n = set.when.length,
+    asks = n === 1 ? '1 condition' : `${n} conditions`,
+    face = from?.name ?? (n ? (narrow ? String(n) : asks) : '');
+  return (
+    <Pop
+      kind="scanPop"
+      className={'scanFace' + (face ? ' on' : '')}
+      label={
+        from
+          ? `Scan: ${from.name}${changed ? ', changed since it was saved' : ''}`
+          : n
+            ? `Scans, ${asks} not saved`
+            : 'Scans and conditions'
+      }
+      face={
+        <>
+          <Icon name="settings" size={13} />
+          {face && <span>{face}</span>}
+          {changed && <small>edited</small>}
+        </>
+      }
+    >
+      {(close) => <Choices {...props} close={close} />}
+    </Pop>
+  );
+}
+
+const parse = (typed: string): number | null => {
+  const v = typed.trim().replace('−', '-').replace(',', '.');
+  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(v)) return null;
+  const n = Number(v);
+  return Math.abs(n) <= MOST ? n : null;
+};
+function Ask({
+  of,
+  span,
+  one,
+  count,
+  put,
+}: {
+  of: Metric;
+  span: Span;
+  one: Condition | undefined;
+  count: number | null | undefined;
+  put: (next: Condition | null) => void;
+}) {
+  const how = HOW[of],
+    name = how.name(span),
+    [typed, type] = useState<string | null>(null),
+    bad = typed !== null && parse(typed) === null;
+  return (
+    <div className="ask" role="group" aria-label={name}>
+      <span>{name}</span>
+      <span className="pick">
+        <select
+          aria-label={`${name}: any, at least or at most`}
+          value={one?.way ?? ''}
+          onChange={(e) => {
+            type(null);
+            const way = e.target.value as Condition['way'] | '';
+            put(way ? { of, way, than: one?.than ?? how.first } : null);
+          }}
+        >
+          <option value="">Any</option>
+          <option value="least">At least</option>
+          <option value="most">At most</option>
+        </select>
+        <Icon name="down" size={11} />
+      </span>
+      {one && (
+        <>
+          <label className="than">
+            {how.unit === '$M' && '$'}
+            <input
+              aria-label={`${name}, ${how.unit === '$M' ? 'millions of dollars' : how.unit === '×' ? 'times its usual hour' : 'percent'}`}
+              aria-invalid={bad || undefined}
+              title={bad ? `Not a number. ${amountOf(one)} still counts` : undefined}
+              inputMode="decimal"
+              autoComplete="off"
+              value={typed ?? String(one.than)}
+              onChange={(e) => {
+                type(e.target.value);
+                const than = parse(e.target.value);
+                if (than !== null && than !== one.than) put({ ...one, than });
+              }}
+              onBlur={() => type(null)}
+            />
+            {how.unit === '$M' ? 'M' : how.unit}
+          </label>
+          <small title={count == null ? 'Not known yet' : `${count} meet this one by itself`}>{count ?? '–'}</small>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Choices({ set, scan, tally, take, close }: Props & { close: () => void }) {
+  const { scans, edit, refresh } = useScans(),
+    from = scans.find((one) => one.id === scan),
+    [name, call] = useState(from?.name ?? ''),
+    [gone, went] = useState<{ one: Scan; at: number } | null>(null),
+    [loose, warn] = useState(false);
+  // While this is open it also shows what another tab saves.
+  useEffect(refresh);
+  const wish = nameOf(name),
+    there = called(scans, wish),
+    stands = !!there && alike(there.set, set),
+    does = !there ? 'Save' : stands ? 'Saved' : there.id === scan ? 'Update' : 'Replace';
+  const ask = (next: Partial<Settled>) => take({ ...set, ...next, ...(scan ? { scan } : {}) });
+  const save = () => {
+    if (!wish || stands) return;
+    const one: Scan = { id: there?.id ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 8), name: there?.name ?? wish, set },
+      keeps = edit((all) => withScan(all, one));
+    take(opened(one));
+    if (keeps) close();
+    else warn(true);
+  };
+  return (
+    <>
+      {scans.length > 0 && (
+        <div className="scanList" role="group" aria-label="Your scans">
+          {scans.map((one) => (
+            <div key={one.id}>
+              <button
+                type="button"
+                aria-pressed={one.id === scan}
+                title={one.set.when.map((x) => conditionWords(x, one.set.span)).join(' · ') || 'No conditions'}
+                onClick={() => {
+                  take(opened(one));
+                  close();
+                }}
+              >
+                <span>{one.name}</span>
+                {one.id === scan && <Icon name="check" size={12} />}
+              </button>
+              <button
+                type="button"
+                className="tool"
+                aria-label={`Remove ${one.name}`}
+                title={`Remove ${one.name}`}
+                onClick={() => {
+                  went({ one, at: scans.indexOf(one) });
+                  edit((all) => all.filter((x) => x.id !== one.id));
+                }}
+              >
+                <Icon name="close" size={10} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {gone && (
+        <button
+          type="button"
+          className="scanBack"
+          onClick={() => {
+            edit((all) => (all.some((x) => x.id === gone.one.id) ? all : [...all.slice(0, gone.at), gone.one, ...all.slice(gone.at)]));
+            went(null);
+          }}
+        >
+          Bring back {gone.one.name}
+        </button>
+      )}
+      <div className="scanStart" role="group" aria-label="Start from">
+        <small>Start</small>
+        {STARTS.map((one) => (
+          <button
+            key={one.name}
+            type="button"
+            title={one.set.when.map((x) => conditionWords(x, one.set.span)).join(' · ')}
+            onClick={() => {
+              take(one.set);
+              call(one.name);
+            }}
+          >
+            {one.name}
+          </button>
+        ))}
+      </div>
+      <div className="asks">
+        {set.which !== 'list' && set.which !== 'held' && (
+          <div className="ask">
+            <span>24h volume</span>
+            <span className="pick">
+              <select aria-label="24h volume, at least" value={set.floor} onChange={(e) => ask({ floor: Number(e.target.value) as Floor })}>
+                {FLOORS.map((one, i) => (
+                  <option key={one} value={one}>
+                    {one ? FLOOR_WORDS[i] : 'Any'}
+                  </option>
+                ))}
+              </select>
+              <Icon name="down" size={11} />
+            </span>
+          </div>
+        )}
+        {METRICS.map((of) => (
+          <Ask
+            key={of}
+            of={of}
+            span={set.span}
+            one={set.when.find((x) => x.of === of)}
+            count={tally?.each[of]}
+            put={(next) => ask({ when: [...set.when.filter((x) => x.of !== of), ...(next ? [next] : [])] })}
+          />
+        ))}
+      </div>
+      <div className="scanSum">
+        <small>
+          {tally && set.when.length
+            ? `${tally.match} of ${tally.of} match${tally.unknown ? ` · ${tally.unknown} unknown` : ''}`
+            : 'No conditions'}
+        </small>
+        {(set.when.length > 0 || scan) && (
+          <button
+            type="button"
+            onClick={() => {
+              take({});
+              call('');
+            }}
+          >
+            Clear
+          </button>
+        )}
+      </div>
+      <form
+        className="scanSave"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <div className="field">
+          <input
+            aria-label="Name of this scan"
+            placeholder="Name this scan"
+            maxLength={NAME_LENGTH}
+            autoComplete="off"
+            value={name}
+            onChange={(e) => call(e.target.value)}
+          />
+        </div>
+        <button type="submit" disabled={!wish || stands}>
+          {does}
+        </button>
+      </form>
+      {loose && (
+        <small role="status" className="warn">
+          This browser keeps nothing, so the scan is gone when you leave the page.
+        </small>
+      )}
+    </>
+  );
+}

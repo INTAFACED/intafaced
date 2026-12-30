@@ -1,0 +1,293 @@
+import type { CowOrderWire, OrderTerms, OrderView, Step } from '@intafaced/onchain-desk-contract';
+import { hexOf } from '@intafaced/feature-kit';
+import { encodeFunctionData, getAddress, recoverAddress, size, toHex, type Address, type Hex } from 'viem';
+import type { App } from '../app.js';
+import { lower, type Block } from '../chain/chain.js';
+import { COW, type Token } from '../chain/network.js';
+import { SETTLEMENT_ABI, TOKEN_ABI } from '../cow/abi.js';
+import { cancellationDigest, cancellationToSign, orderAppData, orderDigest, orderToSign, orderUid } from '../cow/order.js';
+import { Refusal, stillCounting, Unsure } from '../errors.js';
+import { toUnits, wire } from '../money.js';
+import { stopPoint } from '../stop-point.js';
+import { transact, type Db } from '../store/db.js';
+import { orderViews } from '../store/views.js';
+import { marketValue, pairOf, refuseOffMarket, type Pair } from './market.js';
+
+/** CoW's own limits: https://github.com/cowprotocol/services, `order_validation.rs`. */
+const LONGEST = 31_536_000;
+const SHORTEST = 60;
+const MOST_OPEN = 10;
+/** An approval this large was given without a limit, by another app. It is ours to show and to end, not to make smaller on the way. */
+export const NO_LIMIT = 1n << 255n;
+/** Up to this long it is a swap at today's price; longer, it is a limit order. */
+const SWAP_SECONDS = 1_800;
+
+/** A wallet that is a contract signs in another way. An ordinary wallet that lent its address some code (EIP-7702) does not. */
+async function refuseContract(app: App, wallet: Address): Promise<void> {
+  const code = await app.chain.code(wallet);
+  if (code !== undefined && code !== '0x' && !code.startsWith('0xef0100'))
+    throw new Refusal('onchain_desk.contract_wallet', 'Swap and limit orders need an ordinary wallet; this one is a contract.');
+}
+
+const openOrders = async (
+  db: Db,
+  wallet: Address,
+): Promise<{ uid: Hex; sell_token: Address; sell_units: string; valid_to: bigint }[]> => db`
+  SELECT o.uid, o.sell_token, o.sell_units::text AS sell_units, o.valid_to FROM signed_orders o
+  WHERE o.wallet = ${wallet} AND o.state IN ('stored', 'open', 'cancelling')
+    AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.uid = o.uid) AND NOT EXISTS (SELECT 1 FROM invalidated i WHERE i.uid = o.uid)`;
+
+/** What the open swap and limit orders of a wallet can still take of one token. */
+export async function neededForOrders(
+  db: Db,
+  { wallet, token, now, closed }: { wallet: Address; token: Token; now: bigint; closed: ReadonlySet<string> },
+): Promise<bigint> {
+  const open = await openOrders(db, wallet);
+  return needs(
+    open.filter((o) => o.valid_to >= now && !closed.has(o.uid)),
+    token,
+  );
+}
+export const needs = (open: readonly { sell_token: Address; sell_units: string }[], token: Token): bigint =>
+  open.filter((o) => o.sell_token === lower(token.address)).reduce((sum, o) => sum + BigInt(o.sell_units), 0n);
+
+/** What the person reads before they sign, and what the order then holds: both are made from the same numbers. */
+export const termsOf = (
+  app: App,
+  { sell, buy }: Pair,
+  order: { sells: bigint; atLeast: bigint; endsAt: number; steps: readonly Step[] },
+): OrderTerms => ({
+  sellToken: sell.address,
+  buyToken: buy.address,
+  sells: wire(sell, order.sells),
+  atLeast: wire(buy, order.atLeast),
+  endsAt: order.endsAt,
+  feeBps: app.settings.fee.bps,
+  transactions: order.steps.length,
+  guaranteed: false,
+});
+
+/** An approval replaces the one before it, so it is worked out for the one we saw. The page looks once more just before it is sent. */
+export const approvalStep = (
+  token: Token,
+  { wallet, spender, now, units, label }: { wallet: Address; spender: Address; now: bigint; units: bigint; label: string },
+): Step => ({
+  label,
+  to: token.address,
+  data: encodeFunctionData({ abi: TOKEN_ABI, functionName: 'approve', args: [spender, units] }),
+  value: '0',
+  onlyIf: {
+    to: token.address,
+    data: encodeFunctionData({ abi: TOKEN_ABI, functionName: 'allowance', args: [wallet, spender] }),
+    result: toHex(now, { size: 32 }),
+  },
+});
+
+/** The orders that can trade now, as the contract says at this block. What we have counted may be a few blocks behind. */
+export async function openNow(app: App, wallet: Address, head: Block) {
+  const open = (await openOrders(app.sql, wallet)).filter((o) => o.valid_to >= head.time);
+  const filled = await Promise.all(open.map((o) => app.chain.filled(o.uid, head.hash)));
+  return open.filter((_, i) => filled[i]?.at === 'nothing');
+}
+
+const tooMany = () => new Refusal('onchain_desk.too_many_orders', `CoW allows ${MOST_OPEN} open orders for each wallet. Cancel one first.`);
+
+export async function draftOrder(
+  app: App,
+  input: {
+    wallet: Address;
+    sellToken: string;
+    buyToken: string;
+    sellAmount: string;
+    atLeast: string;
+    validForSeconds: number;
+    after?: number | undefined;
+  },
+) {
+  const pair = pairOf(input.sellToken, input.buyToken);
+  const { sell, buy } = pair;
+  const wallet = lower(input.wallet);
+  const sellUnits = toUnits(sell, input.sellAmount);
+  const buyUnits = toUnits(buy, input.atLeast);
+  await refuseContract(app, wallet);
+  const head = await app.chain.current();
+  // The customer's own node may be ahead of ours.
+  if (head.number < BigInt(input.after ?? 0)) throw stillCounting();
+  const { time } = head;
+  refuseOffMarket(app, {
+    pair,
+    market: await marketValue(app, { pair, sellUnits, block: head }),
+    units: buyUnits,
+    what: 'Your lowest price',
+  });
+  const balance = await app.chain.balance(sell.address, wallet, head.hash);
+  if (balance < sellUnits)
+    throw new Refusal('onchain_desk.insufficient_balance', `This wallet holds ${wire(sell, balance)} ${sell.symbol}.`);
+  const open = await openNow(app, wallet, head);
+  if (open.length >= MOST_OPEN) throw tooMany();
+
+  const order: CowOrderWire = {
+    sellToken: sell.address,
+    buyToken: buy.address,
+    receiver: getAddress(wallet),
+    sellAmount: sellUnits.toString(),
+    buyAmount: buyUnits.toString(),
+    validTo: Number(time) + input.validForSeconds,
+    appData: orderAppData(app.settings.fee).hash,
+    feeAmount: '0',
+    kind: 'sell',
+    partiallyFillable: false,
+    sellTokenBalance: 'erc20',
+    buyTokenBalance: 'erc20',
+  };
+  const needed = needs(open, sell) + sellUnits;
+  const steps: Step[] = [];
+  const allowed = await app.chain.allowance(sell.address, { owner: wallet, spender: COW.vaultRelayer.address }, head.hash);
+  if (allowed !== needed && allowed < NO_LIMIT) {
+    const label = `Allow CoW Protocol to take ${wire(sell, needed)} ${sell.symbol} for your open orders, and no more`;
+    steps.push(approvalStep(sell, { wallet, spender: COW.vaultRelayer.address, now: allowed, units: needed, label }));
+  }
+  return {
+    uid: orderUid(order, wallet),
+    terms: termsOf(app, pair, { sells: sellUnits, atLeast: buyUnits, endsAt: order.validTo, steps }),
+    order,
+    typedData: orderToSign(order),
+    steps,
+  };
+}
+
+async function signer(digest: Hex, signature: Hex): Promise<Address | null> {
+  // CoW takes 65 bytes and the two classic values at the end.
+  if (size(signature) !== 65 || !/(1b|1c)$/i.test(signature)) return null;
+  return recoverAddress({ hash: digest, signature }).then(
+    (by) => lower(by),
+    () => null,
+  );
+}
+
+/** Everything is checked again here: what comes back need not be what we drafted. */
+export async function submitOrder(app: App, input: { wallet: Address; order: CowOrderWire; signature: Hex }): Promise<OrderView> {
+  const { order, signature } = input;
+  const wallet = lower(input.wallet);
+  const pair = pairOf(order.sellToken, order.buyToken);
+  if ((await signer(orderDigest(order), signature)) !== wallet)
+    throw new Refusal('onchain_desk.signature_invalid', 'The signature is not from this wallet, or not for this order.');
+  const uid = orderUid(order, wallet);
+  const [known] = await app.sql`SELECT 1 FROM signed_orders WHERE uid = ${uid}`;
+  if (known) return readOrder(app, uid);
+  return whileAsked(app, uid, () => takeOrder(app, { wallet, pair, order, signature, uid }));
+}
+
+/** Orders that somebody is waiting for an answer about, each with how many times it was sent at once. */
+const taking = new Map<string, number>();
+export const isTaken = (uid: string): boolean => taking.has(uid);
+async function whileAsked(app: App, uid: string, work: () => Promise<OrderView>): Promise<OrderView> {
+  taking.set(uid, (taking.get(uid) ?? 0) + 1);
+  try {
+    return await work();
+  } catch (err) {
+    // "No" to one copy is the truth about the order only when no other copy is under way or got through.
+    if ((taking.get(uid) ?? 0) > 1) throw new Unsure(err);
+    const here = await app.sql`SELECT 1 FROM signed_orders WHERE uid = ${uid}`.catch(() => null);
+    if (here === null) throw new Unsure(err);
+    if (here.length === 0) throw err;
+    return await readOrder(app, uid);
+  } finally {
+    const left = (taking.get(uid) ?? 1) - 1;
+    if (left > 0) taking.set(uid, left);
+    else taking.delete(uid);
+  }
+}
+
+async function takeOrder(
+  app: App,
+  { wallet, pair, order, signature, uid }: { wallet: Address; pair: Pair; order: CowOrderWire; signature: Hex; uid: Hex },
+): Promise<OrderView> {
+  const { document, hash } = orderAppData(app.settings.fee);
+  if (lower(order.appData) !== hash || lower(order.receiver) !== wallet || order.feeAmount !== '0')
+    throw new Refusal('onchain_desk.not_our_order', 'This order was not made by this desk, or its fee has changed since. Start again.');
+  const sellUnits = BigInt(order.sellAmount);
+  const buyUnits = BigInt(order.buyAmount);
+  toUnits(pair.sell, wire(pair.sell, sellUnits));
+  toUnits(pair.buy, wire(pair.buy, buyUnits));
+  await refuseContract(app, wallet);
+  const head = await app.chain.current();
+  const { time } = head;
+  const left = order.validTo - Number(time);
+  if (left < SHORTEST || left > LONGEST)
+    throw new Refusal('onchain_desk.validity_refused', 'The order has run out, or lasts longer than a year. Start again.');
+  refuseOffMarket(app, {
+    pair,
+    market: await marketValue(app, { pair, sellUnits, block: head }),
+    units: buyUnits,
+    what: 'Your lowest price',
+  });
+  const [balance, allowance] = await Promise.all([
+    app.chain.balance(pair.sell.address, wallet),
+    app.chain.allowance(pair.sell.address, { owner: wallet, spender: COW.vaultRelayer.address }),
+  ]);
+  if (balance < sellUnits)
+    throw new Refusal('onchain_desk.insufficient_balance', `This wallet holds ${wire(pair.sell, balance)} ${pair.sell.symbol}.`);
+  if (allowance < sellUnits)
+    throw new Refusal(
+      'onchain_desk.not_approved',
+      `CoW Protocol may not take ${wire(pair.sell, sellUnits)} ${pair.sell.symbol} yet. Send the approval first.`,
+    );
+
+  await transact(app.sql, async (tx) => {
+    // One wallet at a time, or two orders sent at once could both be the tenth.
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`onchain_desk:${wallet}`}, 0))`;
+    // The same order may have come a moment ago, and then it is one of those that count.
+    const [here] = await tx`SELECT 1 FROM signed_orders WHERE uid = ${uid}`;
+    if (here) return;
+    if ((await openOrders(tx, wallet)).length >= MOST_OPEN) throw tooMany();
+    await tx`INSERT INTO app_data (hash, document) VALUES (${hash}, ${document}) ON CONFLICT DO NOTHING`;
+    await tx`
+      INSERT INTO signed_orders (uid, wallet, kind, sell_token, buy_token, sell_units, buy_units, valid_to, app_data, signature)
+      VALUES (${uid}, ${wallet}, ${left <= SWAP_SECONDS ? 'swap' : 'limit'}, ${lower(pair.sell.address)}, ${lower(pair.buy.address)},
+              ${order.sellAmount}, ${order.buyAmount}, ${order.validTo}, ${hash}, ${lower(signature)})
+      ON CONFLICT DO NOTHING`;
+  });
+  stopPoint('order.stored');
+  return readOrder(app, uid);
+}
+
+export async function readOrder(app: App, uid: string): Promise<OrderView> {
+  const [view] = await orderViews(app, { uid: lower(uid) });
+  if (view === undefined) throw new Refusal('onchain_desk.order_not_found', 'There is no such order here.');
+  return view;
+}
+
+const CLOSED: readonly OrderView['state'][] = ['filled', 'cancelled', 'expired', 'refused'];
+async function openOrder(app: App, uid: string): Promise<OrderView> {
+  const order = await readOrder(app, uid);
+  if (CLOSED.includes(order.state)) throw new Refusal('onchain_desk.order_closed', `This order is ${order.state} already.`);
+  return order;
+}
+
+export async function cancellation(app: App, id: string) {
+  // One that CoW was only told to drop can still be ruled out for good.
+  const asked = await readOrder(app, id);
+  const { uid } = asked.mayStillTrade ? asked : await openOrder(app, id);
+  return {
+    typedData: cancellationToSign(hexOf(uid)),
+    onChain: {
+      label: 'Make this order impossible on the chain. This is the only cancellation that nobody can be too late for',
+      to: COW.settlement.address,
+      data: encodeFunctionData({ abi: SETTLEMENT_ABI, functionName: 'invalidateOrder', args: [hexOf(uid)] }),
+      value: '0' as const,
+      onlyIf: null,
+    },
+  };
+}
+
+export async function cancelOrder(app: App, id: string, signature: Hex): Promise<OrderView> {
+  const order = await openOrder(app, id);
+  if ((await signer(cancellationDigest(hexOf(order.uid)), signature)) !== lower(order.wallet))
+    throw new Refusal('onchain_desk.signature_invalid', 'The signature is not from the wallet that owns this order.');
+  await app.sql`
+    UPDATE signed_orders SET state = 'cancelling', cancel_signature = ${lower(signature)}, next_try_at = now(), attempts = 0, not_found = 0
+    WHERE uid = ${order.uid} AND state IN ('stored', 'open')`;
+  stopPoint('cancel.stored');
+  return readOrder(app, order.uid);
+}

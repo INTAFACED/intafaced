@@ -1,0 +1,124 @@
+import { FORMAT, type DraftRequest, type Problem, type Settings, type Strategy } from '@intafaced/strategy-lab-contract';
+import { canonical, checkedStrategy, strategyHash } from '../format/check.js';
+import { readBack } from '../format/read-back.js';
+import { Refusal } from '../refusal.js';
+import { readPine } from './pine.js';
+import { readWords } from './words.js';
+
+export interface Draft {
+  readonly strategy: Strategy;
+  readonly readBack: string[];
+  readonly notes: Problem[];
+  readonly hash: string;
+}
+
+const NEEDED: readonly [keyof Settings, string][] = [
+  ['coin', 'the market, as "BTC"'],
+  ['interval', 'the candle length, as "on the 1 hour chart"'],
+  ['size', 'the size of a trade, as "$200 per trade" or "50% of my money"'],
+  ['stopPercent', 'the stop, as "a 3% stop". The lab tests no trade without one'],
+];
+const NAMES: Record<keyof Settings, string> = {
+  coin: 'market',
+  interval: 'candle length',
+  size: 'size',
+  stopPercent: 'stop',
+  takeProfitPercent: 'target',
+};
+
+const KEYS = ['coin', 'interval', 'size', 'stopPercent', 'takeProfitPercent'] as const satisfies readonly (keyof Settings)[];
+
+/** What the text says and what the form says, together. Where both speak they must agree. */
+function settled(text: Settings, form: Settings): Settings {
+  for (const key of KEYS) {
+    if (text[key] !== undefined && form[key] !== undefined && canonical(text[key]) !== canonical(form[key])) {
+      const show = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v));
+      throw new Refusal(
+        'lab.contradiction',
+        `the ${NAMES[key]} is ${show(text[key])} in the text and ${show(form[key])} in the settings. Change one of them`,
+      );
+    }
+  }
+  const all = { ...form, ...text };
+  const missing = NEEDED.filter(([key]) => all[key] === undefined).map(([, what]) => ({ line: null, text: '', why: `say ${what}` }));
+  if (missing.length > 0)
+    throw new Refusal(
+      'lab.incomplete',
+      `something is missing, and the lab does not fill it in: ${missing.map((m) => m.why).join('; ')}`,
+      missing,
+    );
+  return all;
+}
+
+function refuseFirst(problems: readonly Problem[]): void {
+  const [first] = problems;
+  if (first === undefined) return;
+  const where = first.line === null ? '' : `line ${first.line}: `;
+  throw new Refusal('lab.not_understood', `${where}${first.why}${first.text === '' ? '' : ` ("${first.text}")`}`, problems);
+}
+
+/** From any way in to the strict format. Only checks and translates: nothing here runs a strategy. */
+export function draftFrom(request: DraftRequest): Draft {
+  try {
+    return translated(request);
+  } catch (error) {
+    // Thousands of brackets inside each other. Nobody writes that, so it is not worth a parser that can.
+    if (error instanceof RangeError) throw new Refusal('lab.not_understood', 'this is nested too deeply');
+    throw error;
+  }
+}
+
+function translated(request: DraftRequest): Draft {
+  const form = request.settings ?? {};
+  let signal: unknown;
+  let settings: Settings;
+  let notes: Problem[] = [];
+  let name = request.name;
+  if (request.from === 'format') {
+    let value: unknown;
+    try {
+      value = JSON.parse(request.text);
+    } catch {
+      throw new Refusal('lab.format_invalid', 'this is not JSON');
+    }
+    return finish(checkedStrategy(value), []);
+  }
+  if (request.from === 'code') {
+    signal = { kind: 'code', language: 'javascript', source: request.text.replaceAll('\r\n', '\n'), inputs: [] };
+    settings = settled({}, form);
+  } else {
+    const read = request.from === 'pine' ? readPine(request.text) : readWords(request.text, form);
+    refuseFirst(read.problems);
+    if (read.rules === null)
+      throw new Refusal(
+        'lab.incomplete',
+        'it does not say when to buy or to sell short, as "buy when the 20 EMA crosses above the 50 EMA"',
+      );
+    signal = read.rules;
+    settings = settled(read.settings, form);
+    notes = read.notes;
+    if (name === undefined && 'name' in read && typeof read.name === 'string') name = read.name;
+  }
+  name ??= `${settings.coin} ${settings.interval} from ${request.from}`;
+  const { coin, interval, size, stopPercent, takeProfitPercent } = settings;
+  return finish(
+    checkedStrategy({
+      format: FORMAT,
+      name,
+      coin,
+      interval,
+      signal,
+      size,
+      stopPercent,
+      ...(takeProfitPercent === undefined ? {} : { takeProfitPercent }),
+    }),
+    notes,
+  );
+}
+
+const finish = (strategy: Strategy, notes: Problem[]): Draft => ({
+  strategy,
+  readBack: readBack(strategy),
+  notes,
+  hash: strategyHash(strategy),
+});

@@ -12,7 +12,7 @@ import type { Reading } from '../services';
 import { derive, type Store } from '../store';
 import { createPay, idOf, type PayDeps, type Waiting } from './index';
 import { itemsOf } from './items';
-import { linkUrl, readLink, watchPayLinks } from './link';
+import { cameLink, forgetLink, linkUrl, readLink, watchPayLinks } from './link';
 
 const ME = '0x1111111111111111111111111111111111111111',
   SIG = `0x${'11'.repeat(65)}`,
@@ -425,7 +425,7 @@ describe('a link', () => {
   const secret = `0x${'ab'.repeat(32)}` as const;
   it('leaves the address at once, and its secret goes to nobody', async () => {
     history.replaceState(null, '', new URL(linkUrl(location.origin, linkForMe.code, secret)).pathname + `#pay=${linkForMe.code}.${secret}`);
-    watchPayLinks();
+    watchPayLinks(box<string | null | undefined>('sam'))();
     expect(location.href).not.toContain('ab'.repeat(8));
     expect(readLink(`${linkForMe.code}.0x12`)).toBeNull();
     const s = stand((c) =>
@@ -435,5 +435,75 @@ describe('a link', () => {
     const [id, made] = Object.entries(known(s.secrets.read()))[0]!;
     expect(id).toBe(s.calls[0]!.body['id']);
     expect(JSON.stringify(s.calls)).not.toContain(made.slice(2));
+  });
+
+  /** This page with the link in its address. Undefined: nobody has said yet who is signed in. */
+  const open = (first: string | null | undefined) => {
+    const who = box(first);
+    location.hash = `#pay=${linkForMe.code}.${secret}`;
+    return { who, stop: watchPayLinks(who) };
+  };
+  const left = (): string => JSON.stringify([{ ...sessionStorage }, { ...localStorage }]);
+
+  // Catches: on a laptop that two people use, the next one in this tab being offered the money of a link that the one before had opened.
+  it('is theirs once somebody signed in has seen it, and goes with their sign-out', () => {
+    const { who, stop } = open('sam');
+    expect(cameLink.read()?.secret).toBe(secret);
+    who.set(null);
+    expect(cameLink.read()).toBeNull();
+    expect(left()).not.toContain('ab'.repeat(8));
+    who.set('kim');
+    expect(cameLink.read()).toBeNull();
+    stop();
+  });
+  it('never shows it to somebody else who comes without a sign-out in between, not for one read', () => {
+    const { who, stop } = open('sam'),
+      seen: unknown[] = [];
+    const off = derive((get) => [get(who), get(cameLink)?.secret ?? null] as const);
+    const end = off.watch(() => seen.push(off.read()));
+    who.set('kim');
+    expect(seen.filter((x) => (x as readonly unknown[])[0] === 'kim' && (x as readonly unknown[])[1] !== null)).toEqual([]);
+    expect(cameLink.read()).toBeNull();
+    expect(left()).not.toContain('ab'.repeat(8));
+    end();
+    stop();
+  });
+
+  // Catches: a link that is lost to whoever has to sign in first, or to a reload while the app still asks who they are.
+  it('stays for whoever opens it signed out and signs in then, also over a reload', () => {
+    const first = open(null);
+    expect(cameLink.read()?.secret).toBe(secret);
+    first.stop();
+    const who = box<string | null | undefined>(undefined);
+    let stop = watchPayLinks(who);
+    expect(cameLink.read()?.secret).toBe(secret);
+    who.set('sam');
+    expect(cameLink.read()?.secret).toBe(secret);
+    stop();
+    who.set(undefined);
+    stop = watchPayLinks(who);
+    expect(cameLink.read(), 'shown before anybody said who this is').toBeNull();
+    who.set('sam');
+    expect(cameLink.read()?.secret).toBe(secret);
+    stop();
+    stop = watchPayLinks(box<string | null | undefined>('kim'));
+    expect(cameLink.read()).toBeNull();
+    expect(left()).not.toContain('ab'.repeat(8));
+    stop();
+    forgetLink();
+  });
+
+  // Catches: the key of a link that somebody made and nobody has collected yet, left behind in the browser after they signed out.
+  it('leaves no key of a link that was made here to the next person', () => {
+    localStorage.setItem('intafaced.next.sam.pay-links', JSON.stringify({ one: secret }));
+    localStorage.setItem('intafaced.next.sam.wallet', '"mine"');
+    const who = box<string | null | undefined>(undefined),
+      stop = watchPayLinks(who);
+    who.set('sam');
+    expect(localStorage.getItem('intafaced.next.sam.pay-links')).toContain(secret);
+    who.set(null);
+    expect(left()).not.toContain('ab'.repeat(8));
+    expect(localStorage.getItem('intafaced.next.sam.wallet')).toBe('"mine"');
+    stop();
   });
 });

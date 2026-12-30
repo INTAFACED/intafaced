@@ -84,6 +84,7 @@ import {
   madeWallet,
   owner,
   read,
+  signIn,
   statusRead,
   userId,
   venue,
@@ -1057,11 +1058,17 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
   if (visitor) beginAsVisitor();
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
-  watchPayLinks();
+  const payLinks = watchPayLinks(
+    derive((get) => {
+      const { session, restoring, restoreFailed } = get(signIn);
+      return session?.userId ?? (restoring || restoreFailed ? undefined : null);
+    }),
+  );
   // An address that opens somebody's account needs all of it: asked for only once that room stands, its answers would come a file later.
   if (!visitor && ['account', 'alerts'].includes(visitAt(location).room))
     for (const one of [person, around, acts]) void one.get().catch(() => undefined);
   const stops = [
+    payLinks,
     remember(),
     lastPicture.start(),
     startCandlesKept(),

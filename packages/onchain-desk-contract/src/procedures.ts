@@ -11,6 +11,7 @@ import {
   linkedSchema,
   orderSchema,
   orderUidSchema,
+  outcomeSchema,
   quoteSchema,
   stepSchema,
   termsSchema,
@@ -237,6 +238,22 @@ export const ORDERS_SUBMIT = defineProcedure({
     },
     { verdict: 'refuse', input: { wallet: WALLET, signature: SIGNATURE } },
   ],
+});
+
+/**
+ * "What happened with this key?", for when an answer got lost on its way. The key is the `uid` or `planId` of the draft. Asking changes nothing,
+ * and the same signed order sent again is the same order.
+ */
+export const OUTCOME_READ = defineProcedure({
+  name: 'onchain_desk.outcomes.read',
+  service,
+  transport: 'http',
+  method: 'GET',
+  path: '/v1/wallets/:wallet/outcomes/:key',
+  params: z.object({ wallet: z.string(), key: z.string() }),
+  access,
+  refusals: { ...BUSY, ...OWN, 'onchain_desk.key_invalid': 'BAD_REQUEST' },
+  output: outcomeSchema,
 });
 
 export const ORDER_READ = defineProcedure({

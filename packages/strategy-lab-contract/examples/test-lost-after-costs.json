@@ -106,7 +106,8 @@
         "says": "No entry was more than 1% of what traded in its candle."
       }
     ],
-    "luckIn100": null
+    "luckIn100": null,
+    "realCosts": true
   },
   "loss": {
     "says": [

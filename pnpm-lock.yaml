@@ -1449,6 +1449,64 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  services/svc-onchain-desk:
+    dependencies:
+      '@intafaced/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@intafaced/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../../packages/money-math
+      '@intafaced/onchain-desk-contract':
+        specifier: workspace:*
+        version: link:../../packages/onchain-desk-contract
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
+      postgres:
+        specifier: ^4.4.0
+        version: 4.4.0
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@intafaced/feature-test-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-test-kit
+      '@intafaced/onchain-desk-solidity':
+        specifier: workspace:*
+        version: link:../../packages/onchain-desk-solidity
+      '@intafaced/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.16
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   services/svc-ops:
     dependencies:
       '@intafaced/auth':
@@ -1729,6 +1787,61 @@ importers:
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  services/svc-strategy-lab:
+    dependencies:
+      '@intafaced/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@intafaced/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../../packages/money-math
+      '@intafaced/strategy-lab-contract':
+        specifier: workspace:*
+        version: link:../../packages/strategy-lab-contract
+      '@jitl/quickjs-wasmfile-release-sync':
+        specifier: 0.32.0
+        version: 0.32.0
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
+      postgres:
+        specifier: 4.4.0
+        version: 4.4.0
+      quickjs-emscripten-core:
+        specifier: 0.32.0
+        version: 0.32.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@intafaced/feature-test-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-test-kit
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.16
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -2689,6 +2802,12 @@ packages:
 
   '@isaacs/nonrecursive-glob-match@1.1.14':
     resolution: {integrity: sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==}
+
+  '@jitl/quickjs-ffi-types@0.32.0':
+    resolution: {integrity: sha512-v9T+GQpmk43VDJ7d72sf0Nexhk+ArvtUihW27dy7lqAl0zBObFKtSBBIm5RBjwIhE8VwsPPm9PNuvPvNqLWUEg==}
+
+  '@jitl/quickjs-wasmfile-release-sync@0.32.0':
+    resolution: {integrity: sha512-BKNDI/TPBfGlLNGYpLrhcDGXmIk4xHm4MRAisOBnOzpXVn9HZWsfmMAc9WMBrAHjvvds6HOikKeaOBKdPdpVrg==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -5651,6 +5770,9 @@ packages:
   quick-format-unescaped@4.0.4:
     resolution: {integrity: sha512-tYC1Q1hgyRuHgloV/YXs2w15unPVh8qfu/qCTfhTYamaw7fyhumKa2yGpdSo87vY32rIclj+4fWYQXUMs9EHvg==}
 
+  quickjs-emscripten-core@0.32.0:
+    resolution: {integrity: sha512-QFnPfjFey8EqknSrSxe1hZrf1/8z7/6s1QzGOmKo6++02r7QRRX7ZoyNaZh7JuVjWsVW87KnQrbZqnHkOAzUyg==}
+
   re2js@2.11.0:
     resolution: {integrity: sha512-AUEYOZh80ndDTsO4lge/I158J/3DPdBMyl1Al7v01bRbLfbrmTAYY+QzJaNNhNosEyyl0JsPw6aXL/TOCrru0Q==}
     engines: {node: '>=20.0.0'}
@@ -6970,6 +7092,12 @@ snapshots:
       - supports-color
 
   '@isaacs/nonrecursive-glob-match@1.1.14': {}
+
+  '@jitl/quickjs-ffi-types@0.32.0': {}
+
+  '@jitl/quickjs-wasmfile-release-sync@0.32.0':
+    dependencies:
+      '@jitl/quickjs-ffi-types': 0.32.0
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -9611,6 +9739,10 @@ snapshots:
   pvutils@1.2.0: {}
 
   quick-format-unescaped@4.0.4: {}
+
+  quickjs-emscripten-core@0.32.0:
+    dependencies:
+      '@jitl/quickjs-ffi-types': 0.32.0
 
   re2js@2.11.0: {}
 

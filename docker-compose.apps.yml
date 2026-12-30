@@ -1040,6 +1040,25 @@ services:
     depends_on:
       <<: *needs-schema
 
+  # Orders from a person's own wallet, filled by CoW Protocol on its test network. No money and no key here. Its node, our fee and the block to
+  # begin at are in .env.d/svc-onchain-desk.env.
+  # OFF BY DEFAULT: it starts only under `--profile onchain-desk`. Without its settings it refuses to start and names the missing one.
+  svc-onchain-desk:
+    <<: *app
+    container_name: intafaced-svc-onchain-desk
+    profiles: ['onchain-desk']
+    command: ['node', 'services/svc-onchain-desk/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-onchain-desk.env', required: false }]
+    environment:
+      <<: [*service-env, *edge-verify]
+      SERVICE_NAME: svc-onchain-desk
+      HTTP_PORT: '4039'
+      DATABASE_URL: postgres://svc_onchain_desk:${SVC_ONCHAIN_DESK_DB_PASSWORD:-svc_onchain_desk}@postgres:5432/intafaced
+    expose: ['4039']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+
   # Leaders of trading groups get a part of the app fee on their members' trades, from the exchange itself, on its test network. No money and no
   # key here. Its share of the exchange's limit, the fee and the shares are in .env.d/svc-partner-desk.env.
   # OFF BY DEFAULT: it starts only under `--profile partner-desk`, and it refuses APP_ENV=prod.

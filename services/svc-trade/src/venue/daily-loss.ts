@@ -46,7 +46,7 @@ export class DayUnreadError extends Error {
 }
 
 type DayFill = FillResultInput & Pick<UserVenueFill, 'side' | 'amount' | 'filledAt' | 'positionBefore'>;
-type DayPosition = Pick<UserVenuePosition, 'symbol' | 'side' | 'size' | 'markPrice' | 'unrealisedPnl'>;
+export type DayPosition = Pick<UserVenuePosition, 'symbol' | 'side' | 'size' | 'markPrice' | 'unrealisedPnl'>;
 
 /** External: Hyperliquid names the money on its perpetuals side after that side (`USDC-PERP`, also what funding is paid in). It is the same coin. */
 const coinOf = (asset: string): string => asset.replace(/-PERP$/, '');
@@ -78,8 +78,9 @@ function openResult(positions: readonly DayPosition[], carried: ReadonlyMap<stri
 }
 
 /** For the same committed practice account on the same day, only the open part can move. Keep no fill history. */
-function lossAtMarks(fixed: Amount, carried: ReadonlyMap<string, Amount>) {
-  return (positions: readonly DayPosition[]) => lossOf(add(fixed, openResult(positions, carried)));
+function atMarks(fixed: Amount, carried: ReadonlyMap<string, Amount>) {
+  const resultAt = (positions: readonly DayPosition[]) => add(fixed, openResult(positions, carried));
+  return { resultAt, lossAt: (positions: readonly DayPosition[]) => lossOf(resultAt(positions)) };
 }
 
 /**
@@ -181,12 +182,13 @@ export class DayCounter {
         made?.openResult === undefined
           ? dayResultOf({ ...day, atStart, priceAtStart: await this.pricesAt(venue, atStart.keys(), { from, step: made ? '1m' : '1h' }) })
           : minus(dayResultOf({ ...day, atStart: new Map(), priceAtStart: new Map() }), made.openResult);
-      const asOf = new Date(Math.min(positions.asOf.getTime(), fills.asOf.getTime()));
+      // The sum is as old as the oldest part of it.
+      const asOf = new Date(Math.min(...[positions, fills, funding, ...(copied ? [copied] : [])].map((part) => part.asOf.getTime())));
       const dayRead = { result, loss: lossOf(result), asOf, from };
       const carried = made?.openResult === undefined ? atStart : new Map<string, Amount>();
       return {
         ...dayRead,
-        ...(practicePositions && { lossAt: lossAtMarks(minus(result, openResult(positions.value, carried)), carried) }),
+        ...(practicePositions && atMarks(minus(result, openResult(positions.value, carried)), carried)),
       };
     }
   }
