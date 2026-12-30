@@ -1,41 +1,36 @@
-// The books, once more from every single trade, in whole units of the smallest digit.
+// The first run beside its test, then a second one with smaller orders, on the same machine.
 const G = globalThis.__proof;
-const units = (x) => {
-  const [, minus, whole, rest = ''] = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(x));
-  const n = BigInt(whole) * 10n ** 18n + BigInt(rest.padEnd(18, '0').slice(0, 18));
-  return minus ? -n : n;
+G.fresh = async () => {
+  delete G.bearer;
+  page.on('request', (r) => { const b = r.headers().authorization; if (b?.startsWith('Bearer ')) G.bearer = b; });
+  await page.reload();
+  for (let n = 0; n < 40 && !G.bearer; n += 1) await G.wait(1000);
 };
-const text = (n) => {
-  const m = n < 0n ? -n : n;
-  return `${n < 0n ? '-' : ''}${m / 10n ** 18n}.${String(m % 10n ** 18n).padStart(18, '0')}`;
-};
-const ONE = 10n ** 18n;
-const [fills, positions, orders, summary, funding] = await Promise.all([
-  G.exchange('/fills', { account: G.of, since: '1970-01-01T00:00:00.000Z' }),
-  G.exchange('/positions', { account: G.of }),
-  G.exchange('/open-orders', { account: G.of }),
-  G.exchange('/account-summary', { account: G.of }),
-  G.exchange('/funding-payments', { account: G.of, since: '1970-01-01T00:00:00.000Z' }).catch((e) => e.message),
-]);
-print('positions', positions.length, 'orders', orders.length, 'fills', fills.length, 'funding', JSON.stringify(funding).slice(0, 300));
-let money = units('3000');
-let fees = 0n;
-let size = 0n;
-for (const f of fills) {
-  const flow = (units(f.price) * units(f.amount)) / ONE;
-  const signed = f.side === 'buy' ? 1n : -1n;
-  money -= signed * flow + units(f.venueFee) + units(f.builderFee ?? '0');
-  fees += units(f.venueFee) + units(f.builderFee ?? '0');
-  size += signed * units(f.amount);
-}
-const paid = Array.isArray(funding) ? funding.reduce((sum, one) => sum + units(one.amount ?? one.payment ?? '0'), 0n) : 0n;
-print('from the trades', text(money), 'with funding', text(money + paid), 'fees', text(fees), 'left open', text(size));
-print('the exchange says', summary.equity);
-print('difference', text(units(summary.equity) - money - paid));
-const run = await G.trade('get', { runId: G.start.runId }, true);
-print('the run says', run.made, run.ended);
-const names = fills.map((f) => f.venueClientOrderId ?? 'stop');
-print('orders that filled', new Set(names).size, 'fills', fills.map((f) => `${new Date(f.filledAt).toISOString().slice(11, 19)} ${f.side} ${f.amount} at ${f.price}`));
+await G.fresh();
 const result = await G.trade('result', { runId: G.start.runId }, true);
 print('beside the test', { net: result.net, trades: result.trades.length, won: result.won, lost: result.lost, skipped: result.skipped });
-print('everything off', await G.trade('now', {}, true));
+print('now', await G.trade('now', {}, true));
+const saved = JSON.parse(G.fs.readFileSync(`${kit.here.state}/test-wallet-provider.json`, 'utf8'));
+const find = (one) => {
+  if (one && typeof one === 'object') {
+    if (typeof one.privateKey === 'string' && G.accounts.privateKeyToAccount(one.privateKey).address.toLowerCase() === user) return one.privateKey;
+    for (const part of Object.values(one)) { const got = find(part); if (got) return got; }
+  }
+  return null;
+};
+const wallet = G.accounts.privateKeyToAccount(find(saved));
+const crypto = process.getBuiltinModule('node:crypto');
+G.start = { ...G.start, runId: crypto.randomUUID(), orderValue: '2500' };
+let answer = await G.trade('start', G.start);
+const steps = [];
+while (answer.sign) {
+  const { step, actionKey, digest, typedData } = answer.sign;
+  steps.push(step);
+  if (steps.length > 6) throw new Error(`it asks for ever: ${steps}`);
+  const { EIP712Domain: _, ...types } = typedData.types;
+  answer = await G.trade('start', { ...G.start, signed: { actionKey, signature: { digest, signature: await wallet.signTypedData({ ...typedData, types }), signedBy: user } } });
+}
+G.account = answer.run.account;
+Object.assign(G, { killed: null, over: false, turns: 0, last: null, kills: 0 });
+print('signed', steps.join(', '), '->', answer.run.state, 'the same account as before', G.account === G.of.subAccount);
+G.of = { ...G.of, subAccount: G.account };
