@@ -1,25 +1,21 @@
-try{
-const f=t.f=await import(process.cwd()+'/apps/customer/tests/real-app/next-front.mjs')
-const venueId=(await (await fetch(kit.here.exchange+'/venue')).json()).venue.id
-t.read=async path=>{
-const r=await fetch(kit.here.exchange+'/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:{venueId,owner:user,subAccount:null},...(['fills','funding-payments'].includes(path)?{since:new Date(0).toISOString()}:{})})})
-if(!r.ok) throw Error('read '+path+' '+r.status)
-return (await r.json()).value
-}
-t.state=async()=>{
-const {positions,orders}=await kit.venueBook(user)
-const fills=await t.read('fills'), rates=await t.read('funding-payments')
-return {free:String(await kit.venueMoney(user)),positions:positions.map(({side,symbol,size,entryPrice,margin,leverageBps,marginMode})=>({side,symbol,size,entryPrice,margin,leverageBps,marginMode})),orders:orders.map(({side,symbol,remaining,price,trigger,status,waitsForEntry,reduceOnly,parentClientOrderId})=>({side,symbol,remaining,price,trigger:trigger?.triggerPrice??trigger?.price,role:trigger?.role,status,waitsForEntry,reduceOnly,linked:!!parentClientOrderId&&orders.some(x=>x.venueClientOrderId===parentClientOrderId)})),fills:fills.map(({side,amount,price,venueFee,builderFee,realisedPnl})=>[side,amount,price,venueFee,builderFee,realisedPnl]),funding:rates.map(p=>p.amount)}
-}
-t.desk='/trade/futures?from=film&layout=pro&place=positions'
-print(kit.here.sha,page.viewportSize(),await page.evaluate(()=>navigator.userAgent),await t.state())
-const start=Date.now()
-await page.goto(t.desk,{waitUntil:'domcontentloaded'})
-await f.expectFront(page,'next')
-const form=t.form=page.getByRole('form',{name:/^Order for /})
-const allow=t.allow=form.getByRole('button',{name:/^(Allow|Agree)/}).first()
-await allow.waitFor({timeout:12000})
-print('ms',Date.now()-start,'prompt',await kit.squash(allow),await form.getAttribute('aria-label'),await page.evaluate(()=>!!document.documentElement.dataset.try))
-print("selected",await f.positionsShown(page),await f.ordersShown(page))
-print("save", (await t.ask('save as')).slice(0,160))
-}catch(e){print('step',e.message.split('\n')[0].slice(0,130))}
+try{const f=t.f,wait=kit.wait,s=kit.squash,k=page.keyboard,btn=(name,within=page)=>within.getByRole('button',{name,exact:true}).filter({visible:true}).first();page.setDefaultTimeout(5500);
+await k.press('Enter')
+const name=page.locator('.saveAs input')
+await name.fill('Orchid');await name.press('Enter')
+await wait(650)
+t.view=async()=>({layout:await page.locator('button[aria-pressed=true] .deskName').allTextContents(),market:await t.form.getAttribute('aria-label',{timeout:900}).catch(()=>null),stars:await page.locator('.scroll:has(.watchrow):visible').evaluateAll(xs=>xs.map(x=>x.innerText.split("Most traded")[0].slice(0,100)))})
+print('saved',await t.view())
+const star=await t.ask('star ETH');print(star.slice(0,115))
+if(/ETH.*watch|watch.*ETH|Star ETH/i.test(star))await k.press('Enter');else await k.press('Escape')
+await wait(1200);print('then',await t.view())
+await page.goto('/trade/futures');await f.expectFront(page,'next');await wait(2000)
+print('plain',await t.view())
+print('permission',await s(t.allow))
+if(/^Allow trading, agree to the fee of 0\.005%/.test(await s(t.allow)))await t.allow.click()
+await wait(2300)
+print('after permission',await t.state(),await s(t.form.locator('.orderAction')))
+await f.fillTicket(page,{market:'ETH-PERP',side:'short',size:'0.4',stop:'3120'})
+await f.ticketLeverage(page,3)
+print('draft',await s(t.form))
+print('after selection',await t.view())
+}catch(e){print('step',e.message.split('\n')[0].slice(0,160))}
