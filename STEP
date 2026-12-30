@@ -6,4 +6,4 @@ await pg.getByPlaceholder('Say what it is for').fill('lunch');
 const amt = pg.getByLabel('They get'); print('amt fields ' + await amt.count());
 if (await amt.count()) await amt.first().fill('5'); else { await pg.getByText('$0', { exact: true }).click(); await pg.keyboard.type('5'); }
 await pg.waitForTimeout(3000); await A.snap('pay-filled');
-print(await pg.locator('.m-form').first().innerText().then(s => s.replace(/\s+/g, ' ').slice(0, 500)));
+print(await pg.getByRole('dialog').first().innerText().then(s => s.replace(/\s+/g, ' ').slice(0, 600)).catch(async () => (await pg.locator('.sh-body, .pay-form, form').allInnerTexts()).join(' ').slice(0,600)));
