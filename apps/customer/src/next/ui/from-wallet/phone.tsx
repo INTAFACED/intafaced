@@ -265,7 +265,7 @@ export const PhoneSureWallet = (p: { ask: WalletAsk; at: number }): JSX.Element 
 );
 function Sure({ ask, at }: { ask: WalletAsk; at: number }): JSX.Element {
   const open = useOpens(),
-    s = useSureWallet(ask, (id) => afterLift(() => open({ k: 'fromwallet', id }, at))),
+    s = useSureWallet(ask, (id) => afterLift(() => open({ k: 'fromwallet', id, sent: ask.coin }, at))),
     { r } = s,
     first = s.before[0],
     fuelPrice = useFuelPrice(),

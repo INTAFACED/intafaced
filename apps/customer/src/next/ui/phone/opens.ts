@@ -244,6 +244,8 @@ export function about(p: Any): string {
   if (p.k === 'sell') return `sell:${coinKey(p.id)}`;
   if (p.k === 'swap') return `order:${coinKey(p.id)}`;
   if (p.k === 'surewallet') return `order:${coinKey(p.ask.coin)}`;
+  // Opened from a list, or to look at one from before, it answers no review, and nothing under it goes.
+  if (p.k === 'fromwallet') return p.sent ? `order:${coinKey(p.sent)}` : '';
   if (p.k === 'order') return `order:#${p.id}`;
   if (p.k === 'taken') return 'order:taken';
   if (p.k === 'markets') return 'markets';

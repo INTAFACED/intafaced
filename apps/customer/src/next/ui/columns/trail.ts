@@ -95,7 +95,11 @@ export type Page =
   | { k: 'paid'; id: string }
   /** An order from their own wallet: its review, and the page of one. Without an `id`: all of them, and what the wallet allows. */
   | { k: 'surewallet'; ask: WalletAsk }
-  | { k: 'fromwallet'; id?: string }
+  | {
+      k: 'fromwallet';
+      id?: string;
+      /** It was sent just now, for this coin: the review and the form it came from are over. */ sent?: string;
+    }
   /** Money that came as a link. */
   | { k: 'collect' }
   | { k: 'shift'; from: Where; to: Where; amount?: string }

@@ -282,6 +282,12 @@ test('the same order from before that is still open comes first, and going on is
   await press('Order it again anyway');
   expect(button('Hold to sell')).toBeTruthy();
   expect(send).not.toHaveBeenCalled();
+  // Once it went out its page says which coin it was for, so that the filled form under it goes and can't be sent a second time.
+  await hold('Hold to sell');
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), 5000);
+  // The page changes only once the hand has left.
+  await act(async () => void window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, isPrimary: true, pointerId: 1 })));
+  await vi.waitFor(() => expect(opened.at(-1)).toEqual({ k: 'fromwallet', id: 'o9', sent: 'ETH' }), 5000);
 });
 
 // Catches: "nothing was signed" beside figures, permissions and a hold that look as if it could still go.
