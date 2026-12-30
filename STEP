@@ -1,3 +1,11 @@
 const lp = await open('laptop'); const p = lp.page; p.setDefaultTimeout(6000);
-await p.getByRole('button', { name: /I know this may be luck/ }).click(); await p.waitForTimeout(1500);
-const ins = p.locator('input:visible'); print(await ins.evaluateAll(a=>a.map((x,i)=>i+':'+(x.getAttribute('aria-label')||x.name||x.type)+'/'+x.placeholder+'/'+x.value)));
+const ins = p.locator('input[type=text]:visible');
+for (const [i, v] of ['500','100','50','100'].entries()) await ins.nth(i).fill(v);
+await p.waitForTimeout(3000);
+await p.getByRole('button', { name: /^Let it trade/ }).click(); await p.waitForTimeout(12000);
+let s = await p.locator('body').innerText(); const k = s.search(/What it may use|It gets|Trading by itself|It may/); print(s.slice(Math.max(0,k-200), k+600).replace(/\n+/g,' | '));
+await lp.snap('idea-on');
+await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(4000);
+await p.getByRole('button', { name: 'Your account' }).first().click(); await p.waitForTimeout(5000);
+const d = p.getByRole('dialog'); s = (await d.count()) ? await d.last().innerText() : await p.locator('body').innerText(); print('ACCOUNT: ' + s.slice(0,800).replace(/\n+/g,' | '));
+await lp.snap('account');
