@@ -1,5 +1,9 @@
-await PA.go('/home'); await PA.go('/money'); await PA.settle(); await kit.wait(2000);
-await PA.page.getByRole('button', {name:'Pay', exact:true}).first().click(); await kit.wait(2000);
-await PA.snap('pay-form');
 const d = PA.page.getByRole('dialog').last();
-print(await d.ariaSnapshot().catch(async()=> (await PA.page.locator('main').ariaSnapshot()).slice(0,2000)));
+await d.getByRole('textbox', {name:'They get'}).fill('1.30');
+await d.getByRole('button', {name:'trader_ee72c1d1df32'}).click(); await kit.wait(1000);
+await d.getByRole('textbox', {name:'For', exact:true}).fill('phone weekly');
+await d.getByRole('button', {name:'Every week'}).click(); await kit.wait(2000);
+await PA.snap('pay-filled');
+await d.getByRole('button', {name:/^(Review|Pay )/}).last().click(); await kit.wait(6000);
+await PA.snap('repeat-review');
+print(await PA.page.getByRole('dialog').last().innerText().then(s=>s.replace(/\n+/g,' | ')));
