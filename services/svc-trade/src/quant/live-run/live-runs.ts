@@ -93,6 +93,7 @@ export type LiveRunCode =
   | 'quant.test_without_real_costs'
   | 'quant.test_without_trades'
   | 'quant.test_not_named'
+  | 'quant.test_already_runs'
   | 'quant.test_differs'
   | 'quant.test_unfinished'
   | 'quant.test_broken'
@@ -609,12 +610,15 @@ export class LiveRuns {
   }
 
   /** Its terms and limits, and the account that is its own. Asked for again it changes nothing. */
-  private async beginSignals(r: LiveRunRecord, { terms, limits }: SignalStart): Promise<void> {
+  private async beginSignals(r: LiveRunRecord, { terms, limits, another }: SignalStart): Promise<void> {
     if (!this.deps.signals) return;
-    const begun = await this.deps.signals.store.begin({ ...terms, userId: r.userId, runId: r.runId, createdAt: r.createdAt }, limits, r);
+    const { userId, runId, createdAt, venueId, subAccount } = r;
+    const begun = await this.deps.signals.store.begin({ ...terms, userId, runId, createdAt }, limits, { venueId, subAccount, another });
     if (begun === 'stored') return;
     if (begun === 'different') fail('quant.live_run_reused', `run ${r.runId} was started with other terms; a new run needs a new id`, 409);
     await this.deps.store.move(r.userId, r.runId, ['signing'], { state: 'abandoned' });
+    if (typeof begun === 'object')
+      fail('quant.test_already_runs', 'a run of this test stands already; nothing was started', 409, { runId: begun.stands });
     fail('quant.signal_account_in_use', 'something else still uses this account; nothing was started', 409);
   }
 
@@ -1525,20 +1529,26 @@ export class LiveRuns {
 
   /** What was stopped goes on until nothing of it is open. A halt or a lost level holds back no close, a freeze does: then its stop stands. */
   private async finishStopped(): Promise<void> {
-    const { signals, freeze, liveTier } = this.deps;
+    const { signals } = this.deps;
     if (!signals) return;
     for (const key of await signals.store.unfinished()) {
-      await this.locked(key, async () => {
-        const run = await this.deps.store.find(key.userId, key.runId);
-        if (!run || run.state !== 'stopped' || !freeze || !liveTier) return;
-        if (await freeze.frozen(run.userId)) return;
-        await this.stepSignals(run, await liveTier(run.userId), false);
-      }).catch((error: unknown) => {
+      await this.finishOne(key).catch((error: unknown) => {
         process.stderr.write(
           `${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.finish_failed', runId: key.runId, message: error instanceof Error ? error.message : String(error) })}\n`,
         );
       });
     }
+  }
+
+  /** The next look at one that was stopped, without waiting for its turn. */
+  async finishOne({ userId, runId }: Pick<LiveRunRecord, 'userId' | 'runId'>): Promise<void> {
+    const { freeze, liveTier } = this.deps;
+    await this.locked({ userId, runId }, async () => {
+      const run = await this.deps.store.find(userId, runId);
+      if (!run || run.state !== 'stopped' || !freeze || !liveTier) return;
+      if (await freeze.frozen(run.userId)) return;
+      await this.stepSignals(run, await liveTier(run.userId), false);
+    });
   }
 
   private readonly heldFor = new Map<string, string>();

@@ -3,7 +3,7 @@ import type { UserVenueMarket, UserVenuePosition } from '@intafaced/venue-contra
 import { allowsMarket, EVERY_MARKET, type RunLimits } from './run-limits.js';
 import { copyOrderKey, type SignalStore, type TraderTerms } from './signal-store.js';
 import type { LiveRunEndReason, LiveRunRecord } from './store.js';
-import { fitting, stepWords, traderSteps, type TraderStep, type TraderWants } from './trader-runs.js';
+import { fitting, stepWords, traderSteps, UNREAD_MS, type TraderStep, type TraderWants } from './trader-runs.js';
 import type { AskTrader } from './trader-wants.js';
 import { Unreadable } from './whole-day.js';
 
@@ -60,6 +60,9 @@ export class TraderCopy {
   private readonly told = new Map<string, TraderWants>();
   /** Since when this process looks after a run. Until the first answer the silence counts from here: before that it was another one that asked. */
   private readonly since = new Map<string, number>();
+  /** Runs nobody asks for right now: how long their trader had been silent by then, and when that was. */
+  private readonly rested = new Map<string, { readonly silentMs: number; readonly at: number }>();
+  private readonly looked = new Map<string, number>();
 
   constructor(
     private readonly deps: {
@@ -69,14 +72,30 @@ export class TraderCopy {
     },
   ) {}
 
-  /** Nobody asks about the trader now, because the run may do nothing. That is no silence of theirs: once it may again, the five minutes begin then. */
+  /**
+   * Nobody asks about the trader now, and that is no silence of theirs. After a moment it goes on where it was: begun anew each time, it would never
+   * end while the exchange stumbles once every few minutes. After longer than the silence may last it begins anew with the next question.
+   */
   rests({ runId }: Pick<LiveRunRecord, 'runId'>): void {
+    const since = this.since.get(runId);
+    if (since === undefined) return;
+    const at = this.looked.get(runId) ?? since;
+    this.rested.set(runId, { silentMs: Math.max(0, at - Math.max(since, this.told.get(runId)?.asOfMs ?? 0)), at });
     this.told.delete(runId);
     this.since.delete(runId);
   }
 
+  private begins(runId: string): void {
+    const now = this.deps.now().getTime();
+    this.looked.set(runId, now);
+    if (this.since.has(runId)) return;
+    const rested = this.rested.get(runId);
+    this.rested.delete(runId);
+    this.since.set(runId, now - (rested && now - rested.at < UNREAD_MS ? rested.silentMs : 0));
+  }
+
   async step(r: LiveRunRecord, terms: TraderTerms, hands: CopyHands): Promise<void> {
-    this.since.set(r.runId, this.since.get(r.runId) ?? this.deps.now().getTime());
+    this.begins(r.runId);
     let open = await hands.open();
     await this.ask(r, terms, { open, hands });
     for (let sent = 0; sent < ORDERS_AT_ONCE; sent += 1) {

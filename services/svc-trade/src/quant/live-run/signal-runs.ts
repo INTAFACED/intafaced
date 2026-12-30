@@ -188,7 +188,10 @@ export class SignalRuns {
   private readonly asked = new Map<string, { readonly at: number; isOpen: boolean }>();
   private readonly unanswered = new Set<string>();
   private readonly copies: TraderCopy;
-  /** When a look at a run last ended before its strategy could be asked. */
+  /**
+   * When a look at a run last ended before its strategy could be asked. The first look here counts as one: how long nobody had asked before that, only
+   * whoever looked then knew.
+   */
   private readonly notAsked = new Map<string, number>();
 
   constructor(private readonly deps: SignalRunsDeps) {
@@ -217,7 +220,7 @@ export class SignalRuns {
     if (now.getTime() - (r.heartbeatAt ?? r.startedAt ?? r.createdAt).getTime() > AWAY_MS)
       return void (await this.stop(r, 'service_away', true));
     let mayAsk = false;
-    if (now.getTime() - (r.heartbeatAt ?? now).getTime() > UNSEEN_MS) this.notAsked.set(r.runId, now.getTime());
+    if (!this.notAsked.has(r.runId) || now.getTime() - (r.heartbeatAt ?? now).getTime() > UNSEEN_MS) this.noteNotAsked(r, now);
     try {
       const venue = await this.deps.door.venue();
       const settled = await this.settledEarlier(r, hands);
@@ -243,8 +246,14 @@ export class SignalRuns {
       if (isGone(error)) return this.accountIsGone(r);
       await this.told(r, error);
     } finally {
-      if (!mayAsk) this.notAsked.set(r.runId, now.getTime());
+      if (!mayAsk) this.noteNotAsked(r, now);
     }
+  }
+
+  /** Nobody asks its strategy or about its trader now, so that is no silence of theirs. It counts anew from the next question. */
+  private noteNotAsked(r: LiveRunRecord, now: Date): void {
+    this.notAsked.set(r.runId, now.getTime());
+    this.copies.rests(r);
   }
 
   /** An opening is answered. A way out isn't lost: it is done with the next permission, or by the stop at the exchange before that. */
@@ -253,7 +262,6 @@ export class SignalRuns {
     terms: SignalTerms,
     at: { venue: UserVenue; open: readonly UserVenuePosition[]; hands: RunHands },
   ): Promise<void> {
-    if (terms.source === 'trader') this.copies.rests(r);
     // Of a trader nothing is asked meanwhile. What they opened is too old once it goes on, and what they closed is closed then.
     if (terms.source !== 'trader') {
       await this.store.turnAway(r, { at: this.deps.now(), outcome: 'not opened: its permission to trade has run out' });
@@ -332,6 +340,22 @@ export class SignalRuns {
       if (next !== null) return sub(next, began);
     }
     return sub(await madeSinceOpened(await this.deps.door.venue(), accountOf(r)), began);
+  }
+
+  /**
+   * What its account had made before it began. Before its first look it has traded nothing, so that is all the account has made until now. One that never
+   * began left the account as the next one found it.
+   */
+  async baselineOf(r: LiveRunRecord, later: readonly LiveRunRecord[]): Promise<Amount> {
+    const venue = await this.deps.door.venue();
+    const terms = await this.store.terms(r);
+    if (terms && terms.baseline !== null) return terms.baseline;
+    if (r.startedAt !== null) return this.noted(r, await madeSinceOpened(venue, accountOf(r)));
+    for (const one of later) {
+      const next = (await this.store.terms(one))?.baseline ?? null;
+      if (next !== null) return next;
+    }
+    return madeSinceOpened(venue, accountOf(r));
   }
 
   /** Its account can have had another run before it on the same day. What that one made or lost is nothing of its own, so its day is all it made. */
@@ -442,9 +466,13 @@ export class SignalRuns {
   private async totalOf(venue: UserVenue, r: LiveRunRecord, terms: SignalTerms): Promise<Amount> {
     const made = await madeSinceOpened(venue, accountOf(r));
     if (terms.baseline !== null) return sub(made, terms.baseline);
+    return sub(made, await this.noted(r, made));
+  }
+
+  /** Whoever reads it first notes it, and that one counts. */
+  private async noted(r: LiveRunRecord, made: Amount): Promise<Amount> {
     await this.store.noteBaseline(r, made);
-    const noted = (await this.store.terms(r))?.baseline ?? made;
-    return sub(made, noted);
+    return (await this.store.terms(r))?.baseline ?? made;
   }
 
   /**

@@ -9,6 +9,7 @@ import { known } from '../columns/trail.ts';
 import type { Lab } from './state.ts';
 import {
   answerOf,
+  askedOf,
   brokeWords,
   CHECK,
   costRows,
@@ -23,13 +24,11 @@ import {
   EXAMPLES,
   falls,
   heldFor,
-  heldWords,
   ideasSaid,
   isReal,
   luckWords,
   missedWords,
   UNREAL,
-  restWords,
   checkName,
   withUnit,
   apartWords,
@@ -50,10 +49,8 @@ import {
   toneOf,
   triesWords,
   twinsOf,
-  uncheckedWords,
   VERDICT,
   waitWords,
-  whyWords,
 } from './words.ts';
 
 /** Why a list or a test isn't here, or null when it is. */
@@ -422,10 +419,16 @@ function Ask({
   );
 }
 /** Numbers in a sentence stand out, because they are what somebody checks. */
-export const Lit = ({ of }: { of: string }): JSX.Element => (
+export const Lit = ({
+  of,
+  sums = false,
+}: {
+  of: string;
+  /** Only what was made or lost: days and counts stay plain. */ sums?: boolean;
+}): JSX.Element => (
   <>
     {minus(of)
-      .split(/([−+]?\$?\d[\d.,]*\d%?|[−+]?\$?\d%?)/g)
+      .split(sums ? /(\$\d[\d.,]*\d|\$\d|\d[\d.,]*%)/g : /([−+]?\$?\d[\d.,]*\d%?|[−+]?\$?\d%?)/g)
       .map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}
   </>
 );
@@ -645,16 +648,30 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
 
 // ---------------------------------------------------------------- the answer
 
-export function Answer({ test, result: r, name }: { test: LabTest; result: LabResult; name: string }): JSX.Element {
+const LUCK = 'Only luck?',
+  BRIEF: ReadonlySet<string> = new Set([LUCK, 'On new days?']);
+export function Answer({
+  test,
+  result: r,
+  name,
+  lab,
+  brief = false,
+}: {
+  test: LabTest;
+  result: LabResult;
+  name: string;
+  lab: Lab;
+  /** Over a form: only what it is worth, so that the form stays near. */
+  brief?: boolean;
+}): JSX.Element {
   const [a, b, c] = answerOf(r),
-    why = whyWords(r),
-    open = openWords(r),
     broke = brokeWords(r),
-    // Where there are too few trades, that stands above already.
-    luck = r.trust?.verdict === 'too_little' ? null : luckWords(r),
-    rest = restWords(r),
-    unchecked = uncheckedWords(r),
-    missed = missedWords(r);
+    missed = missedWords(r),
+    // The days kept back are those of the coin it was first tried on.
+    kept = lab.idea && lab.idea.coin === test.coin ? lab.idea.kept : null,
+    asked = askedOf(test, r, name, kept, known(lab.rows)?.find((one) => one.kind === 'final') ?? null),
+    // The first question answers it already.
+    open = openWords(r) === asked[0]?.[1] ? null : openWords(r);
   return (
     <div className="lab-answer">
       {test.kind === 'final' ? <small>The final check, on the days nobody had looked at</small> : null}
@@ -665,14 +682,16 @@ export function Answer({ test, result: r, name }: { test: LabTest; result: LabRe
       {open ? <p className="lab-heed">{open}</p> : null}
       {broke ? <p className="lab-heed">{broke}</p> : null}
       {missed ? <p className="lab-heed">{missed}</p> : null}
-      <p>
-        {heldWords(r.held, name)} {why}
-      </p>
-      {luck || rest || unchecked ? (
-        <p className="lab-trust">
-          {luck} {rest} {unchecked}
-        </p>
-      ) : null}
+      <dl className="lab-asked">
+        {(brief ? asked.filter(([asks]) => BRIEF.has(asks)) : asked).map(([asks, says]) => (
+          <div key={asks}>
+            <dt>{asks}</dt>
+            <dd>
+              <Lit of={says} sums={asks !== LUCK} />
+            </dd>
+          </div>
+        ))}
+      </dl>
       {test.madeUp ? <p className="lab-heed">The prices here are made up, so this says nothing about the real {name}.</p> : null}
     </div>
   );
@@ -865,12 +884,13 @@ export function Hurts({ result: r }: { result: LabResult }): JSX.Element {
   return (
     <>
       <dl className="lab-facts">
+        {h?.day && h.day !== 'none' ? line(`Worst day, ${day(h.day.at)}`, `${dollars(h.day.usd)} · ${pct(h.day.percent, 1, false)}`) : null}
         {line(
           'Worst fall from its highest point',
           `${r.fall ? `${dollars(r.fall)} · ` : ''}${pct(abs(r.fallPercent), 1, false)}`,
           isZero(r.fallPercent) ? '' : 'down',
         )}
-        {h?.underMs ? line('Longest under an earlier high', `${heldFor(h.underMs)}${h.stillUnder ? ', and still' : ''}`, '') : null}
+        {h?.underMs ? line('Longest under an earlier high', `${heldFor(h.underMs)}${h.stillUnder ? ' so far' : ''}`, '') : null}
         {r.row?.trades ? line('Most losses one after another', `${r.row.trades} · ${dollars(abs(r.row.usd))}`) : null}
         {h?.stop ? line('One trade that ends at its stop', dollars(h.stop)) : null}
         {h?.jump ? line('If it jumps to 5 times the stop', dollars(h.jump)) : null}

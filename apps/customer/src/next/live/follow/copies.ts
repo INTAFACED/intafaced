@@ -104,6 +104,12 @@ export function copyOf(r: RunView, all: readonly RunView[], follow: Follow): Fol
   };
 }
 
+/** One of them stands that they didn't see here. */
+const standsWords = (state: string): string =>
+  state === 'running'
+    ? 'You follow them already: you began it in another tab or on another device. Nothing more was started.'
+    : 'You began to follow them in another tab or on another device, and it waits for your wallet there. Nothing more was started.';
+
 export function createCopies(deps: CopiesDeps): FollowCopies {
   const { api, userId, address, read, asks } = deps,
     wait = deps.wait ?? sleep,
@@ -262,9 +268,7 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
       (r) => r.source === 'trader' && r.state !== 'over' && r.runId !== ask.id && r.name === nameOf(ask.look.address.toLowerCase()),
     );
     if (!one) return null;
-    return one.state === 'running'
-      ? no('You follow them already: you began it in another tab or on another device. Nothing more was started.')
-      : no('You began to follow them in another tab or on another device, and it waits for your wallet there. Nothing more was started.');
+    return no(standsWords(one.state));
   }
   async function begin(ask: CopyAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> {
     const isBegun = begun(ask.look.id) === ask.id,
@@ -288,6 +292,7 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
           return null;
         },
         drop: () => drop(ask.id),
+        stands: standsWords,
         call: (owner, signed) =>
           api().call(STRATEGY_RUNS_START, {
             runId: ask.id,

@@ -270,23 +270,34 @@ const hasNewer = (db: Db) => db`EXISTS (
 
 export const startOf = (runId: string): string => `start:${runId}`;
 
+/** What a run came from: a test of an idea, or a follow of a trader. */
+type Wish =
+  { readonly source: 'trader'; readonly followId: string } | { readonly source: 'strategy' | 'alert'; readonly testId: string | null };
+const wishOf = (one: Wish): string | null => (one.source === 'trader' ? one.followId.toLowerCase() : one.testId);
+
 export class SignalStore {
   constructor(private readonly sql: Sql) {}
 
   /**
    * What the person chose, their limits, and the account, which no other run has until this one is over. The same start again changes nothing,
-   * and other terms under the same run are not taken.
+   * and other terms under the same run are not taken. `another`: also while a run of the same test stands. Otherwise that one is the answer, so that a
+   * press on two devices starts one run.
    */
   async begin(
     terms: NewTerms & RunKey & { readonly createdAt: Date },
     limits: RunLimits,
-    account: AccountBeside,
-  ): Promise<'stored' | 'different' | 'in_use'> {
+    { another = false, ...account }: AccountBeside & { readonly another?: boolean },
+  ): Promise<'stored' | 'different' | 'in_use' | { readonly stands: string }> {
     const { userId, runId, createdAt } = terms;
     const holds = accountName(account);
     const agreed = terms.source === 'trader' ? JSON.stringify(terms.agreed) : null;
     if (!(await this.terms(terms))) {
       const isFree = await this.sql.begin(async (tx) => {
+        if (!another && wishOf(terms) !== null) {
+          await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_wish:${userId}:${wishOf(terms)}`}, 0))`;
+          const stands = await this.ofSame(terms, tx);
+          if (stands !== null) return { stands };
+        }
         await aloneWith(tx, account);
         const others = (await usesOf(tx, account, createdAt)).filter(({ is, who }) => !(is === 'start' && who === startOf(runId)));
         if (others.length > 0) return false;
@@ -307,6 +318,7 @@ export class SignalStore {
         if (made.length > 0) await this.addLimits(tx, terms, { version: 1, limits, setAt: createdAt, effectiveAt: createdAt });
         return true;
       });
+      if (typeof isFree === 'object') return isFree;
       if (!isFree) return 'in_use';
     }
     const [stored, first] = [await this.terms(terms), await this.versions(this.sql, terms)];
@@ -318,6 +330,17 @@ export class SignalStore {
     const rows = await this.sql`
       SELECT run_id FROM trade.quant_signal_runs WHERE user_id = ${userId} AND run_id = ${runId} AND strategy = ${agreed}::text::jsonb`;
     return rows.length > 0;
+  }
+
+  /** The run of this person that takes over the same test, or belongs to the same follow, and isn't over: the first of them. */
+  async ofSame({ userId, runId, ...wish }: RunKey & Wish, db: Sql | TransactionSql = this.sql): Promise<string | null> {
+    const id = wishOf(wish);
+    if (id === null) return null;
+    const rows = await db<{ run_id: string }[]>`
+      SELECT s.run_id::text FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE s.user_id = ${userId} AND ${wish.source === 'trader' ? db`s.follow_id::text = ${id}` : db`s.test_id = ${id}`} AND s.run_id <> ${runId} AND r.state IN ('signing', 'running', 'unknown')
+      ORDER BY s.created_at, s.run_id LIMIT 1`;
+    return rows[0]?.run_id ?? null;
   }
 
   /** Who uses an account, or the accounts of a person, right now. */

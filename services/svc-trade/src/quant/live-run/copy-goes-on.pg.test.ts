@@ -74,7 +74,7 @@ describe('a copy that gets the next permission', () => {
       isLate = false;
       for (const one of late.splice(0)) one();
     };
-    return { trader, looks, arrives };
+    return { w, trader, looks, arrives };
   };
 
   // Catches: "Let it go on" that ends the copy in the same moment, with words that nobody could see the trader, although nobody had asked.
@@ -87,10 +87,43 @@ describe('a copy that gets the next permission', () => {
     expect(await looks(3)).toEqual({ state: 'running', endReason: null, held: {} });
   });
 
+  // Catches: the same after the exchange, or this service, was away for longer than the trader may be silent.
+  it.each(['the exchange was away', 'nobody looked'])('waits for the first word also after %s', async (what) => {
+    const { w, trader, looks, arrives } = await goesOn();
+    arrives();
+    await looks(3);
+    const away = what === 'nobody looked' ? null : vi.spyOn(w.venue, 'positions').mockRejectedValue(new Error('TEST: no answer'));
+    const silent = trader.asks;
+    trader.asks = async () => new Promise(() => undefined);
+    if (away) for (let look = 0; look < 14; look += 1) await w.first.runs.tick().then(() => w.wait(30_000));
+    else w.wait(400_000);
+    away?.mockRestore();
+    expect(await looks(3)).toMatchObject({ state: 'running', endReason: null, held: { BTC: '0.03' } });
+    trader.asks = silent;
+  });
+
+  // Catches: a copy that holds for hours what nobody can see the end of, because the exchange stumbles once every few minutes and the silence begins anew.
+  it('adds up the silence of a trader over the moments in which the exchange was away', async () => {
+    const { w, trader, looks, arrives } = await goesOn();
+    arrives();
+    await looks(3);
+    trader.asks = async () => Promise.reject(new Error('TEST: nobody can see them'));
+    let silent = 0;
+    let state = 'running';
+    for (; silent < 1_800 && state === 'running'; silent += 30) {
+      const away = silent % 120 === 90 ? vi.spyOn(w.venue, 'positions').mockRejectedValue(new Error('TEST: no answer')) : null;
+      ({ state } = await looks(30).catch(() => ({ state: 'running' })));
+      away?.mockRestore();
+    }
+    expect(await looks(3)).toMatchObject({ endReason: 'trader_unread', held: {} });
+    expect(silent).toBeGreaterThanOrEqual(300);
+    expect(silent).toBeLessThanOrEqual(600);
+  });
+
   // Catches: a copy that holds on for ever because the word never comes.
   it('closes and ends when that word does not come for five minutes', async () => {
     const { looks } = await goesOn();
-    for (let look = 0; look < 4; look += 1) await looks(100);
+    for (let look = 0; look < 12; look += 1) expect((await looks(27)).state).toBe('running');
     expect(await looks(3)).toEqual({ state: 'stopped', endReason: 'trader_unread', held: {} });
   });
 });

@@ -1118,8 +1118,20 @@ class Story {
         (one) => one.source === 'trader' && one.state === 'running' && !one.permission?.isOver && one.open?.length !== 0,
       );
     const before = (await holds()).map((one) => one.runId);
-    for (const seconds of [100, 100, 95, 10, 3, 3, 3]) {
-      await this.pass(seconds * SECOND);
+    // It counts only while somebody looks, as often as the service does. Once in a while the exchange is away for one look, and the count goes on after it.
+    for (let look = 0; look < 12; look += 1) {
+      if (this.r.is(0.15)) {
+        await this.pass(3 * SECOND);
+        const away = vi.spyOn(this.w.venue, 'positions').mockRejectedValue(new Error('TEST: no answer'));
+        await this.tick().finally(() => away.mockRestore());
+        await this.pass(3 * SECOND);
+        await this.tick();
+      }
+      await this.pass(27 * SECOND);
+      await this.tick();
+    }
+    for (let look = 0; look < 3; look += 1) {
+      await this.pass(3 * SECOND);
       await this.tick();
     }
     const after = await holds();

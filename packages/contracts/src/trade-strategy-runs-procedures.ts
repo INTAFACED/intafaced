@@ -390,6 +390,11 @@ const ideaStart = z.object({
     .nullable()
     .default(null),
   limits: strategyRunLimitsSchema,
+  /**
+   * They pressed for one more of the same test, beside the one that trades or waits for a signature. Without it a second start of a test, from another
+   * window or another device, begins nothing: the answer is the run that is there, under its own `runId`, with nothing to sign. A follow has one run.
+   */
+  another: z.boolean().default(false),
   signed: strategyRunSignedSchema.nullable().default(null),
 });
 /**

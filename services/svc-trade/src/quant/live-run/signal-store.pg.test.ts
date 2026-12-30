@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { add, formatAmount, parseAmount as a, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
@@ -39,10 +39,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
 
   const newPerson = (): PersonKey => ({ userId: randomUUID(), venueId: 'test-venue', owner: address() });
 
-  async function newRun(
-    person: PersonKey,
-    { limits = LIMITS, state = 'running' as LiveRunState, subAccount = address() } = {},
-  ): Promise<RunKey> {
+  async function newRow(person: PersonKey, { state, subAccount }: { state: LiveRunState; subAccount: string }): Promise<RunKey> {
     const run = { userId: person.userId, runId: randomUUID() };
     await runs.insertOnce({
       ...run,
@@ -74,8 +71,15 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
       stoppedAt: null,
       stopSeq: null,
     });
+    return run;
+  }
+  async function newRun(
+    person: PersonKey,
+    { limits = LIMITS, state = 'running' as LiveRunState, subAccount = address() } = {},
+  ): Promise<RunKey> {
+    const run = await newRow(person, { state, subAccount });
     const begun = await first.begin(termsFor(run), limits, { venueId: person.venueId, subAccount });
-    if (begun !== 'stored') throw new Error(begun);
+    if (begun !== 'stored') throw new Error(JSON.stringify(begun));
     return run;
   }
   const termsFor = (run: RunKey) => ({
@@ -136,6 +140,43 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
   }
 
   // Catches: two runs, or two processes, that each see the last room free and both take it.
+  // Catches: two runs of one test, because two devices looked in the same moment and neither saw the other.
+  it('stores one run of a test when several begin at once, and each of the others hears which one stands', async () => {
+    const person = newPerson();
+    const testId = randomUUID();
+    const mine = await Promise.all([1, 2, 3, 4].map(async () => newRow(person, { state: 'signing', subAccount: address() })));
+    // Whoever has looked goes on once another one has looked as well, or waits for its turn to look.
+    let looks = 0;
+    const waits = async () =>
+      (
+        await db.sql`
+          SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+            AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
+      ).length > 0;
+    const slow = [first, second].map((store) => {
+      const look = store.ofSame.bind(store);
+      return vi.spyOn(store, 'ofSame').mockImplementation(async (...asked) => {
+        const stands = await look(...asked);
+        looks += 1;
+        while (looks < 2 && !(await waits()));
+        return stands;
+      });
+    });
+    const begin = async (run: RunKey, at: number, another = false) =>
+      (at % 2 === 0 ? first : second).begin({ ...termsFor(run), testId }, LIMITS, {
+        venueId: person.venueId,
+        subAccount: address(),
+        another,
+      });
+    const became = await Promise.all(mine.map(async (run, at) => begin(run, at)));
+    for (const one of slow) one.mockRestore();
+    const stands = mine[became.indexOf('stored')]?.runId;
+    expect(became.filter((one) => one === 'stored')).toHaveLength(1);
+    expect(became.filter((one) => one !== 'stored')).toEqual([{ stands }, { stands }, { stands }]);
+    const other = mine.find(({ runId }) => runId !== stands)!;
+    expect(await begin(other, 1, true)).toBe('stored');
+  });
+
   it('lets one of two orders have the last room, however they meet', async () => {
     for (let round = 0; round < 25; round++) {
       const person = newPerson();

@@ -36,6 +36,8 @@ export interface Start {
   /** Writes it down before anything is asked. An answer: there is something in its way, and nothing begins. */
   readonly first: (changed: () => boolean) => Promise<AloneStarted | null>;
   readonly drop: () => void;
+  /** What they read when our service answers with another run of the same thing that stands already. */
+  readonly stands: (state: NonNullable<Answer['run']>['state']) => string;
   readonly call: (owner: string, signed: Signature | null) => Promise<ApiResult<Answer>>;
   /** What they haven't said yes to. Null: nothing. */
   readonly asks: (answer: Answer) => { readonly verdict: string; readonly says: string; readonly big: boolean } | null;
@@ -124,6 +126,11 @@ export function createSigning({ userId, address, venue: venueNow, sign: signs, w
         return no(one.saysNo(answer, begun), begun);
       }
       const { run, sign } = answer.data;
+      // Pressed on two devices at once: our service stored the other one, so this start stands nowhere and moved no money.
+      if (run && run.runId !== one.id) {
+        one.drop();
+        return no(one.stands(run.state));
+      }
       begun ||= run !== null || (sign !== null && sign.step !== 'open_account');
       const asks = one.asks(answer.data);
       if (asks) return { is: 'asks', ...asks, begun };
