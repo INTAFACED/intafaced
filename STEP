@@ -1,5 +1,12 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:/^Pay somebody/}).first().click();
-await page.waitForTimeout(1500);
-print((await page.locator('main, body').first().innerText()).slice(0,700));
-print((await page.locator('input').evaluateAll(a=>a.map(i=>[i.getAttribute('aria-label')||i.placeholder||i.name, i.type]))));
+const who = kit.freshTester(); globalThis.who2 = who;
+const t2 = await kit.openTester({ out: '/tmp/p2', hidden: [], size: 'laptop' }); globalThis.t2 = t2;
+await kit.invite(t2); await kit.signUp(t2, who);
+const p = t2.page; p.setDefaultTimeout(8000);
+await t2.settle?.();
+await p.goto(new URL('/money', p.url()).href); await p.waitForTimeout(4000);
+const x = await p.locator('main, body').first().innerText();
+const i = x.search(/Pay somebody|Between you|Your name|@/);
+print('second person: ' + x.slice(Math.max(0,i-200), i+700));
+print(await p.locator('button').allInnerTexts().then(a=>a.filter(s=>/name|@|handle/i.test(s))));
+print('handle wanted: ' + who.handle);
