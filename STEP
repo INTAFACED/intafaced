@@ -1,11 +1,7 @@
-await page.getByRole('button', { name: /Turned down/ }).filter({visible:true}).first().click();
+await page.getByRole('button', { name: 'What your wallet allows' }).filter({visible:true}).first().click();
 await page.waitForTimeout(4000);
-let s = await page.locator('body').innerText(); print('OPEN', s.slice(s.lastIndexOf('Turned down')-60).slice(0,700));
-await page.getByRole('button', { name: 'Make certain that it can’t trade' }).click();
-await page.waitForTimeout(3000);
-s = await page.locator('body').innerText(); print('PRESSED', s.slice(s.lastIndexOf('Buy ETH for $100')).slice(0,700));
-print((await page.locator('button:visible').allInnerTexts()).slice(-5));
-await page.waitForTimeout(20000);
-s = await page.locator('body').innerText(); print('LATER', s.slice(s.lastIndexOf('Buy ETH for $100')).slice(0,700));
-print((await page.locator('button:visible').allInnerTexts()).slice(-5));
-await t.snap('ruled-out');
+let s = await page.locator('body').innerText(); print('LIST', s.slice(s.lastIndexOf('Orders')).slice(0,400));
+await kit.clock(new Date(Date.now() + 25*60000).toISOString());
+await page.waitForTimeout(12000);
+s = await page.locator('body').innerText(); print('AFTER 25 MIN', s.slice(s.lastIndexOf('Orders')).slice(0,400));
+await t.snap('list-later');
