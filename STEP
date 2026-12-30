@@ -1,10 +1,8 @@
-await page.evaluate(() => {
+await page.addInitScript(() => {
   window.__seen = []; const real = window.fetch.bind(window);
   const strip = (o) => { if (Array.isArray(o)) o.forEach(strip); else if (o && typeof o === 'object') { if ('made' in o && 'runId' in o && o.made) { window.__seen.push({ worth: o.worth, madeWorth: o.made.worth }); o.made = null; } Object.values(o).forEach(strip); } };
   window.fetch = async (...a) => { const r = await real(...a); const u = String(a[0]?.url ?? a[0]); if (!/strategyRuns\./.test(u)) return r; const j = await r.clone().json(); strip(j); return new Response(JSON.stringify(j), { status: r.status, headers: { 'content-type': 'application/json' } }); };
 });
-await page.getByRole('button', { name: /^Back$/ }).first().evaluate(b=>b.click()); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /close is above 1[\s\S]*On BTC/ }).first().evaluate(b=>b.click()); await page.waitForTimeout(12000);
-const x = await page.locator('body').innerText();
-const i = x.indexOf('Back'); print(await page.evaluate(()=>window.__seen.slice(-2)), x.slice(i, i+500));
-await t.snap('run-day-uncounted');
+await page.reload(); await page.waitForTimeout(9000);
+print(await page.evaluate(()=>window.__seen?.slice(-3)));
+const x = await page.locator('body').innerText(); print(x.match(/Your ideas[\s\S]{0,80}/g)?.slice(0,2), x.match(/On BTC ·[^\n]*\n?[^\n]*/g));
