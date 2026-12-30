@@ -1,1 +1,1 @@
-await pp.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(7000); print((await bb()).filter(x=>/ETH/.test(x))); await btn(/Buy ETH for \$30, 12 times/).tap(tm); await S(1500); print(await see(700)); print((await bb()).slice(-6)); await ph.snap('p8-half');
+await S(1500); await holdP(); for(let i=0;i<3;i++){ await S(5000); print((await see(330)).slice(0,330)); } await ph.snap('p9-went-on');
