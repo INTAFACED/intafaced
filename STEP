@@ -14,15 +14,11 @@ const direct=async(size)=>{await page.setViewportSize(size);const start=Date.now
 const resize=async(size)=>{const start=Date.now();await page.setViewportSize(size);for(const ms of [400,4000]){await waitTo(start,ms);await inspect('resize '+size.width+' '+(Date.now()-start)+'ms',ms===4000)}};
 const box=id=>page.locator('[data-box="'+id+'"]:visible');
 const q=x=>kit.squash(x), ticket=()=>page.getByRole('form',{name:/^Order for/});
-await page.setViewportSize(L);await page.goto(url);await kit.wait(2300);
-const geometry=()=>page.evaluate(()=>[document.scrollingElement.scrollWidth,document.scrollingElement.scrollHeight,getComputedStyle(document.body).zoom,[...document.querySelectorAll('[data-box]')].filter(e=>e.offsetWidth).map(e=>{let r=e.getBoundingClientRect();return [e.dataset.box,Math.round(r.right),Math.round(r.bottom),e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))]})]);
-print('geometry',await geometry());
-for(const id of ['trades1','book1','history1','funding1','orders1','positions1','exposure1','scanner1']){
- await page.locator('[data-tab="'+id+'"]:visible').click();await kit.wait(375);print(id,(await q(box(id))).slice(0,127));
-}
+print('after first Escape',await page.getByRole('combobox',{name:'Search, trade or do anything'}).isVisible());
+await page.keyboard.press('Escape');await kit.wait(450);
 const s=box('scanner1');
-print('saved choices',(await t.ask('my scans')).slice(0,190));await page.keyboard.press('Escape');
-await s.locator('th').filter({hasText:'Mark'}).first().getByRole('button').click();
+print('columns',await s.locator('th').evaluateAll(es=>es.map(e=>[e.dataset.col,e.innerText])));
+await s.locator('th').filter({hasText:/^Mark[↑↓\s]*$/}).first().getByRole('button').click();
 await page.mouse.move(30,45);await kit.wait(800);
 print('sort',await s.locator('th[aria-sort]').getAttribute('aria-sort'),(await q(s.locator('tbody'))).slice(0,105));
 await box('chart1').getByRole('button',{name:'5m',exact:true}).click();await kit.wait(1100);
@@ -32,3 +28,8 @@ await kit.wait(1700);
 print('quote',...await Promise.all(['strip1','chart1','scanner1','book1'].map(async id=>(await q(box(id))).slice(0,205))));
 print('ticket controls',await ticket().locator('input').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.placeholder,e.value])));
 print('book prices',await box('book1').locator('button:visible').evaluateAll(es=>es.slice(-8).map(e=>[e.getAttribute('aria-label'),e.title,e.innerText.slice(0,30)])));
+const fields=()=>ticket().locator('input:visible').evaluateAll(es=>es.map(e=>[e.getAttribute('aria-label')||e.placeholder,e.value]));
+const bid=box('book1').locator('.bids [data-price]').first();
+print('before',await fields());let price=await bid.getAttribute('data-price');await bid.click();await kit.wait(600);print('bid picked',price,await fields(),(await q(ticket())).slice(0,148));
+await ticket().getByRole('button',{name:'Details',exact:true}).first().click();print('details',(await q(ticket())).slice(0,370));
+const post=ticket().getByText('Post only',{exact:true});if(await post.count()){await post.first().click();const second=box('book1').locator('.bids [data-price]').nth(2);price=await second.getAttribute('data-price');await second.click();await kit.wait(500);print('second',price,await fields(),(await q(ticket())).slice(0,230),await post.first().evaluate(e=>[e.outerHTML.slice(0,180),e.parentElement.querySelector('input')?.checked]))}
