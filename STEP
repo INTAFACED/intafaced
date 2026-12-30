@@ -1,4 +1,3 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.getByRole('button',{name:/^Desk$/}).or(page.getByRole('link',{name:/^Desk$/})).first().click();
-await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'Open the desk'}).click();
+await page.waitForTimeout(6000);
 print(page.url()); print(await t.snap('desk-pro'));
