@@ -1,7 +1,7 @@
 import { abs, div, max, min, mul, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { afterOf, DAY_MS, heldAt, HOUR_MS, ready, run, type Ready } from './run.js';
 import { TheirMoney, type MoneyAs } from './their-money.js';
-import { ALL, type Counts, type Run, type Tape, type Terms, type Worth } from './types.js';
+import { ALL, type Counts, type Run, type Tape, type Terms } from './types.js';
 
 /** What stands between the trader's trades and what the follower has, in the order in which it is taken off. */
 export const STEPS = ['start', 'small', 'limits', 'later', 'gap', 'exchangeFee', 'appFee'] as const;

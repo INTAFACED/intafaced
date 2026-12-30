@@ -106,7 +106,7 @@ interface Step extends Omit<Trade, 'market' | 'middle'> {
 }
 
 /** Walks through the time once and trades as the follower would have. The same tape and terms always end the same. */
-export function run({ tape, coins, fills, theirMoney }: Ready, terms: Terms, { counts = ALL, tell, theirs: moneyAs }: Way = {}): Run {
+export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts = ALL, tell, theirs: moneyAs }: Way = {}): Run {
   const { money, fromMs, untilMs, delayMs } = terms;
   const joins = !counts.start || terms.atStart === 'join';
   const lines = { trades: ZERO, exchangeFees: ZERO, appFees: ZERO, funding: ZERO, notOwed: ZERO };
