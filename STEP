@@ -1,5 +1,3 @@
-await page.getByRole('tab',{name:'From my wallet'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('tab',{name:'Regularly'}).click(); await page.waitForTimeout(500);
-await page.getByRole('textbox',{name:/You pay/}).fill('100'); await page.waitForTimeout(4000);
-const txt=await page.locator('[role=dialog]').last().innerText(); print(txt.replace(/\n+/g,' / ').slice(0,900));
-await t.snap('rep1');
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(8000);
+print((await page.locator('[role=dialog]').last().innerText()).replace(/\n+/g,' / ').split('From its top / – / ')[1]);
+await t.snap('rep-review');
