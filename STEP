@@ -1,7 +1,9 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button', { name: /^Buy 0\.00097 BTC 43,000/ }).tap();
+globalThis.cut2 = 0; globalThis.sub = [];
+page.on('request', (r) => { if (/venue\/submit/.test(r.url())) sub.push(new Date().toISOString().slice(11,19) + ' ' + (r.postData()||'').match(/"actionKey":"([a-z-]+)/)?.[1]); });
+await page.route('**/api/v1/venue/submit', (route) => { if (/"actionKey":"cancel/.test(route.request().postData() || '')) { cut2++; return route.abort('connectionfailed'); } return route.continue(); });
+await page.getByRole('button', { name: 'Cancel it', exact: true }).tap();
 await page.waitForTimeout(3000);
-await t.snap('phone-order-page');
-print(page.url().replace(/^https?:\/\/[^/]+/, ''));
-const s = page.getByRole('dialog').last(); print((await ((await s.count()) ? s : page.locator('body')).innerText()).split('\n').filter(Boolean).join(' / ').slice(0, 900));
-print((await page.getByRole('button').filter({ visible: true }).evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || x.textContent).trim()))).slice(-15).join(' | '));
+await t.snap('phone-cancel-sheet');
+const s = page.getByRole('dialog').last(); print((await s.innerText()).split('\n').filter(Boolean).join(' / ').slice(0, 600));
+print((await s.getByRole('button').evaluateAll((e) => e.map((x) => x.textContent.trim()))).join(' | '));
