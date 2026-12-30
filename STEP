@@ -1,2 +1,7 @@
-const rpc = async (method, params=[]) => (await (await fetch('http://127.0.0.1:6262', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json());
-try { print(await rpc('eth_chainId'), await rpc('web3_clientVersion')); } catch (e) { print(String(e), e.cause?.message); }
+globalThis.rpc = async (method, params=[]) => { const j = await (await fetch('http://127.0.0.1:6262', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json(); if (j.error) throw new Error(j.error.message); return j.result; };
+globalThis.USDC = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'; globalThis.RELAY = '0xC92E8bdf79f0507f65a392b0ab4667716BFE0110';
+const pad = a => a.toLowerCase().replace('0x','').padStart(64,'0');
+globalThis.allowed = async () => Number(BigInt(await rpc('eth_call', [{ to: USDC, data: '0xdd62ed3e' + pad(user) + pad(RELAY) }, 'latest']))) / 1e6;
+globalThis.approve = async (n) => { await rpc('anvil_impersonateAccount', [user]); const h = await rpc('eth_sendTransaction', [{ from: user, to: USDC, data: '0x095ea7b3' + pad(RELAY) + BigInt(n*1e6).toString(16).padStart(64,'0') }]); await rpc('anvil_stopImpersonatingAccount', [user]); await page.waitForTimeout(2000); return (await rpc('eth_getTransactionReceipt', [h]))?.status; };
+print('usdc', Number(BigInt(await rpc('eth_call', [{ to: USDC, data: '0x70a08231' + pad(user) }, 'latest']))) / 1e6, 'allowed', await allowed());
+print('approve by another app', await approve(500), 'allowed', await allowed());
