@@ -1,6 +1,18 @@
 const fs_=()=>page.locator('.workArea form.orderForm');
-const vals=()=>page.evaluate(()=>[...document.querySelectorAll('.workArea form.orderForm')].map(f=>f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')));
-for (const i of [0,1]) { await fs_().nth(i).locator('button',{hasText:/^limit$/}).click(); await page.waitForTimeout(500); }
-print(await vals());
-for (const i of [0,1]) print((await fs_().nth(i).innerText()).replace(/\n/g,' ').slice(0,400));
-await t.snap('limits');
+const vals=()=>page.evaluate(()=>[...document.querySelectorAll('.workArea form.orderForm')].map(f=>f.dataset.seat+': '+f.querySelector('button.on, button[aria-pressed=true]')?.textContent+' '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')));
+const vis=i=>fs_().nth(i).locator('input:not([type=checkbox]):visible');
+await vis(0).nth(0).fill('45000');
+await vis(1).nth(0).fill('46000');
+const said=async()=>await page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert],.toast,[data-toast]')].map(e=>e.innerText.trim()).filter(x=>x&&x.length<200));
+const state=async k=>print(k, await vals(), await said(), (await page.locator('dialog[open]').allInnerTexts()).map(x=>x.slice(0,200)));
+await state('set');
+await page.locator('[data-box="book1"]').click({position:{x:60,y:150}});
+await page.waitForTimeout(900);
+await state('bookclick');
+for (const k of ['b','s','Shift+Q','Enter']) {
+  await page.evaluate(()=>document.activeElement?.blur());
+  await page.keyboard.press(k);
+  await page.waitForTimeout(900);
+  await state(k);
+}
+await t.snap('after-keys');
