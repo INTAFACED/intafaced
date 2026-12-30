@@ -1,1 +1,3 @@
-await page.getByRole('button',{name:/What it allows/}).first().click(); await kit.wait(4000); const s=await form(); const i=s.lastIndexOf('From your wallet'); print(s.slice(i, i+1200)); await t.snap('wallet-place');
+await page.getByRole('button',{name:/Buy ETH for \$6,000 at \$900/}).first().click(); await kit.wait(2500); let s=await form(); let i=s.lastIndexOf('Buy ETH for $6,000 at $900'); print(s.slice(i, i+700));
+await page.getByRole('button',{name:'Stop it',exact:true}).first().click(); await kit.wait(2000); s=await form(); i=s.lastIndexOf('Buy ETH for $6,000 at $900'); print('--- press:', s.slice(i, i+700)); await t.snap('stop-order');
+print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>/hold|stop|certain|sign|keep|back/i.test(y)).join(' | ')));
