@@ -1,2 +1,8 @@
-const s = await page.locator('body').innerText();
-const i = s.indexOf('From my wallet'); print(s.slice(i-200, i+1600));
+await page.getByRole('button', { name: /Show that it.s your wallet/ }).click();
+await page.waitForTimeout(12000);
+await page.getByRole('button', { name: 'At a price' }).filter({visible:true}).last().click().catch(async()=>{await page.getByRole('tab', { name: 'At a price' }).last().click();});
+await page.waitForTimeout(1500);
+const inputs = page.locator('input:visible');
+for (let i = 0; i < await inputs.count(); i++) print(i, await inputs.nth(i).getAttribute('aria-label'), await inputs.nth(i).inputValue());
+await t.snap('wallet-at-price');
+const s = await page.locator('body').innerText(); print(s.slice(s.indexOf('From my wallet'), s.indexOf('From my wallet')+900));
