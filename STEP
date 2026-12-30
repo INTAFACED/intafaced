@@ -1,9 +1,14 @@
 t = await home('phone'); page = t.page; await page.waitForTimeout(2000);
 const cdp = await page.context().newCDPSession(page);
-await cdp.send('WebAuthn.enable').catch(e => print(e.message));
-const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } });
+await cdp.send('WebAuthn.disable').catch(e => print(e.message));
+await cdp.send('WebAuthn.enable', { enableUI: false });
+await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } });
 print('authenticator ready');
 await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(3000);
 await page.getByRole('button', { name: /^Protect your money/ }).first().click(); await page.waitForTimeout(3000);
 await t.snap('protect-start');
-print((await page.locator('body').innerText()).slice(-1200));
+const b = page.getByRole('button', { name: 'Make my main key' });
+print('make button: ' + await b.count());
+if (await b.count()) { await b.click(); await page.waitForTimeout(6000); }
+await t.snap('protect-key');
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-1500));
