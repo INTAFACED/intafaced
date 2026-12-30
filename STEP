@@ -1,4 +1,4 @@
-await page.getByText('ETH',{exact:true}).first().click(); await kit.wait(1500);
-await page.getByText(/^Cross · \d+×/).first().click(); await kit.wait(1500);
-await t.snap('leverage');
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/isolated|cross|×|set|save|done|confirm/i.test(x)).slice(0,20), await page.locator('[role=dialog] input').count());
+await page.getByRole('button',{name:'Isolated',exact:true}).or(page.getByRole('radio',{name:'Isolated'})).or(page.getByRole('tab',{name:'Isolated'})).first().click(); await kit.wait(800);
+await page.getByRole('button',{name:'5×',exact:true}).first().click().catch(()=>{}); await kit.wait(800);
+await t.snap('isolated');
+print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/isolated|cross|set|save|done|confirm|apply|use/i.test(x)));
