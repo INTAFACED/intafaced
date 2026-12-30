@@ -246,9 +246,10 @@ export class World {
       const database = connect(Number(real.port), real.hostname);
       let [heard, broken] = [false, false];
       client.on('data', (asked) => {
-        // Postgres is shown a statement first and told to run it in the next message. `commit` is both at once.
-        if (heard) broken = true;
-        if (after?.test(asked.toString('latin1'))) [after, heard, broken] = [null, true, /commit/i.test(after.source)];
+        const words = asked.toString('latin1');
+        // The rounds of the watch commit too, on lines of their own. Only the one that was told this counts.
+        if (after?.test(words)) heard = true;
+        if (after && heard && /\bcommit\b/i.test(words)) [after, broken] = [null, true];
         database.write(asked);
       });
       database.on('data', (said) => void (broken ? client.destroy() : client.write(said)));
@@ -264,6 +265,7 @@ export class World {
     this.env.DATABASE_URL = Object.assign(new URL(real), { port: String(port) }).href;
     await this.start();
     return {
+      /** Once this is written down for good: after the `commit` on the line that was told it. */
       breakAfter: (what: RegExp) => void (after = what),
       broke: () => after === null,
     };
