@@ -1,6 +1,7 @@
 let p = await home('phone'); let P = p.page;
-P.context().on('request', (r) => { try { if (/auth\.login/.test(r.url())) { const v = JSON.parse(r.postData()); const x = (Array.isArray(v)?v[0]:v); const pw = x.password ?? x.json?.password ?? x['0']?.password; if (pw) globalThis.pw = pw; } } catch {} });
-await P.getByRole('button',{name:'Your account'}).click(); await P.waitForTimeout(4000);
-await P.getByRole('button',{name:'Sign out',exact:true}).click(); await P.waitForTimeout(5000);
-p = await home('phone'); P = p.page; await P.waitForTimeout(4000);
-print('have', !!globalThis.pw, P.url().replace(/^.*?\/\/[^/]+/,''));
+globalThis.seen = [];
+P.context().on('request', (r) => { try { const u=r.url(); if (/auth\./.test(u)) globalThis.seen.push(u.replace(/^.*\/trpc\//,'').split('?')[0]); if (/auth\.login/.test(u)) { const m = /"password"\s*:\s*"([^"]+)"/.exec(r.postData()||''); if (m) globalThis.pw = m[1]; } } catch {} });
+await P.getByRole('button',{name:'Your account'}).click(); await P.waitForTimeout(3000);
+print('signout btns', await P.getByRole('button',{name:/sign out/i}).count());
+await P.getByRole('button',{name:/^Sign out/}).first().click(); await P.waitForTimeout(3000);
+print((await P.getByRole('button').allInnerTexts()).filter(x=>/sign|yes/i.test(x)), P.url().replace(/^.*?\/\/[^/]+/,''));
