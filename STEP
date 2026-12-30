@@ -1,2 +1,2 @@
-globalThis.btns=async(p=page)=>p.locator('button:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\s+/g,' ').slice(0,50)));
-await page.getByRole('button',{name:'Your account',exact:true}).last().click(tm); await S(1500); print(page.url()); print((await btns()).slice(-25)); await t.snap('m9-account');
+globalThis.two=await page.context().newPage(); await two.setViewportSize({width:1440,height:900}); await two.goto(kit.PUBLIC+'/uc/account',{waitUntil:'domcontentloaded'}); await S(2500);
+const outs=()=>two.getByRole('button',{name:'Sign out',exact:true}).filter({visible:true}); print('sign out buttons', await outs().count()); await outs().last().click(tm); await S(700); print((await btns(two)).slice(-8)); await two.screenshot({path:'/tmp/two.png'}).catch(()=>{});
