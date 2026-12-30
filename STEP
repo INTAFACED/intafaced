@@ -1,3 +1,10 @@
 t = await open('phone'); page = t.page;
-await t.snap('ready-yes');
-print((await page.locator('body').innerText()).slice(0,2200));
+const t0=Date.now();
+await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.waitForTimeout(700);
+print('before reload', (await page.locator('body').innerText()).slice(-700));
+await t.snap('waiting');
+await page.reload(); await page.waitForTimeout(3000);
+await t.snap('after-reload');
+print('after reload', Date.now()-t0, (await page.locator('body').innerText()).slice(0,1500));
+print(await page.evaluate(()=>Object.keys(localStorage).filter(k=>/lab/i.test(k)).map(k=>k+' '+(localStorage.getItem(k)||'').length)));
