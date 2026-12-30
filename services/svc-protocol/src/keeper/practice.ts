@@ -1,7 +1,8 @@
 import { createPublicClient, createTestClient, getAddress, http, parseEther } from 'viem';
 
-const LOW = parseEther('0.1');
-const FILLED = parseEther('1');
+/** One order takes at most about 0.0035: four times its fee, which the wallet gives the main key. Little, because it counts as money they have. */
+const LOW = parseEther('0.005');
+const FILLED = parseEther('0.01');
 const HERE = ['127.0.0.1', 'localhost', '[::1]'];
 
 /** `on` takes a node on this machine only, whose coins we make ourselves. Blank: nobody gets any. */

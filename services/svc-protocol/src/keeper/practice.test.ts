@@ -38,7 +38,7 @@ describe('coins for the network’s fee on a practice network of ours', () => {
     await give('a');
     await give('a');
     expect(at.given).toEqual([ONE]);
-    expect(at.coins).toEqual({ [ONE]: ETH, [TWO]: 5n * ETH });
+    expect(at.coins).toEqual({ [ONE]: ETH / 100n, [TWO]: 5n * ETH });
   });
   // Catches: this trying to make coins on a network that isn't ours.
   it('gives nothing on any other network, and doesn’t start with one', async () => {
