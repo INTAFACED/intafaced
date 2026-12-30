@@ -1,4 +1,7 @@
-await t.go('/money'); await page.waitForTimeout(5000); await t.snap('money-before');
-print((await page.locator('main').last().innerText()).slice(0,1800));
-const cp = await import('node:child_process');
-print(cp.execSync("pgrep -af 'venue|practice-chain' | cut -c1-220").toString());
+await t.go('/trade'); await page.waitForTimeout(1500);
+await page.goto(page.url().replace(/\/trade.*$/,'/coin/ETH')); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Sell',exact:true}).or(page.getByRole('tab',{name:'Sell',exact:true})).first().click(); await page.waitForTimeout(1000);
+const w=page.getByRole('button',{name:'From my wallet'}).or(page.getByRole('tab',{name:'From my wallet'})).or(page.getByRole('radio',{name:'From my wallet'})).first();
+if(await w.count()) await w.click(); await page.waitForTimeout(3000);
+await t.snap('again');
+print((await page.locator('body').innerText()).split('Sei').pop().slice(-900));
