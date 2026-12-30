@@ -41,6 +41,7 @@ export const NO_SERVICES = new Set([
   '@intafaced/safe-regex',
   '@intafaced/service-kit',
   '@intafaced/svc-edge',
+  '@intafaced/strategy-lab-contract',
   // The three desks start a Postgres of their own (packages/feature-test-kit).
   '@intafaced/svc-partner-desk',
   '@intafaced/svc-payout-desk',
