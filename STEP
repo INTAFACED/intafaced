@@ -1,9 +1,8 @@
-globalThis; const d = () => page.locator('[role=dialog]:visible').last().innerText().then(x=>x.replace(/\n+/g,' | ').slice(0,700)).catch(()=>'no dialog');
-const refs = await page.locator('tr[data-order-ref]').evaluateAll(rs=>rs.map(r=>r.getAttribute('data-order-ref')));
-const rv = () => page.locator('[role=dialog]:visible, .review:visible').allInnerTexts().then(a=>a.map(x=>x.replace(/\n+/g,' | ').slice(0,700)));
-for (const [w,open] of [[refs[0],true],['cancel '+refs[1],true],['#'+refs[2],false],[refs[3].slice(0,-1),false]]) {
-  await page.keyboard.press('Control+K'); await page.waitForTimeout(600); await page.keyboard.press('Control+A'); await page.keyboard.type(w); await page.waitForTimeout(1500);
-  print('\nTYPED',w,'=>', await d());
-  if (open) { await t.snap('s-'+refs.indexOf(w.replace('cancel ',''))); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); print('ENTER =>', await rv()); await t.snap('r-'+refs.indexOf(w.replace('cancel ',''))); }
-  for (let i=0;i<3;i++) await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+const rv = async name => { await page.waitForTimeout(1200); print(name, await page.locator('[role=dialog]:visible, .review:visible, [class*=review]:visible').first().innerText().then(x=>x.replace(/\n+/g,' | ').slice(0,900)).catch(e=>'?')); await t.snap(name); };
+await page.getByRole('button',{name:/^Open orders/}).first().click().catch(()=>{}); await page.waitForTimeout(1000);
+const row = n => page.locator('tr[data-order-ref="34932a3e-1-'+n+'"]');
+for (const [n,name] of [[1,'cancel-entry'],[2,'cancel-stop'],[3,'cancel-target'],[5,'cancel-stop2']]) {
+  await row(n).getByRole('button',{name:/^Cancel /}).click(); await rv(name);
+  const det = page.getByText('Order details').first(); if (await det.isVisible().catch(()=>false)) { await det.click(); await rv(name+'-details'); }
+  await page.keyboard.press('Escape'); await page.waitForTimeout(800);
 }
