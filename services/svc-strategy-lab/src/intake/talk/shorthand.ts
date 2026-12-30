@@ -92,11 +92,7 @@ const ON_DAY = '((?: (?:on|every|each|next|the))* (?:mon|tues|wednes|thurs|fri|s
 
 /** "At the open of New York", "when the US market opens", and the close that goes with it. */
 export function atTheBell(text: string, note: (words: string) => void): string {
-  // "At 9:30 New York time" is when that market opens, summer and winter, and "4pm New York time" is when it closes.
-  const TIME = `${CITY.ny}(?: time)?`;
-  let s = text
-    .replace(new RegExp(`\\b(?:at )?(?:0?9:30)(?: ?am)? ${TIME}${BELL}`, 'g'), 'at ny_open')
-    .replace(new RegExp(`\\b(?:at )?(?:4 ?pm|4:00 ?pm|16:00) ${TIME}${BELL}`, 'g'), 'at ny_close');
+  let s = text;
   for (const city of ['ny', 'london'] as const)
     for (const [bell, word] of [
       ['open', OPEN],
@@ -136,6 +132,15 @@ export function atTheBell(text: string, note: (words: string) => void): string {
     );
   return s;
 }
+
+/** "3% below its open", with no candle named anywhere: nobody means the open of an hour the lab picked by itself. */
+export const itsOpen = (s: string): string =>
+  /\b(?:candles?|bars?|charts?|time ?frame|tf|hourly|daily|weekly|intraday|\d+ ?(?:m|h|minute|hour))\b/.test(s)
+    ? s
+    : s.replace(
+        /(\d % (?:above|below|over|under|higher than|lower than|up from|down from|off|from)) (?:its|the) (?:open|opening price|opening)(?= (?:[.,;|)]|and|or|then|with|stop|buy|sell|short|go)(?: |$)|$)/g,
+        '$1 the open of the day',
+      );
 
 const PACE = '(fast|quick|short|slow|long)(?:er)?';
 const LINE = '(?:average|ema|sma|ma)';
@@ -259,9 +264,38 @@ function closeOfDay(text: string): string {
     .replace(new RegExp(`\\b(?:at|on) (?:the )?open (?:on|of) (?:the )?${DAY}`, 'gi'), 'on $1 at 00:00 UTC');
 }
 
+/** "Sell at 2 percent, stop 2 percent": with the stop named by itself, what they sell at is what they want to win. */
+function soldAtPercent(text: string): string {
+  if (!/\b(?:stop|stop ?loss|sl)\b[^.;,]{0,20}?\d/i.test(text) || /\b(?:tp|target|take|profit|gain)\b/i.test(text)) return text;
+  const SOLD =
+    /\b(?:sell|exit|get out|out|close|cover)(?: (?:it|all|everything))? at (?:a )?(\d+(?:\.\d+)?) ?(?:%|percent\b)(?=\s*(?:[,;]|\.(?!\d)|$|(?:and|with|or) (?:a )?(?:stop|sl)\b|stop\b|sl\b))/gi;
+  return [...text.matchAll(SOLD)].length === 1 ? text.replace(SOLD, 'take profit at $1%') : text;
+}
+/** "Go long with 300": money, as nobody borrows 300 times. A smaller number could be what they borrow. */
+const withDollars = (text: string): string =>
+  text.replace(
+    /\b((?:buy|long|short|in)\b[^.;,\d]{0,20}? with) (\d{3,6})(?=\s*(?:[,;]|\.(?!\d)|$|(?:when|if|once|whenever|and|on|at|stop)\b))/gi,
+    '$1 $$$2',
+  );
+/** "Put 1000 in ETH when ..." is what a trade costs. */
+const putsDollars = (text: string): string =>
+  /\b(?:buy|long|short)\b/i.test(text)
+    ? text
+    : text.replace(
+        /\b(?:put|stick|throw|invest) (\d{2,6})(?: (?:in|into|on|to)) (\$?[\w\uE000]+)(?=\s+(?:when|if|once|whenever|every|each)\b)/gi,
+        'buy $2 with $$$1',
+      );
+/** "Volume triples in an hour": against the hour before it. */
+const volumeGrows = (text: string): string =>
+  text.replace(
+    /\b(?:the )?volume (doubles|triples|quadruples) (?:in|within) (?:an|one|a|1) (hour|day)\b/gi,
+    (_, times: string, span: string) =>
+      `the volume is ${/^d/i.test(times) ? 2 : /^t/i.test(times) ? 3 : 4} times the previous candle's volume on the 1 ${span.toLowerCase()} chart`,
+  );
+
 /** The same thing in words that both readers know. */
 export const sameThing = (text: string): string =>
-  closeOfDay(hoursBetween(heldOn(unitAgain(text))))
+  volumeGrows(putsDollars(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text))))))))
     .replace(/(?<!\$)\bnear protocol\b/gi, '$$NEAR')
     // "If yesterday was red and today is green": two candles of a day.
     .replace(

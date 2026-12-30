@@ -58,6 +58,16 @@ describe('a process that ends while a strategy trades', () => {
     }
   }
 
+  // Catches: a stray error that turns a whole test run red, from the pieces of a statement that a dead process never got to ask.
+  it('leaves no error behind when it is dead and still asks', async () => {
+    const w = signalWorld(db.sql);
+    const run = await w.start();
+    const { live } = w.process({ death: new Death(1, 'before') });
+    for (const ended of ['the process ended here', 'this process is dead'])
+      await expect(live.move(run.userId, run.runId, ['running'], { permission: 'revoked' })).rejects.toThrow(ended);
+    w.close();
+  });
+
   // Catches: any one step after which a killed process leaves a second order, a position nobody closes, a lost stop, or a wrong cent.
   it('leaves at most one order, nothing unprotected and exact books, wherever it ends', async () => {
     vi.spyOn(process.stderr, 'write').mockReturnValue(true);

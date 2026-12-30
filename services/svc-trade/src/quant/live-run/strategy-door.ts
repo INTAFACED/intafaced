@@ -321,6 +321,8 @@ export class StrategyDoor {
         ? null
         : await signals.store.ofTest({ userId: principal.userId, runId, testId: input.testId, beside: input.beside });
     if (stands !== null) return { run: await this.get(principal, stands), sign: null, test: null };
+    // Before the first step too: no account opens and no fee is agreed to for somebody who froze theirs.
+    if (!run || run.state === 'signing') await this.deps.live.assertNotFrozen(principal, 'a start');
     const { source } = input;
     // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;

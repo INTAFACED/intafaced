@@ -128,7 +128,9 @@ const mortal = (sql: Sql, death: Steps): Sql =>
     apply: (target, self, args: unknown[]) => {
       const text = Array.isArray(args[0]) ? args[0].join('?') : '';
       const ask = (): PromiseLike<unknown> => Reflect.apply(target, self, args);
-      if (Array.isArray(args[0]) && 'raw' in args[0] && isPart(text)) return ask();
+      // A list of columns or values is no question of its own either: the statement it is a part of comes to its end by itself.
+      const isStatement = Array.isArray(args[0]) && 'raw' in args[0];
+      if (!isStatement || isPart(text)) return ask();
       if (isWrite(text)) return death.step(text.trim().replace(/\s+/g, ' ').slice(0, 60), ask);
       return death.isDead ? Promise.reject(new Error('TEST: this process is dead')) : ask();
     },

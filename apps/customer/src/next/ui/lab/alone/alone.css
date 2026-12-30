@@ -69,7 +69,17 @@
   }
 }
 /* The focus lands on words after a press, so that they are read next. Nothing can be pressed there. */
-:is(.glass, .ph) :is(.lab-answer h2, .alone-start, .alone-said)[tabindex='-1']:focus-visible {
+:is(.glass, .ph)
+  :is(
+    .lab-answer h2,
+    .lab-way h2,
+    .lab-asks h3,
+    .lab-back h3,
+    .lab-no p,
+    .lab-seal span,
+    .alone-start,
+    .alone-said
+  )[tabindex='-1']:focus-visible {
   outline: 0;
 }
 :is(.glass, .ph) .alone-said {

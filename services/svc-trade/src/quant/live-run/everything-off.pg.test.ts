@@ -92,6 +92,59 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     expect((await off(w).now(w.person)).runs.every((one) => one.open?.length === 0 && !one.isClosing)).toBe(true);
   });
 
+  // Catches: "off" said from a list that was read before the stops, while a strategy trades that began in that moment.
+  it.each([
+    { closes: false, begins: 'while the others are stopped' },
+    { closes: true, begins: 'while the others are stopped' },
+    { closes: false, begins: 'after the last stop' },
+    { closes: true, begins: 'after the last stop' },
+    { closes: null, begins: 'while the page is read' },
+  ])('never says "off" while a strategy trades that began $begins (closes: $closes)', async ({ closes, begins }) => {
+    const w = world();
+    const first = await holding(w);
+    if (closes === null) await off(w).stop(w.person, { closes: true });
+    if (closes === null) await tick(w);
+    const { runs } = w.first;
+    let begun: Awaited<ReturnType<typeof w.start>> | null = null;
+    const begin = async () => {
+      begun ??= await w.start();
+      await w.signal(begun, 'long');
+      await w.process().runs.tick();
+      expect((await w.look(begun.subAccount)).positions).toHaveLength(1);
+    };
+    const all = runs.all.bind(runs);
+    let reads = 0;
+    // Another kind of thing is read once for its stop, and once more after all stops.
+    const buys: Other = {
+      kind: 'recurring_buy',
+      on: async () => {
+        reads += 1;
+        if (begins === 'after the last stop' && reads === 2) await begin();
+        return [];
+      },
+      stop: async () => undefined,
+    };
+    if (begins !== 'after the last stop')
+      vi.spyOn(runs, 'all').mockImplementationOnce(async (...asked) => {
+        const read = await all(...asked);
+        await begin();
+        return read;
+      });
+    const seen = closes === null ? await off(w, [buys]).now(w.person) : await off(w, [buys]).stop(w.person, { closes });
+    const id = (begun as Awaited<ReturnType<typeof w.start>> | null)?.runId;
+    const isStopped = begins === 'while the others are stopped';
+    expect(seen).toMatchObject({ isOff: isStopped && !closes, tradesNothing: isStopped });
+    expect(seen.runs.map(({ runId, trades }) => ({ runId, trades })).toSorted((x) => (x.runId === id ? 1 : -1))).toEqual([
+      { runId: first.runId, trades: false },
+      { runId: id, trades: !isStopped },
+    ]);
+    // The next press stops that one too, and then it is off.
+    await off(w).stop(w.person, { closes: true });
+    await tick(w);
+    expect(await off(w).now(w.person)).toMatchObject({ isOff: true, tradesNothing: true });
+    expect((await w.look(begun!['subAccount'])).positions).toEqual([]);
+  });
+
   // Catches: a position that somebody wanted to keep and lost, or one that a later press can't close.
   it('leaves what is open with its stop when they say so, and closes it on a later press', async () => {
     const w = world();

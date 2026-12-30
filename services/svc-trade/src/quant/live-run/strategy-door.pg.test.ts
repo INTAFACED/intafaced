@@ -584,6 +584,26 @@ describe('the door to strategies that trade by themselves', () => {
     expect((await w.venue.subAccounts(w.main)).value).toHaveLength(1);
   });
 
+  // Catches: an account that opens, or a fee that is agreed to, for somebody who froze theirs.
+  it.each([{ step: 'open_account' }, { step: 'app_fee' }] as const)(
+    'sends nothing at $step while they froze their account, and goes on after',
+    async ({ step }) => {
+      const w = world();
+      const caller = callerOf(w);
+      const start = asked(w);
+      const last = await upTo(w, start, step);
+      const so = w.sent.length;
+      w.freeze.frozenUsers.add(w.userId);
+      for (const call of [start, last]) expect(await refusedWith(caller.start(call))).toBe('quant.account_frozen');
+      w.freeze.down = true;
+      expect(await refusedWith(caller.start(last))).toBe('quant.freeze_unavailable');
+      expect(w.sent).toHaveLength(so);
+      w.freeze.down = false;
+      w.freeze.frozenUsers.clear();
+      expect((await begin(w, caller, start)).run).toMatchObject({ runId: start.runId, state: 'running' });
+    },
+  );
+
   // Catches: a refusal that ends a start and sounds like one that lifts, so that somebody presses the same dead start again.
   it.each([{ step: 'open_account' }, { step: 'app_fee' }, { step: 'move_money' }, { step: 'let_it_trade' }] as const)(
     'says at once that a start is over when the exchange refuses its $step, and the next one takes over what it left',
@@ -1829,6 +1849,20 @@ describe('the door to strategies that trade by themselves', () => {
       expect(formatAmount((await w.look(account)).equity)).toBe('1000');
     },
   );
+
+  // Catches: an exchange that keeps to itself how much may leave where nobody can pay out, so that a move home asks for too much.
+  it('hears from the practice exchange what may leave, also where nothing is paid out', async () => {
+    const w = world();
+    const run = await w.start();
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    const { value } = await w.venue.accountSummary!({ ...w.main, subAccount: run.subAccount });
+    const leaves = value.withdrawable ?? fail('it does not say');
+    expect(leaves < value.equity).toBe(true);
+    await expect(byHandTo(w, run.subAccount, `-${formatAmount(add(leaves, a('0.000001')))}`)).rejects.toThrow('did not take');
+    await byHandTo(w, run.subAccount, `-${formatAmount(leaves)}`);
+    expect((await w.venue.accountSummary!(w.main)).value.withdrawable).toBeUndefined();
+  });
 
   // Catches: money that never comes home, because each press asks for all of it while a part is still owed and the exchange lets less leave.
   it('brings home what may leave, and leaves behind what is still owed', async () => {

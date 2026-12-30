@@ -1,3 +1,4 @@
+import { ZONES, ZONE_NAMES, localTime, timeInWords, utcOf, type ZoneName } from '../../format/local-time.js';
 import { MARKETS, bellHours, bellRings, bellTimes } from '../../format/market-hours.js';
 import { INTERVAL_MS, MAX_LENGTH, type Expr, type Interval } from '@intafaced/strategy-lab-contract';
 import * as line from '../../format/indicators.js';
@@ -211,6 +212,8 @@ export class Phrases {
   readonly usual: Usual;
   /** So many minutes that did not fit into these candles. */
   finer: number | null = null;
+  /** A time in another place that is on another day by UTC, with no day named beside it. */
+  isOnAnotherDay = false;
 
   constructor(
     readonly s: string,
@@ -2385,18 +2388,49 @@ export class Phrases {
       }
       const clock = (of: 'minute' | 'weekday' | 'date', n: number): Expr => ({ op: '==', a: { clock: of }, b: line.num(n) });
       const at = (minute: number): Expr => {
-        if ((minute * 60_000) % INTERVAL_MS[this.interval] !== 0) this.fail(`no candle of ${this.interval} ends at that time`);
+        if ((minute * 60_000) % INTERVAL_MS[this.interval] !== 0) {
+          this.finer = [60, 15, 5].find((step) => minute % step === 0) ?? 1;
+          this.fail(`no candle of ${this.interval} ends at that time`);
+        }
         this.note('Days and hours are read in UTC.');
         return clock('minute', minute % 1440);
+      };
+      const ZONE = `(?:in |by )?(?:${ZONE_NAMES.map((name) => `(${ZONES[name].said})`).join('|')})(?: (?:standard|daylight|local))?(?: time)?`;
+      const zoneOf = (): ZoneName | null => {
+        const got = this.take(
+          `${ZONE}(?= (?:[.,;|)]|and|or|then|if|when|once|on|every|each|with|stop|sl|tp|out|buy|sell|short|long|go|close|cover|exit|get|take|only|for)(?: |$)|$)`,
+        );
+        return got === null ? null : (ZONE_NAMES[got.slice(1).findIndex((one) => (one ?? '') !== '')] ?? null);
+      };
+      let zone: ZoneName | null = null;
+      const timeOf = (minute: number, weekday: number | null): Expr => {
+        if (zone === null) return weekday === null ? at(minute) : line.and(clock('weekday', weekday), at(minute));
+        const there = { zone, minute, weekday };
+        const { winter, summer } = utcOf(there);
+        at(winter.minute);
+        if (ZONES[zone].behind < 0 && winter.minute === summer.minute) this.note(`It is ${timeInWords(there)}.`);
+        if (weekday === null && (winter.days !== 0 || summer.days !== 0)) this.isOnAnotherDay = true;
+        return localTime(there);
       };
       const time = (): number | null => {
         const got =
           this.take(
             '(?:(?:at|around|about|by|,) )*(?:(\\d{1,2}):(\\d\\d)(?::\\d\\d)?(?: ?(am|pm))?|(\\d{1,2}) ?(am|pm)|(midnight|noon|midday))(?: (utc))?',
-          ) ?? this.take('(?:(?:at|around|about|by|,) )*(\\d{1,2})()()()()()(?: (utc))');
+          ) ??
+          this.take('(?:(?:at|around|about|by|,) )*(\\d{1,2})()()()()()(?: (utc))') ??
+          // "At 9 London time". A 4 without more could be the afternoon.
+          this.take(
+            `(?:(?:at|around|about|by|,) )*((?:0|1|2)\\d|8|9)()()()()()(?= (?:in |by )?(?:${ZONE_NAMES.map((name) => ZONES[name].said).join('|')})(?= ))`,
+          );
         if (got === null) return null;
-        if (this.sees('(?:et|est|edt|ny|new york|london|dubai|bali|india|ist|cet|local|my|pst|jst|tokyo|berlin|time)'))
-          return this.fail('the lab reads hours in UTC only');
+        zone = got[7] ? null : zoneOf();
+        if (
+          zone === null &&
+          this.sees(
+            '(?:in )?(?:et|est|edt|ny|new york|london|dubai|bali|india|ist|cet|local|my|our|pst|jst|cst|tokyo|berlin|sydney|\\w+ (?:local )?time|time)(?= )',
+          )
+        )
+          return this.fail('the lab does not know that clock. Say the hour in UTC, or name a place, as "8:00 New York time"');
         if (got[6]) return got[6] === 'midnight' ? 0 : 720;
         const [hour, minute] = [Number(got[1] || got[4]), Number(got[2] || 0)];
         const half = got[3] || got[5];
@@ -2432,8 +2466,20 @@ export class Phrases {
         const hour = time();
         this.has('utc');
         const n = NAMES.indexOf(need(day[1])) + 1;
-        if (hour !== null) return { is: 'so', e: line.and(clock('weekday', n), at(hour)) };
+        if (hour !== null) return { is: 'so', e: timeOf(hour, n) };
         if (/^(noon|midday)/.test(part)) return { is: 'so', e: line.and(clock('weekday', n), at(720)) };
+        // "Friday afternoon" is no midnight. On candles of a day they named themselves there is no other time.
+        const itsHour =
+          this.named.has('1d') || /\b(?:daily|1 day|day) (?:candle|chart|time ?frame)/.test(this.s)
+            ? undefined
+            : { morning: 8, afternoon: 15, evening: 20 }[part];
+        if (itsHour !== undefined) {
+          const said = need(day[0]).trim();
+          this.note(
+            `${said[0]?.toUpperCase() ?? ''}${said.slice(1)} is read as ${String(itsHour).padStart(2, '0')}:00 UTC. Name the hour if you mean another.`,
+          );
+          return { is: 'so', e: line.and(clock('weekday', n), at(itsHour * 60)) };
+        }
         const late = isLate(part);
         this.note(
           `${need(day[0])
@@ -2456,6 +2502,7 @@ export class Phrases {
         const n = Number(/\d+/.exec(need(month[0]))?.[0] ?? '1');
         if (n < 1 || n > 28) return this.fail('say a day from the 1st to the 28th, which every month has');
         const hour = time();
+        if (zone !== null) return this.fail('say the hour of a date in UTC');
         this.note(
           isEnd ? 'The end of a month is the start of the next one, at 00:00 UTC.' : 'That day is read as its start, at 00:00 UTC.',
         );
@@ -2468,7 +2515,7 @@ export class Phrases {
       const hour = time();
       if (hour === null) return null;
       this.lead('(?:(?:every|each) day|daily|sharp) (?=.)');
-      return { is: 'so', e: at(hour) };
+      return { is: 'so', e: timeOf(hour, null) };
     });
   }
   /** "cross back", "when it crosses back down", "opposite cross", "bearish cross", "vice versa". */

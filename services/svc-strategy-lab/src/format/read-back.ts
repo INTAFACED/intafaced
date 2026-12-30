@@ -1,3 +1,4 @@
+import { localInWords } from './local-time.js';
 import { bellInWords } from './market-hours.js';
 import { SCALE, formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import type { Expr, Interval, PriceSeries, Rules, Strategy } from '@intafaced/strategy-lab-contract';
@@ -77,7 +78,7 @@ function clockInWords(e: Expr): string | null {
 
 /** Lines everybody knows by name, instead of the sums they are made of. */
 function namedInWords(e: Expr): string | null {
-  const known = nameOf(e) ?? clockInWords(e) ?? bellInWords(e);
+  const known = nameOf(e) ?? clockInWords(e) ?? bellInWords(e) ?? localInWords(e);
   if (known !== null) return known;
   if (!('op' in e)) return null;
   if (e.op === 'and') {

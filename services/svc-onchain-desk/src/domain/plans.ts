@@ -762,9 +762,10 @@ async function viewAt(
   const { number, time } = at === head.hash || cursor === null ? head : cursor;
   // Read before the orders: one that is found in such a block meanwhile is in neither.
   const known = await beforeDoubt(app.sql);
+  const read = newer === null ? null : await eventsOn(app, newer).catch(() => null);
   const [accountOrders, orders, code, strays, elsewhere, fuel] = await Promise.all([
-    ordersOf(app, { wallet, account, block: { number, time }, at }),
-    orderViews(app, { wallet, now: time, at: at === head.hash ? head.hash : undefined }),
+    ordersOf(app, { wallet, account, block: { number, time }, at, read }),
+    orderViews(app, { wallet, now: time, at: at === head.hash ? head.hash : undefined, read }),
     at === 'stored' ? undefined : app.chain.code(account),
     unmatchedTrades(app, account),
     fetchesElsewhere(app, wallet, account),
@@ -773,7 +774,6 @@ async function viewAt(
   ]);
   const { plans } = accountOrders;
   // What its owner ended on the chain, also before we counted it. One that only CoW dropped can still trade.
-  const read = newer === null ? null : await eventsOn(app, newer).catch(() => null);
   const cancelled = ruledOut(
     orders.filter((o) => o.state === 'cancelled' && !o.mayStillTrade && BigInt(o.validTo) >= time).map((o) => o.uid),
     { read, now: time },

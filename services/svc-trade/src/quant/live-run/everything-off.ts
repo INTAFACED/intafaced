@@ -48,7 +48,7 @@ const warn = (kind: OtherKind | StillKind | 'orders', error: unknown) =>
 export class EverythingOff {
   constructor(
     private readonly deps: {
-      readonly runs: Pick<LiveRuns, 'all'> | null;
+      readonly runs: Pick<LiveRuns, 'all' | 'going'> | null;
       readonly others: readonly Other[];
       readonly byItself: Pick<ByItself, 'off' | 'left'>;
       readonly still: readonly AsksStill[];
@@ -65,15 +65,19 @@ export class EverythingOff {
 
   private async look(principal: Principal, stops: { readonly closes: boolean } | null, forwarded: Forwarded): Promise<EverythingNow> {
     const asked = Promise.all(this.deps.still.map((one) => this.still(one, forwarded)));
-    const [runs, ...before] = await Promise.all([
+    const [found, ...before] = await Promise.all([
       this.deps.runs?.all(principal, stops) ?? [],
       ...this.deps.others.map((other) => (stops ? this.stopEach(principal, other) : [])),
     ]);
+    // A start that was on its way at the press can begin while the others are being stopped. It is stopped as well.
+    const stopped = stops ? await this.withNew(principal, found, stops) : found;
     const signed = await this.signed(principal, stops !== null);
     const others = await Promise.all(
       this.deps.others.map((other, at) => this.other(principal, other, { before: before[at] ?? null, signed })),
     );
     const still = await asked;
+    // The last thing that is read before anybody says "off": whatever began since then trades, and is named.
+    const runs = await this.withNew(principal, stopped, null);
     const stillActs = still.flatMap(({ acts }) => acts);
     const areOff = (which: (kind: StillKind) => boolean) =>
       still.every(({ kind, known, acts }) => !which(kind) || (known && acts.length === 0));
@@ -96,6 +100,20 @@ export class EverythingOff {
       unread: [...notRead, ...still.flatMap(({ kind, known }) => (known ? [] : [kind]))],
       stillActs,
     };
+  }
+
+  /** These runs, and those that began since they were read. */
+  private async withNew(
+    principal: Principal,
+    known: readonly RunNow[],
+    stops: { readonly closes: boolean } | null,
+  ): Promise<readonly RunNow[]> {
+    const { runs } = this.deps;
+    if (!runs) return known;
+    const trades = new Set(known.filter((one) => one.trades).map(({ runId }) => runId));
+    const began = (await runs.going(principal)).filter((runId) => !trades.has(runId));
+    const read = (await Promise.all(began.map((runId) => runs.all(principal, stops, runId)))).flat();
+    return [...known.filter(({ runId }) => !read.some((one) => one.runId === runId)), ...read];
   }
 
   /** One that gives no answer is not known, never off. */
