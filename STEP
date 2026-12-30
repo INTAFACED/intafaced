@@ -1,12 +1,9 @@
-await page.goto(new URL('/trade', page.url()).href);
-await page.waitForTimeout(4000);
 print(page.url());
-for (const l of ['long btc risk 1.000 stop 2%','long btc 1.000 stop 2%','long btc risk 1000 stop 2%','long btc at 45.000k risk 100 stop 2%']) {
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+for (const l of ['long btc risk 1.000 stop 2%','long btc 1.000 stop 2%','long btc risk 1000 stop 2%']) {
+  if (!(await page.getByRole('combobox').filter({ visible: true }).count())) { await page.keyboard.press('Control+k'); await page.waitForTimeout(700); }
   const box = page.getByRole('combobox').filter({ visible: true }).last();
   await box.fill(''); await box.pressSequentially(l); await page.waitForTimeout(1500);
-  const d = page.getByRole('dialog').filter({ visible: true }).last();
-  print('desk | ' + l + ' => ' + (await d.innerText().catch((e) => 'ERR ' + e.message)).replace(/\s+/g, ' ').slice(0, 260));
-  await t.snap('desk-' + l.replace(/\W+/g, '-'));
-  await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.keyboard.press('Escape');
+  const o = page.getByRole('option').filter({ visible: true });
+  print('desk | ' + l + ' => ' + (await o.allInnerTexts()).join(' / ').replace(/\s+/g, ' ').slice(0, 300));
+  await t.snap('desk2-' + l.replace(/\W+/g, '-'));
 }
