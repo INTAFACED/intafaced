@@ -1,5 +1,3 @@
 const pg = globalThis.q.page;
-await pg.getByRole('button', { name: 'From my wallet' }).last().click(); await pg.waitForTimeout(4000);
-await pg.getByRole('textbox', { name: /You sell/ }).fill('0.1'); await pg.waitForTimeout(5000);
-let s = await pg.locator('body').innerText(); print(s.slice(s.lastIndexOf('Sell Ethereum'), s.lastIndexOf('Comes next')));
+let s = await pg.locator('body').innerText(); print(s.slice(Math.max(0,s.lastIndexOf('Sell Ethereum')), s.lastIndexOf('Comes next')));
 await globalThis.q.snap('sell-wallet');
