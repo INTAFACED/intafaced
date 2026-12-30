@@ -1,7 +1,26 @@
-await page.getByRole('tab',{name:'Activity',exact:true}).click(); await page.waitForTimeout(3500);
-print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500)); await t.snap('activity');
-const p = (await home('phone')).page;
-for (const [path, tab] of [['/money','Money'],['/activity','Activity']]) {
-  await p.getByRole('tab',{name:tab}).or(p.getByRole('link',{name:tab})).or(p.getByRole('button',{name:tab, exact:true})).first().click().catch(async e=>{print('no tab', tab, e.message.slice(0,150)); await p.goto(new URL(path, p.url()).href)}); await p.waitForTimeout(5000);
-  print('PHONE', p.url(), (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200)); await (await open('phone')).snap('p' + path.replaceAll('/','-'));
+const origin = new URL(page.url()).origin;
+const br = page.context().browser();
+for (const size of ['laptop','phone']) {
+  const ctx = await br.newContext(size === 'phone' ? { viewport:{width:390,height:844}, isMobile:true, hasTouch:true, deviceScaleFactor:3, ignoreHTTPSErrors:true } : { viewport:{width:1440,height:900}, ignoreHTTPSErrors:true });
+  await ctx.addInitScript(() => { if (window.name === 'allow') return; for (const k of ['localStorage','sessionStorage']) Object.defineProperty(window, k, { configurable:true, get(){ throw new DOMException('blocked','SecurityError'); } }); });
+  const p = await ctx.newPage(); const reqs = [], errs = [];
+  p.on('request', r => { if (!/\.(js|css|woff2?|png|svg|webp|avif|ico|jpg|mp4|webm)(\?|$)/.test(r.url())) reqs.push(r.method()+' '+new URL(r.url()).pathname); });
+  p.on('pageerror', e => errs.push(e.message.slice(0,120)));
+  for (const path of ['/trade/futures','/','/money','/money/activity']) {
+    reqs.length = 0;
+    await p.goto(origin + path); await p.waitForTimeout(4000);
+    const look = () => p.evaluate(() => ({ h: document.querySelector('#stopped h1')?.textContent, words: document.querySelector('#stopped p')?.textContent, buttons: [...document.querySelectorAll('button')].filter(b=>b.offsetParent!==null || b.closest('#stopped')).map(b=>b.textContent), focus: document.activeElement?.textContent?.slice(0,30), root: document.getElementById('root')?.childElementCount, film: !!document.getElementById('film-held') || !!document.querySelector('.opening'), dialogs: document.querySelectorAll('dialog[open],[role=combobox]').length, path: location.pathname }));
+    print(size, path, await look());
+    await p.keyboard.press('Control+k'); await p.keyboard.type('buy btc 100'); await p.waitForTimeout(1500);
+    print(size, 'after keys', await look(), 'requests', reqs.slice(0,12), 'errors', errs);
+    if (path === '/trade/futures') await p.screenshot({ path: '/dev/null' }).catch(()=>{});
+  }
+  await p.goto(origin + '/trade/futures'); await p.waitForTimeout(3000);
+  print(size, 'shot', await p.screenshot({ type:'jpeg', quality:60 }).then(b=>b.length));
+  await p.getByRole('button',{name:'Try again'}).click(); await p.waitForTimeout(3000);
+  print(size, 'retry still blocked', await p.locator('#stopped h1').innerText().catch(()=>'gone'));
+  await p.evaluate(() => { window.name = 'allow'; });
+  await p.getByRole('button',{name:'Try again'}).click(); await p.waitForTimeout(8000);
+  print(size, 'retry allowed', p.url(), await p.locator('#stopped').count(), (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300));
+  await ctx.close();
 }
