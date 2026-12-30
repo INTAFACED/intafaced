@@ -1,4 +1,3 @@
-const two = await kit.openTester({size:'laptop'}); const who = kit.freshTester(); await kit.signUp(two, who); await two.page.waitForTimeout(3000);
-await two.page.getByRole('button',{name:'Pay',exact:true}).or(two.page.getByRole('button',{name:'Money',exact:true})).first().click({timeout:8000}); await two.page.waitForTimeout(3000);
-let m = (await two.page.locator('body').innerText()).match(/@trader_[a-z0-9]+/g); print(m);
-if (!m) { await two.page.goto(new URL('/money', two.page.url()).href); await two.page.waitForTimeout(3000); await two.page.getByRole('tab',{name:'People'}).click({timeout:5000}).catch(()=>{}); await two.page.waitForTimeout(1500); const x=(await two.page.locator('body').innerText()).replace(/\n+/g,' / '); print(x.match(/@trader_[a-z0-9]+/g)); print(x.slice(-600)); }
+const two = await kit.openTester({size:'phone'}); globalThis.two = two; const who = kit.freshTester(); await kit.signUp(two, who); await two.page.waitForTimeout(2000);
+const nav = two.page.getByRole('button',{name:'Money',exact:true}).or(two.page.getByRole('tab',{name:'Money',exact:true})).last(); await nav.click({timeout:8000}); await two.page.waitForTimeout(3000);
+print((await two.page.locator('body').innerText()).match(/@[a-z]+_[a-z0-9]+/g));
