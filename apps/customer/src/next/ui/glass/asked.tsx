@@ -10,7 +10,7 @@ import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
-import { asksLeverage, asksNoPast, asksPastWithdrawal, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
+import { asksLeverage, asksNoPast, asksPastWithdrawal, asksTaxes, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { useAll, useLive, usePart } from '../../base/use-live.ts';
@@ -29,7 +29,7 @@ import { asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn } from './st
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notHere, notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
-import { asksRisk, asksTaxes, asksToWalk, notKnown, toldOf } from './stage-told.ts';
+import { asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
 import { whatIf } from './sums.tsx';
 
 const ASKS =
