@@ -1,8 +1,17 @@
 await page.addInitScript(() => {
-  const W = window.WebSocket; window.__ws = [];
-  window.WebSocket = class extends W { constructor(...a) { super(...a); window.__ws.push(this); } };
+  const inner = window.fetch; window.__new = null; window.__newN = 0;
+  const walk = (o) => {
+    if (Array.isArray(o) && o.length > 60 && o[0]?.highPrice !== undefined) {
+      if (Date.parse(o[1].openAt) - Date.parse(o[0].openAt) === 60000 && Number(o.at(-1).closePrice) > 10000 && Date.now() - Date.parse(o.at(-1).openAt) < 180000) {
+        window.__newN++; window.__new = o.map((c) => [c.openAt, c.openPrice, c.highPrice, c.lowPrice, c.closePrice]);
+      }
+      return;
+    }
+    if (o && typeof o === 'object') for (const v of Object.values(o)) walk(v);
+  };
+  window.fetch = async (...a) => { const res = await inner(...a); if (/candles/.test(decodeURIComponent(String(a[0]?.url ?? a[0])))) res.clone().json().then(walk).catch(() => {}); return res; };
 });
 await page.reload();
-await new Promise(r => setTimeout(r, 14000));
-print(await page.evaluate(() => ({ sockets: window.__ws.length, open: window.__ws.filter(w => w.readyState === 1).length, hits: window.__hits, row: window.__rows.find(r => r[0].endsWith('T19:33:00.000Z')) })));
+await new Promise(r => setTimeout(r, 15000));
+print(await page.evaluate(() => ({ sockets: window.__ws.length, newN: window.__newN, n: window.__new?.length, row: window.__new?.find(r => r[0].endsWith('T19:33:00.000Z')) })));
 await t.snap('w3');
