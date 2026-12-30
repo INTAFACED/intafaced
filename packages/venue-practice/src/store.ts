@@ -995,6 +995,17 @@ export class PracticeStore {
     values: <T>(): T[] => this.rows('SELECT body FROM payments').map((r) => thaw<T>(text(r, 'body'))),
   };
 
+  /** The TEST wallet’s outgoing transaction count before covering a receipt, or done once reconciled. */
+  readonly feeCoins = {
+    get: (ref: string): number | 'done' | undefined => {
+      const row = this.row('SELECT v FROM venue WHERE k = ?', `gas:${ref}`);
+      return row ? thaw(text(row, 'v')) : undefined;
+    },
+    set: (ref: string, state: number | 'done'): void => {
+      this.run('INSERT INTO venue (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', `gas:${ref}`, freeze(state));
+    },
+  };
+
   chainDeposit(ref: string): UserVenueDeposit | null {
     const r = this.row('SELECT body FROM chain_deposits WHERE ref = ?', ref);
     return r ? thaw(text(r, 'body')) : null;

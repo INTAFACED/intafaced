@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, sign as signWith } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { createTestWalletProvider, loadViemAccounts } from './local-test-wallet-provider.mjs';
+import { createTestWalletProvider, loadViemAccounts, serveTestWalletProvider } from './local-test-wallet-provider.mjs';
 
 const ORIGIN = 'http://localhost:3210';
 const accounts = await loadViemAccounts();
@@ -243,4 +243,28 @@ test('a provider that does not leave the passkey out makes no wallet without one
   assert.equal(strict.createWallet({ ownerRef: 'person-2', idempotencyKey: 'wallet:embedded:person-2' }).status, 400);
   assert.equal(strict.ticketFor({ walletId: made.walletId, ownerRef: 'person-1' }).status, 404);
   assert.equal((await strict.act('sign', { walletId: made.walletId, payload: { message: 'hello' }, ticket })).status, 403);
+});
+
+// Catches: covering an outside address or sending anything about the wallet's owner to the exchange.
+test('only a wallet made here is eligible for practice network fees', async (t) => {
+  const { server, url, provider } = await serveTestWalletProvider({
+    host: '127.0.0.1',
+    port: 0,
+    appEnv: 'test',
+    origins: [ORIGIN],
+    accounts,
+    noPasskey: true,
+  });
+  t.after(() => server.close());
+  const { address } = provider.createWallet({ ownerRef: 'person', idempotencyKey: 'wallet:embedded:person' }).body;
+  const ask = (a, headers = {}) =>
+    fetch(`${url}/server/test-wallet`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ address: a }),
+    });
+  assert.deepEqual(await (await ask(address.toLowerCase())).json(), { label: 'TEST', known: true });
+  assert.deepEqual(await (await ask(`0x${'ef'.repeat(20)}`)).json(), { label: 'TEST', known: false });
+  assert.equal((await ask(address, { origin: ORIGIN })).status, 404);
+  assert.equal(provider.wallets.size, 1);
 });
