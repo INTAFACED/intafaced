@@ -1,6 +1,5 @@
 const p = await open('phone'); page = p.page; page.setDefaultTimeout(8000);
-await page.getByRole('button', { name: 'Close this page' }).click().catch(()=>{});
-await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(6000);
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(9000);
 const body = async()=> (await page.locator('body').innerText());
 print('HOME', (await body()).slice(0, 900));
 await page.getByRole('tab', { name: 'Money' }).click(); await page.waitForTimeout(5000);
