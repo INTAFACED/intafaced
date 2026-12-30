@@ -1,3 +1,9 @@
-const r = await page.evaluate(async()=>({made: Object.entries(localStorage).filter(([k])=>/pay-(made|wait)/.test(k)).map(([k,v])=>[k.split('.').pop(), v]), locks: navigator.locks ? (await navigator.locks.query()).held.map(l=>l.name) : null, now: Date.now()}));
-print(JSON.stringify(r));
-let y = await page.locator('main, body').first().innerText(); const i=y.search(/Between you and others/); print(i); print(y.match(/[^\n]*(may|Nothing)[^\n]*/g));
+page.setDefaultTimeout(6000);
+globalThis.stall1 = async (pg) => { let done = false; await pg.route('**/v1/overview*', r => { if (!done && globalThis.armed) { done = true; return; } r.continue().catch(()=>{}); }); };
+await two.close();
+await pay2('2');
+globalThis.armed = false; await stall1(page); armed = true;
+await hold(); await page.waitForTimeout(1500);
+await page.reload(); await page.waitForTimeout(7000);
+let y = await page.locator('main, body').first().innerText(); print('cut=' + /wasn’t sent/.test(y) + ' wallet15=' + /\$15\.00/.test(y));
+const i=y.search(/This wasn’t sent/); print(y.slice(i, i+160));
