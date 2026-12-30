@@ -1,4 +1,4 @@
-const G=globalThis,p=G.phone.p; G.txt=(pg)=>pg.evaluate(()=>document.body.innerText);
-await p.getByRole('button',{name:/^Send in/}).click(); await kit.wait(1500); await G.shot(p,'3-send-in');
-await p.getByRole('textbox',{name:'How much to send in'}).fill('3000'); await p.getByRole('button',{name:'Look at it once more'}).first().click(); await kit.wait(5000); await G.shot(p,'4-send-in-review'); print((await G.sheet(p)).match(/Send in[\s\S]{0,500}/)?.[0]);
-for (const c of await p.locator('.k-check input').all()) await c.check(); await G.hold(p,'Hold to send it in'); await kit.wait(12000); await G.shot(p,'5-in'); print((await G.sheet(p)).slice(0,500)); print('seconds',(Date.now()-G.t0)/1000);
+const G=globalThis,p=G.phone.p;
+await p.getByRole('button',{name:/^A day out of it/}).click(); await p.getByRole('textbox',{name:'How much a day'}).fill('900'); await p.getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(4000); print('REVIEW '+(await G.sheet(p)).slice(0,900)); await G.shot(p,'d1-raise');
+const h=await p.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim()).filter(x=>/^Hold/.test(x))); print(h.join('|'));
+await G.hold(p,h.at(-1)); await kit.wait(1500); await G.over(p); await kit.wait(3000); print('ASKED '+(await G.sheet(p)).slice(0,700)); await G.shot(p,'d2-asked');
