@@ -1,8 +1,6 @@
 const st = async () => page.evaluate(()=>[...document.querySelectorAll('section.panel.ticket')].map(s=>({m:s.dataset.market, side:s.querySelector('.side [aria-pressed=true]')?.textContent, inputs:[...s.querySelectorAll('input')].filter(i=>i.type==='text'||i.inputMode).map(i=>i.value), kept:s.querySelector('.keptDraft')?.textContent??null})));
-await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
-await page.keyboard.type('buy ETH'); await page.waitForTimeout(1500);
-const dl = page.getByRole('dialog').last();
-print((await dl.innerText()).slice(0,500));
-await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+await page.getByText('ETH futures, Ethereum').click(); await page.waitForTimeout(1500);
+const go = page.getByRole('dialog').last();
+if (await page.getByText('Go on', {exact:true}).count()) { await page.keyboard.press('Enter'); await page.waitForTimeout(2000); }
 print('after key', await st()); await t.snap('key');
-print(await page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].map(e=>e.innerText.trim()).filter(Boolean)));
+print((await page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].map(e=>e.innerText.trim()).filter(Boolean))).filter(x=>!x.startsWith('Buys')&&!x.startsWith('Sells')));
