@@ -1,2 +1,0 @@
-print(await t.close('BTC'));
-print(await t.book());
