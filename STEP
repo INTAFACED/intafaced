@@ -1,5 +1,5 @@
-print(await t.out(20));
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:/Pay somebody/}).or(page.getByRole('link',{name:/Pay somebody/})).first().click(); await page.waitForTimeout(3000);
-print(page.url()); print(await t.snap('pay'));
-print((await page.locator('body').innerText()).replace(/\n/g,' | ').slice(0,900));
+await page.waitForTimeout(75000);
+await page.getByText('Pay somebody',{exact:true}).first().click(); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\n/g,' | ').slice(0,200));
+const d = page.locator('dialog[open]'); print(await d.count() ? (await d.last().innerText()).replace(/\n/g,' | ').slice(0,900) : page.url());
+print(await t.snap('pay2'));
