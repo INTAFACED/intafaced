@@ -1,5 +1,3 @@
-await t.go('/home').catch(()=>{});
-await page.setViewportSize({width:1440,height:900}); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:/^Ethereum 0\.01/}).first().click(); await page.waitForTimeout(3000);
-print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,1200));
-await t.snap('eth');
+await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,600));
+await t.snap('buy');
