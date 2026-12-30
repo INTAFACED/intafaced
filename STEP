@@ -1,10 +1,5 @@
-// third ETH chart at 15m beside daily and weekly, then time each
-await page.getByRole('button', { name: /XRP, change market/ }).first().click(); await page.waitForTimeout(600); await page.keyboard.type('ETH'); await page.waitForTimeout(600); await page.keyboard.press('Enter');
-await page.waitForTimeout(3000);
-const closes = () => page.evaluate(() => (document.body.innerText.match(/\bC\s*\n?\s*[\d,.]+/g) || []).map((s) => s.replace(/\s+/g, ' ')));
-print('before', await closes());
-const t0 = Date.now(); await kit.price('ETH', 3300);
-print('price call took ms', Date.now() - t0);
-const s = Date.now();
-for (const at of [1, 3, 6, 12, 25, 45, 75]) { await page.waitForTimeout(Math.max(0, at * 1000 - (Date.now() - s))); print(at + 's', (await closes()).join(' | ')); }
-print(await t.snap('dw-timed'));
+await page.getByRole('button', { name: '1D', exact: true }).first().click();
+await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Indicators/ }).first().click();
+await page.waitForTimeout(1000);
+print(await t.snap('ind-menu'));
