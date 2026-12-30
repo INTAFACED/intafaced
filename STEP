@@ -1,11 +1,5 @@
-const got = [];
-const onR = async (resp) => { if (/\/sign(\?|$)/.test(resp.url())) { await fetch('http://127.0.0.1:17532/?gate=closed'); got.push([resp.status(), Date.now()]); } };
-page.on('response', onR);
-const hold = page.getByRole('button', { name: 'Hold to try it again' });
-await hold.hover(); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(15000);
-page.off('response', onR);
-print('sign answered', got.map(x=>x[0]), await (await fetch('http://127.0.0.1:17532/')).text());
-await t.snap('away-one');
+await page.waitForTimeout(40000);
+print(await (await fetch('http://127.0.0.1:17532/')).text());
+await t.snap('away-two');
 const d = await page.locator('body').innerText();
 print(d.match(/Back\n[\s\S]{0,450}/)?.[0]);
