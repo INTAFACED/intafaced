@@ -1,7 +1,10 @@
 const { b, c } = P; const h = await open('phone'); const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
-await c.page.getByRole('button', { name: 'Say no', exact: true }).tap(); await kit.wait(2500); print('C no:', await top(c));
-await kit.wait(6000); print('A bill:', await top(h));
-// a link from A
-await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page);
-await h.page.getByRole('button', { name: 'Pay', exact: true }).first().tap(); await kit.wait(1200);
-print('pay form', await kit.pressable(h.page)); await h.snap('payform');
+const d = h.page.getByRole('dialog').last();
+await d.getByRole('button', { name: 'By link' }).tap(); await d.getByRole('textbox').first().fill('15'); await kit.wait(1200); await h.snap('linkform');
+await d.locator('.f-go .go').tap(); await kit.wait(3000); await h.snap('linkreview'); print('review', await top(h));
+await h.page.getByRole('button', { name: /^Hold to make/ }).last().click({ delay: 1300 }); await kit.wait(4000); print('after', await top(h));
+await kit.wait(10000); await h.snap('linkmade'); print('later', await top(h));
+P.url = await h.page.evaluate((id) => { const k = Object.keys(localStorage).find((x) => x.endsWith('.pay-links')); return k ? Object.keys(JSON.parse(localStorage[k])).length : 0; }); print('kept keys', P.url);
+await h.page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+await h.page.getByRole('button', { name: 'Copy', exact: true }).tap(); await kit.wait(500);
+P.link = await h.page.evaluate(() => navigator.clipboard.readText()); print('link copied', P.link.replace(/#.*/, '#…'), P.link.length);
