@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:/Buy|Bitcoin|BTC/}).first().count();
-await t.snap('home');
-print((await page.locator('button:visible, a:visible').allInnerTexts()).join(' | ').slice(0,1500));
+await page.getByRole('button',{name:'Buy'}).first().click();
+await page.waitForTimeout(4000);
+await t.snap('coin');
+print((await page.locator('button:visible').allInnerTexts()).join(' | ').slice(0,1500));
+print((await page.locator('body').innerText()).slice(0,2500));
