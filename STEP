@@ -1,6 +1,24 @@
+const mobile=await home('phone')
 print(kit.bookLine(await kit.venueBook(user)))
-print((await page.locator('body').innerText()).split('\n').filter(s=>/confirm|waiting|heard|again|unanswered|sent|failed|filled|checking|open orders|no position|ETH long|0.0994/i.test(s)).slice(0,15))
-print((await t.ask('eth position')).slice(0,230))
-await page.keyboard.press('Shift+Escape')
-print(['snap',await t.snap('after-reload')])
+print(await t.long('ETH',450,{stop:2900,leverage:5,send:false}))
+const path='**/api/v1/venue/submit'
+let times=0
+const loss=async route=>{
+ times++
+ const upstream=await route.fetch({maxRetries:0})
+ print(['status',upstream.status(),kit.bookLine(await kit.venueBook(user))])
+ if(upstream.ok()&&(await kit.venueBook(user)).positions.length>0)await route.abort('failed')
+ else await route.fulfill({response:upstream})
+}
+await page.route(path,loss)
+try{
+ await page.locator('dialog.review .confirmFoot').getByRole('button',{name:/^Confirm/}).click({timeout:4500})
+ for(let i=0;i<35;i++){if((await kit.venueBook(user)).positions.length>0)break;await page.waitForTimeout(200)}
+ print(['before reload',times,kit.bookLine(await kit.venueBook(user)),(await page.locator('dialog[open]').allInnerTexts()).join(' ').slice(0,180)])
+ await Promise.all([page,mobile.page].map(p=>p.reload({waitUntil:'domcontentloaded'})))
+ await page.waitForTimeout(5100)
+ print(['after reload',times,kit.bookLine(await kit.venueBook(user))])
+ for(const p of [page,mobile.page])print([new URL(p.url()).pathname,(await p.locator('body').innerText()).split('\n').filter(s=>/0\.149|2900|2,900|ETH long|awaiting|checking|try again|reached|filled/i.test(s)).slice(0,10)])
+}finally{await page.unroute(path,loss)}
+if((await kit.venueBook(user)).positions.length)print(await t.close('ETH'))
 print(kit.bookLine(await kit.venueBook(user)))
