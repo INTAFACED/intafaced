@@ -1,0 +1,48 @@
+# Plants one-line faults in the app's screens, one at a time, and notes whether the press laws see them (#19353). Never merged:
+# it runs only on this branch, reads only public code and holds no secret.
+name: Press bench
+on:
+  push:
+    branches: ['bench/press-19353']
+    paths: ['bench-press/plan.json']
+permissions:
+  contents: read
+concurrency:
+  group: press-bench-${{ github.sha }}
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.p.outputs.shards }}
+      ref: ${{ steps.p.outputs.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, sparse-checkout: bench-press }
+      - id: p
+        run: |
+          echo "shards=$(jq -c '[range(.shards)]' bench-press/plan.json)" >> "$GITHUB_OUTPUT"
+          echo "ref=$(jq -r .ref bench-press/plan.json)" >> "$GITHUB_OUTPUT"
+  shard:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, ref: '${{ needs.plan.outputs.ref }}' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, path: .bench, sparse-checkout: bench-press }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --filter '@intafaced/customer...'
+      - run: node .bench/bench-press/run.mjs ${{ matrix.shard }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'shard-${{ matrix.shard }}', path: out, retention-days: 7 }
