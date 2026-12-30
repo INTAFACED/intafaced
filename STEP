@@ -1,7 +1,6 @@
 page = PH; const st = () => PH.evaluate(() => { const e = [...document.querySelectorAll('.stage.sheet')].pop(); return (e?.getAttribute('aria-label') || '') + ': ' + (e ? e.innerText.replace(/\s+/g, ' ').replace(/^.*From its top –?/, '') : document.body.innerText.slice(0, 200)); });
 const see = async (secs, re) => { const t0 = Date.now(); let was = ''; while (Date.now() - t0 < secs * 1000) { const s = await st(); if (s !== was) print(Date.now() - t0, s.slice(0, 420)); was = s; if (re?.test(s)) return true; await S(300); } return false; };
 const tab = (n) => PH.getByRole('tab', { name: n, exact: true }).filter({ visible: true }).last();
-let cut = 0; const re = /embeddedWallet\.send/; const h = async (route) => { if (route.request().method() === 'POST' && cut++ < 1) { await route.fetch(); return route.abort('connectionreset'); } return route.fallback(); };
-await PH.route(re, h); count();
-await b('Stop it').click(tm); await S(300); await see(32, /Stopped|It is over/); print('cut', cut, count()); await shot('l-week-cut'); await PH.unroute(re, h);
-print('handed in', await SQL`SELECT nonce, count(*)::int AS n FROM protocol.handed_in_transactions WHERE chain_id = 11155111 GROUP BY nonce ORDER BY nonce DESC LIMIT 3`, 'made', await SQL`SELECT count(*)::int AS n FROM protocol.paid_signatures`.catch((e) => e.message));
+print('provider signatures', P.signatures(), LOG.length); print((await SQL`SELECT chain_id, nonce, handed_in_at, left(hash,10) AS h FROM protocol.handed_in_transactions ORDER BY handed_in_at`).map((x) => [x.chain_id, x.nonce, x.h, String(x.handed_in_at).slice(16, 25)].join(' ')).join('\n'));
+print(await SQL`SELECT * FROM protocol.paid_signatures ORDER BY 1 LIMIT 1`.then((r) => Object.keys(r[0]))); 
+const lap = t.page === PH ? null : t.page; print('laptop own page', lap?.url(), lap && (await lap.evaluate(() => ({ passkey: JSON.stringify(Object.entries(localStorage)).match(/wallet-passkey[^,]*,[^\]]{0,80}/)?.[0]?.length ?? null }))), user);
