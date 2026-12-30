@@ -1,18 +1,11 @@
-await page.addInitScript(() => {
-  const inner = window.fetch; window.__starts = 0;
-  window.fetch = async (...a) => {
-    const u = decodeURIComponent(String(a[0]?.url ?? a[0]));
-    if (/strategyRuns\.start/.test(u)) { window.__starts++; const fail = Number(sessionStorage.getItem('__failFrom') || 0); if (fail && window.__starts >= fail) return new Response(JSON.stringify({ error: { message: 'down', code: -32603, data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 503 } } }), { status: 503, headers: { 'content-type': 'application/json' } }); }
-    return inner(...a);
-  };
-});
-const openForm = async (p) => {
-  await p.goto(new URL('/lab', page.url()).href); await new Promise(r => setTimeout(r, 4500));
-  await p.locator('.lab-ideas .lab-idea').or(p.getByRole('button', { name: /^Buy BTC on the 1 hour.*try/ })).first().click({ timeout: 4000 }); await new Promise(r => setTimeout(r, 2500));
-  await p.getByRole('button', { name: /^(Let it trade by itself|Let it trade anyway|Go on where you stopped)$/ }).first().click({ timeout: 5000 }); await new Promise(r => setTimeout(r, 1200));
-};
-globalThis.__openForm = openForm;
-globalThis.__b = await page.context().newPage();
-await openForm(globalThis.__b);
-await openForm(page);
-print((await page.locator('form.alone-start').innerText()).slice(0, 60).replace(/\n/g, ' | '), '||', (await globalThis.__b.locator('form.alone-start').innerText()).slice(0, 60).replace(/\n/g, ' | '));
+await page.bringToFront();
+await page.evaluate(() => sessionStorage.setItem('__failFrom', '2'));
+const f = page.locator('form.alone-start');
+await f.getByRole('button', { name: 'I know this may be luck' }).click({ timeout: 4000 }).catch(() => {});
+for (const [label, v] of [['It gets','600'], ['One trade is worth','300'], ['Stop after losing in a day','60'], ['Stop after losing in all','120']]) { await f.getByRole('textbox', { name: label }).or(f.getByLabel(label)).first().fill(v); await new Promise(r => setTimeout(r, 250)); }
+await f.locator('button[type=submit]').click({ timeout: 4000 });
+await new Promise(r => setTimeout(r, 15000));
+print('A', await page.evaluate(() => window.__starts), (await page.locator('form.alone-start footer').innerText().catch(() => 'no form')).replace(/\n+/g, ' | ').slice(0, 250));
+const B = globalThis.__b; await B.bringToFront(); await new Promise(r => setTimeout(r, 4000));
+print('B', (await B.locator('form.alone-start').innerText().catch(async () => await B.locator('main').first().innerText())).replace(/\n+/g, ' | ').match(/.{0,10}(You began this|already).{0,200}|What you signed.{0,100}|Take it back.{0,60}|Go on.{0,100}/g));
+await B.screenshot({ path: '/tmp/chk-20742/g2/b-begun.png' });
