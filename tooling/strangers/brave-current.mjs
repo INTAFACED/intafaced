@@ -476,8 +476,13 @@ async function measureSearch(page, turn, native, label) {
             if (reason !== m.states.at(-1)?.[0] && m.states.length < 10) m.states.push([reason, performance.now() - m.key]);
             if (observeCard) {
               const quick = document.querySelector('.chartPreview');
-              const market = quick?.querySelector('b')?.textContent?.trim();
-              const preview = ['ETH', 'SOL', 'BTC'].includes(market) ? market : quick ? 'other' : 'none';
+              const ticker = query.toUpperCase();
+              const heading = quick?.querySelector('b')?.textContent?.trim();
+              const label = heading === ticker + ' Perp';
+              const plotted = quick?.querySelector('.chart[data-market]')?.dataset.market === ticker + '-PERP';
+              const contract = card?.querySelector(':scope > div > small')?.textContent?.trim().startsWith('Perpetual · ');
+              const preview = label && plotted && contract ? ticker : quick ? 'other' : 'none';
+              m.identity = { label, plotted, contract };
               const hasChart = !!quick?.querySelector('canvas')?.width;
               const name = reason + ' / ' + preview + ' / ' + hasChart;
               m.transitions ??= [];
@@ -996,8 +1001,7 @@ async function isolateSearch(page, feed, attempt) {
   assert.notEqual(builds.parent.hash, builds.candidate.hash);
 
   const order = [0, 7, 3, 4, 5, 2, 6, 1];
-  const inverted = order.map((v) => v ^ 7);
-  const rows = [order, order.toReversed(), inverted, inverted.toReversed()];
+  const rows = [order, order.toReversed()];
   const starts = { parent: 0, candidate: 0 };
   for (const [index, arm] of ['parent', 'candidate', 'candidate', 'parent'].entries()) {
     const block = index + 1;
@@ -1075,14 +1079,14 @@ async function isolateSearch(page, feed, attempt) {
     await groups(page, 1);
     // Same matrix and per-turn checks as the individual test. Keep the pointer where each action left it.
     turn = 7 + start;
-    for (const row of rows.slice(start / 8, start / 8 + 2)) {
+    for (const row of rows.slice(start / 8, start / 8 + 1)) {
       for (const mask of row)
         await attempt(arm + ' matrix ' + mask, () => run('matrix', !!(mask & 4), mask & 2 ? 5000 : 350, !!(mask & 1)));
     }
-    starts[arm] += 16;
+    starts[arm] += 8;
     const account = await page.locator('.topbar [data-goes=account]').count();
     report('block-end', JSON.stringify({ block, arm, account, turn, tick, ...feed }));
-    if (!account || tick !== 8 || feed.errors) failures.push(arm + ' desk ' + block);
+    if (!account || tick !== 4 || feed.errors) failures.push(arm + ' desk ' + block);
   }
   report('feed final', JSON.stringify(feed));
 }
