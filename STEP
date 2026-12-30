@@ -1,5 +1,4 @@
-let cuts = 1; await page.unroute('**/__test-wallet-provider/client/sendtx').catch(() => {});
-await page.route('**/__test-wallet-provider/client/sendtx', async (route) => { if (cuts-- > 0) { const r = await route.fetch(); print('CUT', r.status(), (await r.text()).slice(0, 90)); return route.abort(); } return route.continue(); });
-const screen = async (n) => { const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = w.search(/For your taxes/); print(n, w.slice(i > 0 ? i : -900).slice(0, 1100)); };
-try { print(String(await Promise.race([t.back(50), new Promise((r) => setTimeout(() => r('no end after 45s'), 45000))])).slice(0, 300)); } catch (e) { print('back', String(e).slice(0, 200)); }
-await screen('AFTER'); print(SAID.splice(0)); print(await t.snap('cut3'));
+const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = w.search(/For your taxes/); print(w.slice(i > 0 ? i : -900).slice(0, 900));
+print(JSON.stringify(N), SAID.splice(0));
+print(await page.evaluate(async () => { const t = performance.getEntriesByType('resource').filter((e) => /client\/(sendtx|handedin|rpc)/.test(e.name)).slice(-12).map((e) => [e.name.split('/').pop(), Math.round(e.startTime), Math.round(e.duration), e.responseStatus]); return [Math.round(performance.now()), t]; }));
+print(await t.snap('cut4'));
