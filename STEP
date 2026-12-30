@@ -1,10 +1,17 @@
 const b = globalThis.__b, c = globalThis.__c, n = globalThis.__n;
-await globalThis.__ask(t, n.one, 9, 'open-page');
-print('before:', await globalThis.__body(t, 250));
+globalThis.__rename = async (p, name) => {
+  await p.page.goto('https://app.local-test.invalid/uc/account'); await p.page.waitForTimeout(6000);
+  await p.page.getByRole('button',{name:/the name others see/}).click();
+  await p.page.getByRole('textbox',{name:'Others see'}).fill(name);
+  await p.page.getByRole('button',{name:'Take it'}).click();
+  await p.page.waitForTimeout(5000);
+  return (await p.page.locator('body').innerText()).includes(name);
+};
 print('B->two', await globalThis.__rename(b, n.two));
 print('C->one', await globalThis.__rename(c, n.one));
+await t.snap('still-open');
 await page.getByRole('button',{name:/^Ask .* for \$/}).click();
 await page.waitForTimeout(8000);
 await t.snap('name-changed-hands');
-print('after press:', await globalThis.__body(t, 500));
-print((await kit.pressable(page)).slice(-500));
+print('after press:', await globalThis.__body(t, 700));
+print((await kit.pressable(page)).slice(-400));
