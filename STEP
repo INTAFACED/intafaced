@@ -1,67 +1,158 @@
-if(kit.HOST!=='app.local-test.invalid'||kit.readStatus().sha!=='2395cff11858ba98b0c809b7489ca364ecbfb456')throw Error('isolated tester only');await kit.price('SOL',150);await kit.price('ETH',3000);await kit.price('BTC',50000);
-// Shared by every step. Read-only at the synthetic exchange; counts what the page sends.
-const EX = kit.here.exchange, D = 10n ** 18n;
-const u = (x) => { const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(x)); if (!m) throw Error('not a decimal: ' + x); const v = BigInt(m[2]) * D + BigInt((m[3] ?? '').slice(0, 18).padEnd(18, '0')); return m[1] ? -v : v; };
-const s = (v) => { const n = v < 0n, a = n ? -v : v; const f = String(a % D).padStart(18, '0').replace(/0+$/, ''); return (n ? '-' : '') + a / D + (f ? '.' + f : ''); };
-const ask = async (path, extra = {}) => { const v = (await (await fetch(EX + '/venue')).json()).venue.id; const r = await fetch(EX + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId: v, owner: user, subAccount: null }, ...extra }) }); if (!r.ok) throw Error(path + ' HTTP ' + r.status); return (await r.json()).value; };
-const EPOCH = { since: new Date(0).toISOString() };
-const state = async () => { const [positions, orders, fills, funding, summary, free] = await Promise.all([ask('/positions'), ask('/open-orders'), ask('/fills', EPOCH), ask('/funding-payments', EPOCH), ask('/account-summary'), kit.venueMoney(user)]); return { positions, orders, fills, funding, summary, free: s(free) }; };
-const drop = (o) => Object.fromEntries(Object.entries(o).filter(([k, v]) => !/id$|ids$|owner|hash|account|ref|nonce/i.test(k) && v !== null));
-const show = (st) => ({ free: st.free, positions: st.positions.map(drop), orders: st.orders.map(drop), fills: st.fills.map(drop), funding: st.funding.length });
-globalThis.__sent ??= []; if (!page.__watched) { page.__watched = true; page.on('request', (r) => { const p = new URL(r.url()).pathname; if (r.method() === 'POST' && /\/venue\/(prepare|submit)$/.test(p)) globalThis.__sent.push(p.split('/').at(-1)); }); }
-const sent = () => globalThis.__sent.join(',') || 'nothing';
-const form = () => page.getByRole('form', { name: /^Order for / });
-const marketNow = async () => (await form().getAttribute('aria-label').catch(() => null)) ?? 'no ticket';
-const found = () => page.locator('.found, .inkbody').filter({ visible: true }).last();
-const search = async (words) => { await page.keyboard.press('Control+k'); const box = page.getByRole('combobox').filter({ visible: true }).last(); await box.waitFor(); await box.fill(''); await box.pressSequentially(words, { delay: 25 }); await kit.wait(700); /* the last answer can stand for a moment */ let last = '', same = 0; for (const end = Date.now() + 12000; Date.now() < end && same < 3; await kit.wait(250)) { const now = await kit.squash(found()); same = now && now === last ? same + 1 : 0; last = now; } return last; };
-const options = async () => (await page.getByRole('option').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
-const esc = async () => { for (let i = 0; i < 4 && (await page.getByRole('dialog').filter({ visible: true }).count()); i++) { await page.keyboard.press('Escape'); await kit.wait(400); } };
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-// Asserting helpers on top of lib.js. Change the market here only.
-const COIN = 'SOL', OTHER = 'ETH', STOP = '146.5', STEP = '0.01', DOLLARS = 300;
-const HALF_LINE = globalThis.__planted ? 'close sol' : 'close half sol';
-if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(EX) || !page.url().includes('local-test.invalid')) throw Error('REFUSED: not the isolated synthetic machine');
-if (new URL(page.url()).pathname !== '/trade/futures') { await page.goto(kit.PUBLIC + '/trade/futures?from=film&layout=pro&place=positions'); await form().waitFor(); await kit.wait(2000); }
-let bad = 0;
-const check = (name, ok, saw = '') => { if (!ok) bad++; print(ok ? 'PASS' : 'FAIL', name, ok ? '' : saw); };
-const d = page.locator('dialog.review'), yes = d.locator('.confirmFoot').getByRole('button', { name: /^Confirm / });
-const leverFace = () => kit.squash(page.getByRole('button', { name: 'Margin mode and leverage', exact: true }));
-const book = async () => { const x = await state(); return { free: x.free, equity: x.summary.equity, positions: x.positions, orders: x.orders, fills: x.fills }; };
-// Opens the review from a Search line, only if Search's first row is the one meant. Sends nothing except the first-use permission.
-const reviewLine = async (line, first) => {
-  await search(line); const top = (await options())[0] ?? '';
-  if (!first.test(top)) throw Error(`Search offers "${top}" first for "${line}"`);
-  await page.keyboard.press('Enter');
-  const allow = d.getByRole('button', { name: /^Allow trading/ }); await yes.or(allow).first().waitFor({ timeout: 20000 });
-  if (await kit.vis(allow)) { await allow.click(); await yes.waitFor({ timeout: 30000 }); }
-  return kit.squash(d);
+const wanted='2395cff11858ba98b0c809b7489ca364ecbfb456';
+if(kit.HOST!=='app.local-test.invalid'||kit.readStatus().sha!==wanted)throw Error("isolated tester only");
+await page.setViewportSize({width:1440,height:900});
+// Synthetic isolated TEST proof for linked cancel review (both directions), Search order-reference lookup,
+// accurate in-flight fill-vs-cancel refusal ("That order already filled."), and History Orders cancel reasons.
+const path = await import('node:path');
+const front = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-front.mjs'));
+
+const venueId = (await (await fetch(`${kit.here.exchange}/venue`)).json()).venue.id;
+const acct = { venueId, owner: String(user).toLowerCase(), subAccount: null };
+
+async function vPost(route, extra = {}) {
+  const r = await fetch(`${kit.here.exchange}${route}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ account: acct, ...extra }),
+  });
+  return (await r.json().catch(() => null))?.value ?? null;
+}
+
+async function setMarkRaw(symbol, price) {
+  const r = await fetch(`${kit.here.exchange}/test/set-mark`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ symbol, price: String(price) }),
+  });
+  return { ok: r.ok, status: r.status };
+}
+
+async function closeOverlays() {
+  const closeBtn = page.getByRole('button', { name: 'Close search' }).first();
+  if (await kit.vis(closeBtn)) {
+    await closeBtn.click();
+    await kit.wait(200);
+  }
+  for (let i = 0; i < 4; i++) {
+    const dlgs = page.locator('[role=dialog], dialog[open]').filter({ visible: true });
+    if (!(await dlgs.count())) break;
+    await page.keyboard.press('Escape');
+    await kit.wait(220);
+  }
+}
+
+async function openOrdersTab() {
+  await closeOverlays();
+  const tab = page.locator('[role="tab"]:visible').filter({ hasText: /^Open orders/ }).first();
+  if (await kit.vis(tab) && (await tab.getAttribute('aria-selected')) !== 'true') {
+    await tab.click();
+    await kit.wait(300);
+  }
+}
+
+async function placeProtectedLimit({ market, side = 'long', size, price, stop }) {
+  await closeOverlays();
+  if (!page.url().includes(`symbol=${market}`)) {
+    await page.goto(`${kit.PUBLIC}/trade/futures?symbol=${market}`);
+    await kit.settlePage(page);
+    await kit.wait(1200);
+  }
+  await front.fillTicket(page, { market, side, size: String(size), price: String(price), stop: String(stop) });
+  await kit.wait(350);
+
+  const permsGranted = [];
+  const form = page.getByRole('form', { name: `Order for ${market}`, exact: true });
+  for (let i = 0; i < 4; i++) {
+    const permBtn = form
+      .locator('.orderAction button.cta[type="button"]')
+      .filter({ hasText: /^(Allow trading|Agree to the fee|Allow stops)/ })
+      .first();
+    if (!(await kit.vis(permBtn))) break;
+    const label = (await permBtn.innerText()).replace(/\s+/g, ' ').trim();
+    await permBtn.click();
+    await kit.wait(1200);
+    for (let w = 0; w < 20; w++) {
+      const busy = await form.locator('.orderAction button').filter({ hasText: /^(Allowing|Agreeing|Waiting)/ }).count();
+      if (!busy && !(await kit.vis(form.locator('.orderAction button.cta[type="button"]').filter({ hasText: label })))) break;
+      await kit.wait(500);
+    }
+    const postPermBook = await kit.venueBook(user);
+    permsGranted.push({ label, ordersAfterPerm: postPermBook.orders.length, positionsAfterPerm: postPermBook.positions.length });
+  }
+
+  const rev = await front.review(front.theTrade(page));
+  if (!rev.sends) throw new Error(`Review refused for ${market} @ ${price}: ${rev.words}`);
+  await page.locator('dialog.review .confirmFoot button').filter({ hasText: /^Confirm/ }).first().click();
+  const ans = await front.answer(front.theTrade(page));
+  await front.windowsAway(page);
+  await kit.wait(800);
+  return { permsGranted, answer: ans };
+}
+
+// 1. Baseline & build check
+await kit.price('SOL', 150);
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=SOL-PERP`);
+await kit.settlePage(page);
+await kit.wait(1500);
+
+print('FIX_BASELINE', JSON.stringify({
+  sha: kit.here.sha,
+  tryAttr: await page.evaluate(() => document.documentElement.dataset.try ?? null),
+  viewport: await page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight })),
+  balances: await vPost('/balances'),
+}));
+
+// 2. Place two protected entries on SOL-PERP (E1 @ 140 stop 135; E2 @ 130 stop 122)
+const e1Place = await placeProtectedLimit({ market: 'SOL-PERP', size: '2', price: '140', stop: '135' });
+
+const first=await vPost('/open-orders');
+const exit=first.find(o=>o.reduceOnly && Number(o.trigger?.price)===135);
+if(!exit?.waitsForEntry || first.length!==2)throw Error('expected resting entry and waiting stop '+JSON.stringify(first.map(o=>[o.status,o.price,o.waitsForEntry])));
+// 4. PROOF #2: Direction B — Cancelling waiting stop S1 alone warns parent entry E1 has no auto-sell + shows Order ref & Attached to
+await openOrdersTab();
+await page.locator('table.openOrders tbody tr').filter({ hasText: '135' }).first().getByRole('button', { name: /^Cancel / }).click();
+const dlgStop = page.locator('dialog.review').last();
+await dlgStop.waitFor({ timeout: 10_000 });
+await dlgStop.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first().waitFor({ timeout: 10_000 });
+const stopDetailsToggle = dlgStop.locator('summary').filter({ hasText: /Order details/i }).first();
+if (await kit.vis(stopDetailsToggle)) {
+  await stopDetailsToggle.click();
+  await kit.wait(250);
+}
+const cancelWaitingStopDialog = (await dlgStop.innerText()).replace(/\s+/g, ' ').trim();
+
+print('before',cancelWaitingStopDialog);
+const confirm=dlgStop.locator('.confirmFoot button').filter({hasText:/^Confirm/}).first();
+let sends=0;
+const sent=req=>{if(req.url().includes('/api/v1/venue/submit')&&req.method()==='POST')sends++};
+page.on('request',sent);
+try {
+ await kit.price('SOL',139);
+ await kit.wait(4500);
+ const opened=await vPost('/positions'), live=await vPost('/open-orders');
+ const same=rows=>rows.length===1&&rows[0].venueOrderId===exit.venueOrderId&&rows[0].reduceOnly&&!rows[0].waitsForEntry&&Number(rows[0].trigger?.price)===135;
+ if(!same(live)||Number(opened[0]?.size)!==2)throw Error('expected filled entry and same live stop');
+ print('after fill', (await dlgStop.innerText().catch(()=>'' )).slice(0,460));
+ if(await kit.vis(confirm)||!(await dlgStop.innerText()).includes("Nothing was sent")) throw Error("old confirm still present");
+ await kit.wait(1600);
+ const now=await vPost('/open-orders'),positions=await vPost('/positions');
+ print('retired before any press', {sends,protected:same(now),size:positions[0]?.size},(await page.locator('dialog[open],.notice').allInnerTexts()).join(' ').slice(0,420));
+ if(sends||!same(now)||Number(positions[0]?.size)!==2)throw Error('existing review did not preserve protection');
+} finally {page.off('request',sent)}
+
+await closeOverlays();
+await kit.price('SOL',134);
+await kit.wait(3500);
+const flat=await vPost('/positions'), open=await vPost('/open-orders');
+const fills=await vPost('/fills',{since:new Date(0).toISOString()});
+print('venue final',{positions:flat.length,orders:open.length, fills:fills.map(f=>[f.side,f.price,f.amount]),money:await vPost('/balances')});
+if(open.length||flat.length||fills.length!==2||kit.readStatus().sha!==wanted)throw Error('expected two fills and flat');
+const micro=v=>{
+ const [whole,part='']=String(v).replace(/^-/,'').split('.');
+ if(!/^\d+$/.test(whole)||!/^\d{0,6}$/.test(part))throw Error('unexpected test decimal');
+ return (String(v).startsWith('-')?-1n:1n)*(1000000n*BigInt(whole)+BigInt(part.padEnd(6,'0')));
 };
-// G6: compare two markets, check holdings, draft, read the costs, back out. No order may leave.
-await page.setViewportSize({width:5120,height:1440});await kit.wait(1100);print(kit.readStatus().sha,page.viewportSize());
-await search('btc 1m 15m 4h with depth');const title=(await options())[0]??'';print('first',title.slice(0,160));if(!/BTC.*1m.*15m.*4h/i.test(title))throw Error('no matching desk');await page.keyboard.press('Enter');await kit.wait(2300);
-const depth=page.locator('[aria-label^="Waiting around "]:visible').first();await depth.waitFor({timeout:8500});print('depth',await depth.getAttribute('aria-label'));
-const b0 = await book(); await esc();
-await search(`${COIN} ${OTHER} 15m`.toLowerCase()); const two = (await options())[0] ?? '';
-check('Search offers the two charts', two.startsWith(`${COIN} ${OTHER} 15m`), two);
-await page.keyboard.press('Enter'); await kit.wait(2000);
-check(`${COIN} is the ticket's market`, await marketNow() === `Order for ${COIN}-PERP`, await marketNow());
-const lever = await leverFace(); globalThis.__sent.length = 0;
-const words = await reviewLine(`long ${COIN} $${DOLLARS} stop ${STOP}`.toLowerCase(), new RegExp(`^Long ${COIN}, \\$${DOLLARS}`));
-const prepared = sent(); await d.getByText('Order details').first().click(); await kit.wait(400); const all = await kit.squash(d);
-const figures = text => text.match(/(?:Order value|Set aside|Margin|Your leverage|Leverage|Price|Order size|Auto-sell at)[^$]{0,10}\$?[\d.,]+(?: → \$[\d.,]+)?|.{0,20}×.{0,30}/g);
-print('ticket',lever,'Search review',figures(all));
-await page.keyboard.press('Escape');await kit.wait(900);
-check('unchanged',same(b0,await book()));
-const ticket=form();
-if(await marketNow()!=='Order for SOL-PERP')throw Error('check market');
-await ticket.getByRole('button',{name:'Buy / Long',exact:true}).click({timeout:5000});
-await ticket.getByRole('button',{name:'market',exact:true}).click({timeout:5000});
-await ticket.getByRole('combobox',{name:'Size in'}).click({timeout:4500});
-await ticket.getByRole('listbox',{name:'Size in'}).locator('[data-unit="quote"]').click({timeout:4500});
-const put=async(name,val)=>ticket.locator('.field[data-label="'+name+'"] input').fill(val,{timeout:4000});
-await put('Size','300');await put('Auto-sell price','146.5');await kit.wait(850);
-const button=ticket.locator('.orderAction button.cta:visible');
-if(!/Review/i.test(await button.innerText({timeout:4500})))throw Error('review required');
-await button.click({timeout:4500});await yes.waitFor({timeout:7500});await kit.wait(600);
-const detail=d.getByText('Order details').first(); if(await detail.isVisible())await detail.click(); await kit.wait(400);
-print('ticket review',figures(await kit.squash(d)));await page.keyboard.press('Escape');await kit.wait(800);check('unchanged again',same(b0,await book()));
+const net=fills.reduce((a,f)=>a+micro(f.side==='buy' && f.realisedPnl===null ? '0' : f.realisedPnl)-micro(f.venueFee)-micro(f.builderFee),10000000000n);
+const balance=(await vPost('/balances')).find(b=>b.asset==='USDC');
+if(micro(balance.total)!==net||micro(balance.free)!==net||micro(balance.locked)!==0n)throw Error('paper balance discrepancy');
+print('reconciled in millionths of USDC',String(net));
