@@ -1,19 +1,6 @@
-await page.keyboard.press('Escape');
-await page.getByText(/^Open orders/).first().click(); await page.waitForTimeout(800);
-await page.getByRole('button',{name:'Cancel SOL limit'}).click(); await page.waitForTimeout(2000);
-await page.getByRole('dialog').last().getByRole('button',{name:/^Confirm/}).click(); await page.waitForTimeout(3000);
-let b = await kit.venueBook(user); print('end', JSON.stringify(b)); await page.keyboard.press('Escape');
-await page.setViewportSize({width:1920,height:1080}); await page.reload(); await page.waitForTimeout(5000);
-const f = page.getByRole('form',{name:'Order for SOL-PERP',exact:true});
-await f.getByRole('button',{name:'limit',exact:true}).click();
-const po = f.getByRole('checkbox',{name:'Post only'});
-await f.getByRole('button',{name:'Sell / Short'}).click();
-await po.check();
-for (const px of ['150.03','150.05','150.07']) { await page.getByRole('button',{name:new RegExp('^'+px.replace('.','\\.')+' ')}).first().click(); await page.waitForTimeout(700); print(px,'limit=',await f.getByRole('textbox',{name:'Limit price'}).inputValue(),'postOnly=',await po.isChecked()); }
-await f.getByRole('textbox',{name:'Size'}).fill('300');
-await f.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
-print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,300));
-print(await t.snap('po-review-1920'));
-await page.getByRole('dialog').last().getByRole('button',{name:'Go back'}).click().catch(()=>page.keyboard.press('Escape'));
-await page.setViewportSize({width:1440,height:900});
-b = await kit.venueBook(user); print('end2', JSON.stringify(b));
+print(await t.out(50));
+await page.waitForTimeout(8000);
+const p2 = await page.context().newPage(); globalThis.p2 = p2;
+await p2.goto('https://app.local-test.invalid/account/dollars').catch(e=>print(e.message.slice(0,200)));
+await p2.waitForTimeout(6000);
+print(p2.url()); print((await p2.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
