@@ -1,6 +1,9 @@
 const p = await home('phone'), pg = p.page;
-const add = pg.getByRole('button',{name:/^Add$/}).first();
+const you = async () => (await pg.locator('body').innerText()).replace(/\s+/g,' ').match(/You have \$.{0,600}/)?.[0];
+globalThis.you = you;
 await pg.getByRole('tab',{name:'Money'}).click().catch(()=>{}); await pg.waitForTimeout(2000);
-await add.click(); await pg.waitForTimeout(2500);
-print((await pg.getByRole('dialog').last().innerText().catch(()=>'nodialog')).replace(/\s+/g,' ').slice(0,900));
-await p.snap('phone-add');
+await pg.getByRole('button',{name:/^Add$/}).first().click(); await pg.waitForTimeout(2000);
+await pg.getByRole('button',{name:/from us/i}).first().click(); await pg.waitForTimeout(5000);
+print(await you()); await p.snap('phone-room');
+await pg.getByRole('button',{name:/^Begin again with/}).click(); await pg.waitForTimeout(8000);
+print('AFTER BEGIN', await you()); await p.snap('phone-began');
