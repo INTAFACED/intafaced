@@ -1,22 +1,14 @@
 const b = globalThis.__b, c = globalThis.__c, n = globalThis.__n;
-globalThis.__payRoom = async (p, tab) => {
-  await p.go('/home'); await p.go('/money'); await p.page.waitForTimeout(2500);
-  await p.page.getByRole('button',{name:'Pay somebody'}).click();
-  await p.page.getByRole('tab',{name:tab,exact:true}).click();
-  await p.page.waitForTimeout(1500);
-};
-globalThis.__ask = async (p, to, amount, note) => {
-  await globalThis.__payRoom(p, 'Ask');
-  await p.page.getByRole('textbox',{name:'To'}).fill(to);
+globalThis.__ask = async (p, to, amount, note, {tab='Ask'}={}) => {
+  await globalThis.__payRoom(p, tab);
+  await p.page.getByRole('textbox',{name:'From'}).fill(to);
   await p.page.waitForTimeout(4000);
-  print('form:', (await kit.pressable(p.page)).slice(-700));
-  await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(1500);
-  const amt = p.page.getByRole('textbox').filter({hasNot: p.page.locator('x')});
-  await p.page.getByRole('textbox',{name:/amount|get|\$/i}).last().fill(String(amount));
+  await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(2000);
+  await p.page.getByRole('textbox',{name:/You ask for/}).fill(String(amount));
   await p.page.getByRole('textbox',{name:'For'}).fill(note);
-  await p.page.waitForTimeout(1500);
-  print('form:', (await kit.pressable(p.page)).slice(-700));
+  await p.page.waitForTimeout(2000);
 };
 await globalThis.__ask(t, n.one, 12, 'first');
 await t.snap('ask-form');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700));
+print((await kit.pressable(page)).slice(-600));
