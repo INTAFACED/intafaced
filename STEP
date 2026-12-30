@@ -1,7 +1,6 @@
-const inp = page.locator('input:visible').nth(1);
-await inp.click(); await inp.fill('1000');
-await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /^Review/ }).click();
+await page.waitForTimeout(6000);
 let s = await page.locator('body').innerText();
-print(s.slice(s.indexOf('You pay')));
+print(s.slice(s.indexOf('Ethereum\nBuy')));
 print((await page.getByRole('button').allInnerTexts()).filter(x=>x && x.length<120).join(' | '));
-await t.snap('swap-review');
+await t.snap('swap-review2');
