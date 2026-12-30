@@ -1,4 +1,7 @@
+page.setDefaultTimeout(5000);
 t = await home('phone'); page = t.page;
-print(await t.long('BTC', 100, { limit: 40000, stop: false }));
-print(await t.long('ETH', 100, { limit: 1400, stop: false }));
-print(await t.long('ETH', 100, { limit: 1300, stop: false }));
+await t.go('/trade');
+await page.waitForTimeout(1500);
+await t.snap('p-trade');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/cancel|order/i.test(x)).join(' | '));
+print((await page.getByRole('tab').allInnerTexts()).join(' | '));
