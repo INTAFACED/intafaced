@@ -1535,16 +1535,40 @@ describe('a tab that sleeps in the middle of an order', () => {
     wakes({ is: 'no', refused: 'next.wallet_rejected', words: 'no' });
     expect(await goes).toMatchObject({ code: 'next.wallet_rejected' });
   });
-  // Catches: a card that can't be put away, although that touches neither the wallet nor the network.
-  it('doesn’t keep a card from being put away, and what it goes on with is written down again', async () => {
-    const { b, one, two, first, goes, wakes } = await asleep(dip);
-    expect(await two.it.act(first.id, 'drop')).toEqual({ ok: true });
-    expect(known(two.it.items.read())).toEqual([]);
-    b.chain.block += 1;
-    b.chain.nonce += 1;
-    wakes({ is: 'sent', hash: `0x${'ab'.repeat(32)}` });
-    expect(await goes).toMatchObject({ result: 'accepted' });
-    expect([b.all(), one.pay.mock.calls.length]).toEqual([1, 1]);
+  // Catches: a card that can't be put away, although that touches neither the wallet nor the network, and an order that goes out although it was put away.
+  it('keeps no card from being put away, and what was put away is never ordered', async () => {
+    for (const ask of [dip, swap(), weekly, guard]) {
+      localStorage.clear();
+      const { b, one, two, first, goes, wakes } = await asleep(ask);
+      expect(await two.it.act(first.id, 'drop')).toEqual({ ok: true });
+      expect(known(two.it.items.read())).toEqual([]);
+      const [permission] = one.pay.mock.calls[0]!;
+      b.chain.there.add(`${permission.to} ${permission.data}`);
+      b.chain.block += 1;
+      b.chain.nonce += 1;
+      wakes({ is: 'sent', hash: `0x${'ab'.repeat(32)}` });
+      expect(await goes, ask.do).toMatchObject({ result: 'refused', code: 'next.put_away' });
+      expect([b.all(), one.pay.mock.calls.length]).toEqual([0, 1]);
+      expect([known(one.it.items.read()), known(two.it.items.read())]).toEqual([[], []]);
+    }
+  });
+  // Catches: an order on its way that is put away, and that nobody warns of when it is ordered again.
+  it('and once what makes the order has gone out, it can’t be put away', async () => {
+    const b = browser(),
+      [one, two] = [b.tab(1), b.tab(2)],
+      first = await reviewed(one, weekly),
+      real = one.pay.getMockImplementation()!;
+    let wakes: (() => void) | undefined;
+    one.pay.mockImplementation(async (...tx) => {
+      if (isAt(desk.contracts.accounts, tx[0].to)) await new Promise<void>((go) => (wakes = go));
+      return real(...tx);
+    });
+    const goes = one.it.send(first, []);
+    await vi.waitFor(() => expect(one.pay).toHaveBeenCalledTimes(2));
+    expect(await two.it.act(first.id, 'drop')).toMatchObject({ refused: 'next.gone' });
+    wakes?.();
+    expect(await goes).toEqual({ result: 'accepted', item: first.id });
+    expect(b.all()).toBe(1);
   });
 });
 

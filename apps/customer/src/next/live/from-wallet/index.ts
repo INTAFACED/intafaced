@@ -216,6 +216,7 @@ const HALTED = no(
   'next.halted',
   'You stopped something or took a permission away in another tab meanwhile, so this went no further. Look at your orders first. Then order it if you still want it.',
 );
+const PUT_AWAY = no('next.put_away', 'You put this away in another tab meanwhile, so nothing was ordered.');
 const JUST_CAME = no(
   'next.on_its_way',
   'An order that you placed a moment ago has just arrived. It stands in your list now. Look at it first, and order again if you still want another one.',
@@ -1101,7 +1102,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       }
       await wait(LOOK_MS);
       const over = gone();
-      if (over && over !== HALTED) return { is: 'lost' };
+      if (over === OTHER) return { is: 'lost' };
     }
     return { is: 'lost' };
   }
@@ -1151,7 +1152,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     let g = keep(first);
     const { wallet } = g,
       left = () => userId.read() !== user || address.read() !== wallet,
-      gone = () => (left() ? OTHER : halted());
+      // Put away in another tab: its card is gone from where all tabs keep them. That can't be done any more once what makes the order has gone out.
+      putAway = () => !kept().some((x) => x.id === g.id),
+      gone = () => (left() ? OTHER : putAway() ? PUT_AWAY : halted());
     works(g.id, true);
     try {
       const nobodyKnows: WalletOutcome = {
@@ -1172,14 +1175,15 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           wallet,
           one,
           (next) => {
-            // Once somebody else is signed in, what is kept is theirs. This one was kept before it went out.
-            if (userId.read() === user) g = keep({ ...g, steps: g.steps.map((x, n) => (n === i ? next : x)) });
+            const now = { ...g, steps: g.steps.map((x, n) => (n === i ? next : x)) };
+            // Once somebody else is signed in, what is kept is theirs. This one was kept before it went out. A permission doesn't bring back what was put away.
+            if (userId.read() === user) g = !last && putAway() ? now : keep(now);
           },
           gone,
         );
         if (sent.is === 'lost') return nobodyKnows;
         if (sent.is === 'no') {
-          const out = g.steps.some((x) => x.done || x.nonce !== null);
+          const out = sent.why !== PUT_AWAY && g.steps.some((x) => x.done || x.nonce !== null);
           if (!out && !left()) drop(g.id);
           return refuse(sent.why, out ? g.id : undefined);
         }
@@ -1191,7 +1195,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         return { result: 'accepted', item: g.id };
       }
       const stopped = gone();
-      if (stopped) return refuse(stopped, g.id);
+      if (stopped) return refuse(stopped, stopped === PUT_AWAY ? undefined : g.id);
       say?.('Your order goes out.');
       const { never: _, ...clean } = g,
         isSecond = g.sentAt !== null && !g.never;
@@ -1423,7 +1427,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return d.ok ? d.data : refusalOf(d);
   };
   const act = (id: string, what: WalletAct): Promise<{ ok: true; words?: string } | Refused> => {
-    // Putting a card away sends nothing, so it waits for nobody. Should another tab be at that order after all, it writes it down again.
+    // Putting a card away sends nothing, so it waits for nobody. Should another tab be at that order after all, it orders nothing any more.
     if (what !== 'drop') return alone<{ ok: true; words?: string } | Refused>(() => acts(id, what), asIs, what !== 'go on');
     deps.goings.look();
     return acts(id, what);

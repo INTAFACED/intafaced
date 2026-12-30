@@ -45,7 +45,11 @@ const OLDEST_COPY = 900;
  * only when a report never reached us, or not yet. Then the chain is right, and the order is looked after at once instead of when its turn comes. One that
  * isn't in the answer couldn't be asked about.
  */
-async function askedAgain(app: App, uids: readonly Hex[], cursor: Cursor | null, at?: Hex): Promise<ReadonlyMap<string, Says>> {
+async function askedAgain(
+  app: App,
+  uids: readonly Hex[],
+  { cursor, at }: { cursor: Cursor | null; at: Hex | undefined },
+): Promise<ReadonlyMap<string, Says>> {
   const says = new Map<string, Says>();
   if (cursor === null || Date.now() / 1000 - Number(cursor.time) > OLDEST_COPY) return says;
   const answers = await Promise.all(uids.map((uid) => app.chain.filled(uid, at ?? cursor.hash).catch(() => null)));
@@ -114,8 +118,7 @@ export async function orderViews(
   const says = await askedAgain(
     app,
     rows.filter((r) => !r.fill_tx && r.gone_block === null && (!r.over || OPEN.includes(r.state))).map((r) => r.uid),
-    cursor,
-    'at' in by ? by.at : undefined,
+    { cursor, at: 'at' in by ? by.at : undefined },
   );
   return rows.map((row) => {
     const sell = token(row.sell_token);
