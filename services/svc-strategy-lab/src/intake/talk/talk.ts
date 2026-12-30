@@ -27,6 +27,8 @@ interface Act {
   readonly at?: number;
   /** "Fade it": against the way it went. */
   readonly fades?: boolean;
+  /** "Sell at the next close": one candle after the entry, unless a rule stands beside it. */
+  readonly next?: boolean;
   /** "Hold it as long as ...": it ends when that is no longer so. */
   readonly whilst?: boolean;
   /** Said with "sell", which speaks of what was bought. */
@@ -89,7 +91,9 @@ class Talk extends Phrases {
   ) {
     super(s, interval);
     const buys =
-      /\b(?:buys?|buying|bought|long|longs|purchase|get in|accumulate|enter)\b(?! (?:back|it back|them back|again|to cover))/.test(s);
+      /\b(?:buys?|buying|bought|long|longs|purchase|get in|accumulate|enter|entry(?! (?:: )?(?:sell|short)))\b(?! (?:back|it back|them back|again|to cover))/.test(
+        s,
+      );
     this.puts = !buys && !/\b(?:short|shorting|shorted|long)\b/.test(s);
     this.sells =
       !buys &&
@@ -99,6 +103,7 @@ class Talk extends Phrases {
   }
 
   run(): void {
+    if (VOLUME_OF_THE_DAY_BEFORE.test(this.s)) this.speaksOfDays = true;
     while (!this.done) {
       if (
         this.mark() ||
@@ -147,7 +152,9 @@ class Talk extends Phrases {
       (read) => this.attempt(() => (read() ? true : null)) ?? false,
     );
     // "Sell at +5%": when to sell is said by the target.
-    if (isOut && lastAct?.at !== undefined) this.said.add(lastAct.at);
+    // "Sell at the next close, stop 3%" says nothing about when by its stop, and "exit: 3% stop" does.
+    const isClose = this.items.at(-1) === lastAct || this.target !== null || this.trail !== null || this.stopAt !== null;
+    if (isOut && isClose && lastAct?.at !== undefined) this.said.add(lastAct.at);
     return isOut || (this.attempt(() => (this.coin() || this.sizes() ? true : null)) ?? this.timeframe() !== null);
   }
   private coin(): boolean {
@@ -902,7 +909,7 @@ class Talk extends Phrases {
       const isSell = /\b(?:sell|selling|sold|sells)\b/.test(words);
       if (isSell && this.sells) return this.made({ enter: true, long: false });
       const long = / long\b/.test(words) ? true : / short\b/.test(words) ? false : null;
-      return { ...this.made({ enter: false, long }), sells: isSell };
+      return { ...this.made({ enter: false, long }), sells: isSell, ...(/\bnext\b/.test(words) ? { next: true } : {}) };
     }
     return null;
   }
@@ -1577,7 +1584,12 @@ class Builder {
     if (a.long !== null && !this.entries.has(a.long))
       this.fail(`it says when to leave a ${a.long ? 'long' : 'short'} position, but never opens one`);
     const [said] = a.conds;
-    const cond = said !== undefined && a.whilst === true ? noLonger(said) : said;
+    const cond =
+      said === undefined && a.next === true
+        ? ({ is: 'held', candles: 1 } as const)
+        : said !== undefined && a.whilst === true
+          ? noLonger(said)
+          : said;
     if (cond === undefined) {
       if (
         this.entries.size < 2 &&
@@ -2027,6 +2039,8 @@ const sinceCrossing = (of: readonly Cond[]): readonly Cond[] =>
     )[0];
     return row === undefined ? x : { is: 'so', e: line.ago({ fn: up ? 'crossover' : 'crossunder', args: [left.e, right.e] }, row - 1) };
   });
+const VOLUME_OF_THE_DAY_BEFORE =
+  /\bvolume\b[^.;|,]*\b(?:(?:previous|last|prior) day|yesterday|day before)\b|\b(?:previous|last|prior) day volume\b/;
 const joinedTo = (a: Cond | null, b: Cond): Cond => (a === null ? b : joined(a, b));
 const either = (a: Cond, b: Cond): Cond => ({ is: 'any', of: [...(a.is === 'any' ? a.of : [a]), ...(b.is === 'any' ? b.of : [b])] });
 
@@ -2291,6 +2305,8 @@ function numbersHeld(s: string, understood: string): void {
 /** Once more, from the outside: a short that was said is a short, a line that was named stands in the rules, one time of the day is one. */
 export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said): void {
   const all = JSON.stringify(rules);
+  if (VOLUME_OF_THE_DAY_BEFORE.test(s) && (settings.interval ?? assumed) !== '1d' && all.includes('{"of":{"price":"volume"},"ago":1}'))
+    throw new Unclear('', 'to hold the volume against that of the day before it needs candles of one day');
   // "8 < 21" is always so, and was meant for two averages.
   if (
     /"op":"[<>]=?","a":\{"num":"\d{1,3}"\},"b":\{"num":"\d{1,3}"|"args":\[\{"num":"\d{1,3}"\},\{"num":"\d{1,3}"\}\]/.test(
