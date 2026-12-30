@@ -8,8 +8,8 @@ import { when } from '../columns/kit.tsx';
 import { day, dollars, late, many, percent, rangeWords } from './words.ts';
 
 export const COPY_TITLE = 'Follow them';
-/** Once nobody read the trader for so long, the copy opens nothing: whoever looks at it should know. */
-const BEHIND_MS = 3 * 60_000;
+/** What they do comes every few seconds. Once it is this old the copy opens nothing: whoever looks at it should know. */
+const BEHIND_MS = 45_000;
 /** An answer is about days that are over. After this long it says little about the trader of today. */
 const OLD_MS = 7 * 86_400_000;
 

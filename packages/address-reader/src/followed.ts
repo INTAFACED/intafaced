@@ -302,18 +302,11 @@ export class Followed {
     if (of === 'about') one.said = read.moneySaid(data);
     else if (of === 'places') this.takePlaces(one, read.placesOf(data));
     else if (of === 'coins') one.coins = read.coinsOf(data);
-    else if (of === 'moves') this.takeLines(one.moves, data, 'nonFundingLedgerUpdates', (rows) => read.marginMovesOf(rows, address));
+    else if (of === 'moves') takeLines(one.moves, linesOf(data, 'nonFundingLedgerUpdates'), (rows) => read.marginMovesOf(rows, address));
     else if (of === 'fills' || of === 'slices') {
-      this.takeLines(one[of], data, of === 'fills' ? 'fills' : 'twapSliceFills', (rows) => read.fillsOf(rows, address));
+      takeLines(one[of], linesOf(data, of === 'fills' ? 'fills' : 'twapSliceFills'), (rows) => read.fillsOf(rows, address));
       for (const coin of one.doubts) if (sizeOf(one.places, coin) === this.held(one).get(coin)?.size) one.doubts.delete(coin);
     }
-  }
-
-  private takeLines<T extends { readonly atMs: number }>(told: Told<T>, data: Json, name: string, how: (rows: Json) => T[]): void {
-    if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new Error('venue answer: no lines');
-    const rows = how(data[name] ?? null);
-    if (data.isSnapshot === true) told.begins(rows);
-    else told.add(rows);
   }
 
   private takePlaces(one: Trader, places: read.Places): void {
@@ -405,3 +398,17 @@ export class Followed {
 
 const sizeOf = (places: read.Places | null, coin: string): Amount =>
   places?.lists.flatMap(({ positions }) => positions).find((one) => one.coin === coin)?.size ?? ZERO;
+
+/** Lines the exchange told: all it still knows when a line begins, and the new ones after that. */
+function linesOf(data: Json, name: string): { readonly rows: Json; readonly isBeginning: boolean } {
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new Error('venue answer: no lines');
+  return { rows: data[name] ?? null, isBeginning: data.isSnapshot === true };
+}
+function takeLines<T extends { readonly atMs: number }>(
+  told: Told<T>,
+  { rows, isBeginning }: { readonly rows: Json; readonly isBeginning: boolean },
+  how: (rows: Json) => T[],
+): void {
+  if (isBeginning) told.begins(how(rows));
+  else told.add(how(rows));
+}
