@@ -539,7 +539,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     <HouseIs.Provider value={house}>
       <Opens.Provider value={open}>
         <WouldIs.Provider value={would}>
-          <div className={`ph${asks ? ' asks' : ''}`} ref={box} inert={under}>
+          <div className={`ph surfaceControls${asks ? ' asks' : ''}`} ref={box} inert={under}>
             <div className={`scene${(SheetIs && live.length) || under ? ' back' : ''}`} ref={scene} inert={covered}>
               <Pool held={covered || around} name={room} over={over}>
                 {mounted.map((r) => (

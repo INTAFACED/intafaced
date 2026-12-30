@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { isRecord } from '@intafaced/contracts/guards';
 import { cmp } from '../../../base/dec';
 import type { Place } from '../../../base/command';
-import type { Dec, Market, Plug } from '../../../plug';
+import type { Dec, Live, Market, Plug } from '../../../plug';
 import { groups, ids, type Id } from '../boxes/layout';
 import type { Store } from '../boxes/store';
 import { compact, pct, usePlug, useStored, val } from '../core';
@@ -298,13 +298,23 @@ export function scansOf(raw: unknown): readonly Scan[] {
 }
 /** Where this browser refused to keep the last change. What the page holds then counts, and not what still stands in the browser. */
 const loose = new WeakSet<Plug>();
+// Each new reader registers for sign-out. Keep one for checking other tabs, separate from the panel's unsaved changes.
+type ScanReader = Live<unknown> & { look?(): void };
+const readers = new WeakMap<Plug, ScanReader>();
 /** The scans of whoever is signed in, never those of the next one: they are kept beside the desks, under the person and not under one trading account. */
 export function useScans() {
   const p = usePlug(),
     [raw, set] = useStored<unknown>(KEY, NONE),
     scans = useMemo(() => scansOf(raw), [raw]);
   /** What stands in this browser now. Another tab may have saved one since this page read them. */
-  const newest = (): readonly Scan[] => (p.kept && !loose.has(p) ? scansOf(val(p.kept<unknown>('desk:' + KEY, NONE).read())) : scans);
+  const newest = (): readonly Scan[] => {
+    if (!p.kept || loose.has(p)) return scans;
+    const known = readers.get(p);
+    const reader: ScanReader = known ?? p.kept<unknown>('desk:' + KEY, NONE);
+    if (known) known.look?.();
+    else if (reader.look) readers.set(p, reader);
+    return scansOf(val(reader.read()));
+  };
   return {
     scans,
     newest,
