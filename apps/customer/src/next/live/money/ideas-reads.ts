@@ -1,4 +1,5 @@
 /** How the ideas that trade by themselves are asked for, for a person's total (`ideas.ts`). */
+import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import { api, read } from '../services';
 import type { IdeaReads } from './ideas';
 
@@ -14,6 +15,7 @@ const RESULT_MS = 15_000;
 const OVER_MS = 10 * 60_000;
 
 export const ideaReads: IdeaReads = {
+  again: (user) => reloadVenueReads(`alone:${user}:${SELDOM[0]}`),
   list(user, often) {
     const [what, everyMs, retryMs] = often ? OFTEN : SELDOM;
     return read(

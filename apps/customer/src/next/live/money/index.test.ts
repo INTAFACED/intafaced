@@ -3386,6 +3386,32 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     return list;
   }
 
+  // Catches: the total on the phone $500 lower and "nothing of yours is open" for up to a minute after an idea was started on the laptop (main, 31 Dec 2026).
+  it('asks at once for their ideas when money left trading that no list tells of, and not while a price moves', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const list = w.store<unknown>(says()),
+      again = vi.fn(() => list.set(says(run({ made: { today: '0', total: '0', worth: '500', asOf: iso(0) } }))));
+    (await load('./ideas')).asksIdeas({ list: () => list, result: () => w.store(lost), again } as never);
+    const money = await load('./index');
+    const { change } = await load('./then');
+    onTestFinished(change('1D', 'everything').watch(() => undefined));
+    onTestFinished(money.ownAccount.watch(() => undefined));
+    const total = () => value<{ everything: string }>(money.ownAccount).everything;
+    const holds = async (equity: string) => {
+      const at = Date.now();
+      w.readings
+        .get('perps-account-summary:0xann')!
+        .set({ ...ok({ asset: 'USDC', equity, free: equity, usedMargin: '0', withdrawable: equity }), at });
+      w.readings.get('b:0xann')!.set({ ...ok([{ asset: 'USDC', free: equity, locked: '0', total: equity }]), at });
+      await Promise.resolve();
+    };
+    await holds('1020.6');
+    expect([total(), again.mock.calls]).toEqual(['1020.6', []]);
+    await holds('520.6');
+    expect([total(), again.mock.calls]).toEqual(['1020.6', [['ann']]]);
+  });
+
   // Catches: "All your money" $500 lower as soon as an idea trades with it, and "Not counted here" under every total (main, 30 Dec 2026).
   it('counts what an idea holds, once for each account, as a place that nothing leaves by a form', async () => {
     account('0xann', 'ann', '1000');
