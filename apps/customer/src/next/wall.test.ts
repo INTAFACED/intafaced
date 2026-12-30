@@ -331,17 +331,20 @@ let production: Scan | undefined;
  * All production files, read once for every rule: the parser's own threads take them side by side, and each is judged as soon as it is back.
  * What they load outside `next/` is read on the way, only for its links.
  */
+const PT:any={};const ptn=performance.now.bind(performance);let PT0=0,PE:any;let first=0,last=0,busyRead=0,busyJudge=0,lat=0;
 beforeAll(async () => {
+  PT0=ptn();PE=performance.eventLoopUtilization();
   const all = scanOf(rules);
   const links = new Map<string, Links | null>();
   const read = async (file: string, rel?: string): Promise<void> => {
     if (links.has(file)) return;
     links.set(file, null);
-    const code = codeOf(file);
-    const text = printed(file, await minify(file, code, PRINT));
-    const loads = linksIn(text);
+    const q8=ptn();const code = codeOf(file);tick('read',q8);
+    const q0=ptn();const pr=minify(file, code, PRINT);busyRead+=ptn()-q0;const res=await pr;if(!first)first=ptn()-PT0;last=ptn()-PT0;
+    const text = printed(file, res);
+    const q9=ptn();const loads = linksIn(text);tick('links',q9);
     links.set(file, loads);
-    if (rel !== undefined) all.judge(rel, code, text);
+    const q1=ptn();if (rel !== undefined) all.judge(rel, code, text);busyJudge+=ptn()-q1;
     const behind = (loads?.runtime ?? []).filter((from) => from.startsWith('.')).map((from) => targetOf(dirname(file), from).file);
     await Promise.all(behind.map((one) => (one && /\.[cm]?[jt]sx?$/.test(one) ? read(one) : undefined)));
   };
@@ -349,6 +352,7 @@ beforeAll(async () => {
   // Every production file is taken here at once, so what is met on the way is another one.
   await Promise.all(sourcesOf(SRC).map((one) => read(join(next, one), one)));
   await read(join(SRC, 'app/next-door.ts'));
+  const u=performance.eventLoopUtilization(PE);PT.scan=ptn()-PT0;PT.active=u.active;PT.idle=u.idle;PT.first=first;PT.last=last;PT.dispatch=busyRead;PT.judge=busyJudge;
   production = { findings: all.findings, links };
 });
 function productionScan(): Scan {
@@ -404,6 +408,7 @@ function scan(src: string, checks: ReadonlyMap<Rule, May>): Scan['findings'] {
   return all.findings;
 }
 
+const TT:any={};const tick=(k:string,t:number)=>{TT[k]=(TT[k]??0)+ptn()-t};
 function scanOf(checks: ReadonlyMap<Rule, May>) {
   const findings = new Map<Rule, string[]>([...checks.keys()].map((check) => [check, []]));
   const judge = (one: string, code: string, text: string) => {
@@ -413,21 +418,22 @@ function scanOf(checks: ReadonlyMap<Rule, May>) {
       return some.filter((check) => checks.get(check)!(looked, rel));
     };
     const finds = (check: Rule, file: ParsedFile, into: string[] = []) => (check(file, into), into);
-    const due = may(text, [...checks.keys()]);
+    let z=ptn();const due = may(text, [...checks.keys()]);tick('look',z);
     if (due.length === 0) return;
     // Most of a file with a suspicious word is other statements. So each statement is judged alone first, and the whole file only where one
     // of them breaks a rule. A rule about a file by its name is about the whole of it.
     const broken = new Set(due.filter((check) => checks.get(check)!('', rel)));
     const alone = due.filter((check) => !broken.has(check));
-    for (const part of alone.length > 0 ? statementsOf(one, text) : []) {
+    z=ptn();const PP=alone.length > 0 ? statementsOf(one, text) : [];tick('cut',z);
+ for (const part of PP) {z=ptn();
       const some = may(part, alone);
-      if (some.length === 0) continue;
-      const file = fileOfTree(one, rel, part, parsed(one, part));
-      for (const check of some) if (finds(check, file).length > 0) broken.add(check);
-    }
+      tick('look2',z);if (some.length === 0) continue;z=ptn();
+      const file = fileOfTree(one, rel, part, parsed(one, part));tick('parse',z);z=ptn();
+      for (const check of some) if (finds(check, file).length > 0) broken.add(check);tick('rule',z);
+    }z=ptn();
     if (broken.size === 0) return;
     const whole = fileOfTree(one, rel, code, parsed(one, code));
-    for (const check of broken) finds(check, whole, findings.get(check)!);
+    tick('wparse',z);z=ptn();for (const check of broken) finds(check, whole, findings.get(check)!);tick('wrule',z);TT.wsize=(TT.wsize??0)+code.length;
   };
   return { findings, judge };
 }
@@ -730,12 +736,15 @@ const isGuardsReadCompare = (one: Syntax, target: string): boolean => {
 };
 
 const GUARDS_COMPARED = compared('guardsRead', 'unknown');
-/** `x.guardsRead === 'unknown' || x.guardsRead === 'old'` as one operand: both stand in the same `||` or `&&`, so this one is right. */
-const GUARDS_BOTH =
-  /(?<=(?:[({?:]|=>?|\|\||&&|\breturn)\s*)(?:[\w$]+\??\.)*guardsRead [=!]== "unknown" (?:\|\||&&) (?:[\w$]+\??\.)*guardsRead [=!]== "old"/g;
+/** `x.guardsRead === 'unknown' || x.guardsRead === 'old'`: both stand in the same `||` or `&&`, so this one is right. */
+const GUARDS_BOTH = /guardsRead [=!]== "unknown" (?:\|\||&&) (?:[\w$]+\??\.)*guardsRead [=!]== "old"/g;
+/** What stands before it is the start of an operand, so it isn't part of a longer sum. */
+const OPERAND = /(?:[({?:]|=>?|\|\||&&|\breturn)\s*(?:[\w$]+\??\.)*$/;
+const withoutBoth = (text: string) =>
+  text.replace(GUARDS_BOTH, (both, at: number) => (OPERAND.test(text.slice(Math.max(0, at - 80), at)) ? '' : both));
 /** No `guardsRead === 'unknown'` / `!== 'unknown'` omitting `'old'` anywhere in `next/`. */
 const guardsReadOmittingOld = wall(
-  (text) => text.includes('guardsRead') && GUARDS_COMPARED.test(text) && GUARDS_COMPARED.test(text.replace(GUARDS_BOTH, '')),
+  (text) => text.includes('guardsRead') && GUARDS_COMPARED.test(text) && GUARDS_COMPARED.test(withoutBoth(text)),
   ({ rel, walk, lineAt }, found) => {
     walk((one, ancestors) => {
       if (!isGuardsReadCompare(one, 'unknown')) return;
@@ -1209,3 +1218,7 @@ describe('the law enforcement fortress AST walls (project-state#5644)', () => {
     ]);
   });
 });
+
+import {afterAll as AF} from 'vitest';AF(()=>{PT.all=ptn()-PT0;Object.assign(PT,TT);console.log('PHASES '+Object.entries(PT).map(([k,v]:any)=>k+' '+v.toFixed(0)).join(' ')+' cpus '+navigator.hardwareConcurrency+' '+process.env.UV_THREADPOOL_SIZE)});
+
+import {beforeEach as BE19} from 'vitest';let tb=0;const EACH:any[]=[];BE19(()=>{tb=ptn()});afterEach((c:any)=>{EACH.push([ptn()-tb,c.task.name.slice(0,30)])});AF(()=>console.log('EACH '+EACH.sort((a,b)=>b[0]-a[0]).slice(0,9).map((x)=>x[0].toFixed(0)+' '+x[1]).join(' | ')));
