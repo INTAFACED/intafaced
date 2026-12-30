@@ -1,20 +1,20 @@
-// Phone: DOGE from the first letter. The look-up is seen, then yes, the app is closed and opened, and the idea is offered again.
-const K = await import(process.cwd() + '/tooling/walk/kit.mjs');
-const f = await home('phone');
-globalThis.f = f;
-const q = f.page;
-globalThis.errors = [];
-q.on('pageerror', (e) => globalThis.errors.push(e.message));
-await kit.room('lab');
-await q.goto(K.PUBLIC + '/lab');
-const field = q.locator('.lab-say textarea');
+const q = f.page, field = q.locator('.lab-say textarea');
+await f.snap('back', { type: 'png' });
+await q.getByRole('button', { name: 'Yes, test this' }).tap({ timeout: 200000 });
+globalThis.pressed = Date.now();
+await q.waitForTimeout(12000);
+print('after 12 s: ' + (await q.locator('.lab-longer, .lab-answer').first().innerText()).replace(/\s+/g, ' ').slice(0, 200));
+await f.snap('waits', { type: 'png' });
+await q.reload();
 await field.waitFor();
-await q.waitForTimeout(2500);
-globalThis.t0 = Date.now();
-globalThis.at = () => ((Date.now() - globalThis.t0) / 1000).toFixed(1) + 's';
-await field.fill("Buy DOGE when it falls 5% in a day, sell when it's up 3%, stop at 4%");
-await q.getByRole('button', { name: 'Read it back to me' }).tap();
-await q.waitForTimeout(10000);
-await f.snap('looks-up', { type: 'png' });
-await q.getByRole('button', { name: 'Yes, test this' }).waitFor({ timeout: 250000 });
-print('DOGE read back ' + at());
+await q.waitForTimeout(5000);
+await f.snap('unfinished', { type: 'png' });
+const own = q.locator('.lab-idea').first();
+print('after closing: ' + (await own.innerText()));
+await own.tap();
+if (await field.count()) {
+  await q.getByRole('button', { name: 'Read it back to me' }).tap();
+  await q.getByRole('button', { name: 'Yes, test this' }).tap({ timeout: 60000 });
+}
+for (let i = 0; i < 180 && !(await q.locator('main.lab.answered .lab-answer:not(.waits)').count()); i++) await q.waitForTimeout(1000);
+print('until ' + ((Date.now() - pressed) / 1000).toFixed(1) + 's');
