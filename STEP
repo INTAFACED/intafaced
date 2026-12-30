@@ -11,8 +11,9 @@ const at=async(name,ms=900)=>{await W(ms);print(name,JSON.stringify(await st()))
 const compare=async(words='compare btc eth')=>{const f=q.locator('.dock input');await f.tap();await f.fill(words);await q.locator('.found .ans b').waitFor();await W(500);};
 const shut=()=>q.locator('.sh.on').last().getByRole('button',{name:'Close this page'}).tap();
 const end=async()=>{const b=await books();print('BOOKS SAME',JSON.stringify(b0)===JSON.stringify(b),JSON.stringify(brief(b)),'SENDS',JSON.stringify(sends));};
-await q.goto('https://app.local-test.invalid/home'); await W(1200); 
-await compare(); await q.locator('.found .ans-go').tap(); await W(900); await q.goBack(); await W(600); await q.goForward(); await at('BACK THEN FORWARD');
-await q.locator('.dock').getByRole('button',{name:'Clear'}).tap(); await at('CLEARED',300);
-await compare(); await q.locator('.found-veil').tap({position:{x:180,y:120}}); await at('TAPPED BESIDE');
-await compare(); await q.locator('.found .ans-go').tap(); await W(900); await q.reload(); await W(2000); await at('RELOADED'); await q.goBack(); await at('BACK AFTER RELOAD');
+await q.goto('https://app.local-test.invalid/home'); await W(1200); await compare(); await q.locator('.found [data-other]').tap(); await W(900);
+const F=await import(process.cwd()+'/apps/customer/tests/real-app/next-coins.mjs');
+await q.locator('.sh.on').last().getByRole('button',{name:'Buy',exact:true}).last().tap(); await W(700); await q.getByRole('textbox',{name:/^You pay/}).last().fill('100'); await W(800);
+const rv=q.getByRole('button',{name:/^Review\b/,disabled:false}).last(); await F.allowUntil(q,rv,new Set()).catch(()=>{}); await rv.tap(); const h=q.getByRole('button',{name:/^Hold to buy/i}).last(); await h.waitFor(); await W(500);
+const b=await h.boundingBox(); await q.mouse.move(b.x+b.width/2,b.y+b.height/2); await q.mouse.down(); await W(1600); await q.mouse.up(); await W(2500); await at('BOUGHT',100); await ph.snap('receipt');
+await shut(); await at('RECEIPT AWAY'); if((await st()).sheets.length){await shut(); await at('COIN AWAY');} await end();
