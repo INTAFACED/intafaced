@@ -1,13 +1,8 @@
-await page.keyboard.press('Escape');
-print(await t.ask('day limit'));
-await t.snap('limit-after');
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-const reqs = []; 
-await page.goto('about:blank');
-page.on('request', r => reqs.push(r.url()));
-const t0 = Date.now(); const before = await t.book(); print('before: '+before);
-await kit.price('ETH', 2850);
-print('price moved at '+new Date().toISOString());
-let last = before;
-for (let i=0;i<30;i++) { await page.waitForTimeout(5000); const b = await t.book(); if (b!==last) { print(Math.round((Date.now()-t0)/1000)+'s: '+b); last=b; } if (!/buy 1\.48 SOL/.test(b)) break; }
-print('requests from the closed app: '+reqs.length);
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(6000);
+const body = async()=> (await page.locator('body').innerText()).replace(/\s+/g,' ');
+await t.snap('closed-desk-after');
+await page.getByRole('tab',{name:/^History/}).or(page.getByRole('button',{name:/^History/})).first().click(); await page.waitForTimeout(3000);
+await t.snap('closed-desk-history');
+const s = await body(); print((s.match(/Positions.{0,900}/)||[s.slice(-900)])[0]);
+print('book: '+await t.book());
+try { print(await t.long('SOL', 50, { send:false })); } catch(e) { print(e.message.slice(0,500)); }
