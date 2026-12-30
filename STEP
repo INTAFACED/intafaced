@@ -1,3 +1,10 @@
 const p = await open('phone'); page = p.page; page.setDefaultTimeout(8000);
-const inputs = page.locator('input:visible, textarea:visible');
-for (let i = 0; i < await inputs.count(); i++) print(i, await inputs.nth(i).getAttribute('placeholder'), await inputs.nth(i).getAttribute('aria-label'));
+for (const c of ['a','b','c']) {
+  const f = page.locator('input[aria-label^="A friend"]');
+  await f.fill('0x' + c.repeat(40));
+  await f.press('Enter');
+  await page.waitForTimeout(1500);
+}
+await page.getByRole('button', { name: 'Look at it once more' }).click();
+await page.waitForTimeout(6000);
+print((await page.locator('body').innerText()).slice(-1200));
