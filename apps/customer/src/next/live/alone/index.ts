@@ -223,7 +223,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
             stopPercent: ask.stop,
             source: 'strategy',
             testId: ask.test,
-            another: besideOf(ask).length > 0,
+            beside: [...besideOf(ask)],
             named: ask.named.map((one) => (one === 'candle' ? 'interval' : 'size')),
             yes:
               (ask.accepts ?? null) === null && !ask.bigger

@@ -4,25 +4,26 @@ import * as read from './answers.js';
 import {
   ask,
   isMarket,
-  newsOf,
   openLine,
   platformFetch,
   platformSocket,
   marketMessage,
   readAddress,
-  streamMessage,
   tradersOf,
   LINES_FOR_ONE,
   linesWeight,
   LINES_MOST,
   type Since,
   weightOf,
-  type AccountNews,
   type AddressFetch,
   type AddressSocket,
   type Question,
   type Stream,
 } from './door.js';
+import { Followed } from './followed.js';
+import { orderSameMsFills } from './in-order.js';
+import { Line } from './line.js';
+import { Slots } from './slots.js';
 import {
   AddressReaderError,
   type Allowance,
@@ -49,6 +50,8 @@ export interface AddressReaderOptions {
   readonly fetch?: AddressFetch;
   readonly connect?: (url: string) => AddressSocket;
   readonly clock?: () => number;
+  /** What happens on the lines of those who are followed, never whose. */
+  readonly note?: (what: string) => void;
 }
 
 /** When an account isn't there after this long, the exchange doesn't answer. */
@@ -78,133 +81,9 @@ const idOf = ({ atMs, move }: read.MoveRow): string => (move === null || move ==
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-const fillDelta = (fill: RealFill): Amount => (fill.side === 'buy' ? fill.size : -fill.size);
-
-function chainSameCoin(items: readonly RealFill[]): readonly RealFill[] | null {
-  const isChained = (list: readonly RealFill[]): boolean => {
-    for (let j = 1; j < list.length; j += 1) {
-      const prev = list[j - 1];
-      const cur = list[j];
-      if (!prev || !cur || prev.before + fillDelta(prev) !== cur.before) return false;
-    }
-    return true;
-  };
-  if (isChained(items)) return items;
-  const used = Array.from({ length: items.length }, () => false);
-  const out: RealFill[] = [];
-  const search = (expectedBefore: Amount | null): boolean => {
-    if (out.length === items.length) return true;
-    for (let k = 0; k < items.length; k += 1) {
-      if (used[k]) continue;
-      const item = items[k];
-      if (!item) continue;
-      if (expectedBefore !== null && item.before !== expectedBefore) continue;
-      used[k] = true;
-      out.push(item);
-      if (search(item.before + fillDelta(item))) return true;
-      out.pop();
-      used[k] = false;
-    }
-    return false;
-  };
-  return search(null) ? out : null;
-}
-
-/** Keeps ascending `atMs` order and, when fills for the same coin share one millisecond, ensures their `before` chain lines up. */
-function orderSameMsFills(lines: readonly RealFill[]): RealFill[] {
-  const sorted = [...lines].sort((a, b) => a.atMs - b.atMs);
-  for (let i = 0; i < sorted.length;) {
-    const ms = sorted[i]?.atMs;
-    let end = i + 1;
-    while (end < sorted.length && sorted[end]?.atMs === ms) end += 1;
-    if (end - i >= 2) {
-      const byCoin = new Map<string, number[]>();
-      for (let k = i; k < end; k += 1) {
-        const coin = sorted[k]?.coin;
-        if (coin === undefined) continue;
-        const list = byCoin.get(coin);
-        if (list) list.push(k);
-        else byCoin.set(coin, [k]);
-      }
-      for (const indices of byCoin.values()) {
-        if (indices.length < 2 || indices.length > 16) continue;
-        const items = indices.flatMap((idx) => {
-          const item = sorted[idx];
-          return item ? [item] : [];
-        });
-        const chained = chainSameCoin(items);
-        if (!chained) continue;
-        for (let j = 0; j < indices.length; j += 1) {
-          const slot = indices[j];
-          const fill = chained[j];
-          if (slot !== undefined && fill) sorted[slot] = fill;
-        }
-      }
-    }
-    i = end;
-  }
-  return sorted;
-}
-
 type Part = (typeof PARTS)[number];
 type Round = Partial<Record<Part, Json>>;
 const isWhole = (round: Round): round is Required<Round> => PARTS.every((part) => round[part] !== undefined);
-
-interface Listening {
-  hear(news: AccountNews): void;
-  gone(): void;
-}
-
-/** Everybody who is being read shares one connection. It is there only while somebody is. */
-class Line {
-  private socket: AddressSocket | null = null;
-  private open: Promise<void> = Promise.resolve();
-  private readonly listening = new Map<string, Listening>();
-
-  constructor(private readonly connect: (url: string) => AddressSocket) {}
-
-  async join(address: string, who: Listening): Promise<void> {
-    this.listening.set(address, who);
-    if (this.socket === null) {
-      const socket = openLine(this.connect);
-      this.socket = socket;
-      this.open = new Promise((ready) => {
-        socket.onopen = () => ready();
-        socket.onclose = () => {
-          ready();
-          this.end(socket);
-        };
-      });
-      socket.onmessage = ({ data }) => {
-        const news = newsOf(data);
-        if (news) this.listening.get(news.address)?.hear(news);
-      };
-    }
-    await this.open;
-  }
-
-  say(method: 'subscribe' | 'unsubscribe', stream: Stream): void {
-    this.socket?.send(streamMessage(method, stream));
-  }
-
-  leave(address: string): void {
-    this.listening.delete(address);
-    if (this.listening.size === 0 && this.socket) this.end(this.socket);
-  }
-
-  private end(socket: AddressSocket): void {
-    if (this.socket !== socket) return;
-    this.socket = null;
-    const left = [...this.listening.values()];
-    this.listening.clear();
-    for (const who of left) who.gone();
-    socket.close();
-  }
-
-  close(): void {
-    if (this.socket) this.end(this.socket);
-  }
-}
 
 /** Reads one public account on the real exchange, and can do nothing else there. */
 export class AddressReader {
@@ -214,11 +93,23 @@ export class AddressReader {
   private readonly kept = new Map<'coins' | 'lists', { readonly untilMs: number; readonly answer: Promise<Json> }>();
 
   private readonly reading = new Map<string, Promise<RealAccount>>();
+  private readonly slots = new Slots();
+  /** Who is followed now: what they hold (`now`) and what they traded lately (`trades`), the moment the exchange tells it. */
+  readonly followed: Followed;
 
   constructor(private readonly options: AddressReaderOptions) {
     this.line = new Line(options.connect ?? platformSocket);
     this.fetchImpl = options.fetch ?? platformFetch;
     this.clock = options.clock ?? Date.now;
+    this.followed = new Followed({
+      connect: options.connect ?? platformSocket,
+      clock: this.clock,
+      slots: this.slots,
+      money: (address) => this.money(address),
+      fills: (address, fromMs, isRoutine) => this.fillsByTime(address, { fromMs }, { turn: isRoutine ? 'follow' : 'person' }),
+      moves: (address, fromMs) => this.marginMoves(address, fromMs, { turn: 'person' }),
+      ...(options.note ? { note: options.note } : {}),
+    });
   }
 
   /** What somebody pasted, as an address. Null: it is none. */
@@ -233,6 +124,7 @@ export class AddressReader {
 
   close(): void {
     this.line.close();
+    this.followed.close();
   }
 
   /** `alone`: no question of the same chain follows, so what its answer cost holds up only the questions of others, never the answer itself. */
@@ -582,6 +474,7 @@ export class AddressReader {
       for (const of of PARTS) listen({ of, address });
       return Promise.race([answer, gone]);
     };
+    const leave = await this.slots.take(address, SILENT_MS);
     const silent = setTimeout(() => lost(new AddressReaderError('down', 'the exchange said nothing about the account')), SILENT_MS);
     try {
       await this.line.join(address, {
@@ -591,7 +484,8 @@ export class AddressReader {
             if (set) leverage.set(...set);
             return;
           }
-          round[of] = data;
+          const part = PARTS.find((name) => name === of);
+          if (part) round[part] = data;
           if (isWhole(round)) whole?.(round);
         },
         gone: () => lost(new AddressReaderError('down', 'the connection to the exchange ended')),
@@ -617,6 +511,7 @@ export class AddressReader {
       clearTimeout(silent);
       for (const stream of streams) drop(stream);
       this.line.leave(address);
+      leave();
     }
   }
 

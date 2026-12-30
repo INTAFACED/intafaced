@@ -27,7 +27,7 @@ const now = (held: Record<string, string>, said: TraderWants | null, more: Parti
   nowMs: NOW,
   held: new Map(Object.entries(held).map(([symbol, size]) => [symbol, $(size)])),
   says: said,
-  beganMs: NOW - 3_600_000,
+  askedMs: NOW - 3_600_000,
   answered: new Set(),
   markets: ['BTC', 'ETH', 'SOL', 'HYPE'],
   smallest: () => ({ dollars: $('10'), price: $('100') }),
@@ -84,7 +84,7 @@ it('closes and ends when nobody has seen them for five minutes, and waits while 
   expect(traderSteps(now({ BTC: '2' }, old))).toEqual([expect.objectContaining({ does: 'end', why: 'trader_unread' })]);
   expect(traderSteps(now({ BTC: '0' }, old, { answered: new Set([`follow:${FOLLOW}:3`]) }))).toEqual([]);
   expect(brief(traderSteps(now({ BTC: '2' }, null)))).toEqual(['end trader_unread']);
-  expect(traderSteps(now({ BTC: '2' }, null, { beganMs: NOW - 1_000 }))).toEqual([]);
+  expect(traderSteps(now({ BTC: '2' }, null, { askedMs: NOW - 1_000 }))).toEqual([]);
   expect(brief(traderSteps(now({}, says([], { over: 'They took their money out.' }))))).toEqual(['end trader_over']);
 });
 
@@ -164,7 +164,7 @@ function story(seed: number) {
   const log: string[] = [];
   const has = (symbol: string): Amount => held.get(symbol) ?? ZERO;
   const size = (amount: Amount): Amount => (amount < ZERO ? -amount : amount);
-  const run = (): TraderRunNow => now({}, said, { nowMs, held: new Map(held), answered, markets: symbols, beganMs: NOW });
+  const run = (): TraderRunNow => now({}, said, { nowMs, held: new Map(held), answered, markets: symbols, askedMs: NOW });
   for (let turn = 0; turn < 60 && ended === null; turn += 1) {
     nowMs += 1_000 * (1 + roll(20)) * (roll(12) === 0 ? 20 : 1);
     const symbol = symbols[roll(symbols.length)]!;
@@ -238,8 +238,8 @@ function story(seed: number) {
 }
 
 // Catches: whatever nobody thought of. The made-up exchange is the judge after every reading.
-it('ends each of two thousand made-up stories holding what the trader means, or less', () => {
-  const all = Array.from({ length: 2_000 }, (_, seed) => story(seed + 1));
-  expect(all.reduce((sum, { opened }) => sum + opened, 0)).toBeGreaterThan(10_000);
+it.each([0, 500, 1_000, 1_500])('ends each of 500 made-up stories after %i holding what the trader means, or less', (after) => {
+  const all = Array.from({ length: 500 }, (_, seed) => story(after + seed + 1));
+  expect(all.reduce((sum, { opened }) => sum + opened, 0)).toBeGreaterThan(2_500);
   for (const why of ['trader_over', 'trader_unread']) expect(all.some(({ ended }) => ended === why)).toBe(true);
 });

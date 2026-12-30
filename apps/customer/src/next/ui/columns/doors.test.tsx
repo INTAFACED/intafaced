@@ -73,6 +73,7 @@ it('leads to the parts that run for them, says what each does, and puts what goe
   expect(names(show({ rooms: ['onchain'], sends: false, orders: 1 }))).toEqual(['Wallet orders']);
   expect(names(show({ rooms: ['onchain'], sends: null }))).toEqual(['Order from your own wallet']);
   expect(names(show({ rooms: ['onchain'], sends: false }))).toEqual([]);
+  expect([0, 1].map((kept) => names(show({ sends: false, kept })))).toEqual([[], ['Protected money']]);
   const running = show({ rooms: ['lab', 'follow', 'onchain'], orders: 2, kept: 1 });
   expect(running.map(({ name, on }) => [name, on])).toEqual([
     ['Wallet orders', true],
@@ -83,4 +84,56 @@ it('leads to the parts that run for them, says what each does, and puts what goe
   expect(running[0]!.tells).toBe('2 open orders.');
   expect([1, 2].map((ideas) => show({ rooms: ['lab'], ideas })[0]!.tells)).toEqual(['1 idea is running.', '2 ideas are running.']);
   act(() => root.unmount());
+});
+
+// Catches: a door that stays, or never comes, when the wallet's answer changes on a Home that is open, and a plug that begins to answer while it is drawn.
+it('follows a wallet that begins or stops to send while Home is open', () => {
+  let now = false;
+  const heard = new Set<() => void>(),
+    sends: Live<boolean> = {
+      read: () => (now ? yes : no),
+      watch: (tell) => (heard.add(tell), () => void heard.delete(tell)),
+    },
+    [yes, no] = [true, false].map((value) => ({ is: 'known', value, at: 0 }) as const) as [
+      { is: 'known'; value: boolean; at: number },
+      { is: 'known'; value: boolean; at: number },
+    ],
+    root = createRoot(document.createElement('div')),
+    plugOf = (says: boolean) =>
+      partial<Plug>({
+        who: live({ as: 'person', name: null, blocked: null }) as Plug['who'],
+        nextDoor: live([{ name: 'onchain' }]) as NonNullable<Plug['nextDoor']>,
+        fromWallet: partial<NonNullable<Plug['fromWallet']>>({
+          ...(says ? { sends } : {}),
+          now: live(partial<WalletNow>({ coins: ['USDC', 'ETH'] })),
+        }),
+      }),
+    open = vi.fn();
+  let all: string[] = [];
+  const Shown = ({ plug }: { plug: Plug }) => ((all = useDoors(plug, open).map((one) => one.name)), null),
+    draw = (plug: Plug) =>
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({ plug })}>
+            <Shown plug={plug} />
+          </HouseIs.Provider>,
+        ),
+      ),
+    turn = (to: boolean) => act(() => ((now = to), heard.forEach((tell) => tell())));
+  const told = vi.spyOn(console, 'error');
+  const plug = plugOf(true);
+  draw(plug);
+  expect(all).toEqual([]);
+  turn(true);
+  expect(all).toEqual(['Order from your own wallet']);
+  turn(false);
+  expect(all).toEqual([]);
+  draw(plugOf(false));
+  expect(all).toEqual(['Order from your own wallet']);
+  draw(plug);
+  expect(all).toEqual([]);
+  expect(told).not.toHaveBeenCalled();
+  told.mockRestore();
+  act(() => root.unmount());
+  expect(heard.size).toBe(0);
 });

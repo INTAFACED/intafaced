@@ -1,5 +1,5 @@
 /** What the room says about following somebody with practice money: what a yes is about, what the copy does, and how it went. */
-import { abs, cmp, mul, sign, sub } from '../../base/dec.ts';
+import { abs, add, cmp, mul, neg, round, sign, sub } from '../../base/dec.ts';
 import type { Dec, Time } from '../../plug.ts';
 import type { AloneHeld } from '../../plug/alone.ts';
 import type { FollowAnswer, FollowLook, FollowTerms } from '../../plug/follow.ts';
@@ -8,8 +8,8 @@ import { when } from '../columns/kit.tsx';
 import { day, dollars, late, many, percent, rangeWords } from './words.ts';
 
 export const COPY_TITLE = 'Follow them';
-/** Once nobody read the trader for so long, the copy opens nothing: whoever looks at it should know. */
-const BEHIND_MS = 3 * 60_000;
+/** What they do comes every few seconds. Once it is this old the copy opens nothing: whoever looks at it should know. */
+const BEHIND_MS = 45_000;
 /** An answer is about days that are over. After this long it says little about the trader of today. */
 const OLD_MS = 7 * 86_400_000;
 
@@ -58,7 +58,7 @@ export function askFirst(a: FollowAnswer): { readonly says: string; readonly yes
 /** All that the yes is about, in sentences. A piece between two stars is lit. */
 export function doesWords(t: FollowTerms, mostLoss: Dec): readonly string[] {
   return [
-    `It copies their *next* trades, *${t.delaySeconds ? `about ${late(t.delaySeconds)} later` : 'as soon as they are known'}*. What they hold already is left alone.`,
+    `It copies their *next* trades *as soon as it sees them*, mostly within seconds.${t.delaySeconds ? ` The answer counted with ${late(t.delaySeconds)}.` : ''} What they hold already is left alone.`,
     t.size === 'theirs'
       ? 'Its trades are *as large beside your money as theirs are beside theirs*.'
       : `At most *${dollars(t.money)} in one market* and ${dollars(mul(t.money, '3', 'floor'))} in all, at any time.`,
@@ -98,6 +98,9 @@ export function copyNow(c: FollowCopy, now: Time): string {
     return `It is over${c.ended ? ` since ${when(c.ended)}` : ''}.${c.why ? ` ${c.why}` : ''}${c.closing ? ' What it held is still being closed.' : ''}${c.needsThem ? ' It can’t close what it holds any more. Only your own wallet can.' : ''}`;
   if (c.permission?.over)
     return `Its permission to trade ended ${when(c.permission.until)}. It opens and closes nothing until you let it go on, also when they get out. Only the stops still work.`;
+  // Just begun: nobody has asked for them yet.
+  if (c.asOf === null && c.began !== null && now - c.began <= BEHIND_MS)
+    return 'It begins to follow them now. What they do comes in a moment.';
   if (c.asOf === null || now - c.asOf > BEHIND_MS)
     return `${c.asOf ? `What they do can’t be read since ${when(c.asOf)}` : 'What they do can’t be read right now'}. Until it can, it opens nothing, and every trade it holds has its stop.`;
   return `It follows them${c.began ? ` since ${when(c.began)}` : ''}.${c.permission?.renews ? ` The exchange lets it trade only until ${when(c.permission.until)}.` : ''}`;
@@ -106,6 +109,36 @@ export const heldRow = (h: AloneHeld): { readonly name: string; readonly more: s
   name: `${h.side === 'long' ? 'Long' : 'Short'} ${h.size} ${h.coin}`,
   more: h.stop ? `stop at ${h.stop.at}` : 'no stop stands',
 });
+/**
+ * Page, copy and every reason in whole cents that add up as they stand there: whoever checks them with a pencil gets the same. What was cut from each is
+ * given back cent by cent where most was cut. A reason of less than a cent isn't told.
+ */
+export function inCents(b: {
+  readonly byPage: Dec;
+  readonly byCopy: Dec;
+  readonly reasons: readonly { readonly words: string; readonly amount: Dec }[];
+}): {
+  readonly byPage: Dec;
+  readonly byCopy: Dec;
+  readonly reasons: readonly { readonly words: string; readonly amount: Dec }[];
+} {
+  const cut = (of: Dec): Dec => (sign(of) < 0 ? neg(round(abs(of), 2, 'floor')) : round(of, 2, 'floor')),
+    [byPage, byCopy] = [cut(b.byPage), cut(b.byCopy)],
+    all = b.reasons.map((one) => ({ ...one, amount: cut(one.amount), rest: sub(one.amount, cut(one.amount)) }));
+  let apart = sub(sub(byCopy, byPage), add('0', ...all.map((one) => one.amount)));
+  for (const one of [...all].sort((x, y) => cmp(y.rest, x.rest) * (sign(apart) < 0 ? -1 : 1))) {
+    if (sign(apart) === 0) break;
+    const cent = sign(apart) > 0 ? '0.01' : '-0.01';
+    one.amount = add(one.amount, cent);
+    apart = sub(apart, cent);
+  }
+  return { byPage, byCopy, reasons: all.filter((one) => sign(one.amount) !== 0).map(({ words, amount }) => ({ words, amount })) };
+}
+/** Which time the page and the copy are laid side by side for. It ends with a full hour, so for a while it can lack the end of the copy itself. */
+export function upTo(b: { readonly from: Time; readonly until: Time }, ended: Time | null): string {
+  const lacks = ended !== null && ended > b.until;
+  return `From ${when(b.from)} up to ${when(b.until)}.${lacks ? ` What came after that, also how it ended, is added after the next full hour.` : ''}`;
+}
 /** The difference in a sentence, in the same words whichever way it went. */
 export function apartBy(byPage: Dec, byCopy: Dec): string {
   const by = sub(byCopy, byPage);

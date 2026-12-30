@@ -12,7 +12,7 @@ import type { ProtectedAccountCheck, ProtectedAccountView } from '@intafaced/con
 import { passkeyDevice } from '../../../features/protocol/protected-account/passkeys.testkit';
 import { keyFrom } from '../../../features/protocol/protected-account/main-key';
 import type { KeyShown } from '../../../features/protocol/protected-account/protected-account-api';
-import { warnTyped } from '../../../features/protocol/protected-account/keeper-viem';
+import { callData, warnTyped, type KeeperCall } from '../../../features/protocol/protected-account/keeper-viem';
 import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
 import type { Protected, ProtectedOrder, Request, Settings } from '../../plug/protected';
@@ -73,6 +73,7 @@ let gas: bigint;
 /** The wallets of the person: the one that is open, and the one this device remembers. */
 let wallets: { open: string | null; known: string | null };
 let plug: Protected;
+let engine: ReturnType<typeof createProtected>;
 let user: string;
 /** What our service has: the keys shown for each account, what friends signed for, and what it was told to follow. */
 let keys: Record<string, string[]>;
@@ -83,6 +84,10 @@ let follows: Record<string, unknown>[];
 let signs: { primaryType: string; message: Record<string, unknown> }[];
 let whileSigning: () => void;
 let watches: boolean;
+let waits: ProtectedAccountView['waiting'];
+/** What our service names: the network and the contract there. `written`: what this app itself says about networks where money has value. */
+let named: { chainId: number; keeper: string };
+const written: Record<number, string> = {};
 /** Our service knows no wallet of theirs that this very signature doesn't show. */
 let stranger: boolean;
 
@@ -106,8 +111,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
         places: [
           {
             state: 'ready',
-            chainId: CHAIN,
-            keeper: KEEPER,
+            ...named,
             waits: { slow: 259_200, recovery: 172_800, appeal: 604_800, overrule: 864_000, silence: 7_776_000, notice: 1_209_600 },
             dollars: [],
           },
@@ -121,7 +125,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
         follows.push({ ...input, by: user });
       }
       return {
-        accounts: [...(state ? [SAFE] : []), ...Object.keys(more)].map((account) => ({
+        accounts: [...(state && watches ? [SAFE] : []), ...Object.keys(more)].map((account) => ({
           chainId: CHAIN,
           account,
           keys: keys[account] ?? [],
@@ -156,7 +160,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
             caps: [],
           },
         ],
-        waiting: [],
+        waiting: input?.account === SAFE ? waits : [],
         changes: input?.account === SAFE ? changes : (more[String(input?.account)]?.changes ?? []),
         whole: true,
       } satisfies ProtectedAccountView;
@@ -176,6 +180,8 @@ const walletBy = (name: string): Response => {
   const no = (code: string) => Response.json({ code, error: 'as the service says it' }, { status: 409 }),
     is = (handle: string, changed: unknown = null) => Response.json({ handle, address: SHOP, changed });
   if (name === 'nora') return is('nora');
+  if (name === 'bob') return is('mallory');
+  if (name === 'NORA') return is('nora');
   if (name === 'lee') return is('lee_two', { what: 'renamed', typed: 'lee', sawChange: 'x' });
   if (name === 'tom') return is('tom', { what: 'other_person', typed: 'tom', sawChange: 'x' });
   return no(name === 'joe' ? 'personal_pay.they_have_no_wallet' : 'personal_pay.nobody');
@@ -228,7 +234,8 @@ beforeEach(() => {
   device = passkeyDevice();
   device.use();
   wallets = { open: WALLET, known: WALLET };
-  [more, changes] = [{}, []];
+  [more, changes, waits, named] = [{}, [], [], { chainId: CHAIN, keeper: KEEPER }];
+  for (const one of Object.keys(written)) delete written[Number(one)];
   [user, keys, asking, claim, follows, signs, whileSigning, watches, stranger] = [
     'somebody',
     {},
@@ -303,6 +310,7 @@ beforeEach(() => {
     again,
     tokens: still([{ chainId: CHAIN, coin: 'ETH', token: null, decimals: 18 }]),
     price: still(() => '3000'),
+    contracts: written,
     key: keeps(null),
     shown: keeps(null),
     names: still(new Map()),
@@ -313,7 +321,8 @@ beforeEach(() => {
     flights: keeps([]),
     wait: () => new Promise((done) => setImmediate(done)),
   };
-  plug = createProtected(deps);
+  engine = createProtected(deps);
+  plug = engine;
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -410,6 +419,151 @@ describe('the main key stays where it is worked out', () => {
     const key = await keyFrom(Uint8Array.from({ length: 32 }, (_, i) => i + 1));
     for (const leak of [key, { key }, [`0x${Buffer.from(key).toString('hex')}`], BigInt(`0x${Buffer.from(key).toString('hex')}`), [...key]])
       expect(writings(key).some((one) => textOf({ in: leak }).includes(one))).toBe(true);
+  });
+});
+
+/** An owner signs what they read. Whoever stands between them and the network, our own service too, can say something else. */
+describe('what is signed is what the page said', () => {
+  const mine = async () => {
+    await known(plug.offer);
+    const key = await plug.makeKey();
+    if ('refused' in key) throw new Error(key.words);
+    await owns(key.address);
+  };
+  const limit = { what: 'limit' as const, token: `0x${'0'.repeat(40)}`, perDay: '1000', perPayee: '1000' },
+    asks = {
+      pay: { what: 'pay' as const, token: limit.token, to: SHOP, amount: '7' },
+      limit,
+      cap: { what: 'cap' as const, token: limit.token, payee: SHOP, perDay: '9' },
+      guardians: { what: 'guardians' as const, guardians: friends.map((one) => one.address), threshold: 2, overrule: 3 },
+      heir: { what: 'heir' as const, heir: SHOP, silence: 7_776_000 },
+      'no heir': { what: 'heir' as const, heir: null, silence: 0 },
+      owner: { what: 'owner' as const, owner: SHOP },
+      leave: { what: 'leave' as const, to: SHOP },
+    },
+    calls = {
+      pay: { do: 'pay slowly', safe: SAFE, token: limit.token, to: SHOP, amount: 7n },
+      limit: { do: 'limit', safe: SAFE, token: limit.token, perDay: 1000n, perPayee: 1000n },
+      cap: { do: 'cap', safe: SAFE, token: limit.token, payee: SHOP, perDay: 9n },
+      guardians: { do: 'guardians', safe: SAFE, guardians: friends.map((one) => one.address), threshold: 2, overrule: 3 },
+      heir: { do: 'heir', safe: SAFE, heir: SHOP, silence: 7_776_000 },
+      'no heir': { do: 'heir', safe: SAFE, heir: null, silence: 0 },
+      owner: { do: 'owner', safe: SAFE, owner: SHOP },
+      leave: { do: 'leave', safe: SAFE, to: SHOP },
+    } satisfies Record<keyof typeof asks, KeeperCall>;
+  const id = `0x${'1'.repeat(64)}`,
+    waiting = (asked: ProtectedAccountView['waiting'][number]['asked'], call: string) =>
+      (waits = [{ id, from: NOW - 5, until: NOW + 9_999, call, asked }]),
+    finish = { do: 'finish', account: SAFE, id } satisfies ProtectedOrder;
+
+  it.each(Object.keys(asks) as (keyof typeof asks)[])('finishes %s, byte for byte as it was asked for', async (what) => {
+    waiting(asks[what], callData(calls[what]));
+    await mine();
+    expect(await press(finish)).toMatchObject({ result: 'done' });
+    expect(sent.map((one) => parseTransaction(one as `0x02${string}`).data)).toEqual([callData(calls[what])]);
+  });
+
+  // Catches: "1,000 a day can leave" on the page, and a wallet of somebody else for every day in what the main key signs.
+  it.each([
+    ['another call', () => callData({ do: 'daily', safe: SAFE, daily: SHOP })],
+    ['another amount', () => callData({ ...calls.limit, perDay: 1001n })],
+    ['another account', () => callData({ ...calls.limit, safe: SHOP })],
+    ['something behind it', () => `${callData(calls.limit)}00`],
+  ])('signs nothing when %s stands behind the words', async (_, call) => {
+    waiting(limit, call());
+    await mine();
+    expect(await press(finish)).toMatchObject({ refused: 'protected.unlike' });
+    expect(sent).toEqual([]);
+  });
+  it('signs nothing that this app can’t name', async () => {
+    waiting({ what: 'unknown' }, callData(calls.limit));
+    await mine();
+    expect(await press(finish)).toMatchObject({ refused: 'protected.unlike' });
+  });
+  it('signs nothing when the page names something else by the time of the press', async () => {
+    waiting(limit, callData(calls.limit));
+    await mine();
+    const reviewed = await plug.review(finish);
+    if ('refused' in reviewed) throw new Error(reviewed.words);
+    waiting(asks.cap, callData(calls.cap));
+    engine.again();
+    await vi.waitFor(async () => expect((await known(plug.accounts))[0]?.waiting[0]?.deed.what).toBe('cap'));
+    expect(await plug.send(reviewed)).toMatchObject({ result: 'refused', code: 'next.moved_on' });
+    expect(sent).toEqual([]);
+  });
+
+  // Catches: a review of 0.0000018 ETH after which the everyday wallet gives 20 ETH and the main key signs for 5.
+  describe('and costs no more', () => {
+    const rich = { ...good, has: `${BigInt(good.costs) * 4n}` },
+      times = (n: bigint, by: bigint, of = rich) => ({ ...of, maxFeePerGas: String((2_000_000n * n) / by) }),
+      then = async (later: ProtectedAccountCheck, first: ProtectedAccountCheck = rich) => {
+        nextCheck = first;
+        await mine();
+        const reviewed = await plug.review({ do: 'stop', account: SAFE });
+        if ('refused' in reviewed) throw new Error(reviewed.words);
+        nextCheck = later;
+        const out = await plug.send(reviewed);
+        const signed = sent.map((one) => parseTransaction(one as `0x02${string}`));
+        return {
+          reviewed,
+          out,
+          costs: signed.map((one) => (one.gas ?? 0n) * (one.maxFeePerGas ?? 0n)),
+          gifts: left.filter((one) => one.startsWith('paid ')),
+        };
+      };
+    it('takes no more than was shown when the network got a little busier', async () => {
+      const { out, costs } = await then(times(11n, 10n));
+      expect(out.result).toBe('done');
+      expect(costs).toHaveLength(1);
+      expect(costs[0]).toBeLessThanOrEqual(BigInt(good.costs));
+      expect(costs[0]).toBeGreaterThan((BigInt(good.costs) * 99n) / 100n);
+    });
+    it.each([
+      ['a fifth more', times(12n, 10n)],
+      ['far more, and says it costs the same', { ...times(5_000n, 1n), costs: good.costs }],
+      ['far more by the gas alone', { ...rich, gas: '90000000', costs: good.costs }],
+    ])('sends nothing for %s', async (_, later) => {
+      const { out, costs, gifts } = await then(later);
+      expect(out).toMatchObject({ result: 'refused', code: 'protected.dearer' });
+      expect([costs, gifts]).toEqual([[], []]);
+    });
+    it('gives the main key nothing where nothing was said, and no more than was said', async () => {
+      const poor = await then({ ...rich, has: '0' });
+      expect(poor.reviewed.gift).toBeNull();
+      expect(poor.out).toMatchObject({ result: 'refused', code: 'protected.dearer' });
+      expect(poor.gifts).toEqual([]);
+    });
+    it('gives what was said at the most', async () => {
+      const { reviewed, out, gifts } = await then(times(11n, 10n, { ...good, has: '0' }), good);
+      expect(reviewed.gift).toMatchObject({ amount: '0.0000072', first: true });
+      expect(out.result).toBe('done');
+      expect(gifts).toHaveLength(1);
+      expect(BigInt(/"value":\s*"?(0x[0-9a-f]+)/i.exec(gifts[0]!)?.[1] ?? '0x0')).toBe(7_200_000_000_000n);
+    });
+  });
+
+  // Catches: another contract under the same name, on a network where money has value.
+  it('knows the contract of a network where money has value by itself, or does nothing there', async () => {
+    const offer = async (chainId: number, keeper = KEEPER) => {
+      named = { chainId, keeper };
+      user = `somebody ${chainId} ${keeper}`;
+      return known(plug.here);
+    };
+    expect(await offer(CHAIN)).toBe(true);
+    expect(await offer(8453)).toBe(false);
+    written[8453] = KEEPER;
+    expect(await offer(8453, SHOP)).toBe(false);
+    user = 'somebody else';
+    named = { chainId: 8453, keeper: KEEPER.toUpperCase().replace('0X', '0x') };
+    expect(await known(plug.here)).toBe(true);
+  });
+
+  // Catches: @mallory added as a friend by whoever typed @bob.
+  it('adds nobody else than the name that was typed', async () => {
+    expect(await plug.find('@bob')).toMatchObject({ refused: 'protected.other_name' });
+    expect(await plug.find('@nora')).toMatchObject({ who: { name: '@nora' }, odd: null });
+    expect(await plug.find('@NORA')).toMatchObject({ who: { name: '@nora' }, odd: null });
+    expect(await plug.find('@lee')).toMatchObject({ odd: '@lee is called @lee_two now.' });
   });
 });
 
@@ -740,9 +894,12 @@ describe('whose key and whose claim it is', () => {
       result: 'done',
       words: expect.stringContaining('warnings about it aren’t on yet') as string,
     });
+    // The page of the account takes the place of whatever said that (#20759), so the account says it too, until it is watched.
+    await vi.waitFor(async () => expect((await known(plug.accounts))[0]).toMatchObject({ key: 'main', unwarned: true }));
     watches = true;
     expect(await press({ do: 'alive', account: SAFE })).toMatchObject({ result: 'done' });
     expect(follows.at(-1)).toMatchObject({ account: SAFE, shown: { key: key.address } });
+    await vi.waitFor(async () => expect((await known(plug.accounts))[0]).not.toHaveProperty('unwarned'));
   });
   // Catches: an owner who hears nothing any more, because the account names no wallet of theirs and nobody told our service about their key.
   it('is shown to our service by whoever has the key, for the one who is signed in', async () => {

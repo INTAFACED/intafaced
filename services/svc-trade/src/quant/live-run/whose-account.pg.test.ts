@@ -100,6 +100,65 @@ describe('whose account a strategy may use', () => {
     expect((await w.state(run))?.state).toBe('running');
   });
 
+  /** Its record stands, and the process ended before the start had the account for itself. */
+  const halfBegun = async (w: SignalWorld, subAccount: string) => {
+    const start = w.asked(subAccount);
+    const begins = vi.spyOn(w.first.store, 'begin').mockRejectedValueOnce(new Error('TEST: the process ended'));
+    await expect(w.first.runs.start(w.person, {}, start, 'DE')).rejects.toThrow('TEST: the process ended');
+    begins.mockRestore();
+    w.wait(61_000);
+    return start;
+  };
+
+  // Catches: a start that comes back and takes the account of the strategy that had it meanwhile, whose position then nobody can close any more.
+  it.each([{ first: 'still waits' }, { first: 'was stopped' }])(
+    'gives a start that comes back no account that another one had meanwhile: the first one $first',
+    async ({ first }) => {
+      const w = world();
+      const subAccount = await w.account('1000');
+      const start = await halfBegun(w, subAccount);
+      if (first === 'was stopped') await w.first.runs.all(w.person, { closes: true });
+      const run = await w.begin(w.asked(subAccount));
+      await w.signal(run, 'long');
+      await w.first.runs.tick();
+      await w.first.runs.all(w.person, { closes: false }, run.runId);
+      const code = first === 'still waits' ? 'quant.signal_account_in_use' : 'quant.run_not_signing';
+      await expect(w.first.runs.start(w.person, {}, start, 'DE')).rejects.toMatchObject({ code });
+      expect((await w.state({ userId: w.userId, runId: start.runId }))?.state).toBe(first === 'still waits' ? 'abandoned' : 'ended');
+      await w.first.runs.all(w.person, { closes: true }, run.runId);
+      await w.first.runs.tick();
+      expect((await w.look(subAccount)).positions).toEqual([]);
+    },
+  );
+  it('sees in the step that takes the account that another one had it meanwhile', async () => {
+    // Catches: the same where nothing is open yet at the moment the start looks, and the other one trades right after it.
+    const w = world();
+    const subAccount = await w.account('1000');
+    const start = await halfBegun(w, subAccount);
+    const run = await w.begin(w.asked(subAccount));
+    const begin = w.first.store.begin.bind(w.first.store);
+    vi.spyOn(w.first.store, 'begin').mockImplementationOnce(async (...asked) => {
+      const { signals, runs } = w.process();
+      await w.signal(run, 'long');
+      await runs.tick();
+      await signals.stop((await w.first.live.find(run.userId, run.runId))!, 'user_stop', false);
+      return begin(...asked);
+    });
+    await expect(w.first.runs.start(w.person, {}, start, 'DE')).rejects.toMatchObject({ code: 'quant.signal_account_in_use' });
+    await w.first.runs.all(w.person, { closes: true }, run.runId);
+    await w.first.runs.tick();
+    expect((await w.look(subAccount)).positions).toEqual([]);
+  });
+  it('gives a start that comes back no account on which its person has opened something, and an empty one it does', async () => {
+    const w = world();
+    const [taken, empty] = [await w.account('1000'), await w.account('1000')];
+    const [first, second] = [await halfBegun(w, taken), await halfBegun(w, empty)];
+    await w.press(w.byHand('buy', '0.01'), taken);
+    await expect(w.first.runs.start(w.person, {}, first, 'DE')).rejects.toMatchObject({ code: 'quant.signal_account_in_use' });
+    expect((await w.state({ userId: w.userId, runId: first.runId }))?.state).toBe('abandoned');
+    expect((await w.state(await w.begin(second)))?.state).toBe('running');
+  });
+
   it('starts a run on signals through its own door alone', async () => {
     // Catches: the older route starting a strategy whose test nobody looked at, or that has none.
     const w = world();

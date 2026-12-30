@@ -8,12 +8,15 @@ import type { MarketReading, Source } from './source.js';
 import type { Sql } from './store.js';
 import { marketOf } from './tape.js';
 
-/** Between two readings of the same trader. */
-const READ_AGAIN_MS = 4_000;
+/** Between two readings of the same trader. They come from a line that is open anyway, so one costs nothing. */
+const READ_AGAIN_MS = 1_000;
 /** An answer rests on a reading no older than this. */
 const FRESH_MS = 10_000;
-/** Whoever asks waits so long for a new reading. */
+/** Whoever asks waits so long for a new reading, and only this moment when what is known is still new. */
 const WAITS_MS = 8_000;
+const MOMENT_MS = 250;
+/** What the trader holds comes about every five seconds, and is on its way for one. */
+const NEW_MS = 7_000;
 const READING_MS = 20_000;
 /** Beside the delay the person chose: how long after the trader's trade an order that opens or adds may still leave. */
 const LASTS_MS = 60_000;
@@ -331,9 +334,10 @@ export class Follows {
       this.reading.set(id, reading);
     }
     const live = row.live ? readLive(row.live) : null;
-    if (!reading || (live && this.now() - live.readMs < FRESH_MS - READ_AGAIN_MS)) return;
+    if (!reading) return;
+    const waitMs = live && this.now() - live.readMs < NEW_MS ? MOMENT_MS : WAITS_MS;
     let timer: NodeJS.Timeout | undefined;
-    await Promise.race([reading, new Promise<void>((go) => (timer = setTimeout(go, WAITS_MS)))]);
+    await Promise.race([reading, new Promise<void>((go) => (timer = setTimeout(go, waitMs)))]);
     clearTimeout(timer);
   }
 
@@ -344,7 +348,7 @@ export class Follows {
     const before = await this.row(sql, id);
     if (!before) return;
     const live = before.live ? readLive(before.live) : null;
-    const wanted = live && asksFor(live, now);
+    const wanted = live && asksFor(live);
     const trades = wanted ? await source.trades({ address, ...wanted }, signal) : null;
     await sql.begin(async (tx) => {
       const locked = await this.row(tx, id, true);
@@ -352,6 +356,8 @@ export class Follows {
       const was = locked.live ? readLive(locked.live) : null;
       // Somebody else has read them meanwhile.
       if (was?.readMs !== live?.readMs) return;
+      // A new line can begin a moment behind the old one.
+      if (was && now.atMs < was.readMs) return;
       const got = was ? next(was, now, trades) : { live: firstOf(now), heard: [] };
       if (got === null) return;
       for (const { n, fill, coin, side, price, size, atMs, want, why } of got.heard)

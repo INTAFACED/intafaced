@@ -3,7 +3,9 @@ import { overSafeLine } from '@intafaced/db';
 import { answerSchema, soFarSchema, termsSchema, type FollowAnswer, type Look, type SoFar, type Terms } from '@intafaced/follow-contract';
 import postgres from 'postgres';
 import { readingSchema, type AccountReading, type BarReading } from './source.js';
-import { DAY_MS } from '@intafaced/follow-sum';
+import { DAY_MS, restsOnAGuess } from '@intafaced/follow-sum';
+import { parseAmount } from '@intafaced/ledger-client/money';
+import { cannotAnswer } from './answer.js';
 import { BAR_MS, BARS_KEPT, type BarName, type Span, type WantedBars } from './tape.js';
 
 export type Sql = postgres.Sql;
@@ -54,7 +56,7 @@ const LATER: Partial<FollowAnswer> = { inBitcoin: null, unsure: [], forcedAt: nu
 /**
  * An answer from before it was told what each gain rests on. Nobody established that then, so nothing in it is a sure gain any more.
  */
-function opened(kept: object): FollowAnswer {
+function told(kept: object): FollowAnswer {
   const all: Record<string, unknown> = { ...LATER, ...kept };
   const rows = (name: 'delays' | 'starts'): object[] => (Array.isArray(all[name]) ? all[name] : []);
   const isOld = [...rows('delays'), ...rows('starts')].some((row) => !('gain' in row));
@@ -66,6 +68,22 @@ function opened(kept: object): FollowAnswer {
     starts: unsure('starts'),
     verdict: all.verdict === 'more' ? 'unclear' : all.verdict,
   });
+}
+function opened(kept: object, terms: Terms): FollowAnswer {
+  const answer = told(kept);
+  const { money, left, between, guessed } = answer;
+  if (left === null || between === null || guessed === null) return answer;
+  const [least, most] = [parseAmount(between.least), parseAmount(between.most)];
+  const isGuess = restsOnAGuess({
+    money: parseAmount(money),
+    left: parseAmount(left),
+    otherLeft: parseAmount(guessed.otherLeft),
+    least,
+    most,
+  });
+  // It was told as a range before anybody knew better. The sum says now that nobody can say, and it says so of the old ones as well.
+  const span = { fromMs: Date.parse(answer.from), untilMs: Date.parse(answer.until) };
+  return isGuess ? { ...cannotAnswer('no_worth', terms, span), unknown: answer.unknown } : answer;
 }
 
 /** A page asks for the look it shows every second and a half (`apps/customer/src/next/live/follow`). After so long without that nobody looks. */
@@ -316,7 +334,7 @@ export class Store {
           SELECT count(*)::int AS looks, min(ms) / 1000 AS least, ceil(max(ms) / 1000.0)::int AS most
           FROM (SELECT ms FROM took WHERE at > now() - interval '1 day' ORDER BY at DESC LIMIT 5) t HAVING count(*) > 0`;
     }
-    const answer = row.answer === null ? null : opened(Object(row.answer));
+    const answer = row.answer === null ? null : opened(Object(row.answer), termsSchema.parse(row.terms));
     return {
       id: row.id,
       address: row.address,

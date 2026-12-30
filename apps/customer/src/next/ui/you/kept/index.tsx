@@ -60,6 +60,7 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
                 friends: account.guardians.length,
                 need: account.need,
                 overrule: account.overrule,
+                everyday: account.everyday !== null,
               }}
               waits={offer.waits}
             />

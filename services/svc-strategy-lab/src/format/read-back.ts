@@ -1,3 +1,4 @@
+import { bellInWords } from './market-hours.js';
 import { SCALE, formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import type { Expr, Interval, PriceSeries, Rules, Strategy } from '@intafaced/strategy-lab-contract';
 import { HUNDRED } from '../fx.js';
@@ -64,6 +65,11 @@ function clockInWords(e: Expr): string | null {
     const time = timeOf(num);
     return e.op === '==' ? `it is ${time}` : e.op === '>=' ? `it is ${time} or later` : e.op === '<' ? `it is before ${time}` : null;
   }
+  if (e.a.clock === 'weekday') {
+    if (e.op === '!=') return `it is not ${WEEKDAYS[Number(num) - 1] ?? num}`;
+    if (e.op === '<=' && num === '5') return 'it is Monday to Friday';
+    if (e.op === '>=' && num === '6') return 'it is Saturday or Sunday';
+  }
   if (e.op !== '==') return null;
   if (e.a.clock === 'weekday') return `it is ${WEEKDAYS[Number(num) - 1] ?? num}`;
   return e.a.clock === 'date' ? `it is day ${num} of the month` : null;
@@ -71,7 +77,7 @@ function clockInWords(e: Expr): string | null {
 
 /** Lines everybody knows by name, instead of the sums they are made of. */
 function namedInWords(e: Expr): string | null {
-  const known = nameOf(e) ?? clockInWords(e);
+  const known = nameOf(e) ?? clockInWords(e) ?? bellInWords(e);
   if (known !== null) return known;
   if (!('op' in e)) return null;
   if (e.op === 'and') {

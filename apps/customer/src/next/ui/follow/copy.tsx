@@ -3,10 +3,11 @@ import { useState, type JSX } from 'react';
 import { useLive, useNow } from '../../base/use-live.ts';
 import type { FollowCopy } from '../../plug/follow-copy.ts';
 import { signWords, SIGNS } from '../lab/alone/words.ts';
-import { apartBy, copyHead, copyNow, COPY_TITLE, doesWords, heldRow } from './copy-words.ts';
+import { apartBy, copyHead, copyNow, COPY_TITLE, doesWords, heldRow, inCents, upTo } from './copy-words.ts';
 import type { Copying } from './copy-state.ts';
 import { dollars, spanWords, toneOf } from './words.ts';
 
+const HOUR_MS = 3_600_000;
 /** What stands between two stars is what somebody checks. */
 const Lit = ({ of }: { of: string }): JSX.Element => <>{of.split('*').map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}</>;
 
@@ -212,7 +213,7 @@ export function Runs({ copying: c, copy }: { copying: Copying; copy: FollowCopy 
       </section>
       <section>
         <h3>Beside what the page would have said</h3>
-        <Beside key={copy.id} copying={c} id={copy.id} />
+        <Beside key={copy.id} copying={c} copy={copy} />
       </section>
     </div>
   );
@@ -253,13 +254,22 @@ function Over({ copying: c, copy }: { copying: Copying; copy: FollowCopy }): JSX
     </footer>
   );
 }
-function Beside({ copying: c, id }: { copying: Copying; id: string }): JSX.Element {
-  const [live] = useState(() => c.copies.beside(id)),
-    seen = useLive(live);
+function Beside({ copying: c, copy }: { copying: Copying; copy: FollowCopy }): JSX.Element {
+  const [live] = useState(() => c.copies.beside(copy.id)),
+    seen = useLive(live),
+    now = useNow(60_000);
+  // Before that nothing is there to be laid beside anything, whatever can or can't be read.
+  if (
+    copy.began !== null &&
+    copy.state === 'running' &&
+    now - copy.began < HOUR_MS &&
+    !(seen.is !== 'unknown' && seen.is !== 'loading' && seen.value.is === 'ready')
+  )
+    return <p>There is something to compare after the first full hour.</p>;
   if (seen.is === 'unknown') return <p>{seen.why}</p>;
   if (seen.is === 'loading' || seen.value.is === 'reading') return <p>Working it out from their trades and yours.</p>;
-  const b = seen.value;
-  if (b.is === 'cannot') return <p>{b.why}</p>;
+  if (seen.value.is === 'cannot') return <p>{seen.value.why}</p>;
+  const b = { ...seen.value, ...inCents(seen.value) };
   return (
     <>
       <dl className="fo-two">
@@ -273,12 +283,12 @@ function Beside({ copying: c, id }: { copying: Copying; id: string }): JSX.Eleme
         </div>
       </dl>
       <p>
-        {spanWords(b)}. {apartBy(b.byPage, b.byCopy)}
+        {upTo(b, copy.ended)} {apartBy(b.byPage, b.byCopy)}
       </p>
-      <dl className="fo-list">
+      <dl className="fo-list fo-why">
         {b.reasons.map((one) => (
           <div key={one.words}>
-            <dt title={one.words}>{one.words}</dt>
+            <dt>{one.words}</dt>
             <dd className={`n ${toneOf(one.amount)}`}>{dollars(one.amount, true)}</dd>
           </div>
         ))}

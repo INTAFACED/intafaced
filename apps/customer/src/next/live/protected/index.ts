@@ -23,7 +23,7 @@ import { readNonce } from '../../../features/protocol/embedded-wallet/venue-depo
 import { peopleWalletSchema } from '@intafaced/personal-pay-contract';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { round } from '../../base/dec';
-import { closedWords } from '../../base/protected-said';
+import { closedWords, UNWARNED } from '../../base/protected-said';
 import type { Dec, Known, Live, Refused } from '../../plug';
 import type {
   Account,
@@ -56,6 +56,9 @@ import {
   nobodyOf,
   MOVED_ON,
   NOT_SHOWN,
+  DEARER,
+  OTHER_NAME,
+  UNLIKE,
   no,
   NO_WALLET,
   NOT_HERE,
@@ -146,6 +149,8 @@ export interface ProtectedDeps {
   readonly requests: Keeps<readonly Request[]>;
   readonly flights: Keeps<readonly Flight[]>;
   readonly chain?: () => Promise<Chain>;
+  /** For tests: the contract on each network where money has value. */
+  readonly contracts?: Readonly<Record<number, string>>;
   readonly wait?: (ms: number) => Promise<void>;
 }
 /** `paying`: what is on its way out of an account to the person's own wallet, for whoever counts all their money. */
@@ -162,6 +167,8 @@ interface Sealed {
   readonly data: `0x${string}`;
   /** The number it would have had when it was looked at. */
   readonly nonce: number;
+  /** What the review said, in the network's smallest coins: the fee and what the everyday wallet gives for it. Never more than that leaves. */
+  readonly most: { readonly fee: bigint; readonly gift: bigint };
   /** It takes this out for the person's own wallet. */
   readonly pays: Omit<Paying, 'tx'> | null;
   going: Promise<ProtectedOutcome> | null;
@@ -172,6 +179,34 @@ interface Sealed {
 const TWICE: ReadonlySet<ProtectedOrder['do']> = new Set(['pay', 'finish', 'limit', 'cap', 'guardians', 'heir', 'move key', 'leave']);
 /** What our service surely didn't hand in. Any other answer may have come after it did. */
 const NOT_TAKEN: ReadonlySet<string> = new Set(['protocol.protected_account_call_refused', 'protocol.protected_account_too_many']);
+/**
+ * The contract on each network where money has value. An owner writes it here once it was looked at from outside. Without it nothing is signed there,
+ * whatever our service names. On a network whose coins are worth nothing the contract is made anew each time, so the service names it.
+ */
+const CONTRACTS: Readonly<Record<number, string>> = {};
+const trusted = ({ chainId, keeper }: Ready, written: Readonly<Record<number, string>>): boolean =>
+  written[chainId] === undefined ? networkLabel(chainId).cashless : same(written[chainId], keeper);
+/** What waits, as the call that asked for it. Null: this app doesn't know what it is, and signs nothing it can't name. */
+function callOf(asked: ProtectedAccountView['waiting'][number]['asked'], safe: string): KeeperCall | null {
+  switch (asked.what) {
+    case 'pay':
+      return { do: 'pay slowly', safe, token: asked.token, to: asked.to, amount: BigInt(asked.amount) };
+    case 'limit':
+      return { do: 'limit', safe, token: asked.token, perDay: BigInt(asked.perDay), perPayee: BigInt(asked.perPayee) };
+    case 'cap':
+      return { do: 'cap', safe, token: asked.token, payee: asked.payee, perDay: BigInt(asked.perDay) };
+    case 'guardians':
+      return { do: 'guardians', safe, guardians: asked.guardians, threshold: asked.threshold, overrule: asked.overrule };
+    case 'heir':
+      return { do: 'heir', safe, heir: asked.heir, silence: asked.silence };
+    case 'owner':
+      return { do: 'owner', safe, owner: asked.owner };
+    case 'leave':
+      return { do: 'leave', safe, to: asked.to };
+    case 'unknown':
+      return null;
+  }
+}
 const refuse = ({ refused, words }: Refused): ProtectedOutcome => ({ result: 'refused', code: refused, words });
 const answer = <T>(one: Reading<T>): Answer<T> =>
   one.data !== null
@@ -188,6 +223,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     api = () => createProtectedAccountApi(deps.api()),
     sealed = new WeakMap<ProtectedReviewed, Sealed>(),
     paying = cell<readonly Paying[]>({ is: 'known', value: [], at: 0 }),
+    /** The new account of this moment. Null as its address: our service is still being told. Else it took it, whatever its last list says. */
+    newest = cell<{ readonly user: string; readonly account: string | null } | null>({ is: 'known', value: null, at: 0 }),
     goesOut = (one: Sealed, tx: string): void => {
       one.tx = tx;
       if (one.pays) paying.set({ is: 'known', value: [{ ...one.pays, tx }, ...(valueOf(paying.read()) ?? [])].slice(0, 8), at: 0 });
@@ -203,8 +240,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     const user = get(userId);
     if (user === null) return FIRST;
     return map(answer(get(deps.read(whereKey(user), (signal) => api().where(signal), WHERE_MS))), ({ places }) => {
-      const ready = places.find((one) => one.state === 'ready');
-      return ready?.state === 'ready' ? ready : null;
+      return places.find((one): one is Ready => one.state === 'ready' && trusted(one, deps.contracts ?? CONTRACTS)) ?? null;
     });
   });
   /** The dollars of that network as the service names them, its own coin, and what else the app knows there by its contract. Each once. */
@@ -315,7 +351,12 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (!has(own)) return own;
     const follows = followed.value.accounts.filter((one) => one.chainId === chainId),
       addresses = [...new Map([...own.value, ...follows.map((one) => one.account), ...said(get)].map((one) => [low(one), one])).values()];
-    const network = networkLabel(chainId).name;
+    const network = networkLabel(chainId).name,
+      young = valueOf(get(newest)),
+      isUnwarned = ({ key, address }: Account): boolean =>
+        key === 'main' &&
+        !follows.some((x) => same(x.account, address)) &&
+        !(young?.user === user && (young.account === null || same(young.account, address)));
     return map(
       all(
         addresses.map((one) => map(look(get, user, chainId, one), (view) => ({ one, view }))),
@@ -325,7 +366,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         views.flatMap(({ one, view }) => {
           const keys = follows.find((x) => same(x.account, one))?.keys ?? [],
             account = accountOf({ chainId, account: one, network }, view, reads(get, chainId), mineNow(get, one, keys));
-          return account ? [{ account, view, keys }] : [];
+          return account ? [{ account: isUnwarned(account) ? { ...account, unwarned: true as const } : account, view, keys }] : [];
         }),
     );
   });
@@ -540,6 +581,26 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       first = got < one;
     return { much: first || (got < one * SPARE && wallet.read() !== null) ? one * SPARE - got : 0n, first };
   };
+  /** Worked out here. What our service says it costs isn't what is signed. */
+  const feeOf = ({ gas, maxFeePerGas }: Good): bigint => BigInt(gas) * BigInt(maxFeePerGas);
+  /**
+   * What the review said is the most. Up to a seventh more is asked for by a network that got busier: it takes what was said too, because what it asks
+   * for has a fifth to spare. Beyond that somebody looks at it once more.
+   */
+  function within(
+    now: Good,
+    { fee, gift }: Sealed['most'],
+  ): { readonly good: Good; readonly much: bigint; readonly first: boolean } | null {
+    const gas = BigInt(now.gas),
+      costs = feeOf(now);
+    if (gas === 0n || costs * 7n > fee * 8n) return null;
+    const each = costs > fee ? fee / gas : BigInt(now.maxFeePerGas),
+      tip = BigInt(now.maxPriorityFeePerGas),
+      good = { ...now, maxFeePerGas: String(each), maxPriorityFeePerGas: String(tip < each ? tip : each), costs: String(gas * each) },
+      { much: wants, first } = giftOf(good),
+      much = wants < gift ? wants : gift;
+    return first && BigInt(now.has) + much < gas * each ? null : { good, much, first };
+  }
   /** As it is this second: a review can be minutes old, and another tab or device can have sent something since. */
   async function asNow(s: Sealed): Promise<Good | ProtectedOutcome> {
     const { at, from, data, order, nonce } = s;
@@ -553,11 +614,14 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   async function byKey(
     key: MainKeyHere,
     s: Sealed,
-    good: Good,
+    now: Good,
     step: (words: string) => void,
     gone: () => boolean,
   ): Promise<ProtectedOutcome | null> {
-    const { chainId, keeper } = s.at;
+    const { chainId, keeper } = s.at,
+      said = within(now, s.most);
+    if (!said) return refuse(DEARER);
+    const { good, much, first } = said;
     const urgent = isUrgent(s),
       next = (now: Good): Next => ({ from: s.from, chainId, data: s.data, nonce: now.nonce, ahead: now.ahead, urgent });
     const stop = await before(next(good));
@@ -574,8 +638,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (shows) deps.shown.set({ ...(shows as KeyShown), chainId, keeper });
     // Once it is theirs neither the old key nor the wallet for every day is named any more, and somebody nobody knows would hear nothing.
     if (s.order.do === 'accept') await warnMe(s.order.account);
-    const { much, first } = giftOf(good),
-      give = (from: string) => deps.alone(from, () => byWallet({ chainId, from, to: s.from, data: '0x', value: much, urgent }, gone));
+    const give = (from: string) => deps.alone(from, () => byWallet({ chainId, from, to: s.from, data: '0x', value: much, urgent }, gone));
     if (first) {
       const from = wallet.read();
       if (from === null) return refuse(NO_WALLET);
@@ -811,10 +874,13 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       const of = oneOf(now.mine, order.account),
         one = of?.view.waiting.find((x) => x.id === order.id),
         by = of?.account.key === 'wallet' ? ('everyday wallet' as const) : ('main key' as const);
-      if (!one || !/^0x[0-9a-f]+$/i.test(one.call)) return no('protected.over', 'This doesn’t wait any more.');
-      if (of?.account.key !== 'main' && of?.account.key !== 'wallet') return NOT_HERE;
-      told = { call: { do: 'alive', safe: of.account.address }, by, waits: null };
-      data = `0x${one.call.slice(2)}`;
+      if (!of || !one) return no('protected.over', 'This doesn’t wait any more.');
+      if (of.account.key !== 'main' && of.account.key !== 'wallet') return NOT_HERE;
+      // Made here out of what the page says it is. It is the same only if that is what was asked for.
+      const call = callOf(one.asked, of.account.address);
+      data = call ? (await chain()).callData(call) : '0x';
+      if (!call || !same(data, one.call)) return UNLIKE;
+      told = { call, by, waits: null };
     } else {
       told = await tell(order, ready, key);
       if ('refused' in told) return told;
@@ -841,11 +907,12 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (!now.ok) return refusalOf(now);
     if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order));
     const gas = nativeCurrency(ready.chainId)?.symbol ?? 'coin',
-      { much: gift, first } = told.by === 'main key' ? giftOf(now.data) : { much: 0n, first: false },
+      fee = feeOf(now.data),
+      { much: gift, first } = told.by === 'main key' ? giftOf({ ...now.data, costs: String(fee) }) : { much: 0n, first: false },
       reviewed = Object.assign({} as ProtectedReviewed, {
         order,
         signs: told.by,
-        fee: { asset: gas, amount: ofUnits(BigInt(now.data.costs), 18) },
+        fee: { asset: gas, amount: ofUnits(fee, 18) },
         gift: gift > 0n ? { asset: gas, amount: ofUnits(gift, 18), first } : null,
         means: order.do === 'protect' || order.do === 'take' || order.do === 'guardians' ? meaning(order, ready.waits.slow) : null,
         waits: waitedAlready(order, data) ? null : told.waits,
@@ -856,7 +923,18 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         'protected.no_fee',
         `The main key has nothing to pay the network with. Open your everyday wallet here, or send ${ofUnits(gift, 18)} ${gas} to ${from} on ${networkLabel(ready.chainId).name}.`,
       );
-    sealed.set(reviewed, { order, user, at: ready, from, data, nonce: now.data.nonce, pays: paysOf(order), going: null, tx: null });
+    sealed.set(reviewed, {
+      order,
+      user,
+      at: ready,
+      from,
+      data,
+      nonce: now.data.nonce,
+      most: { fee, gift },
+      pays: paysOf(order),
+      going: null,
+      tx: null,
+    });
     return reviewed;
   }
   /** What an order takes out at once for the everyday wallet of whoever is signed in. */
@@ -910,7 +988,6 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     take: 'The account is yours, and only what you just set counts.',
     inherit: 'You asked for it. If the owner stays silent, you can take it after the notice.',
   };
-  const UNWARNED = 'Our warnings about it aren’t on yet. They come on with the next thing your main key signs here, so do one soon.';
   const ASKED = 'Asked for. It counts after the wait, once you confirm it again.';
   const ANEW = 'It didn’t wait any more, so this asked for it anew. It counts after the wait, once you confirm it again.';
   const UNSEEN = 'It went through. What it did can’t be read right now: look here again in a moment.';
@@ -933,6 +1010,13 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       gone = () => userId.read() !== s.user;
     if (gone()) return refuse(OTHER);
     if (Date.now() > reviewed.until) return refuse(LATE);
+    // The page names what waits as it reads now. What is signed is what it was when it was looked at.
+    if (order.do === 'finish') {
+      const own = mine.read(),
+        shown = has(own) ? oneOf(own.value, order.account)?.view.waiting.find(({ id }) => id === order.id) : null,
+        call = shown ? callOf(shown.asked, order.account) : null;
+      if (!call || !same((await chain()).callData(call), s.data)) return refuse(MOVED_ON);
+    }
     let out: ProtectedOutcome | null;
     if (reviewed.signs === 'main key') {
       const key = here((one) => one.read());
@@ -1004,7 +1088,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     for (let n = 0; n < 5 && !gone(); n += 1) {
       const now = await api().held(chainId, s.from),
         account = now.ok ? now.data.accounts[0] : undefined;
-      if (account && (await api().follow({ chainId, account, shown })).ok) return true;
+      if (account && (await api().follow({ chainId, account, shown })).ok) {
+        newest.set({ is: 'known', value: { user: s.user, account }, at: 0 });
+        return true;
+      }
       await wait(STEP_MS);
     }
     return gone();
@@ -1161,6 +1248,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         now = await deps.api().scopedRest('people-pay', `/v1/people/${name}/wallet`, peopleWalletSchema, { method: 'GET' });
       if (userId.read() !== user) return OTHER;
       if (!now.ok) return nobodyOf(now, name);
+      // Another name than the one that was typed always comes with what changed.
+      if (now.data.changed === null && low(now.data.handle) !== low(name)) return OTHER_NAME;
       const { handle, address, changed } = now.data,
         /** What they call this address themselves stays. An older @name doesn't. */
         own = names.read().get(low(address));
@@ -1181,7 +1270,14 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     send(reviewed, step = () => undefined) {
       const s = sealed.get(reviewed);
       if (!s) return Promise.resolve(refuse(LATE));
-      s.going ??= deliver(reviewed, s, step).catch((): ProtectedOutcome => LOST);
+      if (s.going) return s.going;
+      const isNew = s.order.do === 'protect';
+      if (isNew) newest.set({ is: 'known', value: { user: s.user, account: null }, at: 0 });
+      s.going = deliver(reviewed, s, step)
+        .catch((): ProtectedOutcome => LOST)
+        .finally(() => {
+          if (isNew && valueOf(newest.read())?.account === null) newest.set({ is: 'known', value: null, at: 0 });
+        });
       return s.going;
     },
     async takesIn(address) {

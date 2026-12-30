@@ -26,6 +26,9 @@ function text(value: bigint): Dec {
   return `${value < 0n ? '-' : ''}${abs / SCALE}${frac && `.${frac}`}`;
 }
 
+/** For summing many amounts before formatting the result. Each atom is 10^-18 of the same unit. */
+export { parse as toAtoms, text as fromAtoms };
+
 function divide(numerator: bigint, denominator: bigint, rounding: Rounding): bigint {
   if (denominator === 0n) throw new Error('Division by zero');
   const negative = numerator < 0n !== denominator < 0n;

@@ -130,11 +130,11 @@ export interface Anvil {
 /**
  * An empty chain with this id. `image`: run it from this Docker image, under a name that holds its port, so that one which a crash has left
  * behind is cleared first. Without it the program of this computer is used, and where there is none, as on GitHub's machines, the pinned image.
- * `more`: further words for it. `finalAfter`: how many blocks lie on top of a final one.
+ * `more`: further words for it. `finalAfter`: how many blocks lie on top of a final one. `spare`: how many states it has of before that one.
  */
 export async function startAnvil(
   chainId: number,
-  options: { port?: number; image?: string; finalAfter?: number; more?: readonly string[] } = {},
+  options: { port?: number; image?: string; finalAfter?: number; spare?: number; more?: readonly string[] } = {},
 ): Promise<Anvil> {
   // Only here, for the tests: practice runs where that package isn't built, and always says its port.
   const port = options.port ?? (await (await import('@intafaced/feature-test-kit')).freePort());
@@ -154,7 +154,7 @@ export async function startAnvil(
     'cancun',
     '--silent',
     '--prune-history',
-    String((options.finalAfter ?? 64) + 192),
+    String((options.finalAfter ?? 64) + (options.spare ?? 192)),
   ];
   if (options.finalAfter !== undefined) words.push('--slots-in-an-epoch', String(options.finalAfter / 2));
   const child = spawn(program, [...before, ...words, ...(options.more ?? [])], { stdio: 'ignore' });

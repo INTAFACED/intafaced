@@ -29,7 +29,10 @@ const history = (all: readonly RealFill[], { newest, most, keeps = all.length }:
   const asked: string[] = [];
   type Reads = NonNullable<TraderPastOptions['addresses']>;
   const reads: Reads = {
-    account: () => Promise.reject(new Error('nobody asks what they hold now')),
+    followed: {
+      now: () => Promise.reject(new Error('nobody asks what they hold now')),
+      trades: () => Promise.reject(new Error('nobody asks what they traded lately')),
+    },
     fills: async () => {
       const lines = told.slice(-newest);
       return { lines, fromMs: told.length <= newest ? null : (lines[0]?.atMs ?? null) };
@@ -297,21 +300,17 @@ it('what a long paid a short each hour is told as the exchange wrote it down, an
 
 // Catches: a short told as a long, dollars of another coin counted, and a list with a hole told as a whole one.
 it('tells what they hold now with the money behind it, and their trades since a moment', async () => {
-  const rest = { profit: 0n, margin: 0n, isolated: false, leverage: 5 };
-  const at = (coin: string, size: string, value: string) => ({ ...rest, coin, size: parseAmount(size), value: parseAmount(value) });
-  const lists = [
-    { list: '', token: 0, worth: parseAmount('900'), positions: [at('BTC', '-0.5', '-30000'), at('ETH', '0', '0')] },
-    { list: 'xyz', token: 0, worth: parseAmount('100.5'), positions: [at('xyz:GOLD', '2', '8000')] },
-  ];
+  const at = (coin: string, size: string, price: string) => ({ coin, size: parseAmount(size), price: parseAmount(price) });
+  const open = [at('BTC', '-0.5', '60000'), at('xyz:GOLD', '2', '4000')];
   const coins = [
     { token: 0, name: 'USDC', total: parseAmount('250.25') },
     { token: 7, name: 'OTHER', total: parseAmount('9') },
   ];
-  const all = [fill(END - DAY, 'old'), fill(END - 5, 'a'), fill(END - 3, 'b')];
-  const { reads } = history(all, { newest: 9, most: 2 });
-  const none = { orders: [], ordersCut: false, sliced: [], leverage: new Map(), steady: true };
-  const account: typeof reads.account = async () => ({ ...none, atMs: END, money: 'together', lists, coins });
-  const ask = await door({ addresses: { ...reads, account } });
+  const followed: NonNullable<TraderPastOptions['addresses']>['followed'] = {
+    now: async () => ({ atMs: END, money: 'together', worth: parseAmount('1000.5'), coins, open }),
+    trades: async (_, { fromMs }) => ({ fills: fromMs === 0 ? null : [fill(END - 5, 'a'), fill(END - 3, 'b')], moves: [] }),
+  };
+  const ask = await door({ addresses: { ...history([], { newest: 9, most: 2 }).reads, followed } });
   expect((await ask('standing', { address: ADDRESS })).body).toEqual({
     atMs: END,
     kept: 'together',

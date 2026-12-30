@@ -1,3 +1,4 @@
+import { atTheBell, inPercent, inTheMiddle, withVolume } from './shorthand.js';
 import { gistOf } from './gist.js';
 import { HUNDRED_PERCENT, type Said } from './said.js';
 import { INTERVAL_MS, exprSchema, type Expr, type Interval, type Rules, type Settings } from '@intafaced/strategy-lab-contract';
@@ -684,6 +685,17 @@ class Talk extends Phrases {
         if (isWeek || isEnd) {
           this.note(`A trade is only opened on ${isWeek ? 'Monday to Friday' : 'Saturday and Sunday'}, by UTC.`);
           this.always.push(need(days[isWeek ? 'weekdays' : 'weekends']));
+          return true;
+        }
+        const DAYS = '(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?';
+        const off = this.take(
+          `(?:(?:and|but|,|\\(|i|just|please) )*(?:not|no|never|except|skip|avoid|excluding|without|dont)(?: (?:on|at|during|the|trade|trades|trading|open|buy|over|entries|new|for|it is))* ${DAYS}(?: (?:or|and|,)+ (?:on )?${DAYS})?(?= [.,;|)])`,
+        );
+        if (off !== null) {
+          const order = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+          for (const day of [off[1], off[2]])
+            if (day) this.always.push({ op: '!=', a: { clock: 'weekday' }, b: line.num(order.indexOf(day) + 1) });
+          this.note('A day begins at 00:00 UTC, and a trade that is open then stays open.');
           return true;
         }
         if (
@@ -1953,7 +1965,12 @@ class Builder {
     if (risk === null) return size === null ? {} : { size };
     if (size !== null) return this.fail('say either the size of a trade or what is risked in it');
     const farthest = this.stop ?? this.beside;
-    if (farthest === null) return {};
+    if (farthest === null) {
+      this.note(
+        `How big a trade is follows from the ${'usd' in risk ? `$${risk.usd}` : `${risk.percent}%`} you risk, once the stop is known.`,
+      );
+      return {};
+    }
     if (this.t.stopAt !== null)
       this.note(
         `Your stop is a line, so how far away it is differs each time. The size is worked out from the furthest it can be, ${farthest}%: a trade never loses more than you said, and often less.`,
@@ -2179,7 +2196,11 @@ function readOnce(
   }: { readonly names: CoinNames; readonly withStories: boolean; readonly isGist?: boolean | 'in their words' },
 ): Said {
   const notes: string[] = [];
-  const plain = plainText(text, names).replace(
+  const note = (words: string): void => {
+    if (!notes.includes(words)) notes.push(words);
+  };
+  const short = inPercent(withVolume(atTheBell(inTheMiddle(plainText(text, names)), note), note), note);
+  const plain = short.replace(
     // "Below -20 or 3% stop loss" are a level and a stop.
     /(?<= )(?<!(?:below|above|under|over|minus|plus|to|<|>|<=|>=|=|rsi|ema|sma) )(\d+(?:\.\d+)?)(?: %)? or (\d+(?:\.\d+)?) %(?! (?:trailing|hard|fixed) )/g,
     (_, a: string, b: string) => {
@@ -2252,8 +2273,8 @@ function readOnce(
   } else if (named === undefined && given.interval === undefined && got.days) {
     assumed = '1d';
     const inDays = once(assumed);
-    // "Up 3% in one hour, and sold after 2 days" is seen on candles of an hour.
-    if (inDays.finer !== null && got.said !== undefined) assumed = '1h';
+    // "Up 3% in one hour, and sold after 2 days" is seen on candles of an hour, and so is "the high of the last 24 hours".
+    if (got.said !== undefined && (inDays.finer !== null || /\d hour/.test(s))) assumed = '1h';
     else got = inDays;
   } else if (named === undefined && given.interval === undefined && got.finer !== null) {
     // "Falls 2% in 15 minutes" cannot be seen on candles of an hour.
@@ -2303,6 +2324,17 @@ function isNever(e: Expr): boolean {
   });
   if (ways.some(([way, of]) => way === 'crossover' && ways.some(([other, its]) => other === 'crossunder' && its === of))) return true;
   return times.some(([clock, at], i) => times.slice(i + 1).some(([other, then]) => other === clock && then !== at));
+}
+/** One thing above and below the same line, or above 70 and below 30: said by somebody, one of the two was meant for something else. */
+function isAgainstItself(e: Expr): boolean {
+  const both = (x: Expr): Expr[] => ('op' in x && x.op === 'and' && 'b' in x ? [...both(x.a), ...both(x.b)] : [x]);
+  const sides = both(e).flatMap((x) => {
+    if (!('op' in x) || !('b' in x) || !/^[<>]=?$/.test(x.op) || 'clock' in x.a || 'num' in x.a) return [];
+    return [{ over: x.op.startsWith('>'), of: JSON.stringify(x.a), line: JSON.stringify(x.b), at: 'num' in x.b ? Number(x.b.num) : null }];
+  });
+  return sides.some(
+    (x) => x.over && sides.some((y) => !y.over && y.of === x.of && (y.line === x.line || (x.at !== null && y.at !== null && x.at >= y.at))),
+  );
 }
 /** The same rule on both sides of an "and" or an "or". */
 function isTwice(e: Expr): boolean {
@@ -2360,6 +2392,17 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
   const all = JSON.stringify(rules);
   if (VOLUME_OF_THE_DAY_BEFORE.test(s) && (settings.interval ?? assumed) !== '1d' && all.includes('{"of":{"price":"volume"},"ago":1}'))
     throw new Unclear('', 'to hold the volume against that of the day before it needs candles of one day');
+  // "RSI below 30, wait for a green candle": it can come later, when the first is over.
+  if (
+    /\bwait(?:ing)? (?:for|until) (?:(?:a|an|the|first|next|one|it|there|is|closes|to|close|print|prints) )*(?:green|red|bullish|bearish|hammer|engulfing|inside|outside|doji|bounce|retest|pullback)\b/.test(
+      s,
+    ) &&
+    [rules.enterLong, rules.enterShort].some((e) => e !== undefined && 'op' in e && e.op === 'and')
+  )
+    throw new Unclear(
+      '',
+      'it is not clear how long it may wait. Say which candle, as "the RSI was below 30 one candle earlier and the candle is green"',
+    );
   // "8 < 21" is always so, and was meant for two averages.
   if (
     /"op":"[<>]=?","a":\{"num":"\d{1,3}"\},"b":\{"num":"\d{1,3}"|"args":\[\{"num":"\d{1,3}"\},\{"num":"\d{1,3}"\}\]/.test(
@@ -2411,7 +2454,11 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
   )
     throw new Unclear('', 'it is not clear what ends the trade');
   // It is never Monday and Wednesday at once, nor eight and ten.
-  if ([rules.enterLong, rules.exitLong, rules.enterShort, rules.exitShort].some((rule) => rule !== undefined && isNever(rule)))
+  if (
+    [rules.enterLong, rules.exitLong, rules.enterShort, rules.exitShort].some(
+      (rule) => rule !== undefined && (isNever(rule) || isAgainstItself(rule)),
+    )
+  )
     throw new Unclear('', 'these two are never so at the same moment. Say what comes first, or what happens at each');
   // "Above both" is two things. Somebody may well say one thing twice, too, as "double the volume, yes, twice the average".
   if (

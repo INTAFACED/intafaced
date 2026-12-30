@@ -39,6 +39,31 @@ describe('a run that follows a trader', () => {
   const isAdded = async (w: SignalWorld, { subAccount }: RunKey & { subAccount: string }) =>
     expect(formatAmount((await w.look(subAccount)).equity)).toBe(formatAmount(await w.fromTheTrades(subAccount, a('1000'))));
 
+  // Catches: everything closed as "without a stop" because two positions were each between their stop and its trade, one look after the other. And the
+  // other way round: one that really stands without its stop goes on.
+  it('ends once the same position is without a stop twice in a row, not two of them after each other', async () => {
+    const { w, trader, run, looks } = await follows();
+    trader.holds('BTC', '0.03');
+    trader.holds('ETH', '0.02');
+    expect((await looks(2)).held).toEqual({ BTC: '0.03', ETH: '0.02' });
+    const orders = w.venue.openOrders.bind(w.venue);
+    const without = async (coin: string) => {
+      const some = vi.spyOn(w.venue, 'openOrders').mockImplementation(async (account) => {
+        const read = await orders(account);
+        return { ...read, value: read.value.filter(({ symbol }) => symbol !== `${coin}-PERP`) };
+      });
+      await looks();
+      some.mockRestore();
+    };
+    for (const coin of ['ETH', 'BTC', 'ETH']) await without(coin);
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+    expect((await looks()).held).toEqual({ BTC: '0.03', ETH: '0.02' });
+    await without('BTC');
+    await without('BTC');
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'unprotected' });
+    expect((await looks(3)).held).toEqual({});
+  });
+
   // Catches: a market that isn't followed, a position without its stop, a stop that doesn't fit what is held, or a cent that is on no trade.
   it('holds what the trader’s part is, in many markets at once, each with its stop', async () => {
     const { w, trader, run, looks } = await follows();
