@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { SCALE, div, formatAmount, max, mul, parseAmount, sum, type Amount } from '@intafaced/money-math';
 import type { Size } from '@intafaced/strategy-lab-contract';
 import { SMALLEST_USD } from '../format/check.js';
-import { HUNDRED, approx, need, roundDown, type Candle } from '../fx.js';
+import { HUNDRED, approx, iso, need, roundDown, type Candle } from '../fx.js';
 import { entryAt, feeOf, fillAt, sizeFor, stopPriceOf, type Costs, type EngineResult, type Fill } from './run.js';
+import { startsOf, type Starts } from './starts.js';
 import { ENOUGH_TRADES, dollars, shown } from './trust.js';
 
 const HOUR = 3_600_000;
@@ -40,6 +41,8 @@ export interface Loss {
     /** null: no trade lost. */
     readonly worstTrade: Lost | null;
     readonly longestLosingRow: { readonly trades: number; readonly usd: string };
+    /** The UTC day on which the money stood most dollars below what it was when that day began, in percent of that. null: it never did. */
+    readonly worstDay: (Lost & { readonly day: string }) | null;
   };
   /** The first trade, with the start money: every cost of going in and out, but no funding. null: the lab would not send it. */
   readonly oneTrade: {
@@ -58,6 +61,7 @@ export interface Loss {
   readonly wholeTest: Shuffled | null;
   /** null: too little to tell, or the test is shorter than that. */
   readonly days30: Shuffled | null;
+  readonly starts: Starts | null;
   readonly says: readonly string[];
 }
 
@@ -96,7 +100,21 @@ function seenIn({ trades, equity }: EngineResult, start: Amount, spanMs: number)
     stillUnder,
     worstTrade: worst === 0n ? null : lost(worst, start),
     longestLosingRow: { trades: longestRow.trades, usd: formatAmount(longestRow.cost) },
+    worstDay: worstDayIn(equity, start),
   };
+}
+
+/** `t` is when a candle opened, so one that closes at midnight belongs to the day it ends. */
+function worstDayIn(equity: EngineResult['equity'], start: Amount): Loss['seen']['worstDay'] {
+  let [day, began, before] = [-1, start, start];
+  let worst = { usd: 0n, began: start, day };
+  for (const { t, money } of equity) {
+    const on = Math.floor(t / DAY);
+    if (on !== day) [day, began] = [on, before];
+    if (began - money > worst.usd) worst = { usd: began - money, began, day };
+    before = money;
+  }
+  return worst.usd === 0n ? null : { ...lost(worst.usd, worst.began), day: iso(worst.day * DAY) };
 }
 
 const lost = (usd: Amount, start: Amount): Lost => ({ usd: formatAmount(usd), percent: formatAmount(div(mul(usd, HUNDRED), start)) });
@@ -316,5 +334,6 @@ export async function lossOf(input: LossInput): Promise<Loss> {
         : `The lab never borrows. But a short whose stop does not work has lost all your money once the price is up about ${shown(div(mul(start, HUNDRED), order.size))}%, and beyond that more than you have. Buying loses at most what you put in, and what it cost to hold.`
     }`,
   ];
-  return { seen, oneTrade, wholeTest, days30, says };
+  const starts = startsOf({ result, start, spanMs, grows: 'percentOfMoney' in input.size });
+  return { seen, oneTrade, wholeTest, days30, starts, says };
 }
