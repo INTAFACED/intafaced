@@ -1,2 +1,7 @@
 const state = () => page.evaluate(() => ({f:[...document.querySelectorAll('.workArea .ticket')].map(t=>{const f=t.querySelector('form.orderForm'); return t.dataset.market+':'+f?.querySelector('input')?.value+':'+(f.innerText.match(/Buys[^\n]*|Waiting[^\n]*|Enter a[^\n]*/)||[''])[0].slice(0,90)}), d:[...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].filter(d=>d.getClientRects().length).map(d=>d.innerText.replace(/\s+/g,' ').slice(0,90)), msg:(document.body.innerText.match(/(Choose|Open) the [^\n]*ticket[^\n]*/g)||[])}));
+await kit.wait(8000);
+await page.evaluate(()=>document.activeElement?.blur());
 print(await state());
+await page.keyboard.press('Enter'); await kit.wait(3000);
+print(await state());
+await t.snap('detached3');
