@@ -1,7 +1,4 @@
-await t.go('/').catch(()=>{});
-await page.waitForTimeout(1500);
-await page.getByText('Order from your own wallet', { exact: true }).first().click();
-await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /Show that it.s your wallet/ }).first().click({ timeout: 8000 }).catch(async()=>{ await page.getByText(/Show that it.s your wallet/).first().evaluate(b=>b.click()); });
+await page.waitForTimeout(9000);
 const x = await page.locator('body').innerText();
-print(x.slice(x.indexOf('Desk'), x.indexOf('Desk')+1800));
-await t.snap('from-wallet');
+print(x.slice(x.indexOf('It lands in your own wallet'), x.indexOf('It lands in your own wallet')+1200));
