@@ -1,9 +1,9 @@
+await hold(PA.page, /Hold to pay/); await kit.wait(20000);
+await PA.snap('repeat-on');
 const d = PA.page.getByRole('dialog').last();
-await d.getByRole('textbox', {name:'They get'}).fill('1.30');
-await d.getByRole('button', {name:'trader_ee72c1d1df32'}).click(); await kit.wait(1000);
-await d.getByRole('textbox', {name:'For', exact:true}).fill('phone weekly');
-await d.getByRole('button', {name:'Every week'}).click(); await kit.wait(2000);
-await PA.snap('pay-filled');
-await d.getByRole('button', {name:/^(Review|Pay )/}).last().click(); await kit.wait(6000);
-await PA.snap('repeat-review');
+print(await d.innerText().then(s=>s.replace(/\n+/g,' | ')));
+pseen.length = 0;
+await d.getByRole('button', {name:'Stop', exact:true}).click(); await kit.wait(8000);
+await PA.snap('repeat-stop');
 print(await PA.page.getByRole('dialog').last().innerText().then(s=>s.replace(/\n+/g,' | ')));
+print(pseen.join(' ; '));
