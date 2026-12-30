@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { lookOf, rowOf, type Listed } from '../../live/follow/shape.ts';
-import type { Live, Plug } from '../../plug.ts';
+import type { Live, Plug, Who } from '../../plug.ts';
 import type { FollowLook, FollowPart, FollowRow } from '../../plug/follow.ts';
 import { FollowPhone } from './phone.tsx';
 import { FollowRoom } from './index.tsx';
@@ -15,6 +15,19 @@ import { QUIET } from './words.ts';
 const live = <T,>(value: T): Live<T> => {
   const now = { is: 'known', value, at: 0 } as const;
   return { read: () => now, watch: () => () => undefined };
+};
+/** One that changes, as whoever is signed in does. */
+const changing = <T,>(value: T): Live<T> & { set(next: T): void } => {
+  const all = new Set<() => void>();
+  let now = { is: 'known', value, at: 0 } as const;
+  return {
+    read: () => now,
+    watch: (one) => (all.add(one), () => void all.delete(one)),
+    set(next) {
+      now = { is: 'known', value: next, at: 0 };
+      all.forEach((one) => one());
+    },
+  };
 };
 const LOADING = { is: 'loading' } as const;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -27,7 +40,12 @@ const listed = ({ answer, ...look }: (typeof EXAMPLES)['holder'], id: string): F
     ...look,
     id,
     address: WHOM,
-    short: answer && { verdict: answer.verdict, money: answer.money, between: answer.between },
+    short: answer && {
+      verdict: answer.verdict,
+      money: answer.money,
+      between: answer.between,
+      few: answer.unknown.some((one) => one.what === 'few_trades'),
+    },
   } satisfies Listed);
 
 let root: Root | null = null;
@@ -50,12 +68,21 @@ function open(
     all = new Map(looks.map((one) => [one.id, live(one)])),
     examples = { holder: live(lookOf(EXAMPLES.holder)), scalper: live(lookOf(EXAMPLES.scalper)), machine: live(lookOf(EXAMPLES.machine)) },
     list = live(rows);
+  const who = changing<Who>({ as, name: null, blocked: null }),
+    whose = changing(as === 'person' ? 'anna' : ''),
+    asked: string[] = [],
+    /** Somebody else is signed in now, or nobody. */ become = (next: string): Promise<void> =>
+      act(async () => {
+        whose.set(next);
+        who.set({ as: next ? 'person' : 'visitor', name: null, blocked: null });
+      });
   const plug = partial<Plug>({
-    who: live({ as, name: null, blocked: null }) as Plug['who'],
+    who,
     nextDoor: live([{ name: 'follow' }]) as NonNullable<Plug['nextDoor']>,
     follow: {
+      whose,
       looks: list,
-      look: (id) => (late ? { read: () => LOADING, watch: () => () => undefined } : (all.get(id) ?? examples.holder)),
+      look: (id) => (asked.push(id), late ? { read: () => LOADING, watch: () => () => undefined } : (all.get(id) ?? examples.holder)),
       example: (one) => examples[one],
       ask,
       forget: async () => ({ ok: true, value: 1 }),
@@ -77,7 +104,7 @@ function open(
       Object.defineProperty(event, 'clipboardData', { value: { getData: () => words } });
       at.querySelector('.fo-field input')!.dispatchEvent(event);
     });
-  return { at, ask, door, press, paste, says: () => at.textContent ?? '' };
+  return { at, ask, door, press, paste, become, asked, says: () => at.textContent ?? '' };
 }
 
 describe.each([
@@ -100,7 +127,7 @@ describe.each([
   // Catches: the lower end smaller, paler or further down than the upper one.
   it('both ends stand in the same words of the first line', () => {
     const { at } = open(phone, { looks: [own('a', lookOf(EXAMPLES.scalper))], rows: [listed(EXAMPLES.scalper, 'a')] });
-    const lit = [...at.querySelectorAll('.fo-answer *')].filter((one) => one.textContent === '$818.53 to $827.80');
+    const lit = [...at.querySelectorAll('.fo-answer *')].filter((one) => one.textContent === '$629.68 to $985.79');
     expect(lit.length).toBeGreaterThan(0);
     // Nothing inside sets one of the two apart.
     expect(lit.at(-1)!.children.length).toBe(0);
@@ -157,12 +184,75 @@ describe.each([
     expect(ask).not.toHaveBeenCalled();
   });
 
+  // Catches: whom the last person was looking at, with how much, in front of whoever signs in on the same laptop next.
+  it('nothing of the last person stays when they sign out', async () => {
+    const theirs = own('a', { ...lookOf(EXAMPLES.holder), terms: { ...lookOf(EXAMPLES.holder).terms, money: '250000', days: 180 } }),
+      { at, become, asked, press } = open(phone, { looks: [theirs], rows: [listed(EXAMPLES.holder, 'a')] }),
+      field = at.querySelector<HTMLInputElement>('.fo-field input')!,
+      money = (): string => at.querySelector<HTMLInputElement>('.fo-money input')!.value;
+    const type = (words: string): Promise<void> =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, words);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await press(`${WHOM.slice(0, 6)}`);
+    await type(`${WHOM}ff`);
+    expect([field.value, money()]).toEqual([`${WHOM}ff`, '250000']);
+    await become('');
+    expect([field.value, money()]).toEqual(['', '1000']);
+    asked.length = 0;
+    // The control: what a visitor pasted is theirs, and still there once they are in.
+    await type('0x12');
+    await become('boris');
+    expect(field.value).toBe('0x12');
+    await become('anna');
+    expect(field.value).toBe('');
+  });
+
+  // Catches: an address that waits outside the room for the next one who comes in.
+  it('what somebody pasted before their sign-in ran out waits for nobody', async () => {
+    const mine = open(phone, {});
+    mine.ask.mockResolvedValue({ ok: false, words: 'Sign in to look at a trader.', door: true });
+    await mine.paste(WHOM);
+    expect(mine.door).toHaveBeenCalledTimes(1);
+    act(() => root?.unmount());
+    const field = (one: ReturnType<typeof open>): string => one.at.querySelector<HTMLInputElement>('.fo-field input')!.value;
+    expect(field(open(phone, { as: 'visitor' }))).toBe('');
+    act(() => root?.unmount());
+    // The control: a visitor's own comes back to them.
+    const visitor = open(phone, { as: 'visitor' });
+    await visitor.paste(WHOM);
+    act(() => root?.unmount());
+    expect(field(open(phone, {}))).toBe(WHOM);
+    act(() => root?.unmount());
+    expect(field(open(phone, {}))).toBe('');
+  });
+
+  // Catches: "deepest fall: 40%" above a picture without one, because it fell on the first day.
+  it('the picture marks a fall that began on the first day', () => {
+    const look = lookOf(EXAMPLES.holder),
+      worth = [600, 700, 1248].map((n, i) => ({ at: Date.UTC(2026, 9, 2 + i), dollars: String(n), bitcoin: null })),
+      marks = (days: typeof worth): boolean => {
+        if (look.state.is !== 'ready') throw new Error('no answer');
+        const state = { ...look.state, answer: { ...look.state.answer, worth: days } },
+          { at } = open(phone, { looks: [own('a', { ...look, state })], rows: [listed(EXAMPLES.holder, 'a')] }),
+          is = at.querySelector('.fo-chart .k-fell') !== null;
+        act(() => root?.unmount());
+        document.body.replaceChildren();
+        return is;
+      };
+    expect(marks(worth)).toBe(true);
+    // The control: it only rose.
+    expect(marks([{ ...worth[0]!, dollars: '1001' }, worth[2]!])).toBe(false);
+  });
+
   // Catches: a wait without its length, or an early figure that reads like the answer.
   it('says how long it takes, that they may leave, and what is certain already', () => {
     const { answer: _, ...look } = EXAMPLES.holder;
     const reading = {
       ...look,
       id: 'r',
+      askedAt: new Date().toISOString(),
       address: WHOM,
       answer: null,
       state: 'reading' as const,
@@ -176,11 +266,12 @@ describe.each([
         trader: { made: '-0.55', onYourMoney: '-550.09' },
       },
     };
-    const { says } = open(phone, { looks: [lookOf(reading)], rows: [listed(reading, 'r')] });
+    const { at, says } = open(phone, { looks: [lookOf(reading)], rows: [listed(reading, 'r')] });
     expect(says()).toMatch(/minutes/);
     expect(says()).toMatch(/leave/i);
     expect(says()).toContain('1,204');
     expect(says()).toContain('$550.09');
-    expect(says()).not.toMatch(/would have left/i);
+    // Beside the wait a made-up trader may stand with an answer. In the wait itself there is none.
+    expect(at.querySelector('.fo-hero')!.textContent).not.toMatch(/would have left/i);
   });
 });

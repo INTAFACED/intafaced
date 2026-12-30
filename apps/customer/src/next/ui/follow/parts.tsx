@@ -13,6 +13,7 @@ import {
   clockOf,
   count,
   dollars,
+  endedWords,
   headOf,
   heldWords,
   knownOf,
@@ -30,9 +31,11 @@ import {
   termsWords,
   theirsWords,
   toldWords,
-  toneOf,
+  toneIn,
   tookWords,
   usedUp,
+  isLuck,
+  wonOf,
   verdictWords,
   waitsWords,
   wayOf,
@@ -260,7 +263,7 @@ function Copy({ answer }: { answer: FollowAnswer }): JSX.Element {
 /** Both ends in one size, and directly under them why their result and yours are apart. */
 export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: FollowLook; answer: FollowAnswer }): JSX.Element {
   const head = headOf(a),
-    why = reasonsOf(a),
+    why = reasonsOf(a, look.terms),
     /** A reason they can change is one press away from being tried. */ tries =
       f.example || !why
         ? []
@@ -290,9 +293,10 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
         {head.begins} <b className={`n ${head.tone}`}>{head.lit}</b>
       </h2>
       <p className="fo-lead">
-        {verdictWords(a)} That is <b className="n">{partWords(a.between, a.money)}</b>.
-        {a.stoppedAt === null ? '' : ` Half your money was gone on ${shortDay(a.stoppedAt)}, and it ended there.`}
-        {a.few && a.orders ? ` It rests on only ${many(a.orders.closed, 'finished trade')}, so it may just as well be luck.` : ''}
+        {verdictWords(a)} That is <b className="n">{partWords(a.between, a.money)}</b>. {endedWords(a)}
+        {a.few && !isLuck(a) && a.orders
+          ? ` It rests on only ${many(a.orders.closed, 'finished trade')}, so it may just as well be luck.`
+          : ''}
       </p>
       <p>
         {theirsWords(a.trader)}{' '}
@@ -316,7 +320,7 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
           </button>
         ))}
       </p>
-      <small>{apartWords(look.terms)}</small>
+      <small>{apartWords(look.terms, a)}</small>
     </div>
   );
 }
@@ -443,7 +447,10 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
     up = Math.max(0, ...drawn),
     span = up - Math.min(0, ...drawn) || 1,
     /** Where nothing gained and nothing lost lies, from the top. */ zero = (up / span) * 100,
-    won = a.starts.filter((one) => cmp(one.left, a.money) > 0).length,
+    won = wonOf(a),
+    /** A colour only where the worst price says the same. */ tones = a.starts.map((one, i) =>
+      cmp(one.left, a.money) > 0 && cmp(one.least, a.money) <= 0 ? '' : toneIn(a, made[i]!),
+    ),
     p = on === null ? null : a.starts[on];
   if (!a.starts.length) return <p className="words">Too few days for another beginning.</p>;
   return (
@@ -451,14 +458,15 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
       <p aria-live="polite">
         {p ? (
           <>
-            Begun on <b>{shortDay(p.from)}</b>: <b className={`n ${toneOf(made[on!]!)}`}>{dollars(p.left)}</b>
+            Begun on <b>{shortDay(p.from)}</b>: likely <b className={`n ${tones[on!]}`}>{dollars(p.left)}</b>, at worst{' '}
+            <b className="n">{dollars(p.least)}</b>
           </>
         ) : (
           <>
             <b>
               {won === 0 ? 'None' : won} of {a.starts.length}
             </b>{' '}
-            days ended above {dollars(a.money)}.
+            days surely ended above {dollars(a.money)}.
           </>
         )}
       </p>
@@ -467,8 +475,8 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
           <button
             key={one.from}
             type="button"
-            className={toneOf(made[i]!)}
-            aria-label={`Begun on ${shortDay(one.from)}: ${dollars(one.left)}`}
+            className={tones[i]}
+            aria-label={`Begun on ${shortDay(one.from)}: likely ${dollars(one.left)}, at worst ${dollars(one.least)}`}
             onPointerEnter={() => set(i)}
             onFocus={() => set(i)}
             onClick={() => set(i)}
@@ -495,7 +503,7 @@ export function Costs({ look, answer: a }: { look: FollowLook; answer: FollowAns
       {rows.map(({ seconds, between }) => (
         <div key={seconds} className={seconds === mine ? 'on' : ''}>
           <dt>{lateWords(seconds)}</dt>
-          <dd className={`n ${toneOf(sub(between.least, a.money))}`}>{dollars(between.least)}</dd>
+          <dd className={`n ${toneIn(a, sub(between.least, a.money))}`}>{dollars(between.least)}</dd>
         </div>
       ))}
     </dl>
@@ -506,7 +514,7 @@ export function Paid({ answer: a }: { answer: FollowAnswer }): JSX.Element | nul
   const all: readonly (readonly [string, string])[] = [
     ['The exchange’s fees', dollars(a.paid.exchange)],
     ['INTAFACED’s fees', dollars(a.paid.app)],
-    heldWords(a.paid.funding),
+    heldWords(a.paid.funding, !a.unsure.includes('funding')),
     ['Your orders', count(a.orders.sent)],
     ['Bought and sold in all', dollars(a.orders.dollars)],
     ['Their trades too small for you', count(a.orders.tooSmall)],

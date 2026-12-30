@@ -2,7 +2,9 @@
 import type { FollowAnswer as Wire, Look } from '@intafaced/follow-contract';
 import type { FollowAnswer, FollowLook, FollowRow, FollowSoFar, FollowTerms } from '../../plug/follow';
 
-export type Listed = Omit<Look, 'answer'> & { readonly short: Pick<Wire, 'verdict' | 'money' | 'between'> | null };
+export type Listed = Omit<Look, 'answer'> & {
+  readonly short: (Pick<Wire, 'verdict' | 'money' | 'between'> & { readonly few: boolean }) | null;
+};
 
 const at = (instant: string): number => Date.parse(instant);
 const when = (instant: string | null): number | null => (instant === null ? null : at(instant));
@@ -20,12 +22,13 @@ export const askedOf = ({ size, ...terms }: FollowTerms) =>
   size === 'theirs' ? { ...terms, mostPerMarket: NO_LIMIT, mostLeverage: NO_LIMIT } : terms;
 const words = (all: readonly { readonly words: string }[]): string[] => all.map((one) => one.words);
 
-export function answerOf(a: Wire): FollowAnswer {
+export function answerOf(a: Wire, { mostLoss }: Pick<Look['terms'], 'mostLoss'>): FollowAnswer {
   return {
     from: at(a.from),
     until: at(a.until),
     verdict: a.verdict,
     cannot: a.cannot,
+    unsure: a.unsure,
     says: a.says,
     money: a.money,
     between: a.between,
@@ -38,8 +41,11 @@ export function answerOf(a: Wire): FollowAnswer {
     orders: a.orders,
     fall: a.worstFall === null ? null : { seen: a.worstFall, atMost: a.worstFallAtMost ?? a.worstFall },
     stoppedAt: when(a.stoppedAt),
+    forcedAt: when(a.forcedAt),
+    guessed: a.guessed?.positions ?? 0,
+    mostLoss,
     delays: a.delays.map(({ seconds, left, least }) => ({ seconds, between: { least, most: left } })),
-    starts: a.starts.map((one) => ({ from: at(one.from), left: one.left })),
+    starts: a.starts.map((one) => ({ from: at(one.from), left: one.left, least: one.least })),
     few: a.unknown.some((one) => one.what === 'few_trades'),
     enough: a.enough,
     worth: a.worth.map((one) => ({ at: at(one.at), dollars: one.dollars, bitcoin: one.bitcoin ?? null })),
@@ -68,7 +74,7 @@ export function lookOf(l: Look): FollowLook {
     readAt: when(l.readAt),
     state:
       l.state === 'ready' && l.answer
-        ? { is: 'ready', answer: answerOf(l.answer), anyway: l.soFar && soFarOf(l.soFar) }
+        ? { is: 'ready', answer: answerOf(l.answer, l.terms), anyway: l.soFar && soFarOf(l.soFar) }
         : l.state === 'failed'
           ? { is: 'failed', why: l.why ?? 'Their past could not be read just now. Try again in some minutes.' }
           : {
@@ -87,5 +93,5 @@ export const rowOf = (l: Listed): FollowRow => ({
   askedAt: at(l.askedAt),
   state: l.state,
   percent: l.progress?.percent ?? 0,
-  short: l.short && { verdict: l.short.verdict, between: l.short.between },
+  short: l.short && { verdict: l.short.verdict, between: l.short.between, few: l.short.few },
 });

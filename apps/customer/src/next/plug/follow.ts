@@ -19,14 +19,19 @@ export type FollowStep = 'not_followed' | 'start' | 'small' | 'limits' | 'later'
 export type FollowCannot =
   | 'never_used'
   | 'trading_key'
+  | 'vault'
   | 'no_trades'
   | 'no_worth'
   | 'too_little_known'
   | 'missing_trades'
+  | 'market_gone'
   | 'no_prices'
+  | 'no_funding'
   | 'too_few_followed'
   | 'too_many_markets'
   | 'source_wrong';
+/** Why nobody is told for sure that it would have been a gain. */
+export type FollowUnsure = 'forced' | 'funding' | 'market_gone' | 'missing_trades' | 'no_price' | 'prices_end' | 'sub_accounts';
 export interface FollowRange {
   readonly least: Dec;
   readonly most: Dec;
@@ -39,9 +44,11 @@ export interface FollowTrader {
 export interface FollowAnswer {
   readonly from: Time;
   readonly until: Time;
-  /** `more` and `less` hold at the best and at the worst price alike. `unclear`: how late they are decides it. `cannot`: nobody can say. */
+  /** `more` and `less` hold at the best and at the worst price alike. `unclear`: how late they are decides it, or one of `unsure`. `cannot`: nobody can say. */
   readonly verdict: 'more' | 'less' | 'unclear' | 'cannot';
   readonly cannot: FollowCannot | null;
+  /** Never beside `more`. */
+  readonly unsure: readonly FollowUnsure[];
   /** The whole answer in the service's own sentences. */
   readonly says: readonly string[];
   readonly money: Dec;
@@ -64,9 +71,16 @@ export interface FollowAnswer {
   } | null;
   /** A part: "0.117". `atMost`: how deep it can have been for a moment. */
   readonly fall: { readonly seen: Dec; readonly atMost: Dec } | null;
+  /** When their own loss limit ended it. */
   readonly stoppedAt: Time | null;
+  /** When the exchange closed everything by force. */
+  readonly forcedAt: Time | null;
+  /** Trades whose size rests on a guess about how much money the trader had. */
+  readonly guessed: number;
+  /** The part of their money they were ready to lose: "0.5". */
+  readonly mostLoss: Dec;
   readonly delays: readonly { readonly seconds: number; readonly between: FollowRange }[];
-  readonly starts: readonly { readonly from: Time; readonly left: Dec }[];
+  readonly starts: readonly { readonly from: Time; readonly left: Dec; readonly least: Dec }[];
   /** So few finished trades that it may just as well be luck. */
   readonly few: boolean;
   /** With this much nine of ten of the trades could have been copied. */
@@ -112,7 +126,7 @@ export interface FollowRow {
   readonly askedAt: Time;
   readonly state: 'reading' | 'ready' | 'failed';
   readonly percent: number;
-  readonly short: { readonly verdict: FollowAnswer['verdict']; readonly between: FollowRange | null } | null;
+  readonly short: { readonly verdict: FollowAnswer['verdict']; readonly between: FollowRange | null; readonly few: boolean } | null;
 }
 /** A refusal in words for a person. `door`: signing in comes first. */
 export interface FollowNo {
@@ -126,6 +140,8 @@ export type FollowDone<T> = { readonly ok: true; readonly value: T } | FollowNo;
 export type FollowExample = 'holder' | 'scalper' | 'machine';
 
 export interface FollowPart {
+  /** Whose looks these are, and "" for a visitor. Another one, and nothing of the last person stays in the room. */
+  readonly whose: Live<string>;
   /** What they looked at, the newest first. */
   readonly looks: Live<readonly FollowRow[]>;
   readonly look: (id: string) => Live<FollowLook>;

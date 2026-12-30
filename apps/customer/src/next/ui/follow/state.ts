@@ -6,12 +6,14 @@ import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Known, Plug } from '../../plug.ts';
 import type { FollowExample, FollowLook, FollowNo, FollowPart, FollowTerms } from '../../plug/follow.ts';
-import { useKept } from '../columns/kept.ts';
+import { useKept, useOnLayout } from '../columns/kept.ts';
 import { known } from '../columns/trail.ts';
 import { wrongWords } from './words.ts';
 
-/** What a visitor pasted before they went to sign in. It comes back into the field, once, and nothing begins by it. */
-let carried = '';
+/** What a visitor pasted before they went to sign in. It comes back into the field, once and within minutes, and nothing begins by it. */
+let carried: { readonly text: string; readonly until: number } | null = null;
+const CARRIED_MS = 10 * 60_000;
+const carriedNow = (): string => (carried && Date.now() < carried.until ? carried.text : '');
 export const USUAL: FollowTerms = { money: '1000', days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful' };
 const LEAST = '10',
   MOST = '1000000';
@@ -19,13 +21,14 @@ export const moneyWrong = (money: string): boolean => !isDec(money) || cmp(money
 
 export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
   const who = known(useLive(plug.who)),
-    as = who?.as;
+    as = who?.as,
+    whose = known(useLive(part.whose));
   useLive(plug.nextDoor ?? NOT_YET);
   /** Known to be away. While nobody knows, nothing is said about it. */
   const away = followRuns(plug) === false;
   const looks = useLive(part.looks),
     rows = known(looks) ?? [];
-  const [text, setText] = useState(() => carried),
+  const [text, setText] = useState(carriedNow),
     [terms, setTerms] = useState<FollowTerms>(USUAL),
     [no, setNo] = useState<string | null>(null),
     [busy, setBusy] = useState<'ask' | 'forget' | null>(null),
@@ -33,24 +36,44 @@ export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
     /** Undefined: they have chosen nothing, and the newest look lies open. Null: the examples do. */ [chosen, choose] = useState<
       string | null | undefined
     >(undefined),
-    [example, setExample] = useState<FollowExample>('holder');
+    [example, setExample] = useState<FollowExample>('holder'),
+    [last, setLast] = useState(whose),
+    /** Counts who sat here before. */ [seat, setSeat] = useState(0);
+  // Somebody else sits here now, or nobody. Nothing the last person wrote, chose or was told stays, not even for one picture.
+  const isOther = whose !== null && last !== null && last !== '' && whose !== last;
+  if (whose !== null && whose !== last) {
+    setLast(whose);
+    if (isOther) {
+      setSeat(seat + 1);
+      setText('');
+      setTerms(USUAL);
+      setNo(null);
+      setBusy(null);
+      setSaid(null);
+      choose(undefined);
+      setExample('holder');
+    }
+  }
   // Whoever is in has their words in the field by now, and nobody after them finds these.
   useEffect(() => {
-    if (as === 'person') carried = '';
+    if (as === 'person') carried = null;
   }, [as]);
   const newest = rows[0]?.id ?? null,
-    at = chosen === undefined ? newest : chosen,
+    at = chosen === undefined || isOther ? newest : chosen,
     look: Known<FollowLook> = useLive(useKept([part, at, example], () => (at ? part.look(at) : part.example(example)))),
     now = known(look);
   const here = useRef(true),
     /** Which question they stand at. After another one an answer to the last changes nothing any more. */ turn = useRef(0);
+  // An answer that is still on its way belongs to whoever asked.
+  useOnLayout([seat], () => void turn.current++);
   useEffect(() => {
     here.current = true;
     return () => void (here.current = false);
   }, []);
 
-  function signIn(): void {
-    carried = text;
+  function signIn(from: string): void {
+    // Only a visitor's own. Of somebody whose sign-in ran out nothing waits here for whoever comes next.
+    if (as === 'visitor') carried = { text: from, until: Date.now() + CARRIED_MS };
     door();
   }
   function open(id: string | null | undefined): void {
@@ -66,7 +89,7 @@ export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
     const address = addressIn(from);
     if (!address) return setNo(wrongWords(from));
     if (moneyWrong(how.money)) return setNo('Choose an amount between $10 and $1,000,000.');
-    if (as === 'visitor') return signIn();
+    if (as === 'visitor') return signIn(from);
     const mine = ++turn.current;
     setBusy('ask');
     setNo(null);
@@ -81,7 +104,7 @@ export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
       choose(done.value);
     }
     // The door never opens over another room.
-    else if (done.door && here.current) signIn();
+    else if (done.door && here.current) signIn(from);
     else setNo(done.words);
   }
   /** The numbers stand beside the field. With a trader open, another number is another question about them. */

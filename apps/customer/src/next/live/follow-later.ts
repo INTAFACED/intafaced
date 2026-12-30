@@ -11,6 +11,7 @@ export function followLater(follow: Later<FollowPart>): FollowPart {
     return now ? work(now) : LOST;
   };
   return {
+    whose: follow.live((now) => now.whose),
     looks: follow.live((now) => now.looks),
     look: perKey((id) => follow.live((now) => now.look(id))),
     example: perKey((one) => follow.live((now) => now.example(one as FollowExample))),

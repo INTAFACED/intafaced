@@ -52,7 +52,8 @@ export function createFollow({ api, userId, read, answered, again }: FollowDeps)
   /** Looks that are over. They never change again, so they are asked for once. */
   const over = new Map<string, Look>();
   const came = (user: string, look: Look): void => {
-    if (look.state === 'reading') return;
+    // An answer that comes after they went stays nowhere.
+    if (look.state === 'reading' || userId.read() !== user) return;
     const key = `${user} ${look.id}`;
     over.delete(key);
     over.set(key, look);
@@ -84,6 +85,23 @@ export function createFollow({ api, userId, read, answered, again }: FollowDeps)
     return done ? { value: done, at: Date.now() } : answered(get(running(`${user} ${id}`)));
   };
   const whose = (get: Get): string => get(userId) ?? '';
+  const looksOf = () =>
+    perKey((id) =>
+      live(
+        (get) => `${whose(get)} ${id}`,
+        (get) => map(lookNow(get, id), lookOf),
+      ),
+    );
+  let look = looksOf(),
+    was = userId.read();
+  // What is kept here goes with whoever it belongs to.
+  userId.watch(() => {
+    const now = userId.read();
+    if (now === was) return;
+    was = now;
+    over.clear();
+    look = looksOf();
+  });
   const made = (look: Look) => still<FollowLook>({ is: 'known', value: lookOf(look), at: Date.parse(look.askedAt) });
   const examples: Readonly<Record<FollowExample, Live<FollowLook>>> = {
     holder: made(EXAMPLES.holder),
@@ -92,16 +110,12 @@ export function createFollow({ api, userId, read, answered, again }: FollowDeps)
   };
 
   return {
+    whose: live(whose, (get) => ({ value: whose(get), at: 0 })),
     looks: live(whose, (get) => {
       const user = get(userId);
       return user === null ? SIGN_IN : map(answered(get(list(user))), ({ looks }) => looks.map(rowOf));
     }),
-    look: perKey((id) =>
-      live(
-        (get) => `${whose(get)} ${id}`,
-        (get) => map(lookNow(get, id), lookOf),
-      ),
-    ),
+    look: (id) => look(id),
     example: (one) => examples[one],
     async ask(address, terms, anew) {
       const user = userId.read();

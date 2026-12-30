@@ -27,12 +27,14 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
   const line = useMemo(() => {
     const all = a.worth.map((p) => ({ t: p.at, v: toPixel(p.dollars), b: p.bitcoin === null ? null : toPixel(p.bitcoin) })),
       start = toPixel(a.money);
-    let top = 0,
+    // Nobody had a higher point before the first day than what they began with.
+    let top = -1,
       fell: readonly [number, number] | null = null,
       worst = 0;
     all.forEach((p, i) => {
-      if (p.v > all[top]!.v) top = i;
-      const fall = 1 - p.v / all[top]!.v;
+      const peak = all[top]?.v ?? start;
+      if (p.v > peak) top = i;
+      const fall = 1 - p.v / Math.max(peak, p.v);
       if (fall > worst) [worst, fell] = [fall, [top, i]];
     });
     const ends = a.between ? [toPixel(a.between.least), toPixel(a.between.most)] : [],
@@ -51,6 +53,7 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
       hi: hi + pad,
     };
   }, [a]);
+  const over = a.forcedAt ?? a.stoppedAt;
   const left = phone ? 42 : 48,
     right = Math.max(left + 1, w - (phone ? 6 : 10)),
     foot = 18,
@@ -137,7 +140,8 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
       g.fillStyle = tint('d', 0.95);
       for (const i of line.fell) {
         g.beginPath();
-        g.arc(x(line.all[i]!.t), y(line.all[i]!.v), 2.4, 0, 7);
+        const p = line.all[i] ?? { t: a.from, v: line.start };
+        g.arc(x(p.t), y(p.v), 2.4, 0, 7);
         g.fill();
       }
     }
@@ -147,9 +151,9 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
       g.fillStyle = tint('t1', 0.9);
       g.fillRect(right - 1, y(most), 2.5, Math.max(2, y(least) - y(most)));
     }
-    if (a.stoppedAt !== null) {
+    if (over !== null) {
       g.fillStyle = tint('d', 0.7);
-      g.fillRect(Math.round(x(a.stoppedAt)), top, 1, h - foot - top);
+      g.fillRect(Math.round(x(over)), top, 1, h - foot - top);
     }
     // What each day did.
     const mid = h - foot - strip / 2,
@@ -205,11 +209,11 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
             {line.hasBitcoin ? <span className="k-bitcoin">Bitcoin</span> : null}
             {line.fell ? <span className="k-fell">Deepest fall</span> : null}
             <span className="k-days">
-              {a.stoppedAt === null
+              {over === null
                 ? 'Each day below'
                 : phone
-                  ? `Ended ${shortDay(a.stoppedAt)}`
-                  : `Your loss limit ended it on ${shortDay(a.stoppedAt)}`}
+                  ? `Ended ${shortDay(over)}`
+                  : `${a.forcedAt === null ? 'Your loss limit ended it' : 'Closed by force'} on ${shortDay(over)}`}
             </span>
           </>
         )}

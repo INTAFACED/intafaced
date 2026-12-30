@@ -83,6 +83,20 @@ it('shows nobody whom another person looked at', async () => {
   expect(await late).toMatchObject({ ok: false });
 });
 
+// Catches: forty answers with their addresses that stay in this browser after the person they belong to has signed out.
+it('keeps no answer of somebody who has gone', async () => {
+  const { follow, become, calls } = followOf();
+  const asked = await follow.ask(WHOM, TERMS);
+  if (!asked.ok) throw new Error(asked.words);
+  // What is over is asked for no more: it is kept here.
+  expect(follow.look(asked.value).read()).toMatchObject({ is: 'known' });
+  expect(calls.filter((one) => one.path.endsWith(asked.value))).toHaveLength(0);
+  become(null);
+  become(ONE);
+  expect(follow.look(asked.value).read()).toEqual({ is: 'loading' });
+  expect(follow.whose.read()).toMatchObject({ value: ONE });
+});
+
 // Catches: a room that begins to follow, or tells the service more than the question.
 it('sends one question about public data, and nothing that trades', async () => {
   const { follow, calls } = followOf();
