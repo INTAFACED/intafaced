@@ -1,2 +1,2 @@
-const G=globalThis,b=G.ben.p,W=(pg)=>pg.getByRole('dialog').last(); while(Date.now()-G.tm<66000) await kit.wait(2000);
-await G.at(b,'?kept=protect'); await G.pick(b,'Ana'); print('BUTTONS '+(await W(b).getByRole('button').allInnerTexts()).join(' | ')); print((await G.sheet(b)).slice(0,700));
+const G=globalThis,b=G.ben.p,W=(pg)=>pg.getByRole('dialog').last();
+await W(b).getByRole('button',{name:'It was me, do it now'}).click(); await kit.wait(4500); print('REVIEW '+(await G.sheet(b)).slice(0,700)); await G.hold(W(b),'Hold to do it'); await kit.wait(1500); await G.over(b); await kit.wait(5000); await G.at(b,'?kept=protect'); await G.pick(b,'Ana'); print('NAMED '+(await G.sheet(b)).slice(0,800)); print('BUTTONS '+(await W(b).getByRole('button').allInnerTexts()).join(' | ')); await G.shot(b,'e4-named');
