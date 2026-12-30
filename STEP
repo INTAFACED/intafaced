@@ -1,4 +1,10 @@
-const p=await open('phone'), ph=p.page;
-await ph.getByRole('button',{name:/^BTC1× Long/}).click(); await ph.waitForTimeout(3000);
-print(ph.url().replace(/^https?:\/\/[^/]+/,'')); print(JSON.stringify((await ph.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,30)));
-await p.snap('phone-position');
+const p=await open('phone'); await p.page.getByRole('button',{name:'Close this page'}).click().catch(()=>{});
+await page.setViewportSize({width:2560,height:1440}); await page.reload(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Reverse',exact:true}).first().click();
+const go=page.getByRole('button',{name:/Confirm reverse position/}); await go.waitFor({timeout:15000}); await page.waitForTimeout(1000); await go.click();
+const r=page.locator('.receipt'); await r.waitFor({timeout:30000}); await page.waitForTimeout(5000);
+print((await r.innerText()).replace(/\n+/g,' | ')); await (await open('laptop')).snap('wide-reversal');
+await page.getByRole('button',{name:'Done'}).click().catch(()=>{});
+print(await t.close('BTC').catch(e=>e.message));
+await page.waitForTimeout(2000);
+print(await kit.venueBook(user).then(kit.bookLine).catch(e=>e.message));
