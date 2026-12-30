@@ -1,7 +1,13 @@
-await t.go('/coin/BTC');
-print(await page.getByRole('navigation', { name: 'What you can do' }).allInnerTexts());
-await page.getByRole('navigation', { name: 'What you can do' }).getByRole('button', { name: 'Buy', exact: true }).click();
-await page.getByRole('textbox', { name: /^You pay/ }).fill('300');
+await page.getByRole('button', { name: /^Review\b/ }).filter({ visible: true }).last().click();
 await page.waitForTimeout(1500);
-print((await page.locator('body').innerText()).slice(-1500));
-await t.snap('buy');
+const hold = page.getByRole('button', { name: /^Hold to buy/i }).last();
+if (!(await hold.count())) print((await page.locator('body').innerText()).slice(-900));
+await hold.click({ delay: 1200 });
+await page.waitForTimeout(6000);
+await t.snap('bought');
+for (const [q, n] of [['what did I make on BTC today', 'today'], ['how much did I make on BTC', 'ever'], ['what did I make on BTC this week', 'week']]) {
+  await t.ask(q);
+  await page.waitForTimeout(2500);
+  print(q, (await page.getByRole('dialog').last().innerText().catch(() => page.locator('body').innerText())).slice(0, 900));
+  await t.snap(n);
+}
