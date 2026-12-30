@@ -1,5 +1,1 @@
-globalThis.PR = print; const { l, h } = W;
-await h.page.locator('.from-wallet button', { hasText: '0.2 ETH' }).first().tap(); await kit.wait(1500); print(await W.top(h)); await h.snap('phone-middle'); await h.page.getByRole('button', { name: /^Hold to go on/ }).last().click({ delay: 1300 }); await W.follow(h, 'phone-middle-on', 20); await W.now('went on');
-// sign out with orders open, and in again
-await h.go('/account'); await kit.wait(1500); await h.page.getByRole('button', { name: /^Sign out$/ }).last().click(); await kit.wait(2000); const o = h.page.getByRole('button', { name: 'Sign out', exact: true }); if (await o.count()) { await o.last().click(); await kit.wait(3500); }
-print('out', h.page.url(), await h.page.evaluate(() => Object.keys(localStorage).filter((k) => /wallet/.test(k)).map((k) => k.replace(/[0-9a-f-]{20,}/g, '…')))); await h.page.goto(kit.PUBLIC + '/money'); await kit.wait(3500); print('nothing of them', (await kit.squash(h.page.locator('body'))).slice(0, 500)); await h.snap('phone-out');
+globalThis.PR = print; const { l, h } = W; print('kit who', Object.keys(globalThis).filter((k) => /who|user/i.test(k)), typeof user, JSON.stringify(user).slice(0, 60), Object.keys(kit).join(' ').slice(0, 900));
