@@ -1,8 +1,8 @@
-await page.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__copied = x; }; });
-await page.getByRole('button',{name:/^Copy the link/}).first().click(); await kit.wait(1000);
-globalThis.link = await page.evaluate(()=>window.__copied);
-print('copied', !!link, link && link.replace(/#.*/,'#…').replace(/[A-Za-z0-9_-]{16,}/g,'…'));
-await b.page.bringToFront(); await b.page.goto(link); await kit.wait(6000);
-let s=await b.page.locator('body').innerText(); print(s.slice(0,200)); const i=s.search(/Collect|A link/); print(s.slice(Math.max(0,i-100), i+600));
-await b.snap('link-open');
-print(await b.page.getByRole('button').evaluateAll(x=>x.map(y=>(y.getAttribute('aria-label')||y.innerText).trim().replace(/\n/g,' ')+(y.disabled?' (off)':'')).filter(y=>/collect|back|take|hold/i.test(y)).join(' | ')));
+let s=await b.page.locator('body').innerText(); const i=s.indexOf('Take $4.20'); print(s.slice(i-500, i+100));
+await b.page.getByRole('button',{name:/^Take \$4\.20/}).first().click();
+await kit.wait(1200); await b.ctx.setOffline(true);
+const seen=[]; const t0=Date.now();
+for(let k=0;k<22;k++){ s=await b.page.locator('body').innerText(); seen.push((s.match(/Being collected|Collected[^\n]*|You collected[^\n]*|No answer[^\n]*|not reach[^\n]*|connection[^\n]*/gi)||[]).join(',')); await kit.wait(1000);} 
+print('offline:', [...new Set(seen)].join(' / ')); await b.snap('collect-offline');
+await b.ctx.setOffline(false); const after=[]; for(let k=0;k<20;k++){ s=await b.page.locator('body').innerText(); after.push(k+'s:'+(s.match(/Being collected|Collected[^\n]*|You collected[^\n]*/g)||[]).join(',')); await kit.wait(1000);} 
+print(after.join(' | ')); await b.snap('collect-after'); const j=s.indexOf('Back\n'); print(s.slice(j, j+500)); print(s.slice(s.indexOf('All your money'), s.indexOf('All your money')+400));
