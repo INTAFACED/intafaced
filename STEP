@@ -1,3 +1,9 @@
 globalThis.PR = print; const { l, h } = W;
-await kit.price('ETH', 2790); await kit.wait(8000); await W.now('back at 2790');
-await W.start(l, 'Buy'); await W.fill(l, /You pay/, '3500'); await kit.wait(3500); await W.go(l, 'mac-buyback', /^Hold to buy/, 20); await kit.wait(25000); await W.now('bought back, stop must stand'); print('stop', (await W.said(h)).slice(0, 200)); print('time', new Date().toISOString());
+W.pane = async (x) => { await x.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(x.page); await kit.wait(3000); const q = x.page.locator(x === h ? '.from-wallet' : '.fw-between'); await q.scrollIntoViewIfNeeded().catch(() => {}); return kit.squash(q); };
+// T1: the order's answer is lost and it never got there; the page is closed
+W.posts = []; const lose = async (r) => { if (r.request().method() !== 'POST') return r.continue(); const b = r.request().postData() ?? ''; W.posts.push(r.request().url().replace(/.*onchain/, '') + ' ' + b.length + ' ' + (/"signature":"(0x.{10})/.exec(b)?.[1] ?? '')); if (W.cut) return r.abort(); return r.continue(); };
+await h.page.route(/\/api\/onchain\/v1\/orders$/, lose); W.cut = true;
+await W.start(h, 'Buy'); await W.tap(h, 'At a price'); await W.fill(h, 'You pay', '200'); await W.fill(h, /At or below/, '2400'); await kit.wait(800); await W.go(h, 'phone-lost', /^Hold to buy/, 8);
+await h.page.goto('about:blank'); await kit.wait(1500); print('reopened', await W.pane(h)); await h.snap('phone-lost-pane');
+await h.page.locator('.from-wallet button', { hasText: '$200' }).first().tap(); await kit.wait(1500); await W.follow(h, 'phone-lost-page', 26); print(W.posts); W.cut = false;
+const again = h.page.getByRole('button', { name: /^Hold to try/ }); if (await again.count()) { await again.last().click({ delay: 1300 }); await W.follow(h, 'phone-lost-again', 10); } print(W.posts); await W.now('T1');
