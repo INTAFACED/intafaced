@@ -183,7 +183,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
               <Compared run={run} result={result} test={t} of={r} />
             </Part>
           ) : null}
-          <Part name="What it may lose">
+          <Part name={run.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}>
             <Limits run={run} />
           </Part>
           <Part name="Every trade" more={result?.trades.length ? `${result.won} of ${result.won + result.lost} made money` : null}>

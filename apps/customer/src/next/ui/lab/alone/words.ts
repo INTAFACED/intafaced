@@ -298,6 +298,7 @@ export const sentence = (of: string): string => {
 function logWords(of: string): string | null {
   if (/^(Candle of|Deployed version)/.test(of)) return null;
   if (of.startsWith('Agent permission signed')) return 'You signed the last step, and it began.';
+  if (of.startsWith('Nothing of this run is open')) return 'It holds nothing any more.';
   const moved = /^Your wallet moved ([\d.]+) /.exec(of);
   return moved ? `${exact(moved[1]!, false)} went into its account.` : of;
 }
@@ -390,10 +391,10 @@ export const holdingOf = (holds: AloneRun['holds']): string | null =>
 const waits = (runs: readonly AloneRun[], one: AloneActs): boolean =>
   one.kind === 'strategy' && one.state === 'on' && runs.find((r) => r.id === one.id)?.state === 'waiting';
 /** Trades that outlived their idea because somebody kept them. They open nothing, so everything is off, and still they can win or lose. */
-export const keptOf = (runs: readonly AloneRun[]): readonly string[] =>
+export const keptOf = (runs: readonly AloneRun[]): readonly { id: string; name: string; state: string }[] =>
   runs.flatMap((run) =>
     run.state === 'over' && !run.closing && run.holds?.length
-      ? [`${holdingOf(run.holds)}, kept from “${run.name}”. You close it on the page of that idea.`]
+      ? [{ id: run.id, name: run.name, state: `opens nothing any more, and you kept ${holdingOf(run.holds)}` }]
       : [],
   );
 /** Ideas by their names, with what each still does. What is on its way out is said as that. */

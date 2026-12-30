@@ -1,6 +1,7 @@
 /** What somebody does with an idea that trades by itself, the same on the desktop and on the phone. Only a press starts, stops or moves anything. */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { aloneAsked } from '../../../base/alone-of.ts';
+import { round } from '../../../base/dec.ts';
 import { NOT_YET, still } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Plug } from '../../../plug.ts';
@@ -8,6 +9,7 @@ import type { AloneResult, AloneRun, AloneStep } from '../../../plug/alone.ts';
 import type { LabTest } from '../../../plug/lab.ts';
 import { useKept } from '../../columns/kept.ts';
 import { known } from '../../columns/trail.ts';
+import { exact } from '../words.ts';
 import { amountsOf, askOf, formOf, missingIn, wrongIn, type Field, type Form, type Know, type Room } from './words.ts';
 
 /** `start`: the form of this test. `run`: one of theirs. `all`: everything that trades without them. */
@@ -198,7 +200,10 @@ export function useAlone(plug: Plug) {
           (a) =>
             a.ok
               ? {
-                  words: a.amount === null ? 'Nothing is there any more.' : `$${a.amount} is back with the rest of your money.`,
+                  words:
+                    a.amount === null
+                      ? 'Nothing is there any more.'
+                      : `${exact(round(a.amount, 2, 'floor'), false)} is back with the rest of your money.`,
                   good: true,
                 }
               : { words: a.words, good: false },

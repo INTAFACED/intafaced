@@ -153,7 +153,7 @@ it('says off only when nothing acts and everything was read', () => {
     closing: false,
     holds: [{ coin: 'ETH', side: 'long', size: '0.1', stop: null }],
   });
-  expect(keptOf([kept])).toEqual(['0.1 ETH bought, kept from “Buy the dip”. You close it on the page of that idea.']);
+  expect(keptOf([kept])[0]?.state).toContain('you kept 0.1 ETH');
   expect(keptOf([{ ...kept, closing: true }])).toEqual([]);
   expect(headOf({ ...now, unread: [], tradesNothing: true })).toBe('Nothing trades for you any more.');
   expect(headOf({ ...now, off: true, tradesNothing: true, unread: [] })).toBe('Everything is off.');

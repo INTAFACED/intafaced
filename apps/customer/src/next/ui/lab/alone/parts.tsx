@@ -22,6 +22,7 @@ import {
   everyOf,
   FIELDS,
   headOf,
+  holdingOf,
   keptOf,
   kindsOf,
   knowOf,
@@ -590,7 +591,9 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
               ? 'Waits for your wallet'
               : run.closing
                 ? 'Stopped, and still closing'
-                : `Over${run.ended ? ` since ${when(run.ended)}` : ''}`}
+                : run.holds?.length
+                  ? `Over, and still holds ${holdingOf(run.holds)}`
+                  : `Over${run.ended ? ` since ${when(run.ended)}` : ''}`}
         </small>
       </span>
       <span className="n">
@@ -657,8 +660,13 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
       </div>
     );
   const lines = [
-      ...namedOf(now, alone.list ?? []).map((one) => ({ key: one.id, name: one.name, says: one.state })),
-      ...kindsOf(now).map((one) => ({ key: one.kind, name: one.words, says: one.state })),
+      ...[...namedOf(now, alone.list ?? []), ...keptOf(alone.list ?? [])].map((one) => ({
+        key: one.id,
+        name: one.name,
+        says: one.state,
+        run: alone.list?.some((r) => r.id === one.id) ? one.id : null,
+      })),
+      ...kindsOf(now).map((one) => ({ key: one.kind, name: one.words, says: one.state, run: null })),
     ],
     may = mayStop(now),
     holds = alone.list?.some((one) => one.state === 'running' && (one.holds === null || one.holds.length > 0)) ?? true,
@@ -667,7 +675,6 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
         (one) =>
           `${exact(one.amount, false)} every ${one.every} to ${one.to ?? 'somebody'}. ${one.stopping ? 'You stopped it, and one last payment may still go out.' : 'It ends where you pay people.'}`,
       ),
-      ...keptOf(alone.list ?? []),
       ...now.stays.map((one) => `${one}.`),
     ],
     stopAll = (closes: boolean): void => {
@@ -713,7 +720,13 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
         <ul className="alone-kinds">
           {lines.map((one) => (
             <li key={one.key}>
-              <b>{one.name}</b>
+              {one.run ? (
+                <button type="button" className="alone-open" onClick={() => alone.look({ is: 'run', id: one.run! })}>
+                  {one.name}
+                </button>
+              ) : (
+                <b>{one.name}</b>
+              )}
               <span>{one.says}</span>
             </li>
           ))}

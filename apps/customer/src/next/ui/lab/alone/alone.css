@@ -500,6 +500,25 @@
   & .unread span {
     color: var(--warn);
   }
+  /* The name of an idea opens its page. */
+  & .alone-open {
+    font: inherit;
+    font-weight: 560;
+    color: var(--w1);
+    text-align: start;
+    padding: 0;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    text-decoration: underline transparent;
+    text-underline-offset: 3px;
+    &:hover {
+      text-decoration-color: var(--w3);
+    }
+  }
+  & li > span {
+    flex: none;
+  }
 }
 
 /* ---- the phone */

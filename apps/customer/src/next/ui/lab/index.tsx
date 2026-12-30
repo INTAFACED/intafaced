@@ -175,7 +175,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
         </Pane>
       </div>
       <Pane className="lab-again">
-        <Title>What it may lose</Title>
+        <Title>{run?.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}</Title>
         <div className="list">{run ? <Limits run={run} /> : null}</div>
       </Pane>
       <Pane className="lab-every">
