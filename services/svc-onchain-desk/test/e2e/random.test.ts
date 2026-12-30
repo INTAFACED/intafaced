@@ -18,6 +18,8 @@ import {
 } from '../../src/cow/plan.js';
 import { USDC, WETH } from '../support/local-chain.js';
 import { eth, usdc, World, type Customer } from '../support/world.js';
+import { storySeeds } from '../../../../tooling/vitest/seeds.mjs';
+import { ABOUT } from '../support/failed.js';
 
 /**
  * Several orders of one wallet share its order account while everything happens in a random order: strangers fetch the money, solvers
@@ -31,7 +33,7 @@ import { eth, usdc, World, type Customer } from '../support/world.js';
  * RUNS sets how many, SEED where to begin, RUNS_LOG a file for one line about each. A failure names its seed: SEED=<it> RUNS=1 repeats it.
  */
 const RUNS = Number(process.env.RUNS ?? 10);
-const SEED = Number(process.env.SEED ?? Math.floor(Math.random() * 1e9));
+const SEEDS = storySeeds({ count: RUNS, from: process.env.SEED, failed: [133892868, 948058384, 383868492], about: ABOUT });
 const STEPS = 26;
 const FUNDED = parseAbi(['function funded(bytes32 id, bytes32 digest) view returns (bool)']);
 
@@ -424,12 +426,12 @@ class Run {
 }
 
 it(
-  `${RUNS} random runs from seed ${SEED}`,
+  `${SEEDS.length} random runs, the last from seed ${SEEDS.at(-RUNS)}`,
   async () => {
     let trades = 0;
     // Ten runs bring about 15 trades, and once it was 3 (#20430). Then more of them are played, and each has to hold as well.
-    for (let i = 0; i < RUNS || (trades <= RUNS / 2 && i < 3 * RUNS); i++) {
-      const seed = SEED + i;
+    for (let i = 0; i < SEEDS.length || (trades <= SEEDS.length / 2 && i < 3 * SEEDS.length); i++) {
+      const seed = SEEDS[i] ?? SEEDS.at(-1)! + i;
       if (w.processes.size === 0) await w.start();
       w.cow.solving = false;
       const run = new Run(numbers(seed));
@@ -448,7 +450,7 @@ it(
         );
     }
     // Runs in which nothing trades prove nothing.
-    expect(trades).toBeGreaterThan(RUNS / 2);
+    expect(trades).toBeGreaterThan(SEEDS.length / 2);
   },
-  RUNS * 60_000,
+  SEEDS.length * 60_000,
 );
