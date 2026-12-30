@@ -1,5 +1,7 @@
 const { b, c } = P;
-{ const p = b.page; await b.go('/account'); await kit.wait(2000); await p.evaluate(() => { globalThis.SAME = 1; }); const so = p.getByRole('button', { name: /^Sign out$/ }); print('b', p.url(), await so.count()); 
-  if (await so.count()) { await so.last().click(); await kit.wait(1500); const again = p.getByRole('button', { name: 'Sign out', exact: true }); if (await again.count()) await again.last().click(); await kit.wait(3500); }
-  await b.snap('out2'); print('b out', p.url(), await P.kept(b), 'same', await p.evaluate(() => globalThis.SAME), (await kit.pressable(p)).slice(0, 500)); }
-{ const p = c.page; await p.getByRole('button', { name: 'Sign in' }).first().click(); await kit.wait(2500); await c.snap('signin'); print('c', p.url(), 'same', await p.evaluate(() => globalThis.SAME), (await kit.pressable(p)).slice(0, 600)); }
+for (const k of ['b', 'c']) { const x = P[k], p = x.page, who = P['who' + k];
+  if (!p.url().includes('/login')) { await p.getByRole('button', { name: 'Sign in' }).first().click(); await kit.wait(2000); }
+  await p.getByRole('button', { name: 'Password', exact: true }).click(); await p.getByRole('textbox', { name: 'Email, phone or handle' }).fill(who.email); await p.getByLabel('Password', { exact: true }).last().fill(who.password);
+  await p.getByRole('button', { name: 'Sign in', exact: true }).last().click(); await kit.wait(5000); await x.snap('in'); print(k, p.url(), (await kit.pressable(p)).slice(0, 200)); 
+  if (!p.url().includes('/login')) { await x.go('/money'); await kit.wait(3000); const l = p.locator('.people, .pay-between').last(); const tab = p.getByRole('tab', { name: 'People' }); if (await tab.count()) { await tab.click(); await kit.wait(1200); }
+    await l.scrollIntoViewIfNeeded().catch(() => {}); await kit.wait(500); await x.snap('list'); print(k, 'LIST', await kit.squash(l), await P.kept(x)); } }
