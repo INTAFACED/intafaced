@@ -1,15 +1,2 @@
 t=await home('phone'); page=t.page;
-await t.go('/lab').catch(async()=>{await page.goto('https://app.local-test.invalid/lab')}); await page.waitForTimeout(4000);
-const ov=async()=>print('overflow', await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth));
-const lab=page.locator('main.lab');
-await t.snap('p-empty'); await ov();
-const box=page.locator('textarea').first();
-await box.fill("Buy BTC when it falls 5% in a day, sell when it's up 3%"); await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.getByText('Something is still missing').waitFor({timeout:30000}); await page.waitForTimeout(800); await t.snap('p-missing'); await ov();
-await page.getByPlaceholder('Add it here').fill('a 4% stop'); await page.getByRole('button',{name:'Add',exact:true}).click();
-await page.getByRole('button',{name:'Yes, test this'}).waitFor({timeout:30000}); await page.waitForTimeout(800); await t.snap('p-readback'); await ov();
-print((await lab.innerText()).replace(/\n+/g,' | ').slice(0,1100));
-await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(2500); await t.snap('p-wait');
-print('WAIT', (await lab.innerText()).replace(/\n+/g,' | ').slice(0,500));
-await page.getByText('Where the money went').first().waitFor({timeout:240000}); await page.waitForTimeout(8000);
-print('ANSWER', (await lab.innerText()).replace(/\n+/g,' | ')); await t.snap('p-answer'); await ov();
+print(page.url()); print((await page.locator('main').last().innerText()).replace(/\n+/g,' | ').slice(0,700)); await t.snap('p-wait2');
