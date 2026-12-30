@@ -7,6 +7,7 @@ import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { lookOf, rowOf, type Listed } from '../../live/follow/shape.ts';
 import type { Live, Plug, Who } from '../../plug.ts';
 import type { FollowLook, FollowPart, FollowRow } from '../../plug/follow.ts';
+import { followLook } from '../../base/follow-of.ts';
 import { tint } from '../glass/tone.ts';
 import { FollowPhone } from './phone.tsx';
 import { FollowRoom } from './index.tsx';
@@ -261,6 +262,29 @@ describe.each([
     expect(field(open(phone, {}))).toBe(WHOM);
     act(() => root?.unmount());
     expect(field(open(phone, {}))).toBe('');
+  });
+
+  // Catches: a notice that opens the newest look instead of its own, or one that opens again over what they chose after it.
+  it('a notice opens its own look, once, also after a sign-in', async () => {
+    const both = [own('new', lookOf(EXAMPLES.holder)), own('told', lookOf(EXAMPLES.scalper))],
+      rows = [listed(EXAMPLES.holder, 'new'), listed(EXAMPLES.scalper, 'told')],
+      last = (all: string[]): string | undefined => all.at(-1);
+    followLook.set('told');
+    const first = open(phone, { looks: both, rows });
+    expect([last(first.asked), followLook.read()]).toEqual(['told', null]);
+    act(() => root?.unmount());
+    expect(last(open(phone, { looks: both, rows }).asked)).toBe('new');
+    // They stand in the room already.
+    act(() => root?.unmount());
+    const here = open(phone, { looks: both, rows });
+    act(() => followLook.set('told'));
+    expect(last(here.asked)).toBe('told');
+    act(() => root?.unmount());
+    followLook.set('told');
+    const visitor = open(phone, { as: 'visitor', looks: both, rows });
+    expect(visitor.asked).not.toContain('told');
+    await visitor.become('anna');
+    expect(last(visitor.asked)).toBe('told');
   });
 
   // Catches: "deepest fall: 40%" above a picture without one, because it fell on the first day.

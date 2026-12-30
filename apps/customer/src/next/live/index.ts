@@ -2,6 +2,7 @@
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
  * money has one answer, worked out in one place from the services' own figures. What isn't answered says so and is never empty or zero.
  */
+import { PROTOCOL_PROTECTED_ACCOUNT_WHERE } from '@intafaced/contracts/protocol-protected-account-procedures';
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { pageSession } from '../../features/session/page-session';
@@ -55,7 +56,7 @@ import { lastWeeksOf } from './money/drawn';
 import { drawn, moneyWith } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
-import { createProtectedAccountApi, depositCoin } from '../../features/protocol/plain';
+import { depositCoin } from '../../features/protocol/plain';
 import { askWallet, depositRoute, intoSpending } from './money/reads';
 import { pastComes, standsAnew } from './money/settled';
 import * as called from './money/named';
@@ -539,7 +540,7 @@ const PROTECTED_WHERE_MS = 300_000;
 const protectedHere = derive((get): Answer<boolean> => {
   const user = get(userId);
   if (user === null) return { value: false, at: 0 };
-  const load = (signal: AbortSignal) => createProtectedAccountApi(api.read()).where(signal);
+  const load = (signal: AbortSignal) => api.read().call(PROTOCOL_PROTECTED_ACCOUNT_WHERE, undefined, { signal });
   const now = told(get(read(`next-protected-where:${user}`, load, PROTECTED_WHERE_MS)), 'Your protected money can’t be read right now.');
   return map(now, ({ places }) => places.some((one) => one.state === 'ready'));
 });

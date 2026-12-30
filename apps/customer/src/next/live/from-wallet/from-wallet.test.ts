@@ -43,6 +43,7 @@ import { cell } from '../cell';
 import { alone, type Locks } from '../moves/sending/alone';
 import type { Paid } from '../moves/sending/send';
 import { keeper } from '../kept';
+import { storySeeds } from '../../../../../../tooling/vitest/seeds.mjs';
 import { sweep } from '../left-behind';
 import { watchPayLinks } from '../pay/link';
 import type { Reading } from '../services';
@@ -2151,8 +2152,14 @@ describe('what is said of it', () => {
 });
 
 /** The same numbers for the same seed. A failure names it: SEED=<it> ROUNDS=1 plays that one again. */
-const SEED = Number(process.env['SEED'] ?? Math.floor(Math.random() * 1e9)),
-  ROUNDS = Number(process.env['ROUNDS'] ?? 150);
+const ROUNDS = Number(process.env['ROUNDS'] ?? 150),
+  /** Those that once failed are always among them. */
+  SEEDS = storySeeds({
+    count: ROUNDS,
+    from: process.env['SEED'],
+    failed: [12014, 20837, 31666, 40333, 50234, 373757088, 373757185, 456669469, 783153980],
+    about: ['apps/customer/src/next/live/from-wallet', 'apps/customer/src/next/live/moves/sending', 'packages/onchain-desk-contract'],
+  });
 function dice(seed: number) {
   let a = seed >>> 0;
   const next = (): number => {
@@ -2167,9 +2174,9 @@ function dice(seed: number) {
 }
 type Dice = ReturnType<typeof dice>;
 const rounds = async (play: (r: Dice) => Promise<void>): Promise<void> => {
-  for (let i = 0; i < ROUNDS; i += 1)
-    await play(dice(SEED + i)).catch((err: unknown) => {
-      throw new Error(`seed ${SEED + i}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  for (const seed of SEEDS)
+    await play(dice(seed)).catch((err: unknown) => {
+      throw new Error(`seed ${seed}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     });
 };
 const anyAsk = (r: Dice): WalletAsk =>
@@ -2188,7 +2195,7 @@ const anyAsk = (r: Dice): WalletAsk =>
     { do: 'stop', side: 'sell', coin: 'ETH', give: '1', price: '1800', days: 30, opened: 1 },
   ]);
 
-describe(`${ROUNDS} random rounds from seed ${SEED}`, () => {
+describe(`${SEEDS.length} random rounds, the last from seed ${SEEDS.at(-ROUNDS)}`, () => {
   /** An answer with one thing in it that isn't so: a digit, a figure, or a whole step more or less. */
   function lie(value: unknown, r: Dice): unknown {
     if (Array.isArray(value)) {

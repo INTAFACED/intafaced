@@ -1,6 +1,6 @@
 /** What somebody does in this room, the same on the desktop and on the phone. It only ever asks for a reading: nothing here follows or trades. */
-import { useEffect, useRef, useState } from 'react';
-import { addressIn, followRuns } from '../../base/follow-of.ts';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { addressIn, followLook, followRuns } from '../../base/follow-of.ts';
 import { cmp, isDec, round } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -83,6 +83,13 @@ export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
     setSaid(null);
     choose(id);
   }
+  // A notice led here. Whoever has to sign in first finds it open afterwards.
+  const led = useSyncExternalStore(followLook.watch, followLook.read, followLook.read);
+  useEffect(() => {
+    if (!led || as !== 'person' || !whose) return;
+    followLook.set(null);
+    open(led);
+  }, [led, as, whose]);
   /** One question about an address. The same one again is the same look, so asking twice costs nothing. */
   async function ask(from: string, how: FollowTerms, again = false): Promise<void> {
     if (busy || away) return;

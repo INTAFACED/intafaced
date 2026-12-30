@@ -1,6 +1,7 @@
 import { dec, ZERO } from '../../../data/decimal';
 import { didNothing, FORMER_EXCHANGE, type Found, type Held, type Told, type VenueOrder } from '../../../features/trade/plain';
 import { round } from '../../base/dec';
+import { LOOK_ON_DESK } from '../../base/where-orders';
 import type { Draft, Hold } from '../../plug';
 import { rungName, type Step } from './plan';
 import { isVenueOrderWorking } from './order-status';
@@ -235,7 +236,7 @@ function endOf(
     return `The exchange turned down what was sent in ${coin}${found.why ? `: ${found.why}` : ''}. Nothing was bought or sold.`;
   if (found.is === 'elsewhere') return `What was sent in ${coin} ${FORMER_EXCHANGE}`;
   if (found.is === 'never' && does === 'other' && sent.length === 1 && sent[0]?.by === 'gone')
-    return `Your cancellation in ${coin} at ${clock(since)} never reached the exchange. Check Open orders and History for fills.`;
+    return `Your cancellation in ${coin} at ${clock(since)} never reached the exchange. ${LOOK_ON_DESK}`;
   // A lost order is no longer told once one like it was taken. Of a change nobody can tell that, so it says which one it was.
   if (found.is === 'never')
     return does === 'other'
