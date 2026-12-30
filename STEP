@@ -1,13 +1,18 @@
 const ph = await home('phone');
 await ph.page.getByRole('button',{name:'Money',exact:true}).click(); await new Promise(r=>setTimeout(r,3000));
-print('PHONE MONEY', (await ph.page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500));
-await ph.snap('phone-money-other');
-const row = ph.page.getByRole('button',{name:/Moved to trading/}).first();
-if (await row.count()) { await row.click(); await new Promise(r=>setTimeout(r,2500)); print('PHONE RECEIPT', (await ph.page.getByRole('dialog').last().innerText()).replace(/\n+/g,' / ')); await ph.snap('phone-receipt'); }
-// laptop: reload, then bring the account back
-await page.reload(); await new Promise(r=>setTimeout(r,5000));
-print('RELOADED', (await page.locator('body').innerText()).replace(/\n+/g,' / ').match(/(Arrived in|What moved lately|This move).{0,500}/)?.[0]);
-await page.getByRole('button',{name:'Your account'}).first().click(); await new Promise(r=>setTimeout(r,2000));
-await page.getByRole('button',{name:/The money here/}).click(); await new Promise(r=>setTimeout(r,3000));
-print('PANEL', (await page.locator('body').innerText()).replace(/\n+/g,' / ').match(/Your accounts from before.{0,500}/)?.[0]);
-await t.snap('aside');
+await ph.page.getByRole('button',{name:/\$40\.00 arrived in another account of yours/}).first().click(); await new Promise(r=>setTimeout(r,3000));
+print('PHONE RECEIPT', (await ph.page.getByRole('dialog').last().innerText()).replace(/\n+/g,' / ')); await ph.snap('phone-receipt');
+await ph.page.getByRole('button',{name:'Home',exact:true}).click().catch(()=>{});
+const p2 = await home('phone');
+await p2.page.getByRole('button',{name:'Your account'}).first().click(); await new Promise(r=>setTimeout(r,2000));
+await p2.page.getByRole('button',{name:/The money here|Get more/}).first().click(); await new Promise(r=>setTimeout(r,3000));
+await p2.page.getByRole('button',{name:/Bring back the account with \$10,040\.00/}).click(); await new Promise(r=>setTimeout(r,9000));
+print('PHONE BACK', (await p2.page.locator('body').innerText()).replace(/\n+/g,' / ').match(/You have .{0,900}/)?.[0]);
+await p2.snap('phone-back');
+print('venue', String(await kit.venueMoney(user)));
+const p3 = await home('phone');
+await p3.page.getByRole('button',{name:'Money',exact:true}).click(); await new Promise(r=>setTimeout(r,4000));
+print('MONEY', (await p3.page.locator('body').innerText()).replace(/\n+/g,' / ').match(/Can leave now.{0,300}|Money you moved.{0,300}/g)?.join(' || '));
+t = await home('laptop'); page = t.page; await t.go('/money'); await new Promise(r=>setTimeout(r,4000));
+print('LAPTOP', (await page.locator('body').innerText()).replace(/\n+/g,' / ').match(/What moved lately.{0,600}/)?.[0]);
+await t.snap('restored');
