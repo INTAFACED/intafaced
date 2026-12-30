@@ -1,6 +1,6 @@
 t=await home('laptop'); const p=t.page;
-await p.getByRole('button',{name:/Order from your own wallet/}).first().click({timeout:8000}); await p.waitForTimeout(6000); await t.draws(30);
-print(p.url());
-print((await p.locator('main, body').first().innerText()).slice(0,1500));
-print('BUTTONS', (await p.locator('button:visible').allInnerTexts()).filter(Boolean).slice(0,60).join(' | ').replace(/\n/g,' '));
+await p.getByText('From my wallet',{exact:true}).last().click({timeout:8000}); await p.waitForTimeout(6000); await t.draws(30);
+const x=await p.locator('body').innerText(); print(x.slice(x.indexOf('From trading')-100).slice(0,1500));
+print('BUTTONS', (await p.locator('button:visible').allInnerTexts()).filter(Boolean).slice(-30).join(' | ').replace(/\n/g,' '));
+print('INPUTS', await p.locator('input:visible').evaluateAll(is=>is.map(i=>i.getAttribute('aria-label')||i.closest('label')?.innerText||i.placeholder)));
 await t.snap('wallet');
