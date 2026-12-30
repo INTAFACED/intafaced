@@ -1,5 +1,5 @@
-await form('Buy'); await b(/Show that it’s your wallet/).click({ timeout: 2500 }).catch(() => {}); await S(4000); await b(/Put \$10,000/).click({ timeout: 2500 }).catch(() => {}); await S(5000);
-print((await say(200, 'From my wallet'))); print(count());
+await b(/I have its passkey here/).click(tm); await S(2500); print(await say(260, 'From my wallet')); print(count());
+await b(/Show that it’s your wallet/).click({ timeout: 3000 }).catch(() => {}); await S(5000); print(await say(260, 'From my wallet')); print(count());
+await b(/Put \$10,000/).click({ timeout: 3000 }).catch(() => {}); await S(6000);
 await page.locator('input:visible').last().fill('100', tm); await S(1500); await b(/^Review/).click(tm); await S(2500);
-await holdIt(); await S(1800); print('asked how the wallet opens:', await has());
-await done(40, /You got|Bought|Filled|It traded/); print(count()); await t.snap('bought');
+await holdIt(); await done(30, /You got|You bought|Bought|Filled|It traded/); print(count()); await t.snap('bought');
