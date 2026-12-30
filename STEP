@@ -1,7 +1,1 @@
-globalThis.b = await kit.another('laptop','second');
-await b.go?.('/money');
-print('second ready, handle', b.who.handle);
-await t.go('/money');
-await page.getByRole('button',{name:/^Send to somebody/}).first().click(); await kit.wait(2500);
-await t.snap('send');
-print((await page.locator('body').innerText()).slice(0,2500));
+await btn(); 
