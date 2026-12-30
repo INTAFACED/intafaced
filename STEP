@@ -1,3 +1,6 @@
-for (const [n,p] of [['one',page],['two',global.two]]) { print(n, p.url().replace(/^https?:\/\/[^/]+/,''), (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(60,1000));
- print(await p.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)).filter(Boolean).join(' | ')));
- await p.screenshot({path:'/tmp/claude-1000/walk-ideas/g/tab-'+n+'.png'}); }
+await global.two.close();
+const log = []; const t0 = Date.now();
+const on = r => { const u = new URL(r.url()); if (/strateg|runs|quant|acting/i.test(u.pathname)) log.push([((Date.now()-t0)/1000).toFixed(1), u.pathname.slice(-50)]); };
+page.on('request', on); await page.waitForTimeout(20000); page.off('request', on);
+const by = {}; for (const [at,p] of log) (by[p] ??= []).push(at); print(JSON.stringify(by));
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').split('Stop it')[1]?.slice(0,400));
