@@ -1,7 +1,10 @@
 const b = globalThis.b;
+await b.page.waitForTimeout(8000);
 const txt = await kit.squash(b.page.locator('body'));
-print(txt.slice(0,200), '|||', txt.match(/.{0,100}(You are|@trader|@walk).{0,100}/)?.[0] ?? 'no handle text');
-await b.snap('b-money');
+globalThis.bh = txt.match(/You are (@[\w]+)/)?.[1]; print('B is', globalThis.bh);
+await b.snap('b-money2');
+await t.go('/money'); await page.waitForTimeout(8000);
 const a = await kit.squash(page.locator('body'));
-print('A', a.match(/.{0,80}Your wallet.{0,120}/)?.[0]);
-print('A-handle', a.match(/You are @\w+/)?.[0]);
+print('A', a.match(/.{0,40}Your wallet.{0,120}/)?.[0]);
+print('A-moved', a.match(/What moved lately.{0,300}/)?.[0]);
+await t.snap('a-money2');
