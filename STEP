@@ -1,6 +1,8 @@
 page.setDefaultTimeout(8000);
-await page.setViewportSize({width:1440,height:900});
-print(await t.long('BTC',200));
-await t.go('/home'); await page.waitForTimeout(1500);
-print('doors: '+(await page.getByRole('navigation',{name:'More you can do'}).allInnerTexts()).join(' / ').replace(/\s+/g,' '));
-await page.getByRole('navigation',{name:'More you can do'}).first().scrollIntoViewIfNeeded(); await t.snap('12-home-doors');
+await page.getByRole('button',{name:/^Protect your money/}).scrollIntoViewIfNeeded(); await t.snap('12-home-doors');
+await page.evaluate(()=>scrollTo(0,0));
+const found=async(q)=>{await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.type(q,{delay:40}); await page.waitForTimeout(900); const o=(await page.locator('[role=option]').allInnerTexts()).slice(0,4).map(x=>x.replace(/\s+/g,' ')); print(q+' => '+JSON.stringify(o)); return o;};
+await found('stop everything'); await t.snap('13-stop-everything-search');
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+print(page.url()+' :: '+(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
+await t.snap('14-stop-everything-page');
