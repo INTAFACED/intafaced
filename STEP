@@ -1,3 +1,2 @@
-const { execFileSync: x } = await import('node:child_process'); const sh = (c) => x('bash', ['-c', c]).toString();
-print(sh("pid=$(ss -ltnpH 'sport = :4038' | grep -o 'pid=[0-9]*' | cut -d= -f2 | head -1); echo pid $pid; ps -o lstart=,etimes= -p $pid; ls -l /proc/$pid/fd/1 /proc/$pid/fd/2"));
-print(sh("grep -rlE 'svc-personal-pay' --include=*.log --include=*.out / 2>/dev/null | head -5 || true"));
+const { execFileSync: x } = await import('node:child_process'); const sh = (c) => { try { return x('bash', ['-c', c], { timeout: 8000 }).toString(); } catch (e) { return 'x ' + String(e.message).slice(0, 100); } };
+print(sh("pid=$(ss -ltnpH 'sport = :4038' | grep -o 'pid=[0-9]*' | cut -d= -f2 | head -1); echo pid $pid etimes $(ps -o etimes= -p $pid); readlink /proc/$pid/fd/1 /proc/$pid/fd/2"));
