@@ -4,7 +4,7 @@ await page.getByRole('button',{name:/The money here/}).click(); await new Promis
 print('LAPTOP LIST', (await page.locator('body').innerText()).replace(/\n+/g,' / ').match(/Your accounts from before.{0,500}/)?.[0]);
 const lap = page;
 const ph = await home('phone');
-print(await ph.back(3, { send: false }));
+print(await ph.back(5, { send: false }));
 let sends = 0; ph.page.context().on('request', r => { if (/sendtx/.test(r.url())) sends++; });
 const slow = async (route) => { await new Promise(res => setTimeout(res, 30000)); return route.fallback(); };
 await ph.page.context().route('**/sendtx', slow);
