@@ -353,3 +353,60 @@ export const followSchema = z.object({
   ),
 });
 export type Follow = z.infer<typeof followSchema>;
+
+/** Why something was closed that no trade of theirs asked for. */
+export const ownNames = ['stop', 'limit', 'you', 'ended'] as const;
+/** What a copy really did, as svc-trade tells it to its person. */
+export const besideAskedSchema = z.strictObject({
+  /** What it began with. */
+  money: amount,
+  orders: z
+    .array(
+      z.strictObject({
+        /** The trade of theirs it answers. Null: none, and `why` says what else it was. */
+        id: wantsSchema.shape.wants.element.shape.id.nullable(),
+        market: z.string().min(1).max(40),
+        side: z.enum(['buy', 'sell']),
+        size: amount,
+        price: amount,
+        /** All that was paid for it. */
+        fee: amount,
+        at: instantSchema,
+        why: z.enum(ownNames).nullable(),
+      }),
+    )
+    .max(2_000),
+  /** What holding cost or brought it. Below zero: it paid. */
+  funding: z.array(z.strictObject({ at: instantSchema, amount })).max(5_000),
+  /** Trades of theirs for which svc-trade sent nothing. */
+  unsent: z.array(wantsSchema.shape.wants.element.shape.id).max(2_000),
+});
+export type BesideAsked = z.infer<typeof besideAskedSchema>;
+
+export const besideReasons = [
+  /** The page takes a likely price after the delay, and the copy got a real one. */
+  'price',
+  'fees',
+  'funding',
+  /** The copy had a little more or less money at that moment than the sum. */
+  'size',
+  /** svc-trade sent nothing: a limit, or it was too late. */
+  'unsent',
+  ...ownNames,
+  ...whyNotNames,
+] as const;
+export const besideSchema = z.object({
+  /** `reading`: ask again in some seconds. `cannot`: `words` says why. */
+  state: z.enum(['reading', 'ready', 'cannot']),
+  words: z.string().nullable(),
+  /** Both end at a full hour, so that holding is paid on both sides. */
+  from: instantSchema,
+  until: instantSchema.nullable(),
+  money: amount,
+  /** What is left on each side then, with what is open at the same prices. */
+  page: amount.nullable(),
+  copy: amount.nullable(),
+  /** The largest first. They add up to `copy - page`. */
+  reasons: z.array(z.object({ why: z.enum(besideReasons), amount, orders: count, words: z.string() })),
+});
+export type FollowBeside = z.infer<typeof besideSchema>;

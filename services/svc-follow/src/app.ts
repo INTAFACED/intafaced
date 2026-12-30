@@ -1,6 +1,7 @@
 import type { SignedInOf } from '@intafaced/feature-kit';
 import { person, Refusal, writtenCalls } from '@intafaced/feature-kit';
 import {
+  FOLLOW_BESIDE,
   FOLLOW_GET,
   FOLLOW_MAKE,
   LOOK_CREATE,
@@ -13,6 +14,7 @@ import {
 import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts/edge';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import type { Besides } from './beside.js';
 import { Follows, isFew, NoSuchFollow, Unread } from './follows.js';
 import type { Looks } from './looks.js';
 import { FRESH_MS } from './looks.js';
@@ -24,6 +26,7 @@ export interface AppOptions {
   readonly looks: Looks | null;
   /** Null: as `looks`. */
   readonly follows: Follows | null;
+  readonly besides: Besides | null;
   readonly unset: 'follow.app_fee_unset' | 'follow.source_unset' | null;
   readonly signedIn: SignedInOf;
   readonly perHour: number;
@@ -38,13 +41,15 @@ const UNSET = {
   'follow.source_unset': 'Past trades can’t be read here yet.',
 } as const;
 
+/** What a copy did in ninety days: at most two thousand orders and what holding cost each hour. */
+const COPY_MOST = 1024 * 1024;
 const HERE: ReadonlySet<string> = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const CAME_THROUGH_A_DOOR = [EDGE_PRINCIPAL_HEADER, 'x-forwarded-for', 'x-forwarded-host', 'forwarded', 'cf-connecting-ip', 'origin'];
 const isFromHere = ({ socket, headers }: FastifyRequest['raw']): boolean =>
   HERE.has(socket.remoteAddress ?? '') && CAME_THROUGH_A_DOOR.every((name) => headers[name] === undefined);
 const standsAsked = z.strictObject({ followId: z.string().uuid(), userId: z.string().uuid() });
 
-export function buildApp({ store, looks, follows, unset, signedIn, perHour, logLevel, logTo, isUp }: AppOptions): FastifyInstance {
+export function buildApp({ store, looks, follows, besides, unset, signedIn, perHour, logLevel, logTo, isUp }: AppOptions): FastifyInstance {
   const app = Fastify({
     bodyLimit: 16 * 1024,
     trustProxy: false,
@@ -123,6 +128,17 @@ export function buildApp({ store, looks, follows, unset, signedIn, perHour, logL
     if (one === null) throw new Refusal('follow.follow_not_found', 'There is no such one of yours.');
     return one;
   });
+
+  serve(
+    FOLLOW_BESIDE,
+    async ({ params, input, req }) => {
+      const id = z.string().uuid().safeParse(params.id);
+      const one = id.success && follows ? await follows.followed(who(req), id.data) : (who(req), null);
+      if (one === null || !besides) throw new Refusal('follow.follow_not_found', 'There is no such one of yours, or it hasn’t begun.');
+      return besides.of(one, input);
+    },
+    COPY_MOST,
+  );
 
   // For the runs in svc-trade that follow somebody. Only a program on this machine asks here: the front door passes nothing on that begins with
   // /internal (`isS2sPath` in services/svc-edge/src/routes.ts), and what came through any door is not answered.

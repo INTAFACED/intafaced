@@ -2079,16 +2079,26 @@
     line-height: 16px;
   }
 }
+/* The lines give way and scroll, so the buttons under them are never cut off. */
 .money .mo-lines {
-  display: contents;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 .money .mo-line {
   flex: 1 1 0;
+  min-height: 15px;
   max-height: 34px;
   display: flex;
   align-items: center;
   gap: 14px;
   white-space: nowrap;
+  & :is(.name, .n) {
+    line-height: 15px;
+  }
   & .name {
     flex: 0 0 112px;
     color: var(--w3);
@@ -2152,6 +2162,15 @@
     flex: 1;
     min-width: 0;
     padding: 0;
+  }
+  /* Two lines beside the buttons. A longer note is read under the pointer, and in the file. */
+  &.low .words {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    line-height: 13px;
+    overflow: hidden;
   }
   & button {
     flex: none;
@@ -2504,10 +2523,6 @@
   .money .vessel.wallet {
     min-height: 96px;
   }
-  /* The note under a month keeps its second line. */
-  .money .mo-line :is(.name, .n) {
-    line-height: 16px;
-  }
   .money .people .p-in {
     padding-block: 0;
   }
@@ -2539,26 +2554,8 @@
   .money .months .mo-in {
     padding-bottom: 4px;
   }
-  .money .months .mo-lines {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    overflow-y: auto;
-  }
-  .money .months .mo-line :is(.name, .n) {
-    line-height: 15px;
-  }
   .money .months .mo-foot {
     padding-top: 2px;
-    /* Two lines beside the button. A longer note is read under the pointer, and in the file. */
-    & .words {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      line-clamp: 2;
-      line-height: 13px;
-      overflow: hidden;
-    }
   }
 }
 @media (max-height: 710px) {

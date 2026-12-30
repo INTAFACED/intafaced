@@ -415,11 +415,19 @@ describe('the prices of all markets', () => {
     vi.resetModules();
     const { pageSession } = await import('../../features/session/page-session');
     const { setLiveMarketForTests } = await import('../../features/trade/venue/shared-read');
-    const was = setLiveMarketForTests({ watch: () => () => undefined });
+    let line: Parameters<Parameters<typeof setLiveMarketForTests>[0]['watch']>[1] | undefined;
+    const was = setLiveMarketForTests({
+      watch: (channel, hears) => {
+        if (channel.ch === 'marks') line = hears;
+        return () => undefined;
+      },
+    });
+    let offline = false;
     const reads = { listing: 0, prices: 0 };
     let listing: (answer: Response) => void = () => undefined;
     let prices: (answer: Response) => void = () => undefined;
     vi.stubGlobal('fetch', async (url: string) => {
+      if (offline) throw new TypeError('Failed to fetch');
       // Use the separate reads so either answer can come back first.
       if (url.includes('/together?')) return reply(404, {});
       if (url.includes('/venue/markets')) return ++reads.listing === 1 ? listed('101') : new Promise<Response>((done) => (listing = done));
@@ -443,10 +451,15 @@ describe('the prices of all markets', () => {
       pageSession.clear();
       setLiveMarketForTests(was);
     };
+    const marks = (mark: string) => line!.update({ ch: 'marks', whole: false, marks: new Map([[row.symbol, mark]]), at: Date.now() });
+    const cut = () => {
+      offline = true;
+      line!.down();
+    };
     const at = Date.now();
     await vi.advanceTimersByTimeAsync(1_000);
     seen.length = 0;
-    return { at, check, reads, seen, end, listing: () => listing(listed('103')), prices: () => prices(priced('102')) };
+    return { at, check, reads, seen, end, listing: () => listing(listed('103')), prices: () => prices(priced('102')), marks, cut };
   }
 
   // Catches: after the signed-in listing expires, the last public mark looks live (#20551). A visitor never takes this fallback.
@@ -470,6 +483,32 @@ describe('the prices of all markets', () => {
       page[first]();
       await vi.advanceTimersByTimeAsync(100);
       page.check('known', now + offset, mark);
+    } finally {
+      page.end();
+    }
+  });
+
+  // Catches: half a minute offline the listing is thrown out, and the public prices behind it looked live for a minute, at an earlier price (#20619).
+  it.each([5_000, 29_000])('dates signed-in prices for as long as they are offline, from %i ms on', async (until) => {
+    const page = await signedIn();
+    try {
+      for (let ms = 1_000; ms < until; ms += 1_000) {
+        page.marks(String(200 + ms / 1_000));
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+      const [last, mark] = [Date.now(), '300'];
+      page.marks(mark);
+      await vi.advanceTimersByTimeAsync(200);
+      page.check('known', last, mark);
+      page.cut();
+      await vi.advanceTimersByTimeAsync(12_000);
+      page.check('old', last, mark);
+      page.seen.length = 0;
+      for (let seconds = 15; seconds <= 240; seconds += 3) {
+        await vi.advanceTimersByTimeAsync(3_000);
+        page.check('old', last, mark);
+      }
+      expect(page.seen).not.toContain('known');
     } finally {
       page.end();
     }

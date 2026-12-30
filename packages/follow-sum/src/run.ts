@@ -33,6 +33,10 @@ interface Coin {
   readonly heldOver: Map<number, ReadonlyMap<number, Amount>>;
 }
 
+/** What one of a market was worth at a moment: the price every run takes that ends then. Null: nothing is known from before it. */
+export const priceAt = ({ coins }: Pick<Ready, 'coins'>, coin: string, atMs: number): Amount | null =>
+  coins.get(coin)?.prices.last(atMs)?.close ?? null;
+
 /** What every run over the same tape needs, worked out once. */
 export interface Ready {
   readonly tape: Tape;
