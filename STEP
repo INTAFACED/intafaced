@@ -1,6 +1,8 @@
 const b = n => page.getByRole('button',{name:n}).filter({visible:true}).first();
-await b('Yes, test this').click();
-await page.waitForFunction(()=>/Let it trade|nothing was traded|No trade|would have/.test(document.body.innerText),null,{timeout:25000}).catch(()=>{});
+await b('Test these days without a final check').click(); await page.waitForTimeout(2500);
+if (await b('Test it anyway').count()) { await b('Test it anyway').click(); await page.waitForTimeout(1500); }
+if (await b('Yes, test this').isEnabled().catch(()=>false)) await b('Yes, test this').click();
+await page.waitForFunction(()=>/Let it trade|nothing was traded|After costs this/.test(document.body.innerText),null,{timeout:25000}).catch(()=>{});
 await page.waitForTimeout(2000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,700));
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,800));
 print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)+(e.disabled?' (off)':'')).filter(x=>/Let it|Test/.test(x)).join(' | ')));
