@@ -1,5 +1,0 @@
-const b=globalThis.B; await kit.wait(30000);
-await page.getByRole('button',{name:/every week/}).first().click(); await kit.wait(5000); await t.snap('c-repeat'); print('A', (await kit.squash(page.locator('body'))).match(/Back @\w+, every week.{0,250}/)?.[0]);
-await b.page.reload(); await kit.wait(5000); await b.home?.(); await b.page.goto('/money'); await b.settle(); await kit.wait(4000);
-const sb=await kit.squash(b.page.locator('body')); if (/Sign in/.test(sb)) { await kit.home(b, b.who); await b.go('/money'); await kit.wait(4000); }
-await b.page.getByRole('tab',{name:'People'}).first().click().catch(e=>print('no tab')); await kit.wait(15000); await b.snap('c-b'); const s2=await kit.squash(b.page.locator('body')); print('B', s2.match(/Between you and others.{0,500}/)?.[0]); print(s2.match(/Dollars \$[\d,.]+/g)?.join(' ; '));
