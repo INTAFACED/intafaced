@@ -1,6 +1,6 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(600); await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-await t.go('/money'); await page.waitForTimeout(3000);
-const pane = page.getByRole('heading',{name:'From your wallet'}); print('headings', await pane.count());
-if (await pane.count()) await pane.first().scrollIntoViewIfNeeded();
-await t.snap('money-pane');
-const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=b.indexOf('From your wallet'); print(i, b.slice(i,i+600));
+await page.getByRole('button',{name:/What it allows/}).click(); await page.getByRole('button',{name:'Save the way home'}).waitFor({timeout:20000});
+await page.getByRole('button',{name:'Save the way home'}).scrollIntoViewIfNeeded();
+await t.snap('wayhome-button');
+const [dl] = await Promise.all([page.waitForEvent('download',{timeout:30000}), page.getByRole('button',{name:'Save the way home'}).click()]);
+const fs = await import('node:fs'); const text = fs.readFileSync(await dl.path(),'utf8'); print(dl.suggestedFilename(), text.length); print(text);
+await page.waitForTimeout(500); await t.snap('wayhome-after');
