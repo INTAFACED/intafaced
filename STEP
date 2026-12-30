@@ -1,9 +1,5 @@
-const p = m.page; p.setDefaultTimeout(6000);
-globalThis.mposts = [];
-p.on('request', r => { if (r.method()==='POST' && /\/v1\//.test(r.url())) mposts.push(r.url().replace(/^https?:\/\/[^/]+/,'')); });
-const h = p.getByRole('button',{name:/^Hold to pay/}).first();
-await h.scrollIntoViewIfNeeded(); const bx = await h.boundingBox(); await p.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await p.mouse.down(); await p.waitForTimeout(2600); await p.mouse.up();
-await p.waitForTimeout(12000);
-await m.snap('15-phone-paid');
-let y = await p.locator('main, body').first().innerText(); const i=y.search(/trader_e5b/); print(y.slice(Math.max(0,i-200), i+400));
-print(JSON.stringify(mposts));
+await t.go('/money'); page.setDefaultTimeout(6000); await page.waitForTimeout(3000);
+let y = await page.locator('main, body').first().innerText(); 
+print('laptop cut still shown: ' + /Nothing was sent|wasn’t sent/.test(y)); print((y.match(/Dollars in your wallet\n[^\n]+/)||[''])[0] + ' | ' + (y.match(/[^\n]*in your wallet/)||[''])[0]);
+const i=y.search(/Between you and others/); print(y.slice(i,i+300));
+await b.page.reload(); await b.page.waitForTimeout(5000); const z = await b.page.locator('main, body').first().innerText(); const j=z.search(/Between you and others/); print('B: ' + z.slice(j,j+300)); print('B wallet: ' + (z.match(/Your wallet\nOnly you have the key\n[^\n]+|Your wallet\n[^\n]+\n[^\n]+/)||[''])[0]);
