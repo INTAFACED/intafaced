@@ -1,2 +1,6 @@
-page.__res = async () => { const tx = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = tx.indexOf('We recommend nobody.'); return tx.slice(i+20, i+1500); };
-await page.waitForTimeout(35000); print(await page.__res()); print(await t.snap('f2'));
+t = await home('phone'); const p = t.page; page.__phone = p;
+await p.getByText('Order from your own wallet').click({timeout:8000}).catch(e=>print('no home link'));
+await p.waitForTimeout(5000);
+print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-800));
+print((await p.getByRole('button').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label')||b.innerText.trim()).filter(x=>x&&x.length<50))).join(' | ').slice(-700));
+print(await t.snap('wal'));
