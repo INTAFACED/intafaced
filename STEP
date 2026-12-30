@@ -1,7 +1,7 @@
-await page.getByRole('link',{name:'Desk',exact:true}).or(page.getByRole('button',{name:'Desk',exact:true})).first().click();
-await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Close'}).first().click();
+await page.getByText('Desk',{exact:true}).last().click();
+await page.waitForTimeout(8000);
 print(page.url());
-print((await page.locator('body').innerText()).slice(0,1800));
+print((await page.locator('body').innerText()).slice(0,1500));
 await t.snap('desk2');
-print(performance.getEntriesByType ? '' : '');
-print(await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/ticker/i.test(n)).slice(-3)));
+print(await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/ticker/i.test(n)).slice(-3).map(n=>n.slice(0,200))));
