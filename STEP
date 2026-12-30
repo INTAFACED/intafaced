@@ -1,0 +1,6 @@
+await t.go('/money'); await page.waitForTimeout(3000);
+await t.snap('gh-money');
+print((await page.locator('main').innerText()).slice(0,1500));
+print(await page.evaluate(() => [...document.querySelectorAll('a[href],nav button')].map(a=>a.innerText.trim()+' '+(a.getAttribute('href')||'')).filter(x=>x.trim()).join(' | ')));
+await page.getByRole('link',{name:/ethereum/i}).first().click().catch(e=>print('no eth link'));
+await page.waitForTimeout(3000); await t.snap('gh-eth'); print(page.url().replace(/^https?:\/\/[^/]+/,'')); print((await page.locator('main').innerText()).slice(0,2000));
