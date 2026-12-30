@@ -1,4 +1,9 @@
-await B.page.getByRole('button',{name:/^Review/}).click(); await B.page.waitForTimeout(4000);
-print(await kit.pressable(B.page));
-print((await B.page.locator('body').innerText()).replace(/\s+/g,' ').slice(-600));
-await B.snap('b-review');
+const b = B.page.getByRole('button',{name:'Hold to pay'});
+await b.hover(); await B.page.mouse.down(); await B.page.waitForTimeout(2500); await B.page.mouse.up(); await B.page.waitForTimeout(12000);
+print((await B.page.locator('body').innerText()).replace(/\s+/g,' ').slice(-500));
+await B.snap('b-paid');
+await page.waitForTimeout(45000);
+await t.go('/money'); await page.waitForTimeout(3000);
+const txt = (await page.locator('body').innerText()).replace(/\s+/g,' ');
+print(txt.slice(txt.indexOf('What moved lately'), txt.indexOf('What moved lately')+700));
+await t.snap('a-money-after-pay');
