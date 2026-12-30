@@ -1,6 +1,9 @@
-const p = B.page;
-await p.goto(LINK3); await p.getByRole('button',{name:'I heard them read the same letters'}).click({timeout:25000});
-await holdIt(p,'Hold to give your word');
-await p.getByText('You signed.').waitFor({timeout:45000}).catch(e=>print(kit.why(e)));
-await p.waitForTimeout(10000);
-const b=await p.locator('body').innerText(); print('B:', b.slice(b.lastIndexOf('Signed so far')).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
+const p = C.page;
+await p.reload(); await p.waitForTimeout(4000);
+const look = p.getByRole('button',{name:'Hand it in',exact:true});
+if (!(await look.isVisible())) { await p.goto(kit.PUBLIC+'/home'); await p.waitForTimeout(5000); const lost = p.getByRole('button',{name:'I lost my main key'}).first(); if (!(await p.getByRole('button',{name:'Close this page'}).isVisible())) await p.getByRole('button',{name:/Protected money/}).first().click({timeout:8000}); await lost.click({timeout:8000}); await p.waitForTimeout(3000); if (!(await look.isVisible())) { await p.getByRole('button',{name:'It is about another account'}).click({timeout:8000}); await p.locator('input:visible').last().fill(DACC); await p.getByRole('button',{name:'Go on'}).click(); } }
+await look.click({timeout:20000});
+await holdIt(p,'Hold to hand it in');
+await p.getByText(/nothing leaves|You have nothing to do|new key is named/i).first().waitFor({timeout:30000}).catch(e=>print(kit.why(e)));
+await p.waitForTimeout(4000); await C.snap('handed');
+const b=await p.locator('body').innerText(); print(b.slice(b.lastIndexOf('I lost my main key')).slice(0,900).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
