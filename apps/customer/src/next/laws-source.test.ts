@@ -63,7 +63,10 @@ function wordsIn(from: Piece): string {
     if (it.type === 'Literal') text += typeof it.value === 'string' ? ` ${it.value}` : '';
     else if (it.type === 'JSXText') text += ` ${String(it.value)}`;
     else if (it.type === 'TemplateElement') text += `${cooked(it)}#`;
-    else if (it.type !== 'CallExpression' && it.type !== 'JSXAttribute') partsOf(it).forEach(walk);
+    // What a question compares with, such as 'known', stands on no page.
+    else if (it.type === 'ConditionalExpression') [one(it, 'consequent')!, one(it, 'alternate')!].forEach(walk);
+    else if (it.type === 'LogicalExpression' && it.operator === '&&') walk(one(it, 'right')!);
+    else if (!/^(CallExpression|JSXAttribute)$/.test(it.type) && !/^[=!]==?$/.test(String(it.operator))) partsOf(it).forEach(walk);
   };
   walk(from);
   text = flat(text);
@@ -94,6 +97,7 @@ const KIND = new Map(
     'a size': 'size filled baseSize quantity',
     'a share': 'share change24h move netPercent coinPercent distance rate winRate',
     leverage: 'leverage maxLeverage',
+    'a time': 'openedAt closedAt since until seen time date',
   }).flatMap(([kind, names]) => names.split(' ').map((name) => [name, kind] as const)),
 );
 /** Names that a figure has somewhere, and that far more often stand for something else. */
@@ -106,7 +110,7 @@ const ELSE = new Set(
 // ---------------------------------------------------------------- what is told of a reading
 
 /** Asks whether something is read. */
-const ASKS = /(Read|\.is|\bis) (===|!==) '\w+'|\bunread\b|\bhas\(/g;
+const ASKS = /(Read|\.is|\bis) (===|!==) '\w+'|\bunread\b|\bhas\(|\bisHere\(|\bLOADING\b/g;
 /** Says that something isn't. */
 const UNREAD =
   /\b(un)?read\b|\breading\b|\bunknown\b|(not|isn’t) known|couldn|can’t (be|say|tell)|not checked|\bchecking\b|unconfirmed|^[–…]$|loading|\bwaiting for\b|try again|isn’t here yet|a moment/i;
@@ -130,9 +134,14 @@ function whileUnread(question: string): 'consequent' | 'alternate' | null {
 
 // ---------------------------------------------------------------- one file
 
+/** Where a figure stands under some words, and how often. */
+interface Stands {
+  readonly start: number;
+  readonly times: number;
+}
 interface Read {
-  /** Under each words or name, the figures that stand there: "Fee" → fee. With where each begins. */
-  readonly told: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  /** Under each words or name, the figures that stand there: "Fee" → fee. */
+  readonly told: ReadonlyMap<string, ReadonlyMap<string, Stands>>;
   readonly asks: number;
   readonly says: number;
   /** What breaks a law wherever it stands. */
@@ -146,7 +155,7 @@ const TITLES = /^(name|words|label|title|k|text|what|head|aria-label)$/;
 function read(code: string, file: string, figures: ReadonlySet<string>): Read {
   const { program, errors } = parseSync(file, code);
   if (errors.length) throw new Error(`${file}: ${errors[0]!.message}`);
-  const told = new Map<string, Map<string, number>>();
+  const told = new Map<string, Map<string, Stands>>();
   const mixed: string[] = [],
     cut: string[] = [],
     byHand: string[] = [],
@@ -168,8 +177,14 @@ function read(code: string, file: string, figures: ReadonlySet<string>): Read {
       if (p.type === 'CallExpression' && p.callee !== child) {
         const name = nameOf(one(p, 'callee')),
           place = many(p, 'arguments').indexOf(child);
-        handed ||= `${name}#${place}`;
-        if (!by && RECKONS.has(name)) by = `${name}#${place}:`;
+        if (RECKONS.has(name)) by ||= `${name}#${place}:`;
+        else handed ||= `${name}#${place}`;
+      }
+      if (p.type === 'BinaryExpression' && p.operator === '+' && p.right === child) {
+        // 'Filled ' + units(size) + ' at ' + units(price): what stands just before it.
+        const before = one(p, 'left')!;
+        const text = wordsIn(before.type === 'BinaryExpression' ? one(before, 'right')! : before);
+        if (WORDS.test(text)) return found(`${text.slice(-40)}#`);
       }
       if (p.type === 'TemplateLiteral') {
         const k = many(p, 'expressions').indexOf(child),
@@ -222,9 +237,9 @@ function read(code: string, file: string, figures: ReadonlySet<string>): Read {
   const tell = (it: Piece, figure: string, above: readonly Piece[]): void => {
     const place = under(it, above);
     if (!place) return;
-    const here = told.get(place.words) ?? new Map<string, number>();
+    const here = told.get(place.words) ?? new Map<string, Stands>();
     told.set(place.words, here);
-    if (!here.has(place.by + figure)) here.set(place.by + figure, it.start);
+    here.set(place.by + figure, { start: it.start, times: (here.get(place.by + figure)?.times ?? 0) + 1 });
   };
 
   const kindOf = (from: Piece | null): string | null => {
@@ -247,6 +262,8 @@ function read(code: string, file: string, figures: ReadonlySet<string>): Read {
       mixed.push(`${at(it)} — ${gets}, written as ${wants}`);
     const summed = new Set(/^(add|sub|cmp|min|max)$/.test(name) ? kinds.filter((kind) => kind !== null) : []);
     if (summed.size > 1) mixed.push(`${at(it)} — ${[...summed].join(' with ')}`);
+    const [left, right] = given.map((each) => (each ? flat(code.slice(each.start, each.end)) : ''));
+    if (/^(sub|cmp|min|max|div)$/.test(name) && left && left === right) mixed.push(`${at(it)} — a figure with itself`);
     // With how many digits it is written, and which way it is rounded, is part of what stands there.
     const digits = given.flatMap((each) => {
       const how = bare(each);
@@ -333,7 +350,7 @@ function read(code: string, file: string, figures: ReadonlySet<string>): Read {
 
 /*
  * Under the words or the name on the left, each file tells the figures on the right: "Fee" → fee. `=net` is a name in the code, `.net` a field, `net()` a
- * function; `neg#0:` before a figure says that it goes in there turned round, `pct·1` that it is written with one digit.
+ * function; `neg#0:` before a figure says that it goes in there turned round, `pct·1` that it is written with one digit, `×2` that it stands there twice.
  *
  * Whoever tells another figure under the same words is told of it here. Is the new one right? Then write both lists again with
  * `TOLD=write node_modules/.bin/vitest run src/next/laws-source.test.ts`, and read each line that changed: a wrong figure is written down as gladly as a
@@ -11061,7 +11078,7 @@ const cellsOf = (line: string): [words: string, figures: string[]] => [
 function writeAgain(): void {
   const lists = {
     TOLD: [...all].flatMap(([file, { told }]) =>
-      told.size ? [file, ...[...told].map(([words, figures]) => `  ${words} → ${[...figures.keys()].join(' | ')}`).sort()] : [],
+      told.size ? [file, ...[...told].map(([words, figures]) => `  ${words} → ${[...figures].map(([figure, { times }]) => figure + (times > 1 ? ` ×${times}` : '')).join(' | ')}`).sort()] : [],
     ),
     READING: [...all].flatMap(([file, { asks, says }]) => (asks || says ? [`${file} → ${asks} | ${says}`] : [])),
   };
@@ -11121,8 +11138,12 @@ it('tells under the same words the figure it told there', () => {
       const here = all.get(file)?.told.get(words);
       lines += 1;
       if (!here) gone += 1;
-      for (const [figure, start] of here ?? [])
-        if (!right.includes(figure))
+      if (!here) continue;
+      const before = new Map(right.map((cell) => [cell.replace(/ ×\d+$/, ''), Number(/ ×(\d+)$/.exec(cell)?.[1] ?? 1)]));
+      // One that stands there once more is free, unless another left in the same go: then it took the other's place.
+      const left = [...before].some(([figure, times]) => (here.get(figure)?.times ?? 0) < times);
+      for (const [figure, { start, times }] of here)
+        if (!before.has(figure) || (left && times > before.get(figure)!))
           other.push(`${file}:${lineAt(texts.get(file)!, start)} “${words}” tells ${figure}; it told ${right.join(' | ')}`);
     }
   expect(other, HOW).toEqual([]);
@@ -11138,8 +11159,8 @@ it('goes on asking whether something is read, and saying that it isn’t', () =>
   for (const [file] of listed(READING)) {
     const [name, [asked, said]] = cellsOf(file) as [string, [string, string]];
     const now = all.get(name);
-    // Where words went as well, a part of the page went, and its questions with it.
-    if (!now || list.get(name)?.some((line) => !now.told.has(cellsOf(line)[0]))) continue;
+    // Where there are fewer words than before, a part of the page went, and its questions with it.
+    if (!now || now.told.size < (list.get(name)?.length ?? 0)) continue;
     if (now.asks < Number(asked)) silent.push(`${name} asks ${now.asks} times whether something is read; it asked ${asked} times`);
     if (now.says < Number(said)) silent.push(`${name} says ${now.says} times that something isn’t read; it said so ${said} times`);
   }
