@@ -62,6 +62,11 @@ test('names the coins whose beginning nobody knows, and only those', () => {
     sinceUnknown(made('4'), lie(eth, { asset: 'USDC', where: 'orders', value: '10000' }, { asset: 'BTC', where: 'trading', value: '104' })),
   ).toBe('Ethereum in your wallet for orders isn’t in this sum: since when you have it isn’t recorded.');
   expect(sinceUnknown(made('4'), lie({ asset: 'USDC', where: 'orders', value: '10000' }))).toBeNull();
+  // A part of it went out again: nothing was made with it, and it is still named.
+  const [by] = [[{ where: 'wallet', asset: 'ETH', made: '0', had: '4', exact: '0.0004' }] as const];
+  const sent = { asset: 'ETH', name: 'Ethereum', where: 'wallet', value: '10', day: null } as const;
+  expect(sinceUnknown({ ...made('4'), by }, lie(sent))).toContain('Ethereum in your wallet isn’t in this sum');
+  expect(sinceUnknown({ ...made('4'), by }, lie({ ...sent, day: '0' }))).toBeNull();
   expect(sinceUnknown(made('4'), lie(eth, { asset: 'WBTC', name: 'Bitcoin', where: 'protected', value: '5' }))).toBe(
     'Ethereum and Bitcoin in your wallet for orders and your protected money aren’t in this sum: since when you have them isn’t recorded.',
   );
