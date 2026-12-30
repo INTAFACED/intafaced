@@ -1,2 +1,2 @@
-await page.goto(kit.PUBLIC + '/money', { waitUntil: 'domcontentloaded' }); await S(5000); await t.snap('money'); print((await say(1500)).slice(0, 1500));
-print(await page.getByRole('button').filter({ visible: true }).allInnerTexts().then((a) => a.map((x) => x.replace(/\s+/g, ' ').slice(0, 50))));
+await b(/Move it to your wallet/).click(tm); await S(2500); print((await say(900)).slice(0, 900)); await t.snap('out'); print(await page.locator('input:visible').evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || '') + '|' + x.placeholder + '|' + x.value)));
+await page.goto(kit.PUBLIC + '/', { waitUntil: 'domcontentloaded' }); await S(3000); await b(/Protect your money/).click(tm); await S(3000); print((await say(1200)).slice(0, 1200)); await t.snap('protect'); print(count());
