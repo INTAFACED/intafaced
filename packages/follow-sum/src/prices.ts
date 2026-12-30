@@ -1,16 +1,18 @@
 import { abs, div, max, min, mul, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Bar, Bars, PriceAs } from './types.js';
 
-/** The last row that opened at or before a moment. */
-function at(rows: readonly Bar[], atMs: number): Bar | undefined {
+const HOUR_MS = 3_600_000;
+/** Where the last row stands that opened at or before a moment. Below zero: none did. */
+function indexAt(rows: readonly Bar[], atMs: number): number {
   let [low, high] = [0, rows.length];
   while (low < high) {
     const middle = (low + high) >>> 1;
     if ((rows[middle]?.openMs ?? 0) <= atMs) low = middle + 1;
     else high = middle;
   }
-  return rows[low - 1];
+  return low - 1;
 }
+const at = (rows: readonly Bar[], atMs: number): Bar | undefined => rows[indexAt(rows, atMs)];
 
 /** The whole root below it. */
 export function root(value: bigint): bigint {
@@ -21,6 +23,12 @@ export function root(value: bigint): bigint {
     if (next >= guess) return guess;
     guess = next;
   }
+}
+
+/** A price that was known at a moment: the end of a bar. */
+export interface Last {
+  readonly endMs: number;
+  readonly close: Amount;
 }
 
 export interface Priced {
@@ -40,19 +48,41 @@ interface Asked {
 /** What is known of one market's past prices, out of closed bars of several lengths. */
 export class Prices {
   private readonly lengths: readonly Bars[];
+  private readonly kept = new Map<number, Last | null>();
 
   constructor(bars: readonly Bars[]) {
     this.lengths = [...bars].sort((a, b) => a.barMs - b.barMs);
   }
 
   /** The last price before a moment, from the shortest bars that end there. Null: nothing is known from before it. */
-  last(atMs: number): Amount | null {
-    let newest: { readonly endMs: number; readonly close: Amount } | null = null;
+  last(atMs: number): Last | null {
+    const known = this.kept.get(atMs);
+    if (known !== undefined) return known;
+    let newest: Last | null = null;
     for (const { barMs, rows } of this.lengths) {
       const bar = at(rows, atMs - barMs);
       if (bar && (newest === null || bar.openMs + barMs > newest.endMs)) newest = { endMs: bar.openMs + barMs, close: bar.close };
     }
-    return newest?.close ?? null;
+    // Every run over the same tape looks at the same full hours.
+    if (atMs % HOUR_MS === 0) this.kept.set(atMs, newest);
+    return newest;
+  }
+
+  /** The lowest and the highest price of a time, from the shortest bars that reach over all of it. Null: no bars do. */
+  between(fromMs: number, untilMs: number): { readonly low: Amount; readonly high: Amount } | null {
+    for (const { barMs, rows } of this.lengths) {
+      const inside: Bar[] = [];
+      let reachedMs = fromMs;
+      for (let index = Math.max(0, indexAt(rows, fromMs)); reachedMs < untilMs; index += 1) {
+        const bar = rows[index];
+        if (!bar || bar.openMs > reachedMs || bar.openMs + barMs <= reachedMs) break;
+        inside.push(bar);
+        reachedMs = bar.openMs + barMs;
+      }
+      if (inside.length > 0 && reachedMs >= untilMs)
+        return { low: inside.map(({ low }) => low).reduce(min), high: inside.map(({ high }) => high).reduce(max) };
+    }
+    return null;
   }
 
   /**

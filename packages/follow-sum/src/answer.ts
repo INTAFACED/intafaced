@@ -1,6 +1,7 @@
 import { abs, div, max, min, mul, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { afterOf, DAY_MS, heldAt, HOUR_MS, ready, run, worthAt, type Ready } from './run.js';
-import { ALL, type Counts, type Run, type Tape, type Terms, type Worth } from './types.js';
+import { afterOf, DAY_MS, heldAt, HOUR_MS, ready, run, type Ready } from './run.js';
+import { TheirMoney, type MoneyAs } from './their-money.js';
+import { ALL, type Counts, type Run, type Tape, type Terms } from './types.js';
 
 /** What stands between the trader's trades and what the follower has, in the order in which it is taken off. */
 export const STEPS = ['start', 'small', 'limits', 'later', 'gap', 'exchangeFee', 'appFee'] as const;
@@ -38,8 +39,10 @@ export interface Answer {
   readonly cannot: Cannot | null;
   /** The follower, with everything counted. */
   readonly follower: Run;
-  /** From the worst to the best of the three ways to price the delay. */
+  /** From the worst to the best of the three ways to price the delay, and of the two sizes where nobody knows how much money the trader had. */
   readonly between: { readonly least: Amount; readonly most: Amount };
+  /** Positions whose size rests on a guess, and what would be left with the other one. Null: none does. */
+  readonly guessed: { readonly positions: number; readonly otherLeft: Amount } | null;
   /** What the trader made in this time by the exchange's own record, as a part of what they had. Null: the record doesn't say. */
   readonly theyMade: Amount | null;
   /** Their record on the follower's money, down to what is left. `amount` adds up from `money + theirs` to `follower.left`. */
@@ -49,7 +52,7 @@ export interface Answer {
   readonly delays: readonly { readonly delayMs: number; readonly left: Amount; readonly least: Amount }[];
   /** The same trader, joined on other days. Each ends at the same time. */
   readonly starts: readonly { readonly fromMs: number; readonly left: Amount }[];
-  /** Whoever starts with this much can copy nine of ten of their trades. Null: nothing was opened. */
+  /** Begun with this much, nine of ten of the trades that make a position larger lead to an order: tried with the same run. Null: no amount was found. */
   readonly enough: Amount | null;
   /** What nobody can follow here, with the reason. */
   readonly leftOut: { readonly coins: number; readonly trades: number; readonly dollars: Amount; readonly ofDollars: Amount };
@@ -62,13 +65,18 @@ export interface Answer {
 
 /**
  * What they made as a part of what they had, one stretch of the exchange's record after the other. Money that came in counts as there from the
- * beginning of its stretch and money that left as there until the end, so neither makes a gain look larger.
+ * beginning of its stretch and money that left as there until the end, so neither makes a gain look larger. Nothing after `untilMs` counts, and of
+ * the stretch in which the time begins only what belongs to it.
  */
-export function madeOf(worth: readonly Worth[], fromMs: number, untilMs: number): Amount | null {
-  const first = worth.findLastIndex(({ atMs }) => atMs <= fromMs);
-  const points = worth.slice(Math.max(0, first)).filter(({ atMs }, at) => at === 0 || atMs <= untilMs + HOUR_MS);
-  // The record may begin a little later than the time asked for. Far later it says nothing about it.
-  if (points.length < 2 || (points[0]?.atMs ?? Infinity) > fromMs + (untilMs - fromMs) / 10) return null;
+export function madeOf({ worth, moves }: Pick<Tape, 'worth' | 'moves'>, fromMs: number, untilMs: number): Amount | null {
+  const inside = worth.filter(({ atMs }) => atMs > fromMs && atMs <= untilMs);
+  const money = new TheirMoney(worth, moves);
+  const isBefore = (worth[0]?.atMs ?? Infinity) <= fromMs;
+  const points = isBefore ? [{ atMs: fromMs, worth: money.at(fromMs), made: money.made(fromMs) }, ...inside] : inside;
+  // The record may begin a little later than the time asked for, and end a little before. Far off it says nothing about it.
+  const far = (untilMs - fromMs) / 10;
+  const [first, last] = [points[0], points.at(-1)];
+  if (points.length < 2 || !first || !last || first.atMs > fromMs + far || last.atMs < untilMs - far) return null;
   let grown = SCALE;
   for (const [at, now] of points.entries()) {
     const before = points[at - 1];
@@ -96,19 +104,24 @@ function holesOf({ coins }: Ready, fromMs: number): number {
   return holes;
 }
 
-function enoughFor({ tape, fills }: Ready, terms: Terms): Amount | null {
+/** The money at which nine of ten trades reach the smallest order and a whole lot, by each of them alone. */
+function enoughAlone({ fills, coins, theirMoney }: Ready, terms: Terms): Amount | null {
   const needs: Amount[] = [];
   for (const fill of fills) {
     if (fill.atMs < terms.fromMs || fill.atMs >= terms.untilMs || abs(afterOf(fill)) <= abs(fill.before)) continue;
-    const had = worthAt(tape.worth, fill.atMs);
-    const part = mul(mul(fill.size, fill.price), terms.share);
-    if (had > ZERO && part > ZERO) needs.push(div(mul(terms.smallestOrder, had, 'ceil'), part, 'ceil'));
+    const had = theirMoney.at(fill.atMs);
+    const lot = SCALE / 10n ** BigInt(coins.get(fill.coin)?.market.lotDecimals ?? 0);
+    const least = div(terms.smallestOrder, fill.price, 'ceil');
+    const lots = max(1n, (least + lot - 1n) / lot) * lot;
+    const part = mul(fill.size, terms.share);
+    if (had > ZERO && part > ZERO) needs.push(div(mul(lots, had, 'ceil'), part, 'ceil'));
   }
   needs.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  const most = needs[Math.ceil((needs.length * 9) / 10) - 1];
-  // Up to whole ten dollars.
-  return most === undefined ? null : ((most + 10n * SCALE - 1n) / (10n * SCALE)) * 10n * SCALE;
+  return needs[Math.ceil((needs.length * 9) / 10) - 1] ?? null;
 }
+const TEN = 10n * SCALE;
+const upToTen = (value: Amount): Amount => ((value + TEN - 1n) / TEN) * TEN;
+const ENOUGH_TRIES = 5;
 
 const dollarsOf = (fills: Tape['fills']): Amount => fills.reduce((all, { size, price }) => all + mul(size, price), ZERO);
 
@@ -125,16 +138,18 @@ export async function answer(
   const known = Math.ceil((tape.knownFromMs ?? 0) / HOUR_MS) * HOUR_MS;
   const terms: Terms = { ...asked, fromMs: Math.min(Math.max(asked.fromMs, known), asked.untilMs) };
   const { fromMs, untilMs, money } = terms;
-  const go = async (counts: Counts, other: Partial<Terms> = {}): Promise<Run> => {
+  const go = async (counts: Counts, other: Partial<Terms> = {}, theirs: MoneyAs = 'most'): Promise<Run> => {
     await pause?.();
-    return run(all, { ...terms, ...other }, { counts });
+    return run(all, { ...terms, ...other }, { counts, theirs });
   };
 
   const follower = await go(ALL);
   const bad = await go({ ...ALL, price: 'bad' });
   const best = await go({ ...ALL, price: 'theirs' });
-  const three = [follower.left, bad.left, best.left];
-  const between = { least: three.reduce(min), most: three.reduce(max) };
+  const ends = [follower.left, bad.left, best.left];
+  const otherSizes = follower.guessed > 0 ? [await go(ALL, {}, 'least'), await go({ ...ALL, price: 'bad' }, {}, 'least')] : [];
+  ends.push(...otherSizes.map(({ left }) => left));
+  const between = { least: ends.reduce(min), most: ends.reduce(max) };
 
   let counts = THEIRS;
   const first = await go(counts);
@@ -156,7 +171,7 @@ export async function answer(
   const cannot: Cannot | null =
     inTime.length === 0
       ? 'no_trades'
-      : worthAt(tape.worth, untilMs) <= ZERO && tape.worth.every(({ worth }) => worth <= ZERO)
+      : tape.worth.every(({ worth }) => worth <= ZERO)
         ? 'no_worth'
         : untilMs - fromMs < Math.min(LEAST_MS, asked.untilMs - asked.fromMs)
           ? 'too_little_known'
@@ -167,6 +182,15 @@ export async function answer(
               : follower.orders === 0
                 ? 'too_few_followed'
                 : null;
+  // Said only once the same run has really copied nine of ten with it. What waits until it is large enough, and what a limit stops, isn't copied.
+  let enough: Amount | null = null;
+  const alone = cannot === null ? enoughAlone(all, terms) : null;
+  for (let [tried, next] = [0, alone]; next !== null && tried < ENOUGH_TRIES && enough === null; tried += 1) {
+    const money = upToTen(next);
+    const { grew } = await go(ALL, { money });
+    if (grew.theirs > 0 && grew.copied * 10 >= grew.theirs * 9) enough = money;
+    next = (money * 3n) / 2n;
+  }
   const stretch = Math.floor((untilMs - fromMs) / HOUR_MS / (STARTS + 1)) * HOUR_MS;
   const delays: { delayMs: number; left: Amount; least: Amount }[] = [];
   for (const delayMs of delaysMs) {
@@ -188,12 +212,13 @@ export async function answer(
     verdict: cannot ? 'cannot' : between.least > money ? 'more' : between.most < money ? 'less' : 'unclear',
     follower,
     between,
-    theyMade: madeOf(tape.worth, fromMs, untilMs),
+    guessed: otherSizes[0] ? { positions: follower.guessed, otherLeft: otherSizes[0].left } : null,
+    theyMade: madeOf(tape, fromMs, untilMs),
     steps,
     theirTrades: first.left,
     delays,
     starts,
-    enough: enoughFor(all, terms),
+    enough,
     leftOut: {
       coins: new Set(other.map(({ coin }) => coin)).size,
       trades: other.length,
