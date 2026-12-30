@@ -1,7 +1,16 @@
-globalThis.cut = [];
-await page.route('**/api/v1/venue/submit', (route) => { const b = route.request().postData() || ''; if (/"actionKey":"cancel/.test(b)) { cut.push(new Date().toISOString().slice(11,19)); return route.abort('connectionfailed'); } return route.continue(); });
 log.length = 0;
-await page.getByRole('button', { name: 'Cancel BTC limit', exact: true }).click();
-await page.waitForTimeout(2500);
-await t.snap('cancel-review');
-print((await page.locator('body').innerText()).split('\n').filter(Boolean).slice(-40).join(' / '));
+let btn = page.getByRole('button', { name: /^Confirm cancel order/ });
+if (!(await btn.isEnabled().catch(() => false))) { await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Cancel BTC limit', exact: true }).click(); await page.waitForTimeout(1500); }
+await btn.click();
+const said = async () => (await page.locator('body').innerText()).split('\n').filter(Boolean);
+const seen = [];
+for (let i = 0; i < 60; i++) {
+  await page.waitForTimeout(1000);
+  const l = await said(); const k = l.findIndex((x) => /Unconfirmed|go through|Declined|Exchange answered|Receipt/.test(x));
+  const txt = k < 0 ? '' : l.slice(k, k + 8).join(' / ');
+  if (txt && seen.at(-1) !== txt) { seen.push(txt); print(new Date().toISOString().slice(11,19), txt); }
+  if (/go through|Declined|Exchange answered/.test(txt)) break;
+}
+await t.snap('cancel-dropped-answer');
+print('cancel submits cut', cut, 'venue posts', log.filter((l) => /venue\/(submit|prepare)/.test(l.u)).map((l) => l.at + ' ' + l.u.split('/').pop() + ' ' + l.b.slice(0, 60)));
+const { venueBook } = kit; const b = await venueBook(user); print(kit.bookLine(b), 'free', String(await kit.venueMoney(user)));
