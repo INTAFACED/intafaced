@@ -1,5 +1,9 @@
-await page.getByRole('button',{name:'Bring its $200.00 back'}).click(); await page.waitForTimeout(8000);
-let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('See its test')).replace(/\n+/g,' | ').slice(0,400));
-const more = (await page.getByRole('button').allInnerTexts()).filter(s=>/bring|yes|sign|confirm|hold/i.test(s)); print(more);
-t = await home(); page = t.page; await page.getByText('Money',{exact:true}).first().click(); await page.waitForTimeout(3000);
-x = await page.locator('body').innerText(); print('MONEY:', x.match(/\$10,0[0-9.,]+|\$9,[0-9.,]+|Dollars in trading[^\n]*\n[^\n]*/g));
+t = await home(); page = t.page; await page.getByText('Test an idea').first().click(); await page.waitForTimeout(4000);
+print((await page.getByRole('button').allInnerTexts()).filter(s=>/trade|itself|how it did|does/i.test(s)));
+const b = page.getByRole('button',{name:/Let it trade|Start it again|trade by itself|again anyway/i}).first();
+if (!(await b.count())) { const x = await page.locator('body').innerText(); print(x.match(/[^\n]*(over since|stopped|trade)[^\n]*/gi)?.slice(0,6)); return; }
+await b.click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'I know it lost money'}).click();
+const boxes = page.getByRole('textbox'); const n = await boxes.count(); for (const [i,v] of ['200','50','20','50'].entries()) await boxes.nth(n-4+i).fill(v);
+await page.waitForTimeout(1500); await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(25000);
+const x = await page.locator('body').innerText(); print(x.match(/[^\n]*(trades by itself|in use|another|permission|You signed|lets it)[^\n]*/gi)?.slice(0,6));
