@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'No, change the words'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('textbox').filter({hasNot: page.locator('[role=combobox]')}).last().fill('Buy SOL on the 1 minute chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%, over the last 6 months');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(6000);
-print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' ~ ').match(/This is what[\s\S]{0,900}/)?.[0]);
+await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(3000);
+for (let i=0;i<20;i++){ const s = await page.locator('main, body').first().innerText(); if(/Change a number|After costs/.test(s) && !/Fetching/.test(s)) break; await page.waitForTimeout(6000); }
+const s=(await page.locator('main, body').first().innerText()).replace(/\n+/g,' ~ ');
+print(s.slice(0,500)); print(s.match(/Change a number[\s\S]{0,300}/)?.[0]);
+print(await page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.getClientRects().length).map(i=>i.type+':'+(i.getAttribute('aria-label')||i.closest('label')?.innerText||i.parentElement.innerText)+'='+i.value).join(' | ')));
