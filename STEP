@@ -1,3 +1,8 @@
-const read = () => page.evaluate(() => (document.body.innerText.match(/O\s*\n?[\d,.]+\s*\n?H\s*\n?[\d,.]+\s*\n?L\s*\n?[\d,.]+\s*\n?C\s*\n?[\d,.]+/) || ['none'])[0].replace(/\n/g, ' '));
-for (let x = 395; x < 500; x += 3) { await page.mouse.move(x, 420); await new Promise(r => setTimeout(r, 90)); const h = await read(); if (h.startsWith('O 48,248 ')) { print(h); break; } }
-await t.snap('c4');
+await page.setViewportSize({ width: 5120, height: 1440 });
+await t.draws(10);
+await page.getByRole('button', { name: 'All intervals' }).first().click({ timeout: 5000 });
+await new Promise(r => setTimeout(r, 800));
+await page.getByRole('menuitem', { name: /^3m/ }).or(page.getByRole('menuitemradio', { name: /^3m/ })).or(page.getByRole('option', { name: /^3m/ })).or(page.getByRole('button', { name: '3m', exact: true })).first().click({ timeout: 5000 });
+await new Promise(r => setTimeout(r, 5000));
+await t.snap('w1');
+print(await page.evaluate(() => window.__hits));
