@@ -1,4 +1,3 @@
-t = await home('phone'); page=t.page; await page.waitForTimeout(4000);
-await t.snap('home');
-print(await page.getByRole('button').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').slice(0,40)).filter(Boolean).slice(0,40)));
-print(await page.getByRole('tab').allInnerTexts());
+const r = await t.long('SOL', 100, { limit: 40, stop: 37 }).catch(e=>'ERR '+String(e.message).slice(0,600));
+print(r);
+await t.snap('long-resting');
