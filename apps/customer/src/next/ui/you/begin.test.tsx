@@ -6,6 +6,7 @@ import { still } from '../../base/known.ts';
 import type { Plug } from '../../plug.ts';
 import type { Run, RunsAnswer, RunsNow, RunsPart } from '../../plug/runs.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { useBegin } from './begin-way.ts';
 import { Begin } from './begin.tsx';
 
 const partial = <T,>(one: Partial<T>): T => one as T;
@@ -30,6 +31,21 @@ const run: Run = {
   coins: [],
   open: 0,
 };
+// Catches: the add-money link quoting the minimum for starting a new account instead.
+it('quotes the minimum for adding funds to this practice account', async () => {
+  const now = partial<RunsNow>({ now: run, add: { least: '250', most: '1000000' }, least: '10000' });
+  const plug = partial<Plug>({ runs: partial<RunsPart>({ now: still({ is: 'known', value: now, at: 0 }) }) });
+  const Link = () => <span>{useBegin()?.name}</span>;
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <Link />
+      </HouseIs.Provider>,
+    ),
+  );
+  expect(document.body.textContent).toBe('Add $250 or more to this account');
+});
+
 async function show(over: Partial<RunsNow> = {}, says: Partial<Pick<RunsPart, 'add' | 'begin' | 'back'>> = {}) {
   const done = async (): Promise<RunsAnswer> => ({ result: 'done', words: 'It worked.' });
   const part = { add: vi.fn(done), begin: vi.fn(done), back: vi.fn(done), ...says };

@@ -64,6 +64,8 @@ export interface Moved {
   readonly other: string | null;
   /** What the person calls them. */
   readonly name?: string;
+  /** A practice credit from us, with no transfer on a network. */
+  readonly grant?: true;
   /** Paid by name or over a link, or for their own key's fees: `other` is an address that nobody chose, and nobody is offered it to send to. */
   readonly between?: true;
   /** The row of the service that knows how far it is. */
@@ -402,7 +404,7 @@ export function movedOf(all: Lists): Moved[] {
   const waiting = new Set((all.credits ?? []).flatMap((one) => (one.status === 'pending' ? [low(one.txHash)] : [])));
   for (const one of all.arrivals) {
     /** From us, where the money isn't real. It's no deposit, and nobody else sent it. */
-    const granted = one.arrivalId.startsWith('granted:');
+    const granted = one.kind === 'transfer_in' && one.arrivalId.startsWith('granted:');
     // an exchange may count behind the transaction, when one of them paid in more than once: "…:0x12ab/1" or "…:0x12ab:0"
     const hash = low(
       one.arrivalId
@@ -418,6 +420,7 @@ export function movedOf(all: Lists): Moved[] {
     out.push({
       ...plain,
       id: one.arrivalId,
+      ...(granted ? { grant: true as const, name: 'INTAFACED' } : {}),
       at: from ? Math.min(from.at, Date.parse(one.arrivedAt)) : Date.parse(one.arrivedAt),
       kind: own ? 'own' : 'in',
       to: own ? 'trading' : null,
