@@ -325,6 +325,50 @@ it('asks again by itself while the exchange has not said yet what became of a si
   expect(one.signs).toHaveLength(4);
 });
 
+// Catches: the wallet asked for the same money a second time, because the first signature never got through while the exchange was away.
+it('brings a signature that never got through again with the next press, and asks the wallet for no second one', async () => {
+  const one = tradesOf();
+  let away = true;
+  one.world.answers = (path) => {
+    const { signed } = one.calls.at(-1)!.input as { signed: { actionKey: string } | null };
+    if (path !== 'strategyRuns.start' || signed?.actionKey !== 'key:move_money' || !away) return undefined;
+    one.world.at = 2;
+    return { ok: false, reason: 'error', status: 503, message: 'away', code: 'quant.strategy_unavailable' };
+  };
+  expect(await one.alone.start(ASK, () => undefined)).toMatchObject({ is: 'unanswered' });
+  expect(one.signs).toHaveLength(3);
+  away = false;
+  expect(await one.alone.start(ASK, () => undefined)).toEqual({ is: 'trades', id: RUN });
+  expect(one.signs).toHaveLength(4);
+  expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
+});
+
+// Catches: the money moved a second time under a new number, because the account was frozen for a while after it had moved.
+it('goes on with the same start after a refusal that lifts, and lets go of it only once it is over', async () => {
+  const one = tradesOf(),
+    start = () => one.alone.start(ASK, () => undefined);
+  let frozen = true;
+  one.world.answers = (path) =>
+    path === 'strategyRuns.start' && one.world.at === 3 && frozen
+      ? { ok: false, reason: 'error', status: 400, message: 'you froze this account', code: 'quant.strategy_refused' }
+      : undefined;
+  expect(await start()).toEqual({ is: 'no', words: 'You froze this account.', begun: true });
+  expect(one.alone.begun('test-1')).toEqual(ASK);
+  frozen = false;
+  expect(await start()).toEqual({ is: 'trades', id: RUN });
+  expect(one.signs).toHaveLength(4);
+  expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
+
+  const ended = tradesOf();
+  ended.world.at = 3;
+  ended.world.answers = () => ({
+    ok: true,
+    data: { run: { runId: RUN, state: 'over', account: ACCOUNT, ended: null }, sign: null, test: null },
+  });
+  expect(await ended.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun: false });
+  expect(ended.alone.begun('test-1')).toBeNull();
+});
+
 // Catches: a signature that moves more than they typed, another account's permission, or anything that a real exchange would take.
 it('signs nothing but what was read, and only for play money', async () => {
   const [open, fee, , trade] = STEPS as [(typeof STEPS)[0], (typeof STEPS)[0], (typeof STEPS)[0], (typeof STEPS)[0]];

@@ -13,6 +13,7 @@ import { exact } from '../words.ts';
 import {
   amountsOf,
   askOf,
+  dayOver,
   formOf,
   isFar,
   knowNow,
@@ -69,6 +70,8 @@ export function useAlone(plug: Plug) {
   // The service said that it trades. A list from a moment before still calls it one that waits for a signature.
   const list =
       known(runs)?.map((one): AloneRun => (one.state === 'waiting' && one.id === trades ? { ...one, state: 'running' } : one)) ?? null,
+    // Their own limits are asked for only while the form stands there.
+    rules = known(useLive((view?.is === 'start' ? plug.rest?.rules : null) ?? NOT_YET)),
     run: AloneRun | null = view?.is === 'run' ? (list?.find((one) => one.id === view.id) ?? null) : null,
     result = useLive(
       useKept([part, run?.id], () => (part && run ? part.result(run.id) : (LOADING as ReturnType<NonNullable<typeof part>['result']>))),
@@ -156,6 +159,7 @@ export function useAlone(plug: Plug) {
         /** They want them that large. */ wants: !asksSize,
         /** Something of it stands already, so its amounts can't be changed any more. */ begun: begun !== null,
         room: of,
+        /** They reached their own limit today: until then it opens nothing. */ waits: dayOver(rules, list, Date.now()),
         wrong: form ? wrongIn(form, test, of) : {},
         /** What the amounts come to, as soon as they are right. */ means,
         /** What would be signed now. */ ready,

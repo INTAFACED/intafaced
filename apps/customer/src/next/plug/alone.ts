@@ -82,6 +82,8 @@ export interface AloneRun {
   readonly ended: Time | null;
   /** Why it is over, in a sentence. */
   readonly why: string | null;
+  /** It is over because this person reached their own limit for a day. Until the next one begins, at 00:00 UTC, no idea of theirs opens anything. */
+  readonly ownLimit: boolean;
   /** The newest first. `became`: null while nobody knows. */
   readonly signals: readonly { readonly at: Time; readonly wants: 'long' | 'short' | 'flat'; readonly became: string | null }[];
   readonly log: readonly { readonly at: Time; readonly words: string }[];

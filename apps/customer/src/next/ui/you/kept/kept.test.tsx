@@ -317,8 +317,15 @@ describe('dollars from the wallet into the account', () => {
         ],
       });
   const open = async (of: Account, network = 'Base Sepolia') => {
+    let accept!: () => void;
+    const answer = new Promise<void>((resolve) => {
+      accept = resolve;
+    });
     const review = vi.fn<(draft: MoneyDraft) => Promise<MoneyReviewed>>(async () => reviewed(network)),
-      send = vi.fn<Money['send']>(async () => ({ result: 'accepted', move: 'm1' })),
+      send = vi.fn<Money['send']>(async () => {
+        await answer;
+        return { result: 'accepted', move: 'm1' };
+      }),
       money = partial<Money>({ ways: is([way]), review, send, move: () => is(partial<Move>({ state: 'arrived' })) }),
       plug = partial<Plug>({
         money,
@@ -331,7 +338,7 @@ describe('dollars from the wallet into the account', () => {
         </HouseIs.Provider>,
       ),
     );
-    return { review, send };
+    return { review, send, accept };
   };
   const type = async (text: string) => {
     const field = document.querySelector<HTMLInputElement>('input.k-field')!;
@@ -345,7 +352,7 @@ describe('dollars from the wallet into the account', () => {
 
   // Catches: dollars that go to another address than this account, and a rule somebody has to agree to that they never see.
   it('goes to this account and no other, and still asks for what everybody is asked for', async () => {
-    const { review, send } = await open(mine());
+    const { review, send, accept } = await open(mine());
     await type('250');
     await press();
     expect(review).toHaveBeenCalledWith({ do: 'send', asset: 'USDC', amount: '250', from: 'wallet', to: mine().address });
@@ -354,9 +361,15 @@ describe('dollars from the wallet into the account', () => {
     expect(hold().disabled || hold().getAttribute('aria-disabled') === 'true').toBe(true);
     await act(async () => document.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
     await act(async () => hold().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), 5_000);
+    await act(async () => {
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), 5_000);
+    });
     expect(send.mock.calls[0]![1]).toEqual({ lastFour: 'acc1', accept: ['contract', 'terms'] });
+    // Starting a send is not a receipt. Let React commit the answer before checking the arrival.
+    expect(document.body.textContent).not.toContain('It is in, and protected.');
+    await act(async () => accept());
     expect(document.body.textContent).toContain('It is in, and protected.');
+    expect(send).toHaveBeenCalledTimes(1);
   });
   // Catches: dollars sent on a network where this account doesn’t stand, where they are lost.
   it('sends nothing on another network', async () => {

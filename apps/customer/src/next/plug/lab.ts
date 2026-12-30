@@ -190,6 +190,8 @@ export interface LabTest {
    */
   readonly asRun: {
     readonly stop: Dec;
+    /** Where the test took its profit, in percent, looked at when a candle closed. What trades by itself does the same. Null: nowhere. */
+    readonly target: Dec | null;
     readonly open: readonly ('candle' | 'size')[];
     /** What its first trade was worth, in dollars. Null: not known. */
     readonly each: Dec | null;
