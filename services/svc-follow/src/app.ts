@@ -8,6 +8,7 @@ import {
   LOOK_FORGET,
   LOOK_READ,
   LOOKS_LIST,
+  type Look,
   termsSchema,
   wantsAskedSchema,
 } from '@intafaced/follow-contract';
@@ -68,6 +69,8 @@ export function buildApp({ store, looks, follows, besides, unset, signedIn, perH
     return params.id ?? '';
   };
 
+  const told = (look: Look): Look => (look.state === 'ready' ? { ...look, notToFollow: Follows.never(look) } : look);
+
   serve(LOOK_CREATE, async ({ input, req }) => {
     const me = who(req);
     const address = input.address.trim().toLowerCase();
@@ -75,12 +78,12 @@ export function buildApp({ store, looks, follows, besides, unset, signedIn, perH
     if (unset !== null) throw new Refusal(unset, UNSET[unset]);
     const since = new Date(Date.now() - FRESH_MS);
     const same = again ? null : await store.same(me, { address, terms, since });
-    if (same) return same;
+    if (same) return told(same);
     const look = await store.add(me, { address, terms, perHour, again: again === true, freshSince: looks?.freshSince() ?? since });
     if (look === null)
       throw new Refusal('follow.too_many_requests', 'You asked for many of these in the last hour. Try again a little later.');
     looks?.wake();
-    return look;
+    return told(look);
   });
   serve(LOOKS_LIST, async ({ req }) => ({
     looks: (await store.list(who(req))).map(({ answer, ...look }) => ({
@@ -97,7 +100,7 @@ export function buildApp({ store, looks, follows, besides, unset, signedIn, perH
   serve(LOOK_READ, async ({ params, req }) => {
     const look = await store.read(who(req), idOf(params));
     if (look === null) throw notFound();
-    return look;
+    return told(look);
   });
   serve(LOOK_FORGET, async ({ params, req }) => {
     const forgotten = await store.forget(who(req), idOf(params));

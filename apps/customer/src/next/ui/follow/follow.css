@@ -352,6 +352,203 @@
   }
 }
 
+/* ---- following somebody with practice money */
+:is(.glass, .ph) .fo-offer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--w2);
+  & b {
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & .press {
+    width: auto;
+    flex: none;
+    height: 30px;
+    margin: 0;
+  }
+}
+.glass .fo-offer {
+  padding: 10px 18px 12px;
+}
+/* The answer they say yes to stays above it, and the form or the copy takes the place of the pictures. */
+.glass main.fo.copying.copying {
+  grid-template-rows: max-content max-content minmax(min-content, max-content) minmax(150px, 1fr);
+  grid-template-areas: 'top top top side' 'hero hero hero side' 'copy copy copy side' 'days days days side';
+}
+.glass main.fo.copying.copying:not(.whole) {
+  grid-template-rows: max-content minmax(0, 1fr) max-content;
+  grid-template-areas: 'top top top side' 'hero hero hero side' 'copy copy copy side';
+}
+.glass .fo-follows {
+  grid-area: copy;
+}
+:is(.glass, .ph) .fo-copy {
+  color: var(--w2);
+  user-select: text;
+  & h2 {
+    font-size: 19px;
+    line-height: 26px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & h2 b {
+    font-weight: 640;
+  }
+  & :is(h2, dd) .up {
+    color: var(--up);
+  }
+  & h2 .down {
+    color: var(--down);
+  }
+  & h3 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & p {
+    margin: 0 0 8px;
+    max-width: 62ch;
+    text-wrap: pretty;
+  }
+  & .lead {
+    font-size: 14.5px;
+    line-height: 21px;
+    font-weight: 540;
+    color: var(--w1);
+  }
+  & .picks {
+    display: flex;
+    margin: 0 0 12px;
+  }
+  & .picks button {
+    height: 32px;
+  }
+  & .picks [aria-pressed='true'] {
+    color: var(--w1);
+    background: var(--plate);
+    border-color: var(--plate-line);
+  }
+  & .fo-lines.fo-lines {
+    padding: 0;
+  }
+  & .fo-lines li:first-child {
+    padding-top: 0;
+  }
+  & .fo-lines b {
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & .fo-list.fo-list > div {
+    padding: 0;
+  }
+  & footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    & .press {
+      width: auto;
+      flex: none;
+      height: 32px;
+      margin: 0;
+    }
+    & p {
+      flex: 1 0 100%;
+      margin: 0;
+      color: var(--w3);
+    }
+    & p.said {
+      color: var(--w1);
+    }
+  }
+}
+.glass .fo-copy {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  & > section {
+    padding: 16px 20px 14px 18px;
+  }
+  & > section + section {
+    border-left: 1px solid var(--hair);
+  }
+}
+.ph .fo-offer {
+  padding: 4px 16px 14px;
+}
+.ph .fo-copy {
+  padding: 0 16px 14px;
+}
+/* For a thumb. */
+.ph :is(.fo-offer .press.press, .fo-copy footer .press.press, .fo-copy .picks button.press, .fo-copy .picks button) {
+  height: 42px;
+}
+.ph .fo-copy > section + section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hair);
+}
+:is(.glass, .ph) .fo-signs {
+  list-style: none;
+  counter-reset: sign;
+  & li {
+    counter-increment: sign;
+    display: flex;
+    gap: 10px;
+    padding: 5px 0;
+    color: var(--w2);
+  }
+  & li::before {
+    content: counter(sign);
+    flex: none;
+    width: 1ch;
+    color: var(--w3);
+  }
+  & .on {
+    color: var(--w1);
+    font-weight: 580;
+  }
+  & .done {
+    color: var(--w3);
+  }
+  & .done::before {
+    content: '✓';
+  }
+}
+/* Both in one size: neither of them is the better one. */
+:is(.glass, .ph) .fo-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 8px;
+  & > div {
+    display: block;
+  }
+  & > div + div {
+    padding-left: 14px;
+    border-left: 1px solid var(--hair);
+  }
+  & dt {
+    color: var(--w2);
+  }
+  & dd {
+    margin: 0;
+    text-align: start;
+    font-size: 21px;
+    line-height: 27px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--w1);
+  }
+}
+
 /* The way from theirs to yours. `--a` and `--b`: the lower and the upper end of a bar, as parts of the picture. */
 :is(.glass, .ph) .fo-way {
   list-style: none;
@@ -879,6 +1076,13 @@
   }
 }
 @media (max-width: 1200px) {
+  .glass main.fo.copying.copying.copying {
+    grid-template-rows: none;
+    grid-template-areas: 'top top' 'hero hero' 'copy copy' 'days days' 'side side';
+    & .fo-hero {
+      min-height: 0;
+    }
+  }
   .glass main.fo.fo {
     overflow: hidden auto;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
