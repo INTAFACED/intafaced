@@ -44,6 +44,7 @@ const evmSource = env.INDEXER_RPC_URL
   ? new EvmChainSource({
       chainId: env.INDEXER_CHAIN_ID,
       rpcUrl: env.INDEXER_RPC_URL,
+      localTest: env.APP_ENV === 'dev' || env.APP_ENV === 'test',
       venue: env.INDEXER_VENUE_ADDRESS as `0x${string}`,
     })
   : null;
@@ -79,7 +80,10 @@ export const appRouter = createIndexerRouter({
     listLimit: parseExplorerListLimit(env.INDEXER_EXPLORER_LIST_LIMIT),
   },
   address: {
-    txs: (q) => store.explorerAddressTxs(q),
+    txs: async (q) => {
+      const rows = await store.explorerAddressTxs(q);
+      return evmSource?.checkHistory ? evmSource.checkHistory(q.address.toLowerCase(), rows) : rows;
+    },
     traced: () => store.explorerTraced(),
   },
   ...(evmSource
