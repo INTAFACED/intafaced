@@ -1,12 +1,8 @@
-const openForm = async (p) => {
-  await p.goto(new URL('/lab', page.url()).href); await new Promise(r => setTimeout(r, 5000));
-  await p.locator('.lab-ideas .lab-idea').or(p.getByRole('button', { name: /^Buy BTC on the 1 hour.*try/ })).first().click({ timeout: 4000 });
-  await new Promise(r => setTimeout(r, 3000));
-  await p.getByRole('button', { name: /^(Let it trade by itself|Let it trade anyway|Go on where you stopped)$/ }).first().click({ timeout: 5000 });
-  await new Promise(r => setTimeout(r, 1500));
-};
-globalThis.__b = await page.context().newPage(); globalThis.__openForm = openForm;
-await openForm(globalThis.__b);
-await openForm(page);
-print('A', (await page.locator('form.alone-start').innerText()).slice(0, 80).replace(/\n/g,' | '));
-print('B', (await globalThis.__b.locator('form.alone-start').innerText()).slice(0, 80).replace(/\n/g,' | '));
+const f = page.locator('form.alone-start');
+await f.getByRole('button', { name: 'I know this may be luck' }).click({ timeout: 4000 }).catch(() => {});
+for (const [label, v] of [['It gets','600'], ['One trade is worth','300'], ['Stop after losing in a day','60'], ['Stop after losing in all','120']]) { await f.getByRole('textbox', { name: label }).or(f.getByLabel(label)).first().fill(v); await new Promise(r => setTimeout(r, 300)); }
+await f.locator('button[type=submit]').click({ timeout: 4000 });
+await new Promise(r => setTimeout(r, 30000));
+print('A', (await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/It trades by itself since.{0,80}/)?.[0]);
+const B = globalThis.__b; await B.bringToFront(); await new Promise(r => setTimeout(r, 4000));
+print('B', (await B.locator('main').first().innerText()).replace(/\n+/g, ' | ').slice(0, 500));
