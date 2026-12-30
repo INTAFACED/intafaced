@@ -1,6 +1,7 @@
-import { mul, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { abs, max, min, mul, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { expect, it } from 'vitest';
 import { begins, decided, heard, missed, type Copied, type Mine } from './copy.js';
+import { feeOn } from './prices.js';
 import { ready, run } from './run.js';
 import { ALL, type Fill, type Order } from './types.js';
 import { $, STEPS_20, TERMS, world } from './world.testkit.js';
@@ -8,15 +9,32 @@ import { $, STEPS_20, TERMS, world } from './world.testkit.js';
 const market = { coin: 'BTC', lotDecimals: 4, exchangeFeeBps: $('4.5'), gapBps: ZERO, steps: STEPS_20, margin: 'shared' as const };
 const afterOf = ({ side, size, before }: Fill): Amount => (side === 'buy' ? before + size : before - size);
 
-/** The same trader and the same prices, asked one trade after the other as it happens. */
-function live(seed: number) {
+const AS_THEY_DID = { ...ALL, price: 'theirs' as const, gap: false, exchangeFee: false, appFee: false };
+/** The same trader and the same prices, asked one trade after the other as it happens. A stop is met here when it was met in the past. */
+function live(seed: number, stop: Amount | null = null) {
   const made = world(seed);
   const tape = { ...made, funding: [], fills: made.fills.map((fill) => ({ ...fill, fee: ZERO })) };
-  const terms = { ...TERMS, delayMs: 0, mostLoss: $('1'), appFeeBps: ZERO };
+  const terms = { ...TERMS, delayMs: 0, mostLoss: stop ? $('0.3') : $('1'), stop, appFeeBps: ZERO };
   const { coins, fills, theirMoney } = ready(tape);
   const [mine, held, seen] = [new Map<string, Copied>(), new Map<string, Amount>(), new Map<string, { price: Amount; at: number }>()];
   const orders: Pick<Order, 'coin' | 'atMs' | 'after'>[] = [];
   let cash = terms.money;
+  const told: Order[] = [];
+  const past = run(ready(tape), terms, { counts: AS_THEY_DID, tell: (order) => told.push(order) });
+  const met = told.filter(({ fillId, atMs }) => fillId === null && atMs < terms.untilMs);
+  const stops = new Map<string, readonly { size: Amount; at: Amount }[]>();
+  /** What the stops that are there can take from here, with the exchange's fee of the way out. */
+  const taken = (atMs: number): Amount =>
+    [...stops].reduce((all, [coin, list]) => {
+      const now = held.get(coin) ?? ZERO;
+      let rest = abs(now);
+      return list.reduce((sum, { size, at }) => {
+        const part = min(size, rest);
+        rest -= part;
+        const away = now > ZERO ? mark(coin, atMs) - at : at - mark(coin, atMs);
+        return sum + max(ZERO, mul(part, away, 'ceil')) + feeOn(mul(part, at, 'ceil'), $('4.5'));
+      }, all);
+    }, ZERO);
   const mark = (coin: string, atMs: number): Amount => {
     const known = coins.get(coin)?.prices.last(atMs);
     const now = seen.get(coin);
@@ -31,6 +49,16 @@ function live(seed: number) {
       continue;
     }
     if (fill.atMs >= terms.untilMs) break;
+    for (let one = met[0]; one && one.atMs <= fill.atMs; one = met[0]) {
+      met.shift();
+      const { coin, side, size, price, after, atMs } = one;
+      cash -= mul(side === 'buy' ? size : -size, price, 'ceil');
+      held.set(coin, after);
+      // The nearest one is gone.
+      const near = [...(stops.get(coin) ?? [])].sort((a, b) => (a.at === b.at ? 0 : a.at > b.at === (side === 'sell') ? -1 : 1))[0];
+      stops.set(coin, after === ZERO ? [] : (stops.get(coin) ?? []).filter((other) => other !== near));
+      if (after === ZERO) seen.set(coin, { price, at: atMs });
+    }
     const had = held.get(fill.coin) ?? ZERO;
     const have = [...held].reduce((all, [coin, size]) => all + mul(size, mark(coin, fill.atMs), 'floor'), cash);
     const one = mine.get(fill.coin) ?? begins(ZERO, 0, fill.price);
@@ -41,6 +69,7 @@ function live(seed: number) {
       have,
       market: about.market,
       mayOpen: true,
+      left: stop && min(have, terms.money) - (terms.money - mul(terms.money, terms.mostLoss, 'floor')) - taken(fill.atMs),
       others: [...held].flatMap(([coin, size]) => {
         const other = coins.get(coin);
         const worth = mul(size < ZERO ? -size : size, mark(coin, fill.atMs), 'ceil');
@@ -55,30 +84,31 @@ function live(seed: number) {
     if (want === had) continue;
     cash -= mul(want - had, fill.price, 'ceil');
     held.set(fill.coin, want);
+    const isNew = want === ZERO || had === ZERO || want > ZERO !== had > ZERO;
+    const [kept, more] = [isNew ? [] : (stops.get(fill.coin) ?? []), abs(want) - (isNew ? ZERO : abs(had))];
+    const away = mul(fill.price, stop ?? ZERO, 'floor');
+    if (stop) stops.set(fill.coin, more > ZERO ? [...kept, { size: more, at: want > ZERO ? fill.price - away : fill.price + away }] : kept);
     seen.set(fill.coin, { price: fill.price, at: fill.atMs });
     orders.push({ coin: fill.coin, atMs: fill.atMs, after: want });
   }
-  return { orders, terms, tape };
+  return { orders, past, told };
 }
 
 // Catches: a copy that trades otherwise than the page said it would.
-it('holds after every trade what the sum over the past would have held', () => {
-  let [same, all] = [0, 0];
+it.each([null, '0.03', '0.1'])('holds after every trade what the sum over the past would have held, with a stop of %s', (stop) => {
+  let [same, all, met] = [0, 0, 0];
   for (let seed = 1; seed <= 60; seed += 1) {
-    const { orders, terms, tape } = live(seed);
-    const told: Order[] = [];
-    const past = run(ready(tape), terms, {
-      counts: { ...ALL, price: 'theirs', gap: false, exchangeFee: false, appFee: false },
-      tell: (order) => told.push(order),
-    });
+    const { orders, past, told } = live(seed, stop === null ? null : $(stop));
     if (past.forcedAtMs !== null || past.stoppedAtMs !== null) continue;
     const answers = told.filter(({ fillId }) => fillId !== null);
     all += answers.length;
     expect(orders, `seed ${seed}`).toEqual(answers.map(({ coin, atMs, after }) => ({ coin, atMs, after })));
     same += 1;
+    met += past.stopped;
   }
-  expect(same).toBeGreaterThan(20);
-  expect(all).toBeGreaterThan(1_000);
+  expect(met > 0).toBe(stop !== null);
+  expect(same).toBeGreaterThan(stop === null ? 20 : 5);
+  expect(all).toBeGreaterThan(stop === null ? 1_000 : 300);
 });
 
 const TWENTY = { ...TERMS, mostPerMarket: $('3') };

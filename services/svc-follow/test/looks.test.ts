@@ -116,7 +116,7 @@ function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, 
   const app = buildApp({
     store,
     looks,
-    follows: new Follows({ sql, source: new Source(exchange.url), warn: (what) => (log += `${what}\n`) }),
+    follows: new Follows({ sql, source: new Source(exchange.url), appFeeBps: parseAmount('2.5'), warn: (what) => (log += `${what}\n`) }),
     besides: null,
     unset,
     signedIn,
@@ -662,7 +662,11 @@ it('an address nobody ever used gets an answer and not an error', async () => {
 // Catches: a follow begun by a yes to something else than the answer says, by somebody else's answer, or a second one out of a repeated call.
 it('somebody follows only by a yes to exactly what they were shown', async () => {
   const { ask, create, ready, inside } = service();
-  const { id: lookId, answer } = await ready('anna', (await create('anna', HOLDER)).id);
+  const { id: lookId, answer, terms } = await ready('anna', (await create('anna', HOLDER, { terms: { stop: '0.1' } })).id);
+  // The stop belongs to what they were shown.
+  expect(terms).toMatchObject({ stop: '0.1' });
+  expect(answer?.assumed.find(({ what }) => what === 'stop')).toMatchObject({ value: '0.1', words: expect.stringContaining('10% away') });
+  expect(answer?.orders?.stopped).toBeGreaterThanOrEqual(0);
   const few = answer?.unknown.some(({ what }) => what === 'few_trades') ?? false;
   const yes = { verdict: answer?.verdict, few };
   const id = '0b0e7d52-7c0f-4d0e-9d2f-1f6f3c1f9a11';
@@ -674,7 +678,7 @@ it('somebody follows only by a yes to exactly what they were shown', async () =>
   expect(made).toMatchObject({ status: 200, body: { id, lookId, address: HOLDER, verdict: yes.verdict, asOf: null, trades: [] } });
   expect((await make('anna', {})).body).toEqual(made.body);
   // The same number for another trader isn't the same follow.
-  const other = await ready('anna', (await create('anna', HOLDER, { terms: { money: '5000' } })).id);
+  const other = await ready('anna', (await create('anna', HOLDER, { terms: { money: '5000', stop: '0.1' } })).id);
   expect(await make('anna', { lookId: other.id })).toMatchObject({ status: 409, body: { code: 'follow.follow_differs' } });
   // A vault holds the money of many, and whoever trades every few minutes is gone before a copy arrives.
   const shown = lookSchema.parse(other);
@@ -682,6 +686,8 @@ it('somebody follows only by a yes to exactly what they were shown', async () =>
   const often = shown.answer?.orders && { ...shown.answer, orders: { ...shown.answer.orders, tooSmall: 90 * 301 } };
   expect(Follows.cannot({ ...shown, answer: often ?? null })).toContain('too late');
   expect(Follows.cannot({ ...shown, terms: { ...shown.terms, atStart: 'join' } })).toContain('next trades');
+  // Without a stop nobody knows what one trade can lose.
+  expect(Follows.cannot({ ...shown, terms: { ...shown.terms, stop: undefined } })).toContain('without a stop');
   const from = new Date(Date.parse(shown.readAt ?? '') - 5 * 86_400_000).toISOString();
   const trader = { made: null, onYourMoney: null };
   const soFar = { from, madeSince: from, trades: 5 * 301, markets: 1, lastTradeAt: null, trader };
@@ -693,7 +699,7 @@ it('somebody follows only by a yes to exactly what they were shown', async () =>
   expect((await inside('follow-stands', { followId: id, userId: door.account('boris') })).body).toEqual({ is: 'not_theirs', shown: null });
   expect((await inside('follow-stands', { followId: id, userId: door.account('anna') })).body).toMatchObject({
     is: 'may_run',
-    shown: { verdict: yes.verdict, few, says: answer?.says[0] },
+    shown: { verdict: yes.verdict, few, says: answer?.says[0], terms },
   });
 });
 

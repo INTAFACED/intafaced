@@ -97,12 +97,18 @@ export interface Mine {
   readonly others: readonly { readonly worth: Amount; readonly market: Market }[];
   /** Null: it can't be followed here. */
   readonly market: Market | null;
+  /** What new stops may still take before a limit of the follower's. Null: there is no stop, or nobody said. */
+  readonly left?: Amount | null;
   /** Whether an order that makes it bigger may still leave for the trader's last trade. */
   readonly mayOpen: boolean;
 }
 
 /** What to hold now. The same trade always gets the same answer, whatever prices do afterwards. */
-export function decided(one: Copied, mine: Mine, terms: Pick<Terms, 'share' | 'mostLeverage' | 'mostPerMarket' | 'smallestOrder'>): Copied {
+export function decided(
+  one: Copied,
+  mine: Mine,
+  terms: Pick<Terms, 'share' | 'mostLeverage' | 'mostPerMarket' | 'smallestOrder' | 'stop' | 'appFeeBps'>,
+): Copied {
   const { held, have, market } = mine;
   // It was opened, and is gone without the trader: a stop took it, or its person. It isn't opened again behind their back.
   const isGone = one.want !== null && one.want !== ZERO && held === ZERO;
@@ -133,7 +139,7 @@ export function decided(one: Copied, mine: Mine, terms: Pick<Terms, 'share' | 'm
   const copied = wholeLots((one.theirs * part.money) / part.worth, market);
   const { to, isLimited, isTooSmall } = sizeOf(
     { held, to: copied, middle: one.price, market },
-    { have: () => have, others: mine.others, terms, counts: ALL },
+    { have: () => have, others: mine.others, left: () => mine.left ?? null, terms, counts: ALL },
   );
   const isBigger = abs(to) > abs(held) || isTurn(held, to);
   // Part of it is gone without the trader. That they make theirs smaller now is no reason to buy it back.

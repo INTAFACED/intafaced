@@ -28,6 +28,10 @@ interface Range {
 interface Between extends Range {
   readonly sure: Range | null;
 }
+/** A bar with its end. */
+export interface Closed extends Bar {
+  readonly endMs: number;
+}
 const rangeOf = (bars: readonly Bar[]): Range => ({
   low: bars.map(({ low }) => low).reduce(min),
   high: bars.map(({ high }) => high).reduce(max),
@@ -98,17 +102,23 @@ export class Prices {
   }
 
   private lookBetween(fromMs: number, untilMs: number): Between | null {
+    const all = this.across(fromMs, untilMs);
+    if (all === null) return null;
+    return { ...rangeOf(all), sure: rangeOrNone(all.filter(({ openMs, endMs }) => openMs >= fromMs && endMs <= untilMs)) };
+  }
+
+  /** The shortest bars that reach over all of a time, one after the other. Null: no bars do. */
+  across(fromMs: number, untilMs: number): readonly Closed[] | null {
     for (const { barMs, rows } of this.lengths) {
-      const inside: Bar[] = [];
+      const inside: Closed[] = [];
       let reachedMs = fromMs;
       for (let index = Math.max(0, indexAt(rows, fromMs)); reachedMs < untilMs; index += 1) {
         const bar = rows[index];
         if (!bar || bar.openMs > reachedMs || bar.openMs + barMs <= reachedMs) break;
-        inside.push(bar);
         reachedMs = bar.openMs + barMs;
+        inside.push({ ...bar, endMs: reachedMs });
       }
-      if (inside.length > 0 && reachedMs >= untilMs)
-        return { ...rangeOf(inside), sure: rangeOrNone(inside.filter(({ openMs }) => openMs >= fromMs && openMs + barMs <= untilMs)) };
+      if (inside.length > 0 && reachedMs >= untilMs) return inside;
     }
     return null;
   }

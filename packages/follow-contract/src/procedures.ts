@@ -34,14 +34,16 @@ export const LOOK_CREATE = defineProcedure({
   input: lookRequestSchema,
   checks: {
     within_limits: {
-      at: ['money', 'share', 'mostLeverage', 'mostPerMarket', 'mostLoss'].map((name) => `input.terms.${name}`),
-      says: 'each of these has a least and a most: 10 to 1000000, 0.01 to 10, 0.1 to 50, 0.01 to 50 and 0.01 to 1',
+      at: ['money', 'share', 'mostLeverage', 'mostPerMarket', 'mostLoss', 'stop'].map((name) => `input.terms.${name}`),
+      says: 'each of these has a least and a most: 10 to 1000000, 0.01 to 10, 0.1 to 50, 0.01 to 50, 0.01 to 1 and 0.01 to 0.9',
     },
   },
   output: lookSchema,
   samples: [
     { verdict: 'accept', input: { address: ADDRESS } },
     { verdict: 'accept', input: { address: ADDRESS, terms: { money: '2500', days: 30, delaySeconds: 60, atStart: 'join' } } },
+    { verdict: 'accept', input: { address: ADDRESS, terms: { stop: '0.1' } } },
+    { verdict: 'refuse', by: 'within_limits', input: { address: ADDRESS, terms: { stop: '0.95' } } },
     { verdict: 'refuse', input: { address: '0x1234' } },
     { verdict: 'refuse', input: { address: ADDRESS, terms: { money: 1000 } } },
     { verdict: 'refuse', by: 'within_limits', input: { address: ADDRESS, terms: { money: '5' } } },
