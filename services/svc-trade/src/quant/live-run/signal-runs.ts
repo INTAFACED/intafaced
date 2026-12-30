@@ -14,7 +14,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { strategySwitch as switchOf } from '../../venue/by-itself.js';
 import { stopWorstPrice } from '../../venue/close-slippage.js';
-import { DayCounter, DayUnreadError, startOfUtcDay } from '../../venue/daily-loss.js';
+import { DayCounter, DayStartUnread, DayUnreadError, startOfUtcDay } from '../../venue/daily-loss.js';
 import { inForce, reachedOn } from '../../venue/daily-loss-limit.js';
 import type { DailyLossLimitStore, DailyLossRecord } from '../../venue/daily-loss-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-door.js';
@@ -65,6 +65,8 @@ const ASK_AGAIN_MS = 3_000;
 /** The lab knows this many candles back, and what was held before those changes nothing any more. */
 const CANDLES_KNOWN = 5_000;
 const READS = 3;
+/** How long a daily limit may have nothing to look at while something is open. */
+const BLIND_MS = 5 * 60_000;
 const TEN_THOUSAND = parseAmount('10000');
 const HUNDRED = parseAmount('100');
 const TWO = parseAmount('2');
@@ -117,6 +119,7 @@ export const ENDED_BECAUSE: Record<LiveRunEndReason, string> = {
   person_daily_loss: 'You reached your own limit for the day, so all your strategies stopped.',
   unprotected: 'Its position stood without a stop, so it was closed.',
   strategy_failed: 'The strategy stopped answering.',
+  day_unread: 'For some minutes nobody could say what was made today, so nobody knew whether a daily limit was reached.',
   service_away: 'It could not be run for a day, or its account is gone.',
 };
 
@@ -148,6 +151,8 @@ export class SignalRuns {
   private readonly days: DayCounter;
   /** The runs whose position was seen without a whole stop on the last look. One look can fall between a stop and its trade. */
   private readonly bare = new Set<string>();
+  /** Since when a daily limit of a run has had nothing to look at, in a row. */
+  private readonly blindSince = new Map<string, number>();
   private readonly personSeen = new Map<string, { readonly limit: Amount; readonly next: number }>();
   private readonly trouble = new Map<string, string>();
   /** When each run asked last, and whether its answer is still on its way. */
@@ -248,6 +253,12 @@ export class SignalRuns {
     return { today: own.day, total: sub(made, terms?.baseline ?? made), worth: own.equity, asOf: own.asOf };
   }
 
+  /** What its account is worth: that is known also while its day can't be counted. */
+  async worth(r: LiveRunRecord): Promise<Amount | null> {
+    const venue = await this.deps.door.venue();
+    return venue.accountSummary ? (await venue.accountSummary(accountOf(r))).value.equity : null;
+  }
+
   // What must end it
 
   /**
@@ -260,11 +271,14 @@ export class SignalRuns {
     { venue, isSettled }: { venue: UserVenue; isSettled: boolean },
   ): Promise<{ readonly ends: LiveRunEndReason | null; readonly error: unknown }> {
     const errors: unknown[] = [];
-    const read = async <T>(does: () => Promise<T>): Promise<T | null> => {
+    /** The daily limits that had nothing to look at. */
+    const blind: unknown[] = [];
+    const read = async <T>(does: () => Promise<T>, isOfTheDay = false): Promise<T | null> => {
       try {
         return await does();
       } catch (error) {
         errors.push(error);
+        if (isOfTheDay) blind.push(error);
         return null;
       }
     };
@@ -272,7 +286,7 @@ export class SignalRuns {
     const [limits, stands, day] = await Promise.all([
       this.store.limits(r, this.deps.now()),
       read(() => accountStands(venue, account, this.feeBps(venue, account))),
-      read(() => this.days.count(venue, account, { asset: this.deps.asset, since: startOfUtcDay(this.deps.now()) })),
+      read(() => this.days.count(venue, account, { asset: this.deps.asset, since: startOfUtcDay(this.deps.now()) }), true),
     ]);
     if (!limits) throw new Error(`run ${r.runId} has no limits`);
     const gone = errors.find(isGone);
@@ -286,8 +300,27 @@ export class SignalRuns {
       ['strategy_failed', async () => this.isSilent(r, terms)],
       ['person_daily_loss', async () => this.isPersonsDayOver(venue, r, own)],
     ];
-    for (const [reason, holds] of reasons) if (await read(holds)) return { ends: reason, error: null };
+    for (const [reason, holds] of reasons) if (await read(holds, reason === 'person_daily_loss')) return { ends: reason, error: null };
+    if (this.isBlind(r, stands, blind)) return { ends: 'day_unread', error: null };
     return { ends: null, error: errors[0] ?? null };
+  }
+
+  /**
+   * Something is open, and for minutes nobody can say what was made today: no daily limit can hold it any more. The price from when the day began is
+   * missing since then, however late somebody looks. It takes two looks in a row, so that one lost answer ends nothing.
+   */
+  private isBlind(r: LiveRunRecord, stands: AccountStands | null, blind: readonly unknown[]): boolean {
+    // What can't be read at all can't be closed either: the exchange doesn't answer, and what it said before stays.
+    if (stands === null) return false;
+    if (blind.length === 0 || stands.open.length === 0) {
+      this.blindSince.delete(r.runId);
+      return false;
+    }
+    const now = this.deps.now().getTime();
+    const before = this.blindSince.get(r.runId);
+    const since = blind.some((error) => error instanceof DayStartUnread) ? startOfUtcDay(this.deps.now()).getTime() : now;
+    this.blindSince.set(r.runId, Math.min(before ?? since, since));
+    return before !== undefined && now - Math.min(before, since) >= BLIND_MS;
   }
 
   /** One look can fall between a stop and its trade, so it takes two in a row. */

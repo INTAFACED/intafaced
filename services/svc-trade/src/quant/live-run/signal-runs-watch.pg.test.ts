@@ -145,6 +145,74 @@ describe('what ends a strategy is looked at every time', () => {
       expect(await ends(w, run)).toEqual(OVER);
     });
 
+    // Catches: a daily limit that watches nothing for a whole day, because the price from when the day began never comes.
+    it('closes when the price from midnight is still missing minutes later, and says why', async () => {
+      const w = world({ at: '2026-12-30T23:55:00.000Z' });
+      const run = await holding(w, { signal: { source: 'alert', stopPercent: '9' } });
+      w.wait(5 * 60_000 + 1_000);
+      await tick(w, 2);
+      w.wait(4 * 60_000);
+      await tick(w, 2);
+      expect((await w.state(run))?.state).toBe('running');
+      w.wait(60_000);
+      expect(await ends(w, run)).toEqual({ state: 'stopped', endReason: 'day_unread', holds: 0 });
+      expect((await w.said(run)).join('\n')).toContain('nobody could say what was made today');
+    });
+    it('goes on where the price comes in time, or on the second look', async () => {
+      const w = world({ at: '2026-12-30T23:55:00.000Z' });
+      const run = await holding(w, { signal: { source: 'alert', stopPercent: '9' } });
+      const openAt = new Date('2026-12-30T23:00:00.000Z');
+      w.wait(10 * 60_000);
+      await tick(w);
+      const [px, baseVolume] = [a('60000'), a('1')];
+      const value = [{ openAt, openPrice: px, highPrice: px, lowPrice: px, closePrice: px, baseVolume }];
+      vi.spyOn(w.venue, 'candles').mockResolvedValue({ venueId: 'practice', asOf: w.now(), value });
+      w.wait(10 * 60_000);
+      expect(await ends(w, run)).toEqual({ state: 'running', endReason: null, holds: 1 });
+    });
+    it('ends nothing while nothing is open', async () => {
+      const { w, run } = await overnight({ signal: { source: 'alert', stopPercent: '9' } });
+      await w.signal(run, 'flat');
+      await tick(w);
+      w.wait(10 * 60_000);
+      expect(await ends(w, run)).toEqual({ state: 'running', endReason: null, holds: 0 });
+    });
+    // Catches: their own limit for the day that can't be counted, because something else of theirs has no price from midnight.
+    it('closes under a limit of its person that nobody can count, and not without one', async () => {
+      const w = world({ at: '2026-12-30T23:55:00.000Z' });
+      await w.agree();
+      await w.press(w.byHand('buy', '0.01'));
+      const run = await w.start({ signal: { source: 'alert', stopPercent: '9' } });
+      w.wait(6 * 60_000);
+      await w.signal(run, 'long');
+      await tick(w);
+      expect((await w.look(run.subAccount)).positions).toHaveLength(1);
+      w.wait(5 * 60_000);
+      expect(await ends(w, run)).toEqual({ state: 'running', endReason: null, holds: 1 });
+      await w.setPersonLimit('100');
+      expect(await ends(w, run)).toEqual({ state: 'stopped', endReason: 'day_unread', holds: 0 });
+    });
+    // Catches: one figure of the day that fails for a while, or for one look, taken for a price that never comes.
+    it('gives any other figure of the day minutes to come back', async () => {
+      const w = world();
+      const run = await holding(w, WIDE);
+      const { venue } = w;
+      const paid = vi.spyOn(venue, 'fundingPayments').mockRejectedValue(new Error('TEST: no answer'));
+      await tick(w);
+      w.wait(4 * 60_000);
+      await tick(w);
+      expect((await w.state(run))?.state).toBe('running');
+      paid.mockRestore();
+      await tick(w);
+      vi.spyOn(venue, 'fundingPayments').mockRejectedValue(new Error('TEST: no answer'));
+      w.wait(4 * 60_000);
+      await tick(w);
+      w.wait(4 * 60_000);
+      expect(await ends(w, run)).toMatchObject({ state: 'running', holds: 1 });
+      w.wait(60_000);
+      expect(await ends(w, run)).toEqual({ state: 'stopped', endReason: 'day_unread', holds: 0 });
+    });
+
     // Catches: a trade that is opened on a day nobody can count.
     it('opens nothing, and gets out when it is told to', async () => {
       const { w, run } = await overnight({ signal: { source: 'alert', stopPercent: '9' } });
