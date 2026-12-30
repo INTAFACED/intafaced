@@ -1,4 +1,5 @@
-await t.settle?.();
-print(await page.locator('nav').first().innerText().catch(e=>e.message));
-print((await page.locator('body').innerText()).slice(0,1500));
-print(Object.keys(kit).join(' '));
+await t.go('/money');
+print((await page.locator('body').innerText()).slice(0,900));
+await t.snap('money');
+print(page.url());
+print(await page.locator('button:visible, a:visible').allInnerTexts().then(a=>a.map(s=>s.replace(/\s+/g,' ')).filter(Boolean).join(' | ')));
