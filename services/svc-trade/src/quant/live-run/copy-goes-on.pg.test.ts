@@ -102,6 +102,24 @@ describe('a copy that gets the next permission', () => {
     trader.asks = silent;
   });
 
+  // Catches: a copy that holds for hours what nobody can see the end of, because the exchange stumbles once every few minutes and the silence begins anew.
+  it('adds up the silence of a trader over the moments in which the exchange was away', async () => {
+    const { w, trader, looks, arrives } = await goesOn();
+    arrives();
+    await looks(3);
+    trader.asks = async () => Promise.reject(new Error('TEST: nobody can see them'));
+    let silent = 0;
+    let state = 'running';
+    for (; silent < 1_800 && state === 'running'; silent += 30) {
+      const away = silent % 120 === 90 ? vi.spyOn(w.venue, 'positions').mockRejectedValue(new Error('TEST: no answer')) : null;
+      ({ state } = await looks(30).catch(() => ({ state: 'running' })));
+      away?.mockRestore();
+    }
+    expect(await looks(3)).toMatchObject({ endReason: 'trader_unread', held: {} });
+    expect(silent).toBeGreaterThanOrEqual(300);
+    expect(silent).toBeLessThanOrEqual(600);
+  });
+
   // Catches: a copy that holds on for ever because the word never comes.
   it('closes and ends when that word does not come for five minutes', async () => {
     const { looks } = await goesOn();
