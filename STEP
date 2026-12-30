@@ -1,11 +1,5 @@
-t = await home('phone'); page = t.page;
-await t.go('/money/activity').catch(e=>print(e.message));
-await new Promise(r=>setTimeout(r,3000));
-print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1800));
-await t.snap('phone-activity');
-await page.getByRole('button',{name:/ETH sold · Liquidation.*2,200/s}).first().click(); await new Promise(r=>setTimeout(r,1500));
+await page.getByRole('button',{name:/ETH sold 0.0995 ETH at 2,200/}).first().click(); await new Promise(r=>setTimeout(r,2500));
 await t.snap('phone-line');
-await page.getByRole('button',{name:/whole trade/i}).first().click(); await new Promise(r=>setTimeout(r,2500));
-print('WHOLE', (await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' / '));
-print('overflow', await page.evaluate(()=>document.documentElement.scrollWidth - innerWidth));
-await t.snap('phone-whole');
+print('OPEN', (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1400));
+const w = page.getByRole('button',{name:/whole trade/i}).first();
+if (await w.count()) { await w.click(); await new Promise(r=>setTimeout(r,2500)); print('WHOLE', (await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' / ')); await t.snap('phone-whole'); }
