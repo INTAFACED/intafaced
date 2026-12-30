@@ -1,5 +1,4 @@
 t = await home('phone'); page = t.page;
 await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(2500);
-const w = page.getByRole('button',{name:/What we tell you/}).first(); if (await w.count()) { await w.click(); await page.waitForTimeout(2500); }
-const x = await page.locator('body').innerText(); const i = x.search(/What we tell you|Told you/); print(x.slice(Math.max(0,i)).replace(/\n+/g,' | ').slice(0,1800));
-await t.snap('told');
+const x = await page.locator('body').innerText(); const i = x.search(/Your account\n/); print(x.slice(x.lastIndexOf('\nActivity\n')).replace(/\n+/g,' | ').slice(0,900));
+const w = page.getByRole('button',{name:/What happened|new|changed|account/i}); print((await w.allInnerTexts()).map(s=>s.replace(/\s+/g,' ').slice(0,70)).slice(0,14));
