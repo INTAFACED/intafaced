@@ -1,4 +1,5 @@
 t=await home('phone'); const p=t.page; await t.go('/home'); await t.draws(10);
-await p.getByRole('button',{name:'Buy',exact:true}).first().click({timeout:8000}); await p.waitForTimeout(3000); await t.draws(20);
-print((await p.locator('button:visible,[role=tab]:visible').allInnerTexts()).filter(Boolean).slice(-20).join(' | ').replace(/\n/g,' '));
-await t.snap('buy');
+await p.getByRole('button',{name:'Buy',exact:true}).first().click({timeout:8000}); await p.waitForTimeout(2000);
+await p.getByRole('button',{name:/^Ethereum ETH/}).first().click({timeout:8000}); await p.waitForTimeout(3000); await t.draws(20);
+print((await p.locator('button:visible,[role=tab]:visible').allInnerTexts()).filter(Boolean).slice(-14).join(' | ').replace(/\n/g,' '));
+await t.snap('eth');
