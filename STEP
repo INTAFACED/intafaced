@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'Desk',exact:true}).click();
+await page.getByRole('button',{name:'Open the desk'}).click();
 await t.draws(30);
 await t.snap('desk-1140');
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).filter(Boolean).slice(0,80).join(' | '));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).filter(Boolean).slice(0,60).join(' | '));
+print((await page.getByRole('tab').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).join(' | '));
