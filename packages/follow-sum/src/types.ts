@@ -237,6 +237,8 @@ export interface Order {
   readonly side: 'buy' | 'sell';
   readonly size: Amount;
   readonly price: Amount;
+  /** To the exchange and to the app. */
+  readonly fee: Amount;
   /** What they hold after it. */
   readonly after: Amount;
   /** The trader's trade it answers. Null: the start, a limit or the end. */

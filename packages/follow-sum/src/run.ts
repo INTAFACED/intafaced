@@ -574,7 +574,7 @@ export function run(
     if (to === ZERO) open.delete(one);
     else open.add(one);
     [one.price, one.pricedMs, one.seen] = [middle, atMs, middle];
-    tell?.({ atMs, coin: market.coin, side, size: abs(change), price, after: to, fillId: like?.id ?? null });
+    tell?.({ atMs, coin: market.coin, side, size: abs(change), price, fee: exchangeFee + appFee, after: to, fillId: like?.id ?? null });
     look(atMs);
   };
 

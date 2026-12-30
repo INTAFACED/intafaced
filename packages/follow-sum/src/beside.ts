@@ -38,23 +38,27 @@ export interface Beside {
   readonly reasons: readonly Reason[];
 }
 
-const signed = ({ side, size }: Pick<Done, 'side' | 'size'>): bigint => (side === 'buy' ? size : -size);
+const signed = ({ side, size }: Pick<Done, 'side' | 'size'>): Amount => (side === 'buy' ? size : -size);
 /** Products of two amounts are added up whole and cut once, down also below zero. */
 const cut = (whole: bigint): Amount => (whole % SCALE !== 0n && whole < 0n ? whole / SCALE - 1n : whole / SCALE);
 
 interface Both {
   readonly atMs: number;
   readonly fill: string | null;
-  readonly page: Done[];
+  page: Done | null;
   readonly copy: Done[];
+}
+interface Found {
+  whole: bigint;
+  orders: number;
 }
 
 /**
- * `prices`: what one of each market is worth at the end, for both. `whyNot`: why the copy didn't do what the sum did for this trade of the trader's.
- * `own`: why it did something no trade of theirs asked for.
+ * `prices`: what one of each market is worth at the end, for both. `whyNot`: why the copy did something else than the sum for this trade of the
+ * trader's. `own`: why it did something no trade of theirs asked for. The sum answers a trade with one order at most.
  *
- * A trade that was missed has more behind it than itself: whoever wasn't in it can't close it with them either. So once the two hold something else,
- * all that follows in that market has the same reason until they hold the same again.
+ * What the copy holds beside the sum is kept as so many parts, each with its own reason. Whoever wasn't in a trade can't close it with them either, so a
+ * part goes on until the sum closes its position: only then is known what that reason took or brought. Whatever both did counts as `price`.
  */
 export function beside(
   { page, copy }: { readonly page: Side; readonly copy: Side },
@@ -69,62 +73,72 @@ export function beside(
   },
 ): Beside {
   const byCoin = new Map<string, Map<string, Both>>();
-  for (const [name, { orders }] of [
-    ['page', page],
-    ['copy', copy],
-  ] as const)
-    for (const [at, order] of orders.entries()) {
-      const coin = byCoin.get(order.coin) ?? new Map<string, Both>();
-      byCoin.set(order.coin, coin);
-      const key = order.fill ?? `${name} ${at}`;
-      const both = coin.get(key) ?? { atMs: order.atMs, fill: order.fill, page: [], copy: [] };
-      both[name].push(order);
-      coin.set(key, both);
-    }
-  const found = new Map<Why, { whole: bigint; orders: number }>();
-  const because = (why: Why, whole: bigint, orders = 1): void => {
-    if (whole === 0n) return;
+  const at = (order: Done, key: string): Both => {
+    const coin = byCoin.get(order.coin) ?? new Map<string, Both>();
+    const both = coin.get(key) ?? { atMs: order.atMs, fill: order.fill, page: null, copy: [] };
+    byCoin.set(order.coin, coin.set(key, both));
+    return both;
+  };
+  for (const [n, order] of page.orders.entries()) {
+    const both = at(order, order.fill ?? `page ${n}`);
+    if (both.page) throw new Error('two orders of the sum for one trade');
+    both.page = order;
+  }
+  for (const [n, order] of copy.orders.entries()) at(order, order.fill ?? `copy ${n}`).copy.push(order);
+  const found = new Map<Why, Found>();
+  const because = (why: Why, whole: bigint, orders = 0): void => {
     const one = found.get(why) ?? { whole: 0n, orders: 0 };
     found.set(why, { whole: one.whole + whole, orders: one.orders + orders });
   };
   let made = 0n;
   for (const [coin, all] of byCoin) {
-    const price = prices.get(coin);
-    if (price === undefined) throw new Error('a market without a price at the end');
-    let [heldPage, heldCopy, why]: [bigint, bigint, Why | null] = [0n, 0n, null];
+    const last = prices.get(coin);
+    if (last === undefined) throw new Error('a market without a price at the end');
+    /** What the sum holds, and by how much the copy holds something else, with the reason. */
+    let held: Amount = ZERO;
+    const parts = new Map<Why, Amount>();
     for (const both of [...all.values()].sort((a, b) => a.atMs - b.atMs)) {
-      const sum = (orders: readonly Done[]): bigint => orders.reduce((all, order) => all + signed(order), 0n);
-      const worth = (orders: readonly Done[]): bigint => orders.reduce((all, order) => all + signed(order) * (price - order.price), 0n);
-      const [did, should] = [sum(both.copy), sum(both.page)];
-      made += worth(both.page);
-      const first = both.copy[0];
-      if (did !== should) why ??= both.fill === null ? (first ? own(first) : 'ended') : whyNot(both.fill);
-      // As much of it as both did, at two prices. The rest of either was done by one of them alone.
-      const same = did > 0n === should > 0n ? (did > 0n ? min(did, should) : -min(-did, -should)) : 0n;
-      const [mine, theirs] = [worth(both.copy), worth(both.page)];
-      if (did === should) because('price', mine - theirs);
-      else if (same === 0n) because(why ?? 'ended', mine - theirs);
-      else {
-        // Each side's own middle price, so that nothing gets lost between the two parts.
-        const [ofMine, ofTheirs] = [(mine * same) / did, (theirs * same) / should];
-        because('price', ofMine - ofTheirs);
-        because(why ?? 'ended', mine - ofMine - (theirs - ofTheirs));
+      const [first] = both.copy;
+      const by = both.page ?? first;
+      if (!by) continue;
+      const should = both.page ? signed(both.page) : ZERO;
+      const did = both.copy.reduce((sum, order) => sum + signed(order), ZERO);
+      // As much of its position as the sum closes with this order closes every part as well, at the same price.
+      const closes = held !== ZERO && should !== ZERO && held > ZERO !== should > ZERO ? least(far(should), far(held)) : ZERO;
+      let rest = did - should;
+      for (const [why, size] of closes === ZERO ? [] : parts) {
+        const change = -(size * closes) / far(held);
+        rest -= change;
+        because(why, change * (last - by.price));
+        if (size + change === ZERO) parts.delete(why);
+        else parts.set(why, size + change);
       }
-      [heldPage, heldCopy] = [heldPage + should, heldCopy + did];
-      if (heldPage === heldCopy) why = null;
+      if (rest !== ZERO) {
+        const why = both.fill !== null ? whyNot(both.fill) : both.page === null ? own(by) : 'ended';
+        because(why, rest * (last - by.price), 1);
+        const size = (parts.get(why) ?? ZERO) + rest;
+        if (size === ZERO) parts.delete(why);
+        else parts.set(why, size);
+      }
+      held += should;
+      made += should * (last - by.price);
+      because(
+        'price',
+        both.copy.reduce((sum, order) => sum + signed(order) * (by.price - order.price), 0n),
+        both.copy.length,
+      );
     }
   }
-  const feesOf = ({ orders }: Side): Amount => orders.reduce((all, { fee }) => all + fee, ZERO);
+  const feesOf = ({ orders }: Side): Amount => orders.reduce((sum, { fee }) => sum + fee, ZERO);
   because('fees', (feesOf(page) - feesOf(copy)) * SCALE, copy.orders.length);
   because('funding', (copy.funding - page.funding) * SCALE);
   const ofPage = cut(made) - feesOf(page) + page.funding;
   const reasons = [...found].map(([why, { whole, orders }]) => ({ why, amount: cut(whole), orders }));
-  const between = reasons.reduce((all, { amount }) => all + amount, ZERO);
   return {
-    copy: ofPage + between,
+    copy: reasons.reduce((sum, { amount }) => sum + amount, ofPage),
     page: ofPage,
     reasons: reasons.filter(({ amount }) => amount !== ZERO).sort((a, b) => (far(b.amount) > far(a.amount) ? 1 : -1)),
   };
 }
-const min = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+const least = (a: Amount, b: Amount): Amount => (a < b ? a : b);
 const far = (amount: Amount): Amount => (amount < ZERO ? -amount : amount);

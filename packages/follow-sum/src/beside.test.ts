@@ -51,8 +51,8 @@ it('names what each kind of difference took or brought', () => {
   ]);
 });
 
-// Catches: a miss from last week that colours what the two did together since.
-it('a reason holds in its market until both hold the same again, and in no other', () => {
+// Catches: a miss from last week, or a size that is a hair different, that takes the name of everything the two did since.
+it('each reason keeps its own part of the position, until the trader is out of it', () => {
   const page = orders(
     did('buy', '1', '100', 'a'),
     did('buy', '1', '50', 'x', { coin: 'ETH' }),
@@ -72,6 +72,24 @@ it('a reason holds in its market until both hold the same again, and in no other
   ]);
 });
 
+// Catches: a small difference in size that hides behind itself what the limits refused later in the same position.
+it('two reasons in one position stand apart', () => {
+  const page = orders(did('buy', '1', '100', 'a'), did('buy', '1', '110', 'b'), did('sell', '1', '120', 'c'), did('sell', '1', '130', 'd'));
+  // A tenth more at first, and the second one was refused. It went out with them each time, by the same part.
+  const copy = orders(did('buy', '1.1', '100', 'a'), did('sell', '0.55', '120', 'c'), did('sell', '0.55', '130', 'd'));
+  const why = new Map([
+    ['a', 'size'],
+    ['b', 'limit'],
+  ]);
+  const prices = new Map([['BTC', $('999')]]);
+  const got = beside({ page, copy }, { prices, whyNot: (fill) => why.get(fill) ?? 'other', own: () => 'stop' });
+  expect([got.page, got.copy]).toEqual([$('40'), $('27.5')]);
+  expect(plain(got)).toEqual([
+    ['limit', $('-15')],
+    ['size', $('2.5')],
+  ]);
+});
+
 /** The same without any reasons: what came in and went out, and what is left at the last price. */
 function worthOf({ orders, funding }: Side, prices: ReadonlyMap<string, Amount>): bigint {
   let whole = funding * SCALE;
@@ -86,14 +104,14 @@ it('the reasons add up to the whole difference, for copies in which anything can
   for (let seed = 1; seed <= 60; seed += 1) {
     const [roll, tape, told] = [dice(seed * 7), world(seed), new Array<Order>()];
     run(ready(tape), TERMS, { tell: (order) => void told.push(order) });
-    const page: Done[] = told.map(({ coin, side, size, price, atMs, fillId }) => ({
+    const page: Done[] = told.map(({ coin, side, size, price, fee, atMs, fillId }) => ({
       coin,
       side,
       size,
       price,
       atMs,
       fill: fillId,
-      fee: size / 999n,
+      fee,
     }));
     const held = new Map<string, Amount>();
     const copy: Done[] = [];
