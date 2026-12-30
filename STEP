@@ -1,7 +1,5 @@
-await t.go('/home'); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:/^ETH\s+Long/}).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Close',exact:true}).last().click(); await page.waitForTimeout(2000);
-const b = page.getByRole('button',{name:/Hold to close/}); const bb = await b.boundingBox();
-await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(6000);
-await t.snap('closed'); const a = await page.locator('body').innerText(); print(a.match(/closed[\s\S]{0,600}/i)?.[0]);
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/differently/.test(x)));
+await t.go('/home'); await page.waitForTimeout(1500);
+const box = page.getByLabel('Search or say what to do').first(); await box.click(); await page.keyboard.type('what if I had done it differently'); await page.waitForTimeout(1500);
+await t.snap('replay-search'); await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
+await t.snap('replay-room'); print((await page.locator('body').innerText()).slice(0,1500));
+print((await page.getByRole('button').allInnerTexts()).slice(0,40));
