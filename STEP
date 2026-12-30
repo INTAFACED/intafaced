@@ -1,6 +1,2 @@
-const box = page.locator('main textarea');
-await box.fill("Buy BTC when it falls 5% in a day, sell when it's up 3%");
-await page.getByRole('button', {name:'Read it back to me'}).click();
-await page.getByText('Only its stop is missing').waitFor({timeout:40000}).catch(()=>{});
-print((await page.locator('main').innerText()).slice(0,900));
+print((await page.locator('main.lab').innerText()).slice(0,900));
 await t.snap('lap-onlystop');
