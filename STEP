@@ -1,27 +1,38 @@
-// Made-up traders, put into the page's own answer while it waits: only the words of the line are looked at.
-const id = '0b0e7d52-7c0f-4d0e-9d2f-1f6f3c1f9a11', iso = (h) => new Date(Date.now() - h * 3600000).toISOString();
-const look = (soFar) => ({ id, address: '0x' + '1234567890'.repeat(4), terms: { money: '1000', days: 90, delaySeconds: 10, size: 'careful', share: '1', atStart: 'leave', mostLeverage: '3', mostPerMarket: '1', mostLoss: '0.5' },
-  state: 'reading', progress: { percent: 62, before: 0, words: '', lately: { looks: 3, least: 130, most: 500 } }, soFar, why: null, askedAt: iso(0.03), readAt: null });
-const from = '2026-10-01T00:00:00.000Z', none = { made: null, onYourMoney: null };
-const cases = {
-  unknown: { from, trades: 7, markets: 2, lastTradeAt: iso(5.2), trader: none, madeSince: from },
-  newest: { from: '2026-12-25T08:00:00.000Z', trades: 120, markets: 1, lastTradeAt: iso(0.3), trader: { made: '-0.035766', onYourMoney: '-35.766' }, madeSince: from },
-  known: { from, trades: 1204, markets: 9, lastTradeAt: iso(5.2), trader: { made: '0.0314', onYourMoney: '31.4' }, madeSince: from },
-};
-await Promise.all(['laptop', 'phone'].map(async (size) => {
-  const one = await open(size), p = one.page;
-  let now = 'unknown';
-  await p.route(/\/api\/follow\/v1\/looks/, (r) => {
-    if (r.request().method() !== 'GET') return r.fallback();
-    const l = look(cases[now]);
-    return r.fulfill({ json: /looks\/[^/]+$/.test(new URL(r.request().url()).pathname) ? { ...l, answer: null } : { looks: [{ ...l, says: null, short: null }] } });
-  });
-  for (now of Object.keys(cases)) {
-    await p.goto(new URL('/follow', p.url()).href);
-    const line = p.locator('.fo-certain').filter({ visible: true }).first();
-    try { await line.waitFor({ timeout: 12000 }); } catch { print(size, now, 'NO LINE', (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 400)); await one.snap(`none-${now}-${size}`); continue; }
-    await line.scrollIntoViewIfNeeded();
-    print(size, now, (await line.innerText()).replace(/\s+/g, ' '));
-    await one.snap(`${now}-${size}`);
+const look = () => page.evaluate(() => {
+  const row = document.querySelector('dialog[open] [role=option][aria-selected=true]'), list = document.querySelector('dialog[open] .inkbody');
+  if (!row || !list) return { row: !!row, list: !!list };
+  const a = row.getBoundingClientRect(), b = list.getBoundingClientRect();
+  return { text: document.querySelector('dialog[open] input[role=combobox]').value, at: [...list.querySelectorAll('[role=option]')].indexOf(row), of: list.querySelectorAll('[role=option]').length,
+    top: Math.round(list.scrollTop), room: list.scrollHeight - list.clientHeight, card: !!list.querySelector('.pricecard'), seen: a.top >= b.top - 1 && a.bottom <= b.bottom + 1 };
+});
+const bad = [];
+for (const [width, height] of [[1366, 768], [5120, 1440]]) {
+  await page.setViewportSize({ width, height });
+  await t.go('/trade/futures');
+  await t.settle();
+  for (const [words, leave] of [['e', 'beside'], ['eth', 'beside'], ['e', 'Escape'], ['btc', 'Escape']]) {
+    await page.keyboard.press('Control+k');
+    const field = page.locator('dialog[open] input[role=combobox]');
+    await field.waitFor();
+    await field.fill(words);
+    await page.waitForTimeout(700);
+    for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(400);
+    const before = await look();
+    if (leave === 'Escape') await page.keyboard.press('Escape');
+    else await page.mouse.click(6, height - 6);
+    const gone = await field.waitFor({ state: 'detached', timeout: 4000 }).then(() => true, () => false);
+    await page.keyboard.press('Control+k');
+    await field.waitFor();
+    const first = await look();
+    await page.waitForTimeout(1500);
+    const later = await look();
+    print(`${width}x${height} "${words}" ${leave} closed=${gone}\n  before ${JSON.stringify(before)}\n  first  ${JSON.stringify(first)}\n  later  ${JSON.stringify(later)}`);
+    if (!gone || !first.seen || !later.seen || later.at !== before.at) bad.push(`${width} ${words} ${leave}`);
+    if (words === 'e' && leave === 'beside') await t.snap(`again-${width}`);
+    await field.fill('');
+    await page.keyboard.press('Escape');
+    await field.waitFor({ state: 'detached', timeout: 4000 }).catch(() => page.keyboard.press('Escape'));
   }
-}));
+}
+print(bad.length ? `OUT OF SIGHT: ${bad.join(' | ')}` : 'ALWAYS IN SIGHT');
