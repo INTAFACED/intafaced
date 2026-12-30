@@ -1,1 +1,1 @@
-const r = await call('GET', '/v1/looks'); print(new Date().toISOString(), Date.now() - asked, r.ms, JSON.stringify(r.body.looks?.map((l) => [l.state, l.progress?.percent, l.progress?.before, l.says, l.why])));
+const r = await call('GET', '/v1/looks'); print(new Date().toISOString(), Math.round((Date.now() - asked)/1000), r.ms, JSON.stringify(r.body.looks?.map((l) => [l.state, l.progress?.percent, l.progress?.before, l.says, l.why])));
