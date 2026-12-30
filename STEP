@@ -7,9 +7,9 @@ const brief = b=>({balances:b.balances.map(x=>[x.asset,x.free,x.locked]),positio
 const sheet = async ()=>{const d=page.getByRole('dialog').filter({visible:true});return (await d.count())?(await d.last().innerText()).replace(/\n+/g,' | '):null};
 const sha = async()=>kit.readStatus().sha;
 const body = async(n=2000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
-// Where does Tab really go, from a fresh Markets page and out of Search?
-const F=()=>page.evaluate(()=>{const a=document.activeElement;return `${a.getAttribute('role')||a.tagName}:${(a.getAttribute('aria-label')||a.innerText||'').replace(/\n/g,' ').slice(0,28)}${a.value?'='+a.value:''}`});
-await page.goto('https://app.local-test.invalid/trade'); await page.getByRole('listbox',{name:'Markets'}).waitFor({timeout:9000}); await page.waitForTimeout(600);
-const seq=[]; for(let i=0;i<30;i++){await page.keyboard.press('Tab');seq.push(await F());} print('TAB from top', seq);
-await page.keyboard.press('Escape'); await page.waitForTimeout(300); const a=await F(); const s2=[]; for(let i=0;i<12;i++){await page.keyboard.press('Tab');s2.push(await F());} print('after Escape from', a, s2);
-const s3=[]; for(let i=0;i<6;i++){await page.keyboard.press('Shift+Tab');s3.push(await F());} print('Shift+Tab', s3); await t.snap('k-tab');
+const F=()=>page.evaluate(()=>{const a=document.activeElement;return `${a.getAttribute('role')||a.tagName}:${(a.getAttribute('aria-label')||a.innerText||'').replace(/\n/g,' ').slice(0,28)}`});
+const out={}; for (const [room,url] of [['Home','/home'],['Markets','/trade'],['Money','/money']]) { await page.goto('https://app.local-test.invalid'+url); await page.getByRole('tab',{name:'Markets',exact:true}).waitFor({timeout:9000}); await page.waitForTimeout(900);
+ const s=[]; for(let i=0;i<5;i++){await page.keyboard.press('Tab');s.push(await F());} const typed=await page.getByRole('combobox').first().inputValue(); const chosen=await page.getByRole('option',{selected:true}).allInnerTexts(); await page.keyboard.press('Shift+Tab'); out[room]={tabs:s,typed,chosen:chosen.map(x=>x.slice(0,30)),shift:await F()}; }
+print(out);
+await page.goto('https://app.local-test.invalid/trade/futures'); await page.waitForTimeout(2000); await page.keyboard.press('Control+k'); await page.waitForTimeout(300); const l=page.getByRole('combobox').filter({visible:true}).last();
+for (const q of ['compare btc eth','btc vs eth','which did better btc or eth']) { await l.fill(q); await page.waitForTimeout(800); print('DESK', q, '->', (await sheet())?.slice(0,330)); if(q[0]==='c') await t.snap('desk-compare'); }
