@@ -1,13 +1,5 @@
 const d=()=>page.locator('[role=dialog]').last(), body=async()=>(await d().innerText()).replace(/\n+/g,' / ').split('From its top / – / ')[1]?.slice(0,900);
-const form=async()=>{ for(let i=0;i<3 && !(await page.getByRole('tab',{name:'From my wallet'}).count());i++){ if(await d().getByRole('button',{name:'Sell',exact:true}).count()) await d().getByRole('button',{name:'Sell',exact:true}).click(); else await page.keyboard.press('Escape'); await page.waitForTimeout(1200);} 
- await page.getByRole('tab',{name:'Sell'}).click(); await page.waitForTimeout(500);
- await page.getByRole('tab',{name:'From my wallet'}).click(); await page.waitForTimeout(500);
- await page.getByRole('tab',{name:'If it falls'}).click(); await page.waitForTimeout(500);
- await page.getByRole('textbox',{name:/You (sell|pay|give)/}).first().fill('1'); await page.waitForTimeout(1000);
- await page.getByRole('button',{name:'−10%'}).click(); await page.waitForTimeout(1500);
- await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(8000); };
-await form(); print('R1', await body());
-const b=page.getByRole('button',{name:/^Hold to/}).first(); const r=await b.boundingBox(); await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(20000);
-print('AFTER', await body());
-await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
-await form(); print('R2', await body()); await t.snap('stop-second');
+await page.getByRole('button',{name:'Change it'}).click(); await page.waitForTimeout(1000);
+await page.getByRole('textbox',{name:/Sells if it falls to/}).fill('1423.2'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(8000);
+print(await body()); await t.snap('stop-same');
