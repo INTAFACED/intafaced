@@ -1,0 +1,41 @@
+// Laptop: a coin nobody asked for. The look-up shows itself and can be stopped; then to the answer, one clean time.
+await page.setViewportSize({ width: 1710, height: 980 });
+globalThis.errors = [];
+page.on('pageerror', (e) => globalThis.errors.push(e.message));
+globalThis.posts = [];
+page.on('request', (r) => { if (r.method() === 'POST' && /\/lab\/v1\//.test(r.url())) globalThis.posts.push(at() + ' ' + new URL(r.url()).pathname.replace(/[0-9a-f-]{30,}/g, 'id').replace('/api/lab/v1', '')); });
+globalThis.t0 = Date.now();
+globalThis.at = () => ((Date.now() - globalThis.t0) / 1000).toFixed(1) + 's';
+await kit.room('lab');
+await page.goto(kit.PUBLIC + '/lab');
+const field = page.locator('.lab-say textarea');
+await field.waitFor();
+await page.waitForTimeout(2500);
+globalThis.t0 = Date.now();
+await field.fill("Buy XMR when it falls 5% in a day, sell when it's up 3%, stop at 4%");
+await page.keyboard.press('Enter');
+await page.waitForTimeout(11000);
+print('at 11 s: ' + (await page.locator('.lab-longer, .lab-back, .lab-go').first().innerText()).replace(/\s+/g, ' ').slice(0, 330));
+await t.snap('looks-up', { type: 'png' });
+const stop = page.getByRole('button', { name: 'Stop', exact: true });
+if (await stop.count()) {
+  await stop.click();
+  const n = globalThis.posts.length;
+  await page.waitForTimeout(12000);
+  print('asked after Stop: ' + (globalThis.posts.length - n) + '; list: ' + (await page.locator('.lab-ideas').innerText()).replace(/\s+/g, ' '));
+}
+globalThis.posts.length = 0;
+globalThis.t0 = Date.now();
+await field.fill("Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%");
+await page.keyboard.press('Enter');
+await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 200000 });
+print('BTC read back and yes ' + at());
+globalThis.pressed = Date.now();
+let last = '';
+for (let i = 0; i < 230 && !(await page.locator('main.lab.answered .lab-answer:not(.waits)').count()) && !(await page.locator('.lab-asks').count()); i++) {
+  const says = (await page.locator('.lab-longer').innerText({ timeout: 300 }).catch(() => '')).replace(/\s+/g, ' ').replace(/\d+:\d\d/, '');
+  if (says !== last) print(((Date.now() - pressed) / 1000).toFixed(0) + 's: ' + says.slice(0, 120));
+  last = says;
+  await page.waitForTimeout(1000);
+}
+print('until ' + ((Date.now() - pressed) / 1000).toFixed(1) + 's after the yes');
