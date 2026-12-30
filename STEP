@@ -1,5 +1,5 @@
-await page.locator('.pay-list button').filter({hasText:/Your link/}).first().click(); await page.waitForTimeout(2500);
-const read = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ').replace(/https?:\/\/\S+/g,'[link]');
-await page.getByRole('button',{name:'Take back',exact:true}).click(); await page.waitForTimeout(1500);
-let x = await read(); print('ASKS', x.slice(x.lastIndexOf('Back '), x.lastIndexOf('Back ')+500)); print((await kit.pressable(page)).slice(-150));
-await t.snap('a-takeback-ask');
+const read = async () => { const x = (await page.locator('body').innerText()).replace(/\s+/g,' '); return x.slice(x.lastIndexOf('Your link $15.00')).slice(0,200); };
+let last=''; const t0=Date.now();
+while (Date.now()-t0 < 90000) { const s = await read(); if (s!==last) { print(Math.round((Date.now()-t0)/1000)+'s', new Date().toISOString().slice(11,19), s); last=s; if (/Back with you/.test(s)) await t.snap('a-back-'+Math.round((Date.now()-t0)/1000)); } await page.waitForTimeout(1500); }
+const all = (await page.locator('body').innerText()).replace(/\s+/g,' '); print('WALLET', all.match(/Your wallet[^]{0,60}/)?.[0]); print(all.slice(all.indexOf('What moved lately'), all.indexOf('Month by month')));
+await t.snap('a-back-end');
