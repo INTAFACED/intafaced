@@ -3,7 +3,7 @@
 name: Random stories of followed traders
 on:
   push:
-    branches: [follow/stories-1000]
+    branches: [follow/stories-1000-b]
 
 permissions:
   contents: read
