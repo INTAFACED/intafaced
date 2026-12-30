@@ -1,0 +1,50 @@
+const sha='ec37df2d233d3a044890ad293ea86826272819a6';
+if(kit.HOST!=='app.local-test.invalid'||kit.readStatus().sha!==sha||new URL(page.url()).hostname!==kit.HOST)throw Error('isolated tester only');
+page.setDefaultTimeout(6500);
+const V=await import(process.cwd()+'/apps/customer/tests/real-app/venue.mjs');
+const rd=async(p,x)=>(await V.venueRecord(user,p,x)).value;
+const read=async()=>{const [b,p,o,h,f]=await Promise.all([rd('/balances'),rd('/positions'),rd('/open-orders'),rd('/order-history'),rd('/fills',{since:new Date(0).toISOString()})]);return {balances:b.map(x=>[x.asset,x.free,x.locked]),positions:p.length,open:o.length,orders:h.length,fills:f.length}};
+const W=ms=>page.waitForTimeout(ms),K=async(k,ms=520)=>{await page.keyboard.press(k);await W(ms)};
+const one=page.locator('form.orderForm:visible').first(), dial=page.locator('dialog[open]').last();
+const txt=async el=>(await el.innerText()).replace(/\n+/g,' | ');
+const chartInfo=()=>page.evaluate(()=>[...document.querySelectorAll('.box[data-box]')].filter(x=>x.querySelector('canvas')).map(e=>[e.querySelector('.boxMore')?.getAttribute('aria-label'),...Array.from(e.querySelectorAll('canvas')).map(c=>[c.clientWidth,c.clientHeight,c.parentElement.className])]));
+const draft=()=>one.evaluate(f=>({market:f.getAttribute('aria-label'),fields:[...f.querySelectorAll('input')].filter(x=>x.offsetParent).map(x=>[x.closest('[data-label]')?.dataset.label??x.closest('label')?.innerText,x.type==='checkbox'?x.checked:x.value]),pressed:[...f.querySelectorAll('[aria-pressed=true],[aria-selected=true],[aria-checked=true],[aria-label="Size in"]')].map(x=>x.innerText)}));
+const snapshot=async(name)=>{print(name,await draft(),await page.evaluate(()=>({url:location.pathname+location.search,back:document.querySelector('[data-goes=comparison]')?.innerText,focus:(document.activeElement?.getAttribute('aria-label')??document.activeElement?.innerText)?.slice(0,28),answer:document.querySelector('.inkAnswer')?.innerText?.replace(/\n+/g,' | '),query:document.querySelector('dialog[open] [role=combobox]')?.value})));await t.snap(name)};
+const field=l=>one.locator('[data-label="'+l+'"] input'), btn=name=>one.getByRole('button',{name,exact:true});
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b), check=(test,why)=>{print(test?'PASS':'FAIL',why);if(!test)throw Error(why)};
+const sent=[];const track=r=>{const p=new URL(r.url()).pathname;if(r.method()==='POST'&&/order|submit|exchange|venue\/(prepare|submit)/i.test(p))sent.push(p)};page.on('request',track);
+const before=await read();print('before',sha,before);
+try {
+const chart=c=>page.locator('.box[data-box]').filter({has:page.locator('[aria-label="'+c+' 15m box"]')}).locator('.plot').first();
+const pick=async(c,y=.64,button='left')=>{const plot=chart(c);const box=await plot.boundingBox();await plot.click({button,position:{x:Math.round(box.width*.55),y:Math.round(box.height*y)}});await W(800);print('pick',c,await dial.isVisible()?await txt(dial):'no question')};
+const quote=async()=>{await one.getByRole('combobox',{name:'Size in'}).click();await one.locator('[data-unit="quote"]').click();await W(350)};
+const expectMarket=async c=>check((await draft()).market==='Order for '+c+'-PERP','ticket on '+c);
+const compare=async()=>{await K('Control+k');await page.keyboard.type('compare btc eth',{delay:25});await page.locator('.inkBoth button').first().waitFor();await W(800);print('compare',await txt(page.locator('.inkAnswer')))};
+const back=page.locator('[data-goes=comparison]');
+const repeat=async()=>{await page.locator('.inkBoth button').first().waitFor();await W(600);check(await dial.getByRole('combobox').inputValue()==='compare btc eth'&&await dial.getByRole('combobox').evaluate(e=>document.activeElement===e),'same comparison and keyboard focus restored')};
+const values=async(c,size,price,stop)=>{await expectMarket(c);const v=Object.fromEntries((await draft()).fields);check(v.Size===size&&v['Limit price']===price&&v[c==='ETH'?'Auto-sell price':'Auto-close price']===stop,c+' size, limit, and stop restored')};
+await kit.price('ETH',3000);await kit.price('BTC',50000);
+await page.setViewportSize({width:2100,height:1220});
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+await one.waitFor({timeout:15000});await W(1800);
+await K('Control+k');await page.keyboard.type('btc eth 15m',{delay:30});await W(1200);
+const top=await txt(page.getByRole('option').filter({visible:true}).first());print('top',top);check(/^BTC ETH 15m/i.test(top),'two charts offered');await K('Enter',3000);
+print('charts',await chartInfo(),'ticket',await txt(one));await snapshot('01-pair');
+await expectMarket('BTC');await btn('Sell / Short').click();await btn(/^limit$/i).click();await quote();
+await field('Size').fill('731');await field('Limit price').fill('51234');await field('Auto-close price').fill('53789');await one.getByLabel('Post only').check();await W(650);
+await values('BTC','731','51234','53789');
+const cta=one.locator('.orderAction button.cta:visible');
+for(let i=0;i<3;i++){
+const action=await txt(cta);print('current action',action);
+if(/^Review/.test(action))break;
+check(/^Allow (trading|stops)/.test(action),'synthetic permission only');
+await one.getByRole('button',{name:/^Allow (trading|stops)/}).click();
+await W(4200);print('permission traffic',sent.splice(0));check(equal(before,await read()),'permission left exchange books unchanged');
+}
+check(/^Review/.test(await txt(cta)),'Review available');await snapshot('02-btc');
+await compare();await K('Enter',900);await expectMarket('ETH');print('first ETH',await draft());
+if(!(await field('Size').isVisible()))await quote();
+await btn('Buy / Long').click();await btn(/^limit$/i).click();
+await field('Size').fill('237');await field('Limit price').fill('2901');await field('Auto-sell price').fill('2803');await W(650);await snapshot('03-eth-written');
+await values('ETH','237','2901','2803');check(await back.isVisible(),'comparison return lives');await K('Escape',850);await repeat();await values('BTC','731','51234','53789');await snapshot('04-compare');
+}finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
