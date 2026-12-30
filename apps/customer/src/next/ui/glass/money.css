@@ -336,7 +336,7 @@
   flex-wrap: nowrap;
   gap: 8px;
   & .vessel {
-    flex: 1.35 1 0;
+    flex: 1.45 1 0;
   }
   & .vessel.ideas {
     flex-grow: 1;
