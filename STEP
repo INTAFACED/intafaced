@@ -1,9 +1,11 @@
-await page.locator('[role=dialog]:visible, .pop:visible').getByText('Exponential average',{exact:true}).click(); await page.waitForTimeout(800);
+const pop = page.locator('[role=dialog]:visible, .pop:visible');
 await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.mouse.move(820,500); await page.waitForTimeout(500);
-await page.getByRole('button',{name:/Indicators and comparisons/}).nth(2).click(); await page.waitForTimeout(1200);
-await page.locator('[role=dialog]:visible, .pop:visible').getByText('Relative strength',{exact:true}).click(); await page.waitForTimeout(800);
+await page.mouse.move(820,200); await page.waitForTimeout(600); await page.mouse.click(861,87); await page.waitForTimeout(1500);
+await pop.getByText('Exponential average').first().click(); await page.waitForTimeout(800);
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.mouse.move(820,500); await page.waitForTimeout(600); await page.mouse.click(854,373); await page.waitForTimeout(1500);
+await t.snap('rsi-menu');
+await pop.getByText('Relative strength').first().click(); await page.waitForTimeout(800);
 await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-// a half-written order, to see it survive
-const box = page.getByLabel(/How much can you lose/i); await box.fill('25'); await page.waitForTimeout(800);
+await page.getByLabel(/How much can you lose/i).fill('25'); await page.waitForTimeout(800);
 await t.snap('set-up');
