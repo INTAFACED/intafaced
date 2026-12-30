@@ -1,6 +1,6 @@
-await page.getByText('Buy the dip', {exact:true}).click();
-await page.waitForTimeout(1500);
-const rb = page.getByRole('button',{name:'Read it back to me'}); if (await rb.isVisible().catch(()=>false)) await rb.click();
-await page.waitForTimeout(5000);
-print((await page.locator('main').innerText()).slice(0,2000));
-print(await page.getByRole('button').allInnerTexts());
+const lab = page.locator('main.lab');
+print((await lab.innerText()).slice(0,1500));
+await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.waitForTimeout(25000);
+print((await lab.innerText()).slice(0,3500));
+await t.snap('dip');
