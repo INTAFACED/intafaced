@@ -3,7 +3,7 @@ import * as account from '../../account';
 import { paidElsewhere } from '../../money/copied';
 import { owner } from '../../services';
 import { derive, perKey, type Store } from '../../store';
-import { bookOf, ofAccount, type Book, type Entry } from './book';
+import { bookOf, ofAccount, open, WALLET_MS, type Book, type Entry } from './book';
 
 export const books = perKey((address): Book => bookOf(address));
 /** A browser that keeps nothing has no book. Nothing can be sent there, and what the person has is still told. */
@@ -48,6 +48,11 @@ const written = perKey((address): Store<readonly Entry[] | null> => {
     },
   };
 });
+/** Whether a deposit from this browser has no answer yet: the wallet may have sent it, or still will. */
+export const depositUnanswered = (address: string): boolean =>
+  (kept(address.toLowerCase())?.read() ?? []).some(
+    (one) => one.kind === 'deposit' && open(one) && Date.now() - (one.sentAt ?? one.at) < WALLET_MS,
+  );
 /** All that this browser sent for the wallet, which is the same one whatever account stands behind it. */
 export const mine = derive((get): readonly Entry[] | null => {
   const { address } = get(owner);

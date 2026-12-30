@@ -28,6 +28,10 @@ export interface RunsDeps {
   changed(): void;
   /** Dollars were added to the one that stands there: its money is read again, and nothing else ends. */
   came(): void;
+  /** Does it while no tab of this browser moves money of this wallet. Null: one of them still does. */
+  alone<T>(owner: string, work: () => Promise<T>): Promise<{ done: T } | null>;
+  /** Whether a deposit from this browser has no answer yet. It was meant for the account that stands there now. */
+  unanswered(owner: string): boolean;
 }
 
 /** While somebody looks at it: what holds it back may end at any moment, and money may arrive. */
@@ -48,6 +52,8 @@ const HOLDS: Readonly<Record<NonNullable<View['holds']>, string>> = {
   still_working:
     'Something still trades for you by itself here: a stop on a coin, an order in parts, a repeated buy or an agent. End it first, then this account can be put aside.',
 };
+const UNANSWERED_DEPOSIT =
+  'Your wallet hasn’t said yet whether your last deposit went out. Once that is known, this account can be put aside. Nothing has changed.';
 const ADDED_ELSEWHERE =
   'Dollars were added in another window or on another device just before, and this press added none. Press again if you want more.';
 const no = (why: No, { least, most }: { readonly least: Dec; readonly most: Dec }): string =>
@@ -67,7 +73,7 @@ const nowOf = ({ now, kept, add, least, most, holds }: View): RunsNow => ({
   holds: holds && HOLDS[holds],
 });
 
-export function createRuns({ api, owner, changed, came }: RunsDeps): RunsPart {
+export function createRuns({ api, owner, changed, came, alone, unanswered }: RunsDeps): RunsPart {
   const now = cell<RunsNow | null>();
   let whose: string | null = null;
   let view: View | null = null;
@@ -120,6 +126,8 @@ export function createRuns({ api, owner, changed, came }: RunsDeps): RunsPart {
    * is not the work of this press, but of another window that was faster.
    */
   async function press(
+    /** Another account takes the place of this one, so no deposit may be between a tab and the network meanwhile. */
+    leaves: boolean,
     send: (to: ApiClient, whom: { readonly owner: string; readonly turn: string }, seen: View) => Promise<ApiResult<View>>,
     end: (then: View, was: View) => string | null,
     wrong: (then: View) => { readonly least: Dec; readonly most: Dec } = (then) => then,
@@ -129,7 +137,7 @@ export function createRuns({ api, owner, changed, came }: RunsDeps): RunsPart {
     if (pressing) return { result: 'refused', words: BUSY };
     pressing = true;
     turn++;
-    try {
+    const go = async (): Promise<RunsAnswer> => {
       for (const until = Date.now() + INSIST_MS; ;) {
         const answer = await send(api(), { owner: of, turn: was.turn }, was);
         if (owner.read().address !== of) return { result: 'unanswered', words: NO_ANSWER };
@@ -143,8 +151,15 @@ export function createRuns({ api, owner, changed, came }: RunsDeps): RunsPart {
         }
         if (!lost(answer)) return { result: 'refused', words: NOT_DONE };
         if (Date.now() >= until) return { result: 'unanswered', words: NO_ANSWER };
-        await new Promise((go) => setTimeout(go, INSIST_EVERY_MS));
+        await new Promise((next) => setTimeout(next, INSIST_EVERY_MS));
       }
+    };
+    try {
+      if (!leaves) return await go();
+      const answer = await alone(of, async () =>
+        unanswered(of) ? ({ result: 'refused', words: UNANSWERED_DEPOSIT } satisfies RunsAnswer) : go(),
+      );
+      return answer?.done ?? { result: 'refused', words: HOLDS.money_on_its_way };
     } finally {
       pressing = false;
       look(true);
@@ -172,6 +187,7 @@ export function createRuns({ api, owner, changed, came }: RunsDeps): RunsPart {
     },
     add: (dollars) =>
       press(
+        false,
         (to, whom, { add }) => to.call(PRACTICE_RUNS_ADD, { ...whom, nth: add.nth, dollars }),
         (then, was) =>
           then.turn === was.turn && then.add.nth === was.add.nth + 1 && cmp(sub(then.now.added, was.now.added), dollars) === 0
@@ -181,6 +197,7 @@ export function createRuns({ api, owner, changed, came }: RunsDeps): RunsPart {
       ),
     begin: (dollars: Dec) =>
       press(
+        true,
         (to, whom) => to.call(PRACTICE_RUNS_START, { ...whom, start: dollars }),
         ({ kept, turn: at, now: { start } }, { stands, turn: before }) =>
           at === before || start === null || cmp(start, dollars) !== 0
@@ -189,6 +206,7 @@ export function createRuns({ api, owner, changed, came }: RunsDeps): RunsPart {
       ),
     back: (id) =>
       press(
+        true,
         (to, whom) => to.call(PRACTICE_RUNS_BACK, { ...whom, run: id }),
         ({ stands }) => (stands === id ? 'That account is back, as you left it.' : null),
       ),

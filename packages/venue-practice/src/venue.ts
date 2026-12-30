@@ -140,13 +140,13 @@ import {
   type PlacedOrder,
   type PositionRisk,
 } from './account.js';
-import type { ChainAccounts, WithdrawalEnd } from '@intafaced/venue-sim';
+import type { ChainAccounts, ChainNow, WithdrawalEnd } from '@intafaced/venue-sim';
 import { AccountChange } from './change.js';
 import { coinOf, coinSymbol, COIN_UNIT, isOwnable, tradedAs } from './coins.js';
 import { BorrowedBooks, type BookReads, type Weighed } from './books.js';
 import { AccountCopies, type AddressReads, type Standing, type Took } from './copies.js';
 import { AccountPasts, type PastReads } from './past.js';
-import { PracticeRuns, type RunSeen } from './runs.js';
+import { lands, PracticeRuns, type RunSeen } from './runs.js';
 import { keptOf, toldOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
 import {
   ASSET,
@@ -226,6 +226,8 @@ const PAST_LATE_MS = 900_000;
 const CHART_PATIENCE_MS = 700;
 const HISTORY_POINTS = 400;
 const FIGURES_OLD_AFTER_MS = 60_000;
+/** Our own service waits five seconds for an answer. */
+const CHAIN_PATIENCE_MS = 3_000;
 
 const RANGE_MS: Readonly<Record<UserVenueHistoryRange, number>> = {
   day: DAY_MS,
@@ -349,6 +351,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly lending = `lent:${randomUUID()}`;
   private readonly pasts: AccountPasts | null;
   private readonly runs: PracticeRuns;
+  private chain: ChainNow | null = null;
   private readonly replays: ReplayManager;
   private readonly markListeners = new Set<VenueMarksListener>();
   private readonly pendingMarks = new Map<string, Amount>();
@@ -413,6 +416,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           take: (standing, source, reading) => this.takeCopy(standing, source, reading),
           undo: (no, before) => this.goBack(no, before),
           books: (symbols) => this.withBooks(symbols),
+          coming: (owner) => this.comingTo(owner),
           forget: (no) => this.store.forgetAddress(no),
           paidElsewhere: (owner) => this.store.arrivedElsewhere(owner),
           chart: (no) => this.store.copyChart(no),
@@ -2081,6 +2085,31 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     this.store.keepChainDeposit(no, { ...seen, seenAt: before?.seenAt ?? this.clock(), explorerUrl: null });
   }
 
+  /** Who reads the chain where dollars come in. From then on no other account takes the place of one that a deposit was sent to. */
+  follows(chain: ChainNow): void {
+    this.chain = chain;
+  }
+
+  /**
+   * Asked right before another account takes the place of this person's, with nothing to wait for in between. The chain names the wallet and not the
+   * account, so whatever was sent until now has to reach the one that stands there first. When this ends, what is in a block is on it. True: more is sent.
+   */
+  private async comingTo(owner: string): Promise<boolean> {
+    if (!this.chain) return false;
+    let late: NodeJS.Timeout | undefined;
+    const patience = new Promise<never>((_, refuse) => {
+      late = setTimeout(() => refuse(new Error(`no answer within ${CHAIN_PATIENCE_MS} ms`)), CHAIN_PATIENCE_MS);
+    });
+    try {
+      return await Promise.race([this.chain.comingFrom(owner), patience]);
+    } catch (error) {
+      this.options.warn?.(`an account was not changed, the chain was not read: ${error instanceof Error ? error.message : String(error)}`);
+      return this.refuse('venue_down', 'Nobody can say right now whether a deposit is on its way, so the account stays as it is.');
+    } finally {
+      clearTimeout(late);
+    }
+  }
+
   /** A deposit that takes days, as one over a slow bridge does. It is on its way until `due`, and in no balance before that. */
   expectDeposit(owner: string, { ref, amount, due }: { readonly ref: string; readonly amount: Amount; readonly due: Date }): void {
     const { no } = this.of({ venueId: this.venue.id, owner, subAccount: null });
@@ -2123,7 +2152,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return {
       no,
       traded: used || this.store.hasPast(no),
-      moving: this.store.moving(no),
+      moving: this.store.moving(no) || lands(this.store.landing(no), this.clock().getTime()),
       copy: copy && { ...toldOf(copy.body), past: this.pastTold(no, copy.body.address !== null) },
       before: copy?.before ?? null,
     };
@@ -2206,14 +2235,16 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   async copyAccount(account: UserVenueAccount, wanted: AccountCopyWanted): Promise<AsOf<UserVenueAccountCopy>> {
     const { owner } = this.of(account);
     await this.withBooks(this.copying().marketsRead(owner));
-    return this.asOf(this.copying().copy(owner, wanted));
+    const coming = await this.comingTo(owner);
+    return this.asOf(this.copying().copy(owner, wanted, coming));
   }
 
   async undoCopy(account: UserVenueAccount, undo: AccountCopyUndo): Promise<AsOf<UserVenueAccountCopy>> {
     const { no, owner } = this.of(account);
     const before = this.store.copyOf<KeptCopy>(no)?.before ?? null;
     if (before !== null) await this.withBooks(marketsIn(this.store.aside(before)));
-    return this.asOf(this.copying().undo(owner, undo));
+    const coming = await this.comingTo(owner);
+    return this.asOf(this.copying().undo(owner, undo, coming));
   }
 
   async forgetCopied(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>> {
@@ -2259,7 +2290,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async startRun(account: UserVenueAccount, wanted: PracticeRunStart): Promise<AsOf<UserVenuePracticeRuns>> {
-    return this.asOf(this.runs.start(this.of(account).owner, wanted));
+    const { owner } = this.of(account);
+    const coming = await this.comingTo(owner);
+    return this.asOf(this.runs.start(owner, wanted, coming));
   }
 
   async addToRun(account: UserVenueAccount, wanted: PracticeRunAdd): Promise<AsOf<UserVenuePracticeRuns>> {
@@ -2271,7 +2304,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const to = this.store.keptRuns(owner).find(({ no }) => String(no) === wanted.run);
     // A stop on it must be able to go off from the first moment on.
     if (to) await this.withBooks(marketsIn(this.store.aside(to.no)));
-    return this.asOf(this.runs.back(owner, wanted));
+    const coming = await this.comingTo(owner);
+    return this.asOf(this.runs.back(owner, wanted, coming));
   }
 
   // Isolated ten-minute twin-future replay
