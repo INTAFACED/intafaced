@@ -48,6 +48,8 @@ export interface Moved {
   readonly fee: Leg | null;
   /** What it cost isn't told. `never answered`: nobody knows either whether it left, and the exchange books nothing until it did. */
   readonly unsaid?: 'cost' | 'never answered';
+  /** The wallet paid separately on the network. Its fee is missing, even when the amount delivered is known. */
+  readonly networkFeeUnknown?: true;
   /** A coin bought or sold: what arrived for it, a fee in the same asset paid. Left out: the exchange's row can't be read whole. */
   readonly arrives?: { readonly asset: string; readonly amount: Scaled };
   /** What a coin was traded for, in dollars: its worth at that moment, better than any candle knows it. */
@@ -165,7 +167,8 @@ export interface Cost {
   readonly at: Time;
   readonly network: string;
   readonly asset: string;
-  readonly amount: Dec;
+  /** Null when the network cannot confirm the whole fee. */
+  readonly amount: Dec | null;
   readonly failed: boolean;
 }
 /** Out of Spending into the wallet, as the bank wrote it down. `in`: it was to go on from there to trading, as a deposit of its own. */
@@ -910,12 +913,12 @@ export function movedOf(all: Lists): Moved[] {
       else sent.set(its.value, [i]);
     });
   for (const one of all.costs ?? []) {
-    const fee: Leg = { where: 'wallet', asset: one.asset, amount: of(one.amount), gas: true };
-    const took = { ...fee, amount: -fee.amount };
+    const fee: Leg | null = one.amount === null ? null : { where: 'wallet', asset: one.asset, amount: of(one.amount), gas: true };
+    const took = fee && { ...fee, amount: -fee.amount };
     const lines = sent.get(one.hash) ?? [];
     const i = lines.find((k) => out[k]!.legs.some((leg) => leg.where === 'wallet' && leg.amount < ZERO)) ?? lines[0];
     if (i !== undefined) {
-      out[i] = { ...out[i]!, legs: [...out[i]!.legs, took], fee };
+      out[i] = took ? { ...out[i]!, legs: [...out[i]!.legs, took], fee } : { ...out[i]!, networkFeeUnknown: true };
       continue;
     }
     out.push({
@@ -928,9 +931,10 @@ export function movedOf(all: Lists): Moved[] {
       words: 'Network fee',
       more: one.failed ? 'For a transaction that didn’t go through' : 'For a transaction of your wallet',
       asset: one.asset,
-      amount: str(took.amount),
+      amount: took ? str(took.amount) : null,
       where: 'wallet',
-      legs: [took],
+      legs: took ? [took] : [],
+      ...(!took ? { networkFeeUnknown: true as const } : {}),
       fee,
       on: one.network,
       proof: { words: `On ${one.network}`, value: one.hash, link: null },
