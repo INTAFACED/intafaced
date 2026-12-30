@@ -1,7 +1,0 @@
-const ph = await open('phone');
-await ph.page.getByRole('button',{name:'Allow trading'}).click({timeout:5000});
-await new Promise(r=>setTimeout(r,8000));
-await ph.draws(30);
-await ph.snap('phone-fee-step');
-print((await ph.page.locator('body').innerText()).split('Look once').pop().slice(0,900));
-print((await ph.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-4));
