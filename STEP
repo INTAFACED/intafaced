@@ -48,12 +48,20 @@ globalThis.weekly=async(pg,amount)=>{
   await pg.getByRole('button',{name:/^Review/}).first().click(); await pg.waitForTimeout(8000);
   const s=await dlg(pg); return s.slice(s.lastIndexOf('Buy ETH for'));
 };
+await openForm(page,'At a price');
+await page.locator('input:visible').nth(4).fill('0.1'); await page.locator('input:visible').last().fill('1900');
+await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(8000);
+let s=await dlg(page); print('LAPTOP review', s.slice(s.lastIndexOf('Sell 0.1'),s.lastIndexOf('Sell 0.1')+80), await page.getByRole('button',{name:/^Hold to/}).count());
 const p=ph.page;
-const b=p.getByRole('button',{name:/^Hold to/}).first(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(25000);
-print('PHONE', (await dlg(p)).slice(-500));
-const l=page.getByRole('button',{name:/^Hold to/}).first();
-print('laptop holds',await l.count());
-await l.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(20000);
-let s=await dlg(page); print('LAPTOP', s.slice(s.lastIndexOf('Sell 0.2')));
-await t.snap('laptop-second');
-const w=await permits(page); print(w.slice(w.indexOf('Orders'),w.indexOf('Orders')+400));
+await p.goto(new URL('/markets',p.url()).href); await p.waitForTimeout(2000);
+await p.goto(new URL('/coin/ETH',p.url()).href); await p.waitForTimeout(7000);
+if(await p.locator('[role=dialog][aria-label="Sell Ethereum"]').count()===0){ await p.getByRole('button',{name:/^Sell$/}).last().click(); await p.waitForTimeout(3000); }
+const sh2=p.locator('[role=dialog][aria-label="Sell Ethereum"]').last();
+await sh2.getByRole('button',{name:'From my wallet'}).click(); await p.waitForTimeout(2000);
+await sh2.getByRole('button',{name:'At a price',exact:true}).click(); await p.waitForTimeout(1500);
+await sh2.getByRole('textbox').first().fill('0.1'); await sh2.getByRole('textbox').last().fill('1950'); await p.waitForTimeout(1000);
+await sh2.getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(8000);
+const b=p.getByRole('button',{name:/^Hold to/}).first(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(20000);
+s=await dlg(p); print('PHONE', s.slice(s.lastIndexOf('Sell 0.1'),s.lastIndexOf('Sell 0.1')+200));
+s=await dlg(page); print('LAPTOP before hold', s.slice(s.lastIndexOf('Sell 0.1')).slice(-500), await page.getByRole('button',{name:/^Hold to/}).count());
+await t.snap('laptop-before');
