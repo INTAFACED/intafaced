@@ -1,6 +1,3 @@
 const q = globalThis.q;
-const f = q.locator('input[aria-label^="A friend"]');
-for (const c of ['11','22','33']) { await f.fill('0x'+c.repeat(20)); await q.getByRole('button',{name:'Add',exact:true}).first().dispatchEvent('click'); await q.waitForTimeout(1200); }
-await q.getByRole('button',{name:'Look at it once more'}).dispatchEvent('click'); await q.waitForTimeout(6000);
-print((await q.locator('body').innerText()).replace(/\s+/g,' ').split('Activity').slice(-1)[0].slice(-900));
-print((await q.locator('button:visible').evaluateAll(a=>a.map(b=>(b.innerText||b.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim()).filter(Boolean))).slice(-8));
+print(q.url()); print((await q.locator('body').innerText()).replace(/\s+/g,' ').slice(-900));
+await q.screenshot({path:'/tmp/w207/gh/q-now.png'});
