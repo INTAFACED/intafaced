@@ -1,0 +1,8 @@
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0, 1800));
+await t.snap('home');
+await page.getByRole('button', { name: /search/i }).first().click().catch(e=>print(e.message.slice(0,100)));
+await page.keyboard.type('ethereum'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+print((await page.locator('body').innerText()).slice(0, 2500));
+await t.snap('eth');
