@@ -1,11 +1,10 @@
 const saved = Date.now() - 6 * 3600e3;
-globalThis.hits = 0;
-const hold = async (p) => p.route('**/chart-candles*', async (route) => { const r = await route.fetch(); const j = await r.json(); globalThis.hits++; j.value = j.value.filter((c) => Date.parse(c.openAt) <= saved); j.asOf = new Date(saved).toISOString(); j.catchingUp = true; await route.fulfill({ response: r, json: j }); });
-await hold(page);
-await page.goto(new URL('/trade/futures?symbol=SUI-PERP', page.url()).href);
+globalThis.hits = []; 
+await page.route(/candles/, async (route) => { const r = await route.fetch(); const j = await r.json(); globalThis.hits.push(new URL(route.request().url()).pathname); if (Array.isArray(j.value)) { j.value = j.value.filter((c) => Date.parse(c.openAt) <= saved); j.asOf = new Date(saved).toISOString(); j.catchingUp = true; } await route.fulfill({ response: r, json: j }); });
+await page.goto(new URL('/trade/futures?symbol=APT-PERP', page.url()).href);
 await page.waitForTimeout(12000);
-print('hits', globalThis.hits);
-print(await t.snap('held-laptop'));
+print('hits', globalThis.hits.length, [...new Set(globalThis.hits)]);
+print(await t.snap('held2-laptop'));
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 await page.waitForTimeout(12000);
-print(await t.snap('held-laptop-after'));
+print(await t.snap('held2-laptop-after'));
