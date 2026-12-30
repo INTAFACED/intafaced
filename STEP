@@ -1,8 +1,8 @@
-const q = await home('laptop'); const pg = q.page;
-const wait = (Date.UTC(2026,11,30,13,20,30) - Date.now());
-if (wait > 0) await pg.waitForTimeout(Math.min(wait, 440000));
+const q = await browser('laptop'); const pg = q.page;
+print(String(await kit.clock(new Date(Date.now() + 62*60000).toISOString())));
+await pg.waitForTimeout(90000);
 globalThis.seenViews = [];
-await pg.goto('https://app.local-test.invalid/money'); await pg.waitForTimeout(9000);
-const j = JSON.parse(globalThis.seenViews.at(-1)); print(new Date(j.asOf*1000).toISOString(), j.balances.map(b=>[b.wallet,b.account,b.allowedForOrders,b.neededForOrders,b.allowedForPlans,b.neededForPlans]), j.orders.map(o=>[o.kind,o.state,o.settled,o.fill?.sold,o.fill?.bought]), j.plans.map(p=>[p.kind,p.state,p.partsFilled,p.stillTakes,p.note,p.parts.filter(x=>x.state!=='upcoming').map(x=>[x.number,x.state,x.fill])]));
-let s = await pg.locator('body').innerText(); print(s.slice(s.indexOf('From your wallet'), s.indexOf('What trading costs')));
-await q.snap('money-after-repeat');
+await pg.goto('https://app.local-test.invalid/money'); await pg.waitForTimeout(12000);
+const j = globalThis.seenViews.length ? JSON.parse(globalThis.seenViews.at(-1)) : null;
+if (j) print(new Date(j.asOf*1000).toISOString(), j.balances.map(b=>[b.wallet,b.allowedForOrders,b.allowedForPlans,b.neededForPlans]), j.plans.map(p=>[p.kind,p.state,p.partsFilled,p.stillTakes,p.note,p.parts.filter(x=>x.state!=='upcoming').map(x=>[x.number,x.state,x.fill?.sold,x.fill?.bought])]));
+let s = await pg.locator('body').innerText(); print(s.slice(0,200), s.slice(s.indexOf('From your wallet'), s.indexOf('What trading costs')));
