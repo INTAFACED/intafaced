@@ -16,6 +16,25 @@ const search = async (words) => { await page.keyboard.press('Control+k'); const 
 const options = async () => (await page.getByRole('option').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
 const esc = async () => { for (let i = 0; i < 4 && (await page.getByRole('dialog').filter({ visible: true }).count()); i++) { await page.keyboard.press('Escape'); await kit.wait(400); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-print((await page.getByRole('dialog').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').slice(0, 700)));
-print((await page.getByRole('button').filter({ visible: true, hasText: /allow|agree|review/i }).allInnerTexts()));
-await t.snap('perm');
+// Runs `act` while an independent watcher moves the made-up mark on the first partial fill (cross), then above the entry once a stop sold (back).
+const mark = (price) => fetch(EX + '/test/set-mark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'SOL-PERP', price }) });
+const crossing = async ({ act, cross, back, side = 'sell', most = 40000 }) => {
+  const t0 = Date.now(), seen = []; let phase = 0, done = false, last = '';
+  const watch = (async () => { while (!done || Date.now() - t0 < 1000) { if (Date.now() - t0 > most) break;
+    const at = Date.now() - t0; const [p, o] = await Promise.all([ask('/positions'), ask('/open-orders')]);
+    const line = `pos ${p[0]?.size ?? 0} | ` + o.map((x) => `${x.reduceOnly ? x.trigger.role + (x.waitsForEntry ? ' waits' : ' ' + x.trigger.state) : 'entry'} ${x.remaining}${x.reduceOnly ? '' : ' filled ' + x.filled}`).join(', ');
+    if (line !== last) seen.push(`+${at} ms ${line}`); last = line;
+    const entry = o.find((x) => !x.reduceOnly);
+    if (phase === 0 && p[0] && entry) { phase = 1; await mark(cross); seen.push(`+${Date.now() - t0} ms mark ${cross}`); }
+    else if (phase === 1 && entry && u(entry.filled) > u(p[0]?.size ?? '0')) { phase = 2; await mark(back); seen.push(`+${Date.now() - t0} ms mark ${back}`); }
+    else await kit.wait(8); } })();
+  const got = await act().catch((e) => 'ERR ' + e.message); done = true; await watch; return { got, seen };
+};
+const receipt = async () => (await page.getByRole('dialog').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').slice(0, 700));
+const reconcile = async () => { const st = await state(); let c = u('10000'), fees = 0n; const M = 10n ** 12n;
+  for (const x of st.fills) { const n = u(x.price) * u(x.amount) / D; const v = n * (x.role === 'maker' ? 15n : 45n) / 100000n / M * M; const b = u(x.builderFee); if (u(x.venueFee) !== v) print('FEE DIFFERS', drop(x), s(v)); c += (x.side === 'sell' ? n : -n) - v - b; fees += v + b; }
+  const net = st.fills.reduce((n, x) => n + (x.side === 'buy' ? 1n : -1n) * u(x.amount), 0n);
+  print('RECONCILE fills', st.fills.length, 'net size', s(net), 'fees', s(fees), 'by hand', s(c), 'exchange free', st.free, 'equity', st.summary.equity ?? st.summary.accountValue ?? '?', 'positions', st.positions.length, 'orders', st.orders.length, 'funding', st.funding.length); return st; };
+await page.getByRole('button', { name: /^Allow trading/ }).filter({ visible: true }).click(); await kit.wait(4000);
+const r = await crossing({ cross: '150.01', back: '151', act: () => t.long('SOL', 180000, { limit: 150.03, stop: 150.01, leverage: 20 }) });
+print(r.got); r.seen.forEach((x) => print(x)); print('receipt', await receipt()); await t.snap('after-cross'); await reconcile();
