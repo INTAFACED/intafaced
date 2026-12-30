@@ -145,6 +145,8 @@ export function comeAlong(): void {
   const at: Visit = isNew ? { room: 'desk' } : onPhone ? { room: 'markets' } : visitAt(location),
     is = productOf(at);
   void (at.room === 'door' ? behindDoor(is) : bring(is)).catch(() => undefined);
+  // A direct desktop Home visit can bring Search alongside the page. Never make the page wait for it.
+  if (is === 'home' && at.room === 'home' && !thinLine()) void import('./ui/glass/found').catch(() => undefined);
 }
 
 /** On Home a digit belongs to the amount that is open, never to the size of the page. Ignore hidden Activity subtrees. */

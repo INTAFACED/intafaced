@@ -4,6 +4,7 @@ import { cmp, div, isDec, isZero, mul, round, sub, toStep } from '../../base/dec
 import type { Dec, Market, MarketId, Refused } from '../../plug.ts';
 import type { Every, FromWallet, Sum, WalletAsk, WalletNow, WalletOrder, WalletProblem, WalletWay } from '../../plug/from-wallet.ts';
 import { useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import { walletHas, type WalletHas } from '../columns/can.ts';
 import { useKept } from '../columns/kept.ts';
 import { plainly } from '../columns/number.ts';
 import { AT_FIRST, WAYS } from './ways.ts';
@@ -15,11 +16,12 @@ export function useTradesFromWallet(symbol: string | undefined): FromWallet | nu
     now = useKnown(it?.now);
   return it && here && symbol && now?.coins.includes(symbol) ? it : null;
 }
-/** What of a coin lies in the wallet that trades it. Null: none, or nobody could read it. */
-export function useWalletHas(symbol: string | undefined): Dec | null {
-  const it = useTradesFromWallet(symbol),
-    has = useKnown(it?.now)?.have[symbol ?? ''];
-  return has !== undefined && cmp(has, '0') > 0 ? has : null;
+/** What of a coin lies in the wallet that trades it, or why nobody can say that. */
+export function useWalletHas(symbol: string | undefined): WalletHas {
+  const plug = usePlug();
+  useKnown(plug.fromWallet?.here);
+  useKnown(plug.fromWallet?.now);
+  return symbol === undefined ? { is: 'none' } : walletHas(plug, symbol);
 }
 /** What is theirs in it. Nothing: it isn't here, or nobody could read it. */
 export const useWalletOrders = (): readonly WalletOrder[] => useKnown(usePlug().fromWallet?.items) ?? [];
@@ -66,7 +68,9 @@ export function useWalletForm(it: FromWallet, { coin, side, amount, price: first
     offered = useKept([way, side, m?.id, !!mark], () => away(mark, m, way === 'stop' ? -10 : buys ? -3 : 3)),
     priceText = typedPrice[way] ?? offered,
     price = good(priceText),
-    give = part && have ? round(mul(have, part, 'floor'), buys ? 2 : 8, 'floor') : good(text);
+    typed = part && have ? round(mul(have, part, 'floor'), buys ? 2 : 8, 'floor') : good(text),
+    /** All of a coin is all of it: what stands in the form ends after eight digits, and the rest of them would stay behind in the wallet. */
+    give = !buys && have && typed && cmp(typed, round(have, 8, 'floor')) === 0 ? have : typed;
   const ask: WalletAsk | null =
     !give || cmp(give, '0') <= 0
       ? null
@@ -190,6 +194,16 @@ export function useWalletForm(it: FromWallet, { coin, side, amount, price: first
   };
 }
 export type WalletForm = ReturnType<typeof useWalletForm>;
+/** "Base": said beside the amount in their wallet once that wallet also trades on a network which this amount doesn't count. Otherwise null. */
+export function useCountedOn(): string | null {
+  const plug = usePlug(),
+    it = plug.fromWallet,
+    here = useKnown(it?.here),
+    now = useKnown(it?.now),
+    on = useKnown(plug.money?.places)?.find((x) => x.where === 'wallet')?.on;
+  if (!here || !on?.length || !now?.network || on.includes(now.network) || !Object.values(now.have).some((x) => !isZero(x))) return null;
+  return on.length > 2 ? `${on.length} other networks` : on.join(' and ');
+}
 /** What the wallet has of it, for the line over the button. */
 export const haveWords = (now: WalletNow | null, asset: string, words: (x: Sum) => string): string | null => {
   const amount = now?.wallet === 'ready' ? now.have[asset] : undefined;

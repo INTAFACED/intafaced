@@ -7,7 +7,7 @@ import { transact, type Db } from './db.js';
 import { hashOf, idFrom, nonceOf, ownId } from './ids.js';
 import { sumOf, toUnits } from './money.js';
 import { signedBy } from './network.js';
-import { nameChanged, otherPerson, payee, remember, somebody, walletOf, type Row, type Who } from './people.js';
+import { askee, nameChanged, otherPerson, payee, remember, walletOf, type Row, type Who } from './people.js';
 import { onePersonAtATime, seenNow, withMoney } from './purse.js';
 import { paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
 import { billOf, DAY_MS, MOST_REMINDERS, nextReminder, paymentOf, type BillRow } from './views.js';
@@ -273,7 +273,7 @@ const payBefore = (app: App, days: number): bigint => {
 export async function createAsk(
   app: App,
   who: Who,
-  input: { id: string; of: string; amount: string; note: string; payWithinDays: number },
+  input: { id: string; of: string; amount: string; note: string; payWithinDays: number; sawChange?: string | undefined },
 ): Promise<Payment> {
   const me = await walletOf(app, who);
   const [units, hash] = [positive(input.amount), hashOf(['ask', input.of, input.amount, input.note, input.payWithinDays])];
@@ -282,7 +282,7 @@ export async function createAsk(
     return madeBefore(row, hash);
   };
   if (!(await known(app.sql))) {
-    const { row: from } = await somebody(app, who, input.of);
+    const from = await askee(app, who, { typed: input.of, saw: input.sawChange });
     await transact(app.sql, async (tx) => {
       await onePersonAtATime(tx, who.id);
       if (await known(tx)) return;
@@ -320,13 +320,15 @@ export async function createBill(
     title: string;
     total: string;
     includeMe: boolean;
-    shares: readonly { of: string; amount?: string | undefined }[];
+    shares: readonly { of: string; amount?: string | undefined; sawChange?: string | undefined }[];
     payWithinDays: number;
   },
 ): Promise<Bill> {
   const me = await walletOf(app, who);
   const total = positive(input.total);
-  const hash = hashOf(['bill', input.title, input.total, input.includeMe, input.shares, input.payWithinDays]);
+  // What they saw of a name is no part of what they asked for.
+  const shares = input.shares.map(({ of, amount }) => (amount === undefined ? { of } : { of, amount }));
+  const hash = hashOf(['bill', input.title, input.total, input.includeMe, shares, input.payWithinDays]);
   const bill = ownId(who.id, input.id);
   const known = async (db: Db) => {
     const [row] = await db<BillRow[]>`SELECT * FROM bills WHERE given = ${input.id} AND owner = ${who.id}`;
@@ -340,8 +342,8 @@ export async function createBill(
   );
   if ('no' in split) throw new Refusal('personal_pay.shares_do_not_add_up', split.no);
   const people: Wallet[] = [];
-  for (const { of } of input.shares) {
-    const { row } = await somebody(app, who, of);
+  for (const { of, sawChange } of input.shares) {
+    const row = await askee(app, who, { typed: of, saw: sawChange });
     if (people.some((p) => p.user_id === row.user_id)) throw new Refusal('personal_pay.person_twice', `${row.handle} stands in it twice.`);
     people.push(row);
   }

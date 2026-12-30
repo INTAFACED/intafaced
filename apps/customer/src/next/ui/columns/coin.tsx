@@ -1,6 +1,6 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
 import { useWalletHas } from '../from-wallet/form.ts';
-import { onlyThere, waitsWell } from '../from-wallet/words.ts';
+import { waitsWell, walletSays } from '../from-wallet/words.ts';
 import { makes } from './cents.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
@@ -145,7 +145,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     // Somebody nobody knows yet has nothing here, and no line is needed to say so.
     stranger = useKnown(plug.who)?.as === 'visitor',
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === a.symbol),
-    inOwn = useWalletHas(a.symbol),
+    inOwn = walletSays(useWalletHas(a.symbol), a.symbol, !!a.own),
     p = positionsWithExits(useLive(plug.positions))?.find((x) => a.markets.includes(x.market)),
     m = useMarket(p?.market ?? a.main),
     own = useMarket(a.main),
@@ -435,9 +435,8 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             none={
               unread
                 ? notKnownOf(unread)
-                : inOwn
-                  ? onlyThere(inOwn, a.symbol)
-                  : `You have no ${a.name ?? a.symbol}.${a.own ? ` Buy some${a.future ? ', or trade its price' : ''}.` : a.future ? ' You can trade its price.' : ''}`
+                : (inOwn ??
+                  `You have no ${a.name ?? a.symbol}.${a.own ? ` Buy some${a.future ? ', or trade its price' : ''}.` : a.future ? ' You can trade its price.' : ''}`)
             }
           />
         </>

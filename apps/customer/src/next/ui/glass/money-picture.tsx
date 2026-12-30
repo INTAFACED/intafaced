@@ -36,6 +36,7 @@ import { short } from '../columns/outcome.ts';
 import type { End } from './money-lines.ts';
 import { Routes } from './money-routes.tsx';
 import { Dot, Title, Track } from './parts.tsx';
+import { useCountedOn } from '../from-wallet/form.ts';
 import { usePay } from '../pay/here.ts';
 import { PeopleByName } from '../pay/between.tsx';
 import { Pane } from './pool.tsx';
@@ -454,9 +455,16 @@ function Held({
 /** What a person owns by themselves. */
 function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
   const plug = usePlug(),
-    coins = useLying(plug, 'wallet');
+    coins = useLying(plug, 'wallet'),
+    on = useCountedOn();
   return (
-    <Vessel where="wallet" p={p} plan={plan} lit={lit} more={p ? (p.keptBy === 'Only you' ? 'Only you have the key' : p.keptBy) : ''}>
+    <Vessel
+      where="wallet"
+      p={p}
+      plan={plan}
+      lit={lit}
+      more={p ? `${p.keptBy === 'Only you' ? 'Only you have the key' : p.keptBy}${on ? `, on ${on}` : ''}` : ''}
+    >
       <div className="v-coins list">
         {coins.map((x) => (
           <Coin key={x.asset} asset={x.asset} where="wallet" size={x.size} />

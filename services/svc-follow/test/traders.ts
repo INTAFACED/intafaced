@@ -47,6 +47,8 @@ interface Habit {
 }
 
 const DAYS = 95;
+/** At most twenty times their money, and half of a twentieth has to stand behind it. */
+const STEPS: MarketReading['steps'] = [{ from: '0', mostLeverage: '20', keep: '0.025', less: '0' }];
 /** A trader with a habit in prices that wander. They know now and then where the price goes, which is what makes them worth following or not. */
 export function trader(habit: Habit): Past {
   const roll = dice(habit.seed);
@@ -98,14 +100,14 @@ export function trader(habit: Habit): Past {
       });
     };
     put(hour, long ? 'buy' : 'sell', 0n);
-    if (out >= hours) {
-      held = [{ coin, size: text(long ? size : -size) }];
-      break;
-    }
-    for (let paid = hour + 1; paid <= out; paid += 1) {
+    for (let paid = hour + 1; paid <= Math.min(out, hours); paid += 1) {
       const amount = -mul(mul(long ? size : -size, at(coin, paid)), $('0.0000125'));
       funding.push({ coin, size: text(long ? size : -size), amount: text(amount), atMs: start + paid * HOUR_MS + 40, hours: 1 });
       add(start + paid * HOUR_MS, amount);
+    }
+    if (out >= hours) {
+      held = [{ coin, size: text(long ? size : -size) }];
+      break;
     }
     put(out, long ? 'sell' : 'buy', long ? size : -size);
     add(start + out * HOUR_MS, mul(long ? size : -size, at(coin, out) - price));
@@ -127,10 +129,27 @@ export function trader(habit: Habit): Past {
   });
   const known = <T extends { readonly atMs: number }>(rows: readonly T[]): T[] => rows.filter(({ atMs }) => atMs >= (knownFrom ?? 0));
   return {
-    reading: { knownFromMs: knownFrom, role: 'account', fills: known(fills), open: held, funding: known(funding), worth, moves: [] },
+    reading: {
+      knownFromMs: knownFrom,
+      role: 'account',
+      others: 0,
+      fills: known(fills),
+      open: held,
+      openAtMs: UNTIL,
+      funding: known(funding),
+      worth,
+      moves: [],
+    },
     markets: [
-      ...habit.markets.map(({ coin, lotDecimals, gapBps }) => ({ coin, lotDecimals, exchangeFeeBps: '4.5', gapBps })),
-      ...(habit.elsewhere ? [{ coin: 'xyz:GOLD', lotDecimals: 2, exchangeFeeBps: null, gapBps: null }] : []),
+      ...habit.markets.map(({ coin, lotDecimals, gapBps }) => ({
+        coin,
+        lotDecimals,
+        exchangeFeeBps: '4.5',
+        gapBps,
+        gone: false,
+        steps: STEPS,
+      })),
+      ...(habit.elsewhere ? [{ coin: 'xyz:GOLD', lotDecimals: 2, exchangeFeeBps: null, gapBps: null, gone: false, steps: STEPS }] : []),
     ],
     bars: (coin, { barMs, startMs, endMs }) => {
       const priceAt = (ms: number): Amount => {
@@ -149,7 +168,7 @@ export function trader(habit: Habit): Past {
 }
 
 /** Holds for days, is right a little more often than not, and made part of it where nobody can follow. */
-export const holder = (seed = 422): Past =>
+export const holder = (seed = 420): Past =>
   trader({
     seed,
     worth: 200_000,

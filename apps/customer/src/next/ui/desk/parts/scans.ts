@@ -4,12 +4,14 @@
  */
 import { useMemo } from 'react';
 import { isRecord } from '@intafaced/contracts/guards';
+import { cmp } from '../../../base/dec';
 import type { Place } from '../../../base/command';
 import type { Dec, Market, Plug } from '../../../plug';
 import { groups, ids, type Id } from '../boxes/layout';
 import type { Store } from '../boxes/store';
 import { compact, pct, usePlug, useStored, val } from '../core';
-import { SORTS, SPANS, type Row, type Sort, type Span } from './scanner-rules';
+import { chartSettings, type ScanChart } from './scan-charts';
+import { marked, sorted, SORTS, SPANS, type Row, type Sort, type Span } from './scanner-rules';
 
 export const GROUPS: Record<Market['group'], string> = {
   crypto: 'Crypto',
@@ -51,6 +53,7 @@ export interface Scan {
   id: string;
   name: string;
   set: Settled;
+  charts?: readonly ScanChart[];
 }
 
 const oneOf = <T>(all: readonly T[], v: unknown, first: T): T => (all.includes(v as T) ? (v as T) : first);
@@ -215,6 +218,23 @@ export function matchOf(row: Row, when: readonly Condition[]): 'yes' | 'no' | 'u
   }
   return unknown ? 'unknown' : 'yes';
 }
+/** Search must rank the same listings as the scanner, before the scanner holds rows under a pointer. */
+export function scanPool(
+  every: readonly Row[],
+  { which, floor }: Pick<Settled, 'which' | 'floor'>,
+  mine: { has(id: string): boolean } | null,
+) {
+  return marked(
+    mine
+      ? every.filter((row) => mine.has(row.id))
+      : every.filter(
+          (row) => (which === 'all' || row.m.group === which) && (!floor || (row.volume != null && cmp(row.volume, String(floor)) >= 0)),
+        ),
+  );
+}
+export function matching(pool: readonly Row[], { when, sort, up }: Settled) {
+  return sorted(when.length ? pool.filter((row) => matchOf(row, when) === 'yes') : pool, sort, up);
+}
 /** The whole reason in one line, for a title and for whoever listens. */
 export function reasonWords(row: Row, when: readonly Condition[], span: Span): string {
   const is = matchOf(row, when),
@@ -272,7 +292,8 @@ export function scansOf(raw: unknown): readonly Scan[] {
     const name = nameOf(one['name']);
     if (!name || seen.has(one['id'])) return [];
     seen.add(one['id']);
-    return [{ id: one['id'], name, set: settled(one['set']) }];
+    const charts = chartSettings(one['charts']);
+    return [{ id: one['id'], name, set: settled(one['set']), ...(charts ? { charts } : {}) }];
   });
 }
 /** Where this browser refused to keep the last change. What the page holds then counts, and not what still stands in the browser. */
@@ -330,12 +351,17 @@ export function showScan(store: Pick<Store, 'read' | 'set1' | 'show' | 'fill' | 
  * The scans as Search lists them. Two of one name lead with what tells them apart; the same one saved twice stands there once. `newest` is read again at the
  * press: another tab may have changed or removed it, and somebody else may be signed in.
  */
-export function scanPlaces(newest: () => readonly Scan[], open: (scan: Scan) => void, gone: () => void): Place[] {
+export function scanPlaces(
+  newest: () => readonly Scan[],
+  open: (scan: Scan) => void,
+  gone: () => void,
+  charts?: (scan: Scan, note: string) => Place,
+): Place[] {
   const all = newest(),
     named = (one: Scan): readonly Scan[] => all.filter((x) => x.name.toLowerCase() === one.name.toLowerCase());
   return all.flatMap((one): Place[] => {
     const twins = named(one);
-    if (twins.find((x) => alike(x.set, one.set)) !== one) return [];
+    if (twins.find((x) => alike(x.set, one.set) && JSON.stringify(x.charts) === JSON.stringify(one.charts)) !== one) return [];
     const { all: every, main } = wordsOf(one.set),
       others = twins.filter((x) => x !== one).map((x) => wordsOf(x.set).all),
       apart = every.filter((word) => !others.every((x) => x.includes(word))),
@@ -352,6 +378,7 @@ export function scanPlaces(newest: () => readonly Scan[], open: (scan: Scan) => 
           else gone();
         },
       },
+      ...(charts && one.charts ? [charts(one, note)] : []),
     ];
   });
 }

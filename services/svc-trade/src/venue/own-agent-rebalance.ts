@@ -201,10 +201,11 @@ export class OwnAgentRebalance {
     return r;
   }
 
+  /** `mayGoOn`: asked before each order, and once it says no none of the rest is sent. */
   async approve(
     principal: Principal,
     agentIdRaw: string,
-    proposalIdRaw: string,
+    { proposalId: proposalIdRaw, mayGoOn }: { readonly proposalId: string; readonly mayGoOn?: () => Promise<boolean> },
   ): Promise<{ proposal: RebalanceView; orders: readonly OwnAgentOrderView[] }> {
     const room = await this.deps.trading.rebalanceRoom(principal, agentIdRaw);
     let r = await this.own(principal, room.agentId, proposalIdRaw);
@@ -227,6 +228,7 @@ export class OwnAgentRebalance {
     }
     const placed: OwnAgentOrderView[] = [];
     for (const o of r.orders) {
+      if (mayGoOn && !(await mayGoOn())) break;
       placed.push(
         await this.deps.trading.place(principal, room.agentId, {
           orderId: o.orderId,
@@ -238,6 +240,12 @@ export class OwnAgentRebalance {
       );
     }
     return { proposal: { ...r, test: isTestVenue(room.venue.venue) }, orders: placed };
+  }
+
+  /** The orders of a proposal that was approved. None: it was not, or there is no such proposal. */
+  async approvedOrders(userId: string, proposalId: string): Promise<readonly string[]> {
+    const r = await this.deps.store.find(userId, proposalId);
+    return r?.status === 'approved' ? r.orders.map((o) => o.orderId) : [];
   }
 
   async reject(principal: Principal, agentIdRaw: string, proposalIdRaw: string): Promise<RebalanceView> {

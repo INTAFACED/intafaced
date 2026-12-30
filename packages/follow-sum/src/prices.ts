@@ -2,6 +2,7 @@ import { abs, div, max, min, mul, SCALE, ZERO, type Amount } from '@intafaced/le
 import type { Bar, Bars, PriceAs } from './types.js';
 
 const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
 /** Where the last row stands that opened at or before a moment. Below zero: none did. */
 function indexAt(rows: readonly Bar[], atMs: number): number {
   let [low, high] = [0, rows.length];
@@ -14,22 +15,24 @@ function indexAt(rows: readonly Bar[], atMs: number): number {
 }
 const at = (rows: readonly Bar[], atMs: number): Bar | undefined => rows[indexAt(rows, atMs)];
 
-/** The whole root below it. */
-export function root(value: bigint): bigint {
-  if (value < 2n) return value;
-  let guess = 1n << BigInt((value.toString(2).length + 1) >> 1);
-  for (;;) {
-    const next = (guess + value / guess) >> 1n;
-    if (next >= guess) return guess;
-    guess = next;
-  }
-}
-
 /** A price that was known at a moment: the end of a bar. */
 export interface Last {
   readonly endMs: number;
   readonly close: Amount;
 }
+
+interface Range {
+  readonly low: Amount;
+  readonly high: Amount;
+}
+interface Between extends Range {
+  readonly sure: Range | null;
+}
+const rangeOf = (bars: readonly Bar[]): Range => ({
+  low: bars.map(({ low }) => low).reduce(min),
+  high: bars.map(({ high }) => high).reduce(max),
+});
+const rangeOrNone = (bars: readonly Bar[]): Range | null => (bars.length === 0 ? null : rangeOf(bars));
 
 export interface Priced {
   readonly price: Amount;
@@ -49,6 +52,7 @@ interface Asked {
 export class Prices {
   private readonly lengths: readonly Bars[];
   private readonly kept = new Map<number, Last | null>();
+  private readonly hours = new Map<number, Between | null>();
 
   constructor(bars: readonly Bars[]) {
     this.lengths = [...bars].sort((a, b) => a.barMs - b.barMs);
@@ -69,8 +73,21 @@ export class Prices {
     return newest;
   }
 
-  /** The lowest and the highest price of a time, from the shortest bars that reach over all of it. Null: no bars do. */
-  between(fromMs: number, untilMs: number): { readonly low: Amount; readonly high: Amount } | null {
+  /**
+   * The lowest and the highest price of a time, from the shortest bars that reach over all of it. Null: no bars do. The first and the last bar may
+   * reach over its ends, so the price was perhaps never there within it: `sure` tells only of the bars that lie inside.
+   */
+  between(fromMs: number, untilMs: number): Between | null {
+    // Every run over the same tape looks at the same full hours.
+    if (untilMs - fromMs !== HOUR_MS || fromMs % HOUR_MS !== 0) return this.lookBetween(fromMs, untilMs);
+    const known = this.hours.get(fromMs);
+    if (known !== undefined) return known;
+    const found = this.lookBetween(fromMs, untilMs);
+    this.hours.set(fromMs, found);
+    return found;
+  }
+
+  private lookBetween(fromMs: number, untilMs: number): Between | null {
     for (const { barMs, rows } of this.lengths) {
       const inside: Bar[] = [];
       let reachedMs = fromMs;
@@ -81,7 +98,7 @@ export class Prices {
         reachedMs = bar.openMs + barMs;
       }
       if (inside.length > 0 && reachedMs >= untilMs)
-        return { low: inside.map(({ low }) => low).reduce(min), high: inside.map(({ high }) => high).reduce(max) };
+        return { ...rangeOf(inside), sure: rangeOrNone(inside.filter(({ openMs }) => openMs >= fromMs && openMs + barMs <= untilMs)) };
     }
     return null;
   }
@@ -90,11 +107,13 @@ export class Prices {
    * What somebody got who came `delayMs` after a trade at `price`.
    *
    * Of the past only bars are left: a minute for the last days, an hour for months ago. Two prices around the moment are known, and between two
-   * known prices the most likely one lies on the line between them. `bad` moves that against the follower by what the market usually moves in so much
-   * time: half of the bar's own height, times the root of the part of it that passed.
+   * known prices the most likely one lies on the line between them. `bad` and `good` are the ends of the bar itself: whichever way the price took
+   * inside it, theirs lies between the two. What a market "usually" moves in ten seconds is no end, because traders trade when it moves.
    */
-  after({ price, side, tradedMs, delayMs, as }: Asked): Priced {
+  after({ price, side, tradedMs, delayMs, as: asked }: Asked): Priced {
     const whenMs = tradedMs + delayMs;
+    // At the same moment it is the same price.
+    const as = delayMs === 0 ? 'theirs' : asked;
     for (const { barMs, rows } of this.lengths) {
       const bar = at(rows, whenMs);
       if (!bar || bar.openMs + barMs <= whenMs) continue;
@@ -104,12 +123,7 @@ export class Prices {
       const endMs = bar.openMs + barMs;
       const likely = from + ((bar.close - from) * BigInt(whenMs - fromMs)) / BigInt(endMs - fromMs);
       if (as === 'likely') return { price: likely, barMs };
-      const passed = root((BigInt(Math.min(delayMs, barMs)) * SCALE * SCALE) / BigInt(barMs));
-      const usual = mul((bar.high - bar.low) / 2n, passed, 'ceil');
-      return {
-        price: side === 'buy' ? max(likely, min(likely + usual, bar.high)) : min(likely, max(likely - usual, bar.low)),
-        barMs,
-      };
+      return { price: (as === 'bad') === (side === 'buy') ? max(likely, bar.high) : min(likely, bar.low), barMs };
     }
     return { price, barMs: 0 };
   }

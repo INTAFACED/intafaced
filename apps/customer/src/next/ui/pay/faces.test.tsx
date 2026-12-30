@@ -203,6 +203,90 @@ test.each(FACES)('a link that came opens its page on %s, and collects only when 
   await vi.waitFor(() => expect(opened.at(-1)).toEqual({ k: 'paid', id: 'c1' }));
 });
 
+// Catches: a request and what it says for whoever has a friend's old name now, sent without a word about it, also in a bill.
+test.each(FACES)('who has a known name now stands in the form before anybody is asked, on %s', async (_face, form) => {
+  const SAYS = '@test_ana is somebody else now, not the one you know by that name.',
+    now: Payee = { ...ana, other: true, saw: 'seen' };
+  for (const way of ['ask', 'split'] as const) {
+    const asked: AskDraft[] = [],
+      ask = async (d: AskDraft): Promise<PayOutcome> => {
+        asked.push(d);
+        return d.from.some((x) => x.who.saw === 'seen')
+          ? { result: 'accepted', item: 'b1' }
+          : { result: 'refused', code: 'personal_pay.name_changed', words: 'TEST nobody was asked yet' };
+      },
+      find = vi.fn(async (handle: string) => (handle === ana.handle ? now : ben));
+    await show(
+      plugOf(payOf({ ask, find })),
+      <Fragment key={way}>{form({ way, amount: '90', who: way === 'ask' ? [ana] : [ben, ana] })}</Fragment>,
+    );
+    expect(box.textContent).not.toContain(SAYS);
+    await press(way === 'ask' ? 'Ask @test_ana' : 'Ask 2 people');
+    await vi.waitFor(() => expect(box.textContent).toContain(SAYS));
+    expect(box.textContent).toContain('TEST nobody was asked yet');
+    expect(asked).toHaveLength(1);
+    await press(way === 'ask' ? 'Ask @test_ana' : 'Ask 2 people');
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    expect(asked[1]!.from.map((x) => x.who.saw)).toEqual(way === 'ask' ? ['seen'] : [undefined, 'seen']);
+  }
+});
+
+// Catches: "You asked Somebody", or the name alone, which is the wrong person's by now.
+test.each(FACES)('whoever asked reads that the name is somebody else’s now, on %s', async (_face, _form, page) => {
+  const NOW = '@test_ana belongs to somebody else now. This stays with the person who had the name before, and nobody else sees it.',
+    gone = { way: 'out', who: null, once: 'test_ana', state: 'asked', may: ['take back'] } as const,
+    all = [
+      item({ ...gone, id: 'o1' }),
+      item({
+        ...gone,
+        id: 'b1',
+        kind: 'bill',
+        once: undefined,
+        parts: [item({ ...gone, id: 'p1' }), item({ ...gone, id: 'p2', who: ben, once: undefined })],
+      }),
+      item({ ...gone, id: 'r1', who: { ...ana, was: 'test_old' }, once: undefined }),
+    ].map((x) => JSON.parse(JSON.stringify(x)) as PayItem),
+    plug = plugOf(payOf({ items: live(all) }));
+  await show(plug, page('o1'));
+  expect(box.textContent).toContain('You asked the former @test_ana');
+  expect(box.textContent).toContain(NOW);
+  await show(plug, page('b1'));
+  expect(box.textContent).toContain('the former @test_ana');
+  expect(box.textContent!.split(NOW)).toHaveLength(2);
+  // Somebody who only changed their own name is the same person, and that is said.
+  await show(plug, page('r1'));
+  expect(box.textContent).toContain('You asked @test_ana');
+  expect(box.textContent).toContain('@test_old is called @test_ana now. It is the same person.');
+  expect(box.textContent).not.toContain('somebody else');
+});
+
+// Catches: "aside for whoever opens the link first" over the money that a friend asked for.
+test.each([
+  ['the phone', PhoneSurePay],
+  ['the Mac', GlassSurePay],
+] as const)('paying what somebody without a name of their own asked for says whom it is for, on %s', async (_face, Sure) => {
+  const draft = { do: 'answer', item: 'a1' } as const,
+    r = partial<PayReviewed>({
+      draft,
+      to: null,
+      once: 'test_ana',
+      amount: '20',
+      note: null,
+      fee: '0',
+      have: null,
+      must: [],
+      open: [],
+      ends: Date.now() + 1e6,
+      asks: 0,
+      until: Date.now() + 60_000,
+    });
+  await show(plugOf(payOf({ review: async () => r })), <Sure draft={draft} at={0} />);
+  await vi.waitFor(() => expect(box.textContent).toContain('You allow one payment of $20.00 to the former @test_ana, and nothing else.'));
+  expect(box.textContent).toContain('Pay the former @test_ana $20');
+  expect(box.textContent).toContain('The former @test_ana gets$20.00');
+  expect(box.textContent).not.toContain('link');
+});
+
 // Catches: a payment to a name that means somebody else by now, sent before that was read.
 test.each([
   ['the phone', PhoneSurePay],

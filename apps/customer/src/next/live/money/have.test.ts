@@ -202,6 +202,10 @@ describe('everything a person has', () => {
     expect(of(network('Base', read([]), { unread: nine }))).toBe('unknown');
     expect(of(network('Base', read([])), network('Arbitrum', failed))).toBe('unknown');
     expect(of(network('Base', read([])))).toBe('known');
+    expect(at(haveOf(seen({ wallet: [network('Base', read([])), network('Arbitrum', failed)] }), NOW), 'wallet').on).toEqual([
+      'Base',
+      'Arbitrum',
+    ]);
     // what was read of it stands, and the line under the total names the rest
     expect(of(network('Base', read([coin('USDC', '5')]), { unread: ['ETH'] }))).toBe('known');
     const alone = haveOf(

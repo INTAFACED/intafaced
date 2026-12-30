@@ -7,7 +7,9 @@ import {
   madeOf,
   settledBy,
   type Answer,
+  type LeftOut,
   type Step,
+  type Unsure,
   type Tape,
   type Terms as SumTerms,
 } from '@intafaced/follow-sum';
@@ -61,12 +63,17 @@ const seconds = (n: number): string => (n >= 60 && n % 60 === 0 ? many(n / 60, '
 const CANNOT: Readonly<Record<NonNullable<FollowAnswer['cannot']>, string>> = {
   never_used: 'Nobody has ever traded with this address there.',
   trading_key: 'This address is a key that trades for another account. Paste the address of that account.',
+  vault:
+    'This is a vault: the money in it belongs to many people, so it doesn’t say how large your trades would have been. Paste the address of a person who trades.',
   no_trades: 'They made no trade in this time.',
   no_worth: 'The exchange doesn’t say how much money they had, so nobody can say how large your trades would have been.',
   too_little_known:
     'They trade so often that the exchange no longer tells of enough of it. Less than two weeks is left, and that says nothing.',
   missing_trades: 'Too many of their trades are missing from what the exchange still tells.',
-  no_prices: 'For too many of their trades the prices of that moment are gone.',
+  market_gone:
+    'Too much of what they traded was on markets the exchange has closed since, and nobody can work out any more how that would have ended for you.',
+  no_prices: 'For too much of that time the prices are gone.',
+  no_funding: 'What holding their positions cost isn’t known for too much of that time.',
   too_few_followed: 'None of their trades could have been copied with this much money and these limits.',
   too_many_markets: `They trade on more than ${MARKETS_MOST} markets. Without all of them the answer would be wrong, and reading them takes too long.`,
   source_wrong: 'What the exchange told of them doesn’t fit together.',
@@ -108,6 +115,7 @@ export function cannotAnswer(
     until: new Date(untilMs).toISOString(),
     verdict: 'cannot',
     cannot,
+    unsure: [],
     says: ['Nobody can say what following them would have left you.', CANNOT[cannot]],
     money: terms.money,
     left: null,
@@ -122,6 +130,7 @@ export function cannotAnswer(
     worstFall: null,
     worstFallAtMost: null,
     stoppedAt: null,
+    forcedAt: null,
     delays: [],
     starts: [],
     enough: null,
@@ -133,6 +142,7 @@ export function cannotAnswer(
 
 export interface Rests {
   readonly tape: Tape;
+  readonly reading: AccountReading;
   readonly terms: Terms;
   readonly sum: SumTerms;
   readonly gapsUnknown: number;
@@ -177,24 +187,42 @@ const theirs = (made: Amount | null, { money }: Pick<SumTerms, 'money'>) => {
   };
 };
 
+const WHY: Readonly<Record<Unsure, string>> = {
+  forced: 'the exchange may have closed everything by force on the way',
+  funding: 'what holding cost isn’t known for all of it',
+  market_gone: 'a part of it was on markets the exchange has closed since',
+  missing_trades: 'some of their trades are missing',
+  no_price: 'for some orders no price of that moment is left',
+  prices_end: 'the last prices are missing',
+  other_accounts: 'they trade with other accounts beside this one',
+};
 export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): string[] {
-  const { sum, terms } = rests;
-  const { follower, between, theyMade, starts, guessed } = got;
+  const { sum } = rests;
+  const { follower, between, theyMade, starts, guessed, unsure } = got;
   const { money } = sum;
   // Named only where it changes the answer.
   const isGuess = guessed !== null && dollars(guessed.otherLeft) !== dollars(follower.left);
   const days = Math.round((got.untilMs - got.fromMs) / DAY_MS);
   const out: string[] = [];
+  // A gain on a handful of trades is no news. That there are so few is.
+  const isLuck = got.few && between.least > money;
+  const few = `That rests on only ${many(follower.closed, 'finished trade')}. It may just as well be luck.`;
+  if (isLuck) out.push(`Too few trades to tell: ${many(follower.closed, 'finished trade')} may just as well be luck.`);
   const start = `Following them with ${dollars(money)} for ${many(days, 'day')} would have left you`;
-  if (got.verdict === 'unclear')
+  const why = unsure.map((one) => WHY[one]);
+  if (got.verdict === 'unclear' && why.length > 0)
+    out.push(
+      `${start} between ${dollars(between.least)} and ${dollars(between.most)} after costs by what is known. Nobody can say for sure, because ${why.join(', and because ')}.`,
+    );
+  else if (got.verdict === 'unclear')
     out.push(
       `${start} between ${dollars(between.least)} and ${dollars(between.most)} after costs. ${isGuess ? 'The delay, and how much money they had when they traded, decide' : 'The delay alone decides'} whether that is a gain.`,
     );
   else
     out.push(
-      `${start} ${dollars(follower.left)} after costs, and between ${dollars(between.least)} and ${dollars(between.most)} depending on what the price did in the ${terms.delaySeconds === 0 ? 'same moment' : seconds(terms.delaySeconds).replace(/^1 /, '')} before your order${isGuess ? ' and on how much money they had when they traded, which nobody knows for sure' : ''}.`,
+      `${start} ${dollars(follower.left)} after costs, and between ${dollars(between.least)} and ${dollars(between.most)} by the worst and the best price each of your orders can have got${isGuess ? ' and by how much money they had when they traded, which nobody knows for sure' : ''}.`,
     );
-  if (got.few) out.push(`That rests on only ${many(follower.closed, 'finished trade')}. It may just as well be luck.`);
+  if (got.few && !isLuck) out.push(few);
   if (theyMade !== null)
     out.push(
       theyMade >= ZERO
@@ -214,11 +242,15 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
       out.push(`What took the most on the way to you: ${TAKES[took.step]}, ${dollars(-took.amount)}.`);
     if (spared && spared.amount * 100n > money) out.push(`What spared you the most: ${SPARES[spared.step]}, ${dollars(spared.amount)}.`);
   }
+  if (follower.forcedAtMs !== null)
+    out.push(
+      `On ${day(follower.forcedAtMs)} the exchange would have closed everything by force, because too little of your money was left behind it.`,
+    );
   if (follower.stoppedAtMs !== null) out.push(`Your loss limit would have ended it on ${day(follower.stoppedAtMs)}.`);
   if (starts.length > 0) {
-    const won = starts.filter(({ left }) => left > money).length;
+    const won = starts.filter(({ least }) => least > money).length;
     out.push(
-      `Begun on ${starts.length} different days of that time, ${won === 0 ? 'none' : won} would have left you with more than you had.`,
+      `Begun on ${starts.length} different days of that time, ${won === 0 ? 'none' : won} would surely have left you with more than you had.`,
     );
   }
   const [fell, atMost] = [percentLost(follower.worstFall), percentLost(follower.worstFallInside)];
@@ -251,7 +283,7 @@ function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
       what: 'price_after_delay',
       value: 'between two known prices',
       words:
-        'The price after the delay lies on the line between their price and the next one that is known: a minute later in the last days, up to an hour later for older trades. The worse end moves every price against you by as much as the market usually moved in that time.',
+        'The price after the delay lies on the line between their price and the next one that is known: a minute later in the last days, up to an hour later for older trades. The two ends take the worst and the best price of that minute or hour for every single order.',
     },
     {
       what: 'gap',
@@ -290,6 +322,12 @@ function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
     },
     { what: 'closed_at_end', value: 'yes', words: 'What is still open at the end is closed at the last price, with its costs.' },
     {
+      what: 'by_force',
+      value: 'yes',
+      words:
+        'Once too little money is left behind your positions, the exchange closes all of them, by its rules of today. All your money there stands behind each of them.',
+    },
+    {
       what: 'loss_looked_at_hourly',
       value: String(HOUR_MS / 1_000),
       words: 'Your loss is looked at once an hour, so a fast fall can go past the limit.',
@@ -320,10 +358,17 @@ const cutOff = (fromMs: number, sum: Pick<SumTerms, 'fromMs'>): Unknown | false 
     words: `The exchange no longer tells of trades before ${day(fromMs)}, so it begins there.`,
   };
 /** Whether there is a trader at this address about whom anything can be told. */
-export const isTold = ({ role, fills, worth }: AccountReading): boolean => role === 'account' && (fills.length > 0 || worth.length > 0);
+export const isTold = ({ role, fills, worth }: AccountReading): boolean =>
+  (role === 'account' || role === 'sub-account') && (fills.length > 0 || worth.length > 0);
+/** Whether the same person has other accounts there, so that what is seen here may be only one half of something. */
+export const hasOthers = ({ role, others }: AccountReading): boolean => role === 'sub-account' || others > 0;
+const NOBODY = { 'trading key': 'trading_key', vault: 'vault' } as const;
 /** The answer about somebody of whom their trades and their money alone say that there is none. Null: there may be one. */
 export function settledAnswer(reading: AccountReading, terms: Terms, sum: SumTerms): FollowAnswer | null {
-  if (!isTold(reading)) return cannotAnswer(reading.role === 'trading key' ? 'trading_key' : 'never_used', terms, sum);
+  if (!isTold(reading)) {
+    const why = reading.role === 'trading key' || reading.role === 'vault' ? NOBODY[reading.role] : 'never_used';
+    return cannotAnswer(why, terms, sum);
+  }
   const { tape } = tapeOf(reading, [], new Map());
   const cannot = settledBy(tape, sum);
   if (cannot === null) return null;
@@ -332,8 +377,17 @@ export function settledAnswer(reading: AccountReading, terms: Terms, sum: SumTer
   return { ...cannotAnswer(cannot, terms, { fromMs, untilMs: sum.untilMs }), unknown: [...NEVER_KNOWN, ...(cut ? [cut] : [])] };
 }
 
-function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['unknown'] {
-  const { follower, leftOut } = got;
+const share = ({ dollars, ofDollars }: LeftOut): string => percent(ofDollars === ZERO ? ZERO : (dollars * SCALE) / ofDollars);
+function unknown(got: Answer, { reading, sum, gapsUnknown }: Rests): FollowAnswer['unknown'] {
+  const { follower, gone } = got;
+  // Those of them that nobody could have followed here then either.
+  const leftOut = {
+    ...got.leftOut,
+    coins: got.leftOut.coins - gone.coins,
+    trades: got.leftOut.trades - gone.trades,
+    dollars: got.leftOut.dollars - gone.dollars,
+  };
+  const isUnsure = (why: Unsure): boolean => got.unsure.includes(why);
   const priced = [...follower.pricedBy].reduce((all, [, n]) => all + n, 0);
   const coarse = [...follower.pricedBy].reduce((all, [barMs, n]) => (barMs >= HOUR_MS / 4 ? all + n : all), 0);
   const out: (Unknown | false)[] = [
@@ -346,7 +400,33 @@ function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['
     leftOut.trades > 0 && {
       what: 'markets_left_out',
       count: leftOut.trades,
-      words: `${many(leftOut.trades, 'trade')} on ${many(leftOut.coins, 'market')} are left out, because nobody can follow them here or because they are too small to change the answer: ${percent(leftOut.ofDollars === ZERO ? ZERO : (leftOut.dollars * SCALE) / leftOut.ofDollars)} of all they traded.`,
+      words: `${many(leftOut.trades, 'trade')} on ${many(leftOut.coins, 'market')} are left out, because nobody can follow them here or because they are too small to change the answer: ${share(leftOut)} of all they traded.`,
+    },
+    gone.trades > 0 && {
+      what: 'market_gone',
+      count: gone.trades,
+      words: `${many(gone.trades, 'trade')} on ${many(gone.coins, 'market')} the exchange has closed since: ${share(gone)} of all they traded. You would have made them too, and nobody can work out any more how they ended.`,
+    },
+    isUnsure('forced') && {
+      what: 'forced',
+      count: null,
+      words:
+        follower.forcedAtMs === null
+          ? 'Whether the exchange closed everything by force on the way. With the worst prices of an hour all at once too little money was left, so the lower end is nothing.'
+          : 'How much stays when the exchange closes everything by force. At worst it is nothing.',
+    },
+    isUnsure('other_accounts') && {
+      what: 'sub_accounts',
+      count: reading.others || null,
+      words:
+        reading.role === 'sub-account'
+          ? 'What they do with their other accounts: this one is one of several of the same person. A trade here can be the other half of one there.'
+          : `What they do with their other accounts: they have ${many(reading.others, 'sub-account')} beside this one. A trade here can be the other half of one there.`,
+    },
+    follower.closedUnpriced > 0 && {
+      what: 'prices_end',
+      count: follower.closedUnpriced,
+      words: `For ${many(follower.closedUnpriced, 'position')} the last prices are missing, so ${follower.closedUnpriced === 1 ? 'it was' : 'they were'} closed at an older one.`,
     },
     cutOff(got.fromMs, sum),
     got.holes > 0 && {
@@ -369,10 +449,10 @@ function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['
       count: gapsUnknown,
       words: `${many(gapsUnknown, 'market')} had no live prices, so the widest gap of the others counts there.`,
     },
-    (tape.funding === null || follower.fundingUnknown > 0) && {
+    isUnsure('funding') && {
       what: 'funding',
       count: follower.fundingUnknown,
-      words: `What holding cost isn’t known for ${many(follower.fundingUnknown, 'hour')}, and counts as nothing.`,
+      words: `What holding cost isn’t known for ${follower.fundingUnknown.toLocaleString('en-US')} of ${many(follower.hoursHeld, 'hour')}. It is missing in the sum.`,
     },
     got.guessed !== null && {
       what: 'their_money',
@@ -411,6 +491,7 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
     until: new Date(got.untilMs).toISOString(),
     verdict: got.verdict,
     cannot: null,
+    unsure: got.unsure.map((why) => (why === 'other_accounts' ? 'sub_accounts' : why)),
     says: says(got, rests, steps),
     money: terms.money,
     left: formatAmount(follower.left),
@@ -436,12 +517,17 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
     worstFall: formatAmount(follower.worstFall),
     worstFallAtMost: formatAmount(follower.worstFallInside),
     stoppedAt: follower.stoppedAtMs === null ? null : new Date(follower.stoppedAtMs).toISOString(),
+    forcedAt: follower.forcedAtMs === null ? null : new Date(follower.forcedAtMs).toISOString(),
     delays: got.delays.map(({ delayMs, left, least }) => ({
       seconds: delayMs / 1_000,
       left: formatAmount(left),
       least: formatAmount(least),
     })),
-    starts: got.starts.map(({ fromMs, left }) => ({ from: new Date(fromMs).toISOString(), left: formatAmount(left) })),
+    starts: got.starts.map(({ fromMs, left, least }) => ({
+      from: new Date(fromMs).toISOString(),
+      left: formatAmount(left),
+      least: formatAmount(least),
+    })),
     enough: got.enough === null ? null : formatAmount(abs(got.enough)),
     worth: follower.days.map(({ atMs, worth }) => ({
       at: new Date(atMs).toISOString(),

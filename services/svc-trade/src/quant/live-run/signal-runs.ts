@@ -71,6 +71,8 @@ export interface SignalRunsDeps {
   readonly asks?: AskLab | null;
   readonly now: () => Date;
   readonly days?: DayCounter;
+  /** False: `TRADE_STRATEGY_RUNS` is off. None starts and none opens anything; what runs is still watched, closed, and its money comes home. */
+  readonly isOn: boolean;
 }
 
 /** A position of a run. `stop`: the order at the exchange that closes all of it, and about what that costs from here. Null: nothing protects it. */
@@ -140,6 +142,10 @@ export class SignalRuns {
 
   get store(): SignalStore {
     return this.deps.store;
+  }
+
+  get isOn(): boolean {
+    return this.deps.isOn;
   }
 
   get largestOrder(): Amount | null {
@@ -408,7 +414,7 @@ export class SignalRuns {
     { venue, hands }: { venue: UserVenue; hands: RunHands },
   ): Promise<string | null> {
     if (signal.target === 'flat') return 'flat';
-    if (!hands.mayOpen) return 'not opened: this run is held back right now';
+    if (!hands.mayOpen || !this.deps.isOn) return 'not opened: this run is held back right now';
     const person = personOf(r);
     const side = signal.target === 'long' ? 'buy' : 'sell';
     for (let read = 1; read <= READS; read += 1) {

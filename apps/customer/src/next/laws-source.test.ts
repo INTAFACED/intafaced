@@ -1376,6 +1376,7 @@ live/money/activity.ts
   Sent → out
   Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
   To (UTC) → to
+  Rounding → rounding
   To and from sub-accounts, vaults, staking and loans, not cou → apart
   Together → booked
   Total → fees
@@ -1570,16 +1571,18 @@ live/money/months.ts
   .fees → fees
   .funding → funding
   .out → out
+  .coins → add#0:coins | add#1:rounding
   .trading → trading
   .until → sub#0:end | sub#1:was
   .value → worth
-  = → sub#0:end | sub#1:corrected
+  = → add#1:over
   =at → to
   =corrected → sub#0:worth | sub#1:start
   =end → worth
   =pinsOf → made
   =price → asset | t
   =start → value
+  =over → sub#0:end | sub#1:corrected
   What happened since # can’t be told right now. → to
 live/money/moved.ts
   # at → amount
@@ -2987,15 +2990,15 @@ live/orders/turn.ts
   of # into a → size
 live/pay/index.ts
   , who was called @#. → was
-  .amount → amount ×13
+  .amount → amount ×16
   .handle → to
   .made → made ×3
   .to → to ×2
   .watch → add#0:tell
-  .who → to
+  .who → to ×2
+  .payment → to
   =after → sub#1:amount
   =all → waits ×2 | made
-  =codes → value
   =drop → waits
   =elsewhere → made | waits
   =free → value
@@ -3004,9 +3007,11 @@ live/pay/index.ts
   =keep → waits ×2
   =keepMade → made
   =left → sub#1:value
+  =justNow → amount
   =repeating → value
   =same → made ×2
   =shares → from | amount
+  =linksNow → value
   =to → to
   =total → amount
   =totalOf → amount ×2
@@ -3017,6 +3022,7 @@ live/pay/index.ts
   Shared bill .includeMe → total
   Shared bill .shares → from
   Shared bill .total → total ×2
+  Another payment to @# came up just now. Nothin → to
   This is your own link. .from → from
   Your wallet has #. → most
   ask() → from
@@ -3024,18 +3030,22 @@ live/pay/index.ts
 live/pay/items.ts
   .amount → amount ×4 | total
   .saw → changed
-  .who → to ×3 | from ×3
-  =back → goes
+  .who → to ×4 | from ×3
   =billed → shares
   =fromMe → from
   =mine → from
   =parts → shares
   =single → sent
+  =isBack → goes
   =who → to
   itemsOf() → sent
 live/pay/later.ts
   .elsewhere → elsewhere
   =runs → here
+  ofLink() onceOf#0 → from
+  ofPayment() onceOf#0 → to | from
+  ofRepeat() onceOf#0 → to | from
+  unsignedOf() onceOf#0 → to
 live/pay/link.ts
   .watch → add#0:tell
   keep() setItem#1 → by
@@ -7324,7 +7334,7 @@ ui/from-wallet/words.ts
   # of → times.done ×2
   #, already taken off → fee
   . Each may take # from your wallet, and no → gives
-  .amount → round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | round·2·floor | ask.give | ask | least | most ×2 | needed | got
+  .amount → round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | mul·floor | mul#0:times.gives | mul#1:times.done | round·2·floor | ask.give | ask | least | most ×2 | needed | got
   =all → have
   =coins → gives
   =does → gives ×2
@@ -8118,6 +8128,7 @@ ui/glass/money-lately.tsx
   Went out → out
   What moved lately → many·5 | size | plain#0:more
   You have now It ended with → to | end
+  Rounding → rounding
   Your trades → trading
   move .id → move
   not known network’s free → takes
@@ -9268,24 +9279,23 @@ ui/night/verdict.tsx
   Uncovered → bare
   hits → hit
 ui/pay/acts.ts
-  # gets → to
-  # gets# In the link → amount
   # is on its way from tradi → arrives
-  .who → to ×2
+  .who → to ×3
   =all → round·2·ceil | add#0:lack | add#1:fee
   =before → open
   =elsewhere → pay.elsewhere
   =most → most ×2
   =wants → amount ×3
-  =who → to | from
+  =who → from
   A link with # → amount
   All # together# → total
   Bring # from trading first → all
   In your wallet, after the first In your wallet → have.before | have ×2 | have.after | sub#0:most | sub#1:amount
   It costs you → fee
-  Pay # → to ×3
+  Pay # → to ×2
   You allow one payment of # to → amount
   You put # aside for whoever opens → amount
+  In the link → amount
   payments of # to → amount
   titleOf() short#0 → amount ×3
   useComing() find#0 → from | to
@@ -9295,8 +9305,11 @@ ui/pay/between.tsx
   was @# → was
 ui/pay/form.ts
   # each → same
+ui/pay/all-between.ts
+  =elsewhere → elsewhere
   # of the bill is nobody’s → left
   .amount → each
+  =shown → needs ×2 | done
   .toggle → add#0:p
   =asks → each
   =beginsLike → was
@@ -9337,9 +9350,11 @@ ui/pay/phone.tsx
   =shares → share
   =t → target.value | target
   By link → x.amount | says
+  =done → done | max·0
   Not sent Look at this one first Look once, then hold to send → waits | most
   Pay → amount
   Remind Let it go → amount
+  =stands → needs
   Take # → x.amount
   Was @# → was
   You , not in it → shares
@@ -9370,6 +9385,7 @@ ui/phone-around/arrives.ts
 ui/phone-around/figures.ts
   .result → round#0:open ×2 | round#0:lost
   =a → abs#0:cents
+  openSays() sum#0 → amount
   =at → min·1 | min#1:max·0 | max#1:then
   =began → entry | stop ×2 | target
   =open → result
@@ -10974,7 +10990,7 @@ live/orders/words.ts → 0 | 4
 live/pay/index.ts → 11 | 8
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 2
-live/pay/may-sign.ts → 1 | 2
+live/pay/may-sign.ts → 1 | 4
 live/pay/words.ts → 0 | 8
 live/reading/choose.ts → 1 | 0
 live/reading/habits.ts → 4 | 0
@@ -11243,7 +11259,8 @@ ui/pay/form.ts → 3 | 2
 ui/pay/glass.tsx → 2 | 6
 ui/pay/phone.tsx → 4 | 9
 ui/pay/shares.ts → 1 | 0
-ui/pay/words.ts → 0 | 1
+ui/pay/all-between.ts → 1 | 0
+ui/pay/words.ts → 0 | 2
 ui/phone-around/arrives.ts → 1 | 0
 ui/phone-around/guide.ts → 1 | 0
 ui/phone-around/live.ts → 0 | 4

@@ -26,7 +26,14 @@ export const protectedAccountWaitsSchema = z.object({
  * and send nothing in either case.
  */
 export const protectedAccountPlaceSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('ready'), chainId: z.number().int().positive(), keeper: address, waits: protectedAccountWaitsSchema }),
+  z.object({
+    state: z.literal('ready'),
+    chainId: z.number().int().positive(),
+    keeper: address,
+    waits: protectedAccountWaitsSchema,
+    /** The coins there that our own setting counts as one dollar each. A limit in dollars stands on the first. Empty: nobody has said which are. */
+    dollars: z.array(z.object({ token: address, symbol: z.string().min(1).max(24), decimals: z.number().int().min(0).max(18) })),
+  }),
   z.object({ state: z.enum(['unread', 'other_code']), chainId: z.number().int().positive() }),
 ]);
 export type ProtectedAccountPlace = z.infer<typeof protectedAccountPlaceSchema>;

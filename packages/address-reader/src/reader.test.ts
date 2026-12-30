@@ -121,6 +121,13 @@ it('says whose account a trading key trades for, and which other accounts somebo
   exchange.answers['userRole'] = { role: 'missing' };
   exchange.answers['subAccounts'] = null;
   expect(await reader.role(ADDRESS)).toEqual({ is: 'never used' });
+  // Both have money and trades, and neither is simply somebody who trades.
+  exchange.answers['userRole'] = { role: 'vault' };
+  expect(await reader.role(ADDRESS)).toEqual({ is: 'vault' });
+  exchange.answers['userRole'] = { role: 'subAccount', data: { master: ADDRESS } };
+  expect(await reader.role(ADDRESS)).toEqual({ is: 'sub-account' });
+  exchange.answers['userRole'] = { role: 'user' };
+  expect(await reader.role(ADDRESS)).toEqual({ is: 'account' });
   expect(await reader.others(ADDRESS)).toEqual([]);
 });
 

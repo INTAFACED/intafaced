@@ -57,6 +57,12 @@ describe('what still waits', () => {
     expect(ids(limit('100', '55'))).toEqual(['0x02', '0x04']);
     expect(ids(limit('200', '50'))).toEqual(['0x02', '0x03', '0x04']);
     expect(ids(cap(a, '70'))).toEqual(['0x01', '0x03', '0x04']);
+    // Nobody waited for this cap, so it follows the limit down, and what was asked for on top of that is void when the limit rises again.
+    const low = (...then: KeeperEvent[]) =>
+      stillAsked([limit('100', '50'), cap(b, '40'), limit('100', '30'), raise('0x06', { cap: '900', to: b }), ...then]).length;
+    expect([low(), low(limit('200', '30')), low(limit('100', '35'))]).toEqual([1, 1, 0]);
+    // And once the limit is above it again, it is the cap that counts.
+    expect(low(limit('100', '45'), raise('0x07', { cap: '900', to: b }), limit('100', '60'))).toBe(1);
     // Whoever takes it over begins from nothing, so a small limit is a raise then.
     const anew = [limit('100'), say({ what: 'cleared' }), raise('0x05', { cap: '9', to: a }), limit('10', '0')];
     expect(stillAsked(anew)).toHaveLength(1);

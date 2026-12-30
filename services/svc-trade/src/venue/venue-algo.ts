@@ -359,6 +359,13 @@ export class VenueAlgoOrders {
     return this.view(updated);
   }
 
+  /** What of theirs may still send a part. Called off while one was leaving, that part is on its way until it is answered. */
+  async acting(userId: string): Promise<readonly { readonly id: string; readonly isOnItsWay: boolean }[]> {
+    return (await this.deps.store.listForUser(userId))
+      .filter(({ status }) => LIVE_VENUE_ALGO_STATUSES.includes(status))
+      .map(({ id, status }) => ({ id, isOnItsWay: status === 'cancelling' }));
+  }
+
   async cancel(principal: Principal, id: string): Promise<VenueAlgoView> {
     const row = await this.require(principal, id);
     if (row.status === 'cancelled' || row.status === 'cancelling') return this.view(row);

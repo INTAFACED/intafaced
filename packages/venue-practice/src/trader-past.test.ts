@@ -43,8 +43,9 @@ const history = (all: readonly RealFill[], { newest, most, keeps = all.length }:
     funding: async () => [],
     moves: async () => ({ fromMs: null, lines: [] }),
     record: async () => ({ now: { worth: 0n, futures: 0n }, points: [{ atMs: 0, worth: parseAmount('1000'), made: 0n }], futures: [] }),
-    states: async () => [],
+    states: async () => [{ list: '', token: 0, worth: 0n, positions: [], atMs: END }],
     role: async () => ({ is: 'account' }),
+    others: async () => [],
   };
   return { asked, reads };
 };
@@ -103,6 +104,59 @@ it('two kinds of trades that end at different moments leave no trade out', async
   const got = body.fills.filter(({ atMs }: { atMs: number }) => atMs >= body.knownFromMs).map(({ id }: { id: string }) => id);
   expect(got).toEqual(all.filter(({ atMs }) => atMs >= body.knownFromMs).map(({ id }) => `${id}:buy`));
   expect(body.knownFromMs).toBe(END - 40 * DAY);
+});
+
+// Catches: a trade made while the others were read, told as one that is missing, and one that is missing told as nothing.
+it('looks at what they hold before it reads their trades, and tells all trades up to now', async () => {
+  const later = fill(END + 60_000, 'later');
+  const { reads } = history([fill(END - DAY, 'before'), later], { newest: 20, most: 20 });
+  const order: string[] = [];
+  const list = { list: '', token: 0, worth: 0n, positions: [], atMs: END + 90_000 };
+  const { body } = await (
+    await door({
+      addresses: {
+        ...reads,
+        states: async () => [(order.push('holds'), list)],
+        fills: async (address, turn, opts) => (order.push('trades'), reads.fills(address, turn, opts)),
+        role: async () => ({ is: 'vault' }),
+        others: async () => [{ name: 'second', address: ADDRESS }],
+      },
+    })
+  )('account', question);
+  expect(order).toEqual(['holds', 'trades']);
+  expect(body).toMatchObject({ role: 'vault', others: 1, openAtMs: END + 90_000 });
+  expect(body.fills.map(({ id }: { id: string }) => id)).toEqual(['before:buy', 'later:buy']);
+  expect(JSON.stringify(body)).not.toContain(ADDRESS);
+});
+
+// Catches: a market the exchange has closed since, left out as if nobody could ever have followed there.
+it('names the markets that are gone, and what has to stand behind a position in the others', async () => {
+  const btc = { coin: 'BTC', dex: null, szDecimals: 5, maxLeverage: 40, onlyIsolated: false };
+  const listed = (): ListedCoin[] => [
+    {
+      ...btc,
+      marginTiers: [
+        { from: '0', maxLeverage: 40 },
+        { from: '150000000', maxLeverage: 20 },
+      ],
+    },
+  ];
+  const wanted = { coins: ['BTC', 'OLD', 'xyz:OLD', 'abc:OLD', '@107', 'PURR/USDC', '#12'] };
+  const markets = await door({ listed, dexs: ['xyz'] });
+  const { body } = await markets('markets', wanted);
+  expect(body.filter(({ gone }: { gone: boolean }) => gone).map(({ coin }: { coin: string }) => coin)).toEqual(['OLD', 'xyz:OLD']);
+  expect(body[0]).toMatchObject({
+    coin: 'BTC',
+    gone: false,
+    steps: [
+      { from: '0', mostLeverage: '40', keep: '0.0125', less: '0' },
+      { from: '150000000', mostLeverage: '20', keep: '0.025', less: '1875000' },
+    ],
+  });
+});
+
+it('says nothing about any market before it knows the list of them', async () => {
+  expect((await (await door({}))('markets', { coins: ['BTC'] })).status).toBe(503);
 });
 
 // Catches: a history the exchange has cut off that is told as if it were whole.
