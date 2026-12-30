@@ -1,3 +1,0 @@
-await t.go('/home'); await t.go('/money'); await kit.wait(1500);
-const all = await kit.squash(t.page.locator('body')); 
-print(['free by name', 'closed', 'network fee'].filter((w) => all.includes(w)).join('+'), '|', (all.match(/Your wallet[^$]*\$[\d.,]+.{0,90}/g) || []).join(' || ').slice(0, 400)); await t.snap('way-now');
