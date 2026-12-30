@@ -1,10 +1,4 @@
-const g=()=>page.getByRole('group',{name:'Try it on another coin'});
-for (const c of ['TAO','NEAR','PUMP','LIT','STRK','VVV','XRP','XMR','BANANA','DOGE']){
-  if(!(await g().getByRole('button',{name:c,exact:true}).count())) continue;
-  await g().getByRole('button',{name:c,exact:true}).click();
-  await page.waitForTimeout(12000);
-  const no=(await page.locator('main.lab .lab-no, main.lab [role=alert]').allInnerTexts()).join(' ');
-  print(c, (await page.locator('.lab-other').innerText()).match(new RegExp('\\n'+c+'\\n[+−][\\d.]+%'))?.[0]?.replace(/\n/g,' ') ?? '', no);
-  if(/hour|too many|so many/i.test(no)) break;
-}
-await t.snap('limit');
+await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(30000);
+print((await page.locator('.lab-hero').innerText()).slice(-500));
+print((await page.locator('.lab-ideas').innerText()).replace(/\n+/g,' | ').slice(0,900));
+await t.snap('stuck-list');
