@@ -43,6 +43,38 @@ const plug = partial<Plug>({
 
 afterEach(() => vi.unstubAllGlobals());
 
+// Catches: “bid orders” silently preparing both sides, or the last direction winning over a conflicting one.
+it('only reviews orders on the named side and refuses conflicting moves', () => {
+  const preview = vi.fn(() => partial<ReturnType<Plug['preview']>>({ problems: [] }));
+  const box = new Command({ ...plug, preview }, { here: () => 'ETH-PERP', open: () => undefined });
+  box.open();
+  for (const [phrase, side] of [
+    ['buy orders', 'buy'],
+    ['bid orders', 'buy'],
+    ['bids', 'buy'],
+    ['bids limits', 'buy'],
+    ['sell orders', 'sell'],
+    ['sell limit orders', 'sell'],
+    ['ask orders', 'sell'],
+    ['offers', 'sell'],
+    ['orders', undefined],
+    ['bids and asks', undefined],
+  ] as const) {
+    box.type(`move all eth ${phrase} down 10`);
+    const draft = { do: 'move orders', market: 'ETH-PERP', ...(side ? { side } : {}), by: { in: 'price', amount: '-10' } };
+    expect(box.read().rows[0]?.acts?.find((a) => a.id === 'review')?.do, phrase).toEqual({ to: 'review', draft });
+  }
+  for (const line of ['move eth orders up down 10', 'eth bids down +10', 'buy eth down 10', 'sell eth up 10']) {
+    preview.mockClear();
+    box.type(line);
+    expect(
+      box.read().rows.some((r) => r.id === 'moves' && r.acts?.length),
+      line,
+    ).toBe(false);
+    expect(preview).not.toHaveBeenCalled();
+  }
+});
+
 // Catches: ⌘K keeping the trade of the line before under new words, so that Enter reviews a close for somebody who typed a stop (#17270);
 // a stop of 'entry' is a string like every price, so types let it through, and the reader's own tests never draw a row.
 it('shows the typed line first, and no older trade under a line that can’t be read', () => {
