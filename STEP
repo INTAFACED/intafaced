@@ -1,2 +1,0 @@
-const seen = []; const on = async (r) => { if (/outcomes/.test(r.url())) seen.push(`${new Date().toISOString().slice(14, 19)} ${r.status()} ${(await r.text().catch(() => '')).slice(50, 200)}`); };
-print(new Date().toISOString().slice(14, 19), (await P.says(t)).slice(0, 200)); t.page.on('response', on); await kit.wait(13000); t.page.off('response', on); print(seen.join('\n')); print((await P.says(t)).slice(0, 200));
