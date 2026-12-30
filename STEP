@@ -1,10 +1,7 @@
-const p=await home('phone'); const ph=p.page;
-await ph.getByRole('button',{name:'Add',exact:true}).first().click().catch(()=>{}); await kit.wait(1000);
-const g=ph.getByText(/Get \$10,000 or more from us/).first(); if(await g.count()){ await g.click(); await kit.wait(2500);} 
-const txt=async()=>(await ph.locator('.y-form').first().innerText()).replace(/\s+/g,' ').split('$1,000 $10,000')[0].replace('It came from us, to trade with at real prices. It isn’t real money. ','');
-await ph.getByRole('button',{name:'Begin again with $10,000'}).click(); await kit.wait(6000);
-print(await txt()); print('aside:', (await ph.locator('.y-rows').last().innerText()).replace(/\s+/g,' ')); await p.snap('phone-begun');
-await ph.getByRole('button',{name:/^Bring back the account with \$1,000/}).click(); await kit.wait(6000);
-print(await txt()); print('aside:', (await ph.locator('.y-rows').last().innerText()).replace(/\s+/g,' '));
-await ph.goto('https://app.local-test.invalid/money/activity'); await kit.wait(5000);
-print((await ph.locator('body').innerText()).replace(/\s+/g,' ').split('Everything that happened')[1]?.slice(0,500)); await p.snap('phone-activity');
+t=await home('laptop'); page=t.page;
+await page.goto('https://app.local-test.invalid/home'); await kit.wait(4000);
+await page.keyboard.press('Control+k'); await kit.wait(800); await page.keyboard.type('buy $20 of bitcoin every day',{delay:30}); await kit.wait(1800);
+print((await page.locator('[role=option]:visible').allInnerTexts()).slice(0,3).map(x=>x.replace(/\s+/g,' ')));
+await page.keyboard.press('Enter'); await kit.wait(2500);
+print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/start|hold|review|every|buy|confirm|allow/i.test(x)));
+await t.snap('repeat');
