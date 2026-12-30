@@ -26,14 +26,22 @@ function sizeWords(t: Typed, coin: string): string | null {
       return cash(t.size);
   }
 }
-/** What was typed for a market, in the order the ticket has it. The limit isn't in it: that is what the new price takes the place of. */
-export function draftWords(t: Typed, m: Market | undefined, coin: string, side: 'long' | 'short' = t.side): string {
+/** What was typed for a market, in the order the ticket has it. `taking`: a price that takes the place of its own prices is on its way, with a side or without. */
+export function draftWords(t: Typed, m: Market | undefined, coin: string, taking?: { side?: 'long' | 'short' | undefined }): string {
+  const side = taking?.side ?? t.side,
+    at = (v: string) => priced(v, m);
   return [
     t.reduce ? null : sideWords(m, side),
     sizeWords(t, coin),
+    ...(taking
+      ? []
+      : [
+          t.when ? `trigger ${at(t.when)}` : null,
+          t.laddered ? `${t.count} orders` : t.kind === 'limit' && t.limit ? `limit ${at(t.limit)}` : null,
+        ]),
     // A price that was typed for the other side goes with it.
-    t.protect !== false && t.stop && side === t.side ? `stop ${priced(t.stop, m)}` : null,
-    t.targetEnabled && t.target && side === t.side ? `target ${priced(t.target, m)}` : null,
+    !t.reduce && t.protect !== false && t.stop && side === t.side ? `stop ${at(t.stop)}` : null,
+    !t.reduce && t.targetEnabled && t.target && side === t.side ? `target ${at(t.target)}` : null,
     t.lasts === 'maker only' ? 'post only' : null,
   ]
     .filter(Boolean)
@@ -66,6 +74,8 @@ export function PriceFrom({
     coin = base(market),
     old = base(from),
     there = drafts?.read(market)?.typed,
+    here = drafts?.read(from)?.typed,
+    ofHere = useMarket(from),
     [read, reads] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => reads(true), READ_MS);
@@ -86,13 +96,15 @@ export function PriceFrom({
       {q && <Pair name={`${coin} now`}>{priced(q.mark, m)}</Pair>}
       {there && (
         <p>
-          Your unsent {coin} order comes back with this price: {draftWords(there, m, coin, side)}.
+          Your unsent {coin} order comes back with this price: {draftWords(there, m, coin, { side })}.
         </p>
       )}
-      <p>
-        {drafts?.read(from) ? `Your unsent ${old} order is kept for when you return. ` : ''}
-        Panels that follow the order change to {coin} too.
-      </p>
+      {here && (
+        <p>
+          Your unsent {old} order is kept for when you return: {draftWords(here, ofHere, old)}.
+        </p>
+      )}
+      <p>Panels that follow the order change to {coin} too.</p>
       <button
         type="button"
         className="primary"

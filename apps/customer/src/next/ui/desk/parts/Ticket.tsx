@@ -348,7 +348,8 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     [link],
   );
   const byLoss = !selected && t.unit === 'loss';
-  const [details, expand] = useState(false);
+  // What was brought back is never out of sight: the short form shows no stop, no target and no Post only.
+  const [details, expand] = useState(t.keptMore);
   const loss = v?.filled?.ifStop ?? (v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop);
   function changeStop() {
     expand(true);
@@ -631,7 +632,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         )}
         {t.keptFrom !== null && (
           <div className="spread keptDraft">
-            <small>Your order from {doneAt(t.keptFrom)}</small>
+            <small>Unsent order from {doneAt(t.keptFrom)}</small>
             <button type="button" className="minor" onClick={t.startAgain}>
               Start again
             </button>

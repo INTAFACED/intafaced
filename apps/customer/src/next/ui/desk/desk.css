@@ -1920,6 +1920,10 @@
   & .method > button.active {
     color: var(--accent);
   }
+  & .keptDraft .minor {
+    margin: 0;
+    padding: 3px 8px;
+  }
   & .expires {
     font-size: var(--sm);
   }

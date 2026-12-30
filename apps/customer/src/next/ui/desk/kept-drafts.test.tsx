@@ -4,6 +4,7 @@ import './no-owner-stacks.testkit.ts';
 import { act, useSyncExternalStore, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { cell } from '../../live/cell.ts';
 import type { Account, Draft, Fill, Hold, Known, Market, Order, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
 import type { RunsNow } from '../../plug/runs.ts';
@@ -75,6 +76,7 @@ vi.mock('./Workspace', () => ({ KeyGuide: () => null, Keys: () => null, DeskKeys
 vi.mock('./after', () => ({ Pulse: () => null, AfterLine: () => null }));
 vi.mock('./Moved', () => ({ LeftToday: () => null }));
 vi.mock('./parts/ActivityNotice', () => ({ ActivityNotice: () => null }));
+vi.mock('../../base/command/use-suggestion.ts', () => ({ useSuggestion: () => null }));
 vi.mock('../glass/wake.ts', () => ({ useWake: () => {} }));
 
 import Desktop from './index.tsx';
@@ -225,6 +227,7 @@ describe('a price of another market', () => {
     expectHalfWritten();
     expect(ask()!.getAttribute('aria-label')).toBe('Order is on BTC');
     expect(ask()!.textContent).toContain('You pressed ETH at 3,050');
+    expect(ask()!.textContent).toContain('Sell / Short · $37.00 · limit 61,000 · stop 62,500 · post only');
     expect(document.activeElement?.textContent).toMatch(/^Keep BTC/);
   });
 
@@ -305,7 +308,7 @@ describe('one unsent order for each market', () => {
     expect(field('Size')!.value).not.toBe('37');
     await list('BTC');
     expectHalfWritten();
-    expect(main().querySelector('.keptDraft')!.textContent).toMatch(/^Your order from/);
+    expect(main().querySelector('.keptDraft')!.textContent).toMatch(/^Unsent order from/);
     await click(button('Start again', main()));
     expect(main().querySelector('.keptDraft')).toBeNull();
     expect(side()).toBe('Buy / Long');
@@ -313,6 +316,22 @@ describe('one unsent order for each market', () => {
     await list('BTC');
     expect(main().querySelector('.keptDraft')).toBeNull();
     expect(field('Size')!.value).not.toBe('37');
+  });
+
+  // Catches: the short form of a loss hiding the stop and Post only that came back with it.
+  it('shows every part of it, also where the ticket is its short form', async () => {
+    // Where the ticket asks how much somebody can lose.
+    await act(async () => root.unmount());
+    localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+    root = createRoot(document.getElementById('root')!);
+    await render(makePlug());
+    await halfWritten();
+    await act(async () => void at('[aria-label="Size in"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    await click([...document.querySelectorAll<HTMLElement>('[data-unit-menu] [role=option]')].find((o) => o.textContent === 'Loss'));
+    expect(main().querySelector('form')!.dataset.loss).toBe('simple');
+    await list('ETH');
+    await list('BTC');
+    expect(main().querySelector('form')!.dataset.loss).toBe('details');
   });
 
   it('an order nobody touched isn’t kept, so its proposed prices are never old ones', async () => {

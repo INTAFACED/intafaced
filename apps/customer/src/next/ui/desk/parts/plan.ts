@@ -604,6 +604,10 @@ export function usePlan(m: Market) {
     keptFrom: kept?.at ?? null,
     /** What the desk had asked of it by then, and was done. */
     heard: kept?.heard ?? null,
+    /** What was brought back holds more than a side, a size and a price. */
+    keptMore:
+      !!was &&
+      (was.stop !== null || was.target !== null || was.protect !== null || was.lasts !== 'rests' || was.laddered || was.when !== null),
     startAgain,
     side,
     sideChange,
