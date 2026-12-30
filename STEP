@@ -1,9 +1,5 @@
-const p = await home('phone'); const P = p.page;
-await P.route(/strategyRuns\.start/, async (r) => { const e = { error: { message: 'no market of that name', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400 } } }; return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify(r.request().url().includes('batch=') ? [e] : e) }); });
-await P.goto(new URL('/lab', P.url()).href); await P.waitForTimeout(6000);
-const main = () => P.getByRole('main').last();
-await main().getByRole('button',{name:/On BTC · 1 try/}).first().click({timeout:8000}); await P.waitForTimeout(4000);
-await main().getByRole('button',{name:/Let it trade by itself|Go on/}).first().click({timeout:8000}); await P.waitForTimeout(3000);
-await main().getByRole('button',{name:'Go on',exact:true}).click({timeout:8000}); await P.waitForTimeout(10000);
-print('PHONE', await main().getByRole('alert').allInnerTexts(), (await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back|let it trade/i.test(x)));
-await p.snap('turned-down-phone');
+await page.unroute(/strategyRuns\.start/);
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/Protect your money/}).first().click({timeout:8000}); await page.waitForTimeout(6000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-10));
