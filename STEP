@@ -1,7 +1,7 @@
 const room = globalThis.__room, st = globalThis.__st;
 const pick = async () => { const r = page.getByRole('button',{name:/@trader_2d5afdc6ae4f/}); if (await r.count()) { await r.first().click(); await kit.wait(800); } };
 globalThis.__pick = pick;
-await page.locator('input[aria-label="0"], input[placeholder="0"]').first().fill('5'); await kit.wait(1000); await pick();
+await page.getByRole('textbox',{name:/^They get/}).fill('5'); await kit.wait(1000);
 await page.getByRole('radio',{name:'Every week'}).or(page.getByRole('button',{name:'Every week'})).or(page.getByRole('tab',{name:'Every week'})).first().click(); await kit.wait(800);
 print(await st(page));
 await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(4500); print('REVIEW: ' + await room(page)); await t.snap('weekly-review');
