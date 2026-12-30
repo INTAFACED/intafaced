@@ -1,4 +1,10 @@
-await t.snap('desk');
-const r = await page.evaluate(async () => { const r = await fetch('/api/v1/venue/candles?symbol=BTC-PERP&interval=1m&limit=5'); return (await r.text()).slice(0, 700); });
-print(r);
-print(await page.evaluate(() => [...document.querySelectorAll('button')].map(b => (b.getAttribute('aria-label') || b.innerText).trim()).filter(x => /^(1m|3m|5m|15m|1h|4h|1d|All intervals|Intervals?)$/i.test(x) || /interval/i.test(x)).slice(0,12).join(' | ')));
+globalThis.__log = []; globalThis.__body = null;
+await page.route(/\/api\/v1\/(venue\/candles|together)/, async (route) => {
+  const u = decodeURIComponent(route.request().url());
+  const res = await route.fetch(); const text = await res.text();
+  if (/BTC-PERP&interval=1m/.test(u)) globalThis.__body = { u: u.slice(u.indexOf('/api'), u.indexOf('/api') + 260), text };
+  await route.fulfill({ response: res, body: text });
+});
+await page.getByRole('button', { name: '1m', exact: true }).first().click({ timeout: 5000 });
+await new Promise(r => setTimeout(r, 9000));
+const b = globalThis.__body; print(b ? b.u : 'none'); if (b) { print(b.text.slice(0, 600)); print(b.text.length); }
