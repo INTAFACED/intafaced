@@ -29,7 +29,7 @@ concurrency:
 env:
   TURBO_TELEMETRY_DISABLED: 1
   # Build and run the same unmodified product revision on both machines. Only the probes come from the test branch.
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && '0cec64f7fe27b0b424f7d136d383c575c562e872' || github.sha }}
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && 'de60bf1e07ee9301e4b266d14567719555585681' || github.sha }}
 
 jobs:
   build-practice-js:
@@ -83,6 +83,12 @@ jobs:
           VITE_MONEY: test
           LOCAL_STACK_FAST_FRONT: '1'
         run: |
+          test "$(git rev-parse HEAD)" = "$PRODUCT"
+          git diff --exit-code HEAD -- apps packages services crates
+          test "$(git hash-object apps/customer/src/features/trade/venue/shared-read.ts)" = 85acdb5c4c6667759a9f1e10fcadd461e4aefed3
+          test "$(git hash-object apps/customer/src/next/live/market.ts)" = 94f3c18702d67e2114ff4d93f86f9d8fab1cb224
+          echo "Building product $PRODUCT"
+          git ls-tree HEAD apps/customer/src/features/trade/venue/shared-read.ts apps/customer/src/next/live/market.ts
           pnpm --filter @intafaced/customer... \
                --filter @intafaced/svc-identity... \
                --filter @intafaced/svc-protocol... \
@@ -268,7 +274,7 @@ jobs:
           test -n "$rows"
           export INTAFACED_SANCTIONS_REGIONS="$rows"
           export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
-          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-visibility.mjs freeze
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-visibility.mjs freeze-pair
       - name: Exercise the current Windows Brave desk
         if: matrix.shard == 'current' || matrix.shard == 'soak' || matrix.shard == 'keyboard' || matrix.shard == 'marks'
         env:

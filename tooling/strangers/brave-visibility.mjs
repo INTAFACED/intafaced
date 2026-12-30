@@ -12,6 +12,22 @@ assert.equal(new URL(customerUrl).hostname, 'localhost');
 assert.equal(new URL(venueUrl).hostname, '127.0.0.1');
 const pro = customerUrl + '/trade/futures?from=film&layout=pro&place=positions';
 const report = (what, record) => console.log('[visibility]', what, JSON.stringify(record));
+// Run each timing in its own clean profile on the same local TEST services.
+if (process.argv[2] === 'freeze-pair') {
+  let failed = false;
+  for (const delay of [0, 650]) {
+    report('case start', { delay });
+    const worker = spawn(process.execPath, [process.argv[1], 'freeze', String(delay)], { stdio: 'inherit' });
+    const [status] = await once(worker, 'exit');
+    report('case end', { delay, status });
+    if (status !== 0) failed = true;
+  }
+  process.exit(failed ? 1 : 0);
+}
+const delayMs = Number(process.argv[3] ?? 0);
+assert.ok([0, 650].includes(delayMs));
+let catchingUp = false;
+const timings = [];
 const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'brave-tab-'));
 const browser = spawn(
   process.env.WINDOWS_BRAVE,
@@ -90,6 +106,31 @@ async function attach() {
       const order = ['/venue/session/start', '/venue/prepare', '/venue/submit'].some((p) => url.pathname.endsWith(p));
       if (order) blockedOrders++;
       const allowed = ['localhost', '127.0.0.1'].includes(url.hostname) && !order;
+      // The delayed case holds local ticker responses only. Leave the stream and response bytes untouched.
+      const ticker = allowed && url.origin === new URL(customerUrl).origin && url.pathname.endsWith('/venue/tickers');
+      const response = m.params.responseStatusCode !== undefined || m.params.responseErrorReason !== undefined;
+      if (ticker && response) {
+        const item = { status: m.params.responseStatusCode ?? 0, at: Date.now() };
+        timings.push(item);
+        const hold = delayMs && item.status === 200 ? delayMs : 0;
+        const release = async () => {
+          if (hold) await wait(hold);
+          item.released = Date.now();
+          await send('Fetch.continueResponse', { requestId });
+          item.ok = true;
+        };
+        release().catch(() => {
+          item.ok = false;
+        });
+        return;
+      }
+      if (ticker && catchingUp) {
+        report('return ticker request', { at: Date.now(), delayMs });
+        if (delayMs) {
+          send('Fetch.continueRequest', { requestId, interceptResponse: true }).catch(() => failures.push('ticker interception'));
+          return;
+        }
+      }
       const action = allowed
         ? send('Fetch.continueRequest', { requestId })
         : send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
@@ -218,6 +259,7 @@ function observe() {
       strip: {
         market: text(strip?.querySelector('button b')),
         asOf: label(strip?.querySelector('.asOf')),
+        asOfStyle: visual(strip?.querySelector('.asOf')),
         mark: label(mark),
         markStyle: styled(mark),
       },
@@ -269,6 +311,7 @@ function observe() {
     target = expected;
     tracing = true;
     capture('visible-event', 0);
+    setTimeout(() => capture('after-event-task', 0), 0);
     requestAnimationFrame(recordFrame);
   });
   let expected,
@@ -404,6 +447,7 @@ try {
       report(mode + ' mark', marks.at(-1));
       await wait(32000);
     } finally {
+      catchingUp = true;
       if (requested) await send('Page.setWebLifecycleState', { state: 'active' });
     }
     stage = mode + ' return';
@@ -460,6 +504,12 @@ try {
     report('sampling complete', { complete, tracing, currentFrames, frame, states: states.size });
     if (!complete || currentFrames < 2 || !trace.some((x) => x.kind === 'raf' && x.view.footer.status && x.view.watch.style?.shown))
       failures.push('incomplete frame evidence');
+    catchingUp = false;
+    if (delayMs) {
+      const held = await until(() => timings.some((t) => t.status === 200 && t.ok === true), 2500);
+      if (!held) failures.push('missing delayed TEST response');
+    }
+    report('ticker timing', { delayMs, timings });
     stage = mode + ' next quote';
     await expect(next);
     const nextAt = Date.now();
