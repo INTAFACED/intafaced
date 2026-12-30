@@ -1,6 +1,6 @@
-const ph = await home('phone'); global.ph = ph;
-const p = ph.page;
-await p.goto('https://app.local-test.invalid/lab').catch(async()=>p.goto(new URL('/lab', page.url()).href));
-await p.waitForTimeout(6000);
-print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,600));
-print(await p.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | ')));
+const open1 = async (p) => { await p.getByRole('button',{name:/^Buy BTC on the 1 hour chart/}).filter({visible:true}).last().click(); await p.waitForTimeout(3000); const l = p.getByRole('button',{name:'Let it trade anyway'}); if (await l.count()) { await l.click(); await p.waitForTimeout(2000); } };
+const two = await page.context().newPage(); global.two = two;
+await two.goto(page.url()); await two.waitForTimeout(5000);
+for (const [n,p] of [['phone',global.ph.page],['two',two]]) { await open1(p);
+  print(n, await p.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)).filter(Boolean).join(' | '))); }
+await global.ph.snap('phone-before');
