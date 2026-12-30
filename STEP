@@ -1,2 +1,7 @@
-await B.go('/home'); await B.go('/money'); await B.page.waitForTimeout(8000);
-const x = await B.page.locator('body').innerText(); print(x.match(/Your wallet\nOnly you have the key\n[^\n]*/)?.[0], x.match(/What moved lately[\s\S]{0,300}/)?.[0]);
+print(await t.ask('withdraw'));
+if (1 === 2) await page.getByRole('option', { name: /between your own places/ }).click();
+await page.keyboard.press('Enter');
+const box = page.getByRole('textbox', { name: /amount|how much/i }).filter({ visible: true });
+await kit.wait(4000);
+print('boxes', await page.locator('input').evaluateAll((all) => all.filter((x) => x.offsetParent).map((x) => [x.getAttribute('aria-label') ?? x.name, x.value])));
+print(await t.snap('form-empty'));
