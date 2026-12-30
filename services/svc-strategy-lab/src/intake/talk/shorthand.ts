@@ -15,7 +15,7 @@ const AHEAD = '(?: (?:at|around|about|of|=|:|is))*';
 /** Whether a price is named anywhere, so that a number beside a stop could be one too. */
 function namesLevel(s: string, isLevel: (price: number) => boolean = () => true): boolean {
   const LEVEL = new RegExp(
-    `(?<!(?:${STOP}|${TAKE})${AHEAD} )\\b(?:at|above|below|under|over|beneath|breaks|hits|reaches|touches|crosses|buy|sell|short|long|cover|exit|enter|entry|to|than|>|<|>=|<=)(?: the)? (${NUMBER})( usd)?(?= (?:[.,;|)]|and|or|then|with|stop|take|target|buy|sell|short|long|go|cover|i|we|on|when|if|utc)(?: |$)|$)`,
+    `(?<!(?:${STOP}|${TAKE})${AHEAD} )\\b(?:at|above|below|under|over|beneath|breaks|hits|reaches|touches|crosses|buy|sell|short|long|cover|exit|enter|entry|to|than|near|around|support|resistance|level|price|zone|>|<|>=|<=)(?: (?:the|of|at|level))* (${NUMBER})( usd)?(?= (?:[.,;|)]|and|or|then|with|stop|take|target|buy|sell|short|long|go|cover|i|we|on|when|if|utc)(?: |$)|$)`,
     'g',
   );
   for (const found of s.matchAll(LEVEL)) {
@@ -67,7 +67,9 @@ export function inPercent(text: string, note: (words: string) => void): string {
   if (found.length === 0) return s;
   const numbers = found.map(([, name = '', , n = '']) => ({ isStop: new RegExp(`^${STOP}$`).test(name), n: Number(n) }));
   const hasPercent = new RegExp(`(?:${STOP}|${TAKE}|up|plus|makes|higher|gains)${AHEAD}(?: (?:it is|by))? ${NUMBER} %`).test(s);
-  if (numbers.some(({ isStop, n }) => n === 0 || n > (isStop ? 50 : 100)) || namesLevel(s, couldBePrices(numbers))) return s;
+  if (numbers.some(({ isStop, n }) => n === 0 || n > (isStop ? 50 : 100)) || namesLevel(s, couldBePrices(numbers)))
+    // "Buy above 20, stop 15, take 30": the 30 is a price to get out at.
+    return s.replace(new RegExp(`(?<=[,;.|] )take (?=${NUMBER}${ENDS})`, 'g'), 'target ');
   // "Stop 0.2" alone can be the price of a small coin.
   if (!hasPercent && numbers.every(({ n }) => n < 1)) return s;
   const isPriced = namesLevel(s);
@@ -293,9 +295,16 @@ const volumeGrows = (text: string): string =>
       `the volume is ${/^d/i.test(times) ? 2 : /^t/i.test(times) ? 3 : 4} times the previous candle's volume on the 1 ${span.toLowerCase()} chart`,
   );
 
+/** "The low of the previous 4h candle" is that of one candle, and not of the last 4 hours. */
+const lastOfThose = (text: string): string =>
+  text.replace(
+    /^(?!.*(?:chart|time ?frame|\bdaily\b))(.*)\b(low|high|open) of the (?:previous|last|prior) (\d+) ?-?(m|min|minutes?|h|hours?) (?:candle|bar)\b([^]*?)[.\s]*$/i,
+    (_, ...[before, what, n, unit = '', behind]: string[]) =>
+      `${before}${what} of the previous candle${behind}, on the ${n} ${/^h/i.test(unit) ? 'hour' : 'minute'} chart`,
+  );
 /** The same thing in words that both readers know. */
 export const sameThing = (text: string): string =>
-  volumeGrows(putsDollars(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text))))))))
+  volumeGrows(putsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text)))))))))
     .replace(/(?<!\$)\bnear protocol\b/gi, '$$NEAR')
     // "If yesterday was red and today is green": two candles of a day.
     .replace(
