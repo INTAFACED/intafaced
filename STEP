@@ -1,5 +1,2 @@
-t = await home('laptop'); page = t.page;
-for (let i = 0; i < 3; i++) {
-  try { print(String(await t.long('BTC', 200000, { leverage: 25 })).slice(0,200)); print(String(await t.close('BTC')).slice(0,200)); } catch (e) { print(e.message.slice(0,300)); break; }
-  print('money', String((await kit.venueMoney(user))/10n**12n));
-}
+await t.go('/home'); await page.waitForTimeout(3000);
+await t.snap('loss-line'); const a = await page.locator('body').innerText(); print(a.match(/You’ve lost[\s\S]{0,200}/)?.[0] ?? a.slice(0,900));
