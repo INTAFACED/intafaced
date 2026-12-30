@@ -105,7 +105,7 @@ it('goes on after a restart where it stopped, and asks the exchange nothing twic
   const second = await program({ path, asked });
   const got = await second.ask();
   expect(got?.status).toBe(200);
-  expect(got?.body.fills).toHaveLength(2);
+  expect(got?.body).toMatchObject({ fills: { length: 2 } });
   expect(asked.filter((type) => type !== 'allPerpMetas')).toEqual(['portfolio']);
   // It arrived, so nothing of it stays, and the next question reads anew.
   await vi.waitFor(() => expect(rowsOf(path)).toBe('[[],[]]'));
