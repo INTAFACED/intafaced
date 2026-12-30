@@ -1,1 +1,6 @@
-print(secs(), await txt(t.page, '.fo-looks'));
+const p=t.page; await p.setViewportSize({ width: 1710, height: 980 }); await p.goto(new URL('/', p.url()).href); await kit.wait(2000); await p.keyboard.press('Control+K'); await kit.wait(700); await p.keyboard.type('follow a trader',{delay:25}); await kit.wait(2000); await p.keyboard.press('Enter'); await kit.wait(3500); await p.addStyleTag({ content: '.fo-top input{caret-color:transparent}' });
+print('found again', await txt(p,'.fo-looks'));
+globalThis.ph = await home('phone'); await ph.page.goto(new URL('/follow', ph.page.url()).href); await kit.wait(5000);
+for (const [n,name] of [[0,'machine'],[1,'better'],[2,'worse']]) { await p.locator('.fo-looks button').nth(n).click(); await p.mouse.move(5,5); await kit.wait(1400); await t.snap('Z-'+name); print(name, (await txt(p,'.fo-answer')).slice(0,900));
+ const cut = await p.evaluate(()=>[...document.querySelectorAll('.fo-way .name,.fo-key span,.fo-facts *')].filter(e=>{const r=e.getBoundingClientRect(),b=e.closest('.fo-way,.fo-key,.fo-facts').getBoundingClientRect(); return e.scrollWidth>e.clientWidth+1&&e.clientWidth>0||e.scrollHeight>e.clientHeight+2&&e.clientHeight>0||r.right>b.right+1}).map(e=>e.innerText)); print('cut:', cut.join('|')||'none');
+ await ph.page.locator('.fo-looks button').nth(n).click(); await kit.wait(1400); await ph.snap('Z-'+name); }
