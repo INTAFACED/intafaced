@@ -1,10 +1,8 @@
-const pg = globalThis.q.page;
-await pg.getByRole('button', { name: 'Review', exact: true }).last().click(); await pg.waitForTimeout(5000);
-let s = await pg.locator('body').innerText(); print(s.slice(s.lastIndexOf('Sell Ethereum')));
-await globalThis.q.snap('sell-review');
-const h = pg.getByRole('button', { name: /^(Hold|Slide)/ }).last(); print(await h.innerText());
-globalThis.log.length = 0;
-const b = await h.boundingBox(); await pg.mouse.move(b.x+b.width/2,b.y+b.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up();
-await pg.waitForTimeout(35000);
-s = await pg.locator('body').innerText(); print(s.slice(s.lastIndexOf('Sell Ethereum')));
-await globalThis.q.snap('sell-done');
+const q = await home('laptop'); const pg = q.page;
+const wait = (Date.UTC(2026,11,30,13,20,30) - Date.now());
+if (wait > 0) await pg.waitForTimeout(Math.min(wait, 440000));
+globalThis.seenViews = [];
+await pg.goto('https://app.local-test.invalid/money'); await pg.waitForTimeout(9000);
+const j = JSON.parse(globalThis.seenViews.at(-1)); print(new Date(j.asOf*1000).toISOString(), j.balances.map(b=>[b.wallet,b.account,b.allowedForOrders,b.neededForOrders,b.allowedForPlans,b.neededForPlans]), j.orders.map(o=>[o.kind,o.state,o.settled,o.fill?.sold,o.fill?.bought]), j.plans.map(p=>[p.kind,p.state,p.partsFilled,p.stillTakes,p.note,p.parts.filter(x=>x.state!=='upcoming').map(x=>[x.number,x.state,x.fill])]));
+let s = await pg.locator('body').innerText(); print(s.slice(s.indexOf('From your wallet'), s.indexOf('What trading costs')));
+await q.snap('money-after-repeat');
