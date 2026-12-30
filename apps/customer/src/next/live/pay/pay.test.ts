@@ -314,6 +314,10 @@ describe('paying somebody', () => {
     }
   });
 
+  /** Nothing in here takes time, so after this many turns whatever was going to happen has. */
+  const settled = async (): Promise<void> => {
+    for (let i = 0; i < 100; i++) await Promise.resolve();
+  };
   const left = (s: ReturnType<typeof stand>) => s.calls.filter((c) => c.path.endsWith('/leave')).map((c) => c.path.split('/')[3]);
   // Catches: "it may still go out" on every other device for an hour, about a payment that somebody only looked at.
   it('drops what was only looked at, also when they went back before it was read, and makes it anew when they come again', async () => {
@@ -343,7 +347,7 @@ describe('paying somebody', () => {
     // Left twice is once, and what nobody reviewed here is nobody's to drop.
     s.pay.leave(draft());
     s.pay.leave(draft({ amount: '9' }));
-    await new Promise((go) => setTimeout(go, 20));
+    await settled();
     expect(left(s)).toHaveLength(3);
     expect(s.sign).not.toHaveBeenCalled();
   });
@@ -358,18 +362,18 @@ describe('paying somebody', () => {
       await vi.waitFor(() => expect(s.sign).toHaveBeenCalled());
       // In the middle of the hold.
       s.pay.leave(draft());
-      await new Promise((go) => setTimeout(go, 20));
+      await settled();
       expect(left(s)).toEqual([]);
       signs_({ status: 'signed', signature: SIG });
       expect((await sent).result).toBe(answer === 'lost' ? 'unanswered' : 'accepted');
-      await new Promise((go) => setTimeout(go, 20));
+      await settled();
       expect(left(s)).toEqual([]);
       expect(known(s.waits.read())).toMatchObject([{ id: r.id }]);
     }
     const s = stand(undefined, { ...emptyOverview, sent: [payment(1, 'to_sign')] });
     await s.pay.review({ do: 'answer', item: payment(1, 'to_sign').id });
     s.pay.leave({ do: 'answer', item: payment(1, 'to_sign').id });
-    await new Promise((go) => setTimeout(go, 20));
+    await settled();
     expect(left(s)).toEqual([]);
   });
   it('drops it when the wallet was asked and they said no, and went back', async () => {

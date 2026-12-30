@@ -44,7 +44,7 @@ const live = <T,>(value: T): Live<T> => {
 };
 const way = (to: Way['to']): Way => ({ asset: 'USDC', from: 'wallet', to, fee: '0', most: '9', takes: null, off: null, legs: 1 }) as never;
 
-// Catches: "network fee" on the way to somebody, over a review that says "Nothing extra" (project-state#5859).
+// Catches: "network fee" on the way to somebody, over a review that says "Nothing extra".
 test('paying somebody by name is free in the picture as in its review, and an address outside costs the network’s fee', async () => {
   for (const named of [true, false]) {
     const box = document.body.appendChild(document.createElement('div')),
@@ -53,14 +53,14 @@ test('paying somebody by name is free in the picture as in its review, and an ad
         money: { ways: live([way('somebody'), way('trading')]), moves: live([]) } as Partial<Money>,
         ...(named ? { pay: { here: live(true) } as Partial<Pay> } : {}),
       } as Plug;
-    await act(async () => {
+    await act(async () =>
       root.render(
         <HouseIs.Provider value={{ plug, open: () => undefined } as Partial<House> as House}>
           <Routes plan={{ from: 'wallet', to: 'trading' } as Partial<Plan> as Plan} who={null} near={false} pull={null} people={[]} />
         </HouseIs.Provider>,
-      );
-      await new Promise((go) => setTimeout(go, 40));
-    });
+      ),
+    );
+    await vi.waitFor(() => expect(box.querySelectorAll('button.r-figs')).toHaveLength(2));
     const [somebody, trading] = [...box.querySelectorAll<HTMLElement>('button.r-figs')];
     expect(somebody?.textContent).toBe(named ? 'free by name' : 'network fee');
     expect(somebody?.getAttribute('aria-label')).toBe(
