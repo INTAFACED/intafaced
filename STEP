@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/^Review/}).first().click();
-await page.waitForTimeout(8000);
-const x=await page.locator('[role=dialog]').allInnerTexts(); print(x.join('\n---\n').slice(0,2500));
-await t.snap('review-stop');
+const b=page.getByRole('button',{name:'Hold to sell'}).first();
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(25000);
+const x=await page.locator('[role=dialog]').allInnerTexts(); const s=x.join('\n'); const i=s.lastIndexOf('Ethereum'); print(s.slice(i,i+2000));
+await t.snap('stop-placed');
